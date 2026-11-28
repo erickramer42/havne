@@ -22,6 +22,8 @@
 
 #include "ecuio/operation.h"
 #include "operation_checks.h"
+#include "operation_flash.h"
+#include "operation_journal.h"
 #include "operation_plan.h"
 #include "operation_run.h"
 #include "operation_sink.h"
@@ -30,6 +32,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace ecuio_operation {
 
@@ -53,12 +56,21 @@ struct session_run {
     /* The start's, read by the worker once armed */
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
+    std::vector<uint8_t> current; /* a flash's copy to judge sectors by */
+    std::vector<sector> recover_sectors;
+    journal_record recover_before; /* put back when the start fails */
+    journal_writer journal; /* a flash's */
     uint32_t channel = 0;   /* the plan's module among the session's */
     uint32_t operation = 0; /* its index, for the view */
+    uint32_t journal_base = 0; /* the journal's sectors before the run's */
+    uint32_t journal_sectors = 0;
+    uint32_t attempts = 0;
+    uint32_t start_checks = 0; /* the start's warnings (CHECK_*) */
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */
-    uint32_t start_checks = 0; /* the start's warnings (CHECK_*) */
+    bool recover = false;
+    bool copy_pinned = false;
 
     std::atomic<uint8_t> stage{kStageIdle};
     std::atomic<bool> cancel{false};
@@ -85,8 +97,11 @@ struct session_run {
     int64_t entering_us = 0; /* when the entry was first asked; 0 not yet */
     bool quiet_out = false;  /* the machine's functional request is due */
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
+    int64_t pause_until_us = 0;
+    flash_run f;
     own_step own = own_step::none;
     bool own_out = false; /* the talk out is the session's */
+    bool journal_closed = false;
     ecuio_talk_result own_end;
 
     /* What the getter reads, under the session's support mutex */

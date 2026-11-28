@@ -8,6 +8,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "ecuio/operation.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "conversation_registry.h"
@@ -74,6 +75,18 @@ namespace ecuio_operation {
 struct session_run; /* operation_session.h */
 }
 void ecuio_operation_free(ecuio_operation::session_run* o) noexcept;
+
+/* reports under support_mutex, asked, taken and mask under mutex;
+ * askable is attach's */
+struct ecuio_session_codes {
+    std::vector<ecuio_module_codes_t> reports;
+    std::mutex mutex;
+    uint32_t asked[ECUIO_MAX_CHANNELS] = {};
+    uint32_t taken[ECUIO_MAX_CHANNELS] = {};
+    uint8_t mask[ECUIO_MAX_CHANNELS] = {};
+    std::atomic<uint32_t> diag_channels{0}; /* bit c: channel c's re-read */
+    bool askable = false;
+};
 
 struct ecuio_session {
     /* The registry's set, held from create (profile_hold.h); first, so
@@ -235,6 +248,7 @@ struct ecuio_session {
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */
     std::atomic<uint32_t> diag_requests{0};
+    ecuio_session_codes codes;
     /* ecuio_session_clear_diagnostics_set's request, from any thread,
      * under clear_mutex: its targets and flags, the requests made, and
      * the last one the worker has seen to its end
@@ -297,6 +311,13 @@ struct ecuio_session {
      * that sends no request. */
     std::atomic<uint32_t> modules_closed{0};
     std::atomic<uint32_t> modules_no_room{0};
+    /* a flash's modules left part-written, or held by a journal at start;
+     * a recovery clears its own */
+    std::atomic<uint32_t> part_written{0};
+    /* ecuio_session_journal_folder's, set before start */
+    std::string journal_folder;
+    /* each module's, under support_mutex */
+    ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
     /* The URI create was given, for a recording's header */
     std::string uri;
     /* A replay's: its source's frame flags line (ADR-0049 section 2),

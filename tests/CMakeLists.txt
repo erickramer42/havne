@@ -26,6 +26,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_core_drive_cycle.cpp test_core_clock_profile.cpp test_core_replay.cpp
     test_core_replay_faults.cpp test_core_values.cpp test_core_chains.cpp test_core_merge.cpp
     test_core_demo_pids.cpp test_core_link.cpp test_core_vin_focus.cpp
+    test_core_module_codes.cpp
     test_json.cpp test_obdb_import.cpp test_bench_load_judge.cpp
     test_recorder.cpp test_recorder_replay.cpp test_recorder_focus.cpp
     test_recorder_attach.cpp test_recorder_file.cpp
@@ -52,12 +53,14 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_conversation_session.cpp test_core_conversation.cpp
     test_access_cut.cpp test_core_awake.cpp test_dump_file.cpp
     test_dump_record.cpp test_dump_export.cpp test_plugin_operations.cpp
-    test_plugin_kernel.cpp
-    test_operation_plan.cpp test_dump_writer.cpp test_session_operation.cpp
+    test_plugin_kernel.cpp test_plugin_flash.cpp
+    test_operation_plan.cpp test_dump_writer.cpp test_operation_journal.cpp
+    test_session_operation.cpp
     test_session_operation_ends.cpp
     test_session_operation_record.cpp test_session_operation_checks.cpp
     test_session_operation_battery.cpp test_session_operation_write.cpp
     test_session_operation_kernel.cpp test_session_operation_session.cpp
+    test_session_operation_flash.cpp test_session_recovery.cpp
     test_session_operation_held.cpp)
 
 # core/src for mock_drive_cycle.h and link_health.h, which are internal
@@ -176,6 +179,10 @@ add_executable(test_obd2 test_obd2.cpp
     test_obd2_scan.cpp
     test_obd2_identification.cpp
     test_obd2_diagnostics.cpp
+    test_dtc_uds.cpp
+    test_module_codes.cpp
+    test_diagnostics_channel.cpp
+    test_sim_codes.cpp
     test_obd2_clear.cpp
     test_obd2_packing.cpp
     test_obd2_pid_support.cpp
@@ -204,7 +211,8 @@ add_executable(test_obd2 test_obd2.cpp
     test_scan_retry.cpp test_security_access.cpp test_conversation.cpp
     test_conversation_requests.cpp test_operation_run.cpp
     test_operation_checks.cpp test_sim_programming.cpp
-    test_sim_kernel_session.cpp test_operation_kernel_run.cpp)
+    test_sim_kernel_session.cpp test_operation_kernel_run.cpp
+    test_sim_flash.cpp test_operation_flash.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -433,7 +441,7 @@ if(TARGET havne-cli)
         test_cli_log.cpp test_cli_together.cpp test_cli_layout.cpp test_cli_conditions.cpp
         test_cli_expr.cpp test_cli_pages.cpp test_cli_pairs.cpp
         test_cli_summary.cpp test_cli_emulator.cpp test_cli_sim.cpp
-        test_cli_unlock.cpp test_cli_dump.cpp)
+        test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     # The layout corpus havne-cli's check and the app's DashboardBook both read
     target_compile_definitions(test_cli PRIVATE
@@ -549,6 +557,9 @@ if(TARGET havne-cli)
         app_cli_elm327(CoresOwnSessionReadsTheSimulatedCar session)
         app_cli_elm327(ASecondModulesDidAnswers modules)
         app_cli_elm327(AGatewayHoldsAModuleUntilItsUnlocked gateway)
+        app_cli_elm327(EnhancedCodesReadBothModules codes)
+        app_cli_elm327(EnhancedCodesNameAModuleThatRefuses codes-refused)
+        app_cli_elm327(EnhancedCodesNameAModuleThatAnswersNothing codes-silent)
         app_cli_elm327(APluginsDidsAnswerOnBothEcus plugin)
         app_cli_elm327(AFaultAimedAtOneModuleSilencesItAlone aimed)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car)
@@ -564,6 +575,17 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes --engine-running)
         app_cli_golden(ClearRefusesABadUri bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> clear "mock://golden?speed=2" --yes)
+        # A module's own codes through 0x19: every module, one narrowed by
+        # --ecu under a wider mask, a replay's refusal and an ECU no module has
+        app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden)
+        app_cli_golden(EnhancedCodesNarrowsToOneEcu enhanced-codes-mock-ecu.jsonl
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden
+               --ecu 0x7E8 --mask FF)
+        app_cli_golden(EnhancedCodesRefusesAReplay enhanced-codes-replay.jsonl --exit 3
+            -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
+        app_cli_golden(EnhancedCodesNamesAnEcuNoModuleHas enhanced-codes-no-ecu.jsonl --exit 2
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
         # export and import (ADR-0054): a candump log in, read through
         # obd2 and out to pcapng, read back by struct; the refusals; and
         # tshark's reading where it's installed (skip 77)
@@ -1329,7 +1351,7 @@ if(TARGET havne-cli)
         # havne-cli's check alike, and edge cases get one verdict from
         # both; skipped without jsonschema unless ECUIO_SCHEMA_REQUIRED
         add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
-            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures.py
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
                     ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)
         set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
@@ -1989,6 +2011,18 @@ if(TARGET havne-cli)
     app_cli_usage(ClearTwoUrisIsUsage "clear|mock://a|mock://b|--yes")
     app_cli_usage(ClearMovingWithoutRunningIsUsage "clear|mock://x|--yes|--moving")
     app_cli_usage(ClearAnUnknownOptionIsUsage "clear|mock://x|--yes|--force")
+    app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
+    app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
+    app_cli_usage(EnhancedCodesAnUnknownOptionIsUsage "enhanced-codes|mock://x|--all")
+    app_cli_usage_says(EnhancedCodesANonHexMaskIsUsage
+        "enhanced-codes|mock://x|--mask|zz" "--mask takes one byte in hex")
+    app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
+        "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
+    app_cli_usage_says(EnhancedCodesANonHexEcuIsUsage
+        "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
+    app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage
+        "enhanced-codes|mock://x|--timeout|0" "--timeout takes seconds")
+    app_cli_usage(EnhancedCodesAValueMissingIsUsage "enhanced-codes|mock://x|--mask")
     # view's refusals come before any recording opens, but for a name no
     # recording has, which comes after the opens and before any line
     app_cli_usage_says(ViewWithoutARecordingIsUsage "view"
@@ -2466,6 +2500,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_bridge_replay_end.cpp
         test_bridge_room.cpp
         test_bridge_diagnostics.cpp
+        test_bridge_module_codes.cpp
         test_bridge_signalfiles.cpp
         test_bridge_signalfiles_plugin.cpp
         test_bridge_signalfiles_picks.cpp
@@ -2955,6 +2990,7 @@ if(WIN32)
         ../tests/test_j2534_stream_probe.cpp
         ../tests/test_j2534_start_probe.cpp
         ../tests/test_j2534_stream_session.cpp
+        ../tests/test_j2534_module_codes.cpp
         ../tests/test_j2534_stream_clear.cpp
         ../tests/test_j2534_stream_stamps.cpp
         ../tests/test_j2534_stream_focus.cpp

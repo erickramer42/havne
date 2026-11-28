@@ -16,6 +16,7 @@ int c_abi_operation(void)
     int ok = 1;
     ecuio_operation_request_t request;
     ecuio_operation_state_t state;
+    ecuio_module_recovery_t recovery;
 
     ok = ok && sizeof(ecuio_operation_request_t) == 32u &&
          offsetof(ecuio_operation_request_t, operation) == 4u &&
@@ -41,7 +42,21 @@ int c_abi_operation(void)
          offsetof(ecuio_operation_state_t, waiting_ms) == 324u &&
          offsetof(ecuio_operation_state_t, rpm) == 328u &&
          offsetof(ecuio_operation_state_t, kmh) == 330u &&
-         offsetof(ecuio_operation_state_t, reserved) == 332u;
+         offsetof(ecuio_operation_state_t, sectors) == 332u &&
+         offsetof(ecuio_operation_state_t, sectors_done) == 334u;
+    ok = ok && sizeof(ecuio_module_recovery_t) == 200u &&
+         offsetof(ecuio_module_recovery_t, state) == 4u &&
+         offsetof(ecuio_module_recovery_t, flags) == 8u &&
+         offsetof(ecuio_module_recovery_t, attempts) == 12u &&
+         offsetof(ecuio_module_recovery_t, operation) == 16u &&
+         offsetof(ecuio_module_recovery_t, sectors) == 20u &&
+         offsetof(ecuio_module_recovery_t, sectors_written) == 22u &&
+         offsetof(ecuio_module_recovery_t, words) == 24u &&
+         offsetof(ecuio_module_recovery_t, reserved) == 184u &&
+         ECUIO_RECOVERY_NONE == 0u && ECUIO_RECOVERY_NEEDED == 1u &&
+         ECUIO_RECOVERY_UNREADABLE == 2u && ECUIO_RECOVERY_RECOVERED == 3u &&
+         ECUIO_RECOVERY_COPY_PINNED == 1u &&
+         ECUIO_RECOVERY_NOTHING_ERASED == 2u;
     ok = ok && ECUIO_OPERATION_MAY_UNLOCK == 1u &&
          ECUIO_OPERATION_PARKED == 2u && ECUIO_OPERATION_PHASE_NONE == 0u &&
          ECUIO_OPERATION_PHASE_CHECKING == 1u &&
@@ -51,7 +66,10 @@ int c_abi_operation(void)
          ECUIO_OPERATION_PHASE_COMPARING == 5u &&
          ECUIO_OPERATION_PHASE_SAVING == 6u &&
          ECUIO_OPERATION_PHASE_LEAVING == 7u &&
-         ECUIO_OPERATION_PHASE_DONE == 8u;
+         ECUIO_OPERATION_PHASE_DONE == 8u &&
+         ECUIO_OPERATION_PHASE_ERASING == 9u &&
+         ECUIO_OPERATION_PHASE_WRITING == 10u &&
+         ECUIO_OPERATION_PHASE_VERIFYING == 11u;
     ok = ok && ECUIO_OPERATION_END_NONE == 0u &&
          ECUIO_OPERATION_END_SAVED == 1u &&
          ECUIO_OPERATION_END_CANCELED == 2u &&
@@ -67,8 +85,12 @@ int c_abi_operation(void)
          ECUIO_OPERATION_END_ENGINE_RUNNING == 12u &&
          ECUIO_OPERATION_END_MOVING == 13u &&
          ECUIO_OPERATION_END_VOLTAGE_LOW == 14u &&
-         ECUIO_OPERATION_CHECK_RPM == 1u && ECUIO_OPERATION_CHECK_KMH == 2u &&
-         ECUIO_OPERATION_CHECK_VOLTS == 4u &&
+         ECUIO_OPERATION_END_WRITTEN == 16u &&
+         ECUIO_OPERATION_END_CHECK_FAILED == 17u &&
+         ECUIO_OPERATION_END_RECOVERY_NEEDED == 18u &&
+         ECUIO_OPERATION_END_RECOVERED == 19u &&
+         ECUIO_OPERATION_RECOVER == 8u && ECUIO_OPERATION_CHECK_RPM == 1u &&
+         ECUIO_OPERATION_CHECK_KMH == 2u && ECUIO_OPERATION_CHECK_VOLTS == 4u &&
          ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU == 8u &&
          ECUIO_OPERATION_CHECK_VOLTS_LOW == 0x10u &&
          ECUIO_OPERATION_CHECK_VOLTS_HIGH == 0x20u &&
@@ -92,6 +114,12 @@ int c_abi_operation(void)
     ok = ok && ecuio_session_operation_cancel(NULL) == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok &&
          ecuio_session_get_operation(NULL, &state) == ECUIO_ERR_NULL_ARGUMENT;
+    memset(&recovery, 0, sizeof recovery);
+    recovery.struct_size = sizeof recovery;
+    ok = ok && ecuio_session_get_module_recovery(NULL, 0, &recovery) ==
+                   ECUIO_ERR_NULL_ARGUMENT;
+    ok =
+        ok && ecuio_session_journal_folder(NULL, "") == ECUIO_ERR_NULL_ARGUMENT;
     if (!ok) {
         fprintf(stderr, "c_abi: an operation call's refusal moved\n");
         return 1;

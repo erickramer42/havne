@@ -14,8 +14,10 @@
 #include "ecuio/vin.h"
 #include "mock_drive_cycle.h"
 #include "recording_stretch.h"
+#include "sim_codes.h"
 #include "sim_faults.h"
 #include "sim_gateway.h"
+#include "sim_flash.h"
 #include "sim_kernel.h"
 #include "sim_memory.h"
 #include "sim_recording.h"
@@ -90,7 +92,9 @@ struct ecuio_sim_config {
     ecuio_sim_faults faults;    /* every module's, each on its own count */
     ecuio_sim_aims aimed;       /* faults aimed at one module each */
     int64_t pending_us = ECUIO_SIM_PENDING_US; /* pending_ms= */
+    ecuio_sim_flash_faults flash_faults;
     uint8_t pending_service = 0;
+    ecuio_sim_codes_plan codes;       /* codes=, 0x19's answers */
     ecuio_sim_timing::timings timing; /* delay=, fc=, cf=, seed= */
     bool second_module = false; /* mock: modules=2 */
     bool sessions = false;      /* mock: sessions=1, the profile's modules */
@@ -99,6 +103,7 @@ struct ecuio_sim_config {
     ecuio_sim_memory_faults memory;   /* mock: mem=, the engine ECU's */
     bool kernel = false;              /* mock: kernel=, the engine ECU's */
     ecuio_sim_kernel_faults kernel_faults;
+    bool flash = false; /* mock: flash=, the engine ECU's */
     /* mock: profile=, a registered profile whose set's DIDs the ECUs
      * answer (sim_dids.h), a view into the URI parsed (valid while it
      * is); empty for none */

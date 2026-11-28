@@ -83,6 +83,7 @@ add_library(ecuio-core STATIC
     src/plugin.cpp
     src/plugin_manifest.cpp
     src/plugin_operations.cpp
+    src/plugin_operation_getters.cpp
     src/plugin_conversation.cpp
     src/plugin_fingerprint.cpp
     src/plugin_publisher.cpp
@@ -98,7 +99,10 @@ add_library(ecuio-core STATIC
     src/dump_file.cpp
     src/dump_record.cpp
     src/operation_sink.cpp
+    src/operation_journal.cpp
     src/core_operation.cpp
+    src/core_operation_flash.cpp
+    src/core_recovery.cpp
     src/core_consent.cpp
     src/security_store_owner.cpp
     src/conversation.cpp

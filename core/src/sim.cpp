@@ -108,6 +108,23 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
         req[1] != 0xF1) {
         return ecuio_sim_detail::refuse(0x22, s->ecu.config.gated_nrc, out);
     }
+    if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {
+        if (functional) {
+            return 0;
+        }
+        const ecuio_sim_codes_form form =
+            ecuio_sim_codes_form_of(s->ecu.config.codes, n.reply_id);
+        const bool engine_codes = n.role == sim_role::engine;
+        const bool module_codes = n.role == sim_role::module && !n.from_set;
+        return ecuio_sim_codes_answer(
+            form, engine_codes ? ECUIO_MOCK_CODES : ECUIO_SIM_MODULE_CODES,
+            engine_codes
+                ? uint32_t{sizeof ECUIO_MOCK_CODES / sizeof ECUIO_MOCK_CODES[0]}
+            : module_codes ? uint32_t{sizeof ECUIO_SIM_MODULE_CODES /
+                                      sizeof ECUIO_SIM_MODULE_CODES[0]}
+                           : 0u,
+            n.session.extended, req, len, out);
+    }
     if (n.from_set &&
         (n.role != sim_role::engine || (len > 0 && req[0] == 0x22))) {
         const ecuio_sim* self = s;
@@ -255,6 +272,11 @@ ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
                          "for it");
         return ECUIO_ERR_BAD_URI;
     }
+    if (p->config.flash && p->set != nullptr && p->modules.engine) {
+        ecuio_detail_set("flash: the engine ECU has no memory to write while "
+                         "a profile's set answers for it");
+        return ECUIO_ERR_BAD_URI;
+    }
     if (p->config.memory.given && p->set != nullptr && p->modules.engine) {
         ecuio_detail_set("mem: the engine ECU has no memory to break while a "
                          "profile's set answers for it");
@@ -337,6 +359,11 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
         s->nodes[0].session.memory.faults = config.memory;
         s->nodes[0].session.kernel.on = config.kernel;
         s->nodes[0].session.kernel.faults = config.kernel_faults;
+        if (config.flash && !ecuio_sim_flash_arm(s->nodes[0].session.flash,
+                                                 s->nodes[0].session.memory,
+                                                 config.flash_faults)) {
+            return false;
+        }
     }
     if (config.gateway.given) {
         build_gateway(s, s->ecu.config.gateway); /* the sim's, kept */
