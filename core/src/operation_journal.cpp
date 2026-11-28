@@ -67,6 +67,11 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
     t += ",\n  \"copy\": ";
     t += h.copy.empty() ? std::string("null") : text(h.copy);
+    if (!h.restore.empty()) {
+        t += ",\n  \"restore\": {\"";
+        t += h.raw ? "raw" : "copy";
+        t += "\": " + text(h.restore) + "}";
+    }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (h.recoveries > 0) {
@@ -165,6 +170,25 @@ bool images_of(const Value* list, journal_head* h)
     return true;
 }
 
+bool restore_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::object || v->members.size() != 1) {
+        return false;
+    }
+    const Value* copy = v->find("copy");
+    const Value* raw = v->find("raw");
+    const Value* name = copy != nullptr ? copy : raw;
+    if (name == nullptr || name->type != Type::string || name->text.empty()) {
+        return false;
+    }
+    h->restore = name->text;
+    h->raw = raw != nullptr;
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -190,7 +214,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.copy = copy->type == Type::string ? copy->text : "";
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
-    if (!images_of(root.find("images"), &h) ||
+    if (!restore_of(root.find("restore"), &h) ||
+        !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out)) {
         return false;
     }

@@ -25,6 +25,7 @@
 #include "operation_flash.h"
 #include "operation_journal.h"
 #include "operation_plan.h"
+#include "operation_restore.h"
 #include "operation_run.h"
 #include "operation_sink.h"
 #include "request_talk.h"
@@ -57,6 +58,7 @@ struct session_run {
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
     std::vector<uint8_t> current; /* a flash's copy to judge sectors by */
+    restore_source src;
     std::vector<sector> recover_sectors;
     journal_record recover_before; /* put back when the start fails */
     journal_writer journal; /* a flash's */
@@ -70,6 +72,7 @@ struct session_run {
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */
     bool recover = false;
+    bool restore = false;
     bool copy_pinned = false;
 
     std::atomic<uint8_t> stage{kStageIdle};

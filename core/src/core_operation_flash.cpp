@@ -147,7 +147,8 @@ ecuio_status_t flash_fits(const plan& p, uint32_t write_bound)
 }
 
 ecuio_status_t flash_current(const std::string& folder, const char* name,
-                             const plan& p, std::vector<uint8_t>* out)
+                             const plan& p, std::vector<uint8_t>* out,
+                             ecuio_dump_info_t* info)
 {
     const std::string n = name;
     if (n.empty() || n.find_first_of("/\\:") != std::string::npos) {
@@ -182,6 +183,11 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the copy " + n + " can't be read whole");
     }
+    if (info != nullptr && ecuio_dump_get_info(d.get(), info) != ECUIO_OK) {
+        out->clear();
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + n + "'s record can't be read");
+    }
     return ECUIO_OK;
 }
 
@@ -197,14 +203,26 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     }
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
     const uint32_t n =
-        flash_select(p, o.current.empty() ? nullptr : o.current.data(), chosen);
+        flash_select(p, o.current.empty() ? nullptr : o.current.data(), chosen,
+                     o.restore ? o.src.bytes.data() : nullptr);
+    if (o.restore && n == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the module already holds this image: there is nothing "
+                      "to write");
+    }
     journal_head h;
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
     h.copy = copy != nullptr ? copy : "";
-    for (const step& st : p.steps) {
-        h.images.push_back(ecuio_sha256::hex(st.sha256));
+    if (o.restore) {
+        h.images = o.src.images;
+        h.restore = o.src.name;
+        h.raw = o.src.raw;
+    } else {
+        for (const step& st : p.steps) {
+            h.images.push_back(ecuio_sha256::hex(st.sha256));
+        }
     }
     *bytes = 0;
     for (uint32_t i = 0; i < n; ++i) {

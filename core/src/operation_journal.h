@@ -28,6 +28,8 @@ struct journal_head {
     std::string copy; /* the copy the sectors were judged against; "" none */
     std::vector<std::string> images; /* each step's SHA-256, hex */
     std::vector<sector> sectors;     /* the ones the run writes */
+    std::string restore; /* the copy restored, or a raw image's SHA-256 */
+    bool raw = false;
     int64_t utc = 0;
     uint32_t recoveries = 0;
 };

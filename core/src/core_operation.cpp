@@ -167,9 +167,9 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags &
-         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER)) != 0) {
+    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+                     ECUIO_OPERATION_RAW_IMAGE)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -552,11 +552,18 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
 }
 
 ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
-                     const char* folder, const char* copy)
+                     const char* folder, const char* copy,
+                     const char* image = nullptr)
 {
     const plan* p = nullptr;
     uint32_t channel = 0;
+    const bool restore = image != nullptr;
+    const bool raw = (q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     ecuio_status_t st = judge_request(q);
+    if (st == ECUIO_OK && raw && !restore) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "only a restore takes a raw image");
+    }
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
     if (st != ECUIO_OK) {
         return st;
@@ -566,9 +573,12 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
-    if (ecuio_operation::restore_only(*p)) {
+    if (ecuio_operation::restore_only(*p) && !restore) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this plan carries no image: it only restores a copy");
+    }
+    if (restore && recover) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT, "a restore isn't a recovery");
     }
     ecuio_bound_channel* b = ecuio_bound_channel_of(s, channel);
     const bool write = g_write_class.load() || ecuio_operation::class_of(*p) ==
@@ -603,12 +613,23 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
+    ecuio_operation::restore_source src;
+    if (restore) {
+        st = ecuio_operation::restore_open(*s->conversation, *p, folder, image,
+                                           raw, &src);
+        st = st == ECUIO_OK ? ecuio_operation::restore_identity(s, *p, &src)
+                            : st;
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
     uint32_t checks = 0;
     bool held = false;
     st = take_envelope(s, write && !p->has_kernel, &checks, &held);
     if (st != ECUIO_OK) {
         return st;
     }
+    checks |= src.checks;
     awake_claim claim{s, held};
     session_run* o = s->operation.get();
     if (o == nullptr) {
@@ -618,6 +639,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     } else if (o->sink != nullptr) {
         o->sink->close(); /* the run before: its writer joined */
     }
+    o->restore = restore;
+    o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
     st = open_files(s, *o, *p, *b, folder, copy, recover, &sink);
     st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
@@ -736,6 +759,26 @@ ecuio_status_t ecuio_session_operation_start_from(
     }
     try {
         return start(session, *request, folder_utf8, copy_utf8);
+    } catch (const std::bad_alloc&) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
+}
+
+ecuio_status_t ecuio_session_operation_restore(
+    ecuio_session_t* session, const ecuio_operation_request_t* request,
+    const char* folder_utf8, const char* image_utf8, const char* current_utf8)
+{
+    ecuio_detail_clear();
+    if (session == nullptr || request == nullptr || folder_utf8 == nullptr ||
+        image_utf8 == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const std::lock_guard<std::mutex> calls(session->conversation_mutex);
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    try {
+        return start(session, *request, folder_utf8, current_utf8, image_utf8);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
