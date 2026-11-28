@@ -19,10 +19,11 @@ from . import _ecuio as e
 from ._core import check, lib, text, utf8
 
 ConsentRecord = namedtuple("ConsentRecord",
-                           "id version fingerprint terms_sha256 publisher given_utc")
+                           "id version fingerprint terms_sha256 publisher given_utc name flags")
 ConsentRecord.__doc__ = ("One consent: the plugin's id and version, its fingerprint and its "
                          "terms' SHA-256 as 64 lower-case hex digits each, the publisher's "
-                         "name and the second it was given (UTC)")
+                         "name and the second it was given (UTC); name and flags (ECUIO_CONSENT_RECORD_FILE) "
+                         "tell an own file's record, which has an empty id")
 ConsentLine = namedtuple("ConsentLine", "id key text heading action")
 ConsentLine.__doc__ = ("One line a consent shows: ECUIO_CONSENT_LINE_*, its name in records, "
                        "its text and one-line heading (\"\" for none), and whether it is an "
@@ -69,7 +70,8 @@ def _print_bytes(fingerprint):
 
 def _record(raw):
     return ConsentRecord(text(raw.id), text(raw.version), _hex(raw.fingerprint),
-                         _hex(raw.terms_sha256), text(raw.publisher), raw.given_utc)
+                         _hex(raw.terms_sha256), text(raw.publisher), raw.given_utc,
+                         text(raw.name), raw.flags)
 
 
 def _blank():
@@ -161,8 +163,9 @@ class ConsentStore:
         return out
 
     def withdraw(self, plugin_id, fingerprint=None):
-        """Withdraws the consent to one fingerprint, or with None every
-        consent to the plugin id; an Error when none is held"""
+        """Withdraws the consent to one fingerprint (a plugin_id of None: any
+        kind, an own file's too), or with a fingerprint of None every consent
+        to the plugin id; an Error when none is held"""
         check(lib.ecuio_consent_store_withdraw(
             self._handle(), utf8(plugin_id),
             None if fingerprint is None else _print_bytes(fingerprint)),
