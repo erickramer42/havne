@@ -577,9 +577,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "this plan carries no image: it only restores a copy");
     }
-    if (restore && recover) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT, "a restore isn't a recovery");
-    }
     ecuio_bound_channel* b = ecuio_bound_channel_of(s, channel);
     const bool write = g_write_class.load() || ecuio_operation::class_of(*p) ==
                                                    ECUIO_OPERATION_CLASS_WRITE;

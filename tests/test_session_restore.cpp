@@ -274,9 +274,6 @@ TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
                   plain.s, &q, plain.folder.str().c_str(), nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(), "only a restore takes a raw image");
-    EXPECT_EQ(restore(plain, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(), "a restore isn't a recovery");
     EXPECT_EQ(ecuio_session_operation_restore(
                   plain.s, &q, plain.folder.str().c_str(), nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
@@ -342,7 +339,7 @@ TEST(SessionRestoreTest, ARestoreRunsUnderTheWritesEnvelope)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
-TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorHoldsTheModule)
+TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorIsRecoveredWithItsImage)
 {
     Bench b;
     ecuio_sim_flash_faults silent;
@@ -356,4 +353,34 @@ TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorHoldsTheModule)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(journal_record_of(b).head.restore, copy);
     EXPECT_EQ(restore(b, copy), ECUIO_ERR_IN_USE);
+
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    EXPECT_EQ(ecuio_session_operation_start_from(
+                  b.s, &q, b.folder.str().c_str(), nullptr),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the module was being restored from " + copy +
+                  ": recover it with the restore and that image");
+    Bytes other = image_two_sectors();
+    other[3] ^= 0x01;
+    EXPECT_EQ(restore(b, copy_of(b, other), nullptr,
+                      kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the restore was begun with another image: recover the module "
+              "with " +
+                  copy);
+    EXPECT_EQ(journal_record_of(b).head.recoveries, 0u);
+
+    ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    EXPECT_NE(journal_text_of(b).find("\"state\": \"done\""),
+              std::string::npos);
 }

@@ -46,7 +46,8 @@ bool ranges_are_images(const ecuio_dump_t* d, const plan& p)
 }
 
 ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
-                             const journal_head& h)
+                             const journal_head& h,
+                             const std::vector<std::string>& images)
 {
     if (h.fingerprint != ecuio_sha256::hex(s->conversation->fingerprint)) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -58,11 +59,13 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
                       "the flash was begun by another plan: recover the "
                       "module with the plan that began it");
     }
-    bool same = h.images.size() == p.steps.size();
-    for (size_t i = 0; same && i < p.steps.size(); ++i) {
-        same = h.images[i] == ecuio_sha256::hex(p.steps[i].sha256);
+    if (!h.restore.empty() && h.images != images) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the restore was begun with another image: recover the "
+                      "module with " +
+                          h.restore);
     }
-    if (!same) {
+    if (h.images != images) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the flash was begun with other images: recover the "
                       "module with the images it began with");
@@ -103,7 +106,20 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                       "the folder holds no unfinished flash of this module: "
                       "there is nothing to recover");
     }
-    const ecuio_status_t st = recovery_pins(s, p, j.head);
+    if (!o.restore && !j.head.restore.empty()) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the module was being restored from " + j.head.restore +
+                          ": recover it with the restore and that image");
+    }
+    std::vector<std::string> images;
+    if (o.restore) {
+        images = o.src.images;
+    } else {
+        for (const step& st : p.steps) {
+            images.push_back(ecuio_sha256::hex(st.sha256));
+        }
+    }
+    const ecuio_status_t st = recovery_pins(s, p, j.head, images);
     if (st != ECUIO_OK) {
         return st;
     }
