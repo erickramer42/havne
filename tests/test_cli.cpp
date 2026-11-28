@@ -637,7 +637,8 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"01\",\"state\":\"refused\",\"nrc\":\"12\","
-              "\"entries\":0,\"lost\":0}\n");
+              "\"entries\":0,\"lost\":0,\"from\":\"none\","
+              "\"idle\":\"none\"}\n");
     s.session = 0x03;
     s.session_state = ECUIO_SESSION_STATE_ENTERED;
     s.session_nrc = 0;
@@ -648,7 +649,8 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"03\",\"state\":\"entered\",\"nrc\":null,"
-              "\"entries\":2,\"lost\":1}\n");
+              "\"entries\":2,\"lost\":1,\"from\":\"set\","
+              "\"idle\":\"obd-item\"}\n");
     for (unsigned st :
          {ECUIO_SESSION_STATE_NOT_ASKED, ECUIO_SESSION_STATE_ENTERING,
           ECUIO_SESSION_STATE_UNANSWERED, ECUIO_SESSION_STATE_ABANDONED}) {
