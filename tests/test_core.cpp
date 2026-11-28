@@ -32,8 +32,8 @@ TEST(CoreTest, CreateFailuresNameTheirCause) {
                  "j2534://, elm327:// or socketcan://");
     EXPECT_EQ(ecuio_session_create("mock://x?interval=10", &s), ECUIO_ERR_BAD_URI);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "mock:// takes no query key 'interval', only profile, did and "
-                 "diagnose");
+                 "mock:// takes no query key 'interval', only profile, did, "
+                 "diagnose and session");
     EXPECT_EQ(ecuio_session_create("mock://x?profile=mock&&profile=raw", &s),
               ECUIO_ERR_BAD_URI);
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -128,8 +128,9 @@ TEST(CoreTest, LastErrorDetailIsPerThread) {
     });
     t.join();
     EXPECT_STREQ(ecuio_last_error_detail(), "no profile is named 'bogus'");
-    EXPECT_EQ(other, "mock:// takes no query key 'interval', only profile, did "
-                     "and diagnose");
+    EXPECT_EQ(other,
+              "mock:// takes no query key 'interval', only profile, did, "
+              "diagnose and session");
 }
 
 /* A mock session says it's one, names its profile and its one channel

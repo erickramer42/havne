@@ -35,6 +35,12 @@ struct ecuio_sim_session {
 static_assert(ECUIO_SIM_MEMORY_REPLY_MAX == ECUIO_SIM_REPLY_MAX,
               "a memory read's longest reply is the sim's");
 
+/* Whether a declared module answers req only in its extended session */
+inline bool ecuio_sim_declared_gated(const uint8_t* req, uint32_t len)
+{
+    return len >= 3 && req[0] == 0x22 && req[1] != 0xF1;
+}
+
 /* Whether s is in session (ECUIO_STEP_SESSION_*, or 01 the default) */
 inline bool ecuio_sim_session_in(const ecuio_sim_session& s, uint8_t session)
 {

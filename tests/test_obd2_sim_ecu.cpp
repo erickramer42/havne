@@ -784,3 +784,15 @@ TEST_F(FakeEcuTest, TheEngineEcuHasAnExtendedSessionAndAModuleNone)
     EXPECT_EQ(ask(0x7E9, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x22}));
     EXPECT_EQ(ask(0x7E8, {0x10, 0x03}), ok3) << "the knob is a module's code";
 }
+
+TEST(SimEcuTest, ADeclaredModulesGateSparesOnlyIdentification)
+{
+    for (unsigned hi = 0; hi < 256; ++hi) {
+        const uint8_t req[3] = {0x22, static_cast<uint8_t>(hi), 0x90};
+        EXPECT_EQ(ecuio_sim_declared_gated(req, 3), hi != 0xF1) << hi;
+    }
+    const uint8_t pid[3] = {0x01, 0x0C, 0x00};
+    const uint8_t did[3] = {0x22, 0xD1, 0x00};
+    EXPECT_FALSE(ecuio_sim_declared_gated(pid, 3));
+    EXPECT_FALSE(ecuio_sim_declared_gated(did, 2));
+}

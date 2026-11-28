@@ -185,7 +185,7 @@ Item {
     }
 
     // The extended session is requested over an adapter or a CAN interface;
-    // core refuses session= on mock:// and replay://
+    // core takes only session=01 on mock:// and none on replay://
     function sessionOffered(base) {
         const scheme = schemeOf(base)
         return scheme !== "mock" && scheme !== "replay"
@@ -195,7 +195,7 @@ Item {
     // (core/src/mock_transport.cpp, replay_transport.cpp,
     // j2534_transport.cpp, elm327_transport.cpp, socketcan_transport.cpp)
     readonly property var schemeKeys: ({
-        "mock": ["profile", "did", "diagnose"],
+        "mock": ["profile", "did", "diagnose", "session"],
         "replay": ["profile", "did", "speed", "loop"],
         "j2534": ["baud", "flags", "filter", "txid", "poll", "probe", "identify", "diagnose",
                   "pack", "packframes", "scan", "gap", "session", "keepalive_ms", "profile",
