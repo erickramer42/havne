@@ -100,10 +100,10 @@ struct Declared {
 
     void run()
     {
-        ASSERT_EQ(ecuio_session_register_callback(session, heard_cb, &heard),
+        ASSERT_EQ(ecuio_register_frame_callback(session, heard_cb, &heard),
                   ECUIO_OK);
         ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-        ASSERT_TRUE(wait_for([this] { return heard.ident.load() >= 5; }, 5000));
+        ASSERT_TRUE(core_test::wait_for([this] { return heard.ident.load() >= 5; }, 5000));
     }
 
     ecuio_channel_support_t support(uint32_t rx) const

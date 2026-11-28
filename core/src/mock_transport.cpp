@@ -295,6 +295,50 @@ void mock_worker(ecuio_mock_transport* t)
     }
 }
 
+/* Whether set's def i is the first of its 62 <DID> reply */
+bool first_did(const ecuio_signal_set_t* set, uint32_t i)
+{
+    const ecuio_signal_def_t& d = set->defs[i];
+    if (d.mux_offset != 0 || d.mux_length != 3 || (d.mux_key >> 16) != 0x62u) {
+        return false;
+    }
+    for (uint32_t j = 0; j < i; ++j) {
+        if (set->defs[j].message_id == d.message_id &&
+            set->defs[j].mux_length == 3 && set->defs[j].mux_key == d.mux_key) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool did_gated(const ecuio_signal_def_t& d)
+{
+    const uint8_t req[3] = {0x22, static_cast<uint8_t>(d.mux_key >> 8),
+                            static_cast<uint8_t>(d.mux_key)};
+    return ecuio_sim_declared_gated(req, 3);
+}
+
+bool shut(const ecuio_mock_transport* t, const ecuio_signal_def_t& d)
+{
+    for (uint32_t c = 0; c < t->channels; ++c) {
+        if (t->rx_ids[c] == d.message_id) {
+            return ((t->gated_shut >> c) & 1u) != 0 && did_gated(d);
+        }
+    }
+    return false;
+}
+
+uint8_t declared_of(const ecuio_signal_set_t* set, uint32_t rx)
+{
+    uint8_t declared = ECUIO_CHANNEL_SESSION_NONE;
+    for (uint32_t k = 0; set != nullptr && k < set->channel_count; ++k) {
+        if (set->channels[k].rx_id == rx) {
+            declared = set->channels[k].session;
+        }
+    }
+    return declared;
+}
+
 /* Under uds-generic (ADR-0020) the mock answers every DID of the session's
  * set each tick, as the J2534 transport would deliver it: 62 <DID> and the
  * tick count in a number's width (big-endian, as the defs read), four bytes
@@ -338,50 +382,6 @@ void answer_dids(ecuio_mock_transport* t, uint64_t timestamp_us)
         frame.data_length = n;
         ecuio_session_dispatch_callbacks(t->session, &frame);
     }
-}
-
-/* Whether set's def i is the first of its 62 <DID> reply */
-bool first_did(const ecuio_signal_set_t* set, uint32_t i)
-{
-    const ecuio_signal_def_t& d = set->defs[i];
-    if (d.mux_offset != 0 || d.mux_length != 3 || (d.mux_key >> 16) != 0x62u) {
-        return false;
-    }
-    for (uint32_t j = 0; j < i; ++j) {
-        if (set->defs[j].message_id == d.message_id &&
-            set->defs[j].mux_length == 3 && set->defs[j].mux_key == d.mux_key) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool did_gated(const ecuio_signal_def_t& d)
-{
-    const uint8_t req[3] = {0x22, static_cast<uint8_t>(d.mux_key >> 8),
-                            static_cast<uint8_t>(d.mux_key)};
-    return ecuio_sim_declared_gated(req, 3);
-}
-
-bool shut(const ecuio_mock_transport* t, const ecuio_signal_def_t& d)
-{
-    for (uint32_t c = 0; c < t->channels; ++c) {
-        if (t->rx_ids[c] == d.message_id) {
-            return ((t->gated_shut >> c) & 1u) != 0 && did_gated(d);
-        }
-    }
-    return false;
-}
-
-uint8_t declared_of(const ecuio_signal_set_t* set, uint32_t rx)
-{
-    uint8_t declared = ECUIO_CHANNEL_SESSION_NONE;
-    for (uint32_t k = 0; set != nullptr && k < set->channel_count; ++k) {
-        if (set->channels[k].rx_id == rx) {
-            declared = set->channels[k].session;
-        }
-    }
-    return declared;
 }
 
 /* Held for the session's life, or its gated DIDs refused as a car's */
