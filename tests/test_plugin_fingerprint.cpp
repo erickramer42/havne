@@ -200,7 +200,7 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
         {ECUIO_PLUGINS_DIR "/example-sim",
          "ea7ac290ececdd41d3cb38b2047279a73dbe48c9932cca4f41b284f54bf03fd0"},
         {ECUIO_PLUGINS_DIR "/example-car",
-         "7ac983070c742b4866d2b8cc5f33bc7041e05690a4b3da6a596896b5b10f6a3c"},
+         "bb7c11b9aaf3c0c51ac806b7bbed8e0da73f3652b75ece05b1fa6b0394981bd3"},
         {ECUIO_TEST_FIXTURES "/plugins/pages",
          "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88bf"},
     };

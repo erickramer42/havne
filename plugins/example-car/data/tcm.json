@@ -34,6 +34,17 @@
       "field": {"byte": 0, "bits": 8},
       "values": {"0": "Park", "1": "Reverse", "2": "Neutral", "3": "Drive"},
       "group": "vehicle"
+    },
+    {
+      "key": "tcm_clutch_pressure",
+      "name": "Clutch Pressure",
+      "ecu": "tcm",
+      "read": {"service": "22", "number": "4A30"},
+      "field": {"byte": 0, "bits": 8},
+      "scale": 0.1,
+      "unit": "bar",
+      "decimals": 1,
+      "group": "engine"
     }
   ]
 }
