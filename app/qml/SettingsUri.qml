@@ -181,6 +181,8 @@ Item {
             setQuery(out, "session", null)
         else if (sessionOffered(base))
             setQuery(out, "session", extSession ? "03" : null)
+        else if (out.some(p => p[0] === "session" && p[1] !== "01"))
+            setQuery(out, "session", null)
         return joinUri(base, out)
     }
 
