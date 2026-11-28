@@ -213,7 +213,11 @@ ecuio_status_t ecuio_plugin_operation_flash(const ecuio_plugin_t* plugin,
     const ecuio_operation::flash& from = p->writes;
     ecuio_plugin_operation_flash_t f{};
     f.struct_size = sizeof f;
-    f.flags = from.overwrite_safe ? ECUIO_OPERATION_FLASH_OVERWRITE_SAFE : 0u;
+    f.flags =
+        (from.overwrite_safe ? ECUIO_OPERATION_FLASH_OVERWRITE_SAFE : 0u) |
+        (from.restore ? ECUIO_OPERATION_FLASH_RESTORE : 0u) |
+        (ecuio_operation::restore_only(*p) ? ECUIO_OPERATION_FLASH_RESTORE_ONLY
+                                           : 0u);
     f.erase_routine = from.erase;
     f.check_routine = from.check;
     f.pass_len = static_cast<uint8_t>(from.pass.size());

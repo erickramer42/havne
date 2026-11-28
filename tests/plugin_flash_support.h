@@ -31,14 +31,20 @@ struct Image {
     std::string extra;
     bytes blob = image();
     std::string sha;
+    bool bin = true; /* false: a restore's range, its bytes alone */
 
     std::string json() const
     {
-        return R"({"step": "download", "name": ")" + name +
-               R"(", "session": "programming", "address": ")" + address +
-               R"(", "address_bytes": 4, "size_bytes": 4, "file": ")" + file +
-               R"(", "sha256": ")" + (sha.empty() ? sha_of(blob) : sha) + "\"" +
-               extra + "}";
+        const std::string head =
+            R"({"step": "download", "name": ")" + name +
+            R"(", "session": "programming", "address": ")" + address +
+            R"(", "address_bytes": 4, "size_bytes": 4)";
+        if (!bin) {
+            return head + ", \"bytes\": " + std::to_string(blob.size()) +
+                   extra + "}";
+        }
+        return head + R"(, "file": ")" + file + R"(", "sha256": ")" +
+               (sha.empty() ? sha_of(blob) : sha) + "\"" + extra + "}";
     }
 };
 
@@ -82,6 +88,9 @@ inline Made made(const Flash& f)
     m.publisher = kernel_test::kPublisher;
     m.operations = f.json();
     for (const Image& i : f.images) {
+        if (!i.bin) {
+            continue;
+        }
         m.files_extra += ", \"" + i.file + R"(": {"kind": "bin", "base64": ")" +
                          base64(i.blob) + "\"}";
     }

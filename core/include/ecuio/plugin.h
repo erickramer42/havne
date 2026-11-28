@@ -766,6 +766,9 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 
 /* ecuio_plugin_operation_flash_t.flags */
 #define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
+#define ECUIO_OPERATION_FLASH_RESTORE        0x2u
+/* derived: the plan carries no image, so it runs only as a restore */
+#define ECUIO_OPERATION_FLASH_RESTORE_ONLY 0x4u
 
 /* ecuio_plugin_operation_step_t.session: the session's own byte */
 #define ECUIO_STEP_SESSION_PROGRAMMING 2u

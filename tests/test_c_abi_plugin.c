@@ -167,6 +167,8 @@ int c_abi_plugin(void)
                  ECUIO_PLUGIN_MAX_SECTORS == 64u &&
                  ECUIO_PLUGIN_PASS_MAX == 4u &&
                  ECUIO_OPERATION_FLASH_OVERWRITE_SAFE == 0x1u &&
+                 ECUIO_OPERATION_FLASH_RESTORE == 0x2u &&
+                 ECUIO_OPERATION_FLASH_RESTORE_ONLY == 0x4u &&
                  ECUIO_PLUGIN_MAX_OPTION == 16u &&
                  offsetof(ecuio_plugin_operation_step_t, option_len) == 76u &&
                  ecuio_plugin_operation_step_option(

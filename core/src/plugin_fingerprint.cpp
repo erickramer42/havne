@@ -85,7 +85,7 @@ void loader::read_fingerprint(const Value& root, ecuio_plugin& p) const
                                        op.helper.blob.size()));
         }
         for (const ecuio_operation::step& s : op.steps) {
-            if (op.has_flash) {
+            if (op.has_flash && !s.file.empty()) {
                 entries.push_back(
                     entry_of(s.file, s.blob.data(), s.blob.size()));
             }

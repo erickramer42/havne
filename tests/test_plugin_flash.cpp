@@ -256,6 +256,71 @@ TEST(PluginOperationTest, AFlashsRefusalsSayWhy)
         << why(f);
 }
 
+TEST(PluginOperationTest, AFlashThatRestoresMayCarryNoImage)
+{
+    Flash f;
+    f.flash_extra = R"(, "restore": true)";
+    Plugin p = loaded(f);
+    ASSERT_NE(p.get(), nullptr);
+    ecuio_plugin_operation_flash_t got{};
+    got.struct_size = sizeof got;
+    ASSERT_EQ(ecuio_plugin_operation_flash(p.get(), 0, &got), ECUIO_OK);
+    EXPECT_EQ(got.flags, ECUIO_OPERATION_FLASH_RESTORE);
+
+    f.images[0].bin = false;
+    p = loaded(f);
+    ASSERT_NE(p.get(), nullptr);
+    got = {};
+    got.struct_size = sizeof got;
+    ASSERT_EQ(ecuio_plugin_operation_flash(p.get(), 0, &got), ECUIO_OK);
+    EXPECT_EQ(got.flags, ECUIO_OPERATION_FLASH_RESTORE |
+                             ECUIO_OPERATION_FLASH_RESTORE_ONLY);
+    ecuio_plugin_operation_step_t s{};
+    s.struct_size = sizeof s;
+    ASSERT_EQ(ecuio_plugin_operation_step(p.get(), 0, 0, &s), ECUIO_OK);
+    EXPECT_EQ(s.bytes, 512u);
+    ecuio_plugin_operation_t o{};
+    o.struct_size = sizeof o;
+    ASSERT_EQ(ecuio_plugin_operation(p.get(), 0, &o), ECUIO_OK);
+    EXPECT_EQ(o.image_bytes, 512u);
+    const uint8_t* bytes = nullptr;
+    uint64_t length = 1;
+    ASSERT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 0, &bytes, &length),
+              ECUIO_OK);
+    EXPECT_EQ(length, 0u);
+}
+
+TEST(PluginOperationTest, AFlashsImagesAreItsBinsOrNone)
+{
+    Flash f;
+    f.images[0].bin = false;
+    EXPECT_EQ(why(f), "operation 'flash-code''s downloads name no file: only "
+                      "a flash that restores a copy (\"restore\": true) has "
+                      "none");
+
+    f.flash_extra = R"(, "restore": true)";
+    Image second;
+    second.name = "more";
+    second.file = "more.bin";
+    second.address = "00080200";
+    f.images.push_back(second);
+    f.sectors = R"([{"address": "00080000", "bytes": 512}, )"
+                R"({"address": "00080200", "bytes": 512}])";
+    EXPECT_EQ(why(f), "operation 'flash-code''s downloads each name a file, "
+                      "or none does");
+
+    f = Flash();
+    f.images[0].extra = R"(, "bytes": 512)";
+    EXPECT_EQ(why(f), "step 'code' has a file, whose length is its bytes");
+
+    f = Flash();
+    f.flash_extra = R"(, "restore": true)";
+    f.images[0].bin = false;
+    f.images[0].extra =
+        R"(, "sha256": ")" + conversation_test::sha_of(f.images[0].blob) + "\"";
+    EXPECT_EQ(why(f), "step 'code' has no file for its sha256");
+}
+
 TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
 {
     Flash f;

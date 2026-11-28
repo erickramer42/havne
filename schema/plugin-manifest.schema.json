@@ -865,6 +865,11 @@
           "description": "Whether a sector may be written again without its erase (false when left out).",
           "type": "boolean"
         },
+        "restore": {
+          "title": "Restore",
+          "description": "Whether the flash's steps also write back a copy the person names in place of its images (false when left out). With it, the downloads may name no file, each giving its bytes instead, and the plan then only restores.",
+          "type": "boolean"
+        },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -896,9 +901,13 @@
     },
     "operationImage": {
       "title": "Image",
-      "description": "A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's.",
+      "description": "A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or, in a flash that only restores, no file and its length as bytes. The steps of one plan all name a file or none does.",
       "type": "object",
-      "required": ["step", "name", "session", "address", "address_bytes", "size_bytes", "file", "sha256"],
+      "required": ["step", "name", "session", "address", "address_bytes", "size_bytes"],
+      "oneOf": [
+        { "required": ["file", "sha256"], "not": { "required": ["bytes"] } },
+        { "required": ["bytes"], "not": { "anyOf": [{ "required": ["file"] }, { "required": ["sha256"] }] } }
+      ],
       "properties": {
         "step": { "title": "Step", "description": "The step's kind.", "const": "download" },
         "name": {
@@ -949,6 +958,13 @@
           "description": "The image's SHA-256, 64 lower-case hex digits.",
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "A restore's range length, 1 byte to 64 MiB, in place of a file.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
