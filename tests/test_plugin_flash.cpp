@@ -285,9 +285,12 @@ TEST(PluginOperationTest, AFlashThatRestoresMayCarryNoImage)
     EXPECT_EQ(o.image_bytes, 512u);
     const uint8_t* bytes = nullptr;
     uint64_t length = 1;
-    ASSERT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 0, &bytes, &length),
-              ECUIO_OK);
-    EXPECT_EQ(length, 0u);
+    EXPECT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 0, &bytes, &length),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "this plan carries no image: it only restores a copy");
+    EXPECT_EQ(bytes, nullptr);
+    EXPECT_EQ(length, 1u);
 }
 
 TEST(PluginOperationTest, AFlashsImagesAreItsBinsOrNone)

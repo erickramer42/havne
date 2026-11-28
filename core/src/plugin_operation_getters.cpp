@@ -1,3 +1,4 @@
+#include "error_detail.h"
 #include "operation_plan.h"
 #include "plugin_loader.h"
 
@@ -259,6 +260,10 @@ ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
     }
     const plan* p = plan_at(plugin, operation);
     if (p == nullptr || !p->has_flash || index >= p->steps.size()) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (ecuio_operation::restore_only(*p)) {
+        ecuio_detail_set("this plan carries no image: it only restores a copy");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     *bytes = p->steps[index].blob.data();

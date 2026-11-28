@@ -975,8 +975,8 @@ ecuio_plugin_operation_sector(const ecuio_plugin_t* plugin, uint32_t operation,
                               uint32_t index,
                               ecuio_plugin_operation_sector_t* out);
 
-/* A flash download step's image, the plugin's as the helper's bytes are;
- * ECUIO_ERR_INVALID_ARGUMENT for any other step */
+/* A flash download step's image; INVALID_ARGUMENT for any other step, and
+ * with words for a plan that only restores a copy */
 ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
                                                 uint32_t operation,
                                                 uint32_t index,
