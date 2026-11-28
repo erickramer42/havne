@@ -312,6 +312,36 @@ TEST(BridgeTest, AWithdrawAsksAgain)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
+TEST(BridgeTest, AnOwnFilesRecordIsListedByNameAndWithdrawnByItsPrint)
+{
+    SettingsDirScope scope;
+    ASSERT_TRUE(scope.valid());
+    const QString print(64, QLatin1Char('a'));
+    QFile f(QDir(qEnvironmentVariable("HAVNE_SETTINGS_DIR"))
+                .filePath(QStringLiteral("consent.json")));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(QStringLiteral("{\"havne_consent_store\":1,\"entries\":[{\"file\":"
+                           "\"My car.json\",\"fingerprint\":\"%1\","
+                           "\"given_utc\":1700000000}]}")
+                .arg(print)
+                .toUtf8());
+    f.close();
+    SessionBridge bridge;
+    const QVariantList records = recordsOf(bridge);
+    ASSERT_EQ(records.size(), 1);
+    const QVariantMap r = records.first().toMap();
+    EXPECT_EQ(r.value(QStringLiteral("name")).toString(),
+              QStringLiteral("My car.json"));
+    EXPECT_TRUE(r.value(QStringLiteral("file")).toBool());
+    EXPECT_EQ(r.value(QStringLiteral("id")).toString(), QString());
+    bool withdrawn = false;
+    QObject::connect(bridge.consent(), &ConsentFlow::withdrawn,
+                     [&](bool ok, const QString&) { withdrawn = ok; });
+    bridge.consent()->withdraw(QString(), print);
+    ASSERT_TRUE(spinUntil([&]() { return withdrawn; }, 5000, 10));
+    EXPECT_TRUE(recordsOf(bridge).isEmpty());
+}
+
 // D8: the word is the user's alone, given once, on the consent worker
 TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
 {

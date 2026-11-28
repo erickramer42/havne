@@ -178,12 +178,14 @@ Given giveAndApply(const QString& path, const QString& storePath,
 
 QVariantMap recordMap(const ecuio_consent_record_t& r)
 {
-    return {{QStringLiteral("id"), QString::fromUtf8(r.id)},
-            {QStringLiteral("version"), QString::fromUtf8(r.version)},
-            {QStringLiteral("publisher"), QString::fromUtf8(r.publisher)},
-            {QStringLiteral("fingerprint"), hexOf(r.fingerprint, 32)},
-            {QStringLiteral("givenMs"),
-             static_cast<qint64>(r.given_utc) * 1000}};
+    return {
+        {QStringLiteral("id"), QString::fromUtf8(r.id)},
+        {QStringLiteral("name"), QString::fromUtf8(r.name)},
+        {QStringLiteral("file"), (r.flags & ECUIO_CONSENT_RECORD_FILE) != 0},
+        {QStringLiteral("version"), QString::fromUtf8(r.version)},
+        {QStringLiteral("publisher"), QString::fromUtf8(r.publisher)},
+        {QStringLiteral("fingerprint"), hexOf(r.fingerprint, 32)},
+        {QStringLiteral("givenMs"), static_cast<qint64>(r.given_utc) * 1000}};
 }
 
 } // namespace
@@ -270,6 +272,7 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
                                  const QString& vehicleLabel)
 {
     ConsentNeed n;
+    n.consentPath = storePath("consent.json");
     const ecuio_plugin_t* plugin = m_store->pluginOfProfile(
         BridgeFormats::profileOfUri(uri), &n.sha);
     ecuio_plugin_info_t info{};
@@ -283,7 +286,6 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
     n.id = QString::fromUtf8(info.id);
     n.name = QString::fromUtf8(info.name);
     n.version = QString::fromUtf8(info.version);
-    n.consentPath = storePath("consent.json");
     n.securityPath = storePath("security.json");
     n.label = vehicleLabel.trimmed().toUtf8();
     n.ecus = ecusOf(plugin);
@@ -305,8 +307,8 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
     return n;
 }
 
-ConsentFound ConsentFlow::applyFound(ecuio_session_t* session,
-                                     const ConsentNeed& need)
+static ConsentFound applyConversation(ecuio_session_t* session,
+                                      const ConsentNeed& need)
 {
     ConsentFound f;
     if (!need.talks) {
@@ -362,6 +364,48 @@ ConsentFound ConsentFlow::applyFound(ecuio_session_t* session,
                                                      32));
     } else {
         f.waits = true;
+    }
+    ecuio_consent_store_close(store);
+    return f;
+}
+
+ConsentFound ConsentFlow::applyFound(ecuio_session_t* session,
+                                     const ConsentNeed& need)
+{
+    ConsentFound f = applyConversation(session, need);
+    uint32_t count = 0;
+    if (need.consentPath.isEmpty() ||
+        ecuio_session_declared_prints(session, nullptr, 0, &count) !=
+            ECUIO_OK ||
+        count == 0) {
+        return f;
+    }
+    std::vector<ecuio_declared_print_t> prints(count);
+    if (ecuio_session_declared_prints(session, prints.data(), count, &count) !=
+        ECUIO_OK) {
+        return f;
+    }
+    ecuio_consent_store_t* store = nullptr;
+    if (ecuio_consent_store_open(need.consentPath.toUtf8().constData(),
+                                 &store) != ECUIO_OK) {
+        f.lines << QStringLiteral("The consent store doesn't read: %1. "
+                                  "Declared sessions stay off")
+                       .arg(detail());
+        return f;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_consent_record_t r{};
+        r.struct_size = sizeof r;
+        if (ecuio_consent_store_find(store, prints[i].fingerprint, &r) !=
+            ECUIO_OK) {
+            f.lines << QStringLiteral("No consent to the part that declares "
+                                      "a session for module 0x%1: it reads in "
+                                      "the default session")
+                           .arg(prints[i].rx_id, 0, 16);
+        } else if (ecuio_session_apply_consent(
+                       session, store, prints[i].fingerprint) != ECUIO_OK) {
+            f.lines << QStringLiteral("Consent not applied: %1").arg(detail());
+        }
     }
     ecuio_consent_store_close(store);
     return f;
@@ -539,21 +583,23 @@ void ConsentFlow::withdraw(const QString& id, const QString& fingerprint)
         return;
     }
     const QString storeAt = storePath("consent.json");
-    post([this, id, print, storeAt]() {
+    post([this, id, fingerprint, print, storeAt]() {
         ecuio_consent_store_t* store = nullptr;
         ecuio_status_t rc =
             ecuio_consent_store_open(storeAt.toUtf8().constData(), &store);
         if (rc == ECUIO_OK) {
+            const QByteArray idBytes = id.toUtf8();
             rc = ecuio_consent_store_withdraw(
-                store, id.toUtf8().constData(),
+                store, idBytes.isEmpty() ? nullptr : idBytes.constData(),
                 print.isEmpty()
                     ? nullptr
                     : reinterpret_cast<const uint8_t*>(print.constData()));
         }
         const QString words =
-            rc == ECUIO_OK ? QStringLiteral("Consent withdrawn: %1").arg(id)
-                           : QStringLiteral("Consent not withdrawn: %1")
-                                 .arg(detail());
+            rc == ECUIO_OK
+                ? QStringLiteral("Consent withdrawn: %1")
+                      .arg(id.isEmpty() ? fingerprint : id)
+                : QStringLiteral("Consent not withdrawn: %1").arg(detail());
         if (store != nullptr) {
             ecuio_consent_store_close(store);
         }
