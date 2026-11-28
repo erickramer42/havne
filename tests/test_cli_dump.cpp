@@ -60,7 +60,9 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
                  "voltage_high");
     EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERY_NEEDED),
                  "recovery_needed");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERY_NEEDED + 1),
+    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERED),
+                 "recovered");
+    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERED + 1),
                  "unknown");
 }
 
