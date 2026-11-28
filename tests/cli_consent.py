@@ -25,6 +25,7 @@
 # wrong key's first run fails, and a second inside the delay says delayed
 # and asks no seed (the emulator still took its connection).
 
+import hashlib
 import json
 import os
 import subprocess
@@ -102,6 +103,29 @@ def store_case(cli, package):
         if code != 0 or any(r.get("type") == "consent"
                             for r in rows_of(out)):
             print(f"FAIL  --list after --withdraw: {out!r}")
+            return 1
+        mine = "ab" * 32
+        own = os.path.join(home, "own.json")
+        with open(own, "w", encoding="utf-8", newline="\n") as f:
+            f.write('{"havne_consent_store":1,"entries":[{"file":"My car.json",'
+                    f'"fingerprint":"{mine}","given_utc":1700000000}}]}}')
+        code, out, err = run(cli, ["plugins", "consent", "--list",
+                                   "--consent-store", own], env)
+        listed = [r for r in rows_of(out) if r.get("type") == "consent"]
+        if code != 0 or len(listed) != 1 or listed[0]["id"] != ""                 or listed[0]["name"] != "My car.json"                 or listed[0]["flags"] != 1                 or listed[0]["fingerprint"] != mine:
+            print(f"FAIL  --list of a file's record: exit {code} {out!r}")
+            return 1
+        code, out, err = run(cli, ["plugins", "consent", "--withdraw-file",
+                                   mine, "--consent-store", own], env)
+        if code != 0 or not any(r.get("type") == "withdrawn"
+                                for r in rows_of(out)):
+            print(f"FAIL  --withdraw-file: exit {code} {out!r} {err!r}")
+            return 1
+        code, out, err = run(cli, ["plugins", "consent", "--list",
+                                   "--consent-store", own], env)
+        if code != 0 or any(r.get("type") == "consent"
+                            for r in rows_of(out)):
+            print(f"FAIL  --list after --withdraw-file: {out!r}")
             return 1
         bad = os.path.join(home, "bad.json")
         with open(bad, "w", encoding="utf-8") as f:
@@ -401,11 +425,51 @@ def unlock_case(cli, writer):
     return 0
 
 
+def declared_case(cli):
+    own = (
+        '{"havne_signals": 1, "name": "Declaring", "source": {"name": "t"}, '
+        '"ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}], '
+        '"signals": [{"key": "a", "name": "A", "ecu": "pcm", "read": '
+        '{"service": "22", "number": "1E1C"}, '
+        '"field": {"byte": 0, "bits": 16}}]}')
+    with tempfile.TemporaryDirectory(prefix="havne-cli-declared-") as d:
+        path = os.path.join(d, "own.json")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(own)
+        print_ = hashlib.sha256(own.encode("utf-8")).hexdigest()
+        store = os.path.join(d, "consent.json")
+        with open(store, "w", encoding="utf-8", newline="\n") as f:
+            f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
+                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+        asked = []
+        for named in (os.path.join(d, "none.json"), store):
+            sim = Sim(cli)
+            uri = (f"elm327://127.0.0.1:{sim.port}?profile=user.declaring"
+                   "&identify=0&diagnose=0&probe=0")
+            code, out, err = run(cli, ["stream", uri, "--signals", path,
+                                       "--consent-store", named, "--count",
+                                       "1"])
+            sim.clients()
+            frames = [r for r in rows_of(out) if r.get("type") == "frame"]
+            asked.append((code, "no consent to the part that declares" in err,
+                          [r.get("data") for r in frames]))
+        if asked[0][0] != 0 or not asked[0][1]                 or asked[0][2] != ["7F 22 31"]:
+            print(f"FAIL  no record: {asked[0]!r}")
+            return 1
+        if asked[1][0] != 0 or asked[1][1] or not asked[1][2]                 or asked[1][2] == ["7F 22 31"]:
+            print(f"FAIL  a file's record: {asked[1]!r}")
+            return 1
+    print("ok    a declared session is asked only with its file's record")
+    return 0
+
+
 def main(argv):
     if len(argv) == 4 and argv[1] == "unlock":
         return unlock_case(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "run":
         return run_case(argv[2], argv[3])
+    if len(argv) == 3 and argv[1] == "declared":
+        return declared_case(argv[2])
     if len(argv) == 4 and argv[1] == "vcan":
         return vcan_case(argv[2], argv[3])
     if len(argv) >= 5 and argv[1] == "terms":

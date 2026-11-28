@@ -27,6 +27,7 @@
 #include <ctime>
 #include <filesystem>
 #include <string>
+#include <vector>
 #include <system_error>
 
 namespace cmd {
@@ -221,6 +222,9 @@ int run_plugins_withdraw(const char* id, const char* fingerprint,
                          const char* named)
 {
     uint8_t print[32] = {};
+    if (id == nullptr && fingerprint == nullptr) {
+        return kExitUsage;
+    }
     if (fingerprint != nullptr && !cli::parse_fingerprint(fingerprint, print)) {
         std::fprintf(stderr, "havne-cli: --withdraw takes a plugin id and "
                              "optionally its 64-digit fingerprint\n");
@@ -243,7 +247,11 @@ int run_plugins_withdraw(const char* id, const char* fingerprint,
         BigLine b(1024);
         b.line.raw("{\"type\":\"withdrawn\"");
         b.line.key("id");
-        b.line.string(id, std::strlen(id));
+        if (id != nullptr) {
+            b.line.string(id, std::strlen(id));
+        } else {
+            b.line.string("", 0);
+        }
         b.line.key("fingerprint");
         if (fingerprint != nullptr) {
             const std::string hex = cli::hex_text(print, 32);
@@ -265,6 +273,7 @@ struct ConsentArgs {
     const char* store = nullptr;
     const char* withdraw = nullptr;
     const char* withdraw_print = nullptr;
+    const char* withdraw_file = nullptr;
     bool list = false;
 };
 
@@ -285,13 +294,17 @@ bool parse_consent(int argc, char** argv, ConsentArgs* a)
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 a->withdraw_print = argv[++i];
             }
+        } else if (w == "--withdraw-file" && value &&
+                   a->withdraw_file == nullptr) {
+            a->withdraw_file = argv[++i];
         } else if (w.rfind("--", 0) != 0 && a->package == nullptr && i == 3) {
             a->package = argv[i];
         } else {
             return false;
         }
     }
-    const int forms = (a->give != nullptr) + a->list + (a->withdraw != nullptr);
+    const int forms = (a->give != nullptr) + a->list +
+                      (a->withdraw != nullptr) + (a->withdraw_file != nullptr);
     return forms == 1 && (a->give != nullptr) == (a->package != nullptr);
 }
 
@@ -309,6 +322,7 @@ struct JudgedAfterCreate {
 };
 JudgedAfterCreate g_after_create;
 int g_refused_exit = -1;
+const char* g_store_named = nullptr;
 
 bool starts(const char* uri, const char* scheme)
 {
@@ -356,6 +370,7 @@ SessionConsent g_session_consent;
 
 int need_consent(const char* uri, const char* package, const char* named)
 {
+    g_store_named = named;
     cli::ConsentFacts f;
     const bool after_create = starts(uri, "socketcan://");
     if (g_plugin == nullptr || !(after_create || starts(uri, "elm327://") ||
@@ -405,6 +420,51 @@ bool take_consent_store(int& argc, char** argv, const char** store)
     return true;
 }
 
+namespace {
+
+// Each declaring part's record found in the store is applied; a part with
+// none stays inert, with one stderr line
+ecuio_status_t apply_declared(ecuio_session_t* session)
+{
+    uint32_t count = 0;
+    if (ecuio_session_declared_prints(session, nullptr, 0, &count) !=
+            ECUIO_OK ||
+        count == 0) {
+        return ECUIO_OK;
+    }
+    std::vector<ecuio_declared_print_t> prints(count);
+    if (ecuio_session_declared_prints(session, prints.data(), count, &count) !=
+        ECUIO_OK) {
+        return ECUIO_OK;
+    }
+    const std::string path = store_path(g_store_named);
+    ecuio_consent_store_t* store = nullptr;
+    if (path.empty() ||
+        ecuio_consent_store_open(path.c_str(), &store) != ECUIO_OK) {
+        return ECUIO_OK;
+    }
+    ecuio_status_t st = ECUIO_OK;
+    for (uint32_t i = 0; i < count && st == ECUIO_OK; ++i) {
+        ecuio_consent_record_t r{};
+        r.struct_size = sizeof r;
+        if (ecuio_consent_store_find(store, prints[i].fingerprint, &r) !=
+            ECUIO_OK) {
+            std::fprintf(stderr,
+                         "havne-cli: no consent to the part that declares "
+                         "a session for module 0x%X (fingerprint %s): it "
+                         "reads in the default session\n",
+                         unsigned{prints[i].rx_id},
+                         cli::hex_text(prints[i].fingerprint, 32).c_str());
+            continue;
+        }
+        st = ecuio_session_apply_consent(session, store, prints[i].fingerprint);
+    }
+    ecuio_consent_store_close(store);
+    return st;
+}
+
+} // namespace
+
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
                                 bool start_first)
@@ -423,22 +483,30 @@ ecuio_status_t create_consented(Output& out, const char* uri,
             return ECUIO_ERR_CONSENT_REQUIRED;
         }
     }
-    if (st != ECUIO_OK || g_found_store == nullptr) {
+    if (st != ECUIO_OK) {
         return st;
     }
-    st = ecuio_session_apply_consent(*session, g_found_store, g_found_print);
-    ecuio_consent_store_close(g_found_store);
-    g_found_store = nullptr;
+    if (g_found_store != nullptr) {
+        st =
+            ecuio_session_apply_consent(*session, g_found_store, g_found_print);
+        ecuio_consent_store_close(g_found_store);
+        g_found_store = nullptr;
+    }
+    if (st == ECUIO_OK) {
+        st = apply_declared(*session);
+    }
     if (st != ECUIO_OK) {
         *detail = ecuio_last_error_detail();
         ecuio_session_destroy(*session);
         *session = nullptr;
         return st;
     }
-    g_session_consent.applied = true;
-    std::memcpy(g_session_consent.fingerprint, g_found_print,
-                sizeof g_found_print);
-    g_session_consent.given_utc = g_found_utc;
+    if (g_found_utc != 0) {
+        g_session_consent.applied = true;
+        std::memcpy(g_session_consent.fingerprint, g_found_print,
+                    sizeof g_found_print);
+        g_session_consent.given_utc = g_found_utc;
+    }
     return st;
 }
 
@@ -454,24 +522,29 @@ int plugins_terms(int argc, char** argv)
     return run_plugins_terms(argv[3], json);
 }
 
-// plugins consent <pkg> --give <fingerprint>, --list or --withdraw <id>
-// [<fingerprint>], each with [--consent-store <path>]
+// plugins consent <pkg> --give <fingerprint>, --list, --withdraw <id>
+// [<fingerprint>] or --withdraw-file <fingerprint>, each with [--consent-store <path>]
 int plugins_consent(int argc, char** argv)
 {
     ConsentArgs a;
     if (!parse_consent(argc, argv, &a)) {
         std::fprintf(stderr,
                      "havne-cli: plugins consent takes <pkg> --give "
-                     "<fingerprint>, --list, or --withdraw <id> "
-                     "[<fingerprint>], each with [--consent-store <path>]\n");
+                     "<fingerprint>, --list, --withdraw <id> "
+                     "[<fingerprint>], or --withdraw-file <fingerprint>, each "
+                     "with [--consent-store <path>]\n");
         usage(stderr);
         return kExitUsage;
     }
     if (a.give != nullptr) {
         return run_plugins_give(a.package, a.give, a.store);
     }
-    return a.list ? run_plugins_list_consents(a.store)
-                  : run_plugins_withdraw(a.withdraw, a.withdraw_print, a.store);
+    if (a.list) {
+        return run_plugins_list_consents(a.store);
+    }
+    return a.withdraw_file != nullptr
+               ? run_plugins_withdraw(nullptr, a.withdraw_file, a.store)
+               : run_plugins_withdraw(a.withdraw, a.withdraw_print, a.store);
 }
 
 } // namespace cmd
