@@ -259,7 +259,7 @@ TEST(SignalsTest, SetValidationAcceptsAnEmptySet)
 {
     /* No defs: decodes nothing, may still declare channels (a filtered
      * log-only profile). count > 0 with no defs stays an error. */
-    static const ecuio_channel_decl_t kChan[] = {{0x7E8u, 0x7E0u, 0, 0}};
+    static const ecuio_channel_decl_t kChan[] = {{0x7E8u, 0x7E0u, 0, 0, {}}};
     ecuio_signal_set_t set = {};
     set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     EXPECT_EQ(ecuio_validate_signal_set(&set, nullptr), ECUIO_VALIDATE_OK);
@@ -296,9 +296,9 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
     for (int i = 0; i < 3; ++i) {
         std::snprintf(defs[i].name, sizeof defs[i].name, "Signal %d", i);
     }
-    ecuio_channel_decl_t channels[3] = {{0x7E8u, 0x7E0u, 0, 0},
-                                        {0x7E9u, 0x7E1u, 0, 0},
-                                        {0x7EAu, 0x7E2u, 0, 0}};
+    ecuio_channel_decl_t channels[3] = {{0x7E8u, 0x7E0u, 0, 0, {}},
+                                        {0x7E9u, 0x7E1u, 0, 0, {}},
+                                        {0x7EAu, 0x7E2u, 0, 0, {}}};
     ecuio_signal_set_t set = {};
     set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     set.count = 3;
@@ -325,10 +325,26 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
     channels[1].flags = 1;
     expect("channel flags", &set, ECUIO_VALIDATE_ERR_CHANNEL_RESERVED, 1u);
     channels[1].flags = 0;
-    channels[2].reserved = 0x80000000u;
-    expect("channel reserved", &set, ECUIO_VALIDATE_ERR_CHANNEL_RESERVED, 2u);
-    channels[2].reserved = 0;
+    for (uint8_t& r : channels[2].reserved) {
+        r = 0x80;
+        expect("channel reserved", &set, ECUIO_VALIDATE_ERR_CHANNEL_RESERVED,
+               2u);
+        r = 0;
+    }
     expect("valid again", &set, ECUIO_VALIDATE_OK, UINT32_MAX);
+    for (unsigned v = 0; v < 256; ++v) {
+        channels[1].session = static_cast<uint8_t>(v);
+        const bool taken = v == ECUIO_CHANNEL_SESSION_NONE ||
+                           v == ECUIO_CHANNEL_SESSION_DEFAULT ||
+                           v == ECUIO_CHANNEL_SESSION_EXTENDED;
+        ecuio_validation_t why{};
+        EXPECT_EQ(ecuio_validate_signal_set(&set, &why),
+                  taken ? ECUIO_VALIDATE_OK
+                        : ECUIO_VALIDATE_ERR_CHANNEL_SESSION)
+            << "session " << v;
+        EXPECT_EQ(why.index, taken ? UINT32_MAX : 1u) << "session " << v;
+    }
+    channels[1].session = 0;
 
     expect("NULL set", nullptr, ECUIO_VALIDATE_ERR_NULL, UINT32_MAX);
     ecuio_signal_set_t whole = set;

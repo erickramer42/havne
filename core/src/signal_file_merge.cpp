@@ -15,6 +15,7 @@
 #include "json_build.h"
 #include "request_engine.h"
 #include "signal_file_build.h"
+#include "sha256.h"
 #include "signal_file_merge.h"
 
 #include <algorithm>
@@ -115,6 +116,7 @@ std::string merger::compose()
     }
     settle_expressions();
     check_bounds();
+    settle_sessions();
     return write();
 }
 
@@ -188,6 +190,15 @@ void merger::join_module(uint32_t p, const ecuio_ecus::ecu& e,
     }
     if (have.name.empty() && name != nullptr) {
         have.name = name->text;
+    }
+    if (const Value* session = entry.find("session")) {
+        if (session->text == "default") {
+            if (have.said_default == ECUIO_SIGNAL_PART_NONE) {
+                have.said_default = p;
+            }
+        } else {
+            have.said_extended.push_back(p);
+        }
     }
     pt.module_of[e.id] = m;
 }
@@ -303,6 +314,13 @@ Value merger::written_parts() const
             add(entry, "plugin", std::move(plugin));
         }
         add(entry, "source", written_source(f.source));
+        if (!f.plugin.empty() ? f.consent_fingerprint : !f.bytes.empty()) {
+            add(entry, "fingerprint",
+                text_value(!f.plugin.empty()
+                               ? ecuio_sha256::hex(f.fingerprint)
+                               : ecuio_sha256::hex_of(f.bytes.data(),
+                                                      f.bytes.size())));
+        }
         list.items.push_back(std::move(entry));
     }
     return list;
@@ -323,6 +341,20 @@ Value merger::written_ecus() const
         }
         add(entry, "rx", text_value(hex(ids_.addr(m).rx)));
         add(entry, "tx", text_value(hex(ids_.addr(m).tx)));
+        const uint8_t session = session_of(m);
+        if (session != ECUIO_CHANNEL_SESSION_NONE) {
+            add(entry, "session",
+                text_value(session == ECUIO_CHANNEL_SESSION_DEFAULT
+                               ? "default"
+                               : "extended"));
+        }
+        if (session == ECUIO_CHANNEL_SESSION_EXTENDED) {
+            Value asked = empty_of(Type::array);
+            for (const uint32_t p : modules_[m].said_extended) {
+                asked.items.push_back(whole_value(p));
+            }
+            add(entry, "session_parts", std::move(asked));
+        }
         if (modules_[m].part != ECUIO_SIGNAL_PART_NONE) {
             add(entry, "part", whole_value(modules_[m].part));
         }
@@ -511,6 +543,7 @@ ecuio_status_t ecuio_signal_file_merge(const ecuio_signal_file_t* const* parts,
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
         std::unique_ptr<ecuio_signal_file> file(made);
+        file->parts_merged_here = true;
         merge.give_notes(*file);
         *out = file.release();
         ecuio_detail_clear();

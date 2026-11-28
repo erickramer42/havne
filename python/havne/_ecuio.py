@@ -47,6 +47,9 @@ ECUIO_CAN_STATE_SLEEPING = 6
 ECUIO_CAN_STATE_STOPPED = 5
 ECUIO_CAN_STATE_UNKNOWN = 0
 ECUIO_CAN_UP = 1
+ECUIO_CHANNEL_SESSION_DEFAULT = 1
+ECUIO_CHANNEL_SESSION_EXTENDED = 3
+ECUIO_CHANNEL_SESSION_NONE = 0
 ECUIO_CHECK_ASLEEP = 7
 ECUIO_CHECK_DEFAULT_GAP_US = 0xf4240
 ECUIO_CHECK_DEFAULT_RATE_DROP_X100 = 0x3e8
@@ -168,6 +171,7 @@ ECUIO_CONSENT_LINE_STABILITY = 11
 ECUIO_CONSENT_LINE_WARRANTY = 17
 ECUIO_CONSENT_LINE_WARRANTY_READ = 18
 ECUIO_CONSENT_LINE_WRITE_ON_ASK = 6
+ECUIO_CONSENT_RECORD_FILE = 1
 ECUIO_CONSENT_SET_CONVERSATION = 1
 ECUIO_CONSENT_SET_READ = 2
 ECUIO_CONSENT_SET_WRITE = 4
@@ -374,6 +378,8 @@ ECUIO_NOTE_MODULE_RENAMED = 5
 ECUIO_NOTE_PART_LEFT_OUT = 7
 ECUIO_NOTE_REPLACED_BY_ADDRESS = 1
 ECUIO_NOTE_REPLACED_BY_KEY = 2
+ECUIO_NOTE_SESSION_OVERRULED = 9
+ECUIO_NOTE_SESSION_STANDARD = 10
 ECUIO_NOTE_SIGNAL_LEFT_OUT = 8
 ECUIO_NOTE_TEXT_LEN = 0x180
 ECUIO_OBDB_ALONE = 1
@@ -539,6 +545,14 @@ ECUIO_REFERENCE_ID = 0
 ECUIO_REFERENCE_KEY = 1
 ECUIO_SERIAL_DEVICE_LEN = 128
 ECUIO_SERIAL_NAME_LEN = 128
+ECUIO_SESSION_IDLE_DEFAULT = 2
+ECUIO_SESSION_IDLE_NONE = 0
+ECUIO_SESSION_IDLE_NOT_ALLOWED = 1
+ECUIO_SESSION_IDLE_NOT_READ = 5
+ECUIO_SESSION_IDLE_OBD_ITEM = 6
+ECUIO_SESSION_IDLE_OFF = 4
+ECUIO_SESSION_IDLE_RETRY = 7
+ECUIO_SESSION_IDLE_STANDARD = 3
 ECUIO_SESSION_INFO_LISTEN_ONLY = 16
 ECUIO_SESSION_INFO_MAX_CHANNELS = 4
 ECUIO_SESSION_INFO_PENDING_OFF = 8
@@ -552,6 +566,10 @@ ECUIO_SESSION_INFO_VBATT = 1
 ECUIO_SESSION_INFO_VERSIONS = 2
 ECUIO_SESSION_LOSSES_MAX = 3
 ECUIO_SESSION_LOSS_WINDOW_MS = 0xea60
+ECUIO_SESSION_SOURCE_CONVERSATION = 3
+ECUIO_SESSION_SOURCE_NONE = 0
+ECUIO_SESSION_SOURCE_SET = 2
+ECUIO_SESSION_SOURCE_URI = 1
 ECUIO_SESSION_STATE_ABANDONED = 5
 ECUIO_SESSION_STATE_ENTERED = 2
 ECUIO_SESSION_STATE_ENTERING = 1
@@ -692,6 +710,7 @@ ECUIO_VALIDATE_ERR_CHANNELS_NULL = -10
 ECUIO_VALIDATE_ERR_CHANNEL_COUNT = -11
 ECUIO_VALIDATE_ERR_CHANNEL_ID = -12
 ECUIO_VALIDATE_ERR_CHANNEL_RESERVED = -26
+ECUIO_VALIDATE_ERR_CHANNEL_SESSION = -27
 ECUIO_VALIDATE_ERR_COMPUTED = 20
 ECUIO_VALIDATE_ERR_COMPUTED_CHAIN = -23
 ECUIO_VALIDATE_ERR_COMPUTED_INPUT = -22
@@ -824,6 +843,9 @@ class ecuio_consent_store_t(Structure):
     pass
 
 class ecuio_csv_guess_t(Structure):
+    pass
+
+class ecuio_declared_print_t(Structure):
     pass
 
 class ecuio_display_value_t(Structure):
@@ -1169,7 +1191,8 @@ ecuio_channel_decl_t._fields_ = [
     ('rx_id', c_uint32),
     ('tx_id', c_uint32),
     ('flags', c_uint32),
-    ('reserved', c_uint32),
+    ('session', c_uint8),
+    ('reserved', (c_uint8 * 3)),
 ]
 ecuio_dtc_list_t._fields_ = [
     ('outcome', c_uint8),
@@ -1258,7 +1281,9 @@ ecuio_channel_support_t._fields_ = [
     ('session_nrc', c_uint8),
     ('session_entries', c_uint16),
     ('session_lost', c_uint16),
-    ('open_reasons', c_uint32),
+    ('open_reasons', c_uint16),
+    ('session_source', c_uint8),
+    ('session_idle', c_uint8),
     ('reserved', (c_uint32 * 1)),
 ]
 ecuio_check_finding_t._fields_ = [
@@ -1385,6 +1410,7 @@ ecuio_consent_record_t._fields_ = [
     ('fingerprint', (c_uint8 * 32)),
     ('terms_sha256', (c_uint8 * 32)),
     ('publisher', (c_char * 128)),
+    ('name', (c_char * 128)),
     ('reserved', (c_uint32 * 8)),
 ]
 ecuio_csv_guess_t._fields_ = [
@@ -1395,6 +1421,12 @@ ecuio_csv_guess_t._fields_ = [
     ('map_offset', c_uint32),
     ('map_length', c_uint32),
     ('reserved', (c_uint64 * 3)),
+]
+ecuio_declared_print_t._fields_ = [
+    ('rx_id', c_uint32),
+    ('flags', c_uint32),
+    ('fingerprint', (c_uint8 * 32)),
+    ('reserved', (c_uint32 * 4)),
 ]
 ecuio_display_value_t._fields_ = [
     ('value', c_double),
@@ -2153,7 +2185,8 @@ ecuio_signal_module_t._fields_ = [
     ('rx_id', c_uint32),
     ('tx_id', c_uint32),
     ('part', c_uint32),
-    ('reserved', (c_uint32 * 5)),
+    ('session', c_uint32),
+    ('reserved', (c_uint32 * 4)),
     ('id', (c_char * 32)),
     ('name', (c_char * 64)),
 ]
@@ -2341,6 +2374,7 @@ FUNCTIONS = {
     'ecuio_consent_store_find': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint8), POINTER(ecuio_consent_record_t)]),  # plugin.h
     'ecuio_consent_store_get': (c_int, [POINTER(ecuio_consent_store_t), c_uint32, POINTER(ecuio_consent_record_t)]),  # plugin.h
     'ecuio_consent_store_give': (c_int, [POINTER(ecuio_consent_store_t), POINTER(ecuio_plugin_t), c_uint64]),  # plugin.h
+    'ecuio_consent_store_give_file': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, c_size_t, c_char_p, c_uint64]),  # plugin.h
     'ecuio_consent_store_latest': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(ecuio_consent_record_t)]),  # plugin.h
     'ecuio_consent_store_open': (c_int, [c_char_p, POINTER(POINTER(ecuio_consent_store_t))]),  # plugin.h
     'ecuio_consent_store_withdraw': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(c_uint8)]),  # plugin.h
@@ -2484,6 +2518,7 @@ FUNCTIONS = {
     'ecuio_session_clear_diagnostics_with': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, c_uint32]),  # core.h
     'ecuio_session_close': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_create': (c_int, [c_char_p, POINTER(POINTER(ecuio_session_t))]),  # core.h
+    'ecuio_session_declared_prints': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_declared_print_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_destroy': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_get_absent_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_awake': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # core.h
