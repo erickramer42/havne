@@ -44,7 +44,8 @@ inline const char* dump_end_word(uint32_t end)
                                         "voltage_high",
                                         "written",
                                         "check_failed",
-                                        "recovery_needed"};
+                                        "recovery_needed",
+                                        "recovered"};
     return end < sizeof words / sizeof words[0] ? words[end] : "unknown";
 }
 
