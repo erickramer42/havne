@@ -141,6 +141,11 @@ void ecuio_record_modules(ecuio_record_link* link, uint32_t closed,
                           uint32_t no_room, const uint8_t* reasons,
                           uint32_t count);
 
+/* On a requesting worker: channel's session state (ECUIO_SESSION_STATE_*)
+ * moved, or the session was lost; carried, each module's latest winning */
+void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
+                          uint8_t state, uint8_t nrc, bool lost);
+
 /* Never names the copy: its name is the contents' checksum, and recordings get shared */
 void ecuio_record_operation(ecuio_record_link* link, const char* id,
                             uint32_t rx, uint64_t bytes, uint32_t end);

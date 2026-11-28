@@ -60,6 +60,7 @@ constexpr uint32_t kRecordTiming = 3;
 constexpr uint32_t kRecordConditions = 4;
 constexpr uint32_t kRecordModules = 5;
 constexpr uint32_t kRecordOperation = 6;
+constexpr uint32_t kRecordSessions = 7;
 
 struct link_body {
     uint64_t host_us;
@@ -74,6 +75,14 @@ struct modules_body {
     uint32_t closed;
     uint32_t no_room;
     uint8_t reasons[ECUIO_MAX_CHANNELS];
+};
+
+struct sessions_body {
+    uint64_t host_us;
+    uint32_t changed;
+    uint32_t lost;
+    uint8_t state[ECUIO_MAX_CHANNELS];
+    uint8_t nrc[ECUIO_MAX_CHANNELS];
 };
 
 /* A run's start or end (ecuio/operation.h): its plan's id, its module's
@@ -220,6 +229,8 @@ struct ecuio_recorder {
     link_body pending_link{};
     bool modules_pending = false;
     modules_body pending_modules{};
+    bool sessions_pending = false;
+    sessions_body pending_sessions{};
     uint32_t operations_pending = 0;
     operation_body pending_operations[kCarryOperations] = {};
     uint64_t timing_next_us = kTimingEveryUs;
@@ -413,6 +424,7 @@ struct ecuio_recorder {
 
     void take_link(const uint8_t* body, size_t size);
     void take_modules(const uint8_t* body, size_t size);
+    void take_sessions(const uint8_t* body, size_t size);
     void take_operation(const uint8_t* body, size_t size);
     void take_carried();
 

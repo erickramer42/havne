@@ -125,7 +125,8 @@ void recording_export::head_line(const std::string& line)
     if (rows::starts_with(p, n, rows::kPluginKey) ||
         rows::starts_with(p, n, rows::kConversationKey) ||
         rows::starts_with(p, n, rows::kConsentKey) ||
-        rows::starts_with(p, n, rows::kModuleKey)) {
+        rows::starts_with(p, n, rows::kModuleKey) ||
+        rows::starts_with(p, n, rows::kSessionKey)) {
         events_head_.push_back(line);
         return;
     }
@@ -188,7 +189,8 @@ void recording_export::activity_line(const std::string& line)
         return;
     }
     if (raw_ || kind == "link" || kind == "drop" || kind == "asleep" ||
-        kind == "module" || kind == "operation" || kind == "envelope") {
+        kind == "module" || kind == "session" || kind == "operation" ||
+        kind == "envelope") {
         range_starts();
         events_body_.push_back(line);
         return;

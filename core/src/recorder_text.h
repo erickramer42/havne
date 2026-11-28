@@ -75,6 +75,7 @@ std::string absolute(const std::string& path);
 std::string link_text(int32_t state, uint32_t episodes);
 std::string module_text(uint32_t rx, bool closed, bool no_room,
                         uint8_t reasons);
+std::string session_text(uint32_t rx, uint8_t state, uint8_t nrc, bool lost);
 std::string operation_text(const char* id, uint32_t rx, uint64_t bytes,
                            uint32_t end);
 std::string envelope_text(uint32_t rx, uint32_t volts_mv, int32_t rpm,
