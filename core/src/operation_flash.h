@@ -42,6 +42,7 @@ struct flash_sector {
     uint64_t address = 0;
     uint64_t bytes = 0;
     uint64_t offset = 0; /* into its step's image */
+    uint64_t flat = 0;   /* into the images end to end */
 };
 
 struct flash_run {
@@ -65,6 +66,8 @@ struct flash_run {
     uint64_t sent = 0;
     uint64_t written = 0;
     uint32_t done_sectors = 0;
+    const uint8_t* source =
+        nullptr; /* the images end to end; else the plan's */
     flash_sector sectors[ECUIO_PLUGIN_MAX_SECTORS] = {};
 };
 
@@ -80,7 +83,8 @@ inline bool flash_locate(const plan& p, const sector& c, flash_sector* out,
             out->address = c.address;
             out->bytes = c.bytes;
             out->offset = c.address - s.address;
-            *flat = base + out->offset;
+            out->flat = base + out->offset;
+            *flat = out->flat;
             return true;
         }
         base += s.bytes;
@@ -88,11 +92,18 @@ inline bool flash_locate(const plan& p, const sector& c, flash_sector* out,
     return false;
 }
 
+inline const uint8_t* flash_image(const plan& p, const uint8_t* source,
+                                  const flash_sector& f)
+{
+    return source != nullptr ? source + f.flat
+                             : p.steps[f.step].blob.data() + f.offset;
+}
+
 /* The sectors to write: each whose image differs from current (the
  * images' bytes end to end, as a copy of them holds), every one with
  * no current, or with a dfi that isn't plain */
 inline uint32_t flash_select(const plan& p, const uint8_t* current,
-                             flash_sector* out)
+                             flash_sector* out, const uint8_t* source = nullptr)
 {
     bool plain = current != nullptr;
     for (const step& s : p.steps) {
@@ -105,7 +116,7 @@ inline uint32_t flash_select(const plan& p, const uint8_t* current,
         if (!flash_locate(p, c, &f, &flat)) {
             continue;
         }
-        const uint8_t* img = p.steps[f.step].blob.data() + f.offset;
+        const uint8_t* img = flash_image(p, source, f);
         if (!plain || std::memcmp(img, current + flat,
                                   static_cast<size_t>(c.bytes)) != 0) {
             out[n++] = f;
@@ -115,20 +126,23 @@ inline uint32_t flash_select(const plan& p, const uint8_t* current,
 }
 
 inline void flash_begin(flash_run& r, const plan& p, uint32_t wire_max,
-                        const uint8_t* current)
+                        const uint8_t* current, const uint8_t* source = nullptr)
 {
     r = flash_run{};
     r.p = &p;
+    r.source = source;
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
-    r.chosen = flash_select(p, current, r.sectors);
+    r.chosen = flash_select(p, current, r.sectors, source);
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
 }
 
 inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
-                             const std::vector<sector>& list)
+                             const std::vector<sector>& list,
+                             const uint8_t* source = nullptr)
 {
     r = flash_run{};
     r.p = &p;
+    r.source = source;
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
     for (const sector& c : list) {
         uint64_t flat = 0;
@@ -194,7 +208,7 @@ inline uint32_t flash_request(const flash_run& r, uint8_t* out)
         const flash_sector& c = r.sectors[r.sector];
         const uint32_t n = flash_block_bytes(r);
         *at++ = r.counter;
-        std::memcpy(at, r.p->steps[c.step].blob.data() + c.offset + r.sent, n);
+        std::memcpy(at, flash_image(*r.p, r.source, c) + r.sent, n);
         return static_cast<uint32_t>(at - out) + n;
     }
     if (r.at == flash_stage::exit) {

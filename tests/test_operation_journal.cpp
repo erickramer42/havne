@@ -181,6 +181,43 @@ TEST(OperationJournalTest, AJournalNoHavneReadsIsTakenAsMidFlash)
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
+TEST(OperationJournalTest, ARestoresSourceReadsBackAndAnOddOneDoesnt)
+{
+    Folder f("-journal-restore");
+    const std::string folder = f.path.u8string();
+    const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
+    journal_mark m;
+    m.state = journal_state::writing;
+    for (const bool raw : {false, true}) {
+        journal_head h = head_of();
+        h.restore = raw ? std::string(64, 'c') : "back.havnedump";
+        h.raw = raw;
+        std::ofstream(path, std::ios::binary)
+            << ecuio_operation::journal_text(h, m);
+        ecuio_operation::journal_record j;
+        std::string why;
+        ASSERT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+                  journal_found::unfinished)
+            << why;
+        EXPECT_EQ(j.head.restore, h.restore);
+        EXPECT_EQ(j.head.raw, raw);
+    }
+    const std::string plain = ecuio_operation::journal_text(head_of(), m);
+    const std::string at = ",\n  \"utc\"";
+    for (const char* odd :
+         {"[]", "{}", "{\"copy\": \"\"}", "{\"copy\": 1}",
+          "{\"copy\": \"a\", \"raw\": \"b\"}", "{\"name\": \"a\"}"}) {
+        std::string text = plain;
+        text.insert(text.find(at), std::string(",\n  \"restore\": ") + odd);
+        std::ofstream(path, std::ios::binary) << text;
+        ecuio_operation::journal_record j;
+        std::string why;
+        EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+                  journal_found::failed)
+            << odd;
+    }
+}
+
 TEST(OperationJournalTest, AWriterOpenedAgainWritesAgain)
 {
     Folder f("-journal-again");

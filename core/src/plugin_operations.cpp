@@ -286,8 +286,9 @@ void read_sha(const Value& sha, const std::string& what, uint8_t* out)
 void read_flash(const Value& v, ecuio_operation::flash& f)
 {
     expect(v, Type::object, "the flash");
-    only_keys(v, {"erase", "check", "pass", "sectors", "overwrite_safe"},
-              "the flash");
+    only_keys(
+        v, {"erase", "check", "pass", "sectors", "overwrite_safe", "restore"},
+        "the flash");
     f.erase = static_cast<uint16_t>(
         hex_of(required(v, "erase", "the flash"), 2, 2, "the flash's erase"));
     f.check = static_cast<uint16_t>(
@@ -319,6 +320,10 @@ void read_flash(const Value& v, ecuio_operation::flash& f)
         expect(*safe, Type::boolean, "the flash's overwrite_safe");
         f.overwrite_safe = safe->boolean;
     }
+    if (const Value* restore = v.find("restore")) {
+        expect(*restore, Type::boolean, "the flash's restore");
+        f.restore = restore->boolean;
+    }
 }
 
 step read_flash_step(const Value& v)
@@ -326,7 +331,7 @@ step read_flash_step(const Value& v)
     expect(v, Type::object, "a step");
     only_keys(v,
               {"step", "name", "session", "address", "address_bytes",
-               "size_bytes", "dfi", "file", "sha256"},
+               "size_bytes", "dfi", "file", "sha256", "bytes"},
               "a flash's step");
     (void)word_of(required(v, "step", "a step"), {"download"}, "step",
                   " isn't one a flash runs: \"download\"");
@@ -345,9 +350,40 @@ step read_flash_step(const Value& v)
     if (const Value* dfi = v.find("dfi")) {
         s.dfi = static_cast<uint8_t>(hex_of(*dfi, 1, 1, what + "'s dfi"));
     }
-    s.file = path_of(required(v, "file", what), what + "'s file");
+    const Value* file = v.find("file");
+    const Value* bytes = v.find("bytes");
+    if (file == nullptr) {
+        if (const Value* sha = v.find("sha256")) {
+            refuse(*sha, what + " has no file for its sha256");
+        }
+        s.bytes = static_cast<uint64_t>(whole_of(required(v, "bytes", what), 1,
+                                                 ECUIO_DUMP_IMAGE_MAX,
+                                                 what + "'s bytes"));
+        return s;
+    }
+    if (bytes != nullptr) {
+        refuse(*bytes, what + " has a file, whose length is its bytes");
+    }
+    s.file = path_of(*file, what + "'s file");
     read_sha(required(v, "sha256", what), what, s.sha256);
     return s;
+}
+
+/* A flash's images are its own bins, or, for one that only restores a
+ * copy, none */
+void judge_images(const Value& steps, const plan& out, const std::string& what)
+{
+    size_t files = 0;
+    for (const step& s : out.steps) {
+        files += s.file.empty() ? 0u : 1u;
+    }
+    if (files != 0 && files != out.steps.size()) {
+        refuse(steps, what + "'s downloads each name a file, or none does");
+    }
+    if (files == 0 && !out.writes.restore) {
+        refuse(steps, what + "'s downloads name no file: only a flash that "
+                             "restores a copy (\"restore\": true) has none");
+    }
 }
 
 void read_download(const Value& v, const std::string& what,
@@ -575,6 +611,9 @@ plan read_operation(const Value& op, const conversation& c)
         read_ident(*list, c, out);
     }
     read_steps(required(op, "steps", what), out);
+    if (out.has_flash) {
+        judge_images(required(op, "steps", what), out, what);
+    }
     if (out.has_kernel &&
         (out.helper.routine_name.empty() || out.steps.empty())) {
         refuse(op, what + " is a kernel read: a download, its routine, then "
@@ -668,7 +707,9 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
             read_blob(*steps.items[0].find("file"), op.helper.file,
                       op.helper.sha256, op.helper.blob);
         }
-        for (size_t s = 0; op.has_flash && s < op.steps.size(); ++s) {
+        for (size_t s = 0; op.has_flash && !ecuio_operation::restore_only(op) &&
+                           s < op.steps.size();
+             ++s) {
             step& d = op.steps[s];
             read_blob(*steps.items[s].find("file"), d.file, d.sha256, d.blob);
             d.bytes = d.blob.size();

@@ -870,6 +870,9 @@ PACKED6["operations"] = [{
 }]
 FL = OPS + [0]
 FF = FL + ["flash"]
+RESTORE_ONLY = changed(changed(PACKED6, FF + ["restore"], True), ["files", "code.bin"], DELETE)
+RESTORE_ONLY["operations"][0]["steps"] = [
+    dict({k: v for k, v in FLASH_STEP.items() if k not in ("file", "sha256")}, bytes=512)]
 FLASHES = [
     ("a flash", PACKED6, [], None, True),
     ("a flash with no flash", PACKED6, FF, DELETE, False),
@@ -895,4 +898,9 @@ FLASHES = [
     ("an image with a dfi", PACKED6, FL + ["steps", 0, "dfi"], "11", True),
     ("an image with no sha256", PACKED6, FL + ["steps", 0, "sha256"], DELETE, False),
     ("an image with bytes", PACKED6, FL + ["steps", 0, "bytes"], 512, False),
+    ("a flash that restores", PACKED6, FF + ["restore"], True, True),
+    ("a flash's restore that is a word", PACKED6, FF + ["restore"], "yes", False),
+    ("a restore's image of bytes alone", RESTORE_ONLY, [], None, True),
+    ("a restore's image of bytes and a sha256", RESTORE_ONLY, FL + ["steps", 0, "sha256"],
+     FLASH_STEP["sha256"], False),
 ]

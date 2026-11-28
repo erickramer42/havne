@@ -389,7 +389,9 @@ ECUIO_OBDB_NOTE_CONVERTED = 0
 ECUIO_OBDB_NOTE_FILE = 3
 ECUIO_OBDB_NOTE_SKIPPED = 2
 ECUIO_OPERATION_BATTERY_SUPPORT = 4
+ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION = 0x800
 ECUIO_OPERATION_CHECK_DFI_CLAIMED = 0x400
+ECUIO_OPERATION_CHECK_IDENT_UNCHECKED = 0x1000
 ECUIO_OPERATION_CHECK_IDENT_UNREAD = 0x200
 ECUIO_OPERATION_CHECK_KMH = 2
 ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE = 64
@@ -423,6 +425,8 @@ ECUIO_OPERATION_END_VOLTAGE_HIGH = 15
 ECUIO_OPERATION_END_VOLTAGE_LOW = 14
 ECUIO_OPERATION_END_WRITTEN = 16
 ECUIO_OPERATION_FLASH_OVERWRITE_SAFE = 1
+ECUIO_OPERATION_FLASH_RESTORE = 2
+ECUIO_OPERATION_FLASH_RESTORE_ONLY = 4
 ECUIO_OPERATION_KIND_DUMP = 1
 ECUIO_OPERATION_KIND_FLASH = 3
 ECUIO_OPERATION_KIND_KERNEL_READ = 2
@@ -442,6 +446,7 @@ ECUIO_OPERATION_PHASE_SAVING = 6
 ECUIO_OPERATION_PHASE_UNLOCKING = 3
 ECUIO_OPERATION_PHASE_VERIFYING = 11
 ECUIO_OPERATION_PHASE_WRITING = 10
+ECUIO_OPERATION_RAW_IMAGE = 16
 ECUIO_OPERATION_RECOVER = 8
 ECUIO_PART_PLUGIN = 1
 ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
@@ -540,6 +545,8 @@ ECUIO_RECOVERY_NEEDED = 1
 ECUIO_RECOVERY_NONE = 0
 ECUIO_RECOVERY_NOTHING_ERASED = 2
 ECUIO_RECOVERY_RECOVERED = 3
+ECUIO_RECOVERY_RESTORE = 4
+ECUIO_RECOVERY_RESTORE_RAW = 8
 ECUIO_RECOVERY_UNREADABLE = 2
 ECUIO_REFERENCE_ID = 0
 ECUIO_REFERENCE_KEY = 1
@@ -2541,6 +2548,7 @@ FUNCTIONS = {
     'ecuio_session_journal_folder': (c_int, [POINTER(ecuio_session_t), c_char_p]),  # operation.h
     'ecuio_session_keep_awake': (c_int, [POINTER(ecuio_session_t), c_uint32, c_char_p]),  # core.h
     'ecuio_session_operation_cancel': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
+    'ecuio_session_operation_restore': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p, c_char_p]),  # operation.h
     'ecuio_session_operation_start': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p]),  # operation.h
     'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h
     'ecuio_session_read_diagnostics': (c_int, [POINTER(ecuio_session_t)]),  # core.h

@@ -131,7 +131,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     r.operation = operation;
     r.attempts = o.attempts;
     r.sectors = static_cast<uint16_t>(o.journal_sectors);
-    r.flags = o.copy_pinned ? ECUIO_RECOVERY_COPY_PINNED : 0u;
+    r.flags = o.recovery_flags;
     if (written) {
         r.state = ECUIO_RECOVERY_RECOVERED;
         r.sectors_written = r.sectors;

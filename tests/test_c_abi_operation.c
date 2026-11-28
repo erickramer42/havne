@@ -98,6 +98,9 @@ int c_abi_operation(void)
          ECUIO_OPERATION_CHECK_ON_BATTERY == 0x80u &&
          ECUIO_OPERATION_CHECK_VOLTS_SAG == 0x100u &&
          ECUIO_OPERATION_CHECK_IDENT_UNREAD == 0x200u &&
+         ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == 0x800u &&
+         ECUIO_OPERATION_CHECK_IDENT_UNCHECKED == 0x1000u &&
+         ECUIO_OPERATION_RAW_IMAGE == 0x10u &&
          ECUIO_OPERATION_BATTERY_SUPPORT == 4u &&
          ECUIO_OPERATION_END_VOLTAGE_HIGH == 15u;
     if (!ok) {
@@ -110,6 +113,8 @@ int c_abi_operation(void)
     request.struct_size = sizeof request;
     state.struct_size = sizeof state;
     ok = ok && ecuio_session_operation_start(NULL, &request, "") ==
+                   ECUIO_ERR_NULL_ARGUMENT;
+    ok = ok && ecuio_session_operation_restore(NULL, &request, "", "", NULL) ==
                    ECUIO_ERR_NULL_ARGUMENT;
     ok = ok && ecuio_session_operation_cancel(NULL) == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok &&

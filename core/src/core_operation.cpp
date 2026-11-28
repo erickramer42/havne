@@ -161,15 +161,15 @@ ecuio_status_t refuse(ecuio_status_t status, const char* words)
 }
 
 /* The request by itself */
-ecuio_status_t judge_request(const ecuio_operation_request_t& q)
+ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
 {
     if (q.struct_size < sizeof q) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags &
-         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER)) != 0) {
+    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+                     ECUIO_OPERATION_RAW_IMAGE)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -178,6 +178,10 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q)
             return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                           "the request's reserved words are zero");
         }
+    }
+    if ((q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0 && !restore) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "only a restore takes a raw image");
     }
     return ECUIO_OK;
 }
@@ -509,8 +513,12 @@ std::string folder_key(const std::string& folder)
  * would miss the journal */
 ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
                           uint32_t channel, bool recover, const char* copy,
-                          const char* folder)
+                          const char* folder, bool restore)
 {
+    if (ecuio_operation::restore_only(p) && !restore) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "this plan carries no image: it only restores a copy");
+    }
     if (p.has_flash && !s->journal_folder.empty() &&
         folder_key(s->journal_folder) != folder_key(folder)) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -551,18 +559,73 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
     return st;
 }
 
+/* The module talking, its requests fitting the adapter, its level open or
+ * the unlock allowed */
+ecuio_status_t judge_module(ecuio_session_t* s, const plan& p,
+                            ecuio_bound_channel& b, uint32_t channel,
+                            uint32_t flags, bool* open)
+{
+    ecuio_conversation_report report;
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        report = b.published;
+    }
+    if (report.state != ecuio_conversation_state::talking) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the module's code isn't talking on this channel");
+    }
+    ecuio_status_t st = p.has_flash ? ECUIO_OK : fits(p, b.talk_bound.load());
+    st = st == ECUIO_OK ? helper_fits(p, b.write_bound.load()) : st;
+    st = st == ECUIO_OK ? judge_level(p, report, flags, open) : st;
+    if (st == ECUIO_OK && (flags & ECUIO_OPERATION_RECOVER) != 0 && !*open) {
+        st = ecuio_session_unlock_judge(s, b, channel, p.level, nullptr);
+    }
+    return st;
+}
+
+/* A restore's image, judged before anything is sent; none for a flash */
+ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
+                           uint32_t flags, const char* folder,
+                           const char* image,
+                           ecuio_operation::restore_source* src)
+{
+    if (image == nullptr) {
+        return ECUIO_OK;
+    }
+    const ecuio_status_t st = ecuio_operation::restore_open(
+        *s->conversation, p, folder, image,
+        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
+        (flags & ECUIO_OPERATION_RECOVER) != 0, src);
+    return st == ECUIO_OK ? ecuio_operation::restore_identity(s, p, src) : st;
+}
+
+session_run* run_of(ecuio_session_t* s)
+{
+    session_run* o = s->operation.get();
+    if (o == nullptr) {
+        s->operation.reset(new session_run());
+        o = s->operation.get();
+        s->operation_live.store(o, std::memory_order_release);
+    } else if (o->sink != nullptr) {
+        o->sink->close(); /* the run before: its writer joined */
+    }
+    return o;
+}
+
 ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
-                     const char* folder, const char* copy)
+                     const char* folder, const char* copy,
+                     const char* image = nullptr)
 {
     const plan* p = nullptr;
     uint32_t channel = 0;
-    ecuio_status_t st = judge_request(q);
+    const bool restore = image != nullptr;
+    ecuio_status_t st = judge_request(q, restore);
     st = st == ECUIO_OK ? find_plan(s, q, &p, &channel) : st;
     if (st != ECUIO_OK) {
         return st;
     }
     const bool recover = (q.flags & ECUIO_OPERATION_RECOVER) != 0;
-    st = judge_hold(s, *p, channel, recover, copy, folder);
+    st = judge_hold(s, *p, channel, recover, copy, folder, restore);
     if (st != ECUIO_OK) {
         return st;
     }
@@ -577,25 +640,10 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "only a flash is judged against a copy");
     }
-    ecuio_conversation_report report;
-    {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        report = b->published;
-    }
-    if (report.state != ecuio_conversation_state::talking) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the module's code isn't talking on this channel");
-    }
-    st = p->has_flash ? ECUIO_OK : fits(*p, b->talk_bound.load());
-    st = st == ECUIO_OK ? helper_fits(*p, b->write_bound.load()) : st;
-    if (st != ECUIO_OK) {
-        return st;
-    }
     bool open = false;
-    st = judge_level(*p, report, q.flags, &open);
-    if (st == ECUIO_OK && recover && !open) {
-        st = ecuio_session_unlock_judge(s, *b, channel, p->level, nullptr);
-    }
+    st = judge_module(s, *p, *b, channel, q.flags, &open);
+    ecuio_operation::restore_source src;
+    st = st == ECUIO_OK ? open_source(s, *p, q.flags, folder, image, &src) : st;
     if (st != ECUIO_OK) {
         return st;
     }
@@ -605,20 +653,17 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
+    checks |= src.checks;
     awake_claim claim{s, held};
-    session_run* o = s->operation.get();
-    if (o == nullptr) {
-        s->operation.reset(new session_run());
-        o = s->operation.get();
-        s->operation_live.store(o, std::memory_order_release);
-    } else if (o->sink != nullptr) {
-        o->sink->close(); /* the run before: its writer joined */
-    }
+    session_run* o = run_of(s);
+    o->restore = restore;
+    o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
     st = open_files(s, *o, *p, *b, folder, copy, recover, &sink);
     st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
                                  : st;
     if (st != ECUIO_OK) {
+        o->src = ecuio_operation::restore_source{};
         return st;
     }
     if (recover && channel < ECUIO_MAX_CHANNELS) {
@@ -656,6 +701,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
         flash && (o->f.floor ||
                   (o->f.asked && ecuio_operation::flash_moves_floor(o->f)));
     o->journal.close(live && flash && !past_floor && !o->recover);
+    o->src = ecuio_operation::restore_source{};
     if (!live) {
         return;
     }
@@ -732,6 +778,26 @@ ecuio_status_t ecuio_session_operation_start_from(
     }
     try {
         return start(session, *request, folder_utf8, copy_utf8);
+    } catch (const std::bad_alloc&) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
+}
+
+ecuio_status_t ecuio_session_operation_restore(
+    ecuio_session_t* session, const ecuio_operation_request_t* request,
+    const char* folder_utf8, const char* image_utf8, const char* current_utf8)
+{
+    ecuio_detail_clear();
+    if (session == nullptr || request == nullptr || folder_utf8 == nullptr ||
+        image_utf8 == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const std::lock_guard<std::mutex> calls(session->conversation_mutex);
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    try {
+        return start(session, *request, folder_utf8, current_utf8, image_utf8);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
