@@ -663,6 +663,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
                                  : st;
     if (st != ECUIO_OK) {
+        o->src = ecuio_operation::restore_source{};
         return st;
     }
     if (recover && channel < ECUIO_MAX_CHANNELS) {
@@ -700,6 +701,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
         flash && (o->f.floor ||
                   (o->f.asked && ecuio_operation::flash_moves_floor(o->f)));
     o->journal.close(live && flash && !past_floor && !o->recover);
+    o->src = ecuio_operation::restore_source{};
     if (!live) {
         return;
     }
