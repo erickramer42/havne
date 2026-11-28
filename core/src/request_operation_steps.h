@@ -281,6 +281,7 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);
     }
+    o.src = restore_source{};
     o.stage.store(kStageEnded, std::memory_order_release);
 }
 

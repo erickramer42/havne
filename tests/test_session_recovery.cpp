@@ -121,6 +121,28 @@ TEST(SessionRecoveryTest, AJournalWithNoEraseMarkedSaysTheModuleIsLikelyIntact)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "and held as any other";
 }
 
+TEST(SessionRecoveryTest, ARestoresJournalSaysItIsRecoveredByItsImage)
+{
+    Bench copy;
+    copy.journals = true;
+    journal_head h = head_of();
+    h.copy = "current.havnedump";
+    h.restore = "copy.havnedump";
+    put_journal(copy, h, writing(2, 1));
+    ASSERT_NO_FATAL_FAILURE(copy.start(flash_made()));
+    EXPECT_EQ(recovery_of(copy).flags, ECUIO_RECOVERY_RESTORE);
+
+    Bench raw;
+    raw.journals = true;
+    h.copy.clear();
+    h.restore = std::string(64, 'c');
+    h.raw = true;
+    put_journal(raw, h, writing(2, 1));
+    ASSERT_NO_FATAL_FAILURE(raw.start(flash_made()));
+    EXPECT_EQ(recovery_of(raw).flags,
+              ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW);
+}
+
 TEST(SessionRecoveryTest, AnEraseMarkedSentGetsNoIntactWords)
 {
     Bench b;

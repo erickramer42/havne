@@ -798,6 +798,9 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 
 /* ecuio_plugin_operation_flash_t.flags */
 #define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
+#define ECUIO_OPERATION_FLASH_RESTORE        0x2u
+/* derived: the plan carries no image, so it runs only as a restore */
+#define ECUIO_OPERATION_FLASH_RESTORE_ONLY 0x4u
 
 /* ecuio_plugin_operation_step_t.session: the session's own byte */
 #define ECUIO_STEP_SESSION_PROGRAMMING 2u
@@ -1004,8 +1007,8 @@ ecuio_plugin_operation_sector(const ecuio_plugin_t* plugin, uint32_t operation,
                               uint32_t index,
                               ecuio_plugin_operation_sector_t* out);
 
-/* A flash download step's image, the plugin's as the helper's bytes are;
- * ECUIO_ERR_INVALID_ARGUMENT for any other step */
+/* A flash download step's image; INVALID_ARGUMENT for any other step, and
+ * with words for a plan that only restores a copy */
 ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
                                                 uint32_t operation,
                                                 uint32_t index,
