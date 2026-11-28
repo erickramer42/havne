@@ -36,7 +36,7 @@ struct request_params {
     bool pack = true;        /* ?pack=0 turns it off */
     uint8_t pack_frames = 0; /* ?packframes=; 0 = no limit */
     bool scan_first = false; /* ?scan=first: the DID scan before the rotation */
-    uint8_t session = ECUIO_SESSION_DEFAULT; /* ?session=03 (ADR-0060) */
+    uint8_t session = 0;     /* ?session=01 or 03 (ADR-0060); 0 not given */
     uint32_t keepalive_ms = 0; /* ?keepalive_ms=; 0 = the engine's default */
     /* ?gap=: the floor between requests on a channel; -1 the transport's */
     int64_t gap_us = -1;

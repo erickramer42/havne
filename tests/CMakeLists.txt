@@ -193,6 +193,7 @@ add_executable(test_obd2 test_obd2.cpp
     test_obd2_focus.cpp
     test_session_control.cpp test_session_control_late.cpp
     test_session_enter.cpp
+    test_session_declared.cpp test_session_declared_obd.cpp
     test_request_table.cpp test_tier2_ceiling.cpp test_tier3_ceiling.cpp
     test_sim_security.cpp test_sim_kernel.cpp
     test_engine_talk.cpp test_engine_talk_write.cpp test_engine_hold.cpp
@@ -257,7 +258,7 @@ add_executable(test_elm327 test_elm327.cpp test_elm327_session.cpp
     test_elm327_pack.cpp test_elm327_gate.cpp
     test_elm327_conversation.cpp test_elm327_operation.cpp
     test_elm327_modules.cpp
-    test_elm327_awake.cpp test_elm327_consent.cpp)
+    test_elm327_awake.cpp test_elm327_consent.cpp test_elm327_declared.cpp)
 target_include_directories(test_elm327 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )

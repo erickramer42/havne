@@ -141,7 +141,7 @@ TEST(SimMemoryTest, AMemRefusalNamesItsItemAndTheGrammar)
     EXPECT_EQ(ecuio_sim_parse_uri("mock://x?bogus=1", &c, why, sizeof why),
               ecuio_sim_uri_result::bad);
     EXPECT_NE(std::string(why).find(
-                  "sa_delay, gwopt, mem, kernel, flash, vin, faults"),
+                  "sa_delay, gwopt, mem, kernel, flash, gated, vin, faults"),
               std::string::npos)
         << why;
 }

@@ -135,7 +135,10 @@ typedef char abi_channels_check[(ECUIO_MAX_CHANNELS == 32) ? 1 : -1];
 typedef char abi_decl_size_check[(sizeof(ecuio_channel_decl_t) == 16) ? 1 : -1];
 typedef char abi_decl_tx_check[(offsetof(ecuio_channel_decl_t, tx_id) == 4) ? 1 : -1];
 typedef char abi_decl_flags_check[(offsetof(ecuio_channel_decl_t, flags) == 8) ? 1 : -1];
-typedef char abi_decl_reserved_check[(offsetof(ecuio_channel_decl_t, reserved) == 12) ? 1 : -1];
+typedef char abi_decl_session_check
+    [(offsetof(ecuio_channel_decl_t, session) == 12) ? 1 : -1];
+typedef char abi_decl_reserved_check
+    [(offsetof(ecuio_channel_decl_t, reserved) == 13) ? 1 : -1];
 typedef char abi_layout_check[(ECUIO_SIGNAL_SET_LAYOUT == 5u) ? 1 : -1];
 typedef char abi_dropped_size_check[(sizeof(ecuio_dropped_request_t) == 8) ? 1 : -1];
 typedef char abi_support_size_check[(sizeof(ecuio_channel_support_t) == 152) ? 1 : -1];
@@ -150,7 +153,12 @@ typedef char abi_support_session_nrc_check[(offsetof(ecuio_channel_support_t, se
 typedef char abi_support_session_entries_check[(offsetof(ecuio_channel_support_t, session_entries) == 140) ? 1 : -1];
 typedef char abi_support_session_lost_check[(offsetof(ecuio_channel_support_t, session_lost) == 142) ? 1 : -1];
 typedef char abi_support_reasons_check[(offsetof(ecuio_channel_support_t, open_reasons) == 144) ? 1 : -1];
-typedef char abi_support_reserved_check[(offsetof(ecuio_channel_support_t, reserved) == 148) ? 1 : -1];
+typedef char abi_support_source_check
+    [(offsetof(ecuio_channel_support_t, session_source) == 146) ? 1 : -1];
+typedef char abi_support_idle_check
+    [(offsetof(ecuio_channel_support_t, session_idle) == 147) ? 1 : -1];
+typedef char abi_support_reserved_check
+    [(offsetof(ecuio_channel_support_t, reserved) == 148) ? 1 : -1];
 typedef char abi_identity_item_check[(sizeof(ecuio_identity_item_t) == 72) ? 1 : -1];
 typedef char abi_identity_size_check[(sizeof(ecuio_channel_identity_t) == 1184) ? 1 : -1];
 typedef char abi_identity_list_check[(offsetof(ecuio_channel_identity_t, list) == 32) ? 1 : -1];
