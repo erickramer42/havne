@@ -52,6 +52,23 @@ void sent(ecuio_sim* s, const sim_sending& r)
     }
 }
 
+static uint32_t answer_codes(const ecuio_sim* s, const sim_node& n,
+                             const uint8_t* req, uint32_t len, uint8_t* out)
+{
+    const ecuio_sim_codes_form form =
+        ecuio_sim_codes_form_of(s->ecu.config.codes, n.reply_id);
+    const bool engine_codes = n.role == sim_role::engine;
+    const bool module_codes = n.role == sim_role::module && !n.from_set;
+    return ecuio_sim_codes_answer(
+        form, engine_codes ? ECUIO_MOCK_CODES : ECUIO_SIM_MODULE_CODES,
+        engine_codes
+            ? uint32_t{sizeof ECUIO_MOCK_CODES / sizeof ECUIO_MOCK_CODES[0]}
+        : module_codes ? uint32_t{sizeof ECUIO_SIM_MODULE_CODES /
+                                  sizeof ECUIO_SIM_MODULE_CODES[0]}
+                       : 0u,
+        n.session.extended, req, len, out);
+}
+
 /* n's answer to a whole request, into out: the profile's DIDs, the
  * engine ECU's or modules=2's module's; 0 for none */
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
@@ -109,21 +126,7 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
         return ecuio_sim_detail::refuse(0x22, s->ecu.config.gated_nrc, out);
     }
     if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {
-        if (functional) {
-            return 0;
-        }
-        const ecuio_sim_codes_form form =
-            ecuio_sim_codes_form_of(s->ecu.config.codes, n.reply_id);
-        const bool engine_codes = n.role == sim_role::engine;
-        const bool module_codes = n.role == sim_role::module && !n.from_set;
-        return ecuio_sim_codes_answer(
-            form, engine_codes ? ECUIO_MOCK_CODES : ECUIO_SIM_MODULE_CODES,
-            engine_codes
-                ? uint32_t{sizeof ECUIO_MOCK_CODES / sizeof ECUIO_MOCK_CODES[0]}
-            : module_codes ? uint32_t{sizeof ECUIO_SIM_MODULE_CODES /
-                                      sizeof ECUIO_SIM_MODULE_CODES[0]}
-                           : 0u,
-            n.session.extended, req, len, out);
+        return functional ? 0 : answer_codes(s, n, req, len, out);
     }
     if (n.from_set &&
         (n.role != sim_role::engine || (len > 0 && req[0] == 0x22))) {

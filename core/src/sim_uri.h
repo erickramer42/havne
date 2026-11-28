@@ -335,6 +335,21 @@ inline bool take_key(const ecuio_uri::param& p, ecuio_sim_config* out,
     return true; /* the key list was checked first */
 }
 
+inline void unknown_key(const ecuio_uri::param& p, bool replay, char* why,
+                        size_t why_cap)
+{
+    std::snprintf(why, why_cap,
+                  "the simulated ECU takes no query key '%.*s' for %s, "
+                  "only %s, vin, faults, codes, pending_ms, delay, fc, cf, "
+                  "seed, busy and bus",
+                  static_cast<int>(p.key_len < 40 ? p.key_len : 40), p.key,
+                  replay ? "replay://" : "mock://",
+                  replay ? "loop, from, to"
+                         : "values, modules, sessions, profile, "
+                           "gateway, behind, route, sa, sa_delay, gwopt, "
+                           "mem, kernel, flash, gated");
+}
+
 } // namespace ecuio_sim_uri_detail
 
 /* The simulated ECU's URI into *out:
@@ -392,17 +407,7 @@ inline ecuio_sim_uri_result ecuio_sim_parse_uri(const char* uri,
         return ecuio_sim_uri_result::bad;
     }
     if (p != nullptr) {
-        std::snprintf(
-            why, why_cap,
-            "the simulated ECU takes no query key '%.*s' for %s, "
-            "only %s, vin, faults, codes, pending_ms, delay, fc, cf, seed, "
-            "busy and bus",
-            static_cast<int>(p->key_len < 40 ? p->key_len : 40), p->key,
-            replay ? "replay://" : "mock://",
-            replay ? "loop, from, to"
-                   : "values, modules, sessions, profile, "
-                     "gateway, behind, route, sa, sa_delay, gwopt, "
-                     "mem, kernel, flash, gated");
+        unknown_key(*p, replay, why, why_cap);
         return ecuio_sim_uri_result::bad;
     }
     for (size_t i = 0; i < q.count; ++i) {
