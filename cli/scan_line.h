@@ -74,6 +74,46 @@ inline const char* session_state_word(uint8_t state)
     }
 }
 
+inline const char* session_source_word(uint8_t source)
+{
+    switch (source) {
+    case ECUIO_SESSION_SOURCE_NONE:
+        return "none";
+    case ECUIO_SESSION_SOURCE_URI:
+        return "uri";
+    case ECUIO_SESSION_SOURCE_SET:
+        return "set";
+    case ECUIO_SESSION_SOURCE_CONVERSATION:
+        return "conversation";
+    default:
+        return "unknown";
+    }
+}
+
+inline const char* session_idle_word(uint8_t idle)
+{
+    switch (idle) {
+    case ECUIO_SESSION_IDLE_NONE:
+        return "none";
+    case ECUIO_SESSION_IDLE_NOT_ALLOWED:
+        return "not-allowed";
+    case ECUIO_SESSION_IDLE_DEFAULT:
+        return "default";
+    case ECUIO_SESSION_IDLE_STANDARD:
+        return "standard";
+    case ECUIO_SESSION_IDLE_OFF:
+        return "off";
+    case ECUIO_SESSION_IDLE_NOT_READ:
+        return "not-read";
+    case ECUIO_SESSION_IDLE_OBD_ITEM:
+        return "obd-item";
+    case ECUIO_SESSION_IDLE_RETRY:
+        return "retry";
+    default:
+        return "unknown";
+    }
+}
+
 inline void session_line(Line& l, const ecuio_channel_support_t& s)
 {
     l.raw("{\"type\":\"session\"");
@@ -99,6 +139,14 @@ inline void session_line(Line& l, const ecuio_channel_support_t& s)
     l.u64(s.session_entries);
     l.key("lost");
     l.u64(s.session_lost);
+    l.key("from");
+    l.ch('"');
+    l.raw(session_source_word(s.session_source));
+    l.ch('"');
+    l.key("idle");
+    l.ch('"');
+    l.raw(session_idle_word(s.session_idle));
+    l.ch('"');
     l.ch('}');
 }
 
