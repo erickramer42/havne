@@ -89,6 +89,23 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
     return ECUIO_OK;
 }
 
+/* A flash's recovery by the copy it pinned: the copy over every sector the
+ * journal names, which from then on is the restore's */
+ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
+{
+    if (h.copy.empty()) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the flash pinned no copy: recover the module by "
+                      "sending its images again");
+    }
+    if (o.src.raw || o.src.name != h.copy) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the flash pinned the copy " + h.copy +
+                          ": recover the module with that copy");
+    }
+    return ECUIO_OK;
+}
+
 } // namespace
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
@@ -111,8 +128,14 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                       "the module was being restored from " + j.head.restore +
                           ": recover it with the restore and that image");
     }
+    const bool by_copy = o.restore && j.head.restore.empty();
+    if (by_copy && pinned_copy(o, j.head) != ECUIO_OK) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
     std::vector<std::string> images;
-    if (o.restore) {
+    if (by_copy) {
+        images = j.head.images;
+    } else if (o.restore) {
         images = o.src.images;
     } else {
         for (const step& st : p.steps) {
@@ -123,7 +146,8 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     if (st != ECUIO_OK) {
         return st;
     }
-    const uint32_t from = p.writes.overwrite_safe ? j.mark.written : 0;
+    const uint32_t from =
+        p.writes.overwrite_safe && !by_copy ? j.mark.written : 0;
     o.recover_sectors.assign(j.head.sectors.begin() + from,
                              j.head.sectors.end());
     *bytes = 0;
@@ -133,6 +157,11 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     *sectors = static_cast<uint32_t>(o.recover_sectors.size());
     o.recover_before = j;
     ++j.head.recoveries;
+    if (by_copy) {
+        j.head.images = o.src.images;
+        j.head.restore = o.src.name;
+        j.mark.written = 0;
+    }
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;

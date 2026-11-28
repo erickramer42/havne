@@ -310,7 +310,10 @@ ecuio_status_t ecuio_session_operation_start_from(
  * that doesn't restore, a copy that isn't the plan's or the plugin's, a
  * copy into a plan that sends its image packed, a raw image of another
  * size, and an image the module already holds; NOT_IMPLEMENTED on a bus
- * a car may be on while the image's module can't be checked.
+ * a car may be on while the image's module can't be checked. With
+ * ECUIO_OPERATION_RECOVER and no current copy, a restore's journal takes
+ * its image again as a flash's recovery does, and a flash's the copy it
+ * pinned over every sector the journal names.
  */
 ecuio_status_t ecuio_session_operation_restore(
     ecuio_session_t* session, const ecuio_operation_request_t* request,

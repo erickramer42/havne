@@ -384,3 +384,62 @@ TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorIsRecoveredWithItsImage)
     EXPECT_NE(journal_text_of(b).find("\"state\": \"done\""),
               std::string::npos);
 }
+
+TEST(SessionRestoreTest, AFlashLeftPartWrittenIsRecoveredByTheCopyItPinned)
+{
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    Flash f = restoring_flash();
+    f.flash_extra += R"(, "overwrite_safe": true)";
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    Bytes before = b.region(kCode, 2 * kSector);
+    before[0] ^= 0x01;
+    const std::string pinned = copy_of(b, before);
+    ASSERT_EQ(start(b, pinned.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u);
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ecuio_operation::journal_record j = journal_record_of(b);
+    j.mark.written = 1;
+    j.mark.erased = 2;
+    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                  std::ios::binary)
+        << ecuio_operation::journal_text(j.head, j.mark);
+
+    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
+    const std::string other = copy_of(b, image_two_sectors());
+    EXPECT_EQ(restore(b, other, nullptr, flags), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the flash pinned the copy " + pinned +
+                  ": recover the module with that copy");
+    ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u)
+        << "the copy goes over the sectors already written too";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+    EXPECT_NE(
+        journal_text_of(b).find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
+        std::string::npos);
+}
+
+TEST(SessionRestoreTest, AFlashThatPinnedNoCopyIsRecoveredByItsImagesAlone)
+{
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string copy = copy_of(b, b.region(kCode, 2 * kSector));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    EXPECT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the flash pinned no copy: recover the module by sending its "
+                 "images again");
+}
