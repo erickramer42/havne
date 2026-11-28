@@ -23,11 +23,10 @@ struct restore_source {
     ecuio_dump_info_t record{}; /* a copy's */
 };
 
-/* The image a restore writes, judged against the plan before anything is
- * sent: a copy in folder by its name, or with raw a file by its path */
+/* recover takes a plan with no "restore": a plain flash's pinned copy */
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
-                            bool raw, restore_source* out);
+                            bool raw, bool recover, restore_source* out);
 
 /* A mismatch refused; an image unchecked goes only where no car is */
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,

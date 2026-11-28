@@ -132,6 +132,11 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     if (by_copy && pinned_copy(o, j.head) != ECUIO_OK) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    if (o.restore && !by_copy && !p.writes.restore) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "this plan writes no copy back: its plugin declares no "
+                      "\"restore\"");
+    }
     std::vector<std::string> images;
     if (by_copy) {
         images = j.head.images;

@@ -594,7 +594,8 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
     }
     const ecuio_status_t st = ecuio_operation::restore_open(
         *s->conversation, p, folder, image,
-        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0, src);
+        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
+        (flags & ECUIO_OPERATION_RECOVER) != 0, src);
     return st == ECUIO_OK ? ecuio_operation::restore_identity(s, p, src) : st;
 }
 

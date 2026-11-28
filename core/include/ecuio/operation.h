@@ -315,7 +315,7 @@ ecuio_status_t ecuio_session_operation_start_from(
  * a car may be on while the image's module can't be checked. With
  * ECUIO_OPERATION_RECOVER and no current copy, a restore's journal takes
  * its image again as a flash's recovery does, and a flash's the copy it
- * pinned over every sector the journal names.
+ * pinned over every sector the journal names, from any flash plan.
  */
 ecuio_status_t ecuio_session_operation_restore(
     ecuio_session_t* session, const ecuio_operation_request_t* request,

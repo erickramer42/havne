@@ -115,10 +115,10 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
 
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
-                            bool raw, restore_source* out)
+                            bool raw, bool recover, restore_source* out)
 {
     *out = restore_source{};
-    if (!p.has_flash || !p.writes.restore) {
+    if (!p.has_flash || (!p.writes.restore && !recover)) {
         return refuse("this plan writes no copy back: its plugin declares no "
                       "\"restore\"");
     }
