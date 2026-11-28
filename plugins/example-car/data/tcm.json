@@ -44,7 +44,8 @@
       "scale": 0.1,
       "unit": "bar",
       "decimals": 1,
-      "group": "engine"
+      "group": "engine",
+      "gauge": {"min": 0, "max": 20}
     }
   ]
 }

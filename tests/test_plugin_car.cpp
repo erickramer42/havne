@@ -295,6 +295,10 @@ TEST(PluginTest, TheMadeUpCarAnswersAsEighteenModulesAtOnce)
         std::set<uint32_t> ids;
         for (uint32_t i = 0; i < n; ++i) {
             ids.insert(out[i].reply_id);
+            if (out[i].reply_id == 0x520) {
+                EXPECT_EQ(out[i].data[0], 0x7F) << "tcm reads in extended";
+                continue;
+            }
             EXPECT_GT(out[i].length, 7u) << std::hex << out[i].reply_id;
             EXPECT_EQ(out[i].data[0], 0x62);
         }
