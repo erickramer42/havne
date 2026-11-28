@@ -134,7 +134,7 @@ ColumnLayout {
                 spacing: 2
                 Label {
                     textFormat: Text.PlainText
-                    text: recordRow.modelData.id + " " + recordRow.modelData.version
+                    text: recordRow.modelData.file ? recordRow.modelData.name : recordRow.modelData.id + " " + recordRow.modelData.version
                     color: Theme.text
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -143,7 +143,8 @@ ColumnLayout {
                 Label {
                     textFormat: Text.PlainText
                     objectName: "consentRecordWords"
-                    text: qsTr("%1, allowed %2").arg(recordRow.modelData.publisher).arg(root.givenOn(recordRow.modelData))
+                    text: recordRow.modelData.file ? qsTr("Own file, allowed %1").arg(root.givenOn(recordRow.modelData))
+                                    : qsTr("%1, allowed %2").arg(recordRow.modelData.publisher).arg(root.givenOn(recordRow.modelData))
                     color: Theme.textDim
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -157,7 +158,8 @@ ColumnLayout {
                 Layout.minimumWidth: Theme.touchTarget
                 text: qsTr("Withdraw")
                 enabled: !Bridge.consent.busy
-                Accessible.name: qsTr("Withdraw consent for %1 %2").arg(recordRow.modelData.id).arg(recordRow.modelData.version)
+                Accessible.name: recordRow.modelData.file ? qsTr("Withdraw consent for %1").arg(recordRow.modelData.name)
+                                                          : qsTr("Withdraw consent for %1 %2").arg(recordRow.modelData.id).arg(recordRow.modelData.version)
                 onClicked: Bridge.consent.withdraw(recordRow.modelData.id, recordRow.modelData.fingerprint)
             }
         }

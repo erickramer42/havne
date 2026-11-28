@@ -334,8 +334,9 @@ inline std::string version_change_text(const ConsentFacts& f,
     return out;
 }
 
-// {"type":"consent", id, version, fingerprint (64), publisher, given_utc}:
-// one record of `plugins consent --list`
+// {"type":"consent", id, version, fingerprint (64), publisher, given_utc,
+// flags, name}: one record of `plugins consent --list`; a file's has an
+// empty id and its name
 inline void consent_line(Line& l, const ecuio_consent_record_t& r)
 {
     l.raw("{\"type\":\"consent\"");
@@ -350,6 +351,10 @@ inline void consent_line(Line& l, const ecuio_consent_record_t& r)
     l.string(r.publisher, field_len(r.publisher, sizeof r.publisher));
     l.key("given_utc");
     l.u64(r.given_utc);
+    l.key("flags");
+    l.u64(r.flags);
+    l.key("name");
+    l.string(r.name, field_len(r.name, sizeof r.name));
     l.ch('}');
 }
 

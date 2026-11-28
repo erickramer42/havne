@@ -221,6 +221,47 @@ def test_a_session_applies_a_consent_only_with_a_record(tmp_path, emulator):
             plain.apply_consent(store)
 
 
+DECLARING = (
+    '{"havne_signals": 1, "name": "Declaring", "source": {"name": "t"}, '
+    '"ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}], '
+    '"signals": [{"key": "a", "name": "A", "ecu": "pcm", "read": '
+    '{"service": "22", "number": "1E1C"}, "field": {"byte": 0, "bits": 16}}]}')
+
+
+def test_an_own_files_record_is_listed_and_withdrawn_without_an_id(tmp_path):
+    print_ = hashlib.sha256(DECLARING.encode("utf-8")).hexdigest()
+    path = tmp_path / "consent.json"
+    path.write_text('{"havne_consent_store":1,"entries":[{"file":"My car.json",'
+                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+    with havne.ConsentStore(path) as store:
+        [record] = store.records()
+        assert record.name == "My car.json" and record.id == ""
+        assert record.flags == havne.c.ECUIO_CONSENT_RECORD_FILE
+        assert record.fingerprint == print_
+        store.withdraw(None, print_)
+        assert store.records() == []
+
+
+def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulator):
+    print_ = hashlib.sha256(DECLARING.encode("utf-8")).hexdigest()
+    uri = emulator.uri("declaring").replace("plugin.declaring.base", "user.declaring")
+    with havne.ConsentStore(tmp_path / "consent.json") as store:
+        with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
+            assert s.declared_prints == [(0x7E8, print_)]
+            s.apply_consent(store)
+            s.start()
+            time.sleep(1.5)
+            assert s.session_state() is None, "no record: the declaration asks nothing"
+    path = tmp_path / "held.json"
+    path.write_text('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
+                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+    with havne.ConsentStore(path) as store:
+        with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
+            s.apply_consent(store)
+            s.start()
+            until("the declared session is asked", lambda: s.session_state() is not None)
+
+
 def test_an_ecu_is_named_by_the_plugins_id_or_a_channel_number(tmp_path, emulator):
     p = havne.Plugin(TALKER3)
     with havne.Session(emulator.uri(), plugin=p) as s:

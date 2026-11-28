@@ -46,17 +46,42 @@ class _Talk:
         check(lib.ecuio_session_security_store(self._handle(), utf8(path), utf8(label)),
               "ecuio_session_security_store")
 
+    @property
+    def declared_prints(self):
+        """The (rx, fingerprint) of each part that declares a module's
+        session: the fingerprint is 64 hex digits, the plugin's or an own
+        file's SHA-256"""
+        n = ctypes.c_uint32()
+        check(lib.ecuio_session_declared_prints(self._handle(), None, 0, ctypes.byref(n)),
+              "ecuio_session_declared_prints")
+        raw = (e.ecuio_declared_print_t * max(n.value, 1))()
+        check(lib.ecuio_session_declared_prints(self._handle(), raw, n.value,
+                                                ctypes.byref(n)),
+              "ecuio_session_declared_prints")
+        return [(raw[i].rx_id, bytes(raw[i].fingerprint).hex()) for i in range(n.value)]
+
     def apply_consent(self, store):
         """Applies the person's consent, a ConsentStore's record of this
-        session's plugin, between create and start. An Error with core's
-        words (CONSENT_REQUIRED) when the store holds none or the plugin
-        names no publisher; with no consent the session reads signals only."""
-        if self._plugin is None:
-            raise ValueError("apply_consent needs a session made with plugin=")
-        fingerprint = (ctypes.c_uint8 * 32).from_buffer_copy(
-            bytes.fromhex(self._plugin.fingerprint))
-        check(lib.ecuio_session_apply_consent(self._handle(), store._handle(), fingerprint),
-              "ecuio_session_apply_consent")
+        session's plugin, between create and start, then each declared
+        print the store holds a record of. An Error with core's words
+        (CONSENT_REQUIRED) when the store holds none of the plugin's or the
+        plugin names no publisher; with no consent the session reads signals
+        only, and a declared session stays off."""
+        prints = self.declared_prints
+        if self._plugin is None and not prints:
+            raise ValueError("apply_consent needs a session made with plugin=, or one "
+                             "whose signals declare a module's session")
+        if self._plugin is not None:
+            fingerprint = (ctypes.c_uint8 * 32).from_buffer_copy(
+                bytes.fromhex(self._plugin.fingerprint))
+            check(lib.ecuio_session_apply_consent(self._handle(), store._handle(), fingerprint),
+                  "ecuio_session_apply_consent")
+        for _, print_ in prints:
+            if store.find(print_) is not None:
+                check(lib.ecuio_session_apply_consent(
+                    self._handle(), store._handle(),
+                    (ctypes.c_uint8 * 32).from_buffer_copy(bytes.fromhex(print_))),
+                    "ecuio_session_apply_consent")
 
     @property
     def wants_consent(self):

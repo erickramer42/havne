@@ -1262,6 +1262,11 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
         set_tests_properties(CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} declared
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+            PROPERTIES TIMEOUT 120)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliConsentRunTest.SocketCanAsksOnlyACarsLink
                 COMMAND ${Python3_EXECUTABLE} ${_cli_consent} vcan
