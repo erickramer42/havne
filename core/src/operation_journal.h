@@ -1,6 +1,7 @@
 #ifndef ECUIO_OPERATION_JOURNAL_H
 #define ECUIO_OPERATION_JOURNAL_H
 
+#include "ecuio/operation.h"
 #include "operation_plan.h"
 
 #include <atomic>
@@ -48,6 +49,15 @@ struct journal_record {
     journal_head head;
     journal_mark mark;
 };
+
+inline uint32_t journal_flags(const journal_head& h)
+{
+    if (!h.restore.empty()) {
+        return ECUIO_RECOVERY_RESTORE |
+               (h.raw ? ECUIO_RECOVERY_RESTORE_RAW : 0u);
+    }
+    return h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED;
+}
 
 std::string journal_path(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);

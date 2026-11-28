@@ -202,8 +202,10 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_UNREADABLE 2u
 #define ECUIO_RECOVERY_RECOVERED  3u
 
-#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* the journal names a copy */
+#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* a flash's journal names a copy */
 #define ECUIO_RECOVERY_NOTHING_ERASED 0x2u /* no erase was marked sent */
+#define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
+#define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;

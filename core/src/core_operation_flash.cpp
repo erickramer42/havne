@@ -165,7 +165,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;
-    o.copy_pinned = !j.head.copy.empty();
+    o.recovery_flags = journal_flags(j.head);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(j.head), &why, j.mark)) {
         return refuse(
@@ -281,7 +281,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     o.journal_base = 0;
     o.journal_sectors = n;
     o.attempts = 0;
-    o.copy_pinned = copy != nullptr;
+    o.recovery_flags = journal_flags(h);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(h), &why)) {
         return refuse(
