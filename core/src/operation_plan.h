@@ -97,6 +97,7 @@ struct flash {
     std::vector<uint8_t> pass;
     std::vector<sector> sectors;
     bool overwrite_safe = false;
+    bool restore = false;
 };
 
 struct plan {
@@ -202,6 +203,12 @@ inline bool programming_of(const plan& p)
 {
     return !p.steps.empty() &&
            p.steps.front().session == ECUIO_STEP_SESSION_PROGRAMMING;
+}
+
+/* A plan that writes back a copy alone: it carries no image of its own */
+inline bool restore_only(const plan& p)
+{
+    return p.has_flash && !p.steps.empty() && p.steps[0].file.empty();
 }
 
 /* The image's bytes: the steps' added, each range once */

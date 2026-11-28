@@ -54,6 +54,8 @@ extern "C" {
 #define ECUIO_OPERATION_BATTERY_SUPPORT 0x4u
 /* The person confirmed a recovery: a flash's start with no copy */
 #define ECUIO_OPERATION_RECOVER 0x8u
+/* A restore's image is a file by its path: the plan's ranges end to end */
+#define ECUIO_OPERATION_RAW_IMAGE 0x10u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -125,7 +127,9 @@ extern "C" {
     0x100u /* a dump's warning: under
                                                        11.0 V during it */
 #define ECUIO_OPERATION_CHECK_IDENT_UNREAD 0x200u /* a kernel read's, after */
-#define ECUIO_OPERATION_CHECK_DFI_CLAIMED  0x400u /* the helper isn't plain */
+#define ECUIO_OPERATION_CHECK_DFI_CLAIMED  0x400u /* what is sent isn't plain */
+#define ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION 0x800u /* another plugin's */
+#define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -198,8 +202,10 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_UNREADABLE 2u
 #define ECUIO_RECOVERY_RECOVERED  3u
 
-#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* the journal names a copy */
+#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* a flash's journal names a copy */
 #define ECUIO_RECOVERY_NOTHING_ERASED 0x2u /* no erase was marked sent */
+#define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
+#define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;
@@ -296,6 +302,24 @@ ecuio_status_t ecuio_session_operation_start_from(
  * this plugin, plan and images; the run is the flash's over every sector
  * the journal names (overwrite-safe: those not yet written), and only
  * ECUIO_OPERATION_END_RECOVERED lifts the hold */
+
+/*
+ * A restore: a flash plan that declares "restore" writes image_utf8 back
+ * through the flash's run, in place of its images. image_utf8 names a copy
+ * in the folder, or with ECUIO_OPERATION_RAW_IMAGE a file by its path;
+ * current_utf8, as start_from's copy, keeps the sectors equal to it.
+ * Beside start_from's refusals, INVALID_ARGUMENT with words for a plan
+ * that doesn't restore, a copy that isn't the plan's or the plugin's, a
+ * copy into a plan that sends its image packed, a raw image of another
+ * size, and an image the module already holds; NOT_IMPLEMENTED on a bus
+ * a car may be on while the image's module can't be checked. With
+ * ECUIO_OPERATION_RECOVER and no current copy, a restore's journal takes
+ * its image again as a flash's recovery does, and a flash's the copy it
+ * pinned over every sector the journal names, from any flash plan.
+ */
+ecuio_status_t ecuio_session_operation_restore(
+    ecuio_session_t* session, const ecuio_operation_request_t* request,
+    const char* folder_utf8, const char* image_utf8, const char* current_utf8);
 
 /*
  * Asks the run under way to stop. It ends CANCELED once the request that

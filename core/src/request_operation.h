@@ -164,11 +164,13 @@ inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
     if (stage == kStageArmed) {
         begin(o->r, *o->p, e->write_max);
         if (o->recover) {
-            flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors);
+            flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
+                             o->restore ? o->src.bytes.data() : nullptr);
             e->chans[o->channel].part_written = false;
         } else {
             flash_begin(o->f, *o->p, e->write_max,
-                        o->current.empty() ? nullptr : o->current.data());
+                        o->current.empty() ? nullptr : o->current.data(),
+                        o->restore ? o->src.bytes.data() : nullptr);
         }
         o->pause_until_us = 0;
         o->journal_closed = false;

@@ -240,6 +240,14 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "only a flash is judged against a copy");
+
+    Bench restorer;
+    arm(restorer);
+    ASSERT_NO_FATAL_FAILURE(restorer.start(restore_made(false)));
+    EXPECT_EQ(start(restorer), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "this plan carries no image: it only restores a copy");
+    EXPECT_TRUE(restorer.files().empty());
 }
 
 TEST(SessionOperationTest, ACopyWhoseRangesArentTheImagesIsRefused)

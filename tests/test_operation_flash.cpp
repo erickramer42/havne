@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -398,6 +399,46 @@ TEST(OperationFlashTest, OnlyTheSectorsThatDifferAreWritten)
     ecuio_operation::flash_begin(packed.r, p, kFlashWireMost, same.data());
     EXPECT_EQ(packed.r.chosen, 3u)
         << "a packed image can't be compared with the memory";
+}
+
+TEST(OperationFlashTest, ASourceIsWrittenInPlaceOfThePlansImages)
+{
+    plan p = flash_plan(1);
+    constexpr uint32_t kData = kBase + 0x10000;
+    ecuio_operation::step second = p.steps[0];
+    second.address = kData;
+    second.name = "data";
+    p.steps.push_back(second);
+    p.writes.sectors.push_back({second.address, kSector});
+    Bytes current = p.steps[0].blob;
+    current.insert(current.end(), second.blob.begin(), second.blob.end());
+    Bytes source = current;
+    source[kSector + 5] ^= 0x5A;
+
+    Wire w;
+    ecuio_operation::flash_begin(w.r, p, kFlashWireMost, current.data(),
+                                 source.data());
+    ASSERT_EQ(w.r.chosen, 1u) << "only the second step's sector differs";
+    EXPECT_EQ(w.r.sectors[0].address, second.address);
+    ASSERT_EQ(w.next(), erase_of(kData, kSector));
+    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_EQ(w.next(), open_of(kData, kSector));
+    ASSERT_EQ(w.answer(kOpened), flash_wait::go_on);
+    const Bytes block = w.next();
+    ASSERT_EQ(block.size(), 2u + 1024u);
+    EXPECT_TRUE(
+        std::equal(block.begin() + 2, block.end(), source.begin() + kSector));
+
+    Wire again;
+    ecuio_operation::flash_begin_from(
+        again.r, p, kFlashWireMost, {{second.address, kSector}}, source.data());
+    ASSERT_EQ(again.next(), erase_of(kData, kSector));
+    ASSERT_EQ(again.answer(kErased), flash_wait::go_on);
+    ASSERT_EQ(again.next(), open_of(kData, kSector));
+    ASSERT_EQ(again.answer(kOpened), flash_wait::go_on);
+    const Bytes resent = again.next();
+    ASSERT_EQ(resent.size(), 2u + 1024u);
+    EXPECT_EQ(resent[2 + 5], source[kSector + 5]);
 }
 
 TEST(OperationFlashTest, ACancelIsCleanBeforeTheFloorAndSaysSoAfter)

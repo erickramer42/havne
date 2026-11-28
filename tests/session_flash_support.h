@@ -47,6 +47,26 @@ inline conversation_test::Made flash_made(const Flash& f = sim_flash())
     return m;
 }
 
+/* The sim's flash that also restores; with no bins, it only restores */
+inline Flash restoring_flash(bool bins = true)
+{
+    Flash f = sim_flash();
+    f.flash_extra = R"(, "restore": true)";
+    f.images[0].bin = bins;
+    return f;
+}
+
+inline conversation_test::Made restore_made(bool bins = true)
+{
+    const Flash f = restoring_flash(bins);
+    if (bins) {
+        return flash_made(f);
+    }
+    conversation_test::Made m = made();
+    m.operations = f.json();
+    return m;
+}
+
 inline void arm(Bench& b, const ecuio_sim_flash_faults& faults = {})
 {
     ASSERT_TRUE(ecuio_sim_flash_arm(b.node.s.flash, b.node.s.memory, faults));

@@ -53,7 +53,7 @@ void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
     r.sectors = static_cast<uint16_t>(j.head.sectors.size());
     r.sectors_written = static_cast<uint16_t>(j.mark.written);
     const bool nothing = j.mark.erased == 0;
-    r.flags = (j.head.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED) |
+    r.flags = ecuio_operation::journal_flags(j.head) |
               (nothing ? ECUIO_RECOVERY_NOTHING_ERASED : 0u);
     std::memcpy(r.words, nothing ? kNothingErasedWords : kNeededWords,
                 nothing ? sizeof kNothingErasedWords : sizeof kNeededWords);
