@@ -41,7 +41,9 @@ struct Declared {
  * the session lists */
 void consent(ecuio_session_t* s)
 {
-    const std::string path = testing::TempDir() + "elm327-declared.json";
+    const std::string path =
+        testing::TempDir() + "elm327-declared-" +
+        testing::UnitTest::GetInstance()->current_test_info()->name() + ".json";
     std::remove(path.c_str());
     ecuio_consent_store_t* store = nullptr;
     ASSERT_EQ(ecuio_consent_store_open(path.c_str(), &store), ECUIO_OK);
