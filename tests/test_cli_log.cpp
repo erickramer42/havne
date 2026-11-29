@@ -5,6 +5,7 @@
 // against a set, its lines and the log line's ticker; cli/default_pick.h
 // (CliPickTest), the default pick --pick ranked and the app share.
 
+#include "test_cli_support.h"
 #include "default_pick.h"
 #include "log_lines.h"
 
@@ -18,18 +19,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (std::string& s : words) {
-            argv.push_back(&s[0]);
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
 
 std::string why_of(std::vector<std::string> w)
 {
