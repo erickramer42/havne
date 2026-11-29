@@ -233,15 +233,21 @@ int c_abi_plugin(void)
                  ECUIO_ERR_NULL_ARGUMENT &&
              ECUIO_ERR_CONSENT_REQUIRED == 23;
         /* A consent line: static text, its size by the pointer width */
-        ok = ok &&
-             sizeof(ecuio_consent_line_t) == 32u + 3u * sizeof(const char*) &&
-             offsetof(ecuio_consent_line_t, key) == 16u &&
-             offsetof(ecuio_consent_line_t, reserved) ==
-                 16u + 3u * sizeof(const char*) &&
-             ecuio_consent_line(ECUIO_CONSENT_SET_CONVERSATION, 0, &line) ==
-                 ECUIO_OK &&
-             line.id == ECUIO_CONSENT_LINE_HAVNE_1 &&
-             strcmp(line.key, "asks") == 0 && line.heading[0] == 0;
+        ok =
+            ok &&
+            sizeof(ecuio_consent_line_t) == 32u + 3u * sizeof(const char*) &&
+            offsetof(ecuio_consent_line_t, key) == 16u &&
+            offsetof(ecuio_consent_line_t, reserved) ==
+                16u + 3u * sizeof(const char*) &&
+            ecuio_consent_line(ECUIO_CONSENT_SET_CONVERSATION, 0, &line) ==
+                ECUIO_OK &&
+            line.id == ECUIO_CONSENT_LINE_HAVNE_1 &&
+            strcmp(line.key, "asks") == 0 && line.heading[0] == 0 &&
+            ecuio_confirm_line(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT, 0,
+                               &line) == ECUIO_OK &&
+            line.id == ECUIO_CONSENT_LINE_ENGINE_STATE &&
+            ecuio_plugin_consent_set(plugin, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
+            ECUIO_CONSENT_TEXT_VERSION == 2u;
         if (ecuio_plugin_free(plugin) != ECUIO_OK || !ok) {
             return 1;
         }

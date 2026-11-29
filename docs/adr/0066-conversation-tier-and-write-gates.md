@@ -2491,3 +2491,46 @@ by a test-only seam until a write step exists.
   | `ECUIO_OPERATION_PARKED`, `_BATTERY_SUPPORT`, the state's `volts_mv`, `volts_min_mv`, `checks`, `waiting_ms`, `rpm`, `kmh`, and the ends `ECUIO_OPERATION_END_ENGINE_RUNNING`, `_MOVING`, `_VOLTAGE_LOW`, `_VOLTAGE_HIGH` | Additive | Names and fields of the checks, in `operation.h`; the state's size stands and `reserved` shrinks |
   | `ECUIO_OPERATION_LEAVE_DEFAULT` (1), `_LEAVE_RESET` (2) and `ecuio_plugin_operation_t.leave` | Additive | `plugin.h`; `leave` takes a word of `reserved`, the struct's size stands |
   | `ECUIO_OPERATION_END_VOLTAGE_LOW`'s meaning | Meaning change | A write's battery under 11.5 V at its start, or no reading, not "fell under the run's floor"; the value stands and no #define changes, so no line in `abi/api_changes.txt` |
+
+### The write's lines as built (2026-11-28)
+
+Gate 3's lines for the write class, in the one table the appendix of
+2026-11-24 put in core, and the lines each confirmation shows.
+
+- **Consent.** `ecuio_consent_line` answers `ECUIO_CONSENT_SET_WRITE`:
+  Havne's lines and "not a confirmation", the write class's exposure lines in
+  full (`emissions`, `stability`, `restraints`, `bricked`, `warranty`),
+  `engine-state`, `lockout`, `copyright` and `own-risk`, which ends the list
+  before the publisher block. A set of several classes shows each line once,
+  in the table's order. `ecuio_plugin_consent_set` gives a plugin's set:
+  the conversation class with the tier, the read and write classes by its
+  plans', so every front end asks one rule.
+- **The `emissions` line names no law.** It says a change can take the
+  vehicle outside the emissions rules it was approved under, that Havne
+  can't tell whether it does, and that the legal consequences of changing a
+  vehicle's software are the user's. Gate 3's draft named statutes and an
+  agency; the committed text names none.
+- **Each confirmation's lines** come from `ecuio_confirm_line(confirm,
+  index, &line)`, from a second table in core: an unlock, a dump, a flash, a
+  restore of the module's own copy, a restore of another image and a
+  recovery. A line with `ECUIO_CONSENT_LINE_ACTION` is shown in full, any
+  other by its heading. The action lines come first (`engine-state`,
+  `lockout`, `lockout-count` with the run's attempts and the module's
+  failures filled in, then the power, point-of-no-return, simulator and
+  restore limits, `recovery` at a recovery and `monitors` last), then the
+  exposure headings, then `own-risk`, which a front end shows with the
+  terms. `road-use` is left out of a restore of the module's own copy and
+  `copyright` out of every confirmation (it shows at consent and at an
+  export or share). `ECUIO_CONFIRM_REPEAT`, with a flash only, gives the
+  action lines alone, for the same image again in the same run.
+- **The lines state what core does.** `power` says a reading too low, too
+  high or missing stops the start, without the thresholds, and
+  `dry-run-limits` says what a run on the simulated ECU proves, since no dry
+  run is required yet.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_confirm_line`, `ECUIO_CONFIRM_*` and `ecuio_plugin_consent_set` | Additive | New names; the line is `ecuio_consent_line_t` |
+  | `ECUIO_CONSENT_SET_WRITE` answered | Additive | A set the call refused now gives lines |
+  | `ECUIO_CONSENT_TEXT_VERSION` 1 to 2 | Additive | The text changed; the name is new since v0.9.0, so no line in `abi/api_changes.txt` |

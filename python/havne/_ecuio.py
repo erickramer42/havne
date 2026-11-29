@@ -142,6 +142,13 @@ ECUIO_CONDITION_WHY_NO_CHECK = 7
 ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
+ECUIO_CONFIRM_DUMP = 2
+ECUIO_CONFIRM_FLASH = 3
+ECUIO_CONFIRM_RECOVERY = 6
+ECUIO_CONFIRM_REPEAT = 0x100
+ECUIO_CONFIRM_RESTORE_COPY = 4
+ECUIO_CONFIRM_RESTORE_FILE = 5
+ECUIO_CONFIRM_UNLOCK = 1
 ECUIO_CONSENT_LINE_ACTION = 1
 ECUIO_CONSENT_LINE_BRICKED = 13
 ECUIO_CONSENT_LINE_COPYRIGHT = 23
@@ -175,7 +182,7 @@ ECUIO_CONSENT_RECORD_FILE = 1
 ECUIO_CONSENT_SET_CONVERSATION = 1
 ECUIO_CONSENT_SET_READ = 2
 ECUIO_CONSENT_SET_WRITE = 4
-ECUIO_CONSENT_TEXT_VERSION = 1
+ECUIO_CONSENT_TEXT_VERSION = 2
 ECUIO_CONVERSATION_DECLINED = 3
 ECUIO_CONVERSATION_ENDED = 5
 ECUIO_CONVERSATION_FAULTED = 4
@@ -2375,6 +2382,7 @@ FUNCTIONS = {
     'ecuio_condition_set_load': (c_int, [c_char_p, c_size_t, POINTER(POINTER(ecuio_condition_set_t))]),  # conditions.h
     'ecuio_condition_set_name': (c_char_p, [POINTER(ecuio_condition_set_t)]),  # conditions.h
     'ecuio_condition_set_resolve': (c_int, [POINTER(ecuio_condition_set_t), c_uint32, POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_condition_binding_t)]),  # conditions.h
+    'ecuio_confirm_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_consent_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_consent_store_close': (c_int, [POINTER(ecuio_consent_store_t)]),  # plugin.h
     'ecuio_consent_store_count': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint32)]),  # plugin.h
@@ -2439,6 +2447,7 @@ FUNCTIONS = {
     'ecuio_obd2_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_obdb_free': (None, [POINTER(c_char)]),  # obdb.h
     'ecuio_obdb_import': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_options_t), ecuio_obdb_note_fn, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # obdb.h
+    'ecuio_plugin_consent_set': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h

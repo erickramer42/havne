@@ -305,20 +305,10 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
                                             const char* id,
                                             const uint8_t* fingerprint);
 
-/*
- * The lines a consent shows, in core so every front end shows the same
- * words (ADR-0066's appendix of 2026-11-23): Havne's own lines, the same
- * for every plugin, then the lines of the classes the plugin's code falls
- * in, then the front end's publisher block and terms. A set names the
- * classes: a plugin with the conversation tier is
- * ECUIO_CONSENT_SET_CONVERSATION; one with a read-class operation (a
- * dump) adds ECUIO_CONSENT_SET_READ. The write class's lines are not in
- * this core: a set naming it is refused. The text is plain ASCII; line
- * HAVNE_1 holds "{name}" and "{version}" once each, which a front end
- * fills with the plugin's. The ids are append-only; an id may name a line
- * no set shows yet.
- */
-#define ECUIO_CONSENT_TEXT_VERSION              1u
+/* Line HAVNE_1 holds "{name}" and "{version}" once each, for a front end to
+ * fill; lockout-count holds "[K]" and "[N]", the run's unlock attempts and
+ * the module's failed ones on record */
+#define ECUIO_CONSENT_TEXT_VERSION              2u
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u
@@ -377,12 +367,30 @@ _Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
                "consent line key offset is ABI");
 #endif
 
-/* The index-th line a consent shows for set, in order. ECUIO_OK;
- * ECUIO_ERR_NULL_ARGUMENT for a NULL out; ECUIO_ERR_INVALID_ARGUMENT,
- * out untouched, past the last line, for a set of no class or one naming
- * a class this core has no lines for, or a struct_size smaller than the
- * struct. Any thread. */
+/* ECUIO_ERR_INVALID_ARGUMENT, out untouched, past the last line, for a
+ * set of no class or an unknown bit, or a short struct_size */
 ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
+                                  ecuio_consent_line_t* out);
+
+/* A plugin's consent set: CONVERSATION with the tier, READ and WRITE by
+ * its plans' classes; 0 for a plugin that talks to nothing */
+ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
+                                        uint32_t* out);
+
+#define ECUIO_CONFIRM_UNLOCK       1u
+#define ECUIO_CONFIRM_DUMP         2u
+#define ECUIO_CONFIRM_FLASH        3u
+#define ECUIO_CONFIRM_RESTORE_COPY 4u /* the module's own saved copy */
+#define ECUIO_CONFIRM_RESTORE_FILE 5u /* any other image */
+#define ECUIO_CONFIRM_RECOVERY     6u
+/* With FLASH only: the same image again in the same run, its action
+ * lines alone */
+#define ECUIO_CONFIRM_REPEAT 0x100u
+
+/* The index-th line a confirmation shows: in full with
+ * ECUIO_CONSENT_LINE_ACTION, else by its heading. INVALID_ARGUMENT as
+ * ecuio_consent_line's, for an unknown confirmation too. */
+ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
                                   ecuio_consent_line_t* out);
 
 /* Applies a person's consent to the session's plugin, between create and

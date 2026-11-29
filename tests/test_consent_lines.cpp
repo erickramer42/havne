@@ -1,29 +1,28 @@
-// File/layer: tests/test_consent_lines.cpp | test-only, C++17, Qt-free
-// Testing: UNIT: ConsentLinesTest (test_core)
-//
-// Consent's lines (consent_lines.cpp): each set's lines in their order,
-// the read set holding the conversation set's, the write class refused,
-// and every text plain keyboard text in American English (the docs lint
-// reads no C++ string).
+#include "operation_plan_support.h"
+#include "plugin_flash_support.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
 #include <ecuio/plugin.h>
 
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace {
 
-std::vector<ecuio_consent_line_t> lines_of(uint32_t set)
+using Getter = ecuio_status_t (*)(uint32_t, uint32_t, ecuio_consent_line_t*);
+
+std::vector<ecuio_consent_line_t> lines_of(uint32_t set,
+                                           Getter get = ecuio_consent_line)
 {
     std::vector<ecuio_consent_line_t> out;
     for (uint32_t i = 0;; ++i) {
         ecuio_consent_line_t l;
         std::memset(&l, 0xA5, sizeof l);
         l.struct_size = sizeof l;
-        const ecuio_status_t s = ecuio_consent_line(set, i, &l);
+        const ecuio_status_t s = get(set, i, &l);
         if (s != ECUIO_OK) {
             EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
             EXPECT_EQ(l.id, 0xA5A5A5A5u) << "out untouched past the last";
@@ -43,13 +42,18 @@ std::vector<ecuio_consent_line_t> lines_of(uint32_t set)
     return out;
 }
 
-std::vector<uint32_t> ids_of(uint32_t set)
+std::vector<uint32_t> ids_of(uint32_t set, Getter get = ecuio_consent_line)
 {
     std::vector<uint32_t> ids;
-    for (const ecuio_consent_line_t& l : lines_of(set)) {
+    for (const ecuio_consent_line_t& l : lines_of(set, get)) {
         ids.push_back(l.id);
     }
     return ids;
+}
+
+std::vector<uint32_t> confirmed(uint32_t confirm)
+{
+    return ids_of(confirm, ecuio_confirm_line);
 }
 
 const std::vector<uint32_t> kConversation = {
@@ -68,6 +72,43 @@ const std::vector<uint32_t> kRead = {
     ECUIO_CONSENT_LINE_COPY_DATA,      ECUIO_CONSENT_LINE_COPYRIGHT,
 };
 
+const std::vector<uint32_t> kWrite = {
+    ECUIO_CONSENT_LINE_HAVNE_1,    ECUIO_CONSENT_LINE_HAVNE_2,
+    ECUIO_CONSENT_LINE_HAVNE_3,    ECUIO_CONSENT_LINE_HAVNE_4,
+    ECUIO_CONSENT_LINE_HAVNE_5,    ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION,
+    ECUIO_CONSENT_LINE_EMISSIONS,  ECUIO_CONSENT_LINE_STABILITY,
+    ECUIO_CONSENT_LINE_RESTRAINTS, ECUIO_CONSENT_LINE_BRICKED,
+    ECUIO_CONSENT_LINE_WARRANTY,   ECUIO_CONSENT_LINE_ENGINE_STATE,
+    ECUIO_CONSENT_LINE_LOCKOUT,    ECUIO_CONSENT_LINE_COPYRIGHT,
+    ECUIO_CONSENT_LINE_OWN_RISK,
+};
+
+const std::vector<uint32_t> kReadAndWrite = {
+    ECUIO_CONSENT_LINE_HAVNE_1,        ECUIO_CONSENT_LINE_HAVNE_2,
+    ECUIO_CONSENT_LINE_HAVNE_3,        ECUIO_CONSENT_LINE_HAVNE_4,
+    ECUIO_CONSENT_LINE_HAVNE_5,        ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION,
+    ECUIO_CONSENT_LINE_EMISSIONS_READ, ECUIO_CONSENT_LINE_WARRANTY_READ,
+    ECUIO_CONSENT_LINE_EMISSIONS,      ECUIO_CONSENT_LINE_STABILITY,
+    ECUIO_CONSENT_LINE_RESTRAINTS,     ECUIO_CONSENT_LINE_BRICKED,
+    ECUIO_CONSENT_LINE_WARRANTY,       ECUIO_CONSENT_LINE_ENGINE_STATE,
+    ECUIO_CONSENT_LINE_LOCKOUT,        ECUIO_CONSENT_LINE_COPY_DATA,
+    ECUIO_CONSENT_LINE_COPYRIGHT,      ECUIO_CONSENT_LINE_OWN_RISK,
+};
+
+constexpr uint32_t kSets[] = {ECUIO_CONSENT_SET_CONVERSATION,
+                              ECUIO_CONSENT_SET_READ, ECUIO_CONSENT_SET_WRITE,
+                              ECUIO_CONSENT_SET_CONVERSATION |
+                                  ECUIO_CONSENT_SET_READ |
+                                  ECUIO_CONSENT_SET_WRITE};
+
+constexpr uint32_t kConfirms[] = {ECUIO_CONFIRM_UNLOCK,
+                                  ECUIO_CONFIRM_DUMP,
+                                  ECUIO_CONFIRM_FLASH,
+                                  ECUIO_CONFIRM_RESTORE_COPY,
+                                  ECUIO_CONFIRM_RESTORE_FILE,
+                                  ECUIO_CONFIRM_RECOVERY,
+                                  ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT};
+
 size_t count(const std::string& text, const std::string& what)
 {
     size_t n = 0;
@@ -76,6 +117,33 @@ size_t count(const std::string& text, const std::string& what)
         ++n;
     }
     return n;
+}
+
+std::vector<ecuio_consent_line_t> every_line()
+{
+    std::vector<ecuio_consent_line_t> out;
+    for (const uint32_t set : kSets) {
+        for (const ecuio_consent_line_t& l : lines_of(set)) {
+            out.push_back(l);
+        }
+    }
+    for (const uint32_t c : kConfirms) {
+        for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
+            out.push_back(l);
+        }
+    }
+    return out;
+}
+
+uint32_t set_of(const std::string& json)
+{
+    conversation_test::Plugin p = conversation_test::load_packed(json);
+    uint32_t set = 0xA5A5A5A5u;
+    EXPECT_NE(p, nullptr);
+    if (p != nullptr) {
+        EXPECT_EQ(ecuio_plugin_consent_set(p.get(), &set), ECUIO_OK);
+    }
+    return set;
 }
 
 } // namespace
@@ -87,17 +155,27 @@ TEST(ConsentLinesTest, EachSetsLinesAreInTheirOrder)
     EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_CONVERSATION | ECUIO_CONSENT_SET_READ),
               kRead)
         << "the read set holds the conversation set's lines";
+    EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_WRITE), kWrite);
+    EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_CONVERSATION | ECUIO_CONSENT_SET_WRITE),
+              kWrite);
+    EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_READ | ECUIO_CONSENT_SET_WRITE),
+              kReadAndWrite)
+        << "each line once, in the table's order";
 
-    /* The action lines, and the headings only the exposure lines have */
-    for (const ecuio_consent_line_t& l : lines_of(ECUIO_CONSENT_SET_READ)) {
-        const bool action = l.id == ECUIO_CONSENT_LINE_ENGINE_STATE ||
-                            l.id == ECUIO_CONSENT_LINE_LOCKOUT;
-        EXPECT_EQ(l.flags, action ? ECUIO_CONSENT_LINE_ACTION : 0u) << l.key;
-        const bool exposure = l.id == ECUIO_CONSENT_LINE_EMISSIONS_READ ||
-                              l.id == ECUIO_CONSENT_LINE_WARRANTY_READ ||
-                              l.id == ECUIO_CONSENT_LINE_COPY_DATA ||
-                              l.id == ECUIO_CONSENT_LINE_COPYRIGHT;
-        EXPECT_EQ(std::string(l.heading).empty(), !exposure) << l.key;
+    const std::set<uint32_t> actions = {
+        ECUIO_CONSENT_LINE_ENGINE_STATE, ECUIO_CONSENT_LINE_LOCKOUT,
+        ECUIO_CONSENT_LINE_BRICKED, ECUIO_CONSENT_LINE_OWN_RISK};
+    const std::set<uint32_t> exposures = {
+        ECUIO_CONSENT_LINE_EMISSIONS_READ, ECUIO_CONSENT_LINE_WARRANTY_READ,
+        ECUIO_CONSENT_LINE_COPY_DATA,      ECUIO_CONSENT_LINE_COPYRIGHT,
+        ECUIO_CONSENT_LINE_EMISSIONS,      ECUIO_CONSENT_LINE_STABILITY,
+        ECUIO_CONSENT_LINE_RESTRAINTS,     ECUIO_CONSENT_LINE_WARRANTY};
+    for (const ecuio_consent_line_t& l :
+         lines_of(ECUIO_CONSENT_SET_READ | ECUIO_CONSENT_SET_WRITE)) {
+        EXPECT_EQ(l.flags, actions.count(l.id) ? ECUIO_CONSENT_LINE_ACTION : 0u)
+            << l.key;
+        EXPECT_EQ(std::string(l.heading).empty(), exposures.count(l.id) == 0)
+            << l.key;
     }
     const ecuio_consent_line_t lockout =
         lines_of(ECUIO_CONSENT_SET_CONVERSATION).back();
@@ -106,32 +184,162 @@ TEST(ConsentLinesTest, EachSetsLinesAreInTheirOrder)
         << "the count's sentences are lockout-count's, never consent's";
 }
 
-TEST(ConsentLinesTest, NoSetLeavesTheWriteClassToAPartialText)
+TEST(ConsentLinesTest, AnUnknownSetOrAShortStructIsRefused)
 {
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
     l.struct_size = sizeof l;
     for (const uint32_t set :
-         {0u, ECUIO_CONSENT_SET_WRITE,
-          ECUIO_CONSENT_SET_WRITE | ECUIO_CONSENT_SET_CONVERSATION, 0x8u}) {
+         {0u, 0x8u, ECUIO_CONSENT_SET_WRITE | 0x8u, 0x80000000u}) {
         EXPECT_EQ(ecuio_consent_line(set, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
             << set;
     }
     EXPECT_EQ(l.id, 0xA5A5A5A5u);
     l.struct_size = sizeof l - 1;
-    EXPECT_EQ(ecuio_consent_line(ECUIO_CONSENT_SET_CONVERSATION, 0, &l),
+    EXPECT_EQ(ecuio_consent_line(ECUIO_CONSENT_SET_WRITE, 0, &l),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_consent_line(ECUIO_CONSENT_SET_CONVERSATION, 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
-    /* The write's own lines are in no set this core fills */
-    for (const uint32_t set :
-         {ECUIO_CONSENT_SET_CONVERSATION, ECUIO_CONSENT_SET_READ}) {
+    for (const uint32_t set : kSets) {
         for (const uint32_t id : ids_of(set)) {
             EXPECT_NE(id, ECUIO_CONSENT_LINE_WRITE_ON_ASK);
-            EXPECT_NE(id, ECUIO_CONSENT_LINE_LOCKOUT_COUNT);
-            EXPECT_NE(id, ECUIO_CONSENT_LINE_EMISSIONS);
+            EXPECT_NE(id, ECUIO_CONSENT_LINE_LOCKOUT_COUNT)
+                << "a run's count is a confirmation's";
+            EXPECT_NE(id, ECUIO_CONSENT_LINE_RECOVERY);
         }
     }
+}
+
+TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
+{
+    const uint32_t es = ECUIO_CONSENT_LINE_ENGINE_STATE;
+    const uint32_t lo = ECUIO_CONSENT_LINE_LOCKOUT;
+    const uint32_t lc = ECUIO_CONSENT_LINE_LOCKOUT_COUNT;
+    const uint32_t own = ECUIO_CONSENT_LINE_OWN_RISK;
+    const std::vector<uint32_t> write_actions = {
+        es,
+        lo,
+        lc,
+        ECUIO_CONSENT_LINE_POWER,
+        ECUIO_CONSENT_LINE_BRICKED,
+        ECUIO_CONSENT_LINE_NO_UNDO,
+        ECUIO_CONSENT_LINE_DRY_RUN_LIMITS,
+        ECUIO_CONSENT_LINE_RESTORE_LIMITS};
+    const std::vector<uint32_t> exposures = {
+        ECUIO_CONSENT_LINE_EMISSIONS, ECUIO_CONSENT_LINE_STABILITY,
+        ECUIO_CONSENT_LINE_RESTRAINTS, ECUIO_CONSENT_LINE_WARRANTY};
+    const auto joined = [](std::vector<std::vector<uint32_t>> parts) {
+        std::vector<uint32_t> out;
+        for (const auto& p : parts) {
+            out.insert(out.end(), p.begin(), p.end());
+        }
+        return out;
+    };
+    const uint32_t monitors = ECUIO_CONSENT_LINE_MONITORS;
+    const uint32_t road = ECUIO_CONSENT_LINE_ROAD_USE;
+    const uint32_t data = ECUIO_CONSENT_LINE_COPY_DATA;
+
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_UNLOCK),
+              (std::vector<uint32_t>{es, lo, lc, own}));
+    EXPECT_EQ(
+        confirmed(ECUIO_CONFIRM_DUMP),
+        (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
+                               ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+                               ECUIO_CONSENT_LINE_EMISSIONS_READ,
+                               ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH),
+              joined({write_actions, {monitors}, exposures, {road, own}}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
+              joined({write_actions, {monitors}, exposures, {data, own}}))
+        << "no road-use for the module's own copy";
+    EXPECT_EQ(
+        confirmed(ECUIO_CONFIRM_RESTORE_FILE),
+        joined({write_actions, {monitors}, exposures, {road, data, own}}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_RECOVERY),
+              joined({write_actions,
+                      {ECUIO_CONSENT_LINE_RECOVERY, monitors},
+                      exposures,
+                      {road, data, own}}));
+
+    for (const uint32_t c : kConfirms) {
+        for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
+            EXPECT_NE(l.id, ECUIO_CONSENT_LINE_COPYRIGHT)
+                << "copyright is consent's and an export's, never a write's";
+            EXPECT_TRUE((l.flags & ECUIO_CONSENT_LINE_ACTION) != 0 ||
+                        l.heading[0] != '\0')
+                << l.key << " shows in full or by its heading";
+        }
+    }
+}
+
+TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
+{
+    std::vector<uint32_t> actions;
+    for (const ecuio_consent_line_t& l :
+         lines_of(ECUIO_CONFIRM_FLASH, ecuio_confirm_line)) {
+        if ((l.flags & ECUIO_CONSENT_LINE_ACTION) != 0) {
+            actions.push_back(l.id);
+        }
+    }
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), actions);
+    EXPECT_EQ(actions.back(), ECUIO_CONSENT_LINE_OWN_RISK);
+    EXPECT_LT(actions.size(), confirmed(ECUIO_CONFIRM_FLASH).size());
+
+    ecuio_consent_line_t l;
+    std::memset(&l, 0xA5, sizeof l);
+    l.struct_size = sizeof l;
+    for (const uint32_t c : {0u, 7u, ECUIO_CONFIRM_REPEAT,
+                             ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT,
+                             ECUIO_CONFIRM_RESTORE_FILE | ECUIO_CONFIRM_REPEAT,
+                             ECUIO_CONFIRM_FLASH | 0x200u}) {
+        EXPECT_EQ(ecuio_confirm_line(c, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
+            << c;
+    }
+    EXPECT_EQ(l.id, 0xA5A5A5A5u);
+    l.struct_size = sizeof l - 1;
+    EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_FLASH, 0, &l),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_FLASH, 0, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
+{
+    std::set<uint32_t> shown;
+    for (const ecuio_consent_line_t& l : every_line()) {
+        shown.insert(l.id);
+    }
+    for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
+         id <= ECUIO_CONSENT_LINE_RECOVERY; ++id) {
+        EXPECT_EQ(shown.count(id),
+                  id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ? 0u : 1u)
+            << id;
+    }
+}
+
+TEST(ConsentLinesTest, APluginsSetFollowsItsTierAndItsPlansClasses)
+{
+    EXPECT_EQ(set_of(conversation_session::made3().json()),
+              ECUIO_CONSENT_SET_CONVERSATION);
+    EXPECT_EQ(set_of(session_operation::made().json()),
+              ECUIO_CONSENT_SET_CONVERSATION | ECUIO_CONSENT_SET_READ);
+    EXPECT_EQ(set_of(flash_test::made(flash_test::Flash()).json()),
+              ECUIO_CONSENT_SET_CONVERSATION | ECUIO_CONSENT_SET_WRITE);
+
+    conversation_test::Made data = conversation_session::made3();
+    data.has_group = false;
+    data.has_code = false;
+    data.has_binary = false;
+    data.tiers = R"(["data"])";
+    EXPECT_EQ(set_of(data.json()), 0u) << "a plugin that talks to nothing";
+
+    uint32_t set = 0;
+    EXPECT_EQ(ecuio_plugin_consent_set(nullptr, &set), ECUIO_ERR_NULL_ARGUMENT);
+    conversation_test::Plugin p =
+        conversation_test::load_packed(conversation_session::made3().json());
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(ecuio_plugin_consent_set(p.get(), nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
 }
 
 TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
@@ -162,7 +370,7 @@ TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
                              "thoris",
                              "ho"
                              "nour"};
-    for (const ecuio_consent_line_t& l : lines_of(ECUIO_CONSENT_SET_READ)) {
+    for (const ecuio_consent_line_t& l : every_line()) {
         for (const char* t : {l.key, l.text, l.heading}) {
             const std::string s(t);
             for (const char c : s) {
@@ -177,15 +385,18 @@ TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
         }
         EXPECT_FALSE(std::string(l.text).empty()) << l.key;
         EXPECT_FALSE(std::string(l.key).empty());
-    }
-    const ecuio_consent_line_t first =
-        lines_of(ECUIO_CONSENT_SET_CONVERSATION).front();
-    EXPECT_EQ(count(first.text, "{name}"), 1u);
-    EXPECT_EQ(count(first.text, "{version}"), 1u);
-    for (const ecuio_consent_line_t& l : lines_of(ECUIO_CONSENT_SET_READ)) {
-        if (l.id != ECUIO_CONSENT_LINE_HAVNE_1) {
-            EXPECT_EQ(std::string(l.text).find('{'), std::string::npos)
-                << l.key;
+        const std::string text(l.text);
+        if (l.id == ECUIO_CONSENT_LINE_HAVNE_1) {
+            EXPECT_EQ(count(text, "{name}"), 1u);
+            EXPECT_EQ(count(text, "{version}"), 1u);
+        } else {
+            EXPECT_EQ(text.find('{'), std::string::npos) << l.key;
+        }
+        if (l.id == ECUIO_CONSENT_LINE_LOCKOUT_COUNT) {
+            EXPECT_EQ(count(text, "[K]"), 1u);
+            EXPECT_EQ(count(text, "[N]"), 1u);
+        } else {
+            EXPECT_EQ(text.find('['), std::string::npos) << l.key;
         }
     }
 }

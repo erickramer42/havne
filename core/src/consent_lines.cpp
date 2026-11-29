@@ -1,14 +1,3 @@
-// File/layer: core/src/consent_lines.cpp | C ABI, C++17, Qt-free, every
-//             platform
-// Testing: UNIT: ConsentLinesTest (test_core); test_c_abi
-//
-// The lines a consent shows (ADR-0066's appendix of 2026-11-23): Havne's
-// own, the same for every plugin, then the lines of the classes the
-// plugin's code falls in, in one table so every front end shows the same
-// words. The words are the consent screen's and gate 3's, word for word.
-// The write class's lines land with the write path; their ids are taken
-// in plugin.h so the order holds.
-
 #include "ecuio/plugin.h"
 
 #include <cstddef>
@@ -18,39 +7,39 @@ namespace {
 
 constexpr uint32_t kConv = ECUIO_CONSENT_SET_CONVERSATION;
 constexpr uint32_t kRead = ECUIO_CONSENT_SET_READ;
+constexpr uint32_t kWrite = ECUIO_CONSENT_SET_WRITE;
+constexpr uint32_t kAll = kConv | kRead | kWrite;
 constexpr uint32_t kAction = ECUIO_CONSENT_LINE_ACTION;
 
 struct line_row {
     uint32_t id;
-    uint32_t sets; /* the ECUIO_CONSENT_SET_* that show it; 0 none yet */
+    uint32_t sets; /* the consents that show it */
     uint32_t flags;
     const char* key;
     const char* heading;
     const char* text;
 };
 
-/* In the order a consent shows them */
 constexpr line_row kLines[] = {
-    {ECUIO_CONSENT_LINE_HAVNE_1, kConv | kRead, 0, "asks", "",
+    {ECUIO_CONSENT_LINE_HAVNE_1, kAll, 0, "asks", "",
      "{name} {version} asks to send requests to your car's modules, beyond "
      "the reads Havne makes on its own."},
-    {ECUIO_CONSENT_LINE_HAVNE_2, kConv | kRead, 0, "checked", "",
+    {ECUIO_CONSENT_LINE_HAVNE_2, kAll, 0, "checked", "",
      "Havne checks each request against the services the plugin declares "
      "and against its own limits."},
     {ECUIO_CONSENT_LINE_WRITE_ON_ASK, 0, 0, "write-on-ask", "",
      "A plugin can't send a write on its own: writing, if the plugin offers "
      "it, asks again at the time."},
-    {ECUIO_CONSENT_LINE_HAVNE_3, kConv | kRead, 0, "can-lock", "",
+    {ECUIO_CONSENT_LINE_HAVNE_3, kAll, 0, "can-lock", "",
      "Some requests can lock a module for a while or for good if they go "
      "wrong. Havne can't tell whether this plugin's content is correct."},
-    {ECUIO_CONSENT_LINE_HAVNE_4, kConv | kRead, 0, "publisher-answers", "",
+    {ECUIO_CONSENT_LINE_HAVNE_4, kAll, 0, "publisher-answers", "",
      "The publisher below, not the Havne project, answers for what this "
      "plugin contains and what it causes to be sent."},
-    {ECUIO_CONSENT_LINE_HAVNE_5, kConv | kRead, 0, "this-version", "",
+    {ECUIO_CONSENT_LINE_HAVNE_5, kAll, 0, "this-version", "",
      "Allowing is for this version only. If the plugin changes in any way, "
      "Havne asks again."},
-    {ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION, kConv | kRead, 0,
-     "not-a-confirmation", "",
+    {ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION, kAll, 0, "not-a-confirmation", "",
      "Consent lets this plugin bind to a session and run its operations. It "
      "is not a confirmation of any write: each write asks again."},
     {ECUIO_CONSENT_LINE_EMISSIONS_READ, kRead, 0, "emissions-read",
@@ -62,20 +51,95 @@ constexpr line_row kLines[] = {
      "A read may leave a record in the module.",
      "Some modules record a diagnostic session or a programming-session "
      "entry. A read can leave such a record."},
-    {ECUIO_CONSENT_LINE_ENGINE_STATE, kConv | kRead, kAction, "engine-state",
-     "",
+    {ECUIO_CONSENT_LINE_EMISSIONS, kWrite, 0, "emissions",
+     "Emissions rules: a change may break them.",
+     "Changing an engine or transmission calibration can take the vehicle "
+     "outside the emissions rules it was approved under, and those rules "
+     "differ from place to place. Havne can't tell whether a change keeps "
+     "the vehicle compliant. The legal consequences of changing a vehicle's "
+     "software are yours, not Havne's."},
+    {ECUIO_CONSENT_LINE_STABILITY, kWrite, 0, "stability",
+     "ABS, traction and stability control may degrade.",
+     "The module you write may carry or affect ABS, traction control (TCS) "
+     "or stability control, directly or by the torque requests it sends and "
+     "answers. A wrong or interrupted write can disable or degrade them "
+     "without a warning light. Havne doesn't know which systems this module "
+     "touches."},
+    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrite, 0, "restraints",
+     "Airbags may be left off.",
+     "If this module is part of the airbag or restraint system, or "
+     "exchanges data with it, a wrong or interrupted write can leave those "
+     "systems off. Check the airbag light comes on and goes out at key-on, "
+     "and read the airbag module's codes before you drive."},
+    {ECUIO_CONSENT_LINE_BRICKED, kWrite, kAction, "bricked", "",
+     "A write that fails or is interrupted can leave the module unable to "
+     "start, communicate or be recovered. The vehicle may not run, and the "
+     "module may need to be removed and repaired or replaced by a "
+     "specialist."},
+    {ECUIO_CONSENT_LINE_WARRANTY, kWrite, 0, "warranty",
+     "The warranty may be void or limited.",
+     "Changing a module's software can void or limit a warranty on the "
+     "powertrain or other systems, and a manufacturer may refuse a claim for "
+     "damage it traces to the change. Many modules keep a record that their "
+     "software was written, and writing the original copy back may not "
+     "erase that record."},
+    {ECUIO_CONSENT_LINE_ENGINE_STATE, kAll, kAction, "engine-state", "",
      "A diagnostic session, and above all the programming session, can stop "
      "the module's normal work: an engine or transmission module may stop "
      "controlling the vehicle until the session ends or the vehicle is "
      "reset. Do this only with the vehicle parked, and never while it is "
      "moving."},
-    {ECUIO_CONSENT_LINE_LOCKOUT, kConv | kRead, kAction, "lockout", "",
+    {ECUIO_CONSENT_LINE_LOCKOUT, kAll, kAction, "lockout", "",
      "The unlock sends a key a plugin computed. A wrong key counts toward a "
      "lockout, and some modules lock for a long time, or for good, after a "
      "few wrong keys. Havne never retries an unlock by itself."},
     {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, 0, kAction, "lockout-count", "",
      "This run will make [K] unlock attempts, one for each session it reads "
      "or writes in. This module has [N] failed attempts on record."},
+    {ECUIO_CONSENT_LINE_POWER_READ, 0, kAction, "power-read", "",
+     "Keep the vehicle's power steady while Havne reads. A read draws "
+     "little, but a power loss mid-read can leave a module in a session it "
+     "doesn't leave by itself."},
+    {ECUIO_CONSENT_LINE_POWER, 0, kAction, "power", "",
+     "Keep the vehicle's power steady for the whole write: a battery charger "
+     "or power supply connected and set to its power-supply mode, a charged "
+     "laptop or phone, and a cable that can't come loose. A power or "
+     "connection loss during a write is the most common way to ruin a "
+     "module. Havne reads the battery before it starts and through the "
+     "write, and won't start on a reading that is too low, too high or "
+     "missing, but it can't hold the power up. Writing a 24 V vehicle isn't "
+     "supported."},
+    {ECUIO_CONSENT_LINE_NO_UNDO, 0, kAction, "no-undo", "",
+     "From the point of no return you can't stop the write safely: stopping "
+     "can leave the module unusable, and the only ways forward are finishing "
+     "the write or writing it again. The point of no return is the first "
+     "erase or download request Havne sends. Before it you can stop at any "
+     "time, and nothing is written."},
+    {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, 0, kAction, "dry-run-limits", "",
+     "A run on Havne's simulated ECU proves a plan's sequence and Havne's "
+     "checks on a made-up module, not on your vehicle. It doesn't prove that "
+     "this vehicle takes the image, that the key is right, or that the write "
+     "lands."},
+    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, 0, kAction, "restore-limits", "",
+     "A saved original copy isn't a restore on its own. Putting it back "
+     "needs a plugin whose plan fits this module, and a module another tool "
+     "has flashed since, or replaced, may not take it. Havne can't check "
+     "that this plugin's plan restores this vehicle."},
+    {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
+     "The last write to this module stopped before it finished. This write "
+     "sends the image again, or, where a saved copy exists, writes that copy "
+     "back. Until it finishes, the module may not run and the vehicle may "
+     "not start. Where you skipped the copy, a recovery can only send the "
+     "image again."},
+    {ECUIO_CONSENT_LINE_MONITORS, 0, kAction, "monitors", "",
+     "A write usually resets the vehicle's emissions readiness monitors. The "
+     "vehicle may fail an inspection until it has been driven enough for "
+     "them to complete again."},
+    {ECUIO_CONSENT_LINE_ROAD_USE, 0, 0, "road-use",
+     "Road use, insurance and inspection.",
+     "A changed calibration may be illegal to drive on public roads, may "
+     "need a disclosure to your insurer, and may fail an inspection. This "
+     "depends on the vehicle, the change and where you live."},
     {ECUIO_CONSENT_LINE_COPY_DATA, kRead, 0, "copy-data",
      "The copy holds identifying data.",
      "The copy holds the module's identifiers and may hold the vehicle's "
@@ -84,14 +148,82 @@ constexpr line_row kLines[] = {
      "lost with the phone, an uninstall or a disk. On Android it is not in "
      "the phone's backup, so export it from Havne to keep it. A shared copy "
      "can identify the vehicle and the owner."},
-    {ECUIO_CONSENT_LINE_COPYRIGHT, kRead, 0, "copyright",
+    {ECUIO_CONSENT_LINE_COPYRIGHT, kRead | kWrite, 0, "copyright",
      "The calibration is someone's software.",
      "A calibration is software the manufacturer or a supplier wrote, and "
      "its license or the law may limit copying, changing or sharing it. What "
      "you do with a copy is your responsibility."},
+    {ECUIO_CONSENT_LINE_OWN_RISK, kWrite, kAction, "own-risk", "",
+     "To the extent the law allows, Havne's authors accept no responsibility "
+     "for damage, warranty refusals or legal consequences from this write. "
+     "The plugin's publisher answers for what the plugin contains and causes "
+     "to be sent; read its terms below. You're responsible for the vehicle "
+     "and for the law where you drive it."},
 };
 
-constexpr uint32_t kSets = kConv | kRead;
+constexpr uint32_t at(uint32_t confirm)
+{
+    return 1u << confirm;
+}
+
+constexpr uint32_t kDump = at(ECUIO_CONFIRM_DUMP);
+constexpr uint32_t kRestores = at(ECUIO_CONFIRM_RESTORE_COPY) |
+                               at(ECUIO_CONFIRM_RESTORE_FILE) |
+                               at(ECUIO_CONFIRM_RECOVERY);
+constexpr uint32_t kWrites = at(ECUIO_CONFIRM_FLASH) | kRestores;
+constexpr uint32_t kEvery = at(ECUIO_CONFIRM_UNLOCK) | kDump | kWrites;
+
+struct confirm_row {
+    uint32_t id;
+    uint32_t at; /* the confirmations that show it */
+};
+
+constexpr confirm_row kConfirm[] = {
+    {ECUIO_CONSENT_LINE_ENGINE_STATE, kEvery},
+    {ECUIO_CONSENT_LINE_LOCKOUT, kEvery},
+    {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, kEvery},
+    {ECUIO_CONSENT_LINE_POWER_READ, kDump},
+    {ECUIO_CONSENT_LINE_POWER, kWrites},
+    {ECUIO_CONSENT_LINE_BRICKED, kWrites},
+    {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
+    {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, kWrites},
+    {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites},
+    {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
+    {ECUIO_CONSENT_LINE_MONITORS, kWrites},
+    {ECUIO_CONSENT_LINE_EMISSIONS, kWrites},
+    {ECUIO_CONSENT_LINE_STABILITY, kWrites},
+    {ECUIO_CONSENT_LINE_RESTRAINTS, kWrites},
+    {ECUIO_CONSENT_LINE_WARRANTY, kWrites},
+    {ECUIO_CONSENT_LINE_ROAD_USE, at(ECUIO_CONFIRM_FLASH) |
+                                      at(ECUIO_CONFIRM_RESTORE_FILE) |
+                                      at(ECUIO_CONFIRM_RECOVERY)},
+    {ECUIO_CONSENT_LINE_EMISSIONS_READ, kDump},
+    {ECUIO_CONSENT_LINE_WARRANTY_READ, kDump},
+    {ECUIO_CONSENT_LINE_COPY_DATA, kDump | kRestores},
+    {ECUIO_CONSENT_LINE_OWN_RISK, kEvery},
+};
+
+const line_row& row_of(uint32_t id)
+{
+    for (const line_row& row : kLines) {
+        if (row.id == id) {
+            return row;
+        }
+    }
+    return kLines[0];
+}
+
+void put(const line_row& row, ecuio_consent_line_t* out)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    l.id = row.id;
+    l.flags = row.flags;
+    l.key = row.key;
+    l.text = row.text;
+    l.heading = row.heading;
+    *out = l;
+}
 
 } // namespace
 
@@ -103,28 +235,72 @@ ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
     if (out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if (set == 0 || (set & ~kSets) != 0 ||
+    if (set == 0 || (set & ~kAll) != 0 ||
         out->struct_size < sizeof(ecuio_consent_line_t)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     uint32_t seen = 0;
     for (const line_row& row : kLines) {
-        if ((row.sets & set) == 0) {
-            continue;
-        }
-        if (seen++ == index) {
-            ecuio_consent_line_t l{};
-            l.struct_size = sizeof l;
-            l.id = row.id;
-            l.flags = row.flags;
-            l.key = row.key;
-            l.text = row.text;
-            l.heading = row.heading;
-            *out = l;
+        if ((row.sets & set) != 0 && seen++ == index) {
+            put(row, out);
             return ECUIO_OK;
         }
     }
     return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
+ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
+                                  ecuio_consent_line_t* out)
+{
+    if (out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const uint32_t kind = confirm & ~ECUIO_CONFIRM_REPEAT;
+    const bool repeat = (confirm & ECUIO_CONFIRM_REPEAT) != 0;
+    if (kind < ECUIO_CONFIRM_UNLOCK || kind > ECUIO_CONFIRM_RECOVERY ||
+        (repeat && kind != ECUIO_CONFIRM_FLASH) ||
+        out->struct_size < sizeof(ecuio_consent_line_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    uint32_t seen = 0;
+    for (const confirm_row& c : kConfirm) {
+        const line_row& row = row_of(c.id);
+        if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0)) {
+            continue;
+        }
+        if (seen++ == index) {
+            put(row, out);
+            return ECUIO_OK;
+        }
+    }
+    return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
+ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
+                                        uint32_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    ecuio_plugin_info_t info{};
+    info.struct_size = sizeof info;
+    const ecuio_status_t s = ecuio_plugin_info(plugin, &info);
+    if (s != ECUIO_OK) {
+        return s;
+    }
+    uint32_t count = 0;
+    (void)ecuio_plugin_operation_count(plugin, &count);
+    uint32_t set =
+        (info.tiers & ECUIO_PLUGIN_TIER_CONVERSATION) != 0 ? kConv : 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_plugin_operation_t op{};
+        op.struct_size = sizeof op;
+        if (ecuio_plugin_operation(plugin, i, &op) == ECUIO_OK) {
+            set |= op.op_class == ECUIO_OPERATION_CLASS_WRITE ? kWrite : kRead;
+        }
+    }
+    *out = set;
+    return ECUIO_OK;
 }
 
 } // extern "C"
