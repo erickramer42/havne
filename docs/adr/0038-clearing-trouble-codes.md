@@ -366,3 +366,20 @@ code, any other group is `7F 14 31`; `codes=` refuses it as it refuses
 
 The app's Codes page and Python take the call in their own lanes. Not
 run on a car.
+
+*Note (2026-11-29, after review):* the outcome stays on the report
+until a read it doesn't owe starts, in place of "until the next clear"
+above. A `54` or no answer owes the read after; a gate's
+`REPORT_CHANGED` or `NOT_READ` owes the read already asked again, and a
+read under way carries it on its own report; a refusal owes none. A
+part-written or functional module, a group past 24 bits and a read
+asked again, found on the worker, end `ECUIO_CLEAR_REPORT_CHANGED`. The
+call judges in this order under the clear's lock: a run under way
+(`ECUIO_ERR_IN_USE`), the report (`ECUIO_ERR_REPORT_CHANGED`), then a
+clear still counted running (`ECUIO_ERR_IN_USE`), so a stale
+generation reads as stale whatever the worker's timing. A run's start
+holds the clears off from its module checks to its arm and is refused
+while a clear runs; the `04` takes the same lock. A session that sends
+no requests refuses the call. The simulated modules answer a `14` after
+their boot, session and security handling, so a `14` between a strict
+module's seed and its key spends the seed.
