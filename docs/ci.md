@@ -109,7 +109,9 @@ Ninja for it) work differently:
   compression, kept 5 days); `seed_upload=true` uploads it from a run on
   any ref, whatever the build compiled, so a dispatch on `dev` with it
   makes every seed after a merge that changed only the workflow. With no
-  seed either the job builds cold. The step "Seed the compiler cache"
+  seed either the job builds cold, and so does a job whose download runs
+  past 300 s (a stalled one sat 18 minutes with no output).
+  The step "Seed the compiler cache"
   prints the tier used (own branch, a run's seed, none) and the build
   step writes it to the run's summary above sccache's statistics. A seed
   is trusted only from a `ci.yml` run of this repository on `dev`; the
