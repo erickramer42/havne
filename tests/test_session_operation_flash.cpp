@@ -215,6 +215,34 @@ TEST(SessionOperationTest, ABlockRefusedOnceForItsCounterIsSentAgain)
     EXPECT_EQ(b.count(0x36), 9u) << "eight blocks and the one sent again";
 }
 
+TEST(SessionOperationTest, ABlockAnsweredBusyIsSentAgainAsItWas)
+{
+    Bench b;
+    arm(b, {});
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    bool busy = false;
+    b.script = [&](const Bytes& q, size_t, Answer* a) {
+        if (q[0] == 0x36 && q[1] == 0x02 && !busy) {
+            busy = true;
+            a->frames = {sim_memory_test::nrc(0x36, 0x21)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    EXPECT_EQ(b.count(0x36), 9u) << "eight blocks and the one sent again";
+    for (size_t i = 0; i + 1 < b.sent.size(); ++i) {
+        if (b.sent[i].size() > 1 && b.sent[i][0] == 0x36 &&
+            b.sent[i][1] == 0x02) {
+            EXPECT_EQ(b.sent[i + 1], b.sent[i]) << "its counter unchanged";
+            break;
+        }
+    }
+}
+
 TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
 {
     Bench elm;

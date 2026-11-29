@@ -435,10 +435,9 @@
         },
         "entry_wait_ms": {
           "title": "Entry wait",
-          "description": "How long in milliseconds a programming plan sends its session's entry again, each time its answer's wait runs out, 25 to 10000; left out, it is sent once. An extended plan takes none: the engine enters its session.",
+          "description": "How long in milliseconds a programming plan sends its session's entry again, each time its answer's wait runs out, 25 to 10000; 0 or left out, it is sent once. An extended plan takes none: the engine enters its session.",
           "type": "integer",
-          "minimum": 25,
-          "maximum": 10000
+          "anyOf": [{"const": 0}, {"minimum": 25, "maximum": 10000}]
         },
         "settle_ms": {
           "title": "Settle",

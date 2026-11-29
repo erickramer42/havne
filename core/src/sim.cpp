@@ -376,7 +376,7 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
         sim_node& n = s->nodes[i];
         n.faults =
             ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id);
-        n.session.boot.entry_unanswered = n.faults.entry_unanswered != 0;
+        n.session.boot.entry_unanswered = n.faults.entry_unanswered;
         n.session.boot.seed_delay = n.faults.seed_delay;
         n.session.boot.busy = n.faults.busy;
         n.timing = ecuio_sim_timing::for_node(config.timing, n.reply_id);

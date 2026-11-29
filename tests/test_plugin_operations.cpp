@@ -610,6 +610,8 @@ TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
     EXPECT_EQ(t.unlock_pause_ms, 350u);
     EXPECT_EQ(t.step_pause_ms, 340u);
     EXPECT_EQ(t.retry_ms, 3000u);
+    op.extra = R"(, "entry_wait_ms": 0)";
+    EXPECT_EQ(timing(op).entry_wait_ms, 0u) << "0 is the one send";
     Op extended;
     extended.extra = R"(, "unlock_pause_ms": 350)";
     EXPECT_EQ(timing(extended).unlock_pause_ms, 350u)

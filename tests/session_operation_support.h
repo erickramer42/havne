@@ -38,8 +38,13 @@ namespace session_operation {
 using conversation_session::Bound;
 using engine_talk_test::Bytes;
 
-/* What the bench's node answers a request with, when a case says: each
- * frame in turn, the last one settling it; none is a silence */
+inline ecuio_channel_conversation_t conversation_of(ecuio_session_t* s)
+{
+    ecuio_channel_conversation_t c{};
+    EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
+    return c;
+}
+
 /* A security store's file in the tests' folder, gone after */
 struct TempStore {
     std::string path;
@@ -55,6 +60,8 @@ struct TempStore {
     }
 };
 
+/* What the bench's node answers a request with, when a case says: each
+ * frame in turn, the last one settling it; none is a silence */
 struct Answer {
     std::vector<Bytes> frames;
     int64_t pending_us = 0; /* the time before each frame but the first */
