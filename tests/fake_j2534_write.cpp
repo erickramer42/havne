@@ -165,6 +165,12 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             fake_j2534::read_knob("ECUIO_FAKE_KERNEL", kernel, sizeof(kernel))
                 ? kernel
                 : nullptr);
+        /* The code region writable, in the simulated ECU's flash= words */
+        char flash[64];
+        (void)fake_ecu::set_flash(
+            fake_j2534::read_knob("ECUIO_FAKE_FLASH", flash, sizeof(flash))
+                ? flash
+                : nullptr);
     }
 
     std::unique_lock<std::mutex> lk(fake_j2534::g_lock);

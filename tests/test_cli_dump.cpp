@@ -62,7 +62,7 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
                  "recovery_needed");
     EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERED),
                  "recovered");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERED + 1),
+    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_IDENTITY_UNMATCHED + 1),
                  "unknown");
 }
 

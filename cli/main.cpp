@@ -20,6 +20,33 @@ using namespace cmd;
 
 namespace {
 
+struct Command {
+    const char* name;
+    int (*run)(int, char**);
+};
+
+constexpr Command kCommands[] = {
+    {"view", cmd_view},
+    {"info", cmd_info},
+    {"health", cmd_health},
+    {"frames", cmd_frames},
+    {"export", cmd_export},
+    {"import", cmd_import},
+    {"play", cmd_play},
+    {"clear", cmd_clear},
+    {"enhanced-codes", cmd_enhanced_codes},
+    {"sim", cmd_sim},
+    {"plugins", cmd_plugins},
+    {"conditions", cmd_conditions},
+    {"layout", cmd_layout},
+    {"signals", cmd_signals},
+    {"dump", cmd_dump},
+    {"flash", cmd_flash},
+    {"restore", cmd_restore},
+    {"recover", cmd_recover},
+    {"log", cmd_log},
+};
+
 int run(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -48,53 +75,10 @@ int run(int argc, char** argv)
     if (command == "dtc" && argc == 3) {
         return run_dtc(argv[2]);
     }
-    if (command == "view") {
-        return cmd_view(argc, argv);
-    }
-    if (command == "info") {
-        return cmd_info(argc, argv);
-    }
-    if (command == "health") {
-        return cmd_health(argc, argv);
-    }
-    if (command == "frames") {
-        return cmd_frames(argc, argv);
-    }
-    if (command == "export") {
-        return cmd_export(argc, argv);
-    }
-    if (command == "import") {
-        return cmd_import(argc, argv);
-    }
-    if (command == "play") {
-        return cmd_play(argc, argv);
-    }
-    if (command == "clear") {
-        return cmd_clear(argc, argv);
-    }
-    if (command == "enhanced-codes") {
-        return cmd_enhanced_codes(argc, argv);
-    }
-    if (command == "sim") {
-        return cmd_sim(argc, argv);
-    }
-    if (command == "plugins") {
-        return cmd_plugins(argc, argv);
-    }
-    if (command == "conditions") {
-        return cmd_conditions(argc, argv);
-    }
-    if (command == "layout") {
-        return cmd_layout(argc, argv);
-    }
-    if (command == "signals") {
-        return cmd_signals(argc, argv);
-    }
-    if (command == "dump") {
-        return cmd_dump(argc, argv);
-    }
-    if (command == "log") {
-        return cmd_log(argc, argv);
+    for (const Command& c : kCommands) {
+        if (command == c.name) {
+            return c.run(argc, argv);
+        }
     }
     if (command != "stream") {
         usage(stderr);

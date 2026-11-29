@@ -446,7 +446,8 @@ if(TARGET havne-cli)
         test_cli_log.cpp test_cli_together.cpp test_cli_layout.cpp test_cli_conditions.cpp
         test_cli_expr.cpp test_cli_pages.cpp test_cli_pairs.cpp
         test_cli_summary.cpp test_cli_emulator.cpp test_cli_sim.cpp
-        test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp)
+        test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp
+        test_cli_write.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     # The layout corpus havne-cli's check and the app's DashboardBook both read
     target_compile_definitions(test_cli PRIVATE
@@ -1340,6 +1341,32 @@ if(TARGET havne-cli)
                         ${_cli_dump_core} $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliDumpTest.AKernelReadWarnsAndKeepsTheCode
                 PROPERTIES TIMEOUT 180)
+            add_executable(cli_write_fixture cli_write_fixture.cpp)
+            target_include_directories(cli_write_fixture PRIVATE
+                ${CMAKE_SOURCE_DIR}/core/src)
+            target_link_libraries(cli_write_fixture PRIVATE ecuio-core
+                GTest::gtest)
+            app_enable_warnings(cli_write_fixture)
+            set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
+            foreach(_case IN ITEMS
+                    "written|AFlashIsWrittenAndItsJournalKeptInTheBackups"
+                    "differential|ACurrentCopyKeepsTheSectorsItHolds"
+                    "restore|ACopyIsWrittenBackWithoutTheRoadUseLine"
+                    "raw|ARawRestoreOnACarsLinkIsCoresToRefuse"
+                    "held|APartWrittenModuleIsHeldUntilItIsRecovered"
+                    "cancel|ACancelEndsByWhichSideOfTheFloorItCame"
+                    "image|AWrongImageAsksNothingOfTheModule")
+                string(REPLACE "|" ";" _parts "${_case}")
+                list(GET _parts 0 _word)
+                list(GET _parts 1 _name)
+                add_test(NAME CliWriteTest.${_name}
+                    COMMAND ${Python3_EXECUTABLE} ${_cli_write} ${_word}
+                            $<TARGET_FILE:havne-cli>
+                            $<TARGET_FILE:cli_write_fixture>
+                            $<TARGET_FILE:fake_j2534>)
+                set_tests_properties(CliWriteTest.${_name}
+                    PROPERTIES TIMEOUT 300)
+            endforeach()
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
@@ -1743,6 +1770,43 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
         "the plugin declares no plan 'none'")
+    set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
+    app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
+    app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
+        "flash|mock://x|--image|${_cli_sha}" "--plugin <pkg>")
+    app_cli_usage_says(WriteFlashWithoutAnImageIsUsage
+        "flash|mock://x|--plugin|p" "--image <sha256> for each")
+    app_cli_usage_says(WriteAnImageThatIsNoSha256IsUsage
+        "flash|mock://x|--plugin|p|--image|0123" "64 hex digits")
+    app_cli_usage_says(WriteAnImageTwiceIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--image|${_cli_sha}"
+        "names each image once")
+    app_cli_usage_says(WriteOwnRestoreIsNotBuiltYet
+        "flash|mock://x|--plugin|p|--own-restore" "isn't built yet")
+    app_cli_usage_says(WriteRecoverImageIsNotBuiltYet
+        "recover|mock://x|--plugin|p|--image|${_cli_sha}" "isn't built yet")
+    app_cli_usage_says(WriteFlashTakesNoRawIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--raw|f"
+        "--raw is restore's")
+    app_cli_usage_says(WriteRestoreWithoutAnImageIsUsage
+        "restore|mock://x|--plugin|p|--image|${_cli_sha}" "restore needs one image")
+    app_cli_usage_says(WriteRestoreACopyAndARawIsUsage
+        "restore|mock://x|c|--plugin|p|--raw|f|--image|${_cli_sha}"
+        "restore needs one image")
+    app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
+        "restore|mock://x|c|--plugin|p" "--image <sha256>")
+    app_cli_usage_says(WriteRecoverTakesNoCurrentIsUsage
+        "recover|mock://x|--plugin|p|--current|c" "no --current or --raw")
+    app_cli_usage_says(WriteBatteryTwiceIsUsage
+        "flash|mock://x|--battery-support|--battery-support"
+        "--battery-support is given once")
+    app_cli_usage_says(WriteAFolderTwiceIsUsage
+        "recover|mock://x|--folder|a|--folder|b" "--folder takes one folder")
+    app_cli_usage_says(WriteAThirdPositionalIsUsage
+        "restore|mock://x|c|d" "unexpected 'd'")
+    app_cli_usage_says(WriteADumpPlanIsNoFlashsIsUsage
+        "flash|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--image|${_cli_sha}"
+        "the plugin declares no plan to flash")
     app_cli_usage_says(TogetherAnotherProfileInTheUriIsUsage
         "stream|mock://x?profile=mock|--together|obd2"
         "the URI's profile= isn't --together's, obd2")

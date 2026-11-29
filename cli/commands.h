@@ -16,6 +16,7 @@
 #include "plugin_lines.h"
 #include "elm327_lines.h"
 #include "together.h"
+#include "operation_words.h"
 
 #include "common.h"
 
@@ -83,11 +84,10 @@ bool arm_unlock(Output& out, ecuio_session_t* session, const StreamArgs& args,
 void poll_conversation(Output& out, ecuio_session_t* session, uint32_t channels,
                        UnlockRun* run);
 
-// cmd_dump.cpp
-struct DumpArgs {
+// operation_run.cpp
+struct OperationArgs {
     const char* uri = nullptr;
     const char* plugin = nullptr;
-    const char* out = nullptr;
     const char* operation = nullptr;
     bool parked = false;
     const char* consent_store = nullptr;
@@ -95,8 +95,30 @@ struct DumpArgs {
     const char* vehicle = nullptr;
     uint32_t index = 0;
 };
+
+// cmd_dump.cpp
+struct DumpArgs : OperationArgs {
+    const char* out = nullptr;
+};
 int run_dump(const DumpArgs& args);
 int cmd_dump(int argc, char** argv);
+
+// cmd_write_args.cpp, cmd_write.cpp
+struct WriteArgs : OperationArgs {
+    cli::WriteKind kind = cli::WriteKind::flash;
+    const char* folder = nullptr;
+    std::vector<const char*> images;
+    const char* current = nullptr;
+    const char* copy = nullptr;
+    const char* raw = nullptr;
+    bool battery = false;
+    std::string backups;
+    std::string copy_name;
+};
+int run_write(const WriteArgs& args);
+int cmd_flash(int argc, char** argv);
+int cmd_restore(int argc, char** argv);
+int cmd_recover(int argc, char** argv);
 
 // cmd_log.cpp
 int run_log(const cli::LogArgs& args);
