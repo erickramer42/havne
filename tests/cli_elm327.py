@@ -295,7 +295,7 @@ def car(cli, package):
                    extra=["--plugin", package])
     uri = "elm327://127.0.0.1:%d?profile=%s&identify=0&diagnose=0" % (
         emu.port, profile)
-    want = {"0x7E8"} | {"0x%X" % (0x520 + n) for n in range(17)}
+    want = {"0x7E8"} | {"0x%X" % (0x520 + n) for n in range(1, 17)}
 
     def named_in(lines):
         names = {}

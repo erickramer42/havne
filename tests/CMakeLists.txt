@@ -45,11 +45,13 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_condition_session.cpp test_condition_session_link.cpp
     test_condition_recording.cpp test_condition_recording_events.cpp
     test_recorder_modules.cpp
+    test_recorder_sessions.cpp
     test_armed_recorder.cpp test_pick_only.cpp test_query_keys.cpp
     test_key_window_setup.cpp test_security_store.cpp
     test_security_store_file.cpp test_security_store_lock.cpp
     test_security_store_owner.cpp test_conversation_registry.cpp
     test_consent_store.cpp test_consent_lines.cpp test_consent_session.cpp
+    test_mock_declared.cpp
     test_conversation_session.cpp test_core_conversation.cpp
     test_access_cut.cpp test_core_awake.cpp test_dump_file.cpp
     test_dump_record.cpp test_dump_export.cpp test_plugin_operations.cpp
@@ -2517,6 +2519,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_bridge_fake_pick.cpp
         test_bridge_fake_awake.cpp
         test_bridge_consent.cpp
+        test_bridge_declared.cpp
         test_bridge_signals.cpp
         test_bridge_signals_trace.cpp
         test_bridge_ticks.cpp

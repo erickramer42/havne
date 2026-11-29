@@ -215,6 +215,25 @@ bool put_pending_modules(ecuio_recorder_t* r)
     return true;
 }
 
+bool put_pending_sessions(ecuio_recorder_t* r)
+{
+    if (!r->sessions_pending) {
+        return true;
+    }
+    const uint64_t size = sizeof(record_head) + sizeof(sessions_body);
+    if (!ring_has_room(r, size)) {
+        return false;
+    }
+    const uint64_t h = r->head.load(std::memory_order_relaxed);
+    const record_head rh{static_cast<uint32_t>(size), kRecordSessions, 0};
+    r->copy_in(h, &rh, sizeof rh);
+    r->copy_in(h + sizeof rh, &r->pending_sessions, sizeof r->pending_sessions);
+    r->head.store(h + size, std::memory_order_release);
+    r->sessions_pending = false;
+    r->put_host_us = (std::max)(r->put_host_us, r->pending_sessions.host_us);
+    return true;
+}
+
 /* All or none, so no line waits behind one already put */
 bool put_pending_operations(ecuio_recorder_t* r)
 {
@@ -243,7 +262,8 @@ bool put_pending_operations(ecuio_recorder_t* r)
 bool put_pending(ecuio_recorder_t* r)
 {
     return put_pending_conditions(r) && put_pending_link(r) &&
-           put_pending_modules(r) && put_pending_operations(r);
+           put_pending_modules(r) && put_pending_sessions(r) &&
+           put_pending_operations(r);
 }
 
 } // namespace
@@ -314,6 +334,34 @@ void ecuio_record_modules(ecuio_record_link* link, uint32_t closed,
     r->modules_pending = true;
     if (put_pending_conditions(r) && put_pending_link(r)) {
         put_pending_modules(r);
+    }
+    ecuio_record_unpin(*link);
+}
+
+void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
+                          uint8_t state, uint8_t nrc, bool lost)
+{
+    if (link == nullptr || channel >= ECUIO_MAX_CHANNELS) {
+        return;
+    }
+    ecuio_recorder_t* r = ecuio_record_pin(*link);
+    if (r == nullptr) {
+        return;
+    }
+    sessions_body& sb = r->pending_sessions;
+    if (!r->sessions_pending) {
+        sb = sessions_body{};
+    }
+    const uint32_t bit = 1u << channel;
+    sb.host_us = host_us_now(*link);
+    sb.changed |= bit;
+    sb.lost |= lost ? bit : 0u;
+    sb.state[channel] = state;
+    sb.nrc[channel] = nrc;
+    r->sessions_pending = true;
+    if (put_pending_conditions(r) && put_pending_link(r) &&
+        put_pending_modules(r)) {
+        put_pending_sessions(r);
     }
     ecuio_record_unpin(*link);
 }

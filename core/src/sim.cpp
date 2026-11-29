@@ -121,8 +121,8 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
             return m;
         }
     }
-    if (n.declared && !n.session.extended && len >= 3 && req[0] == 0x22 &&
-        req[1] != 0xF1) {
+    if (n.declared && !n.session.extended &&
+        ecuio_sim_declared_gated(req, len)) {
         return ecuio_sim_detail::refuse(0x22, s->ecu.config.gated_nrc, out);
     }
     if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {

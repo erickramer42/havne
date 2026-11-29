@@ -77,6 +77,8 @@ constexpr const char* kConsentKey = "consent  ";
  * recording began, closed or no-room; the timed `module` lines say each
  * change after it */
 constexpr const char* kModuleKey = "module  ";
+/* "session  <rx>,03": a module whose extended session may be asked */
+constexpr const char* kSessionKey = "session  ";
 /* "conditions  conditions.json,<SHA-256>" after it (ADR-0063 section 8):
  * the set of conditions the session judged, copied beside it */
 constexpr const char* kConditionsKey = "conditions  ";

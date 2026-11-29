@@ -671,7 +671,7 @@ SettingsKit {
         press(page, "profile_raw")
         compare(uri.text, "j2534://Vendor?profile=raw", "and dropped again under Raw")
 
-        // core refuses session= on mock:// and replay://: no box, no key
+        // core takes only session=01 on mock:// and none on replay://: no box, no 03
         press(page, "profile_uds-generic")
         verify(box.visible, "an adapter takes it")
         press(page, "preset_mock")

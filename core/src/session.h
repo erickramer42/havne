@@ -311,6 +311,9 @@ struct ecuio_session {
      * that sends no request. */
     std::atomic<uint32_t> modules_closed{0};
     std::atomic<uint32_t> modules_no_room{0};
+    /* The publishing worker's alone: each module's session as last recorded */
+    uint8_t session_said[ECUIO_MAX_CHANNELS] = {};
+    uint16_t session_lost_said[ECUIO_MAX_CHANNELS] = {};
     /* a flash's modules left part-written, or held by a journal at start;
      * a recovery clears its own */
     std::atomic<uint32_t> part_written{0};

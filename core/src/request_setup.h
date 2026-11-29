@@ -486,6 +486,15 @@ inline void ecuio_publish_support(ecuio_session_t* session,
     ecuio_channel_support_t s;
     ecuio_engine_support(&e, c, &s);
     s.rx_id = rx_id;
+    if (c < ECUIO_MAX_CHANNELS &&
+        (s.session_state != session->session_said[c] ||
+         s.session_lost != session->session_lost_said[c])) {
+        ecuio_record_session(session->record_link.get(), c, s.session_state,
+                             s.session_nrc,
+                             s.session_lost > session->session_lost_said[c]);
+        session->session_said[c] = s.session_state;
+        session->session_lost_said[c] = s.session_lost;
+    }
     std::lock_guard<std::mutex> lock(session->support_mutex);
     if (c < session->support.size()) {
         session->support[c] = s;

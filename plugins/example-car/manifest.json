@@ -1,5 +1,5 @@
 {
-  "havne_plugin": 1,
+  "havne_plugin": 3,
   "id": "example-car",
   "name": "Example: a whole simulated car",
   "version": "1.0.0",
@@ -10,7 +10,7 @@
   "match": [{"wmi": ["ZZZ"], "years": [2020, 2030]}],
   "ecus": [
     {"id": "pcm", "name": "Engine", "rx": "7E8"},
-    {"id": "tcm", "name": "Transmission", "rx": "520", "tx": "500"},
+    {"id": "tcm", "name": "Transmission", "rx": "520", "tx": "500", "session": "extended"},
     {"id": "abs", "name": "Brakes", "rx": "521", "tx": "501"},
     {"id": "eps", "name": "Steering", "rx": "522", "tx": "502"},
     {"id": "bcm", "name": "Body", "rx": "523", "tx": "503"},
