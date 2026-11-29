@@ -28,6 +28,7 @@ from collections import namedtuple
 from . import _ecuio as e
 from ._core import check, lib, text, utf8, with_profile
 from ._conversation import _Talk
+from ._operation import _Run
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -316,7 +317,7 @@ class Recorder:
             return self._closed_state
 
 
-class Session(_Talk):
+class Session(_Talk, _Run):
     """A session on uri (core.h): mock://, replay://, elm327://,
     socketcan:// (Linux), j2534:// (Windows). signals: a SignalFile whose
     profile decodes it; plugin and variant: a Plugin's variant to decode
