@@ -122,6 +122,12 @@ struct ecuio_mock_ecu {
 inline uint8_t ecuio_mock_ecu_clear_codes(ecuio_mock_ecu* ecu,
                                           const ecuio_request& q, uint8_t* out)
 {
+    if (q.len != ECUIO_CLEAR_UDS_LEN) {
+        out[0] = 0x7F;
+        out[1] = ECUIO_CLEAR_UDS_SERVICE;
+        out[2] = 0x13;
+        return 3;
+    }
     const uint32_t group =
         (uint32_t{q.bytes[1]} << 16) | (uint32_t{q.bytes[2]} << 8) | q.bytes[3];
     uint32_t gone = 0;
@@ -183,7 +189,7 @@ inline uint8_t ecuio_mock_ecu_reply(ecuio_mock_ecu* ecu, const ecuio_request& q,
         ecuio_engine_codes_request_allowed(q.bytes[0], q.bytes[1])) {
         return ecuio_mock_ecu_codes(q, ecu->codes_gone, out);
     }
-    if (q.len == ECUIO_CLEAR_UDS_LEN && q.bytes[0] == ECUIO_CLEAR_UDS_SERVICE) {
+    if (q.len > 0 && q.bytes[0] == ECUIO_CLEAR_UDS_SERVICE) {
         return ecuio_mock_ecu_clear_codes(ecu, q, out);
     }
     if (q.len == 1 && q.bytes[0] == ECUIO_CLEAR_SERVICE) {

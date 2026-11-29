@@ -13,6 +13,7 @@
 #include "ecuio/operation.h"
 #include "ecuio/internal.h"
 #include "ecuio/version.h"
+#include "clear_busy.h"
 #include "consent_gate.h"
 #include "conversation_bind.h"
 #include "error_detail.h"
@@ -689,6 +690,11 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (copy != nullptr && !p->has_flash) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "only a flash is judged against a copy");
+    }
+    const ecuio_clear_hold clears(s);
+    if (!clears.taken) {
+        return refuse(ECUIO_ERR_IN_USE,
+                      "a clear of trouble codes is under way in this session");
     }
     bool open = false;
     st = judge_module(s, *p, *b, channel, q.flags, &open);

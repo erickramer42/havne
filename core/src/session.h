@@ -258,6 +258,7 @@ struct ecuio_session {
     uint32_t clear_count = 0;
     uint32_t clear_flags = 0;
     uint8_t clear_service = 0x04; /* 14: ecuio_session_clear_module_codes */
+    bool operation_starting = false; /* ecuio_clear_hold */
     uint32_t clear_groups[ECUIO_MAX_CHANNELS] = {};
     uint32_t clear_requests = 0;
     uint32_t clear_ended = 0;

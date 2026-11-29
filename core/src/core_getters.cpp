@@ -3,7 +3,8 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
-#include "operation_session.h"
+#include "clear_busy.h"
+#include "isotp.h"
 #include "part_written.h"
 #include "session.h"
 #include "conversation_bind.h"
@@ -392,6 +393,11 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
         count == 0 || count > ECUIO_MAX_CHANNELS) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
     {
         std::lock_guard<std::mutex> lock(session->support_mutex);
         if (!clear_targets_valid(session, targets, count)) {
@@ -413,36 +419,17 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
             }
         }
     }
-    std::lock_guard<std::mutex> lock(session->clear_mutex);
-    if (session->clear_requests != session->clear_ended) {
-        return ECUIO_ERR_IN_USE;
-    }
     for (uint32_t k = 0; k < count; ++k) {
         session->clear_targets[k] = targets[k];
     }
     session->clear_count = count;
     session->clear_flags = flags;
-    session->clear_service = 0x04;
+    session->clear_service = ECUIO_CLEAR_SERVICE;
     ++session->clear_requests;
     return ECUIO_OK;
 }
 
 namespace {
-
-bool operation_under_way(const ecuio_session_t* session)
-{
-    const ecuio_operation::session_run* o = session->operation.get();
-    const uint8_t stage =
-        o == nullptr ? ecuio_operation::kStageIdle : o->stage.load();
-    return stage == ecuio_operation::kStageArmed ||
-           stage == ecuio_operation::kStageRunning;
-}
-
-bool module_functional(const ecuio_session_t* session, uint32_t c)
-{
-    const uint32_t tx = session->module_tx[c];
-    return tx == 0x7DFu || tx == 0x18DB33F1u;
-}
 
 /* support_mutex held */
 ecuio_status_t module_clear_gate(const ecuio_session_t* session,
@@ -460,7 +447,7 @@ ecuio_status_t module_clear_gate(const ecuio_session_t* session,
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
         named |= 1u << t.channel;
-        if (module_functional(session, t.channel)) {
+        if (isotp_functional_id(session->module_tx[t.channel])) {
             ecuio_detail_set("a module's own clear goes to its physical ID: "
                              "channel %u is functional",
                              static_cast<unsigned>(t.channel));
@@ -502,9 +489,15 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
         count == 0 || count > ECUIO_MAX_CHANNELS) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    if (operation_under_way(session)) {
-        ecuio_detail_set("a run is under way in this session");
-        return ECUIO_ERR_IN_USE;
+    if (!session->codes.askable) {
+        ecuio_detail_set("this session sends no requests: it can't clear a "
+                         "module's codes");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
     }
     {
         std::lock_guard<std::mutex> lock(session->support_mutex);
@@ -513,10 +506,6 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
             return st;
         }
     }
-    std::lock_guard<std::mutex> lock(session->clear_mutex);
-    if (session->clear_requests != session->clear_ended) {
-        return ECUIO_ERR_IN_USE;
-    }
     for (uint32_t k = 0; k < count; ++k) {
         session->clear_targets[k] = {
             targets[k].channel, targets[k].generation, {0, 0}};
@@ -524,7 +513,7 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
     }
     session->clear_count = count;
     session->clear_flags = flags;
-    session->clear_service = 0x14;
+    session->clear_service = ECUIO_CLEAR_UDS_SERVICE;
     ++session->clear_requests;
     return ECUIO_OK;
 }

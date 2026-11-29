@@ -316,8 +316,8 @@ report the caller saved, the group, `ECUIO_MODULE_CLEAR_ALL` for
 `FF FF FF`).
 
 **The gate is section 2's, on the module's codes report.** The report
-read to its end at the generation given, nothing reading and no clear
-running, else `ECUIO_ERR_REPORT_CHANGED` at the call or
+read to its end at the generation given (a read under way, or one
+asked again, is no end) and no clear running, else `ECUIO_ERR_REPORT_CHANGED` at the call or
 `ECUIO_CLEAR_REPORT_CHANGED` on the worker; its `19 02` answered, else
 `ECUIO_CLEAR_NOT_READ`, nothing sent: a module whose codes nobody saw is
 never cleared. The engine and vehicle speed are judged once for every

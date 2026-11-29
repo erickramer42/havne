@@ -451,8 +451,7 @@ inline bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
     }
     ecuio_engine_channel& ch = e->chans[c];
     ecuio_module_codes_t& r = ch.codes.report;
-    if (ch.part_written || ch.functional || ecuio_engine_clear_on(ch) ||
-        group > ECUIO_MODULE_CLEAR_ALL) {
+    if (ecuio_engine_clear_on(ch)) {
         return false;
     }
     r.clear_nrc = 0;
@@ -462,12 +461,15 @@ inline bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
     r.flags &= ~(ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH);
     ++r.generation;
     if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
-        r.generation != generation + 1) {
+        r.generation != generation + 1 || ch.codes.again || ch.part_written ||
+        ch.functional || group > ECUIO_MODULE_CLEAR_ALL) {
         r.clear = ECUIO_CLEAR_REPORT_CHANGED;
+        ch.codes.after_clear = true;
         return false;
     }
     if (r.list_outcome != ECUIO_DIAG_ANSWERED) {
         r.clear = ECUIO_CLEAR_NOT_READ;
+        ch.codes.after_clear = true;
         return false;
     }
     r.clear = ECUIO_CLEAR_NONE;
@@ -711,18 +713,22 @@ inline void ecuio_engine_codes_start(ecuio_engine_channel& ch, uint8_t mask,
                                      uint32_t read_id)
 {
     const ecuio_module_codes_t was = ch.codes.report;
-    ch.codes.report = ecuio_module_codes_t{};
-    ch.codes.report.generation = was.generation + 1;
-    ch.codes.report.clear = was.clear;
-    ch.codes.report.clear_nrc = was.clear_nrc;
-    ch.codes.report.clear_kmh = was.clear_kmh;
-    ch.codes.report.clear_rpm = was.clear_rpm;
-    ch.codes.report.clear_group = was.clear_group;
-    ch.codes.report.read_id = read_id;
-    ch.codes.report.mask = mask;
-    ch.codes.report.flags = ECUIO_MODULE_CODES_READING |
-                            (was.flags & (ECUIO_MODULE_CODES_CLEAR_RPM |
-                                          ECUIO_MODULE_CODES_CLEAR_KMH));
+    ecuio_module_codes_t& r = ch.codes.report;
+    r = ecuio_module_codes_t{};
+    r.generation = was.generation + 1;
+    r.read_id = read_id;
+    r.mask = mask;
+    r.flags = ECUIO_MODULE_CODES_READING;
+    if (ch.codes.after_clear) {
+        r.clear = was.clear;
+        r.clear_nrc = was.clear_nrc;
+        r.clear_kmh = was.clear_kmh;
+        r.clear_rpm = was.clear_rpm;
+        r.clear_group = was.clear_group;
+        r.flags |= was.flags & (ECUIO_MODULE_CODES_CLEAR_RPM |
+                                ECUIO_MODULE_CODES_CLEAR_KMH);
+    }
+    ch.codes.after_clear = false;
     ch.codes.step = ECUIO_CODES_STEP_COUNT;
     ch.codes.out = false;
 }
@@ -833,7 +839,6 @@ inline void ecuio_engine_codes_not_opened(ecuio_engine_channel& ch)
     ++r.generation;
 }
 
-/* READING from the settle: the old read never passes for the new */
 inline void ecuio_engine_module_clear_settle(ecuio_request_engine* e,
                                              uint32_t c, uint8_t outcome,
                                              uint8_t nrc)
@@ -852,6 +857,7 @@ inline void ecuio_engine_module_clear_settle(ecuio_request_engine* e,
     if (r.read_id != 0) {
         r.flags = (r.flags & ~ECUIO_MODULE_CODES_COMPLETE) |
                   ECUIO_MODULE_CODES_READING;
+        ch.codes.after_clear = true;
         ecuio_engine_codes_again_after_clear(ch);
     }
     ecuio_engine_diagnose_channel_again(e, c);

@@ -163,6 +163,9 @@ constexpr uint32_t ECUIO_DIAG_FIRST_COUNT =
 constexpr uint32_t ECUIO_DIAG_MAX_ITEMS =
     ECUIO_DIAG_FIRST_COUNT + 1 + ECUIO_DIAG_MAX_FREEZE;
 
+constexpr uint8_t ECUIO_CLEAR_SERVICE = 0x04;
+constexpr uint8_t ECUIO_CLEAR_UDS_SERVICE = 0x14;
+
 /* A clear's steps: a target's (WAIT, then CLEAR) and the judgment's
  * request on the module asking it (SPEED, VEHICLE) */
 constexpr uint8_t ECUIO_CLEAR_STEP_NONE = 0;
@@ -179,6 +182,7 @@ struct ecuio_engine_codes {
     uint8_t step = ECUIO_CODES_STEP_NONE;
     bool out = false;
     bool again = false;
+    bool after_clear = false; /* the next read keeps the 14's outcome */
     uint8_t again_mask = 0;
     uint32_t again_id = 0;
     ecuio_module_codes_t report = {};
@@ -355,7 +359,7 @@ struct ecuio_engine_channel {
     uint8_t clear_step = ECUIO_CLEAR_STEP_NONE;
     uint8_t judge_step = ECUIO_CLEAR_STEP_NONE;
     bool clearing = false; /* the one-shot is the clear's request */
-    uint8_t clear_service = 0x04; /* 04, or 14 and clear_group */
+    uint8_t clear_service = ECUIO_CLEAR_SERVICE; /* 14: clear_group too */
     uint32_t clear_group = 0;
     ecuio_engine_codes codes;
     /* Packing (ADR-0039 Appendix A): each PID's data length as its own
@@ -637,7 +641,7 @@ inline bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd)
 inline bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch)
 {
     return ch.judge_step != ECUIO_CLEAR_STEP_NONE ||
-           (ch.clear_service != 0x14 &&
+           (ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
             (ch.clear_step != ECUIO_CLEAR_STEP_NONE || ch.clearing));
 }
 

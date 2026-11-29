@@ -921,8 +921,7 @@ ecuio_status_t ecuio_identity_vin(
                                                  and no filter was free to
                                                  visit it for the clear:
                                                  04 not sent */
-#define ECUIO_CLEAR_NOT_READ             11u   /* UDS 14: the module's 19 02
-                                                 wasn't answered */
+#define ECUIO_CLEAR_NOT_READ             11u   /* UDS 14: 19 02 unanswered */
 
 /* ecuio_session_clear_diagnostics_with's flags */
 #define ECUIO_CLEAR_ALLOW_RUNNING        0x00000001u   /* send 04 at any engine
