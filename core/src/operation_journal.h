@@ -49,6 +49,7 @@ struct journal_mark {
     uint32_t written = 0; /* of head.sectors, written whole */
     uint32_t erased = 0;  /* of head.sectors, their erase marked sent */
     uint32_t ident_count = 0; /* the module's, read before the floor */
+    bool matched = false;     /* the image written was matched to them */
     journal_ident idents[ECUIO_PLUGIN_MAX_IDENTS];
 };
 

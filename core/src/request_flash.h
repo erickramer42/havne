@@ -205,7 +205,39 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     m.state = state;
     m.written = written;
     m.erased = erased;
+    m.matched = m.matched || o.verdict == identity::match;
     return m;
+}
+
+/* The identifiers read, held to the copies' before the floor */
+inline void judge_identity(session_run& o)
+{
+    run& r = o.r;
+    char why[sizeof o.identity_words] = {};
+    const identity current = judge_read(*o.p, o.current_expect, r.ident_size,
+                                        r.ident_value, why, sizeof why);
+    if (current == identity::mismatch) {
+        std::snprintf(o.identity_words, sizeof o.identity_words, "%s", why);
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
+    if (!o.restore) {
+        o.verdict = current;
+        return;
+    }
+    why[0] = '\0';
+    const identity source = judge_read(*o.p, o.src.expect, r.ident_size,
+                                       r.ident_value, why, sizeof why);
+    o.verdict = source;
+    if (source == identity::mismatch ||
+        (source == identity::unchecked && o.src.car)) {
+        std::snprintf(o.identity_words, sizeof o.identity_words, "%s%s", why,
+                      source == identity::mismatch
+                          ? ""
+                          : ", so the image can't be matched to it where a "
+                            "car may be");
+        stop(r, run_end::identity_unmatched);
+    }
 }
 
 /* One step of the flash's machine; false once it waits */
@@ -315,6 +347,11 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     no_sink none;
     while (!o.checking && r.at != run_stage::done && !o.out && !t.offered &&
            !t.out && t.result.end == ecuio_talk_end::none) {
+        if (r.before && !o.identity_judged && !o.recover) {
+            o.identity_judged = true;
+            judge_identity(o);
+            continue;
+        }
         if (r.at == run_stage::flash) {
             if (!flash_step(o, e, now_us)) {
                 break;

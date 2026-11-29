@@ -23,6 +23,7 @@
 #include "ecuio/operation.h"
 #include "operation_checks.h"
 #include "operation_flash.h"
+#include "operation_identity.h"
 #include "operation_journal.h"
 #include "operation_plan.h"
 #include "operation_restore.h"
@@ -58,6 +59,7 @@ struct session_run {
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
     std::vector<uint8_t> current; /* a flash's copy to judge sectors by */
+    ident_expect current_expect;
     restore_source src;
     std::vector<sector> recover_sectors;
     journal_record recover_before; /* put back when the start fails */
@@ -106,6 +108,9 @@ struct session_run {
     bool own_out = false; /* the talk out is the session's */
     bool journal_closed = false;
     ecuio_talk_result own_end;
+    bool identity_judged = false;
+    identity verdict = identity::unchecked;
+    char identity_words[160] = {};
 
     /* What the getter reads, under the session's support mutex */
     ecuio_operation_state_t view{};

@@ -37,6 +37,8 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_DIFFER;
     case run_end::identity_changed:
         return ECUIO_OPERATION_END_IDENTITY_CHANGED;
+    case run_end::identity_unmatched:
+        return ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
     case run_end::session_lost:
         return ECUIO_OPERATION_END_SESSION_LOST;
     case run_end::unlock_refused:
@@ -90,7 +92,10 @@ inline const char* end_words(uint32_t end)
 /* An end's words with what the checks read */
 inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
 {
-    if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
+    if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%.130s: nothing was written",
+                      o.identity_words);
+    } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
         std::snprintf(out, cap,
                       "the engine is running (%u rpm): switch it off by the "
                       "key; nothing was read",
@@ -196,6 +201,11 @@ inline uint32_t checks_of(const session_run& o)
                 : 0u) |
            (o.p->has_kernel && o.p->helper.dfi != 0
                 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED
+                : 0u) |
+           (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
+                                         : 0u) |
+           (o.restore && o.identity_judged && o.verdict == identity::unchecked
+                ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                 : 0u);
 }
 

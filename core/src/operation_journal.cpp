@@ -95,6 +95,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     if (m.ident_count > 0) {
         t += idents_text(m);
     }
+    if (m.matched) {
+        t += ",\n  \"identity\": \"match\"";
+    }
     if (h.recoveries > 0) {
         t += ",\n  \"recoveries\": " + std::to_string(h.recoveries);
     }
@@ -291,6 +294,12 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
         !idents_of(root.find("ident"), &out->mark)) {
         return false;
     }
+    const Value* identity = root.find("identity");
+    if (identity != nullptr &&
+        (identity->type != Type::string || identity->text != "match")) {
+        return false;
+    }
+    out->mark.matched = identity != nullptr;
     const uint64_t all = h.sectors.size();
     uint64_t erased = all;
     const Value* e = root.find("erased");

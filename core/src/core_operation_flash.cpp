@@ -25,6 +25,23 @@ struct dump_closer {
     void operator()(ecuio_dump_t* d) const { ecuio_dump_close(d); }
 };
 
+bool ids_of(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
+            const std::string& name, module_ids* out)
+{
+    out->name = name;
+    out->vin = (info.flags & ECUIO_DUMP_HAS_OBD) != 0 ? info.vin : "";
+    out->idents.clear();
+    for (uint32_t i = 0; i < info.ident_count; ++i) {
+        ecuio_dump_ident_t v{};
+        v.struct_size = sizeof v;
+        if (ecuio_dump_get_ident(d, i, &v) != ECUIO_OK) {
+            return false;
+        }
+        out->idents.push_back(v);
+    }
+    return true;
+}
+
 bool ranges_are_images(const ecuio_dump_t* d, const plan& p)
 {
     ecuio_dump_info_t info{};
@@ -151,6 +168,15 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     if (st != ECUIO_OK) {
         return st;
     }
+    if (o.restore && !j.mark.matched && car_link(s)) {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "the image wasn't matched to the module when it began, "
+                      "so this Havne recovers it only on a bus no car is on");
+    }
+    o.src.checks |= o.restore && !j.mark.matched
+                        ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+                        : 0u;
+    o.verdict = j.mark.matched ? identity::match : identity::unchecked;
     const uint32_t from =
         p.writes.overwrite_safe && !by_copy ? j.mark.written : 0;
     o.recover_sectors.assign(j.head.sectors.begin() + from,
@@ -198,7 +224,7 @@ ecuio_status_t flash_fits(const plan& p, uint32_t write_bound)
 
 ecuio_status_t flash_current(const std::string& folder, const char* name,
                              const plan& p, std::vector<uint8_t>* out,
-                             ecuio_dump_info_t* info)
+                             ecuio_dump_info_t* info, module_ids* ids)
 {
     const std::string n = name;
     if (n.empty() || n.find_first_of("/\\:") != std::string::npos) {
@@ -233,7 +259,11 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the copy " + n + " can't be read whole");
     }
-    if (info != nullptr && ecuio_dump_get_info(d.get(), info) != ECUIO_OK) {
+    ecuio_dump_info_t own{};
+    own.struct_size = sizeof own;
+    ecuio_dump_info_t* at = info != nullptr ? info : &own;
+    if (ecuio_dump_get_info(d.get(), at) != ECUIO_OK ||
+        (ids != nullptr && !ids_of(d.get(), *at, n, ids))) {
         out->clear();
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the copy " + n + "'s record can't be read");

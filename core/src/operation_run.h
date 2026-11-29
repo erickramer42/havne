@@ -67,11 +67,12 @@ enum class run_end : uint8_t {
     bad_reply,
     differ,
     identity_changed,
-    session_lost,   /* 7F .. 33: the unlock is gone */
-    unlock_refused, /* the caller's, through not_entered */
-    link_lost,      /* the caller's, through stop */
-    file,           /* the sink's, through stop */
-    engine_running, /* the caller's checks, through stop */
+    identity_unmatched, /* the caller's, before the floor */
+    session_lost,       /* 7F .. 33: the unlock is gone */
+    unlock_refused,     /* the caller's, through not_entered */
+    link_lost,          /* the caller's, through stop */
+    file,               /* the sink's, through stop */
+    engine_running,     /* the caller's checks, through stop */
     moving,
     voltage_low,
     voltage_high,
@@ -214,6 +215,7 @@ inline void settle(run& r)
         return;
     }
     const step& s = p.steps[r.step];
+    r.before = r.before || (p.has_flash && !flash_idents_due(r));
     if (session_wanted(r) != r.session) {
         r.at = run_stage::enter;
         return;
@@ -223,7 +225,6 @@ inline void settle(run& r)
         return;
     }
     if (p.has_flash) {
-        r.before = true;
         r.at = run_stage::flash;
         return;
     }

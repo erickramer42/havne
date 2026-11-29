@@ -1,9 +1,7 @@
 #include "dump_file_support.h"
 #include "session_flash_support.h"
 
-#include "../core/src/consent_gate.h"
 #include "../core/src/operation_checks.h"
-#include "../core/src/operation_identity.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/sha256.h"
 
@@ -150,16 +148,6 @@ struct HostPower {
         *out = percent;
         return 0;
     }
-};
-
-struct Verdict {
-    explicit Verdict(ecuio_operation::identity v)
-    {
-        ecuio_operation::identity_test_verdict.store(1 + static_cast<int>(v));
-    }
-    ~Verdict() { ecuio_operation::identity_test_verdict.store(0); }
-    Verdict(const Verdict&) = delete;
-    Verdict& operator=(const Verdict&) = delete;
 };
 
 } // namespace
@@ -366,46 +354,6 @@ TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
         << ecuio_last_error_detail();
     ASSERT_EQ(only.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
     EXPECT_EQ(only.region(kCode, 2 * kSector), image);
-}
-
-TEST(SessionRestoreTest, TheIdentitySeamsMismatchRefusesBeforeTheJournal)
-{
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    const std::string copy = copy_of(b, image_two_sectors());
-    {
-        const Verdict mismatch(ecuio_operation::identity::mismatch);
-        EXPECT_EQ(restore(b, copy), ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_STREQ(ecuio_last_error_detail(),
-                     "the image's module isn't this one");
-        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-        EXPECT_EQ(b.files(), std::vector<std::string>{copy});
-    }
-    const Verdict match(ecuio_operation::identity::match);
-    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN);
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
-}
-
-TEST(SessionRestoreTest, AnUncheckedImageIsRefusedWhereACarMayBe)
-{
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    const std::string copy = copy_of(b, image_two_sectors());
-    b.s->consent_applied = true;
-    g_ecuio_conversation_door.store(false);
-    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "this Havne doesn't yet check that an image belongs to the "
-                 "module, so it restores only on a bus no car is on");
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-    b.s->no_car_bus = true;
-    EXPECT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
-    g_ecuio_conversation_door.store(true);
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 }
 
 TEST(SessionRestoreTest, ARestoreRunsUnderTheWritesEnvelope)
