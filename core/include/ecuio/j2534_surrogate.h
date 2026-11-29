@@ -139,7 +139,8 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* handle);
  * client's. Usually %TEMP%\ecuio-surrogate.log, and the log it replaces
  * is kept as %TEMP%\ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log, named
  * after its last write (the newest 50 are kept). A session opened while
- * another holds that file gets %TEMP%\ecuio-surrogate-<pid>-<n>.log.
+ * another session, or a reader that doesn't share delete access, holds
+ * that file gets %TEMP%\ecuio-surrogate-<pid>-<n>.log.
  * "" when the session has no log (or handle is NULL, or not Windows).
  * Valid until ecuio_j2534_sur_close. */
 const char* ecuio_j2534_sur_log_path(const ecuio_j2534_sur_handle_t* handle);

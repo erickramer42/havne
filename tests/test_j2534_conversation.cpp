@@ -15,43 +15,20 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "j2534_backend_fixture.h"
+#include "session_log_dir.h"
 #include "sha256.h"       /* core/src */
 #include "sim_security.h" /* core/src */
 
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <vector>
 #include <thread>
 
 namespace {
 
 class J2534ConversationTest : public j2534_backends::BackendTest
 {};
-
-/* Every surrogate session log in TEMP written from since on */
-std::vector<std::string>
-logs_since(std::filesystem::file_time_type since)
-{
-    namespace fs = std::filesystem;
-    std::vector<std::string> out;
-    for (const auto& e : fs::directory_iterator(fs::temp_directory_path())) {
-        const std::string name = e.path().filename().u8string();
-        if (name.rfind("ecuio-surrogate", 0) != 0 ||
-            e.path().extension() != ".log" || e.last_write_time() < since) {
-            continue;
-        }
-        std::ifstream in(e.path(), std::ios::binary);
-        std::stringstream all;
-        all << in.rdbuf();
-        out.push_back(all.str());
-    }
-    return out;
-}
 
 /* bytes as the session log writes them: "27 02 11 22" */
 std::string spaced(const uint8_t* b, size_t n)
@@ -87,8 +64,7 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_SECURITY_STRICT", "1"));
     const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
-    const auto since = std::filesystem::file_time_type::clock::now() -
-                       std::chrono::seconds(2);
+    const SessionLogDir logs;
     conversation_session::DoorOpen open;
     conversation_test::Plugin plugin =
         conversation_test::load_packed(conversation_session::made().json());
@@ -162,28 +138,23 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     const std::string cut_seed = "07 E8 67 01 " + spaced(zeroes, l->bytes) +
                                  " (4 bytes cut, SHA-256 " +
                                  ecuio_sha256::hex_of(l->seed, l->bytes) + ")";
-    bool ours = false;
-    for (const std::string& log : logs_since(since)) {
-        EXPECT_EQ(log.find(spaced(key, l->bytes)), std::string::npos) << log;
-        EXPECT_EQ(log.find(spaced(l->seed, l->bytes)), std::string::npos)
-            << log;
-        ours = ours || (log.find(cut_key) != std::string::npos &&
-                        log.find(cut_seed) != std::string::npos);
-    }
-    EXPECT_TRUE(ours) << "no session log holds the cut key and seed";
+    const std::string log = logs.text();
+    EXPECT_EQ(log.find(spaced(key, l->bytes)), std::string::npos) << log;
+    EXPECT_EQ(log.find(spaced(l->seed, l->bytes)), std::string::npos) << log;
+    EXPECT_NE(log.find(cut_key), std::string::npos)
+        << "no session log holds the cut key";
+    EXPECT_NE(log.find(cut_seed), std::string::npos)
+        << "no session log holds the cut seed";
 }
 
 namespace {
 
-/* The surrogate's session logs since one session over m's plugin on base
- * (the fake's URI), consented or not, started and closed; prefix: its
- * fingerprint's 16 digits */
-std::vector<std::string> session_logs_of(const std::string& base,
-                                         const conversation_test::Made& m,
-                                         bool consented, std::string* prefix)
+/* prefix receives the plugin fingerprint's 16 digits */
+std::string session_log_of(const std::string& base,
+                           const conversation_test::Made& m, bool consented,
+                           std::string* prefix)
 {
-    const auto since =
-        std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
+    const SessionLogDir logs;
     conversation_test::Plugin plugin = conversation_test::load_packed(m.json());
     EXPECT_NE(plugin, nullptr) << ecuio_last_error_detail();
     if (plugin == nullptr) {
@@ -209,17 +180,7 @@ std::vector<std::string> session_logs_of(const std::string& base,
         EXPECT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
     }
     EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
-    return logs_since(since);
-}
-
-bool any_holds(const std::vector<std::string>& logs, const std::string& line)
-{
-    for (const std::string& log : logs) {
-        if (log.find(line) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
+    return logs.text();
 }
 
 } // namespace
@@ -229,13 +190,14 @@ bool any_holds(const std::vector<std::string>& logs, const std::string& line)
 TEST_F(J2534ConversationTest, TheSessionLogNamesAConsentAppliedOrWithheld)
 {
     std::string prefix;
-    std::vector<std::string> logs =
-        session_logs_of(uri(""), conversation_session::made3(), true, &prefix);
-    EXPECT_TRUE(any_holds(logs, "consent applied  talker 1.2.0  " + prefix))
+    std::string log =
+        session_log_of(uri(""), conversation_session::made3(), true, &prefix);
+    EXPECT_NE(log.find("consent applied  talker 1.2.0  " + prefix),
+              std::string::npos)
         << "no session log names the consent";
-    logs =
-        session_logs_of(uri(""), conversation_session::made3(), false, &prefix);
-    EXPECT_TRUE(any_holds(logs, "consent withheld  talker 1.2.0"))
+    log =
+        session_log_of(uri(""), conversation_session::made3(), false, &prefix);
+    EXPECT_NE(log.find("consent withheld  talker 1.2.0"), std::string::npos)
         << "no session log names the part withheld";
 }
 

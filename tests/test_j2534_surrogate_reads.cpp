@@ -3,6 +3,11 @@
 
 #include "test_j2534_surrogate_support.h"
 
+#include "session_log_dir.h"
+
+#include <filesystem>
+#include <regex>
+
 #ifdef _WIN32
 
 namespace {
@@ -22,26 +27,67 @@ std::string to_utf8(const std::wstring& wide)
     return buf;
 }
 
+void write_file(const std::wstring& path, const std::string& text)
+{
+    const HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                 CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ASSERT_NE(f, INVALID_HANDLE_VALUE);
+    DWORD wrote = 0;
+    WriteFile(f, text.data(), static_cast<DWORD>(text.size()), &wrote, nullptr);
+    CloseHandle(f);
+}
+
+void set_written(const std::wstring& path, const FILETIME& at)
+{
+    const HANDLE f =
+        CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ASSERT_NE(f, INVALID_HANDLE_VALUE);
+    SetFileTime(f, nullptr, nullptr, &at);
+    CloseHandle(f);
+}
+
+/* shares read and write but not delete, as most readers do */
+HANDLE hold_for_reading(const std::wstring& path)
+{
+    return CreateFileW(path.c_str(), GENERIC_READ,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+std::wstring kept_name_at(const FILETIME& at)
+{
+    SYSTEMTIME utc, t;
+    FileTimeToSystemTime(&at, &utc);
+    SystemTimeToTzSpecificLocalTime(nullptr, &utc, &t);
+    wchar_t name[64];
+    swprintf(name, 64, L"ecuio-surrogate.%04u%02u%02u-%02u%02u%02u-%03u.log",
+             unsigned{t.wYear}, unsigned{t.wMonth}, unsigned{t.wDay},
+             unsigned{t.wHour}, unsigned{t.wMinute}, unsigned{t.wSecond},
+             unsigned{t.wMilliseconds});
+    return name;
+}
+
+bool is_per_spawn_log_in(const SessionLogDir& dir, const std::string& path)
+{
+    const std::filesystem::path p(to_wide(path));
+    return p.parent_path() == dir.path() &&
+           std::regex_match(
+               p.filename().wstring(),
+               std::wregex(L"ecuio-surrogate-[0-9]+-[0-9]+\\.log"));
+}
+
 } // namespace
 
-/* Each session takes the fixed log name, and the log it replaces is
- * kept as ecuio-surrogate.<last write>.log, so a run of connects keeps
- * every session's log. Skips when something else (a running app, a
- * parallel test) holds the fixed name: sessions then get per-spawn
- * names and nothing is replaced. */
 TEST(J2534SurrogateTest, EarlierSessionLogIsKept)
 {
+    const SessionLogDir dir;
     const std::string fixed_name = "ecuio-surrogate.log";
     ecuio_j2534_sur_handle_t* a = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a), ECUIO_OK);
     const std::string path_a = ecuio_j2534_sur_log_path(a);
     ASSERT_EQ(ecuio_j2534_sur_close(a), ECUIO_OK);
-    if (path_a.size() < fixed_name.size() ||
-        path_a.compare(path_a.size() - fixed_name.size(), fixed_name.size(),
-                       fixed_name) != 0) {
-        DeleteFileW(to_wide(path_a).c_str());   /* a per-spawn name: litter */
-        GTEST_SKIP() << "the fixed log name is held elsewhere";
-    }
+    ASSERT_EQ(path_a, to_utf8((dir.path() / fixed_name).wstring()));
     const std::string log_a = read_session_log(path_a);
     ASSERT_NE(log_a.find("open: child pid"), std::string::npos) << log_a;
 
@@ -53,13 +99,14 @@ TEST(J2534SurrogateTest, EarlierSessionLogIsKept)
     EXPECT_NE(read_session_log(path_b), log_a);
 
     /* The first session's log, byte for byte, under a kept name. */
-    const std::wstring dir = to_wide(path_a.substr(0, path_a.size() - fixed_name.size()));
+    const std::wstring folder = dir.path().wstring() + L"\\";
     WIN32_FIND_DATAW fd;
-    HANDLE find = FindFirstFileW((dir + L"ecuio-surrogate.*.log").c_str(), &fd);
+    HANDLE find =
+        FindFirstFileW((folder + L"ecuio-surrogate.*.log").c_str(), &fd);
     ASSERT_NE(find, INVALID_HANDLE_VALUE) << "no kept log";
     std::wstring kept;
     do {
-        if (read_session_log(to_utf8(dir + fd.cFileName)) == log_a) {
+        if (read_session_log(to_utf8(folder + fd.cFileName)) == log_a) {
             kept = fd.cFileName;
         }
     } while (kept.empty() && FindNextFileW(find, &fd));
@@ -67,6 +114,126 @@ TEST(J2534SurrogateTest, EarlierSessionLogIsKept)
     ASSERT_FALSE(kept.empty()) << "the first session's log wasn't kept";
     /* "ecuio-surrogate." + "YYYYMMDD-HHMMSS-mmm" + ".log" */
     EXPECT_EQ(kept.size(), 16u + 19u + 4u) << to_utf8(kept);
+}
+
+TEST(J2534SurrogateTest, ALogHeldByAReaderIsNotOverwrittenByTheNextSession)
+{
+    const SessionLogDir dir;
+    ecuio_j2534_sur_handle_t* a = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a),
+              ECUIO_OK);
+    const std::string path_a = ecuio_j2534_sur_log_path(a);
+    ASSERT_EQ(ecuio_j2534_sur_close(a), ECUIO_OK);
+    const std::string log_a = read_session_log(path_a);
+    ASSERT_NE(log_a.find("open: child pid"), std::string::npos) << log_a;
+
+    const HANDLE reader = hold_for_reading(to_wide(path_a));
+    ASSERT_NE(reader, INVALID_HANDLE_VALUE);
+    ecuio_j2534_sur_handle_t* b = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &b);
+    const std::string path_b = b != nullptr ? ecuio_j2534_sur_log_path(b) : "";
+    if (b != nullptr) {
+        EXPECT_EQ(ecuio_j2534_sur_close(b), ECUIO_OK);
+    }
+    CloseHandle(reader);
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_TRUE(is_per_spawn_log_in(dir, path_b)) << path_b;
+    EXPECT_NE(read_session_log(path_b).find("open: child pid"),
+              std::string::npos);
+    EXPECT_EQ(read_session_log(path_a), log_a)
+        << "the first session's log is whole";
+}
+
+TEST(J2534SurrogateTest, APerSpawnNameInUseIsNeverTruncated)
+{
+    const SessionLogDir dir;
+    const std::wstring fixed = (dir.path() / L"ecuio-surrogate.log").wstring();
+    write_file(fixed, "a held log\n");
+    const HANDLE reader = hold_for_reading(fixed);
+    ASSERT_NE(reader, INVALID_HANDLE_VALUE);
+    std::vector<std::wstring> earlier;
+    for (int n = 1; n <= 40; ++n) {
+        earlier.push_back(
+            (dir.path() /
+             (L"ecuio-surrogate-" + std::to_wstring(GetCurrentProcessId()) +
+              L"-" + std::to_wstring(n) + L".log"))
+                .wstring());
+        write_file(earlier.back(), "an earlier process's log\n");
+    }
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    const std::string path = h != nullptr ? ecuio_j2534_sur_log_path(h) : "";
+    if (h != nullptr) {
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    }
+    CloseHandle(reader);
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_TRUE(is_per_spawn_log_in(dir, path)) << path;
+    EXPECT_NE(read_session_log(path).find("open: child pid"),
+              std::string::npos);
+    for (const std::wstring& p : earlier) {
+        EXPECT_EQ(read_session_log(to_utf8(p)), "an earlier process's log\n")
+            << to_utf8(p);
+    }
+}
+
+TEST(J2534SurrogateTest, ATakenKeptNameMovesTheStampOn)
+{
+    const SessionLogDir dir;
+    const std::wstring fixed = (dir.path() / L"ecuio-surrogate.log").wstring();
+    write_file(fixed, "the last session's log\n");
+    FILETIME at;
+    GetSystemTimeAsFileTime(&at);
+    set_written(fixed, at);
+    const std::wstring taken = (dir.path() / kept_name_at(at)).wstring();
+    write_file(taken, "a copy put back\n");
+    set_written(taken, at);
+
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    const std::string path = ecuio_j2534_sur_log_path(h);
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    EXPECT_EQ(path, to_utf8(fixed)) << "the fixed name is not stuck";
+    EXPECT_EQ(read_session_log(to_utf8(taken)), "a copy put back\n");
+    ULARGE_INTEGER later;
+    later.LowPart = at.dwLowDateTime;
+    later.HighPart = at.dwHighDateTime;
+    later.QuadPart += 10000;
+    FILETIME next;
+    next.dwLowDateTime = later.LowPart;
+    next.dwHighDateTime = later.HighPart;
+    EXPECT_EQ(
+        read_session_log(to_utf8((dir.path() / kept_name_at(next)).wstring())),
+        "the last session's log\n");
+}
+
+TEST(J2534SurrogateTest, ADeletePendingLogStillLeavesTheSessionALog)
+{
+    const SessionLogDir dir;
+    const std::wstring fixed = (dir.path() / L"ecuio-surrogate.log").wstring();
+    const HANDLE doomed =
+        CreateFileW(fixed.c_str(), GENERIC_WRITE | DELETE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ASSERT_NE(doomed, INVALID_HANDLE_VALUE);
+    FILE_DISPOSITION_INFO pending = {TRUE};
+    ASSERT_TRUE(SetFileInformationByHandle(doomed, FileDispositionInfo,
+                                           &pending, sizeof pending));
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    const std::string path = h != nullptr ? ecuio_j2534_sur_log_path(h) : "";
+    if (h != nullptr) {
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    }
+    CloseHandle(doomed);
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_TRUE(is_per_spawn_log_in(dir, path)) << path;
+    EXPECT_NE(read_session_log(path).find("open: child pid"),
+              std::string::npos);
 }
 
 /* Per J2534-1, a read asking for more messages than arrived, with a
