@@ -3,6 +3,8 @@
 
 #include "test_j2534_surrogate_support.h"
 
+#include "session_log_dir.h"
+
 #ifdef _WIN32
 
 namespace {
@@ -67,6 +69,38 @@ TEST(J2534SurrogateTest, EarlierSessionLogIsKept)
     ASSERT_FALSE(kept.empty()) << "the first session's log wasn't kept";
     /* "ecuio-surrogate." + "YYYYMMDD-HHMMSS-mmm" + ".log" */
     EXPECT_EQ(kept.size(), 16u + 19u + 4u) << to_utf8(kept);
+}
+
+TEST(J2534SurrogateTest, ALogHeldByAReaderIsNotOverwrittenByTheNextSession)
+{
+    const SessionLogDir dir;
+    ecuio_j2534_sur_handle_t* a = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a),
+              ECUIO_OK);
+    const std::string path_a = ecuio_j2534_sur_log_path(a);
+    ASSERT_EQ(ecuio_j2534_sur_close(a), ECUIO_OK);
+    const std::string log_a = read_session_log(path_a);
+    ASSERT_NE(log_a.find("open: child pid"), std::string::npos) << log_a;
+
+    const HANDLE reader =
+        CreateFileW(to_wide(path_a).c_str(), GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    ASSERT_NE(reader, INVALID_HANDLE_VALUE);
+    ecuio_j2534_sur_handle_t* b = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &b);
+    const std::string path_b = b != nullptr ? ecuio_j2534_sur_log_path(b) : "";
+    if (b != nullptr) {
+        EXPECT_EQ(ecuio_j2534_sur_close(b), ECUIO_OK);
+    }
+    CloseHandle(reader);
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_NE(path_b, path_a) << "the second session takes a per-spawn name";
+    EXPECT_NE(read_session_log(path_b).find("open: child pid"),
+              std::string::npos);
+    EXPECT_EQ(read_session_log(path_a), log_a)
+        << "the first session's log is whole";
 }
 
 /* Per J2534-1, a read asking for more messages than arrived, with a

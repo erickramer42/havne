@@ -95,9 +95,6 @@ bool prune_per_spawn_logs(const wchar_t* prefix)
     return true;
 }
 
-/* Keeps the previous session's log: the file at the fixed name is renamed
- * after its last write. One another session holds can't be renamed; the
- * open that follows then fails too and takes a per-spawn name. */
 void keep_previous_log(const wchar_t* prefix)
 {
     wchar_t fixed[MAX_PATH + 64];
@@ -123,12 +120,6 @@ void keep_previous_log(const wchar_t* prefix)
 
 } // namespace
 
-/* The session log's path. The fixed name is the documented one for a single
- * session (the log it replaces is kept); a concurrent session finds it held
- * and gets a per-spawn name, so no child runs without a log. path receives
- * UTF-8 (TEMP can hold a non-ASCII name). Returns INVALID_HANDLE_VALUE, with
- * path empty, if neither name opens, or with *out_of_memory set and nothing
- * opened when the prune ran out of memory. */
 HANDLE open_session_log(LONG seq, SECURITY_ATTRIBUTES* sa, char* path,
                         size_t cap, bool* out_of_memory)
 {
@@ -145,9 +136,11 @@ HANDLE open_session_log(LONG seq, SECURITY_ATTRIBUTES* sa, char* path,
     }
     wchar_t wpath[MAX_PATH + 64];
     swprintf(wpath, _countof(wpath), L"%lsecuio-surrogate.log", prefix);
+    /* A log a reader kept from being moved aside is never truncated */
     HANDLE f = CreateFileW(wpath, GENERIC_WRITE, FILE_SHARE_READ, sa,
-                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION) {
+                           CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const DWORD why = f == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    if (why == ERROR_FILE_EXISTS || why == ERROR_SHARING_VIOLATION) {
         swprintf(wpath, _countof(wpath), L"%lsecuio-surrogate-%lu-%ld.log",
                  prefix, GetCurrentProcessId(), seq);
         f = CreateFileW(wpath, GENERIC_WRITE, FILE_SHARE_READ, sa,

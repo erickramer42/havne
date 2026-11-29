@@ -64,10 +64,11 @@ the child's stdout/stderr and the client's own lines.
   name and keeps the log it replaces as
   `ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log`, named after the old
   log's last write (local time); the newest 50 are kept, and a suite
-  run spawns dozens. A session that starts while another holds that
-  file gets
-  `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of running without
-  a log. `ecuio_j2534_sur_log_path()` returns the session's path
+  run spawns dozens. A session that can't move that file aside
+  (another session, or a reader that doesn't share delete access,
+  holds it) gets `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of
+  running without a log; the fixed name is only ever created new, so
+  a log that wasn't kept is never overwritten. `ecuio_j2534_sur_log_path()` returns the session's path
   (UTF-8), and the client's second line names it.
 - **Stamps:** both sides stamp local wall-clock time
   (`HH:MM:SS.mmm`), so the file reads as one timeline. Each side
