@@ -429,3 +429,13 @@ the link read OK (the pacing model; no car run).
 `.APickBesideThirteenModulesInTheSessionKeepsItsPaceThroughTheMxPlus`,
 `SimAskTest.TheSessionsKeyGivesAProfilesModulesTheExtendedSession`. No car
 has run it.
+
+## Appendix: a session a module's signals declare (2026-11-28)
+
+Section 1's `?session=03` is one of two ways into the session: a
+signal file or a format 3 manifest may declare a module's session, in effect only
+under a person's consent for the declaring part and while a signal on
+the module is read ([ADR-0067](0067-declared-sessions.md)).
+`?session=01` keeps every declaration inert, and `?keepalive_ms=` takes
+a declared session as it takes `?session=03`. Sections 2 to 7 hold for
+each module so entered.
