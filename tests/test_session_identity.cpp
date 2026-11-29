@@ -254,6 +254,23 @@ TEST(SessionIdentityTest, ACopyWithNoHardwareIdInCommonGoesOnlyWhereNoCarIs)
               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
+TEST(SessionIdentityTest, OnlyWhatThePlanCallsHardwareIsCompared)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
+    const std::string copy = copy_of(b, [](ecuio_dump_file::record& r) {
+        r.idents[1].role = ECUIO_DUMP_ROLE_HARDWARE;
+    });
+    const CarLink car(b);
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN)
+        << "D221 is the plan's software id, whatever the record says: "
+        << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+}
+
 TEST(SessionIdentityTest, ACopyFromAnotherCarIsRefusedBeforeAnythingIsSent)
 {
     Bench b;
