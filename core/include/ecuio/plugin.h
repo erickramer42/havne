@@ -372,8 +372,7 @@ _Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
 ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
                                   ecuio_consent_line_t* out);
 
-/* A plugin's consent set: CONVERSATION with the tier, READ and WRITE by
- * its plans' classes; 0 for a plugin that talks to nothing */
+/* 0 for a plugin that talks to nothing; a plan of an unknown class refused */
 ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
                                         uint32_t* out);
 

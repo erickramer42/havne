@@ -1,5 +1,7 @@
 #include "ecuio/plugin.h"
 
+#include "error_detail.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -225,6 +227,18 @@ void put(const line_row& row, ecuio_consent_line_t* out)
     *out = l;
 }
 
+uint32_t set_of_class(uint32_t op_class)
+{
+    switch (op_class) {
+    case ECUIO_OPERATION_CLASS_READ:
+        return kRead;
+    case ECUIO_OPERATION_CLASS_WRITE:
+        return kWrite;
+    default:
+        return 0;
+    }
+}
+
 } // namespace
 
 extern "C" {
@@ -289,15 +303,27 @@ ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
         return s;
     }
     uint32_t count = 0;
-    (void)ecuio_plugin_operation_count(plugin, &count);
+    const ecuio_status_t counted = ecuio_plugin_operation_count(plugin, &count);
+    if (counted != ECUIO_OK) {
+        return counted;
+    }
     uint32_t set =
         (info.tiers & ECUIO_PLUGIN_TIER_CONVERSATION) != 0 ? kConv : 0;
     for (uint32_t i = 0; i < count; ++i) {
         ecuio_plugin_operation_t op{};
         op.struct_size = sizeof op;
-        if (ecuio_plugin_operation(plugin, i, &op) == ECUIO_OK) {
-            set |= op.op_class == ECUIO_OPERATION_CLASS_WRITE ? kWrite : kRead;
+        const ecuio_status_t got = ecuio_plugin_operation(plugin, i, &op);
+        if (got != ECUIO_OK) {
+            return got;
         }
+        const uint32_t bit = set_of_class(op.op_class);
+        if (bit == 0) {
+            ecuio_detail_set("plan %s is of a class this Havne has no consent "
+                             "lines for",
+                             op.id);
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        set |= bit;
     }
     *out = set;
     return ECUIO_OK;
