@@ -86,6 +86,13 @@ inline bool ecuio_ident_item_vin(const ecuio_identity_item_t& it,
     return true;
 }
 
+inline bool ecuio_ident_item_is_vin(const ecuio_identity_item_t& it)
+{
+    return (it.length == 2 && it.request[0] == 0x09 && it.request[1] == 0x02) ||
+           (it.length == 3 && it.request[0] == 0x22 && it.request[1] == 0xF1 &&
+            it.request[2] == 0x90);
+}
+
 inline ecuio_ident_vin ecuio_identity_vin_of(const ecuio_channel_identity_t& id)
 {
     ecuio_ident_vin v{};

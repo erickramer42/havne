@@ -12,7 +12,9 @@
 // entered where a step names another, and the identifiers are read again
 // and held to the first reading. Every data byte of both passes is handed
 // to the sink once, in order; the sink compares the passes and stops the
-// run where they differ.
+// run where they differ. A flash reads its identifiers in the extended
+// session, once, any of them may go unread, and then enters its own; a
+// recovery's reads only those its bootloader answers, in its own session.
 //
 // The rules of the wire (ISO 14229-1):
 // - A read is 23 <format> <address> <size> for each chunk; its answer is
@@ -66,11 +68,12 @@ enum class run_end : uint8_t {
     bad_reply,
     differ,
     identity_changed,
-    session_lost,   /* 7F .. 33: the unlock is gone */
-    unlock_refused, /* the caller's, through not_entered */
-    link_lost,      /* the caller's, through stop */
-    file,           /* the sink's, through stop */
-    engine_running, /* the caller's checks, through stop */
+    identity_unmatched, /* the caller's, before the floor */
+    session_lost,       /* 7F .. 33: the unlock is gone */
+    unlock_refused,     /* the caller's, through not_entered */
+    link_lost,          /* the caller's, through stop */
+    file,               /* the sink's, through stop */
+    engine_running,     /* the caller's checks, through stop */
     moving,
     voltage_low,
     voltage_high,
@@ -134,6 +137,7 @@ struct run {
     helper_run h;
     bool left = false;
     bool ident_unread = false; /* a warning: the module's word is the read's */
+    bool boot_only = false;    /* a recovery's: what its bootloader answers */
     uint32_t wire_max = 0; /* the most bytes one request may carry */
     uint8_t wire[kWireMost] = {};
 };
@@ -184,6 +188,17 @@ inline void close(run& r, run_end e, uint8_t nrc = 0)
     r.open = false;
 }
 
+inline bool flash_idents_due(const run& r)
+{
+    return r.p->has_flash && !r.before && r.ident < r.p->idents.size();
+}
+
+inline uint32_t session_wanted(const run& r)
+{
+    return flash_idents_due(r) && !r.boot_only ? ECUIO_STEP_SESSION_EXTENDED
+                                               : r.p->steps[r.step].session;
+}
+
 /* The stage the run's place calls for */
 inline void settle(run& r)
 {
@@ -200,8 +215,17 @@ inline void settle(run& r)
         return;
     }
     const step& s = p.steps[r.step];
-    if (s.session != r.session) {
+    while (r.boot_only && !r.before && r.ident < p.idents.size() &&
+           !p.idents[r.ident].boot) {
+        ++r.ident;
+    }
+    r.before = r.before || (p.has_flash && !flash_idents_due(r));
+    if (session_wanted(r) != r.session) {
         r.at = run_stage::enter;
+        return;
+    }
+    if (flash_idents_due(r)) {
+        r.at = run_stage::ident_before;
         return;
     }
     if (p.has_flash) {
@@ -243,7 +267,7 @@ inline void pass_done(run& r)
 inline void entered(run& r)
 {
     if (r.at == run_stage::enter) {
-        r.session = r.p->steps[r.step].session;
+        r.session = session_wanted(r);
         r.h.running = false;
         settle(r);
     }
@@ -258,10 +282,11 @@ inline void left(run& r)
     }
 }
 
-/* An identifier read again after a kernel read's leave may go unread */
+/* A kernel read's after its leave, or a flash's */
 inline bool may_go_unread(const run& r)
 {
-    return r.at == run_stage::ident_after && r.p->has_kernel;
+    return (r.at == run_stage::ident_after && r.p->has_kernel) ||
+           (r.at == run_stage::ident_before && r.p->has_flash);
 }
 
 /* The identifier asked is left unread, a warning */
@@ -349,7 +374,7 @@ template <typename Sink> run_action next(run& r, run_request& out, Sink& sink)
         return run_action::done;
     }
     if (r.at == run_stage::enter) {
-        out.session = r.p->steps[r.step].session;
+        out.session = session_wanted(r);
         return run_action::enter;
     }
     if (r.at == run_stage::leave) {

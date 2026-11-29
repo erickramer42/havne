@@ -15,8 +15,6 @@
 
 namespace ecuio_operation {
 
-std::atomic<int> identity_test_verdict{0};
-
 namespace {
 
 ecuio_status_t refuse(const std::string& words)
@@ -79,7 +77,7 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
     info = ecuio_dump_info_t{};
     info.struct_size = sizeof info;
     const ecuio_status_t st =
-        flash_current(folder, name, p, &out->bytes, &info);
+        flash_current(folder, name, p, &out->bytes, &info, &out->ids);
     if (st != ECUIO_OK) {
         return st;
     }
@@ -131,25 +129,41 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
     return ECUIO_OK;
 }
 
-ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
-                                restore_source* src)
+bool car_link(const ecuio_session* s)
 {
-    identity_inputs in;
-    in.p = &p;
-    in.record = src->raw ? nullptr : &src->record;
-    std::string why;
-    const identity verdict = judge_identity(in, &why);
-    if (verdict == identity::mismatch) {
-        return refuse(why);
+    return !s->no_car_bus &&
+           !g_ecuio_conversation_door.load(std::memory_order_relaxed);
+}
+
+ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
+                                bool recover, restore_source* src)
+{
+    const car_vin vin = car_vin_of(s);
+    if (!src->raw && another_car(src->ids, vin)) {
+        return refuse("the copy " + src->name +
+                      " was read from another car: its VIN isn't this car's");
     }
-    if (verdict == identity::match) {
+    if (recover) {
         return ECUIO_OK;
     }
-    if (!s->no_car_bus &&
-        !g_ecuio_conversation_door.load(std::memory_order_relaxed)) {
-        ecuio_detail_set("this Havne doesn't yet check that an image belongs "
-                         "to the module, so it restores only on a bus no car "
-                         "is on");
+    src->car = car_link(s);
+    if (!src->raw) {
+        src->expect = expect_of(p, src->ids, vin);
+    }
+    if (src->expect.compared && !src->expect.vin_unread) {
+        return ECUIO_OK;
+    }
+    if (src->car) {
+        ecuio_detail_set(
+            "%s",
+            src->raw ? "a raw image holds no record to match the module by, "
+                       "so this Havne restores one only on a bus no car is on"
+            : src->expect.compared
+                ? "the car's VIN isn't read yet, so the copy can't be matched "
+                  "to it: restore it once the car's identification is in"
+                : "the copy shares no hardware id with this plan, so it can't "
+                  "be matched to the module: this Havne restores it only on a "
+                  "bus no car is on");
         return ECUIO_ERR_NOT_IMPLEMENTED;
     }
     src->checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;

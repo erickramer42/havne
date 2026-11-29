@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/dump.h"
+#include "operation_identity.h"
 #include "operation_plan.h"
 
 #include <cstdint>
@@ -21,6 +22,9 @@ struct restore_source {
     bool raw = false;
     uint32_t checks = 0;
     ecuio_dump_info_t record{}; /* a copy's */
+    module_ids ids;
+    ident_expect expect;
+    bool car = false; /* unmatched, the run ends before the floor */
 };
 
 /* recover takes a plan with no "restore": a plain flash's pinned copy */
@@ -28,9 +32,11 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
                             bool raw, bool recover, restore_source* out);
 
-/* A mismatch refused; an image unchecked goes only where no car is */
+/* A recovery's car-link rule is its journal's (flash_recovery_journal) */
 ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
-                                restore_source* src);
+                                bool recover, restore_source* src);
+
+bool car_link(const ecuio_session* s);
 
 } // namespace ecuio_operation
 

@@ -97,6 +97,18 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
 }
 
+/* A flash's run has no sink */
+inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
+                 uint32_t waited_ms)
+{
+    if (o.p->has_flash) {
+        no_sink none;
+        (void)reply(o.r, bytes, len, waited_ms, none);
+    } else {
+        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
+    }
+}
+
 /* After the engine took a frame on channel c */
 inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
                      uint32_t c, const uint8_t* bytes, uint32_t len)
@@ -136,7 +148,7 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
         if (left && !may_go_unread(o->r)) {
             stop(o->r, run_end::session_lost, bytes[2]);
         } else {
-            (void)reply(o->r, bytes, len, 0, *o->sink);
+            feed(*o, bytes, len, 0);
         }
         return;
     }
@@ -149,7 +161,7 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
             ch.deadline_us - ECUIO_ENGINE_PENDING_WAIT_US - ch.sent_us;
         const uint32_t waited_ms =
             waited_us > 0 ? static_cast<uint32_t>(waited_us / 1000) : 0;
-        (void)reply(o->r, bytes, len, waited_ms, *o->sink);
+        feed(*o, bytes, len, waited_ms);
     }
 }
 
@@ -163,6 +175,7 @@ inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
     uint8_t stage = o->stage.load(std::memory_order_acquire);
     if (stage == kStageArmed) {
         begin(o->r, *o->p, e->write_max);
+        o->r.boot_only = o->recover;
         if (o->recover) {
             flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
                              o->restore ? o->src.bytes.data() : nullptr);

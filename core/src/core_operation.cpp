@@ -19,6 +19,7 @@
 #include "host_awake.h"
 #include "host_power.h"
 #include "operation_flash_start.h"
+#include "operation_identity.h"
 #include "operation_session.h"
 #include "recorder.h"
 #include "request_engine_ident.h"
@@ -83,22 +84,6 @@ ecuio_status_t fits(const plan& p, uint32_t bound)
     return ECUIO_OK;
 }
 
-/* A VIN a copy's record takes: 17 digits and capitals, never I, O or Q */
-bool record_vin(const char* text)
-{
-    size_t n = 0;
-    for (; text[n] != '\0'; ++n) {
-        const char c = text[n];
-        const bool ok =
-            (c >= '0' && c <= '9') ||
-            (c >= 'A' && c <= 'Z' && c != 'I' && c != 'O' && c != 'Q');
-        if (!ok) {
-            return false;
-        }
-    }
-    return n == 17;
-}
-
 /* The URI's scheme, the letters and digits before its colon */
 std::string scheme_of(const std::string& uri)
 {
@@ -135,15 +120,7 @@ ecuio_dump_file::record record_for(const ecuio_session_t* s,
     r.core = ECUIO_VERSION_STRING;
     r.rx_id = p.rx_id;
     r.tx_id = p.tx_id;
-    {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        for (uint32_t k = 0; k < s->support_count && r.vin.empty(); ++k) {
-            const ecuio_ident_vin v = ecuio_identity_vin_of(s->identity[k]);
-            if (v.in && record_vin(v.text)) {
-                r.vin = v.text;
-            }
-        }
-    }
+    r.vin = ecuio_operation::car_vin_of(s).text;
     r.plugin_id = part.plugin_id;
     r.plugin_version = part.plugin_version;
     r.operation = p.id;
@@ -432,11 +409,27 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
         return st;
     }
     o.current.clear();
+    o.current_expect = ecuio_operation::ident_expect{};
+    o.identity_judged = false;
+    o.verdict = ecuio_operation::identity::unchecked;
+    o.identity_words[0] = 0;
     if (copy != nullptr) {
-        st = ecuio_operation::flash_current(folder, copy, p, &o.current);
+        ecuio_operation::module_ids ids;
+        st = ecuio_operation::flash_current(folder, copy, p, &o.current,
+                                            nullptr, &ids);
         if (st != ECUIO_OK) {
             return st;
         }
+        const ecuio_operation::car_vin vin = ecuio_operation::car_vin_of(s);
+        if (ecuio_operation::another_car(ids, vin)) {
+            o.current.clear();
+            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                          ("the copy " + ids.name +
+                           " was read from another car: its VIN isn't this "
+                           "car's")
+                              .c_str());
+        }
+        o.current_expect = ecuio_operation::expect_of(p, ids, vin);
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;
@@ -456,6 +449,9 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
         return st;
     }
     o.current.clear();
+    o.current_expect = ecuio_operation::ident_expect{};
+    o.identity_judged = false;
+    o.identity_words[0] = 0;
     uint32_t sectors = 0;
     uint64_t bytes = 0;
     st = ecuio_operation::flash_recovery_journal(s, o, p, folder, &sectors,
@@ -596,7 +592,10 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
         *s->conversation, p, folder, image,
         (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
         (flags & ECUIO_OPERATION_RECOVER) != 0, src);
-    return st == ECUIO_OK ? ecuio_operation::restore_identity(s, p, src) : st;
+    return st == ECUIO_OK
+               ? ecuio_operation::restore_identity(
+                     s, p, (flags & ECUIO_OPERATION_RECOVER) != 0, src)
+               : st;
 }
 
 session_run* run_of(ecuio_session_t* s)
@@ -666,6 +665,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         o->src = ecuio_operation::restore_source{};
         return st;
     }
+    checks |= o->src.checks;
     if (recover && channel < ECUIO_MAX_CHANNELS) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         s->recovery[channel].attempts = o->attempts;

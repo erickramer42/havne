@@ -114,18 +114,41 @@ inline bool ecuio_sim_kernel_withholds(const ecuio_sim_session& s,
            s.security.unlocked != 0 && ecuio_sim_memory_asks_code(req, len);
 }
 
+/* A part-written module's bootloader, in programming, under bootid */
+inline uint32_t ecuio_sim_boot_ident(const ecuio_sim_session& s,
+                                     const uint8_t* req, uint32_t len,
+                                     uint8_t* out)
+{
+    const ecuio_sim_flash& f = s.flash;
+    if (!f.on || !f.boot || !f.faults.bootid || !s.programming || len != 3 ||
+        req[0] != 0x22 || ((req[1] << 8) | req[2]) != ECUIO_SIM_HARDWARE_DID) {
+        return 0;
+    }
+    out[0] = 0x62;
+    out[1] = req[1];
+    out[2] = req[2];
+    std::memcpy(out + 3, ECUIO_SIM_HARDWARE_TEXT, ECUIO_SIM_IDENT_BYTES);
+    return 3 + ECUIO_SIM_IDENT_BYTES;
+}
+
 /* S3's lapse and the request heard, then flash='s pending, bootloader and
- * lock, each a 3-byte refusal */
-inline bool ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
-                                    int64_t now_us, const uint8_t* req,
-                                    uint32_t len, uint8_t* out, bool* handled)
+ * lock, each a 3-byte refusal; the answer's length, 0 for none */
+inline uint32_t ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
+                                        int64_t now_us, const uint8_t* req,
+                                        uint32_t len, uint8_t* out,
+                                        bool* handled)
 {
     using ecuio_sim_detail::refuse;
     ecuio_sim_session_lapse(s, now_us);
     s.heard_us = now_us;
     uint8_t nrc = 0;
     if (s.memory.vin == nullptr || len == 0) {
-        return false;
+        return 0;
+    }
+    const uint32_t boot = ecuio_sim_boot_ident(s, req, len, out);
+    if (boot != 0) {
+        *handled = true;
+        return boot;
     }
     if (ecuio_sim_flash_pending(s.flash, now_us)) {
         nrc = ECUIO_SIM_NRC_PENDING;
@@ -137,11 +160,10 @@ inline bool ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
         nrc = ECUIO_SIM_NRC_ATTEMPTS;
     }
     if (nrc == 0) {
-        return false;
+        return 0;
     }
     *handled = true;
-    (void)refuse(req[0], nrc, out);
-    return true;
+    return refuse(req[0], nrc, out);
 }
 
 /* A physical request at the ECU's time now_us: S3 lapses the session
@@ -168,9 +190,9 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
                                          bool* handled)
 {
     using namespace ecuio_sim_detail;
-    if (ecuio_sim_session_hears(s, has_extended && has_security, now_us, req,
-                                len, out, handled)) {
-        return 3;
+    if (const uint32_t n = ecuio_sim_session_hears(
+            s, has_extended && has_security, now_us, req, len, out, handled)) {
+        return n;
     }
     if (has_extended && has_security && len > 0 && req[0] == 0x27) {
         *handled = true;
