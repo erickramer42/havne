@@ -2,6 +2,7 @@
 #include "session_flash_support.h"
 
 #include "../core/src/operation_journal.h"
+#include "../core/src/sha256.h"
 
 #include <gtest/gtest.h>
 
@@ -10,29 +11,48 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
+#include <functional>
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
 using namespace session_operation;
 using namespace session_flash;
 
-/* A copy of the code region as the module holds it, in the bench's folder */
-std::string write_copy(Bench& b)
+struct Span {
+    uint32_t address;
+    uint32_t bytes;
+};
+
+/* A copy of these spans as the module holds them, in the bench's folder */
+std::string
+write_copy(Bench& b, const std::vector<Span>& spans = {{kCode, 2 * kSector}},
+           const std::function<void(ecuio_dump_file::record&)>& change = {})
 {
     ecuio_dump_file::record r = dump_file_test::record_of();
-    ecuio_dump_file::range code;
-    code.name = "code";
-    code.step = ECUIO_DUMP_STEP_UPLOAD;
-    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-    code.address = kCode;
-    code.bytes = 2 * kSector;
-    code.offset = 0;
-    r.ranges = {code};
+    r.ranges.clear();
+    Bytes now;
+    for (const Span& s : spans) {
+        ecuio_dump_file::range code;
+        code.name = "code" + std::to_string(r.ranges.size());
+        code.step = ECUIO_DUMP_STEP_UPLOAD;
+        code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
+        code.address = s.address;
+        code.bytes = s.bytes;
+        code.offset = now.size();
+        r.ranges.push_back(code);
+        const Bytes held = b.region(s.address, s.bytes);
+        now.insert(now.end(), held.begin(), held.end());
+    }
     r.operation = "flash-code";
-    const Bytes now = b.region(kCode, 2 * kSector);
+    r.plugin_id = "talker";
+    if (change) {
+        change(r);
+    }
     const std::string file = ecuio_dump_file::build(r, now.data(), now.size());
     const std::string name = dump_file_test::name_for(file);
     std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
@@ -223,7 +243,8 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
                  "the copy is named as the folder lists it, not by a path");
     EXPECT_TRUE(b.files().empty()) << "a refusal leaves no journal";
 
-    const ecuio_operation_request_t q = request(kFlags);
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_OWN_RESTORE);
     EXPECT_EQ(b.s->battery.source, true);
     b.s->battery.source = false;
     EXPECT_EQ(ecuio_session_operation_start_from(
@@ -252,7 +273,7 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
     EXPECT_TRUE(restorer.files().empty());
 }
 
-TEST(SessionOperationTest, ACopyWhoseRangesArentTheImagesIsRefused)
+TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
 {
     Bench b;
     arm(b);
@@ -262,11 +283,215 @@ TEST(SessionOperationTest, ACopyWhoseRangesArentTheImagesIsRefused)
     const std::string name = dump_file_test::name_for(file);
     std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
     EXPECT_EQ(start(b, name.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + name +
+                  " doesn't cover the flash: it holds no bytes at 00080000");
+
+    const std::string short_one =
+        write_copy(b, {{kCode, kSector}, {kCode + kSector, kSector - 1}});
+    EXPECT_EQ(start(b, short_one.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + short_one +
+                  " doesn't cover the flash: it holds no bytes at 00081FFF");
+
+    const std::string other =
+        write_copy(b, {{kCode, 2 * kSector}},
+                   [](ecuio_dump_file::record& r) { r.rx_id = 0x7E9; });
+    EXPECT_EQ(start(b, other.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + other + " was read from another module");
+    const std::string other_tx =
+        write_copy(b, {{kCode, 2 * kSector}},
+                   [](ecuio_dump_file::record& r) { r.tx_id = 0x7E1; });
+    EXPECT_EQ(start(b, other_tx.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + other_tx + " was read from another module");
+    const std::string other_plugin =
+        write_copy(b, {{kCode, 2 * kSector}},
+                   [](ecuio_dump_file::record& r) { r.plugin_id = "other"; });
+    EXPECT_EQ(start(b, other_plugin.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + other_plugin +
+                  " was read with the plugin other: restore it with that "
+                  "plugin");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    Bench packed;
+    arm(packed);
+    Flash f = sim_flash();
+    f.images[0].extra = R"(, "dfi": "11")";
+    ASSERT_NO_FATAL_FAILURE(packed.start(flash_made(f)));
+    const std::string plain = write_copy(packed);
+    EXPECT_EQ(start(packed, plain.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 ("the copy " + name +
-                  "'s ranges aren't this flash's images: its sectors can't "
-                  "be judged by it")
-                     .c_str());
+                 "this plan sends its image in format 11, and a copy Havne "
+                 "read is plain: restore an image already in that form");
+}
+
+TEST(SessionOperationTest, ACopyOlderThanTheModulesLastFlashIsRefused)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    const std::string stale = write_copy(b);
+    EXPECT_EQ(start(b, stale.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + stale +
+                  " is older than this module's last flash: copy its memory "
+                  "again");
+    const std::string fresh =
+        write_copy(b, {{kCode, 2 * kSector}}, [](ecuio_dump_file::record& r) {
+            r.utc = static_cast<uint64_t>(std::time(nullptr));
+        });
+    ASSERT_EQ(start(b, fresh.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 0u)
+        << "a copy read since the flash judges every sector";
+    (void)b.until_ended(20000);
+}
+
+TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
+{
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    const int64_t now = std::time(nullptr);
+    std::string text = journal_file(b);
+    const size_t at = text.find("\"utc\": ");
+    ASSERT_NE(at, std::string::npos) << text;
+    const size_t end = text.find(',', at);
+    text.replace(at, end - at, "\"utc\": " + std::to_string(now - 100));
+    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                  std::ios::binary | std::ios::trunc)
+        << text;
+    const std::string between =
+        write_copy(b, {{kCode, 2 * kSector}}, [&](ecuio_dump_file::record& r) {
+            r.utc = static_cast<uint64_t>(now - 50);
+        });
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    ASSERT_EQ(ecuio_session_operation_start_from(
+                  b.s, &q, b.folder.str().c_str(), nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(start(b, between.c_str()), ECUIO_ERR_INVALID_ARGUMENT)
+        << "the flash began before the copy, the recovery ended after it";
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + between +
+                  " is older than this module's last flash: copy its memory "
+                  "again");
+}
+
+TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const std::string folder = b.folder.str();
+    const auto from = [&](uint32_t flags, const char* copy) {
+        const ecuio_operation_request_t q = request(kFlags | flags);
+        return ecuio_session_operation_start_from(b.s, &q, folder.c_str(),
+                                                  copy);
+    };
+    EXPECT_EQ(from(0, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "no copy of the module covers this flash: copy its memory "
+                 "first, or confirm your own restore and name its file");
+    const std::string copy = write_copy(b);
+    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, copy.c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a flash runs on a copy or on your own restore, not both");
+    EXPECT_EQ(
+        from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RECOVER, nullptr),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
+    EXPECT_EQ(
+        from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE, nullptr),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a raw image names your restore file, and none was given");
+    const std::string raw = folder + "/own.bin";
+    std::ofstream(raw, std::ios::binary) << std::string(kSector, 'x');
+    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE,
+                   raw.c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "your restore file holds fewer bytes than this plan's ranges (" +
+                  std::to_string(2 * kSector) + ")");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    std::string at_erase;
+    b.script = [&](const Bytes& q, size_t, Answer*) {
+        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+            q[3] == 0x00) {
+            at_erase = journal_file(b);
+        }
+        return false;
+    };
+    ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, nullptr), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    EXPECT_NE(at_erase.find(",\n  \"own\": {},"), std::string::npos)
+        << at_erase;
+
+    const Bytes mine = b.region(kCode, 2 * kSector);
+    std::ofstream(raw, std::ios::binary)
+        .write(reinterpret_cast<const char*>(mine.data()),
+               static_cast<std::streamsize>(mine.size()));
+    at_erase.clear();
+    ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE,
+                   raw.c_str()),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u) << "a file Havne didn't read judges none";
+    v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    const std::string sha = ecuio_sha256::hex_of(mine.data(), mine.size());
+    EXPECT_NE(at_erase.find("\"own\": {\"sha256\": \"" + sha + "\"}"),
+              std::string::npos)
+        << at_erase;
+    EXPECT_NE(at_erase.find("\"copy\": null"), std::string::npos);
+
+    Bench dump;
+    arm(dump);
+    ASSERT_NO_FATAL_FAILURE(dump.start(made()));
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_OWN_RESTORE);
+    EXPECT_EQ(
+        ecuio_session_operation_start(dump.s, &q, dump.folder.str().c_str()),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
+}
+
+TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const std::string copy = write_copy(b, {{kCode + 3 * kSector, kSector},
+                                            {kCode - kSector, 2 * kSector},
+                                            {kCode + kSector, 2 * kSector}});
+    ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u)
+        << "out of order, split and wider than the flash";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
 TEST(SessionOperationTest, AJournalThatCantBeWrittenRefusesTheStart)

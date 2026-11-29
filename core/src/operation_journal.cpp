@@ -4,6 +4,7 @@
 #include "json.h"
 #include "store_file.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -90,7 +91,14 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
         t += h.raw ? "raw" : "copy";
         t += "\": " + text(h.restore) + "}";
     }
+    if (h.own_restore) {
+        t += h.own.empty() ? std::string(",\n  \"own\": {}")
+                           : ",\n  \"own\": {\"sha256\": " + text(h.own) + "}";
+    }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
+    if (m.state == journal_state::done && m.ended > 0) {
+        t += ",\n  \"ended\": " + std::to_string(m.ended);
+    }
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
         t += idents_text(m);
@@ -263,6 +271,27 @@ bool restore_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool own_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::object || v->members.size() > 1) {
+        return false;
+    }
+    h->own_restore = true;
+    if (v->members.empty()) {
+        return true;
+    }
+    const Value* sha = v->find("sha256");
+    if (sha == nullptr || sha->type != Type::string || sha->text.size() != 64 ||
+        sha->text.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        return false;
+    }
+    h->own = sha->text;
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -289,7 +318,7 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     if (!restore_of(root.find("restore"), &h) ||
-        !images_of(root.find("images"), &h) ||
+        !own_of(root.find("own"), &h) || !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
         !idents_of(root.find("ident"), &out->mark)) {
         return false;
@@ -312,7 +341,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
 }
 
 journal_found journal_read(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why)
+                           journal_record* out, std::string* why,
+                           int64_t* done_utc = nullptr)
 {
     std::string bytes;
     std::string read_why;
@@ -366,10 +396,24 @@ journal_found journal_read(const std::string& folder, uint32_t rx,
         *why = unread;
         return journal_found::failed;
     }
+    uint64_t utc = 0;
+    if (done_utc != nullptr && state->text == "done" &&
+        (whole(root.find("ended"), INT64_MAX, &utc) ||
+         whole(root.find("utc"), INT64_MAX, &utc))) {
+        *done_utc = static_cast<int64_t>(utc);
+    }
     return journal_found::none;
 }
 
 } // namespace
+
+int64_t journal_written_utc(const std::string& folder, uint32_t rx)
+{
+    int64_t utc = 0;
+    std::string why;
+    (void)journal_read(folder, rx, nullptr, &why, &utc);
+    return utc;
+}
 
 journal_found journal_find(const std::string& folder, uint32_t rx,
                            std::string* why)
@@ -399,9 +443,15 @@ bool journal_writer::write(const journal_mark& m, std::string* why)
 {
     bool renamed = false;
     const int fail = journal_test_fail_at.exchange(0);
+    journal_mark stamped = m;
+    if (m.state == journal_state::done) {
+        stamped.ended = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+    }
     try {
-        return ecuio_store_file::replace_whole(path_, journal_text(head_, m),
-                                               fail, nullptr, &renamed, why);
+        return ecuio_store_file::replace_whole(
+            path_, journal_text(head_, stamped), fail, nullptr, &renamed, why);
     } catch (const std::bad_alloc&) {
         *why = "out of memory";
         return false;

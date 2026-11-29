@@ -71,6 +71,7 @@ struct session_run {
     uint32_t attempts = 0;
     uint32_t start_checks = 0; /* the start's warnings (CHECK_*) */
     uint32_t recovery_flags = 0; /* the journal's, for the report */
+    std::string recovery_image;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */

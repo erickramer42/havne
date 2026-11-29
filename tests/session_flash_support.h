@@ -80,7 +80,8 @@ constexpr uint32_t kFlags =
 
 inline ecuio_status_t start(Bench& b, const char* copy = nullptr)
 {
-    const ecuio_operation_request_t q = request(kFlags);
+    const ecuio_operation_request_t q =
+        request(kFlags | (copy == nullptr ? ECUIO_OPERATION_OWN_RESTORE : 0u));
     return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
                                               copy);
 }
