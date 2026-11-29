@@ -204,7 +204,8 @@ inline uint32_t checks_of(const session_run& o)
                 : 0u) |
            (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
                                          : 0u) |
-           (o.restore && o.identity_judged && o.verdict == identity::unchecked
+           ((o.restore || o.current_expect.on) && o.identity_judged &&
+                    o.verdict == identity::unchecked
                 ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                 : 0u);
 }

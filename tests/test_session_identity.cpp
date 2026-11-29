@@ -363,6 +363,36 @@ TEST(SessionIdentityTest, AFlashsCopyOfAnotherModuleEndsBeforeTheFloor)
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 }
 
+TEST(SessionIdentityTest, AFlashsCopyLeftUncheckedSaysSo)
+{
+    Flash f = sim_flash();
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D2FF", "role": "hardware"}])";
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    const std::string copy = copy_of(
+        b,
+        [](ecuio_dump_file::record& r) {
+            r.operation = "flash-code";
+            r.idents[0].did = 0xD2FF;
+        },
+        b.region(kCode, 2 * kSector));
+    ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
+                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
+              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "the copy's hardware id went unread";
+
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
+        << "no copy, nothing to check";
+}
+
 TEST(SessionIdentityTest, ARestoreIsRecoveredWhereACarMayBeOnlyIfItWasMatched)
 {
     Bench b;

@@ -837,7 +837,9 @@ TEST(SessionRecoveryTest, ABootIdTheBootloaderLeavesUnreadRefusesNothing)
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
+                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
+              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
     EXPECT_NE(std::find(b.sent.begin() + static_cast<std::ptrdiff_t>(from),
                         b.sent.end(), Bytes{0x22, 0xD2, 0x20}),
               b.sent.end())
