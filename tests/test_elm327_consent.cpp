@@ -14,6 +14,7 @@
 #include <ecuio/plugin.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -201,6 +202,46 @@ TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupProbesAtStart)
         << log;
 }
 
+/* A passive plugin over two modules: the engine ECU and one the probe
+ * never hears */
+static conversation_test::Made made3_with_bcm()
+{
+    conversation_test::Made m = made3(true);
+    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "bcm", "rx": "7B8", )"
+             R"("tx": "7B0"}])";
+    return m;
+}
+
+/* The modules whose open reasons hold RANGE, once the worker reports */
+static uint32_t range_of(ecuio_session_t* s)
+{
+    ecuio_session_info_t info{};
+    EXPECT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
+    EXPECT_EQ(info.module_count, 2u);
+    uint32_t range = 0;
+    (void)wait_for(
+        [&] {
+            range = 0;
+            for (uint32_t c = 0; c < info.module_count; ++c) {
+                ecuio_channel_support_t sup{};
+                if (ecuio_session_get_channel_support(s, c, &sup) == ECUIO_OK &&
+                    (sup.open_reasons & ECUIO_MODULE_REASON_RANGE) != 0) {
+                    range |= 1u << c;
+                }
+            }
+            return range != 0;
+        },
+        5000);
+    return range;
+}
+
+struct ProbeOff {
+    ProbeOff() { ecuio_set_start_probe(0); }
+    ~ProbeOff() { ecuio_set_start_probe(1); }
+    ProbeOff(const ProbeOff&) = delete;
+    ProbeOff& operator=(const ProbeOff&) = delete;
+};
+
 static size_t count_of(const std::string& text, const std::string& what)
 {
     size_t n = 0;
@@ -212,10 +253,11 @@ static size_t count_of(const std::string& text, const std::string& what)
 }
 
 /* The start's probe refused (the functional header answered '?'): one
- * line, the refusal's words */
+ * line, the refusal's words; every module stays in range and the session
+ * runs */
 TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
 {
-    Registered r(made3(true));
+    Registered r(made3_with_bcm());
     ASSERT_NE(r.plugin, nullptr);
     const LogDir logs("elm327-probe-refused");
     {
@@ -228,6 +270,10 @@ TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
             give_and_apply("elm327-probe-refused.json", r.plugin.get(), s.s));
         set_knobs([](fake_elm327::knobs& k) { k.refuse = "ATSH7DF"; });
         s.start();
+        ASSERT_TRUE(wait_for([] { return fake_count("1003") > 0; }, 5000))
+            << "the session runs";
+        EXPECT_EQ(fake_count(kProbeCommand), 0u);
+        EXPECT_EQ(range_of(s.s), 0x3u);
         ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
     const std::string log = logs.only_log();
@@ -238,10 +284,10 @@ TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
 /* The probe switched off: no probe at start and no probe line */
 TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
 {
-    Registered r(made3(true));
+    Registered r(made3_with_bcm());
     ASSERT_NE(r.plugin, nullptr);
     const LogDir logs("elm327-probe-off");
-    ecuio_set_start_probe(0);
+    const ProbeOff off;
     {
         Session s;
         ASSERT_EQ(s.create(uri(std::string("?profile=") + r.name +
@@ -253,9 +299,9 @@ TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
         s.start();
         ASSERT_TRUE(wait_for([] { return fake_count("1003") > 0; }, 5000));
         EXPECT_EQ(fake_count(kProbeCommand), 0u);
+        EXPECT_EQ(range_of(s.s), 0x1u) << "the engine module alone";
         ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     }
-    ecuio_set_start_probe(1);
     const std::string log = logs.only_log();
     EXPECT_EQ(log.find("emissions probe"), std::string::npos) << log;
     EXPECT_EQ(log.find("start's probe"), std::string::npos) << log;
