@@ -235,14 +235,10 @@ bool plan_fits(const WriteArgs& a, uint32_t index)
         ecuio_plugin_operation_flash(g_plugin, index, &f) != ECUIO_OK) {
         return false;
     }
-    switch (a.kind) {
-    case cli::WriteKind::flash:
+    if (a.kind == cli::WriteKind::flash || a.kind == cli::WriteKind::recover) {
         return (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) == 0;
-    case cli::WriteKind::recover:
-        return (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) == 0;
-    default:
-        return (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0;
     }
+    return (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0;
 }
 
 int pick_write_plan(WriteArgs* a)
@@ -345,6 +341,7 @@ std::vector<std::string> plan_images(uint32_t index)
 int bind_flash(const WriteArgs& a)
 {
     std::vector<std::string> given;
+    given.reserve(a.images.size());
     for (const char* i : a.images) {
         given.push_back(cli::lower_hex(i));
     }
