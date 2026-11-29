@@ -337,7 +337,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
 }
 
 journal_found journal_read(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why)
+                           journal_record* out, std::string* why,
+                           int64_t* done_utc = nullptr)
 {
     std::string bytes;
     std::string read_why;
@@ -391,10 +392,23 @@ journal_found journal_read(const std::string& folder, uint32_t rx,
         *why = unread;
         return journal_found::failed;
     }
+    uint64_t utc = 0;
+    if (done_utc != nullptr && state->text == "done" &&
+        whole(root.find("utc"), INT64_MAX, &utc)) {
+        *done_utc = static_cast<int64_t>(utc);
+    }
     return journal_found::none;
 }
 
 } // namespace
+
+int64_t journal_written_utc(const std::string& folder, uint32_t rx)
+{
+    int64_t utc = 0;
+    std::string why;
+    (void)journal_read(folder, rx, nullptr, &why, &utc);
+    return utc;
+}
 
 journal_found journal_find(const std::string& folder, uint32_t rx,
                            std::string* why)

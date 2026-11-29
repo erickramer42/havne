@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <functional>
@@ -38,6 +39,7 @@ copy_of(Bench& b, const Bytes& bytes,
     r.ranges = {code};
     r.plugin_id = "talker";
     r.operation = "dump-code";
+    r.utc = static_cast<uint64_t>(std::time(nullptr));
     std::memcpy(r.fingerprint, b.s->conversation->fingerprint,
                 sizeof r.fingerprint);
     if (change) {
@@ -270,6 +272,32 @@ TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, 0u);
+}
+
+TEST(SessionRestoreTest, ARawRestoreIsJudgedByItsCurrentCopy)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
+    const std::string raw = raw_of(b, image_two_sectors());
+    EXPECT_EQ(restore(b, raw, nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE |
+                          ECUIO_OPERATION_OWN_RESTORE),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
+
+    ASSERT_EQ(
+        restore(b, raw, current.c_str(), kFlags | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u) << "the current copy judges the sectors";
+    EXPECT_NE(journal_text_of(b).find("\"copy\": \"" + current + "\""),
+              std::string::npos)
+        << journal_text_of(b);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
 TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)

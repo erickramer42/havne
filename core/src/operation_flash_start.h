@@ -34,9 +34,14 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const std::string& own, uint32_t* sectors,
                              uint64_t* bytes);
 
-/* A flash runs on a copy or on the person's own restore */
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore);
+
+/* The copy a flash's or restore's sectors are judged by, as a recovery
+ * would take it, and no older than the module's last flash */
+ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
+                                 const plan& p, const std::string& folder,
+                                 const char* copy);
 
 /* The attempt is counted in the journal before anything is sent */
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,

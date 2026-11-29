@@ -420,8 +420,9 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
-    const bool own_file =
-        copy != nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
+    const bool own_file = !o.restore && copy != nullptr &&
+                          (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
+                          (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     std::string own;
     if (own_file) {
         ecuio_operation::restore_source file;
@@ -431,22 +432,10 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
         }
         own = file.name;
     } else if (copy != nullptr) {
-        ecuio_operation::module_ids ids;
-        st = ecuio_operation::flash_current(folder, copy, p, &o.current,
-                                            nullptr, &ids);
+        st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
         if (st != ECUIO_OK) {
             return st;
         }
-        const ecuio_operation::car_vin vin = ecuio_operation::car_vin_of(s);
-        if (ecuio_operation::another_car(ids, vin)) {
-            o.current.clear();
-            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                          ("the copy " + ids.name +
-                           " was read from another car: its VIN isn't this "
-                           "car's")
-                              .c_str());
-        }
-        o.current_expect = ecuio_operation::expect_of(p, ids, vin);
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;

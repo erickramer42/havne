@@ -31,6 +31,10 @@ struct restore_source {
 ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
                         restore_source* out);
 
+/* A copy a flash judges by, or a restore writes back */
+ecuio_status_t copy_fits(const ecuio_conversation_part& part, const plan& p,
+                         const ecuio_dump_info_t& info, const std::string& n);
+
 /* recover takes a plan with no "restore": a plain flash's pinned copy */
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,

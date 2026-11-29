@@ -1,6 +1,7 @@
 #include "dump_file_support.h"
 #include "session_flash_support.h"
 
+#include "../core/src/consent_gate.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/sha256.h"
 
@@ -58,12 +59,24 @@ ecuio_status_t from(Bench& b, uint32_t flags, const char* copy)
                                               copy);
 }
 
-ecuio_status_t restore(Bench& b, const std::string& image, uint32_t flags)
+ecuio_status_t restore(Bench& b, const std::string& image, uint32_t flags,
+                       const char* current = nullptr)
 {
     const ecuio_operation_request_t q = request(kFlags | flags);
     return ecuio_session_operation_restore(b.s, &q, b.folder.str().c_str(),
-                                           image.c_str(), nullptr);
+                                           image.c_str(), current);
 }
+
+struct CarLink {
+    explicit CarLink(Bench& b)
+    {
+        b.s->consent_applied = true;
+        g_ecuio_conversation_door.store(false);
+    }
+    ~CarLink() { g_ecuio_conversation_door.store(true); }
+    CarLink(const CarLink&) = delete;
+    CarLink& operator=(const CarLink&) = delete;
+};
 
 ecuio_module_recovery_t recovery_of(const Bench& b)
 {
@@ -106,12 +119,14 @@ TEST(SessionRecoveryTest, ARecoveryNamesTheImageItWritesBack)
         arm(b, silent());
         ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
         const std::string copy = copy_of(b, image_two_sectors());
-        ASSERT_EQ(restore(b, copy, 0), ECUIO_OK) << ecuio_last_error_detail();
+        const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
+        ASSERT_EQ(restore(b, copy, 0, current.c_str()), ECUIO_OK)
+            << ecuio_last_error_detail();
         ASSERT_EQ(b.until_ended(20000).end,
                   ECUIO_OPERATION_END_RECOVERY_NEEDED);
         const ecuio_module_recovery_t r = recovery_of(b);
         EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_RESTORE);
-        EXPECT_STREQ(r.image, copy.c_str());
+        EXPECT_STREQ(r.image, copy.c_str()) << "the image, not the current";
     }
     {
         Bench b;
@@ -172,6 +187,17 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
                   sha_of(mine).substr(0, 12) +
                   "...: recover the module with that file");
 
+    {
+        const CarLink car(b);
+        EXPECT_EQ(restore(b, file,
+                          ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
+                  ECUIO_ERR_NOT_IMPLEMENTED);
+        EXPECT_EQ(std::string(ecuio_last_error_detail()),
+                  "your restore file " + sha_of(mine).substr(0, 12) +
+                      "... can't be matched to the module, so this Havne "
+                      "writes it back only on a bus no car is on: recover "
+                      "the module by sending its images again");
+    }
     ASSERT_EQ(
         restore(b, file, ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
         ECUIO_OK)

@@ -232,6 +232,8 @@ static_assert(sizeof(ecuio_module_recovery_t) == 296,
               "ecuio_module_recovery_t size is ABI");
 static_assert(offsetof(ecuio_module_recovery_t, image) == 184,
               "module recovery image offset is ABI");
+static_assert(offsetof(ecuio_module_recovery_t, reserved) == 280,
+              "module recovery reserved offset is ABI");
 static_assert(offsetof(ecuio_module_recovery_t, sectors) == 20,
               "module recovery sectors offset is ABI");
 static_assert(offsetof(ecuio_module_recovery_t, words) == 24,
@@ -294,15 +296,17 @@ ecuio_session_operation_start(ecuio_session_t* session,
 
 /*
  * A flash's start, as ecuio_session_operation_start's, with copy_utf8 the
- * name of a copy in the folder (ecuio_dump_list's) whose ranges are the
- * flash's images: only the sectors that differ from it are written. NULL
- * with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
+ * name of a copy in the folder (ecuio_dump_list's) holding every byte of
+ * the flash's images: only the sectors that differ from it are written.
+ * NULL with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
  * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
- * its path, the plan's images in size, its SHA-256 journaled. The journal (<reply ID>.havnejournal) is written
- * in the folder before the call returns. Beside the start's refusals:
+ * its path, the plan's images in size, its SHA-256 journaled. The journal
+ * (<reply ID>.havnejournal) is written in the folder before the call
+ * returns. Beside the start's refusals:
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
- *     copy for a plan that is no flash, a copy that doesn't hold every
- *     byte of the images, or one that doesn't verify; a transport whose
+ *     copy for a plan that is no flash, one that doesn't hold every byte
+ *     of the images, doesn't verify, wasn't read by this plugin from this
+ *     module, or is older than the module's last flash; a transport whose
  *     writes can't carry the flash's requests.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read.

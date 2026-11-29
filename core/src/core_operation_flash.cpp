@@ -224,9 +224,16 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
         return st;
     }
     if (o.restore && !j.mark.matched && car_link(s)) {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "the image wasn't matched to the module when it began, "
-                      "so this Havne recovers it only on a bus no car is on");
+        return refuse(
+            ECUIO_ERR_NOT_IMPLEMENTED,
+            by_copy && !j.head.own.empty()
+                ? "your restore file " + j.head.own.substr(0, 12) +
+                      "... can't be matched to the module, so this Havne "
+                      "writes it back only on a bus no car is on: recover "
+                      "the module by sending its images again"
+                : std::string("the image wasn't matched to the module when "
+                              "it began, so this Havne recovers it only on a "
+                              "bus no car is on"));
     }
     o.src.checks |= o.restore && !j.mark.matched
                         ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
@@ -280,6 +287,11 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "a flash runs on a copy or on your own restore, not "
                       "both");
+    }
+    if (own && copy == nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) != 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a raw image names your restore file, and none was "
+                      "given");
     }
     if (!own && copy == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -364,6 +376,37 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
         }
         put += got;
     }
+    return ECUIO_OK;
+}
+
+ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
+                                 const plan& p, const std::string& folder,
+                                 const char* copy)
+{
+    ecuio_dump_info_t info{};
+    info.struct_size = sizeof info;
+    module_ids ids;
+    ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
+    st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
+    const int64_t written = journal_written_utc(folder, p.rx_id);
+    if (st == ECUIO_OK && written > 0 &&
+        info.utc < static_cast<uint64_t>(written)) {
+        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                    "the copy " + ids.name +
+                        " is older than this module's last flash: copy its "
+                        "memory again");
+    }
+    const car_vin vin = car_vin_of(s);
+    if (st == ECUIO_OK && another_car(ids, vin)) {
+        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                    "the copy " + ids.name +
+                        " was read from another car: its VIN isn't this car's");
+    }
+    if (st != ECUIO_OK) {
+        o.current.clear();
+        return st;
+    }
+    o.current_expect = expect_of(p, ids, vin);
     return ECUIO_OK;
 }
 

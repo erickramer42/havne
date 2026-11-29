@@ -85,6 +85,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m);
 journal_found journal_find(const std::string& folder, uint32_t rx,
                            std::string* why);
 
+/* The second a "done" journal's flash began, 0 for none */
+int64_t journal_written_utc(const std::string& folder, uint32_t rx);
+
 /* An unfinished journal read whole; one whose fields don't read is failed */
 journal_found journal_load(const std::string& folder, uint32_t rx,
                            journal_record* out, std::string* why);

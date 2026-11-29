@@ -88,6 +88,23 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
         return st;
     }
     const std::string n = name;
+    const ecuio_status_t fits = copy_fits(part, p, info, n);
+    if (fits != ECUIO_OK) {
+        return fits;
+    }
+    if (std::memcmp(info.fingerprint, part.fingerprint,
+                    sizeof part.fingerprint) != 0) {
+        out->checks |= ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION;
+    }
+    out->name = n;
+    return ECUIO_OK;
+}
+
+} // namespace
+
+ecuio_status_t copy_fits(const ecuio_conversation_part& part, const plan& p,
+                         const ecuio_dump_info_t& info, const std::string& n)
+{
     if (info.tx_id != p.tx_id) {
         return refuse("the copy " + n + " was read from another module");
     }
@@ -107,15 +124,8 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
             return refuse(words);
         }
     }
-    if (std::memcmp(info.fingerprint, part.fingerprint,
-                    sizeof part.fingerprint) != 0) {
-        out->checks |= ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION;
-    }
-    out->name = n;
     return ECUIO_OK;
 }
-
-} // namespace
 
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
