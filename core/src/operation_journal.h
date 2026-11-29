@@ -31,6 +31,8 @@ struct journal_head {
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */
     bool raw = false;
+    bool own_restore = false;
+    std::string own; /* the person's restore file's SHA-256, "" unnamed */
     int64_t utc = 0;
     uint32_t recoveries = 0;
 };
@@ -50,6 +52,7 @@ struct journal_mark {
     uint32_t erased = 0;  /* of head.sectors, their erase marked sent */
     uint32_t ident_count = 0; /* the module's, read before the floor */
     bool matched = false;     /* the image written was matched to them */
+    int64_t ended = 0;        /* a "done" mark's second, the writer's */
     journal_ident idents[ECUIO_PLUGIN_MAX_IDENTS];
 };
 
@@ -66,7 +69,13 @@ inline uint32_t journal_flags(const journal_head& h)
         return ECUIO_RECOVERY_RESTORE |
                (h.raw ? ECUIO_RECOVERY_RESTORE_RAW : 0u);
     }
-    return h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED;
+    return (h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED) |
+           (h.own_restore ? ECUIO_RECOVERY_OWN_RESTORE : 0u);
+}
+
+inline const std::string& journal_image(const journal_head& h)
+{
+    return !h.restore.empty() ? h.restore : !h.copy.empty() ? h.copy : h.own;
 }
 
 std::string journal_path(const std::string& folder, uint32_t rx);
@@ -76,6 +85,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m);
  * write begun */
 journal_found journal_find(const std::string& folder, uint32_t rx,
                            std::string* why);
+
+/* The second a "done" journal was written, 0 for none */
+int64_t journal_written_utc(const std::string& folder, uint32_t rx);
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
 journal_found journal_load(const std::string& folder, uint32_t rx,

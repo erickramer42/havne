@@ -18,14 +18,11 @@
 #include "j2534_backend_fixture.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
+#include "session_log_dir.h"
 #include "sim_kernel.h" /* core/src */
 #include "sha256.h" /* core/src */
 
-#include <chrono>
 #include <cstdio>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -35,25 +32,6 @@ using session_operation::kHighAt;
 using session_operation::kHighBytes;
 using session_operation::kLowAt;
 using session_operation::kLowBytes;
-
-/* Every surrogate session log in TEMP written from since on */
-std::vector<std::string> logs_since(std::filesystem::file_time_type since)
-{
-    namespace fs = std::filesystem;
-    std::vector<std::string> out;
-    for (const auto& e : fs::directory_iterator(fs::temp_directory_path())) {
-        const std::string name = e.path().filename().u8string();
-        if (name.rfind("ecuio-surrogate", 0) != 0 ||
-            e.path().extension() != ".log" || e.last_write_time() < since) {
-            continue;
-        }
-        std::ifstream in(e.path(), std::ios::binary);
-        std::stringstream all;
-        all << in.rdbuf();
-        out.push_back(all.str());
-    }
-    return out;
-}
 
 class J2534OperationTest : public j2534_backends::BackendTest
 {
@@ -126,8 +104,7 @@ protected:
 TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
 {
     const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
-    const auto since =
-        std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
+    const SessionLogDir logs;
     conversation_session::Session s;
     ASSERT_NO_FATAL_FAILURE(open(&s));
     ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
@@ -156,18 +133,16 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
         std::snprintf(b, sizeof b, i > 0 ? " %02X" : "%02X", want[i]);
         eight += b;
     }
-    bool ours = false;
-    for (const std::string& log : logs_since(since)) {
-        EXPECT_EQ(log.find(eight), std::string::npos) << eight;
-        EXPECT_EQ(log.find(first_sum), std::string::npos) << first_sum;
-        ours = ours || (log.find(cut_read) != std::string::npos &&
-                        log.find(first_chunk) != std::string::npos &&
-                        log.find("07 E8 76 01 00 00 00") != std::string::npos &&
-                        log.find("run envelope  7E8  battery 13800 mV  rpm 0  "
-                                 "km/h 0  checks ") != std::string::npos);
+    const std::string log = logs.text();
+    EXPECT_EQ(log.find(eight), std::string::npos) << eight;
+    EXPECT_EQ(log.find(first_sum), std::string::npos) << first_sum;
+    for (const std::string& line :
+         {cut_read, first_chunk, std::string("07 E8 76 01 00 00 00"),
+          std::string("run envelope  7E8  battery 13800 mV  rpm 0  km/h 0  "
+                      "checks ")}) {
+        EXPECT_NE(log.find(line), std::string::npos)
+            << "no session log holds " << line;
     }
-    EXPECT_TRUE(ours)
-        << "no session log holds the cut answers and the envelope";
 }
 
 /* The fake's memory answers every third data reply with one bit wrong:

@@ -4,6 +4,7 @@
 // cli/expr_lines.h: signals expr's arguments, the def a --value's name
 // reads, and its lines over a file core's loader read.
 
+#include "test_cli_support.h"
 #include "expr_lines.h"
 
 #include <gtest/gtest.h>
@@ -15,18 +16,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<const char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (const std::string& s : words) {
-            argv.push_back(s.c_str());
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
 
 std::string why_of(std::vector<std::string> w)
 {

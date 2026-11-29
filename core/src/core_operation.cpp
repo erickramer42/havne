@@ -144,9 +144,10 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
-                     ECUIO_OPERATION_RAW_IMAGE)) != 0) {
+    if ((q.flags &
+         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+           ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -156,9 +157,15 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
                           "the request's reserved words are zero");
         }
     }
-    if ((q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0 && !restore) {
+    const bool own = (q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    if ((q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0 && !restore && !own) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "only a restore takes a raw image");
+                      "only a restore, or a flash on your own restore file, "
+                      "takes a raw image");
+    }
+    if (own && (restore || (q.flags & ECUIO_OPERATION_RECOVER) != 0)) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "only a flash runs on your own restore");
     }
     return ECUIO_OK;
 }
@@ -402,7 +409,7 @@ ecuio_status_t judge_level(const plan& p,
  * judged by, the journal; nothing sent and no sink */
 ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
                            const ecuio_bound_channel& b, const char* folder,
-                           const char* copy)
+                           const char* copy, uint32_t flags)
 {
     ecuio_status_t st = ecuio_operation::flash_fits(p, b.write_bound.load());
     if (st != ECUIO_OK) {
@@ -413,28 +420,28 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
-    if (copy != nullptr) {
-        ecuio_operation::module_ids ids;
-        st = ecuio_operation::flash_current(folder, copy, p, &o.current,
-                                            nullptr, &ids);
+    const bool own_file = !o.restore && copy != nullptr &&
+                          (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
+                          (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
+    std::string own;
+    if (own_file) {
+        ecuio_operation::restore_source file;
+        st = ecuio_operation::raw_open(p, copy, "your restore file", &file);
         if (st != ECUIO_OK) {
             return st;
         }
-        const ecuio_operation::car_vin vin = ecuio_operation::car_vin_of(s);
-        if (ecuio_operation::another_car(ids, vin)) {
-            o.current.clear();
-            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                          ("the copy " + ids.name +
-                           " was read from another car: its VIN isn't this "
-                           "car's")
-                              .c_str());
+        own = file.name;
+    } else if (copy != nullptr) {
+        st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
+        if (st != ECUIO_OK) {
+            return st;
         }
-        o.current_expect = ecuio_operation::expect_of(p, ids, vin);
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;
-    st =
-        ecuio_operation::flash_journal(s, o, p, folder, copy, &sectors, &bytes);
+    st = ecuio_operation::flash_journal(
+        s, o, p, folder, own_file ? nullptr : copy,
+        (flags & ECUIO_OPERATION_OWN_RESTORE) != 0, own, &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -466,16 +473,16 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
  * journal */
 ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
                           const ecuio_bound_channel& b, const char* folder,
-                          const char* copy, bool recover,
+                          const char* copy, uint32_t flags,
                           std::unique_ptr<dump_sink>* sink)
 {
     o.journal.close(false);
     o.recover = false;
-    if (p.has_flash && recover) {
+    if (p.has_flash && (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return start_recovery(s, o, p, b, folder);
     }
     if (p.has_flash) {
-        return start_flash(s, o, p, b, folder, copy);
+        return start_flash(s, o, p, b, folder, copy, flags);
     }
     *sink = std::make_unique<dump_sink>();
     std::string why;
@@ -625,6 +632,9 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     }
     const bool recover = (q.flags & ECUIO_OPERATION_RECOVER) != 0;
     st = judge_hold(s, *p, channel, recover, copy, folder, restore);
+    st = st == ECUIO_OK
+             ? ecuio_operation::flash_source_judged(*p, q.flags, copy, restore)
+             : st;
     if (st != ECUIO_OK) {
         return st;
     }
@@ -652,13 +662,15 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
-    checks |= src.checks;
+    checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
+                                ? ECUIO_OPERATION_CHECK_OWN_RESTORE
+                                : 0u);
     awake_claim claim{s, held};
     session_run* o = run_of(s);
     o->restore = restore;
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
-    st = open_files(s, *o, *p, *b, folder, copy, recover, &sink);
+    st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
     st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
                                  : st;
     if (st != ECUIO_OK) {

@@ -4,9 +4,12 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <filesystem>
 #include <string>
 #include <system_error>
+
+inline std::atomic<unsigned> session_log_dirs{0};
 
 /* TMP and TEMP name a fresh folder while it lives, so a case reads its own session logs */
 class SessionLogDir
@@ -17,7 +20,8 @@ public:
         wchar_t base[MAX_PATH + 1] = {};
         GetTempPathW(MAX_PATH + 1, base);
         dir_ = std::filesystem::path(base) /
-               (L"havne-sur-log-" + std::to_wstring(GetCurrentProcessId()));
+               (L"havne-sur-log-" + std::to_wstring(GetCurrentProcessId()) +
+                L"-" + std::to_wstring(++session_log_dirs));
         std::error_code ec;
         std::filesystem::remove_all(dir_, ec);
         std::filesystem::create_directories(dir_, ec);
@@ -43,6 +47,8 @@ public:
     }
     SessionLogDir(const SessionLogDir&) = delete;
     SessionLogDir& operator=(const SessionLogDir&) = delete;
+
+    const std::filesystem::path& path() const { return dir_; }
 
     std::string text() const
     {

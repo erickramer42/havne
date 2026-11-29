@@ -3,6 +3,8 @@
 
 #include "test_j2534_surrogate_support.h"
 
+#include "session_log_dir.h"
+
 #ifdef _WIN32
 
 /* The deadline as shipped; the case below shortens it */
@@ -377,14 +379,9 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
               std::string::npos) << log;
 }
 
-/* The session log is opened CREATE_ALWAYS with FILE_SHARE_READ only,
- * so while one session's child holds it, a second concurrent
- * session's open fails. That session must get a per-spawn name, not
- * run its child with no log at all. Holds
- * whether or not something else (a running app) already has the fixed
- * name: then both sessions get per-spawn names. */
 TEST(J2534SurrogateTest, SecondConcurrentSessionGetsItsOwnLog)
 {
+    const SessionLogDir dir;
     ecuio_j2534_sur_handle_t* a = nullptr;
     ecuio_j2534_sur_handle_t* b = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a), ECUIO_OK);
@@ -400,13 +397,6 @@ TEST(J2534SurrogateTest, SecondConcurrentSessionGetsItsOwnLog)
     EXPECT_NE(path_a, path_b);
     EXPECT_NE(read_session_log(path_b).find("pipe connected"),
               std::string::npos);
-
-    /* Per-spawn names are this test's litter; the fixed name stays. */
-    for (const std::string* p : { &path_a, &path_b }) {
-        if (p->find("ecuio-surrogate-") != std::string::npos) {
-            DeleteFileA(p->c_str());
-        }
-    }
 }
 
 /* The knob splits the first request (OP_OPEN): the child must assemble it, not end */

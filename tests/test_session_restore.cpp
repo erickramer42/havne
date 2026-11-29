@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <functional>
@@ -38,6 +39,7 @@ copy_of(Bench& b, const Bytes& bytes,
     r.ranges = {code};
     r.plugin_id = "talker";
     r.operation = "dump-code";
+    r.utc = static_cast<uint64_t>(std::time(nullptr));
     std::memcpy(r.fingerprint, b.s->conversation->fingerprint,
                 sizeof r.fingerprint);
     if (change) {
@@ -229,9 +231,10 @@ TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
     const std::string shorter =
         copy_of(b, Bytes(original.begin(), original.begin() + kSector));
     EXPECT_EQ(restore(b, shorter), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("'s ranges aren't this flash's images"),
-              std::string::npos)
+    EXPECT_NE(
+        std::string(ecuio_last_error_detail())
+            .find(" doesn't cover the flash: it holds no bytes at 00081000"),
+        std::string::npos)
         << ecuio_last_error_detail();
 
     const std::string other_tx = copy_of(
@@ -271,6 +274,32 @@ TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, 0u);
 }
 
+TEST(SessionRestoreTest, ARawRestoreIsJudgedByItsCurrentCopy)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
+    const std::string raw = raw_of(b, image_two_sectors());
+    EXPECT_EQ(restore(b, raw, nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE |
+                          ECUIO_OPERATION_OWN_RESTORE),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
+
+    ASSERT_EQ(
+        restore(b, raw, current.c_str(), kFlags | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u) << "the current copy judges the sectors";
+    EXPECT_NE(journal_text_of(b).find("\"copy\": \"" + current + "\""),
+              std::string::npos)
+        << journal_text_of(b);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+}
+
 TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)
 {
     Bench b;
@@ -284,6 +313,11 @@ TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "this plan sends its image in format 11, and a copy Havne "
                  "read is plain: restore an image already in that form");
+    EXPECT_EQ(restore(b, raw_of(b, original), copy.c_str(),
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a packed plan's restore takes no current copy");
 
     ASSERT_EQ(restore(b, raw_of(b, original), nullptr,
                       kFlags | ECUIO_OPERATION_RAW_IMAGE),
@@ -341,7 +375,9 @@ TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
     EXPECT_EQ(ecuio_session_operation_start_from(
                   plain.s, &q, plain.folder.str().c_str(), nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(), "only a restore takes a raw image");
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a restore, or a flash on your own restore file, takes "
+                 "a raw image");
     EXPECT_EQ(ecuio_session_operation_restore(
                   plain.s, &q, plain.folder.str().c_str(), nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
@@ -531,9 +567,10 @@ TEST(SessionRestoreTest, APlainFlashIsRecoveredByTheCopyItPinned)
     put_journal(b, other);
     EXPECT_EQ(restore(b, other.head.copy, nullptr, flags),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("'s ranges aren't this flash's images"),
-              std::string::npos)
+    EXPECT_NE(
+        std::string(ecuio_last_error_detail())
+            .find(" doesn't cover the flash: it holds no bytes at 00081000"),
+        std::string::npos)
         << ecuio_last_error_detail();
 
     put_journal(b, j);

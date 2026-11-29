@@ -73,38 +73,12 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
+from cli_kit import Emulator, run  # noqa: E402
 
 PICKS = ["Vehicle Speed", "RPM"]
 # The keys a recording keeps PICKS under: the mock's 0x0C0 bytes 3 and 0-1
 PICK_KEYS = ["0C0::3.0:8", "0C0::0.0:16"]
 HEAD = "Time (ms),Vehicle Speed (km/h),RPM (RPM)"
-
-
-def run(cli, args, env=None):
-    done = subprocess.run([cli] + args, capture_output=True, env=env)
-    rows = golden.parse(done.stdout.decode("utf-8"), "stdout")
-    return done.returncode, rows, done.stderr.decode("utf-8", "replace")
-
-
-class Emulator:
-    """havne-cli sim's ELM327 on an OS-picked port, as a child"""
-
-    def __init__(self, cli):
-        self.p = subprocess.Popen(
-            [cli, "sim", "mock://sim?values=canned", "--elm327", "tcp:0",
-             "--seconds", "90"],
-            stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                return
-        raise SystemExit("FAIL  the emulator wrote no elm327 line")
-
-    def end(self):
-        self.p.terminate()
-        self.p.communicate(timeout=60)
 
 
 def paced_rows(cli, port, root, floor):
@@ -134,7 +108,7 @@ def paced_rows(cli, port, root, floor):
 
 
 def pace(cli):
-    emulator = Emulator(cli)
+    emulator = Emulator(cli, seconds=90)
     try:
         with tempfile.TemporaryDirectory() as free_root:
             focus, events, free = paced_rows(cli, emulator.port, free_root, 0)
@@ -677,7 +651,7 @@ def focus_of(rows):
 
 
 def pick(cli):
-    emulator = Emulator(cli)
+    emulator = Emulator(cli, seconds=90)
     try:
         return pick_cases(cli, f"elm327://127.0.0.1:{emulator.port}")
     finally:
@@ -828,10 +802,16 @@ def pick_only_cases(cli, elm):
         uri_plain = elm + "?profile=plugin.carplain.base" + tail
         uri_ranked = elm + "?profile=plugin.carranked.base" + tail
 
-        info = [r for r in run(cli, ["stream", uri_plain, "--seconds", "1"]
-                               + plain)[1] if r.get("type") == "session"]
+        code, rows, err, _ = pick_run(cli, [
+            "stream", uri_plain, "--seconds", "1"] + plain)
+        info = [r for r in rows if r.get("type") == "session"]
         if len(info) != 1 or info[0].get("pick_only") is not True:
             print(f"FAIL  the session line names no pick_only: {info}")
+            return 1
+        if code != 0 or focus_of(rows) is not None or \
+                "nothing is asked (--pick ranked, or log --signal)" not in err:
+            print(f"FAIL  a pick-only stream with no pick: exit {code}, "
+                  f"{err!r}")
             return 1
 
         code, rows, err, _ = pick_run(cli, [
@@ -851,14 +831,6 @@ def pick_only_cases(cli, elm):
                 "a session asks 1024 at a time" not in err or \
                 "every" in err:
             print(f"FAIL  a refused pick-only pick: exit {code}, {err!r}")
-            return 1
-
-        code, rows, err, _ = pick_run(cli, [
-            "stream", uri_plain, "--seconds", "1"] + plain)
-        if code != 0 or focus_of(rows) is not None or \
-                "nothing is asked (--pick ranked, or log --signal)" not in err:
-            print(f"FAIL  a pick-only stream with no pick: exit {code}, "
-                  f"{err!r}")
             return 1
 
         with tempfile.TemporaryDirectory(prefix="havne-cli-car-log-") as root:
@@ -921,7 +893,7 @@ def pick_only_cases(cli, elm):
 
 
 def pick_only(cli):
-    emulator = Emulator(cli)
+    emulator = Emulator(cli, seconds=90)
     try:
         return pick_only_cases(cli, f"elm327://127.0.0.1:{emulator.port}")
     finally:

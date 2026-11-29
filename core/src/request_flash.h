@@ -140,6 +140,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     r.attempts = o.attempts;
     r.sectors = static_cast<uint16_t>(o.journal_sectors);
     r.flags = o.recovery_flags;
+    std::snprintf(r.image, sizeof r.image, "%s", o.recovery_image.c_str());
     if (written) {
         r.state = ECUIO_RECOVERY_RECOVERED;
         r.sectors_written = r.sectors;
