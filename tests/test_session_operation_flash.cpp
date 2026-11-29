@@ -384,7 +384,7 @@ TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const std::string copy = write_copy(b, {{kCode + 3 * kSector, kSector},
-                                            {kCode, kSector},
+                                            {kCode - kSector, 2 * kSector},
                                             {kCode + kSector, 2 * kSector}});
     ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 1u)
