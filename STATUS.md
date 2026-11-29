@@ -130,7 +130,10 @@ an issue is resolved it is removed, and its number is not reused.
     with the hold on, 0 of 46,005 second-module replies were lost across
     three modules in 5 minutes, against 29-33% with `?hold=0`
     ([2026-11-22-car-gate](docs/bench-sessions/2026-11-22-car-gate.md),
-    BENCH prep #35).
+    BENCH prep #35). The VX's firmware 1.1.10.426 loses them too: on a
+    desk bus with the simulated car, 25-30% of the second module's
+    replies with `?hold=0` and none with the hold
+    ([2026-11-28-desk-sim-42](docs/bench-sessions/2026-11-28-desk-sim-42.md)).
 - **#43. On a phone with gesture navigation, leaving the drive view
     takes three back swipes.** The view hides Android's bars, and
     Android spends the first swipe from the edge showing them; the
