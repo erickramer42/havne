@@ -231,7 +231,9 @@ typedef struct ecuio_consent_record {
     uint8_t terms_sha256[32]; /* the terms consented to */
     char publisher[128];      /* the publisher's name */
     char name[128];           /* the own file's */
-    uint32_t reserved[8];     /* zero; ABI growth space */
+    uint32_t text_version;    /* ECUIO_CONSENT_TEXT_VERSION at give, 0 before */
+    uint32_t set;             /* the ECUIO_CONSENT_SET_* lines shown */
+    uint32_t reserved[6];     /* zero; ABI growth space */
 } ecuio_consent_record_t;
 
 #if defined(__cplusplus)
@@ -245,6 +247,10 @@ static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
               "consent record publisher offset is ABI");
 static_assert(offsetof(ecuio_consent_record_t, name) == 256,
               "consent record name offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, text_version) == 384,
+              "consent record text_version offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+              "consent record set offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_consent_record_t) == 416,
                "ecuio_consent_record_t size is ABI");
@@ -252,6 +258,8 @@ _Static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
                "consent record publisher offset is ABI");
 _Static_assert(offsetof(ecuio_consent_record_t, name) == 256,
                "consent record name offset is ABI");
+_Static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+               "consent record set offset is ABI");
 #endif
 
 /* The store at path (UTF-8), read here. ECUIO_ERR_NULL_ARGUMENT for a
@@ -287,12 +295,7 @@ ecuio_status_t ecuio_consent_store_get(const ecuio_consent_store_t* store,
                                        uint32_t index,
                                        ecuio_consent_record_t* out);
 
-/* The person's consent to plugin at the second utc, saved before it
- * returns. A fingerprint given already is ECUIO_OK with its first second
- * kept. ECUIO_ERR_INVALID_ARGUMENT with words: the plugin names no
- * publisher, utc outside 1970 to 9999, or the store is full;
- * ECUIO_ERR_LOAD_FAILED with words: the save was refused, nothing given
- * (but when the new file stood and only the folder's flush failed). */
+/* Saved before it returns; a stale record is given anew, else kept */
 ecuio_status_t ecuio_consent_store_give(ecuio_consent_store_t* store,
                                         const ecuio_plugin_t* plugin,
                                         uint64_t utc);
@@ -305,25 +308,11 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
                                             const char* id,
                                             const uint8_t* fingerprint);
 
-/*
- * The lines a consent shows, in core so every front end shows the same
- * words (ADR-0066's appendix of 2026-11-23): Havne's own lines, the same
- * for every plugin, then the lines of the classes the plugin's code falls
- * in, then the front end's publisher block and terms. A set names the
- * classes: a plugin with the conversation tier is
- * ECUIO_CONSENT_SET_CONVERSATION; one with a read-class operation (a
- * dump) adds ECUIO_CONSENT_SET_READ. The write class's lines are not in
- * this core: a set naming it is refused. The text is plain ASCII; line
- * HAVNE_1 holds "{name}" and "{version}" once each, which a front end
- * fills with the plugin's. The ids are append-only; an id may name a line
- * no set shows yet.
- */
-#define ECUIO_CONSENT_TEXT_VERSION              1u
+#define ECUIO_CONSENT_TEXT_VERSION              2u
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u
-#define ECUIO_CONSENT_LINE_ACTION               0x1u /* shown in full at
-                                                        each write too */
+#define ECUIO_CONSENT_LINE_ACTION               0x1u /* in full at writes too */
 #define ECUIO_CONSENT_LINE_HAVNE_1              1u
 #define ECUIO_CONSENT_LINE_HAVNE_2              2u
 #define ECUIO_CONSENT_LINE_HAVNE_3              3u
@@ -352,6 +341,16 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_OWN_RISK             26u
 #define ECUIO_CONSENT_LINE_LOCKOUT_COUNT        27u
 #define ECUIO_CONSENT_LINE_RECOVERY             28u
+#define ECUIO_CONSENT_LINE_TITLE_CONVERSATION   29u
+#define ECUIO_CONSENT_LINE_TITLE_READ           30u
+#define ECUIO_CONSENT_LINE_TITLE_WRITE          31u
+#define ECUIO_CONSENT_LINE_ALLOW_CONVERSATION   32u
+#define ECUIO_CONSENT_LINE_ALLOW_READ           33u
+#define ECUIO_CONSENT_LINE_ALLOW_WRITE          34u
+#define ECUIO_CONSENT_LINE_AGAIN_TEXT           35u
+#define ECUIO_CONSENT_LINE_AGAIN_TALKS          36u
+#define ECUIO_CONSENT_LINE_AGAIN_READS          37u
+#define ECUIO_CONSENT_LINE_AGAIN_WRITES         38u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -377,12 +376,45 @@ _Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
                "consent line key offset is ABI");
 #endif
 
-/* The index-th line a consent shows for set, in order. ECUIO_OK;
- * ECUIO_ERR_NULL_ARGUMENT for a NULL out; ECUIO_ERR_INVALID_ARGUMENT,
- * out untouched, past the last line, for a set of no class or one naming
- * a class this core has no lines for, or a struct_size smaller than the
- * struct. Any thread. */
+/* ECUIO_ERR_INVALID_ARGUMENT, out untouched, past the last line, for a
+ * set of no class or an unknown bit, or a short struct_size */
 ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
+                                  ecuio_consent_line_t* out);
+
+/* The line of id; INVALID_ARGUMENT, out untouched, for an unknown one */
+ecuio_status_t ecuio_consent_line_of(uint32_t id, ecuio_consent_line_t* out);
+
+/* *out 0, or the ECUIO_CONSENT_LINE_AGAIN_* why record no longer covers set */
+ecuio_status_t ecuio_consent_again(const ecuio_consent_record_t* record,
+                                   uint32_t set, uint32_t* out);
+
+#define ECUIO_CONSENT_PART_TITLE 1u
+#define ECUIO_CONSENT_PART_ALLOW 2u
+/* Worded by set's widest class; refusals as ecuio_consent_line's */
+ecuio_status_t ecuio_consent_title(uint32_t set, uint32_t part,
+                                   ecuio_consent_line_t* out);
+
+/* 0 for a plugin that talks to nothing; a plan of an unknown class refused */
+ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
+                                        uint32_t* out);
+
+/* {name}, {version}, [K] and [N] filled; sizes as ecuio_plugin_terms' */
+ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
+                                  const char* version, uint32_t attempts,
+                                  uint32_t failed, char* buf, size_t cap,
+                                  size_t* length);
+
+#define ECUIO_CONFIRM_UNLOCK       1u
+#define ECUIO_CONFIRM_DUMP         2u
+#define ECUIO_CONFIRM_FLASH        3u
+#define ECUIO_CONFIRM_RESTORE_COPY 4u /* the module's own saved copy */
+#define ECUIO_CONFIRM_RESTORE_FILE 5u /* any other image */
+#define ECUIO_CONFIRM_RECOVERY     6u
+/* FLASH only: the same image again in a run, its action lines alone */
+#define ECUIO_CONFIRM_REPEAT 0x100u
+
+/* Action lines in full, others by heading; refusals as ecuio_consent_line's */
+ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
                                   ecuio_consent_line_t* out);
 
 /* Applies a person's consent to the session's plugin, between create and

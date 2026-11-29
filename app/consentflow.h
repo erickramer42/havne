@@ -60,6 +60,8 @@ struct ConsentNeed {
     QByteArray label;      // the vehicle's, the security store's key
     QVariantMap screen;    // the consent screen's facts (ConsentFlow::ask)
     QVariantList ecus;     // { ecu, rx, levels [{ level, delayMs }] }
+    QString refused;       // the connect's failure, "" for none
+    uint32_t set = 0;      // ECUIO_CONSENT_SET_*
 };
 
 // What the connect thread found in the stores
@@ -67,6 +69,7 @@ struct ConsentFound {
     bool waits = false;      // no record: the session waits for an answer
     QStringList lines;       // for the bridge's log
     QVariantMap changed;     // a version change's facts, {} for none
+    QString again;           // core's words why a record asks again
 };
 
 class ConsentFlow : public QObject
@@ -103,6 +106,13 @@ public:
     // The store files' folder rule, the plugin store's: consent.json and
     // security.json beside its plugins folder
     static QString storePath(const char* name);
+    // false, nothing shown, when core refuses the plugin's set
+    static bool classesOf(const ecuio_plugin_t* plugin, uint32_t* set,
+                          QStringList* classes);
+    static QVariantList linesOf(uint32_t set, const QString& name,
+                                const QString& version);
+    static QString titleOf(uint32_t set, uint32_t part, const QString& name,
+                           const QString& version);
 
     // GUI thread, before the connect thread
     ConsentNeed needFor(const QString& uri, const QString& vehicleLabel);

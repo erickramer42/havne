@@ -54,6 +54,8 @@ struct record {
     int64_t given_utc = 0; /* 1 to kStoreMaxUtc */
     bool file = false;     /* a signal file's: name and fingerprint only */
     std::string name;
+    uint32_t text_version = 0; /* 0: given before records carried it */
+    uint32_t set = 0;
 };
 
 struct store {

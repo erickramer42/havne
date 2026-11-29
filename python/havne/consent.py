@@ -19,11 +19,14 @@ from . import _ecuio as e
 from ._core import check, lib, text, utf8
 
 ConsentRecord = namedtuple("ConsentRecord",
-                           "id version fingerprint terms_sha256 publisher given_utc name flags")
+                           "id version fingerprint terms_sha256 publisher given_utc name flags "
+                           "text_version set")
 ConsentRecord.__doc__ = ("One consent: the plugin's id and version, its fingerprint and its "
                          "terms' SHA-256 as 64 lower-case hex digits each, the publisher's "
                          "name and the second it was given (UTC); name and flags (ECUIO_CONSENT_RECORD_FILE) "
-                         "tell an own file's record, which has an empty id")
+                         "tell an own file's record, which has an empty id; text_version is "
+                         "ECUIO_CONSENT_TEXT_VERSION at the give (0 for a record made before "
+                         "records carried it) and set the ECUIO_CONSENT_SET_* lines shown")
 ConsentLine = namedtuple("ConsentLine", "id key text heading action")
 ConsentLine.__doc__ = ("One line a consent shows: ECUIO_CONSENT_LINE_*, its name in records, "
                        "its text and one-line heading (\"\" for none), and whether it is an "
@@ -71,7 +74,7 @@ def _print_bytes(fingerprint):
 def _record(raw):
     return ConsentRecord(text(raw.id), text(raw.version), _hex(raw.fingerprint),
                          _hex(raw.terms_sha256), text(raw.publisher), raw.given_utc,
-                         text(raw.name), raw.flags)
+                         text(raw.name), raw.flags, raw.text_version, raw.set)
 
 
 def _blank():
@@ -140,6 +143,29 @@ class ConsentStore:
         check(rc, "ecuio_consent_store_find")
         return _record(out)
 
+    def asks_again(self, plugin):
+        """Core's words why the store's record of plugin asks again ("Havne's
+        consent text changed ...", "This plugin now writes ..."); None when the
+        record covers the plugin, or when the store holds none (find tells)"""
+        raw = _blank()
+        rc = lib.ecuio_consent_store_find(self._handle(), _print_bytes(plugin.fingerprint),
+                                          ctypes.byref(raw))
+        if rc == e.ECUIO_ERR_CONSENT_REQUIRED:
+            return None
+        check(rc, "ecuio_consent_store_find")
+        mask = 0
+        for name in plugin.consent_classes:
+            mask |= _SETS[name]
+        why = ctypes.c_uint32()
+        check(lib.ecuio_consent_again(ctypes.byref(raw), mask, ctypes.byref(why)),
+              "ecuio_consent_again")
+        if why.value == 0:
+            return None
+        line = e.ecuio_consent_line_t()
+        line.struct_size = ctypes.sizeof(line)
+        check(lib.ecuio_consent_line_of(why.value, ctypes.byref(line)), "ecuio_consent_line_of")
+        return text(line.text)
+
     def latest(self, plugin_id):
         """The newest record of a plugin id, whatever its version; None for none"""
         out = _blank()
@@ -172,11 +198,45 @@ class ConsentStore:
             "ecuio_consent_store_withdraw")
 
 
-def consent_lines(classes="conversation"):
-    """The lines a consent shows for a class of what a plugin does
-    ("conversation", "read", "write"; a name or several), in order: core's
-    words, so every front end shows the same. The publisher block and the
-    terms come from the plugin and follow them."""
+_CONFIRMS = {"unlock": e.ECUIO_CONFIRM_UNLOCK, "dump": e.ECUIO_CONFIRM_DUMP,
+             "flash": e.ECUIO_CONFIRM_FLASH, "restore-copy": e.ECUIO_CONFIRM_RESTORE_COPY,
+             "restore-file": e.ECUIO_CONFIRM_RESTORE_FILE,
+             "recovery": e.ECUIO_CONFIRM_RECOVERY}
+
+
+def consent_fill(line, name="", version="", attempts=0, failed=0):
+    """line's text with "{name}", "{version}", "[K]" (the run's unlock
+    attempts) and "[N]" (the module's failed ones on record) filled by core"""
+    raw = line.encode("utf-8")
+    n = ctypes.c_size_t()
+    args = (utf8(name), utf8(version), attempts, failed)
+    check(lib.ecuio_consent_fill(raw, *args, None, 0, ctypes.byref(n)), "ecuio_consent_fill")
+    buf = ctypes.create_string_buffer(n.value + 1)
+    check(lib.ecuio_consent_fill(raw, *args, buf, len(buf), ctypes.byref(n)),
+          "ecuio_consent_fill")
+    return buf.value.decode("utf-8")
+
+
+def _lines(get, value, call, **fill):
+    lines = []
+    while True:
+        raw = e.ecuio_consent_line_t()
+        raw.struct_size = ctypes.sizeof(raw)
+        rc = get(value, len(lines), ctypes.byref(raw))
+        if rc == e.ECUIO_ERR_INVALID_ARGUMENT and lines:
+            return lines
+        check(rc, call)
+        lines.append(ConsentLine(raw.id, text(raw.key), consent_fill(text(raw.text), **fill),
+                                 text(raw.heading),
+                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
+
+
+def _mask_of(classes, name, version):
+    if hasattr(classes, "consent_classes"):
+        name, version = classes.name, classes.version
+        classes = classes.consent_classes
+        if not classes:
+            return 0, name, version
     names = (classes,) if isinstance(classes, str) else tuple(classes)
     bad = [n for n in names if n not in _SETS]
     if bad or not names:
@@ -184,16 +244,51 @@ def consent_lines(classes="conversation"):
     mask = 0
     for n in names:
         mask |= _SETS[n]
-    lines = []
-    while True:
-        raw = e.ecuio_consent_line_t()
-        raw.struct_size = ctypes.sizeof(raw)
-        rc = lib.ecuio_consent_line(mask, len(lines), ctypes.byref(raw))
-        if rc == e.ECUIO_ERR_INVALID_ARGUMENT and lines:
-            return lines
-        check(rc, "ecuio_consent_line")
-        lines.append(ConsentLine(raw.id, text(raw.key), text(raw.text), text(raw.heading),
-                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
+    return mask, name, version
 
 
-__all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "default_path"]
+def consent_lines(classes="conversation", name="", version=""):
+    """The lines a consent shows, in order and filled: core's words, so every
+    front end shows the same. classes is a Plugin (its consent_classes, name
+    and version) or a class of what a plugin does ("conversation", "read",
+    "write"; a name or several). The publisher block and the terms come from
+    the plugin and follow them."""
+    mask, name, version = _mask_of(classes, name, version)
+    if mask == 0:
+        return []
+    return _lines(lib.ecuio_consent_line, mask, "ecuio_consent_line", name=name,
+                  version=version)
+
+
+def consent_title(classes="conversation", name="", version="", allow=False):
+    """A consent's title, or with allow its Allow line, filled: core's words by
+    the widest of the classes (as consent_lines takes them); None for a plugin
+    of no class"""
+    mask, name, version = _mask_of(classes, name, version)
+    if mask == 0:
+        return None
+    raw = e.ecuio_consent_line_t()
+    raw.struct_size = ctypes.sizeof(raw)
+    part = e.ECUIO_CONSENT_PART_ALLOW if allow else e.ECUIO_CONSENT_PART_TITLE
+    check(lib.ecuio_consent_title(mask, part, ctypes.byref(raw)), "ecuio_consent_title")
+    return consent_fill(text(raw.text), name, version)
+
+
+def confirm_lines(confirm, attempts, failed, repeat=False):
+    """The lines a write's confirmation shows, in order and filled: an action
+    line in full, any other by its heading. confirm is one of "unlock", "dump",
+    "flash", "restore-copy" (the module's own copy), "restore-file" and
+    "recovery"; attempts the run's unlock attempts and failed the module's
+    failed ones on record; repeat (a flash only) is the same image again in
+    the same run."""
+    if confirm not in _CONFIRMS:
+        raise ValueError(f"confirm is one of {', '.join(_CONFIRMS)}: {confirm!r}")
+    if repeat and confirm != "flash":
+        raise ValueError("repeat is a flash's only")
+    value = _CONFIRMS[confirm] | (e.ECUIO_CONFIRM_REPEAT if repeat else 0)
+    return _lines(lib.ecuio_confirm_line, value, "ecuio_confirm_line", attempts=attempts,
+                  failed=failed)
+
+
+__all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
+           "consent_fill", "consent_title", "default_path"]

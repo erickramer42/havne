@@ -239,6 +239,26 @@ def run_case(cli, package):
             print(f"FAIL  a consented run's session line: exit {code} "
                   f"{session!r} {err!r}")
             return 1
+        with open(store, encoding="utf-8") as f:
+            kept = json.load(f)
+        for entry in kept["entries"]:
+            del entry["text_version"], entry["set"]
+        with open(store, "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        code, out, err = stream(cli, 1, package, store)
+        if code != 2 or out or "Havne asks again for this plugin's consent: " \
+                "Havne's consent text changed" not in err \
+                or f"fingerprint {print_[:16]}\n" not in err:
+            print(f"FAIL  a record made before the text version: exit {code} "
+                  f"{err!r}")
+            return 1
+        code, _, err = run(cli, ["plugins", "consent", package,
+                                 "--consent-store", store, "--give", print_])
+        with open(store, encoding="utf-8") as f:
+            renewed = json.load(f)["entries"]
+        if code != 0 or [e.get("text_version") for e in renewed] != [2]:
+            print(f"FAIL  a give again: exit {code} {err!r} {renewed!r}")
+            return 1
         other = changed_terms(package, d)
         code, out, err = stream(cli, 1, other, store)
         if code != 2 or out or "The terms have changed." not in err \
@@ -440,7 +460,8 @@ def declared_case(cli):
         store = os.path.join(d, "consent.json")
         with open(store, "w", encoding="utf-8", newline="\n") as f:
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
-                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+                    f'"fingerprint":"{print_}","given_utc":1700000000,'
+                    '"text_version":2,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
             sim = Sim(cli)
@@ -463,7 +484,50 @@ def declared_case(cli):
     return 0
 
 
+def terms_of(cli, package):
+    code, out, err = run(cli, ["plugins", "terms", package, "--json"])
+    terms = [r for r in rows_of(out) if r.get("type") == "terms"]
+    if code != 0 or len(terms) != 1:
+        raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
+    return terms[0]
+
+
+def classes_case(cli, writer, talker):
+    read_line = "Reading a calibration changes nothing"
+    write_lines = ("Emissions rules: a change may break them.",
+                   "To the extent the law allows")
+    with tempfile.TemporaryDirectory(prefix="havne-cli-classes-") as d:
+        dump = os.path.join(d, "dump.json")
+        flash = os.path.join(d, "flash.json")
+        made = [subprocess.run([writer, dump, os.path.join(d, "k.json"),
+                                os.path.join(d, "c.json")], capture_output=True),
+                subprocess.run([writer, "--flash", flash], capture_output=True)]
+        if any(m.returncode != 0 for m in made):
+            print(f"FAIL  the fixture writer: {[m.stderr for m in made]!r}")
+            return 1
+        for package, reads, writes, title in (
+                (talker, False, False, "Allow this plugin to talk to your car?"),
+                (dump, True, False,
+                 "Allow this plugin to unlock and read your car's modules?"),
+                (flash, False, True,
+                 "Allow this plugin to unlock and write to your car's modules?")):
+            terms = terms_of(cli, package)
+            text = "\n".join(terms["lines"])
+            code, out, _ = run(cli, ["plugins", "terms", package])
+            shown = [(read_line in text) == reads and (read_line in out) == reads]
+            shown += [(w in text) == writes and (w in out) == writes
+                      for w in write_lines]
+            shown += [terms["title"] == title, out.splitlines()[0] == title]
+            if code != 0 or not all(shown):
+                print(f"FAIL  {os.path.basename(package)}'s lines: {text!r}")
+                return 1
+    print("ok    a plugin's consent shows its plans' classes' lines")
+    return 0
+
+
 def main(argv):
+    if len(argv) == 5 and argv[1] == "classes":
+        return classes_case(argv[2], argv[3], argv[4])
     if len(argv) == 4 and argv[1] == "unlock":
         return unlock_case(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "run":

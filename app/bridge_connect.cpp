@@ -257,6 +257,11 @@ QString SessionBridge::connectSession(const QString& typed)
     }
     applyFrameLoggingEnv();
     const ConsentNeed need = m_consent->needFor(uri, m_vehicleLabel);
+    if (!need.refused.isEmpty()) {
+        emit logMessage(
+            QStringLiteral("Connect failed: %1 (%2)").arg(uri, need.refused));
+        return need.refused;
+    }
     holdUriSet(uri);
     ecuio_session_t* session = nullptr;
     err = connectCoreOnly(uri, &session);
@@ -314,6 +319,10 @@ void SessionBridge::connectSessionAsync(const QString& typed)
     emit logMessage(QStringLiteral("Connecting: %1").arg(uri));
     applyFrameLoggingEnv();   // before the connect thread spawns any surrogate
     const ConsentNeed need = m_consent->needFor(uri, m_vehicleLabel);
+    if (!need.refused.isEmpty()) {
+        finishConnect(uri, need.refused, need);
+        return;
+    }
 
     m_connectThread = std::thread([this, uri, need]() {
         ecuio_session_t* session = nullptr;

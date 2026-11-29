@@ -728,7 +728,8 @@ def main(argv):
               "terms": "b" * 64, "publisher": "Made-up Tools",
               "given_utc": 1795132800}
     widest = {"id": "t" * 31, "version": "65535.65535.65", "fingerprint": "f" * 64,
-              "terms": "e" * 64, "publisher": '"' * 127, "given_utc": 253402300799}
+              "terms": "e" * 64, "publisher": '"' * 127, "given_utc": 253402300799,
+              "text_version": 4294967295, "set": 4294967295}
     longest = [dict(widest, fingerprint="%064x" % k) for k in range(257)]
     for name, records in {
         "empty": [],
@@ -736,6 +737,9 @@ def main(argv):
         "versions": [record, dict(record, version="1.1.0", fingerprint="c" * 64)],
         "widest": [widest],
         "twice": [record, record],
+        "texts": [dict(record, text_version=2, set=1),
+                  {"file": "My car.json", "fingerprint": "d" * 64,
+                   "given_utc": 1795132900, "text_version": 2, "set": 1}],
         "file": [record, {"file": "My car.json", "fingerprint": "d" * 64,
                           "given_utc": 1795132900}],
         "full": longest[:256],

@@ -26,7 +26,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "consentAllowLine"
         visible: root.notes
-        text: qsTr("Allow %1 %2 to talk to your car's modules.").arg(root.ask.name).arg(root.ask.version)
+        text: root.ask.allow ?? ""
         color: Theme.text
         wrapMode: Text.Wrap
         Layout.fillWidth: true

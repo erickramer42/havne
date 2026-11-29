@@ -1,4 +1,5 @@
 #include "operation_plan_support.h"
+#include "plugin_flash_support.h"
 #include "plugin_kernel_support.h"
 #include "sim_kernel.h"
 
@@ -50,6 +51,11 @@ std::string kernel_package(const char* bytes = nullptr,
 
 int main(int argc, char** argv)
 {
+    if (argc == 3 && std::string(argv[1]) == "--flash") {
+        return write_text(argv[2], flash_test::made(flash_test::Flash()).json())
+                   ? 0
+                   : 1;
+    }
     if (argc != 4 && argc != 6) {
         std::fprintf(stderr, "usage: cli_dump_fixture <plain.json> "
                              "<kernel.json> <claimed.json> "
