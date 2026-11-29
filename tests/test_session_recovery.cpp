@@ -789,10 +789,8 @@ TEST(SessionRecoveryTest, ARecoveryHoldsTheBootloadersHardwareIdToTheJournal)
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-    EXPECT_STREQ(v.words, "the module's hardware id D220 isn't the one its "
-                          "journal holds: nothing was written; the module is "
-                          "still part-written: recover it again before it "
-                          "runs");
+    EXPECT_STREQ(v.words, "this module's hardware id isn't the one the journal "
+                          "began on: connect the module it was flashing");
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     for (size_t i = from; i < b.sent.size(); ++i) {
         EXPECT_NE(b.sent[i][0], 0x31) << "nothing erased, request " << i;

@@ -108,6 +108,12 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 inline void flash_words(const session_run& o, uint32_t end, char* out,
                         size_t cap)
 {
+    if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%s",
+                      "this module's hardware id isn't the one the journal "
+                      "began on: connect the module it was flashing");
+        return;
+    }
     char words[sizeof o.view.words];
     flash_words_of(o, end, words, sizeof words);
     if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED || o.f.floor) {
