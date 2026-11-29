@@ -60,10 +60,12 @@ struct Together {
     }
     QString shaOf(const QString& profile)
     {
-        for (const QVariant& row : bridge.pickRow({profile}, false)) {
-            return row.toMap().value(QStringLiteral("sha256")).toString();
-        }
-        return {};
+        const QVariantList rows = bridge.pickRow({profile}, false);
+        return rows.isEmpty() ? QString()
+                              : rows.first()
+                                    .toMap()
+                                    .value(QStringLiteral("sha256"))
+                                    .toString();
     }
     int lines(const QString& start) const
     {
