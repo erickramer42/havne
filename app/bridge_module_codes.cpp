@@ -137,6 +137,9 @@ BridgeFormats::moduleCodesText(const ecuio_module_codes_t& r,
                 text += QStringLiteral(
                     ", allow the plugin that declares it in Settings, "
                     "Plugins, then connect again");
+            } else if (sessionWay == QLatin1String("read")) {
+                text += QStringLiteral(
+                    ", read one of its signals to open its session");
             } else if (sessionWay == QLatin1String("uri")) {
                 text += QStringLiteral(", connect with ?session=03");
             }
@@ -322,6 +325,9 @@ QString BridgeFormats::sessionWay(const ecuio_channel_support_t& s,
 {
     if (s.session_idle == ECUIO_SESSION_IDLE_NOT_ALLOWED) {
         return QStringLiteral("consent");
+    }
+    if (s.session_idle == ECUIO_SESSION_IDLE_NOT_READ) {
+        return QStringLiteral("read");
     }
     return offered ? QStringLiteral("uri") : QString();
 }

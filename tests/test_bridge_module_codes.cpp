@@ -82,6 +82,10 @@ TEST(BridgeTest, AModuleThatReadsItsCodesOnlyInTheSessionSaysSo)
         BridgeFormats::moduleCodesText(r, standard, QStringLiteral("consent"))
             .endsWith(QStringLiteral(", allow the plugin that declares it in "
                                      "Settings, Plugins, then connect again")));
+    EXPECT_TRUE(
+        BridgeFormats::moduleCodesText(r, standard, QStringLiteral("read"))
+            .endsWith(QStringLiteral(
+                ", read one of its signals to open its session")));
 }
 
 TEST(BridgeTest, ADeclaredSessionWithNoConsentIsTheWayInOverTheUriKey)
@@ -90,9 +94,12 @@ TEST(BridgeTest, ADeclaredSessionWithNoConsentIsTheWayInOverTheUriKey)
     s.session_idle = ECUIO_SESSION_IDLE_NOT_ALLOWED;
     EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("consent"));
     EXPECT_EQ(BridgeFormats::sessionWay(s, false), QStringLiteral("consent"));
+    s.session_idle = ECUIO_SESSION_IDLE_NOT_READ;
+    EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("read"));
+    EXPECT_EQ(BridgeFormats::sessionWay(s, false), QStringLiteral("read"));
     for (const uint8_t idle :
          {ECUIO_SESSION_IDLE_NONE, ECUIO_SESSION_IDLE_DEFAULT,
-          ECUIO_SESSION_IDLE_STANDARD, ECUIO_SESSION_IDLE_NOT_READ}) {
+          ECUIO_SESSION_IDLE_STANDARD, ECUIO_SESSION_IDLE_OFF}) {
         s.session_idle = idle;
         EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("uri"));
         EXPECT_EQ(BridgeFormats::sessionWay(s, false), QString());

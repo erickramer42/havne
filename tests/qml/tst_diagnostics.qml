@@ -634,6 +634,10 @@ TestCase {
                                            sessionWay: "consent"})}, plainFamily: "x"})
         verify(find(declared, "enhancedOutcome").text.endsWith(
                    "allow the plugin that declares it in Settings, Plugins, then connect again"))
+        const unread = createTemporaryObject(sectionComponent, testCase.parent,
+            {ecu: {enhanced: stubEnhanced({outcome: "refused", nrc: "7F 19 7F", extendedOnly: true,
+                                           sessionWay: "read"})}, plainFamily: "x"})
+        verify(find(unread, "enhancedOutcome").text.endsWith("read one of its signals to open its session"))
         const none = createTemporaryObject(sectionComponent, testCase.parent,
             {ecu: {enhanced: stubEnhanced({})}, plainFamily: page.font.family})
         compare(find(none, "enhancedOutcome").text, "None")

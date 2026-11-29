@@ -33,6 +33,8 @@ ColumnLayout {
             if (e.extendedOnly)
                 return e.sessionWay === "consent"
                        ? qsTr("Refused (%1): the module reads its codes only in its extended session, allow the plugin that declares it in Settings, Plugins, then connect again").arg(e.nrc)
+                       : e.sessionWay === "read"
+                       ? qsTr("Refused (%1): the module reads its codes only in its extended session, read one of its signals to open its session").arg(e.nrc)
                        : e.sessionWay === "uri"
                        ? qsTr("Refused (%1): the module reads its codes only in its extended session, connect with ?session=03").arg(e.nrc)
                        : qsTr("Refused (%1): the module reads its codes only in its extended session").arg(e.nrc)

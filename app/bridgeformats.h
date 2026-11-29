@@ -28,7 +28,7 @@ struct BridgeFormats
     // a bad profile= value. Static, so tests need no session.
     static QString profileOfUri(const QString& uri);
     static bool sessionOffered(const QString& uri);
-    // "consent", "uri" or "": the way into a module's extended session
+    // "consent", "read", "uri" or "": the way into a module's extended session
     static QString sessionWay(const ecuio_channel_support_t& s, bool offered);
     static QString linkStateForError(int32_t errorCode);  /* code -> state string; static so tests need no session */
     static QString sessionInfoText(const ecuio_session_info_t& info);  /* the activity log's "Session:" line */
