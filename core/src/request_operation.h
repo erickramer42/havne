@@ -75,6 +75,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         cancel(r);
     }
     take_settled(o, e->chans[o.talk_at].talk);
+    closing_told(s, o);
     own_settle(o, e, now_us);
     busy_step(o, now_us);
     /* The writer's word, over the machine's complete too: a difference
@@ -157,6 +158,9 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     }
     if (o->own_out) {
         p2_star(*o, bytes, len);
+        return;
+    }
+    if (o->closing_out) {
         return;
     }
     const ecuio_engine_channel& ch = e->chans[c];

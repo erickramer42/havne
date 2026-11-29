@@ -140,6 +140,7 @@ int c_abi_plugin(void)
             ecuio_plugin_operation_ident_t ident;
             ecuio_plugin_operation_kernel_t kernel;
             ecuio_plugin_operation_timing_t timing;
+            ecuio_plugin_operation_closing_t closing;
             ecuio_plugin_operation_flash_t flash;
             ecuio_plugin_operation_sector_t sector;
             const uint8_t* blob = NULL;
@@ -150,6 +151,8 @@ int c_abi_plugin(void)
             memset(&kernel, 0, sizeof kernel);
             memset(&timing, 0, sizeof timing);
             timing.struct_size = sizeof timing;
+            memset(&closing, 0, sizeof closing);
+            closing.struct_size = sizeof closing;
             memset(&flash, 0, sizeof flash);
             flash.struct_size = sizeof flash;
             memset(&sector, 0, sizeof sector);
@@ -201,6 +204,8 @@ int c_abi_plugin(void)
                  ecuio_plugin_operation_ident(plugin, 0, 0, &ident) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&
                  ecuio_plugin_operation_timing(plugin, 0, &timing) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_operation_closing(plugin, 0, 0, &closing) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&
                  ecuio_plugin_operation_kernel(plugin, 0, &kernel) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&

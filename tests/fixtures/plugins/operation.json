@@ -151,6 +151,15 @@
    "ecu": "tcm",
    "level": "03",
    "leave": "reset",
+   "closing": [
+    {
+     "request": "31 01 FF 02"
+    },
+    {
+     "request": "04",
+     "functional": true
+    }
+   ],
    "steps": [
     {
      "step": "read",

@@ -102,6 +102,22 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     routines =
         routines || ecuio_plugin_operation_flash(p, operation, &f) == ECUIO_OK;
     const bool transfers = uploads || downloads;
+    ecuio_plugin_operation_t o{};
+    o.struct_size = sizeof o;
+    bool obd_clear = false;
+    bool clear = false;
+    if (ecuio_plugin_operation(p, operation, &o) == ECUIO_OK) {
+        for (uint32_t i = 0; i < o.closing_count; ++i) {
+            ecuio_plugin_operation_closing_t c{};
+            c.struct_size = sizeof c;
+            if (ecuio_plugin_operation_closing(p, operation, i, &c) ==
+                ECUIO_OK) {
+                obd_clear = obd_clear || c.request[0] == 0x04;
+                clear = clear || c.request[0] == 0x14;
+                routines = routines || c.request[0] == 0x31;
+            }
+        }
+    }
     bool first = true;
     const auto service = [&](const char* sid, const char* name) {
         l.raw(first ? "{\"sid\":\"" : ",{\"sid\":\"");
@@ -112,11 +128,17 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
         first = false;
     };
     l.ch('[');
+    if (obd_clear) {
+        service("04", "clear emission-related diagnostic information");
+    }
     if (programming) {
         service("10", "diagnostic session control");
     }
     if (leave == ECUIO_OPERATION_LEAVE_RESET) {
         service("11", "ECU reset");
+    }
+    if (clear) {
+        service("14", "clear diagnostic information");
     }
     if (reads) {
         service("23", "read memory by address");
@@ -249,6 +271,27 @@ inline void operation_waits(Line& l, const ecuio_plugin_t* p, uint32_t index,
     }
 }
 
+inline void operation_closing(Line& l, const ecuio_plugin_t* p,
+                              uint32_t operation, uint32_t count)
+{
+    if (count == 0) {
+        return;
+    }
+    l.key("closing");
+    l.ch('[');
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_plugin_operation_closing_t c{};
+        c.struct_size = sizeof c;
+        ecuio_plugin_operation_closing(p, operation, i, &c);
+        l.raw(i > 0 ? ",{\"request\":" : "{\"request\":");
+        l.hex_bytes(c.request, c.length);
+        l.raw((c.flags & ECUIO_OPERATION_CLOSING_FUNCTIONAL) != 0
+                  ? ",\"functional\":true}"
+                  : ",\"functional\":false}");
+    }
+    l.ch(']');
+}
+
 // {"type":"operation", package, id, kind, class ("read" when every step
 // only reads: core derives it, a manifest never states it), title, ecu
 // (its id among the conversation's ecus), level, leave (a programming
@@ -306,7 +349,9 @@ inline void operation_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
     for (uint32_t i = 0; i < o.step_count; ++i) {
         operation_step(l, p, index, i);
     }
-    l.raw("]}");
+    l.ch(']');
+    operation_closing(l, p, index, o.closing_count);
+    l.ch('}');
 }
 
 } // namespace cli

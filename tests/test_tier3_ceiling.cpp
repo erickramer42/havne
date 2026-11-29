@@ -109,3 +109,19 @@ TEST(Tier3CeilingTest, AWriteIsADownloadOrARoutineStartedAndNothingElse)
     }
     EXPECT_EQ(allowed, 3u * 256u + 1u);
 }
+
+TEST(Tier3CeilingTest, AClosingStepIsARoutineStartedOrAClearAndNothingElse)
+{
+    unsigned allowed = 0;
+    for (unsigned sid = 0; sid <= 0xFF; ++sid) {
+        for (unsigned sub = 0; sub <= 0xFF; ++sub) {
+            const bool want =
+                sid == 0x04 || sid == 0x14 || (sid == 0x31 && sub == 0x01);
+            const bool got = ecuio_tier3_closing_allowed(
+                static_cast<uint8_t>(sid), static_cast<uint8_t>(sub));
+            allowed += got ? 1u : 0u;
+            ASSERT_EQ(got, want) << std::hex << sid << " " << sub;
+        }
+    }
+    EXPECT_EQ(allowed, 2u * 256u + 1u);
+}

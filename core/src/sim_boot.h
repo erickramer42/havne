@@ -22,7 +22,12 @@ struct ecuio_sim_boot {
     int64_t last_us = 0;
     int64_t until_us = 0;
     int64_t entered_us = 0;
+    bool lost = false; /* another module's: it heard a bootloader's 10 82 */
 };
+
+/* U0100, lost communication with the engine ECU (SAE J2012), confirmed */
+constexpr uint32_t ECUIO_SIM_LOST_CODE = 0xC10000;
+constexpr uint8_t ECUIO_SIM_LOST_STATUS = 0x09;
 
 namespace ecuio_sim_boot_detail {
 

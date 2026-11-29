@@ -176,6 +176,25 @@ inline uint32_t ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
     return refuse(req[0], nrc, out);
 }
 
+inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
+                                     uint32_t len, bool functional,
+                                     uint8_t* out, bool* handled)
+{
+    const bool obd = len == 1 && req[0] == 0x04;
+    const bool all = len == 4 && req[0] == 0x14 && req[1] == 0xFF &&
+                     req[2] == 0xFF && req[3] == 0xFF;
+    *handled = obd || all;
+    if (!*handled) {
+        return 0;
+    }
+    w.lost = false;
+    if (functional) {
+        return 0;
+    }
+    out[0] = obd ? 0x44 : 0x54;
+    return 1;
+}
+
 /* handled with 0: a request dropped mid-switch */
 inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
                                       const uint8_t* req, uint32_t len,
@@ -204,6 +223,22 @@ inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
     }
     if (w.on && s.programming && req[0] == 0x22) {
         return refuse(0x22, 0x31, out);
+    }
+    if (w.on && s.programming && len >= 4 && req[0] == 0x31 && req[1] == 0x01 &&
+        !ecuio_sim_kernel_service(s.kernel, req) &&
+        !ecuio_sim_flash_service(s.flash, req, len)) {
+        out[0] = 0x71;
+        out[1] = 0x01;
+        out[2] = req[2];
+        out[3] = req[3];
+        return 4;
+    }
+    if (w.on && len > 0 && req[0] == 0x14) {
+        if (const uint32_t n =
+                ecuio_sim_boot_clear(w, req, len, false, out, handled);
+            *handled) {
+            return n;
+        }
     }
     *handled = false;
     return 0;

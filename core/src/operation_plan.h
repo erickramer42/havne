@@ -103,6 +103,12 @@ struct flash {
     bool restore = false;
 };
 
+struct closing_step {
+    uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
+    uint8_t len = 0;
+    bool functional = false;
+};
+
 struct plan {
     std::string id;
     std::string title;
@@ -123,7 +129,34 @@ struct plan {
     uint32_t retry_ms = 0;
     bool has_flash = false;
     flash writes;
+    std::vector<closing_step> closing;
 };
+
+inline bool clears(const closing_step& c)
+{
+    return c.bytes[0] == 0x04 || c.bytes[0] == 0x14;
+}
+
+/* 31 01 and a routine's two bytes, not the standard erase or check */
+inline bool routine_fits(const closing_step& c)
+{
+    return c.len == 4 && c.bytes[0] == 0x31 && c.bytes[1] == 0x01 &&
+           !(c.bytes[2] == 0xFF && (c.bytes[3] == 0x00 || c.bytes[3] == 0x01));
+}
+
+inline uint32_t clear_confirm_of(const plan& p)
+{
+    uint32_t c = 0;
+    for (const closing_step& s : p.closing) {
+        if (clears(s)) {
+            c = s.functional ? ECUIO_CONFIRM_CLEAR_EVERY
+                : c == 0     ? ECUIO_CONFIRM_CLEAR
+                             : c;
+        }
+    }
+    return c;
+}
+
 
 /* The most an unsigned value of n bytes (1 to 4) holds */
 constexpr uint64_t most_of(unsigned n)
