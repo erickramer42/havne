@@ -202,6 +202,7 @@ _CONFIRMS = {"unlock": e.ECUIO_CONFIRM_UNLOCK, "dump": e.ECUIO_CONFIRM_DUMP,
              "flash": e.ECUIO_CONFIRM_FLASH, "restore-copy": e.ECUIO_CONFIRM_RESTORE_COPY,
              "restore-file": e.ECUIO_CONFIRM_RESTORE_FILE,
              "recovery": e.ECUIO_CONFIRM_RECOVERY}
+_CLEARS = {None: 0, "module": e.ECUIO_CONFIRM_CLEAR, "every": e.ECUIO_CONFIRM_CLEAR_EVERY}
 
 
 def consent_fill(line, name="", version="", attempts=0, failed=0):
@@ -274,21 +275,26 @@ def consent_title(classes="conversation", name="", version="", allow=False):
     return consent_fill(text(raw.text), name, version)
 
 
-def confirm_lines(confirm, attempts, failed, repeat=False):
+def confirm_lines(confirm, attempts, failed, repeat=False, clear=None, routine=False):
     """The lines a write's confirmation shows, in order and filled: an action
     line in full, any other by its heading. confirm is one of "unlock", "dump",
     "flash", "restore-copy" (the module's own copy), "restore-file" and
     "recovery"; attempts the run's unlock attempts and failed the module's
     failed ones on record; repeat (a flash only) is the same image again in
-    the same run."""
+    the same run. A plan's closing adds its lines (not an unlock's): clear
+    "module" or "every" for the codes it clears, routine for its routine."""
     if confirm not in _CONFIRMS:
         raise ValueError(f"confirm is one of {', '.join(_CONFIRMS)}: {confirm!r}")
     if repeat and confirm != "flash":
         raise ValueError("repeat is a flash's only")
-    value = _CONFIRMS[confirm] | (e.ECUIO_CONFIRM_REPEAT if repeat else 0)
+    if clear not in _CLEARS:
+        raise ValueError(f"clear is None, \"module\" or \"every\": {clear!r}")
+    if (clear or routine) and confirm == "unlock":
+        raise ValueError("an unlock has no closing to confirm")
+    value = (_CONFIRMS[confirm] | (e.ECUIO_CONFIRM_REPEAT if repeat else 0) | _CLEARS[clear] |
+             (e.ECUIO_CONFIRM_ROUTINE if routine else 0))
     return _lines(lib.ecuio_confirm_line, value, "ecuio_confirm_line", attempts=attempts,
                   failed=failed)
-
 
 __all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
            "consent_fill", "consent_title", "default_path"]

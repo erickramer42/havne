@@ -209,6 +209,14 @@ def test_each_confirmation_has_cores_lines():
         havne.confirm_lines("erase", 2, 1)
     with pytest.raises(ValueError):
         havne.confirm_lines("dump", 2, 1, repeat=True)
+    closing = [x.key for x in havne.confirm_lines("dump", 2, 1, clear="every", routine=True)]
+    assert "clear-every" in closing and "closing-routine" in closing
+    assert "clear-module" not in closing
+    assert "clear-module" in [x.key for x in havne.confirm_lines("flash", 2, 1, clear="module")]
+    for bad in ({"clear": "all"}, {"confirm": "unlock", "clear": "module"},
+                {"confirm": "unlock", "routine": True}):
+        with pytest.raises(ValueError):
+            havne.confirm_lines(**{"confirm": "dump", "attempts": 2, "failed": 1, **bad})
 
 
 def test_every_line_reaches_a_screen_filled():

@@ -116,7 +116,7 @@ def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit
         assert s.recoveries()[0].state == "recovered"
 
 
-def test_a_dump_saves_a_copy_and_cancel_asks_the_run_to_stop(tmp_path):
+def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
     if not writer:
         pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
@@ -124,6 +124,10 @@ def test_a_dump_saves_a_copy_and_cancel_asks_the_run_to_stop(tmp_path):
     plain = tmp_path / "plain.json"
     assert subprocess.run([writer, str(plain), str(tmp_path / "k.json"),
                            str(tmp_path / "c.json")]).returncode == 0
+    manifest = json.loads(plain.read_text(encoding="utf-8"))
+    for plan in manifest["operations"]:
+        plan["closing"] = [{"request": "14 FF FF FF"}]
+    plain.write_text(json.dumps(manifest), encoding="utf-8")
     plugin = havne.Plugin(str(plain))
     folder = tmp_path / "backups"
     folder.mkdir()
@@ -136,9 +140,13 @@ def test_a_dump_saves_a_copy_and_cancel_asks_the_run_to_stop(tmp_path):
             s.start()
             until("the module's conversation talks",
                   lambda: s.conversation("pcm").state == "talking")
-            saved = s.dump("copy", folder, parked=True, may_unlock=True).wait(60)
+            with pytest.raises(havne.Error) as unconfirmed:
+                s.dump("copy", folder, parked=True, may_unlock=True)
+            assert "confirm the clear first" in unconfirmed.value.detail
+            words = {"parked": True, "may_unlock": True, "may_clear": True}
+            saved = s.dump("copy", folder, **words).wait(60)
             assert saved.end == "saved" and (folder / saved.name).is_file(), saved.words
-            run = s.dump("copy", folder, parked=True, may_unlock=True)
+            run = s.dump("copy", folder, **words)
             run.cancel()
             assert run.wait(60).end == "canceled"
     finally:

@@ -34,10 +34,11 @@ _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "nee
                     e.ECUIO_RECOVERY_RECOVERED: "recovered"}
 
 
-def _flags(parked, battery_support, may_unlock):
+def _flags(parked, battery_support, may_unlock, may_clear):
     return ((e.ECUIO_OPERATION_PARKED if parked else 0) |
             (e.ECUIO_OPERATION_BATTERY_SUPPORT if battery_support else 0) |
-            (e.ECUIO_OPERATION_MAY_UNLOCK if may_unlock else 0))
+            (e.ECUIO_OPERATION_MAY_UNLOCK if may_unlock else 0) |
+            (e.ECUIO_OPERATION_MAY_CLEAR if may_clear else 0))
 
 
 def _own_file_words(path):
@@ -125,20 +126,21 @@ class _Run:
         return (not (scheme == "socketcan" and rest.startswith("vcan")) or
                 os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
 
-    def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False):
+    def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
+             may_clear=False):
         """Starts a dump plan into folder; returns its Operation"""
-        q = self._request(plan, _flags(parked, battery_support, may_unlock))
+        q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear))
         check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),
                                                 utf8(os.fspath(folder))),
               "ecuio_session_operation_start")
         return Operation(self)
 
     def flash(self, plan, folder, copy=None, *, own_restore=None, parked=False,
-              battery_support=False, may_unlock=False):
+              battery_support=False, may_unlock=False, may_clear=False):
         """Starts a flash plan: copy names the folder's copy that covers it;
         own_restore=True confirms the person holds their own restore, or
         names that file by its path"""
-        flags = _flags(parked, battery_support, may_unlock)
+        flags = _flags(parked, battery_support, may_unlock, may_clear)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
         if isinstance(own_restore, (str, os.PathLike)):
@@ -166,18 +168,19 @@ class _Run:
         return Operation(self)
 
     def restore(self, plan, folder, image, *, raw=False, current=None, parked=False,
-                battery_support=False, may_unlock=False):
+                battery_support=False, may_unlock=False, may_clear=False):
         """Starts a restore of image (a copy's name in folder; with raw=True a
         file's path); current names a copy whose equal sectors are kept"""
         return self._restore(plan, folder, image, raw, current,
-                             _flags(parked, battery_support, may_unlock))
+                             _flags(parked, battery_support, may_unlock, may_clear))
 
     def recover(self, plan, folder, image=None, *, raw=False, parked=False,
-                battery_support=False, may_unlock=False):
+                battery_support=False, may_unlock=False, may_clear=False):
         """Starts the recovery of a held module: with no image the flash's
         images again, else the copy (or with raw=True the file) its journal
         pinned"""
-        flags = _flags(parked, battery_support, may_unlock) | e.ECUIO_OPERATION_RECOVER
+        flags = (_flags(parked, battery_support, may_unlock, may_clear) |
+                 e.ECUIO_OPERATION_RECOVER)
         if image is not None:
             return self._restore(plan, folder, image, raw, None, flags)
         q = self._request(plan, flags)
