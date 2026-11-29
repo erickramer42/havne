@@ -240,8 +240,9 @@ inline void ecuio_engine_diag_step_settled(ecuio_request_engine* e,
                                            ecuio_engine_channel& ch, bool same)
 {
     ch.diag_step = false;
-    if (!same && (ch.clear_step == ECUIO_CLEAR_STEP_WAIT ||
-                  ch.clear_step == ECUIO_CLEAR_STEP_CLEAR)) {
+    if (!same && ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
+        (ch.clear_step == ECUIO_CLEAR_STEP_WAIT ||
+         ch.clear_step == ECUIO_CLEAR_STEP_CLEAR)) {
         ch.clear_step = ECUIO_CLEAR_STEP_NONE;
         ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
         ch.diag.clear = ECUIO_CLEAR_REPORT_CHANGED;
@@ -437,8 +438,73 @@ inline bool ecuio_engine_clear_gate(ecuio_request_engine* e, uint32_t c,
     }
     d.clear = ECUIO_CLEAR_NONE;
     d.flags |= ECUIO_DIAG_CLEARING;
+    ch.clear_service = ECUIO_CLEAR_SERVICE;
     ch.clear_step = ECUIO_CLEAR_STEP_WAIT;
     return true;
+}
+
+inline bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
+                                           uint32_t generation, uint32_t group)
+{
+    if (c >= e->chan_count) {
+        return false;
+    }
+    ecuio_engine_channel& ch = e->chans[c];
+    ecuio_module_codes_t& r = ch.codes.report;
+    if (ecuio_engine_clear_on(ch)) {
+        return false;
+    }
+    r.clear_nrc = 0;
+    r.clear_rpm = 0;
+    r.clear_kmh = 0;
+    r.clear_group = group;
+    r.flags &= ~(ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH);
+    ++r.generation;
+    if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
+        r.generation != generation + 1 || ch.codes.again || ch.part_written ||
+        ch.functional || group > ECUIO_MODULE_CLEAR_ALL) {
+        r.clear = ECUIO_CLEAR_REPORT_CHANGED;
+        ch.codes.after_clear = ch.codes.again;
+        return false;
+    }
+    if (r.list_outcome != ECUIO_DIAG_ANSWERED) {
+        r.clear = ECUIO_CLEAR_NOT_READ;
+        ch.codes.after_clear = ch.codes.again;
+        return false;
+    }
+    r.clear = ECUIO_CLEAR_NONE;
+    r.flags |= ECUIO_MODULE_CODES_CLEARING;
+    ch.clear_service = ECUIO_CLEAR_UDS_SERVICE;
+    ch.clear_group = group;
+    ch.clear_step = ECUIO_CLEAR_STEP_WAIT;
+    return true;
+}
+
+inline bool ecuio_engine_clear_uds(const ecuio_engine_channel& ch)
+{
+    return ch.clear_service == ECUIO_CLEAR_UDS_SERVICE;
+}
+
+inline uint32_t& ecuio_engine_clear_generation(ecuio_engine_channel& ch)
+{
+    return ecuio_engine_clear_uds(ch) ? ch.codes.report.generation
+                                      : ch.diag.generation;
+}
+
+inline void ecuio_engine_clear_ends(ecuio_engine_channel& ch, uint8_t outcome,
+                                    uint8_t nrc)
+{
+    ch.clear_step = ECUIO_CLEAR_STEP_NONE;
+    if (ecuio_engine_clear_uds(ch)) {
+        ch.codes.report.flags &= ~ECUIO_MODULE_CODES_CLEARING;
+        ch.codes.report.clear = outcome;
+        ch.codes.report.clear_nrc = nrc;
+    } else {
+        ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
+        ch.diag.clear = outcome;
+        ch.diag.clear_nrc = nrc;
+    }
+    ++ecuio_engine_clear_generation(ch);
 }
 
 /* Each target waiting on the judgment takes a reading: value into
@@ -452,7 +518,19 @@ inline void ecuio_engine_judge_note(ecuio_request_engine* e, uint32_t flag,
         if (ch.clear_step != ECUIO_CLEAR_STEP_WAIT) {
             continue;
         }
-        if (flag == ECUIO_DIAG_CLEAR_RPM) {
+        ecuio_module_codes_t& r = ch.codes.report;
+        const bool rpm = flag == ECUIO_DIAG_CLEAR_RPM;
+        if (ecuio_engine_clear_uds(ch)) {
+            if (rpm) {
+                r.clear_rpm = value;
+            } else {
+                r.clear_kmh = static_cast<uint16_t>(value);
+            }
+            r.flags |= rpm ? ECUIO_MODULE_CODES_CLEAR_RPM
+                           : ECUIO_MODULE_CODES_CLEAR_KMH;
+            continue;
+        }
+        if (rpm) {
             ch.diag.clear_rpm = value;
         } else {
             ch.diag.clear_kmh = value;
@@ -467,7 +545,7 @@ inline void ecuio_engine_judge_moved(ecuio_request_engine* e)
 {
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         if (e->chans[c].clear_step == ECUIO_CLEAR_STEP_WAIT) {
-            ++e->chans[c].diag.generation;
+            ++ecuio_engine_clear_generation(e->chans[c]);
         }
     }
 }
@@ -484,13 +562,10 @@ inline void ecuio_engine_judge_end(ecuio_request_engine* e, uint8_t outcome,
         }
         if (outcome == ECUIO_CLEAR_NONE) {
             ch.clear_step = ECUIO_CLEAR_STEP_CLEAR;
+            ++ecuio_engine_clear_generation(ch);
         } else {
-            ch.clear_step = ECUIO_CLEAR_STEP_NONE;
-            ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
-            ch.diag.clear = outcome;
-            ch.diag.clear_nrc = nrc;
+            ecuio_engine_clear_ends(ch, outcome, nrc);
         }
-        ++ch.diag.generation;
     }
 }
 
@@ -546,6 +621,19 @@ inline void ecuio_engine_judge_rpm(ecuio_request_engine* e, bool got,
     }
 }
 
+inline bool ecuio_engine_clear_judge(ecuio_request_engine* e, uint32_t flags)
+{
+    e->clear_flags = flags;
+    e->speed_asked = 0;
+    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    if (m < e->chan_count && ecuio_engine_module_hears(e->chans[m])) {
+        e->chans[m].judge_step = ECUIO_CLEAR_STEP_SPEED;
+    } else {
+        ecuio_engine_judge_rpm(e, false, 0, 0);
+    }
+    return true;
+}
+
 /* A clear request (ADR-0038): each of count targets past its gate
  * (ecuio_engine_clear_gate) waits on one judgment of the engine and
  * vehicle speed, flags (ECUIO_CLEAR_ALLOW_*) for them all, then sends
@@ -564,18 +652,25 @@ inline bool ecuio_engine_clear_request(ecuio_request_engine* e,
                                       targets[k].generation) ||
               any;
     }
-    if (!any) {
+    return any && ecuio_engine_clear_judge(e, flags);
+}
+
+inline bool
+ecuio_engine_module_clear_request(ecuio_request_engine* e,
+                                  const ecuio_module_clear_t* targets,
+                                  uint32_t count, uint32_t flags)
+{
+    if (ecuio_engine_clear_running(e)) {
         return false;
     }
-    e->clear_flags = flags;
-    e->speed_asked = 0;
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
-    if (m < e->chan_count && ecuio_engine_module_hears(e->chans[m])) {
-        e->chans[m].judge_step = ECUIO_CLEAR_STEP_SPEED;
-    } else {
-        ecuio_engine_judge_rpm(e, false, 0, 0);
+    bool any = false;
+    for (uint32_t k = 0; k < count; ++k) {
+        any = ecuio_engine_module_clear_gate(e, targets[k].channel,
+                                             targets[k].generation,
+                                             targets[k].group) ||
+              any;
     }
-    return true;
+    return any && ecuio_engine_clear_judge(e, flags);
 }
 
 /* Clears channel c's trouble codes: a clear request of one target */
@@ -617,12 +712,23 @@ inline void ecuio_engine_judge_settle(ecuio_request_engine* e, uint32_t c,
 inline void ecuio_engine_codes_start(ecuio_engine_channel& ch, uint8_t mask,
                                      uint32_t read_id)
 {
-    const uint32_t generation = ch.codes.report.generation + 1;
-    ch.codes.report = ecuio_module_codes_t{};
-    ch.codes.report.generation = generation;
-    ch.codes.report.read_id = read_id;
-    ch.codes.report.mask = mask;
-    ch.codes.report.flags = ECUIO_MODULE_CODES_READING;
+    const ecuio_module_codes_t was = ch.codes.report;
+    ecuio_module_codes_t& r = ch.codes.report;
+    r = ecuio_module_codes_t{};
+    r.generation = was.generation + 1;
+    r.read_id = read_id;
+    r.mask = mask;
+    r.flags = ECUIO_MODULE_CODES_READING;
+    if (ch.codes.after_clear) {
+        r.clear = was.clear;
+        r.clear_nrc = was.clear_nrc;
+        r.clear_kmh = was.clear_kmh;
+        r.clear_rpm = was.clear_rpm;
+        r.clear_group = was.clear_group;
+        r.flags |= was.flags & (ECUIO_MODULE_CODES_CLEAR_RPM |
+                                ECUIO_MODULE_CODES_CLEAR_KMH);
+    }
+    ch.codes.after_clear = false;
     ch.codes.step = ECUIO_CODES_STEP_COUNT;
     ch.codes.out = false;
 }
@@ -644,7 +750,8 @@ inline void ecuio_engine_read_codes(ecuio_request_engine* e, uint32_t c,
     }
     ecuio_engine_channel& ch = e->chans[c];
     mask = mask != 0 ? mask : uint8_t{ECUIO_MODULE_CODES_MASK_DEFAULT};
-    if (ch.codes.step != ECUIO_CODES_STEP_NONE) {
+    if (ch.codes.step != ECUIO_CODES_STEP_NONE ||
+        (ecuio_engine_clear_on(ch) && ecuio_engine_clear_uds(ch))) {
         ecuio_engine_codes_again(ch, mask, read_id);
     } else {
         ecuio_engine_codes_start(ch, mask, read_id);
@@ -666,7 +773,8 @@ inline void ecuio_engine_codes_again_after_clear(ecuio_engine_channel& ch)
 inline bool ecuio_engine_take_codes(ecuio_engine_channel& ch, uint32_t c)
 {
     if (ch.codes.step == ECUIO_CODES_STEP_NONE) {
-        if (!ch.codes.again) {
+        if (!ch.codes.again ||
+            (ecuio_engine_clear_on(ch) && ecuio_engine_clear_uds(ch))) {
             return false;
         }
         ch.codes.again = false;
@@ -731,6 +839,30 @@ inline void ecuio_engine_codes_not_opened(ecuio_engine_channel& ch)
     ++r.generation;
 }
 
+inline void ecuio_engine_module_clear_settle(ecuio_request_engine* e,
+                                             uint32_t c, uint8_t outcome,
+                                             uint8_t nrc)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    const bool refused = outcome == ECUIO_DIAG_REFUSED;
+    ecuio_engine_clear_ends(ch,
+                            outcome == ECUIO_DIAG_ANSWERED ? ECUIO_CLEAR_CLEARED
+                            : refused ? ECUIO_CLEAR_REFUSED
+                                      : ECUIO_CLEAR_UNANSWERED,
+                            refused ? nrc : 0);
+    if (refused) {
+        return;
+    }
+    ecuio_module_codes_t& r = ch.codes.report;
+    if (r.read_id != 0) {
+        r.flags = (r.flags & ~ECUIO_MODULE_CODES_COMPLETE) |
+                  ECUIO_MODULE_CODES_READING;
+        ch.codes.after_clear = true;
+        ecuio_engine_codes_again_after_clear(ch);
+    }
+    ecuio_engine_diagnose_channel_again(e, c);
+}
+
 /* Settles the request channel c's clear has out: answered with the
  * reply, refused with its code, or unanswered (ECUIO_DIAG_*). The
  * judgment's request settles the judgment; 04's answer ends the target,
@@ -744,6 +876,10 @@ inline void ecuio_engine_clear_settle(ecuio_request_engine* e, uint32_t c,
     ch.clearing = false;
     if (ch.judge_step != ECUIO_CLEAR_STEP_NONE) {
         ecuio_engine_judge_settle(e, c, outcome, nrc, data, len);
+        return;
+    }
+    if (ecuio_engine_clear_uds(ch)) {
+        ecuio_engine_module_clear_settle(e, c, outcome, nrc);
         return;
     }
     bool read = false;

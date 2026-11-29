@@ -60,6 +60,8 @@ inline const char* clear_outcome_word(uint8_t outcome)
         return "not-emissions";
     case ECUIO_CLEAR_NOT_OPENED:
         return "not-opened";
+    case ECUIO_CLEAR_NOT_READ:
+        return "not-read";
     default:
         return "unknown";
     }

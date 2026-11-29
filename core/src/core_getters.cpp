@@ -3,6 +3,8 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "clear_busy.h"
+#include "isotp.h"
 #include "part_written.h"
 #include "session.h"
 #include "conversation_bind.h"
@@ -391,6 +393,11 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
         count == 0 || count > ECUIO_MAX_CHANNELS) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
     {
         std::lock_guard<std::mutex> lock(session->support_mutex);
         if (!clear_targets_valid(session, targets, count)) {
@@ -412,15 +419,109 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
             }
         }
     }
-    std::lock_guard<std::mutex> lock(session->clear_mutex);
-    if (session->clear_requests != session->clear_ended) {
-        return ECUIO_ERR_IN_USE;
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
     }
     for (uint32_t k = 0; k < count; ++k) {
         session->clear_targets[k] = targets[k];
     }
     session->clear_count = count;
     session->clear_flags = flags;
+    session->clear_service = ECUIO_CLEAR_SERVICE;
+    ++session->clear_requests;
+    return ECUIO_OK;
+}
+
+namespace {
+
+/* support_mutex held */
+ecuio_status_t module_clear_gate(const ecuio_session_t* session,
+                                 const ecuio_module_clear_t* targets,
+                                 uint32_t count)
+{
+    uint32_t named = 0;
+    for (uint32_t k = 0; k < count; ++k) {
+        const ecuio_module_clear_t& t = targets[k];
+        if (t.channel >= session->support_count ||
+            t.channel >= ECUIO_MAX_CHANNELS || t.reserved != 0 ||
+            t.group > ECUIO_MODULE_CLEAR_ALL ||
+            ((named >> t.channel) & 1u) != 0 ||
+            t.channel >= session->codes.reports.size()) {
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        named |= 1u << t.channel;
+        if (isotp_functional_id(session->module_tx[t.channel])) {
+            ecuio_detail_set("a module's own clear goes to its physical ID: "
+                             "channel %u is functional",
+                             static_cast<unsigned>(t.channel));
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        if (ecuio_module_part_written(session, targets[k].channel)) {
+            return ecuio_refuse_part_written_held(session, targets[k].channel);
+        }
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        const ecuio_module_codes_t& r =
+            session->codes.reports[targets[k].channel];
+        if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
+            (r.flags & ECUIO_MODULE_CODES_CLEARING) != 0 ||
+            r.generation != targets[k].generation) {
+            return ECUIO_ERR_REPORT_CHANGED;
+        }
+    }
+    return ECUIO_OK;
+}
+
+} // namespace
+
+ecuio_status_t
+ecuio_session_clear_module_codes(ecuio_session_t* session,
+                                 const ecuio_module_clear_t* targets,
+                                 uint32_t count, uint32_t flags)
+{
+    if (session == nullptr || targets == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
+            0 ||
+        count == 0 || count > ECUIO_MAX_CHANNELS) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (!session->codes.askable) {
+        ecuio_detail_set("this session sends no requests: it can't clear a "
+                         "module's codes");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        const ecuio_status_t st = module_clear_gate(session, targets, count);
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        session->clear_targets[k] = {
+            targets[k].channel, targets[k].generation, {0, 0}};
+        session->clear_groups[k] = targets[k].group;
+    }
+    session->clear_count = count;
+    session->clear_flags = flags;
+    session->clear_service = ECUIO_CLEAR_UDS_SERVICE;
     ++session->clear_requests;
     return ECUIO_OK;
 }

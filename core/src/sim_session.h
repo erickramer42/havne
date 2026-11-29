@@ -180,10 +180,7 @@ inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
                                      uint32_t len, bool functional,
                                      uint8_t* out, bool* handled)
 {
-    const bool obd = len == 1 && req[0] == 0x04;
-    const bool all = len == 4 && req[0] == 0x14 && req[1] == 0xFF &&
-                     req[2] == 0xFF && req[3] == 0xFF;
-    *handled = obd || all;
+    *handled = len == 1 && req[0] == 0x04;
     if (!*handled) {
         return 0;
     }
@@ -191,7 +188,7 @@ inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
     if (functional) {
         return 0;
     }
-    out[0] = obd ? 0x44 : 0x54;
+    out[0] = 0x44;
     return 1;
 }
 
@@ -232,13 +229,6 @@ inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
         out[2] = req[2];
         out[3] = req[3];
         return 4;
-    }
-    if (w.on && len > 0 && req[0] == 0x14) {
-        if (const uint32_t n =
-                ecuio_sim_boot_clear(w, req, len, false, out, handled);
-            *handled) {
-            return n;
-        }
     }
     *handled = false;
     return 0;

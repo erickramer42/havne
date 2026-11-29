@@ -73,6 +73,7 @@ ECUIO_CLEAR_MOVING = 7
 ECUIO_CLEAR_NONE = 0
 ECUIO_CLEAR_NOT_EMISSIONS = 9
 ECUIO_CLEAR_NOT_OPENED = 10
+ECUIO_CLEAR_NOT_READ = 11
 ECUIO_CLEAR_NO_ENGINE_SPEED = 5
 ECUIO_CLEAR_NO_VEHICLE_SPEED = 8
 ECUIO_CLEAR_REFUSED = 2
@@ -381,7 +382,11 @@ ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
 ECUIO_MERGE_MAX_PARTS = 16
 ECUIO_MODULE_BASE = 1
+ECUIO_MODULE_CLEAR_ALL = 0xffffff
 ECUIO_MODULE_CODES_ASKABLE = 1
+ECUIO_MODULE_CODES_CLEARING = 32
+ECUIO_MODULE_CODES_CLEAR_KMH = 128
+ECUIO_MODULE_CODES_CLEAR_RPM = 64
 ECUIO_MODULE_CODES_COMPLETE = 4
 ECUIO_MODULE_CODES_FORMAT = 8
 ECUIO_MODULE_CODES_MASK_DEFAULT = 175
@@ -981,6 +986,9 @@ class ecuio_j2534_handle_t(Structure):
     pass
 
 class ecuio_merge_options_t(Structure):
+    pass
+
+class ecuio_module_clear_t(Structure):
     pass
 
 class ecuio_module_code_t(Structure):
@@ -1735,6 +1743,12 @@ ecuio_merge_options_t._fields_ = [
     ('flags', c_uint32),
     ('reserved', (c_uint32 * 6)),
 ]
+ecuio_module_clear_t._fields_ = [
+    ('channel', c_uint32),
+    ('generation', c_uint32),
+    ('group', c_uint32),
+    ('reserved', c_uint32),
+]
 ecuio_module_code_t._fields_ = [
     ('code', c_uint32),
     ('status', c_uint8),
@@ -1758,7 +1772,12 @@ ecuio_module_codes_t._fields_ = [
     ('held', c_uint16),
     ('reserved1', c_uint16),
     ('settled_us', c_int64),
-    ('reserved', (c_uint32 * 4)),
+    ('clear', c_uint8),
+    ('clear_nrc', c_uint8),
+    ('clear_kmh', c_uint16),
+    ('clear_rpm', c_uint32),
+    ('clear_group', c_uint32),
+    ('reserved', c_uint32),
     ('codes', (ecuio_module_code_t * 128)),
 ]
 ecuio_module_recovery_t._fields_ = [
@@ -2595,6 +2614,7 @@ FUNCTIONS = {
     'ecuio_session_clear_diagnostics': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32]),  # core.h
     'ecuio_session_clear_diagnostics_set': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_clear_target_t), c_uint32, c_uint32]),  # core.h
     'ecuio_session_clear_diagnostics_with': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, c_uint32]),  # core.h
+    'ecuio_session_clear_module_codes': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_module_clear_t), c_uint32, c_uint32]),  # core.h
     'ecuio_session_close': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_create': (c_int, [c_char_p, POINTER(POINTER(ecuio_session_t))]),  # core.h
     'ecuio_session_declared_prints': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_declared_print_t), c_uint32, POINTER(c_uint32)]),  # plugin.h

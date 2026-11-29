@@ -640,17 +640,26 @@ inline void ecuio_take_clear_requests(ecuio_session_t* session,
                                       ecuio_request_engine* e, uint32_t* seen)
 {
     ecuio_clear_target_t targets[ECUIO_MAX_CHANNELS];
+    ecuio_module_clear_t own[ECUIO_MAX_CHANNELS];
     std::lock_guard<std::mutex> lock(session->clear_mutex);
     if (session->clear_requests != *seen) {
         *seen = session->clear_requests;
         uint32_t count = 0;
         for (uint32_t k = 0; k < session->clear_count; ++k) {
-            if (session->clear_targets[k].channel < e->chan_count) {
-                targets[count++] = session->clear_targets[k];
+            const ecuio_clear_target_t& t = session->clear_targets[k];
+            if (t.channel < e->chan_count) {
+                own[count] = {t.channel, t.generation, session->clear_groups[k],
+                              0};
+                targets[count++] = t;
             }
         }
-        (void)ecuio_engine_clear_request(e, targets, count,
-                                         session->clear_flags);
+        if (session->clear_service == ECUIO_CLEAR_UDS_SERVICE) {
+            (void)ecuio_engine_module_clear_request(e, own, count,
+                                                    session->clear_flags);
+        } else {
+            (void)ecuio_engine_clear_request(e, targets, count,
+                                             session->clear_flags);
+        }
     }
     if (!ecuio_engine_clear_running(e)) {
         session->clear_ended = *seen;

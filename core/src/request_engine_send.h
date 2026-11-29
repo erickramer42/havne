@@ -161,6 +161,12 @@ inline void ecuio_engine_take_clear(ecuio_engine_channel& ch, uint32_t c)
         ch.once.bytes[0] = ECUIO_CLEAR_VEHICLE_SPEED_REQUEST[0];
         ch.once.bytes[1] = ECUIO_CLEAR_VEHICLE_SPEED_REQUEST[1];
         ch.once.len = 2;
+    } else if (ch.clear_service == ECUIO_CLEAR_UDS_SERVICE) {
+        ch.once.bytes[0] = ECUIO_CLEAR_UDS_SERVICE;
+        ch.once.bytes[1] = static_cast<uint8_t>(ch.clear_group >> 16);
+        ch.once.bytes[2] = static_cast<uint8_t>(ch.clear_group >> 8);
+        ch.once.bytes[3] = static_cast<uint8_t>(ch.clear_group);
+        ch.once.len = ECUIO_CLEAR_UDS_LEN;
     } else {
         ch.once.bytes[0] = ECUIO_CLEAR_SERVICE;
         ch.once.len = 1;

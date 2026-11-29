@@ -5,6 +5,7 @@
 
 #include "can_line.h"
 #include "clear_run.h"
+#include "module_clear_run.h"
 #include "diagnostics_line.h"
 #include "elm327_emulator.h"
 #include "elm327_lines.h"

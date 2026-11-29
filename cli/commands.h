@@ -302,6 +302,15 @@ int cmd_play(int argc, char** argv);
 std::vector<ecuio_can_interface_t> can_interfaces();
 int run_clear_command(const char* uri, uint32_t flags);
 
+struct ModuleClearArgs {
+    const char* uri = nullptr;
+    std::vector<uint32_t> ecus; /* reply IDs; none: every module */
+    uint32_t group = ECUIO_MODULE_CLEAR_ALL;
+    uint32_t flags = 0;
+    bool yes = false;
+};
+int run_module_clear_command(const ModuleClearArgs& args);
+
 struct EnhancedCodesArgs {
     const char* uri = nullptr;
     bool has_ecu = false;

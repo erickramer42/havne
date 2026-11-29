@@ -567,6 +567,7 @@ if(TARGET havne-cli)
         app_cli_elm327(EnhancedCodesReadBothModules codes)
         app_cli_elm327(EnhancedCodesNameAModuleThatRefuses codes-refused)
         app_cli_elm327(EnhancedCodesNameAModuleThatAnswersNothing codes-silent)
+        app_cli_elm327(ClearUdsNamesAModuleThatKeepsItsCodes clear-keeps)
         app_cli_elm327(APluginsDidsAnswerOnBothEcus plugin)
         app_cli_elm327(AFaultAimedAtOneModuleSilencesItAlone aimed)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car)
@@ -580,6 +581,10 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes)
         app_cli_golden(ClearWithTheWordOnTheEngine clear-mock-running.jsonl
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes --engine-running)
+        # A module's own clear by UDS 14: the mock's codes read and
+        # written, the 14 at the key-on's 0 rpm, the codes read again
+        app_cli_golden(ClearUdsClearsTheMock clear-uds-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> clear mock://golden --uds --yes)
         app_cli_golden(ClearRefusesABadUri bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> clear "mock://golden?speed=2" --yes)
         # A module's own codes through 0x19: every module, one narrowed by
@@ -2109,6 +2114,14 @@ if(TARGET havne-cli)
     app_cli_usage(ClearTwoUrisIsUsage "clear|mock://a|mock://b|--yes")
     app_cli_usage(ClearMovingWithoutRunningIsUsage "clear|mock://x|--yes|--moving")
     app_cli_usage(ClearAnUnknownOptionIsUsage "clear|mock://x|--yes|--force")
+    app_cli_usage_says(ClearUdsWithoutYesOffATerminalIsUsage "clear|mock://x|--uds"
+        "it needs --yes")
+    app_cli_usage_says(ClearAnEcuWithoutUdsIsUsage "clear|mock://x|--yes|--ecu|7E8"
+        "give --uds")
+    app_cli_usage_says(ClearUdsABadGroupIsUsage
+        "clear|mock://x|--uds|--yes|--group|1000000" "a 3-byte group")
+    app_cli_usage_says(ClearUdsAMissingEcuIsUsage "clear|mock://x|--uds|--yes|--ecu"
+        "a module's reply ID")
     app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
     app_cli_usage(EnhancedCodesAnUnknownOptionIsUsage "enhanced-codes|mock://x|--all")

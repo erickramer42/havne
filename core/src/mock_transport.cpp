@@ -281,7 +281,8 @@ void mock_worker(ecuio_mock_transport* t)
             ecuio_take_diag_request(t->session, t->diag.get(), t->diag_seen);
             ecuio_take_clear_requests(t->session, t->diag.get(),
                                       &t->clear_seen);
-            if (t->diag->chans[0].diag.generation != before) {
+            if (t->diag->chans[0].diag.generation != before ||
+                ecuio_engine_clear_on(t->diag->chans[0])) {
                 read_diagnostics(t);
             }
             read_codes(t);

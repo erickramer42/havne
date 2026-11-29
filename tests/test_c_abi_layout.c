@@ -187,7 +187,10 @@ typedef char abi_module_codes_size_check[(sizeof(ecuio_module_codes_t) == 1080) 
 typedef char abi_module_codes_mask_check[(offsetof(ecuio_module_codes_t, mask) == 16) ? 1 : -1];
 typedef char abi_module_codes_count_check[(offsetof(ecuio_module_codes_t, count) == 24) ? 1 : -1];
 typedef char abi_module_codes_settled_check[(offsetof(ecuio_module_codes_t, settled_us) == 32) ? 1 : -1];
-typedef char abi_module_codes_reserved_check[(offsetof(ecuio_module_codes_t, reserved) == 40) ? 1 : -1];
+typedef char abi_module_codes_clear_check[(offsetof(ecuio_module_codes_t, clear) == 40) ? 1 : -1];
+typedef char abi_module_codes_clear_group_check[(offsetof(ecuio_module_codes_t, clear_group) == 48) ? 1 : -1];
+typedef char abi_module_codes_reserved_check[(offsetof(ecuio_module_codes_t, reserved) == 52) ? 1 : -1];
+typedef char abi_module_clear_size_check[(sizeof(ecuio_module_clear_t) == 16) ? 1 : -1];
 typedef char abi_module_codes_codes_check[(offsetof(ecuio_module_codes_t, codes) == 56) ? 1 : -1];
 typedef char abi_display_size_check[(sizeof(ecuio_display_value_t) == 32) ? 1 : -1];
 typedef char abi_display_unit_check[(offsetof(ecuio_display_value_t, unit) == 8) ? 1 : -1];

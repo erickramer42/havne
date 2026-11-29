@@ -81,13 +81,18 @@ static_assert(ecuio_engine_session_request_allowed(0x10, 0x03) &&
  * never enters the table or a list, and the table refuses it. */
 constexpr uint8_t ECUIO_CLEAR_SPEED_REQUEST[2] = {0x01, 0x0C};
 constexpr uint8_t ECUIO_CLEAR_VEHICLE_SPEED_REQUEST[2] = {0x01, 0x0D};
-constexpr uint8_t ECUIO_CLEAR_SERVICE = 0x04;
 static_assert(
     ecuio_engine_service_allowed(ECUIO_CLEAR_SPEED_REQUEST[0]) &&
         ecuio_engine_service_allowed(ECUIO_CLEAR_VEHICLE_SPEED_REQUEST[0]) &&
         !ecuio_engine_service_allowed(ECUIO_CLEAR_SERVICE),
     "a clear reads the engine and vehicle speeds, then sends 04, "
     "which nothing else may");
+
+constexpr uint8_t ECUIO_CLEAR_UDS_LEN = 4;
+static_assert(!ecuio_engine_service_allowed(ECUIO_CLEAR_UDS_SERVICE) &&
+                  ECUIO_CLEAR_UDS_LEN <= 1 + ECUIO_ENGINE_PACK_MAX,
+              "a module's clear builds 14 and its group alone, outside the "
+              "table");
 
 constexpr uint8_t ECUIO_CODES_SERVICE = 0x19;
 

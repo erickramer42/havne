@@ -428,8 +428,12 @@ inline ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
     }
     const ecuio_request& r = ecuio_engine_request_of(e, c, out);
     /* 59 01 and 59 02 carry the availability mask where the mask went */
+    const bool once = out == ECUIO_ENGINE_ONCE;
     const uint8_t echo =
-        out == ECUIO_ENGINE_ONCE && ch.codes.out ? uint8_t{2} : r.len;
+        once && ch.codes.out ? uint8_t{2}
+        : once && ch.clearing && r.bytes[0] == ECUIO_CLEAR_UDS_SERVICE
+            ? uint8_t{1}
+            : r.len;
     if (len >= echo && data[0] == static_cast<uint8_t>(r.bytes[0] + 0x40) &&
         (echo < 2 || data[1] == r.bytes[1]) &&
         (echo < 3 || data[2] == r.bytes[2])) {
