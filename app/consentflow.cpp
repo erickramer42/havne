@@ -216,6 +216,42 @@ QString ConsentFlow::storePath(const char* name)
            QString::fromLatin1(name);
 }
 
+QStringList ConsentFlow::classesOf(const ecuio_plugin_t* plugin, uint32_t* set)
+{
+    *set = 0;
+    if (ecuio_plugin_consent_set(plugin, set) != ECUIO_OK || *set == 0) {
+        *set = ECUIO_CONSENT_SET_CONVERSATION;
+    }
+    QStringList out;
+    for (const auto& [bit, name] :
+         {std::pair{ECUIO_CONSENT_SET_CONVERSATION, "conversation"},
+          std::pair{ECUIO_CONSENT_SET_READ, "read"},
+          std::pair{ECUIO_CONSENT_SET_WRITE, "write"}}) {
+        if ((*set & bit) != 0) {
+            out << QString::fromLatin1(name);
+        }
+    }
+    return out;
+}
+
+QVariantList ConsentFlow::linesOf(uint32_t set, const QString& name,
+                                  const QString& version)
+{
+    QVariantList lines;
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    for (uint32_t i = 0; ecuio_consent_line(set, i, &l) == ECUIO_OK; ++i) {
+        lines << QVariantMap{
+            {QStringLiteral("id"), qint64{l.id}},
+            {QStringLiteral("key"), QString::fromUtf8(l.key)},
+            {QStringLiteral("heading"), QString::fromUtf8(l.heading)},
+            {QStringLiteral("text"), filled(l.text, name, version)},
+            {QStringLiteral("action"),
+             (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0}};
+    }
+    return lines;
+}
+
 QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
 {
     ecuio_plugin_info_t info{};
@@ -237,30 +273,21 @@ QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
     terms.truncate(static_cast<qsizetype>(n));
     const QString name = QString::fromUtf8(info.name);
     const QString version = QString::fromUtf8(info.version);
-    const uint32_t set = ECUIO_CONSENT_SET_CONVERSATION;
-    QVariantList lines;
-    ecuio_consent_line_t l{};
-    l.struct_size = sizeof l;
-    for (uint32_t i = 0; ecuio_consent_line(set, i, &l) == ECUIO_OK; ++i) {
-        lines << QVariantMap{
-            {QStringLiteral("id"), qint64{l.id}},
-            {QStringLiteral("key"), QString::fromUtf8(l.key)},
-            {QStringLiteral("heading"), QString::fromUtf8(l.heading)},
-            {QStringLiteral("text"), filled(l.text, name, version)},
-            {QStringLiteral("action"),
-             (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0}};
-    }
+    uint32_t set = 0;
+    const QStringList classes = classesOf(plugin, &set);
+    const QVariantList lines = linesOf(set, name, version);
     const QByteArray print = printOf(plugin);
     return {{QStringLiteral("id"), QString::fromUtf8(info.id)},
             {QStringLiteral("name"), name},
             {QStringLiteral("version"), version},
             {QStringLiteral("set"), qint64{set}},
-            {QStringLiteral("classes"), QStringList{QStringLiteral("conversation")}},
+            {QStringLiteral("classes"), classes},
             {QStringLiteral("lines"), lines},
             {QStringLiteral("publisher"),
-             QVariantMap{{QStringLiteral("name"), QString::fromUtf8(pub.name)},
-                         {QStringLiteral("contact"), QString::fromUtf8(pub.contact)},
-                         {QStringLiteral("license"), QString::fromUtf8(pub.license)}}},
+             QVariantMap{
+                 {QStringLiteral("name"), QString::fromUtf8(pub.name)},
+                 {QStringLiteral("contact"), QString::fromUtf8(pub.contact)},
+                 {QStringLiteral("license"), QString::fromUtf8(pub.license)}}},
             {QStringLiteral("terms"), QString::fromUtf8(terms)},
             {QStringLiteral("fingerprint"), QString::fromLatin1(print.toHex())},
             {QStringLiteral("fingerprintShort"), shortPrint(print)},

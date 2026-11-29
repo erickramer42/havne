@@ -101,16 +101,20 @@ TestCase {
     function test_aFirstConsentIsTitledByTheClass_data() {
         return [
             { tag: "conversation", classes: ["conversation"],
-              title: "Allow this plugin to talk to your car?" },
+              title: "Allow this plugin to talk to your car?",
+              allow: "Allow Talker 3 1.0.0 to talk to your car's modules." },
             { tag: "read", classes: ["conversation", "read"],
-              title: "Allow this plugin to unlock and read your car's modules?" },
+              title: "Allow this plugin to unlock and read your car's modules?",
+              allow: "Allow Talker 3 1.0.0 to unlock and read your car's modules." },
             { tag: "write", classes: ["conversation", "read", "write"],
-              title: "Allow this plugin to unlock and write to your car's modules?" }
+              title: "Allow this plugin to unlock and write to your car's modules?",
+              allow: "Allow Talker 3 1.0.0 to unlock and write to your car's modules." }
         ]
     }
     function test_aFirstConsentIsTitledByTheClass(data) {
         const d = wide(screen({ classes: data.classes }))
         compare(find(d, "consentTitle").text, data.title)
+        compare(find(d, "consentAllowLine").text, data.allow)
         compare(find(d, "consentAllow").text, "Allow")
         compare(findChild(d, "consentChanged_0"), null, "no changes block on a first consent")
     }

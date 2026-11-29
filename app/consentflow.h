@@ -103,6 +103,11 @@ public:
     // The store files' folder rule, the plugin store's: consent.json and
     // security.json beside its plugins folder
     static QString storePath(const char* name);
+    // plugin's consent classes ("conversation", "read", "write") and its
+    // lines, as its screen shows them
+    static QStringList classesOf(const ecuio_plugin_t* plugin, uint32_t* set);
+    static QVariantList linesOf(uint32_t set, const QString& name,
+                                const QString& version);
 
     // GUI thread, before the connect thread
     ConsentNeed needFor(const QString& uri, const QString& vehicleLabel);
