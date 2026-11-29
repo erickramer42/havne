@@ -207,9 +207,10 @@ def held_case(c):
         return f"held, flashed again: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", [])
     w = ended(rows)
+    lines = [r.get("line") for r in of_type(rows, "warning")]
     if code != 0 or w.get("kind") != "recover" or w.get("end") != \
             "recovered" or w.get("recovery") == "needed" \
-            or len(of_type(rows, "recovery")) != 1:
+            or len(of_type(rows, "recovery")) != 1 or "recovery" not in lines:
         return f"recover: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("recover", [])
     if code != 3 or "nothing to recover" not in \

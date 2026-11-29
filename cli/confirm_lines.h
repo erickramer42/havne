@@ -11,7 +11,7 @@
 
 namespace cli {
 
-enum class Confirm { flash, restore_copy, restore_file };
+enum class Confirm { flash, restore_copy, restore_file, recovery };
 
 struct ConfirmLine {
     std::string key;
@@ -19,48 +19,50 @@ struct ConfirmLine {
     bool action = false;
 };
 
-inline std::string confirm_filled(std::string text, uint32_t attempts,
+inline uint32_t confirm_value(Confirm c)
+{
+    switch (c) {
+    case Confirm::restore_copy:
+        return ECUIO_CONFIRM_RESTORE_COPY;
+    case Confirm::restore_file:
+        return ECUIO_CONFIRM_RESTORE_FILE;
+    case Confirm::recovery:
+        return ECUIO_CONFIRM_RECOVERY;
+    default:
+        return ECUIO_CONFIRM_FLASH;
+    }
+}
+
+inline std::string confirm_filled(const char* text, uint32_t attempts,
                                   uint32_t failed)
 {
-    const struct {
-        const char* mark;
-        uint32_t value;
-    } marks[] = {{"[K]", attempts}, {"[N]", failed}};
-    for (const auto& m : marks) {
-        const size_t at = text.find(m.mark);
-        if (at != std::string::npos) {
-            text.replace(at, std::strlen(m.mark), std::to_string(m.value));
-        }
+    size_t n = 0;
+    if (ecuio_consent_fill(text, "", "", attempts, failed, nullptr, 0, &n) !=
+        ECUIO_OK) {
+        return text;
     }
-    return text;
+    std::string out(n + 1, '\0');
+    if (ecuio_consent_fill(text, "", "", attempts, failed, &out[0], out.size(),
+                           &n) != ECUIO_OK) {
+        return text;
+    }
+    out.resize(n);
+    return out;
 }
 
 inline std::vector<ConfirmLine> confirm_lines(Confirm c, uint32_t attempts,
                                               uint32_t failed)
 {
     std::vector<ConfirmLine> out;
-    const uint32_t set =
-        ECUIO_CONSENT_SET_CONVERSATION | ECUIO_CONSENT_SET_READ;
     for (uint32_t i = 0;; ++i) {
         ecuio_consent_line_t l{};
         l.struct_size = sizeof l;
-        if (ecuio_consent_line(set, i, &l) != ECUIO_OK) {
+        if (ecuio_confirm_line(confirm_value(c), i, &l) != ECUIO_OK) {
             break;
         }
-        if ((l.flags & ECUIO_CONSENT_LINE_ACTION) != 0) {
-            out.push_back({l.key, l.text, true});
-        }
-    }
-    out.push_back({"lockout-count",
-                   confirm_filled("This run will make [K] unlock attempts, "
-                                  "one for each session it reads or writes "
-                                  "in. This module has [N] failed attempts "
-                                  "on record.",
-                                  attempts, failed),
-                   true});
-    if (c != Confirm::restore_copy) {
-        out.push_back(
-            {"road-use", "Road use, insurance and inspection.", false});
+        const bool action = (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0;
+        const char* shown = action || l.heading[0] == '\0' ? l.text : l.heading;
+        out.push_back({l.key, confirm_filled(shown, attempts, failed), action});
     }
     return out;
 }

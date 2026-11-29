@@ -126,8 +126,11 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     return -1;
 }
 
-cli::Confirm confirm_of(cli::WriteKind k)
+cli::Confirm confirm_of(cli::WriteKind k, bool recovering)
 {
+    if (recovering || k == cli::WriteKind::recover) {
+        return cli::Confirm::recovery;
+    }
     switch (k) {
     case cli::WriteKind::restore:
         return cli::Confirm::restore_copy;
@@ -139,14 +142,14 @@ cli::Confirm confirm_of(cli::WriteKind k)
 }
 
 void show_confirmation(Output& out, const ecuio_session_t* session,
-                       const WriteArgs& a, uint32_t channel)
+                       const WriteArgs& a, uint32_t channel, bool recovering)
 {
     ecuio_plugin_operation_t o;
     ecuio_channel_conversation_t c{};
     ecuio_session_get_channel_conversation(session, channel, &c);
     const uint32_t attempts = plan_at(a.index, &o) ? o.unlock_sessions : 0u;
-    for (const cli::ConfirmLine& line :
-         cli::confirm_lines(confirm_of(a.kind), attempts, c.failed)) {
+    for (const cli::ConfirmLine& line : cli::confirm_lines(
+             confirm_of(a.kind, recovering), attempts, c.failed)) {
         BigLine b(cli::kWriteLineBytes +
                   cli::Line::string_bytes(line.words.c_str()));
         cli::confirm_warning_line(b.line, line.key, line.words);
@@ -333,7 +336,7 @@ int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kExitConnect;
     }
     if (!g_interrupted.load()) {
-        show_confirmation(out, session, a, channel);
+        show_confirmation(out, session, a, channel, recovering);
     }
     const int refused = g_interrupted.load()
                             ? kNotStarted

@@ -224,9 +224,18 @@ TEST(CliWriteLineTest, ACopysRestoreLeavesTheRoadUseLineOut)
     EXPECT_TRUE(has(keys_of(cli::Confirm::flash), "road-use"));
     EXPECT_TRUE(has(keys_of(cli::Confirm::restore_file), "road-use"));
     EXPECT_FALSE(has(keys_of(cli::Confirm::restore_copy), "road-use"));
+    EXPECT_TRUE(has(keys_of(cli::Confirm::recovery), "recovery"));
+    EXPECT_FALSE(has(keys_of(cli::Confirm::flash), "recovery"));
+    for (const cli::ConfirmLine& l :
+         cli::confirm_lines(cli::Confirm::flash, 2, 1)) {
+        if (l.key == "road-use") {
+            EXPECT_FALSE(l.action);
+            EXPECT_EQ(l.words, "Road use, insurance and inspection.");
+        }
+    }
     for (const cli::Confirm c :
          {cli::Confirm::flash, cli::Confirm::restore_copy,
-          cli::Confirm::restore_file}) {
+          cli::Confirm::restore_file, cli::Confirm::recovery}) {
         EXPECT_TRUE(has(keys_of(c), "lockout-count"));
         for (const cli::ConfirmLine& l : cli::confirm_lines(c, 2, 1)) {
             EXPECT_EQ(l.words.find('['), std::string::npos) << l.words;
