@@ -68,7 +68,13 @@ inline uint32_t journal_flags(const journal_head& h)
         return ECUIO_RECOVERY_RESTORE |
                (h.raw ? ECUIO_RECOVERY_RESTORE_RAW : 0u);
     }
-    return h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED;
+    return (h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED) |
+           (h.own_restore ? ECUIO_RECOVERY_OWN_RESTORE : 0u);
+}
+
+inline const std::string& journal_image(const journal_head& h)
+{
+    return !h.restore.empty() ? h.restore : !h.copy.empty() ? h.copy : h.own;
 }
 
 std::string journal_path(const std::string& folder, uint32_t rx);

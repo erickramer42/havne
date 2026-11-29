@@ -157,6 +157,14 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
  * journal names, which from then on is the restore's */
 ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
 {
+    if (!h.own.empty()) {
+        return o.src.raw && o.src.name == h.own
+                   ? ECUIO_OK
+                   : refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                            "the flash pinned your restore file " +
+                                h.own.substr(0, 12) +
+                                "...: recover the module with that file");
+    }
     if (h.copy.empty()) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the flash pinned no copy: recover the module by "
@@ -239,12 +247,14 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     if (by_copy) {
         j.head.images = o.src.images;
         j.head.restore = o.src.name;
+        j.head.raw = o.src.raw;
         j.mark.written = 0;
     }
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;
     o.recovery_flags = journal_flags(j.head);
+    o.recovery_image = journal_image(j.head);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(j.head), &why, j.mark)) {
         return refuse(
@@ -406,6 +416,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     o.journal_sectors = n;
     o.attempts = 0;
     o.recovery_flags = journal_flags(h);
+    o.recovery_image = journal_image(h);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(h), &why)) {
         return refuse(

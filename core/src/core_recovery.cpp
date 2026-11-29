@@ -55,6 +55,8 @@ void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
     const bool nothing = j.mark.erased == 0;
     r.flags = ecuio_operation::journal_flags(j.head) |
               (nothing ? ECUIO_RECOVERY_NOTHING_ERASED : 0u);
+    std::snprintf(r.image, sizeof r.image, "%s",
+                  ecuio_operation::journal_image(j.head).c_str());
     std::memcpy(r.words, nothing ? kNothingErasedWords : kNeededWords,
                 nothing ? sizeof kNothingErasedWords : sizeof kNeededWords);
 }

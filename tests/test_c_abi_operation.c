@@ -44,7 +44,7 @@ int c_abi_operation(void)
          offsetof(ecuio_operation_state_t, kmh) == 330u &&
          offsetof(ecuio_operation_state_t, sectors) == 332u &&
          offsetof(ecuio_operation_state_t, sectors_done) == 334u;
-    ok = ok && sizeof(ecuio_module_recovery_t) == 200u &&
+    ok = ok && sizeof(ecuio_module_recovery_t) == 296u &&
          offsetof(ecuio_module_recovery_t, state) == 4u &&
          offsetof(ecuio_module_recovery_t, flags) == 8u &&
          offsetof(ecuio_module_recovery_t, attempts) == 12u &&
@@ -52,11 +52,14 @@ int c_abi_operation(void)
          offsetof(ecuio_module_recovery_t, sectors) == 20u &&
          offsetof(ecuio_module_recovery_t, sectors_written) == 22u &&
          offsetof(ecuio_module_recovery_t, words) == 24u &&
-         offsetof(ecuio_module_recovery_t, reserved) == 184u &&
+         offsetof(ecuio_module_recovery_t, image) == 184u &&
+         offsetof(ecuio_module_recovery_t, reserved) == 280u &&
          ECUIO_RECOVERY_NONE == 0u && ECUIO_RECOVERY_NEEDED == 1u &&
          ECUIO_RECOVERY_UNREADABLE == 2u && ECUIO_RECOVERY_RECOVERED == 3u &&
          ECUIO_RECOVERY_COPY_PINNED == 1u &&
-         ECUIO_RECOVERY_NOTHING_ERASED == 2u;
+         ECUIO_RECOVERY_NOTHING_ERASED == 2u && ECUIO_RECOVERY_RESTORE == 4u &&
+         ECUIO_RECOVERY_RESTORE_RAW == 8u &&
+         ECUIO_RECOVERY_OWN_RESTORE == 0x10u;
     ok = ok && ECUIO_OPERATION_MAY_UNLOCK == 1u &&
          ECUIO_OPERATION_PARKED == 2u && ECUIO_OPERATION_PHASE_NONE == 0u &&
          ECUIO_OPERATION_PHASE_CHECKING == 1u &&

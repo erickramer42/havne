@@ -549,6 +549,7 @@ ECUIO_RECOVERY_COPY_PINNED = 1
 ECUIO_RECOVERY_NEEDED = 1
 ECUIO_RECOVERY_NONE = 0
 ECUIO_RECOVERY_NOTHING_ERASED = 2
+ECUIO_RECOVERY_OWN_RESTORE = 16
 ECUIO_RECOVERY_RECOVERED = 3
 ECUIO_RECOVERY_RESTORE = 4
 ECUIO_RECOVERY_RESTORE_RAW = 8
@@ -1732,6 +1733,7 @@ ecuio_module_recovery_t._fields_ = [
     ('sectors', c_uint16),
     ('sectors_written', c_uint16),
     ('words', (c_char * 160)),
+    ('image', (c_char * 96)),
     ('reserved', (c_uint32 * 4)),
 ]
 ecuio_obdb_note_t._fields_ = [

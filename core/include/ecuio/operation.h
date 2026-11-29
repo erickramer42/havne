@@ -212,6 +212,7 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_NOTHING_ERASED 0x2u /* no erase was marked sent */
 #define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
+#define ECUIO_RECOVERY_OWN_RESTORE 0x10u /* the person's own, by its SHA-256 */
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;
@@ -222,12 +223,15 @@ typedef struct ecuio_module_recovery {
     uint16_t sectors;
     uint16_t sectors_written;
     char words[160]; /* no path */
+    char image[ECUIO_DUMP_NAME_MAX]; /* the copy's name, a file's SHA-256 */
     uint32_t reserved[4];
 } ecuio_module_recovery_t;
 
 #if defined(__cplusplus)
-static_assert(sizeof(ecuio_module_recovery_t) == 200,
+static_assert(sizeof(ecuio_module_recovery_t) == 296,
               "ecuio_module_recovery_t size is ABI");
+static_assert(offsetof(ecuio_module_recovery_t, image) == 184,
+              "module recovery image offset is ABI");
 static_assert(offsetof(ecuio_module_recovery_t, sectors) == 20,
               "module recovery sectors offset is ABI");
 static_assert(offsetof(ecuio_module_recovery_t, words) == 24,
