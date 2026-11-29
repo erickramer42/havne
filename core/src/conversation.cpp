@@ -560,6 +560,16 @@ void ecuio_conversation_step(ecuio_conversation* v, ecuio_request_engine* e,
     }
 }
 
+void ecuio_conversation_hold(ecuio_conversation* v, ecuio_request_engine* e)
+{
+    if (v->own == ecuio_conversation_talk::request &&
+        ecuio_talk_withdraw(chan(e, v).talk)) {
+        v->own = ecuio_conversation_talk::none;
+        v->kept = false;
+        v->kept_len = 0;
+    }
+}
+
 bool ecuio_conversation_unlock(ecuio_conversation* v, uint8_t level)
 {
     if (!talking(v) || v->word) {

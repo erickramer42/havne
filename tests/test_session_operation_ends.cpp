@@ -24,6 +24,8 @@ void fail_new_on_this_thread(unsigned long n);
 
 namespace {
 
+using session_operation::TempStore;
+
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -56,20 +58,6 @@ std::string text_of(const std::string& path)
     }
     return out;
 }
-
-struct TempStore {
-    std::string path;
-    explicit TempStore(const char* name)
-        : path(testing::TempDir() + std::string(name))
-    {
-        std::remove(path.c_str());
-    }
-    ~TempStore()
-    {
-        std::remove(path.c_str());
-        std::remove((path + ".lock").c_str());
-    }
-};
 
 /* The kept copy's facts */
 ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)

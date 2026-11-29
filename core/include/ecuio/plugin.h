@@ -864,6 +864,17 @@ typedef struct ecuio_plugin_operation {
     uint32_t reserved[3]; /* zero; ABI growth space */
 } ecuio_plugin_operation_t;
 
+typedef struct ecuio_plugin_operation_timing {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t entry_wait_ms;
+    uint32_t settle_ms;
+    uint32_t unlock_pause_ms;
+    uint32_t step_pause_ms;
+    uint32_t retry_ms; /* 0: the module's P2* */
+    uint32_t reserved[5];
+} ecuio_plugin_operation_timing_t;
+
 /* One step of a plan: a range of the module's memory. POD, 88 bytes. */
 typedef struct ecuio_plugin_operation_step {
     uint32_t struct_size;
@@ -900,7 +911,9 @@ typedef struct ecuio_plugin_operation_kernel {
     uint16_t reserved0;      /* zero */
     uint32_t keepalive_ms;   /* the 3E 80's cadence; 0 with none */
     uint32_t stays;          /* 1: the helper serves a second upload */
-    uint32_t reserved[4];    /* zero; ABI growth space */
+    uint32_t quiet_every_ms;
+    uint32_t quiet_for_ms;
+    uint32_t reserved[2];
 } ecuio_plugin_operation_kernel_t;
 
 /* A flash: its erase and check routines, the bytes a passing check
@@ -947,6 +960,10 @@ static_assert(offsetof(ecuio_plugin_operation_t, title) == 80,
               "plugin operation title offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_t, leave) == 144,
               "plugin operation leave offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
+              "ecuio_plugin_operation_timing_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24,
+              "plugin operation timing retry_ms offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
               "ecuio_plugin_operation_step_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_step_t, chunk) == 32,
@@ -965,6 +982,10 @@ static_assert(offsetof(ecuio_plugin_operation_kernel_t, start) == 28,
               "plugin operation kernel start offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_kernel_t, keepalive_ms) == 48,
               "plugin operation kernel keepalive_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, quiet_every_ms) == 56,
+              "plugin operation kernel quiet_every_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, quiet_for_ms) == 60,
+              "plugin operation kernel quiet_for_ms offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
               "ecuio_plugin_operation_flash_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_flash_t, pass) == 13,
@@ -982,6 +1003,8 @@ _Static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
                "ecuio_plugin_operation_step_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_ident_t) == 32,
                "ecuio_plugin_operation_ident_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
+               "ecuio_plugin_operation_timing_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_kernel_t) == 72,
                "ecuio_plugin_operation_kernel_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
@@ -1029,6 +1052,9 @@ ecuio_status_t ecuio_plugin_operation_step_option(const ecuio_plugin_t* plugin,
 ecuio_status_t
 ecuio_plugin_operation_kernel(const ecuio_plugin_t* plugin, uint32_t operation,
                               ecuio_plugin_operation_kernel_t* out);
+ecuio_status_t
+ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
+                              ecuio_plugin_operation_timing_t* out);
 ecuio_status_t ecuio_plugin_operation_blob(const ecuio_plugin_t* plugin,
                                            uint32_t operation,
                                            const uint8_t** bytes,

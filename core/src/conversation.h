@@ -201,6 +201,9 @@ void ecuio_conversation_frame(ecuio_conversation* v,
 void ecuio_conversation_step(ecuio_conversation* v, ecuio_request_engine* e,
                              int64_t now_us);
 
+/* Withdraws a request offered and not yet out: asked again after */
+void ecuio_conversation_hold(ecuio_conversation* v, ecuio_request_engine* e);
+
 /* The caller's word for level, taken at the next step. False, and
  * nothing kept, while another word waits or the module isn't talking.
  * While an attempt runs the report stays the attempt's; the step judges

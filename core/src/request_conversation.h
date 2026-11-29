@@ -197,7 +197,11 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
     ecuio_conversation_step(&v, e, now_us);
     if (v.report.words_ended != b.ends_seen) {
         b.ends_seen = v.report.words_ended;
-        ecuio_conversation_settle(t, b);
+        if (b.hold_settle && ecuio_conversation_seed_retried(v.report)) {
+            b.settle_held = true;
+        } else {
+            ecuio_conversation_settle(t, b);
+        }
     }
     if (!b.rejoined && v.report.unlock == ecuio_unlock_state::unlocked) {
         b.rejoined = true;
@@ -217,6 +221,7 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
 inline void ecuio_step_conversations(ecuio_session_t* s,
                                      ecuio_request_engine* e, int64_t now_us)
 {
+    ecuio_operation::take_armed(s, e, now_us);
     ecuio_session_talk* t = s->talk.get();
     for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
         ecuio_step_one(s, *t, t->bound[k], e, now_us);

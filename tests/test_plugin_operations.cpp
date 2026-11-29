@@ -571,6 +571,66 @@ TEST(PluginOperationTest, AProgrammingPlanNamesHowItsSessionIsLeft)
     EXPECT_EQ(why(extended), "operation 'dump-calibration''s steps are in the "
                              "extended session, which stays after the run: "
                              "it takes no 'leave'");
+    extended.extra = R"(, "entry_wait_ms": 300)";
+    EXPECT_EQ(why(extended), "operation 'dump-calibration''s steps are in the "
+                             "extended session, which the engine enters: it "
+                             "takes no \"entry_wait_ms\"");
+    extended.extra = R"(, "settle_ms": 250)";
+    EXPECT_EQ(why(extended), "operation 'dump-calibration''s settle_ms "
+                             "follows its kernel's functional \"10 82\": it "
+                             "names none");
+}
+
+TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
+{
+    Op op;
+    op.steps = "[" + std::string(kRead) + "]";
+    const std::string from = "\"session\": \"extended\"";
+    op.steps.replace(op.steps.find(from), from.size(),
+                     "\"session\": \"programming\"");
+    const auto timing = [](const Op& o) {
+        ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+        const Plugin p = load_packed(made(o).json(), &s);
+        EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+        ecuio_plugin_operation_timing_t t{};
+        t.struct_size = sizeof t;
+        EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &t), ECUIO_OK);
+        return t;
+    };
+    ecuio_plugin_operation_timing_t t = timing(op);
+    EXPECT_EQ(t.struct_size, sizeof t);
+    EXPECT_EQ(t.entry_wait_ms + t.unlock_pause_ms + t.step_pause_ms +
+                  t.retry_ms + t.settle_ms,
+              0u)
+        << "today's when unnamed";
+    op.extra = R"(, "entry_wait_ms": 300, "unlock_pause_ms": 350, )"
+               R"("step_pause_ms": 340, "retry_ms": 3000)";
+    t = timing(op);
+    EXPECT_EQ(t.entry_wait_ms, 300u);
+    EXPECT_EQ(t.unlock_pause_ms, 350u);
+    EXPECT_EQ(t.step_pause_ms, 340u);
+    EXPECT_EQ(t.retry_ms, 3000u);
+    Op extended;
+    extended.extra = R"(, "unlock_pause_ms": 350)";
+    EXPECT_EQ(timing(extended).unlock_pause_ms, 350u)
+        << "any plan pauses before its unlock";
+    ecuio_plugin_operation_timing_t small{};
+    small.struct_size = sizeof small - 1;
+    const Plugin p = load_packed(made(op).json());
+    EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &small),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 1, &t),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_operation_timing(nullptr, 0, &t),
+              ECUIO_ERR_NULL_ARGUMENT);
+    for (const char* extra :
+         {R"(, "entry_wait_ms": 24)", R"(, "entry_wait_ms": 10001)",
+          R"(, "unlock_pause_ms": 10001)", R"(, "unlock_pause_ms": -1)",
+          R"(, "step_pause_ms": 10001)", R"(, "retry_ms": 24)",
+          R"(, "retry_ms": 60001)"}) {
+        op.extra = extra;
+        EXPECT_NE(why(op).find("_ms"), std::string::npos) << extra;
+    }
 }
 
 TEST(PluginOperationTest, APlansImageFitsACopy)

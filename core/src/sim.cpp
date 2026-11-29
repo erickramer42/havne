@@ -362,6 +362,7 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
         s->nodes[0].session.memory.faults = config.memory;
         s->nodes[0].session.kernel.on = config.kernel;
         s->nodes[0].session.kernel.faults = config.kernel_faults;
+        s->nodes[0].session.boot = config.boot;
         if (config.flash && !ecuio_sim_flash_arm(s->nodes[0].session.flash,
                                                  s->nodes[0].session.memory,
                                                  config.flash_faults)) {
@@ -375,6 +376,9 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
         sim_node& n = s->nodes[i];
         n.faults =
             ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id);
+        n.session.boot.entry_unanswered = n.faults.entry_unanswered != 0;
+        n.session.boot.seed_delay = n.faults.seed_delay;
+        n.session.boot.busy = n.faults.busy;
         n.timing = ecuio_sim_timing::for_node(config.timing, n.reply_id);
         n.rng = ecuio_sim_timing::sim_timing_rng(n.timing.seed, n.reply_id);
     }

@@ -23,6 +23,15 @@
  * write's start (now when the driver gives none), so the write's own
  * time isn't added to it. A sent table row, and each row of a sent pack,
  * is stamped in asked_us. */
+inline int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
+                                            int32_t out)
+{
+    return out == ECUIO_ENGINE_ONCE && ch.talk.out &&
+                   ch.talk.pending_us > ECUIO_ENGINE_PENDING_WAIT_US
+               ? ch.talk.pending_us
+               : ECUIO_ENGINE_PENDING_WAIT_US;
+}
+
 inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
                               bool sent, int64_t now_us, int64_t start_us = -1)
 {
@@ -440,7 +449,7 @@ inline ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
         *out_nrc = code;
     }
     if (code == ECUIO_NRC_RESPONSE_PENDING) {
-        ch.deadline_us = now_us + ECUIO_ENGINE_PENDING_WAIT_US;
+        ch.deadline_us = now_us + ecuio_engine_pending_wait_us(ch, out);
         return ecuio_reply::pending;
     }
     return ecuio_engine_take_negative(e, c, out, r, code, now_us);

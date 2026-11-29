@@ -1024,6 +1024,9 @@ class ecuio_plugin_operation_step_t(Structure):
 class ecuio_plugin_operation_t(Structure):
     pass
 
+class ecuio_plugin_operation_timing_t(Structure):
+    pass
+
 class ecuio_plugin_page_t(Structure):
     pass
 
@@ -1866,7 +1869,9 @@ ecuio_plugin_operation_kernel_t._fields_ = [
     ('reserved0', c_uint16),
     ('keepalive_ms', c_uint32),
     ('stays', c_uint32),
-    ('reserved', (c_uint32 * 4)),
+    ('quiet_every_ms', c_uint32),
+    ('quiet_for_ms', c_uint32),
+    ('reserved', (c_uint32 * 2)),
 ]
 ecuio_plugin_operation_sector_t._fields_ = [
     ('struct_size', c_uint32),
@@ -1908,6 +1913,16 @@ ecuio_plugin_operation_t._fields_ = [
     ('title', (c_char * 64)),
     ('leave', c_uint32),
     ('reserved', (c_uint32 * 3)),
+]
+ecuio_plugin_operation_timing_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('entry_wait_ms', c_uint32),
+    ('settle_ms', c_uint32),
+    ('unlock_pause_ms', c_uint32),
+    ('step_pause_ms', c_uint32),
+    ('retry_ms', c_uint32),
+    ('reserved', (c_uint32 * 5)),
 ]
 ecuio_plugin_page_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2489,6 +2504,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation_step': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_step_t)]),  # plugin.h
     'ecuio_plugin_operation_step_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
     'ecuio_plugin_operation_step_option': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
+    'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
     'ecuio_plugin_publisher': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_publisher_t)]),  # plugin.h

@@ -209,6 +209,16 @@ step read_step(const Value& v)
 
 constexpr uint32_t kKeepaliveMinMs = 500;
 constexpr uint32_t kKeepaliveMaxMs = 4500;
+constexpr int64_t kQuietEveryMaxMs = 1000;
+constexpr int64_t kQuietForMaxMs = 30000;
+constexpr int64_t kPauseMaxMs = 10000;
+constexpr int64_t kEntryWaitMinMs = 25;
+constexpr int64_t kRetryMaxMs = 60000;
+
+uint32_t ms_of(const Value& v, int64_t lo, int64_t hi, const std::string& what)
+{
+    return static_cast<uint32_t>(whole_of(v, lo, hi, what));
+}
 
 /* One of "functional": a suppressed request to the functional address,
  * 10 82 or 3E 80 alone: no reset in a read, and a physical suppressed
@@ -216,22 +226,32 @@ constexpr uint32_t kKeepaliveMaxMs = 4500;
 void read_functional(const Value& v, ecuio_operation::kernel& k)
 {
     expect(v, Type::object, "a functional request");
-    only_keys(v, {"request", "every_ms"}, "a functional request");
+    only_keys(v, {"request", "every_ms", "for_ms"}, "a functional request");
     const std::string r =
         text_of(required(v, "request", "a functional request"), 5, 5,
                 "a functional request's request");
     const Value* every = v.find("every_ms");
-    if (r == "10 82" && every == nullptr && k.quiet_session == 0) {
+    const Value* span = v.find("for_ms");
+    if (r == "10 82" && k.quiet_session == 0 &&
+        (every == nullptr) == (span == nullptr)) {
         k.quiet_session = 0x82;
+        if (every != nullptr) {
+            k.quiet_every_ms =
+                ms_of(*every, 1, kQuietEveryMaxMs, "a 10 82's every_ms");
+            k.quiet_for_ms =
+                ms_of(*span, 1, kQuietForMaxMs, "a 10 82's for_ms");
+        }
         return;
     }
-    if (r == "3E 80" && every != nullptr && k.quiet_keepalive == 0) {
+    if (r == "3E 80" && every != nullptr && span == nullptr &&
+        k.quiet_keepalive == 0) {
         k.quiet_keepalive = 0x80;
-        k.keepalive_ms = static_cast<uint32_t>(whole_of(
-            *every, kKeepaliveMinMs, kKeepaliveMaxMs, "a 3E 80's every_ms"));
+        k.keepalive_ms = ms_of(*every, kKeepaliveMinMs, kKeepaliveMaxMs,
+                               "a 3E 80's every_ms");
         return;
     }
-    refuse(v, "a functional request is \"10 82\", or \"3E 80\" with its "
+    refuse(v, "a functional request is \"10 82\", alone or with both "
+              "\"every_ms\" and \"for_ms\", or \"3E 80\" with its "
               "\"every_ms\", each once: nothing else goes to every module");
 }
 
@@ -572,12 +592,46 @@ void read_leave(const Value& op, plan& out)
                               "\"reset\" (11 01)");
 }
 
+void read_pauses(const Value& op, plan& out)
+{
+    const std::string what = "operation " + q(out.id);
+    if (const Value* wait = op.find("entry_wait_ms")) {
+        if (!ecuio_operation::programming_of(out)) {
+            refuse(*wait, what + "'s steps are in the extended session, "
+                                 "which the engine enters: it takes no "
+                                 "\"entry_wait_ms\"");
+        }
+        out.entry_wait_ms = ms_of(*wait, kEntryWaitMinMs, kPauseMaxMs,
+                                  what + "'s entry_wait_ms");
+    }
+    if (const Value* settle = op.find("settle_ms")) {
+        if (!out.has_kernel || out.helper.quiet_session == 0) {
+            refuse(*settle, what + "'s settle_ms follows its kernel's "
+                                   "functional \"10 82\": it names none");
+        }
+        out.settle_ms = ms_of(*settle, 0, kPauseMaxMs, what + "'s settle_ms");
+    }
+    if (const Value* retry = op.find("retry_ms")) {
+        out.retry_ms =
+            ms_of(*retry, kEntryWaitMinMs, kRetryMaxMs, what + "'s retry_ms");
+    }
+    if (const Value* pause = op.find("unlock_pause_ms")) {
+        out.unlock_pause_ms =
+            ms_of(*pause, 0, kPauseMaxMs, what + "'s unlock_pause_ms");
+    }
+    if (const Value* pause = op.find("step_pause_ms")) {
+        out.step_pause_ms =
+            ms_of(*pause, 0, kPauseMaxMs, what + "'s step_pause_ms");
+    }
+}
+
 plan read_operation(const Value& op, const conversation& c)
 {
     expect(op, Type::object, "an operation");
     only_keys(op,
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
-               "flash", "steps", "leave"},
+               "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
+               "unlock_pause_ms", "step_pause_ms", "retry_ms"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");
@@ -623,6 +677,7 @@ plan read_operation(const Value& op, const conversation& c)
                           "the ranges the helper reads");
     }
     read_leave(op, out);
+    read_pauses(op, out);
     return out;
 }
 

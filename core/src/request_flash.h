@@ -312,6 +312,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         s->part_written.fetch_and(~(1u << o.channel));
     }
     flash_report(s, o, written, held);
+    if (!held) {
+        ecuio_engine_session_returned(e, o.channel);
+    }
     e->operation_hold = false;
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
         drop_word(*b, o);

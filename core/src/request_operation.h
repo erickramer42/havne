@@ -41,6 +41,70 @@
 
 namespace ecuio_operation {
 
+/* A flash's run has no sink */
+inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
+                 uint32_t waited_ms)
+{
+    if (o.p->has_flash) {
+        no_sink none;
+        (void)reply(o.r, bytes, len, waited_ms, none);
+    } else {
+        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
+    }
+}
+
+inline void busy_step(session_run& o, int64_t now_us)
+{
+    if (!o.busy || o.out) {
+        return;
+    }
+    o.busy = false;
+    if (!o.r.canceled && o.r.at != run_stage::done && retry_left(o, now_us)) {
+        o.resend = true;
+        o.pause_until_us = now_us + kBusyGapUs;
+        return;
+    }
+    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
+                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
+    feed(o, no, 3, 0);
+}
+
+/* entering it again would lock the level */
+inline void session_kept(session_run& o, const ecuio_request_engine* e)
+{
+    const run& r = o.r;
+    const ecuio_engine_channel& ch = e->chans[o.channel];
+    if (!programming_of(*o.p) && r.session == ECUIO_STEP_SESSION_EXTENDED &&
+        r.at != run_stage::enter && r.at != run_stage::done && !o.out &&
+        ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
+        stop(o.r, run_end::session_lost);
+    }
+}
+
+inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
+{
+    o.resend = false;
+    if (o.r.canceled) {
+        const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
+                               ECUIO_NRC_BUSY_REPEAT_REQUEST};
+        feed(o, no, 3, 0);
+    } else {
+        offer(o, e, o.last_q, now_us);
+    }
+}
+
+inline void quiet_begin(ecuio_session_t* s, session_run& o,
+                        ecuio_request_engine* e, const run_request& q,
+                        int64_t now_us)
+{
+    aside(s, o, e, q.bytes[0], q.bytes[1]);
+    o.quiet_out = true;
+    o.quiet_first_us = now_us;
+    o.quiet_next_us = o.p->helper.quiet_every_ms != 0
+                          ? now_us + int64_t{o.p->helper.quiet_every_ms} * 1000
+                          : 0;
+}
+
 /* One pass of a run that is the worker's */
 inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                   int64_t now_us)
@@ -52,6 +116,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     take_settled(o, e->chans[o.talk_at].talk);
     own_settle(o, e, now_us);
+    busy_step(o, now_us);
     /* The writer's word, over the machine's complete too: a difference
      * or a file's failure ends the run before its next request */
     const sink_state w = o.sink->state();
@@ -71,21 +136,31 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         check_step(s, o, e, now_us);
     }
     functional_step(s, o, e, now_us);
-    while (!o.checking && r.at != run_stage::done && !o.out && !o.quiet_out &&
-           !t.offered && !t.out && t.result.end == ecuio_talk_end::none) {
+    session_kept(o, e);
+    const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
+    if (!paused) {
+        o.pause_until_us = 0;
+    }
+    while (!paused && !o.checking && r.at != run_stage::done && !o.out &&
+           !o.quiet_out && !t.offered && !t.out &&
+           t.result.end == ecuio_talk_end::none) {
+        if (o.resend) {
+            resend(o, e, now_us);
+            continue;
+        }
         run_request q;
         const run_action a = next(r, q, *o.sink);
         if (a == run_action::send && q.functional) {
-            aside(s, o, e, q.bytes[0], q.bytes[1]);
-            o.quiet_out = true;
+            quiet_begin(s, o, e, q, now_us);
         } else if (a == run_action::send) {
+            o.last_q = q;
             offer(o, e, q, now_us);
         } else if (a == run_action::leave && own_leave(o, e, now_us)) {
             left(r);
         } else if (a == run_action::enter) {
             enter(s, o, e, now_us);
-            if (r.at == run_stage::enter) {
-                break; /* the entry or the attempt runs */
+            if (r.at == run_stage::enter || o.pause_until_us > now_us) {
+                break;
             }
         } else {
             break; /* the leave runs; hold: the ring's room first; done */
@@ -97,16 +172,17 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
 }
 
-/* A flash's run has no sink */
-inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
-                 uint32_t waited_ms)
+/* the 50 02's P2* is in 10 ms */
+inline void p2_star(session_run& o, const uint8_t* bytes, uint32_t len)
 {
-    if (o.p->has_flash) {
-        no_sink none;
-        (void)reply(o.r, bytes, len, waited_ms, none);
-    } else {
-        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
+    if (o.own != own_step::entering || len < 6 || bytes[0] != 0x50 ||
+        bytes[1] != ECUIO_STEP_SESSION_PROGRAMMING) {
+        return;
     }
+    const int64_t star_us =
+        int64_t{static_cast<uint32_t>(bytes[4] << 8 | bytes[5])} * 10000 +
+        kP2StarMarginUs;
+    o.pending_us = (std::min)(star_us, int64_t{kPendingMostMs} * 1000);
 }
 
 /* After the engine took a frame on channel c */
@@ -116,7 +192,11 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     session_run* o = s->operation_live.load(std::memory_order_acquire);
     if (o == nullptr || c != o->talk_at || len == 0 ||
         o->stage.load(std::memory_order_acquire) != kStageRunning || !o->out ||
-        o->fed || o->orphan || o->own_out) {
+        o->fed || o->orphan) {
+        return;
+    }
+    if (o->own_out) {
+        p2_star(*o, bytes, len);
         return;
     }
     const ecuio_engine_channel& ch = e->chans[c];
@@ -139,8 +219,15 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
         }
         return;
     }
+    if (end == ecuio_talk_end::refused && len == 3 &&
+        bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST) {
+        o->fed = true;
+        o->busy = true;
+        return;
+    }
     if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
         o->fed = true;
+        o->busy_since_us = 0;
         const bool left =
             end == ecuio_talk_end::refused && len == 3 &&
             (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
@@ -158,56 +245,78 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     if (ch.talk.out && len == 3 && bytes[0] == ECUIO_NEGATIVE_RESPONSE &&
         bytes[1] == o->sid && bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
         const int64_t waited_us =
-            ch.deadline_us - ECUIO_ENGINE_PENDING_WAIT_US - ch.sent_us;
+            ch.deadline_us - ecuio_engine_pending_wait_us(ch, ch.outstanding) -
+            ch.sent_us;
         const uint32_t waited_ms =
             waited_us > 0 ? static_cast<uint32_t>(waited_us / 1000) : 0;
         feed(*o, bytes, len, waited_ms);
     }
 }
 
+/* before the conversations' step: none asks in the arming pass */
+inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
+                       int64_t now_us)
+{
+    session_run* o = s->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr ||
+        o->stage.load(std::memory_order_acquire) != kStageArmed) {
+        return;
+    }
+    begin(o->r, *o->p, e->write_max);
+    o->r.boot_only = o->recover;
+    if (o->recover) {
+        flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
+                         o->restore ? o->src.bytes.data() : nullptr);
+        e->chans[o->channel].part_written = false;
+    } else {
+        flash_begin(o->f, *o->p, e->write_max,
+                    o->current.empty() ? nullptr : o->current.data(),
+                    o->restore ? o->src.bytes.data() : nullptr);
+    }
+    o->pause_until_us = 0;
+    o->journal_closed = false;
+    check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
+    o->checking = true;
+    o->talk_at = o->channel;
+    o->own = own_step::none;
+    o->own_out = false;
+    o->own_end = ecuio_talk_result{};
+    o->v = volts{};
+    o->v.write = o->write;
+    o->v.ram_only = o->p->has_kernel;
+    o->volts_asked = 0;
+    o->volts_at_us = 0;
+    o->volts_step = 0;
+    o->quiet_out = false;
+    o->quiet_first_us = 0;
+    o->quiet_next_us = 0;
+    o->keep_at_us = 0;
+    o->pending_us = 0;
+    o->unlock_paused = false;
+    o->step_paused = false;
+    o->entry_first_us = 0;
+    o->busy_since_us = 0;
+    o->busy = false;
+    o->resend = false;
+    o->began_us = now_us;
+    e->operation_hold = true;
+    ecuio_session_talk* t = s->talk.get();
+    for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
+        ecuio_conversation_hold(&t->bound[k].conversation, e);
+    }
+    if (session_wanted(o->r) == ECUIO_STEP_SESSION_PROGRAMMING) {
+        ecuio_engine_session_taken(e, o->channel);
+    }
+    record_line(s, *o, ECUIO_OPERATION_END_NONE);
+    o->stage.store(kStageRunning, std::memory_order_release);
+}
+
 /* Once a pass, after the conversations' own step */
 inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
 {
     session_run* o = s->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr) {
-        return;
-    }
-    uint8_t stage = o->stage.load(std::memory_order_acquire);
-    if (stage == kStageArmed) {
-        begin(o->r, *o->p, e->write_max);
-        o->r.boot_only = o->recover;
-        if (o->recover) {
-            flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
-                             o->restore ? o->src.bytes.data() : nullptr);
-            e->chans[o->channel].part_written = false;
-        } else {
-            flash_begin(o->f, *o->p, e->write_max,
-                        o->current.empty() ? nullptr : o->current.data(),
-                        o->restore ? o->src.bytes.data() : nullptr);
-        }
-        o->pause_until_us = 0;
-        o->journal_closed = false;
-        check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
-        o->checking = true;
-        o->talk_at = o->channel;
-        o->own = own_step::none;
-        o->own_out = false;
-        o->own_end = ecuio_talk_result{};
-        o->v = volts{};
-        o->v.write = o->write;
-        o->v.ram_only = o->p->has_kernel;
-        o->volts_asked = 0;
-        o->volts_at_us = 0;
-        o->volts_step = 0;
-        o->quiet_out = false;
-        o->keep_at_us = 0;
-        o->began_us = now_us;
-        e->operation_hold = true;
-        record_line(s, *o, ECUIO_OPERATION_END_NONE);
-        stage = kStageRunning;
-        o->stage.store(stage, std::memory_order_release);
-    }
-    if (stage != kStageRunning) {
+    if (o == nullptr ||
+        o->stage.load(std::memory_order_acquire) != kStageRunning) {
         return;
     }
     if (o->p->has_flash) {
@@ -241,10 +350,14 @@ inline int64_t wait_us(ecuio_session_t* s, const ecuio_request_engine* e,
                           : o->pause_until_us > now_us
                               ? o->pause_until_us - now_us
                               : 0;
-    const int64_t keep =
-        (std::min)(pause, o->keep_at_us == 0       ? INT64_MAX
-                          : o->keep_at_us > now_us ? o->keep_at_us - now_us
-                                                   : 0);
+    const int64_t burst = o->quiet_next_us == 0 ? INT64_MAX
+                          : o->quiet_next_us > now_us
+                              ? o->quiet_next_us - now_us
+                              : 0;
+    const int64_t kept = o->keep_at_us == 0       ? INT64_MAX
+                         : o->keep_at_us > now_us ? o->keep_at_us - now_us
+                                                  : 0;
+    const int64_t keep = (std::min)((std::min)(pause, burst), kept);
     if (o->out) {
         return e->chans[o->talk_at].talk.result.end != ecuio_talk_end::none
                    ? 0
@@ -266,6 +379,8 @@ inline void on_close(ecuio_session_t* s, ecuio_request_engine* e)
         return;
     }
     e->operation_hold = false;
+    e->chans[o->channel].run_entry = false;
+    ecuio_engine_session_returned(e, o->channel);
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o->channel)) {
         drop_word(*b, *o);
     }
