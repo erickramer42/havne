@@ -44,6 +44,10 @@ constexpr uint8_t kStageArmed = 1;   /* filled: the worker's to take */
 constexpr uint8_t kStageRunning = 2; /* the worker's */
 constexpr uint8_t kStageEnded = 3;   /* the caller's again */
 
+constexpr uint8_t kGateOpen = 0;
+constexpr uint8_t kGateCanceled = 1;
+constexpr uint8_t kGatePassed = 2; /* the first erase went: no clean cancel */
+
 /* The worker's wait while a run has no request out: for the ring's room,
  * the session's entry, the unlock's end or the seal */
 constexpr int64_t kPollUs = 5000;
@@ -90,6 +94,7 @@ struct session_run {
 
     std::atomic<uint8_t> stage{kStageIdle};
     std::atomic<bool> cancel{false};
+    std::atomic<uint8_t> gate{kGateOpen};
 
     /* The worker's */
     run r;

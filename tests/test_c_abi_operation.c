@@ -125,6 +125,8 @@ int c_abi_operation(void)
                    ECUIO_ERR_NULL_ARGUMENT;
     ok = ok && ecuio_session_operation_cancel(NULL) == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok &&
+         ecuio_session_operation_cancel_clean(NULL) == ECUIO_ERR_NULL_ARGUMENT;
+    ok = ok &&
          ecuio_session_get_operation(NULL, &state) == ECUIO_ERR_NULL_ARGUMENT;
     memset(&recovery, 0, sizeof recovery);
     recovery.struct_size = sizeof recovery;

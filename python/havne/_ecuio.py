@@ -2640,6 +2640,7 @@ FUNCTIONS = {
     'ecuio_session_journal_folder': (c_int, [POINTER(ecuio_session_t), c_char_p]),  # operation.h
     'ecuio_session_keep_awake': (c_int, [POINTER(ecuio_session_t), c_uint32, c_char_p]),  # core.h
     'ecuio_session_operation_cancel': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
+    'ecuio_session_operation_cancel_clean': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
     'ecuio_session_operation_restore': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p, c_char_p]),  # operation.h
     'ecuio_session_operation_start': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p]),  # operation.h
     'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h

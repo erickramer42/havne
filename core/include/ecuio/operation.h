@@ -348,6 +348,8 @@ ecuio_status_t ecuio_session_operation_restore(
  * a NULL session.
  */
 ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session);
+/* As _cancel, refused once a flash's first erase has gone: ECUIO_ERR_IN_USE */
+ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);
 
 /*
  * The run's state into out: the one under way, else the last one's end,
