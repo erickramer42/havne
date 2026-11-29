@@ -46,6 +46,8 @@ struct Clears {
     std::vector<Sent> sent;
     std::vector<int64_t> reply_at;
     std::vector<Bytes> reply;
+    std::vector<Bytes> follow; /* a second reply, follow_us after the first */
+    int64_t follow_us = 0;
     std::function<Bytes(uint32_t, const Bytes&)> respond =
         [](uint32_t, const Bytes& q) { return answer(q); };
 
@@ -78,6 +80,7 @@ struct Clears {
         ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
         reply_at.assign(chans, INT64_MAX);
         reply.assign(chans, {});
+        follow.assign(chans, {});
         if (engine_row) {
             const uint8_t q[2] = {0x01, 0x0C};
             ASSERT_EQ(ecuio_engine_add(&e, 0, q, 2),
@@ -99,6 +102,7 @@ struct Clears {
                 (void)ecuio_engine_on_frame(
                     &e, c, reply[c].data(),
                     static_cast<uint16_t>(reply[c].size()), now, nullptr);
+                take_follow(c);
             }
             (void)ecuio_engine_expire(&e, c, now);
         }
@@ -113,9 +117,21 @@ struct Clears {
             ecuio_engine_sent(&e, c, r, true, now);
             reply[c] = respond(c, b);
             reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
+            if (reply[c].empty()) {
+                take_follow(c);
+            }
         }
         (void)ecuio_engine_modules_settle(&e, now);
         now += kMs;
+    }
+
+    void take_follow(uint32_t c)
+    {
+        if (!follow[c].empty()) {
+            reply[c].swap(follow[c]);
+            follow[c].clear();
+            reply_at[c] = now + follow_us;
+        }
     }
 
     void until(int64_t t_us)
@@ -612,6 +628,11 @@ TEST_F(ClearRequestTest, AModulesOwnClearSendsFourteenAndReadsAgain)
     EXPECT_EQ(m.codes(1).read_id, 2u);
     EXPECT_GT(m.e.chans[1].diag.generation, diag) << "J1979's read again";
     EXPECT_NE(m.e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
+    ecuio_engine_read_codes(&m.e, 1, 0, 3);
+    m.until(m.now + 1000 * kMs);
+    EXPECT_EQ(m.codes(1).read_id, 3u);
+    EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_NONE) << "a later read's own";
+    EXPECT_EQ(m.codes(1).flags & ECUIO_MODULE_CODES_CLEAR_RPM, 0u);
 }
 
 /* The group's three bytes, high first; past 24 bits is no request */
@@ -621,7 +642,7 @@ TEST_F(ClearRequestTest, AModulesClearCarriesItsGroup)
     ASSERT_NO_FATAL_FAILURE(m.make(2));
     m.read_codes({1});
     EXPECT_FALSE(m.own({1}, 0x1000000u));
-    EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_NONE);
+    EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_REPORT_CHANGED);
     ASSERT_TRUE(m.own({1}, 0x123456u));
     m.until(m.now + 3000 * kMs);
     EXPECT_EQ(m.set_of({0x14, 0x12, 0x34, 0x56}), Chans{1});
@@ -651,12 +672,15 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
          ECUIO_CLEAR_REPORT_CHANGED},
         {"refused", {0x7F, 0x19, 0x11}, none, 0, ECUIO_CLEAR_NOT_READ},
         {"silent", {}, none, 0, ECUIO_CLEAR_NOT_READ},
+        {"asked again", listed,
+         [](Clears& m) { m.e.chans[1].codes.again = true; }, 0,
+         ECUIO_CLEAR_REPORT_CHANGED},
         {"part-written", listed,
          [](Clears& m) { m.e.chans[1].part_written = true; }, 0,
-         ECUIO_CLEAR_NONE},
+         ECUIO_CLEAR_REPORT_CHANGED},
         {"functional", listed,
          [](Clears& m) { m.e.chans[1].functional = true; }, 0,
-         ECUIO_CLEAR_NONE},
+         ECUIO_CLEAR_REPORT_CHANGED},
     };
     for (const Row& row : rows) {
         const auto held = std::make_unique<Clears>();
@@ -673,6 +697,8 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
         EXPECT_TRUE(m.senders(kRpm).empty()) << row.name;
         EXPECT_TRUE(m.senders(kAll).empty()) << row.name;
         EXPECT_EQ(m.codes(1).clear, row.outcome) << row.name;
+        EXPECT_EQ(m.codes(1).flags & ECUIO_MODULE_CODES_CLEARING, 0u)
+            << row.name;
     }
 }
 
@@ -706,33 +732,46 @@ TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
 TEST_F(ClearRequestTest, AModulesClearsAnswerSaysWhetherItsReadAgain)
 {
     struct Row {
+        const char* name;
         Bytes reply;
+        Bytes then;
+        int64_t then_ms;
         uint8_t outcome;
         uint8_t nrc;
         size_t reads;
     };
+    const Bytes pending = {0x7F, 0x14, 0x78};
     const Row rows[] = {
-        {{0x54}, ECUIO_CLEAR_CLEARED, 0, 1},
-        {{0x7F, 0x14, 0x22}, ECUIO_CLEAR_REFUSED, 0x22, 0},
-        {{}, ECUIO_CLEAR_UNANSWERED, 0, 1},
+        {"54", {0x54}, {}, 0, ECUIO_CLEAR_CLEARED, 0, 1},
+        {"refused", {0x7F, 0x14, 0x22}, {}, 0, ECUIO_CLEAR_REFUSED, 0x22, 0},
+        {"silent", {}, {}, 0, ECUIO_CLEAR_UNANSWERED, 0, 1},
+        {"78 then 54", pending, {0x54}, 3000, ECUIO_CLEAR_CLEARED, 0, 1},
+        {"78 alone", pending, {}, 0, ECUIO_CLEAR_UNANSWERED, 0, 1},
+        {"a 44", {0x44}, {}, 0, ECUIO_CLEAR_UNANSWERED, 0, 1},
+        {"54 past the wait", {}, {0x54}, 2000, ECUIO_CLEAR_UNANSWERED, 0, 1},
     };
     for (const Row& row : rows) {
         const auto held = std::make_unique<Clears>();
         Clears& m = *held;
-        m.respond = [&row](uint32_t, const Bytes& q) {
-            return q == kAll ? row.reply : Clears::answer(q);
+        m.follow_us = row.then_ms * kMs;
+        m.respond = [&row, &m](uint32_t c, const Bytes& q) {
+            if (q != kAll) {
+                return Clears::answer(q);
+            }
+            m.follow[c] = row.then;
+            return row.reply;
         };
         ASSERT_NO_FATAL_FAILURE(m.make(2));
         m.read_codes({1});
         const uint32_t diag = m.e.chans[1].diag.generation;
         ASSERT_TRUE(m.own({1}));
-        m.until(m.now + 3000 * kMs);
+        m.until(m.now + 9000 * kMs);
         const int64_t at = m.first(kAll);
-        EXPECT_EQ(m.codes(1).clear, row.outcome) << int{row.outcome};
-        EXPECT_EQ(m.codes(1).clear_nrc, row.nrc) << int{row.outcome};
-        EXPECT_EQ(m.sent_on(1, kList, at), row.reads) << int{row.outcome};
+        EXPECT_EQ(m.codes(1).clear, row.outcome) << row.name;
+        EXPECT_EQ(m.codes(1).clear_nrc, row.nrc) << row.name;
+        EXPECT_EQ(m.sent_on(1, kList, at), row.reads) << row.name;
         EXPECT_EQ(m.e.chans[1].diag.generation > diag, row.reads > 0)
-            << int{row.outcome};
+            << row.name;
     }
 }
 
@@ -779,6 +818,19 @@ TEST_F(ClearRequestTest, AModulesClearCallRefusesThenClearsTheMock)
     EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0), ECUIO_ERR_IN_USE)
         << "part-written";
     s->part_written.fetch_and(~1u);
+    const uint32_t tx = s->module_tx[0];
+    s->module_tx[0] = 0x7DF;
+    EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a module's own clear goes to its physical ID: channel 0 is "
+                 "functional");
+    s->module_tx[0] = tx;
+    s->codes.askable = false;
+    EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a session that asks nothing";
+    s->codes.askable = true;
     ASSERT_EQ(
         ecuio_session_clear_module_codes(s, &ok, 1, ECUIO_CLEAR_ALLOW_RUNNING),
         ECUIO_OK);

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -310,4 +311,34 @@ TEST(SessionOperationTest, ARecoveryThatEndsHeldSendsNoRoutine)
     const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
     EXPECT_EQ(at_of(sent, kRoutine), sent.size());
     EXPECT_EQ(at_of(sent, kClear), sent.size());
+}
+
+/* A run under way refuses a clear, the 04's and the 14's, and a clear
+ * running refuses a run's start */
+TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("extended", ""))));
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_module_clear_t own = {0, 0, ECUIO_MODULE_CLEAR_ALL, 0};
+    EXPECT_EQ(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a run is under way in this session");
+    EXPECT_EQ(ecuio_session_clear_module_codes(b.s, &own, 1, 0),
+              ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a run is under way in this session");
+    b.until_ended();
+
+    Bench c;
+    ASSERT_NO_FATAL_FAILURE(c.start(made_of(plan_of("extended", ""))));
+    {
+        const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
+        ++c.s->clear_requests;
+    }
+    EXPECT_EQ(c.begin(), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a clear of trouble codes is under way in this session");
+    const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
+    c.s->clear_ended = c.s->clear_requests;
 }
