@@ -287,16 +287,25 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
 
 TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
 {
-    std::vector<uint32_t> actions;
-    for (const ecuio_consent_line_t& l :
-         lines_of(ECUIO_CONFIRM_FLASH, ecuio_confirm_line)) {
-        if ((l.flags & ECUIO_CONSENT_LINE_ACTION) != 0) {
-            actions.push_back(l.id);
-        }
+    const std::vector<uint32_t> repeat = {
+        ECUIO_CONSENT_LINE_ENGINE_STATE,   ECUIO_CONSENT_LINE_LOCKOUT,
+        ECUIO_CONSENT_LINE_LOCKOUT_COUNT,  ECUIO_CONSENT_LINE_POWER,
+        ECUIO_CONSENT_LINE_BRICKED,        ECUIO_CONSENT_LINE_NO_UNDO,
+        ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+        ECUIO_CONSENT_LINE_MONITORS,       ECUIO_CONSENT_LINE_OWN_RISK};
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), repeat);
+
+    std::map<uint32_t, uint32_t> flags;
+    for (const ecuio_consent_line_t& l : every_line()) {
+        flags[l.id] = l.flags;
     }
-    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), actions);
-    EXPECT_EQ(actions.back(), ECUIO_CONSENT_LINE_OWN_RISK);
-    EXPECT_LT(actions.size(), confirmed(ECUIO_CONFIRM_FLASH).size());
+    for (const uint32_t id :
+         {ECUIO_CONSENT_LINE_POWER_READ, ECUIO_CONSENT_LINE_RECOVERY,
+          ECUIO_CONSENT_LINE_MONITORS}) {
+        EXPECT_EQ(flags.at(id), ECUIO_CONSENT_LINE_ACTION) << id;
+    }
+    EXPECT_EQ(flags.at(ECUIO_CONSENT_LINE_ROAD_USE), 0u)
+        << "a heading at a confirmation, never in full";
 
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
