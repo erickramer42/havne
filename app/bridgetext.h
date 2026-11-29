@@ -5,6 +5,7 @@
 
 #include <QString>
 #include <QDir>
+#include <QLocale>
 #include <QStandardPaths>
 #include <QtGlobal>
 
@@ -69,6 +70,13 @@ inline QString detailOr(ecuio_status_t rc)
     return detail != nullptr && detail[0] != '\0'
                ? QString::fromUtf8(detail)
                : QString::fromUtf8(ecuio_status_string(rc));
+}
+
+// As the QML's valueText: Qt.locale() is QLocale()'s default
+inline QString valueText(double value, int decimals, const QString& unit)
+{
+    const QString number = QLocale().toString(value, 'f', decimals);
+    return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
 }
 
 // A clear's vehicle speed in the unit system, converted by core
