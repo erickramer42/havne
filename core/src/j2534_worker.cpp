@@ -229,10 +229,10 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
     e.aside_due = false;
     uint8_t msg[J2534_ADDR_LEN + sizeof e.aside];
     pack_be32(msg, e.aside_tx);
-    memcpy(msg + J2534_ADDR_LEN, e.aside, sizeof e.aside);
+    memcpy(msg + J2534_ADDR_LEN, e.aside, e.aside_len);
     uint32_t written = 0;
     (void)ecuio_j2534_write_frame(
-        t->handle, t->channel, msg, sizeof msg,
+        t->handle, t->channel, msg, J2534_ADDR_LEN + e.aside_len,
         t->chans[0].addr_flags | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0, &written);
 }
 

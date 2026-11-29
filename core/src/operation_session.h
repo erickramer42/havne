@@ -106,6 +106,7 @@ struct session_run {
     bool word_given = false; /* the owed word went to the conversation */
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
+    uint8_t closing_at = 0;
     uint32_t ends_at = 0;     /* the report's words_ended at the word */
     uint32_t unlocks = 0;     /* attempts that opened the level */
     uint32_t status_logged = 0; /* the helper's starts whose status is logged */
@@ -116,6 +117,9 @@ struct session_run {
     bool step_paused = false;
     bool busy = false;
     bool resend = false;
+    bool closing_out = false;
+    bool closing_aside = false;
+    bool closing_stopped = false;
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
@@ -130,6 +134,8 @@ struct session_run {
     bool own_out = false; /* the talk out is the session's */
     bool journal_closed = false;
     ecuio_talk_result own_end;
+    ecuio_talk_result closing_end;
+    bool closing_told = true;
     bool identity_judged = false;
     identity verdict = identity::unchecked;
     char identity_words[160] = {};

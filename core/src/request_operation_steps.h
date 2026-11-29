@@ -5,6 +5,7 @@
 #include "host_awake.h"
 #include "operation_session.h"
 #include "recorder.h"
+#include "request_operation_closing.h"
 #include "request_engine.h"
 #include "session.h"
 
@@ -403,6 +404,9 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
  * nothing is left to leave. */
 inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
+    if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
+        return false;
+    }
     if (o.own == own_step::entered || o.own == own_step::tried) {
         const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
         if (offer_own(o, e, reset ? kEcuReset : ECUIO_SESSION_CONTROL,
@@ -583,6 +587,15 @@ inline void take_settled(session_run& o, ecuio_engine_talk_state& t)
         return;
     }
     o.out = false;
+    if (o.closing_out) {
+        o.closing_out = false;
+        o.fed = false;
+        o.orphan = false;
+        o.closing_stopped = res.end == ecuio_talk_end::unsent;
+        o.closing_end = res;
+        o.closing_told = false;
+        return;
+    }
     if (o.own_out) {
         o.own_out = false;
         o.fed = false;
@@ -629,13 +642,6 @@ inline void offer(session_run& o, ecuio_request_engine* e, const run_request& q,
     } else {
         stop(o.r, run_end::link_lost); /* the start judged every request */
     }
-}
-
-/* A line for the transport's own log; one past the slot's room is lost */
-inline char* log_slot(ecuio_session_t* s)
-{
-    ecuio_run_lines& l = s->run_lines;
-    return l.count < ecuio_run_lines::kMost ? l.text[l.count++] : nullptr;
 }
 
 inline const char* reading(char (&out)[12], int64_t n)
@@ -817,8 +823,12 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.out) {
         return; /* a talk given up is taken first: the slot is left free */
     }
+    closing_told(s, o);
     if (!own_leave(o, e, now_us)) {
         return; /* the hold stands until the session is left */
+    }
+    if (closing_due(s, o, e, now_us)) {
+        return;
     }
     ecuio_engine_session_returned(e, o.channel);
     e->chans[o.channel].run_entry = false;
@@ -861,17 +871,6 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     } else if (w != sink_state::writing) {
         end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words());
     }
-}
-
-/* A functional request handed to the worker: to 0x18DB33F1 from a 29-bit
- * module, else 0x7DF */
-inline void aside(const ecuio_session_t* s, const session_run& o,
-                  ecuio_request_engine* e, uint8_t sid, uint8_t sub)
-{
-    e->aside[0] = sid;
-    e->aside[1] = sub;
-    e->aside_tx = s->module_tx[o.channel] > 0x7FFu ? 0x18DB33F1u : 0x7DFu;
-    e->aside_due = true;
 }
 
 /* The quieter written settles the machine and starts the keep-alive,

@@ -960,8 +960,10 @@
         "functional": {
           "description": "Sent to every module: a clear's alone.",
           "type": "boolean"
-        }
+        },
+        "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
       },
+      "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
       "if": {"properties": {"request": {"pattern": "^31"}}},
       "then": {"properties": {"functional": {"const": false}}}
     },

@@ -182,10 +182,12 @@ struct Bench {
     {
         if (e->aside_due) {
             e->aside_due = false;
-            functional.emplace_back(e->aside_tx, Bytes(e->aside, e->aside + 2));
+            functional.emplace_back(e->aside_tx,
+                                    Bytes(e->aside, e->aside + e->aside_len));
             functional_at.push_back(now);
             functional_after.push_back(sent.size());
-            ecuio_sim_session_functional(node.s, true, now, e->aside, 2);
+            ecuio_sim_session_functional(node.s, true, now, e->aside,
+                                         e->aside_len);
         }
     }
 

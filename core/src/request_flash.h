@@ -345,6 +345,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
         return;
     }
+    closing_told(s, o);
     if (written || !f.floor) {
         if (!own_leave(o, e, now_us)) {
             return;
@@ -357,6 +358,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         s->part_written.fetch_or(1u << o.channel);
     } else if (o.recover) {
         s->part_written.fetch_and(~(1u << o.channel));
+    }
+    if (closing_due(s, o, e, now_us)) {
+        return;
     }
     flash_report(s, o, written, held);
     if (!held) {

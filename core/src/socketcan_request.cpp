@@ -735,9 +735,9 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
         e.aside_due = false;
         isotp_can f;
         f.id = e.aside_tx;
-        f.data[0] = sizeof e.aside;
-        std::memcpy(f.data + 1, e.aside, sizeof e.aside);
-        isotp_pad(&f, 1 + sizeof e.aside);
+        f.data[0] = e.aside_len;
+        std::memcpy(f.data + 1, e.aside, e.aside_len);
+        isotp_pad(&f, 1u + e.aside_len);
         (void)write_frame(t->fd, f, e.aside_tx > 0x7FFu);
     }
     for (uint32_t c = 0; c < t->chan_count; ++c) {

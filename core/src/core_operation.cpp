@@ -144,10 +144,10 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags &
-         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
-           ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE)) != 0) {
+    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+                     ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
+                     ECUIO_OPERATION_MAY_CLEAR)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -272,6 +272,20 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
                       "confirm the vehicle is parked first: ignition on, not "
                       "Ready; engine off by the key, not by start-stop; in P "
                       "or neutral with the parking brake on");
+    }
+    const uint32_t clear = ecuio_operation::clear_confirm_of(p);
+    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && scheme_of(s->uri) == "elm327") {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "the plan ends by clearing every module's codes, a "
+                      "functional request this ELM327 run doesn't send");
+    }
+    if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      clear == ECUIO_CONFIRM_CLEAR_EVERY
+                          ? "the plan ends by clearing every module's trouble "
+                            "codes: confirm the clear first"
+                          : "the plan ends by clearing the module's trouble "
+                            "codes: confirm the clear first");
     }
     if (flash && (flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,

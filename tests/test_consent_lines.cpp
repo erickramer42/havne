@@ -111,7 +111,10 @@ constexpr uint32_t kConfirms[] = {ECUIO_CONFIRM_UNLOCK,
                                   ECUIO_CONFIRM_RESTORE_COPY,
                                   ECUIO_CONFIRM_RESTORE_FILE,
                                   ECUIO_CONFIRM_RECOVERY,
-                                  ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT};
+                                  ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT,
+                                  ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR,
+                                  ECUIO_CONFIRM_FLASH |
+                                      ECUIO_CONFIRM_CLEAR_EVERY};
 
 size_t count(const std::string& text, const std::string& what)
 {
@@ -123,16 +126,23 @@ size_t count(const std::string& text, const std::string& what)
     return n;
 }
 
-std::vector<ecuio_consent_line_t> every_line()
+std::vector<ecuio_consent_line_t> confirm_lines()
+{
+    std::vector<ecuio_consent_line_t> out;
+    for (const uint32_t c : kConfirms) {
+        for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
+            out.push_back(l);
+        }
+    }
+    return out;
+}
+
+/* What a consent screen shows, a confirmation's own lines left out */
+std::vector<ecuio_consent_line_t> consent_lines()
 {
     std::vector<ecuio_consent_line_t> out;
     for (const uint32_t set : kSets) {
         for (const ecuio_consent_line_t& l : lines_of(set)) {
-            out.push_back(l);
-        }
-    }
-    for (const uint32_t c : kConfirms) {
-        for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
             out.push_back(l);
         }
     }
@@ -153,6 +163,33 @@ std::vector<ecuio_consent_line_t> every_line()
         }
     }
     return out;
+}
+
+std::vector<ecuio_consent_line_t> every_line()
+{
+    std::vector<ecuio_consent_line_t> out = consent_lines();
+    for (const ecuio_consent_line_t& l : confirm_lines()) {
+        out.push_back(l);
+    }
+    return out;
+}
+
+std::string hashed(const std::vector<ecuio_consent_line_t>& lines,
+                   const std::map<uint32_t, ecuio_consent_line_t>& left_out)
+{
+    std::map<uint32_t, ecuio_consent_line_t> by_id;
+    for (const ecuio_consent_line_t& l : lines) {
+        if (left_out.count(l.id) == 0) {
+            by_id[l.id] = l;
+        }
+    }
+    std::string all;
+    for (const auto& [id, l] : by_id) {
+        all += std::to_string(id) + '\x1f' + l.key + '\x1f' +
+               std::to_string(l.flags) + '\x1f' + l.heading + '\x1f' + l.text +
+               '\x1e';
+    }
+    return ecuio_sha256::hex_of(all.data(), all.size());
 }
 
 uint32_t set_of(const std::string& json)
@@ -280,6 +317,26 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
                       {ECUIO_CONSENT_LINE_RECOVERY, monitors},
                       exposures,
                       {road, data, own}}));
+    EXPECT_EQ(
+        confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR),
+        (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
+                               ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+                               ECUIO_CONSENT_LINE_CLEAR_MODULE,
+                               ECUIO_CONSENT_LINE_EMISSIONS_READ,
+                               ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
+                        ECUIO_CONFIRM_CLEAR_EVERY),
+              joined({write_actions,
+                      {ECUIO_CONSENT_LINE_CLEAR_EVERY, monitors},
+                      exposures,
+                      {road, own}}))
+        << "every module's clear names the wider";
+    ecuio_consent_line_t none{};
+    none.struct_size = sizeof none;
+    EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_UNLOCK | ECUIO_CONFIRM_CLEAR, 0,
+                                 &none),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "an unlock clears nothing";
 
     for (const uint32_t c : kConfirms) {
         for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
@@ -320,7 +377,7 @@ TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
     for (const uint32_t c : {0u, 7u, ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_RESTORE_FILE | ECUIO_CONFIRM_REPEAT,
-                             ECUIO_CONFIRM_FLASH | 0x200u}) {
+                             ECUIO_CONFIRM_FLASH | 0x800u}) {
         EXPECT_EQ(ecuio_confirm_line(c, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
             << c;
     }
@@ -516,22 +573,22 @@ TEST(ConsentLinesTest, AFillPutsEachValueInItsPlaceholder)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+/* The version tracks what a consent shows; a confirmation's own lines
+ * move no record's words, so they are pinned apart */
 TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
 {
-    std::map<uint32_t, ecuio_consent_line_t> by_id;
-    for (const ecuio_consent_line_t& l : every_line()) {
-        by_id[l.id] = l;
-    }
-    std::string all;
-    for (const auto& [id, l] : by_id) {
-        all += std::to_string(id) + '\x1f' + l.key + '\x1f' +
-               std::to_string(l.flags) + '\x1f' + l.heading + '\x1f' + l.text +
-               '\x1e';
+    std::map<uint32_t, ecuio_consent_line_t> shown;
+    for (const ecuio_consent_line_t& l : consent_lines()) {
+        shown[l.id] = l;
     }
     EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
     EXPECT_EQ(
-        ecuio_sha256::hex_of(all.data(), all.size()),
-        "3570ee5a05355c368941396c4fa457bfcacb2d2adfc16014aa0e09520e381139")
-        << "a changed word moves this hash and ECUIO_CONSENT_TEXT_VERSION "
-           "together";
+        hashed(consent_lines(), {}),
+        "d3885d1d698ba8248e45492b328fc9e5761d473b345c86e0e523462032ccbdbe")
+        << "a changed word a consent shows moves this hash and "
+           "ECUIO_CONSENT_TEXT_VERSION together";
+    EXPECT_EQ(
+        hashed(confirm_lines(), shown),
+        "75b144adb513f37813066999858f30d3d673cf80c3b613df8e9c623f7bc25a7b")
+        << "a confirmation's own words";
 }

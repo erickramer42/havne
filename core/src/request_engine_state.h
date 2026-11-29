@@ -511,7 +511,8 @@ struct ecuio_request_engine {
     bool operation_hold = false;
     /* An operation's functional 10 82 or 3E 80: the worker writes it as
      * one Single Frame to aside_tx and clears aside_due; never answered */
-    uint8_t aside[2] = {};
+    uint8_t aside[4] = {};
+    uint8_t aside_len = 0;
     uint32_t aside_tx = 0;
     bool aside_due = false;
     /* The set derives more requests than a rotation holds: a row takes
