@@ -37,8 +37,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore);
 
-/* The copy a flash's or restore's sectors are judged by, as a recovery
- * would take it, and no older than the module's last flash */
+/* Held to a recovery's rules, and no older than the module's last flash */
 ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
                                  const plan& p, const std::string& folder,
                                  const char* copy);
