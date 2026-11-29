@@ -47,9 +47,6 @@ inline uint32_t clear_codes(ecuio_sim* s, sim_node& n, const uint8_t* req,
                             uint32_t len, bool functional, uint8_t* out)
 {
     using ecuio_sim_detail::refuse;
-    if (functional) {
-        ecuio_sim_security_between(n.session.security);
-    }
     const ecuio_sim_codes_form form =
         ecuio_sim_codes_form_of(s->ecu.config.codes, n.reply_id);
     const uint8_t nrc = len != ECUIO_CLEAR_UDS_LEN              ? 0x13

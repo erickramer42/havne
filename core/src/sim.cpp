@@ -81,10 +81,6 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
     if (s->ecu.recording == nullptr) {
         n.session.security.strict = s->strict.load(std::memory_order_relaxed);
     }
-    if (s->ecu.recording == nullptr && len > 0 &&
-        req[0] == ECUIO_CLEAR_UDS_SERVICE) {
-        return clear_codes(s, n, req, len, functional, out);
-    }
     if (s->ecu.config.boot.on && !engine) {
         bool cleared = false;
         const uint32_t m =
@@ -126,6 +122,10 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
     }
     if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {
         return functional ? 0 : answer_codes(s, n, req, len, out);
+    }
+    if (s->ecu.recording == nullptr && len > 0 &&
+        req[0] == ECUIO_CLEAR_UDS_SERVICE) {
+        return clear_codes(s, n, req, len, functional, out);
     }
     if (n.from_set &&
         (n.role != sim_role::engine || (len > 0 && req[0] == 0x22))) {
