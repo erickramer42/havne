@@ -55,20 +55,23 @@ void sent(ecuio_sim* s, const sim_sending& r)
 
 /* n's answer to a whole request, into out: the profile's DIDs, the
  * engine ECU's or modules=2's module's; 0 for none */
+static uint32_t answer_gateway(ecuio_sim* s, sim_node& n, const uint8_t* req,
+                               uint32_t len, uint8_t* out)
+{
+    const bool was = n.session.security.unlocked != 0;
+    const uint32_t m = ecuio_sim_gateway_answer(
+        s->ecu.config.gateway, n.session, s->ecu.time_us, req, len, out);
+    ecuio_sim_gateway_count_answer(s->gateway_tally, was, n.session, req, len,
+                                   out, m);
+    publish_gateway(s);
+    return m;
+}
+
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out)
 {
     if (n.role == sim_role::gateway) {
-        if (functional) {
-            return 0;
-        }
-        const bool was = n.session.security.unlocked != 0;
-        const uint32_t m = ecuio_sim_gateway_answer(
-            s->ecu.config.gateway, n.session, s->ecu.time_us, req, len, out);
-        ecuio_sim_gateway_count_answer(s->gateway_tally, was, n.session, req,
-                                       len, out, m);
-        publish_gateway(s);
-        return m;
+        return functional ? 0 : answer_gateway(s, n, req, len, out);
     }
     /* sessions=1's modules take 10 03 but have no security access */
     const bool engine = n.role == sim_role::engine && !n.from_set;
