@@ -462,7 +462,6 @@ inline bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
     r.flags &= ~(ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH);
     ++r.generation;
     if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
-        ecuio_engine_codes_asks(ch) || ch.codes.out ||
         r.generation != generation + 1) {
         r.clear = ECUIO_CLEAR_REPORT_CHANGED;
         return false;
