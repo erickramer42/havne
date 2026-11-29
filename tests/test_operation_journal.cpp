@@ -225,7 +225,7 @@ TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     journal_mark m;
     m.state = journal_state::writing;
-    for (const std::string own : {std::string(), std::string(64, 'a')}) {
+    for (const std::string& own : {std::string(), std::string(64, 'a')}) {
         journal_head h = head_of();
         h.own_restore = true;
         h.own = own;
@@ -242,7 +242,7 @@ TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
     const std::string plain = ecuio_operation::journal_text(head_of(), m);
     EXPECT_EQ(plain.find("\"own\""), std::string::npos);
     const std::string at = ",\n  \"utc\"";
-    for (const std::string odd :
+    for (const std::string& odd :
          {std::string("[]"), std::string("\"\""),
           "{\"sha256\": \"" + std::string(63, 'a') + "\"}",
           "{\"sha256\": \"" + std::string(64, 'A') + "\"}",
