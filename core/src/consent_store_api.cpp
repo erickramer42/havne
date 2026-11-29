@@ -58,7 +58,17 @@ void fill(const record& r, ecuio_consent_record_t* out)
     copy_text(f.publisher, sizeof f.publisher, r.publisher);
     copy_text(f.name, sizeof f.name, r.name);
     f.flags = r.file ? ECUIO_CONSENT_RECORD_FILE : 0u;
+    f.text_version = r.text_version;
+    f.set = r.set;
     *out = f;
+}
+
+bool asks_again(const record& have, uint32_t set)
+{
+    ecuio_consent_record_t f{};
+    fill(have, &f);
+    uint32_t why = 0;
+    return ecuio_consent_again(&f, set, &why) != ECUIO_OK || why != 0;
 }
 
 /* The status a failed save answers, its words set */
@@ -257,17 +267,27 @@ namespace {
 /* Under the owner's mutex, refreshed; a fingerprint given keeps its first */
 ecuio_status_t add_record(consent_owner& o, record r)
 {
-    if (ecuio_consent::store_find(o.store, r.fingerprint) != nullptr) {
+    const record* have = ecuio_consent::store_find(o.store, r.fingerprint);
+    if (have != nullptr && !asks_again(*have, r.set)) {
         return ECUIO_OK;
     }
-    if (o.store.records.size() >= ecuio_consent::kStoreMaxEntries) {
+    if (have == nullptr &&
+        o.store.records.size() >= ecuio_consent::kStoreMaxEntries) {
         ecuio_detail_set("the consent store holds %u consents and has no "
                          "room: withdraw one first",
                          static_cast<unsigned>(o.store.records.size()));
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     ecuio_consent::store next = o.store;
-    next.records.push_back(std::move(r));
+    auto stale = std::find_if(
+        next.records.begin(), next.records.end(), [&r](const record& x) {
+            return std::memcmp(x.fingerprint, r.fingerprint, 32) == 0;
+        });
+    if (stale != next.records.end()) {
+        *stale = std::move(r);
+    } else {
+        next.records.push_back(std::move(r));
+    }
     std::string why;
     const store_io io = ecuio_consent::store_save(o.path, &next, &why);
     if (io != store_io::ok && next.on_disk == o.store.on_disk) {
@@ -331,6 +351,11 @@ ecuio_status_t ecuio_consent_store_give(ecuio_consent_store_t* store,
     if (!utc_ok(utc)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    uint32_t set = 0;
+    const ecuio_status_t judged = ecuio_plugin_consent_set(plugin, &set);
+    if (judged != ECUIO_OK) {
+        return judged;
+    }
     consent_owner& o = *store->ref.get();
     const std::lock_guard<std::mutex> hold(o.mutex);
     const ecuio_status_t fresh = refresh(o);
@@ -345,6 +370,8 @@ ecuio_status_t ecuio_consent_store_give(ecuio_consent_store_t* store,
         std::memcpy(r.terms_sha256, plugin->publisher->terms_sha256, 32);
         r.publisher = plugin->publisher->name;
         r.given_utc = static_cast<int64_t>(utc);
+        r.text_version = ECUIO_CONSENT_TEXT_VERSION;
+        r.set = set;
         return add_record(o, std::move(r));
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
@@ -367,6 +394,8 @@ ecuio_status_t ecuio_consent_store_give_file(ecuio_consent_store_t* store,
         record r;
         r.file = true;
         r.name = name;
+        r.text_version = ECUIO_CONSENT_TEXT_VERSION;
+        r.set = ECUIO_CONSENT_SET_CONVERSATION;
         ecuio_sha256::hasher h;
         h.add(bytes, length);
         h.finish(r.fingerprint);

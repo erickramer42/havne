@@ -346,7 +346,16 @@ int find_or_refuse(const cli::ConsentFacts& f, const char* package,
     }
     ecuio_consent_record_t r{};
     r.struct_size = sizeof r;
-    if (ecuio_consent_store_find(store, f.fingerprint, &r) == ECUIO_OK) {
+    const bool found =
+        ecuio_consent_store_find(store, f.fingerprint, &r) == ECUIO_OK;
+    uint32_t why = 0;
+    if (found && ecuio_consent_again(&r, f.set, &why) == ECUIO_OK && why != 0) {
+        ecuio_consent_store_close(store);
+        const std::string words = cli::again_text(f, why, package, named);
+        std::fwrite(words.data(), 1, words.size(), stderr);
+        return kExitUsage;
+    }
+    if (found) {
         g_found_store = store;
         std::memcpy(g_found_print, f.fingerprint, sizeof g_found_print);
         g_found_utc = r.given_utc;
