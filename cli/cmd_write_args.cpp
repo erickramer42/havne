@@ -1,7 +1,7 @@
 #include "dump_lines.h"
 #include "operation_run.h"
 #include "settings_home.h"
-#include "sha256.h"
+#include "sha256_hex.h"
 #include "write_lines.h"
 
 #include "commands.h"

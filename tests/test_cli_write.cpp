@@ -1,5 +1,5 @@
 #include "confirm_lines.h"
-#include "sha256.h"
+#include "sha256_hex.h"
 #include "write_lines.h"
 
 #include <gtest/gtest.h>

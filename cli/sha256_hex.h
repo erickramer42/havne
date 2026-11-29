@@ -1,5 +1,5 @@
-#ifndef HAVNE_CLI_SHA256_H
-#define HAVNE_CLI_SHA256_H
+#ifndef HAVNE_CLI_SHA256_HEX_H
+#define HAVNE_CLI_SHA256_HEX_H
 
 #include <cstddef>
 #include <cstdint>
@@ -114,4 +114,4 @@ inline std::string sha256_hex(const uint8_t* p, size_t n)
 
 } // namespace cli
 
-#endif // HAVNE_CLI_SHA256_H
+#endif // HAVNE_CLI_SHA256_HEX_H

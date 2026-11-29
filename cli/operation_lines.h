@@ -11,7 +11,7 @@
 
 #include "jsonl.h"
 #include "plugin_lines.h"
-#include "sha256.h"
+#include "sha256_hex.h"
 
 #include "ecuio/dump.h"
 #include "ecuio/plugin.h"
