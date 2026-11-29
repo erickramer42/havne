@@ -34,6 +34,7 @@ struct ecuio_sim_flash_faults {
     bool silent = false;  /* nothing answers after the second 36 */
     bool boot = false;    /* starts part-written, sector boot_erased erased */
     bool locked = false;  /* a seed asks answer 7F 27 36 */
+    bool bootid = false;  /* the bootloader answers the hardware DID */
     uint32_t boot_erased = 0; /* ECUIO_SIM_FLASH_SECTORS: none */
     uint32_t pending_ms = 0;  /* each request answers 78 alone this long */
 };
@@ -382,9 +383,10 @@ inline bool word(const char* text, size_t n, ecuio_sim_flash_faults* out)
     };
     bool* const words[] = {&out->counter, &out->general, &out->volts,
                            &out->check,   &out->erase,   &out->silent,
-                           &out->boot,    &out->locked};
-    const char* const names[] = {"counter", "general", "volts", "check",
-                                 "erase",   "silent",  "boot",  "locked"};
+                           &out->boot,    &out->locked,  &out->bootid};
+    const char* const names[] = {"counter", "general", "volts",
+                                 "check",   "erase",   "silent",
+                                 "boot",    "locked",  "bootid"};
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
         if (is(names[i])) {
             *words[i] = true;
@@ -404,7 +406,7 @@ inline bool word(const char* text, size_t n, ecuio_sim_flash_faults* out)
 } // namespace ecuio_sim_flash_detail
 
 /* flash=: "1", or counter, general, volts, check, erase, silent,
- * boot[:<n>], locked and pending:<ms>, comma-separated */
+ * boot[:<n>], locked, bootid and pending:<ms>, comma-separated */
 inline bool ecuio_sim_parse_flash(const char* text, size_t len, bool* on,
                                   ecuio_sim_flash_faults* out)
 {

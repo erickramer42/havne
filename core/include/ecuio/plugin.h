@@ -771,7 +771,9 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  *     its "security" declares for that ECU: a dump needs its unlock.
  *   - "ident", at most ECUIO_PLUGIN_MAX_IDENTS: the DIDs that identify
  *     what was read, each with a role of "hardware", "software" or
- *     "base"; service 22 is then among the conversation's services.
+ *     "base"; service 22 is then among the conversation's services. A
+ *     flash reads them in the extended session before its first erase;
+ *     its "boot": true marks one its bootloader answers.
  *   - "steps", 1 to ECUIO_PLUGIN_MAX_STEPS, in the order they are read:
  *     "step" is "read" (service 23, "chunk" bytes for each request, 1
  *     to 4094) or "upload" (services 35, 36 and 37; no "chunk", the
@@ -924,10 +926,13 @@ typedef struct ecuio_plugin_operation_sector {
     uint32_t reserved[4]; /* zero; ABI growth space */
 } ecuio_plugin_operation_sector_t;
 
+/* ecuio_plugin_operation_ident_t.flags */
+#define ECUIO_PLUGIN_IDENT_BOOT 0x1u /* a flash's: its bootloader answers it */
+
 /* One identification DID of a plan. POD, 32 bytes. */
 typedef struct ecuio_plugin_operation_ident {
     uint32_t struct_size;
-    uint32_t flags; /* zero */
+    uint32_t flags; /* ECUIO_PLUGIN_IDENT_* */
     uint32_t did;
     uint32_t role;        /* ecuio/dump.h's ECUIO_DUMP_ROLE_* */
     uint32_t reserved[4]; /* zero; ABI growth space */

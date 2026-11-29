@@ -27,9 +27,9 @@ struct BridgeFormats
     // a scheme this platform's core doesn't take, a malformed query or
     // a bad profile= value. Static, so tests need no session.
     static QString profileOfUri(const QString& uri);
-    // Whether the address's profile and link offer ?session=03 and it isn't
-    // asked already (the hint in a module's extended-session refusal)
     static bool sessionOffered(const QString& uri);
+    // "consent", "read", "uri" or "": the way into a module's extended session
+    static QString sessionWay(const ecuio_channel_support_t& s, bool offered);
     static QString linkStateForError(int32_t errorCode);  /* code -> state string; static so tests need no session */
     static QString sessionInfoText(const ecuio_session_info_t& info);  /* the activity log's "Session:" line */
     static QString versionsText(const ecuio_session_info_t& info);  /* its versions clause; "" with none read */
@@ -113,15 +113,11 @@ struct BridgeFormats
     // without a session.
     static QVariantMap diagnosticsEntry(const ecuio_channel_diagnostics_t& d,
                                         uint32_t units);
-    // A module's enhanced codes (UDS 0x19) for the page and the log: outcome
-    // ("not_read", "answered", "refused", "no_response", "not_opened"), nrc,
-    // extendedOnly, sessionOffered, and per code (codes, titles, state, cls,
-    // lamp, emissions: the J1979 lists holding it in standard) plus more
     static QVariantMap
     moduleCodesEntry(const ecuio_module_codes_t& r,
                      const ecuio_channel_diagnostics_t& standard,
-                     bool sessionOffered);
+                     const QString& sessionWay);
     static QString moduleCodesText(const ecuio_module_codes_t& r,
                                    const ecuio_channel_diagnostics_t& standard,
-                                   bool sessionOffered);
+                                   const QString& sessionWay);
 };

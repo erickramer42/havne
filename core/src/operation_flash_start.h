@@ -3,6 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/dump.h"
+#include "operation_identity.h"
 #include "operation_plan.h"
 
 #include <cstdint>
@@ -22,7 +23,8 @@ ecuio_status_t flash_fits(const plan& p, uint32_t write_bound);
 /* The copy name in folder, its ranges the images', its bytes end to end */
 ecuio_status_t flash_current(const std::string& folder, const char* name,
                              const plan& p, std::vector<uint8_t>* out,
-                             ecuio_dump_info_t* info = nullptr);
+                             ecuio_dump_info_t* info = nullptr,
+                             module_ids* ids = nullptr);
 
 /* The journal refused for a module that may be mid-flash, then written
  * "ready" for this run */

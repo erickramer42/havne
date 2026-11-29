@@ -558,7 +558,7 @@ TestCase {
 
     function stubEnhanced(over) {
         const e = {asked: true, reading: false, complete: true, outcome: "answered",
-                   nrc: "", extendedOnly: false, sessionOffered: false, codes: [],
+                   nrc: "", extendedOnly: false, sessionWay: "", codes: [],
                    titles: [], state: [], cls: [], lamp: [], emissions: [], more: 0}
         return Object.assign(e, over)
     }
@@ -627,8 +627,17 @@ TestCase {
                 "Refused (7F 19 7F): the module reads its codes only in its extended session")
         const hint = createTemporaryObject(sectionComponent, testCase.parent,
             {ecu: {enhanced: stubEnhanced({outcome: "refused", nrc: "7F 19 7F", extendedOnly: true,
-                                           sessionOffered: true})}, plainFamily: "x"})
+                                           sessionWay: "uri"})}, plainFamily: "x"})
         verify(find(hint, "enhancedOutcome").text.endsWith("connect with ?session=03"))
+        const declared = createTemporaryObject(sectionComponent, testCase.parent,
+            {ecu: {enhanced: stubEnhanced({outcome: "refused", nrc: "7F 19 7F", extendedOnly: true,
+                                           sessionWay: "consent"})}, plainFamily: "x"})
+        verify(find(declared, "enhancedOutcome").text.endsWith(
+                   "allow the plugin that declares it in Settings, Plugins, then connect again"))
+        const unread = createTemporaryObject(sectionComponent, testCase.parent,
+            {ecu: {enhanced: stubEnhanced({outcome: "refused", nrc: "7F 19 7F", extendedOnly: true,
+                                           sessionWay: "read"})}, plainFamily: "x"})
+        verify(find(unread, "enhancedOutcome").text.endsWith("read one of its signals to open its session"))
         const none = createTemporaryObject(sectionComponent, testCase.parent,
             {ecu: {enhanced: stubEnhanced({})}, plainFamily: page.font.family})
         compare(find(none, "enhancedOutcome").text, "None")

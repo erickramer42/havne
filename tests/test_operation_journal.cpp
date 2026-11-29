@@ -218,6 +218,72 @@ TEST(OperationJournalTest, ARestoresSourceReadsBackAndAnOddOneDoesnt)
     }
 }
 
+TEST(OperationJournalTest, TheModulesIdentifiersReadBackAndOddOnesDont)
+{
+    Folder f("-journal-ident");
+    const std::string folder = f.path.u8string();
+    const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
+    journal_mark m;
+    m.state = journal_state::writing;
+    m.ident_count = 2;
+    m.idents[0].did = 0xD220;
+    m.idents[0].role = ECUIO_DUMP_ROLE_HARDWARE;
+    m.idents[0].size = 2;
+    m.idents[0].value[0] = 0x0A;
+    m.idents[0].value[1] = 0xF1;
+    m.idents[1].did = 0xD221;
+    m.idents[1].role = ECUIO_DUMP_ROLE_BASE;
+    m.idents[1].size = 1;
+    m.idents[1].value[0] = 0x42;
+    const std::string text = ecuio_operation::journal_text(head_of(), m);
+    EXPECT_NE(text.find("\"ident\": [\n"
+                        "    {\"did\": \"D220\", \"role\": \"hardware\", "
+                        "\"hex\": \"0AF1\"},\n"
+                        "    {\"did\": \"D221\", \"role\": \"base\", "
+                        "\"hex\": \"42\"}\n  ]"),
+              std::string::npos)
+        << text;
+    std::ofstream(path, std::ios::binary) << text;
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+              journal_found::unfinished)
+        << why;
+    ASSERT_EQ(j.mark.ident_count, 2u);
+    EXPECT_EQ(j.mark.idents[0].did, 0xD220u);
+    EXPECT_EQ(j.mark.idents[0].role, ECUIO_DUMP_ROLE_HARDWARE);
+    EXPECT_EQ(j.mark.idents[0].size, 2u);
+    EXPECT_EQ(j.mark.idents[0].value[1], 0xF1u);
+    EXPECT_EQ(j.mark.idents[1].role, ECUIO_DUMP_ROLE_BASE);
+    EXPECT_EQ(j.mark.idents[1].value[0], 0x42u);
+    EXPECT_EQ(
+        ecuio_operation::journal_text(head_of(), journal_mark{}).find("ident"),
+        std::string::npos)
+        << "none read, none written";
+
+    const std::string plain = ecuio_operation::journal_text(head_of(), [] {
+        journal_mark w;
+        w.state = journal_state::writing;
+        return w;
+    }());
+    const std::string at = ",\n  \"images\"";
+    for (const char* odd :
+         {"{}", "[1]", "[{\"did\": \"D220\", \"role\": \"hardware\"}]",
+          "[{\"did\": \"D220\", \"role\": \"os\", \"hex\": \"00\"}]",
+          "[{\"did\": \"D220\", \"role\": \"hardware\", \"hex\": \"0\"}]",
+          "[{\"did\": \"D220\", \"role\": \"hardware\", \"hex\": \"0G\"}]",
+          "[{\"did\": \"D2200\", \"role\": \"hardware\", \"hex\": \"00\"}]"}) {
+        std::string odd_text = plain;
+        odd_text.insert(odd_text.find(at),
+                        std::string(",\n  \"ident\": ") + odd);
+        std::ofstream(path, std::ios::binary) << odd_text;
+        ecuio_operation::journal_record k;
+        EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &k, &why),
+                  journal_found::failed)
+            << odd;
+    }
+}
+
 TEST(OperationJournalTest, AWriterOpenedAgainWritesAgain)
 {
     Folder f("-journal-again");

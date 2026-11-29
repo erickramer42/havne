@@ -4,34 +4,49 @@
 #include "ecuio/dump.h"
 #include "operation_plan.h"
 
-#include <atomic>
+#include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
+
+struct ecuio_session;
 
 namespace ecuio_operation {
 
 enum class identity : uint8_t { unchecked, match, mismatch };
 
-/* Only what core read of the module and what the plan declares */
-struct identity_inputs {
-    const plan* p = nullptr;
-    const ecuio_dump_info_t* record = nullptr; /* nullptr for a raw image */
+struct module_ids {
+    std::string name;
+    std::string vin;
+    std::vector<ecuio_dump_ident_t> idents;
 };
 
-/* TEST-ONLY: 0 none, else 1 + the verdict */
-extern std::atomic<int> identity_test_verdict;
+enum class vin_state : uint8_t { unread, none, in };
 
-/* Unchecked until core reads the module's ids: no default stands in */
-inline identity judge_identity(const identity_inputs& in, std::string* why)
-{
-    (void)in;
-    const int v = identity_test_verdict.load(std::memory_order_relaxed);
-    if (v == 1 + static_cast<int>(identity::mismatch)) {
-        *why = "the image's module isn't this one";
-        return identity::mismatch;
-    }
-    return v == 1 + static_cast<int>(identity::match) ? identity::match
-                                                      : identity::unchecked;
-}
+struct car_vin {
+    vin_state state = vin_state::unread;
+    std::string text;
+};
+
+car_vin car_vin_of(const ecuio_session* s);
+
+/* What a record says the module answers, by the plan's identifier */
+struct ident_expect {
+    bool on = false;
+    bool compared = false; /* a hardware DID in common */
+    bool vin_unread = false;
+    const char* holder = "its copy";
+    uint8_t size[ECUIO_PLUGIN_MAX_IDENTS] = {};
+    uint8_t value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
+};
+
+bool another_car(const module_ids& m, const car_vin& v);
+ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v);
+
+/* size 0 is unread; why names a mismatch or the first id left unread */
+identity judge_read(const plan& p, const ident_expect& x, const uint8_t* size,
+                    const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,
+                    size_t cap);
 
 } // namespace ecuio_operation
 

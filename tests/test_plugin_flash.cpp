@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
+#include <ecuio/dump.h>
 #include <ecuio/plugin.h>
 
 #include <cstring>
@@ -332,11 +333,6 @@ TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
                       "\"reset\" (11 01)");
 
     f = Flash();
-    f.op_extra = R"(, "ident": [{"did": "D220", "role": "hardware"}])";
-    EXPECT_EQ(why(f), "operation 'flash-code' is a flash: this Havne reads "
-                      "no identifiers around one");
-
-    f = Flash();
     f.op_extra = R"(, "kernel": {})";
     EXPECT_EQ(why(f), "operation 'flash-code' is a flash, which takes no "
                       "\"kernel\"");
@@ -357,4 +353,33 @@ TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
     f = Flash();
     f.sectors = "[]";
     EXPECT_EQ(why(f), "the flash's sectors lists 1 to 64");
+}
+
+TEST(PluginOperationTest, AFlashsIdentifiersReadBackWithTheBootloadersMark)
+{
+    Flash f;
+    f.op_extra = R"(, "ident": [{"did": "D220", "role": "hardware", )"
+                 R"("boot": true}, {"did": "D221", "role": "software"}])";
+    const Plugin p = loaded(f);
+    ASSERT_NE(p.get(), nullptr);
+    ecuio_plugin_operation_ident_t d{};
+    d.struct_size = sizeof d;
+    ASSERT_EQ(ecuio_plugin_operation_ident(p.get(), 0, 0, &d), ECUIO_OK);
+    EXPECT_EQ(d.did, 0xD220u);
+    EXPECT_EQ(d.role, ECUIO_DUMP_ROLE_HARDWARE);
+    EXPECT_EQ(d.flags, ECUIO_PLUGIN_IDENT_BOOT);
+    ASSERT_EQ(ecuio_plugin_operation_ident(p.get(), 0, 1, &d), ECUIO_OK);
+    EXPECT_EQ(d.flags, 0u);
+
+    Made m = made(f);
+    m.operations = R"([{"id": "dump-code", "kind": "dump", "title": "Code", )"
+                   R"("ecu": "pcm", "level": "01", "ident": [{"did": "D220", )"
+                   R"("role": "hardware", "boot": true}], "steps": [)"
+                   R"({"step": "read", "name": "cal", "session": "extended", )"
+                   R"("address": "00010000", "bytes": 16, "address_bytes": 4, )"
+                   R"("size_bytes": 2, "chunk": 16}]}])";
+    const std::string words = packed_refusal(m);
+    EXPECT_NE(words.find("an identification's boot is a flash's"),
+              std::string::npos)
+        << words;
 }

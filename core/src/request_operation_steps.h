@@ -37,6 +37,8 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_DIFFER;
     case run_end::identity_changed:
         return ECUIO_OPERATION_END_IDENTITY_CHANGED;
+    case run_end::identity_unmatched:
+        return ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
     case run_end::session_lost:
         return ECUIO_OPERATION_END_SESSION_LOST;
     case run_end::unlock_refused:
@@ -90,7 +92,10 @@ inline const char* end_words(uint32_t end)
 /* An end's words with what the checks read */
 inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
 {
-    if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
+    if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%.130s: nothing was written",
+                      o.identity_words);
+    } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
         std::snprintf(out, cap,
                       "the engine is running (%u rpm): switch it off by the "
                       "key; nothing was read",
@@ -191,9 +196,17 @@ inline uint32_t checks_of(const session_run& o)
            (v.low_warn ? ECUIO_OPERATION_CHECK_VOLTS_LOW : 0u) |
            (v.high_warn ? ECUIO_OPERATION_CHECK_VOLTS_HIGH : 0u) |
            (v.sagged ? ECUIO_OPERATION_CHECK_VOLTS_SAG : 0u) |
-           (o.r.ident_unread ? ECUIO_OPERATION_CHECK_IDENT_UNREAD : 0u) |
+           (o.r.ident_unread && !o.p->has_flash
+                ? ECUIO_OPERATION_CHECK_IDENT_UNREAD
+                : 0u) |
            (o.p->has_kernel && o.p->helper.dfi != 0
                 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED
+                : 0u) |
+           (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
+                                         : 0u) |
+           ((o.restore || o.current_expect.on) && o.identity_judged &&
+                    o.verdict == identity::unchecked
+                ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                 : 0u);
 }
 
@@ -382,8 +395,9 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         o.entering_us = now_us;
     }
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (!programming_of(*o.p) &&
-        ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
+    const bool programming =
+        session_wanted(o.r) == ECUIO_STEP_SESSION_PROGRAMMING;
+    if (!programming && ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
         if (ecuio_engine_session_enter(e, o.channel) &&
             now_us - o.entering_us <= kEnterMostUs) {
             return;
@@ -397,7 +411,11 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         }
         return;
     }
-    if (programming_of(*o.p)) {
+    if (!programming && o.p->has_flash) {
+        entered(o.r); /* its identifiers, read with no unlock */
+        return;
+    }
+    if (programming) {
         if (o.own == own_step::none) {
             if (offer_own(o, e, ECUIO_SESSION_CONTROL,
                           ECUIO_STEP_SESSION_PROGRAMMING, now_us)) {

@@ -113,6 +113,8 @@ extern "C" {
 #define ECUIO_OPERATION_END_CHECK_FAILED    17u
 #define ECUIO_OPERATION_END_RECOVERY_NEEDED 18u
 #define ECUIO_OPERATION_END_RECOVERED       19u
+/* Before the floor: not the copy's module, or unmatched on a car's bus */
+#define ECUIO_OPERATION_END_IDENTITY_UNMATCHED 20u
 
 /* A state's checks: what the run has read */
 #define ECUIO_OPERATION_CHECK_RPM 0x1u /* rpm holds the engine's answer */
@@ -130,6 +132,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_DFI_CLAIMED  0x400u /* what is sent isn't plain */
 #define ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION 0x800u /* another plugin's */
 #define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
+#define ECUIO_OPERATION_CHECK_IDENT_MATCHED   0x2000u /* the module's ids */
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */

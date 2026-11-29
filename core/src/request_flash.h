@@ -7,6 +7,8 @@ namespace ecuio_operation {
 
 struct no_sink {
     bool room(uint32_t) const { return true; }
+    void data(uint32_t, uint32_t, uint64_t, const uint8_t*, uint32_t) {}
+    void ident(uint32_t, const uint8_t*, size_t) {}
 };
 
 inline uint32_t flash_end_code(const session_run& o)
@@ -106,6 +108,12 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 inline void flash_words(const session_run& o, uint32_t end, char* out,
                         size_t cap)
 {
+    if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%s",
+                      "this module's hardware id isn't the one the journal "
+                      "began on: connect the module it was flashing");
+        return;
+    }
     char words[sizeof o.view.words];
     flash_words_of(o, end, words, sizeof words);
     if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED || o.f.floor) {
@@ -182,6 +190,62 @@ inline bool flash_journal_holds(session_run& o)
     return false;
 }
 
+inline journal_mark mark_of(const session_run& o, journal_state state,
+                            uint32_t written, uint32_t erased)
+{
+    journal_mark m;
+    if (o.recover) {
+        m = o.recover_before.mark;
+    } else {
+        for (uint32_t i = 0; i < o.p->idents.size(); ++i) {
+            if (o.r.ident_size[i] == 0) {
+                continue;
+            }
+            journal_ident& d = m.idents[m.ident_count++];
+            d.did = o.p->idents[i].did;
+            d.role = o.p->idents[i].role;
+            d.size = o.r.ident_size[i];
+            std::memcpy(d.value, o.r.ident_value[i], d.size);
+        }
+    }
+    m.state = state;
+    m.written = written;
+    m.erased = erased;
+    m.matched = m.matched || (!o.recover && o.verdict == identity::match);
+    return m;
+}
+
+/* The identifiers read, held to the copies' before the floor */
+inline void judge_identity(session_run& o)
+{
+    run& r = o.r;
+    char why[sizeof o.identity_words] = {};
+    const identity current = judge_read(*o.p, o.current_expect, r.ident_size,
+                                        r.ident_value, why, sizeof why);
+    if (current == identity::mismatch) {
+        std::snprintf(o.identity_words, sizeof o.identity_words, "%s", why);
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
+    if (o.recover || !o.restore) {
+        o.verdict = current;
+        return;
+    }
+    why[0] = '\0';
+    const identity source = judge_read(*o.p, o.src.expect, r.ident_size,
+                                       r.ident_value, why, sizeof why);
+    o.verdict = source;
+    if (source == identity::mismatch ||
+        (source == identity::unchecked && o.src.car)) {
+        std::snprintf(o.identity_words, sizeof o.identity_words, "%s%s", why,
+                      source == identity::mismatch
+                          ? ""
+                          : ", so the image can't be matched to it where a "
+                            "car may be");
+        stop(r, run_end::identity_unmatched);
+    }
+}
+
 /* One step of the flash's machine; false once it waits */
 inline bool flash_step(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
@@ -196,11 +260,10 @@ inline bool flash_step(session_run& o, ecuio_request_engine* e, int64_t now_us)
     uint32_t len = 0;
     switch (flash_next(f, o.r.wire, &len)) {
     case flash_action::journal: {
-        journal_mark m;
-        m.state = journal_state::writing;
-        m.written = o.journal_base + f.done_sectors;
-        m.erased = m.written + (f.at == flash_stage::erase ? 1u : 0u);
-        o.journal.post(m);
+        const uint32_t written = o.journal_base + f.done_sectors;
+        o.journal.post(
+            mark_of(o, journal_state::writing, written,
+                    written + (f.at == flash_stage::erase ? 1u : 0u)));
         flash_journaled(f);
         return true;
     }
@@ -227,11 +290,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     const bool written = f.result == flash_end::written;
     const bool held = !written && (f.floor || o.recover);
     if (!o.journal_closed && o.journal.is_open() && !held) {
-        journal_mark m;
-        m.state = written ? journal_state::done : journal_state::ready;
-        m.written = o.journal_base + f.done_sectors;
-        m.erased = m.written;
-        o.journal.post(m);
+        const uint32_t n = o.journal_base + f.done_sectors;
+        o.journal.post(mark_of(
+            o, written ? journal_state::done : journal_state::ready, n, n));
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
@@ -292,6 +353,11 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     no_sink none;
     while (!o.checking && r.at != run_stage::done && !o.out && !t.offered &&
            !t.out && t.result.end == ecuio_talk_end::none) {
+        if (r.before && !o.identity_judged) {
+            o.identity_judged = true;
+            judge_identity(o);
+            continue;
+        }
         if (r.at == run_stage::flash) {
             if (!flash_step(o, e, now_us)) {
                 break;
@@ -299,7 +365,12 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
             continue;
         }
         run_request q;
-        if (next(r, q, none) != run_action::enter) {
+        const run_action a = next(r, q, none);
+        if (a == run_action::send) {
+            offer(o, e, q, now_us);
+            continue;
+        }
+        if (a != run_action::enter) {
             break;
         }
         enter(s, o, e, now_us);

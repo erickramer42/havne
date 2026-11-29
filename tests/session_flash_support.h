@@ -7,6 +7,9 @@
 #include "../core/src/operation_journal.h"
 
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace session_flash {
@@ -93,6 +96,35 @@ inline size_t count_routine(const Bench& b, uint16_t id)
                  : 0u;
     }
     return n;
+}
+
+/* The flash's plan reading the sim's hardware DID and one it lacks */
+inline Flash identified_flash()
+{
+    Flash f = sim_flash();
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware"}, )"
+                 R"({"did": "D2FF", "role": "software"}])";
+    return f;
+}
+
+inline std::string journal_file(const Bench& b)
+{
+    std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                     std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+/* What the journal says the sim's hardware DID answered */
+inline std::string hardware_line()
+{
+    std::string hex;
+    for (const char c : std::string(ECUIO_SIM_HARDWARE_TEXT)) {
+        char two[3];
+        std::snprintf(two, sizeof two, "%02X", static_cast<unsigned char>(c));
+        hex += two;
+    }
+    return R"({"did": "D220", "role": "hardware", "hex": ")" + hex + "\"}";
 }
 
 inline ecuio_operation::journal_found journal_of(const Bench& b)

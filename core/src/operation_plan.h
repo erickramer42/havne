@@ -61,6 +61,7 @@ struct step {
 struct ident {
     uint32_t did = 0;
     uint32_t role = ECUIO_DUMP_ROLE_HARDWARE;
+    bool boot = false;
 };
 
 /* A kernel read's helper and how it is downloaded and started */

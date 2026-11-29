@@ -37,10 +37,20 @@ struct journal_head {
 
 enum class journal_state : uint8_t { ready, writing, done };
 
+struct journal_ident {
+    uint32_t did = 0;
+    uint32_t role = 0;
+    uint8_t size = 0;
+    uint8_t value[ECUIO_DUMP_IDENT_MAX] = {};
+};
+
 struct journal_mark {
     journal_state state = journal_state::ready;
     uint32_t written = 0; /* of head.sectors, written whole */
     uint32_t erased = 0;  /* of head.sectors, their erase marked sent */
+    uint32_t ident_count = 0; /* the module's, read before the floor */
+    bool matched = false;     /* the image written was matched to them */
+    journal_ident idents[ECUIO_PLUGIN_MAX_IDENTS];
 };
 
 enum class journal_found : uint8_t { none, unfinished, failed };

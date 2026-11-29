@@ -204,6 +204,7 @@ TEST(RecorderModulesTest, EachEndAndAnEnvelopeHaveTheirWords)
     run_line(m, "copy", ECUIO_OPERATION_END_CHECK_FAILED);
     run_line(m, "copy", ECUIO_OPERATION_END_RECOVERY_NEEDED);
     run_line(m, "copy", ECUIO_OPERATION_END_RECOVERED);
+    run_line(m, "copy", ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
     m.close();
     EXPECT_EQ(
         kind_lines(m.folder, "envelope"),
@@ -216,7 +217,9 @@ TEST(RecorderModulesTest, EachEndAndAnEnvelopeHaveTheirWords)
                                         "dump,copy,0x7E8,6144,written",
                                         "dump,copy,0x7E8,6144,check-failed",
                                         "dump,copy,0x7E8,6144,recovery-needed",
-                                        "dump,copy,0x7E8,6144,recovered"}));
+                                        "dump,copy,0x7E8,6144,recovered",
+                                        "dump,copy,0x7E8,6144,"
+                                        "identity-unmatched"}));
 }
 
 TEST(RecorderModulesTest, ACloseWritesTheRunLinesStillCarried)

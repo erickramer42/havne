@@ -414,7 +414,7 @@
         },
         "ident": {
           "title": "Identification",
-          "description": "The identifiers read before and after the copy and kept in its record, at most 8, each DID once; the conversation declares service 22 for them.",
+          "description": "The identifiers read before and after a copy and kept in its record, or read by a flash before its first erase, at most 8, each DID once; the conversation declares service 22 for them.",
           "type": "array",
           "maxItems": 8,
           "items": { "$ref": "#/$defs/operationIdent" }
@@ -466,12 +466,16 @@
           "then": {
             "required": ["flash"],
             "properties": {
-              "ident": false,
               "leave": { "const": "reset" },
               "steps": { "items": { "$ref": "#/$defs/operationImage" } }
             }
           },
-          "else": { "properties": { "flash": false } }
+          "else": {
+            "properties": {
+              "flash": false,
+              "ident": { "items": { "properties": { "boot": false } } }
+            }
+          }
         },
         {
           "if": {
@@ -486,7 +490,7 @@
     },
     "operationIdent": {
       "title": "Identification",
-      "description": "An identifier a dump reads with service 22 and keeps in its record, and what it tells of the module.",
+      "description": "An identifier a plan reads with service 22, and what it tells of the module.",
       "type": "object",
       "required": ["did", "role"],
       "properties": {
@@ -500,6 +504,11 @@
           "title": "Role",
           "description": "What the identifier names: the module's hardware, its software or its base calibration.",
           "enum": ["hardware", "software", "base"]
+        },
+        "boot": {
+          "title": "Answered by the bootloader",
+          "description": "A flash's: the module's bootloader answers this identifier too, so a recovery reads it.",
+          "type": "boolean"
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
