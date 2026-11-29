@@ -390,6 +390,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.operation = index;
     o.marked = marked;
     o.cancel.store(false);
+    o.gate.store(ecuio_operation::kGateOpen);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
     o.closing_at = 0;
@@ -869,6 +870,32 @@ ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session)
             o->cancel.store(true, std::memory_order_relaxed);
         }
     }
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
+{
+    if (session == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    session_run* o = session->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr) {
+        return ECUIO_OK;
+    }
+    const uint8_t stage = o->stage.load(std::memory_order_acquire);
+    if (stage != ecuio_operation::kStageArmed &&
+        stage != ecuio_operation::kStageRunning) {
+        return ECUIO_OK;
+    }
+    uint8_t gate = ecuio_operation::kGateOpen;
+    if (!o->gate.compare_exchange_strong(gate,
+                                         ecuio_operation::kGateCanceled) &&
+        gate == ecuio_operation::kGatePassed) {
+        ecuio_detail_set("the flash's first erase has gone: a cancel now "
+                         "would leave the module part-written");
+        return ECUIO_ERR_IN_USE;
+    }
+    o->cancel.store(true, std::memory_order_relaxed);
     return ECUIO_OK;
 }
 

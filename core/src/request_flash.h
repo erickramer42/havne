@@ -198,6 +198,13 @@ inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
 inline void flash_offer(session_run& o, ecuio_request_engine* e,
                         const uint8_t* pdu, uint32_t len, int64_t now_us)
 {
+    uint8_t gate = kGateOpen;
+    if (!o.gate.compare_exchange_strong(gate, kGatePassed) &&
+        gate == kGateCanceled) {
+        o.f.asked = false;
+        flash_stop(o.f, flash_end::canceled);
+        return;
+    }
     ecuio_talk_request t;
     t.pdu = pdu;
     t.len = len;

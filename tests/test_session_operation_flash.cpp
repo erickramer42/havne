@@ -139,6 +139,62 @@ TEST(SessionOperationTest, ARefusedEraseIsACleanAbort)
     EXPECT_EQ(again.end, ECUIO_OPERATION_END_CANCELED) << again.words;
 }
 
+TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
+{
+    struct Row {
+        const char* name;
+        std::function<bool(const Bytes&)> at;
+        ecuio_status_t status;
+        uint32_t end;
+    };
+    const Row rows[] = {
+        {"before the floor",
+         [](const Bytes& q) {
+             return q.size() == 2 && q[0] == 0x10 && q[1] == 0x02;
+         },
+         ECUIO_OK, ECUIO_OPERATION_END_CANCELED},
+        {"racing the first erase",
+         [](const Bytes& q) {
+             return q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+                    q[3] == 0x00;
+         },
+         ECUIO_ERR_IN_USE, ECUIO_OPERATION_END_WRITTEN},
+        {"past the floor", [](const Bytes& q) { return q[0] == 0x36; },
+         ECUIO_ERR_IN_USE, ECUIO_OPERATION_END_WRITTEN},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        arm(b);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const Bytes before = b.region(kCode, 2 * kSector);
+        bool asked = false;
+        ecuio_status_t got = ECUIO_ERR_NOT_IMPLEMENTED;
+        std::string words;
+        b.while_out = [&](Bench& x) {
+            if (!asked && row.at(x.sent.back())) {
+                asked = true;
+                got = ecuio_session_operation_cancel_clean(x.s);
+                words = ecuio_last_error_detail();
+            }
+        };
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_TRUE(asked);
+        EXPECT_EQ(got, row.status);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        if (row.status == ECUIO_OK) {
+            EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+            EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+            EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+        } else {
+            EXPECT_EQ(words, "the flash's first erase has gone: a cancel "
+                             "now would leave the module part-written");
+            EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+        }
+    }
+}
+
 TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
 {
     Bench b;
