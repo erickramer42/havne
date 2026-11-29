@@ -330,9 +330,9 @@ closing keeps its functional clear (ADR-0066's appendix of 2026-11-29).
 
 **One path sends 14.** The clear state builds `14` and the group alone;
 `14` never joins the table or a list (`static_assert` beside section 1's).
-The `54` is matched by service. A `14` is no OBD service, so a module in
-its declared session stays in it (ADR-0067); the judgment's `01 0C` and
-`01 0D` take that rule as before.
+The `54` is matched by service. A `14` is no OBD service: it goes
+inside a module's declared session (ADR-0067), while the judgment's
+`01 0C` and `01 0D`, and the J1979 read after, leave it as before.
 
 **The outcome and the read after.** The codes report grows into its
 reserved room: `clear`, `clear_nrc`, `clear_rpm`, `clear_kmh`,
