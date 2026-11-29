@@ -72,7 +72,8 @@ TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
     const auto keys = [](const std::string& json, QStringList* classes) {
         conversation_test::Plugin p = conversation_test::load_packed(json);
         uint32_t set = 0;
-        *classes = p ? ConsentFlow::classesOf(p.get(), &set) : QStringList();
+        classes->clear();
+        EXPECT_TRUE(p && ConsentFlow::classesOf(p.get(), &set, classes));
         QStringList out;
         for (const QVariant& l : ConsentFlow::linesOf(
                  set, QStringLiteral("Talker"), QStringLiteral("1.0.0"))) {
@@ -101,6 +102,14 @@ TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
     }
     EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
     EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
+
+    conversation_test::Made data = conversation_session::made3();
+    data.has_group = false;
+    data.has_code = false;
+    data.has_binary = false;
+    data.tiers = R"(["data"])";
+    EXPECT_TRUE(keys(data.json(), &classes).isEmpty()) << "no conversation's";
+    EXPECT_TRUE(classes.isEmpty());
 }
 #endif
 

@@ -60,6 +60,7 @@ struct ConsentNeed {
     QByteArray label;      // the vehicle's, the security store's key
     QVariantMap screen;    // the consent screen's facts (ConsentFlow::ask)
     QVariantList ecus;     // { ecu, rx, levels [{ level, delayMs }] }
+    QString refused;       // the connect's failure, "" for none
 };
 
 // What the connect thread found in the stores
@@ -103,9 +104,9 @@ public:
     // The store files' folder rule, the plugin store's: consent.json and
     // security.json beside its plugins folder
     static QString storePath(const char* name);
-    // plugin's consent classes ("conversation", "read", "write") and its
-    // lines, as its screen shows them
-    static QStringList classesOf(const ecuio_plugin_t* plugin, uint32_t* set);
+    // false, nothing shown, when core refuses the plugin's set
+    static bool classesOf(const ecuio_plugin_t* plugin, uint32_t* set,
+                          QStringList* classes);
     static QVariantList linesOf(uint32_t set, const QString& name,
                                 const QString& version);
 

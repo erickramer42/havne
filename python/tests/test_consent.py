@@ -24,7 +24,7 @@ import pytest
 
 import havne
 
-from conftest import ROOT, havne_cli
+from conftest import PLUGINS, ROOT, havne_cli
 
 TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
@@ -145,6 +145,8 @@ def test_the_lines_are_cores_words_by_class():
         havne.consent_lines("flash")
     with pytest.raises(ValueError):
         havne.consent_lines([])
+    data = havne.Plugin(os.path.join(PLUGINS, "example-car"))
+    assert data.consent_classes == () and havne.consent_lines(data) == []
 
 
 def test_a_plugins_consent_shows_its_plans_classes(tmp_path):

@@ -198,6 +198,8 @@ def consent_lines(classes="conversation"):
     The publisher block and the terms come from the plugin and follow them."""
     if hasattr(classes, "consent_classes"):
         classes = classes.consent_classes
+        if not classes:
+            return []
     names = (classes,) if isinstance(classes, str) else tuple(classes)
     bad = [n for n in names if n not in _SETS]
     if bad or not names:

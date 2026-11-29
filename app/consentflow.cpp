@@ -216,22 +216,24 @@ QString ConsentFlow::storePath(const char* name)
            QString::fromLatin1(name);
 }
 
-QStringList ConsentFlow::classesOf(const ecuio_plugin_t* plugin, uint32_t* set)
+bool ConsentFlow::classesOf(const ecuio_plugin_t* plugin, uint32_t* set,
+                            QStringList* classes)
 {
     *set = 0;
-    if (ecuio_plugin_consent_set(plugin, set) != ECUIO_OK || *set == 0) {
-        *set = ECUIO_CONSENT_SET_CONVERSATION;
+    classes->clear();
+    if (ecuio_plugin_consent_set(plugin, set) != ECUIO_OK) {
+        *set = 0;
+        return false;
     }
-    QStringList out;
     for (const auto& [bit, name] :
          {std::pair{ECUIO_CONSENT_SET_CONVERSATION, "conversation"},
           std::pair{ECUIO_CONSENT_SET_READ, "read"},
           std::pair{ECUIO_CONSENT_SET_WRITE, "write"}}) {
         if ((*set & bit) != 0) {
-            out << QString::fromLatin1(name);
+            *classes << QString::fromLatin1(name);
         }
     }
-    return out;
+    return true;
 }
 
 QVariantList ConsentFlow::linesOf(uint32_t set, const QString& name,
@@ -274,7 +276,10 @@ QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
     const QString name = QString::fromUtf8(info.name);
     const QString version = QString::fromUtf8(info.version);
     uint32_t set = 0;
-    const QStringList classes = classesOf(plugin, &set);
+    QStringList classes;
+    if (!classesOf(plugin, &set, &classes)) {
+        return {};
+    }
     const QVariantList lines = linesOf(set, name, version);
     const QByteArray print = printOf(plugin);
     return {{QStringLiteral("id"), QString::fromUtf8(info.id)},
@@ -309,6 +314,12 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
         return n;
     }
     n.talks = true;
+    uint32_t set = 0;
+    if (ecuio_plugin_consent_set(plugin, &set) != ECUIO_OK) {
+        n.refused = QStringLiteral("plugin %1's consent lines don't read: %2")
+                        .arg(QString::fromUtf8(info.id), detail());
+        return n;
+    }
     n.fingerprint = printOf(plugin);
     n.id = QString::fromUtf8(info.id);
     n.name = QString::fromUtf8(info.name);
