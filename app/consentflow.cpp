@@ -36,16 +36,21 @@ QString shortPrint(const QByteArray& print)
 
 QString filled(const char* text, const QString& name, const QString& version)
 {
-    QString out = QString::fromUtf8(text);
-    for (const auto& [field, value] :
-         {std::make_pair(QStringLiteral("{name}"), name),
-          std::make_pair(QStringLiteral("{version}"), version)}) {
-        const qsizetype at = out.indexOf(field);
-        if (at >= 0) {
-            out.replace(at, field.size(), value);
-        }
+    const QByteArray n = name.toUtf8();
+    const QByteArray v = version.toUtf8();
+    size_t length = 0;
+    if (ecuio_consent_fill(text, n.constData(), v.constData(), 0, 0, nullptr, 0,
+                           &length) != ECUIO_OK) {
+        return {};
     }
-    return out;
+    QByteArray out(static_cast<qsizetype>(length) + 1, '\0');
+    if (ecuio_consent_fill(text, n.constData(), v.constData(), 0, 0, out.data(),
+                           static_cast<size_t>(out.size()),
+                           &length) != ECUIO_OK) {
+        return {};
+    }
+    out.truncate(static_cast<qsizetype>(length));
+    return QString::fromUtf8(out);
 }
 
 QString detail()

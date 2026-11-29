@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <utility>
 
 namespace {
 
@@ -227,6 +229,53 @@ void put(const line_row& row, ecuio_consent_line_t* out)
     *out = l;
 }
 
+struct fill_values {
+    const char* name;
+    const char* version;
+    char attempts[11];
+    char failed[11];
+};
+
+void decimal(uint32_t v, char (&out)[11])
+{
+    char digits[10];
+    size_t n = 0;
+    do {
+        digits[n++] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v != 0);
+    for (size_t i = 0; i < n; ++i) {
+        out[i] = digits[n - 1 - i];
+    }
+    out[n] = '\0';
+}
+
+template <class Emit>
+void each_piece(const char* text, const fill_values& v, Emit emit)
+{
+    const std::pair<const char*, const char*> fields[] = {
+        {"{name}", v.name},
+        {"{version}", v.version},
+        {"[K]", v.attempts},
+        {"[N]", v.failed}};
+    while (*text != '\0') {
+        bool filled = false;
+        for (const auto& [field, value] : fields) {
+            const size_t n = std::strlen(field);
+            if (std::strncmp(text, field, n) == 0) {
+                emit(value, std::strlen(value));
+                text += n;
+                filled = true;
+                break;
+            }
+        }
+        if (!filled) {
+            emit(text, 1);
+            ++text;
+        }
+    }
+}
+
 uint32_t set_of_class(uint32_t op_class)
 {
     switch (op_class) {
@@ -326,6 +375,36 @@ ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
         set |= bit;
     }
     *out = set;
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
+                                  const char* version, uint32_t attempts,
+                                  uint32_t failed, char* buf, size_t cap,
+                                  size_t* length)
+{
+    if (text == nullptr || length == nullptr || (buf == nullptr && cap > 0)) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    fill_values v{
+        name != nullptr ? name : "", version != nullptr ? version : "", {}, {}};
+    decimal(attempts, v.attempts);
+    decimal(failed, v.failed);
+    size_t n = 0;
+    each_piece(text, v, [&n](const char*, size_t len) { n += len; });
+    *length = n;
+    if (buf == nullptr) {
+        return ECUIO_OK;
+    }
+    if (cap <= n) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    size_t at = 0;
+    each_piece(text, v, [buf, &at](const char* piece, size_t len) {
+        std::memcpy(buf + at, piece, len);
+        at += len;
+    });
+    buf[at] = '\0';
     return ECUIO_OK;
 }
 

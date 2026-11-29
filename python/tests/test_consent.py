@@ -170,17 +170,30 @@ def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
 
 
 def test_each_confirmation_has_cores_lines():
-    flash = havne.confirm_lines("flash")
+    flash = havne.confirm_lines("flash", 2, 1)
     assert flash[0].key == "engine-state" and flash[-1].key == "own-risk"
     assert all(x.action or x.heading for x in flash)
-    repeat = havne.confirm_lines("flash", repeat=True)
+    repeat = havne.confirm_lines("flash", 2, 1, repeat=True)
     assert [x.key for x in repeat] == [x.key for x in flash if x.action]
-    assert "recovery" in [x.key for x in havne.confirm_lines("recovery")]
-    assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy")]
+    assert "recovery" in [x.key for x in havne.confirm_lines("recovery", 2, 1)]
+    assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy", 2, 1)]
     with pytest.raises(ValueError):
-        havne.confirm_lines("erase")
+        havne.confirm_lines("erase", 2, 1)
     with pytest.raises(ValueError):
-        havne.confirm_lines("dump", repeat=True)
+        havne.confirm_lines("dump", 2, 1, repeat=True)
+
+
+def test_every_line_reaches_a_screen_filled():
+    count = [x.text for x in havne.confirm_lines("unlock", 12, 345) if x.key == "lockout-count"]
+    assert count == ["This run will make 12 unlock attempts, one for each session it reads "
+                     "or writes in. This module has 345 failed attempts on record."]
+    shown = havne.consent_lines(["conversation", "read", "write"], "Talker", "1.2.3")
+    assert shown[0].text.startswith("Talker 1.2.3 asks")
+    for kind in ("unlock", "dump", "flash", "restore-copy", "restore-file", "recovery"):
+        shown += havne.confirm_lines(kind, 1, 0)
+    assert not [x.key for x in shown if "[" in x.text or "{" in x.text]
+    assert havne.consent_fill("{name}{version}[K][N]{name}", "a{version}", "b", 0, 4294967295) \
+        == "a{version}b04294967295a{version}"
 
 
 # The ELM327 emulator and a session over it ------------------------------

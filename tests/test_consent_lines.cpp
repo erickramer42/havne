@@ -400,3 +400,40 @@ TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
         }
     }
 }
+
+TEST(ConsentLinesTest, AFillPutsEachValueInItsPlaceholder)
+{
+    const char* text = "{name} {version}: [K] of [N], {name} again";
+    size_t n = 0;
+    ASSERT_EQ(ecuio_consent_fill(text, "Talker {version}", "1.2.3", 12,
+                                 4294967295u, nullptr, 0, &n),
+              ECUIO_OK);
+    const std::string want =
+        "Talker {version} 1.2.3: 12 of 4294967295, Talker {version} again";
+    EXPECT_EQ(n, want.size());
+    std::string out(n + 1, 'x');
+    EXPECT_EQ(ecuio_consent_fill(text, "Talker {version}", "1.2.3", 12,
+                                 4294967295u, &out[0], out.size(), &n),
+              ECUIO_OK);
+    EXPECT_EQ(out.c_str(), want);
+
+    std::string tight(n, 'x');
+    n = 0;
+    EXPECT_EQ(ecuio_consent_fill(text, "Talker {version}", "1.2.3", 12,
+                                 4294967295u, &tight[0], tight.size(), &n),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(n, want.size()) << "the length a caller needs";
+    EXPECT_EQ(tight, std::string(want.size(), 'x')) << "nothing written";
+
+    char buf[8] = "xxxxxxx";
+    EXPECT_EQ(ecuio_consent_fill("{name}[K]", nullptr, nullptr, 0, 0, buf,
+                                 sizeof buf, &n),
+              ECUIO_OK);
+    EXPECT_STREQ(buf, "0");
+    EXPECT_EQ(ecuio_consent_fill(nullptr, "", "", 0, 0, buf, sizeof buf, &n),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_consent_fill(text, "", "", 0, 0, buf, sizeof buf, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_consent_fill(text, "", "", 0, 0, nullptr, 1, &n),
+              ECUIO_ERR_NULL_ARGUMENT);
+}

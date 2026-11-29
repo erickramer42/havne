@@ -113,19 +113,19 @@ inline bool consent_facts(const ecuio_plugin_t* p, ConsentFacts* f)
     return true;
 }
 
-// text with "{name}" and "{version}" filled once each
 inline std::string filled(const char* text, const ecuio_plugin_info_t& info)
 {
-    std::string out = text;
-    for (const auto& pair :
-         {std::make_pair(std::string("{name}"), std::string(info.name)),
-          std::make_pair(std::string("{version}"),
-                         std::string(info.version))}) {
-        const size_t at = out.find(pair.first);
-        if (at != std::string::npos) {
-            out.replace(at, pair.first.size(), pair.second);
-        }
+    size_t n = 0;
+    if (ecuio_consent_fill(text, info.name, info.version, 0, 0, nullptr, 0,
+                           &n) != ECUIO_OK) {
+        return {};
     }
+    std::string out(n + 1, '\0');
+    if (ecuio_consent_fill(text, info.name, info.version, 0, 0, &out[0],
+                           out.size(), &n) != ECUIO_OK) {
+        return {};
+    }
+    out.resize(n);
     return out;
 }
 

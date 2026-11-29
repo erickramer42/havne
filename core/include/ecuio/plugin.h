@@ -305,9 +305,6 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
                                             const char* id,
                                             const uint8_t* fingerprint);
 
-/* Line HAVNE_1 holds "{name}" and "{version}" once each, for a front end to
- * fill; lockout-count holds "[K]" and "[N]", the run's unlock attempts and
- * the module's failed ones on record */
 #define ECUIO_CONSENT_TEXT_VERSION              2u
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
@@ -375,6 +372,12 @@ ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
 /* 0 for a plugin that talks to nothing; a plan of an unknown class refused */
 ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
                                         uint32_t* out);
+
+/* {name}, {version}, [K] and [N] filled; sizes as ecuio_plugin_terms' */
+ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
+                                  const char* version, uint32_t attempts,
+                                  uint32_t failed, char* buf, size_t cap,
+                                  size_t* length);
 
 #define ECUIO_CONFIRM_UNLOCK       1u
 #define ECUIO_CONFIRM_DUMP         2u

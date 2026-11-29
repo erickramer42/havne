@@ -178,7 +178,20 @@ _CONFIRMS = {"unlock": e.ECUIO_CONFIRM_UNLOCK, "dump": e.ECUIO_CONFIRM_DUMP,
              "recovery": e.ECUIO_CONFIRM_RECOVERY}
 
 
-def _lines(get, value, name):
+def consent_fill(line, name="", version="", attempts=0, failed=0):
+    """line's text with "{name}", "{version}", "[K]" (the run's unlock
+    attempts) and "[N]" (the module's failed ones on record) filled by core"""
+    raw = line.encode("utf-8")
+    n = ctypes.c_size_t()
+    args = (utf8(name), utf8(version), attempts, failed)
+    check(lib.ecuio_consent_fill(raw, *args, None, 0, ctypes.byref(n)), "ecuio_consent_fill")
+    buf = ctypes.create_string_buffer(n.value + 1)
+    check(lib.ecuio_consent_fill(raw, *args, buf, len(buf), ctypes.byref(n)),
+          "ecuio_consent_fill")
+    return buf.value.decode("utf-8")
+
+
+def _lines(get, value, call, **fill):
     lines = []
     while True:
         raw = e.ecuio_consent_line_t()
@@ -186,17 +199,20 @@ def _lines(get, value, name):
         rc = get(value, len(lines), ctypes.byref(raw))
         if rc == e.ECUIO_ERR_INVALID_ARGUMENT and lines:
             return lines
-        check(rc, name)
-        lines.append(ConsentLine(raw.id, text(raw.key), text(raw.text), text(raw.heading),
+        check(rc, call)
+        lines.append(ConsentLine(raw.id, text(raw.key), consent_fill(text(raw.text), **fill),
+                                 text(raw.heading),
                                  bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
 
 
-def consent_lines(classes="conversation"):
-    """The lines a consent shows, in order: core's words, so every front end
-    shows the same. classes is a Plugin (its consent_classes) or a class of
-    what a plugin does ("conversation", "read", "write"; a name or several).
-    The publisher block and the terms come from the plugin and follow them."""
+def consent_lines(classes="conversation", name="", version=""):
+    """The lines a consent shows, in order and filled: core's words, so every
+    front end shows the same. classes is a Plugin (its consent_classes, name
+    and version) or a class of what a plugin does ("conversation", "read",
+    "write"; a name or several). The publisher block and the terms come from
+    the plugin and follow them."""
     if hasattr(classes, "consent_classes"):
+        name, version = classes.name, classes.version
         classes = classes.consent_classes
         if not classes:
             return []
@@ -207,21 +223,25 @@ def consent_lines(classes="conversation"):
     mask = 0
     for n in names:
         mask |= _SETS[n]
-    return _lines(lib.ecuio_consent_line, mask, "ecuio_consent_line")
+    return _lines(lib.ecuio_consent_line, mask, "ecuio_consent_line", name=name,
+                  version=version)
 
 
-def confirm_lines(confirm, repeat=False):
-    """The lines a write's confirmation shows, in order: an action line in full,
-    any other by its heading. confirm is one of "unlock", "dump", "flash",
-    "restore-copy" (the module's own copy), "restore-file" and "recovery";
-    repeat (a flash only) is the same image again in the same run."""
+def confirm_lines(confirm, attempts, failed, repeat=False):
+    """The lines a write's confirmation shows, in order and filled: an action
+    line in full, any other by its heading. confirm is one of "unlock", "dump",
+    "flash", "restore-copy" (the module's own copy), "restore-file" and
+    "recovery"; attempts the run's unlock attempts and failed the module's
+    failed ones on record; repeat (a flash only) is the same image again in
+    the same run."""
     if confirm not in _CONFIRMS:
         raise ValueError(f"confirm is one of {', '.join(_CONFIRMS)}: {confirm!r}")
     if repeat and confirm != "flash":
         raise ValueError("repeat is a flash's only")
     value = _CONFIRMS[confirm] | (e.ECUIO_CONFIRM_REPEAT if repeat else 0)
-    return _lines(lib.ecuio_confirm_line, value, "ecuio_confirm_line")
+    return _lines(lib.ecuio_confirm_line, value, "ecuio_confirm_line", attempts=attempts,
+                  failed=failed)
 
 
 __all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
-           "default_path"]
+           "consent_fill", "default_path"]
