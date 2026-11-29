@@ -174,11 +174,14 @@ int run_module_clear_command(const ModuleClearArgs& args)
     const uint32_t count = module_count(info);
     for (uint32_t c = 0; c < count; ++c) {
         ecuio_channel_decl_t m{};
-        const bool named =
-            args.ecus.empty() ||
-            (ecuio_session_get_module(session, c, &m) == ECUIO_OK &&
-             std::find(args.ecus.begin(), args.ecus.end(), m.rx_id) !=
-                 args.ecus.end());
+        if (ecuio_session_get_module(session, c, &m) != ECUIO_OK) {
+            continue;
+        }
+        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
+        const bool named = args.ecus.empty()
+                               ? !functional
+                               : std::find(args.ecus.begin(), args.ecus.end(),
+                                           m.rx_id) != args.ecus.end();
         if (named) {
             channels.push_back(c);
         }
@@ -354,7 +357,10 @@ int clear_value(const std::string& a, const char* v, ModuleClearArgs& m)
         return kExitUsage;
     }
     if (ecu) {
-        m.ecus.push_back(static_cast<uint32_t>(n));
+        const auto rx = static_cast<uint32_t>(n);
+        if (std::find(m.ecus.begin(), m.ecus.end(), rx) == m.ecus.end()) {
+            m.ecus.push_back(rx);
+        }
     } else {
         m.group = static_cast<uint32_t>(n);
     }
