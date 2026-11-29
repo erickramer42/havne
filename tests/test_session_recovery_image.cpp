@@ -196,4 +196,10 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_OWN_RESTORE);
     EXPECT_EQ(std::string(r.image), sha_of(mine)) << "read at connect";
+    ASSERT_EQ(restore(again, raw_of(again, mine, "mine.bin"),
+                      ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(again.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(std::string(recovery_of(again).image), sha_of(mine));
 }
