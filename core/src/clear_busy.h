@@ -5,14 +5,20 @@
 #include "operation_session.h"
 #include "session.h"
 
-/* clear_mutex held: a clear and a run's start shut each other out under it */
-inline ecuio_status_t ecuio_clear_busy(const ecuio_session* s)
+/* clear_mutex held, after the report's checks: a stale report says so first */
+inline ecuio_status_t ecuio_clear_pending(const ecuio_session* s)
 {
     if (s->clear_requests != s->clear_ended) {
         ecuio_detail_set("a clear of trouble codes is under way in this "
                          "session");
         return ECUIO_ERR_IN_USE;
     }
+    return ECUIO_OK;
+}
+
+/* clear_mutex held: a clear and a run's start shut each other out under it */
+inline ecuio_status_t ecuio_clear_run_busy(const ecuio_session* s)
+{
     const ecuio_operation::session_run* o =
         s->operation_live.load(std::memory_order_acquire);
     const uint8_t stage =

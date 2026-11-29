@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -812,6 +813,21 @@ TEST_F(ClearRequestTest, AModulesClearCallRefusesThenClearsTheMock)
     }
     EXPECT_EQ(ecuio_session_clear_module_codes(s, &unread, 1, 0x4u),
               ECUIO_ERR_INVALID_ARGUMENT);
+    ecuio_channel_diagnostics_t d{};
+    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
+    {
+        const std::lock_guard<std::mutex> lock(s->clear_mutex);
+        ++s->clear_requests;
+    }
+    EXPECT_EQ(ecuio_session_clear_module_codes(s, &unread, 1, 0),
+              ECUIO_ERR_REPORT_CHANGED)
+        << "a clear still counted as running: the stale report first";
+    EXPECT_EQ(ecuio_session_clear_diagnostics(s, 0, d.generation + 1),
+              ECUIO_ERR_REPORT_CHANGED);
+    {
+        const std::lock_guard<std::mutex> lock(s->clear_mutex);
+        s->clear_ended = s->clear_requests;
+    }
     ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
     uint32_t id = 0;
     ASSERT_EQ(ecuio_session_read_module_codes(s, 0, 0, &id), ECUIO_OK);

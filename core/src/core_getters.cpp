@@ -394,7 +394,7 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     std::lock_guard<std::mutex> clear(session->clear_mutex);
-    if (const ecuio_status_t busy = ecuio_clear_busy(session);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
         busy != ECUIO_OK) {
         return busy;
     }
@@ -418,6 +418,10 @@ ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
                 return ECUIO_ERR_REPORT_CHANGED;
             }
         }
+    }
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
     }
     for (uint32_t k = 0; k < count; ++k) {
         session->clear_targets[k] = targets[k];
@@ -495,7 +499,7 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     std::lock_guard<std::mutex> clear(session->clear_mutex);
-    if (const ecuio_status_t busy = ecuio_clear_busy(session);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
         busy != ECUIO_OK) {
         return busy;
     }
@@ -505,6 +509,10 @@ ecuio_session_clear_module_codes(ecuio_session_t* session,
         if (st != ECUIO_OK) {
             return st;
         }
+    }
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
     }
     for (uint32_t k = 0; k < count; ++k) {
         session->clear_targets[k] = {
