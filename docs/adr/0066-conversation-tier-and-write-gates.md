@@ -2534,3 +2534,44 @@ Gate 3's lines for the write class, in the one table the appendix of
   | `ecuio_confirm_line`, `ECUIO_CONFIRM_*` and `ecuio_plugin_consent_set` | Additive | New names; the line is `ecuio_consent_line_t` |
   | `ECUIO_CONSENT_SET_WRITE` answered | Additive | A set the call refused now gives lines |
   | `ECUIO_CONSENT_TEXT_VERSION` 1 to 2 | Additive | The text changed; the name is new since v0.9.0, so no line in `abi/api_changes.txt` |
+
+### A consent's record of its words as built (2026-11-28)
+
+A record says which words it was given to, so new words or a plugin that
+now writes ask the person again.
+
+- **The record.** A give keeps `ECUIO_CONSENT_TEXT_VERSION` and the plugin's
+  set (`ecuio_plugin_consent_set`) in the record's `text_version` and `set`,
+  and the store's entry carries both keys or neither: a record an earlier
+  core wrote still reads, with `text_version` 0. An own file's record keeps
+  the conversation class.
+- **Asking again.** `ecuio_consent_again(record, set, &why)` answers 0 when
+  the record covers the set at this core's words, else the line saying why:
+  `again-text` for a record made before the fields or given to older words,
+  `again-writes`, `again-reads` or `again-talks` for a set narrower than
+  the plugin's plans now need (a set's reason before the words'). Apply
+  refuses such a record with `ECUIO_ERR_CONSENT_REQUIRED` and that line in
+  its words; a declaring part's record is judged by its words alone. A
+  give over a record that asks again replaces it, its second the new one;
+  a current record keeps its first second. A save's merge takes the file's
+  copy of a record both hold unless this store gave it again.
+- **The front ends say why.** `stream` and `log` stop with exit 2 and the
+  line on stderr, the app's consent screen shows it above Havne's lines,
+  and Python's `ConsentStore.asks_again(plugin)` gives it.
+- **The words come from core.** The consent's title and its Allow line
+  (`ecuio_consent_title`, by the set's widest class), the placeholders'
+  fill (`ecuio_consent_fill`: `{name}`, `{version}`, `[K]`, `[N]`) and a
+  line by its id (`ecuio_consent_line_of`) are core's, so the three front
+  ends show one text. A SHA-256 of every line pins the words beside
+  `ECUIO_CONSENT_TEXT_VERSION`'s value.
+- **A set core can't word is refused.** `ecuio_plugin_consent_set` refuses a
+  plan of a class it has no lines for, and the app refuses the connect, as
+  the CLI does, rather than show the conversation lines alone.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_consent_record_t`'s `text_version` and `set` | Additive | Two of its reserved words; the size stays 416 |
+  | `ecuio_consent_again`, `ecuio_consent_line_of`, `ecuio_consent_title`, `ecuio_consent_fill`, `ECUIO_CONSENT_PART_*` | Additive | New names |
+  | `ECUIO_CONSENT_LINE_TITLE_*`, `_ALLOW_*`, `_AGAIN_*` (29 to 38) | Additive | Lines in no set |
+  | `ecuio_plugin_consent_set` refuses a plan of an unknown class | Behavior | Two classes exist, so no plugin today is refused |
