@@ -2575,3 +2575,46 @@ now writes ask the person again.
   | `ecuio_consent_again`, `ecuio_consent_line_of`, `ecuio_consent_title`, `ecuio_consent_fill`, `ECUIO_CONSENT_PART_*` | Additive | New names |
   | `ECUIO_CONSENT_LINE_TITLE_*`, `_ALLOW_*`, `_AGAIN_*` (29 to 38) | Additive | Lines in no set |
   | `ecuio_plugin_consent_set` refuses a plan of an unknown class | Behavior | Two classes exist, so no plugin today is refused |
+
+### A programming plan's opening as built (2026-11-29)
+
+A module's bootloader takes the programming session on its own terms: a
+sustained functional `10 82`, a switch during which it hears nothing, a
+delay before its first seed, and busy answers while it works. The plan
+names the timings; each is a floor or a ceiling, and the module's answers
+drive the run within them.
+
+- **The session is the run's from its start.** A plan whose first session
+  is programming takes the target's session at the arm: the engine neither
+  keeps nor enters it until the run's `10 02` is answered, and under the
+  hold no session is entered but the run's own. A conversation's request
+  offered and not yet out is withdrawn when the hold starts.
+- **The burst and the floors.** The kernel's `10 82` takes `every_ms` with
+  `for_ms`. The plan's `settle_ms` follows the last `10 82`,
+  `unlock_pause_ms` precedes the seed and `step_pause_ms` follows the
+  unlock's answer.
+- **The entry.** The `10 02` is sent again each time its wait runs out
+  unanswered, until its answer, a refusal or `entry_wait_ms`; with none
+  named it is sent once. A `50 02`'s P2* sets the run's later pending
+  waits. An entry refused or unanswered ends the run (`refused`,
+  `no_answer`) and the plan's leave still goes: a `27` never goes into a
+  session the module has not confirmed.
+- **The ceiling.** `retry_ms`, else the `50 02`'s P2*, else the engine's
+  pending wait, bounds two retries counted from the first busy answer. A
+  run request answered `7F xx 21` (a `36` too: 21 means the module did not
+  process it) is sent again as it was after a gap. A seed answered
+  `7F 27 37` or `7F 27 21` counts nothing, so the word is given again once
+  the level's delay allows. A key answered 21 is a failed attempt and is
+  never sent again.
+- **One mark covers a seed's retries.** The store's mark is saved before
+  the first seed, and the worker cannot write the store. While the run's
+  word is out the channel's settle is held, so a seed's uncounted end
+  reaches the store once, with the word's last end; a crash in the retries
+  counts one attempt.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_timing_t` and `ecuio_plugin_operation_timing` | Additive | A sized struct of its own, 48 bytes, `struct_size` first, growing into its `reserved` words |
+  | `ecuio_plugin_operation_kernel_t`'s `quiet_every_ms` and `quiet_for_ms` | Additive | Two of its reserved words; the size stays the same |
+  | The manifest's `entry_wait_ms`, `settle_ms`, `unlock_pause_ms`, `step_pause_ms`, `retry_ms` and the `10 82`'s `every_ms`/`for_ms` | Additive | A manifest without them reads as before |
