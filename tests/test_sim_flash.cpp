@@ -254,12 +254,14 @@ TEST(SimFlashTest, TheUrisFlashKeyTakesItsWords)
     EXPECT_EQ(ecuio_sim_parse_uri("mock://sim?flash=burn", &c, why, sizeof why),
               ecuio_sim_uri_result::bad);
     EXPECT_STREQ(why, "flash takes 1, or counter, general, volts, check, "
-                      "erase, silent, boot[:<sector>], locked and "
+                      "erase, silent, boot[:<sector>], locked, bootid and "
                       "pending:<ms>, comma-separated");
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?flash=boot:3,locked,pending:250",
-                                  &c, why, sizeof why),
-              ecuio_sim_uri_result::ok)
+    ASSERT_EQ(
+        ecuio_sim_parse_uri("mock://sim?flash=boot:3,locked,bootid,pending:250",
+                            &c, why, sizeof why),
+        ecuio_sim_uri_result::ok)
         << why;
+    EXPECT_TRUE(c.flash_faults.bootid);
     EXPECT_TRUE(c.flash_faults.boot);
     EXPECT_EQ(c.flash_faults.boot_erased, 3u);
     EXPECT_TRUE(c.flash_faults.locked);
@@ -314,6 +316,30 @@ TEST(SimFlashTest, APartWrittenModuleAnswersAsItsBootloaderUntilChecked)
     const Bytes app = n.ask({0x01, 0x00});
     ASSERT_FALSE(app.empty());
     EXPECT_EQ(app[0], 0x41) << "the application runs again";
+}
+
+TEST(SimFlashTest, ABootloaderUnderBootidAnswersTheHardwareIdInProgramming)
+{
+    ecuio_sim_flash_faults f;
+    f.boot = true;
+    f.bootid = true;
+    Node n;
+    ASSERT_TRUE(ecuio_sim_flash_arm(n.s.flash, n.s.memory, f));
+    const Bytes ask = {0x22, 0xD2, 0x20};
+    EXPECT_EQ(n.ask(ask), (Bytes{0x7F, 0x22, 0x11})) << "outside programming";
+    ASSERT_EQ(n.ask({0x10, 0x02}), kProgramming);
+    Bytes hw = {0x62, 0xD2, 0x20};
+    hw.insert(hw.end(), ECUIO_SIM_HARDWARE_TEXT,
+              ECUIO_SIM_HARDWARE_TEXT + ECUIO_SIM_IDENT_BYTES);
+    EXPECT_EQ(n.ask(ask), hw);
+    EXPECT_EQ(n.ask({0x22, 0xD2, 0x21}), (Bytes{0x7F, 0x22, 0x11}))
+        << "the hardware DID alone";
+
+    f.bootid = false;
+    Node plain;
+    ASSERT_TRUE(ecuio_sim_flash_arm(plain.s.flash, plain.s.memory, f));
+    ASSERT_EQ(plain.ask({0x10, 0x02}), kProgramming);
+    EXPECT_EQ(plain.ask(ask), (Bytes{0x7F, 0x22, 0x11}));
 }
 
 TEST(SimFlashTest, AnEraseLeavesTheBootloaderUntilACheckPasses)
