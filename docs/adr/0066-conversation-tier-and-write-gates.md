@@ -2632,14 +2632,23 @@ steps; core sends them, and nothing a plugin's code asks for.
 
 - **The ceiling.** A plan may declare closing steps, sent once when its
   run ends, saved or not, inside its gates. A closing step is one of
-  three: `31 01` with a routine the plan declares (physical, in the run's
-  session, before its leave), `04` and `14 FF FF FF` (functional or
-  physical, after the leave). None goes past a part-written hold or a
-  request that could not be sent; answers are logged, never judged. A
-  clear among them needs the person's confirmation at the start.
-  `ecuio_tier3_closing_allowed` holds it, with its `static_assert`: it
-  shares nothing with tier 2 or the read ceiling.
-- **The order.** At most `ECUIO_PLUGIN_MAX_CLOSING` steps, the routines
+  three: `31 01` and a routine's two bytes with no option record, never
+  `FF00` or `FF01` (the erase and the check a flash declares), physical,
+  in the run's session, before its leave; `04` and `14 FF FF FF`
+  (functional or physical, after the leave). A read plan thus never sends
+  an erase under a dump's confirmation. Every step fits one frame
+  (`ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, 4 bytes), an ELM327's too. None
+  goes to a module held part-written, a recovery's that ended held
+  included, and none past a request that could not be sent; answers are
+  logged, never judged, so a closing step answered `7F xx 7E` loses no
+  session and no saved copy. The operation's hold stands until the last
+  step has gone, so nothing else takes the channel between them, and each
+  run starts its steps from the first. A clear sent to every module is
+  refused at the start while any module of the session is part-written.
+  `ecuio_tier3_closing_allowed` holds it, with its `static_assert`, and is
+  judged again at the functional request: it shares nothing with tier 2
+  or the read ceiling.
+- **The order.** At most `ECUIO_PLUGIN_MAX_CLOSING_STEPS` steps, the routines
   before the clears. A routine goes only from the session the run entered
   (a programming run's answered `10 02`, an extended run's entered
   session); a run that never entered it skips the routine and still sends
@@ -2649,8 +2658,11 @@ steps; core sends them, and nothing a plugin's code asks for.
   start without `ECUIO_OPERATION_MAY_CLEAR`, whatever its kind. Its
   confirmation shows `ECUIO_CONFIRM_CLEAR` (the module) or
   `ECUIO_CONFIRM_CLEAR_EVERY` (a functional clear, which wins when both are
-  declared) as one action line. The consent text's version follows only
-  the lines a consent shows: a confirmation's own lines ask nobody again.
+  declared) as one action line. A plan with a routine adds
+  `ECUIO_CONFIRM_ROUTINE`'s line: a front end names the routine's number
+  from `ecuio_plugin_operation_closing`, since a line's text is fixed.
+  The consent text's version follows only the lines a consent shows: a
+  confirmation's own lines ask nobody again.
   A functional clear needs an adapter that sends one: an ELM327 run
   refuses it at the start.
 - **The ABI.**
@@ -2659,5 +2671,5 @@ steps; core sends them, and nothing a plugin's code asks for.
   |---|---|---|
   | `ecuio_plugin_operation_t`'s `closing_count` | Additive | One of its reserved words; the size stays 160 |
   | `ecuio_plugin_operation_closing_t` and `ecuio_plugin_operation_closing` | Additive | 40 bytes, `struct_size` first, a getter by index |
-  | `ECUIO_PLUGIN_MAX_CLOSING`, `ECUIO_PLUGIN_CLOSING_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
-  | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+  | `ECUIO_PLUGIN_MAX_CLOSING_STEPS`, `ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
+  | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `_ROUTINE`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY`, `_CLOSING_ROUTINE` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
