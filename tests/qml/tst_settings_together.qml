@@ -157,8 +157,14 @@ SettingsKit {
         const pick = find(page, "togetherObd2Pick")
         compare(pick.text, "Unpick")
         verify(pick.enabled)
+        page.uriPart.chooseProfile("obd2")
+        page.picksPart.signalProblem = "a problem"
+        page.picksPart.signalNote = "a note"
         pick.clicked()
         compare(page.picksPart.picks, [])
+        compare(page.uriPart.profileChoice, "default", "unpicking the field's profile reads Default")
+        compare(page.picksPart.signalProblem, "")
+        compare(page.picksPart.signalNote, "")
         compare(page.picksPart.together.base, "modules")
         verify(find(page, "togetherObd2").visible, "the row stays")
         compare(find(page, "togetherObd2Words").text, "Unpicked: its signals aren't read; the emissions codes still are")
