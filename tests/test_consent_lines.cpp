@@ -1,11 +1,13 @@
 #include "operation_plan_support.h"
 #include "plugin_flash_support.h"
+#include "sha256.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
 #include <ecuio/plugin.h>
 
 #include <cstring>
+#include <map>
 #include <set>
 #include <string>
 #include <tuple>
@@ -496,4 +498,23 @@ TEST(ConsentLinesTest, AFillPutsEachValueInItsPlaceholder)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_consent_fill(text, "", "", 0, 0, nullptr, 1, &n),
               ECUIO_ERR_NULL_ARGUMENT);
+}
+
+TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
+{
+    std::map<uint32_t, ecuio_consent_line_t> by_id;
+    for (const ecuio_consent_line_t& l : every_line()) {
+        by_id[l.id] = l;
+    }
+    std::string all;
+    for (const auto& [id, l] : by_id) {
+        all += std::to_string(id) + '\x1f' + l.key + '\x1f' +
+               std::to_string(l.flags) + '\x1f' + l.heading + '\x1f' + l.text +
+               '\x1e';
+    }
+    EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
+    EXPECT_EQ(ecuio_sha256::hex_of(all.data(), all.size()),
+              "8ac35fc2c297b169a0cbe5951ac00ac8d70dcb0627331020dc4f39a3c1821909")
+        << "a changed word moves this hash and ECUIO_CONSENT_TEXT_VERSION "
+           "together";
 }
