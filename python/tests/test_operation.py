@@ -23,7 +23,8 @@ def kit(tmp_path, monkeypatch):
     folder = tmp_path / "backups"
     folder.mkdir()
     plugin, raw = tmp_path / "flash.json", tmp_path / "image.bin"
-    done = subprocess.run([WRITER, str(plugin), str(folder), str(raw)],
+    done = subprocess.run([WRITER, str(plugin), str(folder), str(raw),
+                           str(tmp_path / "plans.json")],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     names = json.loads(done.stdout)
