@@ -187,6 +187,10 @@ TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli restore <uri> --plugin <pkg> --raw <the file whose "
               "SHA-256 begins 999999999999> --image <its SHA-256>");
+    r.state = ECUIO_RECOVERY_UNREADABLE;
+    EXPECT_EQ(cli::recover_command(r),
+              "repair the module's journal in the backups folder, or move it "
+              "out of the folder");
 }
 
 TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)

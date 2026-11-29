@@ -63,10 +63,10 @@ inline void recovery_line(Line& l, uint32_t rx,
     l.ch('}');
 }
 
-inline void confirm_warning_line(Line& l, const std::string& key,
-                                 const std::string& words)
+inline void confirm_line(Line& l, const std::string& key,
+                         const std::string& words)
 {
-    l.raw("{\"type\":\"warning\"");
+    l.raw("{\"type\":\"confirm\"");
     l.key("line");
     l.string(key.data(), key.size());
     l.key("words");
@@ -171,6 +171,10 @@ inline std::string own_file_words(const std::string& sha)
 inline std::string recover_command(const ecuio_module_recovery_t& r)
 {
     const std::string image(r.image, strnlen(r.image, sizeof r.image));
+    if (r.state == ECUIO_RECOVERY_UNREADABLE) {
+        return "repair the module's journal in the backups folder, or move "
+               "it out of the folder";
+    }
     if ((r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
         return "havne-cli recover <uri> --plugin <pkg>";
     }

@@ -71,8 +71,18 @@ std::string flash_plugin()
 
 std::string plans_plugin()
 {
-    conversation_test::Made m =
-        session_flash::flash_made(session_flash::sim_flash());
+    flash_test::Flash two = session_flash::sim_flash();
+    flash_test::Image second;
+    second.name = "code2";
+    second.address = "00081000";
+    second.file = "code2.bin";
+    second.blob.assign(two.images[0].blob.begin() + kSector,
+                       two.images[0].blob.end());
+    two.images[0].blob.resize(kSector);
+    two.images.push_back(second);
+    conversation_test::Made m = session_flash::flash_made(two);
+    m.files_extra += R"(, "code2.bin": {"kind": "bin", "base64": ")" +
+                     conversation_test::base64(second.blob) + "\"}";
     std::string restore = session_flash::restoring_flash(false).json();
     const std::string id = "\"flash-code\"";
     restore.replace(restore.find(id), id.size(), "\"restore-code\"");
