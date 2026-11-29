@@ -8,8 +8,10 @@
 #include "sha256.h"
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace ecuio_operation {
 
@@ -64,21 +66,44 @@ bool ids_of(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
     return true;
 }
 
-bool ranges_are_images(const ecuio_dump_t* d, const plan& p)
+struct piece {
+    uint64_t from = 0;
+    uint64_t bytes = 0;
+};
+
+/* false: *gap is the first address no range holds */
+bool copy_covers(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
+                 const plan& p, std::vector<piece>* out, uint64_t* gap)
 {
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    if (ecuio_dump_get_info(d, &info) != ECUIO_OK ||
-        info.range_count != p.steps.size() ||
-        info.image_bytes != image_bytes(p) || info.rx_id != p.rx_id) {
-        return false;
-    }
+    std::vector<ecuio_dump_range_t> ranges(info.range_count);
     for (uint32_t i = 0; i < info.range_count; ++i) {
-        ecuio_dump_range_t r{};
-        r.struct_size = sizeof r;
-        if (ecuio_dump_get_range(d, i, &r) != ECUIO_OK ||
-            r.address != p.steps[i].address || r.bytes != p.steps[i].bytes) {
+        ranges[i].struct_size = sizeof ranges[i];
+        if (ecuio_dump_get_range(d, i, &ranges[i]) != ECUIO_OK) {
+            *gap = p.steps.front().address;
             return false;
+        }
+    }
+    for (const step& s : p.steps) {
+        uint64_t at = s.address;
+        const uint64_t end = uint64_t{s.address} + s.bytes;
+        while (at < end) {
+            uint64_t from = 0;
+            const ecuio_dump_range_t* held = nullptr;
+            for (const ecuio_dump_range_t& r : ranges) {
+                if (r.address <= at && at < uint64_t{r.address} + r.bytes) {
+                    held = &r;
+                    break;
+                }
+                from += r.bytes;
+            }
+            if (held == nullptr) {
+                *gap = at;
+                return false;
+            }
+            const uint64_t stop = uint64_t{held->address} + held->bytes;
+            const uint64_t n = (stop < end ? stop : end) - at;
+            out->push_back({from + (at - held->address), n});
+            at += n;
         }
     }
     return true;
@@ -262,11 +287,28 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                           " can't be read: " + ecuio_last_error_detail());
     }
     const std::unique_ptr<ecuio_dump_t, dump_closer> d(opened);
-    if (!ranges_are_images(d.get(), p)) {
+    ecuio_dump_info_t own{};
+    own.struct_size = sizeof own;
+    ecuio_dump_info_t* at = info != nullptr ? info : &own;
+    if (ecuio_dump_get_info(d.get(), at) != ECUIO_OK ||
+        (ids != nullptr && !ids_of(d.get(), *at, n, ids))) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + n + "'s record can't be read");
+    }
+    if (at->rx_id != p.rx_id) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + n + " was read from another module");
+    }
+    std::vector<piece> pieces;
+    uint64_t gap = 0;
+    if (!copy_covers(d.get(), *at, p, &pieces, &gap)) {
+        char where[24];
+        std::snprintf(where, sizeof where, "%08llX",
+                      static_cast<unsigned long long>(gap));
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the copy " + n +
-                          "'s ranges aren't this flash's images: its "
-                          "sectors can't be judged by it");
+                          " doesn't cover the flash: it holds no bytes at " +
+                          where);
     }
     if (ecuio_dump_verify(d.get(), nullptr, nullptr, nullptr, 0) != ECUIO_OK) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -274,22 +316,17 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                           " doesn't verify: " + ecuio_last_error_detail());
     }
     out->resize(static_cast<size_t>(image_bytes(p)));
-    size_t got = 0;
-    if (ecuio_dump_read(d.get(), 0, out->data(), out->size(), &got) !=
-            ECUIO_OK ||
-        got != out->size()) {
-        out->clear();
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + n + " can't be read whole");
-    }
-    ecuio_dump_info_t own{};
-    own.struct_size = sizeof own;
-    ecuio_dump_info_t* at = info != nullptr ? info : &own;
-    if (ecuio_dump_get_info(d.get(), at) != ECUIO_OK ||
-        (ids != nullptr && !ids_of(d.get(), *at, n, ids))) {
-        out->clear();
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + n + "'s record can't be read");
+    size_t put = 0;
+    for (const piece& c : pieces) {
+        size_t got = 0;
+        if (ecuio_dump_read(d.get(), c.from, out->data() + put,
+                            static_cast<size_t>(c.bytes), &got) != ECUIO_OK ||
+            got != c.bytes) {
+            out->clear();
+            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                          "the copy " + n + " can't be read whole");
+        }
+        put += got;
     }
     return ECUIO_OK;
 }

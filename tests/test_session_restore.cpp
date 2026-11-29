@@ -229,9 +229,10 @@ TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
     const std::string shorter =
         copy_of(b, Bytes(original.begin(), original.begin() + kSector));
     EXPECT_EQ(restore(b, shorter), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("'s ranges aren't this flash's images"),
-              std::string::npos)
+    EXPECT_NE(
+        std::string(ecuio_last_error_detail())
+            .find(" doesn't cover the flash: it holds no bytes at 00081000"),
+        std::string::npos)
         << ecuio_last_error_detail();
 
     const std::string other_tx = copy_of(
@@ -531,9 +532,10 @@ TEST(SessionRestoreTest, APlainFlashIsRecoveredByTheCopyItPinned)
     put_journal(b, other);
     EXPECT_EQ(restore(b, other.head.copy, nullptr, flags),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("'s ranges aren't this flash's images"),
-              std::string::npos)
+    EXPECT_NE(
+        std::string(ecuio_last_error_detail())
+            .find(" doesn't cover the flash: it holds no bytes at 00081000"),
+        std::string::npos)
         << ecuio_last_error_detail();
 
     put_journal(b, j);

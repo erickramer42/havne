@@ -13,26 +13,40 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
 using namespace session_operation;
 using namespace session_flash;
 
-/* A copy of the code region as the module holds it, in the bench's folder */
-std::string write_copy(Bench& b)
+struct Span {
+    uint32_t address;
+    uint32_t bytes;
+};
+
+/* A copy of these spans as the module holds them, in the bench's folder */
+std::string write_copy(Bench& b,
+                       const std::vector<Span>& spans = {{kCode, 2 * kSector}},
+                       uint32_t rx = 0x7E8)
 {
     ecuio_dump_file::record r = dump_file_test::record_of();
-    ecuio_dump_file::range code;
-    code.name = "code";
-    code.step = ECUIO_DUMP_STEP_UPLOAD;
-    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-    code.address = kCode;
-    code.bytes = 2 * kSector;
-    code.offset = 0;
-    r.ranges = {code};
+    r.ranges.clear();
+    Bytes now;
+    for (const Span& s : spans) {
+        ecuio_dump_file::range code;
+        code.name = "code" + std::to_string(r.ranges.size());
+        code.step = ECUIO_DUMP_STEP_UPLOAD;
+        code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
+        code.address = s.address;
+        code.bytes = s.bytes;
+        code.offset = now.size();
+        r.ranges.push_back(code);
+        const Bytes held = b.region(s.address, s.bytes);
+        now.insert(now.end(), held.begin(), held.end());
+    }
     r.operation = "flash-code";
-    const Bytes now = b.region(kCode, 2 * kSector);
+    r.rx_id = rx;
     const std::string file = ecuio_dump_file::build(r, now.data(), now.size());
     const std::string name = dump_file_test::name_for(file);
     std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
@@ -252,7 +266,7 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
     EXPECT_TRUE(restorer.files().empty());
 }
 
-TEST(SessionOperationTest, ACopyWhoseRangesArentTheImagesIsRefused)
+TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
 {
     Bench b;
     arm(b);
@@ -262,11 +276,38 @@ TEST(SessionOperationTest, ACopyWhoseRangesArentTheImagesIsRefused)
     const std::string name = dump_file_test::name_for(file);
     std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
     EXPECT_EQ(start(b, name.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 ("the copy " + name +
-                  "'s ranges aren't this flash's images: its sectors can't "
-                  "be judged by it")
-                     .c_str());
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + name +
+                  " doesn't cover the flash: it holds no bytes at 00080000");
+
+    const std::string short_one =
+        write_copy(b, {{kCode, kSector}, {kCode + kSector, kSector - 1}});
+    EXPECT_EQ(start(b, short_one.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + short_one +
+                  " doesn't cover the flash: it holds no bytes at 00081FFF");
+
+    const std::string other = write_copy(b, {{kCode, 2 * kSector}}, 0x7E9);
+    EXPECT_EQ(start(b, other.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + other + " was read from another module");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const std::string copy = write_copy(b, {{kCode + 3 * kSector, kSector},
+                                            {kCode, kSector},
+                                            {kCode + kSector, 2 * kSector}});
+    ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u)
+        << "out of order, split and wider than the flash";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
 TEST(SessionOperationTest, AJournalThatCantBeWrittenRefusesTheStart)
