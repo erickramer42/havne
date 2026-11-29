@@ -583,6 +583,13 @@ TEST_F(ClearRequestTest, AModulesOwnClearSendsFourteenAndReadsAgain)
     const uint32_t diag = m.e.chans[1].diag.generation;
     ASSERT_TRUE(m.own({1, 2}));
     ecuio_engine_read_codes(&m.e, 1, 0, 2);
+    for (int i = 0; i < 3000 && m.codes(1).clear != ECUIO_CLEAR_CLEARED; ++i) {
+        m.step();
+    }
+    EXPECT_EQ(m.codes(1).flags & (ECUIO_MODULE_CODES_READING |
+                                  ECUIO_MODULE_CODES_COMPLETE),
+              ECUIO_MODULE_CODES_READING)
+        << "the settle's report is no read after";
     m.until(m.now + 3000 * kMs);
     EXPECT_EQ(m.senders(kRpm), Chans{0});
     EXPECT_TRUE(m.senders(kClear).empty());

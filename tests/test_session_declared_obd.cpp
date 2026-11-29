@@ -75,6 +75,13 @@ struct Ecu {
         if (q == kClear) {
             return {0x44};
         }
+        if (q.size() == 4 && q[0] == 0x14) {
+            return {0x54};
+        }
+        if (q.size() == 3 && q[0] == 0x19) {
+            return q[1] == 0x01 ? Bytes{0x59, 0x01, 0xFF, 0x00, 0x00, 0x00}
+                                : Bytes{0x59, 0x02, 0xFF};
+        }
         return {0x7F, q[0], 0x11};
     }
 
@@ -636,4 +643,28 @@ TEST(DeclaredSessionTest, AConversationsEntryWaitsForTheObdItems)
     EXPECT_EQ(retry.chans[1].retry_us, 0);
     EXPECT_EQ(retry.chans[1].reentry, ECUIO_ENGINE_REENTRY_NONE);
     EXPECT_EQ(r.idle(), ECUIO_SESSION_IDLE_NONE);
+}
+
+/* A module's own 14 is no OBD item: it goes inside the declared session,
+ * and only the J1979 read after it leaves */
+TEST(DeclaredSessionTest, AModulesOwnClearGoesInsideTheSession)
+{
+    static ecuio_request_engine engine;
+    Bench b(&engine);
+    ASSERT_NO_FATAL_FAILURE(b.entered());
+    ecuio_engine_read_codes(b.e, 1, 0, 1);
+    b.run_until([](const ecuio_engine_channel& ch) {
+        return (ch.codes.report.flags & ECUIO_MODULE_CODES_COMPLETE) != 0;
+    });
+    const ecuio_module_clear_t t = {1, b.e->chans[1].codes.report.generation,
+                                    ECUIO_MODULE_CLEAR_ALL, 0};
+    ASSERT_TRUE(ecuio_engine_module_clear_request(b.e, &t, 1, 0));
+    b.run_until([](const ecuio_engine_channel& ch) {
+        return ch.codes.report.clear == ECUIO_CLEAR_CLEARED;
+    });
+    const Bytes all = {0x14, 0xFF, 0xFF, 0xFF};
+    const size_t at = b.held.at(all);
+    ASSERT_NE(at, SIZE_MAX);
+    EXPECT_TRUE(b.held.heard[at].inside);
+    EXPECT_GT(b.held.at(kLeave), at) << "the read after leaves";
 }
