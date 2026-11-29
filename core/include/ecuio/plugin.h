@@ -309,8 +309,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u
-#define ECUIO_CONSENT_LINE_ACTION               0x1u /* shown in full at
-                                                        each write too */
+#define ECUIO_CONSENT_LINE_ACTION               0x1u /* in full at writes too */
 #define ECUIO_CONSENT_LINE_HAVNE_1              1u
 #define ECUIO_CONSENT_LINE_HAVNE_2              2u
 #define ECUIO_CONSENT_LINE_HAVNE_3              3u
@@ -397,13 +396,10 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 #define ECUIO_CONFIRM_RESTORE_COPY 4u /* the module's own saved copy */
 #define ECUIO_CONFIRM_RESTORE_FILE 5u /* any other image */
 #define ECUIO_CONFIRM_RECOVERY     6u
-/* With FLASH only: the same image again in the same run, its action
- * lines alone */
+/* FLASH only: the same image again in a run, its action lines alone */
 #define ECUIO_CONFIRM_REPEAT 0x100u
 
-/* The index-th line a confirmation shows: in full with
- * ECUIO_CONSENT_LINE_ACTION, else by its heading. INVALID_ARGUMENT as
- * ecuio_consent_line's, for an unknown confirmation too. */
+/* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
                                   ecuio_consent_line_t* out);
 

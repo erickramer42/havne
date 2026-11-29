@@ -65,8 +65,7 @@ TEST(BridgeTest, TheCliFindsTheAppsStores)
 }
 
 #if defined(_WIN32) || defined(__linux__)
-// G4: the screen shows the lines of the plugin's plans' classes, a write's
-// beside the conversation's, and a plugin with no plans none of either
+// The screen shows the lines, title and Allow line of its plans' classes
 TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
 {
     const auto keys = [](const std::string& json, QStringList* classes) {

@@ -17,7 +17,7 @@ constexpr uint32_t kAction = ECUIO_CONSENT_LINE_ACTION;
 
 struct line_row {
     uint32_t id;
-    uint32_t sets; /* the consents that show it */
+    uint32_t sets;
     uint32_t flags;
     const char* key;
     const char* heading;
@@ -191,7 +191,7 @@ constexpr uint32_t kEvery = at(ECUIO_CONFIRM_UNLOCK) | kDump | kWrites;
 
 struct confirm_row {
     uint32_t id;
-    uint32_t at; /* the confirmations that show it */
+    uint32_t at;
 };
 
 constexpr confirm_row kConfirm[] = {
