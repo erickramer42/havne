@@ -136,6 +136,13 @@ std::vector<ecuio_consent_line_t> every_line()
             out.push_back(l);
         }
     }
+    for (uint32_t id = ECUIO_CONSENT_LINE_AGAIN_TEXT;
+         id <= ECUIO_CONSENT_LINE_AGAIN_WRITES; ++id) {
+        ecuio_consent_line_t l{};
+        l.struct_size = sizeof l;
+        EXPECT_EQ(ecuio_consent_line_of(id, &l), ECUIO_OK) << id;
+        out.push_back(l);
+    }
     for (const uint32_t set : kSets) {
         for (const uint32_t part :
              {ECUIO_CONSENT_PART_TITLE, ECUIO_CONSENT_PART_ALLOW}) {
@@ -332,7 +339,7 @@ TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
         shown.insert(l.id);
     }
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
-         id <= ECUIO_CONSENT_LINE_ALLOW_WRITE; ++id) {
+         id <= ECUIO_CONSENT_LINE_AGAIN_WRITES; ++id) {
         EXPECT_EQ(shown.count(id),
                   id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ? 0u : 1u)
             << id;
@@ -522,8 +529,9 @@ TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
                '\x1e';
     }
     EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
-    EXPECT_EQ(ecuio_sha256::hex_of(all.data(), all.size()),
-              "8ac35fc2c297b169a0cbe5951ac00ac8d70dcb0627331020dc4f39a3c1821909")
+    EXPECT_EQ(
+        ecuio_sha256::hex_of(all.data(), all.size()),
+        "3570ee5a05355c368941396c4fa457bfcacb2d2adfc16014aa0e09520e381139")
         << "a changed word moves this hash and ECUIO_CONSENT_TEXT_VERSION "
            "together";
 }
