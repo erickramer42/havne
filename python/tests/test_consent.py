@@ -149,7 +149,7 @@ def test_the_lines_are_cores_words_by_class():
 
 def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
-    if not writer:
+    if not writer or not os.path.exists(writer):
         pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
     dump, flash = tmp_path / "dump.json", tmp_path / "flash.json"
     assert subprocess.run([writer, str(dump), str(tmp_path / "k.json"),
