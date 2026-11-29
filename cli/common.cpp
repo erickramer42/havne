@@ -428,14 +428,4 @@ bool parse_run_seconds(const char* text, uint64_t& out)
     return parse_count(text, out) && out <= cli::kMaxRunSeconds;
 }
 
-bool stdin_is_terminal()
-{
-#ifdef _WIN32
-    DWORD mode = 0;
-    return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
-#else
-    return isatty(STDIN_FILENO) != 0;
-#endif
-}
-
 } // namespace cmd

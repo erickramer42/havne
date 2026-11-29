@@ -11,6 +11,7 @@
 
 #include "jsonl.h"
 #include "plugin_lines.h"
+#include "sha256_hex.h"
 
 #include "ecuio/dump.h"
 #include "ecuio/plugin.h"
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace cli {
 
@@ -157,10 +159,6 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     l.ch(']');
 }
 
-// One of a plan's steps: {"step", "name", "session", "address" (as many
-// hex digits as the request's address takes), "bytes", "chunk" (a read's
-// bytes for each request; null for an upload)}, a download's "dfi" when
-// not 00 and a routine's "option" when it has one
 inline void operation_step(Line& l, const ecuio_plugin_t* p, uint32_t operation,
                            uint32_t i)
 {
@@ -210,6 +208,16 @@ inline void operation_step(Line& l, const ecuio_plugin_t* p, uint32_t operation,
         }
         l.key("option");
         l.string(text, 2 * shown);
+    }
+    const uint8_t* image = nullptr;
+    uint64_t image_bytes = 0;
+    if (s.kind == ECUIO_STEP_DOWNLOAD &&
+        ecuio_plugin_operation_step_blob(p, operation, i, &image,
+                                         &image_bytes) == ECUIO_OK) {
+        const std::string hex =
+            sha256_hex(image, static_cast<size_t>(image_bytes));
+        l.key("sha256");
+        l.string(hex.data(), hex.size());
     }
     l.ch('}');
 }

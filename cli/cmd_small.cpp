@@ -9,6 +9,7 @@
 #include "module_clear_run.h"
 #include "diagnostics_line.h"
 #include "dump_lines.h"
+#include "operation_run.h"
 #include "vin_line.h"
 #include "jsonl.h"
 

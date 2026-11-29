@@ -58,6 +58,8 @@ constexpr int kExitFailed = 1;
 constexpr int kExitUsage = 2;
 constexpr int kExitConnect = 3;
 constexpr int kExitNoCopy = 4;
+constexpr int kExitNotWritten = 4;
+constexpr int kExitPartWritten = 5;
 
 constexpr int kSchema = 1;
 
@@ -71,8 +73,6 @@ unsigned long env_ms(const char* name, unsigned long fallback);
 bool parse_count(const char* text, uint64_t& out);
 // --seconds of stream, play and sim: a whole number up to the shared cap
 bool parse_run_seconds(const char* text, uint64_t& out);
-
-bool stdin_is_terminal();
 
 extern std::atomic<bool> g_interrupted;
 

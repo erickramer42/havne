@@ -223,6 +223,65 @@ void usage_health(FILE* to)
         "         identity before it's written.\n");
 }
 
+void usage_operations_synopsis(FILE* to)
+{
+    std::fprintf(
+        to,
+        "       havne-cli dump <uri> --plugin <pkg> --out <folder> "
+        "[--operation <id>]\n"
+        "                      [--parked] [--consent-store <path>]\n"
+        "                      [--security-store <path>] [--vehicle <label>]\n"
+        "       havne-cli flash <uri> --plugin <pkg> --image <sha256>...\n"
+        "                      (--current <copy> | --own-restore [<file>])\n"
+        "                      [<write options>]\n"
+        "       havne-cli restore <uri> --plugin <pkg> (<copy> | --raw "
+        "<file>)\n"
+        "                      --image <sha256> [--current <copy>]\n"
+        "                      [<write options>]\n"
+        "       havne-cli recover <uri> --plugin <pkg> [<write options>]\n"
+        "         write options: [--folder <folder>] [--operation <id>]\n"
+        "                      [--parked] [--battery-support]\n"
+        "                      [--consent-store <path>]\n"
+        "                      [--security-store <path>] [--vehicle "
+        "<label>]\n");
+}
+
+void usage_operations(FILE* to)
+{
+    std::fprintf(
+        to,
+        "dump     copies a module's memory by a plugin's plan (--operation\n"
+        "         names it among several): read twice, compared, sealed as\n"
+        "         a .havnedump in --out and read back. --parked is your word\n"
+        "         that the vehicle is parked (a terminal asks instead); the\n"
+        "         plugin needs your consent first (plugins consent). Low\n"
+        "         voltage warns and the read goes on; Ctrl+C stops it after\n"
+        "         the module's session is left, keeping nothing. Exit 4: it\n"
+        "         ended without a copy.\n"
+        "flash    writes a plugin's images into a module, sector by sector:\n"
+        "         --image names each image by its SHA-256 (plugins check\n"
+        "         lists them), and a mismatch asks nothing of the module.\n"
+        "         --current names a copy of what the module holds, so only\n"
+        "         the sectors that differ are written; with no copy,\n"
+        "         --own-restore is your word that you hold a restore of\n"
+        "         the module, and every sector is written; it takes the\n"
+        "         next word as the restore's file unless that word starts\n"
+        "         with -- or holds ://. Ctrl+C stops a flash only before\n"
+        "         its first erase. --parked and --battery-support are your\n"
+        "         word that the vehicle is parked and a charger holds its\n"
+        "         power (a terminal asks instead).\n"
+        "         The journal, and the copies restore takes, are in the\n"
+        "         backups folder (the app's, or --folder).\n"
+        "restore  writes a copy in the backups folder back, or with --raw a\n"
+        "         file of the plan's ranges end to end; --image is its\n"
+        "         SHA-256. A restore left part-written is recovered by the\n"
+        "         same restore again.\n"
+        "recover  writes again what a module left part-written needs, as\n"
+        "         its journal in the backups folder names. Exit 4: a write\n"
+        "         ended with nothing written; 5: the module was left\n"
+        "         part-written: recover it before the vehicle is driven.\n");
+}
+
 } // namespace
 
 void usage(FILE* to)
@@ -235,11 +294,10 @@ void usage(FILE* to)
         "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
         "                      [--yes] [--engine-running [--moving]]\n"
         "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
-        "                      [--timeout <s>]\n"
-        "       havne-cli dump <uri> --plugin <pkg> --out <folder> "
-        "[--operation <id>]\n"
-        "                      [--parked] [--consent-store <path>]\n"
-        "                      [--security-store <path>] [--vehicle <label>]\n"
+        "                      [--timeout <s>]\n");
+    usage_operations_synopsis(to);
+    std::fprintf(
+        to,
         "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
         "[--seconds S]\n"
         "                      [--signals <file> | --plugin <pkg>]\n"
@@ -355,15 +413,10 @@ void usage(FILE* to)
         "         lamp and the emissions lists that hold the same code. A\n"
         "         module that answered nothing says no_response. --ecu\n"
         "         names one module by its reply ID; --timeout is seconds a\n"
-        "         module. Exit 1 when a module was not reached.\n"
-        "dump     copies a module's memory by a plugin's plan (--operation\n"
-        "         names it among several): read twice, compared, sealed as\n"
-        "         a .havnedump in --out and read back. --parked is your word\n"
-        "         that the vehicle is parked (a terminal asks instead); the\n"
-        "         plugin needs your consent first (plugins consent). Low\n"
-        "         voltage warns and the read goes on; Ctrl+C stops it after\n"
-        "         the module's session is left, keeping nothing. Exit 4: it\n"
-        "         ended without a copy.\n"
+        "         module. Exit 1 when a module was not reached.\n");
+    usage_operations(to);
+    std::fprintf(
+        to,
         "view     reads recordings offline (the folders stream --record and\n"
         "         the app write): what each holds, then each signal's lowest,\n"
         "         highest, mean and count in N columns (100) from --from to\n"
