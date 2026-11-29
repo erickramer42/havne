@@ -464,12 +464,12 @@ inline bool ecuio_engine_module_clear_gate(ecuio_request_engine* e, uint32_t c,
         r.generation != generation + 1 || ch.codes.again || ch.part_written ||
         ch.functional || group > ECUIO_MODULE_CLEAR_ALL) {
         r.clear = ECUIO_CLEAR_REPORT_CHANGED;
-        ch.codes.after_clear = true;
+        ch.codes.after_clear = ch.codes.again;
         return false;
     }
     if (r.list_outcome != ECUIO_DIAG_ANSWERED) {
         r.clear = ECUIO_CLEAR_NOT_READ;
-        ch.codes.after_clear = true;
+        ch.codes.after_clear = ch.codes.again;
         return false;
     }
     r.clear = ECUIO_CLEAR_NONE;

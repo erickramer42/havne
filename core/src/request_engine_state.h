@@ -182,7 +182,7 @@ struct ecuio_engine_codes {
     uint8_t step = ECUIO_CODES_STEP_NONE;
     bool out = false;
     bool again = false;
-    bool after_clear = false; /* the next read keeps the 14's outcome */
+    bool after_clear = false; /* the next read is the one the 14 owes */
     uint8_t again_mask = 0;
     uint32_t again_id = 0;
     ecuio_module_codes_t report = {};

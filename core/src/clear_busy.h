@@ -9,9 +9,12 @@
 inline ecuio_status_t ecuio_clear_busy(const ecuio_session* s)
 {
     if (s->clear_requests != s->clear_ended) {
+        ecuio_detail_set("a clear of trouble codes is under way in this "
+                         "session");
         return ECUIO_ERR_IN_USE;
     }
-    const ecuio_operation::session_run* o = s->operation.get();
+    const ecuio_operation::session_run* o =
+        s->operation_live.load(std::memory_order_acquire);
     const uint8_t stage =
         o == nullptr ? ecuio_operation::kStageIdle : o->stage.load();
     if (s->operation_starting || stage == ecuio_operation::kStageArmed ||

@@ -662,25 +662,26 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
         std::function<void(Clears&)> before;
         uint32_t behind;
         uint8_t outcome;
+        bool read_later;
     };
     const Bytes listed = Clears::answer(kList);
     const auto none = [](Clears&) {};
     const Row rows[] = {
-        {"moved", listed, none, 1, ECUIO_CLEAR_REPORT_CHANGED},
+        {"moved", listed, none, 1, ECUIO_CLEAR_REPORT_CHANGED, true},
         {"reading", listed,
          [](Clears& m) { ecuio_engine_read_codes(&m.e, 1, 0, 2); }, 0,
-         ECUIO_CLEAR_REPORT_CHANGED},
-        {"refused", {0x7F, 0x19, 0x11}, none, 0, ECUIO_CLEAR_NOT_READ},
-        {"silent", {}, none, 0, ECUIO_CLEAR_NOT_READ},
+         ECUIO_CLEAR_REPORT_CHANGED, true},
+        {"refused", {0x7F, 0x19, 0x11}, none, 0, ECUIO_CLEAR_NOT_READ, true},
+        {"silent", {}, none, 0, ECUIO_CLEAR_NOT_READ, true},
         {"asked again", listed,
          [](Clears& m) { m.e.chans[1].codes.again = true; }, 0,
-         ECUIO_CLEAR_REPORT_CHANGED},
+         ECUIO_CLEAR_REPORT_CHANGED, true},
         {"part-written", listed,
          [](Clears& m) { m.e.chans[1].part_written = true; }, 0,
-         ECUIO_CLEAR_REPORT_CHANGED},
+         ECUIO_CLEAR_REPORT_CHANGED, false},
         {"functional", listed,
          [](Clears& m) { m.e.chans[1].functional = true; }, 0,
-         ECUIO_CLEAR_REPORT_CHANGED},
+         ECUIO_CLEAR_REPORT_CHANGED, false},
     };
     for (const Row& row : rows) {
         const auto held = std::make_unique<Clears>();
@@ -699,6 +700,13 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
         EXPECT_EQ(m.codes(1).clear, row.outcome) << row.name;
         EXPECT_EQ(m.codes(1).flags & ECUIO_MODULE_CODES_CLEARING, 0u)
             << row.name;
+        if (row.read_later) {
+            ecuio_engine_read_codes(&m.e, 1, 0, 9);
+            m.until(m.now + 1000 * kMs);
+            EXPECT_EQ(m.codes(1).read_id, 9u) << row.name;
+            EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_NONE)
+                << row.name << ": a read it doesn't owe";
+        }
     }
 }
 
@@ -772,6 +780,9 @@ TEST_F(ClearRequestTest, AModulesClearsAnswerSaysWhetherItsReadAgain)
         EXPECT_EQ(m.sent_on(1, kList, at), row.reads) << row.name;
         EXPECT_EQ(m.e.chans[1].diag.generation > diag, row.reads > 0)
             << row.name;
+        ecuio_engine_read_codes(&m.e, 1, 0, 9);
+        m.until(m.now + 1000 * kMs);
+        EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_NONE) << row.name;
     }
 }
 
@@ -835,6 +846,8 @@ TEST_F(ClearRequestTest, AModulesClearCallRefusesThenClearsTheMock)
         ecuio_session_clear_module_codes(s, &ok, 1, ECUIO_CLEAR_ALLOW_RUNNING),
         ECUIO_OK);
     EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a clear of trouble codes is under way in this session");
     EXPECT_TRUE(poll(
         [&] {
             return ecuio_session_get_module_codes(s, 0, &r) == ECUIO_OK &&
