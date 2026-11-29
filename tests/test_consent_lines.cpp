@@ -402,7 +402,7 @@ TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
         shown.insert(l.id);
     }
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
-         id <= ECUIO_CONSENT_LINE_AGAIN_WRITES; ++id) {
+         id <= ECUIO_CONSENT_LINE_CLOSING_ROUTINE; ++id) {
         EXPECT_EQ(shown.count(id),
                   id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ? 0u : 1u)
             << id;
