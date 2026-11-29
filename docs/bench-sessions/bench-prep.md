@@ -53,6 +53,7 @@ session, the recorders on a car, a second listener):
 | [2026-11-06-own-signals-car](2026-11-06-own-signals-car.md) | Vehicle: v0.5.0's own signals through the VX and the MX+: a signal from the form, a file's DIDs on two modules, a refused DID, an enumeration and boost, a replay through its own copy |
 | [2026-11-17-ios](2026-11-17-ios.md) | Phone: CI's unsigned iOS build sideloaded on a tester's iPhone, launched with no adapter |
 | [2026-11-22-car-gate](2026-11-22-car-gate.md) | Vehicle: v0.9.0's release candidate on the test phone (the MX+) and the laptop (the VX): the four-channel Dashboard, the hold on and off, a module that answers nothing |
+| [2026-11-28-h1-bench](2026-11-28-h1-bench.md) | Bench, no bus: the VX's firmware 1.1.10.426 and both OBDX DLLs (32-bit and 64-bit), each through its own surrogate, and the VX in ELM mode |
 
 ## The list
 
