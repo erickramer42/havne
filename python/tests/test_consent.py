@@ -24,7 +24,7 @@ import pytest
 
 import havne
 
-from conftest import ROOT, havne_cli
+from conftest import PLUGINS, ROOT, havne_cli
 
 TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
@@ -70,6 +70,9 @@ def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
         assert store.find(p.fingerprint.upper()) == record
         assert store.latest("talker3") == record
         assert store.records() == [record]
+        assert record.text_version == havne._ecuio.ECUIO_CONSENT_TEXT_VERSION
+        assert record.set == havne._ecuio.ECUIO_CONSENT_SET_CONVERSATION
+        assert store.asks_again(p) is None
         time.sleep(1.1)
         assert store.give(p, p.terms) == record, "a fingerprint given again keeps its second"
         assert len(store.records()) == 1
@@ -82,6 +85,26 @@ def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
         assert no_record.value.name == "INVALID_ARGUMENT"
     with havne.ConsentStore(path) as last:
         assert last.records() == []
+
+
+def test_a_record_made_before_the_text_version_asks_again(tmp_path):
+    p = havne.Plugin(TALKER3)
+    path = tmp_path / "consent.json"
+    with havne.ConsentStore(path) as store:
+        record = store.give(p, p.terms)
+    with open(path, encoding="utf-8") as f:
+        text = json.load(f)
+    for entry in text["entries"]:
+        del entry["text_version"], entry["set"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(text, f)
+    with havne.ConsentStore(path) as store:
+        assert store.find(p.fingerprint).text_version == 0
+        assert store.asks_again(p) == \
+            "Havne's consent text changed since this plugin was allowed."
+        time.sleep(1.1)
+        again = store.give(p, p.terms)
+        assert again.given_utc > record.given_utc and store.asks_again(p) is None
 
 
 def test_a_withdraw_of_the_id_takes_every_record_of_it(tmp_path):
@@ -145,6 +168,60 @@ def test_the_lines_are_cores_words_by_class():
         havne.consent_lines("flash")
     with pytest.raises(ValueError):
         havne.consent_lines([])
+    data = havne.Plugin(os.path.join(PLUGINS, "example-car"))
+    assert data.consent_classes == () and havne.consent_lines(data) == []
+    assert havne.consent_title(data) is None
+    assert havne.consent_title(["conversation", "read"]) == \
+        "Allow this plugin to unlock and read your car's modules?"
+    assert havne.consent_title("write", "Talker", "1.0.0", allow=True) == \
+        "Allow Talker 1.0.0 to unlock and write to your car's modules."
+
+
+def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
+    writer = os.environ.get("HAVNE_DUMP_FIXTURE")
+    if not writer or not os.path.exists(writer):
+        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+    dump, flash = tmp_path / "dump.json", tmp_path / "flash.json"
+    assert subprocess.run([writer, str(dump), str(tmp_path / "k.json"),
+                           str(tmp_path / "c.json")]).returncode == 0
+    assert subprocess.run([writer, "--flash", str(flash)]).returncode == 0
+    keys = {}
+    for name, path, classes in (("talker", TALKER3, ("conversation",)),
+                                ("dump", str(dump), ("conversation", "read")),
+                                ("flash", str(flash), ("conversation", "write"))):
+        p = havne.Plugin(path)
+        assert p.consent_classes == classes, name
+        keys[name] = [x.key for x in havne.consent_lines(p)]
+    assert "emissions-read" in keys["dump"] and "emissions" not in keys["dump"]
+    assert "emissions" in keys["flash"] and keys["flash"][-1] == "own-risk"
+    assert not {"emissions", "emissions-read"} & set(keys["talker"])
+
+
+def test_each_confirmation_has_cores_lines():
+    flash = havne.confirm_lines("flash", 2, 1)
+    assert flash[0].key == "engine-state" and flash[-1].key == "own-risk"
+    assert all(x.action or x.heading for x in flash)
+    repeat = havne.confirm_lines("flash", 2, 1, repeat=True)
+    assert [x.key for x in repeat] == [x.key for x in flash if x.action]
+    assert "recovery" in [x.key for x in havne.confirm_lines("recovery", 2, 1)]
+    assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy", 2, 1)]
+    with pytest.raises(ValueError):
+        havne.confirm_lines("erase", 2, 1)
+    with pytest.raises(ValueError):
+        havne.confirm_lines("dump", 2, 1, repeat=True)
+
+
+def test_every_line_reaches_a_screen_filled():
+    count = [x.text for x in havne.confirm_lines("unlock", 12, 345) if x.key == "lockout-count"]
+    assert count == ["This run will make 12 unlock attempts, one for each session it reads "
+                     "or writes in. This module has 345 failed attempts on record."]
+    shown = havne.consent_lines(["conversation", "read", "write"], "Talker", "1.2.3")
+    assert shown[0].text.startswith("Talker 1.2.3 asks")
+    for kind in ("unlock", "dump", "flash", "restore-copy", "restore-file", "recovery"):
+        shown += havne.confirm_lines(kind, 1, 0)
+    assert not [x.key for x in shown if "[" in x.text or "{" in x.text]
+    assert havne.consent_fill("{name}{version}[K][N]{name}", "a{version}", "b", 0, 4294967295) \
+        == "a{version}b04294967295a{version}"
 
 
 # The ELM327 emulator and a session over it ------------------------------
@@ -254,7 +331,8 @@ def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulat
             assert s.session_state() is None, "no record: the declaration asks nothing"
     path = tmp_path / "held.json"
     path.write_text('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
-                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+                    f'"fingerprint":"{print_}","given_utc":1700000000,'
+                    '"text_version":2,"set":1}]}')
     with havne.ConsentStore(path) as store:
         with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
             s.apply_consent(store)

@@ -142,7 +142,21 @@ ECUIO_CONDITION_WHY_NO_CHECK = 7
 ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
+ECUIO_CONFIRM_DUMP = 2
+ECUIO_CONFIRM_FLASH = 3
+ECUIO_CONFIRM_RECOVERY = 6
+ECUIO_CONFIRM_REPEAT = 0x100
+ECUIO_CONFIRM_RESTORE_COPY = 4
+ECUIO_CONFIRM_RESTORE_FILE = 5
+ECUIO_CONFIRM_UNLOCK = 1
 ECUIO_CONSENT_LINE_ACTION = 1
+ECUIO_CONSENT_LINE_AGAIN_READS = 37
+ECUIO_CONSENT_LINE_AGAIN_TALKS = 36
+ECUIO_CONSENT_LINE_AGAIN_TEXT = 35
+ECUIO_CONSENT_LINE_AGAIN_WRITES = 38
+ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
+ECUIO_CONSENT_LINE_ALLOW_READ = 33
+ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
 ECUIO_CONSENT_LINE_COPYRIGHT = 23
 ECUIO_CONSENT_LINE_COPY_DATA = 22
@@ -168,14 +182,19 @@ ECUIO_CONSENT_LINE_RESTORE_LIMITS = 21
 ECUIO_CONSENT_LINE_RESTRAINTS = 12
 ECUIO_CONSENT_LINE_ROAD_USE = 24
 ECUIO_CONSENT_LINE_STABILITY = 11
+ECUIO_CONSENT_LINE_TITLE_CONVERSATION = 29
+ECUIO_CONSENT_LINE_TITLE_READ = 30
+ECUIO_CONSENT_LINE_TITLE_WRITE = 31
 ECUIO_CONSENT_LINE_WARRANTY = 17
 ECUIO_CONSENT_LINE_WARRANTY_READ = 18
 ECUIO_CONSENT_LINE_WRITE_ON_ASK = 6
+ECUIO_CONSENT_PART_ALLOW = 2
+ECUIO_CONSENT_PART_TITLE = 1
 ECUIO_CONSENT_RECORD_FILE = 1
 ECUIO_CONSENT_SET_CONVERSATION = 1
 ECUIO_CONSENT_SET_READ = 2
 ECUIO_CONSENT_SET_WRITE = 4
-ECUIO_CONSENT_TEXT_VERSION = 1
+ECUIO_CONSENT_TEXT_VERSION = 2
 ECUIO_CONVERSATION_DECLINED = 3
 ECUIO_CONVERSATION_ENDED = 5
 ECUIO_CONVERSATION_FAULTED = 4
@@ -397,6 +416,7 @@ ECUIO_OPERATION_CHECK_IDENT_UNREAD = 0x200
 ECUIO_OPERATION_CHECK_KMH = 2
 ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE = 64
 ECUIO_OPERATION_CHECK_ON_BATTERY = 128
+ECUIO_OPERATION_CHECK_OWN_RESTORE = 0x4000
 ECUIO_OPERATION_CHECK_RPM = 1
 ECUIO_OPERATION_CHECK_VOLTS = 4
 ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU = 8
@@ -435,6 +455,7 @@ ECUIO_OPERATION_KIND_KERNEL_READ = 2
 ECUIO_OPERATION_LEAVE_DEFAULT = 1
 ECUIO_OPERATION_LEAVE_RESET = 2
 ECUIO_OPERATION_MAY_UNLOCK = 1
+ECUIO_OPERATION_OWN_RESTORE = 32
 ECUIO_OPERATION_PARKED = 2
 ECUIO_OPERATION_PHASE_CHECKING = 1
 ECUIO_OPERATION_PHASE_COMPARING = 5
@@ -547,6 +568,7 @@ ECUIO_RECOVERY_COPY_PINNED = 1
 ECUIO_RECOVERY_NEEDED = 1
 ECUIO_RECOVERY_NONE = 0
 ECUIO_RECOVERY_NOTHING_ERASED = 2
+ECUIO_RECOVERY_OWN_RESTORE = 16
 ECUIO_RECOVERY_RECOVERED = 3
 ECUIO_RECOVERY_RESTORE = 4
 ECUIO_RECOVERY_RESTORE_RAW = 8
@@ -1421,7 +1443,9 @@ ecuio_consent_record_t._fields_ = [
     ('terms_sha256', (c_uint8 * 32)),
     ('publisher', (c_char * 128)),
     ('name', (c_char * 128)),
-    ('reserved', (c_uint32 * 8)),
+    ('text_version', c_uint32),
+    ('set', c_uint32),
+    ('reserved', (c_uint32 * 6)),
 ]
 ecuio_csv_guess_t._fields_ = [
     ('flags', c_uint32),
@@ -1730,6 +1754,7 @@ ecuio_module_recovery_t._fields_ = [
     ('sectors', c_uint16),
     ('sectors_written', c_uint16),
     ('words', (c_char * 160)),
+    ('image', (c_char * 96)),
     ('reserved', (c_uint32 * 4)),
 ]
 ecuio_obdb_note_t._fields_ = [
@@ -2378,7 +2403,11 @@ FUNCTIONS = {
     'ecuio_condition_set_load': (c_int, [c_char_p, c_size_t, POINTER(POINTER(ecuio_condition_set_t))]),  # conditions.h
     'ecuio_condition_set_name': (c_char_p, [POINTER(ecuio_condition_set_t)]),  # conditions.h
     'ecuio_condition_set_resolve': (c_int, [POINTER(ecuio_condition_set_t), c_uint32, POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_condition_binding_t)]),  # conditions.h
+    'ecuio_confirm_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_again': (c_int, [POINTER(ecuio_consent_record_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
+    'ecuio_consent_fill': (c_int, [c_char_p, c_char_p, c_char_p, c_uint32, c_uint32, c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_consent_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_line_of': (c_int, [c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_consent_store_close': (c_int, [POINTER(ecuio_consent_store_t)]),  # plugin.h
     'ecuio_consent_store_count': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_consent_store_find': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint8), POINTER(ecuio_consent_record_t)]),  # plugin.h
@@ -2388,6 +2417,7 @@ FUNCTIONS = {
     'ecuio_consent_store_latest': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(ecuio_consent_record_t)]),  # plugin.h
     'ecuio_consent_store_open': (c_int, [c_char_p, POINTER(POINTER(ecuio_consent_store_t))]),  # plugin.h
     'ecuio_consent_store_withdraw': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(c_uint8)]),  # plugin.h
+    'ecuio_consent_title': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_decode_signal': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, POINTER(c_double)]),  # signals.h
     'ecuio_decode_text': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, c_char_p, c_uint32]),  # signals.h
     'ecuio_def_applies_to_frame': (c_int, [POINTER(ecuio_signal_def_t), POINTER(ecuio_frame_t)]),  # signals.h
@@ -2442,6 +2472,7 @@ FUNCTIONS = {
     'ecuio_obd2_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_obdb_free': (None, [POINTER(c_char)]),  # obdb.h
     'ecuio_obdb_import': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_options_t), ecuio_obdb_note_fn, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # obdb.h
+    'ecuio_plugin_consent_set': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h

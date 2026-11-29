@@ -32,6 +32,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator, of_type  # noqa: E402
+
 
 def run(cli, args, env=None):
     done = subprocess.run([cli] + args, capture_output=True, env=env)
@@ -157,30 +160,6 @@ def no_publisher_case(cli, package):
     return 0
 
 
-class Sim:
-    """havne-cli sim's ELM327 on an OS-picked port, its later lines kept"""
-
-    def __init__(self, cli):
-        self.p = subprocess.Popen(
-            [cli, "sim", "mock://sim?values=canned", "--elm327", "tcp:0",
-             "--seconds", "60"],
-            stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                return
-        raise SystemExit("FAIL  the emulator wrote no elm327 line")
-
-    def clients(self):
-        """Ends it; the connections it took"""
-        self.p.terminate()
-        rest, _ = self.p.communicate(timeout=60)
-        return [json.loads(line) for line in rest.splitlines()
-                if '"client"' in line and '"connected"' in line]
-
-
 def stream(cli, port, package, store, env=None):
     uri = (f"elm327://127.0.0.1:{port}?profile=plugin.talker3.base"
            "&identify=0&diagnose=0&probe=0")
@@ -206,7 +185,7 @@ def run_case(cli, package):
         bad = os.path.join(d, "bad.json")
         with open(bad, "w", encoding="utf-8") as f:
             f.write("not a store")
-        sim = Sim(cli)
+        sim = Emulator(cli)
         code_bad, out_bad, err_bad = stream(cli, sim.port, package, bad)
         code, out, err = stream(cli, sim.port, package, store)
         took = sim.clients()
@@ -227,7 +206,7 @@ def run_case(cli, package):
         if code != 0:
             print(f"FAIL  --give: exit {code} {err!r}")
             return 1
-        sim = Sim(cli)
+        sim = Emulator(cli)
         try:
             code, out, err = stream(cli, sim.port, package, store)
         finally:
@@ -238,6 +217,26 @@ def run_case(cli, package):
                 or session[0].get("consent", {}).get("fingerprint") != print_:
             print(f"FAIL  a consented run's session line: exit {code} "
                   f"{session!r} {err!r}")
+            return 1
+        with open(store, encoding="utf-8") as f:
+            kept = json.load(f)
+        for entry in kept["entries"]:
+            del entry["text_version"], entry["set"]
+        with open(store, "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        code, out, err = stream(cli, 1, package, store)
+        if code != 2 or out or "Havne asks again for this plugin's consent: " \
+                "Havne's consent text changed" not in err \
+                or f"fingerprint {print_[:16]}\n" not in err:
+            print(f"FAIL  a record made before the text version: exit {code} "
+                  f"{err!r}")
+            return 1
+        code, _, err = run(cli, ["plugins", "consent", package,
+                                 "--consent-store", store, "--give", print_])
+        with open(store, encoding="utf-8") as f:
+            renewed = json.load(f)["entries"]
+        if code != 0 or [e.get("text_version") for e in renewed] != [2]:
+            print(f"FAIL  a give again: exit {code} {err!r} {renewed!r}")
             return 1
         other = changed_terms(package, d)
         code, out, err = stream(cli, 1, other, store)
@@ -337,13 +336,13 @@ def vcan_case(cli, package):
 
 
 def unlock_stream(cli, package, consent, security, folder):
-    """stream --unlock pcm:01 for 8 s on an emulator of its own, the
+    """stream --unlock pcm:01 for 4 s on an emulator of its own, the
     exchanges logged in a temporary folder of its own: (exit, rows,
     standard error, the wire logs' text, the emulator's connections)"""
     logs = tempfile.mkdtemp(prefix="wire-", dir=folder)
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
                ECUIO_SUR_LOG_FRAMES="1")
-    sim = Sim(cli)
+    sim = Emulator(cli)
     uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
            "&diagnose=0&probe=0")
     try:
@@ -351,7 +350,7 @@ def unlock_stream(cli, package, consent, security, folder):
                                    "--consent-store", consent,
                                    "--unlock", "pcm:01",
                                    "--security-store", security,
-                                   "--vehicle", "bench", "--seconds", "8"],
+                                   "--vehicle", "bench", "--seconds", "4"],
                              env)
     finally:
         took = sim.clients()
@@ -371,10 +370,6 @@ SEED_SENT = "] > 2701"
 def seeds_asked(wire):
     """The seed requests (27 01) the wire logs show typed"""
     return sum(1 for line in wire.splitlines() if SEED_SENT in line)
-
-
-def of_type(rows, kind):
-    return [r for r in rows if r.get("type") == kind]
 
 
 def unlock_case(cli, writer):
@@ -440,10 +435,11 @@ def declared_case(cli):
         store = os.path.join(d, "consent.json")
         with open(store, "w", encoding="utf-8", newline="\n") as f:
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
-                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+                    f'"fingerprint":"{print_}","given_utc":1700000000,'
+                    '"text_version":2,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
-            sim = Sim(cli)
+            sim = Emulator(cli)
             uri = (f"elm327://127.0.0.1:{sim.port}?profile=user.declaring"
                    "&identify=0&diagnose=0&probe=0")
             code, out, err = run(cli, ["stream", uri, "--signals", path,
@@ -463,7 +459,50 @@ def declared_case(cli):
     return 0
 
 
+def terms_of(cli, package):
+    code, out, err = run(cli, ["plugins", "terms", package, "--json"])
+    terms = [r for r in rows_of(out) if r.get("type") == "terms"]
+    if code != 0 or len(terms) != 1:
+        raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
+    return terms[0]
+
+
+def classes_case(cli, writer, talker):
+    read_line = "Reading a calibration changes nothing"
+    write_lines = ("Emissions rules: a change may break them.",
+                   "To the extent the law allows")
+    with tempfile.TemporaryDirectory(prefix="havne-cli-classes-") as d:
+        dump = os.path.join(d, "dump.json")
+        flash = os.path.join(d, "flash.json")
+        made = [subprocess.run([writer, dump, os.path.join(d, "k.json"),
+                                os.path.join(d, "c.json")], capture_output=True),
+                subprocess.run([writer, "--flash", flash], capture_output=True)]
+        if any(m.returncode != 0 for m in made):
+            print(f"FAIL  the fixture writer: {[m.stderr for m in made]!r}")
+            return 1
+        for package, reads, writes, title in (
+                (talker, False, False, "Allow this plugin to talk to your car?"),
+                (dump, True, False,
+                 "Allow this plugin to unlock and read your car's modules?"),
+                (flash, False, True,
+                 "Allow this plugin to unlock and write to your car's modules?")):
+            terms = terms_of(cli, package)
+            text = "\n".join(terms["lines"])
+            code, out, _ = run(cli, ["plugins", "terms", package])
+            shown = [(read_line in text) == reads and (read_line in out) == reads]
+            shown += [(w in text) == writes and (w in out) == writes
+                      for w in write_lines]
+            shown += [terms["title"] == title, out.splitlines()[0] == title]
+            if code != 0 or not all(shown):
+                print(f"FAIL  {os.path.basename(package)}'s lines: {text!r}")
+                return 1
+    print("ok    a plugin's consent shows its plans' classes' lines")
+    return 0
+
+
 def main(argv):
+    if len(argv) == 5 and argv[1] == "classes":
+        return classes_case(argv[2], argv[3], argv[4])
     if len(argv) == 4 and argv[1] == "unlock":
         return unlock_case(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "run":

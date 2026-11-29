@@ -36,16 +36,21 @@ QString shortPrint(const QByteArray& print)
 
 QString filled(const char* text, const QString& name, const QString& version)
 {
-    QString out = QString::fromUtf8(text);
-    for (const auto& [field, value] :
-         {std::make_pair(QStringLiteral("{name}"), name),
-          std::make_pair(QStringLiteral("{version}"), version)}) {
-        const qsizetype at = out.indexOf(field);
-        if (at >= 0) {
-            out.replace(at, field.size(), value);
-        }
+    const QByteArray n = name.toUtf8();
+    const QByteArray v = version.toUtf8();
+    size_t length = 0;
+    if (ecuio_consent_fill(text, n.constData(), v.constData(), 0, 0, nullptr, 0,
+                           &length) != ECUIO_OK) {
+        return {};
     }
-    return out;
+    QByteArray out(static_cast<qsizetype>(length) + 1, '\0');
+    if (ecuio_consent_fill(text, n.constData(), v.constData(), 0, 0, out.data(),
+                           static_cast<size_t>(out.size()),
+                           &length) != ECUIO_OK) {
+        return {};
+    }
+    out.truncate(static_cast<qsizetype>(length));
+    return QString::fromUtf8(out);
 }
 
 QString detail()
@@ -216,6 +221,54 @@ QString ConsentFlow::storePath(const char* name)
            QString::fromLatin1(name);
 }
 
+bool ConsentFlow::classesOf(const ecuio_plugin_t* plugin, uint32_t* set,
+                            QStringList* classes)
+{
+    *set = 0;
+    classes->clear();
+    if (ecuio_plugin_consent_set(plugin, set) != ECUIO_OK) {
+        *set = 0;
+        return false;
+    }
+    for (const auto& [bit, name] :
+         {std::pair{ECUIO_CONSENT_SET_CONVERSATION, "conversation"},
+          std::pair{ECUIO_CONSENT_SET_READ, "read"},
+          std::pair{ECUIO_CONSENT_SET_WRITE, "write"}}) {
+        if ((*set & bit) != 0) {
+            *classes << QString::fromLatin1(name);
+        }
+    }
+    return true;
+}
+
+QString ConsentFlow::titleOf(uint32_t set, uint32_t part, const QString& name,
+                             const QString& version)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    return ecuio_consent_title(set, part, &l) == ECUIO_OK
+               ? filled(l.text, name, version)
+               : QString();
+}
+
+QVariantList ConsentFlow::linesOf(uint32_t set, const QString& name,
+                                  const QString& version)
+{
+    QVariantList lines;
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    for (uint32_t i = 0; ecuio_consent_line(set, i, &l) == ECUIO_OK; ++i) {
+        lines << QVariantMap{
+            {QStringLiteral("id"), qint64{l.id}},
+            {QStringLiteral("key"), QString::fromUtf8(l.key)},
+            {QStringLiteral("heading"), QString::fromUtf8(l.heading)},
+            {QStringLiteral("text"), filled(l.text, name, version)},
+            {QStringLiteral("action"),
+             (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0}};
+    }
+    return lines;
+}
+
 QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
 {
     ecuio_plugin_info_t info{};
@@ -237,30 +290,28 @@ QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
     terms.truncate(static_cast<qsizetype>(n));
     const QString name = QString::fromUtf8(info.name);
     const QString version = QString::fromUtf8(info.version);
-    const uint32_t set = ECUIO_CONSENT_SET_CONVERSATION;
-    QVariantList lines;
-    ecuio_consent_line_t l{};
-    l.struct_size = sizeof l;
-    for (uint32_t i = 0; ecuio_consent_line(set, i, &l) == ECUIO_OK; ++i) {
-        lines << QVariantMap{
-            {QStringLiteral("id"), qint64{l.id}},
-            {QStringLiteral("key"), QString::fromUtf8(l.key)},
-            {QStringLiteral("heading"), QString::fromUtf8(l.heading)},
-            {QStringLiteral("text"), filled(l.text, name, version)},
-            {QStringLiteral("action"),
-             (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0}};
+    uint32_t set = 0;
+    QStringList classes;
+    if (!classesOf(plugin, &set, &classes)) {
+        return {};
     }
+    const QVariantList lines = linesOf(set, name, version);
     const QByteArray print = printOf(plugin);
     return {{QStringLiteral("id"), QString::fromUtf8(info.id)},
             {QStringLiteral("name"), name},
             {QStringLiteral("version"), version},
             {QStringLiteral("set"), qint64{set}},
-            {QStringLiteral("classes"), QStringList{QStringLiteral("conversation")}},
+            {QStringLiteral("classes"), classes},
+            {QStringLiteral("title"),
+             titleOf(set, ECUIO_CONSENT_PART_TITLE, name, version)},
+            {QStringLiteral("allow"),
+             titleOf(set, ECUIO_CONSENT_PART_ALLOW, name, version)},
             {QStringLiteral("lines"), lines},
             {QStringLiteral("publisher"),
-             QVariantMap{{QStringLiteral("name"), QString::fromUtf8(pub.name)},
-                         {QStringLiteral("contact"), QString::fromUtf8(pub.contact)},
-                         {QStringLiteral("license"), QString::fromUtf8(pub.license)}}},
+             QVariantMap{
+                 {QStringLiteral("name"), QString::fromUtf8(pub.name)},
+                 {QStringLiteral("contact"), QString::fromUtf8(pub.contact)},
+                 {QStringLiteral("license"), QString::fromUtf8(pub.license)}}},
             {QStringLiteral("terms"), QString::fromUtf8(terms)},
             {QStringLiteral("fingerprint"), QString::fromLatin1(print.toHex())},
             {QStringLiteral("fingerprintShort"), shortPrint(print)},
@@ -282,6 +333,11 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
         return n;
     }
     n.talks = true;
+    if (ecuio_plugin_consent_set(plugin, &n.set) != ECUIO_OK) {
+        n.refused = QStringLiteral("plugin %1's consent lines don't read: %2")
+                        .arg(QString::fromUtf8(info.id), detail());
+        return n;
+    }
     n.fingerprint = printOf(plugin);
     n.id = QString::fromUtf8(info.id);
     n.name = QString::fromUtf8(info.name);
@@ -346,7 +402,17 @@ static ConsentFound applyConversation(ecuio_session_t* session,
         reinterpret_cast<const uint8_t*>(need.fingerprint.constData());
     ecuio_consent_record_t r{};
     r.struct_size = sizeof r;
-    if (ecuio_consent_store_find(store, print, &r) == ECUIO_OK) {
+    uint32_t why = 0;
+    const bool found = ecuio_consent_store_find(store, print, &r) == ECUIO_OK;
+    if (found && ecuio_consent_again(&r, need.set, &why) == ECUIO_OK &&
+        why != 0) {
+        f.waits = true;
+        ecuio_consent_line_t l{};
+        l.struct_size = sizeof l;
+        if (ecuio_consent_line_of(why, &l) == ECUIO_OK) {
+            f.again = QString::fromUtf8(l.text);
+        }
+    } else if (found) {
         f.lines << (ecuio_session_apply_consent(session, store, print) ==
                             ECUIO_OK
                         ? QStringLiteral("Consent applied: %1 %2")
@@ -420,9 +486,13 @@ void ConsentFlow::wait(ecuio_session_t* session, const ConsentNeed& need,
     m_answering = false;
     m_ask = need.screen;
     m_ask.insert(QStringLiteral("changed"), found.changed);
+    m_ask.insert(QStringLiteral("askAgain"), found.again);
     m_ask.insert(QStringLiteral("limitMs"), m_limitMs);
     m_limit->start(m_limitMs);
-    log(QStringLiteral("Consent asked: %1 %2").arg(need.name, need.version));
+    log(found.again.isEmpty() ? QStringLiteral("Consent asked: %1 %2")
+                                    .arg(need.name, need.version)
+                              : QStringLiteral("Consent asked again: %1 %2: %3")
+                                    .arg(need.name, need.version, found.again));
     emit askChanged();
 }
 

@@ -10,8 +10,10 @@
 #include "ecuio/plugin.h"
 
 #include "consent_gate.h"
+#include "consent_set.h"
 #include "conversation_bind.h"
 #include "error_detail.h"
+#include "operation_plan.h"
 #include "session.h"
 #include "sha256.h"
 #include "signal_file_build.h"
@@ -97,6 +99,47 @@ bool ecuio_declared_prints_of(const ecuio_signal_set_t* set,
     return true;
 }
 
+namespace {
+
+/* CONSENT_REQUIRED with the line saying why record asks again */
+ecuio_status_t current_record(const ecuio_consent_record_t& record,
+                              uint32_t set, const char* id, const char* version)
+{
+    uint32_t why = 0;
+    ecuio_consent_line_t line{};
+    line.struct_size = sizeof line;
+    if (ecuio_consent_again(&record, set, &why) != ECUIO_OK || why == 0 ||
+        ecuio_consent_line_of(why, &line) != ECUIO_OK) {
+        return ECUIO_OK;
+    }
+    if (id == nullptr) {
+        ecuio_detail_set("the consent to the part that declares a module's "
+                         "session asks again: %s",
+                         line.text);
+    } else {
+        ecuio_detail_set("the consent to plugin %s %s asks again: %s", id,
+                         version, line.text);
+    }
+    return ECUIO_ERR_CONSENT_REQUIRED;
+}
+
+ecuio_status_t declaring_record(const ecuio_consent_store_t* store,
+                                const uint8_t* fingerprint)
+{
+    ecuio_consent_record_t record{};
+    record.struct_size = sizeof record;
+    const ecuio_status_t found =
+        ecuio_consent_store_find(store, fingerprint, &record);
+    if (found == ECUIO_ERR_CONSENT_REQUIRED) {
+        ecuio_detail_set("the consent store holds no consent to the part "
+                         "that declares a module's session");
+    }
+    return found != ECUIO_OK ? found
+                             : current_record(record, 0, nullptr, nullptr);
+}
+
+} // namespace
+
 extern "C" ecuio_status_t
 ecuio_session_apply_consent(ecuio_session_t* session,
                             const ecuio_consent_store_t* store,
@@ -130,14 +173,7 @@ ecuio_session_apply_consent(ecuio_session_t* session,
     if (session->conversation == nullptr ||
         (declared != 0 && std::memcmp(session->conversation->fingerprint,
                                       fingerprint, 32) != 0)) {
-        ecuio_consent_record_t record{};
-        record.struct_size = sizeof record;
-        const ecuio_status_t found =
-            ecuio_consent_store_find(store, fingerprint, &record);
-        if (found == ECUIO_ERR_CONSENT_REQUIRED) {
-            ecuio_detail_set("the consent store holds no consent to the part "
-                             "that declares a module's session");
-        }
+        const ecuio_status_t found = declaring_record(store, fingerprint);
         if (found != ECUIO_OK) {
             return found;
         }
@@ -166,6 +202,15 @@ ecuio_session_apply_consent(ecuio_session_t* session,
     }
     if (found != ECUIO_OK) {
         return found;
+    }
+    uint32_t set = ECUIO_CONSENT_SET_CONVERSATION;
+    for (const ecuio_operation::plan& plan : p.operations) {
+        set |= ecuio_consent::set_of_class(ecuio_operation::class_of(plan));
+    }
+    const ecuio_status_t current = current_record(
+        record, set, p.plugin_id.c_str(), p.plugin_version.c_str());
+    if (current != ECUIO_OK) {
+        return current;
     }
     session->declared_allowed |= declared;
     session->consent_applied = true;

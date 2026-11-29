@@ -7,9 +7,12 @@
 #include "session.h"
 #include "sha256.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace ecuio_operation {
 
@@ -64,21 +67,44 @@ bool ids_of(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
     return true;
 }
 
-bool ranges_are_images(const ecuio_dump_t* d, const plan& p)
+struct piece {
+    uint64_t from = 0;
+    uint64_t bytes = 0;
+};
+
+/* false: *gap is the first address no range holds */
+bool copy_covers(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
+                 const plan& p, std::vector<piece>* out, uint64_t* gap)
 {
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    if (ecuio_dump_get_info(d, &info) != ECUIO_OK ||
-        info.range_count != p.steps.size() ||
-        info.image_bytes != image_bytes(p) || info.rx_id != p.rx_id) {
-        return false;
-    }
+    std::vector<ecuio_dump_range_t> ranges(info.range_count);
     for (uint32_t i = 0; i < info.range_count; ++i) {
-        ecuio_dump_range_t r{};
-        r.struct_size = sizeof r;
-        if (ecuio_dump_get_range(d, i, &r) != ECUIO_OK ||
-            r.address != p.steps[i].address || r.bytes != p.steps[i].bytes) {
+        ranges[i].struct_size = sizeof ranges[i];
+        if (ecuio_dump_get_range(d, i, &ranges[i]) != ECUIO_OK) {
+            *gap = p.steps.front().address;
             return false;
+        }
+    }
+    for (const step& s : p.steps) {
+        uint64_t at = s.address;
+        const uint64_t end = uint64_t{s.address} + s.bytes;
+        while (at < end) {
+            uint64_t from = 0;
+            const ecuio_dump_range_t* held = nullptr;
+            for (const ecuio_dump_range_t& r : ranges) {
+                if (r.address <= at && at < uint64_t{r.address} + r.bytes) {
+                    held = &r;
+                    break;
+                }
+                from += r.bytes;
+            }
+            if (held == nullptr) {
+                *gap = at;
+                return false;
+            }
+            const uint64_t stop = uint64_t{held->address} + held->bytes;
+            const uint64_t n = (stop < end ? stop : end) - at;
+            out->push_back({from + (at - held->address), n});
+            at += n;
         }
     }
     return true;
@@ -132,6 +158,14 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
  * journal names, which from then on is the restore's */
 ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
 {
+    if (!h.own.empty()) {
+        return o.src.raw && o.src.name == h.own
+                   ? ECUIO_OK
+                   : refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                            "the flash pinned your restore file " +
+                                h.own.substr(0, 12) +
+                                "...: recover the module with that file");
+    }
     if (h.copy.empty()) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the flash pinned no copy: recover the module by "
@@ -143,6 +177,20 @@ ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
                           ": recover the module with that copy");
     }
     return ECUIO_OK;
+}
+
+ecuio_status_t unmatched_on_car(const std::string& own)
+{
+    return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                  !own.empty()
+                      ? "your restore file " + own.substr(0, 12) +
+                            "... can't be matched to the module, so this "
+                            "Havne writes it back only on a bus no car is "
+                            "on: recover the module by sending its images "
+                            "again"
+                      : std::string("the image wasn't matched to the module "
+                                    "when it began, so this Havne recovers "
+                                    "it only on a bus no car is on"));
 }
 
 } // namespace
@@ -191,9 +239,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
         return st;
     }
     if (o.restore && !j.mark.matched && car_link(s)) {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "the image wasn't matched to the module when it began, "
-                      "so this Havne recovers it only on a bus no car is on");
+        return unmatched_on_car(by_copy ? j.head.own : std::string());
     }
     o.src.checks |= o.restore && !j.mark.matched
                         ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
@@ -214,18 +260,51 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     if (by_copy) {
         j.head.images = o.src.images;
         j.head.restore = o.src.name;
+        j.head.raw = o.src.raw;
         j.mark.written = 0;
     }
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;
     o.recovery_flags = journal_flags(j.head);
+    o.recovery_image = journal_image(j.head);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(j.head), &why, j.mark)) {
         return refuse(
             o.journal.busy() ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED, why);
     }
     o.recover = true;
+    return ECUIO_OK;
+}
+
+ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
+                                   const char* copy, bool restore)
+{
+    const bool own = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    if (!p.has_flash) {
+        return own ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                            "only a flash runs on your own restore")
+                   : ECUIO_OK;
+    }
+    if (restore || (flags & ECUIO_OPERATION_RECOVER) != 0) {
+        return ECUIO_OK;
+    }
+    if (own && copy != nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a flash runs on a copy or on your own restore, not "
+                      "both");
+    }
+    if (own && copy == nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) != 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a raw image names your restore file, and none was "
+                      "given");
+    }
+    if (!own && copy == nullptr) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "no copy of the module covers this flash: copy its "
+                      "memory first, or confirm your own restore and name "
+                      "its file");
+    }
     return ECUIO_OK;
 }
 
@@ -262,11 +341,28 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                           " can't be read: " + ecuio_last_error_detail());
     }
     const std::unique_ptr<ecuio_dump_t, dump_closer> d(opened);
-    if (!ranges_are_images(d.get(), p)) {
+    ecuio_dump_info_t own{};
+    own.struct_size = sizeof own;
+    ecuio_dump_info_t* at = info != nullptr ? info : &own;
+    if (ecuio_dump_get_info(d.get(), at) != ECUIO_OK ||
+        (ids != nullptr && !ids_of(d.get(), *at, n, ids))) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + n + "'s record can't be read");
+    }
+    if (at->rx_id != p.rx_id) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + n + " was read from another module");
+    }
+    std::vector<piece> pieces;
+    uint64_t gap = 0;
+    if (!copy_covers(d.get(), *at, p, &pieces, &gap)) {
+        char where[24];
+        std::snprintf(where, sizeof where, "%08llX",
+                      static_cast<unsigned long long>(gap));
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the copy " + n +
-                          "'s ranges aren't this flash's images: its "
-                          "sectors can't be judged by it");
+                          " doesn't cover the flash: it holds no bytes at " +
+                          where);
     }
     if (ecuio_dump_verify(d.get(), nullptr, nullptr, nullptr, 0) != ECUIO_OK) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -274,29 +370,61 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                           " doesn't verify: " + ecuio_last_error_detail());
     }
     out->resize(static_cast<size_t>(image_bytes(p)));
-    size_t got = 0;
-    if (ecuio_dump_read(d.get(), 0, out->data(), out->size(), &got) !=
-            ECUIO_OK ||
-        got != out->size()) {
-        out->clear();
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + n + " can't be read whole");
+    size_t put = 0;
+    for (const piece& c : pieces) {
+        size_t got = 0;
+        if (ecuio_dump_read(d.get(), c.from, out->data() + put,
+                            static_cast<size_t>(c.bytes), &got) != ECUIO_OK ||
+            got != c.bytes) {
+            out->clear();
+            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                          "the copy " + n + " can't be read whole");
+        }
+        put += got;
     }
-    ecuio_dump_info_t own{};
-    own.struct_size = sizeof own;
-    ecuio_dump_info_t* at = info != nullptr ? info : &own;
-    if (ecuio_dump_get_info(d.get(), at) != ECUIO_OK ||
-        (ids != nullptr && !ids_of(d.get(), *at, n, ids))) {
-        out->clear();
+    return ECUIO_OK;
+}
+
+ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
+                                 const plan& p, const std::string& folder,
+                                 const char* copy)
+{
+    ecuio_dump_info_t info{};
+    info.struct_size = sizeof info;
+    if (o.restore && std::any_of(p.steps.begin(), p.steps.end(),
+                                 [](const step& t) { return t.dfi != 0; })) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + n + "'s record can't be read");
+                      "a packed plan's restore takes no current copy");
     }
+    module_ids ids;
+    ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
+    st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
+    const int64_t written = journal_written_utc(folder, p.rx_id);
+    if (st == ECUIO_OK && written > 0 &&
+        info.utc < static_cast<uint64_t>(written)) {
+        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                    "the copy " + ids.name +
+                        " is older than this module's last flash: copy its "
+                        "memory again");
+    }
+    const car_vin vin = car_vin_of(s);
+    if (st == ECUIO_OK && another_car(ids, vin)) {
+        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                    "the copy " + ids.name +
+                        " was read from another car: its VIN isn't this car's");
+    }
+    if (st != ECUIO_OK) {
+        o.current.clear();
+        return st;
+    }
+    o.current_expect = expect_of(p, ids, vin);
     return ECUIO_OK;
 }
 
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, uint32_t* sectors,
+                             const char* copy, bool own_restore,
+                             const std::string& own, uint32_t* sectors,
                              uint64_t* bytes)
 {
     std::string why;
@@ -318,6 +446,8 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
     h.copy = copy != nullptr ? copy : "";
+    h.own_restore = own_restore;
+    h.own = own;
     if (o.restore) {
         h.images = o.src.images;
         h.restore = o.src.name;
@@ -340,6 +470,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     o.journal_sectors = n;
     o.attempts = 0;
     o.recovery_flags = journal_flags(h);
+    o.recovery_image = journal_image(h);
     o.journal.close(false);
     if (!o.journal.open(folder, std::move(h), &why)) {
         return refuse(

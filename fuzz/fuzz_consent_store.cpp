@@ -82,6 +82,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         check(a.id == b.id && a.version == b.version &&
               a.publisher == b.publisher && a.given_utc == b.given_utc &&
               a.file == b.file && a.name == b.name &&
+              a.text_version == b.text_version && a.set == b.set &&
               memcmp(a.fingerprint, b.fingerprint, 32) == 0 &&
               memcmp(a.terms_sha256, b.terms_sha256, 32) == 0);
     }

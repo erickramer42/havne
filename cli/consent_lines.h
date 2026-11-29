@@ -93,13 +93,11 @@ inline bool consent_facts(const ecuio_plugin_t* p, ConsentFacts* f)
     ecuio_plugin_fingerprint_t print{};
     print.struct_size = sizeof print;
     if (ecuio_plugin_info(p, &f->info) != ECUIO_OK ||
-        ecuio_plugin_fingerprint(p, &print) != ECUIO_OK) {
+        ecuio_plugin_fingerprint(p, &print) != ECUIO_OK ||
+        ecuio_plugin_consent_set(p, &f->set) != ECUIO_OK) {
         return false;
     }
     std::memcpy(f->fingerprint, print.fingerprint, sizeof f->fingerprint);
-    f->set = (f->info.tiers & ECUIO_PLUGIN_TIER_CONVERSATION) != 0
-                 ? ECUIO_CONSENT_SET_CONVERSATION
-                 : 0;
     f->publisher.struct_size = sizeof f->publisher;
     f->has_publisher = ecuio_plugin_publisher(p, &f->publisher) == ECUIO_OK;
     if (f->has_publisher) {
@@ -115,19 +113,19 @@ inline bool consent_facts(const ecuio_plugin_t* p, ConsentFacts* f)
     return true;
 }
 
-// text with "{name}" and "{version}" filled once each
 inline std::string filled(const char* text, const ecuio_plugin_info_t& info)
 {
-    std::string out = text;
-    for (const auto& pair :
-         {std::make_pair(std::string("{name}"), std::string(info.name)),
-          std::make_pair(std::string("{version}"),
-                         std::string(info.version))}) {
-        const size_t at = out.find(pair.first);
-        if (at != std::string::npos) {
-            out.replace(at, pair.first.size(), pair.second);
-        }
+    size_t n = 0;
+    if (ecuio_consent_fill(text, info.name, info.version, 0, 0, nullptr, 0,
+                           &n) != ECUIO_OK) {
+        return {};
     }
+    std::string out(n + 1, '\0');
+    if (ecuio_consent_fill(text, info.name, info.version, 0, 0, &out[0],
+                           out.size(), &n) != ECUIO_OK) {
+        return {};
+    }
+    out.resize(n);
     return out;
 }
 
@@ -167,11 +165,22 @@ inline std::string give_command(const char* package, const char* store,
 
 // `plugins terms`' text: Havne's lines, the publisher block, the terms
 // whole, the fingerprint whole and the command that gives consent
+inline std::string title_of(const ConsentFacts& f)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    return ecuio_consent_title(f.set, ECUIO_CONSENT_PART_TITLE, &l) == ECUIO_OK
+               ? filled(l.text, f.info)
+               : std::string();
+}
+
 inline std::string terms_text(const ConsentFacts& f, const char* package,
                               const char* store)
 {
     const std::string print = hex_text(f.fingerprint, 32);
-    std::string out = havne_lines(f);
+    const std::string title = title_of(f);
+    std::string out = title.empty() ? title : title + "\n\n";
+    out += havne_lines(f);
     if (!out.empty()) {
         out += "\n";
     }
@@ -199,6 +208,7 @@ inline size_t terms_line_bytes(const ConsentFacts& f)
 {
     return 2048 + Line::string_bytes(f.terms.data(), f.terms.size()) +
            Line::string_bytes(havne_lines(f).c_str()) +
+           Line::string_bytes(title_of(f).c_str()) +
            (ECUIO_PLUGIN_PUBLISHER_NAME_MAX +
             ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX +
             ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX + 256) *
@@ -232,6 +242,13 @@ inline void terms_line(Line& l, uint32_t package, const ConsentFacts& f)
         publisher_value(l, f.publisher);
     } else {
         l.raw("null");
+    }
+    l.key("title");
+    const std::string title = title_of(f);
+    if (title.empty()) {
+        l.raw("null");
+    } else {
+        l.string(title.c_str(), title.size());
     }
     l.key("lines");
     l.ch('[');
@@ -292,6 +309,25 @@ inline std::string refusal_text(const ConsentFacts& f, const char* package,
            "services and its own limits. Some requests can lock a module "
            "for a while or for good. The publisher, not the Havne project, "
            "answers for the plugin's content.\n";
+    out += std::string("  Read the terms:  havne-cli plugins terms ") +
+           package + "\n";
+    out += "  Then allow this version:  " +
+           give_command(package, store, "<fingerprint>") + "\n";
+    return out;
+}
+
+inline std::string again_text(const ConsentFacts& f, uint32_t why,
+                              const char* package, const char* store)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    std::string out = "havne-cli: Havne asks again for this plugin's consent";
+    if (ecuio_consent_line_of(why, &l) == ECUIO_OK) {
+        out += std::string(": ") + l.text;
+    }
+    out += "\n";
+    out += std::string("  Plugin     ") + f.info.id + " " + f.info.version +
+           "   fingerprint " + hex_text(f.fingerprint, 32).substr(0, 16) + "\n";
     out += std::string("  Read the terms:  havne-cli plugins terms ") +
            package + "\n";
     out += "  Then allow this version:  " +

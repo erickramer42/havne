@@ -38,16 +38,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
+from cli_kit import run  # noqa: E402
 
 IGNORED = {"core"}
 OBDB = ["--name", "Example car", "--url", "https://example.org/obdb/Example-Car",
         "--commit", "0000000"]
-
-
-def run(cli, args):
-    done = subprocess.run([cli] + [str(a) for a in args], capture_output=True)
-    rows = golden.parse(done.stdout.decode("utf-8"), "stdout")
-    return done.returncode, rows, done.stderr.decode("utf-8", "replace")
 
 
 def lf_copies(signals, root, names):

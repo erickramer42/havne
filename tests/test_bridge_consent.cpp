@@ -7,6 +7,8 @@
 // Core's internal headers before Qt's: they name members slots and signal
 #if defined(_WIN32) || defined(__linux__)
 #include "conversation_session_support.h"
+#include "operation_plan_support.h"
+#include "plugin_flash_support.h"
 #endif
 
 #include <gtest/gtest.h>
@@ -61,6 +63,66 @@ TEST(BridgeTest, TheCliFindsTheAppsStores)
     EXPECT_FALSE(ours.isEmpty());
     EXPECT_EQ(cleaned(cli), cleaned(ours));
 }
+
+#if defined(_WIN32) || defined(__linux__)
+// The screen shows the lines, title and Allow line of its plans' classes
+TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
+{
+    const auto keys = [](const std::string& json, QStringList* classes) {
+        conversation_test::Plugin p = conversation_test::load_packed(json);
+        uint32_t set = 0;
+        classes->clear();
+        EXPECT_TRUE(p && ConsentFlow::classesOf(p.get(), &set, classes));
+        QStringList out;
+        for (const QVariant& l : ConsentFlow::linesOf(
+                 set, QStringLiteral("Talker"), QStringLiteral("1.0.0"))) {
+            out << l.toMap().value(QStringLiteral("key")).toString();
+        }
+        return out;
+    };
+    QStringList classes;
+    const QStringList talker =
+        keys(conversation_session::made3().json(), &classes);
+    EXPECT_EQ(classes, QStringList{QStringLiteral("conversation")});
+    EXPECT_FALSE(talker.contains(QStringLiteral("emissions-read")));
+    EXPECT_FALSE(talker.contains(QStringLiteral("emissions")));
+    const QStringList dump = keys(session_operation::made().json(), &classes);
+    EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
+                                    QStringLiteral("read")}));
+    EXPECT_TRUE(dump.contains(QStringLiteral("emissions-read")));
+    EXPECT_FALSE(dump.contains(QStringLiteral("own-risk")));
+    const QStringList flash =
+        keys(flash_test::made(flash_test::Flash()).json(), &classes);
+    EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
+                                    QStringLiteral("write")}));
+    for (const char* k : {"asks", "emissions", "restraints", "bricked",
+                          "lockout", "copyright", "own-risk"}) {
+        EXPECT_TRUE(flash.contains(QLatin1String(k))) << k;
+    }
+    EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
+    EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
+    const QString name = QStringLiteral("Talker");
+    const QString version = QStringLiteral("1.0.0");
+    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION,
+                                   ECUIO_CONSENT_PART_TITLE, name, version),
+              QStringLiteral("Allow this plugin to talk to your car?"));
+    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION |
+                                       ECUIO_CONSENT_SET_READ,
+                                   ECUIO_CONSENT_PART_ALLOW, name, version),
+              QStringLiteral(
+                  "Allow Talker 1.0.0 to unlock and read your car's modules."));
+    EXPECT_EQ(ConsentFlow::titleOf(0, ECUIO_CONSENT_PART_TITLE, name, version),
+              QString());
+
+    conversation_test::Made data = conversation_session::made3();
+    data.has_group = false;
+    data.has_code = false;
+    data.has_binary = false;
+    data.tiers = R"(["data"])";
+    EXPECT_TRUE(keys(data.json(), &classes).isEmpty()) << "no conversation's";
+    EXPECT_TRUE(classes.isEmpty());
+}
+#endif
 
 // A handler that disconnects inside the apply's emits leaves the consent
 // flow no session: an unlock after it never reaches the freed one

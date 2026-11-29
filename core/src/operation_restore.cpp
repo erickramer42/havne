@@ -38,13 +38,17 @@ void hash_ranges(const plan& p, restore_source* out)
     }
 }
 
-ecuio_status_t open_raw(const plan& p, const char* path, restore_source* out)
+} // namespace
+
+ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
+                        restore_source* out)
 {
+    const std::string what = noun;
     std::string why;
     const std::unique_ptr<FILE, file_closer> f(
         ecuio_files::open_file(path, false, &why));
     if (f == nullptr) {
-        return refuse("the image can't be read: " + why);
+        return refuse(what + " can't be read: " + why);
     }
     const uint64_t want = image_bytes(p);
     out->bytes.resize(static_cast<size_t>(want) + 1);
@@ -52,12 +56,12 @@ ecuio_status_t open_raw(const plan& p, const char* path, restore_source* out)
         std::fread(out->bytes.data(), 1, out->bytes.size(), f.get());
     if (std::ferror(f.get()) != 0) {
         out->bytes.clear();
-        return refuse("the image can't be read whole");
+        return refuse(what + " can't be read whole");
     }
     if (got != want) {
         out->bytes.clear();
         return refuse(
-            "the image holds " + std::string(got > want ? "more" : "fewer") +
+            what + " holds " + std::string(got > want ? "more" : "fewer") +
             " bytes than this plan's ranges (" + std::to_string(want) + ")");
     }
     out->bytes.resize(got);
@@ -68,6 +72,8 @@ ecuio_status_t open_raw(const plan& p, const char* path, restore_source* out)
     }
     return ECUIO_OK;
 }
+
+namespace {
 
 ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
                          const std::string& folder, const char* name,
@@ -82,6 +88,23 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
         return st;
     }
     const std::string n = name;
+    const ecuio_status_t fits = copy_fits(part, p, info, n);
+    if (fits != ECUIO_OK) {
+        return fits;
+    }
+    if (std::memcmp(info.fingerprint, part.fingerprint,
+                    sizeof part.fingerprint) != 0) {
+        out->checks |= ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION;
+    }
+    out->name = n;
+    return ECUIO_OK;
+}
+
+} // namespace
+
+ecuio_status_t copy_fits(const ecuio_conversation_part& part, const plan& p,
+                         const ecuio_dump_info_t& info, const std::string& n)
+{
     if (info.tx_id != p.tx_id) {
         return refuse("the copy " + n + " was read from another module");
     }
@@ -101,15 +124,8 @@ ecuio_status_t open_copy(const ecuio_conversation_part& part, const plan& p,
             return refuse(words);
         }
     }
-    if (std::memcmp(info.fingerprint, part.fingerprint,
-                    sizeof part.fingerprint) != 0) {
-        out->checks |= ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION;
-    }
-    out->name = n;
     return ECUIO_OK;
 }
-
-} // namespace
 
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,
@@ -120,8 +136,8 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
         return refuse("this plan writes no copy back: its plugin declares no "
                       "\"restore\"");
     }
-    const ecuio_status_t st =
-        raw ? open_raw(p, image, out) : open_copy(part, p, folder, image, out);
+    const ecuio_status_t st = raw ? raw_open(p, image, "the image", out)
+                                  : open_copy(part, p, folder, image, out);
     if (st != ECUIO_OK) {
         return st;
     }

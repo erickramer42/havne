@@ -21,7 +21,8 @@ from .errors import (CheckFailed, Error, ExprRefused, LibraryNotFound, LibraryVe
                      TooSoon, status_name)
 from .session import Frame, ModuleState, Recorder, RecorderState, Session, Stream, Value
 from ._conversation import Conversation
-from .consent import (ConsentLine, ConsentRecord, ConsentStore, consent_lines,
+from .consent import (ConsentLine, ConsentRecord, ConsentStore, confirm_lines,
+                      consent_fill, consent_lines, consent_title,
                       default_path as consent_path)
 from .recording import (Column, GuessedMap, Imported, Marker, RecordedConditionEvent,
                         RecordedConditions, RecordedFrame, Recording, Signal, Stats, Stretch,
@@ -54,7 +55,8 @@ __all__ = [
     "dtc_status_state", "dtc_status_class", "module_code_emissions_lists",
     "Sim", "Reply", "SignalFile", "Plugin", "Gauge", "Source", "PutVariant",
     "ExprCheck", "Evaluation", "Publisher", "expr_names", "Part", "Module", "Note",
-    "ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "consent_path",
+    "ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
+    "consent_fill", "consent_title", "consent_path",
     "Conversation",
     "ConditionSet", "Condition", "Term", "Alert", "Record", "Checks", "Binding", "Resolved",
     "ConditionEvent", "ConditionState",

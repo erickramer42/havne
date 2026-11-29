@@ -63,12 +63,19 @@ the child's stdout/stderr and the client's own lines.
 - **Where:** `%TEMP%\ecuio-surrogate.log`. Each spawn takes that
   name and keeps the log it replaces as
   `ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log`, named after the old
-  log's last write (local time); the newest 50 are kept, and a suite
-  run spawns dozens. A session that starts while another holds that
-  file gets
-  `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of running without
-  a log. `ecuio_j2534_sur_log_path()` returns the session's path
-  (UTF-8), and the client's second line names it.
+  log's last write (local time, 1 ms later while that name is taken);
+  the newest 50 are kept, and a suite run spawns dozens. A session
+  that can't take the fixed name (another session, or a reader that
+  doesn't share delete access, holds the last log) gets
+  `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of running without a
+  log. Both names are only ever created new, so a log that wasn't
+  kept is never overwritten. `ecuio_j2534_sur_log_path()` returns the
+  session's path (UTF-8), and the client's second line names it.
+- **Following the log live:** a reader that doesn't share delete
+  access (PowerShell's `Get-Content -Wait`, most .NET readers) keeps
+  the last log at the fixed name, so the next session writes to a
+  per-spawn name and the tail shows nothing new. Read the client's
+  `open: log` line for the path.
 - **Stamps:** both sides stamp local wall-clock time
   (`HH:MM:SS.mmm`), so the file reads as one timeline. Each side
   writes whole lines in one call, so lines never splice. Child lines

@@ -323,8 +323,10 @@ client/transport: in this order:
    as `ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log`, the newest 50 of
    them, so a suite run pushes out older ones. It holds the child's lines
    (`[surrogate HH:MM:SS.mmm]`) and the client's (`[sur ...]`) in time
-   order. A session started while another holds that file logs to
-   `ecuio-surrogate-<pid>-<n>.log` instead ([surrogate.md](surrogate.md)).
+   order. A session started while another session, or a reader that
+   doesn't share delete access, holds that file logs to
+   `ecuio-surrogate-<pid>-<n>.log` instead; read the client's
+   `open: log` line for the path ([surrogate.md](surrogate.md)).
    - The child logs one line per vendor call with its status:
      `OP_OPEN`, `OP_CONNECT`, `OP_DISCONNECT`, `OP_WRITE`,
      `OP_IOCTL`, `OP_START_FILTER` and `OP_STOP_FILTER`. Grep for the

@@ -21,15 +21,8 @@ ColumnLayout {
     property real termsHeight: 220
 
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
-    readonly property var classes: ask.classes ?? []
-    // The title by the class of the plugin's operations; a version change
-    // has one of its own
     readonly property string title: again ? qsTr("This plugin has changed. Allow it again?")
-        : classes.indexOf("write") >= 0
-            ? qsTr("Allow this plugin to unlock and write to your car's modules?")
-        : classes.indexOf("read") >= 0
-            ? qsTr("Allow this plugin to unlock and read your car's modules?")
-        : qsTr("Allow this plugin to talk to your car?")
+        : ask.title ?? ""
     readonly property string shortTitle: again ? qsTr("This plugin has changed") : qsTr("Allow this plugin?")
     readonly property string termsText: ask.terms ?? ""
     readonly property int termsKb: {
@@ -58,6 +51,18 @@ ColumnLayout {
 
     ConsentChanged {
         ask: root.ask
+    }
+
+    Label {
+        textFormat: Text.PlainText
+        objectName: "consentAskAgain"
+        visible: text !== ""
+        text: root.ask.askAgain ?? ""
+        color: Theme.text
+        font.bold: true
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
     }
 
     // Havne's lines: core's constants, the same for every plugin
