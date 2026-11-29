@@ -13,7 +13,8 @@ enum class ecuio_sim_codes_form : uint8_t {
     refused,
     none,
     extended,
-    silent
+    silent,
+    keeps
 };
 
 struct ecuio_sim_codes_plan {
@@ -48,7 +49,7 @@ inline bool ecuio_sim_parse_codes(const char* text, size_t len,
                                   size_t why_cap)
 {
     static const char* const kForms[] = {"refused", "none", "extended",
-                                         "silent"};
+                                         "silent", "keeps"};
     size_t at = 0;
     while (at <= len) {
         size_t end = at;
@@ -60,7 +61,7 @@ inline bool ecuio_sim_parse_codes(const char* text, size_t len,
             ++name_end;
         }
         int form = -1;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 5; ++i) {
             if (std::strlen(kForms[i]) == name_end - at &&
                 std::strncmp(text + at, kForms[i], name_end - at) == 0) {
                 form = i + 1;
@@ -83,9 +84,9 @@ inline bool ecuio_sim_parse_codes(const char* text, size_t len,
         }
         if (form < 0 || (aimed && out->aim_count >= 8)) {
             std::snprintf(why, why_cap,
-                          "codes: '%.*s' isn't refused, none, extended or "
-                          "silent, aimed at one module by @<reply ID> or at "
-                          "every one",
+                          "codes: '%.*s' isn't refused, none, extended, "
+                          "silent or keeps, aimed at one module by @<reply "
+                          "ID> or at every one",
                           static_cast<int>(end - at < 40 ? end - at : 40),
                           text + at);
             return false;

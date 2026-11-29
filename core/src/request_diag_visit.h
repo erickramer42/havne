@@ -64,11 +64,8 @@ inline void ecuio_engine_visit_not_opened(ecuio_request_engine* e, uint32_t c)
 inline void ecuio_engine_clear_not_opened(ecuio_request_engine* e, uint32_t c)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    ch.clear_step = ECUIO_CLEAR_STEP_NONE;
     ch.judge_step = ECUIO_CLEAR_STEP_NONE;
-    ch.diag.flags &= ~ECUIO_DIAG_CLEARING;
-    ch.diag.clear = ECUIO_CLEAR_NOT_OPENED;
-    ++ch.diag.generation;
+    ecuio_engine_clear_ends(ch, ECUIO_CLEAR_NOT_OPENED, 0);
 }
 
 /* A visit to module c found no filter: its read ends NOT_OPENED, its

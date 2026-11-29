@@ -355,6 +355,8 @@ struct ecuio_engine_channel {
     uint8_t clear_step = ECUIO_CLEAR_STEP_NONE;
     uint8_t judge_step = ECUIO_CLEAR_STEP_NONE;
     bool clearing = false; /* the one-shot is the clear's request */
+    uint8_t clear_service = 0x04; /* 04, or 14 and clear_group */
+    uint32_t clear_group = 0;
     ecuio_engine_codes codes;
     /* Packing (ADR-0039 Appendix A): each PID's data length as its own
      * reply showed it (0 not yet, ECUIO_ENGINE_PID_LONG longer than
@@ -631,10 +633,17 @@ inline bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd)
     return false;
 }
 
+/* A module's own 14 is no OBD service; the judgment's 01 0C and 01 0D are */
+inline bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch)
+{
+    return ch.judge_step != ECUIO_CLEAR_STEP_NONE ||
+           (ch.clear_service != 0x14 &&
+            (ch.clear_step != ECUIO_CLEAR_STEP_NONE || ch.clearing));
+}
+
 inline bool ecuio_engine_obd_work(const ecuio_engine_channel& ch)
 {
-    return ecuio_engine_clear_on(ch) || ch.clearing || ch.diag_pending > 0 ||
-           ch.diagnosing ||
+    return ecuio_engine_clear_obd(ch) || ch.diag_pending > 0 || ch.diagnosing ||
            (ch.identifying &&
             ecuio_engine_obd_service(ch.ident[ch.ident_index].request[0])) ||
            ecuio_engine_ident_unasked(ch, true);
@@ -649,7 +658,7 @@ inline bool ecuio_engine_obd_in_session(const ecuio_engine_channel& ch)
 /* Core's own re-asks are never forced: they wait for the next pass out */
 inline bool ecuio_engine_obd_forced(const ecuio_engine_channel& ch)
 {
-    return ch.obd_leave || ecuio_engine_clear_on(ch);
+    return ch.obd_leave || ecuio_engine_clear_obd(ch);
 }
 
 inline bool ecuio_engine_obd_waits(const ecuio_engine_channel& ch)

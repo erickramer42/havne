@@ -89,6 +89,13 @@ static_assert(
     "a clear reads the engine and vehicle speeds, then sends 04, "
     "which nothing else may");
 
+constexpr uint8_t ECUIO_CLEAR_UDS_SERVICE = 0x14;
+constexpr uint8_t ECUIO_CLEAR_UDS_LEN = 4;
+static_assert(!ecuio_engine_service_allowed(ECUIO_CLEAR_UDS_SERVICE) &&
+                  ECUIO_CLEAR_UDS_LEN <= 1 + ECUIO_ENGINE_PACK_MAX,
+              "a module's clear builds 14 and its group alone, outside the "
+              "table");
+
 constexpr uint8_t ECUIO_CODES_SERVICE = 0x19;
 
 constexpr bool ecuio_engine_codes_request_allowed(uint8_t sid, uint8_t sub)

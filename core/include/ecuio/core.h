@@ -921,6 +921,8 @@ ecuio_status_t ecuio_identity_vin(
                                                  and no filter was free to
                                                  visit it for the clear:
                                                  04 not sent */
+#define ECUIO_CLEAR_NOT_READ             11u   /* UDS 14: the module's 19 02
+                                                 wasn't answered */
 
 /* ecuio_session_clear_diagnostics_with's flags */
 #define ECUIO_CLEAR_ALLOW_RUNNING        0x00000001u   /* send 04 at any engine
@@ -1257,6 +1259,9 @@ ecuio_status_t ecuio_session_clear_diagnostics_set(
 #define ECUIO_MODULE_CODES_FORMAT        0x00000008u /* 19 01 answered: format
                                                        and count hold it */
 #define ECUIO_MODULE_CODES_NOT_OPENED    0x00000010u
+#define ECUIO_MODULE_CODES_CLEARING      0x00000020u
+#define ECUIO_MODULE_CODES_CLEAR_RPM     0x00000040u
+#define ECUIO_MODULE_CODES_CLEAR_KMH     0x00000080u
 
 /* statusOfDTC bits */
 #define ECUIO_DTC_STATUS_TEST_FAILED           0x01u
@@ -1301,7 +1306,12 @@ typedef struct ecuio_module_codes {
     uint16_t held;
     uint16_t reserved1;
     int64_t settled_us;
-    uint32_t reserved[4];
+    uint8_t clear;            /* the last UDS 14's, ECUIO_CLEAR_* */
+    uint8_t clear_nrc;
+    uint16_t clear_kmh;
+    uint32_t clear_rpm;
+    uint32_t clear_group;
+    uint32_t reserved;
     ecuio_module_code_t codes[ECUIO_MODULE_CODES_MAX];
 } ecuio_module_codes_t;
 
@@ -1311,7 +1321,9 @@ static_assert(sizeof(ecuio_module_codes_t) == 1080, "ecuio_module_codes_t size i
 static_assert(offsetof(ecuio_module_codes_t, mask) == 16, "module codes mask offset is ABI");
 static_assert(offsetof(ecuio_module_codes_t, count) == 24, "module codes count offset is ABI");
 static_assert(offsetof(ecuio_module_codes_t, settled_us) == 32, "module codes settled_us offset is ABI");
-static_assert(offsetof(ecuio_module_codes_t, reserved) == 40, "module codes reserved offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, clear) == 40, "module codes clear offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, clear_group) == 48, "module codes clear_group offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, reserved) == 52, "module codes reserved offset is ABI");
 static_assert(offsetof(ecuio_module_codes_t, codes) == 56, "module codes codes offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_module_code_t) == 8, "ecuio_module_code_t size is ABI");
@@ -1319,7 +1331,9 @@ _Static_assert(sizeof(ecuio_module_codes_t) == 1080, "ecuio_module_codes_t size 
 _Static_assert(offsetof(ecuio_module_codes_t, mask) == 16, "module codes mask offset is ABI");
 _Static_assert(offsetof(ecuio_module_codes_t, count) == 24, "module codes count offset is ABI");
 _Static_assert(offsetof(ecuio_module_codes_t, settled_us) == 32, "module codes settled_us offset is ABI");
-_Static_assert(offsetof(ecuio_module_codes_t, reserved) == 40, "module codes reserved offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, clear) == 40, "module codes clear offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, clear_group) == 48, "module codes clear_group offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, reserved) == 52, "module codes reserved offset is ABI");
 _Static_assert(offsetof(ecuio_module_codes_t, codes) == 56, "module codes codes offset is ABI");
 #endif
 
@@ -1382,6 +1396,29 @@ ecuio_status_t ecuio_session_get_module_codes(
     const ecuio_session_t* session,
     uint32_t channel,
     ecuio_module_codes_t* out_codes
+);
+
+#define ECUIO_MODULE_CLEAR_ALL           0x00FFFFFFu
+
+typedef struct ecuio_module_clear {
+    uint32_t channel;
+    uint32_t generation;      /* the codes report the caller saved */
+    uint32_t group;           /* groupOfDTC, 24 bits */
+    uint32_t reserved;        /* zero */
+} ecuio_module_clear_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_module_clear_t) == 16, "ecuio_module_clear_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_module_clear_t) == 16, "ecuio_module_clear_t size is ABI");
+#endif
+
+/* UDS 14 on each target's physical ID behind the 04's gate (ADR-0038) */
+ecuio_status_t ecuio_session_clear_module_codes(
+    ecuio_session_t* session,
+    const ecuio_module_clear_t* targets,
+    uint32_t count,
+    uint32_t flags
 );
 
 /*

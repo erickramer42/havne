@@ -78,15 +78,18 @@ constexpr ecuio_mock_code ECUIO_MOCK_CODES[] = {
 constexpr uint8_t ECUIO_MOCK_REPLY_MAX =
     3 + 4 * (sizeof ECUIO_MOCK_CODES / sizeof ECUIO_MOCK_CODES[0]);
 
-inline uint8_t ecuio_mock_ecu_codes(const ecuio_request& q, uint8_t* out)
+inline uint8_t ecuio_mock_ecu_codes(const ecuio_request& q, uint32_t gone,
+                                    uint8_t* out)
 {
     uint8_t n = 0;
     out[n++] = 0x59;
     out[n++] = q.bytes[1];
     out[n++] = 0xFF;
     uint8_t held = 0;
-    for (const ecuio_mock_code& c : ECUIO_MOCK_CODES) {
-        if ((c.status & q.bytes[2]) == 0) {
+    for (uint32_t i = 0; i < sizeof ECUIO_MOCK_CODES / sizeof *ECUIO_MOCK_CODES;
+         ++i) {
+        const ecuio_mock_code& c = ECUIO_MOCK_CODES[i];
+        if ((c.status & q.bytes[2]) == 0 || ((gone >> i) & 1u) != 0) {
             continue;
         }
         ++held;
@@ -112,7 +115,34 @@ inline uint8_t ecuio_mock_ecu_codes(const ecuio_request& q, uint8_t* out)
 struct ecuio_mock_ecu {
     const ecuio_mock::DriveCycle* engine = nullptr;
     bool cleared = false;
+    uint32_t codes_gone = 0; /* bit i: ECUIO_MOCK_CODES[i], taken by a 14 */
 };
+
+/* a group other than FF FF FF must be one code's */
+inline uint8_t ecuio_mock_ecu_clear_codes(ecuio_mock_ecu* ecu,
+                                          const ecuio_request& q, uint8_t* out)
+{
+    const uint32_t group =
+        (uint32_t{q.bytes[1]} << 16) | (uint32_t{q.bytes[2]} << 8) | q.bytes[3];
+    uint32_t gone = 0;
+    for (uint32_t i = 0; i < sizeof ECUIO_MOCK_CODES / sizeof *ECUIO_MOCK_CODES;
+         ++i) {
+        if (group == ECUIO_MODULE_CLEAR_ALL ||
+            ECUIO_MOCK_CODES[i].code == group) {
+            gone |= 1u << i;
+        }
+    }
+    if (gone == 0) {
+        out[0] = 0x7F;
+        out[1] = ECUIO_CLEAR_UDS_SERVICE;
+        out[2] = 0x31;
+        return 3;
+    }
+    ecu->codes_gone |= gone;
+    ecu->cleared = ecu->cleared || group == ECUIO_MODULE_CLEAR_ALL;
+    out[0] = 0x54;
+    return 1;
+}
 
 /* The diagnostics list's reply to q into out (ECUIO_MOCK_REPLY_MAX), its
  * length, or
@@ -151,7 +181,10 @@ inline uint8_t ecuio_mock_ecu_reply(ecuio_mock_ecu* ecu, const ecuio_request& q,
     }
     if (q.len == 3 &&
         ecuio_engine_codes_request_allowed(q.bytes[0], q.bytes[1])) {
-        return ecuio_mock_ecu_codes(q, out);
+        return ecuio_mock_ecu_codes(q, ecu->codes_gone, out);
+    }
+    if (q.len == ECUIO_CLEAR_UDS_LEN && q.bytes[0] == ECUIO_CLEAR_UDS_SERVICE) {
+        return ecuio_mock_ecu_clear_codes(ecu, q, out);
     }
     if (q.len == 1 && q.bytes[0] == ECUIO_CLEAR_SERVICE) {
         ecu->cleared = true;

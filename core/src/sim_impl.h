@@ -75,6 +75,7 @@ struct sim_node {
     ecuio_sim_session session;
     /* A DID but identification's F1xx answers only in its session */
     bool declared = false;
+    uint32_t codes_gone = 0; /* bit i: its table's code i, taken by a 14 */
     /* A node hears its own request ID and the functional one */
     isotp_rx_of<2> rx;
     isotp_tx tx;
