@@ -46,8 +46,21 @@ trusted_run() {
   [[ "${SEED_RUN:-}" =~ ^[0-9]+$ ]] || [ "${3:-}" = dev ]
 }
 
+bounded() {
+  local secs=$1 pid dog rc
+  shift
+  "$@" &
+  pid=$!
+  (sleep "$secs" && kill "$pid") >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid"
+  rc=$?
+  kill "$dog" 2>/dev/null
+  return "$rc"
+}
+
 seed() {
-  local artifact=$1 tier='none (cold build)' id n
+  local artifact=$1 tier='none (cold build)' id n rc
   if [ -n "${OWN_KEY:-}" ]; then
     tier="own branch ($OWN_KEY)"
   else
@@ -56,7 +69,9 @@ seed() {
         echo "skipping run $id: not a ci.yml run of $GITHUB_REPOSITORY on dev"
         continue
       fi
-      if gh run download "$id" -R "$GITHUB_REPOSITORY" -n "$artifact" -D "$SCCACHE_DIR"; then
+      bounded 300 gh run download "$id" -R "$GITHUB_REPOSITORY" -n "$artifact" -D "$SCCACHE_DIR"
+      rc=$?
+      if [ "$rc" -eq 0 ]; then
         n=$(find "$SCCACHE_DIR" -type f | wc -l | tr -d ' ')
         if [ "$n" -gt 0 ]; then
           tier="seed of run $id ($n files)"
@@ -64,6 +79,10 @@ seed() {
         fi
       fi
       rm -rf "$SCCACHE_DIR"
+      if [ "$rc" -eq 143 ]; then
+        echo "the seed download of run $id took past 300 s: building cold"
+        break
+      fi
     done
   fi
   echo "compiler cache tier: $tier"

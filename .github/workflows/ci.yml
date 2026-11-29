@@ -892,12 +892,16 @@ jobs:
                   Write-Host "skipping run ${id}: not a ci.yml run of $repo on dev"
                   continue
                 }
-                gh run download $id -R $repo -n sccache-win-seed -D $env:SCCACHE_DIR
-                if ($LASTEXITCODE -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
+                $dl = Start-Process gh -ArgumentList @('run', 'download', "$id", '-R', $repo, '-n', 'sccache-win-seed', '-D', $env:SCCACHE_DIR) -NoNewWindow -PassThru
+                $null = $dl.Handle
+                $done = $dl.WaitForExit(300000)
+                if (-not $done) { $dl.Kill($true); $dl.WaitForExit() }
+                if ($done -and $dl.ExitCode -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
                   $n = (Get-ChildItem $env:SCCACHE_DIR -Recurse -File | Measure-Object).Count
                   if ($n -gt 0) { $tier = "dev seed (run $id, $n files)"; break }
                 }
                 Remove-Item $env:SCCACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue
+                if (-not $done) { Write-Host "the seed download of run $id took past 300 s: building cold"; break }
               }
             } catch {
               Write-Host "seed download failed: $_"
@@ -1121,12 +1125,16 @@ jobs:
                   Write-Host "skipping run ${id}: not a ci.yml run of $repo on dev"
                   continue
                 }
-                gh run download $id -R $repo -n sccache-win-seed -D $env:SCCACHE_DIR
-                if ($LASTEXITCODE -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
+                $dl = Start-Process gh -ArgumentList @('run', 'download', "$id", '-R', $repo, '-n', 'sccache-win-seed', '-D', $env:SCCACHE_DIR) -NoNewWindow -PassThru
+                $null = $dl.Handle
+                $done = $dl.WaitForExit(300000)
+                if (-not $done) { $dl.Kill($true); $dl.WaitForExit() }
+                if ($done -and $dl.ExitCode -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
                   $n = (Get-ChildItem $env:SCCACHE_DIR -Recurse -File | Measure-Object).Count
                   if ($n -gt 0) { $tier = "dev seed (run $id, $n files)"; break }
                 }
                 Remove-Item $env:SCCACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue
+                if (-not $done) { Write-Host "the seed download of run $id took past 300 s: building cold"; break }
               }
             } catch {
               Write-Host "seed download failed: $_"
