@@ -4,6 +4,7 @@
 #include "json.h"
 #include "store_file.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -95,6 +96,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
                            : ",\n  \"own\": {\"sha256\": " + text(h.own) + "}";
     }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
+    if (m.state == journal_state::done && m.ended > 0) {
+        t += ",\n  \"ended\": " + std::to_string(m.ended);
+    }
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
         t += idents_text(m);
@@ -394,7 +398,8 @@ journal_found journal_read(const std::string& folder, uint32_t rx,
     }
     uint64_t utc = 0;
     if (done_utc != nullptr && state->text == "done" &&
-        whole(root.find("utc"), INT64_MAX, &utc)) {
+        (whole(root.find("ended"), INT64_MAX, &utc) ||
+         whole(root.find("utc"), INT64_MAX, &utc))) {
         *done_utc = static_cast<int64_t>(utc);
     }
     return journal_found::none;
@@ -438,9 +443,15 @@ bool journal_writer::write(const journal_mark& m, std::string* why)
 {
     bool renamed = false;
     const int fail = journal_test_fail_at.exchange(0);
+    journal_mark stamped = m;
+    if (m.state == journal_state::done) {
+        stamped.ended = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+    }
     try {
-        return ecuio_store_file::replace_whole(path_, journal_text(head_, m),
-                                               fail, nullptr, &renamed, why);
+        return ecuio_store_file::replace_whole(
+            path_, journal_text(head_, stamped), fail, nullptr, &renamed, why);
     } catch (const std::bad_alloc&) {
         *why = "out of memory";
         return false;

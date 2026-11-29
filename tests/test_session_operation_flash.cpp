@@ -351,6 +351,45 @@ TEST(SessionOperationTest, ACopyOlderThanTheModulesLastFlashIsRefused)
     (void)b.until_ended(20000);
 }
 
+TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
+{
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    const int64_t now = std::time(nullptr);
+    std::string text = journal_file(b);
+    const size_t at = text.find("\"utc\": ");
+    ASSERT_NE(at, std::string::npos) << text;
+    const size_t end = text.find(',', at);
+    text.replace(at, end - at, "\"utc\": " + std::to_string(now - 100));
+    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                  std::ios::binary | std::ios::trunc)
+        << text;
+    const std::string between =
+        write_copy(b, {{kCode, 2 * kSector}}, [&](ecuio_dump_file::record& r) {
+            r.utc = static_cast<uint64_t>(now - 50);
+        });
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    ASSERT_EQ(ecuio_session_operation_start_from(
+                  b.s, &q, b.folder.str().c_str(), nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(start(b, between.c_str()), ECUIO_ERR_INVALID_ARGUMENT)
+        << "the flash began before the copy, the recovery ended after it";
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + between +
+                  " is older than this module's last flash: copy its memory "
+                  "again");
+}
+
 TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
 {
     Bench b;
