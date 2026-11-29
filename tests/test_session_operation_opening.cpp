@@ -14,6 +14,7 @@ using engine_talk_test::kMs;
 using kernel_test::Kernel;
 using session_operation::Answer;
 using session_operation::Bench;
+using session_operation::conversation_of;
 using session_operation::made;
 using session_operation::PlanShape;
 using session_operation::TempStore;
@@ -90,10 +91,11 @@ PlanShape programming_plan(const std::string& extra = "")
     return p;
 }
 
-conversation_test::Made from_default(const PlanShape& plan)
+conversation_test::Made from_default(const PlanShape& plan, uint8_t flip = 0)
 {
     session_operation::GuestShape g;
     g.begin = 0;
+    g.flip = flip;
     return made(g, plan);
 }
 
@@ -161,6 +163,14 @@ TEST(SessionOperationTest, TheEntryIsSentAgainUntilTheModuleAnswers)
             }
         }
     }
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.entry_unanswered = 2;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(kernel_made(sim_kernel(R"(, "entry_wait_ms": 1000)"))));
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_EQ(count_of(b.sent, kEntry), 3u) << "two unanswered, then the 50 02";
 }
 
 /* A module that switches only for a sustained burst refuses the 10 02
@@ -270,6 +280,25 @@ TEST(SessionOperationTest, ThePausesAreFloorsBeforeTheSeedAndTheFirstStep)
         EXPECT_GE(g.gap, g.pause);
         EXPECT_LT(g.gap, g.pause + 4 * ECUIO_ENGINE_GAP_US);
     }
+
+    Bench c;
+    ASSERT_NO_FATAL_FAILURE(
+        c.start(from_default(programming_plan(R"("step_pause_ms": 5000, )"))));
+    size_t canceled_at = 0;
+    c.while_out = [&canceled_at](Bench& bench) {
+        if (bench.count(0x27) >= 2 && canceled_at == 0 &&
+            bench.sent.back() == Bytes{0x3E, 0x00}) {
+            canceled_at = bench.sent.size() - 1;
+            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
+        }
+    };
+    ASSERT_EQ(c.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_CANCELED);
+    ASSERT_NE(canceled_at, 0u) << "a keep-alive went inside the pause";
+    const size_t left = first_of(c.sent, kLeave, canceled_at);
+    ASSERT_LT(left, c.sent.size());
+    EXPECT_LT(c.sent_at[left] - c.sent_at[canceled_at], 1000 * kMs)
+        << "a cancel ends the pause at once";
 }
 
 /* A seed answered 7F 27 37 (or the bootloader's too-early one) counts
@@ -284,10 +313,20 @@ TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
         int64_t early_us;
         uint32_t end;
         size_t seeds;
+        uint8_t flip;
+        uint8_t nrc;
+        bool no_delay;
+        int64_t gap_least;
     } rows[] = {
-        {"delayed", 3000, 1, 0, ECUIO_OPERATION_END_SAVED, 2},
-        {"too early", 3000, 0, 300 * kMs, ECUIO_OPERATION_END_SAVED, 2},
-        {"past the ceiling", 500, 1, 0, ECUIO_OPERATION_END_UNLOCK_REFUSED, 1},
+        {"delayed", 3000, 1, 0, ECUIO_OPERATION_END_SAVED, 2, 0, 0, false, 0},
+        {"too early", 3000, 0, 300 * kMs, ECUIO_OPERATION_END_SAVED, 2, 0, 0,
+         false, 0},
+        {"past the ceiling", 500, 1, 0, ECUIO_OPERATION_END_UNLOCK_REFUSED, 1,
+         0, 0x37, false, 0},
+        {"retried, then a wrong key", 3000, 1, 0,
+         ECUIO_OPERATION_END_UNLOCK_REFUSED, 2, 1, 0x35, false, 0},
+        {"no delay of its own: P2*", 8000, 1, 0, ECUIO_OPERATION_END_SAVED, 2,
+         0, 0, true, 5000 * kMs},
     };
     for (const auto& row : rows) {
         TempStore file("session_operation_seed_retry.json");
@@ -303,21 +342,58 @@ TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
                         ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
         } else {
             ASSERT_NO_FATAL_FAILURE(
-                b.start(from_default(programming_plan(retry)),
+                b.start(from_default(programming_plan(retry), row.flip),
                         ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
         }
         b.node.s.boot.seed_delay = row.seed_delay;
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended();
+        if (row.no_delay) {
+            ecuio_security::module_access& a =
+                ecuio_bound_channel_of(b.s, 0)->conversation.access;
+            a.levels[ecuio_security::find_level(a, 0x01)].delay_us = 0;
+        }
+        const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, row.end) << row.what << ": " << v.words;
         EXPECT_EQ(count_of(b.sent, kSeed), row.seeds) << row.what;
+        const size_t one = first_of(b.sent, kSeed);
+        const size_t two = first_of(b.sent, kSeed, one + 1);
+        if (row.gap_least != 0 && two < b.sent.size()) {
+            EXPECT_GE(b.sent_at[two] - b.sent_at[one], row.gap_least)
+                << row.what;
+        }
         b.passes(4);
         EXPECT_EQ(ecuio_bound_channel_of(b.s, 0)->box.posted.load(), 1u)
             << row.what << ": the retries settle once, under one mark";
+        EXPECT_EQ(conversation_of(b.s).failed, row.flip != 0 ? 1u : 0u)
+            << row.what;
         if (row.end != ECUIO_OPERATION_END_SAVED) {
-            EXPECT_EQ(v.nrc, 0x37) << row.what;
+            EXPECT_EQ(v.nrc, row.nrc) << row.what;
         }
     }
+}
+
+/* A run stopped while its seed is out lets the attempt's end settle the
+ * mark, a held delay's end too */
+TEST(SessionOperationTest, ARunStoppedWithItsSeedOutSettlesTheMarkOnce)
+{
+    TempStore file("session_operation_seed_out.json");
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(from_default(programming_plan(R"("retry_ms": 3000, )")),
+                ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
+    b.node.s.boot.seed_delay = 1;
+    b.while_out = [](Bench& bench) {
+        if (bench.sent.back() == kSeed) {
+            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
+        }
+    };
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    b.passes(4);
+    const ecuio_bound_channel* bound = ecuio_bound_channel_of(b.s, 0);
+    EXPECT_FALSE(bound->hold_settle);
+    EXPECT_EQ(bound->box.posted.load(), 1u) << "no mark left pending";
 }
 
 /* A run request answered 7F xx 21 goes again as it was, until its
@@ -345,6 +421,47 @@ TEST(SessionOperationTest, ABusyAnswerIsWaitedOutAndSentAgain)
             EXPECT_EQ(v.nrc, 0x21);
         }
     }
+}
+
+/* Each busy answer is waited for afresh, and the same bytes go again: a
+ * 36's counter unchanged */
+TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(kernel_made(sim_kernel(R"(, "retry_ms": 50)"))));
+    bool download = false;
+    bool block = false;
+    b.script = [&](const Bytes& q, size_t, Answer* a) {
+        const bool first = q[0] == 0x34 && !download;
+        const bool second = q[0] == 0x36 && q[1] == 0x02 && !block;
+        download = download || first;
+        block = block || second;
+        if (first || second) {
+            a->frames = {sim_memory_test::nrc(q[0], 0x21)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    size_t at = b.sent.size();
+    for (size_t i = 0; i < b.sent.size(); ++i) {
+        at = at == b.sent.size() && b.sent[i].size() > 1 &&
+                     b.sent[i][0] == 0x36 && b.sent[i][1] == 0x02
+                 ? i
+                 : at;
+    }
+    ASSERT_LT(at + 1, b.sent.size());
+    EXPECT_EQ(b.sent[at + 1], b.sent[at]) << "the block again as it was";
+    size_t first = 0;
+    while (first < b.sent.size() && b.sent[first][0] != 0x34) {
+        ++first;
+    }
+    EXPECT_GT(b.sent_at[at] - b.sent_at[first], 50 * kMs)
+        << "the second busy answer past one ceiling from the first";
 }
 
 /* The arming pass is the hold's: a conversation's poll due in it never

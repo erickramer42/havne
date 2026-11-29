@@ -123,6 +123,7 @@ struct session_run {
     int64_t pending_us = 0;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;
+    uint32_t flash_len = 0;
     run_request last_q;
     flash_run f;
     own_step own = own_step::none;

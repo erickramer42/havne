@@ -241,7 +241,8 @@ inline uint32_t ecuio_sim_session_control(ecuio_sim_session& s,
     if (req[1] == 0x02 && programs && s.boot.on && !s.programming) {
         return refuse(0x10, 0x22, out);
     }
-    if (req[1] == 0x02 && programs && s.boot.entry_unanswered) {
+    if (req[1] == 0x02 && programs && s.boot.entry_unanswered > 0) {
+        --s.boot.entry_unanswered;
         ecuio_sim_session_enter(s, req[1]);
         return 0;
     }

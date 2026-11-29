@@ -299,16 +299,29 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     o.stage.store(kStageEnded, std::memory_order_release);
 }
 
+inline void let_settle(ecuio_bound_channel& b)
+{
+    b.hold_settle = false;
+    if (b.settle_held) {
+        b.settle_held = false;
+        --b.ends_seen;
+    }
+}
+
 /* A word owed and never given ends here with nothing counted: the
  * conversation's driver settles its mark as it does any word's end */
 inline void drop_word(ecuio_bound_channel& b, session_run& o)
 {
-    if (!o.marked || o.word_given) {
+    if (!o.marked) {
+        return;
+    }
+    if (o.word_given || b.settle_held) {
+        o.word_given = true;
+        let_settle(b);
         return;
     }
     o.word_given = true;
     b.hold_settle = false;
-    b.settle_held = false;
     ecuio_conversation_report& r = b.conversation.report;
     b.word_taken = o.p->level;
     r.level = o.p->level;
@@ -405,21 +418,27 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
     return true;
 }
 
-inline void let_settle(ecuio_bound_channel& b)
-{
-    b.hold_settle = false;
-    if (b.settle_held) {
-        b.settle_held = false;
-        --b.ends_seen;
-    }
-}
-
 inline void step_pause(session_run& o, int64_t now_us)
 {
     if (o.p->step_pause_ms != 0 && !o.step_paused) {
         o.step_paused = true;
         o.pause_until_us = now_us + int64_t{o.p->step_pause_ms} * 1000;
     }
+}
+
+inline int64_t seed_again_us(const ecuio_bound_channel& b, const session_run& o,
+                             int64_t now_us)
+{
+    const ecuio_conversation& v = b.conversation;
+    if (v.report.nrc != ecuio_security::kNrcDelayNotExpired) {
+        return now_us + kBusyGapUs;
+    }
+    const uint32_t k = ecuio_security::find_level(v.access, o.p->level);
+    const int64_t until =
+        k < v.access.count ? v.access.levels[k].wait_until_us : 0;
+    const int64_t star =
+        o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
+    return (std::max)(until, now_us + (until > now_us ? kBusyGapUs : star));
 }
 
 inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
@@ -436,9 +455,10 @@ inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
         o.busy_since_us = 0;
         entered(o.r);
         step_pause(o, now_us);
-    } else if (ecuio_conversation_seed_retried(r) && retry_left(o, now_us)) {
+    } else if (ecuio_conversation_seed_retried(r) && retry_left(o, now_us) &&
+               retry_left(o, seed_again_us(b, o, now_us))) {
         o.word_given = false;
-        o.pause_until_us = now_us + kBusyGapUs;
+        o.pause_until_us = seed_again_us(b, o, now_us);
     } else {
         let_settle(b);
         not_entered(o.r, run_end::unlock_refused, r.nrc);

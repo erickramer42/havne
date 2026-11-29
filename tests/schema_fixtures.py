@@ -846,6 +846,7 @@ KERNELS = [
     ("a retry ceiling of 60001 ms", PACKED5, KR + ["retry_ms"], 60001, False),
     ("an entry wait of 300 ms", PACKED5, KR + ["entry_wait_ms"], 300, True),
     ("an entry wait of 24 ms", PACKED5, KR + ["entry_wait_ms"], 24, False),
+    ("an entry wait of 0 ms, one send", PACKED5, KR + ["entry_wait_ms"], 0, True),
     ("an unlock pause of 350 ms", PACKED5, KR + ["unlock_pause_ms"], 350, True),
     ("an unlock pause of 10001 ms", PACKED5, KR + ["unlock_pause_ms"], 10001, False),
     ("a step pause of 340 ms", PACKED5, KR + ["step_pause_ms"], 340, True),

@@ -200,6 +200,7 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
         if (b.hold_settle && ecuio_conversation_seed_retried(v.report)) {
             b.settle_held = true;
         } else {
+            b.settle_held = false;
             ecuio_conversation_settle(t, b);
         }
     }

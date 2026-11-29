@@ -15,7 +15,7 @@ struct ecuio_sim_boot {
     uint32_t p2_ms = 50;
     uint32_t p2star_ms = 5000;
     int64_t early_us = 0;
-    bool entry_unanswered = false;
+    uint32_t entry_unanswered = 0;
     uint32_t seed_delay = 0;
     uint32_t busy = 0;
     uint32_t heard = 0;

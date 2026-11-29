@@ -913,7 +913,7 @@ typedef struct ecuio_plugin_operation_kernel {
     uint32_t stays;          /* 1: the helper serves a second upload */
     uint32_t quiet_every_ms;
     uint32_t quiet_for_ms;
-    uint32_t reserved[2];
+    uint32_t reserved[2]; /* zero; ABI growth space */
 } ecuio_plugin_operation_kernel_t;
 
 /* A flash: its erase and check routines, the bytes a passing check

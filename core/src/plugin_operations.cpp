@@ -601,8 +601,12 @@ void read_pauses(const Value& op, plan& out)
                                  "which the engine enters: it takes no "
                                  "\"entry_wait_ms\"");
         }
-        out.entry_wait_ms = ms_of(*wait, kEntryWaitMinMs, kPauseMaxMs,
-                                  what + "'s entry_wait_ms");
+        out.entry_wait_ms =
+            ms_of(*wait, 0, kPauseMaxMs, what + "'s entry_wait_ms");
+        if (out.entry_wait_ms != 0 && out.entry_wait_ms < kEntryWaitMinMs) {
+            refuse(*wait, what + "'s entry_wait_ms is 0 (one send) or 25 to "
+                                 "10000");
+        }
     }
     if (const Value* settle = op.find("settle_ms")) {
         if (!out.has_kernel || out.helper.quiet_session == 0) {

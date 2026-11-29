@@ -154,6 +154,46 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
                   "it runs");
 }
 
+/* A flash's run has no sink */
+inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
+                 uint32_t waited_ms)
+{
+    if (o.p->has_flash) {
+        no_sink none;
+        (void)reply(o.r, bytes, len, waited_ms, none);
+    } else {
+        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
+    }
+}
+
+inline void busy_step(session_run& o, int64_t now_us)
+{
+    if (!o.busy || o.out) {
+        return;
+    }
+    o.busy = false;
+    if (!o.r.canceled && o.r.at != run_stage::done && retry_left(o, now_us)) {
+        o.resend = true;
+        o.pause_until_us = now_us + kBusyGapUs;
+        return;
+    }
+    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
+                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
+    feed(o, no, 3, 0);
+}
+
+inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
+{
+    o.resend = false;
+    if (o.r.canceled) {
+        const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
+                               ECUIO_NRC_BUSY_REPEAT_REQUEST};
+        feed(o, no, 3, 0);
+    } else {
+        offer(o, e, o.last_q, now_us);
+    }
+}
+
 /* The flash's request offered as the channel's talk, a write */
 inline void flash_offer(session_run& o, ecuio_request_engine* e,
                         const uint8_t* pdu, uint32_t len, int64_t now_us)
@@ -168,6 +208,7 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
         o.out = true;
         o.talk_at = o.channel;
         o.sid = pdu[0];
+        o.flash_len = len;
     } else {
         o.f.asked = false;
         flash_stop(o.f, flash_end::link_lost);
@@ -255,6 +296,11 @@ inline bool flash_step(session_run& o, ecuio_request_engine* e, int64_t now_us)
         return false;
     }
     o.pause_until_us = 0;
+    if (o.resend) {
+        o.resend = false;
+        flash_offer(o, e, o.r.wire, o.flash_len, now_us);
+        return false;
+    }
     if (flash_journal_holds(o)) {
         return false;
     }
@@ -327,6 +373,28 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     end_run(s, o, end, words);
 }
 
+/* A 21 to the flash's request: the same bytes again after the gap, or
+ * past the ceiling, or on a cancel, the machine's refusal */
+inline void flash_busy(session_run& o, int64_t now_us)
+{
+    if (!o.busy || o.out) {
+        return;
+    }
+    if (o.r.at != run_stage::flash) {
+        busy_step(o, now_us);
+        return;
+    }
+    o.busy = false;
+    if (!o.cancel.load(std::memory_order_relaxed) && retry_left(o, now_us)) {
+        o.resend = true;
+        o.pause_until_us = now_us + kBusyGapUs;
+        return;
+    }
+    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
+                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
+    (void)flash_reply(o.f, no, 3);
+}
+
 /* One pass of a flash that is the worker's */
 inline void drive_flash(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, int64_t now_us)
@@ -342,6 +410,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     }
     take_settled(o, e->chans[o.talk_at].talk);
     own_settle(o, e, now_us);
+    flash_busy(o, now_us);
     drop_check(o, e, now_us);
     battery_step(s, o, now_us);
     const bool flash_held = r.at == run_stage::flash && (o.f.floor || o.out);
@@ -368,9 +437,18 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
             }
             continue;
         }
+        if (o.resend) {
+            if (o.pause_until_us > now_us) {
+                break;
+            }
+            o.pause_until_us = 0;
+            resend(o, e, now_us);
+            continue;
+        }
         run_request q;
         const run_action a = next(r, q, none);
         if (a == run_action::send) {
+            o.last_q = q;
             offer(o, e, q, now_us);
             continue;
         }

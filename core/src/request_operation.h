@@ -41,34 +41,6 @@
 
 namespace ecuio_operation {
 
-/* A flash's run has no sink */
-inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
-                 uint32_t waited_ms)
-{
-    if (o.p->has_flash) {
-        no_sink none;
-        (void)reply(o.r, bytes, len, waited_ms, none);
-    } else {
-        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
-    }
-}
-
-inline void busy_step(session_run& o, int64_t now_us)
-{
-    if (!o.busy || o.out) {
-        return;
-    }
-    o.busy = false;
-    if (!o.r.canceled && o.r.at != run_stage::done && retry_left(o, now_us)) {
-        o.resend = true;
-        o.pause_until_us = now_us + kBusyGapUs;
-        return;
-    }
-    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
-                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
-    feed(o, no, 3, 0);
-}
-
 /* entering it again would lock the level */
 inline void session_kept(session_run& o, const ecuio_request_engine* e)
 {
@@ -78,18 +50,6 @@ inline void session_kept(session_run& o, const ecuio_request_engine* e)
         r.at != run_stage::enter && r.at != run_stage::done && !o.out &&
         ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
         stop(o.r, run_end::session_lost);
-    }
-}
-
-inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
-{
-    o.resend = false;
-    if (o.r.canceled) {
-        const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
-                               ECUIO_NRC_BUSY_REPEAT_REQUEST};
-        feed(o, no, 3, 0);
-    } else {
-        offer(o, e, o.last_q, now_us);
     }
 }
 
@@ -208,21 +168,23 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
         }
         return;
     }
+    const bool busy = end == ecuio_talk_end::refused && len == 3 &&
+                      bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST;
+    if (busy) {
+        o->fed = true;
+        o->busy = true;
+        return;
+    }
     if (o->r.at == run_stage::flash) {
         if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
             o->fed = true;
+            o->busy_since_us = 0;
             (void)flash_reply(o->f, bytes, len);
         } else if (ch.talk.out && len == 3 &&
                    bytes[0] == ECUIO_NEGATIVE_RESPONSE && bytes[1] == o->sid &&
                    bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
             (void)flash_reply(o->f, bytes, len);
         }
-        return;
-    }
-    if (end == ecuio_talk_end::refused && len == 3 &&
-        bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST) {
-        o->fed = true;
-        o->busy = true;
         return;
     }
     if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
