@@ -2,6 +2,7 @@
 #include "session_flash_support.h"
 
 #include "../core/src/operation_journal.h"
+#include "../core/src/sha256.h"
 
 #include <gtest/gtest.h>
 
@@ -237,7 +238,8 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
                  "the copy is named as the folder lists it, not by a path");
     EXPECT_TRUE(b.files().empty()) << "a refusal leaves no journal";
 
-    const ecuio_operation_request_t q = request(kFlags);
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_OWN_RESTORE);
     EXPECT_EQ(b.s->battery.source, true);
     b.s->battery.source = false;
     EXPECT_EQ(ecuio_session_operation_start_from(
@@ -292,6 +294,88 @@ TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
               "the copy " + other + " was read from another module");
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const std::string folder = b.folder.str();
+    const auto from = [&](uint32_t flags, const char* copy) {
+        const ecuio_operation_request_t q = request(kFlags | flags);
+        return ecuio_session_operation_start_from(b.s, &q, folder.c_str(),
+                                                  copy);
+    };
+    EXPECT_EQ(from(0, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "no copy of the module covers this flash: copy its memory "
+                 "first, or confirm your own restore and name its file");
+    const std::string copy = write_copy(b);
+    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, copy.c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a flash runs on a copy or on your own restore, not both");
+    EXPECT_EQ(
+        from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RECOVER, nullptr),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
+    const std::string raw = folder + "/own.bin";
+    std::ofstream(raw, std::ios::binary) << std::string(kSector, 'x');
+    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE,
+                   raw.c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "your restore file holds fewer bytes than this plan's ranges (" +
+                  std::to_string(2 * kSector) + ")");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+
+    std::string at_erase;
+    b.script = [&](const Bytes& q, size_t, Answer*) {
+        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+            q[3] == 0x00) {
+            at_erase = journal_file(b);
+        }
+        return false;
+    };
+    ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, nullptr), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    EXPECT_NE(at_erase.find(",\n  \"own\": {},"), std::string::npos)
+        << at_erase;
+
+    const Bytes mine = b.region(kCode, 2 * kSector);
+    std::ofstream(raw, std::ios::binary)
+        .write(reinterpret_cast<const char*>(mine.data()),
+               static_cast<std::streamsize>(mine.size()));
+    at_erase.clear();
+    ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE,
+                   raw.c_str()),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u) << "a file Havne didn't read judges none";
+    v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
+    const std::string sha = ecuio_sha256::hex_of(mine.data(), mine.size());
+    EXPECT_NE(at_erase.find("\"own\": {\"sha256\": \"" + sha + "\"}"),
+              std::string::npos)
+        << at_erase;
+    EXPECT_NE(at_erase.find("\"copy\": null"), std::string::npos);
+
+    Bench dump;
+    arm(dump);
+    ASSERT_NO_FATAL_FAILURE(dump.start(made()));
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_OWN_RESTORE);
+    EXPECT_EQ(
+        ecuio_session_operation_start(dump.s, &q, dump.folder.str().c_str()),
+        ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a flash runs on your own restore");
 }
 
 TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)

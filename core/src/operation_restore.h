@@ -27,6 +27,10 @@ struct restore_source {
     bool car = false; /* unmatched, the run ends before the floor */
 };
 
+/* noun opens the words: "the image", "your restore file" */
+ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
+                        restore_source* out);
+
 /* recover takes a plan with no "restore": a plain flash's pinned copy */
 ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
                             const std::string& folder, const char* image,

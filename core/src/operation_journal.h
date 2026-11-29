@@ -31,6 +31,8 @@ struct journal_head {
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */
     bool raw = false;
+    bool own_restore = false;
+    std::string own; /* the person's restore file's SHA-256, "" unnamed */
     int64_t utc = 0;
     uint32_t recoveries = 0;
 };

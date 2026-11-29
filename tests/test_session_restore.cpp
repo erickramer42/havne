@@ -342,7 +342,9 @@ TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
     EXPECT_EQ(ecuio_session_operation_start_from(
                   plain.s, &q, plain.folder.str().c_str(), nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(), "only a restore takes a raw image");
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "only a restore, or a flash on your own restore file, takes "
+                 "a raw image");
     EXPECT_EQ(ecuio_session_operation_restore(
                   plain.s, &q, plain.folder.str().c_str(), nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);

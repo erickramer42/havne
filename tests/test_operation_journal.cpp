@@ -218,6 +218,47 @@ TEST(OperationJournalTest, ARestoresSourceReadsBackAndAnOddOneDoesnt)
     }
 }
 
+TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
+{
+    Folder f("-journal-own");
+    const std::string folder = f.path.u8string();
+    const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
+    journal_mark m;
+    m.state = journal_state::writing;
+    for (const std::string own : {std::string(), std::string(64, 'a')}) {
+        journal_head h = head_of();
+        h.own_restore = true;
+        h.own = own;
+        std::ofstream(path, std::ios::binary)
+            << ecuio_operation::journal_text(h, m);
+        ecuio_operation::journal_record j;
+        std::string why;
+        ASSERT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+                  journal_found::unfinished)
+            << why;
+        EXPECT_TRUE(j.head.own_restore);
+        EXPECT_EQ(j.head.own, own);
+    }
+    const std::string plain = ecuio_operation::journal_text(head_of(), m);
+    EXPECT_EQ(plain.find("\"own\""), std::string::npos);
+    const std::string at = ",\n  \"utc\"";
+    for (const std::string odd :
+         {std::string("[]"), std::string("\"\""),
+          "{\"sha256\": \"" + std::string(63, 'a') + "\"}",
+          "{\"sha256\": \"" + std::string(64, 'A') + "\"}",
+          "{\"sha256\": \"" + std::string(64, 'a') + "\", \"x\": 1}",
+          std::string("{\"file\": \"a\"}")}) {
+        std::string text = plain;
+        text.insert(text.find(at), ",\n  \"own\": " + odd);
+        std::ofstream(path, std::ios::binary) << text;
+        ecuio_operation::journal_record j;
+        std::string why;
+        EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+                  journal_found::failed)
+            << odd;
+    }
+}
+
 TEST(OperationJournalTest, TheModulesIdentifiersReadBackAndOddOnesDont)
 {
     Folder f("-journal-ident");

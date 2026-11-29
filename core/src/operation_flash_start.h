@@ -20,7 +20,7 @@ struct session_run;
  * erase's 31 01 <routine> <ALFID> <address> <size> */
 ecuio_status_t flash_fits(const plan& p, uint32_t write_bound);
 
-/* The copy name in folder, its ranges the images', its bytes end to end */
+/* The images' bytes end to end, from the copy name in folder */
 ecuio_status_t flash_current(const std::string& folder, const char* name,
                              const plan& p, std::vector<uint8_t>* out,
                              ecuio_dump_info_t* info = nullptr,
@@ -30,8 +30,13 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
  * "ready" for this run */
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, uint32_t* sectors,
+                             const char* copy, bool own_restore,
+                             const std::string& own, uint32_t* sectors,
                              uint64_t* bytes);
+
+/* A flash runs on a copy or on the person's own restore */
+ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
+                                   const char* copy, bool restore);
 
 /* The attempt is counted in the journal before anything is sent */
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,

@@ -56,6 +56,8 @@ extern "C" {
 #define ECUIO_OPERATION_RECOVER 0x8u
 /* A restore's image is a file by its path: the plan's ranges end to end */
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
+/* The person confirmed a flash with no copy: they hold their own restore */
+#define ECUIO_OPERATION_OWN_RESTORE 0x20u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -133,6 +135,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION 0x800u /* another plugin's */
 #define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
 #define ECUIO_OPERATION_CHECK_IDENT_MATCHED   0x2000u /* the module's ids */
+#define ECUIO_OPERATION_CHECK_OWN_RESTORE     0x4000u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -289,11 +292,14 @@ ecuio_session_operation_start(ecuio_session_t* session,
  * A flash's start, as ecuio_session_operation_start's, with copy_utf8 the
  * name of a copy in the folder (ecuio_dump_list's) whose ranges are the
  * flash's images: only the sectors that differ from it are written. NULL
- * writes every sector. The journal (<reply ID>.havnejournal) is written
+ * with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
+ * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
+ * its path, the plan's images in size, its SHA-256 journaled. The journal (<reply ID>.havnejournal) is written
  * in the folder before the call returns. Beside the start's refusals:
- *   ECUIO_ERR_INVALID_ARGUMENT, with words: a copy for a plan that is no
- *     flash, a copy whose ranges aren't the images', or one that doesn't
- *     verify; a transport whose writes can't carry the flash's requests.
+ *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
+ *     copy for a plan that is no flash, a copy that doesn't hold every
+ *     byte of the images, or one that doesn't verify; a transport whose
+ *     writes can't carry the flash's requests.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read.
  *   ECUIO_ERR_LOAD_FAILED, with words: the journal can't be written.

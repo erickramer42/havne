@@ -254,6 +254,32 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     return ECUIO_OK;
 }
 
+ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
+                                   const char* copy, bool restore)
+{
+    const bool own = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    if (!p.has_flash) {
+        return own ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                            "only a flash runs on your own restore")
+                   : ECUIO_OK;
+    }
+    if (restore || (flags & ECUIO_OPERATION_RECOVER) != 0) {
+        return ECUIO_OK;
+    }
+    if (own && copy != nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a flash runs on a copy or on your own restore, not "
+                      "both");
+    }
+    if (!own && copy == nullptr) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "no copy of the module covers this flash: copy its "
+                      "memory first, or confirm your own restore and name "
+                      "its file");
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t flash_fits(const plan& p, uint32_t write_bound)
 {
     uint32_t need = 3;
@@ -333,7 +359,8 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
 
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, uint32_t* sectors,
+                             const char* copy, bool own_restore,
+                             const std::string& own, uint32_t* sectors,
                              uint64_t* bytes)
 {
     std::string why;
@@ -355,6 +382,8 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
     h.copy = copy != nullptr ? copy : "";
+    h.own_restore = own_restore;
+    h.own = own;
     if (o.restore) {
         h.images = o.src.images;
         h.restore = o.src.name;

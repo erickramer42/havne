@@ -90,6 +90,10 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
         t += h.raw ? "raw" : "copy";
         t += "\": " + text(h.restore) + "}";
     }
+    if (h.own_restore) {
+        t += h.own.empty() ? std::string(",\n  \"own\": {}")
+                           : ",\n  \"own\": {\"sha256\": " + text(h.own) + "}";
+    }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
@@ -263,6 +267,27 @@ bool restore_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool own_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::object || v->members.size() > 1) {
+        return false;
+    }
+    h->own_restore = true;
+    if (v->members.empty()) {
+        return true;
+    }
+    const Value* sha = v->find("sha256");
+    if (sha == nullptr || sha->type != Type::string || sha->text.size() != 64 ||
+        sha->text.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        return false;
+    }
+    h->own = sha->text;
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -289,7 +314,7 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     if (!restore_of(root.find("restore"), &h) ||
-        !images_of(root.find("images"), &h) ||
+        !own_of(root.find("own"), &h) || !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
         !idents_of(root.find("ident"), &out->mark)) {
         return false;
