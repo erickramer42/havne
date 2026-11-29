@@ -329,8 +329,9 @@ TEST(SimFlashTest, ABootloaderUnderBootidAnswersTheHardwareIdInProgramming)
     EXPECT_EQ(n.ask(ask), (Bytes{0x7F, 0x22, 0x11})) << "outside programming";
     ASSERT_EQ(n.ask({0x10, 0x02}), kProgramming);
     Bytes hw = {0x62, 0xD2, 0x20};
-    hw.insert(hw.end(), ECUIO_SIM_HARDWARE_TEXT,
-              ECUIO_SIM_HARDWARE_TEXT + ECUIO_SIM_IDENT_BYTES);
+    for (const char c : std::string(ECUIO_SIM_HARDWARE_TEXT)) {
+        hw.push_back(static_cast<uint8_t>(c));
+    }
     EXPECT_EQ(n.ask(ask), hw);
     EXPECT_EQ(n.ask({0x22, 0xD2, 0x21}), (Bytes{0x7F, 0x22, 0x11}))
         << "the hardware DID alone";
