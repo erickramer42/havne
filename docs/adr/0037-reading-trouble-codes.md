@@ -54,6 +54,11 @@ request: the engine sends no service that changes the car.
 > **Amended 2026-10-30 ([ADR-0038](0038-clearing-trouble-codes.md)):**
 > 0x04 is sent by a channel's clear alone, behind its gate; it still
 > never joins this record's list, and every read above stays as it is.
+>
+> **Amended 2026-11-29 ([ADR-0038](0038-clearing-trouble-codes.md)'s
+> appendix of that date):** UDS 0x14 is sent by a module's own clear
+> alone, behind the same gate on its codes report; it never joins this
+> record's list either.
 
 ### 2. One fixed list, asked once per channel, after identification
 
