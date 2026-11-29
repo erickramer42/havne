@@ -24,6 +24,9 @@ void fail_new_on_this_thread(unsigned long n);
 
 namespace {
 
+using session_operation::conversation_of;
+using session_operation::TempStore;
+
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -35,13 +38,6 @@ using session_operation::made;
 using sim_memory_test::nrc;
 
 const std::vector<std::string> kNoFiles;
-
-ecuio_channel_conversation_t conversation_of(ecuio_session_t* s)
-{
-    ecuio_channel_conversation_t c{};
-    EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
-    return c;
-}
 
 std::string text_of(const std::string& path)
 {
@@ -56,20 +52,6 @@ std::string text_of(const std::string& path)
     }
     return out;
 }
-
-struct TempStore {
-    std::string path;
-    explicit TempStore(const char* name)
-        : path(testing::TempDir() + std::string(name))
-    {
-        std::remove(path.c_str());
-    }
-    ~TempStore()
-    {
-        std::remove(path.c_str());
-        std::remove((path + ".lock").c_str());
-    }
-};
 
 /* The kept copy's facts */
 ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)

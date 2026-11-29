@@ -82,9 +82,23 @@ inline void ecuio_engine_session_handed(ecuio_request_engine* e, uint32_t c,
         ch.handed_prior = ch.session_step;
     }
     ch.handed = true;
+    ch.taken = false;
     ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERED);
     ch.session_fresh = true;
     ch.last_sent_us = now_us;
+    ++ch.session_handed;
+    ++ch.generation;
+}
+
+inline void ecuio_engine_session_taken(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (ch.handed) {
+        return;
+    }
+    ch.handed_prior = ch.session_step;
+    ch.handed = true;
+    ch.taken = true;
     ++ch.session_handed;
     ++ch.generation;
 }
@@ -98,6 +112,7 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
         return;
     }
     ch.handed = false;
+    ch.taken = false;
     ecuio_engine_session_step(ch, ch.handed_prior == ECUIO_SESSION_STATE_ENTERED
                                       ? ECUIO_SESSION_STATE_ENTERING
                                       : ch.handed_prior);
@@ -106,9 +121,14 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
 }
 
 /* Whether channel c has a session to enter or keep */
-inline bool ecuio_engine_session_live(const ecuio_request_engine*,
+inline bool ecuio_engine_session_live(const ecuio_request_engine* e,
                                       const ecuio_engine_channel& ch)
 {
+    if (ch.taken ||
+        (e->operation_hold && ch.session_step == ECUIO_SESSION_STATE_ENTERING &&
+         !ch.run_entry)) {
+        return false;
+    }
     return ecuio_engine_session_sub(ch) != 0 &&
            (ch.session_step == ECUIO_SESSION_STATE_ENTERING ||
             ch.session_step == ECUIO_SESSION_STATE_ENTERED);
@@ -240,7 +260,8 @@ inline bool ecuio_engine_session_entry_due(ecuio_request_engine* e, uint32_t c,
                                            int64_t now_us)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (ch.handed || !ecuio_engine_session_live(e, ch)) {
+    if (ch.handed || !ecuio_engine_session_live(e, ch) ||
+        (e->operation_hold && !ch.run_entry)) {
         return false;
     }
     if (ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
@@ -264,7 +285,7 @@ inline bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
                                        int64_t now_us)
 {
     const ecuio_engine_channel& ch = e->chans[c];
-    return ecuio_engine_session_sub(ch) != 0 &&
+    return ecuio_engine_session_sub(ch) != 0 && !ch.taken &&
            ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
            now_us - ch.last_sent_us >= e->keepalive_us &&
            ecuio_engine_session_fill(e, c, ECUIO_TESTER_PRESENT, 0x00);

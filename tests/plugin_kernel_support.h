@@ -47,6 +47,7 @@ struct Kernel {
         R"("address": "00080000", "bytes": 4096, "address_bytes": 4, )"
         R"("size_bytes": 4, "dfi": "00"})";
     std::string lead; /* the steps before the ranges, when not the two */
+    std::string plan_extra; /* the plan's own keys, each after a comma */
 
     std::string kernel() const
     {
@@ -88,7 +89,7 @@ struct Kernel {
         return R"([{"id": "kernel-read", "kind": )" + kind +
                R"(, "title": "Through the helper", "ecu": "pcm", )"
                R"("level": "01", "kernel": )" +
-               kernel() + ", \"steps\": " + steps() + "}]";
+               kernel() + ", \"steps\": " + steps() + plan_extra + "}]";
     }
 };
 

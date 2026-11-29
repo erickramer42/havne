@@ -316,6 +316,22 @@ inline taken take_flash(const ecuio_uri::param& p, ecuio_sim_config* out,
     return taken::bad;
 }
 
+inline taken take_boot(const ecuio_uri::param& p, ecuio_sim_config* out,
+                       char* why, size_t why_cap)
+{
+    if (!p.is("boot")) {
+        return taken::other;
+    }
+    if (ecuio_sim_parse_boot(p.val, p.val_len, &out->boot)) {
+        return taken::ok;
+    }
+    std::snprintf(why, why_cap,
+                  "boot takes 1, or burst:<n>, gap:<ms>, switch:<ms>, "
+                  "p2:<ms>, p2star:<ms> (in tens) and early:<ms>, "
+                  "comma-separated");
+    return taken::bad;
+}
+
 /* One key, through each group in turn: a key belongs to one group only,
  * so their order changes nothing */
 inline bool take_key(const ecuio_uri::param& p, ecuio_sim_config* out,
@@ -326,7 +342,7 @@ inline bool take_key(const ecuio_uri::param& p, ecuio_sim_config* out,
     static const reader kReaders[] = {
         take_mock_shape, take_profile, take_vin,    take_replay_span,
         take_faults,     take_codes,   take_timing, take_gateway,
-        take_memory,     take_kernel,  take_flash};
+        take_memory,     take_kernel,  take_flash,  take_boot};
     for (const reader r : kReaders) {
         const taken t = r(p, out, why, why_cap);
         if (t != taken::other) {
@@ -348,7 +364,7 @@ inline void unknown_key(const ecuio_uri::param& p, bool replay, char* why,
                   replay ? "loop, from, to"
                          : "values, modules, sessions, profile, "
                            "gateway, behind, route, sa, sa_delay, gwopt, "
-                           "mem, kernel, flash, gated");
+                           "mem, kernel, flash, boot, gated");
 }
 
 } // namespace ecuio_sim_uri_detail
@@ -357,7 +373,7 @@ inline void unknown_key(const ecuio_uri::param& p, bool replay, char* why,
  *   mock://<label>[?values][&modules][&sessions][&gated][&profile][&vin]
  *          [&faults]
  *          [&timing][&gateway][&behind][&route][&sa][&sa_delay][&gwopt]
- *          [&mem][&kernel][&flash]
+ *          [&mem][&kernel][&flash][&boot]
  *   replay://<absolute path>[?loop][&from][&to][&vin][&faults][&timing]
  * where timing is delay=, fc=, cf=, seed=, busy= and bus= (sim_timing.h)
  * (ADR-0046 sections 3 and 7, and the appendix "a second module"). why
@@ -384,11 +400,11 @@ inline ecuio_sim_uri_result ecuio_sim_parse_uri(const char* uri,
     }
     const bool replay = out->source == ecuio_sim_source::replay;
     static const char* const kMockKeys[] = {
-        "values", "modules", "sessions",   "profile", "vin",
-        "faults", "codes",   "pending_ms", "delay",   "fc",
-        "cf",     "seed",    "busy",       "bus",     "gateway",
-        "behind", "route",   "gwopt",      "sa",      "sa_delay",
-        "mem",    "kernel",  "flash",      "gated",   nullptr};
+        "values", "modules",    "sessions", "profile", "vin",   "faults",
+        "codes",  "pending_ms", "delay",    "fc",      "cf",    "seed",
+        "busy",   "bus",        "gateway",  "behind",  "route", "gwopt",
+        "sa",     "sa_delay",   "mem",      "kernel",  "flash", "boot",
+        "gated",  nullptr};
     static const char* const kReplayKeys[] = {
         "loop",  "from", "to", "vin",  "faults", "codes", "pending_ms",
         "delay", "fc",   "cf", "seed", "busy",   "bus",   nullptr};

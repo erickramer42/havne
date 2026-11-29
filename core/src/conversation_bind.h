@@ -48,6 +48,9 @@ struct ecuio_bound_channel {
     std::atomic<uint32_t> word_seq{0};
     uint32_t word_seen = 0; /* the worker's */
     uint32_t ends_seen = 0; /* the report's words_ended last settled */
+    /* the store's one mark covers a run's seed retries */
+    bool hold_settle = false;
+    bool settle_held = false;
     uint64_t vehicle = 0;   /* the store's key for this module */
     ecuio_security::settle_box box;
     /* The worker's last publish, under the session's support_mutex: the
@@ -183,5 +186,12 @@ ecuio_status_t ecuio_session_unlock_judge(ecuio_session_t* session,
                                           ecuio_bound_channel& b,
                                           uint32_t channel, uint8_t level,
                                           uint32_t* out_wait_ms);
+
+inline bool ecuio_conversation_seed_retried(const ecuio_conversation_report& r)
+{
+    return r.unlock == ecuio_unlock_state::ended &&
+           (r.nrc == ecuio_security::kNrcDelayNotExpired ||
+            r.nrc == ECUIO_NRC_BUSY_REPEAT_REQUEST);
+}
 
 #endif /* ECUIO_CONVERSATION_BIND_H */
