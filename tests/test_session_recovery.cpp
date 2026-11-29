@@ -5,7 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -757,4 +759,84 @@ TEST(SessionRecoveryTest, ARecoveryReadsNoIdentifierAndKeepsTheJournals)
     }
     EXPECT_NE(journal_file(b).find(hardware_line()), std::string::npos)
         << journal_file(b);
+}
+
+TEST(SessionRecoveryTest, ARecoveryHoldsTheBootloadersHardwareIdToTheJournal)
+{
+    Flash f = sim_flash();
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware", "boot": true}, )"
+                 R"({"did": "D221", "role": "software"}])";
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    b.node.s.flash.faults.bootid = true;
+    const std::string journaled = journal_file(b);
+    std::string other = hardware_line();
+    other[other.size() - 3] = '2';
+    std::string edited = journaled;
+    const size_t at = edited.find(hardware_line());
+    ASSERT_NE(at, std::string::npos) << journaled;
+    edited.replace(at, other.size(), other);
+    put_journal(b, edited);
+    size_t from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+    EXPECT_STREQ(v.words, "the module's hardware id D220 isn't the one its "
+                          "journal holds: nothing was written; the module is "
+                          "still part-written: recover it again before it "
+                          "runs");
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    for (size_t i = from; i < b.sent.size(); ++i) {
+        EXPECT_NE(b.sent[i][0], 0x31) << "nothing erased, request " << i;
+    }
+
+    put_journal(b, journaled);
+    from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    const auto at_of = [&](const Bytes& q) {
+        for (size_t i = from; i < b.sent.size(); ++i) {
+            if (b.sent[i] == q) {
+                return i;
+            }
+        }
+        return b.sent.size();
+    };
+    EXPECT_LT(at_of(Bytes{0x10, 0x02}), at_of(Bytes{0x22, 0xD2, 0x20}));
+    EXPECT_LT(at_of(Bytes{0x22, 0xD2, 0x20}), b.sent.size());
+    EXPECT_EQ(at_of(Bytes{0x22, 0xD2, 0x21}), b.sent.size())
+        << "only what the bootloader answers";
+}
+
+TEST(SessionRecoveryTest, ABootIdTheBootloaderLeavesUnreadRefusesNothing)
+{
+    Flash f = sim_flash();
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const size_t from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_NE(std::find(b.sent.begin() + static_cast<std::ptrdiff_t>(from),
+                        b.sent.end(), Bytes{0x22, 0xD2, 0x20}),
+              b.sent.end())
+        << "asked, refused, and the recovery went on";
 }

@@ -100,9 +100,9 @@ identity judge_read(const plan& p, const ident_expect& x, const uint8_t* size,
         } else if (size[i] != x.size[i] ||
                    std::memcmp(value[i], x.value[i], size[i]) != 0) {
             std::snprintf(why, cap,
-                          "the module's hardware id %04X isn't the one its "
-                          "copy holds",
-                          did);
+                          "the module's hardware id %04X isn't the one %s "
+                          "holds",
+                          did, x.holder);
             return identity::mismatch;
         }
     }

@@ -25,6 +25,28 @@ struct dump_closer {
     void operator()(ecuio_dump_t* d) const { ecuio_dump_close(d); }
 };
 
+/* A recovery's: the hardware ids its bootloader answers, as journaled */
+ident_expect journal_expect(const plan& p, const journal_mark& m)
+{
+    ident_expect x;
+    x.on = true;
+    x.holder = "its journal";
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        for (uint32_t k = 0; k < m.ident_count; ++k) {
+            const journal_ident& d = m.idents[k];
+            if (p.idents[i].boot &&
+                p.idents[i].role == ECUIO_DUMP_ROLE_HARDWARE &&
+                d.did == p.idents[i].did &&
+                d.role == ECUIO_DUMP_ROLE_HARDWARE) {
+                x.size[i] = d.size;
+                std::memcpy(x.value[i], d.value, d.size);
+                x.compared = true;
+            }
+        }
+    }
+    return x;
+}
+
 bool ids_of(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
             const std::string& name, module_ids* out)
 {
@@ -177,6 +199,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                         ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                         : 0u;
     o.verdict = j.mark.matched ? identity::match : identity::unchecked;
+    o.current_expect = journal_expect(p, j.mark);
     const uint32_t from =
         p.writes.overwrite_safe && !by_copy ? j.mark.written : 0;
     o.recover_sectors.assign(j.head.sectors.begin() + from,

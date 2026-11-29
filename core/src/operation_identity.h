@@ -35,6 +35,7 @@ struct ident_expect {
     bool on = false;
     bool compared = false; /* a hardware DID in common */
     bool vin_unread = false;
+    const char* holder = "its copy";
     uint8_t size[ECUIO_PLUGIN_MAX_IDENTS] = {};
     uint8_t value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
 };

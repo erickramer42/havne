@@ -175,7 +175,7 @@ inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
     uint8_t stage = o->stage.load(std::memory_order_acquire);
     if (stage == kStageArmed) {
         begin(o->r, *o->p, e->write_max);
-        o->r.idents_off = o->recover;
+        o->r.boot_only = o->recover;
         if (o->recover) {
             flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
                              o->restore ? o->src.bytes.data() : nullptr);

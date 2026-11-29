@@ -221,6 +221,9 @@ inline void judge_identity(session_run& o)
         stop(r, run_end::identity_unmatched);
         return;
     }
+    if (o.recover) {
+        return;
+    }
     if (!o.restore) {
         o.verdict = current;
         return;
@@ -347,7 +350,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     no_sink none;
     while (!o.checking && r.at != run_stage::done && !o.out && !t.offered &&
            !t.out && t.result.end == ecuio_talk_end::none) {
-        if (r.before && !o.identity_judged && !o.recover) {
+        if (r.before && !o.identity_judged) {
             o.identity_judged = true;
             judge_identity(o);
             continue;
