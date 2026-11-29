@@ -509,9 +509,10 @@ struct ecuio_request_engine {
      * entry, a talk and its keep-alive, and nothing else; a module that
      * isn't open, or is visiting, sends nothing until the hold ends */
     bool operation_hold = false;
-    /* An operation's functional 10 82 or 3E 80: the worker writes it as
-     * one Single Frame to aside_tx and clears aside_due; never answered */
-    uint8_t aside[2] = {};
+    /* A run's functional request, aside_len bytes: the worker writes it
+     * as one Single Frame to aside_tx and clears aside_due */
+    uint8_t aside[4] = {};
+    uint8_t aside_len = 0;
     uint32_t aside_tx = 0;
     bool aside_due = false;
     /* The set derives more requests than a rotation holds: a row takes

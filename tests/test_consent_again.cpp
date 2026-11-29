@@ -135,7 +135,7 @@ TEST(ConsentAgainTest, ARecordAsksAgainForOlderWordsOrANarrowerSet)
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
     l.struct_size = sizeof l;
-    for (const uint32_t id : {0u, ECUIO_CONSENT_LINE_AGAIN_WRITES + 1}) {
+    for (const uint32_t id : {0u, ECUIO_CONSENT_LINE_CLOSING_ROUTINE + 1}) {
         EXPECT_EQ(ecuio_consent_line_of(id, &l), ECUIO_ERR_INVALID_ARGUMENT);
     }
     EXPECT_EQ(l.id, 0xA5A5A5A5u) << "out untouched";

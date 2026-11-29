@@ -77,6 +77,8 @@ CALLS = {
     ("plugin_operations.cpp", '"a routine"', 1): ("plugin-manifest", "/$defs/operationRoutine"),
     ("plugin_operations.cpp", '"the flash"', 1): ("plugin-manifest", "/$defs/operationFlash"),
     ("plugin_operations.cpp", '"a sector"', 1): ("plugin-manifest", "/$defs/operationSector"),
+    ("plugin_operations.cpp", '"a closing step"', 1):
+        ("plugin-manifest", "/$defs/operationClosing"),
     ("plugin_operations.cpp", "\"a flash's step\"", 1): ("plugin-manifest", "/$defs/operationImage"),
     ("plugin.cpp", '"a fixture file"', 1): ("plugin-fixtures", ""),
     ("plugin.cpp", '"a value fixture"', 1): ("plugin-fixtures", "/$defs/value"),

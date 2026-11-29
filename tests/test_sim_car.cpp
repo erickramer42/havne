@@ -572,3 +572,41 @@ TEST(SimTest, AFaultsAimIsJudgedAfterTheProfileAndBeforeTheInterface)
         << ecuio_last_error_detail();
     EXPECT_EQ(sim, nullptr);
 }
+
+// boot=: a bootloader's functional 10 82 leaves the other modules a lost
+// communication code; every module's 04, or a 14 FF FF FF to the module,
+// clears it, and the bootloader answers a closing routine 71 01
+TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
+{
+    Unbound u("mock://sim?modules=2&boot=burst:1,switch:0");
+    const auto lost = [&u]() {
+        const std::vector<ecuio_sim_reply_t> r =
+            u.ask(0x7E1, {0x19, 0x02, 0xFF});
+        EXPECT_EQ(r.size(), 1u);
+        const Bytes d =
+            r.empty() ? Bytes{} : Bytes(r[0].data, r[0].data + r[0].length);
+        for (size_t i = 3; i + 3 <= d.size(); i += 4) {
+            if (d[i] == 0xC1 && d[i + 1] == 0x00 && d[i + 2] == 0x00) {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_FALSE(lost());
+    (void)u.ask(0x7DF, {0x10, 0x82});
+    EXPECT_TRUE(lost()) << "U0100 after the quieter";
+    (void)u.ask(0x7DF, {0x04});
+    EXPECT_FALSE(lost()) << "every module's clear";
+    (void)u.ask(0x7DF, {0x10, 0x82});
+    const std::vector<ecuio_sim_reply_t> r =
+        u.ask(0x7E1, {0x14, 0xFF, 0xFF, 0xFF});
+    ASSERT_EQ(r.size(), 1u);
+    EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length), Bytes{0x54});
+    EXPECT_FALSE(lost()) << "the module's own clear";
+    const std::vector<ecuio_sim_reply_t> routine =
+        u.ask(0x7E0, {0x31, 0x01, 0xFF, 0x02});
+    ASSERT_EQ(routine.size(), 1u);
+    EXPECT_EQ(Bytes(routine[0].data, routine[0].data + routine[0].length),
+              (Bytes{0x71, 0x01, 0xFF, 0x02}))
+        << "the bootloader's closing routine";
+}

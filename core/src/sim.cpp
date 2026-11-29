@@ -59,14 +59,38 @@ static uint32_t answer_codes(const ecuio_sim* s, const sim_node& n,
         ecuio_sim_codes_form_of(s->ecu.config.codes, n.reply_id);
     const bool engine_codes = n.role == sim_role::engine;
     const bool module_codes = n.role == sim_role::module && !n.from_set;
-    return ecuio_sim_codes_answer(
-        form, engine_codes ? ECUIO_MOCK_CODES : ECUIO_SIM_MODULE_CODES,
+    const ecuio_mock_code* table =
+        engine_codes ? ECUIO_MOCK_CODES : ECUIO_SIM_MODULE_CODES;
+    const uint32_t count =
         engine_codes
             ? uint32_t{sizeof ECUIO_MOCK_CODES / sizeof ECUIO_MOCK_CODES[0]}
         : module_codes ? uint32_t{sizeof ECUIO_SIM_MODULE_CODES /
                                   sizeof ECUIO_SIM_MODULE_CODES[0]}
-                       : 0u,
-        n.session.extended, req, len, out);
+                       : 0u;
+    constexpr uint32_t kMost = 16;
+    ecuio_mock_code held[kMost + 1] = {};
+    uint32_t k = 0;
+    for (; k < count && k < kMost; ++k) {
+        held[k] = table[k];
+    }
+    if (n.session.boot.lost) {
+        held[k++] = {ECUIO_SIM_LOST_CODE, ECUIO_SIM_LOST_STATUS};
+    }
+    return ecuio_sim_codes_answer(form, held, k, n.session.extended, req, len,
+                                  out);
+}
+
+/* Another module beside a bootloader: a quieter leaves it U0100 */
+static uint32_t other_module(ecuio_sim_boot& w, bool functional,
+                             const uint8_t* req, uint32_t len, uint8_t* out,
+                             bool* cleared)
+{
+    const uint32_t m =
+        ecuio_sim_boot_clear(w, req, len, functional, out, cleared);
+    if (!*cleared && functional) {
+        w.lost = w.lost || (len == 2 && req[0] == 0x10 && req[1] == 0x82);
+    }
+    return m;
 }
 
 /* n's answer to a whole request, into out: the profile's DIDs, the
@@ -93,6 +117,14 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
         (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
     if (s->ecu.recording == nullptr) {
         n.session.security.strict = s->strict.load(std::memory_order_relaxed);
+    }
+    if (s->ecu.config.boot.on && !engine) {
+        bool cleared = false;
+        const uint32_t m =
+            other_module(n.session.boot, functional, req, len, out, &cleared);
+        if (cleared) {
+            return m;
+        }
     }
     if (functional) {
         /* every module hears 0x7DF: it comes between a strict one's seed

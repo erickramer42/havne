@@ -142,12 +142,15 @@ ECUIO_CONDITION_WHY_NO_CHECK = 7
 ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
+ECUIO_CONFIRM_CLEAR = 0x200
+ECUIO_CONFIRM_CLEAR_EVERY = 0x400
 ECUIO_CONFIRM_DUMP = 2
 ECUIO_CONFIRM_FLASH = 3
 ECUIO_CONFIRM_RECOVERY = 6
 ECUIO_CONFIRM_REPEAT = 0x100
 ECUIO_CONFIRM_RESTORE_COPY = 4
 ECUIO_CONFIRM_RESTORE_FILE = 5
+ECUIO_CONFIRM_ROUTINE = 0x800
 ECUIO_CONFIRM_UNLOCK = 1
 ECUIO_CONSENT_LINE_ACTION = 1
 ECUIO_CONSENT_LINE_AGAIN_READS = 37
@@ -158,6 +161,9 @@ ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
 ECUIO_CONSENT_LINE_ALLOW_READ = 33
 ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
+ECUIO_CONSENT_LINE_CLEAR_EVERY = 40
+ECUIO_CONSENT_LINE_CLEAR_MODULE = 39
+ECUIO_CONSENT_LINE_CLOSING_ROUTINE = 41
 ECUIO_CONSENT_LINE_COPYRIGHT = 23
 ECUIO_CONSENT_LINE_COPY_DATA = 22
 ECUIO_CONSENT_LINE_DRY_RUN_LIMITS = 25
@@ -425,6 +431,7 @@ ECUIO_OPERATION_CHECK_VOLTS_LOW = 16
 ECUIO_OPERATION_CHECK_VOLTS_SAG = 0x100
 ECUIO_OPERATION_CLASS_READ = 1
 ECUIO_OPERATION_CLASS_WRITE = 2
+ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
 ECUIO_OPERATION_END_BAD_REPLY = 11
 ECUIO_OPERATION_END_CANCELED = 2
 ECUIO_OPERATION_END_CHECK_FAILED = 17
@@ -454,6 +461,7 @@ ECUIO_OPERATION_KIND_FLASH = 3
 ECUIO_OPERATION_KIND_KERNEL_READ = 2
 ECUIO_OPERATION_LEAVE_DEFAULT = 1
 ECUIO_OPERATION_LEAVE_RESET = 2
+ECUIO_OPERATION_MAY_CLEAR = 64
 ECUIO_OPERATION_MAY_UNLOCK = 1
 ECUIO_OPERATION_OWN_RESTORE = 32
 ECUIO_OPERATION_PARKED = 2
@@ -473,6 +481,7 @@ ECUIO_OPERATION_RAW_IMAGE = 16
 ECUIO_OPERATION_RECOVER = 8
 ECUIO_PART_PLUGIN = 1
 ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
+ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
 ECUIO_PLUGIN_FIXTURES_FORMAT = 1
 ECUIO_PLUGIN_FORMAT = 1
 ECUIO_PLUGIN_FORMAT_MAX = 3
@@ -481,6 +490,7 @@ ECUIO_PLUGIN_ID_MAX = 31
 ECUIO_PLUGIN_KEY_MAX = 58
 ECUIO_PLUGIN_LINEAGE_LEN = 32
 ECUIO_PLUGIN_MANIFEST_MAX = 0x100000
+ECUIO_PLUGIN_MAX_CLOSING_STEPS = 4
 ECUIO_PLUGIN_MAX_FILES = 64
 ECUIO_PLUGIN_MAX_FIXTURES = 16
 ECUIO_PLUGIN_MAX_IDENTS = 8
@@ -1007,6 +1017,9 @@ class ecuio_plugin_fingerprint_t(Structure):
     pass
 
 class ecuio_plugin_info_t(Structure):
+    pass
+
+class ecuio_plugin_operation_closing_t(Structure):
     pass
 
 class ecuio_plugin_operation_flash_t(Structure):
@@ -1843,6 +1856,13 @@ ecuio_plugin_info_t._fields_ = [
     ('page_count', c_uint32),
     ('reserved', (c_uint32 * 1)),
 ]
+ecuio_plugin_operation_closing_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('length', c_uint32),
+    ('request', (c_uint8 * 16)),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_plugin_operation_flash_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -1916,7 +1936,8 @@ ecuio_plugin_operation_t._fields_ = [
     ('id', (c_char * 32)),
     ('title', (c_char * 64)),
     ('leave', c_uint32),
-    ('reserved', (c_uint32 * 3)),
+    ('closing_count', c_uint32),
+    ('reserved', (c_uint32 * 2)),
 ]
 ecuio_plugin_operation_timing_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2500,6 +2521,7 @@ FUNCTIONS = {
     'ecuio_plugin_match': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_vin_info_t), POINTER(c_uint32), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_t)]),  # plugin.h
     'ecuio_plugin_operation_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
+    'ecuio_plugin_operation_closing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_closing_t)]),  # plugin.h
     'ecuio_plugin_operation_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation_flash': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_flash_t)]),  # plugin.h
     'ecuio_plugin_operation_ident': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_ident_t)]),  # plugin.h

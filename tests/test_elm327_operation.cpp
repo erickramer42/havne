@@ -160,6 +160,18 @@ TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
     v.struct_size = sizeof v;
     ASSERT_EQ(ecuio_session_get_operation(s.get(), &v), ECUIO_OK);
     EXPECT_EQ(v.generation, 0u) << "no run began";
+    s.reset();
+
+    session_operation::PlanShape every = session_operation::one_frame_plan();
+    every.extra = R"("closing": [{"request": "04", "functional": true}], )";
+    ASSERT_NO_FATAL_FAILURE(open(every, &s));
+    const ecuio_operation_request_t q = session_operation::request(
+        ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
+    EXPECT_EQ(ecuio_session_operation_start(s.get(), &q, folder_.str().c_str()),
+              ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the plan ends by clearing every module's codes, a "
+                 "functional request this ELM327 run doesn't send");
 }
 
 /* AT RV between the run's commands: a reading under 11.0 V warns; an

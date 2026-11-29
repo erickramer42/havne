@@ -446,6 +446,14 @@
           "minimum": 0,
           "maximum": 10000
         },
+        "closing": {
+          "title": "Closing",
+          "description": "Sent once as the run ends, saved or not, its answers logged: routines (\"31 01\" and a routine's two bytes, with its option) to the plan's module before the leave, then the clears (\"04\", \"14 FF FF FF\") after it, each to every module when \"functional\". A clear needs the person's confirmation at the start.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/operationClosing"}
+        },
         "retry_ms": {
           "title": "Retry",
           "description": "How long in milliseconds a request answered busy (21), or a seed answered with its delay (37), is sent again, 25 to 60000; left out, the module's P2*.",
@@ -937,6 +945,28 @@
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
       "additionalProperties": false
+    },
+    "operationClosing": {
+      "title": "Closing step",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "description": "\"31 01\" and a routine's two bytes, never FF00 or FF01; \"04\"; or \"14 FF FF FF\".",
+          "type": "string",
+          "pattern": "^(31 01 [0-9A-F]{2} [0-9A-F]{2}|04|14 FF FF FF)$",
+          "not": {"enum": ["31 01 FF 00", "31 01 FF 01"]}
+        },
+        "functional": {
+          "description": "Sent to every module: a clear's alone.",
+          "type": "boolean"
+        },
+        "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
+      },
+      "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
+      "if": {"properties": {"request": {"pattern": "^31"}}},
+      "then": {"properties": {"functional": {"const": false}}}
     },
     "operationSector": {
       "title": "Sector",
