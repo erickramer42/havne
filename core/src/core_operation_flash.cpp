@@ -178,6 +178,20 @@ ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
     return ECUIO_OK;
 }
 
+ecuio_status_t unmatched_on_car(const std::string& own)
+{
+    return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                  !own.empty()
+                      ? "your restore file " + own.substr(0, 12) +
+                            "... can't be matched to the module, so this "
+                            "Havne writes it back only on a bus no car is "
+                            "on: recover the module by sending its images "
+                            "again"
+                      : std::string("the image wasn't matched to the module "
+                                    "when it began, so this Havne recovers "
+                                    "it only on a bus no car is on"));
+}
+
 } // namespace
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
@@ -224,16 +238,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
         return st;
     }
     if (o.restore && !j.mark.matched && car_link(s)) {
-        return refuse(
-            ECUIO_ERR_NOT_IMPLEMENTED,
-            by_copy && !j.head.own.empty()
-                ? "your restore file " + j.head.own.substr(0, 12) +
-                      "... can't be matched to the module, so this Havne "
-                      "writes it back only on a bus no car is on: recover "
-                      "the module by sending its images again"
-                : std::string("the image wasn't matched to the module when "
-                              "it began, so this Havne recovers it only on a "
-                              "bus no car is on"));
+        return unmatched_on_car(by_copy ? j.head.own : std::string());
     }
     o.src.checks |= o.restore && !j.mark.matched
                         ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
