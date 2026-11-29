@@ -40,7 +40,8 @@ inline const char* dump_end_word(uint32_t end)
                                         "written",
                                         "check_failed",
                                         "recovery_needed",
-                                        "recovered"};
+                                        "recovered",
+                                        "identity_unmatched"};
     return end < sizeof words / sizeof words[0] ? words[end] : "unknown";
 }
 
@@ -57,6 +58,9 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE, "not_held_awake"},
     {ECUIO_OPERATION_CHECK_ON_BATTERY, "on_battery"},
     {ECUIO_OPERATION_CHECK_DFI_CLAIMED, "dfi_claimed"},
+    {ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, "copy_other_version"},
+    {ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, "ident_unchecked"},
+    {ECUIO_OPERATION_CHECK_IDENT_MATCHED, "ident_matched"},
 };
 
 inline std::string dump_volts(uint32_t mv)
@@ -68,7 +72,7 @@ inline std::string dump_volts(uint32_t mv)
 
 inline std::string dump_warning_words(uint32_t bit,
                                       const ecuio_operation_state_t& s,
-                                      uint8_t dfi = 0)
+                                      uint8_t dfi = 0, bool write = false)
 {
     const bool read = (s.checks & ECUIO_OPERATION_CHECK_VOLTS) != 0;
     switch (bit) {
@@ -94,11 +98,21 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_DFI_CLAIMED: {
         char t[128];
         std::snprintf(t, sizeof t,
-                      "the helper is sent in the data format the plugin "
-                      "states (dfi %02X); Havne cannot check its contents",
+                      write ? "the image is sent packed as the plugin states "
+                              "(dfi %02X); Havne can't check it"
+                            : "the helper is sent in the data format the "
+                              "plugin states (dfi %02X); Havne cannot check "
+                              "its contents",
                       static_cast<unsigned>(dfi));
         return t;
     }
+    case ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION:
+        return "the copy was made by another version of the plugin: check "
+               "that its plan still fits";
+    case ECUIO_OPERATION_CHECK_IDENT_UNCHECKED:
+        return "Havne couldn't check that this image belongs to this module";
+    case ECUIO_OPERATION_CHECK_IDENT_MATCHED:
+        return "the module's identification matches the image's";
     default:
         return "";
     }
@@ -112,6 +126,52 @@ inline const char* dump_end_note(const ecuio_operation_state_t& s)
                "replaced";
     }
     return nullptr;
+}
+
+inline const char* recovery_state_word(uint32_t state)
+{
+    static const char* const words[] = {"none", "needed", "unreadable",
+                                        "recovered"};
+    return state < sizeof words / sizeof words[0] ? words[state] : "unknown";
+}
+
+inline bool recovery_holds(uint32_t state)
+{
+    return state == ECUIO_RECOVERY_NEEDED || state == ECUIO_RECOVERY_UNREADABLE;
+}
+
+struct RecoveryFlag {
+    uint32_t bit;
+    const char* word;
+};
+
+constexpr RecoveryFlag kRecoveryFlags[] = {
+    {ECUIO_RECOVERY_COPY_PINNED, "copy_pinned"},
+    {ECUIO_RECOVERY_NOTHING_ERASED, "nothing_erased"},
+    {ECUIO_RECOVERY_RESTORE, "restore"},
+    {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
+};
+
+enum class WriteKind { flash, restore, restore_raw, recover };
+
+inline const char* write_kind_word(WriteKind k)
+{
+    switch (k) {
+    case WriteKind::flash:
+        return "flash";
+    case WriteKind::restore:
+        return "restore";
+    case WriteKind::restore_raw:
+        return "restore_raw";
+    default:
+        return "recover";
+    }
+}
+
+inline bool write_ended_whole(WriteKind k, uint32_t end)
+{
+    return end == (k == WriteKind::recover ? ECUIO_OPERATION_END_RECOVERED
+                                           : ECUIO_OPERATION_END_WRITTEN);
 }
 
 } // namespace cli

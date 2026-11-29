@@ -75,6 +75,7 @@ struct Watch {
     uint32_t step = UINT32_MAX;
     uint32_t pass = UINT32_MAX;
     uint32_t warned = 0;
+    bool write = false;
     bool canceled = false;
     std::chrono::steady_clock::time_point next_progress{};
 };
@@ -87,7 +88,7 @@ void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
         }
         w->warned |= d.bit;
         const std::string words =
-            cli::dump_warning_words(d.bit, s, helper_dfi(w->index));
+            cli::dump_warning_words(d.bit, s, helper_dfi(w->index), w->write);
         char buf[cli::kDumpLineBytes];
         cli::Line l(buf, sizeof buf);
         cli::warning_line(l, d.word, words);
@@ -134,6 +135,9 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
     if (s.waiting_ms > 0) {
         std::fprintf(stderr, "havne-cli: the module is still working (%u s)\n",
                      (s.waiting_ms + 999u) / 1000u);
+    } else if (s.sectors != 0) {
+        std::fprintf(stderr, "havne-cli: %u%%, %u of %u sectors\n",
+                     cli::dump_percent(s), s.sectors_done, s.sectors);
     } else {
         std::fprintf(stderr, "havne-cli: %u%%\n", cli::dump_percent(s));
     }
@@ -328,16 +332,24 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
 {
     Watch w;
     w.index = index;
+    ecuio_plugin_operation_t o;
+    w.write = plan_at(index, &o) && o.kind == ECUIO_OPERATION_KIND_FLASH;
     ecuio_operation_state_t s{};
     for (;;) {
         s = ecuio_operation_state_t{};
         s.struct_size = sizeof s;
         ecuio_session_get_operation(session, &s);
+        if (cancel_at(cli::dump_phase_word(s.phase))) {
+            g_interrupted.store(true);
+        }
         if (g_interrupted.load() && !w.canceled) {
             w.canceled = true;
             ecuio_session_operation_cancel(session);
-            std::fprintf(stderr, "havne-cli: stopping: the module's session "
-                                 "is left first\n");
+            std::fprintf(stderr, w.write
+                                     ? "havne-cli: stopping once the request "
+                                       "that is out has ended\n"
+                                     : "havne-cli: stopping: the module's "
+                                       "session is left first\n");
         }
         show_warnings(out, s, &w);
         show_phase(out, s, &w);

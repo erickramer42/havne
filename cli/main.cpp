@@ -93,6 +93,15 @@ int run(int argc, char** argv)
     if (command == "dump") {
         return cmd_dump(argc, argv);
     }
+    if (command == "flash") {
+        return cmd_flash(argc, argv);
+    }
+    if (command == "restore") {
+        return cmd_restore(argc, argv);
+    }
+    if (command == "recover") {
+        return cmd_recover(argc, argv);
+    }
     if (command == "log") {
         return cmd_log(argc, argv);
     }

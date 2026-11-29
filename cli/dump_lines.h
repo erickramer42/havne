@@ -96,6 +96,12 @@ inline void progress_line(Line& l, const ecuio_operation_state_t& s)
     l.u64(dump_percent(s));
     l.key("waiting_ms");
     l.u64(s.waiting_ms);
+    if (s.sectors != 0) {
+        l.key("sectors");
+        l.u64(s.sectors);
+        l.key("sectors_done");
+        l.u64(s.sectors_done);
+    }
     l.ch('}');
 }
 
