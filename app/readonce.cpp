@@ -3,6 +3,7 @@
 //          BridgeTest.ReadOnce* against the fake J2534 DLL's ECU
 
 #include "readonce.h"
+#include "bridgetext.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -369,10 +370,9 @@ QVariantMap ReadOnce::evaluate(const Request& r, const uint8_t* data,
                                    : QStringLiteral("%1 (%2)").arg(label, raw));
         return out;
     }
-    const QString unit = QString::fromUtf8(d.unit);
-    const QString number = QString::number(v, 'f', d.decimal_places);
-    out.insert(QStringLiteral("value"),
-               unit.isEmpty() ? number : number + QLatin1Char(' ') + unit);
+    out.insert(
+        QStringLiteral("value"),
+        bridgetext::valueText(v, d.decimal_places, QString::fromUtf8(d.unit)));
     return out;
 }
 

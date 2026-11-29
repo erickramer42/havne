@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "conditionmodel.h"
+#include "bridgetext.h"
 
 #include <QStringList>
 #include <QVariantList>
@@ -417,11 +418,10 @@ QString ConditionModel::firingText(int row, double value, uint32_t term,
         return QStringLiteral("%1: %2").arg(prefix(r), r.name);
     }
     const ecuio_display_value_t v = shown(r, value, term);
-    const QString number = QString::number(v.value, 'f', v.decimal_places);
-    return v.unit[0] == '\0'
-               ? QStringLiteral("%1: %2, %3").arg(prefix(r), r.name, number)
-               : QStringLiteral("%1: %2, %3 %4")
-                     .arg(prefix(r), r.name, number, QString::fromUtf8(v.unit));
+    return QStringLiteral("%1: %2, %3")
+        .arg(prefix(r), r.name,
+             bridgetext::valueText(v.value, v.decimal_places,
+                                   QString::fromUtf8(v.unit)));
 }
 
 QString ConditionModel::firingsText(int row, uint64_t firings, Rows rows) const
