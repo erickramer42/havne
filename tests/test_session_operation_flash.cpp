@@ -5,8 +5,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <string>
@@ -414,4 +416,33 @@ TEST(SessionOperationTest, ADumpAfterAFlashCountsNoSectors)
     EXPECT_EQ(b.state().sectors, 0u);
     ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
+}
+
+TEST(SessionOperationTest, AFlashReadsItsIdentifiersInExtendedBeforeItsSession)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    std::string at_erase;
+    b.script = [&](const Bytes& q, size_t, Answer*) {
+        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+            q[3] == 0x00) {
+            at_erase = journal_file(b);
+        }
+        return false;
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNREAD, 0u);
+    const auto at = [&](const Bytes& q) {
+        return std::find(b.sent.begin(), b.sent.end(), q) - b.sent.begin();
+    };
+    const auto programming = at(Bytes{0x10, 0x02});
+    EXPECT_LT(at(Bytes{0x22, 0xD2, 0x20}), programming);
+    EXPECT_LT(at(Bytes{0x22, 0xD2, 0xFF}), programming)
+        << "an identifier the module refuses goes unread";
+    EXPECT_LT(programming, static_cast<std::ptrdiff_t>(b.sent.size()));
+    EXPECT_NE(at_erase.find(hardware_line()), std::string::npos) << at_erase;
+    EXPECT_EQ(at_erase.find("D2FF"), std::string::npos) << at_erase;
 }

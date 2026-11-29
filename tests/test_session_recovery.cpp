@@ -734,3 +734,27 @@ TEST(SessionRecoveryTest, AFailedRecoveryReportsTheSectorsItsJournalHasWritten)
     EXPECT_EQ(after.mark.written, 1u);
     EXPECT_EQ(after.mark.erased, 2u);
 }
+
+TEST(SessionRecoveryTest, ARecoveryReadsNoIdentifierAndKeepsTheJournals)
+{
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ASSERT_NE(journal_file(b).find(hardware_line()), std::string::npos);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const size_t from = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    for (size_t i = from; i < b.sent.size(); ++i) {
+        EXPECT_FALSE(b.sent[i].size() == 3 && b.sent[i][0] == 0x22 &&
+                     b.sent[i][1] == 0xD2)
+            << "request " << i;
+    }
+    EXPECT_NE(journal_file(b).find(hardware_line()), std::string::npos)
+        << journal_file(b);
+}

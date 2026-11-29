@@ -119,7 +119,7 @@ void read_ident(const Value& list, const conversation& c, plan& out)
     }
     for (const Value& v : list.items) {
         expect(v, Type::object, "an identification");
-        only_keys(v, {"did", "role"}, "an identification");
+        only_keys(v, {"did", "role", "boot"}, "an identification");
         ident d;
         d.did = static_cast<uint32_t>(
             hex_of(required(v, "did", "an identification"), 2, 2,
@@ -129,6 +129,13 @@ void read_ident(const Value& list, const conversation& c, plan& out)
                          "an identification's role",
                          " isn't one of \"hardware\", \"software\" and "
                          "\"base\"");
+        if (const Value* boot = v.find("boot")) {
+            if (!out.has_flash) {
+                refuse(*boot, "an identification's boot is a flash's");
+            }
+            expect(*boot, Type::boolean, "an identification's boot");
+            d.boot = boot->boolean;
+        }
         for (const ident& known : out.idents) {
             if (known.did == d.did) {
                 refuse(required(v, "did", "an identification"),
@@ -604,10 +611,6 @@ plan read_operation(const Value& op, const conversation& c)
         plain_of(required(op, "title", what), 1, 63, what + "'s title", false);
     read_target(op, c, out);
     if (const Value* list = op.find("ident")) {
-        if (out.has_flash) {
-            refuse(*list, what + " is a flash: this Havne reads no "
-                                 "identifiers around one");
-        }
         read_ident(*list, c, out);
     }
     read_steps(required(op, "steps", what), out);

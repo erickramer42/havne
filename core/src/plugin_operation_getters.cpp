@@ -126,6 +126,7 @@ ecuio_status_t ecuio_plugin_operation_ident(const ecuio_plugin_t* plugin,
     d.struct_size = sizeof d;
     d.did = p->idents[index].did;
     d.role = p->idents[index].role;
+    d.flags = p->idents[index].boot ? ECUIO_PLUGIN_IDENT_BOOT : 0u;
     *out = d;
     return ECUIO_OK;
 }

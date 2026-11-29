@@ -51,6 +51,24 @@ std::string hex_of(uint64_t v, int digits)
     return text;
 }
 
+const char* const kRoles[] = {"hardware", "software", "base"};
+
+std::string idents_text(const journal_mark& m)
+{
+    std::string t = ",\n  \"ident\": [";
+    for (uint32_t i = 0; i < m.ident_count; ++i) {
+        const journal_ident& d = m.idents[i];
+        t += i == 0 ? "\n" : ",\n";
+        t += "    {\"did\": \"" + hex_of(d.did, 4) + "\", \"role\": \"" +
+             kRoles[d.role - ECUIO_DUMP_ROLE_HARDWARE] + "\", \"hex\": \"";
+        for (uint8_t k = 0; k < d.size; ++k) {
+            t += hex_of(d.value[k], 2);
+        }
+        t += "\"}";
+    }
+    return t + "\n  ]";
+}
+
 } // namespace
 
 std::string journal_path(const std::string& folder, uint32_t rx)
@@ -74,6 +92,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
     t += ",\n  \"erased\": " + std::to_string(m.erased);
+    if (m.ident_count > 0) {
+        t += idents_text(m);
+    }
     if (h.recoveries > 0) {
         t += ",\n  \"recoveries\": " + std::to_string(h.recoveries);
     }
@@ -155,6 +176,56 @@ bool sectors_of(const Value* list, journal_record* out)
     return true;
 }
 
+bool ident_of(const Value& v, journal_ident* d)
+{
+    uint64_t did = 0;
+    const Value* role = v.type == Type::object ? v.find("role") : nullptr;
+    const Value* hex = v.type == Type::object ? v.find("hex") : nullptr;
+    if (v.type != Type::object || !hex_value(v.find("did"), 4, &did) ||
+        role == nullptr || role->type != Type::string || hex == nullptr ||
+        hex->type != Type::string || hex->text.empty() ||
+        hex->text.size() % 2 != 0 ||
+        hex->text.size() > 2 * ECUIO_DUMP_IDENT_MAX) {
+        return false;
+    }
+    d->did = static_cast<uint32_t>(did);
+    d->role = 0;
+    for (uint32_t k = 0; k < 3; ++k) {
+        if (role->text == kRoles[k]) {
+            d->role = ECUIO_DUMP_ROLE_HARDWARE + k;
+        }
+    }
+    Value pair;
+    pair.type = Type::string;
+    for (size_t k = 0; k < hex->text.size(); k += 2) {
+        pair.text = hex->text.substr(k, 2);
+        uint64_t b = 0;
+        if (!hex_value(&pair, 2, &b)) {
+            return false;
+        }
+        d->value[k / 2] = static_cast<uint8_t>(b);
+    }
+    d->size = static_cast<uint8_t>(hex->text.size() / 2);
+    return d->role != 0;
+}
+
+bool idents_of(const Value* list, journal_mark* m)
+{
+    if (list == nullptr) {
+        return true;
+    }
+    if (list->type != Type::array ||
+        list->items.size() > ECUIO_PLUGIN_MAX_IDENTS) {
+        return false;
+    }
+    for (const Value& v : list->items) {
+        if (!ident_of(v, &m->idents[m->ident_count++])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool images_of(const Value* list, journal_head* h)
 {
     if (list == nullptr || list->type != Type::array ||
@@ -216,7 +287,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.recoveries = static_cast<uint32_t>(n);
     if (!restore_of(root.find("restore"), &h) ||
         !images_of(root.find("images"), &h) ||
-        !sectors_of(root.find("sectors"), out)) {
+        !sectors_of(root.find("sectors"), out) ||
+        !idents_of(root.find("ident"), &out->mark)) {
         return false;
     }
     const uint64_t all = h.sectors.size();
