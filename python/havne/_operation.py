@@ -122,7 +122,8 @@ class _Run:
 
     def _car_link(self):
         scheme, _, rest = self.uri.partition("://")
-        return not (scheme == "socketcan" and rest.startswith("vcan"))
+        return (not (scheme == "socketcan" and rest.startswith("vcan")) or
+                os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False):
         """Starts a dump plan into folder; returns its Operation"""
