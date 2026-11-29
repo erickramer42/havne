@@ -176,6 +176,44 @@ def before_case(cli, plain, d):
     return None
 
 
+def late_run(cli, plain, d, sim_uri, window_ms=None):
+    sim = Sim(cli, sim_uri)
+    env = dict(os.environ)
+    if window_ms is not None:
+        env["HAVNE_CLI_CONNECT_MS"] = window_ms
+    uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
+           "&diagnose=0&probe=0")
+    try:
+        code, text, err = run(cli, dump_args(uri, plain, d, ["--parked"]),
+                              env)
+    finally:
+        sim.end()
+    return code, rows_of(text), err
+
+
+def late_case(cli, plain, d):
+    code, rows, err = late_run(cli, plain, d, "mock://sim?values=parked")
+    dumps = of_type(rows, "dump")
+    if code != 0 or of_type(rows, "error") or len(dumps) != 1 \
+            or dumps[0].get("end") != "saved" \
+            or kept(d) != [dumps[0]["name"]] \
+            or err.count("waiting for the module's identity") != 1:
+        return f"late identity: exit {code} {rows!r} {err!r}"
+    return None
+
+
+def late_out_case(cli, plain, d):
+    code, rows, err = late_run(
+        cli, plain, d, "mock://sim?values=parked&faults=pending:1@7E8"
+        "&pending_ms=1500:22", "6000")
+    errors = of_type(rows, "error")
+    if code != 3 or len(errors) != 1 or errors[0].get("code") != 22 \
+            or "identity" not in errors[0].get("detail", "") \
+            or of_type(rows, "phase") or kept(d):
+        return f"late identity past the window: exit {code} {rows!r} {err!r}"
+    return None
+
+
 def fake_env(dll_knobs):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("ECUIO_FAKE_")}
@@ -315,7 +353,8 @@ def fixtures(writer, d, held=False):
 
 def main(argv):
     if len(argv) < 4:
-        print("usage: cli_dump.py saved|refusals|abort|before|kernel|held "
+        print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
+              "kernel|held "
               "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
               "[<fake_j2534.dll>]")
         return 2
@@ -341,6 +380,10 @@ def main(argv):
             why = abort_case(cli, plain, d)
         elif case == "before":
             why = before_case(cli, plain, d)
+        elif case == "late":
+            why = late_case(cli, plain, d)
+        elif case == "late-out":
+            why = late_out_case(cli, plain, d)
         elif case == "kernel" and len(argv) > 5:
             why = kernel_case(cli, kernel, claimed, argv[5], lib_path, d)
         elif case == "held":
