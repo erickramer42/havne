@@ -69,19 +69,32 @@ std::string flash_plugin()
     return session_flash::flash_made(f).json();
 }
 
+std::string plans_plugin()
+{
+    conversation_test::Made m =
+        session_flash::flash_made(session_flash::sim_flash());
+    std::string restore = session_flash::restoring_flash(false).json();
+    const std::string id = "\"flash-code\"";
+    restore.replace(restore.find(id), id.size(), "\"restore-code\"");
+    m.operations.pop_back();
+    m.operations += ", " + restore.substr(1);
+    return m.json();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 4) {
+    if (argc != 5) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
-                             "<backups folder> <raw image>\n");
+                             "<backups folder> <raw image> <plans.json>\n");
         return 2;
     }
     const Bytes raw = restored();
     const std::string copy = copy_of(argv[2], restored());
     const std::string current = copy_of(argv[2], held_now());
     if (!write_text(argv[1], flash_plugin()) ||
+        !write_text(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
         copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");

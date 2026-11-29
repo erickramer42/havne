@@ -77,6 +77,8 @@ struct Watch {
     uint32_t warned = 0;
     bool write = false;
     bool canceled = false;
+    bool past_floor = false;
+    bool held_on = false;
     std::chrono::steady_clock::time_point next_progress{};
 };
 
@@ -141,6 +143,29 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
     } else {
         std::fprintf(stderr, "havne-cli: %u%%\n", cli::dump_percent(s));
     }
+}
+
+void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
+                    Watch* w)
+{
+    w->past_floor =
+        w->past_floor || (w->write && cli::write_past_floor(s.phase));
+    if (!g_interrupted.load() || w->canceled) {
+        return;
+    }
+    if (w->past_floor) {
+        if (!w->held_on) {
+            w->held_on = true;
+            std::fprintf(stderr, "havne-cli: %s\n", cli::kPastFloorWords);
+        }
+        return;
+    }
+    w->canceled = true;
+    ecuio_session_operation_cancel(session);
+    std::fprintf(stderr, w->write ? "havne-cli: stopping once the request "
+                                    "that is out has ended\n"
+                                  : "havne-cli: stopping: the module's "
+                                    "session is left first\n");
 }
 
 } // namespace
@@ -342,15 +367,7 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         if (cancel_at(cli::dump_phase_word(s.phase))) {
             g_interrupted.store(true);
         }
-        if (g_interrupted.load() && !w.canceled) {
-            w.canceled = true;
-            ecuio_session_operation_cancel(session);
-            std::fprintf(stderr, w.write
-                                     ? "havne-cli: stopping once the request "
-                                       "that is out has ended\n"
-                                     : "havne-cli: stopping: the module's "
-                                       "session is left first\n");
-        }
+        take_interrupt(session, s, &w);
         show_warnings(out, s, &w);
         show_phase(out, s, &w);
         show_progress(out, s, &w);

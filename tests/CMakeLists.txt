@@ -1355,6 +1355,9 @@ if(TARGET havne-cli)
                     "raw|ARawRestoreOnACarsLinkIsCoresToRefuse"
                     "held|APartWrittenModuleIsHeldUntilItIsRecovered"
                     "cancel|ACancelEndsByWhichSideOfTheFloorItCame"
+                    "check|AFailedCheckPastTheFloorIsPartWritten"
+                    "restored|ARestoreLeftPartWrittenIsRecoveredByItsRestore"
+                    "plans|ARecoverLeavesARestoreOnlyPlanOut"
                     "image|AWrongImageAsksNothingOfTheModule")
                 string(REPLACE "|" ";" _parts "${_case}")
                 list(GET _parts 0 _word)
@@ -1781,10 +1784,18 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteAnImageTwiceIsUsage
         "flash|mock://x|--plugin|p|--image|${_cli_sha}|--image|${_cli_sha}"
         "names each image once")
-    app_cli_usage_says(WriteOwnRestoreIsNotBuiltYet
-        "flash|mock://x|--plugin|p|--own-restore" "isn't built yet")
-    app_cli_usage_says(WriteRecoverImageIsNotBuiltYet
-        "recover|mock://x|--plugin|p|--image|${_cli_sha}" "isn't built yet")
+    app_cli_usage_says(WriteAFlashNeedsACopyOrTheOwnRestore
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}" "flash needs a copy")
+    app_cli_usage_says(WriteACopyAndTheOwnRestoreIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--current|c|--own-restore"
+        "not both")
+    app_cli_usage_says(WriteTheOwnRestoreTwiceIsUsage
+        "flash|mock://x|--own-restore|f|--own-restore" "given once")
+    app_cli_usage_says(WriteTheOwnRestoreIsFlashs
+        "restore|mock://x|c|--plugin|p|--image|${_cli_sha}|--own-restore"
+        "--own-restore is flash's")
+    app_cli_usage_says(WriteRecoverTakesNoImage
+        "recover|mock://x|--plugin|p|--image|${_cli_sha}" "with no --image")
     app_cli_usage_says(WriteFlashTakesNoRawIsUsage
         "flash|mock://x|--plugin|p|--image|${_cli_sha}|--raw|f"
         "--raw is restore's")
@@ -1805,7 +1816,7 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteAThirdPositionalIsUsage
         "restore|mock://x|c|d" "unexpected 'd'")
     app_cli_usage_says(WriteADumpPlanIsNoFlashsIsUsage
-        "flash|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--image|${_cli_sha}"
+        "flash|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--image|${_cli_sha}|--own-restore"
         "the plugin declares no plan to flash")
     app_cli_usage_says(TogetherAnotherProfileInTheUriIsUsage
         "stream|mock://x?profile=mock|--together|obd2"

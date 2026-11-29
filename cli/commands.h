@@ -112,9 +112,13 @@ struct WriteArgs : OperationArgs {
     const char* copy = nullptr;
     const char* raw = nullptr;
     bool battery = false;
+    bool own = false;
+    const char* own_file = nullptr;
+    std::string own_sha;
     std::string backups;
     std::string copy_name;
 };
+bool file_sha256(const char* path, std::string* hex, std::string* why);
 int run_write(const WriteArgs& args);
 int cmd_flash(int argc, char** argv);
 int cmd_restore(int argc, char** argv);

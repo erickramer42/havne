@@ -61,7 +61,19 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, "copy_other_version"},
     {ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, "ident_unchecked"},
     {ECUIO_OPERATION_CHECK_IDENT_MATCHED, "ident_matched"},
+    {ECUIO_OPERATION_CHECK_OWN_RESTORE, "own_restore"},
 };
+
+constexpr char kPastFloorWords[] =
+    "past the point of no return: the write runs to its end; recover the "
+    "module if it fails";
+
+inline bool write_past_floor(uint32_t phase)
+{
+    return phase == ECUIO_OPERATION_PHASE_ERASING ||
+           phase == ECUIO_OPERATION_PHASE_WRITING ||
+           phase == ECUIO_OPERATION_PHASE_VERIFYING;
+}
 
 inline std::string dump_volts(uint32_t mv)
 {
@@ -113,6 +125,9 @@ inline std::string dump_warning_words(uint32_t bit,
         return "Havne couldn't check that this image belongs to this module";
     case ECUIO_OPERATION_CHECK_IDENT_MATCHED:
         return "the module's identification matches the image's";
+    case ECUIO_OPERATION_CHECK_OWN_RESTORE:
+        return "no copy covers the flash and you hold your own restore: "
+               "every sector is written";
     default:
         return "";
     }
@@ -150,6 +165,7 @@ constexpr RecoveryFlag kRecoveryFlags[] = {
     {ECUIO_RECOVERY_NOTHING_ERASED, "nothing_erased"},
     {ECUIO_RECOVERY_RESTORE, "restore"},
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
+    {ECUIO_RECOVERY_OWN_RESTORE, "own_restore"},
 };
 
 enum class WriteKind { flash, restore, restore_raw, recover };
@@ -170,8 +186,10 @@ inline const char* write_kind_word(WriteKind k)
 
 inline bool write_ended_whole(WriteKind k, uint32_t end)
 {
+    const bool restore = k == WriteKind::restore || k == WriteKind::restore_raw;
     return end == (k == WriteKind::recover ? ECUIO_OPERATION_END_RECOVERED
-                                           : ECUIO_OPERATION_END_WRITTEN);
+                                           : ECUIO_OPERATION_END_WRITTEN) ||
+           (restore && end == ECUIO_OPERATION_END_RECOVERED);
 }
 
 } // namespace cli

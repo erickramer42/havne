@@ -2,6 +2,7 @@
 #include "dump_lines.h"
 #include "operation_run.h"
 #include "operation_words.h"
+#include "settings_home.h"
 #include "write_lines.h"
 
 #include "commands.h"
@@ -69,22 +70,58 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
     }
 }
 
+void say_held(const ecuio_session_t* session, uint32_t channel)
+{
+    const ecuio_module_recovery_t r = recovery_of(session, channel);
+    if (cli::recovery_holds(r.state)) {
+        std::fprintf(stderr,
+                     "havne-cli: the module stays part-written: recover it "
+                     "before the vehicle is driven: %s\n",
+                     cli::recover_command(r).c_str());
+    }
+}
+
+bool restoring(cli::WriteKind k)
+{
+    return k == cli::WriteKind::restore || k == cli::WriteKind::restore_raw;
+}
+
+int refuse_held(Output& out, ecuio_status_t st, const char* words,
+                const ecuio_module_recovery_t& r)
+{
+    write_error(out, st, words);
+    std::fprintf(stderr, "havne-cli: recover the module first: %s\n",
+                 cli::recover_command(r).c_str());
+    return kExitConnect;
+}
+
 int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
-               uint32_t channel)
+               uint32_t channel, bool* recovering)
 {
     const ecuio_module_recovery_t r = recovery_of(session, channel);
     const bool held = cli::recovery_holds(r.state);
+    *recovering = held && restoring(a.kind);
     if (a.kind == cli::WriteKind::recover && !held) {
         write_error(out, ECUIO_ERR_INVALID_ARGUMENT,
                     "no journal in the backups folder says this module was "
                     "left part-written: there is nothing to recover");
         return kExitConnect;
     }
-    if (a.kind != cli::WriteKind::recover && held) {
-        write_error(out, ECUIO_ERR_IN_USE, r.words);
-        std::fprintf(stderr, "havne-cli: recover the module first: havne-cli "
-                             "recover <uri> --plugin <pkg>\n");
-        return kExitConnect;
+    if (a.kind == cli::WriteKind::recover &&
+        (r.flags & ECUIO_RECOVERY_RESTORE) != 0) {
+        return refuse_held(out, ECUIO_ERR_INVALID_ARGUMENT,
+                           "the module was left part-written by a restore: "
+                           "recover it with that restore and its image",
+                           r);
+    }
+    if (*recovering && a.current != nullptr) {
+        return refuse_held(out, ECUIO_ERR_INVALID_ARGUMENT,
+                           "a restore that recovers the module writes every "
+                           "sector its journal names: no --current",
+                           r);
+    }
+    if (a.kind == cli::WriteKind::flash && held) {
+        return refuse_held(out, ECUIO_ERR_IN_USE, r.words, r);
     }
     return -1;
 }
@@ -116,22 +153,40 @@ void show_confirmation(Output& out, const ecuio_session_t* session,
         write_line(out, b.line);
         std::fprintf(stderr, "havne-cli: %s\n", line.words.c_str());
     }
+    if (a.own_file != nullptr &&
+        cli::car_link_uri(
+            a.uri, cli::env_utf8("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")) {
+        const std::string words = cli::own_file_words(a.own_sha);
+        BigLine b(cli::kWriteLineBytes +
+                  cli::Line::string_bytes(words.c_str()));
+        cli::confirm_warning_line(b.line, "own-restore-file", words);
+        write_line(out, b.line);
+        std::fprintf(stderr, "havne-cli: %s\n", words.c_str());
+    }
     out.flush();
 }
 
-ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a)
+ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
+                          bool recovering)
 {
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
     r.flags = ECUIO_OPERATION_MAY_UNLOCK |
               (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
-              (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u);
+              (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
+              (recovering ? ECUIO_OPERATION_RECOVER : 0u);
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:
+        if (!a.own) {
+            return ecuio_session_operation_start_from(session, &r, folder,
+                                                      a.current);
+        }
+        r.flags |= ECUIO_OPERATION_OWN_RESTORE |
+                   (a.own_file != nullptr ? ECUIO_OPERATION_RAW_IMAGE : 0u);
         return ecuio_session_operation_start_from(session, &r, folder,
-                                                  a.current);
+                                                  a.own_file);
     case cli::WriteKind::recover:
         r.flags |= ECUIO_OPERATION_RECOVER;
         return ecuio_session_operation_start_from(session, &r, folder, nullptr);
@@ -145,19 +200,43 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a)
     }
 }
 
-int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a)
+bool raw_unchanged(Output& out, const WriteArgs& a)
+{
+    std::string hex;
+    std::string why;
+    if (a.kind != cli::WriteKind::restore_raw ||
+        (file_sha256(a.raw, &hex, &why) &&
+         hex == cli::lower_hex(a.images[0]))) {
+        return true;
+    }
+    const char* words = "the file --raw names changed after its --image was "
+                        "checked: nothing was asked of the module";
+    write_error(out, ECUIO_ERR_INVALID_ARGUMENT, words);
+    std::fprintf(stderr, "havne-cli: %s\n", words);
+    return false;
+}
+
+int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
+                bool recovering)
 {
     const auto until =
         std::chrono::steady_clock::now() +
         std::chrono::milliseconds(env_ms("HAVNE_CLI_CONNECT_MS", kTalkingMs));
-    ecuio_status_t st = start_once(session, a);
-    if (st == ECUIO_ERR_TOO_SOON) {
-        std::fprintf(stderr, "havne-cli: waiting for the module's identity\n");
-    }
-    while (st == ECUIO_ERR_TOO_SOON && !g_interrupted.load() &&
-           std::chrono::steady_clock::now() < until) {
+    ecuio_status_t st = ECUIO_ERR_TOO_SOON;
+    for (bool waited = false;; waited = true) {
+        if (!raw_unchanged(out, a)) {
+            return kExitConnect;
+        }
+        st = start_once(session, a, recovering);
+        if (st != ECUIO_ERR_TOO_SOON || g_interrupted.load() ||
+            std::chrono::steady_clock::now() >= until) {
+            break;
+        }
+        if (!waited) {
+            std::fprintf(stderr,
+                         "havne-cli: waiting for the module's identity\n");
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        st = start_once(session, a);
     }
     if (st == ECUIO_OK) {
         return -1;
@@ -169,7 +248,7 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a)
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
-    return st == ECUIO_ERR_CONSENT_REQUIRED ? kExitUsage : kExitConnect;
+    return cli::dump_start_is_usage(st) ? kExitUsage : kExitConnect;
 }
 
 void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
@@ -179,15 +258,15 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
     if (cli::recovery_holds(r.state)) {
         std::fprintf(stderr,
                      "havne-cli: the %s ended (%s): %s. Recover the module "
-                     "before the vehicle is driven: havne-cli recover <uri> "
-                     "--plugin <pkg>\n",
-                     kind, cli::dump_end_word(s.end), r.words);
+                     "before the vehicle is driven: %s\n",
+                     kind, cli::dump_end_word(s.end), r.words,
+                     cli::recover_command(r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
         std::fprintf(stderr,
                      "havne-cli: %s: every sector written and the "
                      "module's check passed\n",
-                     a.kind == cli::WriteKind::recover ? "recovered"
-                                                       : "written");
+                     s.end == ECUIO_OPERATION_END_RECOVERED ? "recovered"
+                                                            : "written");
     } else {
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s\n", kind,
                      cli::dump_end_word(s.end), s.words);
@@ -219,7 +298,7 @@ int finish_write(Output& out, const ecuio_session_t* session,
 }
 
 int begin_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
-                uint32_t channels, uint32_t* channel)
+                uint32_t channels, uint32_t* channel, bool* recovering)
 {
     if (!arm_store(out, session, a) ||
         !plan_channel(out, session, a.index, channels, channel) ||
@@ -232,14 +311,16 @@ int begin_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kExitConnect;
     }
     show_recoveries(out, session, channels);
-    return judge_hold(out, session, a, *channel);
+    return judge_hold(out, session, a, *channel, recovering);
 }
 
 int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
                    uint32_t channels)
 {
     uint32_t channel = 0;
-    const int begun = begin_write(out, session, a, channels, &channel);
+    bool recovering = false;
+    const int begun =
+        begin_write(out, session, a, channels, &channel, &recovering);
     if (begun >= 0) {
         return begun;
     }
@@ -248,13 +329,18 @@ int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
         g_interrupted.store(true);
     }
     if (!talking && !g_interrupted.load()) {
+        say_held(session, channel);
         return kExitConnect;
     }
     if (!g_interrupted.load()) {
         show_confirmation(out, session, a, channel);
     }
-    const int refused =
-        g_interrupted.load() ? kNotStarted : start_write(out, session, a);
+    const int refused = g_interrupted.load()
+                            ? kNotStarted
+                            : start_write(out, session, a, recovering);
+    if (refused >= 0) {
+        say_held(session, channel);
+    }
     if (refused == kNotStarted) {
         ecuio_operation_state_t s{};
         s.end = ECUIO_OPERATION_END_CANCELED;

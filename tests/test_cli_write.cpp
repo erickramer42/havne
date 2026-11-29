@@ -86,7 +86,17 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
               "{\"type\":\"recovery\",\"ecu\":\"0x7E8\",\"state\":\"needed\","
               "\"flags\":[\"copy_pinned\",\"restore_raw\"],\"attempts\":2,"
               "\"sectors\":8,\"sectors_written\":5,\"words\":\"left "
-              "part-written\"}");
+              "part-written\",\"image\":null}");
+    r.flags = ECUIO_RECOVERY_OWN_RESTORE;
+    std::snprintf(r.image, sizeof r.image, "%s", std::string(64, 'c').c_str());
+    cli::Line own(buf, sizeof buf);
+    cli::recovery_line(own, 0x7E8, r);
+    EXPECT_NE(std::string(own.data(), own.size())
+                  .find("[\"own_restore\"],\"attempts\":2"),
+              std::string::npos);
+    EXPECT_NE(std::string(own.data(), own.size())
+                  .find("\"image\":\"" + std::string(64, 'c') + "\"}"),
+              std::string::npos);
     EXPECT_STREQ(cli::recovery_state_word(ECUIO_RECOVERY_UNREADABLE),
                  "unreadable");
     EXPECT_STREQ(cli::recovery_state_word(ECUIO_RECOVERY_RECOVERED + 1),
@@ -105,8 +115,78 @@ TEST(CliWriteLineTest, OnlyNeededAndUnreadableHoldAModule)
                                         ECUIO_OPERATION_END_WRITTEN));
     EXPECT_TRUE(cli::write_ended_whole(cli::WriteKind::recover,
                                        ECUIO_OPERATION_END_RECOVERED));
-    EXPECT_FALSE(cli::write_ended_whole(cli::WriteKind::restore,
+    EXPECT_TRUE(cli::write_ended_whole(cli::WriteKind::restore,
+                                       ECUIO_OPERATION_END_RECOVERED));
+    EXPECT_FALSE(cli::write_ended_whole(cli::WriteKind::flash,
                                         ECUIO_OPERATION_END_RECOVERED));
+}
+
+TEST(CliWriteLineTest, ACtrlCIsHeldOnlyPastAWritesFloor)
+{
+    const struct {
+        uint32_t phase;
+        bool past;
+    } rows[] = {{ECUIO_OPERATION_PHASE_CHECKING, false},
+                {ECUIO_OPERATION_PHASE_UNLOCKING, false},
+                {ECUIO_OPERATION_PHASE_ERASING, true},
+                {ECUIO_OPERATION_PHASE_WRITING, true},
+                {ECUIO_OPERATION_PHASE_VERIFYING, true},
+                {ECUIO_OPERATION_PHASE_LEAVING, false},
+                {ECUIO_OPERATION_PHASE_DONE, false}};
+    for (const auto& r : rows) {
+        EXPECT_EQ(cli::write_past_floor(r.phase), r.past) << r.phase;
+    }
+}
+
+TEST(CliWriteLineTest, APlansImagesAreBoundByTheirDistinctHashes)
+{
+    using V = std::vector<std::string>;
+    const struct {
+        V want;
+        V given;
+        int stray;
+        size_t distinct;
+    } rows[] = {{{"a"}, {"a"}, -1, 1},
+                {{"a", "b"}, {"a"}, -1, 2},
+                {{"a", "a"}, {"a"}, -1, 1},
+                {{"a", "b"}, {"b", "c"}, 1, 2},
+                {{"a"}, {"b"}, 0, 1}};
+    for (const auto& r : rows) {
+        const cli::ImageCheck c = cli::check_plan_images(r.want, r.given);
+        EXPECT_EQ(c.stray, r.stray) << r.given.size();
+        EXPECT_EQ(c.distinct, r.distinct) << r.want.size();
+    }
+}
+
+TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
+{
+    EXPECT_TRUE(cli::car_link_uri("j2534://C:/x.dll", false));
+    EXPECT_TRUE(cli::car_link_uri("socketcan://can0", false));
+    EXPECT_FALSE(cli::car_link_uri("socketcan://vcan0", false));
+    EXPECT_TRUE(cli::car_link_uri("socketcan://vcan0", true));
+    EXPECT_EQ(cli::own_file_words(std::string(64, 'e')),
+              "your restore file eeeeeeeeeeee... can't be matched to the "
+              "module: if this flash stops, this Havne writes it back only on "
+              "a bus no car is on, so recover the module by sending its "
+              "images again");
+}
+
+TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
+{
+    ecuio_module_recovery_t r{};
+    r.flags = ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_OWN_RESTORE;
+    EXPECT_EQ(cli::recover_command(r),
+              "havne-cli recover <uri> --plugin <pkg>");
+    r.flags = ECUIO_RECOVERY_RESTORE;
+    std::snprintf(r.image, sizeof r.image, "copy.havnedump");
+    EXPECT_EQ(cli::recover_command(r),
+              "havne-cli restore <uri> --plugin <pkg> copy.havnedump --image "
+              "<its SHA-256>");
+    r.flags = ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW;
+    std::snprintf(r.image, sizeof r.image, "%s", std::string(64, '9').c_str());
+    EXPECT_EQ(cli::recover_command(r),
+              "havne-cli restore <uri> --plugin <pkg> --raw <the file whose "
+              "SHA-256 begins 999999999999> --image <its SHA-256>");
 }
 
 TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)
@@ -133,6 +213,10 @@ TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)
     EXPECT_TRUE(has(warned, "ident_unchecked"));
     EXPECT_TRUE(has(warned, "ident_matched"));
     EXPECT_TRUE(has(warned, "copy_other_version"));
+    EXPECT_TRUE(has(warned, "own_restore"));
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_OWN_RESTORE, s),
+              "no copy covers the flash and you hold your own restore: every "
+              "sector is written");
 }
 
 TEST(CliWriteLineTest, ACopysRestoreLeavesTheRoadUseLineOut)

@@ -137,11 +137,6 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     l.ch(']');
 }
 
-// One of a plan's steps: {"step", "name", "session", "address" (as many
-// hex digits as the request's address takes), "bytes", "chunk" (a read's
-// bytes for each request; null for an upload)}, a download's "dfi" when
-// not 00, a flash image's "sha256" and a routine's "option" when it has
-// one
 inline void operation_step(Line& l, const ecuio_plugin_t* p, uint32_t operation,
                            uint32_t i)
 {
