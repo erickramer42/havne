@@ -2622,3 +2622,42 @@ drive the run within them.
   | `ecuio_plugin_operation_timing_t` and `ecuio_plugin_operation_timing` | Additive | A sized struct of its own, 48 bytes, `struct_size` first, growing into its `reserved` words |
   | `ecuio_plugin_operation_kernel_t`'s `quiet_every_ms` and `quiet_for_ms` | Additive | Two of its reserved words; the size stays the same |
   | The manifest's `entry_wait_ms`, `settle_ms`, `unlock_pause_ms`, `step_pause_ms`, `retry_ms` and the `10 82`'s `every_ms`/`for_ms` | Additive | A manifest without them reads as before |
+
+### Appendix: a plan's closing steps (2026-11-29)
+
+A module's own tools end a programming read by finishing it: a routine
+the bootloader runs before the session is left, then a clear of the codes
+the other modules logged while it was silent. A plan may declare those
+steps; core sends them, and nothing a plugin's code asks for.
+
+- **The ceiling.** A plan may declare closing steps, sent once when its
+  run ends, saved or not, inside its gates. A closing step is one of
+  three: `31 01` with a routine the plan declares (physical, in the run's
+  session, before its leave), `04` and `14 FF FF FF` (functional or
+  physical, after the leave). None goes past a part-written hold or a
+  request that could not be sent; answers are logged, never judged. A
+  clear among them needs the person's confirmation at the start.
+  `ecuio_tier3_closing_allowed` holds it, with its `static_assert`: it
+  shares nothing with tier 2 or the read ceiling.
+- **The order.** At most `ECUIO_PLUGIN_MAX_CLOSING` steps, the routines
+  before the clears. A routine goes only from the session the run entered
+  (a programming run's answered `10 02`, an extended run's entered
+  session); a run that never entered it skips the routine and still sends
+  its clears after the leave. Each step writes a `run closing` line to the
+  transport's log: its bytes and its answer, or why it was skipped.
+- **The clear's confirmation.** A plan with a `04` or a `14` refuses its
+  start without `ECUIO_OPERATION_MAY_CLEAR`, whatever its kind. Its
+  confirmation shows `ECUIO_CONFIRM_CLEAR` (the module) or
+  `ECUIO_CONFIRM_CLEAR_EVERY` (a functional clear, which wins when both are
+  declared) as one action line. The consent text's version follows only
+  the lines a consent shows: a confirmation's own lines ask nobody again.
+  A functional clear needs an adapter that sends one: an ELM327 run
+  refuses it at the start.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_t`'s `closing_count` | Additive | One of its reserved words; the size stays 160 |
+  | `ecuio_plugin_operation_closing_t` and `ecuio_plugin_operation_closing` | Additive | 40 bytes, `struct_size` first, a getter by index |
+  | `ECUIO_PLUGIN_MAX_CLOSING`, `ECUIO_PLUGIN_CLOSING_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
+  | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
