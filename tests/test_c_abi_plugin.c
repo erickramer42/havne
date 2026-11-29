@@ -64,6 +64,9 @@ int c_abi_plugin(void)
         ecuio_plugin_fingerprint_t print;
         ecuio_plugin_publisher_t publisher;
         ecuio_consent_line_t line;
+        uint32_t consent_set = 0u;
+        char filled[8];
+        size_t filled_length = 0u;
         size_t terms = 7u;
         int ok = 0;
         memset(&line, 0, sizeof line);
@@ -246,6 +249,19 @@ int c_abi_plugin(void)
             ecuio_confirm_line(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT, 0,
                                &line) == ECUIO_OK &&
             line.id == ECUIO_CONSENT_LINE_ENGINE_STATE &&
+            ecuio_confirm_line(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT, 0,
+                               &line) == ECUIO_ERR_INVALID_ARGUMENT &&
+            line.id == ECUIO_CONSENT_LINE_ENGINE_STATE &&
+            ecuio_confirm_line(ECUIO_CONFIRM_FLASH, 0, NULL) ==
+                ECUIO_ERR_NULL_ARGUMENT &&
+            ecuio_consent_title(ECUIO_CONSENT_SET_CONVERSATION,
+                                ECUIO_CONSENT_PART_TITLE, &line) == ECUIO_OK &&
+            line.id == ECUIO_CONSENT_LINE_TITLE_CONVERSATION &&
+            ecuio_consent_fill("[K] [N]", NULL, NULL, 7u, 0u, filled,
+                               sizeof filled, &filled_length) == ECUIO_OK &&
+            strcmp(filled, "7 0") == 0 && filled_length == 3u &&
+            ecuio_plugin_consent_set(plugin, &consent_set) == ECUIO_OK &&
+            consent_set == ECUIO_CONSENT_SET_CONVERSATION &&
             ecuio_plugin_consent_set(plugin, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
             ECUIO_CONSENT_TEXT_VERSION == 2u;
         if (ecuio_plugin_free(plugin) != ECUIO_OK || !ok) {
