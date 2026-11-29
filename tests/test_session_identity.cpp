@@ -20,6 +20,7 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
+constexpr char kThisCar[] = "ZZZFAKE11M0000001";
 constexpr char kOtherCar[] = "ZZZFAKE11M0000002";
 
 std::vector<uint8_t> text_bytes(const char* t)
@@ -427,4 +428,68 @@ TEST(SessionIdentityTest, ARestoreIsRecoveredWhereACarMayBeOnlyIfItWasMatched)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u)
         << "the plan names no boot id, so this run read none";
+}
+
+TEST(SessionIdentityTest,
+     AnUncheckedRestoreJournalsNoMatchAndRecoversOnlyWhereNoCarIs)
+{
+    const char* idents = R"({"did": "D2FF", "role": "hardware"})";
+    Bench b;
+    ecuio_sim_flash_faults silent;
+    silent.silent = true;
+    arm(b, silent);
+    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents)));
+    const std::string copy = copy_of(
+        b, [](ecuio_dump_file::record& r) { r.idents[0].did = 0xD2FF; });
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    EXPECT_EQ(journal_file(b).find("\"identity\""), std::string::npos)
+        << journal_file(b);
+    const CarLink car(b);
+    EXPECT_EQ(restore(b, copy, kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the image wasn't matched to the module when it began, so "
+                 "this Havne recovers it only on a bus no car is on");
+}
+
+TEST(SessionIdentityTest, ACopyFromThisCarIsMatched)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
+    const std::string copy =
+        copy_of(b, [](ecuio_dump_file::record& r) { r.vin = kThisCar; });
+    const CarLink car(b);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+}
+
+TEST(SessionIdentityTest,
+     AFlashsCopyFromAnotherCarIsRefusedBeforeAnythingIsSent)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
+    const std::string copy = copy_of(
+        b,
+        [](ecuio_dump_file::record& r) {
+            r.operation = "flash-code";
+            r.vin = kThisCar;
+        },
+        b.region(kCode, 2 * kSector));
+    const CarLink car(b);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kOtherCar));
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(start(b, copy.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + copy +
+                  " was read from another car: its VIN isn't this car's");
+    EXPECT_EQ(b.sent.size(), sent);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
