@@ -46,50 +46,13 @@ import os
 import socket
 import subprocess
 import sys
-import threading
 import time
+
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator  # noqa: E402
 
 SKIP = 77
 RECONNECTS = 200
-
-
-class Emulator:
-    """havne-cli sim <uri> --elm327 tcp:0 as a child, its port read from
-    its elm327 line, its later lines read on a thread as they come: a
-    full pipe (Windows' holds 4 KiB) would hold the emulator up"""
-
-    def __init__(self, cli, uri, seconds=60, extra=()):
-        self.p = subprocess.Popen(
-            [cli, "sim", uri, "--elm327", "tcp:0", "--seconds", str(seconds)] +
-            list(extra), stdout=subprocess.PIPE, text=True)
-        self.lines = []
-        for line in self.p.stdout:
-            j = json.loads(line)
-            self.lines.append(j)
-            if j["type"] == "elm327":
-                host, port = j["listen"].rsplit(":", 1)
-                assert host == "127.0.0.1", j
-                self.port = int(port)
-                self.reader = threading.Thread(target=self._read, daemon=True)
-                self.reader.start()
-                return
-            if j["type"] == "error":
-                raise AssertionError("the emulator didn't start: %r" % j)
-        raise AssertionError("no elm327 line: %r" % self.lines)
-
-    def _read(self):
-        for line in self.p.stdout:
-            if line.strip():
-                self.lines.append(json.loads(line))
-
-    def end(self, wait=False):
-        """Its lines after the elm327 one: at its seconds' end (its end
-        line), or cut short now"""
-        if not wait:
-            self.p.terminate()
-        self.p.wait(timeout=60)
-        self.reader.join(timeout=60)
-        return self.lines
 
 
 class Host:

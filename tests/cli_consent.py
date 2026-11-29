@@ -32,6 +32,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator, of_type  # noqa: E402
+
 
 def run(cli, args, env=None):
     done = subprocess.run([cli] + args, capture_output=True, env=env)
@@ -157,30 +160,6 @@ def no_publisher_case(cli, package):
     return 0
 
 
-class Sim:
-    """havne-cli sim's ELM327 on an OS-picked port, its later lines kept"""
-
-    def __init__(self, cli):
-        self.p = subprocess.Popen(
-            [cli, "sim", "mock://sim?values=canned", "--elm327", "tcp:0",
-             "--seconds", "60"],
-            stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                return
-        raise SystemExit("FAIL  the emulator wrote no elm327 line")
-
-    def clients(self):
-        """Ends it; the connections it took"""
-        self.p.terminate()
-        rest, _ = self.p.communicate(timeout=60)
-        return [json.loads(line) for line in rest.splitlines()
-                if '"client"' in line and '"connected"' in line]
-
-
 def stream(cli, port, package, store, env=None):
     uri = (f"elm327://127.0.0.1:{port}?profile=plugin.talker3.base"
            "&identify=0&diagnose=0&probe=0")
@@ -206,7 +185,7 @@ def run_case(cli, package):
         bad = os.path.join(d, "bad.json")
         with open(bad, "w", encoding="utf-8") as f:
             f.write("not a store")
-        sim = Sim(cli)
+        sim = Emulator(cli)
         code_bad, out_bad, err_bad = stream(cli, sim.port, package, bad)
         code, out, err = stream(cli, sim.port, package, store)
         took = sim.clients()
@@ -227,7 +206,7 @@ def run_case(cli, package):
         if code != 0:
             print(f"FAIL  --give: exit {code} {err!r}")
             return 1
-        sim = Sim(cli)
+        sim = Emulator(cli)
         try:
             code, out, err = stream(cli, sim.port, package, store)
         finally:
@@ -357,13 +336,13 @@ def vcan_case(cli, package):
 
 
 def unlock_stream(cli, package, consent, security, folder):
-    """stream --unlock pcm:01 for 8 s on an emulator of its own, the
+    """stream --unlock pcm:01 for 4 s on an emulator of its own, the
     exchanges logged in a temporary folder of its own: (exit, rows,
     standard error, the wire logs' text, the emulator's connections)"""
     logs = tempfile.mkdtemp(prefix="wire-", dir=folder)
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
                ECUIO_SUR_LOG_FRAMES="1")
-    sim = Sim(cli)
+    sim = Emulator(cli)
     uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
            "&diagnose=0&probe=0")
     try:
@@ -371,7 +350,7 @@ def unlock_stream(cli, package, consent, security, folder):
                                    "--consent-store", consent,
                                    "--unlock", "pcm:01",
                                    "--security-store", security,
-                                   "--vehicle", "bench", "--seconds", "8"],
+                                   "--vehicle", "bench", "--seconds", "4"],
                              env)
     finally:
         took = sim.clients()
@@ -391,10 +370,6 @@ SEED_SENT = "] > 2701"
 def seeds_asked(wire):
     """The seed requests (27 01) the wire logs show typed"""
     return sum(1 for line in wire.splitlines() if SEED_SENT in line)
-
-
-def of_type(rows, kind):
-    return [r for r in rows if r.get("type") == kind]
 
 
 def unlock_case(cli, writer):
@@ -464,7 +439,7 @@ def declared_case(cli):
                     '"text_version":2,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
-            sim = Sim(cli)
+            sim = Emulator(cli)
             uri = (f"elm327://127.0.0.1:{sim.port}?profile=user.declaring"
                    "&identify=0&diagnose=0&probe=0")
             code, out, err = run(cli, ["stream", uri, "--signals", path,
