@@ -1,5 +1,6 @@
 #include "ecuio/plugin.h"
 
+#include "consent_set.h"
 #include "error_detail.h"
 
 #include <cstddef>
@@ -169,6 +170,14 @@ constexpr line_row kLines[] = {
      "Allow {name} {version} to unlock and read your car's modules."},
     {ECUIO_CONSENT_LINE_ALLOW_WRITE, 0, 0, "allow-write", "",
      "Allow {name} {version} to unlock and write to your car's modules."},
+    {ECUIO_CONSENT_LINE_AGAIN_TEXT, 0, 0, "again-text", "",
+     "Havne's consent text changed since this plugin was allowed."},
+    {ECUIO_CONSENT_LINE_AGAIN_TALKS, 0, 0, "again-talks", "",
+     "This plugin now talks to your car's modules."},
+    {ECUIO_CONSENT_LINE_AGAIN_READS, 0, 0, "again-reads", "",
+     "This plugin now reads your car's modules."},
+    {ECUIO_CONSENT_LINE_AGAIN_WRITES, 0, 0, "again-writes", "",
+     "This plugin now writes to your car's modules."},
     {ECUIO_CONSENT_LINE_OWN_RISK, kWrite, kAction, "own-risk", "",
      "To the extent the law allows, Havne's authors accept no responsibility "
      "for damage, warranty refusals or legal consequences from this write. "
@@ -219,14 +228,20 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_OWN_RISK, kEvery},
 };
 
-const line_row& row_of(uint32_t id)
+const line_row* find_row(uint32_t id)
 {
     for (const line_row& row : kLines) {
         if (row.id == id) {
-            return row;
+            return &row;
         }
     }
-    return kLines[0];
+    return nullptr;
+}
+
+const line_row& row_of(uint32_t id)
+{
+    const line_row* row = find_row(id);
+    return row != nullptr ? *row : kLines[0];
 }
 
 void put(const line_row& row, ecuio_consent_line_t* out)
@@ -288,18 +303,6 @@ void each_piece(const char* text, const fill_values& v, Emit emit)
     }
 }
 
-uint32_t set_of_class(uint32_t op_class)
-{
-    switch (op_class) {
-    case ECUIO_OPERATION_CLASS_READ:
-        return kRead;
-    case ECUIO_OPERATION_CLASS_WRITE:
-        return kWrite;
-    default:
-        return 0;
-    }
-}
-
 } // namespace
 
 extern "C" {
@@ -322,6 +325,39 @@ ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
         }
     }
     return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
+ecuio_status_t ecuio_consent_line_of(uint32_t id, ecuio_consent_line_t* out)
+{
+    if (out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const line_row* row = find_row(id);
+    if (row == nullptr || out->struct_size < sizeof(ecuio_consent_line_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    put(*row, out);
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_consent_again(const ecuio_consent_record_t* record,
+                                   uint32_t set, uint32_t* out)
+{
+    if (record == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (record->struct_size < sizeof(ecuio_consent_record_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const uint32_t missing = set & ~record->set;
+    *out = record->text_version == 0 ? ECUIO_CONSENT_LINE_AGAIN_TEXT
+           : (missing & kWrite) != 0 ? ECUIO_CONSENT_LINE_AGAIN_WRITES
+           : (missing & kRead) != 0  ? ECUIO_CONSENT_LINE_AGAIN_READS
+           : (missing & kConv) != 0  ? ECUIO_CONSENT_LINE_AGAIN_TALKS
+           : record->text_version < ECUIO_CONSENT_TEXT_VERSION
+               ? ECUIO_CONSENT_LINE_AGAIN_TEXT
+               : 0u;
+    return ECUIO_OK;
 }
 
 ecuio_status_t ecuio_consent_title(uint32_t set, uint32_t part,
@@ -399,7 +435,7 @@ ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
         if (got != ECUIO_OK) {
             return got;
         }
-        const uint32_t bit = set_of_class(op.op_class);
+        const uint32_t bit = ecuio_consent::set_of_class(op.op_class);
         if (bit == 0) {
             ecuio_detail_set("plan %s is of a class this Havne has no consent "
                              "lines for",

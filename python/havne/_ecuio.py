@@ -150,6 +150,10 @@ ECUIO_CONFIRM_RESTORE_COPY = 4
 ECUIO_CONFIRM_RESTORE_FILE = 5
 ECUIO_CONFIRM_UNLOCK = 1
 ECUIO_CONSENT_LINE_ACTION = 1
+ECUIO_CONSENT_LINE_AGAIN_READS = 37
+ECUIO_CONSENT_LINE_AGAIN_TALKS = 36
+ECUIO_CONSENT_LINE_AGAIN_TEXT = 35
+ECUIO_CONSENT_LINE_AGAIN_WRITES = 38
 ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
 ECUIO_CONSENT_LINE_ALLOW_READ = 33
 ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
@@ -1433,7 +1437,9 @@ ecuio_consent_record_t._fields_ = [
     ('terms_sha256', (c_uint8 * 32)),
     ('publisher', (c_char * 128)),
     ('name', (c_char * 128)),
-    ('reserved', (c_uint32 * 8)),
+    ('text_version', c_uint32),
+    ('set', c_uint32),
+    ('reserved', (c_uint32 * 6)),
 ]
 ecuio_csv_guess_t._fields_ = [
     ('flags', c_uint32),
@@ -2391,8 +2397,10 @@ FUNCTIONS = {
     'ecuio_condition_set_name': (c_char_p, [POINTER(ecuio_condition_set_t)]),  # conditions.h
     'ecuio_condition_set_resolve': (c_int, [POINTER(ecuio_condition_set_t), c_uint32, POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_condition_binding_t)]),  # conditions.h
     'ecuio_confirm_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_again': (c_int, [POINTER(ecuio_consent_record_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_consent_fill': (c_int, [c_char_p, c_char_p, c_char_p, c_uint32, c_uint32, c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_consent_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_line_of': (c_int, [c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_consent_store_close': (c_int, [POINTER(ecuio_consent_store_t)]),  # plugin.h
     'ecuio_consent_store_count': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_consent_store_find': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint8), POINTER(ecuio_consent_record_t)]),  # plugin.h

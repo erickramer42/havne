@@ -308,7 +308,8 @@ def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulat
             assert s.session_state() is None, "no record: the declaration asks nothing"
     path = tmp_path / "held.json"
     path.write_text('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
-                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+                    f'"fingerprint":"{print_}","given_utc":1700000000,'
+                    '"text_version":2,"set":1}]}')
     with havne.ConsentStore(path) as store:
         with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
             s.apply_consent(store)

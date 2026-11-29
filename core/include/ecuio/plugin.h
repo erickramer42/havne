@@ -231,7 +231,9 @@ typedef struct ecuio_consent_record {
     uint8_t terms_sha256[32]; /* the terms consented to */
     char publisher[128];      /* the publisher's name */
     char name[128];           /* the own file's */
-    uint32_t reserved[8];     /* zero; ABI growth space */
+    uint32_t text_version;    /* ECUIO_CONSENT_TEXT_VERSION at give, 0 before */
+    uint32_t set;             /* the ECUIO_CONSENT_SET_* lines shown */
+    uint32_t reserved[6];     /* zero; ABI growth space */
 } ecuio_consent_record_t;
 
 #if defined(__cplusplus)
@@ -245,6 +247,10 @@ static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
               "consent record publisher offset is ABI");
 static_assert(offsetof(ecuio_consent_record_t, name) == 256,
               "consent record name offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, text_version) == 384,
+              "consent record text_version offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+              "consent record set offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_consent_record_t) == 416,
                "ecuio_consent_record_t size is ABI");
@@ -252,6 +258,8 @@ _Static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
                "consent record publisher offset is ABI");
 _Static_assert(offsetof(ecuio_consent_record_t, name) == 256,
                "consent record name offset is ABI");
+_Static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+               "consent record set offset is ABI");
 #endif
 
 /* The store at path (UTF-8), read here. ECUIO_ERR_NULL_ARGUMENT for a
@@ -287,12 +295,7 @@ ecuio_status_t ecuio_consent_store_get(const ecuio_consent_store_t* store,
                                        uint32_t index,
                                        ecuio_consent_record_t* out);
 
-/* The person's consent to plugin at the second utc, saved before it
- * returns. A fingerprint given already is ECUIO_OK with its first second
- * kept. ECUIO_ERR_INVALID_ARGUMENT with words: the plugin names no
- * publisher, utc outside 1970 to 9999, or the store is full;
- * ECUIO_ERR_LOAD_FAILED with words: the save was refused, nothing given
- * (but when the new file stood and only the folder's flush failed). */
+/* Saved before it returns; a stale record is given anew, else kept */
 ecuio_status_t ecuio_consent_store_give(ecuio_consent_store_t* store,
                                         const ecuio_plugin_t* plugin,
                                         uint64_t utc);
@@ -344,6 +347,10 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_ALLOW_CONVERSATION   32u
 #define ECUIO_CONSENT_LINE_ALLOW_READ           33u
 #define ECUIO_CONSENT_LINE_ALLOW_WRITE          34u
+#define ECUIO_CONSENT_LINE_AGAIN_TEXT           35u
+#define ECUIO_CONSENT_LINE_AGAIN_TALKS          36u
+#define ECUIO_CONSENT_LINE_AGAIN_READS          37u
+#define ECUIO_CONSENT_LINE_AGAIN_WRITES         38u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -373,6 +380,13 @@ _Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
  * set of no class or an unknown bit, or a short struct_size */
 ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
                                   ecuio_consent_line_t* out);
+
+/* The line of id; INVALID_ARGUMENT, out untouched, for an unknown one */
+ecuio_status_t ecuio_consent_line_of(uint32_t id, ecuio_consent_line_t* out);
+
+/* *out 0, or the ECUIO_CONSENT_LINE_AGAIN_* why record no longer covers set */
+ecuio_status_t ecuio_consent_again(const ecuio_consent_record_t* record,
+                                   uint32_t set, uint32_t* out);
 
 #define ECUIO_CONSENT_PART_TITLE 1u
 #define ECUIO_CONSENT_PART_ALLOW 2u

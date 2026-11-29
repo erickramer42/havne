@@ -440,7 +440,8 @@ def declared_case(cli):
         store = os.path.join(d, "consent.json")
         with open(store, "w", encoding="utf-8", newline="\n") as f:
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
-                    f'"fingerprint":"{print_}","given_utc":1700000000}}]}}')
+                    f'"fingerprint":"{print_}","given_utc":1700000000,'
+                    '"text_version":2,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
             sim = Sim(cli)

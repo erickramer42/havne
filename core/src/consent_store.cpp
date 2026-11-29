@@ -11,6 +11,7 @@
 #include "signal_file_build.h"
 #include "store_file.h"
 
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -41,7 +42,9 @@ constexpr size_t kRecordTextMax =
     sizeof("    {\n      \"id\": \"\",\n      \"version\": \"\",\n"
            "      \"fingerprint\": \"\",\n      \"terms\": \"\",\n"
            "      \"publisher\": \"\",\n"
-           "      \"given_utc\": 253402300799\n    },\n") +
+           "      \"given_utc\": 253402300799,\n"
+           "      \"text_version\": 4294967295,\n"
+           "      \"set\": 4294967295\n    },\n") +
     ECUIO_PLUGIN_ID_MAX + 15 + 64 + 64 + 2 * ECUIO_PLUGIN_PUBLISHER_NAME_MAX;
 static_assert(kStoreMaxEntries * kRecordTextMax + 128 <= kStoreMaxBytes,
               "the longest records fit the file's bound");
@@ -75,9 +78,26 @@ void digest_of(const Value& v, const char* what, uint8_t out[32])
     }
 }
 
+/* The keys a record of an earlier core lacks */
+void text_of_record(const Value& v, record& r)
+{
+    const Value* t = v.find("text_version");
+    const Value* s = v.find("set");
+    if ((t == nullptr) != (s == nullptr)) {
+        refuse(v, "a record's text_version and set come together");
+    }
+    if (t != nullptr) {
+        r.text_version = static_cast<uint32_t>(
+            whole_of(*t, 1, UINT32_MAX, "a record's text_version"));
+        r.set = static_cast<uint32_t>(
+            whole_of(*s, 0, UINT32_MAX, "a record's set"));
+    }
+}
+
 record file_record_of(const Value& v)
 {
-    only_keys(v, {"file", "fingerprint", "given_utc"}, "a file's record");
+    only_keys(v, {"file", "fingerprint", "given_utc", "text_version", "set"},
+              "a file's record");
     record r;
     r.file = true;
     r.name = ecuio_plugin_loader::plain_of(*v.find("file"), 1,
@@ -88,6 +108,7 @@ record file_record_of(const Value& v)
     r.given_utc =
         whole_of(needed(v, "given_utc", "a record needs \"given_utc\""), 1,
                  kStoreMaxUtc, "a record's given_utc");
+    text_of_record(v, r);
     return r;
 }
 
@@ -97,9 +118,10 @@ record record_of(const Value& v)
     if (v.find("file") != nullptr) {
         return file_record_of(v);
     }
-    only_keys(
-        v, {"id", "version", "fingerprint", "terms", "publisher", "given_utc"},
-        "a record");
+    only_keys(v,
+              {"id", "version", "fingerprint", "terms", "publisher",
+               "given_utc", "text_version", "set"},
+              "a record");
     record r;
     const Value& id = needed(v, "id", "a record needs \"id\"");
     r.id = text_of(id, 1, ECUIO_PLUGIN_ID_MAX, "a record's id");
@@ -122,6 +144,7 @@ record record_of(const Value& v)
     r.given_utc =
         whole_of(needed(v, "given_utc", "a record needs \"given_utc\""), 1,
                  kStoreMaxUtc, "a record's given_utc");
+    text_of_record(v, r);
     return r;
 }
 
@@ -188,14 +211,25 @@ bool same(const record& a, const record& b)
     return std::memcmp(a.fingerprint, b.fingerprint, 32) == 0;
 }
 
-bool holds(const std::vector<record>& list, const record& r)
+const record* find_in(const std::vector<record>& list, const record& r)
 {
     for (const record& x : list) {
         if (same(x, r)) {
-            return true;
+            return &x;
         }
     }
-    return false;
+    return nullptr;
+}
+
+bool holds(const std::vector<record>& list, const record& r)
+{
+    return find_in(list, r) != nullptr;
+}
+
+bool same_give(const record& a, const record& b)
+{
+    return a.given_utc == b.given_utc && a.text_version == b.text_version &&
+           a.set == b.set;
 }
 
 /* s's records into *merged, merged with the file's when the file isn't
@@ -230,9 +264,16 @@ store_io merged_records(const std::string& path, const store& s,
     }
     merged->clear();
     for (const record& m : s.records) {
-        if (!holds(s.base, m) || holds(theirs, m)) {
-            merged->push_back(m); /* given here since, or kept by both */
+        const record* was = find_in(s.base, m);
+        const record* their = find_in(theirs, m);
+        if (was == nullptr || their == nullptr) {
+            if (was == nullptr) {
+                merged->push_back(m); /* given here since */
+            }
+            continue;
         }
+        /* kept by both: a give again here is this store's, else the file's */
+        merged->push_back(same_give(*was, m) ? *their : m);
     }
     for (const record& t : theirs) {
         if (!holds(s.base, t) && !holds(*merged, t)) {
@@ -280,6 +321,14 @@ store_io load_bytes(std::string bytes, store* out, std::string* why)
            "). It keeps the plugins you consented to; removing the file "
            "forgets them, and each asks again";
     return store_io::refused;
+}
+
+void text_members(const record& r, Value& entry)
+{
+    if (r.text_version != 0) {
+        entry.members.push_back(member("text_version", number(r.text_version)));
+        entry.members.push_back(member("set", number(r.set)));
+    }
 }
 
 } // namespace
@@ -338,6 +387,7 @@ std::string store_text(const std::vector<record>& records)
             entry.members.push_back(member(
                 "fingerprint", string_of(ecuio_sha256::hex(r.fingerprint))));
             entry.members.push_back(member("given_utc", number(r.given_utc)));
+            text_members(r, entry);
             list.items.push_back(std::move(entry));
             continue;
         }
@@ -349,6 +399,7 @@ std::string store_text(const std::vector<record>& records)
             member("terms", string_of(ecuio_sha256::hex(r.terms_sha256))));
         entry.members.push_back(member("publisher", string_of(r.publisher)));
         entry.members.push_back(member("given_utc", number(r.given_utc)));
+        text_members(r, entry);
         list.items.push_back(std::move(entry));
     }
     Value root;

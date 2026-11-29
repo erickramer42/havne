@@ -221,7 +221,9 @@ int c_abi_plugin(void)
              offsetof(ecuio_consent_record_t, fingerprint) == 64u &&
              offsetof(ecuio_consent_record_t, publisher) == 128u &&
              offsetof(ecuio_consent_record_t, name) == 256u &&
-             offsetof(ecuio_consent_record_t, reserved) == 384u &&
+             offsetof(ecuio_consent_record_t, text_version) == 384u &&
+             offsetof(ecuio_consent_record_t, set) == 388u &&
+             offsetof(ecuio_consent_record_t, reserved) == 392u &&
              ECUIO_CONSENT_RECORD_FILE == 1u &&
              sizeof(ecuio_declared_print_t) == 56u &&
              offsetof(ecuio_declared_print_t, fingerprint) == 8u &&
