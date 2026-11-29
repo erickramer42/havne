@@ -637,16 +637,20 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"01\",\"state\":\"refused\",\"nrc\":\"12\","
-              "\"entries\":0,\"lost\":0}\n");
+              "\"entries\":0,\"lost\":0,\"from\":\"none\","
+              "\"idle\":\"none\"}\n");
     s.session = 0x03;
     s.session_state = ECUIO_SESSION_STATE_ENTERED;
     s.session_nrc = 0;
     s.session_entries = 2;
     s.session_lost = 1;
+    s.session_source = ECUIO_SESSION_SOURCE_SET;
+    s.session_idle = ECUIO_SESSION_IDLE_OBD_ITEM;
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"03\",\"state\":\"entered\",\"nrc\":null,"
-              "\"entries\":2,\"lost\":1}\n");
+              "\"entries\":2,\"lost\":1,\"from\":\"set\","
+              "\"idle\":\"obd-item\"}\n");
     for (unsigned st :
          {ECUIO_SESSION_STATE_NOT_ASKED, ECUIO_SESSION_STATE_ENTERING,
           ECUIO_SESSION_STATE_UNANSWERED, ECUIO_SESSION_STATE_ABANDONED}) {
@@ -655,6 +659,16 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
                   std::string::npos);
     }
     EXPECT_STREQ(cli::session_state_word(6), "unknown");
+    EXPECT_STREQ(cli::session_source_word(ECUIO_SESSION_SOURCE_URI), "uri");
+    EXPECT_STREQ(cli::session_source_word(ECUIO_SESSION_SOURCE_CONVERSATION),
+                 "conversation");
+    EXPECT_STREQ(cli::session_source_word(9), "unknown");
+    const char* const idle[] = {"none", "not-allowed", "default",  "standard",
+                                "off",  "not-read",    "obd-item", "retry"};
+    for (uint8_t i = 0; i < 8; ++i) {
+        EXPECT_STREQ(cli::session_idle_word(i), idle[i]);
+    }
+    EXPECT_STREQ(cli::session_idle_word(8), "unknown");
 }
 
 // A line on each change of state, code or counts; none without a session

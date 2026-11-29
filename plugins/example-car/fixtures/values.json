@@ -5,6 +5,7 @@
     {"variant": "whole", "signal": "pcm_oil_temp", "value": 96},
     {"variant": "whole", "signal": "tcm_fluid_temp", "value": 82},
     {"variant": "whole", "signal": "tcm_gear", "value": 3},
+    {"variant": "whole", "signal": "tcm_clutch_pressure", "value": 6.4},
     {"variant": "whole", "signal": "abs_wheel_fl", "value": 52.37},
     {"variant": "whole", "signal": "abs_wheel_fr", "value": 51.9},
     {"variant": "whole", "signal": "eps_angle", "value": -12.5},
