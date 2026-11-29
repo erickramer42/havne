@@ -1320,6 +1320,10 @@ if(TARGET havne-cli)
         add_test(NAME CliDumpTest.AnIdentityPastTheWaitEndsTheStart
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late-out
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+        add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} classes
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                    ${_cli_plugins}/talker3.json)
         set_tests_properties(CliDumpTest.ACopyIsKeptAndReadsBack
             CliDumpTest.WhatARunNeedsIsAskedFirst
             CliDumpTest.AnInterruptLeavesTheSessionAndKeepsNothing
@@ -2399,6 +2403,9 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         endif()
         if(TARGET cli_unlock_fixture)   # test_consent's unlock plugins
             list(APPEND _app_env "HAVNE_UNLOCK_FIXTURE=$<TARGET_FILE:cli_unlock_fixture>")
+        endif()
+        if(TARGET cli_dump_fixture)   # test_consent's dump and flash plugins
+            list(APPEND _app_env "HAVNE_DUMP_FIXTURE=$<TARGET_FILE:cli_dump_fixture>")
         endif()
         set_tests_properties(PythonTest.${_app_name} PROPERTIES
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")

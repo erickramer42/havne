@@ -463,7 +463,45 @@ def declared_case(cli):
     return 0
 
 
+def terms_lines(cli, package):
+    code, out, err = run(cli, ["plugins", "terms", package, "--json"])
+    terms = [r for r in rows_of(out) if r.get("type") == "terms"]
+    if code != 0 or len(terms) != 1:
+        raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
+    return terms[0]["lines"]
+
+
+def classes_case(cli, writer, talker):
+    read_line = "Reading a calibration changes nothing"
+    write_lines = ("Emissions rules: a change may break them.",
+                   "To the extent the law allows")
+    with tempfile.TemporaryDirectory(prefix="havne-cli-classes-") as d:
+        dump = os.path.join(d, "dump.json")
+        flash = os.path.join(d, "flash.json")
+        made = [subprocess.run([writer, dump, os.path.join(d, "k.json"),
+                                os.path.join(d, "c.json")], capture_output=True),
+                subprocess.run([writer, "--flash", flash], capture_output=True)]
+        if any(m.returncode != 0 for m in made):
+            print(f"FAIL  the fixture writer: {[m.stderr for m in made]!r}")
+            return 1
+        for package, reads, writes in ((talker, False, False),
+                                        (dump, True, False),
+                                        (flash, False, True)):
+            text = "\n".join(terms_lines(cli, package))
+            code, out, _ = run(cli, ["plugins", "terms", package])
+            shown = [(read_line in text) == reads and (read_line in out) == reads]
+            shown += [(w in text) == writes and (w in out) == writes
+                      for w in write_lines]
+            if code != 0 or not all(shown):
+                print(f"FAIL  {os.path.basename(package)}'s lines: {text!r}")
+                return 1
+    print("ok    a plugin's consent shows its plans' classes' lines")
+    return 0
+
+
 def main(argv):
+    if len(argv) == 5 and argv[1] == "classes":
+        return classes_case(argv[2], argv[3], argv[4])
     if len(argv) == 4 and argv[1] == "unlock":
         return unlock_case(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "run":

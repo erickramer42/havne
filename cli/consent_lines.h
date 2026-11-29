@@ -93,13 +93,11 @@ inline bool consent_facts(const ecuio_plugin_t* p, ConsentFacts* f)
     ecuio_plugin_fingerprint_t print{};
     print.struct_size = sizeof print;
     if (ecuio_plugin_info(p, &f->info) != ECUIO_OK ||
-        ecuio_plugin_fingerprint(p, &print) != ECUIO_OK) {
+        ecuio_plugin_fingerprint(p, &print) != ECUIO_OK ||
+        ecuio_plugin_consent_set(p, &f->set) != ECUIO_OK) {
         return false;
     }
     std::memcpy(f->fingerprint, print.fingerprint, sizeof f->fingerprint);
-    f->set = (f->info.tiers & ECUIO_PLUGIN_TIER_CONVERSATION) != 0
-                 ? ECUIO_CONSENT_SET_CONVERSATION
-                 : 0;
     f->publisher.struct_size = sizeof f->publisher;
     f->has_publisher = ecuio_plugin_publisher(p, &f->publisher) == ECUIO_OK;
     if (f->has_publisher) {
