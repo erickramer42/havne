@@ -108,8 +108,9 @@ struct CarLink {
     CarLink& operator=(const CarLink&) = delete;
 };
 
-/* The session's identification of the car: a VIN, or none once settled */
-void identified(Bench& b, const char* vin)
+/* The session's identification of the car: a VIN, or 09 02's outcome */
+void identified(Bench& b, const char* vin,
+                uint8_t outcome = ECUIO_IDENTITY_REFUSED)
 {
     const std::lock_guard<std::mutex> lock(b.s->support_mutex);
     ASSERT_GT(b.s->support_count, 0u);
@@ -122,8 +123,8 @@ void identified(Bench& b, const char* vin)
     it.request[1] = 0x02;
     it.length = 2;
     if (vin == nullptr) {
-        it.outcome = ECUIO_IDENTITY_REFUSED;
-        it.nrc = 0x12;
+        it.outcome = outcome;
+        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
         return;
     }
     id.flags |= ECUIO_IDENTITY_VIN;
@@ -312,6 +313,13 @@ TEST(SessionIdentityTest, ACopysVinUnreadInThisSessionGoesOnlyWhereNoCarIs)
                      "the car's VIN isn't read yet, so the copy can't be "
                      "matched to it: restore it once the car's identification "
                      "is in");
+        ASSERT_NO_FATAL_FAILURE(
+            identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+        const size_t sent = b.sent.size();
+        EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
+            << "a 09 02 whose wait ran out leaves the VIN unread";
+        EXPECT_EQ(b.sent.size(), sent);
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     }
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);

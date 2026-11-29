@@ -32,7 +32,7 @@ car_vin car_vin_of(const ecuio_session* s)
 {
     car_vin out;
     bool asked = false;
-    bool settled = true;
+    bool refused = true;
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     for (uint32_t k = 0; k < s->support_count; ++k) {
         const ecuio_channel_identity_t& id = s->identity[k];
@@ -42,11 +42,18 @@ car_vin car_vin_of(const ecuio_session* s)
             out.text = v.text;
             return out;
         }
-        asked = asked || id.items > 0;
-        settled = settled &&
-                  (id.items == 0 || (id.flags & ECUIO_IDENTITY_COMPLETE) != 0);
+        const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
+                                   ? id.items
+                                   : ECUIO_IDENTITY_MAX_ITEMS;
+        for (uint32_t i = 0; i < items; ++i) {
+            if (ecuio_ident_item_is_vin(id.list[i])) {
+                asked = true;
+                refused =
+                    refused && id.list[i].outcome == ECUIO_IDENTITY_REFUSED;
+            }
+        }
     }
-    out.state = asked && settled ? vin_state::none : vin_state::unread;
+    out.state = asked && refused ? vin_state::none : vin_state::unread;
     return out;
 }
 
