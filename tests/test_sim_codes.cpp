@@ -1,5 +1,7 @@
 #include "test_obd2_support.h"
 
+#include "ecuio/internal.h"
+
 #include <string>
 
 namespace {
@@ -173,4 +175,13 @@ TEST(SimAskTest, AFourteenTakesTheNodesCodes)
     const Bytes stored = s.ask(0x7E0, {0x03});
     ASSERT_GE(stored.size(), 2u);
     EXPECT_EQ(stored[1], 0x00) << "the J1979 codes went too";
+
+    Sim strict("mock://a");
+    ecuio_sim_test_set_strict(strict.sim, 1);
+    ASSERT_EQ(strict.ask(0x7E0, {0x10, 0x03}).at(0), 0x50);
+    ASSERT_EQ(strict.ask(0x7E0, {0x27, 0x01}).at(0), 0x67);
+    EXPECT_EQ(strict.ask(0x7E0, all), Bytes{0x54});
+    EXPECT_EQ(strict.ask(0x7E0, {0x27, 0x02, 0x00, 0x00, 0x00, 0x00}),
+              (Bytes{0x7F, 0x27, 0x24}))
+        << "the 14 came between a strict ECU's seed and its key";
 }
