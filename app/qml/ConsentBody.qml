@@ -53,6 +53,18 @@ ColumnLayout {
         ask: root.ask
     }
 
+    Label {
+        textFormat: Text.PlainText
+        objectName: "consentAskAgain"
+        visible: text !== ""
+        text: root.ask.askAgain ?? ""
+        color: Theme.text
+        font.bold: true
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+    }
+
     // Havne's lines: core's constants, the same for every plugin
     ColumnLayout {
         objectName: "consentLines"

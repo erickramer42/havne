@@ -239,6 +239,26 @@ def run_case(cli, package):
             print(f"FAIL  a consented run's session line: exit {code} "
                   f"{session!r} {err!r}")
             return 1
+        with open(store, encoding="utf-8") as f:
+            kept = json.load(f)
+        for entry in kept["entries"]:
+            del entry["text_version"], entry["set"]
+        with open(store, "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        code, out, err = stream(cli, 1, package, store)
+        if code != 2 or out or "Havne asks again for this plugin's consent: " \
+                "Havne's consent text changed" not in err \
+                or f"fingerprint {print_[:16]}\n" not in err:
+            print(f"FAIL  a record made before the text version: exit {code} "
+                  f"{err!r}")
+            return 1
+        code, _, err = run(cli, ["plugins", "consent", package,
+                                 "--consent-store", store, "--give", print_])
+        with open(store, encoding="utf-8") as f:
+            renewed = json.load(f)["entries"]
+        if code != 0 or [e.get("text_version") for e in renewed] != [2]:
+            print(f"FAIL  a give again: exit {code} {err!r} {renewed!r}")
+            return 1
         other = changed_terms(package, d)
         code, out, err = stream(cli, 1, other, store)
         if code != 2 or out or "The terms have changed." not in err \

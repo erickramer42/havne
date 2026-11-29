@@ -333,8 +333,7 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
         return n;
     }
     n.talks = true;
-    uint32_t set = 0;
-    if (ecuio_plugin_consent_set(plugin, &set) != ECUIO_OK) {
+    if (ecuio_plugin_consent_set(plugin, &n.set) != ECUIO_OK) {
         n.refused = QStringLiteral("plugin %1's consent lines don't read: %2")
                         .arg(QString::fromUtf8(info.id), detail());
         return n;
@@ -403,7 +402,17 @@ static ConsentFound applyConversation(ecuio_session_t* session,
         reinterpret_cast<const uint8_t*>(need.fingerprint.constData());
     ecuio_consent_record_t r{};
     r.struct_size = sizeof r;
-    if (ecuio_consent_store_find(store, print, &r) == ECUIO_OK) {
+    uint32_t why = 0;
+    const bool found = ecuio_consent_store_find(store, print, &r) == ECUIO_OK;
+    if (found && ecuio_consent_again(&r, need.set, &why) == ECUIO_OK &&
+        why != 0) {
+        f.waits = true;
+        ecuio_consent_line_t l{};
+        l.struct_size = sizeof l;
+        if (ecuio_consent_line_of(why, &l) == ECUIO_OK) {
+            f.again = QString::fromUtf8(l.text);
+        }
+    } else if (found) {
         f.lines << (ecuio_session_apply_consent(session, store, print) ==
                             ECUIO_OK
                         ? QStringLiteral("Consent applied: %1 %2")
@@ -477,9 +486,13 @@ void ConsentFlow::wait(ecuio_session_t* session, const ConsentNeed& need,
     m_answering = false;
     m_ask = need.screen;
     m_ask.insert(QStringLiteral("changed"), found.changed);
+    m_ask.insert(QStringLiteral("askAgain"), found.again);
     m_ask.insert(QStringLiteral("limitMs"), m_limitMs);
     m_limit->start(m_limitMs);
-    log(QStringLiteral("Consent asked: %1 %2").arg(need.name, need.version));
+    log(found.again.isEmpty() ? QStringLiteral("Consent asked: %1 %2")
+                                    .arg(need.name, need.version)
+                              : QStringLiteral("Consent asked again: %1 %2: %3")
+                                    .arg(need.name, need.version, found.again));
     emit askChanged();
 }
 

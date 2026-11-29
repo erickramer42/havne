@@ -61,6 +61,7 @@ struct ConsentNeed {
     QVariantMap screen;    // the consent screen's facts (ConsentFlow::ask)
     QVariantList ecus;     // { ecu, rx, levels [{ level, delayMs }] }
     QString refused;       // the connect's failure, "" for none
+    uint32_t set = 0;      // ECUIO_CONSENT_SET_*
 };
 
 // What the connect thread found in the stores
@@ -68,6 +69,7 @@ struct ConsentFound {
     bool waits = false;      // no record: the session waits for an answer
     QStringList lines;       // for the bridge's log
     QVariantMap changed;     // a version change's facts, {} for none
+    QString again;           // core's words why a record asks again
 };
 
 class ConsentFlow : public QObject

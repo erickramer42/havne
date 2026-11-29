@@ -316,6 +316,25 @@ inline std::string refusal_text(const ConsentFacts& f, const char* package,
     return out;
 }
 
+inline std::string again_text(const ConsentFacts& f, uint32_t why,
+                              const char* package, const char* store)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    std::string out = "havne-cli: Havne asks again for this plugin's consent";
+    if (ecuio_consent_line_of(why, &l) == ECUIO_OK) {
+        out += std::string(": ") + l.text;
+    }
+    out += "\n";
+    out += std::string("  Plugin     ") + f.info.id + " " + f.info.version +
+           "   fingerprint " + hex_text(f.fingerprint, 32).substr(0, 16) + "\n";
+    out += std::string("  Read the terms:  havne-cli plugins terms ") +
+           package + "\n";
+    out += "  Then allow this version:  " +
+           give_command(package, store, "<fingerprint>") + "\n";
+    return out;
+}
+
 // The version-change block (the words' section 2, plain): what the store's
 // newest record of the plugin's id says against f
 inline std::string version_change_text(const ConsentFacts& f,

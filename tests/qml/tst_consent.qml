@@ -116,6 +116,16 @@ TestCase {
         compare(find(d, "consentAllowLine").text, data.allow)
         compare(find(d, "consentAllow").text, "Allow")
         compare(findChild(d, "consentChanged_0"), null, "no changes block on a first consent")
+        verify(!find(d, "consentAskAgain").visible, "no reason on a first consent")
+    }
+
+    // A record core asks again for says why, in core's words
+    function test_aRecordAskedAgainSaysWhy() {
+        const why = "Havne's consent text changed since this plugin was allowed."
+        const d = wide(screen({ askAgain: why }))
+        compare(find(d, "consentAskAgain").text, why)
+        verify(find(d, "consentAskAgain").visible)
+        compare(find(d, "consentTitle").text, "Allow this plugin to talk to your car?")
     }
 
     function test_aFirstConsentShowsCoresLinesThePublisherAndTheTerms() {

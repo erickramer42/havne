@@ -70,6 +70,9 @@ def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
         assert store.find(p.fingerprint.upper()) == record
         assert store.latest("talker3") == record
         assert store.records() == [record]
+        assert record.text_version == havne._ecuio.ECUIO_CONSENT_TEXT_VERSION
+        assert record.set == havne._ecuio.ECUIO_CONSENT_SET_CONVERSATION
+        assert store.asks_again(p) is None
         time.sleep(1.1)
         assert store.give(p, p.terms) == record, "a fingerprint given again keeps its second"
         assert len(store.records()) == 1
@@ -82,6 +85,26 @@ def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
         assert no_record.value.name == "INVALID_ARGUMENT"
     with havne.ConsentStore(path) as last:
         assert last.records() == []
+
+
+def test_a_record_made_before_the_text_version_asks_again(tmp_path):
+    p = havne.Plugin(TALKER3)
+    path = tmp_path / "consent.json"
+    with havne.ConsentStore(path) as store:
+        record = store.give(p, p.terms)
+    with open(path, encoding="utf-8") as f:
+        text = json.load(f)
+    for entry in text["entries"]:
+        del entry["text_version"], entry["set"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(text, f)
+    with havne.ConsentStore(path) as store:
+        assert store.find(p.fingerprint).text_version == 0
+        assert store.asks_again(p) == \
+            "Havne's consent text changed since this plugin was allowed."
+        time.sleep(1.1)
+        again = store.give(p, p.terms)
+        assert again.given_utc > record.given_utc and store.asks_again(p) is None
 
 
 def test_a_withdraw_of_the_id_takes_every_record_of_it(tmp_path):
