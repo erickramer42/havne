@@ -176,7 +176,6 @@ inline uint32_t ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
     return refuse(req[0], nrc, out);
 }
 
-/* A clear's answer: 04, or 14 FF FF FF, forgets the lost code */
 inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
                                      uint32_t len, bool functional,
                                      uint8_t* out, bool* handled)

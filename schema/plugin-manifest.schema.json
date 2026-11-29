@@ -953,9 +953,10 @@
       "required": ["request"],
       "properties": {
         "request": {
-          "description": "\"31 01\" and a routine's two bytes, with up to 8 bytes of its option; \"04\"; or \"14 FF FF FF\".",
+          "description": "\"31 01\" and a routine's two bytes, never FF00 or FF01; \"04\"; or \"14 FF FF FF\".",
           "type": "string",
-          "pattern": "^(31 01( [0-9A-F]{2}){2,10}|04|14 FF FF FF)$"
+          "pattern": "^(31 01 [0-9A-F]{2} [0-9A-F]{2}|04|14 FF FF FF)$",
+          "not": {"enum": ["31 01 FF 00", "31 01 FF 01"]}
         },
         "functional": {
           "description": "Sent to every module: a clear's alone.",

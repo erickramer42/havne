@@ -346,6 +346,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         return;
     }
     closing_told(s, o);
+    o.closing_held = held;
     if (written || !f.floor) {
         if (!own_leave(o, e, now_us)) {
             return;

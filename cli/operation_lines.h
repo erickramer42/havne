@@ -263,7 +263,6 @@ inline void operation_waits(Line& l, const ecuio_plugin_t* p, uint32_t index,
     }
 }
 
-// closing [{request, functional}] when the plan declares any
 inline void operation_closing(Line& l, const ecuio_plugin_t* p,
                               uint32_t operation, uint32_t count)
 {

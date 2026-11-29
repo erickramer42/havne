@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -129,6 +130,17 @@ TEST(SessionOperationTest, AClosingClearNeedsItsConfirmation)
             EXPECT_STREQ(ecuio_last_error_detail(), row.words);
         }
     }
+
+    Bench other;
+    ASSERT_NO_FATAL_FAILURE(
+        other.start(made_of(plan_of("programming", kClosing))));
+    other.s->part_written.fetch_or(1u << 1);
+    EXPECT_EQ(
+        other.begin(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR),
+        ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a module was left part-written: a clear sent to every "
+                 "module would reach it; reconnect to recover it");
 }
 
 /* A run that never entered its session sends no routine, its clears
@@ -161,30 +173,41 @@ TEST(SessionOperationTest, AClosingRoutineIsSkippedOutsideTheRunsSession)
     EXPECT_LT(routine, at_of(x.sent, kClear)) << "in the extended session";
 }
 
-/* A closing answer is logged and never judged, a 21 included; a step the
- * adapter didn't send stops the rest */
+/* A closing answer is logged and never judged: a 21 sends nothing
+ * again, a 7E loses no session and no copy; a step the adapter didn't
+ * send stops the rest */
 TEST(SessionOperationTest,
      AClosingStepsAnswerIsLoggedAndAnUnsentOneStopsTheRest)
 {
-    Bench b;
-    b.script = [](const Bytes& q, size_t, session_operation::Answer* out) {
-        if (q != kRoutine) {
-            return false;
-        }
-        out->frames = {{0x7F, 0x31, 0x21}};
-        return true;
-    };
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
-    ASSERT_EQ(b.begin(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
-    EXPECT_EQ(b.count(0x31), 1u) << "a busy closing routine isn't sent again";
-    EXPECT_LT(at_of(b.sent, kClear), b.sent.size());
-    const std::vector<std::string> refused = closing_lines(b.s);
-    ASSERT_FALSE(refused.empty());
-    EXPECT_EQ(refused[0], "run closing  7E8  31 01 FF 02  refused 21");
-
+    for (const uint8_t nrc : {uint8_t{0x21}, uint8_t{0x7E}}) {
+        Bench b;
+        b.script = [nrc](const Bytes& q, size_t,
+                         session_operation::Answer* out) {
+            if (q != kRoutine) {
+                return false;
+            }
+            out->frames = {{0x7F, 0x31, nrc}};
+            return true;
+        };
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(plan_of("programming", kClosing))));
+        ASSERT_EQ(
+            b.begin(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR),
+            ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << int{nrc} << v.words;
+        EXPECT_NE(v.name[0], '\0') << int{nrc};
+        EXPECT_EQ(b.count(0x31), 1u) << int{nrc};
+        EXPECT_LT(at_of(b.sent, kClear), b.sent.size());
+        const std::vector<std::string> refused = closing_lines(b.s);
+        ASSERT_FALSE(refused.empty());
+        char want[64];
+        std::snprintf(want, sizeof want,
+                      "run closing  7E8  31 01 FF 02  refused %02X",
+                      static_cast<unsigned>(nrc));
+        EXPECT_EQ(refused[0], want);
+    }
     Bench u;
     u.unsent = [](const Bytes& q) { return q == kRoutine; };
     ASSERT_NO_FATAL_FAILURE(u.start(made_of(plan_of("programming", kClosing))));
@@ -227,4 +250,64 @@ TEST(SessionOperationTest, APartWrittenModuleGetsNoClosingStep)
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines.back(), "run closing  7E8  14 FF FF FF  skipped: the "
                             "module was left part-written");
+}
+
+/* Each run closes from its first step, the module asked nothing else
+ * while its steps go */
+TEST(SessionOperationTest, EachRunClosesFromItsFirstStepUnderTheHold)
+{
+    session_operation::GuestShape g;
+    g.begin = 0;
+    g.polls = true;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(made(g, plan_of("extended", kClosing))));
+    const Bytes poll = {0x22, 0xD2, 0x10};
+    for (int run = 0; run < 2; ++run) {
+        const size_t from = b.sent.size();
+        ASSERT_EQ(
+            b.begin(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR),
+            ECUIO_OK)
+            << run << ": " << ecuio_last_error_detail();
+        b.until_ended();
+        const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
+        const size_t routine = at_of(sent, kRoutine);
+        const size_t clear = at_of(sent, kClear);
+        ASSERT_LT(clear, sent.size()) << "run " << run;
+        for (size_t i = routine; i < clear; ++i) {
+            EXPECT_NE(sent[i], poll) << "run " << run << " at " << i;
+        }
+    }
+}
+
+/* A recovery whose erase is refused before the floor leaves the module
+ * held: no routine goes to its half image */
+TEST(SessionOperationTest, ARecoveryThatEndsHeldSendsNoRoutine)
+{
+    Bench b;
+    ecuio_sim_flash_faults f;
+    f.silent = true;
+    session_flash::arm(b, f);
+    session_flash::Flash flash = session_flash::sim_flash();
+    flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
+                     R"( {"request": "14 FF FF FF"}])";
+    ASSERT_NO_FATAL_FAILURE(b.start(session_flash::flash_made(flash)));
+    const auto start = [&b](uint32_t flags) {
+        const ecuio_operation_request_t q = session_operation::request(
+            session_flash::kFlags | ECUIO_OPERATION_MAY_CLEAR | flags);
+        return ecuio_session_operation_start_from(
+            b.s, &q, b.folder.str().c_str(), nullptr);
+    };
+    ASSERT_EQ(start(ECUIO_OPERATION_OWN_RESTORE), ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.faults.erase = true;
+    b.node.s.flash.dead = false;
+    const size_t from = b.sent.size();
+    ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
+    const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
+    EXPECT_EQ(at_of(sent, kRoutine), sent.size());
+    EXPECT_EQ(at_of(sent, kClear), sent.size());
 }

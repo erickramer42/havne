@@ -4,6 +4,7 @@
 #include "operation_session.h"
 #include "request_engine.h"
 #include "session.h"
+#include "tier3_ceiling.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -37,8 +38,20 @@ inline char* log_slot(ecuio_session_t* s)
     return l.count < ecuio_run_lines::kMost ? l.text[l.count++] : nullptr;
 }
 
-inline bool offer_closing(session_run& o, ecuio_request_engine* e,
-                          const closing_step& c, int64_t now_us)
+static_assert(ECUIO_PLUGIN_CLOSING_REQUEST_MAX <=
+                  sizeof(ecuio_request_engine::aside),
+              "a functional closing step is one aside");
+static_assert(ECUIO_PLUGIN_CLOSING_REQUEST_MAX <= ECUIO_ENGINE_PDU_SINGLE,
+              "a closing step fits one frame, an ELM327's too");
+
+inline bool closing_done(const session_run& o)
+{
+    return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
+           !o.closing_out;
+}
+
+inline ecuio_talk_offer offer_closing(session_run& o, ecuio_request_engine* e,
+                                      const closing_step& c, int64_t now_us)
 {
     ecuio_talk_request t;
     t.pdu = c.bytes;
@@ -46,15 +59,21 @@ inline bool offer_closing(session_run& o, ecuio_request_engine* e,
     t.echo = c.bytes[0] == 0x31 ? uint8_t{3} : uint8_t{1};
     t.kind = ecuio_talk_kind::closing;
     t.pending_us = static_cast<int32_t>(o.pending_us);
-    if (ecuio_engine_offer_talk(e, o.channel, t, now_us) !=
-        ecuio_talk_offer::taken) {
-        return false;
+    const ecuio_talk_offer taken =
+        ecuio_engine_offer_talk(e, o.channel, t, now_us);
+    if (taken != ecuio_talk_offer::taken) {
+        return taken;
     }
     o.out = true;
     o.closing_out = true;
     o.talk_at = o.channel;
     o.sid = c.bytes[0];
-    return true;
+    return taken;
+}
+
+inline bool module_held(const session_run& o, const ecuio_request_engine* e)
+{
+    return o.closing_held || e->chans[o.channel].part_written;
 }
 
 /* true while a routine goes before the leave */
@@ -62,11 +81,11 @@ inline bool closing_routine(session_run& o, ecuio_request_engine* e,
                             int64_t now_us)
 {
     if (o.closing_at >= o.p->closing.size() || o.closing_stopped ||
-        clears(o.p->closing[o.closing_at]) ||
-        e->chans[o.channel].part_written) {
+        clears(o.p->closing[o.closing_at]) || module_held(o, e)) {
         return false;
     }
-    if (!offer_closing(o, e, o.p->closing[o.closing_at], now_us)) {
+    if (offer_closing(o, e, o.p->closing[o.closing_at], now_us) !=
+        ecuio_talk_offer::taken) {
         o.closing_stopped = true;
         return false;
     }
@@ -81,7 +100,7 @@ inline void log_closing(ecuio_session_t* s, const session_run& o,
         return;
     }
     const closing_step& c = o.p->closing[o.closing_at];
-    char bytes[3 * ECUIO_PLUGIN_CLOSING_MAX] = {};
+    char bytes[3 * ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     for (uint8_t i = 0; i < c.len; ++i) {
         std::snprintf(bytes + (i == 0 ? 0 : 3 * i - 1), 4,
                       i == 0 ? "%02X" : " %02X",
@@ -112,13 +131,21 @@ inline void closing_told(ecuio_session_t* s, session_run& o)
     ++o.closing_at;
 }
 
-inline const char* closing_skip(const session_run& o,
+inline const char* closing_skip(const ecuio_session_t* s, const session_run& o,
                                 const ecuio_request_engine* e,
                                 const closing_step& c)
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (ch.part_written) {
+    if (module_held(o, e) ||
+        (s->part_written.load() & (1u << o.channel)) != 0) {
         return "skipped: the module was left part-written";
+    }
+    if (c.functional && s->part_written.load() != 0) {
+        return "skipped: a module was left part-written";
+    }
+    if (!ecuio_tier3_closing_allowed(c.bytes[0], c.bytes[1]) ||
+        c.len > sizeof e->aside) {
+        return "skipped: outside the closing ceiling";
     }
     if (o.closing_stopped) {
         return "skipped: a closing request wasn't sent";
@@ -139,14 +166,16 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
     closing_told(s, o);
     while (!o.out && o.closing_at < o.p->closing.size()) {
         const closing_step& c = o.p->closing[o.closing_at];
-        if (const char* why = closing_skip(o, e, c)) {
+        if (const char* why = closing_skip(s, o, e, c)) {
             log_closing(s, o, why);
             ++o.closing_at;
             continue;
         }
         if (!c.functional) {
-            if (!offer_closing(o, e, c, now_us)) {
+            if (offer_closing(o, e, c, now_us) != ecuio_talk_offer::taken) {
                 o.closing_stopped = true;
+                log_closing(s, o, "unsent");
+                ++o.closing_at;
                 continue;
             }
             return true;

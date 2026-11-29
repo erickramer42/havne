@@ -225,6 +225,40 @@ ecuio_status_t helper_fits(const plan& p, uint32_t write_bound)
     return ECUIO_OK;
 }
 
+/* A plan's closing steps: their shape, the clear's confirmation, and
+ * a clear sent to every module only where it can go */
+ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
+                             uint32_t flags)
+{
+    for (const ecuio_operation::closing_step& c : p.closing) {
+        if (!ecuio_operation::clears(c) && !ecuio_operation::routine_fits(c)) {
+            return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                          "the plan's closing routine is 31 01 and two bytes, "
+                          "never the erase or the check");
+        }
+    }
+    const uint32_t clear = ecuio_operation::clear_confirm_of(p);
+    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && scheme_of(s->uri) == "elm327") {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "the plan ends by clearing every module's codes, a "
+                      "functional request this ELM327 run doesn't send");
+    }
+    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && s->part_written.load() != 0) {
+        return refuse(ECUIO_ERR_IN_USE,
+                      "a module was left part-written: a clear sent to every "
+                      "module would reach it; reconnect to recover it");
+    }
+    if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      clear == ECUIO_CONFIRM_CLEAR_EVERY
+                          ? "the plan ends by clearing every module's trouble "
+                            "codes: confirm the clear first"
+                          : "the plan ends by clearing the module's trouble "
+                            "codes: confirm the clear first");
+    }
+    return ECUIO_OK;
+}
+
 /* A write-class run's link: J2534, or SocketCAN on no car's bus */
 ecuio_status_t judge_link(const ecuio_session_t* s)
 {
@@ -273,19 +307,8 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
                       "Ready; engine off by the key, not by start-stop; in P "
                       "or neutral with the parking brake on");
     }
-    const uint32_t clear = ecuio_operation::clear_confirm_of(p);
-    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && scheme_of(s->uri) == "elm327") {
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                      "the plan ends by clearing every module's codes, a "
-                      "functional request this ELM327 run doesn't send");
-    }
-    if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      clear == ECUIO_CONFIRM_CLEAR_EVERY
-                          ? "the plan ends by clearing every module's trouble "
-                            "codes: confirm the clear first"
-                          : "the plan ends by clearing the module's trouble "
-                            "codes: confirm the clear first");
+    if (const ecuio_status_t c = judge_closing(s, p, flags); c != ECUIO_OK) {
+        return c;
     }
     if (flash && (flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -369,6 +392,10 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.cancel.store(false);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
+    o.closing_at = 0;
+    o.closing_out = o.closing_aside = o.closing_stopped = false;
+    o.closing_held = false;
+    o.closing_told = true;
     o.checking = false;
     o.status_logged = 0;
     o.talk_at = channel;

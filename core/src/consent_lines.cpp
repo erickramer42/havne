@@ -136,6 +136,11 @@ constexpr line_row kLines[] = {
      "back. Until it finishes, the module may not run and the vehicle may "
      "not start. Where you skipped the copy, a recovery can only send the "
      "image again."},
+    {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, 0, kAction, "closing-routine", "",
+     "This run ends by starting a routine on the module before it leaves "
+     "the run's session: the plan's closing step names its number. Havne "
+     "can't check what the routine does; the plugin's publisher answers "
+     "for it."},
     {ECUIO_CONSENT_LINE_CLEAR_MODULE, 0, kAction, "clear-module", "",
      "This run ends by clearing the module's trouble codes: they and their "
      "freeze frames are gone, and its emissions readiness monitors start "
@@ -225,6 +230,8 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, kWrites},
     {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
+    {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
+     ECUIO_CONFIRM_ROUTINE},
     {ECUIO_CONSENT_LINE_CLEAR_MODULE, kDump | kWrites, ECUIO_CONFIRM_CLEAR},
     {ECUIO_CONSENT_LINE_CLEAR_EVERY, kDump | kWrites,
      ECUIO_CONFIRM_CLEAR_EVERY},
@@ -404,11 +411,12 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     }
     const uint32_t clear =
         confirm & (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY);
-    const uint32_t kind = confirm & ~(ECUIO_CONFIRM_REPEAT | clear);
+    const uint32_t routine = confirm & ECUIO_CONFIRM_ROUTINE;
+    const uint32_t kind = confirm & ~(ECUIO_CONFIRM_REPEAT | clear | routine);
     const bool repeat = (confirm & ECUIO_CONFIRM_REPEAT) != 0;
     if (kind < ECUIO_CONFIRM_UNLOCK || kind > ECUIO_CONFIRM_RECOVERY ||
         (repeat && kind != ECUIO_CONFIRM_FLASH) ||
-        (clear != 0 && kind == ECUIO_CONFIRM_UNLOCK) ||
+        ((clear | routine) != 0 && kind == ECUIO_CONFIRM_UNLOCK) ||
         out->struct_size < sizeof(ecuio_consent_line_t)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
@@ -419,7 +427,9 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     for (const confirm_row& c : kConfirm) {
         const line_row& row = row_of(c.id);
         if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0) ||
-            (c.needs != 0 && c.needs != shown)) {
+            (c.needs == ECUIO_CONFIRM_ROUTINE && routine == 0) ||
+            (c.needs != 0 && c.needs != ECUIO_CONFIRM_ROUTINE &&
+             c.needs != shown)) {
             continue;
         }
         if (seen++ == index) {

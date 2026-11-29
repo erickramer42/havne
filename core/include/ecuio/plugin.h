@@ -353,6 +353,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_AGAIN_WRITES         38u
 #define ECUIO_CONSENT_LINE_CLEAR_MODULE         39u
 #define ECUIO_CONSENT_LINE_CLEAR_EVERY          40u
+#define ECUIO_CONSENT_LINE_CLOSING_ROUTINE      41u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -417,6 +418,8 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 /* Not UNLOCK: the plan clears codes on its module, or (EVERY) on all */
 #define ECUIO_CONFIRM_CLEAR       0x200u
 #define ECUIO_CONFIRM_CLEAR_EVERY 0x400u
+/* Not UNLOCK: the plan ends with a routine on its module */
+#define ECUIO_CONFIRM_ROUTINE 0x800u
 
 /* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
@@ -797,10 +800,11 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  *     "routine" (one of the start routines; "option", 1 to
  *     ECUIO_PLUGIN_MAX_OPTION bytes of hex, follows its id in the 31 01),
  *     both "programming". The window shares no address with a range.
- *   - "closing", at most ECUIO_PLUGIN_MAX_CLOSING, sent once as the run
- *     ends, saved or not, its answers logged: "31 01" with a routine
- *     (the module's, before the leave), then "04" or "14 FF FF FF",
- *     "functional": true for every module, after it.
+ *   - "closing", at most ECUIO_PLUGIN_MAX_CLOSING_STEPS, sent once as
+ *     the run ends, saved or not, its answers logged: "31 01" with a
+ *     routine's two bytes and no option, never FF00 or FF01 (the module's,
+ *     before the leave), then "04" or "14 FF FF FF", "functional": true
+ *     for every module, after it.
  *
  * A step kind or a session this Havne doesn't run is refused by its
  * name, so a later Havne's plan never half-loads. Core derives three
@@ -812,8 +816,8 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_PLUGIN_MAX_OPERATIONS 8u
 #define ECUIO_PLUGIN_MAX_STEPS      64u
 #define ECUIO_PLUGIN_MAX_IDENTS     8u
-#define ECUIO_PLUGIN_MAX_CLOSING    4u
-#define ECUIO_PLUGIN_CLOSING_MAX    12u
+#define ECUIO_PLUGIN_MAX_CLOSING_STEPS     4u
+#define ECUIO_PLUGIN_CLOSING_REQUEST_MAX   4u
 #define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
 
 /* ecuio_plugin_operation_t.kind, append-only */

@@ -707,7 +707,7 @@ TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
 TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
 {
     Op op;
-    op.extra = R"(, "closing": [{"request": "31 01 FF 02 01"},)"
+    op.extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
                R"( {"request": "04", "functional": true},)"
                R"( {"request": "14 FF FF FF"}])";
     ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
@@ -718,7 +718,7 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
     const struct {
         std::vector<uint8_t> request;
         uint32_t flags;
-    } want[] = {{{0x31, 0x01, 0xFF, 0x02, 0x01}, 0},
+    } want[] = {{{0x31, 0x01, 0xFF, 0x02}, 0},
                 {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
                 {{0x14, 0xFF, 0xFF, 0xFF}, 0}};
     for (uint32_t i = 0; i < 3; ++i) {
@@ -748,11 +748,19 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
         std::string words;
     } refused[] = {
         {R"([{"request": "11 01"}])",
-         what + " is \"31 01\" with a routine's two bytes and its option, "
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
                 "\"04\" or \"14 FF FF FF\""},
         {R"([{"request": "14 00 00 01"}])",
-         what + " is \"31 01\" with a routine's two bytes and its option, "
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
                 "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 00"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 01"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 02 01"}])",
+         what + "'s request is 14 bytes; it takes 2 to 11"},
         {R"([{"request": "31 01 FF 02", "functional": true}])",
          what + "'s routine goes to the plan's module alone: it takes no "
                 "\"functional\""},

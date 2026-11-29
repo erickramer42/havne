@@ -104,7 +104,7 @@ struct flash {
 };
 
 struct closing_step {
-    uint8_t bytes[ECUIO_PLUGIN_CLOSING_MAX] = {};
+    uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     uint8_t len = 0;
     bool functional = false;
 };
@@ -137,7 +137,13 @@ inline bool clears(const closing_step& c)
     return c.bytes[0] == 0x04 || c.bytes[0] == 0x14;
 }
 
-/* ECUIO_CONFIRM_CLEAR, _CLEAR_EVERY or 0: what the plan's closing clears */
+/* 31 01 and a routine's two bytes, not the standard erase or check */
+inline bool routine_fits(const closing_step& c)
+{
+    return c.len == 4 && c.bytes[0] == 0x31 && c.bytes[1] == 0x01 &&
+           !(c.bytes[2] == 0xFF && (c.bytes[3] == 0x00 || c.bytes[3] == 0x01));
+}
+
 inline uint32_t clear_confirm_of(const plan& p)
 {
     uint32_t c = 0;
@@ -150,6 +156,7 @@ inline uint32_t clear_confirm_of(const plan& p)
     }
     return c;
 }
+
 
 /* The most an unsigned value of n bytes (1 to 4) holds */
 constexpr uint64_t most_of(unsigned n)

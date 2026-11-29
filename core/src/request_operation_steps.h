@@ -817,7 +817,8 @@ inline void check_step(ecuio_session_t* s, session_run& o,
 inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
-    if (o.own == own_step::none || o.own == own_step::left) {
+    if ((o.own == own_step::none || o.own == own_step::left) &&
+        closing_done(o)) {
         e->operation_hold = false;
     }
     if (o.out) {

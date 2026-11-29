@@ -113,6 +113,7 @@ constexpr uint32_t kConfirms[] = {ECUIO_CONFIRM_UNLOCK,
                                   ECUIO_CONFIRM_RECOVERY,
                                   ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT,
                                   ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR,
+                                  ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_ROUTINE,
                                   ECUIO_CONFIRM_FLASH |
                                       ECUIO_CONFIRM_CLEAR_EVERY};
 
@@ -318,9 +319,11 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
                       exposures,
                       {road, data, own}}));
     EXPECT_EQ(
-        confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR),
+        confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |
+                  ECUIO_CONFIRM_ROUTINE),
         (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
                                ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+                               ECUIO_CONSENT_LINE_CLOSING_ROUTINE,
                                ECUIO_CONSENT_LINE_CLEAR_MODULE,
                                ECUIO_CONSENT_LINE_EMISSIONS_READ,
                                ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
@@ -333,6 +336,9 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
         << "every module's clear names the wider";
     ecuio_consent_line_t none{};
     none.struct_size = sizeof none;
+    EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_UNLOCK | ECUIO_CONFIRM_ROUTINE,
+                                 0, &none),
+              ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_UNLOCK | ECUIO_CONFIRM_CLEAR, 0,
                                  &none),
               ECUIO_ERR_INVALID_ARGUMENT)
@@ -377,7 +383,7 @@ TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
     for (const uint32_t c : {0u, 7u, ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_RESTORE_FILE | ECUIO_CONFIRM_REPEAT,
-                             ECUIO_CONFIRM_FLASH | 0x800u}) {
+                             ECUIO_CONFIRM_FLASH | 0x1000u}) {
         EXPECT_EQ(ecuio_confirm_line(c, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
             << c;
     }
@@ -589,6 +595,6 @@ TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "75b144adb513f37813066999858f30d3d673cf80c3b613df8e9c623f7bc25a7b")
+        "57b1b037722680b2f8bf3882b2b40484307fc4deef990c5fe29ccee5b7531581")
         << "a confirmation's own words";
 }
