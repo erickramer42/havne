@@ -47,17 +47,18 @@ TEST(BridgeTest, AnUnansweredModuleReadsNoResponse)
     r.count_outcome = ECUIO_DIAG_UNANSWERED;
     r.list_outcome = ECUIO_DIAG_UNANSWERED;
     const ecuio_channel_diagnostics_t standard{};
-    EXPECT_EQ(BridgeFormats::moduleCodesEntry(r, standard, false)
+    EXPECT_EQ(BridgeFormats::moduleCodesEntry(r, standard, QString())
                   .value("outcome")
                   .toString(),
               QStringLiteral("no_response"));
-    EXPECT_EQ(BridgeFormats::moduleCodesText(r, standard, false).toStdString(),
-              "ECU 0x7E9 enhanced codes: no response");
     EXPECT_EQ(
-        BridgeFormats::moduleCodesEntry(ecuio_module_codes_t{}, standard, false)
-            .value("outcome")
-            .toString(),
-        QStringLiteral("not_read"));
+        BridgeFormats::moduleCodesText(r, standard, QString()).toStdString(),
+        "ECU 0x7E9 enhanced codes: no response");
+    EXPECT_EQ(BridgeFormats::moduleCodesEntry(ecuio_module_codes_t{}, standard,
+                                              QString())
+                  .value("outcome")
+                  .toString(),
+              QStringLiteral("not_read"));
 }
 
 TEST(BridgeTest, AModuleThatReadsItsCodesOnlyInTheSessionSaysSo)
@@ -70,11 +71,39 @@ TEST(BridgeTest, AModuleThatReadsItsCodesOnlyInTheSessionSaysSo)
     r.list_outcome = ECUIO_DIAG_REFUSED;
     r.list_nrc = 0x7F;
     const ecuio_channel_diagnostics_t standard{};
-    EXPECT_EQ(BridgeFormats::moduleCodesText(r, standard, false).toStdString(),
-              "ECU 0x7E9 enhanced codes: refused (7F 19 7F): the module reads "
-              "its codes only in its extended session");
-    EXPECT_TRUE(BridgeFormats::moduleCodesText(r, standard, true)
-                    .endsWith(QStringLiteral(", connect with ?session=03")));
+    EXPECT_EQ(
+        BridgeFormats::moduleCodesText(r, standard, QString()).toStdString(),
+        "ECU 0x7E9 enhanced codes: refused (7F 19 7F): the module reads "
+        "its codes only in its extended session");
+    EXPECT_TRUE(
+        BridgeFormats::moduleCodesText(r, standard, QStringLiteral("uri"))
+            .endsWith(QStringLiteral(", connect with ?session=03")));
+    EXPECT_TRUE(
+        BridgeFormats::moduleCodesText(r, standard, QStringLiteral("consent"))
+            .endsWith(QStringLiteral(", allow the plugin that declares it in "
+                                     "Settings, Plugins, then connect again")));
+    EXPECT_TRUE(
+        BridgeFormats::moduleCodesText(r, standard, QStringLiteral("read"))
+            .endsWith(QStringLiteral(
+                ", read one of its signals to open its session")));
+}
+
+TEST(BridgeTest, ADeclaredSessionWithNoConsentIsTheWayInOverTheUriKey)
+{
+    ecuio_channel_support_t s{};
+    s.session_idle = ECUIO_SESSION_IDLE_NOT_ALLOWED;
+    EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("consent"));
+    EXPECT_EQ(BridgeFormats::sessionWay(s, false), QStringLiteral("consent"));
+    s.session_idle = ECUIO_SESSION_IDLE_NOT_READ;
+    EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("read"));
+    EXPECT_EQ(BridgeFormats::sessionWay(s, false), QStringLiteral("read"));
+    for (const uint8_t idle :
+         {ECUIO_SESSION_IDLE_NONE, ECUIO_SESSION_IDLE_DEFAULT,
+          ECUIO_SESSION_IDLE_STANDARD, ECUIO_SESSION_IDLE_OFF}) {
+        s.session_idle = idle;
+        EXPECT_EQ(BridgeFormats::sessionWay(s, true), QStringLiteral("uri"));
+        EXPECT_EQ(BridgeFormats::sessionWay(s, false), QString());
+    }
 }
 
 TEST(BridgeTest, AClearsSavedFileHoldsTheEnhancedCodes)

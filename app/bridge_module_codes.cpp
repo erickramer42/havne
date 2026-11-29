@@ -72,7 +72,7 @@ uint32_t heldOf(const ecuio_module_codes_t& r)
 QVariantMap
 BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
                                 const ecuio_channel_diagnostics_t& standard,
-                                bool sessionOffered)
+                                const QString& sessionWay)
 {
     QVariantMap m;
     const QString outcome = outcomeKey(r);
@@ -86,7 +86,7 @@ BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
         refused ? QStringLiteral("7F 19 %1").arg(hexByte(r.list_nrc))
                 : QString();
     m[QStringLiteral("extendedOnly")] = refused && r.list_nrc == kExtendedOnly;
-    m[QStringLiteral("sessionOffered")] = sessionOffered;
+    m[QStringLiteral("sessionWay")] = sessionWay;
     QStringList codes, titles, state, cls;
     QVariantList lamp, emissions;
     const uint32_t held = listCodes(r) ? heldOf(r) : 0;
@@ -114,9 +114,9 @@ BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
 QString
 BridgeFormats::moduleCodesText(const ecuio_module_codes_t& r,
                                const ecuio_channel_diagnostics_t& standard,
-                               bool sessionOffered)
+                               const QString& sessionWay)
 {
-    const QVariantMap e = moduleCodesEntry(r, standard, sessionOffered);
+    const QVariantMap e = moduleCodesEntry(r, standard, sessionWay);
     const QString head =
         QStringLiteral("ECU %1 enhanced codes: ").arg(hexId(r.rx_id));
     const QString outcome = e.value(QStringLiteral("outcome")).toString();
@@ -133,7 +133,14 @@ BridgeFormats::moduleCodesText(const ecuio_module_codes_t& r,
         if (e.value(QStringLiteral("extendedOnly")).toBool()) {
             text += QStringLiteral(
                 ": the module reads its codes only in its extended session");
-            if (sessionOffered) {
+            if (sessionWay == QLatin1String("consent")) {
+                text += QStringLiteral(
+                    ", allow the plugin that declares it in Settings, "
+                    "Plugins, then connect again");
+            } else if (sessionWay == QLatin1String("read")) {
+                text += QStringLiteral(
+                    ", read one of its signals to open its session");
+            } else if (sessionWay == QLatin1String("uri")) {
                 text += QStringLiteral(", connect with ?session=03");
             }
         }
@@ -302,14 +309,27 @@ void SessionBridge::pollModuleCodes()
         if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 && r.read_id != 0 &&
             r.read_id != m_codesLogged[c]) {
             m_codesLogged[c] = r.read_id;
-            emit logMessage(moduleCodesText(r, m_diagnosticsShown[c],
-                                            sessionOffered(m_currentUri)));
+            emit logMessage(moduleCodesText(
+                r, m_diagnosticsShown[c],
+                sessionWay(m_supportReports[c], sessionOffered(m_currentUri))));
         }
     }
     if (changed && m_diagnosticsShownCount > 0) {
         rebuildDiagnostics();
     }
     advanceCodesVisit();
+}
+
+QString BridgeFormats::sessionWay(const ecuio_channel_support_t& s,
+                                  bool offered)
+{
+    if (s.session_idle == ECUIO_SESSION_IDLE_NOT_ALLOWED) {
+        return QStringLiteral("consent");
+    }
+    if (s.session_idle == ECUIO_SESSION_IDLE_NOT_READ) {
+        return QStringLiteral("read");
+    }
+    return offered ? QStringLiteral("uri") : QString();
 }
 
 bool BridgeFormats::sessionOffered(const QString& uri)
