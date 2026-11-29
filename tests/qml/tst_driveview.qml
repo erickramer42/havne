@@ -536,17 +536,10 @@ DriveViewKit {
         verify(s.dash.drivePart.barsUp, "not hidden behind the view")
     }
 
-    function test_onlyAFaultRaisesTheBars_data() {
-        return [{ tag: "fault", state: "fault", want: true }, { tag: "ok", state: "ok", want: false },
-                { tag: "quiet", state: "quiet", want: false },
-                { tag: "requests", state: "requests", want: false },
-                { tag: "stopped", state: "stopped", want: false },
-                { tag: "degraded", state: "degraded", want: false }]
-    }
-
-    function test_onlyAFaultRaisesTheBars(data) {
+    function test_onlyAFaultRaisesTheBars() {
         const s = phoneMain()
-        compare(s.dash.drivePart.raisesBars(data.state), data.want)
+        for (const state of ["fault", "ok", "quiet", "requests", "stopped", "degraded"])
+            compare(s.dash.drivePart.raisesBars(state), state === "fault", state)
     }
 
     function test_quietDoesntReveal() {

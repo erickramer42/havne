@@ -535,7 +535,7 @@ DashboardKit {
         const page = createTemporaryObject(pageComponent, testCase)
         const tach = gauges(page)["Engine speed"]
         connect("replay://" + Harness.replayFixtures
-                + "/2026-10-25-engine-start?profile=obd2&speed=100")
+                + "/2026-10-25-engine-start?profile=obd2&speed=max")
         tryVerify(() => tach.hasValue, 5000, "the tach reads")
         tryVerify(() => tach.stale, 20000, "the replay's end leaves it stale")
         Bridge.disconnectSession()
