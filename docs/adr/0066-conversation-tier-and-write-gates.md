@@ -1336,6 +1336,15 @@ taken only when the user runs them. This record does not build them.
   bootloader and the car's unlock and flash tests are v0.9.1's. Where this
   record says v0.9.0 carries them or checks that the consent gate is in,
   read v0.9.1.
+- **2026-11-28, the sandboxed-code sequence moves to v0.10.0.** The
+  write path's sandboxed-code sequence (section 3, option 4's second
+  case) and the second, non-UDS simulated bootloader that proves it
+  (section 3.3) are v0.10.0's, with the rest of a plugin's conversation.
+  v0.9.1 carries the declarative UDS plan (section 3.4) behind gates 1 to
+  3, with its multi-step form and the UDS kernel-loader bootloader that
+  proves it (the appendix of 2026-11-18, items 1 to 3). Where this record
+  places the sandboxed-code sequence or section 3.3's bootloader in
+  v0.9.1, read v0.10.0.
 
 ### Step 1 as built: the runtime and the sandbox (2026-11-17)
 
