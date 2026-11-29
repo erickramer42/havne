@@ -244,13 +244,16 @@ TEST(PluginOperationTest, AFunctionalRequestIsSuppressedAndOnlyOneOfTwo)
         return why(k);
     };
     const std::string refused =
-        "a functional request is \"10 82\", or \"3E 80\" with its "
+        "a functional request is \"10 82\", alone or with both "
+        "\"every_ms\" and \"for_ms\", or \"3E 80\" with its "
         "\"every_ms\", each once: nothing else goes to every module";
     for (const char* f :
          {R"([{"request": "10 02"}])",
           R"([{"request": "3E 00", "every_ms": 2000}])",
           R"([{"request": "11 81"}])", R"([{"request": "10 81"}])",
-          R"([{"request": "10 82", "every_ms": 2000}])",
+          R"([{"request": "10 82", "every_ms": 5}])",
+          R"([{"request": "10 82", "for_ms": 200}])",
+          R"([{"request": "3E 80", "every_ms": 2000, "for_ms": 200}])",
           R"([{"request": "3E 80"}])",
           R"([{"request": "10 82"}, {"request": "10 82"}])",
           R"([{"request": "3E 80", "every_ms": 2000}, )"
@@ -263,6 +266,12 @@ TEST(PluginOperationTest, AFunctionalRequestIsSuppressedAndOnlyOneOfTwo)
     EXPECT_NE(
         with(R"([{"request": "3E 80", "every_ms": 4501}])").find("every_ms"),
         std::string::npos);
+    EXPECT_NE(with(R"([{"request": "10 82", "every_ms": 1001, "for_ms": 200}])")
+                  .find("every_ms"),
+              std::string::npos);
+    EXPECT_NE(with(R"([{"request": "10 82", "every_ms": 5, "for_ms": 30001}])")
+                  .find("for_ms"),
+              std::string::npos);
     EXPECT_NE(with(R"([{"request": "10 82", "to": "physical"}])")
                   .find("unknown key 'to'"),
               std::string::npos)
@@ -278,6 +287,33 @@ TEST(PluginOperationTest, AFunctionalRequestIsSuppressedAndOnlyOneOfTwo)
     EXPECT_EQ(out.quiet_session, 0);
     EXPECT_EQ(out.quiet_keepalive, 0);
     EXPECT_EQ(out.keepalive_ms, 0u);
+    EXPECT_EQ(out.quiet_every_ms, 0u);
+}
+
+TEST(PluginOperationTest, AQuieterIsABurstWithASettleWhenItSaysSo)
+{
+    Kernel k;
+    k.functional = R"([{"request": "10 82", "every_ms": 5, "for_ms": 400}])";
+    k.plan_extra = R"(, "settle_ms": 250)";
+    ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+    const Plugin p = load_packed(made(k).json(), &s);
+    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_plugin_operation_kernel_t out{};
+    out.struct_size = sizeof out;
+    ASSERT_EQ(ecuio_plugin_operation_kernel(p.get(), 0, &out), ECUIO_OK);
+    EXPECT_EQ(out.quiet_session, 0x82);
+    EXPECT_EQ(out.quiet_every_ms, 5u);
+    EXPECT_EQ(out.quiet_for_ms, 400u);
+    ecuio_plugin_operation_timing_t t{};
+    t.struct_size = sizeof t;
+    ASSERT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &t), ECUIO_OK);
+    EXPECT_EQ(t.settle_ms, 250u);
+    k.plan_extra = R"(, "settle_ms": 10001)";
+    EXPECT_NE(why(k).find("settle_ms"), std::string::npos);
+    k.functional = R"([{"request": "3E 80", "every_ms": 2000}])";
+    k.plan_extra = R"(, "settle_ms": 250)";
+    EXPECT_EQ(why(k), "operation 'kernel-read''s settle_ms follows its "
+                      "kernel's functional \"10 82\": it names none");
 }
 
 TEST(PluginOperationTest, AHelpersFileIsABinFileTheManifestNames)

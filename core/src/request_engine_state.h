@@ -428,6 +428,9 @@ struct ecuio_engine_channel {
      * through its close; it was waiting for a filter before (else closed) */
     bool visiting = false;
     bool visit_from_no_room = false;
+    /* a run's own session, before its entry is handed: nothing kept */
+    bool taken = false;
+    bool run_entry = false;
 };
 
 /* Whether module ch asks anything new: open */
@@ -502,7 +505,7 @@ struct ecuio_request_engine {
     uint32_t chan_count = 0;
     bool probe = false;         /* section 4 on: walks run, explicit answers drop */
     /* An operation's run holds the session (request_operation.h): each
-     * open module sends a one-shot it had taken, a key, its session's
+     * open module sends a one-shot it had taken, a key, the run's own
      * entry, a talk and its keep-alive, and nothing else; a module that
      * isn't open, or is visiting, sends nothing until the hold ends */
     bool operation_hold = false;

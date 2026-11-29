@@ -411,6 +411,47 @@ TEST(EngineHoldTest, TheNextEventIsATalksOrTheSessionsAlone)
     EXPECT_EQ(wire(&s.e, 0, ECUIO_ENGINE_ONCE), kMemory);
 }
 
+/* Under the hold no session is entered but the run's own: one quiet past
+ * S3 is kept, one lost waits for the hold's end with no wake for it, and
+ * one the run took is neither kept nor entered */
+TEST(EngineHoldTest, NoSessionIsEnteredButTheRunsOwn)
+{
+    Side s;
+    ASSERT_NO_FATAL_FAILURE(two_in_session(s));
+    const Bytes entry = {0x10, 0x03};
+    s.e.operation_hold = true;
+    ecuio_engine_session_taken(&s.e, 1);
+    size_t from = s.sent.size();
+    s.now += ECUIO_ENGINE_S3_LATE_US;
+    s.until(s.now + 20 * kMs);
+    EXPECT_EQ(s.count(entry, from), 0u) << "a 10 03 would lock the level";
+    EXPECT_EQ(s.count(kKeep, from), 1u);
+    EXPECT_EQ(s.on(1, from), 0u) << "the taken session is the run's";
+
+    ecuio_engine_session_step(s.e.chans[0], ECUIO_SESSION_STATE_ENTERING);
+    from = s.sent.size();
+    s.now += ECUIO_ENGINE_S3_US;
+    EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), INT64_MAX);
+    s.until(s.now + 20 * kMs);
+    EXPECT_EQ(s.sent.size(), from);
+
+    s.e.chans[0].run_entry = true;
+    s.until(s.now + 20 * kMs);
+    EXPECT_EQ(s.count(entry, from), 1u) << "the run's own entry";
+    EXPECT_EQ(s.on(1, from), 0u);
+
+    s.e.chans[0].run_entry = false;
+    s.e.operation_hold = false;
+    ecuio_engine_session_returned(&s.e, 1);
+    from = s.sent.size();
+    s.until(s.now + 20 * kMs);
+    size_t entered = 0;
+    for (size_t i = from; i < s.sent.size(); ++i) {
+        entered += s.sent[i] == std::make_pair(1u, entry) ? 1u : 0u;
+    }
+    EXPECT_EQ(entered, 1u) << "its own session, entered again once returned";
+}
+
 /* J2534's turns around a segmented reply are for the rotation: under an
  * operation's hold the pass is the plain one */
 TEST(EngineHoldTest, TheJ2534HoldStandsAsideForIt)

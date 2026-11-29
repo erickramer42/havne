@@ -73,6 +73,8 @@ struct kernel {
     uint8_t quiet_session = 0;   /* 0x82 or 0 */
     uint8_t quiet_keepalive = 0; /* 0x80 or 0 */
     uint32_t keepalive_ms = 0;
+    uint32_t quiet_every_ms = 0;
+    uint32_t quiet_for_ms = 0;
     std::string download_name;
     std::string routine_name;
     std::string file;
@@ -114,6 +116,11 @@ struct plan {
     bool has_kernel = false;
     kernel helper;
     uint32_t leave = 0; /* a programming plan's ECUIO_OPERATION_LEAVE_* */
+    uint32_t entry_wait_ms = 0;
+    uint32_t settle_ms = 0;
+    uint32_t unlock_pause_ms = 0;
+    uint32_t step_pause_ms = 0;
+    uint32_t retry_ms = 0;
     bool has_flash = false;
     flash writes;
 };

@@ -146,6 +146,39 @@ std::set<uint32_t> reply_ids(const std::vector<ecuio_sim_reply_t>& r)
 
 } // namespace
 
+// boot= is the engine ECU's bootloader: 1 its defaults, each item its own;
+// the counts beside it are faults=
+TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
+{
+    const ecuio_sim_boot defaults = parsed("mock://sim?boot=1").boot;
+    EXPECT_TRUE(defaults.on);
+    EXPECT_EQ(defaults.burst, ecuio_sim_boot{}.burst);
+    EXPECT_FALSE(parsed("mock://sim").boot.on);
+    const ecuio_sim_boot b =
+        parsed("mock://sim?boot=burst:5,gap:10,switch:0,p2:25,p2star:4000,"
+               "early:300")
+            .boot;
+    EXPECT_EQ(b.burst, 5u);
+    EXPECT_EQ(b.gap_us, 10000);
+    EXPECT_EQ(b.switch_us, 0);
+    EXPECT_EQ(b.p2_ms, 25u);
+    EXPECT_EQ(b.p2star_ms, 4000u);
+    EXPECT_EQ(b.early_us, 300000);
+    const std::string words =
+        "boot takes 1, or burst:<n>, gap:<ms>, switch:<ms>, p2:<ms>, "
+        "p2star:<ms> (in tens) and early:<ms>, comma-separated";
+    for (const char* bad : {"mock://sim?boot=p2star:4005",
+                            "mock://sim?boot=burst:0", "mock://sim?boot=on"}) {
+        EXPECT_EQ(refusal(bad), words) << bad;
+    }
+    const ecuio_sim_faults f =
+        parsed("mock://sim?faults=entryunanswered:1,seeddelay:2,busyrepeat:3")
+            .faults;
+    EXPECT_EQ(f.entry_unanswered, 1u);
+    EXPECT_EQ(f.seed_delay, 2u);
+    EXPECT_EQ(f.busy, 3u);
+}
+
 // @<reply ID> aims a fault at one module: kept apart from the faults for
 // every module, in any case of hex, beside them in one list
 TEST(SimEcuTest, AFaultAimsAtOneModuleByItsReplyId)
@@ -170,8 +203,9 @@ TEST(SimEcuTest, AnAimsRefusalsNameTheirCause)
 {
     const std::string shape =
         "faults: 'late:3@' isn't <fault>:<n>[@<reply ID>], the fault one of "
-        "silent, late, pending, bad_sequence, stalled, relock, sessionlost or "
-        "sessionrefused, n from 1 to 10000 and the reply ID 11-bit hex";
+        "silent, late, pending, bad_sequence, stalled, relock, sessionlost, "
+        "sessionrefused, entryunanswered, seeddelay or busyrepeat, n from 1 "
+        "to 10000 and the reply ID 11-bit hex";
     EXPECT_EQ(refusal("mock://sim?faults=late:3@"), shape);
     for (const char* bad :
          {"mock://sim?faults=late:3@800", "mock://sim?faults=late:3@7EG",

@@ -296,6 +296,12 @@ typedef char abi_plugin_operation_id_check
     [(offsetof(ecuio_plugin_operation_t, id) == 48) ? 1 : -1];
 typedef char abi_plugin_operation_title_check
     [(offsetof(ecuio_plugin_operation_t, title) == 80) ? 1 : -1];
+typedef char abi_plugin_timing_size_check
+    [(sizeof(ecuio_plugin_operation_timing_t) == 48) ? 1 : -1];
+typedef char abi_plugin_timing_entry_wait_check
+    [(offsetof(ecuio_plugin_operation_timing_t, entry_wait_ms) == 8) ? 1 : -1];
+typedef char abi_plugin_timing_retry_check
+    [(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24) ? 1 : -1];
 typedef char abi_plugin_step_size_check
     [(sizeof(ecuio_plugin_operation_step_t) == 88) ? 1 : -1];
 typedef char abi_plugin_step_address_check
@@ -318,6 +324,11 @@ typedef char abi_plugin_kernel_quiet_check
     [(offsetof(ecuio_plugin_operation_kernel_t, quiet_session) == 44) ? 1 : -1];
 typedef char abi_plugin_kernel_keepalive_check
     [(offsetof(ecuio_plugin_operation_kernel_t, keepalive_ms) == 48) ? 1 : -1];
+typedef char abi_plugin_kernel_quiet_every_check
+    [(offsetof(ecuio_plugin_operation_kernel_t, quiet_every_ms) == 56) ? 1
+                                                                       : -1];
+typedef char abi_plugin_kernel_quiet_for_check
+    [(offsetof(ecuio_plugin_operation_kernel_t, quiet_for_ms) == 60) ? 1 : -1];
 typedef char abi_plugin_kernel_stays_check
     [(offsetof(ecuio_plugin_operation_kernel_t, stays) == 52) ? 1 : -1];
 typedef char abi_plugin_flash_size_check

@@ -66,7 +66,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_recovery_image.cpp
     test_session_restore.cpp
     test_session_identity.cpp
-    test_session_operation_held.cpp)
+    test_session_operation_held.cpp test_session_operation_opening.cpp)
 
 # core/src for mock_drive_cycle.h and link_health.h, which are internal
 # (test_obd2 precedent).

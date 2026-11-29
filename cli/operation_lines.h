@@ -225,6 +225,35 @@ inline void operation_ident(Line& l, const ecuio_plugin_t* p,
     l.ch('}');
 }
 
+inline void wait_key(Line& l, const char* key, uint32_t ms)
+{
+    if (ms != 0) {
+        l.key(key);
+        l.u64(ms);
+    }
+}
+
+inline void operation_waits(Line& l, const ecuio_plugin_t* p, uint32_t index,
+                            const ecuio_plugin_operation_t& o)
+{
+    ecuio_plugin_operation_timing_t t{};
+    t.struct_size = sizeof t;
+    if (ecuio_plugin_operation_timing(p, index, &t) == ECUIO_OK) {
+        wait_key(l, "entry_wait_ms", t.entry_wait_ms);
+        wait_key(l, "settle_ms", t.settle_ms);
+        wait_key(l, "unlock_pause_ms", t.unlock_pause_ms);
+        wait_key(l, "step_pause_ms", t.step_pause_ms);
+        wait_key(l, "retry_ms", t.retry_ms);
+    }
+    ecuio_plugin_operation_kernel_t k{};
+    k.struct_size = sizeof k;
+    if (o.kind == ECUIO_OPERATION_KIND_KERNEL_READ &&
+        ecuio_plugin_operation_kernel(p, index, &k) == ECUIO_OK) {
+        wait_key(l, "quiet_every_ms", k.quiet_every_ms);
+        wait_key(l, "quiet_for_ms", k.quiet_for_ms);
+    }
+}
+
 // {"type":"operation", package, id, kind, class ("read" when every step
 // only reads: core derives it, a manifest never states it), title, ecu
 // (its id among the conversation's ecus), level, leave (a programming
@@ -264,6 +293,7 @@ inline void operation_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
         const char* leave = operation_leave_word(o.leave);
         l.string(leave, std::strlen(leave));
     }
+    operation_waits(l, p, index, o);
     l.key("unlock_sessions");
     l.u64(o.unlock_sessions);
     l.key("image_bytes");

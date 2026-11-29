@@ -168,7 +168,6 @@ PhoneKit {
             tryVerify(() => find(page, "clearCodes").enabled, 2000, "the report is read")
             find(page, "clearCodes").clicked()
         }
-        wait(300)
         waitForRendering(main.contentItem)
         // A value that changed since the last frame lays out on the next polish:
         // read the geometry after it, not between a text and its layout
@@ -408,7 +407,7 @@ PhoneKit {
         main.gotoPage(stackIndex(page))
         page.open("display")
         const display = find(page, "driveHideRow").parent
-        wait(300)
+        verify(waitForPolish(main), "laid out")
         const widthBefore = display.width
         display.driveShown = true
         display.orientationShown = true
@@ -416,7 +415,6 @@ PhoneKit {
         find(page, "driveOrientation_follow").text = "W".repeat(60)
         for (const name of ["look_dark", "night_off", "nightStyle_amber", "units_metric"])
             find(page, name).text = "W".repeat(60)
-        wait(300)
         // Geometry alone is read below; a render waits out 5 s at 100 % when no frame is due
         verify(waitForPolish(main), "laid out")
         compare(display.width, widthBefore, "the rows leave the page's width alone")

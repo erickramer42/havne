@@ -179,7 +179,32 @@ ecuio_plugin_operation_kernel(const ecuio_plugin_t* plugin, uint32_t operation,
     k.quiet_keepalive = from.quiet_keepalive;
     k.keepalive_ms = from.keepalive_ms;
     k.stays = from.stays ? 1u : 0u;
+    k.quiet_every_ms = from.quiet_every_ms;
+    k.quiet_for_ms = from.quiet_for_ms;
     *out = k;
+    return ECUIO_OK;
+}
+
+ecuio_status_t
+ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
+                              ecuio_plugin_operation_timing_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const plan* p = plan_at(plugin, operation);
+    if (p == nullptr ||
+        out->struct_size < sizeof(ecuio_plugin_operation_timing_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    ecuio_plugin_operation_timing_t t{};
+    t.struct_size = sizeof t;
+    t.entry_wait_ms = p->entry_wait_ms;
+    t.settle_ms = p->settle_ms;
+    t.unlock_pause_ms = p->unlock_pause_ms;
+    t.step_pause_ms = p->step_pause_ms;
+    t.retry_ms = p->retry_ms;
+    *out = t;
     return ECUIO_OK;
 }
 

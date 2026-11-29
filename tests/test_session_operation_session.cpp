@@ -153,24 +153,41 @@ TEST(SessionOperationTest, AProgrammingSessionLostIsNeverEnteredAgain)
     EXPECT_EQ(b.files(), std::vector<std::string>{});
 }
 
-TEST(SessionOperationTest, AProgrammingEntryRefusedEndsTheRunUnread)
+/* An entry refused or unanswered ends the run unread, and its leave
+ * still goes: the module may be in the session all the same */
+TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
 {
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start(in_default(programming_plan())));
-    b.script = [](const Bytes& q, size_t, Answer* a) {
-        if (q == Bytes{0x10, 0x02}) {
-            a->frames = {nrc(0x10, 0x22)};
-            return true;
-        }
-        return false;
+    const struct {
+        bool silent;
+        uint32_t end;
+        uint8_t nrc;
+    } rows[] = {
+        {false, ECUIO_OPERATION_END_REFUSED, 0x22},
+        {true, ECUIO_OPERATION_END_NO_ANSWER, 0},
     };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_REFUSED) << v.words;
-    EXPECT_EQ(v.nrc, 0x22);
-    EXPECT_EQ(b.count(0x27), 0u);
-    EXPECT_EQ(b.count(0x23), 0u);
-    EXPECT_EQ(b.count(0x10), 1u) << "a session never entered isn't left";
+    for (const auto& row : rows) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start(in_default(programming_plan())));
+        b.node.s.boot.entry_unanswered = row.silent;
+        if (!row.silent) {
+            b.script = [](const Bytes& q, size_t, Answer* a) {
+                if (q == Bytes{0x10, 0x02}) {
+                    a->frames = {nrc(0x10, 0x22)};
+                    return true;
+                }
+                return false;
+            };
+        }
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(v.end, row.end) << v.words;
+        EXPECT_EQ(v.nrc, row.nrc);
+        EXPECT_EQ(b.count(0x27), 0u) << "never a 27 into an unproven session";
+        EXPECT_EQ(b.count(0x23), 0u);
+        EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
+        EXPECT_EQ(b.count(0x10), 2u) << "10 02, then the plan's leave";
+        EXPECT_FALSE(b.node.s.programming) << row.silent;
+    }
 }
 
 TEST(SessionOperationTest, AnExtendedEntryUnansweredOrRefusedEndsInItsOwnWords)
