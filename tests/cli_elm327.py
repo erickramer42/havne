@@ -9,6 +9,7 @@
 #   python tests/cli_elm327.py codes <havne-cli>
 #   python tests/cli_elm327.py codes-refused <havne-cli>
 #   python tests/cli_elm327.py codes-silent <havne-cli>
+#   python tests/cli_elm327.py clear-keeps <havne-cli>
 #   python tests/cli_elm327.py plugin <havne-cli> <plugins/example-sim>
 #   python tests/cli_elm327.py aimed <havne-cli> <plugins/example-sim>
 #   python tests/cli_elm327.py car <havne-cli> <plugins/example-sim>
@@ -33,6 +34,9 @@
 # codes: enhanced-codes reads both modules' own codes through UDS 0x19; the
 # second module's refused (codes=refused@7E9) or silent (codes=silent@7E9)
 # says so beside the engine's.
+# clear-keeps: clear --uds takes the engine's own codes (54, the read
+# after empty) while the second module answers 7F 14 22 (codes=keeps@7E9):
+# exit 1, the confirmation naming both modules.
 # plugin: the example plugin's DIDs (sim --plugin), on both its ECUs, read
 # by a session through the same plugin: each answers raw 0, its offset.
 # aimed: the same, with a fault aimed at the tcm alone (silent:1@7E9):
@@ -375,6 +379,30 @@ def codes_silent(cli):
            end[0]["not_reached"] == 0, "end: %r" % end)
 
 
+def clear_keeps(cli):
+    emu = Emulator(cli, "mock://emu?modules=2&codes=keeps@7E9")
+    uri = "elm327://127.0.0.1:%d?profile=uds-generic&did=7E9:D101" % emu.port
+    run = subprocess.run([cli, "clear", uri, "--uds", "--yes",
+                          "--engine-running", "--moving"],
+                         capture_output=True, text=True, timeout=180)
+    emu.end()
+    lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
+    expect(run.returncode == 1, "clear exit %d: %s %r" %
+           (run.returncode, run.stderr, lines[-3:]))
+    clears = {l["rx"]: l for l in lines if l["type"] == "clear"}
+    expect(clears["0x7E8"]["outcome"] == "cleared" and
+           clears["0x7E8"]["group"] == "FF FF FF", "7E8: %r" % clears)
+    expect(clears["0x7E9"]["outcome"] == "refused" and
+           clears["0x7E9"]["reply"] == "7F 14 22", "7E9: %r" % clears)
+    after = [l for l in lines if l["type"] == "enhanced_codes" and
+             l["rx"] == "0x7E8"]
+    expect(len(after) == 2 and after[1]["list"]["codes"] == [],
+           "the engine read again, its codes gone: %r" % after)
+    expect("0x7E9" in run.stderr and "UDS 14" in run.stderr,
+           "the confirmation names the modules: %r" % run.stderr)
+    return 0
+
+
 def main():
     mode, cli = sys.argv[1], sys.argv[2]
     if mode in ("plugin", "aimed", "car"):
@@ -383,6 +411,7 @@ def main():
         rc = {"adapter": adapter, "reconnect": reconnect, "session": session,
               "modules": modules, "gateway": gateway, "codes": codes,
               "codes-refused": codes_refused, "codes-silent": codes_silent,
+              "clear-keeps": clear_keeps,
               "python-obd": python_obd}[mode](cli)
     print("ok" if not rc else "skipped")
     return rc or 0

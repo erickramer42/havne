@@ -72,6 +72,8 @@ bool parse_count(const char* text, uint64_t& out);
 // --seconds of stream, play and sim: a whole number up to the shared cap
 bool parse_run_seconds(const char* text, uint64_t& out);
 
+bool stdin_is_terminal();
+
 extern std::atomic<bool> g_interrupted;
 
 #ifdef _WIN32

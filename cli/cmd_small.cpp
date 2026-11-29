@@ -6,7 +6,9 @@
 
 #include "can_line.h"
 #include "clear_run.h"
+#include "module_clear_run.h"
 #include "diagnostics_line.h"
+#include "dump_lines.h"
 #include "vin_line.h"
 #include "jsonl.h"
 
@@ -19,6 +21,10 @@
 #include "ecuio/serial.h"
 #include "ecuio/socketcan.h"
 #include "ecuio/vin.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
 
 namespace cmd {
 
@@ -82,6 +88,119 @@ int run_clear_command(const char* uri, uint32_t flags)
     io.stop = [] { return g_interrupted.load(); };
     const cli::ClearResult r =
         cli::run_clear(session, channels, flags, io, kClearWait);
+    ecuio_session_destroy(session);
+    if (out.failed) {
+        return ended(out, kExitOk);
+    }
+    char buf[256];
+    cli::Line l(buf, sizeof buf);
+    cli::clear_end_line(l, r);
+    write_line(out, l);
+    out.flush();
+    if (!out.ok()) {
+        return kExitFailed;
+    }
+    return std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
+}
+
+namespace {
+
+void say_group(uint32_t group)
+{
+    if (group == ECUIO_MODULE_CLEAR_ALL) {
+        std::fprintf(stderr, "group FF FF FF, every code");
+    } else {
+        std::fprintf(stderr, "the codes of group %02X %02X %02X",
+                     static_cast<unsigned>((group >> 16) & 0xFF),
+                     static_cast<unsigned>((group >> 8) & 0xFF),
+                     static_cast<unsigned>(group & 0xFF));
+    }
+}
+
+bool confirm_module_clear(const std::vector<uint32_t>& rx, uint32_t group,
+                          bool yes)
+{
+    for (const uint32_t id : rx) {
+        std::fprintf(stderr,
+                     "havne-cli: clears module 0x%X's own trouble "
+                     "codes by UDS 14 (",
+                     static_cast<unsigned>(id));
+        say_group(group);
+        std::fprintf(stderr, ")\n");
+    }
+    std::fprintf(stderr, "havne-cli: its freeze frames and snapshots go and "
+                         "its readiness monitors start over; the read after "
+                         "shows what remains.\n");
+    if (yes) {
+        return true;
+    }
+    std::fprintf(stderr, "Type yes to clear: ");
+    std::fflush(stderr);
+    char line[16] = {};
+    if (std::fgets(line, sizeof line, stdin) != nullptr &&
+        cli::dump_said_yes(line)) {
+        return true;
+    }
+    std::fprintf(stderr, "havne-cli: not confirmed: nothing was cleared\n");
+    return false;
+}
+
+} // namespace
+
+int run_module_clear_command(const ModuleClearArgs& args)
+{
+    Output out;
+    write_start(out);
+    ecuio_session_t* session = nullptr;
+    std::string detail;
+    ecuio_status_t st = create_within(out, args.uri, &session, &detail);
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        return ended(out, kExitConnect);
+    }
+    ecuio_session_info_t info;
+    std::memset(&info, 0, sizeof info);
+    ecuio_session_get_info(session, &info);
+    write_session(out, session, info);
+    out.flush();
+    install_handlers();
+    st = ecuio_session_start(session);
+    if (st != ECUIO_OK) {
+        write_error(out, st);
+        ecuio_session_destroy(session);
+        return ended(out, kExitConnect);
+    }
+    std::vector<uint32_t> channels;
+    const uint32_t count = module_count(info);
+    for (uint32_t c = 0; c < count; ++c) {
+        ecuio_channel_decl_t m{};
+        const bool named =
+            args.ecus.empty() ||
+            (ecuio_session_get_module(session, c, &m) == ECUIO_OK &&
+             std::find(args.ecus.begin(), args.ecus.end(), m.rx_id) !=
+                 args.ecus.end());
+        if (named) {
+            channels.push_back(c);
+        }
+    }
+    if (channels.size() < (args.ecus.empty() ? 1u : args.ecus.size())) {
+        std::fprintf(stderr, "havne-cli: a module named by --ecu isn't one "
+                             "of the session's\n");
+        ecuio_session_destroy(session);
+        return ended(out, kExitUsage);
+    }
+    cli::ModuleClearIo io;
+    io.write = [&out](cli::Line& l) { write_line(out, l); };
+    io.flush = [&out] {
+        out.flush();
+        return !out.failed;
+    };
+    io.stop = [] { return g_interrupted.load(); };
+    io.confirm = [&args](const std::vector<uint32_t>& rx) {
+        return confirm_module_clear(rx, args.group, args.yes);
+    };
+    const cli::ClearResult r = cli::run_module_clear(
+        session, channels, args.group, args.flags, io, kClearWait);
     ecuio_session_destroy(session);
     if (out.failed) {
         return ended(out, kExitOk);
@@ -214,16 +333,84 @@ int run_devices()
     return ended(out, kExitOk);
 }
 
-// clear's arguments and its --yes, then run_clear_command
+namespace {
+
+// -1: neither option; else 0 taken or the exit code
+int clear_value(const std::string& a, const char* v, ModuleClearArgs& m)
+{
+    if (a != "--ecu" && a != "--group") {
+        return -1;
+    }
+    const bool ecu = a == "--ecu";
+    char* end = nullptr;
+    const bool signed_text =
+        v == nullptr || *v == '\0' || *v == '-' || *v == '+';
+    const unsigned long n = signed_text ? 0 : std::strtoul(v, &end, 16);
+    if (end == nullptr || *end != '\0' ||
+        n > (ecu ? 0x1FFFFFFFul : 0xFFFFFFul) || (ecu && n == 0)) {
+        std::fprintf(stderr, "havne-cli: %s takes %s in hex, not '%s'\n",
+                     a.c_str(), ecu ? "a module's reply ID" : "a 3-byte group",
+                     v == nullptr ? "" : v);
+        return kExitUsage;
+    }
+    if (ecu) {
+        m.ecus.push_back(static_cast<uint32_t>(n));
+    } else {
+        m.group = static_cast<uint32_t>(n);
+    }
+    return 0;
+}
+
+// -1 to go on, else the exit code
+int check_clear_args(const char* uri, bool uds, bool own, bool yes,
+                     bool running, bool moving)
+{
+    if (uri == nullptr) {
+        std::fprintf(stderr, "havne-cli: clear needs a URI\n");
+        usage(stderr);
+        return kExitUsage;
+    }
+    if (own && !uds) {
+        std::fprintf(stderr, "havne-cli: --ecu and --group name a module's "
+                             "own clear: give --uds\n");
+        return kExitUsage;
+    }
+    if (!yes && (!uds || !stdin_is_terminal())) {
+        std::fprintf(stderr, "havne-cli: clear erases the ECUs' trouble codes, "
+                             "freeze frame and readiness: it needs --yes\n");
+        return kExitUsage;
+    }
+    if (moving && !running) {
+        std::fprintf(stderr, "havne-cli: --moving is a word on top of "
+                             "--engine-running's\n");
+        return kExitUsage;
+    }
+    return -1;
+}
+
+} // namespace
+
 int cmd_clear(int argc, char** argv)
 {
     const char* uri = nullptr;
     bool yes = false;
     bool running = false;
     bool moving = false;
+    bool uds = false;
+    bool own = false;
+    ModuleClearArgs m;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "--yes") {
+        const int v = clear_value(a, i + 1 < argc ? argv[i + 1] : nullptr, m);
+        if (v > 0) {
+            return v;
+        }
+        if (v == 0) {
+            ++i;
+            own = true;
+        } else if (a == "--uds") {
+            uds = true;
+        } else if (a == "--yes") {
             yes = true;
         } else if (a == "--engine-running") {
             running = true;
@@ -237,23 +424,19 @@ int cmd_clear(int argc, char** argv)
             uri = argv[i];
         }
     }
-    if (uri == nullptr) {
-        std::fprintf(stderr, "havne-cli: clear needs a URI\n");
-        usage(stderr);
-        return kExitUsage;
+    const int rc = check_clear_args(uri, uds, own, yes, running, moving);
+    if (rc >= 0) {
+        return rc;
     }
-    if (!yes) {
-        std::fprintf(stderr, "havne-cli: clear erases the ECUs' trouble codes, "
-                             "freeze frame and readiness: it needs --yes\n");
-        return kExitUsage;
+    const uint32_t flags = (running ? ECUIO_CLEAR_ALLOW_RUNNING : 0u) |
+                           (moving ? ECUIO_CLEAR_ALLOW_MOVING : 0u);
+    if (!uds) {
+        return run_clear_command(uri, flags);
     }
-    if (moving && !running) {
-        std::fprintf(stderr, "havne-cli: --moving is a word on top of "
-                             "--engine-running's\n");
-        return kExitUsage;
-    }
-    return run_clear_command(uri, (running ? ECUIO_CLEAR_ALLOW_RUNNING : 0u) |
-                                      (moving ? ECUIO_CLEAR_ALLOW_MOVING : 0u));
+    m.uri = uri;
+    m.yes = yes;
+    m.flags = flags;
+    return run_module_clear_command(m);
 }
 
 } // namespace cmd

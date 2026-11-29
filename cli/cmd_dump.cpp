@@ -20,10 +20,6 @@
 #include <system_error>
 #include <thread>
 
-#ifndef _WIN32
-#include <unistd.h>
-#endif
-
 namespace cmd {
 
 namespace {
@@ -153,16 +149,6 @@ int pick_plan(DumpArgs* a)
                      count, ids.c_str());
     }
     return kExitUsage;
-}
-
-bool stdin_is_terminal()
-{
-#ifdef _WIN32
-    DWORD mode = 0;
-    return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
-#else
-    return isatty(STDIN_FILENO) != 0;
-#endif
 }
 
 int confirm_parked(DumpArgs* a)
