@@ -153,6 +153,8 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
     if (!g_interrupted.load() || w->canceled) {
         return;
     }
+    w->past_floor = w->past_floor || ecuio_session_operation_cancel_clean(
+                                         session) == ECUIO_ERR_IN_USE;
     if (w->past_floor) {
         if (!w->held_on) {
             w->held_on = true;
@@ -161,7 +163,6 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
         return;
     }
     w->canceled = true;
-    ecuio_session_operation_cancel(session);
     std::fprintf(stderr, w->write ? "havne-cli: stopping once the request "
                                     "that is out has ended\n"
                                   : "havne-cli: stopping: the module's "
