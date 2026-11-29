@@ -39,6 +39,18 @@
 
 namespace {
 
+struct Args {
+    std::vector<std::string> words;
+    std::vector<char*> argv;
+    explicit Args(std::vector<std::string> w) : words(std::move(w))
+    {
+        for (std::string& s : words) {
+            argv.push_back(&s[0]);
+        }
+    }
+    int argc() const { return static_cast<int>(argv.size()); }
+};
+
 inline std::vector<std::string> lines(const char* p, size_t n)
 {
     std::vector<std::string> out;

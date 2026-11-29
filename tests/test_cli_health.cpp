@@ -5,6 +5,7 @@
 // the live wait's rule (a report counts only once asked), the values'
 // quiet, and the lines, which carry counts and never an identity text.
 
+#include "test_cli_support.h"
 #include "health_lines.h"
 
 #include <gtest/gtest.h>
@@ -14,18 +15,6 @@
 
 namespace {
 
-struct Args {
-    std::vector<std::string> words;
-    std::vector<char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (std::string& s : words) {
-            argv.push_back(&s[0]);
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
-
 std::string health_why(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -33,12 +22,6 @@ std::string health_why(std::vector<std::string> w)
     std::string why;
     EXPECT_FALSE(cli::parse_health(a.argc(), a.argv.data(), h, &why));
     return why;
-}
-
-std::string text_of(cli::Line& l)
-{
-    EXPECT_TRUE(l.finish());
-    return std::string(l.data(), l.size());
 }
 
 TEST(CliHealthTest, ASessionTakesItsWaitAndSet)
