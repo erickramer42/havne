@@ -103,6 +103,7 @@ enum class ecuio_talk_kind : uint8_t {
     check,   /* an operation's reading before its run (ecuio_check_allowed) */
     write,   /* an operation's write-class request (ecuio_tier3_write_allowed) */
     session, /* a run's own session (ecuio_operation_session_allowed) */
+    closing, /* a plan's closing step (ecuio_tier3_closing_allowed) */
 };
 
 struct ecuio_talk_result {
@@ -182,7 +183,8 @@ inline bool ecuio_talk_kind_fits(const ecuio_talk_request& q,
         q.kind == ecuio_talk_kind::session) {
         return q.len == 2;
     }
-    if (q.kind == ecuio_talk_kind::write) {
+    if (q.kind == ecuio_talk_kind::write ||
+        q.kind == ecuio_talk_kind::closing) {
         return !access;
     }
     if (!access || q.len < 2) {
@@ -217,6 +219,9 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
     if (q.kind == ecuio_talk_kind::session) {
         return ecuio_operation_session_allowed(q.pdu[0], sub);
     }
+    if (q.kind == ecuio_talk_kind::closing) {
+        return ecuio_tier3_closing_allowed(q.pdu[0], sub);
+    }
     return q.kind == ecuio_talk_kind::plain
                ? ecuio_tier2_guest_may_send(q.pdu[0], sub)
                : ecuio_tier2_allowed(q.pdu[0], sub);
@@ -228,6 +233,7 @@ inline bool ecuio_talk_echo_fits(const ecuio_talk_request& q)
 {
     return q.kind == ecuio_talk_kind::read ||
            q.kind == ecuio_talk_kind::write ||
+           q.kind == ecuio_talk_kind::closing ||
            q.echo >= ecuio_talk_echo_min(q.pdu[0]);
 }
 

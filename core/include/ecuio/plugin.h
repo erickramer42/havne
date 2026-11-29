@@ -351,6 +351,8 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_AGAIN_TALKS          36u
 #define ECUIO_CONSENT_LINE_AGAIN_READS          37u
 #define ECUIO_CONSENT_LINE_AGAIN_WRITES         38u
+#define ECUIO_CONSENT_LINE_CLEAR_MODULE         39u
+#define ECUIO_CONSENT_LINE_CLEAR_EVERY          40u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -412,6 +414,9 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 #define ECUIO_CONFIRM_RECOVERY     6u
 /* FLASH only: the same image again in a run, its action lines alone */
 #define ECUIO_CONFIRM_REPEAT 0x100u
+/* Not UNLOCK: the plan clears codes on its module, or (EVERY) on all */
+#define ECUIO_CONFIRM_CLEAR       0x200u
+#define ECUIO_CONFIRM_CLEAR_EVERY 0x400u
 
 /* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
@@ -792,6 +797,10 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  *     "routine" (one of the start routines; "option", 1 to
  *     ECUIO_PLUGIN_MAX_OPTION bytes of hex, follows its id in the 31 01),
  *     both "programming". The window shares no address with a range.
+ *   - "closing", at most ECUIO_PLUGIN_MAX_CLOSING, sent once as the run
+ *     ends, saved or not, its answers logged: "31 01" with a routine
+ *     (the module's, before the leave), then "04" or "14 FF FF FF",
+ *     "functional": true for every module, after it.
  *
  * A step kind or a session this Havne doesn't run is refused by its
  * name, so a later Havne's plan never half-loads. Core derives three
@@ -803,6 +812,9 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_PLUGIN_MAX_OPERATIONS 8u
 #define ECUIO_PLUGIN_MAX_STEPS      64u
 #define ECUIO_PLUGIN_MAX_IDENTS     8u
+#define ECUIO_PLUGIN_MAX_CLOSING    4u
+#define ECUIO_PLUGIN_CLOSING_MAX    12u
+#define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
 
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
@@ -861,8 +873,17 @@ typedef struct ecuio_plugin_operation {
     char id[32];
     char title[64];
     uint32_t leave;       /* ECUIO_OPERATION_LEAVE_* */
-    uint32_t reserved[3]; /* zero; ABI growth space */
+    uint32_t closing_count;
+    uint32_t reserved[2]; /* zero; ABI growth space */
 } ecuio_plugin_operation_t;
+
+typedef struct ecuio_plugin_operation_closing {
+    uint32_t struct_size;
+    uint32_t flags; /* ECUIO_OPERATION_CLOSING_FUNCTIONAL */
+    uint32_t length;
+    uint8_t request[16];
+    uint32_t reserved[3];
+} ecuio_plugin_operation_closing_t;
 
 typedef struct ecuio_plugin_operation_timing {
     uint32_t struct_size;
@@ -960,6 +981,12 @@ static_assert(offsetof(ecuio_plugin_operation_t, title) == 80,
               "plugin operation title offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_t, leave) == 144,
               "plugin operation leave offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, closing_count) == 148,
+              "plugin operation closing_count offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_closing_t) == 40,
+              "ecuio_plugin_operation_closing_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_closing_t, request) == 12,
+              "plugin operation closing request offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
               "ecuio_plugin_operation_timing_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24,
@@ -1005,6 +1032,8 @@ _Static_assert(sizeof(ecuio_plugin_operation_ident_t) == 32,
                "ecuio_plugin_operation_ident_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
                "ecuio_plugin_operation_timing_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_closing_t) == 40,
+               "ecuio_plugin_operation_closing_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_kernel_t) == 72,
                "ecuio_plugin_operation_kernel_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
@@ -1055,6 +1084,10 @@ ecuio_plugin_operation_kernel(const ecuio_plugin_t* plugin, uint32_t operation,
 ecuio_status_t
 ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
                               ecuio_plugin_operation_timing_t* out);
+ecuio_status_t
+ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
+                               uint32_t index,
+                               ecuio_plugin_operation_closing_t* out);
 ecuio_status_t ecuio_plugin_operation_blob(const ecuio_plugin_t* plugin,
                                            uint32_t operation,
                                            const uint8_t** bytes,
