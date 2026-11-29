@@ -878,6 +878,7 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)
     if (session == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    ecuio_detail_clear();
     session_run* o = session->operation_live.load(std::memory_order_acquire);
     if (o == nullptr) {
         return ECUIO_OK;
