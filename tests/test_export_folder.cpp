@@ -643,6 +643,37 @@ TEST(FolderExportTest, AScrubbedCopyKeepsTheOperationLines)
     ecuio_recording_close(r);
 }
 
+TEST(FolderExportTest, AScrubbedCopyKeepsTheSessionLines)
+{
+    Folder f;
+    conditions_recording(f,
+                         "22:13:24.360  +4.110  session  0x7E9,entering\n"
+                         "22:13:24.380  +4.130  session  0x7E9,refused,22\n");
+    std::string events = read_file(f.path / "rec" / "events.log");
+    const size_t at = events.find("conditions  conditions.json,");
+    ASSERT_NE(at, std::string::npos);
+    events.insert(at, "session  0x7E9,03\n");
+    f.write("rec/events.log", events);
+
+    FolderExported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    const std::string& out = e.files["events.log"];
+    EXPECT_NE(out.find("\nsession  0x7E9,03\n"), std::string::npos) << out;
+    EXPECT_NE(out.find("  +4.110  session  0x7E9,entering\n"),
+              std::string::npos)
+        << out;
+    EXPECT_NE(out.find("  +4.130  session  0x7E9,refused,22\n"),
+              std::string::npos)
+        << out;
+    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 0u);
+    ecuio_recording_t* r = nullptr;
+    ASSERT_EQ(ecuio_recording_open((f.path / "rec").u8string().c_str(), nullptr,
+                                   nullptr, &r),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ecuio_recording_close(r);
+}
+
 /* A range's held lines take a set's most keys, as the reader does: with
  * coolant_high and boost_low first, k61 is the 64th key before the range
  * and held, k62 the 65th and not */

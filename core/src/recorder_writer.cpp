@@ -323,6 +323,26 @@ void ecuio_recorder::take_modules(const uint8_t* body, size_t size)
     written_no_room = mb.no_room;
 }
 
+void ecuio_recorder::take_sessions(const uint8_t* body, size_t size)
+{
+    if (size < sizeof(sessions_body)) {
+        return;
+    }
+    sessions_body sb;
+    std::memcpy(&sb, body, sizeof sb);
+    for (uint32_t c = 0; c < channels && c < ECUIO_MAX_CHANNELS; ++c) {
+        const uint32_t bit = 1u << c;
+        if ((sb.lost & bit) != 0) {
+            event_line(sb.host_us, "session",
+                       session_text(rx_ids[c], 0, 0, true));
+        }
+        if ((sb.changed & bit) != 0) {
+            event_line(sb.host_us, "session",
+                       session_text(rx_ids[c], sb.state[c], sb.nrc[c], false));
+        }
+    }
+}
+
 void ecuio_recorder::take_operation(const uint8_t* body, size_t size)
 {
     if (size < sizeof(operation_body)) {
@@ -350,6 +370,10 @@ void ecuio_recorder::take_carried()
     if (modules_pending) {
         take_modules(reinterpret_cast<const uint8_t*>(&pending_modules),
                      sizeof pending_modules);
+    }
+    if (sessions_pending) {
+        take_sessions(reinterpret_cast<const uint8_t*>(&pending_sessions),
+                      sizeof pending_sessions);
     }
     for (uint32_t i = 0; i < operations_pending; ++i) {
         take_operation(reinterpret_cast<const uint8_t*>(&pending_operations[i]),
@@ -561,6 +585,9 @@ bool ecuio_recorder::drain_ring()
             break;
         case kRecordOperation:
             take_operation(scratch.data(), body);
+            break;
+        case kRecordSessions:
+            take_sessions(scratch.data(), body);
             break;
         default:
             break;

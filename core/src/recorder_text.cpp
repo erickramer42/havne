@@ -468,6 +468,21 @@ std::string module_text(uint32_t rx, bool closed, bool no_room, uint8_t reasons)
     return out;
 }
 
+std::string session_text(uint32_t rx, uint8_t state, uint8_t nrc, bool lost)
+{
+    static const char* const kWords[] = {"left",    "entering",   "entered",
+                                         "refused", "unanswered", "abandoned"};
+    char out[48];
+    const char* word = lost ? "lost" : state < 6 ? kWords[state] : "unknown";
+    if (!lost && (state == ECUIO_SESSION_STATE_REFUSED ||
+                  state == ECUIO_SESSION_STATE_ABANDONED)) {
+        std::snprintf(out, sizeof out, "0x%X,%s,%02X", rx, word, nrc);
+    } else {
+        std::snprintf(out, sizeof out, "0x%X,%s", rx, word);
+    }
+    return out;
+}
+
 /* A link state in the words the reader and a person both take:
  * "adapter fault (state 9, 3 episodes)" */
 std::string link_text(int32_t state, uint32_t episodes)

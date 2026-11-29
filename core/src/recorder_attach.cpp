@@ -15,6 +15,7 @@
 #include "recorder.h"
 
 #include "condition_eval.h"
+#include "consent_gate.h"
 #include "conversation_bind.h" /* the channels a part talks on */
 #include "error_detail.h"
 #include "folder_files.h"
@@ -237,6 +238,32 @@ void header_focus_link(ecuio_session_t* session,
     }
 }
 
+void header_sessions(ecuio_session_t* session, attach_build& b)
+{
+    const ecuio_signal_set_t* set = session->active_signal_set;
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    for (uint32_t c = 0; c < b.rx_ids.size() && c < session->support.size();
+         ++c) {
+        const ecuio_channel_support_t& s = session->support[c];
+        bool declared = false;
+        for (uint32_t k = 0; set != nullptr && k < set->channel_count; ++k) {
+            declared = declared || (set->channels[k].rx_id == b.rx_ids[c] &&
+                                    set->channels[k].session ==
+                                        ECUIO_CHANNEL_SESSION_EXTENDED);
+        }
+        const bool idle = s.session_idle == ECUIO_SESSION_IDLE_DEFAULT ||
+                          s.session_idle == ECUIO_SESSION_IDLE_STANDARD ||
+                          s.session_idle == ECUIO_SESSION_IDLE_OFF;
+        if (s.session_asked == ECUIO_SESSION_EXTENDED ||
+            s.session_source != ECUIO_SESSION_SOURCE_NONE ||
+            (declared && !idle && ecuio_declared_session_allowed(session, c))) {
+            char line[32];
+            std::snprintf(line, sizeof line, "0x%X,03\n", b.rx_ids[c]);
+            b.header += std::string(ecuio_recording_rows::kSessionKey) + line;
+        }
+    }
+}
+
 /* The header's signal lines, room for the conditions line, and an armed
  * recorder's copy of the signal lines and room for its states */
 void header_signals(const ecuio_signal_set_t* set,
@@ -294,6 +321,7 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
 
         header_top(session, recorder, b);
         header_focus_link(session, recorder, b);
+        header_sessions(session, b);
         header_signals(set, keys, recorder, b);
     } catch (...) {
         return ECUIO_ERR_OUT_OF_MEMORY;
