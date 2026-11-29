@@ -95,27 +95,79 @@ bool prune_per_spawn_logs(const wchar_t* prefix)
     return true;
 }
 
+constexpr int kNameTries = 8;
+
+bool kept_name(const wchar_t* prefix, ULONGLONG written, wchar_t* out,
+               size_t cap)
+{
+    FILETIME ft;
+    ft.dwLowDateTime = static_cast<DWORD>(written);
+    ft.dwHighDateTime = static_cast<DWORD>(written >> 32);
+    SYSTEMTIME utc, t;
+    if (!FileTimeToSystemTime(&ft, &utc) ||
+        !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &t)) {
+        return false;
+    }
+    swprintf(out, cap, L"%lsecuio-surrogate.%04u%02u%02u-%02u%02u%02u-%03u.log",
+             prefix, static_cast<unsigned>(t.wYear),
+             static_cast<unsigned>(t.wMonth), static_cast<unsigned>(t.wDay),
+             static_cast<unsigned>(t.wHour), static_cast<unsigned>(t.wMinute),
+             static_cast<unsigned>(t.wSecond),
+             static_cast<unsigned>(t.wMilliseconds));
+    return true;
+}
+
 void keep_previous_log(const wchar_t* prefix)
 {
     wchar_t fixed[MAX_PATH + 64];
     swprintf(fixed, _countof(fixed), L"%lsecuio-surrogate.log", prefix);
     WIN32_FILE_ATTRIBUTE_DATA fa;
-    SYSTEMTIME utc, t;
-    if (!GetFileAttributesExW(fixed, GetFileExInfoStandard, &fa) ||
-        !FileTimeToSystemTime(&fa.ftLastWriteTime, &utc) ||
-        !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &t)) {
+    if (!GetFileAttributesExW(fixed, GetFileExInfoStandard, &fa)) {
         return;
     }
+    ULONGLONG written =
+        (static_cast<ULONGLONG>(fa.ftLastWriteTime.dwHighDateTime) << 32) |
+        fa.ftLastWriteTime.dwLowDateTime;
     wchar_t kept[MAX_PATH + 64];
-    swprintf(kept, _countof(kept),
-             L"%lsecuio-surrogate.%04u%02u%02u-%02u%02u%02u-%03u.log", prefix,
-             static_cast<unsigned>(t.wYear), static_cast<unsigned>(t.wMonth),
-             static_cast<unsigned>(t.wDay), static_cast<unsigned>(t.wHour),
-             static_cast<unsigned>(t.wMinute), static_cast<unsigned>(t.wSecond),
-             static_cast<unsigned>(t.wMilliseconds));
-    if (MoveFileExW(fixed, kept, 0)) {
-        prune_kept_logs(prefix);
+    for (int i = 0; i < kNameTries; ++i) {
+        if (!kept_name(prefix, written, kept, _countof(kept))) {
+            return;
+        }
+        if (MoveFileExW(fixed, kept, 0)) {
+            prune_kept_logs(prefix);
+            return;
+        }
+        const DWORD why = GetLastError();
+        if (why != ERROR_ALREADY_EXISTS && why != ERROR_FILE_EXISTS) {
+            return;
+        }
+        /* a taken stamp moves on 1 ms, so the name stays one the prune counts */
+        written += 10000;
     }
+}
+
+/* CREATE_NEW: a log not moved aside is never truncated */
+HANDLE create_new(const wchar_t* path, SECURITY_ATTRIBUTES* sa)
+{
+    return CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, sa, CREATE_NEW,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+HANDLE open_per_spawn(const wchar_t* prefix, LONG seq, SECURITY_ATTRIBUTES* sa,
+                      wchar_t* path, size_t cap)
+{
+    LONG n = seq;
+    for (int i = 0; i < kNameTries; ++i) {
+        swprintf(path, cap, L"%lsecuio-surrogate-%lu-%ld.log", prefix,
+                 GetCurrentProcessId(), n);
+        HANDLE f = create_new(path, sa);
+        if (f != INVALID_HANDLE_VALUE || GetLastError() != ERROR_FILE_EXISTS) {
+            return f;
+        }
+        /* a reused pid's earlier log: another number */
+        n = static_cast<LONG>((GetTickCount64() + i) % 0x7FFFFFFE) + 1;
+    }
+    return INVALID_HANDLE_VALUE;
 }
 
 } // namespace
@@ -136,15 +188,9 @@ HANDLE open_session_log(LONG seq, SECURITY_ATTRIBUTES* sa, char* path,
     }
     wchar_t wpath[MAX_PATH + 64];
     swprintf(wpath, _countof(wpath), L"%lsecuio-surrogate.log", prefix);
-    /* A log a reader kept from being moved aside is never truncated */
-    HANDLE f = CreateFileW(wpath, GENERIC_WRITE, FILE_SHARE_READ, sa,
-                           CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    const DWORD why = f == INVALID_HANDLE_VALUE ? GetLastError() : 0;
-    if (why == ERROR_FILE_EXISTS || why == ERROR_SHARING_VIOLATION) {
-        swprintf(wpath, _countof(wpath), L"%lsecuio-surrogate-%lu-%ld.log",
-                 prefix, GetCurrentProcessId(), seq);
-        f = CreateFileW(wpath, GENERIC_WRITE, FILE_SHARE_READ, sa,
-                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE f = create_new(wpath, sa);
+    if (f == INVALID_HANDLE_VALUE) {
+        f = open_per_spawn(prefix, seq, sa, wpath, _countof(wpath));
     }
     if (f == INVALID_HANDLE_VALUE || !ecuio_wide_to_utf8(wpath, path, cap)) {
         path[0] = '\0';
