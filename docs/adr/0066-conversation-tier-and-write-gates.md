@@ -2602,15 +2602,19 @@ drive the run within them.
 - **The ceiling.** `retry_ms`, else the `50 02`'s P2*, else the engine's
   pending wait, bounds two retries counted from the first busy answer. A
   run request answered `7F xx 21` (a `36` too: 21 means the module did not
-  process it) is sent again as it was after a gap. A seed answered
-  `7F 27 37` or `7F 27 21` counts nothing, so the word is given again once
-  the level's delay allows. A key answered 21 is a failed attempt and is
-  never sent again.
+  process it) is sent again as it was after a gap, a flash's block with
+  its counter unchanged, and each busy episode has a ceiling of its own.
+  A seed answered `7F 27 37` or `7F 27 21` counts nothing, so the word is
+  given again: after a 21 once the gap has passed, after a 37 once the
+  level's delay ends, or after P2* where it runs none. A key answered 21
+  is a failed attempt and is never sent again. A cancel stops the run
+  inside a floor: the leave goes at once.
 - **One mark covers a seed's retries.** The store's mark is saved before
   the first seed, and the worker cannot write the store. While the run's
   word is out the channel's settle is held, so a seed's uncounted end
   reaches the store once, with the word's last end; a crash in the retries
-  counts one attempt.
+  counts one attempt. A run that ends with its word out lets the hold go,
+  so the attempt's own end settles the mark.
 - **The ABI.**
 
   | Change | ABI | Notes |
