@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -192,3 +193,35 @@ def health_car(tmp_path_factory):
 @pytest.fixture
 def root():
     return ROOT
+
+
+class Emulator:
+    def __init__(self, sim="mock://sim?values=canned"):
+        self.p = subprocess.Popen([havne_cli(), "sim", sim, "--elm327", "tcp:0",
+                                   "--seconds", "120"], stdout=subprocess.PIPE, text=True)
+        self.port = None
+        for line in self.p.stdout:
+            j = json.loads(line)
+            assert j["type"] != "error", j
+            if j["type"] == "elm327":
+                self.port = int(j["listen"].rsplit(":", 1)[1])
+                break
+        assert self.port, "the emulator said where it listens"
+
+    def uri(self, plugin_id="talker3"):
+        return (f"elm327://127.0.0.1:{self.port}?profile=plugin.{plugin_id}.base"
+                "&identify=0&diagnose=0&probe=0")
+
+    def close(self):
+        self.p.terminate()
+        self.p.communicate(timeout=60)
+
+
+def until(what, test, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = test()
+        if got:
+            return got
+        time.sleep(0.05)
+    raise AssertionError(f"timed out: {what}")

@@ -24,7 +24,7 @@ import pytest
 
 import havne
 
-from conftest import PLUGINS, ROOT, havne_cli
+from conftest import PLUGINS, ROOT, Emulator, havne_cli, until
 
 TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
@@ -226,29 +226,6 @@ def test_every_line_reaches_a_screen_filled():
 
 # The ELM327 emulator and a session over it ------------------------------
 
-class Emulator:
-    def __init__(self):
-        self.p = subprocess.Popen([havne_cli(), "sim", "mock://sim?values=canned", "--elm327",
-                                   "tcp:0", "--seconds", "120"],
-                                  stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            assert j["type"] != "error", j
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                break
-        assert self.port, "the emulator said where it listens"
-
-    def uri(self, plugin_id="talker3"):
-        return (f"elm327://127.0.0.1:{self.port}?profile=plugin.{plugin_id}.base"
-                "&identify=0&diagnose=0&probe=0")
-
-    def close(self):
-        self.p.terminate()
-        self.p.communicate(timeout=60)
-
-
 @pytest.fixture
 def emulator():
     havne_cli()
@@ -261,16 +238,6 @@ def unlock_is(s, what):
     """The pcm's conversation once its unlock reads what, else None"""
     c = s.conversation("pcm")
     return c if c.unlock == what else None
-
-
-def until(what, test, seconds=20):
-    end = time.time() + seconds
-    while time.time() < end:
-        got = test()
-        if got:
-            return got
-        time.sleep(0.05)
-    raise AssertionError(f"timed out: {what}")
 
 
 def test_a_session_applies_a_consent_only_with_a_record(tmp_path, emulator):

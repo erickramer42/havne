@@ -1,0 +1,146 @@
+import contextlib
+import json
+import os
+import subprocess
+import warnings
+
+import pytest
+
+import havne
+
+from conftest import Emulator, havne_cli, until
+
+FLASH = "flash-code"
+WORDS = {"parked": True, "battery_support": True, "may_unlock": True}
+FAKE = os.environ.get("HAVNE_FAKE_J2534_DLL", "")
+WRITER = os.environ.get("HAVNE_WRITE_FIXTURE", "")
+
+
+@pytest.fixture
+def kit(tmp_path, monkeypatch):
+    if not FAKE or not WRITER:
+        pytest.skip("no fake J2534 DLL or cli_write_fixture (HAVNE_WRITE_FIXTURE)")
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    plugin, raw = tmp_path / "flash.json", tmp_path / "image.bin"
+    done = subprocess.run([WRITER, str(plugin), str(folder), str(raw)],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    names = json.loads(done.stdout)
+    p = havne.Plugin(str(plugin))
+    with havne.ConsentStore(tmp_path / "consent.json") as store:
+        store.give(p, p.terms)
+    monkeypatch.setenv("ECUIO_FAKE_ENGINE_OFF", "1")
+    return {"plugin": p, "folder": folder, "raw": raw, "copy": names["copy"],
+            "current": names["current"], "store": tmp_path / "consent.json",
+            "env": monkeypatch}
+
+
+@contextlib.contextmanager
+def fake(kit, flash="1"):
+    kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    with havne.ConsentStore(kit["store"]) as store, \
+            havne.Session(uri, plugin=kit["plugin"]) as s:
+        s.apply_consent(store)
+        s.journal_folder(kit["folder"])
+        s.start()
+        until("the module's conversation talks",
+              lambda: s.conversation("pcm").state == "talking")
+        yield s
+
+
+RUNS = [
+    ("flash", lambda s, k: s.flash(FLASH, k["folder"], k["current"], **WORDS), 0),
+    ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], current=k["current"],
+                                       **WORDS), havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
+]
+
+
+@pytest.mark.parametrize("what, start, checks", RUNS, ids=[r[0] for r in RUNS])
+def test_a_run_writes_only_the_sectors_that_differ_from_the_current_copy(kit, what, start,
+                                                                         checks):
+    with fake(kit) as s:
+        run = start(s, kit).wait(60)
+        assert (run.end, run.sectors, run.sectors_done) == ("written", 1, 1), run.words
+        assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
+        assert [r.state for r in s.recoveries()] == ["none"]
+
+
+CONFIRMATIONS = [
+    ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
+    ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
+    ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
+    ("an own restore", WORDS, "copy its memory first, or confirm your own restore"),
+]
+
+
+def test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal(kit):
+    with fake(kit) as s:
+        for what, words, refusal in CONFIRMATIONS:
+            with pytest.raises(havne.Error) as refused:
+                s.flash(FLASH, kit["folder"], **words)
+            assert refused.value.name == "INVALID_ARGUMENT", (what, refused.value.detail)
+            assert refusal in refused.value.detail, (what, refused.value.detail)
+        with pytest.raises(havne.Error) as raw:
+            s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
+        assert raw.value.name == "NOT_IMPLEMENTED", raw.value.detail
+        assert "raw image" in raw.value.detail
+        assert s.recoveries()[0].state == "none"
+
+
+def test_a_flash_on_the_own_restore_file_warns_on_a_car_link(kit):
+    with fake(kit) as s:
+        with pytest.warns(UserWarning, match=r"your restore file [0-9a-f]{12}\.\.\. can't be "
+                                             "matched.*only on a bus no car is on"):
+            run = s.flash(FLASH, kit["folder"], own_restore=kit["raw"], **WORDS)
+        written = run.wait(60)
+        assert (written.end, written.sectors) == ("written", 2), written.words
+        assert written.checks & havne.c.ECUIO_OPERATION_CHECK_OWN_RESTORE
+    with fake(kit) as s, warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mine = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
+        assert (mine.end, mine.sectors) == ("written", 2), mine.words
+
+
+def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit):
+    with fake(kit, "silent") as s:
+        stopped = s.flash(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        assert stopped.end == "recovery_needed", stopped.words
+    with fake(kit) as s:
+        held = s.recoveries()[0]
+        assert (held.state, held.image) == ("needed", kit["current"]), held
+        assert held.flags & havne.c.ECUIO_RECOVERY_COPY_PINNED
+        recovered = s.recover(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        assert recovered.end == "recovered", recovered.words
+        assert s.recoveries()[0].state == "recovered"
+
+
+def test_a_dump_saves_a_copy_and_cancel_asks_the_run_to_stop(tmp_path):
+    writer = os.environ.get("HAVNE_DUMP_FIXTURE")
+    if not writer:
+        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+    havne_cli()
+    plain = tmp_path / "plain.json"
+    assert subprocess.run([writer, str(plain), str(tmp_path / "k.json"),
+                           str(tmp_path / "c.json")]).returncode == 0
+    plugin = havne.Plugin(str(plain))
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    emu = Emulator("mock://sim?values=parked")
+    try:
+        with havne.ConsentStore(tmp_path / "consent.json") as store, \
+                havne.Session(emu.uri(plugin.id), plugin=plugin) as s:
+            store.give(plugin, plugin.terms)
+            s.apply_consent(store)
+            s.start()
+            until("the module's conversation talks",
+                  lambda: s.conversation("pcm").state == "talking")
+            saved = s.dump("copy", folder, parked=True, may_unlock=True).wait(60)
+            assert saved.end == "saved" and (folder / saved.name).is_file(), saved.words
+            run = s.dump("copy", folder, parked=True, may_unlock=True)
+            run.cancel()
+            assert run.wait(60).end == "canceled"
+    finally:
+        emu.close()
+    assert sorted(os.listdir(folder)) == [saved.name]
