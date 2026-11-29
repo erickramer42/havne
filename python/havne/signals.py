@@ -500,6 +500,18 @@ class Plugin:
             self.variants.append(text(buf.raw))
 
     @property
+    def consent_classes(self):
+        """What a consent to it covers: "conversation" with the tier, "read" and
+        "write" by its plans' classes; () for a plugin that talks to nothing"""
+        out = ctypes.c_uint32()
+        check(lib.ecuio_plugin_consent_set(self._handle, ctypes.byref(out)),
+              "ecuio_plugin_consent_set")
+        return tuple(name for bit, name in ((e.ECUIO_CONSENT_SET_CONVERSATION, "conversation"),
+                                            (e.ECUIO_CONSENT_SET_READ, "read"),
+                                            (e.ECUIO_CONSENT_SET_WRITE, "write"))
+                     if out.value & bit)
+
+    @property
     def fingerprint(self):
         """The SHA-256 of the plugin's contents as 64 lower-case hex digits: what a
         consent names. A folder and its packed file have one."""

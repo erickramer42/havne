@@ -172,11 +172,32 @@ class ConsentStore:
             "ecuio_consent_store_withdraw")
 
 
+_CONFIRMS = {"unlock": e.ECUIO_CONFIRM_UNLOCK, "dump": e.ECUIO_CONFIRM_DUMP,
+             "flash": e.ECUIO_CONFIRM_FLASH, "restore-copy": e.ECUIO_CONFIRM_RESTORE_COPY,
+             "restore-file": e.ECUIO_CONFIRM_RESTORE_FILE,
+             "recovery": e.ECUIO_CONFIRM_RECOVERY}
+
+
+def _lines(get, value, name):
+    lines = []
+    while True:
+        raw = e.ecuio_consent_line_t()
+        raw.struct_size = ctypes.sizeof(raw)
+        rc = get(value, len(lines), ctypes.byref(raw))
+        if rc == e.ECUIO_ERR_INVALID_ARGUMENT and lines:
+            return lines
+        check(rc, name)
+        lines.append(ConsentLine(raw.id, text(raw.key), text(raw.text), text(raw.heading),
+                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
+
+
 def consent_lines(classes="conversation"):
-    """The lines a consent shows for a class of what a plugin does
-    ("conversation", "read", "write"; a name or several), in order: core's
-    words, so every front end shows the same. The publisher block and the
-    terms come from the plugin and follow them."""
+    """The lines a consent shows, in order: core's words, so every front end
+    shows the same. classes is a Plugin (its consent_classes) or a class of
+    what a plugin does ("conversation", "read", "write"; a name or several).
+    The publisher block and the terms come from the plugin and follow them."""
+    if hasattr(classes, "consent_classes"):
+        classes = classes.consent_classes
     names = (classes,) if isinstance(classes, str) else tuple(classes)
     bad = [n for n in names if n not in _SETS]
     if bad or not names:
@@ -184,16 +205,21 @@ def consent_lines(classes="conversation"):
     mask = 0
     for n in names:
         mask |= _SETS[n]
-    lines = []
-    while True:
-        raw = e.ecuio_consent_line_t()
-        raw.struct_size = ctypes.sizeof(raw)
-        rc = lib.ecuio_consent_line(mask, len(lines), ctypes.byref(raw))
-        if rc == e.ECUIO_ERR_INVALID_ARGUMENT and lines:
-            return lines
-        check(rc, "ecuio_consent_line")
-        lines.append(ConsentLine(raw.id, text(raw.key), text(raw.text), text(raw.heading),
-                                 bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
+    return _lines(lib.ecuio_consent_line, mask, "ecuio_consent_line")
 
 
-__all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "default_path"]
+def confirm_lines(confirm, repeat=False):
+    """The lines a write's confirmation shows, in order: an action line in full,
+    any other by its heading. confirm is one of "unlock", "dump", "flash",
+    "restore-copy" (the module's own copy), "restore-file" and "recovery";
+    repeat (a flash only) is the same image again in the same run."""
+    if confirm not in _CONFIRMS:
+        raise ValueError(f"confirm is one of {', '.join(_CONFIRMS)}: {confirm!r}")
+    if repeat and confirm != "flash":
+        raise ValueError("repeat is a flash's only")
+    value = _CONFIRMS[confirm] | (e.ECUIO_CONFIRM_REPEAT if repeat else 0)
+    return _lines(lib.ecuio_confirm_line, value, "ecuio_confirm_line")
+
+
+__all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
+           "default_path"]

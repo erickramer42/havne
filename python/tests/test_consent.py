@@ -147,6 +147,40 @@ def test_the_lines_are_cores_words_by_class():
         havne.consent_lines([])
 
 
+def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
+    writer = os.environ.get("HAVNE_DUMP_FIXTURE")
+    if not writer:
+        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+    dump, flash = tmp_path / "dump.json", tmp_path / "flash.json"
+    assert subprocess.run([writer, str(dump), str(tmp_path / "k.json"),
+                           str(tmp_path / "c.json")]).returncode == 0
+    assert subprocess.run([writer, "--flash", str(flash)]).returncode == 0
+    keys = {}
+    for name, path, classes in (("talker", TALKER3, ("conversation",)),
+                                ("dump", str(dump), ("conversation", "read")),
+                                ("flash", str(flash), ("conversation", "write"))):
+        p = havne.Plugin(path)
+        assert p.consent_classes == classes, name
+        keys[name] = [x.key for x in havne.consent_lines(p)]
+    assert "emissions-read" in keys["dump"] and "emissions" not in keys["dump"]
+    assert "emissions" in keys["flash"] and keys["flash"][-1] == "own-risk"
+    assert not {"emissions", "emissions-read"} & set(keys["talker"])
+
+
+def test_each_confirmation_has_cores_lines():
+    flash = havne.confirm_lines("flash")
+    assert flash[0].key == "engine-state" and flash[-1].key == "own-risk"
+    assert all(x.action or x.heading for x in flash)
+    repeat = havne.confirm_lines("flash", repeat=True)
+    assert [x.key for x in repeat] == [x.key for x in flash if x.action]
+    assert "recovery" in [x.key for x in havne.confirm_lines("recovery")]
+    assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy")]
+    with pytest.raises(ValueError):
+        havne.confirm_lines("erase")
+    with pytest.raises(ValueError):
+        havne.confirm_lines("dump", repeat=True)
+
+
 # The ELM327 emulator and a session over it ------------------------------
 
 class Emulator:
