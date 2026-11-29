@@ -2485,6 +2485,9 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         if(TARGET cli_dump_fixture)   # test_consent's dump and flash plugins
             list(APPEND _app_env "HAVNE_DUMP_FIXTURE=$<TARGET_FILE:cli_dump_fixture>")
         endif()
+        if(TARGET cli_write_fixture)
+            list(APPEND _app_env "HAVNE_WRITE_FIXTURE=$<TARGET_FILE:cli_write_fixture>")
+        endif()
         set_tests_properties(PythonTest.${_app_name} PROPERTIES
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")
         # The cases that need vcan0 take its lock and the "vcan" label, which
