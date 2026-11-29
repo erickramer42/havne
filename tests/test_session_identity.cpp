@@ -395,5 +395,6 @@ TEST(SessionIdentityTest, ARestoreIsRecoveredWhereACarMayBeOnlyIfItWasMatched)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u)
+        << "the plan names no boot id, so this run read none";
 }

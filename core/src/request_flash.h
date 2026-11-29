@@ -205,7 +205,7 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     m.state = state;
     m.written = written;
     m.erased = erased;
-    m.matched = m.matched || o.verdict == identity::match;
+    m.matched = m.matched || (!o.recover && o.verdict == identity::match);
     return m;
 }
 
@@ -221,10 +221,7 @@ inline void judge_identity(session_run& o)
         stop(r, run_end::identity_unmatched);
         return;
     }
-    if (o.recover) {
-        return;
-    }
-    if (!o.restore) {
+    if (o.recover || !o.restore) {
         o.verdict = current;
         return;
     }

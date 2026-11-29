@@ -198,7 +198,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.src.checks |= o.restore && !j.mark.matched
                         ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
                         : 0u;
-    o.verdict = j.mark.matched ? identity::match : identity::unchecked;
+    o.verdict = identity::unchecked;
     o.current_expect = journal_expect(p, j.mark);
     const uint32_t from =
         p.writes.overwrite_safe && !by_copy ? j.mark.written : 0;

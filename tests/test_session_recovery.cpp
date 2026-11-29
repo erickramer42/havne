@@ -803,6 +803,10 @@ TEST(SessionRecoveryTest, ARecoveryHoldsTheBootloadersHardwareIdToTheJournal)
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u)
+        << "its boot id read and equal";
+    EXPECT_EQ(journal_file(b).find("\"identity\""), std::string::npos)
+        << "the journal's verdict stays the flash's: " << journal_file(b);
     const auto at_of = [&](const Bytes& q) {
         for (size_t i = from; i < b.sent.size(); ++i) {
             if (b.sent[i] == q) {
@@ -835,6 +839,7 @@ TEST(SessionRecoveryTest, ABootIdTheBootloaderLeavesUnreadRefusesNothing)
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
     EXPECT_NE(std::find(b.sent.begin() + static_cast<std::ptrdiff_t>(from),
                         b.sent.end(), Bytes{0x22, 0xD2, 0x20}),
               b.sent.end())
