@@ -1,3 +1,5 @@
+Allow this plugin to talk to your car?
+
 A plugin that asks, with its publisher 1.0.0 asks to send requests to your car's modules, beyond the reads Havne makes on its own.
 Havne checks each request against the services the plugin declares and against its own limits.
 Some requests can lock a module for a while or for good if they go wrong. Havne can't tell whether this plugin's content is correct.

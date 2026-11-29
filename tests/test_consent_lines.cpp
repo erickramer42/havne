@@ -8,6 +8,8 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -129,6 +131,15 @@ std::vector<ecuio_consent_line_t> every_line()
     }
     for (const uint32_t c : kConfirms) {
         for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
+            out.push_back(l);
+        }
+    }
+    for (const uint32_t set : kSets) {
+        for (const uint32_t part :
+             {ECUIO_CONSENT_PART_TITLE, ECUIO_CONSENT_PART_ALLOW}) {
+            ecuio_consent_line_t l{};
+            l.struct_size = sizeof l;
+            EXPECT_EQ(ecuio_consent_title(set, part, &l), ECUIO_OK);
             out.push_back(l);
         }
     }
@@ -310,11 +321,58 @@ TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
         shown.insert(l.id);
     }
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
-         id <= ECUIO_CONSENT_LINE_RECOVERY; ++id) {
+         id <= ECUIO_CONSENT_LINE_ALLOW_WRITE; ++id) {
         EXPECT_EQ(shown.count(id),
                   id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ? 0u : 1u)
             << id;
     }
+}
+
+TEST(ConsentLinesTest, ATitleAndAnAllowLineWordTheWidestClass)
+{
+    const auto id_of = [](uint32_t set, uint32_t part) {
+        ecuio_consent_line_t l;
+        std::memset(&l, 0xA5, sizeof l);
+        l.struct_size = sizeof l;
+        EXPECT_EQ(ecuio_consent_title(set, part, &l), ECUIO_OK) << set;
+        EXPECT_EQ(l.flags, 0u);
+        EXPECT_STREQ(l.heading, "");
+        return l.id;
+    };
+    const uint32_t c = ECUIO_CONSENT_SET_CONVERSATION;
+    const uint32_t r = ECUIO_CONSENT_SET_READ;
+    const uint32_t w = ECUIO_CONSENT_SET_WRITE;
+    for (const auto& [set, title, allow] :
+         {std::tuple{c, ECUIO_CONSENT_LINE_TITLE_CONVERSATION,
+                     ECUIO_CONSENT_LINE_ALLOW_CONVERSATION},
+          std::tuple{c | r, ECUIO_CONSENT_LINE_TITLE_READ,
+                     ECUIO_CONSENT_LINE_ALLOW_READ},
+          std::tuple{r, ECUIO_CONSENT_LINE_TITLE_READ,
+                     ECUIO_CONSENT_LINE_ALLOW_READ},
+          std::tuple{c | w, ECUIO_CONSENT_LINE_TITLE_WRITE,
+                     ECUIO_CONSENT_LINE_ALLOW_WRITE},
+          std::tuple{c | r | w, ECUIO_CONSENT_LINE_TITLE_WRITE,
+                     ECUIO_CONSENT_LINE_ALLOW_WRITE}}) {
+        EXPECT_EQ(id_of(set, ECUIO_CONSENT_PART_TITLE), title) << set;
+        EXPECT_EQ(id_of(set, ECUIO_CONSENT_PART_ALLOW), allow) << set;
+    }
+
+    ecuio_consent_line_t l;
+    std::memset(&l, 0xA5, sizeof l);
+    l.struct_size = sizeof l;
+    for (const auto& [set, part] :
+         {std::pair{0u, ECUIO_CONSENT_PART_TITLE}, std::pair{0x8u | c, 1u},
+          std::pair{c, 0u}, std::pair{c, 3u}}) {
+        EXPECT_EQ(ecuio_consent_title(set, part, &l),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << set << " " << part;
+    }
+    EXPECT_EQ(l.id, 0xA5A5A5A5u) << "out untouched";
+    l.struct_size = sizeof l - 1;
+    EXPECT_EQ(ecuio_consent_title(c, ECUIO_CONSENT_PART_TITLE, &l),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_consent_title(c, ECUIO_CONSENT_PART_TITLE, nullptr),
+              ECUIO_ERR_NULL_ARGUMENT);
 }
 
 TEST(ConsentLinesTest, APluginsSetFollowsItsTierAndItsPlansClasses)
@@ -386,7 +444,9 @@ TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
         EXPECT_FALSE(std::string(l.text).empty()) << l.key;
         EXPECT_FALSE(std::string(l.key).empty());
         const std::string text(l.text);
-        if (l.id == ECUIO_CONSENT_LINE_HAVNE_1) {
+        if (l.id == ECUIO_CONSENT_LINE_HAVNE_1 ||
+            (l.id >= ECUIO_CONSENT_LINE_ALLOW_CONVERSATION &&
+             l.id <= ECUIO_CONSENT_LINE_ALLOW_WRITE)) {
             EXPECT_EQ(count(text, "{name}"), 1u);
             EXPECT_EQ(count(text, "{version}"), 1u);
         } else {

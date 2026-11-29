@@ -339,6 +339,12 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_OWN_RISK             26u
 #define ECUIO_CONSENT_LINE_LOCKOUT_COUNT        27u
 #define ECUIO_CONSENT_LINE_RECOVERY             28u
+#define ECUIO_CONSENT_LINE_TITLE_CONVERSATION   29u
+#define ECUIO_CONSENT_LINE_TITLE_READ           30u
+#define ECUIO_CONSENT_LINE_TITLE_WRITE          31u
+#define ECUIO_CONSENT_LINE_ALLOW_CONVERSATION   32u
+#define ECUIO_CONSENT_LINE_ALLOW_READ           33u
+#define ECUIO_CONSENT_LINE_ALLOW_WRITE          34u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -368,6 +374,12 @@ _Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
  * set of no class or an unknown bit, or a short struct_size */
 ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
                                   ecuio_consent_line_t* out);
+
+#define ECUIO_CONSENT_PART_TITLE 1u
+#define ECUIO_CONSENT_PART_ALLOW 2u
+/* Worded by set's widest class; refusals as ecuio_consent_line's */
+ecuio_status_t ecuio_consent_title(uint32_t set, uint32_t part,
+                                   ecuio_consent_line_t* out);
 
 /* 0 for a plugin that talks to nothing; a plan of an unknown class refused */
 ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,

@@ -13,7 +13,6 @@ ColumnLayout {
     // The consent screen's map (Bridge.consent.ask)
     required property var ask
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
-    readonly property var classes: ask.classes ?? []
     // A short window drops the two notes the buttons stand without
     readonly property bool notes: !Theme.shortLayout
     readonly property alias declineButton: decline
@@ -27,9 +26,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "consentAllowLine"
         visible: root.notes
-        text: (classes.indexOf("write") >= 0 ? qsTr("Allow %1 %2 to unlock and write to your car's modules.")
-               : classes.indexOf("read") >= 0 ? qsTr("Allow %1 %2 to unlock and read your car's modules.")
-               : qsTr("Allow %1 %2 to talk to your car's modules.")).arg(root.ask.name).arg(root.ask.version)
+        text: root.ask.allow ?? ""
         color: Theme.text
         wrapMode: Text.Wrap
         Layout.fillWidth: true

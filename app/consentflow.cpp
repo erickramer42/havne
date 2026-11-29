@@ -241,6 +241,16 @@ bool ConsentFlow::classesOf(const ecuio_plugin_t* plugin, uint32_t* set,
     return true;
 }
 
+QString ConsentFlow::titleOf(uint32_t set, uint32_t part, const QString& name,
+                             const QString& version)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    return ecuio_consent_title(set, part, &l) == ECUIO_OK
+               ? filled(l.text, name, version)
+               : QString();
+}
+
 QVariantList ConsentFlow::linesOf(uint32_t set, const QString& name,
                                   const QString& version)
 {
@@ -292,6 +302,10 @@ QVariantMap ConsentFlow::readScreen(const ecuio_plugin_t* plugin) const
             {QStringLiteral("version"), version},
             {QStringLiteral("set"), qint64{set}},
             {QStringLiteral("classes"), classes},
+            {QStringLiteral("title"),
+             titleOf(set, ECUIO_CONSENT_PART_TITLE, name, version)},
+            {QStringLiteral("allow"),
+             titleOf(set, ECUIO_CONSENT_PART_ALLOW, name, version)},
             {QStringLiteral("lines"), lines},
             {QStringLiteral("publisher"),
              QVariantMap{

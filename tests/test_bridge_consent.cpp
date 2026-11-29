@@ -102,6 +102,18 @@ TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
     }
     EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
     EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
+    const QString name = QStringLiteral("Talker");
+    const QString version = QStringLiteral("1.0.0");
+    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION,
+                                   ECUIO_CONSENT_PART_TITLE, name, version),
+              QStringLiteral("Allow this plugin to talk to your car?"));
+    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION |
+                                       ECUIO_CONSENT_SET_READ,
+                                   ECUIO_CONSENT_PART_ALLOW, name, version),
+              QStringLiteral(
+                  "Allow Talker 1.0.0 to unlock and read your car's modules."));
+    EXPECT_EQ(ConsentFlow::titleOf(0, ECUIO_CONSENT_PART_TITLE, name, version),
+              QString());
 
     conversation_test::Made data = conversation_session::made3();
     data.has_group = false;

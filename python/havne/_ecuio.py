@@ -150,6 +150,9 @@ ECUIO_CONFIRM_RESTORE_COPY = 4
 ECUIO_CONFIRM_RESTORE_FILE = 5
 ECUIO_CONFIRM_UNLOCK = 1
 ECUIO_CONSENT_LINE_ACTION = 1
+ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
+ECUIO_CONSENT_LINE_ALLOW_READ = 33
+ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
 ECUIO_CONSENT_LINE_COPYRIGHT = 23
 ECUIO_CONSENT_LINE_COPY_DATA = 22
@@ -175,9 +178,14 @@ ECUIO_CONSENT_LINE_RESTORE_LIMITS = 21
 ECUIO_CONSENT_LINE_RESTRAINTS = 12
 ECUIO_CONSENT_LINE_ROAD_USE = 24
 ECUIO_CONSENT_LINE_STABILITY = 11
+ECUIO_CONSENT_LINE_TITLE_CONVERSATION = 29
+ECUIO_CONSENT_LINE_TITLE_READ = 30
+ECUIO_CONSENT_LINE_TITLE_WRITE = 31
 ECUIO_CONSENT_LINE_WARRANTY = 17
 ECUIO_CONSENT_LINE_WARRANTY_READ = 18
 ECUIO_CONSENT_LINE_WRITE_ON_ASK = 6
+ECUIO_CONSENT_PART_ALLOW = 2
+ECUIO_CONSENT_PART_TITLE = 1
 ECUIO_CONSENT_RECORD_FILE = 1
 ECUIO_CONSENT_SET_CONVERSATION = 1
 ECUIO_CONSENT_SET_READ = 2
@@ -2394,6 +2402,7 @@ FUNCTIONS = {
     'ecuio_consent_store_latest': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(ecuio_consent_record_t)]),  # plugin.h
     'ecuio_consent_store_open': (c_int, [c_char_p, POINTER(POINTER(ecuio_consent_store_t))]),  # plugin.h
     'ecuio_consent_store_withdraw': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(c_uint8)]),  # plugin.h
+    'ecuio_consent_title': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_decode_signal': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, POINTER(c_double)]),  # signals.h
     'ecuio_decode_text': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, c_char_p, c_uint32]),  # signals.h
     'ecuio_def_applies_to_frame': (c_int, [POINTER(ecuio_signal_def_t), POINTER(ecuio_frame_t)]),  # signals.h

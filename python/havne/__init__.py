@@ -22,7 +22,8 @@ from .errors import (CheckFailed, Error, ExprRefused, LibraryNotFound, LibraryVe
 from .session import Frame, ModuleState, Recorder, RecorderState, Session, Stream, Value
 from ._conversation import Conversation
 from .consent import (ConsentLine, ConsentRecord, ConsentStore, confirm_lines,
-                      consent_fill, consent_lines, default_path as consent_path)
+                      consent_fill, consent_lines, consent_title,
+                      default_path as consent_path)
 from .recording import (Column, GuessedMap, Imported, Marker, RecordedConditionEvent,
                         RecordedConditions, RecordedFrame, Recording, Signal, Stats, Stretch,
                         guess_csv_map, import_candump, import_csv, read_frames)
@@ -55,7 +56,7 @@ __all__ = [
     "Sim", "Reply", "SignalFile", "Plugin", "Gauge", "Source", "PutVariant",
     "ExprCheck", "Evaluation", "Publisher", "expr_names", "Part", "Module", "Note",
     "ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
-    "consent_fill", "consent_path",
+    "consent_fill", "consent_title", "consent_path",
     "Conversation",
     "ConditionSet", "Condition", "Term", "Alert", "Record", "Checks", "Binding", "Resolved",
     "ConditionEvent", "ConditionState",

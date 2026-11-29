@@ -21,6 +21,8 @@ TestCase {
         const base = {
             id: "talker3", name: "Talker 3", version: "1.0.0", set: 1,
             classes: ["conversation"],
+            title: "Allow this plugin to talk to your car?",
+            allow: "Allow Talker 3 1.0.0 to talk to your car's modules.",
             lines: [
                 { id: 1, key: "asks", heading: "", text: "Talker 3 1.0.0 asks to send requests to your car's modules.", action: false },
                 { id: 3, key: "lock", heading: "Some requests can lock a module", text: "Havne can't tell whether this plugin's content is correct.", action: true }
@@ -97,22 +99,19 @@ TestCase {
         return p
     }
 
-    // The title says what the plugin's operations are
+    // The title and the Allow line are core's, by the plugin's classes
     function test_aFirstConsentIsTitledByTheClass_data() {
         return [
             { tag: "conversation", classes: ["conversation"],
               title: "Allow this plugin to talk to your car?",
               allow: "Allow Talker 3 1.0.0 to talk to your car's modules." },
-            { tag: "read", classes: ["conversation", "read"],
-              title: "Allow this plugin to unlock and read your car's modules?",
-              allow: "Allow Talker 3 1.0.0 to unlock and read your car's modules." },
             { tag: "write", classes: ["conversation", "read", "write"],
               title: "Allow this plugin to unlock and write to your car's modules?",
               allow: "Allow Talker 3 1.0.0 to unlock and write to your car's modules." }
         ]
     }
     function test_aFirstConsentIsTitledByTheClass(data) {
-        const d = wide(screen({ classes: data.classes }))
+        const d = wide(screen({ classes: data.classes, title: data.title, allow: data.allow }))
         compare(find(d, "consentTitle").text, data.title)
         compare(find(d, "consentAllowLine").text, data.allow)
         compare(find(d, "consentAllow").text, "Allow")

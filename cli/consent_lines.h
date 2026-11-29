@@ -165,11 +165,22 @@ inline std::string give_command(const char* package, const char* store,
 
 // `plugins terms`' text: Havne's lines, the publisher block, the terms
 // whole, the fingerprint whole and the command that gives consent
+inline std::string title_of(const ConsentFacts& f)
+{
+    ecuio_consent_line_t l{};
+    l.struct_size = sizeof l;
+    return ecuio_consent_title(f.set, ECUIO_CONSENT_PART_TITLE, &l) == ECUIO_OK
+               ? filled(l.text, f.info)
+               : std::string();
+}
+
 inline std::string terms_text(const ConsentFacts& f, const char* package,
                               const char* store)
 {
     const std::string print = hex_text(f.fingerprint, 32);
-    std::string out = havne_lines(f);
+    const std::string title = title_of(f);
+    std::string out = title.empty() ? title : title + "\n\n";
+    out += havne_lines(f);
     if (!out.empty()) {
         out += "\n";
     }
@@ -197,6 +208,7 @@ inline size_t terms_line_bytes(const ConsentFacts& f)
 {
     return 2048 + Line::string_bytes(f.terms.data(), f.terms.size()) +
            Line::string_bytes(havne_lines(f).c_str()) +
+           Line::string_bytes(title_of(f).c_str()) +
            (ECUIO_PLUGIN_PUBLISHER_NAME_MAX +
             ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX +
             ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX + 256) *
@@ -230,6 +242,13 @@ inline void terms_line(Line& l, uint32_t package, const ConsentFacts& f)
         publisher_value(l, f.publisher);
     } else {
         l.raw("null");
+    }
+    l.key("title");
+    const std::string title = title_of(f);
+    if (title.empty()) {
+        l.raw("null");
+    } else {
+        l.string(title.c_str(), title.size());
     }
     l.key("lines");
     l.ch('[');

@@ -147,6 +147,11 @@ def test_the_lines_are_cores_words_by_class():
         havne.consent_lines([])
     data = havne.Plugin(os.path.join(PLUGINS, "example-car"))
     assert data.consent_classes == () and havne.consent_lines(data) == []
+    assert havne.consent_title(data) is None
+    assert havne.consent_title(["conversation", "read"]) == \
+        "Allow this plugin to unlock and read your car's modules?"
+    assert havne.consent_title("write", "Talker", "1.0.0", allow=True) == \
+        "Allow Talker 1.0.0 to unlock and write to your car's modules."
 
 
 def test_a_plugins_consent_shows_its_plans_classes(tmp_path):

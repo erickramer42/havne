@@ -157,6 +157,18 @@ constexpr line_row kLines[] = {
      "A calibration is software the manufacturer or a supplier wrote, and "
      "its license or the law may limit copying, changing or sharing it. What "
      "you do with a copy is your responsibility."},
+    {ECUIO_CONSENT_LINE_TITLE_CONVERSATION, 0, 0, "title-conversation", "",
+     "Allow this plugin to talk to your car?"},
+    {ECUIO_CONSENT_LINE_TITLE_READ, 0, 0, "title-read", "",
+     "Allow this plugin to unlock and read your car's modules?"},
+    {ECUIO_CONSENT_LINE_TITLE_WRITE, 0, 0, "title-write", "",
+     "Allow this plugin to unlock and write to your car's modules?"},
+    {ECUIO_CONSENT_LINE_ALLOW_CONVERSATION, 0, 0, "allow-conversation", "",
+     "Allow {name} {version} to talk to your car's modules."},
+    {ECUIO_CONSENT_LINE_ALLOW_READ, 0, 0, "allow-read", "",
+     "Allow {name} {version} to unlock and read your car's modules."},
+    {ECUIO_CONSENT_LINE_ALLOW_WRITE, 0, 0, "allow-write", "",
+     "Allow {name} {version} to unlock and write to your car's modules."},
     {ECUIO_CONSENT_LINE_OWN_RISK, kWrite, kAction, "own-risk", "",
      "To the extent the law allows, Havne's authors accept no responsibility "
      "for damage, warranty refusals or legal consequences from this write. "
@@ -310,6 +322,28 @@ ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
         }
     }
     return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
+ecuio_status_t ecuio_consent_title(uint32_t set, uint32_t part,
+                                   ecuio_consent_line_t* out)
+{
+    if (out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (set == 0 || (set & ~kAll) != 0 ||
+        (part != ECUIO_CONSENT_PART_TITLE &&
+         part != ECUIO_CONSENT_PART_ALLOW) ||
+        out->struct_size < sizeof(ecuio_consent_line_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const uint32_t widest = (set & kWrite) != 0  ? 2
+                            : (set & kRead) != 0 ? 1
+                                                 : 0;
+    const uint32_t first = part == ECUIO_CONSENT_PART_TITLE
+                               ? ECUIO_CONSENT_LINE_TITLE_CONVERSATION
+                               : ECUIO_CONSENT_LINE_ALLOW_CONVERSATION;
+    put(row_of(first + widest), out);
+    return ECUIO_OK;
 }
 
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,

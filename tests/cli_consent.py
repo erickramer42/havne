@@ -463,12 +463,12 @@ def declared_case(cli):
     return 0
 
 
-def terms_lines(cli, package):
+def terms_of(cli, package):
     code, out, err = run(cli, ["plugins", "terms", package, "--json"])
     terms = [r for r in rows_of(out) if r.get("type") == "terms"]
     if code != 0 or len(terms) != 1:
         raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
-    return terms[0]["lines"]
+    return terms[0]
 
 
 def classes_case(cli, writer, talker):
@@ -484,14 +484,19 @@ def classes_case(cli, writer, talker):
         if any(m.returncode != 0 for m in made):
             print(f"FAIL  the fixture writer: {[m.stderr for m in made]!r}")
             return 1
-        for package, reads, writes in ((talker, False, False),
-                                        (dump, True, False),
-                                        (flash, False, True)):
-            text = "\n".join(terms_lines(cli, package))
+        for package, reads, writes, title in (
+                (talker, False, False, "Allow this plugin to talk to your car?"),
+                (dump, True, False,
+                 "Allow this plugin to unlock and read your car's modules?"),
+                (flash, False, True,
+                 "Allow this plugin to unlock and write to your car's modules?")):
+            terms = terms_of(cli, package)
+            text = "\n".join(terms["lines"])
             code, out, _ = run(cli, ["plugins", "terms", package])
             shown = [(read_line in text) == reads and (read_line in out) == reads]
             shown += [(w in text) == writes and (w in out) == writes
                       for w in write_lines]
+            shown += [terms["title"] == title, out.splitlines()[0] == title]
             if code != 0 or not all(shown):
                 print(f"FAIL  {os.path.basename(package)}'s lines: {text!r}")
                 return 1

@@ -205,17 +205,12 @@ def _lines(get, value, call, **fill):
                                  bool(raw.flags & e.ECUIO_CONSENT_LINE_ACTION)))
 
 
-def consent_lines(classes="conversation", name="", version=""):
-    """The lines a consent shows, in order and filled: core's words, so every
-    front end shows the same. classes is a Plugin (its consent_classes, name
-    and version) or a class of what a plugin does ("conversation", "read",
-    "write"; a name or several). The publisher block and the terms come from
-    the plugin and follow them."""
+def _mask_of(classes, name, version):
     if hasattr(classes, "consent_classes"):
         name, version = classes.name, classes.version
         classes = classes.consent_classes
         if not classes:
-            return []
+            return 0, name, version
     names = (classes,) if isinstance(classes, str) else tuple(classes)
     bad = [n for n in names if n not in _SETS]
     if bad or not names:
@@ -223,8 +218,34 @@ def consent_lines(classes="conversation", name="", version=""):
     mask = 0
     for n in names:
         mask |= _SETS[n]
+    return mask, name, version
+
+
+def consent_lines(classes="conversation", name="", version=""):
+    """The lines a consent shows, in order and filled: core's words, so every
+    front end shows the same. classes is a Plugin (its consent_classes, name
+    and version) or a class of what a plugin does ("conversation", "read",
+    "write"; a name or several). The publisher block and the terms come from
+    the plugin and follow them."""
+    mask, name, version = _mask_of(classes, name, version)
+    if mask == 0:
+        return []
     return _lines(lib.ecuio_consent_line, mask, "ecuio_consent_line", name=name,
                   version=version)
+
+
+def consent_title(classes="conversation", name="", version="", allow=False):
+    """A consent's title, or with allow its Allow line, filled: core's words by
+    the widest of the classes (as consent_lines takes them); None for a plugin
+    of no class"""
+    mask, name, version = _mask_of(classes, name, version)
+    if mask == 0:
+        return None
+    raw = e.ecuio_consent_line_t()
+    raw.struct_size = ctypes.sizeof(raw)
+    part = e.ECUIO_CONSENT_PART_ALLOW if allow else e.ECUIO_CONSENT_PART_TITLE
+    check(lib.ecuio_consent_title(mask, part, ctypes.byref(raw)), "ecuio_consent_title")
+    return consent_fill(text(raw.text), name, version)
 
 
 def confirm_lines(confirm, attempts, failed, repeat=False):
@@ -244,4 +265,4 @@ def confirm_lines(confirm, attempts, failed, repeat=False):
 
 
 __all__ = ["ConsentStore", "ConsentRecord", "ConsentLine", "consent_lines", "confirm_lines",
-           "consent_fill", "default_path"]
+           "consent_fill", "consent_title", "default_path"]

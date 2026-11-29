@@ -109,6 +109,8 @@ public:
                           QStringList* classes);
     static QVariantList linesOf(uint32_t set, const QString& name,
                                 const QString& version);
+    static QString titleOf(uint32_t set, uint32_t part, const QString& name,
+                           const QString& version);
 
     // GUI thread, before the connect thread
     ConsentNeed needFor(const QString& uri, const QString& vehicleLabel);
