@@ -123,6 +123,21 @@ ecuio_status_t current_record(const ecuio_consent_record_t& record,
     return ECUIO_ERR_CONSENT_REQUIRED;
 }
 
+ecuio_status_t declaring_record(const ecuio_consent_store_t* store,
+                                const uint8_t* fingerprint)
+{
+    ecuio_consent_record_t record{};
+    record.struct_size = sizeof record;
+    const ecuio_status_t found =
+        ecuio_consent_store_find(store, fingerprint, &record);
+    if (found == ECUIO_ERR_CONSENT_REQUIRED) {
+        ecuio_detail_set("the consent store holds no consent to the part "
+                         "that declares a module's session");
+    }
+    return found != ECUIO_OK ? found
+                             : current_record(record, 0, nullptr, nullptr);
+}
+
 } // namespace
 
 extern "C" ecuio_status_t
@@ -158,21 +173,9 @@ ecuio_session_apply_consent(ecuio_session_t* session,
     if (session->conversation == nullptr ||
         (declared != 0 && std::memcmp(session->conversation->fingerprint,
                                       fingerprint, 32) != 0)) {
-        ecuio_consent_record_t record{};
-        record.struct_size = sizeof record;
-        const ecuio_status_t found =
-            ecuio_consent_store_find(store, fingerprint, &record);
-        if (found == ECUIO_ERR_CONSENT_REQUIRED) {
-            ecuio_detail_set("the consent store holds no consent to the part "
-                             "that declares a module's session");
-        }
+        const ecuio_status_t found = declaring_record(store, fingerprint);
         if (found != ECUIO_OK) {
             return found;
-        }
-        const ecuio_status_t current =
-            current_record(record, 0, nullptr, nullptr);
-        if (current != ECUIO_OK) {
-            return current;
         }
         session->declared_allowed |= declared;
         return ECUIO_OK;
