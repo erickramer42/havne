@@ -1314,10 +1314,18 @@ if(TARGET havne-cli)
         add_test(NAME CliDumpTest.AnInterruptBeforeTheStartAsksNothing
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} before
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+        add_test(NAME CliDumpTest.AStartWaitsForTheModulesIdentity
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+        add_test(NAME CliDumpTest.AnIdentityPastTheWaitEndsTheStart
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late-out
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
         set_tests_properties(CliDumpTest.ACopyIsKeptAndReadsBack
             CliDumpTest.WhatARunNeedsIsAskedFirst
             CliDumpTest.AnInterruptLeavesTheSessionAndKeepsNothing
             CliDumpTest.AnInterruptBeforeTheStartAsksNothing
+            CliDumpTest.AStartWaitsForTheModulesIdentity
+            CliDumpTest.AnIdentityPastTheWaitEndsTheStart
             PROPERTIES TIMEOUT 180)
         if(WIN32)
             add_test(NAME CliDumpTest.AKernelReadWarnsAndKeepsTheCode

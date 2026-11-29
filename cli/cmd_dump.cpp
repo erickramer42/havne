@@ -51,6 +51,8 @@ constexpr char kParkedWords[] =
     "on";
 
 constexpr unsigned long kTalkingMs = 60 * 1000;
+constexpr auto kSettleEvery = std::chrono::milliseconds(250);
+constexpr int kNotStarted = -2;
 
 int dump_usage(const char* words)
 {
@@ -302,9 +304,23 @@ int start_plan(Output& out, ecuio_session_t* session, const DumpArgs& a)
     r.operation = a.index;
     r.flags =
         ECUIO_OPERATION_MAY_UNLOCK | (a.parked ? ECUIO_OPERATION_PARKED : 0u);
-    const ecuio_status_t st = ecuio_session_operation_start(session, &r, a.out);
+    const auto until =
+        std::chrono::steady_clock::now() +
+        std::chrono::milliseconds(env_ms("HAVNE_CLI_CONNECT_MS", kTalkingMs));
+    ecuio_status_t st = ecuio_session_operation_start(session, &r, a.out);
+    if (st == ECUIO_ERR_TOO_SOON) {
+        std::fprintf(stderr, "havne-cli: waiting for the module's identity\n");
+    }
+    while (st == ECUIO_ERR_TOO_SOON && !g_interrupted.load() &&
+           std::chrono::steady_clock::now() < until) {
+        std::this_thread::sleep_for(kSettleEvery);
+        st = ecuio_session_operation_start(session, &r, a.out);
+    }
     if (st == ECUIO_OK) {
         return -1;
+    }
+    if (st == ECUIO_ERR_TOO_SOON && g_interrupted.load()) {
+        return kNotStarted;
     }
     const std::string why = ecuio_last_error_detail();
     write_error(out, st, why.c_str());
@@ -506,17 +522,18 @@ int run_plan(Output& out, ecuio_session_t* session, const DumpArgs& a,
     if (cancel_at("start")) {
         g_interrupted.store(true);
     }
-    if (g_interrupted.load()) {
+    if (!talking && !g_interrupted.load()) {
+        return kExitConnect;
+    }
+    const int refused =
+        g_interrupted.load() ? kNotStarted : start_plan(out, session, a);
+    if (refused == kNotStarted) {
         ecuio_operation_state_t s{};
         s.end = ECUIO_OPERATION_END_CANCELED;
         cli::dump_set_words(s, "interrupted before the run began: nothing "
                                "was asked of the module");
         return finish(out, s, a);
     }
-    if (!talking) {
-        return kExitConnect;
-    }
-    const int refused = start_plan(out, session, a);
     if (refused >= 0) {
         return refused;
     }
