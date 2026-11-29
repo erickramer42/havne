@@ -14,6 +14,7 @@
 #define ECUIO_TESTS_FAKE_ECUS_H
 
 #include "fake_ecu.h"
+#include "sim_flash.h"    /* core/src: the simulated ECU's, shared */
 #include "sim_kernel.h"   /* core/src: the simulated ECU's, shared */
 #include "sim_memory.h"   /* core/src: the simulated ECU's, shared */
 #include "sim_security.h" /* core/src: the simulated ECU's, shared */
@@ -274,6 +275,7 @@ struct SecuritySlot {
     ecuio_sim_security state;
     ecuio_sim_memory memory;
     ecuio_sim_kernel kernel;
+    ecuio_sim_flash flash;
 };
 
 struct SecurityTable {
@@ -282,6 +284,8 @@ struct SecurityTable {
     ecuio_sim_memory_faults memory; /* set_memory_faults()'s */
     bool kernel = false;            /* set_kernel()'s */
     ecuio_sim_kernel_faults kernel_faults;
+    bool flash = false;
+    ecuio_sim_flash_faults flash_faults;
 };
 
 inline SecurityTable& security_table()
@@ -364,6 +368,49 @@ inline bool set_kernel(const char* spec)
     return true;
 }
 
+/* flash= words, as ECUIO_FAKE_FLASH: armed at an ECU's next request */
+inline bool set_flash(const char* spec)
+{
+    bool on = false;
+    ecuio_sim_flash_faults f;
+    if (spec != nullptr && spec[0] != '\0' &&
+        !ecuio_sim_parse_flash(spec, strlen(spec), &on, &f)) {
+        return false;
+    }
+    SecurityTable& t = security_table();
+    const std::lock_guard<std::mutex> lock(t.m);
+    t.flash = on;
+    t.flash_faults = f;
+    return true;
+}
+
+inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
+                         unsigned char* out, size_t* out_len)
+{
+    SecurityTable& t = security_table();
+    const std::lock_guard<std::mutex> guard(t.m);
+    SecuritySlot* slot = slot_of(t, rx, t.flash);
+    if (slot == nullptr || !t.flash) {
+        return false;
+    }
+    if (!slot->flash.on &&
+        !ecuio_sim_flash_arm(slot->flash, slot->memory, t.flash_faults)) {
+        return false;
+    }
+    const uint32_t n = static_cast<uint32_t>(req_len);
+    if (n == 2 && req[0] == 0x11) {
+        ecuio_sim_flash_end(slot->flash);
+        ecuio_sim_flash_restart(slot->flash);
+        return false;
+    }
+    if (!ecuio_sim_flash_service(slot->flash, req, n)) {
+        return false;
+    }
+    *out_len = ecuio_sim_flash_answer(slot->flash, slot->memory, slot->state,
+                                      in_programming(rx), req, n, out);
+    return true;
+}
+
 /* A request that is no 27 reached the engine ECU on rx: it comes
  * between a strict ECU's seed and its key */
 inline void security_between(uint32_t rx)
@@ -411,6 +458,7 @@ inline size_t security_answer(uint32_t rx, const unsigned char* req,
     ecuio_sim_security* s = &slot->state;
     if (lock) {
         ecuio_sim_security_lock(*s);
+        ecuio_sim_flash_end(slot->flash);
         ecuio_sim_memory_end(slot->memory);
         ecuio_sim_kernel_end(slot->kernel);
         return 0;
@@ -498,6 +546,9 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
     }
     if (!module && !(req_len >= 1 && req[0] == 0x27)) {
         security_between(rx);
+    }
+    if (!module && flash_answer(rx, req, req_len, out, out_len)) {
+        return *out_len != 0;
     }
     if (req_len == 2 && req[0] == 0x3E) {
         if (req[1] != 0x00) {

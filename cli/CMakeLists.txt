@@ -17,6 +17,9 @@ add_executable(havne-cli
     cmd_plugins_together.cpp
     cmd_consent.cpp
     cmd_dump.cpp
+    operation_run.cpp
+    cmd_write_args.cpp
+    cmd_write.cpp
     cmd_unlock.cpp
     cmd_signals.cpp
     cmd_check.cpp

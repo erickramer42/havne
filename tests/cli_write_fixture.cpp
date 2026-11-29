@@ -1,0 +1,116 @@
+#include "dump_file_support.h"
+#include "session_flash_support.h"
+
+#include <cstdio>
+#include <fstream>
+#include <string>
+
+namespace {
+
+using session_flash::Bytes;
+using session_flash::kCode;
+using session_flash::kSector;
+
+bool write_text(const std::string& path, const std::string& text)
+{
+    std::ofstream f(path, std::ios::binary);
+    f << text;
+    return static_cast<bool>(f.flush());
+}
+
+std::string copy_of(const std::string& folder, const Bytes& bytes)
+{
+    ecuio_dump_file::record r = dump_file_test::record_of();
+    ecuio_dump_file::range code;
+    code.name = "code";
+    code.step = ECUIO_DUMP_STEP_UPLOAD;
+    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
+    code.address = kCode;
+    code.bytes = bytes.size();
+    r.ranges = {code};
+    r.vin.clear();
+    ecuio_dump_file::ident hw;
+    hw.did = ECUIO_SIM_HARDWARE_DID;
+    hw.role = ECUIO_DUMP_ROLE_HARDWARE;
+    const std::string text = ECUIO_SIM_HARDWARE_TEXT;
+    hw.value.assign(text.begin(), text.end());
+    r.idents = {hw};
+    r.plugin_id = "talker";
+    r.operation = "dump-code";
+    const std::string file =
+        ecuio_dump_file::build(r, bytes.data(), bytes.size());
+    const std::string name = dump_file_test::name_for(file);
+    return write_text(folder + "/" + name, file) ? name : "";
+}
+
+Bytes held_now()
+{
+    Bytes b(2 * kSector);
+    for (uint32_t i = 0; i < 2 * kSector; ++i) {
+        b[i] = ecuio_sim_memory_fill(kCode + i);
+    }
+    return b;
+}
+
+Bytes restored()
+{
+    Bytes b = held_now();
+    for (uint32_t i = 0; i < kSector; ++i) {
+        b[kSector + i] = static_cast<uint8_t>(i * 11 + 7);
+    }
+    return b;
+}
+
+std::string flash_plugin()
+{
+    flash_test::Flash f = session_flash::restoring_flash();
+    f.op_extra = R"(, "leave": "reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+    return session_flash::flash_made(f).json();
+}
+
+std::string plans_plugin()
+{
+    flash_test::Flash two = session_flash::sim_flash();
+    flash_test::Image second;
+    second.name = "code2";
+    second.address = "00081000";
+    second.file = "code2.bin";
+    second.blob.assign(two.images[0].blob.begin() + kSector,
+                       two.images[0].blob.end());
+    two.images[0].blob.resize(kSector);
+    two.images.push_back(second);
+    conversation_test::Made m = session_flash::flash_made(two);
+    m.files_extra += R"(, "code2.bin": {"kind": "bin", "base64": ")" +
+                     conversation_test::base64(second.blob) + "\"}";
+    std::string restore = session_flash::restoring_flash(false).json();
+    const std::string id = "\"flash-code\"";
+    restore.replace(restore.find(id), id.size(), "\"restore-code\"");
+    m.operations.pop_back();
+    m.operations += ", " + restore.substr(1);
+    return m.json();
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 5) {
+        std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
+                             "<backups folder> <raw image> <plans.json>\n");
+        return 2;
+    }
+    const Bytes raw = restored();
+    const std::string copy = copy_of(argv[2], restored());
+    const std::string current = copy_of(argv[2], held_now());
+    if (!write_text(argv[1], flash_plugin()) ||
+        !write_text(argv[4], plans_plugin()) ||
+        !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
+        copy.empty() || current.empty()) {
+        std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
+        return 1;
+    }
+    std::printf("{\"copy\": \"%s\", \"current\": \"%s\"}\n", copy.c_str(),
+                current.c_str());
+    return 0;
+}

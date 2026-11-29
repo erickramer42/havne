@@ -58,6 +58,8 @@ constexpr int kExitFailed = 1;
 constexpr int kExitUsage = 2;
 constexpr int kExitConnect = 3;
 constexpr int kExitNoCopy = 4;
+constexpr int kExitNotWritten = 4;
+constexpr int kExitPartWritten = 5;
 
 constexpr int kSchema = 1;
 
