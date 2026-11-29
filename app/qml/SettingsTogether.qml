@@ -73,14 +73,6 @@ ColumnLayout {
         if (row !== null)
             row.takeFocus(by)
     }
-    function togglePick(profile) {
-        if (host.pickedVehicle === null || !host.ownPart.idle)
-            return
-        if (host.picksPart.picks.indexOf(profile) >= 0)
-            host.saveVehicles(VehicleBook.setPicks(host.vehicles, Bridge.unpickVariant(host.picksPart.picks, profile)))
-        else
-            host.picksPart.pickProfile(profile)
-    }
 
     Label {
         textFormat: Text.PlainText
@@ -156,7 +148,7 @@ ColumnLayout {
             Accessible.name: root.obd2Picked ? qsTr("Unpick obd2") : qsTr("Pick obd2")
             Layout.fillWidth: true
             Layout.maximumWidth: root.oneRow ? Math.ceil(implicitWidth) : Number.POSITIVE_INFINITY
-            onClicked: root.togglePick("obd2")
+            onClicked: root.host.picksPart.togglePick("obd2")
         }
     }
 
@@ -175,7 +167,7 @@ ColumnLayout {
             objectName: "togetherPart_" + index
             Layout.fillWidth: true
             onMoved: by => root.move(part.profile, by, index)
-            onUnpicked: root.togglePick(part.profile)
+            onUnpicked: root.host.picksPart.togglePick(part.profile)
         }
     }
 
