@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -32,6 +33,7 @@
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);   // ONE instance, lives for the process
+    QLocale::setDefault(QLocale::c());
     // Every bridge's settings folder (its stores) in a scratch folder,
     // never the user's app data; a case that reads one sets its own
     QTemporaryDir settings;

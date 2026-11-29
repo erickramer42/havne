@@ -209,6 +209,16 @@ step read_step(const Value& v)
 
 constexpr uint32_t kKeepaliveMinMs = 500;
 constexpr uint32_t kKeepaliveMaxMs = 4500;
+constexpr int64_t kQuietEveryMaxMs = 1000;
+constexpr int64_t kQuietForMaxMs = 30000;
+constexpr int64_t kPauseMaxMs = 10000;
+constexpr int64_t kEntryWaitMinMs = 25;
+constexpr int64_t kRetryMaxMs = 60000;
+
+uint32_t ms_of(const Value& v, int64_t lo, int64_t hi, const std::string& what)
+{
+    return static_cast<uint32_t>(whole_of(v, lo, hi, what));
+}
 
 /* One of "functional": a suppressed request to the functional address,
  * 10 82 or 3E 80 alone: no reset in a read, and a physical suppressed
@@ -216,22 +226,32 @@ constexpr uint32_t kKeepaliveMaxMs = 4500;
 void read_functional(const Value& v, ecuio_operation::kernel& k)
 {
     expect(v, Type::object, "a functional request");
-    only_keys(v, {"request", "every_ms"}, "a functional request");
+    only_keys(v, {"request", "every_ms", "for_ms"}, "a functional request");
     const std::string r =
         text_of(required(v, "request", "a functional request"), 5, 5,
                 "a functional request's request");
     const Value* every = v.find("every_ms");
-    if (r == "10 82" && every == nullptr && k.quiet_session == 0) {
+    const Value* span = v.find("for_ms");
+    if (r == "10 82" && k.quiet_session == 0 &&
+        (every == nullptr) == (span == nullptr)) {
         k.quiet_session = 0x82;
+        if (every != nullptr) {
+            k.quiet_every_ms =
+                ms_of(*every, 1, kQuietEveryMaxMs, "a 10 82's every_ms");
+            k.quiet_for_ms =
+                ms_of(*span, 1, kQuietForMaxMs, "a 10 82's for_ms");
+        }
         return;
     }
-    if (r == "3E 80" && every != nullptr && k.quiet_keepalive == 0) {
+    if (r == "3E 80" && every != nullptr && span == nullptr &&
+        k.quiet_keepalive == 0) {
         k.quiet_keepalive = 0x80;
-        k.keepalive_ms = static_cast<uint32_t>(whole_of(
-            *every, kKeepaliveMinMs, kKeepaliveMaxMs, "a 3E 80's every_ms"));
+        k.keepalive_ms = ms_of(*every, kKeepaliveMinMs, kKeepaliveMaxMs,
+                               "a 3E 80's every_ms");
         return;
     }
-    refuse(v, "a functional request is \"10 82\", or \"3E 80\" with its "
+    refuse(v, "a functional request is \"10 82\", alone or with both "
+              "\"every_ms\" and \"for_ms\", or \"3E 80\" with its "
               "\"every_ms\", each once: nothing else goes to every module");
 }
 
@@ -572,12 +592,121 @@ void read_leave(const Value& op, plan& out)
                               "\"reset\" (11 01)");
 }
 
+void read_pauses(const Value& op, plan& out)
+{
+    const std::string what = "operation " + q(out.id);
+    if (const Value* wait = op.find("entry_wait_ms")) {
+        if (!ecuio_operation::programming_of(out)) {
+            refuse(*wait, what + "'s steps are in the extended session, "
+                                 "which the engine enters: it takes no "
+                                 "\"entry_wait_ms\"");
+        }
+        out.entry_wait_ms =
+            ms_of(*wait, 0, kPauseMaxMs, what + "'s entry_wait_ms");
+        if (out.entry_wait_ms != 0 && out.entry_wait_ms < kEntryWaitMinMs) {
+            refuse(*wait, what + "'s entry_wait_ms is 0 (one send) or 25 to "
+                                 "10000");
+        }
+    }
+    if (const Value* settle = op.find("settle_ms")) {
+        if (!out.has_kernel || out.helper.quiet_session == 0) {
+            refuse(*settle, what + "'s settle_ms follows its kernel's "
+                                   "functional \"10 82\": it names none");
+        }
+        out.settle_ms = ms_of(*settle, 0, kPauseMaxMs, what + "'s settle_ms");
+    }
+    if (const Value* retry = op.find("retry_ms")) {
+        out.retry_ms =
+            ms_of(*retry, kEntryWaitMinMs, kRetryMaxMs, what + "'s retry_ms");
+    }
+    if (const Value* pause = op.find("unlock_pause_ms")) {
+        out.unlock_pause_ms =
+            ms_of(*pause, 0, kPauseMaxMs, what + "'s unlock_pause_ms");
+    }
+    if (const Value* pause = op.find("step_pause_ms")) {
+        out.step_pause_ms =
+            ms_of(*pause, 0, kPauseMaxMs, what + "'s step_pause_ms");
+    }
+}
+
+size_t request_bytes_of(const Value& v, const std::string& what, uint8_t* out)
+{
+    const std::string& t =
+        text_of(v, 2, 3 * ECUIO_PLUGIN_CLOSING_REQUEST_MAX - 1, what);
+    bool ok = t.size() % 3 == 2;
+    for (size_t i = 0; ok && i < t.size(); i += 3) {
+        const int a = upper_hex(t[i]);
+        const int b = upper_hex(t[i + 1]);
+        ok = a >= 0 && b >= 0 && (i + 2 == t.size() || t[i + 2] == ' ');
+        out[i / 3] = static_cast<uint8_t>(a * 16 + b);
+    }
+    if (!ok) {
+        refuse(v, what + " " + q(t) +
+                      " takes bytes of two hex digits, 0-9 and A-F, one "
+                      "space between");
+    }
+    return (t.size() + 1) / 3;
+}
+
+ecuio_operation::closing_step read_closing_step(const Value& v,
+                                                const std::string& what)
+{
+    expect(v, Type::object, "a closing step");
+    only_keys(v, {"request", "functional"}, "a closing step");
+    ecuio_operation::closing_step c;
+    const Value& request = required(v, "request", "a closing step");
+    c.len = static_cast<uint8_t>(
+        request_bytes_of(request, what + "'s request", c.bytes));
+    if (const Value* f = v.find("functional")) {
+        expect(*f, Type::boolean, what + "'s functional");
+        c.functional = f->boolean;
+    }
+    const uint8_t* b = c.bytes;
+    const bool routine = ecuio_operation::routine_fits(c);
+    const bool obd = b[0] == 0x04 && c.len == 1;
+    const bool all = b[0] == 0x14 && c.len == 4 && b[1] == 0xFF &&
+                     b[2] == 0xFF && b[3] == 0xFF;
+    if (!routine && !obd && !all) {
+        refuse(request, what + " is \"31 01\" with a routine's two bytes "
+                               "(not FF00 or FF01), \"04\" or \"14 FF FF "
+                               "FF\"");
+    }
+    if (routine && c.functional) {
+        refuse(v, what + "'s routine goes to the plan's module alone: it "
+                         "takes no \"functional\"");
+    }
+    return c;
+}
+
+void read_closing(const Value& list, plan& out)
+{
+    const std::string what = "operation " + q(out.id) + "'s closing";
+    expect(list, Type::array, what);
+    if (list.items.empty() ||
+        list.items.size() > ECUIO_PLUGIN_MAX_CLOSING_STEPS) {
+        refuse(list, what + " lists 1 to " +
+                         std::to_string(ECUIO_PLUGIN_MAX_CLOSING_STEPS) +
+                         " steps");
+    }
+    bool cleared = false;
+    for (const Value& v : list.items) {
+        const ecuio_operation::closing_step c = read_closing_step(v, what);
+        if (!ecuio_operation::clears(c) && cleared) {
+            refuse(v, what + "'s routine comes before its clears: it goes "
+                             "before the leave, they after");
+        }
+        cleared = cleared || ecuio_operation::clears(c);
+        out.closing.push_back(c);
+    }
+}
+
 plan read_operation(const Value& op, const conversation& c)
 {
     expect(op, Type::object, "an operation");
     only_keys(op,
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
-               "flash", "steps", "leave"},
+               "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
+               "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");
@@ -623,6 +752,10 @@ plan read_operation(const Value& op, const conversation& c)
                           "the ranges the helper reads");
     }
     read_leave(op, out);
+    read_pauses(op, out);
+    if (const Value* list = op.find("closing")) {
+        read_closing(*list, out);
+    }
     return out;
 }
 

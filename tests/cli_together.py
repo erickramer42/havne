@@ -1,25 +1,15 @@
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator, of_type, run  # noqa: E402
+
 OBD2_RPM = "7E8:410C:2.0:16"
 PART_RPM = "7E8:62F40C:3.0:16"
-
-
-def run(cli, args, env=None):
-    done = subprocess.run([cli] + args, capture_output=True, env=env,
-                          timeout=120)
-    rows = [json.loads(l) for l in done.stdout.decode("utf-8").splitlines()
-            if l.strip()]
-    return done.returncode, rows, done.stderr.decode("utf-8", "replace")
-
-
-def of_type(rows, kind):
-    return [r for r in rows if r.get("type") == kind]
 
 
 def fail(what):
@@ -90,31 +80,10 @@ def shared(cli, fx):
     return 0
 
 
-class Emulator:
-    def __init__(self, cli, extra):
-        self.p = subprocess.Popen(
-            [cli, "sim", "mock://sim?values=canned", "--elm327", "tcp:0",
-             "--seconds", "60"] + extra,
-            stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                return
-            if j["type"] == "error":
-                raise AssertionError(f"the emulator didn't start: {j}")
-        raise AssertionError("no elm327 line")
-
-    def end(self):
-        self.p.terminate()
-        self.p.wait(timeout=60)
-
-
 def ranked(cli, fx):
     together = ["--together", "obd2,user.engine-part",
                 "--signals", str(fx / "engine-part.json")]
-    emulator = Emulator(cli, together)
+    emulator = Emulator(cli, extra=together)
     try:
         elm = (f"elm327://127.0.0.1:{emulator.port}"
                "?identify=0&diagnose=0&probe=0")

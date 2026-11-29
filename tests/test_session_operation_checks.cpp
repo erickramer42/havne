@@ -163,15 +163,18 @@ TEST(SessionOperationTest, ACancelDuringTheChecksSendsNothingMore)
     EXPECT_TRUE(b.files().empty());
 }
 
-/* A session entry pending without end holds the checks' talk off the
- * wire: it is given up at the bound, the speeds unread, and the entry's
- * own bound ends the run */
+/* A session entry sent before the run and pending without end holds the
+ * checks' talk off the wire: it is given up at the bound, the speeds
+ * unread, and the entry's own bound ends the run */
 TEST(SessionOperationTest, AChecksTalkThatNeverGoesOutIsGivenUpAtTheBound)
 {
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     ecuio_engine_session_step(b.e->chans[0], ECUIO_SESSION_STATE_ENTERING);
+    const int32_t entry = ecuio_engine_due(b.e.get(), 0, b.now);
+    ASSERT_EQ(engine_talk_test::wire(b.e.get(), 0, entry), (Bytes{0x10, 0x03}));
+    ecuio_engine_sent(b.e.get(), 0, entry, true, b.now);
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const size_t from = b.sent.size();
     for (int second = 0; second < 24; ++second) {
         ecuio_step_conversations(b.s, b.e.get(), b.now);

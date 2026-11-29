@@ -433,6 +433,48 @@
           "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01). An extended plan takes none: its session stays after the run.",
           "enum": ["default", "reset"]
         },
+        "entry_wait_ms": {
+          "title": "Entry wait",
+          "description": "How long in milliseconds a programming plan sends its session's entry again, each time its answer's wait runs out, 25 to 10000; 0 or left out, it is sent once. An extended plan takes none: the engine enters its session.",
+          "type": "integer",
+          "anyOf": [{"const": 0}, {"minimum": 25, "maximum": 10000}]
+        },
+        "settle_ms": {
+          "title": "Settle",
+          "description": "At least this many milliseconds after the kernel's last \"10 82\" before the next request, 0 to 10000; only with a \"10 82\" among the kernel's functional requests.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "closing": {
+          "title": "Closing",
+          "description": "Sent once as the run ends, saved or not, its answers logged: routines (\"31 01\" and a routine's two bytes, with its option) to the plan's module before the leave, then the clears (\"04\", \"14 FF FF FF\") after it, each to every module when \"functional\". A clear needs the person's confirmation at the start.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/operationClosing"}
+        },
+        "retry_ms": {
+          "title": "Retry",
+          "description": "How long in milliseconds a request answered busy (21), or a seed answered with its delay (37), is sent again, 25 to 60000; left out, the module's P2*.",
+          "type": "integer",
+          "minimum": 25,
+          "maximum": 60000
+        },
+        "unlock_pause_ms": {
+          "title": "Unlock pause",
+          "description": "At least this many milliseconds between the session's entry and the unlock, 0 to 10000; left out, none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "step_pause_ms": {
+          "title": "Step pause",
+          "description": "At least this many milliseconds between the unlock and the first step, 0 to 10000; left out, none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -816,7 +858,7 @@
     },
     "operationFunctional": {
       "title": "Functional request",
-      "description": "A request to every module with its reply suppressed: \"10 82\" once, or \"3E 80\" once with its every_ms.",
+      "description": "A request to every module with its reply suppressed: \"10 82\" once, or repeated every every_ms for for_ms, or \"3E 80\" once with its every_ms.",
       "type": "object",
       "required": ["request"],
       "properties": {
@@ -827,10 +869,17 @@
         },
         "every_ms": {
           "title": "Every",
-          "description": "A 3E 80's cadence in milliseconds, 500 to 4500.",
+          "description": "The cadence in milliseconds: a 3E 80's 500 to 4500, a repeated 10 82's 1 to 1000.",
           "type": "integer",
-          "minimum": 500,
+          "minimum": 1,
           "maximum": 4500
+        },
+        "for_ms": {
+          "title": "For",
+          "description": "How long a repeated 10 82 goes on from its first, in milliseconds, 1 to 30000; with its every_ms.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30000
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
@@ -839,8 +888,14 @@
       "allOf": [
         {
           "if": { "properties": { "request": { "const": "3E 80" } } },
-          "then": { "required": ["every_ms"] },
-          "else": { "properties": { "every_ms": false } }
+          "then": {
+            "required": ["every_ms"],
+            "properties": { "every_ms": { "minimum": 500 }, "for_ms": false }
+          },
+          "else": {
+            "properties": { "every_ms": { "maximum": 1000 } },
+            "dependentRequired": { "every_ms": ["for_ms"], "for_ms": ["every_ms"] }
+          }
         }
       ]
     },
@@ -890,6 +945,28 @@
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
       "additionalProperties": false
+    },
+    "operationClosing": {
+      "title": "Closing step",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "description": "\"31 01\" and a routine's two bytes, never FF00 or FF01; \"04\"; or \"14 FF FF FF\".",
+          "type": "string",
+          "pattern": "^(31 01 [0-9A-F]{2} [0-9A-F]{2}|04|14 FF FF FF)$",
+          "not": {"enum": ["31 01 FF 00", "31 01 FF 01"]}
+        },
+        "functional": {
+          "description": "Sent to every module: a clear's alone.",
+          "type": "boolean"
+        },
+        "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
+      },
+      "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
+      "if": {"properties": {"request": {"pattern": "^31"}}},
+      "then": {"properties": {"functional": {"const": false}}}
     },
     "operationSector": {
       "title": "Sector",

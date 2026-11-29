@@ -384,7 +384,6 @@ inline bool set_flash(const char* spec)
     return true;
 }
 
-/* True for a flash's request, *out_len 0 for no answer */
 inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
                          unsigned char* out, size_t* out_len)
 {

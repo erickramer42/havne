@@ -375,7 +375,7 @@ next `read_msg` call, sending a new `OP_READ` only when the
 cache is empty; the transport makes each message a frame (`pump_one`),
 cut at `ECUIO_FRAME_DATA_MAX` and marked `ECUIO_FRAME_FLAG_TRUNCATED`
 when longer. Its transaction timeout is the read timeout plus 500 ms.
-The response struct is 1608 bytes; a tree built from other headers is
+The response struct is 328 bytes; a tree built from other headers is
 refused at `OP_OPEN` (the build fingerprint above), and a reply cut
 off part way, carrying frames on another opcode's reply, or answering
 another request, marks the child unresponsive.

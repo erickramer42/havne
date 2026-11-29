@@ -571,6 +571,68 @@ TEST(PluginOperationTest, AProgrammingPlanNamesHowItsSessionIsLeft)
     EXPECT_EQ(why(extended), "operation 'dump-calibration''s steps are in the "
                              "extended session, which stays after the run: "
                              "it takes no 'leave'");
+    extended.extra = R"(, "entry_wait_ms": 300)";
+    EXPECT_EQ(why(extended), "operation 'dump-calibration''s steps are in the "
+                             "extended session, which the engine enters: it "
+                             "takes no \"entry_wait_ms\"");
+    extended.extra = R"(, "settle_ms": 250)";
+    EXPECT_EQ(why(extended), "operation 'dump-calibration''s settle_ms "
+                             "follows its kernel's functional \"10 82\": it "
+                             "names none");
+}
+
+TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
+{
+    Op op;
+    op.steps = "[" + std::string(kRead) + "]";
+    const std::string from = "\"session\": \"extended\"";
+    op.steps.replace(op.steps.find(from), from.size(),
+                     "\"session\": \"programming\"");
+    const auto timing = [](const Op& o) {
+        ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+        const Plugin p = load_packed(made(o).json(), &s);
+        EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+        ecuio_plugin_operation_timing_t t{};
+        t.struct_size = sizeof t;
+        EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &t), ECUIO_OK);
+        return t;
+    };
+    ecuio_plugin_operation_timing_t t = timing(op);
+    EXPECT_EQ(t.struct_size, sizeof t);
+    EXPECT_EQ(t.entry_wait_ms + t.unlock_pause_ms + t.step_pause_ms +
+                  t.retry_ms + t.settle_ms,
+              0u)
+        << "today's when unnamed";
+    op.extra = R"(, "entry_wait_ms": 300, "unlock_pause_ms": 350, )"
+               R"("step_pause_ms": 340, "retry_ms": 3000)";
+    t = timing(op);
+    EXPECT_EQ(t.entry_wait_ms, 300u);
+    EXPECT_EQ(t.unlock_pause_ms, 350u);
+    EXPECT_EQ(t.step_pause_ms, 340u);
+    EXPECT_EQ(t.retry_ms, 3000u);
+    op.extra = R"(, "entry_wait_ms": 0)";
+    EXPECT_EQ(timing(op).entry_wait_ms, 0u) << "0 is the one send";
+    Op extended;
+    extended.extra = R"(, "unlock_pause_ms": 350)";
+    EXPECT_EQ(timing(extended).unlock_pause_ms, 350u)
+        << "any plan pauses before its unlock";
+    ecuio_plugin_operation_timing_t small{};
+    small.struct_size = sizeof small - 1;
+    const Plugin p = load_packed(made(op).json());
+    EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &small),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_operation_timing(p.get(), 1, &t),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_operation_timing(nullptr, 0, &t),
+              ECUIO_ERR_NULL_ARGUMENT);
+    for (const char* extra :
+         {R"(, "entry_wait_ms": 24)", R"(, "entry_wait_ms": 10001)",
+          R"(, "unlock_pause_ms": 10001)", R"(, "unlock_pause_ms": -1)",
+          R"(, "step_pause_ms": 10001)", R"(, "retry_ms": 24)",
+          R"(, "retry_ms": 60001)"}) {
+        op.extra = extra;
+        EXPECT_NE(why(op).find("_ms"), std::string::npos) << extra;
+    }
 }
 
 TEST(PluginOperationTest, APlansImageFitsACopy)
@@ -639,3 +701,82 @@ TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
 }
 
 } // namespace
+
+/* A plan's closing steps read back in their order; a routine goes to the
+ * plan's module before the leave, the clears after it */
+TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
+{
+    Op op;
+    op.extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
+               R"( {"request": "04", "functional": true},)"
+               R"( {"request": "14 FF FF FF"}])";
+    ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+    const Plugin p = load_packed(made(op).json(), &s);
+    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_plugin_operation_t o = operation_of(p.get(), 0);
+    ASSERT_EQ(o.closing_count, 3u);
+    const struct {
+        std::vector<uint8_t> request;
+        uint32_t flags;
+    } want[] = {{{0x31, 0x01, 0xFF, 0x02}, 0},
+                {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
+                {{0x14, 0xFF, 0xFF, 0xFF}, 0}};
+    for (uint32_t i = 0; i < 3; ++i) {
+        ecuio_plugin_operation_closing_t c{};
+        c.struct_size = sizeof c;
+        ASSERT_EQ(ecuio_plugin_operation_closing(p.get(), 0, i, &c), ECUIO_OK);
+        EXPECT_EQ(std::vector<uint8_t>(c.request, c.request + c.length),
+                  want[i].request);
+        EXPECT_EQ(c.flags, want[i].flags);
+    }
+    ecuio_plugin_operation_closing_t c{};
+    c.struct_size = sizeof c;
+    EXPECT_EQ(ecuio_plugin_operation_closing(p.get(), 0, 3, &c),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    c.struct_size = sizeof c - 1;
+    EXPECT_EQ(ecuio_plugin_operation_closing(p.get(), 0, 0, &c),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_operation_closing(nullptr, 0, 0, &c),
+              ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(
+        operation_of(load_packed(made(Op()).json()).get(), 0).closing_count,
+        0u);
+
+    const std::string what = "operation 'dump-calibration''s closing";
+    const struct {
+        const char* closing;
+        std::string words;
+    } refused[] = {
+        {R"([{"request": "11 01"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "14 00 00 01"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 00"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 01"}])",
+         what + " is \"31 01\" with a routine's two bytes (not FF00 or FF01), "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"([{"request": "31 01 FF 02 01"}])",
+         what + "'s request is 14 bytes; it takes 2 to 11"},
+        {R"([{"request": "31 01 FF 02", "functional": true}])",
+         what + "'s routine goes to the plan's module alone: it takes no "
+                "\"functional\""},
+        {R"([{"request": "04"}, {"request": "31 01 FF 02"}])",
+         what + "'s routine comes before its clears: it goes before the "
+                "leave, they after"},
+        {R"([])", what + " lists 1 to 4 steps"},
+        {R"([{"request": "04"}, {"request": "04"}, {"request": "04"},)"
+         R"( {"request": "04"}, {"request": "04"}])",
+         what + " lists 1 to 4 steps"},
+        {R"([{"request": "0401"}])",
+         what + "'s request '0401' takes bytes of two hex digits, 0-9 and "
+                "A-F, one space between"},
+    };
+    for (const auto& row : refused) {
+        op.extra = std::string(R"(, "closing": )") + row.closing;
+        EXPECT_EQ(why(op), row.words) << row.closing;
+    }
+}

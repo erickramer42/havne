@@ -28,6 +28,10 @@ struct ecuio_sim_faults {
     uint32_t relock = 0;
     uint32_t session_lost = 0;    /* leaves its session before the request */
     uint32_t session_refused = 0; /* 10 03 answered 7F 10 22 */
+    /* counts, not periods */
+    uint32_t entry_unanswered = 0;
+    uint32_t seed_delay = 0;
+    uint32_t busy = 0;
 };
 
 constexpr uint32_t ECUIO_SIM_FAULT_MAX = 10000;
@@ -64,7 +68,10 @@ enum class ecuio_sim_fault_kind : uint8_t {
     pending,
     relock,
     session_lost,
-    session_refused
+    session_refused,
+    entry_unanswered,
+    seed_delay,
+    busy
 };
 
 /* One fault aimed at one module by its reply ID (faults=late:3@7EA) */
@@ -108,6 +115,12 @@ inline const char* ecuio_sim_fault_name(ecuio_sim_fault_kind k)
         return "sessionlost";
     case ecuio_sim_fault_kind::session_refused:
         return "sessionrefused";
+    case ecuio_sim_fault_kind::entry_unanswered:
+        return "entryunanswered";
+    case ecuio_sim_fault_kind::seed_delay:
+        return "seeddelay";
+    case ecuio_sim_fault_kind::busy:
+        return "busyrepeat";
     case ecuio_sim_fault_kind::relock:
         break;
     }
@@ -132,6 +145,12 @@ inline uint32_t& ecuio_sim_fault_slot(ecuio_sim_faults& f,
         return f.session_lost;
     case ecuio_sim_fault_kind::session_refused:
         return f.session_refused;
+    case ecuio_sim_fault_kind::entry_unanswered:
+        return f.entry_unanswered;
+    case ecuio_sim_fault_kind::seed_delay:
+        return f.seed_delay;
+    case ecuio_sim_fault_kind::busy:
+        return f.busy;
     case ecuio_sim_fault_kind::relock:
         break;
     }
@@ -156,8 +175,7 @@ namespace ecuio_sim_fault_detail {
 
 inline bool kind_of(const char* s, size_t n, ecuio_sim_fault_kind* k)
 {
-    for (uint8_t i = 0;
-         i <= static_cast<uint8_t>(ecuio_sim_fault_kind::session_refused);
+    for (uint8_t i = 0; i <= static_cast<uint8_t>(ecuio_sim_fault_kind::busy);
          ++i) {
         const auto kind = static_cast<ecuio_sim_fault_kind>(i);
         const char* name = ecuio_sim_fault_name(kind);
@@ -248,13 +266,15 @@ inline bool ecuio_sim_parse_faults(const char* text, size_t len,
         ecuio_sim_aim a;
         bool aimed = false;
         if (!ecuio_sim_fault_detail::parse_item(item, item_len, &a, &aimed)) {
-            std::snprintf(why, why_cap,
-                          "faults: '%.*s' isn't <fault>:<n>[@<reply ID>], the "
-                          "fault one of silent, late, pending, bad_sequence, "
-                          "stalled, relock, sessionlost or sessionrefused, n "
-                          "from 1 to %u and the reply ID 11-bit hex",
-                          static_cast<int>(item_len < 40 ? item_len : 40), item,
-                          ECUIO_SIM_FAULT_MAX);
+            std::snprintf(
+                why, why_cap,
+                "faults: '%.*s' isn't <fault>:<n>[@<reply ID>], the "
+                "fault one of silent, late, pending, bad_sequence, "
+                "stalled, relock, sessionlost, sessionrefused, "
+                "entryunanswered, seeddelay or busyrepeat, n from 1 to %u "
+                "and the reply ID 11-bit hex",
+                static_cast<int>(item_len < 40 ? item_len : 40), item,
+                ECUIO_SIM_FAULT_MAX);
             return false;
         }
         if (!aimed) {

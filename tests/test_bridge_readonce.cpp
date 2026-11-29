@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QLocale>
 #include <QStringList>
 
 #include <cstdlib>
@@ -303,6 +304,12 @@ TEST(ReadOnceTest, AReplyDecodesThroughTheDraft)
               "62 1E 1C 12 34");
     EXPECT_EQ(out.value(QStringLiteral("value")).toString().toStdString(),
               "466.0 kPa");
+    QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    const QString german = evaluateBytes(kpa, {0x62, 0x1E, 0x1C, 0x12, 0x34})
+                               .value(QStringLiteral("value"))
+                               .toString();
+    QLocale::setDefault(QLocale::c());
+    EXPECT_EQ(german.toStdString(), "466,0 kPa");
     EXPECT_DOUBLE_EQ(out.value(QStringLiteral("number")).toDouble(), 466.0);
 
     const ReadOnce::Request map =

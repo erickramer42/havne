@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <string>
@@ -37,11 +38,35 @@ namespace session_operation {
 using conversation_session::Bound;
 using engine_talk_test::Bytes;
 
+inline ecuio_channel_conversation_t conversation_of(ecuio_session_t* s)
+{
+    ecuio_channel_conversation_t c{};
+    EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &c), ECUIO_OK);
+    return c;
+}
+
+/* A security store's file in the tests' folder, gone after */
+struct TempStore {
+    std::string path;
+    explicit TempStore(const char* name)
+        : path(testing::TempDir() + std::string(name))
+    {
+        std::remove(path.c_str());
+    }
+    ~TempStore()
+    {
+        std::remove(path.c_str());
+        std::remove((path + ".lock").c_str());
+    }
+};
+
 /* What the bench's node answers a request with, when a case says: each
  * frame in turn, the last one settling it; none is a silence */
 struct Answer {
     std::vector<Bytes> frames;
     int64_t pending_us = 0; /* the time before each frame but the first */
+    int64_t first_us = 0;   /* before the first; 0 the bench's 4 ms */
+    bool timed = false;     /* a frame past the request's wait comes late */
 };
 
 struct Bench {
@@ -57,6 +82,7 @@ struct Bench {
     sim_memory_test::Node node;
     int64_t now = 0;
     std::vector<Bytes> sent;
+    std::vector<int64_t> sent_at;
     Script script;
     std::function<bool(const Bytes&)> unsent; /* the adapter takes it not */
     std::function<void(Bench&)> while_out; /* a request is on the wire */
@@ -121,8 +147,8 @@ struct Bench {
         }
         if (q == engine_talk_test::kRow) {
             a.frames = {Bytes{0x62, 0x1E, 0x1C, 0x12, 0x34}};
-        } else {
-            a.frames = {node.ask(q)};
+        } else if (const Bytes r = node.ask(q); !r.empty()) {
+            a.frames = {r};
         }
         return a;
     }
@@ -156,10 +182,12 @@ struct Bench {
     {
         if (e->aside_due) {
             e->aside_due = false;
-            functional.emplace_back(e->aside_tx, Bytes(e->aside, e->aside + 2));
+            functional.emplace_back(e->aside_tx,
+                                    Bytes(e->aside, e->aside + e->aside_len));
             functional_at.push_back(now);
             functional_after.push_back(sent.size());
-            ecuio_sim_session_functional(node.s, true, now, e->aside, 2);
+            ecuio_sim_session_functional(node.s, true, now, e->aside,
+                                         e->aside_len);
         }
     }
 
@@ -175,12 +203,19 @@ struct Bench {
             const bool written = !(unsent && unsent(q));
             ecuio_engine_sent(e.get(), 0, r, written, now);
             sent.push_back(q);
+            sent_at.push_back(now);
             const Answer a = written ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
             }
             for (size_t i = 0; i < a.frames.size(); ++i) {
-                wait(i == 0 ? 4 * engine_talk_test::kMs : a.pending_us);
+                const int64_t first =
+                    a.first_us != 0 ? a.first_us : 4 * engine_talk_test::kMs;
+                wait(i == 0 ? first : a.pending_us);
+                if (a.timed && e->chans[0].outstanding != ECUIO_ENGINE_NONE &&
+                    now >= e->chans[0].deadline_us) {
+                    (void)ecuio_engine_expire(e.get(), 0, now);
+                }
                 frame(a.frames[i]);
             }
             /* a wait still out (no frame, or pending ones alone) runs out */

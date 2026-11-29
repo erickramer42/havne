@@ -313,6 +313,11 @@ TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "this plan sends its image in format 11, and a copy Havne "
                  "read is plain: restore an image already in that form");
+    EXPECT_EQ(restore(b, raw_of(b, original), copy.c_str(),
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a packed plan's restore takes no current copy");
 
     ASSERT_EQ(restore(b, raw_of(b, original), nullptr,
                       kFlags | ECUIO_OPERATION_RAW_IMAGE),

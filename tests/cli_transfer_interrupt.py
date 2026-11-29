@@ -121,7 +121,7 @@ def interrupt_twice(cli, recording):
 
 
 # How long a run waits once core's call has returned
-TAIL_MS = 3000
+TAIL_MS = 1500
 
 
 def late(cli, args, where, result, made):

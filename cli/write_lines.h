@@ -7,10 +7,12 @@
 
 #include "ecuio/operation.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace cli {
 
@@ -51,13 +53,20 @@ inline void recovery_line(Line& l, uint32_t rx,
     l.u64(r.sectors_written);
     l.key("words");
     dump_text_or_null(l, r.words);
+    l.key("image");
+    const size_t n = strnlen(r.image, sizeof r.image);
+    if (n == 0) {
+        l.raw("null");
+    } else {
+        l.string(r.image, n);
+    }
     l.ch('}');
 }
 
-inline void confirm_warning_line(Line& l, const std::string& key,
-                                 const std::string& words)
+inline void confirm_line(Line& l, const std::string& key,
+                         const std::string& words)
 {
-    l.raw("{\"type\":\"warning\"");
+    l.raw("{\"type\":\"confirm\"");
     l.key("line");
     l.string(key.data(), key.size());
     l.key("words");
@@ -119,6 +128,64 @@ inline std::string lower_hex(const char* text)
         }
     }
     return out;
+}
+
+struct ImageCheck {
+    int stray = -1;
+    size_t distinct = 0;
+};
+
+inline ImageCheck check_plan_images(const std::vector<std::string>& want,
+                                    const std::vector<std::string>& given)
+{
+    ImageCheck c;
+    std::vector<std::string> d;
+    for (const std::string& w : want) {
+        if (std::find(d.begin(), d.end(), w) == d.end()) {
+            d.push_back(w);
+        }
+    }
+    c.distinct = d.size();
+    for (size_t i = 0; i < given.size(); ++i) {
+        if (std::find(d.begin(), d.end(), given[i]) == d.end()) {
+            c.stray = static_cast<int>(i);
+            break;
+        }
+    }
+    return c;
+}
+
+inline bool car_link_uri(const char* uri, bool vcan_as_can)
+{
+    return std::strncmp(uri, "socketcan://vcan", 16) != 0 || vcan_as_can;
+}
+
+inline std::string own_file_words(const std::string& sha)
+{
+    return "your restore file " + sha.substr(0, 12) +
+           "... can't be matched to the module: if this flash stops, this "
+           "Havne writes it back only on a bus no car is on, so recover the "
+           "module by sending its images again";
+}
+
+inline std::string recover_command(const ecuio_module_recovery_t& r)
+{
+    const std::string image(r.image, strnlen(r.image, sizeof r.image));
+    if (r.state == ECUIO_RECOVERY_UNREADABLE) {
+        return "repair the module's journal in the backups folder, or move "
+               "it out of the folder";
+    }
+    if ((r.flags & ECUIO_RECOVERY_RESTORE) == 0) {
+        return "havne-cli recover <uri> --plugin <pkg>";
+    }
+    if ((r.flags & ECUIO_RECOVERY_RESTORE_RAW) != 0) {
+        return "havne-cli restore <uri> --plugin <pkg> --raw <the file "
+               "whose SHA-256 begins " +
+               image.substr(0, 12) + "> --image <its SHA-256>";
+    }
+    return "havne-cli restore <uri> --plugin <pkg> " +
+           (image.empty() ? std::string("<the copy>") : image) +
+           " --image <its SHA-256>";
 }
 
 } // namespace cli

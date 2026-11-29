@@ -49,10 +49,20 @@ constexpr uint8_t kStageEnded = 3;   /* the caller's again */
 constexpr int64_t kPollUs = 5000;
 /* The longest wait for the plan's session to be entered */
 constexpr int64_t kEnterMostUs = 10000000;
+constexpr int64_t kP2StarMarginUs = 50000;
+/* ISO 14229-2's shortest P2 */
+constexpr int64_t kBusyGapUs = 25000;
 
 /* A programming plan's own session: entered by the run's first talk and
  * left by its last */
-enum class own_step : uint8_t { none, entering, entered, leaving, left };
+enum class own_step : uint8_t {
+    none,
+    entering,
+    entered,
+    leaving,
+    left,
+    tried /* the leave still goes */
+};
 
 struct session_run {
     /* The start's, read by the worker once armed */
@@ -96,19 +106,37 @@ struct session_run {
     bool word_given = false; /* the owed word went to the conversation */
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
+    uint8_t closing_at = 0;
     uint32_t ends_at = 0;     /* the report's words_ended at the word */
     uint32_t unlocks = 0;     /* attempts that opened the level */
     uint32_t status_logged = 0; /* the helper's starts whose status is logged */
     int64_t began_us = 0;
     int64_t entering_us = 0; /* when the entry was first asked; 0 not yet */
     bool quiet_out = false;  /* the machine's functional request is due */
+    bool unlock_paused = false;
+    bool step_paused = false;
+    bool busy = false;
+    bool resend = false;
+    bool closing_out = false;
+    bool closing_aside = false;
+    bool closing_stopped = false;
+    bool closing_held = false; /* a flash's end leaves the module held */
+    int64_t quiet_first_us = 0;
+    int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
     int64_t pause_until_us = 0;
+    int64_t pending_us = 0;
+    int64_t entry_first_us = 0;
+    int64_t busy_since_us = 0;
+    uint32_t flash_len = 0;
+    run_request last_q;
     flash_run f;
     own_step own = own_step::none;
     bool own_out = false; /* the talk out is the session's */
     bool journal_closed = false;
     ecuio_talk_result own_end;
+    ecuio_talk_result closing_end;
+    bool closing_told = true;
     bool identity_judged = false;
     identity verdict = identity::unchecked;
     char identity_words[160] = {};

@@ -56,9 +56,6 @@
 //    ECU's: a car with its ignition off.
 //    ECUIO_FAKE_MEM=<fault>:<n>[,...] breaks the engine ECU's memory
 //    reads as the simulated ECU's mem= does (core/src/sim_memory.h).
-//    ECUIO_FAKE_FLASH=<flash= words> makes its code region writable and
-//    breaks the writes as the simulated ECU's flash= does
-//    (core/src/sim_flash.h).
 //    ECUIO_FAKE_SECURITY_STRICT=1 has the engine ECU's security access
 //    want its key straight after its seed (fake_ecus.h).
 //    ECUIO_FAKE_UNSUPPORTED_NRC sets the code of the negative reply to

@@ -2575,3 +2575,101 @@ now writes ask the person again.
   | `ecuio_consent_again`, `ecuio_consent_line_of`, `ecuio_consent_title`, `ecuio_consent_fill`, `ECUIO_CONSENT_PART_*` | Additive | New names |
   | `ECUIO_CONSENT_LINE_TITLE_*`, `_ALLOW_*`, `_AGAIN_*` (29 to 38) | Additive | Lines in no set |
   | `ecuio_plugin_consent_set` refuses a plan of an unknown class | Behavior | Two classes exist, so no plugin today is refused |
+
+### A programming plan's opening as built (2026-11-29)
+
+A module's bootloader takes the programming session on its own terms: a
+sustained functional `10 82`, a switch during which it hears nothing, a
+delay before its first seed, and busy answers while it works. The plan
+names the timings; each is a floor or a ceiling, and the module's answers
+drive the run within them.
+
+- **The session is the run's from its start.** A plan whose first session
+  is programming takes the target's session at the arm: the engine neither
+  keeps nor enters it until the run's `10 02` is answered, and under the
+  hold no session is entered but the run's own. A conversation's request
+  offered and not yet out is withdrawn when the hold starts.
+- **The burst and the floors.** The kernel's `10 82` takes `every_ms` with
+  `for_ms`. The plan's `settle_ms` follows the last `10 82`,
+  `unlock_pause_ms` precedes the seed and `step_pause_ms` follows the
+  unlock's answer.
+- **The entry.** The `10 02` is sent again each time its wait runs out
+  unanswered, until its answer, a refusal or `entry_wait_ms`; with none
+  named it is sent once. A `50 02`'s P2* sets the run's later pending
+  waits. An entry refused or unanswered ends the run (`refused`,
+  `no_answer`) and the plan's leave still goes: a `27` never goes into a
+  session the module has not confirmed.
+- **The ceiling.** `retry_ms`, else the `50 02`'s P2*, else the engine's
+  pending wait, bounds two retries counted from the first busy answer. A
+  run request answered `7F xx 21` (a `36` too: 21 means the module did not
+  process it) is sent again as it was after a gap, a flash's block with
+  its counter unchanged, and each busy episode has a ceiling of its own.
+  A seed answered `7F 27 37` or `7F 27 21` counts nothing, so the word is
+  given again: after a 21 once the gap has passed, after a 37 once the
+  level's delay ends, or after P2* where it runs none. A key answered 21
+  is a failed attempt and is never sent again. A cancel stops the run
+  inside a floor: the leave goes at once.
+- **One mark covers a seed's retries.** The store's mark is saved before
+  the first seed, and the worker cannot write the store. While the run's
+  word is out the channel's settle is held, so a seed's uncounted end
+  reaches the store once, with the word's last end; a crash in the retries
+  counts one attempt. A run that ends with its word out lets the hold go,
+  so the attempt's own end settles the mark.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_timing_t` and `ecuio_plugin_operation_timing` | Additive | A sized struct of its own, 48 bytes, `struct_size` first, growing into its `reserved` words |
+  | `ecuio_plugin_operation_kernel_t`'s `quiet_every_ms` and `quiet_for_ms` | Additive | Two of its reserved words; the size stays the same |
+  | The manifest's `entry_wait_ms`, `settle_ms`, `unlock_pause_ms`, `step_pause_ms`, `retry_ms` and the `10 82`'s `every_ms`/`for_ms` | Additive | A manifest without them reads as before |
+
+### Appendix: a plan's closing steps (2026-11-29)
+
+A module's own tools end a programming read by finishing it: a routine
+the bootloader runs before the session is left, then a clear of the codes
+the other modules logged while it was silent. A plan may declare those
+steps; core sends them, and nothing a plugin's code asks for.
+
+- **The ceiling.** A plan may declare closing steps, sent once when its
+  run ends, saved or not, inside its gates. A closing step is one of
+  three: `31 01` and a routine's two bytes with no option record, never
+  `FF00` or `FF01` (the erase and the check a flash declares), physical,
+  in the run's session, before its leave; `04` and `14 FF FF FF`
+  (functional or physical, after the leave). A read plan thus never sends
+  an erase under a dump's confirmation. Every step fits one frame
+  (`ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, 4 bytes), an ELM327's too. None
+  goes to a module held part-written, a recovery's that ended held
+  included, and none past a request that could not be sent; answers are
+  logged, never judged, so a closing step answered `7F xx 7E` loses no
+  session and no saved copy. The operation's hold stands until the last
+  step has gone, so nothing else takes the channel between them, and each
+  run starts its steps from the first. A clear sent to every module is
+  refused at the start while any module of the session is part-written.
+  `ecuio_tier3_closing_allowed` holds it, with its `static_assert`, and is
+  judged again at the functional request: it shares nothing with tier 2
+  or the read ceiling.
+- **The order.** At most `ECUIO_PLUGIN_MAX_CLOSING_STEPS` steps, the routines
+  before the clears. A routine goes only from the session the run entered
+  (a programming run's answered `10 02`, an extended run's entered
+  session); a run that never entered it skips the routine and still sends
+  its clears after the leave. Each step writes a `run closing` line to the
+  transport's log: its bytes and its answer, or why it was skipped.
+- **The clear's confirmation.** A plan with a `04` or a `14` refuses its
+  start without `ECUIO_OPERATION_MAY_CLEAR`, whatever its kind. Its
+  confirmation shows `ECUIO_CONFIRM_CLEAR` (the module) or
+  `ECUIO_CONFIRM_CLEAR_EVERY` (a functional clear, which wins when both are
+  declared) as one action line. A plan with a routine adds
+  `ECUIO_CONFIRM_ROUTINE`'s line: a front end names the routine's number
+  from `ecuio_plugin_operation_closing`, since a line's text is fixed.
+  The consent text's version follows only the lines a consent shows: a
+  confirmation's own lines ask nobody again.
+  A functional clear needs an adapter that sends one: an ELM327 run
+  refuses it at the start.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_t`'s `closing_count` | Additive | One of its reserved words; the size stays 160 |
+  | `ecuio_plugin_operation_closing_t` and `ecuio_plugin_operation_closing` | Additive | 40 bytes, `struct_size` first, a getter by index |
+  | `ECUIO_PLUGIN_MAX_CLOSING_STEPS`, `ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
+  | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `_ROUTINE`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY`, `_CLOSING_ROUTINE` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |

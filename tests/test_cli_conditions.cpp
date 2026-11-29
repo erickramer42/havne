@@ -5,6 +5,7 @@
 // sets core's loader read; a recording's closed line from a real recorder
 // (internal.h's writer hold and dispatch).
 
+#include "test_cli_support.h"
 #include "condition_lines.h"
 #include "line_ring.h"
 #include "temp_name.h"
@@ -23,18 +24,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<const char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (const std::string& s : words) {
-            argv.push_back(s.c_str());
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
 
 std::string why_of(std::vector<std::string> w)
 {

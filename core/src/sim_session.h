@@ -12,6 +12,7 @@
 #include "sim_types.h"
 #include "sim_flash.h"
 #include "sim_kernel.h"
+#include "sim_boot.h"
 #include "sim_memory.h"
 #include "sim_security.h"
 #include "ecuio/plugin.h"
@@ -30,6 +31,7 @@ struct ecuio_sim_session {
     ecuio_sim_memory memory; /* answers where its vin is set */
     ecuio_sim_kernel kernel; /* kernel=: region B through a helper alone */
     ecuio_sim_flash flash;   /* flash=: region B erased and written */
+    ecuio_sim_boot boot;
 };
 
 static_assert(ECUIO_SIM_MEMORY_REPLY_MAX == ECUIO_SIM_REPLY_MAX,
@@ -97,8 +99,16 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
         return false;
     }
     ecuio_sim_session_lapse(s, now_us);
-    if (req[0] == 0x10 && !s.programming) {
+    ecuio_sim_boot& w = s.boot;
+    if (req[0] == 0x10 && !s.programming && w.on) {
+        w.heard =
+            w.heard != 0 && now_us - w.last_us < w.gap_us ? w.heard + 1 : 1;
+        w.last_us = now_us;
+    }
+    if (req[0] == 0x10 && !s.programming && (!w.on || w.heard >= w.burst)) {
         ecuio_sim_session_enter(s, ECUIO_STEP_SESSION_PROGRAMMING);
+        w.heard = 0;
+        w.until_us = w.on && w.switch_us != 0 ? now_us + w.switch_us : 0;
     }
     if (s.extended || s.programming) {
         s.heard_us = now_us;
@@ -166,6 +176,129 @@ inline uint32_t ecuio_sim_session_hears(ecuio_sim_session& s, bool secured,
     return refuse(req[0], nrc, out);
 }
 
+inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
+                                     uint32_t len, bool functional,
+                                     uint8_t* out, bool* handled)
+{
+    const bool obd = len == 1 && req[0] == 0x04;
+    const bool all = len == 4 && req[0] == 0x14 && req[1] == 0xFF &&
+                     req[2] == 0xFF && req[3] == 0xFF;
+    *handled = obd || all;
+    if (!*handled) {
+        return 0;
+    }
+    w.lost = false;
+    if (functional) {
+        return 0;
+    }
+    out[0] = obd ? 0x44 : 0x54;
+    return 1;
+}
+
+/* handled with 0: a request dropped mid-switch */
+inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
+                                      const uint8_t* req, uint32_t len,
+                                      uint8_t* out, bool* handled)
+{
+    using namespace ecuio_sim_detail;
+    ecuio_sim_boot& w = s.boot;
+    *handled = true;
+    if (w.until_us != 0 && now_us < w.until_us) {
+        return 0;
+    }
+    if (len == 0) {
+        *handled = false;
+        return 0;
+    }
+    if (req[0] == 0x27 && len == 2 && (req[1] & 1) != 0 &&
+        (w.seed_delay > 0 ||
+         (w.on && s.programming && now_us - w.entered_us < w.early_us))) {
+        w.seed_delay -= w.seed_delay > 0 ? 1 : 0;
+        return refuse(0x27, 0x37, out);
+    }
+    if (s.programming && w.busy > 0 && req[0] != 0x3E && req[0] != 0x27 &&
+        req[0] != 0x10) {
+        --w.busy;
+        return refuse(req[0], 0x21, out);
+    }
+    if (w.on && s.programming && req[0] == 0x22) {
+        return refuse(0x22, 0x31, out);
+    }
+    if (w.on && s.programming && len >= 4 && req[0] == 0x31 && req[1] == 0x01 &&
+        !ecuio_sim_kernel_service(s.kernel, req) &&
+        !ecuio_sim_flash_service(s.flash, req, len)) {
+        out[0] = 0x71;
+        out[1] = 0x01;
+        out[2] = req[2];
+        out[3] = req[3];
+        return 4;
+    }
+    if (w.on && len > 0 && req[0] == 0x14) {
+        if (const uint32_t n =
+                ecuio_sim_boot_clear(w, req, len, false, out, handled);
+            *handled) {
+            return n;
+        }
+    }
+    *handled = false;
+    return 0;
+}
+
+inline uint32_t ecuio_sim_session_control(ecuio_sim_session& s,
+                                          bool has_extended, bool programs,
+                                          int64_t now_us, const uint8_t* req,
+                                          uint32_t len, uint8_t* out)
+{
+    using namespace ecuio_sim_detail;
+    if (len != 2) {
+        return refuse(req[0], 0x13, out);
+    }
+    if (req[0] == 0x11) {
+        if (req[1] != 0x01) {
+            return refuse(0x11, 0x12, out);
+        }
+        ecuio_sim_session_enter(s, 0x01);
+        out[0] = 0x51;
+        out[1] = 0x01;
+        return 2;
+    }
+    if (req[0] == 0x3E) {
+        if (req[1] == 0x80) {
+            return 0;
+        }
+        if (req[1] != 0x00) {
+            return refuse(0x3E, 0x12, out);
+        }
+        out[0] = 0x7E;
+        out[1] = 0x00;
+        return 2;
+    }
+    if (req[1] == 0x02 && programs && s.boot.on && !s.programming) {
+        return refuse(0x10, 0x22, out);
+    }
+    if (req[1] == 0x02 && programs && s.boot.entry_unanswered > 0) {
+        --s.boot.entry_unanswered;
+        ecuio_sim_session_enter(s, req[1]);
+        return 0;
+    }
+    if (req[1] == 0x01 || (req[1] == 0x03 && has_extended) ||
+        (req[1] == 0x02 && programs)) {
+        ecuio_sim_session_enter(s, req[1]);
+        s.boot.entered_us = now_us;
+        const uint32_t p2 = s.boot.p2_ms;
+        const uint32_t star = s.boot.p2star_ms / 10;
+        const uint8_t ok[6] = {0x50,
+                               req[1],
+                               static_cast<uint8_t>(p2 >> 8),
+                               static_cast<uint8_t>(p2),
+                               static_cast<uint8_t>(star >> 8),
+                               static_cast<uint8_t>(star)};
+        std::memcpy(out, ok, sizeof ok);
+        return sizeof ok;
+    }
+    return refuse(0x10, 0x12, out);
+}
+
 /* A physical request at the ECU's time now_us: S3 lapses the session
  * first, then the request counts as heard. Services 10 and 3E are
  * answered here (handled true; the length, 0 for none): 10 03 enters the
@@ -190,6 +323,11 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
                                          bool* handled)
 {
     using namespace ecuio_sim_detail;
+    if (const uint32_t n =
+            ecuio_sim_boot_answer(s, now_us, req, len, out, handled);
+        *handled) {
+        return n;
+    }
     if (const uint32_t n = ecuio_sim_session_hears(
             s, has_extended && has_security, now_us, req, len, out, handled)) {
         return n;
@@ -236,38 +374,8 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
     if (!*handled) {
         return 0;
     }
-    if (len != 2) {
-        return refuse(req[0], 0x13, out);
-    }
-    if (req[0] == 0x11) {
-        if (req[1] != 0x01) {
-            return refuse(0x11, 0x12, out);
-        }
-        ecuio_sim_session_enter(s, 0x01);
-        out[0] = 0x51;
-        out[1] = 0x01;
-        return 2;
-    }
-    if (req[0] == 0x3E) {
-        if (req[1] == 0x80) {
-            return 0;
-        }
-        if (req[1] != 0x00) {
-            return refuse(0x3E, 0x12, out);
-        }
-        out[0] = 0x7E;
-        out[1] = 0x00;
-        return 2;
-    }
-    if (req[1] == 0x01 || (req[1] == 0x03 && has_extended) ||
-        (req[1] == 0x02 && programs)) {
-        ecuio_sim_session_enter(s, req[1]);
-        /* the session, then P2 = 50 ms and P2* = 5 s in 10 ms units */
-        const uint8_t ok[6] = {0x50, req[1], 0x00, 0x32, 0x01, 0xF4};
-        std::memcpy(out, ok, sizeof ok);
-        return sizeof ok;
-    }
-    return refuse(0x10, 0x12, out);
+    return ecuio_sim_session_control(s, has_extended, programs, now_us, req,
+                                     len, out);
 }
 
 #endif /* ECUIO_SIM_SESSION_H */

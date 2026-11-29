@@ -103,6 +103,7 @@ enum class ecuio_talk_kind : uint8_t {
     check,   /* an operation's reading before its run (ecuio_check_allowed) */
     write,   /* an operation's write-class request (ecuio_tier3_write_allowed) */
     session, /* a run's own session (ecuio_operation_session_allowed) */
+    closing, /* a plan's closing step (ecuio_tier3_closing_allowed) */
 };
 
 struct ecuio_talk_result {
@@ -120,6 +121,7 @@ struct ecuio_engine_talk_state {
     bool out = false;        /* the channel's one-shot is this talk */
     bool after_scan = false; /* the scan's next entry goes before it */
     uint16_t wide_len = 0;   /* a write's length; its bytes are the engine's */
+    int32_t pending_us = 0;
     ecuio_talk_result result;
 };
 
@@ -146,6 +148,7 @@ struct ecuio_talk_request {
     uint8_t echo = 0;
     ecuio_talk_kind kind = ecuio_talk_kind::plain;
     int64_t window_us = 0;
+    int32_t pending_us = 0;
 };
 
 /* The fewest bytes a reply to service sid must echo to be that request's
@@ -180,7 +183,8 @@ inline bool ecuio_talk_kind_fits(const ecuio_talk_request& q,
         q.kind == ecuio_talk_kind::session) {
         return q.len == 2;
     }
-    if (q.kind == ecuio_talk_kind::write) {
+    if (q.kind == ecuio_talk_kind::write ||
+        q.kind == ecuio_talk_kind::closing) {
         return !access;
     }
     if (!access || q.len < 2) {
@@ -215,6 +219,9 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
     if (q.kind == ecuio_talk_kind::session) {
         return ecuio_operation_session_allowed(q.pdu[0], sub);
     }
+    if (q.kind == ecuio_talk_kind::closing) {
+        return ecuio_tier3_closing_allowed(q.pdu[0], sub);
+    }
     return q.kind == ecuio_talk_kind::plain
                ? ecuio_tier2_guest_may_send(q.pdu[0], sub)
                : ecuio_tier2_allowed(q.pdu[0], sub);
@@ -226,6 +233,7 @@ inline bool ecuio_talk_echo_fits(const ecuio_talk_request& q)
 {
     return q.kind == ecuio_talk_kind::read ||
            q.kind == ecuio_talk_kind::write ||
+           q.kind == ecuio_talk_kind::closing ||
            q.echo >= ecuio_talk_echo_min(q.pdu[0]);
 }
 
@@ -275,6 +283,7 @@ ecuio_engine_talk(ecuio_engine_talk_state& t, ecuio_key_window& w,
     t.len = static_cast<uint8_t>(kept);
     t.echo = q.echo;
     t.kind = q.kind;
+    t.pending_us = q.pending_us > 0 ? q.pending_us : 0;
     t.offered = true;
     if (q.kind == ecuio_talk_kind::seed) {
         w.until_us = 0;

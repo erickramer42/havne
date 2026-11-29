@@ -7,6 +7,7 @@
 #include "session.h"
 #include "sha256.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -390,6 +391,11 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
 {
     ecuio_dump_info_t info{};
     info.struct_size = sizeof info;
+    if (o.restore && std::any_of(p.steps.begin(), p.steps.end(),
+                                 [](const step& t) { return t.dfi != 0; })) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a packed plan's restore takes no current copy");
+    }
     module_ids ids;
     ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
     st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;

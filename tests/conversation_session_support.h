@@ -82,6 +82,7 @@ struct GuestShape {
     bool begin_spins = false; /* begin counts 20,000 down first */
     bool long_request = false; /* next_request writes AB, answers 5,000 */
     bool end_marks = false;    /* end stores 1 at kEndMark */
+    bool polls = false;        /* next_request asks 22 D2 10 */
 };
 
 /* Where an end_marks guest's end leaves its 1 */
@@ -114,12 +115,43 @@ inline wasm_builder::module unlocking_guest(const GuestShape& shape = {})
     }
     two.exported = "begin";
     m.funcs.push_back(two);
-    m.funcs.push_back(
-        shape.long_request
-            ? plain_func("next_request", {I32_CONST, kBufferLeb[0],
-                                          kBufferLeb[1], I32_CONST, 0xAB, 0x01,
-                                          0x3A, 0, 0, I32_CONST, 0x88, 0x27})
-            : plain_func("next_request", {I32_CONST, 0}));
+    if (shape.polls) {
+        m.funcs.push_back(plain_func("next_request", {I32_CONST,
+                                                      kBufferLeb[0],
+                                                      kBufferLeb[1],
+                                                      I32_CONST,
+                                                      0x22,
+                                                      0x3A,
+                                                      0,
+                                                      0,
+                                                      I32_CONST,
+                                                      kBufferLeb[0],
+                                                      kBufferLeb[1],
+                                                      I32_CONST,
+                                                      0xD2,
+                                                      0x01,
+                                                      0x3A,
+                                                      0,
+                                                      1,
+                                                      I32_CONST,
+                                                      kBufferLeb[0],
+                                                      kBufferLeb[1],
+                                                      I32_CONST,
+                                                      0x10,
+                                                      0x3A,
+                                                      0,
+                                                      2,
+                                                      I32_CONST,
+                                                      3}));
+    } else {
+        m.funcs.push_back(
+            shape.long_request
+                ? plain_func("next_request",
+                             {I32_CONST, kBufferLeb[0], kBufferLeb[1],
+                              I32_CONST, 0xAB, 0x01, 0x3A, 0, 0, I32_CONST,
+                              0x88, 0x27})
+                : plain_func("next_request", {I32_CONST, 0}));
+    }
     m.funcs.push_back(accept_func(shape.flip));
     m.funcs.push_back(
         shape.end_marks

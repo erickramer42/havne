@@ -69,19 +69,42 @@ std::string flash_plugin()
     return session_flash::flash_made(f).json();
 }
 
+std::string plans_plugin()
+{
+    flash_test::Flash two = session_flash::sim_flash();
+    flash_test::Image second;
+    second.name = "code2";
+    second.address = "00081000";
+    second.file = "code2.bin";
+    second.blob.assign(two.images[0].blob.begin() + kSector,
+                       two.images[0].blob.end());
+    two.images[0].blob.resize(kSector);
+    two.images.push_back(second);
+    conversation_test::Made m = session_flash::flash_made(two);
+    m.files_extra += R"(, "code2.bin": {"kind": "bin", "base64": ")" +
+                     conversation_test::base64(second.blob) + "\"}";
+    std::string restore = session_flash::restoring_flash(false).json();
+    const std::string id = "\"flash-code\"";
+    restore.replace(restore.find(id), id.size(), "\"restore-code\"");
+    m.operations.pop_back();
+    m.operations += ", " + restore.substr(1);
+    return m.json();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 4) {
+    if (argc != 5) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
-                             "<backups folder> <raw image>\n");
+                             "<backups folder> <raw image> <plans.json>\n");
         return 2;
     }
     const Bytes raw = restored();
     const std::string copy = copy_of(argv[2], restored());
     const std::string current = copy_of(argv[2], held_now());
     if (!write_text(argv[1], flash_plugin()) ||
+        !write_text(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
         copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
