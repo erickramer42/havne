@@ -680,6 +680,18 @@ that isn't the pin (an LLVM on PATH, say) unless `CLANG_TIDY_ANY=1`, for
 trying a new pin; `$CLANG_TIDY` names another binary. A warning that is wrong at one line
 gets a `NOLINTNEXTLINE(<check>)` with the reason beside it.
 
+**Mutant schemata:** a mutant in a header rebuilds every test file that
+includes it, minutes against seconds for one in a `.cpp`.
+`scripts/mut_schema.py` rewrites a file's mutated lines so one build
+carries all of them, each switched on at run time by `ECUIO_MUTANT=<id>`:
+a statement becomes `if (ECUIO_MUTANT(n)) { mutant } else { original }`,
+an operand `(ECUIO_MUTANT(n) ? (mutant) : (original))`, each on its own
+line, so a compiler error still names the line it broke. The build takes
+the helper `mut_schema.py header <path>` writes as a forced include
+(`-include` for GCC and Clang, `/FI` for MSVC); with the variable unset
+or 0 every line runs as written. A line it can't place safely, or whose
+wrap won't compile, is left for a build of its own.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
