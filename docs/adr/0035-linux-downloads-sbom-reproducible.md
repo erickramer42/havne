@@ -44,7 +44,7 @@ its build machine's (2.39). It publishes:
 
 | File | Holds |
 |---|---|
-| `havne-X.Y.Z-linux-x86_64.AppImage` | the app, as `make-appimage.sh` packs it |
+| `havne-X.Y.Z-x86_64.AppImage` | the app, as `make-appimage.sh` packs it |
 | `havne-core_X.Y.Z_amd64.deb` | `havne-cli`, the static library, the public headers, a pkg-config file and a CMake package |
 | `havne-core-X.Y.Z-linux-x86_64.tar.gz` | the same tree, relocatable, for any glibc 2.39+ distribution |
 | `havne-core-dbgsym_X.Y.Z_amd64.deb` and `havne-core-X.Y.Z-linux-x86_64-debug.tar.gz` | `havne-cli`'s debug info (section 3) |
