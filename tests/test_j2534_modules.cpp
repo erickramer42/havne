@@ -357,7 +357,14 @@ TEST_F(J2534ModulesTest, ARefusalBelowTheBudgetClosesNoShowingModule)
     for (int m = 0; m < 5; ++m) {
         before[m] = heard.of(small_rx(m));
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_TRUE(wait_for([&] {
+        for (int m = 1; m < 5; ++m) {
+            if (heard.of(small_rx(m)) <= before[m]) {
+                return false;
+            }
+        }
+        return true;
+    }));
     for (int m = 0; m < 5; ++m) {
         /* 7E8 joined with no row of its own: it holds its filter, unasked */
         EXPECT_TRUE(m == 0 || heard.of(small_rx(m)) > before[m])
@@ -442,8 +449,7 @@ TEST_F(J2534ModulesTest, AVisitAfterARefusalEndsNotOpened)
                (diagnostics(10) & ECUIO_DIAG_NOT_OPENED) != 0;
     }));
     const int before = heard.of(wide_id(0));
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    EXPECT_GT(heard.of(wide_id(0)), before);
+    EXPECT_TRUE(wait_for([&] { return heard.of(wide_id(0)) > before; }));
     EXPECT_EQ(active(), 9u);
     EXPECT_EQ(refused(), 1u) << "the second visit asked for a filter again";
 }
