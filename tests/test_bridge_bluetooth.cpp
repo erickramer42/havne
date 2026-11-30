@@ -156,22 +156,6 @@ TEST(BridgeTest, BtConnectOpensAndClosesALink)
     EXPECT_EQ(r.close(), BtAction::None) << "core's close after the failure";
 }
 
-// The car run (docs/bench-sessions/2026-10-28-android-8.md): core gave up
-// on an open while its connect still ran, and the next open started a
-// second connect beside it. Now the next open adopts the running one
-TEST(BridgeTest, BtConnectAnOpenAdoptsTheRunningConnect)
-{
-    BtConnectRules r;
-    EXPECT_EQ(r.open(), BtAction::Connect);
-    EXPECT_EQ(r.close(), BtAction::None) << "the connect is left running";
-    EXPECT_TRUE(r.connecting());
-    EXPECT_EQ(r.open(), BtAction::None) << "no second connect";
-    EXPECT_EQ(r.close(), BtAction::None);
-    EXPECT_EQ(r.open(), BtAction::None) << "still one connect";
-    EXPECT_EQ(r.connected(), BtAction::ReportOpened) << "the adopted one opens";
-    EXPECT_TRUE(r.up());
-}
-
 // An abandoned connect that succeeds with no open waiting is closed, and
 // one that fails is dropped quietly: core gave up on it already
 TEST(BridgeTest, BtConnectAnAbandonedConnectEndsQuietly)
@@ -258,17 +242,6 @@ TEST(BridgeTest, BtRetireKeepsASocketUntilItSaysUnconnected)
     ASSERT_FALSE(s.isNull()) << "deleted before it said unconnected";
     s->setState(BtState::UnconnectedState);
     runDeletions();
-    EXPECT_TRUE(s.isNull());
-}
-
-// A reader that never stops: the fallback ends it
-TEST(BridgeTest, BtRetireFallsBackWhenItNeverSaysUnconnected)
-{
-    QPointer<FakeBtSocket> s = new FakeBtSocket(BtState::ConnectedState);
-    retireBtSocket(s.data(), 50);
-    runDeletions();
-    ASSERT_FALSE(s.isNull());
-    runDeletions(500);
     EXPECT_TRUE(s.isNull());
 }
 

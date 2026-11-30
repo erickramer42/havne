@@ -5,26 +5,6 @@
 
 #include "test_bridge_frames_support.h"
 
-/* The frame log belongs to a session: rows stay readable after a
- * disconnect, and the next connect starts an empty table. Checked as
- * the synchronous connect returns, before any queued frame can land. */
-TEST(BridgeTest, ConnectStartsAnEmptyFrameLog)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://first").isEmpty());
-    FrameListModel* proxy = bridge.model();
-    ASSERT_TRUE(spinUntil([proxy]() { return proxy->rowCount() > 0; }, 5000));
-
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_GT(proxy->rowCount(), 0) << "disconnect cleared the log";
-
-    ASSERT_TRUE(bridge.connectSession("mock://second").isEmpty());
-    EXPECT_EQ(proxy->rowCount(), 0);
-    EXPECT_EQ(bridge.frameCount(), 0);
-
-    bridge.disconnectSession();
-}
-
 /* Rows sort by arrival, not by frame timestamp: a J2534 timestamp is the
  * vendor's raw 32-bit stamp, which can wrap. A frame stamped earlier but
  * arriving later is still the newest row. */
@@ -145,28 +125,6 @@ TEST(BridgeTest, AFrameRowIsFoundAgainByItsArrivalAcrossAStampThatStepsBack)
     EXPECT_EQ(proxy->rowAtSeq(3), 0);
 }
 
-TEST(BridgeTest, FrameLogOrdersNewestFirstByDefault)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://sort-default").isEmpty());
-
-    FrameListModel* proxy = bridge.model();
-    // CONTRACT: more than two frames arrive sorted. Polled, not a fixed
-    // sleep: starved CI runners can deliver only 2 in 300 ms.
-    ASSERT_TRUE(spinUntil(
-        [proxy]() { return proxy->rowCount() > 2; }, 5000))
-        << "only " << proxy->rowCount() << " rows in 5s";
-    EXPECT_TRUE(proxy->newestFirst());
-
-    const quint64 first = proxy->data(proxy->index(0, 0),
-        FrameListModel::TimestampRole).toULongLong();
-    const quint64 last = proxy->data(proxy->index(proxy->rowCount() - 1, 0),
-        FrameListModel::TimestampRole).toULongLong();
-    EXPECT_GT(first, last);
-
-    bridge.disconnectSession();
-}
-
 TEST(BridgeTest, FrameLogTogglesToOldestFirst)
 {
     SessionBridge bridge;
@@ -206,122 +164,7 @@ TEST(BridgeTest, FrameLogTogglesToOldestFirst)
 
 namespace {
 
-/* Dispatches n frames with ID 0x123 and stamps first, first + 1, ...,
- * letting each burst drain so none is dropped at the in-flight gate. */
-void dispatchNumbered(SessionBridge& bridge, int first, int n)
-{
-    ecuio_frame_t f{};
-    f.arbitration_id = 0x123;   // not the mock's 0x0C0
-    f.data_length = 2;
-    const int burst = SessionBridge::maxInFlightForTesting() / 2;
-    for (int i = 0; i < n; ++i) {
-        f.timestamp_us = static_cast<uint64_t>(first + i);
-        f.data[0] = static_cast<uint8_t>((first + i) >> 8);
-        f.data[1] = static_cast<uint8_t>(first + i);
-        bridge.dispatchFrameForTesting(f);
-        if ((i + 1) % burst == 0) {
-            spinLoop(5);
-        }
-    }
-    spinLoop(50);
-}
-
-/* The 0x123 rows' stamps, top to bottom; mock frames between them are
- * counted in others. */
-std::vector<quint64> numberedRows(const FrameListModel* model, int* others)
-{
-    std::vector<quint64> out;
-    *others = 0;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QModelIndex idx = model->index(r, 0);
-        if (model->data(idx, FrameListModel::ArbitrationIdRole).toUInt() == 0x123u) {
-            out.push_back(model->data(idx, FrameListModel::TimestampRole).toULongLong());
-        } else {
-            ++*others;
-        }
-    }
-    return out;
-}
-
 } // namespace
-
-/* Past the cap the log keeps the newest MaxFrames in arrival order, in
- * either direction, each row still showing its own frame: the ring's
- * slot arithmetic, through the overwrite of the oldest and a toggle.
- * A view sees the oldest row leave from its end and the new one arrive
- * at the other, which is what keeps a ListView's rows right. */
-TEST(BridgeTest, FullFrameLogKeepsTheNewestInOrder)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://ring").isEmpty());
-    FrameListModel* model = bridge.model();
-    int wrongRemovals = 0;
-    int wrongInserts = 0;
-    QObject::connect(model, &QAbstractItemModel::rowsAboutToBeRemoved,
-                     [model, &wrongRemovals](const QModelIndex&, int first, int last) {
-        const int oldest = model->newestFirst() ? model->rowCount() - 1 : 0;
-        if (first != oldest || last != oldest) ++wrongRemovals;
-    });
-    QObject::connect(model, &QAbstractItemModel::rowsInserted,
-                     [model, &wrongInserts](const QModelIndex&, int first, int last) {
-        const int newest = model->newestFirst() ? 0 : model->rowCount() - 1;
-        if (first != newest || last != newest) ++wrongInserts;
-    });
-    const int total = FrameListModel::MaxFrames + 250;
-    dispatchNumbered(bridge, 1, total);
-    ASSERT_EQ(bridge.droppedFrames(), 0);
-
-    ASSERT_EQ(model->rowCount(), FrameListModel::MaxFrames);
-    int others = 0;
-    std::vector<quint64> rows = numberedRows(model, &others);
-    ASSERT_EQ(static_cast<int>(rows.size()) + others, FrameListModel::MaxFrames);
-    ASSERT_FALSE(rows.empty());
-    EXPECT_EQ(rows.front(), static_cast<quint64>(total)) << "the newest on top";
-    for (size_t i = 1; i < rows.size(); ++i) {
-        ASSERT_EQ(rows[i], rows[i - 1] - 1) << "row " << i << " out of order";
-    }
-    // Each row's payload is its own frame's, not a stale slot's: every
-    // numbered row carries its stamp in its two bytes, and the mock's
-    // rows between them keep their own length
-    int checked = 0;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QModelIndex idx = model->index(r, 0);
-        if (model->data(idx, FrameListModel::ArbitrationIdRole).toUInt() != 0x123u) {
-            EXPECT_NE(model->data(idx, FrameListModel::DlcRole).toUInt(), 2u)
-                << "row " << r << " has a numbered frame's length";
-            continue;
-        }
-        const quint64 n = model->data(idx, FrameListModel::TimestampRole).toULongLong();
-        ASSERT_EQ(model->data(idx, FrameListModel::PayloadRole).toString(),
-                  QStringLiteral("%1 %2")
-                      .arg((n >> 8) & 0xFF, 2, 16, QLatin1Char('0'))
-                      .arg(n & 0xFF, 2, 16, QLatin1Char('0')).toUpper())
-            << "row " << r;
-        ASSERT_EQ(model->data(idx, FrameListModel::DlcRole).toUInt(), 2u) << "row " << r;
-        ++checked;
-    }
-    EXPECT_EQ(checked, static_cast<int>(rows.size()));
-
-    model->setNewestFirst(false);
-    rows = numberedRows(model, &others);
-    ASSERT_FALSE(rows.empty());
-    EXPECT_EQ(rows.back(), static_cast<quint64>(total)) << "the newest at the bottom";
-    for (size_t i = 1; i < rows.size(); ++i) {
-        ASSERT_EQ(rows[i], rows[i - 1] + 1) << "row " << i << " out of order";
-    }
-
-    // And it keeps going round while oldest-first
-    dispatchNumbered(bridge, total + 1, 300);
-    ASSERT_EQ(model->rowCount(), FrameListModel::MaxFrames);
-    rows = numberedRows(model, &others);
-    EXPECT_EQ(rows.back(), static_cast<quint64>(total + 300));
-    for (size_t i = 1; i < rows.size(); ++i) {
-        ASSERT_EQ(rows[i], rows[i - 1] + 1) << "row " << i << " out of order";
-    }
-    EXPECT_EQ(wrongRemovals, 0) << "a row other than the oldest left";
-    EXPECT_EQ(wrongInserts, 0) << "a frame arrived at the wrong end";
-    bridge.disconnectSession();
-}
 
 /* A payload up to InlinePayload bytes lives in its row; a longer one
  * holds a heap block only while its row is shown, so a run of long
@@ -502,38 +345,6 @@ TEST(BridgeTest, FrameLogSelectionFollowsItsFrames)
     EXPECT_EQ(model.selectedCount(), 0);
     append();
     EXPECT_FALSE(selectedAt(0));
-}
-
-/* frameCount and guiNotifyCount reach QML on the 100 ms tick, not once
- * per frame: a burst of 400 frames changes each a handful of times. The
- * disconnect reports the last of them, so what QML last saw is exact. */
-TEST(BridgeTest, FrameCountsAreReportedOnTheTick)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://counts").isEmpty());
-    int countSignals = 0;
-    int notifySignals = 0;
-    int seenFrames = -1;
-    int seenNotify = -1;
-    QObject::connect(&bridge, &SessionBridge::frameCountChanged,
-                     [&]() { ++countSignals; seenFrames = bridge.frameCount(); });
-    QObject::connect(&bridge, &SessionBridge::notifyCountChanged,
-                     [&](int n) { ++notifySignals; seenNotify = n; });
-
-    const int before = bridge.frameCount();
-    dispatchNumbered(bridge, 1, 400);
-    spinLoop(250);   // two ticks past the burst
-    EXPECT_GE(bridge.frameCount(), before + 400);
-    EXPECT_GT(countSignals, 0) << "the frame count never reached QML";
-    EXPECT_GT(notifySignals, 0) << "the notify count never reached QML";
-    EXPECT_LT(countSignals, 40) << "reported per frame, not per tick";
-    EXPECT_LT(notifySignals, 40) << "reported per frame, not per tick";
-
-    bridge.disconnectSession();   // no frame is counted after this
-    EXPECT_EQ(seenFrames, bridge.frameCount());
-    EXPECT_EQ(seenNotify, bridge.guiNotifyCount());
-    EXPECT_EQ(bridge.guiNotifyCount(), bridge.frameCount())
-        << "one GUI-thread delivery per frame";
 }
 
 /* Frames flagged ECUIO_FRAME_FLAG_OVERFLOW (the adapter lost frames

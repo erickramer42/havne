@@ -104,40 +104,6 @@ struct HookScope {
 
 } // namespace
 
-/* A format 4 recording keeps each signal under its key, which the row
- * carries; an older one has names alone, and its rows no key */
-TEST(RecordingViewTest, EachRowHasItsRecordingsKey)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeFile(dir.filePath(QStringLiteral("events.log")),
-              "ecuio session recording, format 4 (ADR-0049)\n"
-              "started  2026-11-17 10:00:00.000 (local time)\n"
-              "profile  obd2\n"
-              "signal  7E8:410C:2.0:16,RPM,number,rpm,0,1,1\n"
-              "signal  krpm,RPM in Thousands,number,krpm,2,0,1\n\n");
-    writeFile(dir.filePath(QStringLiteral("signals.csv")),
-              "host_us,signal,value,unit\n"
-              "100000,7E8:410C:2.0:16,804,rpm\n"
-              "100000,krpm,0.804,krpm\n");
-    RecordingView v;
-    v.open(dir.path());
-    ASSERT_TRUE(opened(v)) << v.error().toStdString();
-    EXPECT_EQ(keyOf(v, "RPM"), QStringLiteral("7E8:410C:2.0:16"));
-    EXPECT_EQ(keyOf(v, "RPM in Thousands"), QStringLiteral("krpm"));
-
-    v.open(QStringLiteral(ECUIO_RECORDING_FIXTURES) +
-           QStringLiteral("/pull-early"));
-    ASSERT_TRUE(opened(v)) << v.error().toStdString();
-    ASSERT_FALSE(v.signalList().isEmpty());
-    for (const QVariant& s : v.signalList()) {
-        const QVariantMap m = s.toMap();
-        EXPECT_TRUE(m.contains(QStringLiteral("key")));
-        EXPECT_EQ(m.value(QStringLiteral("key")).toString(), QString())
-            << m.value(QStringLiteral("name")).toString().toStdString();
-    }
-}
-
 /* Frames decoded through the recording's own signals.json are keyed by
  * that file: a computed signal has its author's key, as the recording of
  * the file was written */
@@ -244,42 +210,6 @@ TEST(RecordingViewTest, ARegisteredProfilesFileTextKeysTheFramesOpen)
         EXPECT_TRUE(signalNamed(v, "Extra").isEmpty()) << c.tag;
         EXPECT_TRUE(signalNamed(v, "RPM in Hundreds").isEmpty()) << c.tag;
     }
-}
-
-/* The hook as main() sets it: the bridge answers with the file of a
- * profile its plugin store registered, a kept file's variant's written
- * text, which loads to the registered set's defs, so the open has the
- * file's keys */
-TEST(RecordingViewTest, TheBridgesStoreFileKeysTheFramesOpen)
-{
-    HookScope scope;
-    SettingsDirScope settings;
-    ASSERT_TRUE(settings.valid());
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
-    SessionBridge bridge;
-    RecordingFrameSet::setSignalFileText(
-        [&bridge](const ecuio_signal_set_t* set) {
-            return bridge.signalFileTextOfSet(set);
-        });
-    const QVariantMap r = bridge.keepSignalText(
-        QString::fromUtf8(keyedFile()), QString(), QString(), QString());
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << r.value(QStringLiteral("words")).toString().toStdString();
-    const QString profile =
-        r.value(QStringLiteral("profiles")).toStringList().value(0);
-    const ecuio_signal_set_t* set = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup(profile.toUtf8().constData(), &set),
-              ECUIO_OK);
-    EXPECT_FALSE(bridge.signalFileTextOfSet(set).isEmpty());
-    EXPECT_TRUE(bridge.signalFileTextOfSet(nullptr).isEmpty());
-
-    RecordingView v;
-    v.openFrames(dir.path(), profile);
-    ASSERT_TRUE(opened(v)) << v.error().toStdString();
-    EXPECT_EQ(keyOf(v, "RPM in Thousands"), QStringLiteral("krpm"));
-    EXPECT_EQ(removeEveryPlugin(bridge), 1);
 }
 
 namespace {

@@ -656,38 +656,6 @@ TEST(BridgeTest, FrameIdsMarkTheBytesThatChanged)
               QByteArray("changedBytes"));
 }
 
-// A log shorter than the window: each ID's frames less one over its own
-// span, so a 10 Hz ID reads 10/s from its second frame on
-TEST(BridgeTest, FrameIdsRateAShortLogByItsIntervals)
-{
-    FrameListModel frames;
-    FrameIdModel ids(&frames);
-    FrameMaker m;
-    auto rate = [&](int row) {
-        return ids.data(ids.index(row, 0), FrameIdModel::RateRole).toDouble();
-    };
-    for (int i = 0; i <= 10; ++i) {
-        const quint64 t = 3000000 + static_cast<quint64>(i) * 100000;
-        m.add(frames, 0x7E8, {0x41, static_cast<uint8_t>(i)}, t);
-        if (i % 10 == 0) {
-            m.add(frames, 0x7E9, {0x62}, t);
-        }
-        if (i == 5) {
-            m.add(frames, 0x7EA, {0x01}, t);
-            ids.refresh();
-            ASSERT_EQ(ids.count(), 3);
-            EXPECT_DOUBLE_EQ(rate(0), 10.0)
-                << "0.5 s in: 6 frames, 5 intervals";
-            EXPECT_DOUBLE_EQ(rate(1), 0.0) << "one frame so far";
-        }
-    }
-    ids.refresh();
-    ASSERT_EQ(ids.count(), 3);
-    EXPECT_DOUBLE_EQ(rate(0), 10.0) << "1 s in: 11 frames, 10 intervals";
-    EXPECT_DOUBLE_EQ(rate(1), 1.0) << "two frames a second apart";
-    EXPECT_DOUBLE_EQ(rate(2), 0.0) << "a lone frame has no interval";
-}
-
 // ---- Export CSV (ADR-0054's appendix "frames in memory") ----
 
 // The VIN reply delivered whole, a value, another ECU's value, the

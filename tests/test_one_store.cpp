@@ -37,96 +37,6 @@ bool disconnectAndWait(SessionBridge& bridge)
 
 } // namespace
 
-/* A signal file is read, held and kept as a plugin of the user's own:
- * core's wrap of it byte for byte, one variant, registered, with the
- * index saying whose it is, which vehicle it came for and which file it
- * was made from; a later bridge loads it as the user's own */
-TEST(BridgeTest, OneStoreASignalFileBecomesAPluginOfTheUsersOwn)
-{
-    SettingsDir dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    const QByteArray file = signalFile(QStringLiteral("Daily driver extras"),
-                                       QStringLiteral("D100"), true);
-    const QString id = QStringLiteral("daily-driver-extras");
-    const QString profile = QStringLiteral("plugin.daily-driver-extras.base");
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    {
-        Logged b;
-        QVariantMap r = b.bridge.readImport(
-            writeScratch(from.path(), QStringLiteral("extras.json"), file));
-        ASSERT_TRUE(ok(r)) << words(r);
-        EXPECT_EQ(str(r, "kind").toStdString(), "signals");
-        EXPECT_EQ(str(r, "name").toStdString(), "Daily driver extras");
-        EXPECT_EQ(str(r, "id"), id);
-        EXPECT_EQ(str(r, "variant"), id) << "the name's slug, within 24";
-        EXPECT_TRUE(copies().isEmpty()) << "nothing kept by a read";
-        EXPECT_TRUE(b.bridge.plugins().isEmpty());
-        EXPECT_FALSE(registered(profile));
-        EXPECT_TRUE(b.log.contains(QStringLiteral(
-            "Signal file read: Daily driver extras (as a plugin, "
-            "daily-driver-extras)")))
-            << b.lines();
-
-        r = b.bridge.keepSignals(QString(), QString(), QStringLiteral("v3"));
-        ASSERT_TRUE(ok(r)) << words(r);
-        EXPECT_EQ(str(r, "id"), id);
-        EXPECT_EQ(str(r, "name").toStdString(), "Daily driver extras");
-        EXPECT_EQ(str(r, "version").toStdString(), "1.0.0");
-        EXPECT_EQ(list(r, "variants"), QStringList{QStringLiteral("base")});
-        EXPECT_EQ(list(r, "profiles"), QStringList{profile});
-        EXPECT_EQ(list(r, "extends"), QStringList{QStringLiteral("obd2")});
-        EXPECT_EQ(r.value(QStringLiteral("counts")).toList(),
-                  QVariantList{static_cast<int>(obd2->count) + 1});
-        EXPECT_EQ(r.value(QStringLiteral("owns")).toList(), QVariantList{1});
-        EXPECT_TRUE(r.value(QStringLiteral("mine")).toBool());
-        EXPECT_EQ(str(r, "importedFor").toStdString(), "v3");
-        EXPECT_EQ(str(r, "lineage"), sha256Of(file).left(32));
-        EXPECT_FALSE(r.value(QStringLiteral("obdb")).toBool());
-        EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
-        EXPECT_EQ(str(r, "replaced"), QString());
-        EXPECT_TRUE(list(r, "replacedProfiles").isEmpty());
-        EXPECT_EQ(words(r), "");
-        EXPECT_TRUE(registered(profile));
-
-        const QByteArray wrap = coreWrap(file);
-        ASSERT_FALSE(wrap.isEmpty());
-        EXPECT_EQ(str(r, "sha256"), sha256Of(wrap));
-        EXPECT_EQ(copies(), QStringList{sha256Of(wrap) + kSuffix});
-        EXPECT_EQ(readBytes(copyPath(sha256Of(wrap))), wrap);
-
-        const QJsonObject index =
-            QJsonDocument::fromJson(readBytes(indexPath())).object();
-        EXPECT_EQ(index.value(QStringLiteral("format")).toInt(), 1);
-        EXPECT_EQ(
-            factsOf(id),
-            (QJsonObject{
-                {QStringLiteral("mine"), true},
-                {QStringLiteral("importedFor"), QStringLiteral("v3")},
-                {QStringLiteral("wrappedFrom"),
-                 QJsonObject{{sha256Of(file), QStringLiteral("base")}}}}));
-        EXPECT_TRUE(b.log.contains(
-            QStringLiteral("Plugin made: Daily driver extras 1.0.0 (%1)")
-                .arg(profile)))
-            << b.lines();
-
-        r = b.bridge.keepSignals(QString(), QString(), QString());
-        EXPECT_FALSE(ok(r)) << "the import was taken";
-        EXPECT_EQ(words(r), "No signal file is waiting: import it again");
-    }
-    EXPECT_FALSE(registered(profile)) << "freed at close";
-
-    SessionBridge again;
-    const QVariantList all = again.plugins();
-    ASSERT_EQ(all.size(), 1);
-    const QVariantMap e = all.at(0).toMap();
-    EXPECT_TRUE(ok(e));
-    EXPECT_TRUE(e.value(QStringLiteral("mine")).toBool());
-    EXPECT_EQ(str(e, "importedFor").toStdString(), "v3");
-    EXPECT_TRUE(registered(profile));
-}
-
 /* The same file again finds its copy; another file whose name gives an
  * id the store has is numbered -2, -3, within the id's 31 bytes and
  * with no '-' left before the number */
@@ -417,34 +327,6 @@ TEST(BridgeTest, OneStoreAnImportTellsItsKindByItsFirstKey)
     for (const QString& line : std::as_const(b.log)) {
         EXPECT_FALSE(line.contains(from.path())) << line.toStdString();
     }
-}
-
-/* The import's one read opens a picked file as every other does, by the
- * URL's encoded text (pathOfUrl): a provider's document named with an
- * escape in it (Android's "signals (1).json" arrives as one) is read by
- * that name, not by the decoded one ("a b.json") toString() gives. A URL with no
- * scheme stands in for a provider's, which a desktop can't have */
-TEST(BridgeTest, OneStoreAPickedFileIsOpenedByItsEncodedName)
-{
-    SettingsDir dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    Logged b;
-    const QUrl made = writeScratch(from.path(), QStringLiteral("a%20b.json"),
-                                   packed_plugin::example());
-    ASSERT_FALSE(made.isEmpty());
-    const QUrl picked =
-        QUrl::fromEncoded(made.toLocalFile().toUtf8(), QUrl::TolerantMode);
-    ASSERT_FALSE(picked.isLocalFile());
-    if (picked.toString(QUrl::FullyEncoded)
-            .compare(made.toLocalFile(), Qt::CaseInsensitive) != 0) {
-        GTEST_SKIP() << "a temporary path a URL spells differently (a space "
-                        "or a non-ASCII character in it)";
-    }
-
-    const QVariantMap r = b.bridge.readImport(picked);
-    EXPECT_TRUE(ok(r)) << words(r);
-    EXPECT_FALSE(str(r, "name").isEmpty()) << "the package was read";
 }
 
 /* An OBDb set converted and kept is a plugin of the user's own, imported

@@ -61,42 +61,6 @@ ExprEditor& loaded(ExprEditor& e, const char* json = kFile)
 
 } // namespace
 
-TEST(BridgeTest, ExprCheckAcceptsWhatItNamesAndListsWhatItReads)
-{
-    ExprEditor e;
-    loaded(e);
-    const QVariantMap r = e.check(QString(), QStringLiteral("oil + obd2.rpm"));
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << r.value(QStringLiteral("words")).toString().toStdString();
-    EXPECT_EQ(r.value(QStringLiteral("at")).toInt(), 0);
-    const QVariantList leaves = r.value(QStringLiteral("leaves")).toList();
-    ASSERT_EQ(leaves.size(), 2);
-    EXPECT_EQ(leaves[0].toMap().value(QStringLiteral("ref")).toString(), QStringLiteral("oil"));
-    EXPECT_EQ(leaves[0].toMap().value(QStringLiteral("unit")).toString(), QStringLiteral("kPa"));
-    EXPECT_EQ(leaves[1].toMap().value(QStringLiteral("ref")).toString(), QStringLiteral("obd2.rpm"));
-}
-
-TEST(BridgeTest, ExprCheckPlacesARefusalFromOne)
-{
-    ExprEditor e;
-    loaded(e);
-    const QVariantMap r = e.check(QString(), QStringLiteral("oil + bost"));
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("at")).toInt(), 7);
-    EXPECT_TRUE(r.value(QStringLiteral("words")).toString().contains(QStringLiteral("bost")));
-    EXPECT_EQ(e.check(QString(), QStringLiteral("")).value(QStringLiteral("at")).toInt(), 1);
-}
-
-TEST(BridgeTest, ExprAnOverlongExpressionIsRefusedAtOne)
-{
-    ExprEditor e;
-    loaded(e);
-    const QString ok(QStringLiteral("oil")), pad = QString(253, QLatin1Char(' '));
-    EXPECT_TRUE(e.check(QString(), ok + pad).value(QStringLiteral("ok")).toBool());
-    const QVariantMap r = e.check(QString(), ok + pad + QStringLiteral(" "));
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("at")).toInt(), 1);
-}
-
 TEST(BridgeTest, ExprAnEditsOwnKeyIsJudgedInItsPlace)
 {
     ExprEditor e;
@@ -104,39 +68,6 @@ TEST(BridgeTest, ExprAnEditsOwnKeyIsJudgedInItsPlace)
     // A circle through the signal being edited is refused; as a new one it isn't
     EXPECT_FALSE(e.check(QStringLiteral("twice"), QStringLiteral("twice + 1")).value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(e.check(QString(), QStringLiteral("twice + 1")).value(QStringLiteral("ok")).toBool());
-}
-
-TEST(BridgeTest, ExprFormatIsReportedForAFunction)
-{
-    ExprEditor e;
-    loaded(e);
-    EXPECT_EQ(e.check(QString(), QStringLiteral("oil - 1")).value(QStringLiteral("format")).toInt(), 1);
-    EXPECT_EQ(e.check(QString(), QStringLiteral("max(oil, 1)")).value(QStringLiteral("format")).toInt(), 2);
-}
-
-TEST(BridgeTest, ExprNamesAreWhatAnExpressionReadsThemBy)
-{
-    ExprEditor e;
-    loaded(e);
-    const QVariantList rows = e.names();
-    EXPECT_GT(rows.size(), 50);   // obd2's too
-    const QVariantMap oil = rowOf(rows, QStringLiteral("Oil"));
-    EXPECT_EQ(oil.value(QStringLiteral("ref")).toString(), QStringLiteral("oil"));
-    EXPECT_TRUE(oil.value(QStringLiteral("usable")).toBool());
-    // Every usable row's name compiles
-    int checked = 0;
-    for (const QVariant& r : rows) {
-        const QVariantMap m = r.toMap();
-        if (!m.value(QStringLiteral("usable")).toBool()) {
-            continue;
-        }
-        const QVariantMap c = e.check(QString(), m.value(QStringLiteral("ref")).toString());
-        EXPECT_TRUE(c.value(QStringLiteral("ok")).toBool())
-            << m.value(QStringLiteral("ref")).toString().toStdString() << ": "
-            << c.value(QStringLiteral("words")).toString().toStdString();
-        ++checked;
-    }
-    EXPECT_GT(checked, 50);
 }
 
 TEST(BridgeTest, ExprADigitFirstKeyAndATextRowAreNotUsable)
@@ -151,30 +82,6 @@ TEST(BridgeTest, ExprADigitFirstKeyAndATextRowAreNotUsable)
     const QVariantMap label = rowOf(rows, QStringLiteral("Label"));
     EXPECT_FALSE(label.value(QStringLiteral("usable")).toBool());
     EXPECT_FALSE(label.value(QStringLiteral("why")).toString().isEmpty());
-}
-
-TEST(BridgeTest, ExprLeavesGoThroughAComputedInputOnceEach)
-{
-    ExprEditor e;
-    loaded(e);
-    const QVariantMap r = e.check(QString(), QStringLiteral("twice + oil"));
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("inputs")).toList().size(), 2);
-    const QVariantList leaves = r.value(QStringLiteral("leaves")).toList();
-    ASSERT_EQ(leaves.size(), 1);   // oil, under twice and by itself
-    EXPECT_EQ(leaves[0].toMap().value(QStringLiteral("ref")).toString(), QStringLiteral("oil"));
-}
-
-TEST(BridgeTest, ExprEvaluateWorksTheValueOutByRef)
-{
-    ExprEditor e;
-    loaded(e);
-    ASSERT_TRUE(e.check(QString(), QStringLiteral("oil - obd2.rpm / 100")).value(QStringLiteral("ok")).toBool());
-    const QVariantMap r = e.evaluate({value("oil", 300), value("obd2.rpm", 2000)});
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_TRUE(r.value(QStringLiteral("hasValue")).toBool());
-    EXPECT_DOUBLE_EQ(r.value(QStringLiteral("value")).toDouble(), 280.0);
-    EXPECT_EQ(r.value(QStringLiteral("why")).toString(), QString());
 }
 
 TEST(BridgeTest, ExprEvaluateNamesTheMissingLeaf)
@@ -243,28 +150,6 @@ TEST(BridgeTest, ExprACheckBeforeAnEvaluateIsRequiredAndARefusalForgetsTheLast)
     EXPECT_TRUE(e.evaluate({value("oil", 1)}).value(QStringLiteral("hasValue")).toBool());
     EXPECT_FALSE(e.check(QString(), QStringLiteral("bost")).value(QStringLiteral("ok")).toBool());
     EXPECT_FALSE(e.evaluate({value("oil", 1)}).value(QStringLiteral("ok")).toBool());
-}
-
-TEST(BridgeTest, ExprSettingAFileTwiceReplacesTheFirstAndTwoEditorsAreApart)
-{
-    ExprEditor a, b;
-    loaded(a);
-    loaded(b, R"({"havne_signals":1,"name":"Other","source":{"name":"t"},"ecus":[{"id":"pcm","rx":"7E8"}],
-        "signals":[{"key":"gear","name":"Gear","read":{"service":"22","number":"F40D"},"field":{"byte":0}}]})");
-    loaded(a);   // the first file is freed (the sanitizers' case)
-    EXPECT_TRUE(a.check(QString(), QStringLiteral("oil + 1")).value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(b.check(QString(), QStringLiteral("oil + 1")).value(QStringLiteral("ok")).toBool());
-}
-
-TEST(BridgeTest, ExprAnAgeBeyondTheRangeStillEvaluates)
-{
-    ExprEditor e;
-    loaded(e);
-    ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1")).value(QStringLiteral("ok")).toBool());
-    const QVariantMap r = e.evaluate({value("oil", 1, 1e300)});
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("why")).toString(), QStringLiteral("stale"));
 }
 
 // The form's needs: the names its expressions read, as written, each once

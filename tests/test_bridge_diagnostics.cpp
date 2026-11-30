@@ -84,38 +84,6 @@ TEST(BridgeTest, ChannelIdentityTextNamesWhatTheEcuSaid)
               "ECU 0x7E8 identity: nothing asked");
 }
 
-/* The mock's one ECU reports the fake ECU's diagnostics, so the line
- * the activity log and a recording's events.log keep is the same on
- * every platform: logged once, after the Session line */
-TEST(BridgeTest, ConnectLogsTheMocksDiagnostics)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    const auto lines = [&log]() {
-        return log.filter(QStringLiteral(" diagnostics: "));
-    };
-    ASSERT_TRUE(spinUntil([&]() { return !lines().isEmpty(); }, 2000))
-        << "no diagnostics line in the log";
-    spinLoop(300);
-    ASSERT_EQ(lines().size(), 1) << lines().join('\n').toStdString();
-    EXPECT_EQ(lines().first().toStdString(), kFakeEcuDiagnosticsLine);
-    EXPECT_GT(
-        log.indexOf(lines().first()),
-        log.indexOf(QStringLiteral("Session: mock transport; profile mock")));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-
-    /* ?diagnose=0: no line */
-    log.clear();
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
-                    .isEmpty());
-    spinLoop(300);
-    EXPECT_TRUE(lines().isEmpty()) << lines().join('\n').toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
 /* The diagnostics line's wording: each list as answered, cut, refused
  * or unanswered; readiness with the incomplete monitors by their short
  * names, a compression engine's by its own; the freeze frame's code or

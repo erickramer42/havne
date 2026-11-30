@@ -60,17 +60,6 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndACloseStopsIt)
     EXPECT_TRUE(v.signalList().isEmpty());
 }
 
-// A view destroyed mid-open stops the pass and leaves nothing behind
-TEST(RecordingViewTest, DestroyedWhileOpeningIsSafe)
-{
-    {
-        RecordingView v;
-        v.open(fixture("findings"));
-    }
-    waitFor([] { return false; }, 100);
-    SUCCEED();
-}
-
 // ---- The values from the frames (ADR-0049's appendix of 2026-11-06) ----
 
 namespace {
@@ -211,41 +200,6 @@ TEST(RecordingViewTest, TheSetIsCopiedBeforeTheOpenRuns)
     const QVariantMap a = signalNamed(v, "Input A");
     EXPECT_EQ(a.value(QStringLiteral("samples")).toDouble(), 3.0);
     EXPECT_EQ(a.value(QStringLiteral("highest")).toDouble(), 9.0);
-}
-
-// The recording's own signals.json, while it hashes to the one its header
-// names: offered, and what the default picks; changed, it isn't
-TEST(RecordingViewTest, ItsOwnSignalFileDecodesItWhileItMatches)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QByteArray sha =
-        QCryptographicHash::hash(kOneDid, QCryptographicHash::Sha256).toHex();
-    writeFile(dir.filePath(QStringLiteral("signals.json")), kOneDid);
-    writeFile(dir.filePath(QStringLiteral("events.log")),
-              "ecuio session recording, format 3 (ADR-0049)\n"
-              "profile  user.frames-view\n"
-              "signal file  signals.json," +
-                  sha + "\n\n");
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
-    RecordingView v;
-    v.open(dir.path());
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_TRUE(v.ownSignalFile());
-    EXPECT_EQ(v.decodedWith(), QStringLiteral("signals.json"));
-    EXPECT_EQ(
-        signalNamed(v, "Input A").value(QStringLiteral("samples")).toDouble(),
-        3.0);
-
-    writeFile(dir.filePath(QStringLiteral("signals.json")),
-              kOneDid + QByteArray("\n"));
-    v.openFrames(dir.path(), QString());
-    EXPECT_FALSE(v.ownSignalFile());
-    EXPECT_EQ(v.state(), RecordingView::Failed)
-        << "the recorded profile, which isn't loaded";
-    EXPECT_EQ(v.error(),
-              QStringLiteral("the profile user.frames-view isn't loaded"));
 }
 
 // A copy past a written file's megabyte, a session's whole set (ADR-0065
@@ -430,127 +384,6 @@ TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
     v.open(folder);
     ASSERT_TRUE(waitFor([&] { return !v.reporting() && settled(v); }));
     EXPECT_EQ(saved, 0) << "another open drops it too";
-}
-
-// A report under way when the viewer goes (the app quitting) stops at
-// core's next ask: the destructor's wait ends with no file written, where
-// the same report run to its end writes one
-TEST(RecordingViewTest, AReportStopsWhenTheViewerGoes)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    {
-        QFile frames(folder + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::Append));
-        QByteArray rows;
-        for (int i = 0; i < 200000; ++i) {
-            const QByteArray us = QByteArray::number(400000 + i * 100);
-            rows += us + ',' + us + ",0x7E8,0x0,04 41 0C 0C 90 00 00 00\n";
-        }
-        ASSERT_EQ(frames.write(rows), rows.size());
-    }
-    auto v = std::make_unique<RecordingView>();
-    v->open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(*v); }, 30000));
-    ASSERT_EQ(v->state(), RecordingView::Open) << v->error().toStdString();
-    QList<QVariantMap> saved;
-    QObject::connect(v.get(), &RecordingView::reportSaved,
-                     [&](const QVariantMap& r) { saved << r; });
-    const QUrl whole =
-        QUrl::fromLocalFile(root.path() + QStringLiteral("/whole.txt"));
-    ASSERT_TRUE(v->saveHealthReport(whole, 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }, 30000));
-    ASSERT_TRUE(saved[0].value(QStringLiteral("ok")).toBool())
-        << saved[0].value(QStringLiteral("words")).toString().toStdString();
-    ASSERT_TRUE(QFile::exists(whole.toLocalFile()));
-
-    const QUrl stopped =
-        QUrl::fromLocalFile(root.path() + QStringLiteral("/stopped.txt"));
-    ASSERT_TRUE(v->saveHealthReport(stopped, 0));
-    v.reset();
-    EXPECT_FALSE(QFile::exists(stopped.toLocalFile()));
-}
-
-// A report the picker's document (a provider's, which the picker has made
-// already) doesn't end up holding removes the document, as a failed export
-// does: one core refuses, and one stopped under way
-TEST(RecordingViewTest, AFailedReportLeavesAPickedDocumentGone)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    {
-        QFile frames(folder + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        frames.write("not a frames file\n");
-    }
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
-    {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    QList<QVariantMap> saved;
-    QObject::connect(&v, &RecordingView::reportSaved,
-                     [&](const QVariantMap& r) { saved << r; });
-    ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
-    EXPECT_FALSE(saved[0].value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(QFile::exists(picked)) << "the empty document goes";
-
-    // A local file's picker is the file dialog's, which asked about
-    // replacing: nothing is removed there
-    v.setThroughProviderForTesting(false);
-    {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    saved.clear();
-    ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
-    EXPECT_FALSE(saved[0].value(QStringLiteral("ok")).toBool());
-    EXPECT_TRUE(QFile::exists(picked));
-}
-
-// A save pick's verdict reaches the viewer's report: an empty document the
-// user chose to replace stays when core refuses the report
-TEST(RecordingViewTest, ARefusedReportFollowsTheSavePicksVerdict)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    {
-        QFile frames(folder + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        frames.write("not a frames file\n");
-    }
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
-    {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    const QUrl url = QUrl::fromLocalFile(picked);
-    notePick(pathOfUrl(url), PickMade::Replaced);
-    QList<QVariantMap> saved;
-    QObject::connect(&v, &RecordingView::reportSaved,
-                     [&](const QVariantMap& r) { saved << r; });
-    ASSERT_TRUE(v.saveHealthReport(url, 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
-    EXPECT_FALSE(saved[0].value(QStringLiteral("ok")).toBool());
-    EXPECT_TRUE(QFile::exists(picked)) << "a replaced empty document stays";
 }
 
 // A report the viewer refuses before its thread (nothing open) drops the

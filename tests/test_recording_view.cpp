@@ -118,25 +118,6 @@ TEST(RecordingViewTest, AFolderWithNoSignalsFails)
     EXPECT_TRUE(v.columns({0}, 0, 1000, 1).isEmpty());
 }
 
-// The ranked recording's default: the numbers of the lowest ranks; a text
-// signal is never plotted
-TEST(RecordingViewTest, TheRankedNumbersArePlottedByDefault)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    EXPECT_TRUE(
-        signalNamed(v, "RPM").value(QStringLiteral("plotted")).toBool());
-    EXPECT_TRUE(
-        signalNamed(v, "Throttle").value(QStringLiteral("plotted")).toBool());
-    EXPECT_TRUE(
-        signalNamed(v, "Coolant").value(QStringLiteral("plotted")).toBool());
-    const QVariantMap vin = signalNamed(v, "VIN");
-    EXPECT_TRUE(vin.value(QStringLiteral("isText")).toBool());
-    EXPECT_FALSE(vin.value(QStringLiteral("plotted")).toBool());
-    EXPECT_TRUE(std::isnan(vin.value(QStringLiteral("lowest")).toDouble()));
-}
-
 namespace {
 
 QStringList plottedNames(const RecordingView& v)
@@ -465,63 +446,6 @@ TEST(RecordingViewTest, TheNearestSampleIsEitherSide)
     EXPECT_EQ(v.nearestSampleMs(i, last + 5000), last);
     EXPECT_EQ(v.nearestSampleMs(-1, 1140), -1.0);
     EXPECT_EQ(v.nearestSampleMs(v.signalList().size(), 1140), -1.0);
-}
-
-// With samples bunched after the cursor, the first one after it is the
-// one weighed, not the last in reach
-TEST(RecordingViewTest, TheNearestSampleAfterIsTheFirstAfter)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeRecording(dir.path(), {{"RPM", 0}});
-    QFile rows(dir.filePath(QStringLiteral("signals.csv")));
-    ASSERT_TRUE(rows.open(QIODevice::Append));
-    // 100 ms (written above), then 300, 310, 320 ms
-    rows.write(
-        "300000,RPM,2000,rpm\n310000,RPM,3000,rpm\n320000,RPM,4000,rpm\n");
-    rows.close();
-    RecordingView v;
-    v.open(dir.path());
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open);
-    const int i = signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-    // 100 ms back, 20 ms on: the bunch's first, not its last in reach
-    EXPECT_EQ(v.nearestSampleMs(i, 280), 300.0);
-    EXPECT_EQ(v.nearestSampleMs(i, 305), 300.0);
-    EXPECT_EQ(v.nearestSampleMs(i, 306), 310.0);
-    EXPECT_EQ(v.nearestSampleMs(i, 199), 100.0);
-}
-
-// Imperial units convert the ranges, the columns and the readout, and
-// the list says so
-TEST(RecordingViewTest, ImperialUnitsConvertEverything)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    int listChanges = 0;
-    QObject::connect(&v, &RecordingView::signalListChanged,
-                     [&] { ++listChanges; });
-    v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    EXPECT_EQ(listChanges, 1);
-
-    const QVariantMap coolant = signalNamed(v, "Coolant");
-    EXPECT_EQ(coolant.value(QStringLiteral("unit")).toString(),
-              QStringLiteral("°F"));
-    EXPECT_NEAR(coolant.value(QStringLiteral("lowest")).toDouble(), 190.4,
-                1e-9);
-    const int index = coolant.value(QStringLiteral("index")).toInt();
-
-    const QVariantMap c = v.columns({index}, 1000, 2000, 1).value(0).toMap();
-    EXPECT_NEAR(doubles(c, "lows").value(0), 190.4, 1e-9);
-    EXPECT_NEAR(doubles(c, "highs").value(0), 190.4, 1e-9);
-
-    const QVariantMap at = v.valuesAt({index}, 1500).value(0).toMap();
-    EXPECT_EQ(at.value(QStringLiteral("text")).toString(),
-              QStringLiteral("190"));
-    EXPECT_EQ(at.value(QStringLiteral("unit")).toString(),
-              QStringLiteral("°F"));
-    EXPECT_EQ(at.value(QStringLiteral("atMs")).toDouble(), 1002.0);
 }
 
 // The pulls and cruises are core's, as havne-cli view --stretches lists

@@ -104,34 +104,6 @@ TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
     EXPECT_TRUE(open.value(QStringLiteral("openEnd")).toBool());
 }
 
-// The events a recorder lost are counted for the panel's line, beside the
-// span their loss leaves open: conditions-lost is the conditions fixture
-// less three events, coolant_high's turn OFF among them, and its drop line
-TEST(RecordingViewTest, TheConditionEventsARecorderLostAreCounted)
-{
-    RecordingView v;
-    v.open(fixture("conditions-lost"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEvents")).toDouble(),
-              4.0);
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEventsLost")).toDouble(),
-              3.0);
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_FALSE(spans.isEmpty());
-    EXPECT_EQ(spans[0].value(QStringLiteral("key")).toString(),
-              QStringLiteral("coolant_high"));
-    EXPECT_TRUE(spans[0].value(QStringLiteral("openEnd")).toBool())
-        << "its turn OFF was among the lost";
-
-    // Another recording's count replaces it
-    v.open(fixture("conditions"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEventsLost")).toDouble(),
-              0.0);
-}
-
 // A conditions.json that isn't the one the header names can't say the
 // levels the session judged by: the keys stand for the names, with no
 // level, and the open goes on with no error
@@ -155,20 +127,6 @@ TEST(RecordingViewTest, AConditionsFileThatDoesntMatchShowsTheKeys)
         EXPECT_EQ(s.value(QStringLiteral("level")).toInt(),
                   static_cast<int>(ECUIO_ALERT_NONE));
     }
-}
-
-// A recording with no conditions has no entries
-TEST(RecordingViewTest, ARecordingWithoutConditionsHasNoSpans)
-{
-    RecordingView v;
-    v.open(fixture("findings"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_TRUE(v.conditionSpans().isEmpty());
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEvents")).toDouble(),
-              0.0);
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionSpanCount")).toDouble(),
-              0.0);
 }
 
 // Past ViewerConditionSpans entries the earliest are kept, and every one

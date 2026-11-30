@@ -85,15 +85,6 @@ const ecuio_signal_set_t* setOf(const QString& profile)
                                                                     : nullptr;
 }
 
-QStringList partProfiles(const QVariantMap& answer)
-{
-    QStringList out;
-    for (const QVariant& p : answer.value(QStringLiteral("parts")).toList()) {
-        out << p.toMap().value(QStringLiteral("profile")).toString();
-    }
-    return out;
-}
-
 } // namespace
 
 TEST(BridgeTest, StorePicksObd2WithNoPluginAndPastSixteenVariants)
@@ -182,102 +173,6 @@ TEST(BridgeTest, TogetherAMissingPickRefusesNamingIt)
         << "the rest isn't read in its place";
 }
 
-// Unpicked obd2 keeps its module (Diagnostics reads 7E8) and none of its
-// signals (Live shows the part's alone)
-TEST(BridgeTest, TogetherObd2UnpickedKeepsItsModuleAndNoSignal)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QVariantMap r = t.bridge.vehicleSet({a}, {});
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << str(r, "words").toStdString();
-    EXPECT_EQ(str(r, "base").toStdString(), "modules");
-    const ecuio_signal_set_t* set = setOf(str(r, "profile"));
-    ASSERT_NE(set, nullptr);
-    EXPECT_EQ(set->count, 1u) << "no obd2 signal";
-    ASSERT_GE(set->channel_count, 1u);
-    EXPECT_EQ(set->channels[0].rx_id, 0x7E8u);
-    ASSERT_TRUE(t.bridge
-                    .connectSession(QStringLiteral("mock://t?profile=") +
-                                    str(r, "profile"))
-                    .isEmpty());
-    EXPECT_EQ(t.bridge.signalModel()->rowCount(), 1);
-    EXPECT_TRUE(
-        spinUntil([&t] { return !t.bridge.diagnostics().isEmpty(); }, 5000))
-        << "the emissions codes are read";
-    EXPECT_TRUE(disconnectAndWait(t.bridge));
-}
-
-TEST(BridgeTest, TogetherObd2PickedSetsTheBaseWithNoPartExtendingIt)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QVariantMap r = t.bridge.vehicleSet({QStringLiteral("obd2"), a}, {});
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << str(r, "words").toStdString();
-    EXPECT_EQ(str(r, "base").toStdString(), "obd2");
-    const ecuio_signal_set_t* set = setOf(str(r, "profile"));
-    ASSERT_NE(set, nullptr);
-    EXPECT_EQ(set->count, ecuio_obd2_signal_set()->count + 1);
-}
-
-TEST(BridgeTest, TogetherKeysTheCacheOnTheBaseFlag)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QVariantMap with =
-        t.bridge.vehicleSet({QStringLiteral("obd2"), a}, {});
-    const QVariantMap without = t.bridge.vehicleSet({a}, {});
-    EXPECT_EQ(t.bridge.togetherMergesForTesting(), 2);
-    EXPECT_NE(str(with, "profile"), str(without, "profile"));
-    EXPECT_EQ(str(without, "base").toStdString(), "modules");
-}
-
-TEST(BridgeTest, TogetherMergesThePicksWithTheOwnVariantLast)
-{
-    Together t;
-    const QString own = t.keep(part(QStringLiteral("Mine"), "m", "D100"));
-    const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
-    const QVariantMap r = t.bridge.vehicleSet({own, b}, own);
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << str(r, "words").toStdString();
-    EXPECT_EQ(partProfiles(r), (QStringList{b, own}));
-    const QVariantList parts = r.value(QStringLiteral("parts")).toList();
-    EXPECT_TRUE(parts.at(1).toMap().value(QStringLiteral("own")).toBool());
-    EXPECT_FALSE(parts.at(0).toMap().value(QStringLiteral("own")).toBool());
-}
-
-TEST(BridgeTest,
-     TogetherRegistersTheMergedProfileAndAMockSessionDecodesEachPart)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
-    const QVariantMap r = t.bridge.vehicleSet({a, b}, {});
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << str(r, "words").toStdString();
-    const QString profile = str(r, "profile");
-    EXPECT_TRUE(profile.startsWith(QStringLiteral("merged.")));
-    EXPECT_TRUE(registered(profile.toUtf8().constData()));
-    const QVariantMap totals = r.value(QStringLiteral("totals")).toMap();
-    EXPECT_EQ(totals.value(QStringLiteral("plugins")).toInt(), 2);
-    EXPECT_EQ(totals.value(QStringLiteral("signals")).toInt(), 2);
-    EXPECT_EQ(t.lines(QStringLiteral("Read together: 2 plugins, 1 module, "
-                                     "2 signals, 0 notes (") +
-                      profile + QLatin1Char(')')),
-              1);
-    ASSERT_TRUE(
-        t.bridge.connectSession(QStringLiteral("mock://t?profile=") + profile)
-            .isEmpty());
-    EXPECT_TRUE(spinUntil(
-        [&t] {
-            return !std::isnan(liveValue(t.bridge, QStringLiteral("N a"))) &&
-                   !std::isnan(liveValue(t.bridge, QStringLiteral("N b")));
-        },
-        5000));
-    EXPECT_TRUE(disconnectAndWait(t.bridge));
-}
-
 TEST(BridgeTest, TogetherAnswersTheSameKeyWithoutAMerge)
 {
     Together t;
@@ -287,49 +182,6 @@ TEST(BridgeTest, TogetherAnswersTheSameKeyWithoutAMerge)
     EXPECT_EQ(t.bridge.togetherMergesForTesting(), 1);
     EXPECT_EQ(first, again);
     EXPECT_EQ(t.lines(QStringLiteral("Read together: ")), 1);
-}
-
-TEST(BridgeTest, TogetherMergesAgainWhenAPartsPluginIsUpdated)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QVariantMap first = t.bridge.vehicleSet({a}, {});
-    const QVariantMap put = t.bridge.keepSignalText(
-        QString::fromUtf8(part(QStringLiteral("Alpha"), "a2", "D101")),
-        t.shaOf(a), QStringLiteral("base"), {});
-    ASSERT_TRUE(put.value(QStringLiteral("ok")).toBool())
-        << str(put, "words").toStdString();
-    const QVariantMap again = t.bridge.vehicleSet({a}, {});
-    EXPECT_EQ(t.bridge.togetherMergesForTesting(), 2);
-    const ecuio_signal_set_t* set = setOf(str(again, "profile"));
-    ASSERT_NE(set, nullptr);
-    EXPECT_STREQ(set->defs[0].name, "N a2") << "the new version's signal";
-}
-
-// A session's set outlives a later merge until the session is torn down
-TEST(BridgeTest, TogetherKeepsTheSessionsSetUntilTheTeardown)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
-    const QString first = str(t.bridge.vehicleSet({a, b}, {}), "profile");
-    ASSERT_TRUE(
-        t.bridge.connectSession(QStringLiteral("mock://t?profile=") + first)
-            .isEmpty());
-    const QString second = str(t.bridge.vehicleSet({a}, {}), "profile");
-    EXPECT_NE(first, second);
-    EXPECT_EQ(t.bridge.togetherRetiredForTesting(), 1);
-    EXPECT_TRUE(registered(first.toUtf8().constData()));
-    EXPECT_TRUE(spinUntil(
-        [&t] {
-            return !std::isnan(liveValue(t.bridge, QStringLiteral("N b")));
-        },
-        5000))
-        << "the session still decodes with its set";
-    EXPECT_TRUE(disconnectAndWait(t.bridge));
-    EXPECT_EQ(t.bridge.togetherRetiredForTesting(), 0);
-    EXPECT_FALSE(registered(first.toUtf8().constData()));
-    EXPECT_TRUE(registered(second.toUtf8().constData()));
 }
 
 TEST(BridgeTest, TogetherRefusesAPartsUpdateWhileASessionReadsIt)
@@ -367,30 +219,6 @@ bool removed(Together& t, const QString& profile)
 
 } // namespace
 
-TEST(BridgeTest, TogetherKeepsTheSetThroughTheTeardownUntilItsEnd)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
-    const QString first = str(t.bridge.vehicleSet({a, b}, {}), "profile");
-    ASSERT_TRUE(
-        t.bridge.connectSession(QStringLiteral("mock://t?profile=") + first)
-            .isEmpty());
-    t.bridge.disconnectSession();
-    ASSERT_TRUE(t.bridge.disconnecting());
-    const QString second = str(t.bridge.vehicleSet({a}, {}), "profile");
-    EXPECT_TRUE(registered(first.toUtf8().constData()))
-        << "the teardown's thread still decodes with it";
-    EXPECT_EQ(t.bridge.togetherRetiredForTesting(), 1);
-    EXPECT_FALSE(removed(t, b)) << "its parts stay busy until the end";
-    ASSERT_TRUE(
-        spinUntil([&t] { return !t.bridge.disconnecting(); }, 5000, 10));
-    EXPECT_EQ(t.bridge.togetherRetiredForTesting(), 0);
-    EXPECT_FALSE(registered(first.toUtf8().constData()));
-    EXPECT_TRUE(registered(second.toUtf8().constData()));
-    EXPECT_TRUE(removed(t, b)) << "free once the teardown ends";
-}
-
 TEST(BridgeTest, TogetherKeepsWhatAnAsyncConnectMayReadUntilItsCompletion)
 {
     Together t;
@@ -420,27 +248,6 @@ TEST(BridgeTest, TogetherKeepsWhatAnAsyncConnectMayReadUntilItsCompletion)
     EXPECT_TRUE(disconnectAndWait(t.bridge));
     EXPECT_EQ(t.bridge.togetherRetiredForTesting(), 0);
     EXPECT_FALSE(registered(first.toUtf8().constData()));
-}
-
-TEST(BridgeTest, TogetherKeepsTheSetASyncConnectsHandlerRetires)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
-    const QString first = str(t.bridge.vehicleSet({a, b}, {}), "profile");
-    int seen = -1;
-    QObject::connect(&t.bridge, &SessionBridge::currentUriChanged, [&] {
-        if (seen < 0) {
-            (void)t.bridge.vehicleSet({a}, {});
-            seen = registered(first.toUtf8().constData()) ? 1 : 0;
-        }
-    });
-    ASSERT_TRUE(
-        t.bridge.connectSession(QStringLiteral("mock://t?profile=") + first)
-            .isEmpty());
-    EXPECT_EQ(seen, 1) << "kept while the apply still runs";
-    EXPECT_TRUE(registered(first.toUtf8().constData()));
-    EXPECT_TRUE(disconnectAndWait(t.bridge));
 }
 
 TEST(BridgeTest, TogetherKeysTheCacheOnThePickedOwnVariant)

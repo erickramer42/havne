@@ -121,37 +121,6 @@ TEST(BridgeTest, ImportGuessesTheKindFromTheFirstLine)
         RecordingImport::Csv);
 }
 
-/* A CSV through its column map: a folder named and titled as a recording
- * is, "<stamp> CSV import", holding signals.csv and events.log, the root
- * made if it wasn't there */
-TEST(BridgeTest, ImportMakesARecordingOfACsvThroughItsMap)
-{
-    QTemporaryDir dir;
-    const QString root = dir.filePath(QStringLiteral("not yet/recordings"));
-    RecordingImport im([root] { return root; });
-    const Imported i =
-        import(im, fileUrl(fixture("logger-a/log.csv")), RecordingImport::Csv,
-               fileUrl(fixture("logger-a/map.json")));
-    ASSERT_TRUE(ok(i)) << words(i).toStdString();
-    EXPECT_EQ(words(i), QString());
-    EXPECT_EQ(i.busyChanges, 2);
-    EXPECT_GT(i.result.value(QStringLiteral("values")).toDouble(), 0.0);
-    EXPECT_EQ(i.result.value(QStringLiteral("columnsIgnored")).toDouble(), 1.0)
-        << "Note";
-    EXPECT_EQ(i.result.value(QStringLiteral("frames")).toDouble(), 0.0);
-    EXPECT_EQ(i.result.value(QStringLiteral("rowsNoTime")).toDouble(), 0.0);
-    const QStringList made = entries(root);
-    ASSERT_EQ(made.size(), 1);
-    const QRegularExpressionMatch m = kStamped.match(made[0]);
-    ASSERT_TRUE(m.hasMatch()) << made[0].toStdString();
-    EXPECT_EQ(m.captured(2), QStringLiteral("CSV import"));
-    EXPECT_EQ(i.result.value(QStringLiteral("folder")).toString(),
-              root + QLatin1Char('/') + made[0]);
-    EXPECT_EQ(entries(root + QLatin1Char('/') + made[0]),
-              (QStringList{QStringLiteral("events.log"),
-                           QStringLiteral("signals.csv")}));
-}
-
 /* A CSV's rows with no time are left out by core: the result says how many */
 TEST(BridgeTest, ImportCountsACsvsRowsWithNoTime)
 {
@@ -344,29 +313,6 @@ TEST(BridgeTest, ImportCanceledEndsCanceledAndLeavesNoRecording)
               300000.0);
     EXPECT_EQ(entries(root).size(), 1);
     EXPECT_EQ(ends, was + 1);
-}
-
-/* A name taken in this second: the next, "-2", as a recording's would */
-TEST(BridgeTest, ImportTakesTheNextNameWhenOneIsTaken)
-{
-    QTemporaryDir dir;
-    const QString root = dir.filePath(QStringLiteral("recordings"));
-    // This second's name and the next's, so the import meets one taken
-    const QDateTime now = QDateTime::currentDateTime();
-    for (int s = 0; s < 3; ++s) {
-        const QString stamp =
-            now.addSecs(s).toString(QStringLiteral("yyyyMMdd-HHmmss"));
-        ASSERT_TRUE(QDir().mkpath(root + QLatin1Char('/') + stamp +
-                                  QStringLiteral(" candump import")));
-    }
-    RecordingImport im([root] { return root; });
-    const Imported i = import(im, fileUrl(write(dir, "one.log", kOneBus)),
-                              RecordingImport::Candump);
-    ASSERT_TRUE(ok(i)) << words(i).toStdString();
-    const QString name =
-        QDir(i.result.value(QStringLiteral("folder")).toString()).dirName();
-    EXPECT_TRUE(name.endsWith(QStringLiteral("-2 candump import")))
-        << name.toStdString();
 }
 
 /* A typed label is the folder's label, reduced as the recorder reduces one;

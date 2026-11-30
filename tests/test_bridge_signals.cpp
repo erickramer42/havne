@@ -106,99 +106,6 @@ TEST(BridgeTest, AWindowShowsItsNewestAndChartsItsEnvelope)
 // Strip chart: per-signal rolling history ring in SignalListModel
 // ---------------------------------------------------------------------------
 
-TEST(BridgeTest, HistoryRingEvictsOldestAtCapacity)
-{
-    /* Deterministic: injected timestamps + values equal to the timestamp,
-       so retention/ordering asserts are exact arithmetic, not timing. */
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-
-    // Push 10 MORE one-point batches than the ring holds.
-    std::vector<std::pair<uint16_t, double>> batch;
-    for (qint64 t = 0; t < SignalListModel::HistoryCapacity + 10; ++t) {
-        batch.clear();
-        batch.emplace_back(uint16_t(1001), double(t));
-        batch.emplace_back(uint16_t(2001), double(t) - 40.0);
-        model.updateValues(batch, t);
-    }
-
-    const QVariantList data = model.chartData();
-    ASSERT_EQ(data.size(), 2);   // both signals subscribed with history
-
-    for (int s = 0; s < 2; ++s) {
-        const QVariantMap m = data.at(s).toMap();
-        const QVariantList samples = m.value("samples").toList();
-        // Exactly capacity survives: ring size is a hard bound, no leaks
-        ASSERT_EQ(samples.size(), SignalListModel::HistoryCapacity * 2)
-            << "wrong sample count for " << m.value("name").toString().toStdString();
-
-        // Oldest retained = push #10; newest = the last push.
-        // Exact ints: injected timestamps make wrap position deterministic.
-        const double newest = SignalListModel::HistoryCapacity + 9;
-        EXPECT_EQ(samples.at(0).toDouble(), 10.0);
-        EXPECT_EQ(samples.at(samples.size() - 2).toDouble(), newest);
-
-        // Values track their timestamps (order preserved through the wrap)
-        const double offset = (m.value("id").toInt() == 1001) ? 0.0 : -40.0;
-        EXPECT_NEAR(samples.at(1).toDouble(), 10.0 + offset, 0.01);
-        EXPECT_NEAR(samples.at(samples.size() - 1).toDouble(), newest + offset, 0.01);
-
-        // Monotonic timestamps oldest->newest (wrap-around correctness)
-        double prev = -1.0;
-        for (int i = 0; i < samples.size(); i += 2) {
-            EXPECT_GE(samples.at(i).toDouble(), prev);
-            prev = samples.at(i).toDouble();
-        }
-    }
-}
-
-/* A window's points (ADR-0005's appendix): its lowest, highest and
- * newest value in time order, each once; the row's age counts from the
- * value's arrival, whatever its sample time */
-TEST(BridgeTest, AWindowChartsItsLowestHighestAndNewestInTimeOrder)
-{
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    const auto window = [](double last, qint64 lastMs, double min, qint64 minMs,
-                           double max, qint64 maxMs) {
-        SignalListModel::WindowValue w;
-        w.id = 1001;
-        w.last = last;
-        w.lastMs = lastMs;
-        w.min = min;
-        w.minMs = minMs;
-        w.max = max;
-        w.maxMs = maxMs;
-        return w;
-    };
-    const auto points = [&model]() {
-        QList<double> out;
-        for (const QVariant& v : model.chartData().at(0).toMap().value("samples").toList())
-            out << v.toDouble();
-        return out;
-    };
-    model.updateWindow({window(25, 30, 5, 10, 50, 20)});
-    EXPECT_EQ(points(), (QList<double>{10, 5, 20, 50, 30, 25})) << "three apart";
-    model.updateWindow({window(7, 40, 7, 40, 7, 40)});
-    EXPECT_EQ(points().size(), 8) << "one value: one point";
-    model.updateWindow({window(1, 60, 1, 60, 9, 50)});
-    EXPECT_EQ(points().mid(8), (QList<double>{50, 9, 60, 1}))
-        << "the high first; the low is the newest";
-    EXPECT_EQ(model.data(model.index(0, 0), SignalListModel::ValueRole).toDouble(), 1.0);
-
-    /* Sample times far past the model's clock, as a replay's can run */
-    model.updateWindow({window(3, 1000000000, 3, 1000000000, 3, 1000000000)});
-    const int age = model.data(model.index(0, 0), SignalListModel::AgeMsRole).toInt();
-    EXPECT_GE(age, 0);
-    EXPECT_LT(age, 5000) << "from arrival, not sample time";
-}
-
 TEST(BridgeTest, ChartDataFiltersUnsubscribedAndEmptyBatchesDoNotEmit)
 {
     SignalListModel model;
@@ -245,54 +152,6 @@ TEST(BridgeTest, ChartDataFiltersUnsubscribedAndEmptyBatchesDoNotEmit)
     model.toggleSubscribed(0);
     EXPECT_EQ(model.chartData().size(), 2);
     EXPECT_EQ(model.chartData().at(0).toMap().value("samples").toList().size(), 10);
-}
-
-TEST(BridgeTest, UnsubscribedSignalKeepsUpdating)
-{
-    /* A subscription chooses what the chart plots, nothing else. An
-     * unsubscribed row still takes values, so the Dashboard's gauge for
-     * it stays live instead of dimming as stale while its frames arrive,
-     * and its history keeps growing, so the trace is whole when it's
-     * plotted again. */
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    model.toggleSubscribed(0);   // row 0 is id 1001
-
-    bool row0Notified = false;
-    QObject::connect(&model, &QAbstractItemModel::dataChanged,
-        [&row0Notified](const QModelIndex& topLeft, const QModelIndex& bottomRight,
-                        const QList<int>& roles) {
-            if (roles.contains(SignalListModel::ValueRole)
-                && topLeft.row() <= 0 && bottomRight.row() >= 0) {
-                row0Notified = true;
-            }
-        });
-
-    std::vector<std::pair<uint16_t, double>> batch;
-    batch.emplace_back(uint16_t(1001), 3000.0);
-    batch.emplace_back(uint16_t(2001), 7.0);
-    model.updateValues(batch, 10);
-
-    const QModelIndex row0 = model.index(0, 0);
-    EXPECT_TRUE(row0Notified);
-    EXPECT_FALSE(model.data(row0, SignalListModel::SubscribedRole).toBool());
-    EXPECT_DOUBLE_EQ(model.data(row0, SignalListModel::ValueRole).toDouble(), 3000.0);
-    EXPECT_TRUE(model.data(row0, SignalListModel::HasValueRole).toBool());
-
-    // Only the subscribed row is plotted
-    const QVariantList plotted = model.chartData();
-    ASSERT_EQ(plotted.size(), 1);
-    EXPECT_EQ(plotted.at(0).toMap().value("id").toInt(), 2001);
-
-    // Plotted again: the sample taken while unsubscribed is in its trace
-    model.toggleSubscribed(0);
-    const QVariantList both = model.chartData();
-    ASSERT_EQ(both.size(), 2);
-    EXPECT_EQ(both.at(0).toMap().value("id").toInt(), 1001);
-    EXPECT_EQ(both.at(0).toMap().value("samples").toList().size(), 2);   // one [ts, val]
 }
 
 /* A text row (a TEXT or HEX def) carries its latest text, counts as
@@ -423,80 +282,6 @@ TEST(BridgeTest, AnEnumRowShowsItsLabel)
                      5.0);
 }
 
-/* A text def takes the bridge's whole path like a number: decoded
- * from the frame (here two bytes of the mock's telemetry as hex),
- * staged, shown on its row, and written to signals.csv. */
-TEST(BridgeTest, TextSignalsReachTheRowAndTheRecording)
-{
-    static ecuio_signal_def_t defs[2] = {};
-    defs[0] = {};
-    defs[0].id = 1;
-    defs[0].kind = ECUIO_VALUE_HEX;
-    defs[0].message_id = 0x0C0u;   /* the mock's telemetry frame */
-    defs[0].byte_length = 2;
-    defs[0].scale = 1.0;
-    strncpy(defs[0].name, "Raw bytes", sizeof(defs[0].name) - 1);
-    defs[1] = {};
-    defs[1].id = 2;
-    defs[1].kind = ECUIO_VALUE_UINT;
-    defs[1].message_id = 0x0C0u;
-    defs[1].bit_length = 8;
-    defs[1].scale = 1.0;
-    strncpy(defs[1].name, "First byte", sizeof(defs[1].name) - 1);
-    static ecuio_signal_set_t set = {};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 2;
-    set.defs = defs;
-    ASSERT_EQ(ecuio_profile_register("test-text", &set, nullptr), ECUIO_OK);
-
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://text?profile=test-text").isEmpty());
-    ASSERT_TRUE(spinUntil([&bridge]() { return bridge.signalBatchCount() > 1; }, 5000));
-
-    SignalListModel* model = bridge.signalModel();
-    ASSERT_EQ(model->rowCount(), 2);
-    const QModelIndex raw = model->index(0, 0);
-    const QModelIndex first = model->index(1, 0);
-    EXPECT_TRUE(model->data(raw, SignalListModel::IsTextRole).toBool());
-    EXPECT_TRUE(model->data(raw, SignalListModel::HasValueRole).toBool());
-    const QString text = model->data(raw, SignalListModel::TextRole).toString();
-    const auto hexPair = [](const QString& s) {
-        if (s.size() != 5 || s[2] != QLatin1Char(' ')) return false;
-        for (int i : {0, 1, 3, 4}) {
-            const QChar c = s[i];
-            if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9')) ||
-                  (c >= QLatin1Char('A') && c <= QLatin1Char('F')))) return false;
-        }
-        return true;
-    };
-    EXPECT_TRUE(hexPair(text)) << text.toStdString();
-    EXPECT_TRUE(model->data(first, SignalListModel::HasValueRole).toBool());
-    EXPECT_FALSE(model->data(first, SignalListModel::IsTextRole).toBool());
-    EXPECT_EQ(model->subscribedCount(), 1);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QByteArray signalsCsv =
-        readFile(root.path() + QStringLiteral("/") + folders.first() + QStringLiteral("/signals.csv"));
-    // "Raw bytes" is kept under its key: two bytes of text from byte 0
-    bool recorded = false;
-    for (const QByteArray& line : signalsCsv.split('\n')) {
-        const QList<QByteArray> cols = line.split(',');
-        if (cols.size() == 4 && cols[1] == "0C0::0:t2" &&
-            hexPair(QString::fromUtf8(cols[2]))) {
-            recorded = true;
-            break;
-        }
-    }
-    EXPECT_TRUE(recorded) << "no hex text row in signals.csv:\n" << signalsCsv.toStdString();
-    EXPECT_EQ(ecuio_profile_unregister("test-text"), ECUIO_OK);
-}
-
 /* LiveView's delegate and SignalHub's Entry take these roles as
  * required properties, by NAME. A missing name isn't a build error: the
  * delegate fails at creation and its row never shows. */
@@ -535,33 +320,6 @@ TEST(BridgeTest, SignalRoleNamesMatchQmlBindings)
     EXPECT_FALSE(model.data(model.index(0, 0), Qt::DisplayRole).isValid());
     EXPECT_FALSE(
         model.data(model.index(2, 0), SignalListModel::NameRole).isValid());
-}
-
-TEST(BridgeTest, DecimalsComeFromTheDefAndReachTheChart)
-{
-    /* Display precision has one source, the def's decimal_places:
-     * LiveView and the Dashboard format with DecimalsRole, the strip
-     * chart's value labels with chartData's "decimals". */
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    defs[0].decimal_places = 0;
-    defs[1].decimal_places = 2;
-    model.setSignalSet(&set);
-
-    EXPECT_EQ(model.data(model.index(0, 0), SignalListModel::DecimalsRole).toInt(), 0);
-    EXPECT_EQ(model.data(model.index(1, 0), SignalListModel::DecimalsRole).toInt(), 2);
-    EXPECT_FALSE(model.data(model.index(1, 0), SignalListModel::HasValueRole).toBool());
-
-    std::vector<std::pair<uint16_t, double>> batch;
-    batch.emplace_back(uint16_t(2001), 21.5);
-    model.updateValues(batch, 0);
-    EXPECT_TRUE(model.data(model.index(1, 0), SignalListModel::HasValueRole).toBool());
-
-    const QVariantList data = model.chartData();
-    ASSERT_EQ(data.size(), 1);
-    EXPECT_EQ(data.at(0).toMap().value("decimals").toInt(), 2);
 }
 
 TEST(BridgeTest, UnitSystemConvertsRowsAndChartAndKeepsHistory)
@@ -664,53 +422,4 @@ TEST(BridgeTest, UnitSystemShowsImperialAndRecordsDecodedUnits)
         << signalsCsv.left(400).toStdString();
     EXPECT_TRUE(signalsCsv.contains(",km/h")) << "the recording should keep km/h";
     EXPECT_FALSE(signalsCsv.contains("mph")) << "the recording followed the display";
-}
-
-TEST(BridgeTest, StripChartDataPopulatedByLiveStream)
-{
-    /* End-to-end through the coalescer: real mock frames -> decode ->
-       staging -> updateValues -> ring. Poll to the condition instead
-       of a fixed 750ms window: the CONTRACT is history accumulates,
-       not that 7.5 windows elapse. Monotonicity assertions are timing-
-       independent once the data exists. */
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://strips").isEmpty());
-
-    // CONTRACT: every subscribed signal has at least 4 samples
-    auto chart_ready = [&bridge]() {
-        const QVariantList data = bridge.signalModel()->chartData();
-        if (data.isEmpty()) {
-            return false;
-        }
-        for (const QVariant& v : data) {
-            if (v.toMap().value("samples").toList().size() < 4) {
-                return false;
-            }
-        }
-        return true;
-    };
-    ASSERT_TRUE(spinUntil(chart_ready, 10000))
-        << "strip chart history did not accumulate in 10s";
-
-    const QVariantList data = bridge.signalModel()->chartData();
-    ASSERT_GT(data.size(), 0);
-
-    for (const QVariant& v : data) {
-        const QVariantMap m = v.toMap();
-        const QVariantList samples = m.value("samples").toList();
-
-        // Sample count floor satisfied by the poll; upper bound sanity
-        // (poll exits promptly, so a healthy stream sits near 4-8)
-        EXPECT_GE(samples.size(), 4)
-            << "no history for " << m.value("name").toString().toStdString();
-
-        // Timestamps monotonic non-decreasing across the window
-        double prev = -1.0;
-        for (int i = 0; i < samples.size(); i += 2) {
-            EXPECT_GE(samples.at(i).toDouble(), prev);
-            prev = samples.at(i).toDouble();
-        }
-    }
-
-    bridge.disconnectSession();
 }

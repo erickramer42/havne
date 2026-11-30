@@ -308,68 +308,6 @@ std::vector<double> recordedRpm(const QString& root)
 
 } // namespace
 
-/* Values come from core's worker, not from the frames the GUI thread
- * handles, so a frame dropped at the in-flight cap keeps its values
- * (ADR-0024 section 7): with the event loop held while a replay floods in,
- * thousands of frames drop, yet the recording holds every row's RPM in
- * order and the row shows the last one. Core's recording (ADR-0049)
- * holds the dropped frames too, and its last note counts them */
-TEST(BridgeTest, ValuesSurviveFramesDroppedAtTheCap)
-{
-    constexpr int kRows = 5000;
-    QTemporaryDir recording, root;
-    ASSERT_TRUE(recording.isValid() && root.isValid());
-    const QString uri = writeRpmRows(recording.path(), kRows);
-    ASSERT_FALSE(uri.isEmpty());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    // A replay, compared with its source
-    bridge.setRecordReplaysForTesting(true);
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    // No event processing: the queued frames pile up to the cap
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() {
-            return bridge.frameCount() + bridge.droppedFrames() >= kRows;
-        },
-        10000));
-    EXPECT_GT(bridge.droppedFrames(), 1000) << "the cap dropped frames";
-    spinLoop(300);
-    SignalListModel* model = bridge.signalModel();
-    int rpmRow = -1;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        if (model->data(model->index(r, 0), SignalListModel::NameRole).toString() ==
-            QStringLiteral("RPM"))
-            rpmRow = r;
-    }
-    ASSERT_GE(rpmRow, 0);
-    EXPECT_EQ(model->data(model->index(rpmRow, 0), SignalListModel::ValueRole).toDouble(),
-              1000.0 + kRows - 1)
-        << "the last row's value, though its frame may have dropped";
-    const int dropped = bridge.droppedFrames();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const std::vector<double> rpm = recordedRpm(root.path());
-    ASSERT_EQ(rpm.size(), static_cast<size_t>(kRows)) << "every row's value recorded";
-    for (int i = 0; i < kRows; ++i) {
-        ASSERT_EQ(rpm[static_cast<size_t>(i)], 1000.0 + i) << "row " << i;
-    }
-    // Core records the frames the bridge dropped too (ADR-0049), and the
-    // recording's last note says how many the Log page skipped
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QString dir = root.path() + QStringLiteral("/") + folders.first();
-    EXPECT_EQ(fileLines(dir + QStringLiteral("/frames.csv")).size() - 1, kRows)
-        << "every frame, dropped by the bridge or not";
-    const QByteArray events = readFile(dir + QStringLiteral("/events.log"));
-    EXPECT_TRUE(events.contains(
-        QStringLiteral(
-            "  note  the Log page skipped %1 frames; the recording has them")
-            .arg(dropped)
-            .toUtf8()))
-        << events.toStdString();
-}
-
 /* One window holds a bounded number of samples, so the worker never
  * allocates: past the limit a value goes untimed and the Delivery line
  * counts it, while the row still shows the newest value and the
@@ -510,44 +448,6 @@ TEST(BridgeTest, ArmedWritesNothingUntilAFiring)
     EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
 }
 
-TEST(BridgeTest, ArmedIsRefusedBesideALogOrRecordSessions)
-{
-    {
-        ArmedRig rig(armedConditions(false));
-        rig.bridge.setRecording(true);
-        ASSERT_TRUE(rig.connectMock());
-        ASSERT_TRUE(rig.bridge.recordingActive());
-        EXPECT_EQ(rig.bridge.armedWhy(),
-                  QStringLiteral("Recording this session already"));
-        EXPECT_FALSE(rig.bridge.startArmed());
-        EXPECT_TRUE(rig.logHas(QStringLiteral(
-            "Armed not started: Recording this session already")))
-            << rig.log.join('\n').toStdString();
-        EXPECT_FALSE(rig.bridge.armedActive());
-    }
-    {
-        ArmedRig rig(armedConditions(false));
-        ASSERT_TRUE(rig.connectMock());
-        SignalListModel* model = rig.bridge.signalModel();
-        std::vector<uint16_t> picks;
-        for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
-            const QModelIndex i = model->index(r);
-            if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
-                picks.push_back(static_cast<uint16_t>(
-                    model->data(i, SignalListModel::IdRole).toUInt()));
-            }
-        }
-        plotOnly(model, picks);
-        ASSERT_TRUE(rig.bridge.startLog());
-        EXPECT_EQ(rig.bridge.armedWhy(), QStringLiteral("a log is running"));
-        EXPECT_FALSE(rig.bridge.startArmed());
-        EXPECT_TRUE(
-            rig.logHas(QStringLiteral("Armed not started: a log is running")));
-        EXPECT_TRUE(rig.bridge.logActive());
-        rig.bridge.stopLog();
-    }
-}
-
 TEST(BridgeTest, ALogIsRefusedWhileArmed)
 {
     ArmedRig rig(armedConditions(false));
@@ -560,30 +460,6 @@ TEST(BridgeTest, ALogIsRefusedWhileArmed)
     EXPECT_FALSE(rig.bridge.logActive());
     EXPECT_TRUE(rig.bridge.armedActive()) << "the refusal leaves Armed be";
     rig.bridge.stopArmed();
-}
-
-TEST(BridgeTest, ArmedIsRefusedWithNoConditionThatRecords)
-{
-    // A set with no record use, then none at all
-    for (const QByteArray& set : {mockConditions(), QByteArray()}) {
-        ArmedRig rig(set);
-        ASSERT_TRUE(rig.connectMock());
-        EXPECT_EQ(rig.bridge.armedWhy(),
-                  QStringLiteral("no condition records"));
-        EXPECT_FALSE(rig.bridge.startArmed());
-        EXPECT_TRUE(rig.logHas(
-            QStringLiteral("Armed not started: no condition records")))
-            << rig.log.join('\n').toStdString();
-        EXPECT_EQ(rig.bridge.logNotice(),
-                  QStringLiteral("Armed not started: no condition records"));
-        EXPECT_FALSE(rig.bridge.armedActive());
-        EXPECT_FALSE(rig.bridge.recordingActive());
-        EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
-    }
-    // Offline, nothing to start
-    ArmedRig offline(armedConditions(true));
-    EXPECT_EQ(offline.bridge.armedWhy(), QStringLiteral("not connected"));
-    EXPECT_FALSE(offline.bridge.startArmed());
 }
 
 TEST(BridgeTest, AFiringOpensAWindowAndLogsIt)
@@ -618,39 +494,6 @@ TEST(BridgeTest, AFiringOpensAWindowAndLogsIt)
     EXPECT_TRUE(rig.logHas(QStringLiteral("Armed ended: 1 window")));
     EXPECT_TRUE(QFileInfo::exists(
         QDir(rig.root.path()).filePath(folders.first() + "/frames.csv")));
-}
-
-TEST(BridgeTest, ADisconnectClosesTheArmedRecorder)
-{
-    ArmedRig rig(armedConditions(true));
-    ASSERT_TRUE(rig.connectMock());
-    ASSERT_TRUE(rig.bridge.startArmed());
-    ASSERT_TRUE(
-        spinUntil([&rig]() { return rig.bridge.armedRecording(); }, 10000));
-    const QString folder = rig.bridge.armedFolder();
-    ASSERT_TRUE(disconnectAndWait(rig.bridge));
-    EXPECT_FALSE(rig.bridge.armedActive());
-    EXPECT_FALSE(rig.bridge.armedRecording());
-    EXPECT_FALSE(rig.bridge.recordingActive());
-    EXPECT_TRUE(
-        rig.logHas(QStringLiteral("Armed window closed: %1").arg(folder)))
-        << rig.log.join('\n').toStdString();
-    EXPECT_TRUE(rig.logHas(QStringLiteral("Armed ended: 1 window")));
-    EXPECT_EQ(rig.bridge.armedWhy(), QStringLiteral("not connected"));
-}
-
-TEST(BridgeTest, AnArmedRecorderThatNeverFiredLeavesNoFolder)
-{
-    ArmedRig rig(armedConditions(false));
-    ASSERT_TRUE(rig.connectMock());
-    ASSERT_TRUE(rig.bridge.startArmed());
-    spinLoop(500);
-    ASSERT_TRUE(disconnectAndWait(rig.bridge));
-    EXPECT_FALSE(rig.bridge.armedActive());
-    EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty())
-        << "nothing on disk but the root";
-    EXPECT_TRUE(rig.logHas(QStringLiteral("Armed ended: no window opened")))
-        << rig.log.join('\n').toStdString();
 }
 
 // The app judged "no condition records" itself; with that judgment off,

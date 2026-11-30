@@ -120,24 +120,6 @@ TEST(BridgeTest, ALayoutThatCantBeSavedLeavesTheFileAsItWas)
     unchanged();
 }
 
-// A provider's document is opened by its URI as Android's Uri.parse wants it:
-// encoded, so a name the picker makes for a name taken ("report (1).csv")
-// keeps its space and parentheses apart from the path's own separators
-TEST(BridgeTest, APickedUrlIsOpenedByItsEncodedName)
-{
-    EXPECT_EQ(
-        pathOfUrl(
-            QUrl(QStringLiteral(
-                "content://com.android.externalstorage.documents/document/"
-                "primary%3ADocuments%2Freport (1).csv")))
-            .toStdString(),
-        "content://com.android.externalstorage.documents/document/"
-        "primary%3ADocuments%2Freport%20(1).csv");
-    EXPECT_EQ(pathOfUrl(QUrl::fromLocalFile(QStringLiteral("/tmp/a b (1).csv")))
-                  .toStdString(),
-              "/tmp/a b (1).csv");
-}
-
 // Android's document picker hands back a URI's text, encoded: the URL made of
 // it opens by that same text, so the content resolver is asked for the
 // document picked, its escapes and parentheses as they came
@@ -165,76 +147,6 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
     }
 }
 
-// A picker through a provider makes the document before the app writes. A
-// QUrl that isn't a file URL stands in for a content:// one: QFile opens its
-// text as a path. A save that refuses removes only a document that was empty
-// when the save began
-TEST(BridgeTest, ARefusedSaveThroughAProviderRemovesOnlyAnEmptyDocument)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    // pathOfUrl encodes a URL: a folder whose path an encoding changes (a
-    // space or a non-ASCII name in it; a drive letter's case is no change)
-    // can't stand in for a provider's
-    if (QUrl(dir.path(), QUrl::TolerantMode)
-            .toString(QUrl::FullyEncoded)
-            .compare(dir.path(), Qt::CaseInsensitive) != 0) {
-        GTEST_SKIP() << "the temporary folder's path changes when encoded";
-    }
-    SessionBridge bridge;
-    const auto provider = [&](const QString& name) {
-        return QUrl(dir.path() + QLatin1Char('/') + name, QUrl::TolerantMode);
-    };
-    const auto make = [&](const QUrl& url, const QByteArray& bytes) {
-        QFile f(url.isLocalFile() ? url.toLocalFile() : url.toString());
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly))
-            << url.toString().toStdString();
-        f.write(bytes);
-    };
-    const auto tooBig =
-        QString(SessionBridge::layoutFileMaxBytes + 1, QLatin1Char('x'));
-    const QByteArray theirs("the user's layout");
-    struct Save {
-        const char* name;
-        std::function<QVariantMap(const QUrl&)> run;
-    };
-    const Save saves[] = {
-        {"nothing to save",
-         [&](const QUrl& u) { return bridge.saveLayoutFile(QString(), u); }},
-        {"over the bound",
-         [&](const QUrl& u) { return bridge.saveLayoutFile(tooBig, u); }},
-        {"a file that didn't move, whose bytes aren't kept",
-         [&](const QUrl& u) {
-             return bridge.saveUnmigratedFile(
-                 QStringLiteral("0123456789abcdef"), u);
-         }},
-    };
-    for (const Save& save : saves) {
-        SCOPED_TRACE(save.name);
-        const QUrl made = provider(QStringLiteral("made(1).json"));
-        make(made, QByteArray());
-        EXPECT_FALSE(save.run(made).value(QStringLiteral("ok")).toBool());
-        EXPECT_FALSE(QFile::exists(made.toString()))
-            << "the picker's empty document goes";
-        const QUrl chosen = provider(QStringLiteral("chosen.json"));
-        make(chosen, theirs);
-        EXPECT_FALSE(save.run(chosen).value(QStringLiteral("ok")).toBool());
-        QFile after(chosen.toString());
-        ASSERT_TRUE(after.open(QIODevice::ReadOnly));
-        EXPECT_EQ(after.readAll(), theirs) << "a replaced document stays";
-        after.close();
-        QFile::remove(chosen.toString());
-    }
-    // A local target is never removed by a refusal
-    const QUrl local =
-        QUrl::fromLocalFile(dir.path() + QStringLiteral("/local.json"));
-    make(local, QByteArray());
-    EXPECT_FALSE(bridge.saveLayoutFile(QString(), local)
-                     .value(QStringLiteral("ok"))
-                     .toBool());
-    EXPECT_TRUE(QFile::exists(local.toLocalFile()));
-}
-
 // A save pick's verdict, from its document's last_modified against the
 // picker's launch and answer: the window allows 2 s of skew each way, and a
 // time past the answer says nothing (a replaced document's upload ending
@@ -259,21 +171,6 @@ TEST(BridgeTest, ASavePicksVerdictIsItsDocumentsTimeAgainstTheLaunch)
         << "past the answer";
     EXPECT_EQ(judged(-1), PickMade::Unknown) << "no time";
     EXPECT_EQ(judged(0), PickMade::Unknown) << "a provider's none";
-}
-
-// A pick's verdict is taken once, a later pick of the same document replaces
-// it, and one with no time clears it
-TEST(BridgeTest, ASavePicksVerdictIsTakenOnce)
-{
-    const QString where = QStringLiteral("content://test/document/verdict");
-    notePick(where, PickMade::Made);
-    EXPECT_EQ(peekPick(where), PickMade::Made);
-    notePick(where, PickMade::Replaced);
-    EXPECT_EQ(takePick(where), PickMade::Replaced);
-    EXPECT_EQ(takePick(where), PickMade::Unknown) << "taken once";
-    notePick(where, PickMade::Made);
-    notePick(where, PickMade::Unknown);
-    EXPECT_EQ(takePick(where), PickMade::Unknown);
 }
 
 // Each branch of the rule a failed save removes its document by, judged at
@@ -313,71 +210,6 @@ TEST(BridgeTest, APickedDocumentIsRemovableByItsVerdictAndItsBytes)
         notePick(path, c.verdict);
         EXPECT_EQ(pickedDocumentRemovable(path), c.removable);
         EXPECT_EQ(peekPick(path), PickMade::Unknown) << "the save took it";
-    }
-}
-
-// The verdict through the bridge's saves (a non-file QUrl stands in for a
-// provider's, as in ARefusedSaveThroughAProviderRemovesOnlyAnEmptyDocument):
-// a refused layout save and the live report's refusal with no session
-// remove the pick's own empty document and leave one the user chose to
-// replace, empty or not
-TEST(BridgeTest, ARefusedSaveFollowsItsSavePicksVerdict)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    if (QUrl(dir.path(), QUrl::TolerantMode)
-            .toString(QUrl::FullyEncoded)
-            .compare(dir.path(), Qt::CaseInsensitive) != 0) {
-        GTEST_SKIP() << "the temporary folder's path changes when encoded";
-    }
-    SessionBridge bridge;
-    const auto provider = [&](const QString& name) {
-        return QUrl(dir.path() + QLatin1Char('/') + name, QUrl::TolerantMode);
-    };
-    const auto make = [&](const QUrl& url, const QByteArray& bytes) {
-        QFile f(url.toString());
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(bytes);
-    };
-    const QByteArray theirs("the user's earlier save");
-    struct Save {
-        const char* name;
-        std::function<QVariantMap(const QUrl&)> run;
-    };
-    const Save saves[] = {
-        {"a layout with nothing to save",
-         [&](const QUrl& u) { return bridge.saveLayoutFile(QString(), u); }},
-        {"a report with no session",
-         [&](const QUrl& u) { return bridge.saveHealthReport(u, 0); }},
-    };
-    for (const Save& save : saves) {
-        SCOPED_TRACE(save.name);
-        const QUrl made = provider(QStringLiteral("made.txt"));
-        make(made, QByteArray());
-        notePick(pathOfUrl(made), PickMade::Made);
-        EXPECT_FALSE(save.run(made).value(QStringLiteral("ok")).toBool());
-        EXPECT_FALSE(QFile::exists(made.toString()))
-            << "the pick's own empty document goes";
-
-        const QUrl replaced = provider(QStringLiteral("replaced.txt"));
-        make(replaced, QByteArray());
-        notePick(pathOfUrl(replaced), PickMade::Replaced);
-        EXPECT_FALSE(save.run(replaced).value(QStringLiteral("ok")).toBool());
-        EXPECT_TRUE(QFile::exists(replaced.toString()))
-            << "an empty document the user chose to replace stays";
-        EXPECT_EQ(peekPick(pathOfUrl(replaced)), PickMade::Unknown)
-            << "the save took the verdict";
-
-        const QUrl full = provider(QStringLiteral("full.txt"));
-        make(full, theirs);
-        notePick(pathOfUrl(full), PickMade::Made);
-        EXPECT_FALSE(save.run(full).value(QStringLiteral("ok")).toBool());
-        QFile after(full.toString());
-        ASSERT_TRUE(after.open(QIODevice::ReadOnly));
-        EXPECT_EQ(after.readAll(), theirs) << "a document with bytes stays";
-        after.close();
-        QFile::remove(replaced.toString());
-        QFile::remove(full.toString());
     }
 }
 

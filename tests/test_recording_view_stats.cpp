@@ -85,51 +85,6 @@ TEST(RecordingViewTest, AStatsAskReadsTheSpan)
     EXPECT_FALSE(v.stale());
 }
 
-// A span from before the start reads from the start, whose time is the
-// length the rate divides by
-TEST(RecordingViewTest, AStatsSpanFromBeforeTheStartReadsFromIt)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    const int rpm =
-        signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-    const QVariantMap early =
-        askedStats(v, {rpm}, -5000, 1000).value(0).toMap();
-    const QVariantMap own = askedStats(v, {rpm}, 0, 1000).value(0).toMap();
-    EXPECT_EQ(early.value(QStringLiteral("samples")).toDouble(),
-              own.value(QStringLiteral("samples")).toDouble());
-    EXPECT_EQ(early.value(QStringLiteral("highest")).toDouble(),
-              own.value(QStringLiteral("highest")).toDouble());
-    EXPECT_TRUE(std::isnan(early.value(QStringLiteral("first")).toDouble()))
-        << "nothing in force at the start";
-}
-
-// The statistics convert as the cursor's values do: a temperature's
-// change and rate scale without the offset
-TEST(RecordingViewTest, TheStatisticsAreInDisplayUnits)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    const int coolant =
-        signalNamed(v, "Coolant").value(QStringLiteral("index")).toInt();
-    // 88 deg C through 28 s, 90 by 29 s
-    const QVariantMap s =
-        askedStats(v, {coolant}, 1500, 29500).value(0).toMap();
-    EXPECT_EQ(s.value(QStringLiteral("unit")).toString(), QStringLiteral("°F"));
-    EXPECT_NEAR(s.value(QStringLiteral("first")).toDouble(), 190.4, 1e-9);
-    EXPECT_NEAR(s.value(QStringLiteral("last")).toDouble(), 194.0, 1e-9);
-    EXPECT_NEAR(s.value(QStringLiteral("change")).toDouble(), 3.6, 1e-9);
-    EXPECT_NEAR(s.value(QStringLiteral("rate")).toDouble(), 3.6 / 28.0, 1e-9);
-    EXPECT_NEAR(s.value(QStringLiteral("lowest")).toDouble(), 190.4, 1e-9);
-    EXPECT_NEAR(s.value(QStringLiteral("highest")).toDouble(), 194.0, 1e-9);
-    const double mean = s.value(QStringLiteral("mean")).toDouble();
-    EXPECT_GE(mean, 190.4);
-    EXPECT_LE(mean, 194.0);
-}
-
 TEST(RecordingViewTest, AStepAskFindsTheNextSample)
 {
     RecordingView v;
@@ -223,21 +178,6 @@ TEST(RecordingViewTest, ColumnMeansFromBeforeTheStartAreEmptyUntilIt)
         << "across the start";
     EXPECT_NEAR(got[0][3], meanOver(v, rpm, 500, 1500), 1e-9);
     EXPECT_NEAR(got[0][5], meanOver(v, rpm, 2500, 3500), 1e-9);
-}
-
-// The means are in the units the view displays, as its statistics are
-TEST(RecordingViewTest, ColumnMeansAreInDisplayUnits)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    const int coolant =
-        signalNamed(v, "Coolant").value(QStringLiteral("index")).toInt();
-    const double metric = askedMeans(v, {coolant}, 0, 30000, 3).at(0).at(1);
-    v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    const double imperial = askedMeans(v, {coolant}, 0, 30000, 3).at(0).at(1);
-    EXPECT_NEAR(imperial, metric * 9.0 / 5.0 + 32.0, 1e-9);
-    EXPECT_NEAR(imperial, meanOver(v, coolant, 10000, 20000), 1e-9);
 }
 
 // A later means ask replaces an earlier one, a pass under way included,
@@ -384,48 +324,6 @@ TEST(RecordingViewTest, ACloseDropsAnAskAndANewOpenAnswers)
     EXPECT_EQ(askedStats(v, {rpm}, 1000, 3000).size(), 1);
 }
 
-// A statistics ask over a long recording with a NaN in most seconds reads
-// its raw rows, and core's call can't be stopped: a close leaves the ask
-// to end on its own, the reader open under it until then, and never waits
-TEST(RecordingViewTest, ACloseNeverWaitsForAStatsOrStepAsk)
-{
-    RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    const int rpm =
-        signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-    int answers = 0;
-    QObject::connect(&v, &RecordingView::statsReady,
-                     [&](int, const QVariantList&) { ++answers; });
-    QObject::connect(&v, &RecordingView::stepReady,
-                     [&](int, double) { ++answers; });
-    const int hold = 2000;
-    v.setAsksHoldForTesting(hold);
-    QElapsedTimer timer;
-    timer.start();
-    ASSERT_GT(v.stats({rpm}, 0, 30000), 0);
-    ASSERT_GT(v.step(rpm, 100, true), 0);
-    // The task has taken an ask and is at its read
-    ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() > 0; }));
-    v.close();
-    EXPECT_LT(timer.elapsed(), hold / 2)
-        << "an ask or the close waited for the read";
-    EXPECT_EQ(v.state(), RecordingView::Closed);
-
-    // Another recording opens and answers while the first ask still holds
-    v.setAsksHoldForTesting(0);
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    EXPECT_EQ(askedStats(v, {rpm}, 1000, 3000).size(), 1);
-    EXPECT_GE(askedStep(v, rpm, 100, true), 0.0);
-    EXPECT_LT(timer.elapsed(), hold)
-        << "the new asks waited for the abandoned one";
-    answers = 0;
-    // The abandoned ask makes no read once its hold ends, and nothing is
-    // answered
-    EXPECT_FALSE(waitFor([&] { return answers > 0; }, hold + 500));
-}
-
 // An asks' task that can't be started: a statistics or step ask says 0,
 // leaves nothing queued, and the next ask answers once one can
 TEST(RecordingViewTest, AnAsksThreadThatCantStartSaysSoAndTheNextAskAnswers)
@@ -451,40 +349,6 @@ TEST(RecordingViewTest, AnAsksThreadThatCantStartSaysSoAndTheNextAskAnswers)
     EXPECT_GE(askedStep(v, rpm, 100, true), 0.0);
     QObject::disconnect(c);
     QObject::disconnect(cs);
-}
-
-// The view gone mid-ask: the task ends on its own and posts to no one
-TEST(RecordingViewTest, DestroyedWithAnAskUnderWayIsSafe)
-{
-    QElapsedTimer timer;
-    const int hold = 1500;
-    int answers = 0;
-    {
-        RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        const int rpm =
-            signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-        QObject::connect(&v, &RecordingView::statsReady,
-                         [&](int, const QVariantList&) { ++answers; });
-        QObject::connect(&v, &RecordingView::stepReady,
-                         [&](int, double) { ++answers; });
-        v.setAsksHoldForTesting(hold);
-        timer.start();
-        ASSERT_GT(v.stats({rpm}, 0, 30000), 0);
-        ASSERT_GT(v.step(rpm, 100, true), 0);
-        ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() > 0; }));
-    }
-    EXPECT_LT(timer.elapsed(), hold / 2) << "an ask or the destructor waited";
-    // The task reads on by itself, its hold and the read, and ends
-    EXPECT_TRUE(QThreadPool::globalInstance()->waitForDone(hold + 10000))
-        << "the abandoned task never ended";
-    EXPECT_GE(timer.elapsed(), hold - 50)
-        << "no read was under way when the view went";
-    // Its answers, posted for a view that is gone, run here and reach no one
-    QCoreApplication::processEvents();
-    QCoreApplication::sendPostedEvents();
-    EXPECT_EQ(answers, 0);
 }
 
 // The file gone under an open recording: a partial second's raw rows

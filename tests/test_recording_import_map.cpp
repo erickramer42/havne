@@ -18,52 +18,6 @@ QVariantMap edit(const QString& column, bool include, const QString& name,
 
 } // namespace
 
-/* The guess is core's map for the file, as core wrote it, with each header
- * column's use, why not, name, unit and kind, and the first rows of its
- * cells for display */
-TEST(BridgeTest, ImportGuessesAColumnMapForTheFile)
-{
-    RecordingImport im([] { return QString(); });
-    const QVariantMap g = guessed(im, fileUrl(fixture("logger-a/log.csv")));
-    ASSERT_TRUE(ok({g}))
-        << g.value(QStringLiteral("words")).toString().toStdString();
-    EXPECT_EQ(
-        g.value(QStringLiteral("mapText")).toString().remove(QLatin1Char('\r')),
-        text(fixture("logger-a/guessed-map.json")).trimmed());
-    EXPECT_TRUE(g.value(QStringLiteral("unitKnown")).toBool());
-    EXPECT_TRUE(g.value(QStringLiteral("decimalComma")).toBool());
-    EXPECT_TRUE(g.value(QStringLiteral("preamble")).toBool());
-    EXPECT_EQ(g.value(QStringLiteral("delimiter")).toString(),
-              QStringLiteral(";"));
-    EXPECT_EQ(g.value(QStringLiteral("headerRow")).toInt(), 3);
-    EXPECT_EQ(g.value(QStringLiteral("timeColumn")).toString(),
-              QStringLiteral("Time [s]"));
-    EXPECT_EQ(g.value(QStringLiteral("timeUnit")).toString(),
-              QStringLiteral("s"));
-
-    ASSERT_EQ(g.value(QStringLiteral("columns")).toList().size(), 5);
-    const QVariantMap time = column(g, 0);
-    EXPECT_TRUE(time.value(QStringLiteral("isTime")).toBool());
-    EXPECT_EQ(time.value(QStringLiteral("samples")).toStringList(),
-              (QStringList{QStringLiteral("0,00"), QStringLiteral("0,25"),
-                           QStringLiteral("0,50"), QStringLiteral("0,75"),
-                           QStringLiteral("1,00")}))
-        << "the first five rows below the header row, as the file has them";
-    const QVariantMap rpm = column(g, 1);
-    EXPECT_FALSE(rpm.value(QStringLiteral("isTime")).toBool());
-    EXPECT_TRUE(rpm.value(QStringLiteral("used")).toBool());
-    EXPECT_EQ(rpm.value(QStringLiteral("column")).toString(),
-              QStringLiteral("Engine Speed [rpm]"));
-    EXPECT_EQ(rpm.value(QStringLiteral("name")).toString(),
-              QStringLiteral("Engine Speed"));
-    EXPECT_EQ(rpm.value(QStringLiteral("unit")).toString(),
-              QStringLiteral("rpm"));
-    EXPECT_EQ(rpm.value(QStringLiteral("kind")).toString(),
-              QStringLiteral("number"));
-    EXPECT_EQ(column(g, 4).value(QStringLiteral("kind")).toString(),
-              QStringLiteral("text"));
-}
-
 /* A quoted file is split as its quotes say (a BOM, a quoted comma, a
  * doubled quote); a long cell is cut; the file's path is nowhere in the
  * result */

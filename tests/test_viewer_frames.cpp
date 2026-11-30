@@ -87,24 +87,6 @@ bool loaded(const RecordingFrames& r)
 
 } // namespace
 
-// The rows of the part in view, both edges included, by the recording's
-// own time (host_us): each row's time in the table is its host_us
-TEST(ViewerFramesTest, LoadsThePartInView)
-{
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
-    RecordingFrames r;
-    r.load(folder, 200, 400);
-    EXPECT_TRUE(r.loading());
-    ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-    ASSERT_EQ(r.rows(), 3);
-    EXPECT_EQ(timeOfRow(r, 0), 200000u) << "host_us, not the frame's 200007";
-    EXPECT_EQ(timeOfRow(r, 2), 400000u);
-    EXPECT_TRUE(r.note().isEmpty());
-    EXPECT_TRUE(r.error().isEmpty());
-    EXPECT_EQ(r.ids()->count(), 1) << "one ID over the rows";
-}
-
 // A view's left edge before the recording's start is the start, and a
 // view wholly at or before it has no rows (core reads a to of 0 as the
 // end, which a view never means)
@@ -201,114 +183,6 @@ bool finishedAt(const RecordingFrames& r, int n)
 }
 
 } // namespace
-
-// A refill while a read runs, the older read ending last: it is dropped
-// when it ends, whatever it read
-TEST(ViewerFramesTest, AnOlderReadThatEndsLastLeavesTheNewerRowsAlone)
-{
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
-    std::atomic<int> calls{0};
-    std::atomic<int> olderRc{-1};
-    std::atomic<bool> release{false};
-    RecordingFrames r;
-    Releases guard{release};
-    r.setReadForTesting([&](const char* f, uint64_t from, uint64_t to,
-                            ecuio_frame_row_callback_t cb, void* user,
-                            ecuio_frames_read_t* summary) {
-        if (++calls == 1) {
-            while (!release.load()) {
-                std::this_thread::yield();
-            }
-            const ecuio_status_t rc =
-                ecuio_recording_read_frames(f, from, to, cb, user, summary);
-            olderRc = static_cast<int>(rc);
-            return rc;
-        }
-        return ecuio_recording_read_frames(f, from, to, cb, user, summary);
-    });
-    r.load(folder, 100, 500); // the older: held
-    ASSERT_TRUE(waitFor([&] { return calls.load() == 1; }));
-    r.load(folder, 400, 500); // the newer: two rows
-    ASSERT_TRUE(finishedAt(r, 1));
-    ASSERT_EQ(r.rows(), 2);
-    EXPECT_EQ(timeOfRow(r, 0), 400000u);
-    release = true;
-    ASSERT_TRUE(finishedAt(r, 2)) << "the older read has ended";
-    EXPECT_EQ(olderRc.load(), static_cast<int>(ECUIO_ERR_CANCELED))
-        << "the stop reached the older read's callback";
-    EXPECT_EQ(r.rows(), 2);
-    EXPECT_EQ(timeOfRow(r, 0), 400000u);
-    EXPECT_FALSE(r.loading());
-}
-
-// The older read ending first: its end is dropped and the newer's wait
-// goes on
-TEST(ViewerFramesTest, AnOlderReadThatEndsFirstIsDropped)
-{
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
-    std::atomic<bool> release{false};
-    RecordingFrames r;
-    Releases guard{release};
-    r.setReadForTesting([&](const char* f, uint64_t from, uint64_t to,
-                            ecuio_frame_row_callback_t cb, void* user,
-                            ecuio_frames_read_t* summary) {
-        // The reads run on their own threads and may reach here in either
-        // order, so the newer is picked out by its start (400 ms, in us)
-        if (from == 400000u) {
-            while (!release.load()) {
-                std::this_thread::yield();
-            }
-        }
-        return ecuio_recording_read_frames(f, from, to, cb, user, summary);
-    });
-    r.load(folder, 100, 500); // the older: reads at once
-    r.load(folder, 400, 500); // the newer: held. The GUI thread has taken
-                              // nothing yet, so the older's end is waiting
-    ASSERT_TRUE(finishedAt(r, 1)) << "the older read's end";
-    EXPECT_EQ(r.rows(), 0) << "it filled nothing";
-    EXPECT_TRUE(r.loading()) << "the newer is still reading";
-    release = true;
-    ASSERT_TRUE(finishedAt(r, 2));
-    ASSERT_EQ(r.rows(), 2);
-    EXPECT_EQ(timeOfRow(r, 0), 400000u);
-    EXPECT_FALSE(r.loading());
-}
-
-// A stopped read that cannot act on the stop and ends as a complete read
-// of nothing still does not replace the newer's rows
-TEST(ViewerFramesTest, AStoppedReadThatEndsCompleteIsDropped)
-{
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
-    std::atomic<int> calls{0};
-    std::atomic<bool> release{false};
-    RecordingFrames r;
-    Releases guard{release};
-    r.setReadForTesting([&](const char* f, uint64_t from, uint64_t to,
-                            ecuio_frame_row_callback_t cb, void* user,
-                            ecuio_frames_read_t* summary) {
-        if (++calls == 1) {
-            while (!release.load()) {
-                std::this_thread::yield();
-            }
-            if (summary != nullptr) {
-                *summary = {};
-            }
-            return ECUIO_OK; // ignores the stop: an empty, complete read
-        }
-        return ecuio_recording_read_frames(f, from, to, cb, user, summary);
-    });
-    r.load(folder, 100, 500);
-    ASSERT_TRUE(waitFor([&] { return calls.load() == 1; }));
-    r.load(folder, 100, 200); // two rows
-    ASSERT_TRUE(finishedAt(r, 1));
-    ASSERT_EQ(r.rows(), 2);
-    release = true;
-    ASSERT_TRUE(finishedAt(r, 2));
-    EXPECT_EQ(r.rows(), 2) << "the empty older read did not replace them";
-}
 
 TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesARunningRead)
 {

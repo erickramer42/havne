@@ -3,41 +3,6 @@
 
 #include "test_bridge_conditions_support.h"
 
-// The level a signal's alerts give it is the highest ON among them,
-// whatever their order; one OFF, or a condition with no alert, gives none
-TEST(BridgeTest, TheHighestAlertOnASignalIsItsLevel)
-{
-    const QByteArray file =
-        R"({"havne_conditions":1,"conditions":[)"
-        R"({"key":"d","name":"D","when":{"signal":["id:1001"],"unit":"RPM","above":1},)"
-        R"("alert":{"level":"danger"}},)"
-        R"({"key":"w","name":"W","when":{"all":[)"
-        R"({"signal":["id:1001"],"unit":"RPM","above":1},)"
-        R"({"signal":["id:4001"],"unit":"%","above":1}]},"alert":{"level":"warning"}},)"
-        R"({"key":"off","name":"Off","when":{"signal":["id:3001"],"unit":"km/h","above":1},)"
-        R"("alert":{"level":"danger"}},)"
-        R"({"key":"m","name":"M","when":{"signal":["id:6001"],"unit":"%","above":1},)"
-        R"("mark":true}]})";
-    QString words;
-    ConditionSetPtr set = loadConditionSet(file, &words);
-    ASSERT_NE(set, nullptr) << words.toStdString();
-    const ecuio_signal_set_t* mock = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("mock", &mock), ECUIO_OK);
-    ConditionModel model;
-    model.setConditions(set.get(), mock, nullptr);
-    EXPECT_TRUE(model.alertLevels().empty()) << "nothing judged yet";
-    ecuio_condition_state_t states[4] = {};
-    for (ecuio_condition_state_t& s : states) {
-        s.state = ECUIO_CONDITION_ON;
-    }
-    states[2].state = ECUIO_CONDITION_OFF;
-    model.applyStates(states, 4);
-    const std::map<uint32_t, int> levels{
-        {ECUIO_MOCK_SIG_RPM_ID, ECUIO_ALERT_DANGER},
-        {ECUIO_MOCK_SIG_THROTTLE_ID, ECUIO_ALERT_WARNING}};
-    EXPECT_EQ(model.alertLevels(), levels);
-}
-
 // A handler that attaches another set while states are applied (a save on
 // dataChanged) ends the walk over the replaced rows: the new rows stay
 // unjudged, and nothing reads the buffer the attach replaced
@@ -157,45 +122,6 @@ TEST(BridgeTest, AStaleRowsTimeIsTakenOnceAndDroppedWhenFresh)
     model.judgeStaleSince(read, offset);
     EXPECT_EQ(since(), offset + 200)
         << "it read since: the input read longest ago";
-}
-
-// Inputs read at different rates: a fast one stale beside a slow one still
-// fresh, whose last read is older. The time is the stale input's, and the
-// slow one reading on moves nothing
-TEST(BridgeTest, AStaleRowsFirstTimeIsTheInputThatAgedOut)
-{
-    const QByteArray file =
-        R"({"havne_conditions":1,"conditions":[)"
-        R"({"key":"s","name":"S","when":{"all":[)"
-        R"({"signal":["id:11001"],"unit":"kPa","above":1},)"
-        R"({"signal":["id:1001"],"unit":"RPM","above":1,"max_age":0.5}]},)"
-        R"("alert":{"level":"warning","banner":true}}]})";
-    QString words;
-    ConditionSetPtr set = loadConditionSet(file, &words);
-    ASSERT_NE(set, nullptr) << words.toStdString();
-    const ecuio_signal_set_t* mock = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("mock", &mock), ECUIO_OK);
-    ConditionModel model;
-    model.setConditions(set.get(), mock, nullptr);
-    const auto since = [&model]() {
-        return model.data(model.index(0), ConditionModel::StaleSinceMsRole)
-            .toLongLong();
-    };
-    // At 10000: the RPM (every 100 ms) stopped 550 ms ago, the manifold
-    // pressure (once a second) read 900 ms ago
-    std::map<uint32_t, qint64> readAt{{ECUIO_MOCK_SIG_RPM_ID, 9450},
-                                      {ECUIO_MOCK_SIG_MAP_ID, 9100}};
-    const auto read = [&](uint32_t id) { return readAt[id]; };
-    ecuio_condition_state_t s{};
-    s.state = ECUIO_CONDITION_OFF;
-    s.flags = ECUIO_CONDITION_STALE;
-    model.applyStates(&s, 1);
-    model.applyTerm(0, 1);
-    model.judgeStaleSince(read, 0);
-    EXPECT_EQ(since(), 9450) << "the RPM aged out, not the slower pressure";
-    readAt[ECUIO_MOCK_SIG_MAP_ID] = 10100;
-    model.judgeStaleSince(read, 0);
-    EXPECT_EQ(since(), 9450) << "the pressure reading on moves nothing";
 }
 
 // Core gives no event while a row stays stale: with both inputs of an all

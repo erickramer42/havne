@@ -35,79 +35,7 @@ QUrl obdbUrl()
     return QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
 }
 
-QStringList fieldsOf(const QVariantList& notes, const QString& key)
-{
-    QStringList out;
-    for (const QVariant& v : notes) {
-        out << v.toMap().value(key).toString();
-    }
-    return out;
-}
-
 } // namespace
-
-/* The model year picks the commands OBDb gives for some years only, and
- * the notes come sorted: converted counted, each field that differs,
- * each signal left out, the set's own keys */
-TEST(ObdbImportTest, TheYearPicksTheCommands)
-{
-    const QByteArray set = obdbFixture();
-    ASSERT_FALSE(set.isEmpty());
-
-    const ObdbImport::Preview none = ObdbImport::read(set, 0, QString());
-    ASSERT_TRUE(none.ok) << none.words.toStdString();
-    EXPECT_EQ(none.converted, 6);
-    EXPECT_EQ(none.changed.size(), 5);
-    EXPECT_EQ(none.skipped.size(), 6);
-    EXPECT_EQ(fieldsOf(none.file, QStringLiteral("field")),
-              (QStringList{QStringLiteral("signalGroups"),
-                           QStringLiteral("freq")}));
-    EXPECT_FALSE(none.json.contains("D200"));
-    EXPECT_FALSE(none.json.contains("D201"));
-    const QVariantMap first = none.skipped.value(0).toMap();
-    EXPECT_EQ(first.value(QStringLiteral("signal")).toString().toStdString(),
-              "EXAMPLE_BOOST_TARGET");
-    EXPECT_EQ(first.value(QStringLiteral("line")).toInt(), 46);
-    EXPECT_EQ(first.value(QStringLiteral("text")).toString().toStdString(),
-              "its command is for some model years only: give the "
-              "vehicle's model year");
-    const QVariantMap changed = none.changed.value(0).toMap();
-    EXPECT_EQ(changed.value(QStringLiteral("key")).toString().toStdString(),
-              "example_speed");
-    EXPECT_EQ(changed.value(QStringLiteral("signal")).toString().toStdString(),
-              "EXAMPLE_SPEED");
-    EXPECT_EQ(changed.value(QStringLiteral("field")).toString().toStdString(),
-              "max");
-    EXPECT_EQ(changed.value(QStringLiteral("line")).toInt(), 10);
-
-    const ObdbImport::Preview y2019 = ObdbImport::read(set, 2019, QString());
-    ASSERT_TRUE(y2019.ok);
-    EXPECT_EQ(y2019.converted, 7);
-    EXPECT_EQ(y2019.skipped.size(), 5);
-    EXPECT_TRUE(y2019.json.contains("\"D200\""));
-    EXPECT_FALSE(y2019.json.contains("\"D201\""));
-
-    const ObdbImport::Preview y2021 =
-        ObdbImport::read(set, 2021, QStringLiteral("Daily driver OBDb"));
-    ASSERT_TRUE(y2021.ok);
-    EXPECT_EQ(y2021.converted, 7);
-    EXPECT_TRUE(y2021.json.contains("\"D201\""));
-    EXPECT_FALSE(y2021.json.contains("\"D200\""));
-    EXPECT_TRUE(y2021.json.contains("\"name\": \"Daily driver OBDb\""));
-    EXPECT_TRUE(y2021.json.contains("\"extends\": \"obd2\""))
-        << "the vehicle keeps Service 01's signals";
-
-    const QVariantMap r = ObdbImport::report(
-        y2021, QStringLiteral("Daily driver OBDb"), 2021);
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("name")).toString().toStdString(),
-              "Daily driver OBDb");
-    EXPECT_EQ(r.value(QStringLiteral("year")).toInt(), 2021);
-    EXPECT_EQ(r.value(QStringLiteral("converted")).toInt(), 7);
-    EXPECT_EQ(r.value(QStringLiteral("changed")).toList().size(), 6);
-    EXPECT_EQ(r.value(QStringLiteral("skipped")).toList().size(), 5);
-    EXPECT_EQ(r.value(QStringLiteral("file")).toList().size(), 2);
-}
 
 /* Only the importer's own source block marks a file as a conversion */
 TEST(ObdbImportTest, AConversionIsKnownByItsSourceBlock)

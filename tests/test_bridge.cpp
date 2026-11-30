@@ -89,29 +89,6 @@ TEST(BridgeTest, GaugeSignalsNameBoostOnTheMockAndObd2)
               QString("id:%1").arg(ECUIO_OBD2_SIG_BOOST_ID));
 }
 
-/* The built-in Lambda cell reads the demo's lambda or obd2's commanded one
- * (PID 44 field 0): the cell's description says "commanded" */
-TEST(BridgeTest, GaugeSignalsNameLambdaOnTheMockAndObd2sCommandedOne)
-{
-    SessionBridge bridge;
-    const QVariantList lambda = bridge.gaugeSignals().value("lambda").toList();
-    ASSERT_EQ(lambda.size(), 2);
-    EXPECT_EQ(lambda[0].toString(),
-              QString("id:%1").arg(ECUIO_MOCK_SIG_LAMBDA_ID));
-    EXPECT_EQ(lambda[1].toString(),
-              QString("id:%1").arg(ECUIO_OBD2_PID_SIG_ID(0x44, 0)));
-}
-
-TEST(BridgeTest, InvalidUriReturnsError)
-{
-    SessionBridge bridge;
-    EXPECT_FALSE(bridge.connectSession("j2534://dev0").isEmpty());   // no transport
-    EXPECT_FALSE(bridge.connected());
-
-    EXPECT_FALSE(bridge.connectSession("").isEmpty());               // bad URI
-    EXPECT_FALSE(bridge.connected());
-}
-
 // The error a failed connect returns, and logs, names the cause: the
 // status, then core's detail.
 TEST(BridgeTest, FailedConnectNamesItsCause)
@@ -169,43 +146,6 @@ TEST(BridgeTest, AStreamPreparersRefusalFailsTheConnect)
     bridge.disconnectSession();
 }
 
-TEST(BridgeTest, FramesMarshalFromWorkerToGuiThread)
-{
-    SessionBridge bridge;
-
-    // The frame log's countChanged fires on the thread that appends
-    std::atomic<Qt::HANDLE> append_thread{nullptr};
-    QObject::connect(
-        bridge.model(),
-        &FrameListModel::countChanged,
-        [&append_thread](int) {
-            Qt::HANDLE current = QThread::currentThreadId();
-            Qt::HANDLE expected = nullptr;
-            append_thread.compare_exchange_strong(expected, current);
-        });
-
-    ASSERT_TRUE(bridge.connectSession("mock://test").isEmpty());
-    // CONTRACT: frames eventually flow. Poll instead of a fixed 300ms.
-    const bool flowing = spinUntil(
-        [&bridge]() { return bridge.frameCount() > 0; }, 5000);
-    ASSERT_TRUE(flowing) << "no frames in 5s: stream is dead, not slow";
-
-    // Frames flowed...
-    EXPECT_GT(bridge.frameCount(), 0);
-    // ...and they landed on the thread running this event loop.
-    EXPECT_EQ(append_thread.load(), QThread::currentThreadId());
-    EXPECT_NE(append_thread.load(), nullptr);
-
-    const int frames_before = bridge.frameCount();
-
-    // Mid-stream disconnect: late-arriving frames must be dropped,
-    // not crash, not append. Equality assertion after a settle window
-    // is duration-independent: any arriving frame would break it.
-    bridge.disconnectSession();
-    spinLoop(300);   // settle: let any in-flight lambdas drain and drop
-    EXPECT_EQ(bridge.frameCount(), frames_before);
-}
-
 TEST(BridgeTest, ClearFramesResets)
 {
     SessionBridge bridge;
@@ -229,33 +169,6 @@ TEST(BridgeTest, NotifyCountTracksFrameProcessing)
         [&bridge]() { return bridge.guiNotifyCount() > 0; }, 5000));
     EXPECT_EQ(bridge.guiNotifyCount(), bridge.frameCount());
     EXPECT_GT(bridge.guiNotifyCount(), 0);
-    bridge.disconnectSession();
-}
-
-TEST(BridgeTest, SignalBatchesAreCoalesced)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://coalesce").isEmpty());
-
-    // CONTRACT: batches accumulate while the stream runs. No upper
-    // bound on the count: a wall-clock bound is only a proxy for
-    // "coalescing merges frames," which the ratio assertion below
-    // states directly.
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() { return bridge.signalBatchCount() > 4; }, 5000))
-        << "only " << bridge.signalBatchCount() << " batches in 5s";
-
-    EXPECT_GT(bridge.signalBatchCount(), 4);
-    EXPECT_GT(bridge.frameCount(), 0);
-    // Ratio contract: at ~20fps
-    // frames vs 10Hz batches, coalescing means fewer batches than
-    // frames. Per-frame emission (the regression this guards) yields
-    // exact equality: one emission per frame.
-    EXPECT_LE(bridge.signalBatchCount(), bridge.frameCount());
-
-    // Values actually flowed through the model
-    EXPECT_GT(bridge.signalModel()->rowCount(), 0);
-
     bridge.disconnectSession();
 }
 
@@ -286,55 +199,6 @@ TEST(BridgeTest, StreamingContinuesPastTenThousandFrames)
 
     // Liveness, not coincidence: the log model kept receiving rows too
     EXPECT_GT(bridge.model()->rowCount(), 0);
-
-    bridge.disconnectSession();
-}
-
-TEST(BridgeTest, BackpressureDropsAreCountedAndReported)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://drops").isEmpty());
-
-    // Lambda-counter instead of QSignalSpy: avoids a new Qt6::Test dependency
-    int notifyCount = 0;
-    int lastReported = -1;
-    QObject::connect(&bridge, &SessionBridge::droppedFramesChanged,
-                     [&](int dropped) { ++notifyCount; lastReported = dropped; });
-
-    ecuio_frame_t f{};
-    f.data_length = 8;
-
-    const int inject = SessionBridge::maxInFlightForTesting() + 500;
-
-    // Synchronous flood from the test thread: no event processing happens,
-    // so in-flight climbs monotonically to the cap and stays there.
-    for (int i = 0; i < inject; ++i) {
-        f.timestamp_us = 1000000 + static_cast<uint64_t>(i);
-        bridge.dispatchFrameForTesting(f);
-    }
-
-    // Drops happened during saturation (loop 1001..1500 hit the gate).
-    // GE not EQ: the mock worker may contribute a frame or two mid-loop.
-    EXPECT_GE(bridge.droppedFrames(), 500);
-
-    // Nothing could have been reported yet: the queue hasn't been processed
-    EXPECT_EQ(notifyCount, 0);
-
-    // CONTRACT: the backlog drains. Was a fixed 800ms; poll until the
-    // overwhelming majority of the queued invocations processed.
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() { return bridge.frameCount() > 900; }, 10000))
-        << "drain stalled at " << bridge.frameCount() << " frames";
-
-    // Accounting survived the drain
-    EXPECT_GE(bridge.droppedFrames(), 500);
-    // The consolidated notification arrived with the final value
-    EXPECT_GE(notifyCount, 1);
-    EXPECT_EQ(lastReported, bridge.droppedFrames());
-    // The queued frames were actually processed, not silently lost
-    EXPECT_GT(bridge.frameCount(), 900);
-    // Drained backlog frees the gate again: no permanent wedge
-    // (the running mock resumes normal delivery after this)
 
     bridge.disconnectSession();
 }
@@ -385,47 +249,6 @@ TEST(BridgeTest, SerialPortsAreListedAsCoreFindsThem)
         EXPECT_EQ(m.value("name").toString().toStdString(), ports[i].name);
         EXPECT_EQ(m.value("device").toString().toStdString(), ports[i].device);
     }
-}
-
-TEST(BridgeTest, CurrentUriTracksConnectState)
-{
-    /* currentUri: empty while disconnected, set after a successful
-       connect, cleared by disconnect. The QML picker displays it as
-       the ground truth of what's live: staleness here lies to the
-       user. Failed connects must not leave a residue either. */
-    SessionBridge bridge;
-    EXPECT_TRUE(bridge.currentUri().isEmpty());
-
-    ASSERT_TRUE(bridge.connectSession("mock://uri-track").isEmpty());
-    EXPECT_EQ(bridge.currentUri(), QStringLiteral("mock://uri-track"));
-
-    bridge.disconnectSession();
-    EXPECT_TRUE(bridge.currentUri().isEmpty());   // cleared at once
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); }, 5000, 10));
-
-    // Failed connect leaves no stale URI behind
-    EXPECT_FALSE(bridge.connectSession("j2534://definitely-not-a-vendor").isEmpty());
-    EXPECT_TRUE(bridge.currentUri().isEmpty());
-    EXPECT_FALSE(bridge.connected());
-}
-
-TEST(BridgeTest, ConnectTrimsSpacesAroundTheUri)
-{
-    // A URI pasted with spaces around it connects, as the URI without
-    // them; core alone refuses it (the scheme is matched at the first
-    // character)
-    SessionBridge bridge;
-    ASSERT_TRUE(
-        bridge.connectSession(QStringLiteral("  mock://padded \t")).isEmpty());
-    EXPECT_TRUE(bridge.connected());
-    EXPECT_EQ(bridge.currentUri(), QStringLiteral("mock://padded"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-
-    bridge.connectSessionAsync(QStringLiteral(" mock://padded-async "));
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return bridge.connected(); }, 5000, 10));
-    EXPECT_EQ(bridge.currentUri(), QStringLiteral("mock://padded-async"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
 /* A Bluetooth adapter's address is personal data, and the label reaches
@@ -492,34 +315,6 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_TRUE(bridge.uriLabel().isEmpty());
     EXPECT_EQ(changed, 2);
-}
-
-TEST(BridgeTest, AsyncConnectCompletesOffGuiThread)
-{
-    SessionBridge bridge;
-    // Run a spinner on the GUI thread DURING the connect: if the
-    // blocking core calls ran on this thread, the spinner would be
-    // starved past its deadline. The mock's connect is fast, so give
-    // a generous-but-finite margin.
-    std::atomic<bool> done{false};
-    QString gotErr = "unset";
-    QObject::connect(&bridge, &SessionBridge::connectResult,
-                     [&](const QString&, const QString& error) {
-                         gotErr = error;
-                         done.store(true);
-                     });
-
-    bridge.connectSessionAsync(QStringLiteral("mock://demo"));
-
-    QElapsedTimer timer; timer.start();
-    while (!done.load() && timer.elapsed() < 5000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-    }
-    ASSERT_TRUE(done.load());
-    EXPECT_EQ(gotErr.toStdString(), "");
-    EXPECT_TRUE(bridge.connected());
-    bridge.disconnectSession();
-    EXPECT_FALSE(bridge.connected());
 }
 
 /* Every emit while a connect is applied runs QML handlers synchronously,

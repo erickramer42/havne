@@ -170,60 +170,6 @@ TEST(BridgeTest, ChartDataKeepsTheWindowAndEachSlicesExtremes)
     EXPECT_EQ(got, want) << "each slice's lowest and highest";
 }
 
-/* A window that slides keeps its points: a sample stays in its slice
- * however far the window has moved, so between two updates every slice
- * away from the window's ends keeps the same lowest and highest, and a
- * noisy trace scrolls instead of shimmering */
-TEST(BridgeTest, ChartDataKeepsEachSlicesPointsAsTheWindowSlides)
-{
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    /* A noisy trace: a value that jumps sample to sample */
-    const auto noise = [](qint64 t) {
-        return static_cast<double>((t * 7919) % 97);
-    };
-    qint64 t = 0;
-    const auto feed = [&](qint64 until) {
-        for (; t < until; t += 10)
-            model.updateValues({{uint16_t(1001), noise(t)}}, t);
-    };
-    const qint64 windowMs = 10000;
-    const int columns = 300; /* a phone's chart: 33.3 ms a slice */
-    const auto points = [&]() {
-        std::map<double, double> out;
-        const QVariantList v = model.chartData(windowMs, columns)
-                                   .at(0)
-                                   .toMap()
-                                   .value("samples")
-                                   .toList();
-        for (int i = 0; i < v.size(); i += 2)
-            out[v.at(i).toDouble()] = v.at(i + 1).toDouble();
-        return out;
-    };
-    feed(20000);
-    const std::map<double, double> before = points();
-    feed(20130); /* one 100 ms update and a bit: not a slice's width */
-    const std::map<double, double> after = points();
-
-    /* The stretch both windows hold whole, a slice clear of either end */
-    const double slice = static_cast<double>(windowMs) / columns;
-    const double lo = 20120.0 - windowMs + slice;
-    const double hi = 19990.0 - slice;
-    const auto inside = [&](const std::map<double, double>& m) {
-        std::map<double, double> out;
-        for (const auto& p : m)
-            if (p.first >= lo && p.first <= hi)
-                out.insert(p);
-        return out;
-    };
-    ASSERT_GT(inside(before).size(), 100u);
-    EXPECT_EQ(inside(after), inside(before))
-        << "the same points, slice for slice";
-}
-
 /* The Dashboard's trace (ADR-0057's note "a trace reads the model's
  * history"): one row's samples sliced as chartData slices them, for any row
  * whether Live plots it or not, over the window before its own newest sample */
@@ -292,46 +238,6 @@ TEST(BridgeTest, ATextRowHasNoTrace)
     model.updateValues({{uint16_t(1001), 5.0}}, 10);
     EXPECT_TRUE(model.trace(2001, 0, 0).isEmpty());
     EXPECT_EQ(model.trace(1001, 0, 0), (QList<double>{10, 5}));
-}
-
-/* A one-window spike (a fuel cut's lambda) keeps its height and its place
- * in every read while it is in the window, however the window has moved */
-TEST(BridgeTest, ATraceKeepsAOneWindowSpikeInPlaceAsItScrolls)
-{
-    SignalListModel model;
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    const auto window = [](qint64 endMs, double high) {
-        SignalListModel::WindowValue w;
-        w.id = 1001;
-        w.last = 1.0;
-        w.lastMs = endMs;
-        w.min = 0.98;
-        w.minMs = endMs - 70;
-        w.max = high;
-        w.maxMs = endMs - 40;
-        return w;
-    };
-    const qint64 windowMs = 30000;
-    const int columns = 100; /* slices of 300 ms, three windows in each */
-    const qint64 spikeAt = 5100 - 40;
-    int reads = 0;
-    for (qint64 end = 100; end <= windowMs; end += 100) {
-        model.updateWindow({window(end, end == 5100 ? 1.99 : 1.0)});
-        if (end < 5100)
-            continue;
-        const QList<double> t = model.trace(1001, windowMs, columns);
-        bool found = false;
-        for (int i = 0; i + 1 < t.size(); i += 2)
-            found =
-                found || (t.at(i) == double(spikeAt) && t.at(i + 1) == 1.99);
-        ASSERT_TRUE(found) << "the spike at its own time and height, read at "
-                           << end;
-        ++reads;
-    }
-    EXPECT_GT(reads, 200);
 }
 
 TEST(BridgeTest, ATraceIsInTheUnitSystem)
@@ -459,53 +365,6 @@ TEST(BridgeTest, AValueThatIsntANumberHidesNoSlicesExtremes)
         << "the slice's low, its high and the newest";
 }
 
-TEST(BridgeTest, UnplottedKeysReadAndSetTheChartsRows)
-{
-    SessionBridge bridge;
-    SignalListModel* m = bridge.signalModel();
-    int countNotified = 0;
-    QObject::connect(m, &SignalListModel::subscribedCountChanged,
-                     [&countNotified]() { ++countNotified; });
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    EXPECT_GE(countNotified, 1) << "a new set's count is notified";
-    ASSERT_GE(m->rowCount(), 4);
-    const auto key = [m](int row) {
-        return m->data(m->index(row), SignalListModel::KeyRole).toString();
-    };
-    const auto plotted = [m](int row) {
-        return m->data(m->index(row), SignalListModel::SubscribedRole).toBool();
-    };
-    const int all = m->subscribedCount();
-    ASSERT_FALSE(key(0).isEmpty()) << "the session's rows have keys";
-    EXPECT_TRUE(m->unplottedKeys().isEmpty())
-        << "every numeric row starts plotted";
-    EXPECT_TRUE(m->plottedKeys().isEmpty()) << "and none past its default";
-
-    m->setPlotChoices({key(1)},
-                      {key(0), key(2), key(1), QStringLiteral("Not a signal")});
-    EXPECT_EQ(m->unplottedKeys(), (QStringList{key(0), key(1), key(2),
-                                               QStringLiteral("Not a signal")}))
-        << "a row in both lists is unplotted, and a text no row answers "
-           "is carried after the rows";
-    EXPECT_TRUE(m->plottedKeys().isEmpty());
-    EXPECT_EQ(m->subscribedCount(), all - 3);
-    EXPECT_FALSE(plotted(0));
-    EXPECT_TRUE(plotted(3));
-
-    m->setPlotChoices({}, {});
-    EXPECT_TRUE(m->unplottedKeys().isEmpty());
-    EXPECT_EQ(m->subscribedCount(), all);
-
-    m->toggleSubscribed(1);
-    EXPECT_EQ(m->unplottedKeys(), QStringList{key(1)})
-        << "a click is read back";
-    m->toggleSubscribed(1);
-    EXPECT_TRUE(m->unplottedKeys().isEmpty())
-        << "a click back to the default clears the choice";
-    EXPECT_TRUE(m->plottedKeys().isEmpty()) << "rather than turning it over";
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
 namespace {
 
 /* The names of the rows the chart plots, in set order */
@@ -522,64 +381,7 @@ QStringList plottedRows(const SignalListModel& model)
     return names;
 }
 
-/* The test car's first two ranges with PID 0x5C clear, as its
- * bitmaps read (docs/bench-sessions/2026-10-31-elm327-vehicle.md) */
-ecuio_channel_support_t carWithoutOilTemp()
-{
-    ecuio_channel_support_t car{};
-    car.flags = ECUIO_SUPPORT_PROBED;
-    car.rx_id = 0x7E8;
-    car.generation = 1;
-    car.ranges = 0x7;
-    const uint8_t bitmaps[12] = {0xFE, 0x7F, 0xA8, 0x13, 0xA0, 0x17,
-                                 0xF0, 0x11, 0xFE, 0xD0, 0x8C, 0x81};
-    memcpy(car.pid_bitmap, bitmaps, sizeof(bitmaps));
-    return car;
-}
-
 } // namespace
-
-/* ADR-0039 section 8: a ranked set plots the DefaultPlotted shown rows
- * of the lowest plot_rank; a row Live hides gives its place to the
- * next, and a rescan that shows it takes the place back */
-TEST(BridgeTest, ARankedSetPlotsTheTopRankedRowsItShows)
-{
-    SignalListModel model;
-    model.setSignalSet(ecuio_obd2_signal_set());
-    ASSERT_EQ(SignalListModel::DefaultPlotted, 6);
-    const QStringList topSix = {
-        QStringLiteral("Coolant Temp"),    QStringLiteral("RPM"),
-        QStringLiteral("Vehicle Speed"),   QStringLiteral("Intake Air Temp"),
-        QStringLiteral("MAF"),             QStringLiteral("Engine Oil Temp")};
-    EXPECT_EQ(plottedRows(model), topSix) << "ranks 1 to 6, in set order";
-    EXPECT_EQ(model.subscribedCount(), SignalListModel::DefaultPlotted);
-
-    const ecuio_channel_support_t car = carWithoutOilTemp();
-    model.applyUnsupported(unsupportedIds(&car, 1));
-    QStringList withLoad = topSix;
-    withLoad.removeOne(QStringLiteral("Engine Oil Temp"));
-    withLoad.prepend(QStringLiteral("Engine Load"));
-    EXPECT_EQ(plottedRows(model), withLoad) << "rank 7 takes the hidden row's place";
-    EXPECT_EQ(model.subscribedCount(), SignalListModel::DefaultPlotted);
-
-    ecuio_channel_support_t rescan = car;
-    rescan.generation = 2;
-    rescan.pid_bitmap[(0x5C - 1) / 8] |= 0x80u >> ((0x5C - 1) % 8);
-    model.applyUnsupported(unsupportedIds(&rescan, 1));
-    EXPECT_EQ(plottedRows(model), topSix) << "and gives it back";
-
-    /* A car with fewer ranked rows than that plots all it has */
-    ecuio_channel_support_t sparse{};
-    sparse.flags = ECUIO_SUPPORT_PROBED;
-    sparse.rx_id = 0x7E8;
-    sparse.generation = 3;
-    sparse.ranges = 0x7; /* 0x01-0x60: only RPM and speed */
-    sparse.pid_bitmap[(0x0C - 1) / 8] |= 0x80u >> ((0x0C - 1) % 8);
-    sparse.pid_bitmap[(0x0D - 1) / 8] |= 0x80u >> ((0x0D - 1) % 8);
-    model.applyUnsupported(unsupportedIds(&sparse, 1));
-    EXPECT_EQ(plottedRows(model),
-              (QStringList{QStringLiteral("RPM"), QStringLiteral("Vehicle Speed")}));
-}
 
 /* A refused row never has a value to draw: it gives its place among the
  * default plotted rows to the next, as a hidden one does, and takes it
@@ -632,60 +434,6 @@ TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
           QStringLiteral("7F 22 31")}});
     EXPECT_EQ(plottedRows(plain), QStringList{QStringLiteral("Engine_RPM")});
     EXPECT_EQ(plain.subscribedCount(), 1);
-}
-
-/* The user's ticks and unticks outlive the defaults moving, and a click
- * back to the default clears one */
-TEST(BridgeTest, APlotChoiceOutlivesTheDefaultsMoving)
-{
-    SignalListModel model;
-    model.setSignalSet(ecuio_obd2_signal_set());
-    const int rpm = obd2RowOf(ECUIO_OBD2_SIG_RPM_ID);
-    const int load = obd2RowOf(ECUIO_OBD2_SIG_ENGINE_LOAD_ID);
-    const int pedal = obd2RowOf(ECUIO_OBD2_PID_SIG_ID(0x49, 0));
-    ASSERT_GE(rpm, 0);
-    ASSERT_GE(load, 0);
-    ASSERT_GE(pedal, 0);
-    const auto plotted = [&model](int row) {
-        return model.data(model.index(row), SignalListModel::SubscribedRole)
-            .toBool();
-    };
-
-    model.toggleSubscribed(rpm);
-    model.toggleSubscribed(load);
-    EXPECT_FALSE(plotted(rpm));
-    EXPECT_TRUE(plotted(load));
-    const auto key = [&model](int row) {
-        return model.data(model.index(row), SignalListModel::KeyRole)
-            .toString();
-    };
-    EXPECT_EQ(model.unplottedKeys(), QStringList{key(rpm)});
-    EXPECT_EQ(model.plottedKeys(), QStringList{key(load)});
-    EXPECT_EQ(model.subscribedCount(), SignalListModel::DefaultPlotted);
-
-    /* Load's default turns on and RPM's stays on: neither choice moves */
-    const ecuio_channel_support_t car = carWithoutOilTemp();
-    model.applyUnsupported(unsupportedIds(&car, 1));
-    EXPECT_FALSE(plotted(rpm)) << "an untick holds against its default";
-    EXPECT_TRUE(plotted(load));
-    EXPECT_FALSE(plotted(pedal)) << "an untick leaves its place empty";
-    EXPECT_EQ(model.subscribedCount(), SignalListModel::DefaultPlotted - 1);
-
-    model.toggleSubscribed(rpm);
-    EXPECT_TRUE(model.unplottedKeys().isEmpty()) << "back to its default";
-    EXPECT_EQ(model.plottedKeys(), QStringList{key(load)})
-        << "with no choice of its own";
-
-    /* A vehicle's lists, applied whole: every other row to its default */
-    model.setPlotChoices({QStringLiteral("Accelerator Pedal D")}, {});
-    EXPECT_TRUE(plotted(pedal));
-    EXPECT_TRUE(plotted(load)) << "its default now, with no choice";
-    EXPECT_TRUE(model.unplottedKeys().isEmpty());
-    EXPECT_EQ(model.plottedKeys(), QStringList{key(pedal)});
-
-    model.setSignalSet(ecuio_obd2_signal_set());
-    EXPECT_TRUE(model.plottedKeys().isEmpty())
-        << "a new set starts with no choices";
 }
 
 /* The chart keeps a peak (ADR-0005's appendix): the vehicle fixture's

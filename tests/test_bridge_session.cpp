@@ -358,18 +358,6 @@ TEST(BridgeTest, ChannelSupportTextNamesTheEcuAndWhatItDropped)
               "scan: 256 DIDs, 130 found (128 polled), 120 refused, 6 unanswered");
 }
 
-TEST(BridgeTest, NewSaltIsSixteenRandomBytes)
-{
-    SessionBridge bridge;
-    const QString a = bridge.newSalt();
-    const QString b = bridge.newSalt();
-    EXPECT_TRUE(QRegularExpression(QStringLiteral("^[0-9a-f]{32}$"))
-                    .match(a)
-                    .hasMatch())
-        << a.toStdString();
-    EXPECT_NE(a, b);
-}
-
 /* ADR-0027 section 2: a label as a recording folder may take it */
 TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
 {
@@ -453,43 +441,6 @@ TEST(BridgeTest, LatencyStatsReadsQuantilesWithinABucket)
     EXPECT_EQ(l.maxUs(), 0u);
 }
 
-/* The activity log's "Delivery:" line: frames and drops, what was still
- * queued, then each path's median, p99 and max (us below a millisecond,
- * ms with a decimal below 10, whole ms past that); a session that
- * decoded nothing has no values clause */
-TEST(BridgeTest, DeliveryTextNamesFramesDropsAndTimes)
-{
-    SessionBridge::DeliveryStats none;
-    EXPECT_EQ(SessionBridge::deliveryText(none).toStdString(), "Delivery: no frames");
-
-    SessionBridge::DeliveryStats raw;
-    raw.frames = 3;
-    for (int us : {12, 12, 900})
-        raw.frameToGui.add(us);
-    EXPECT_EQ(SessionBridge::deliveryText(raw).toStdString(),
-              "Delivery: 3 frames, none dropped; to the GUI thread "
-              "in median 12 µs, p99 900 µs, max 900 µs");
-
-    SessionBridge::DeliveryStats busy;
-    busy.frames = 2000;
-    busy.dropped = 500;
-    busy.queuedAtEnd = 7;
-    for (int i = 0; i < 1493; ++i)
-        busy.frameToGui.add(2500);
-    busy.values = 4000;
-    busy.valuesMissed = 10;
-    for (int i = 0; i < 3990; ++i)
-        busy.valueToModel.add(i < 3900 ? 52000 : 99000);
-    /* 52 ms reads 53: its bucket's top is 53.247 ms, an eighth of
-     * 32.768 ms past its floor. 99 ms reads exact, capped at the max. */
-    EXPECT_EQ(SessionBridge::deliveryText(busy).toStdString(),
-              "Delivery: 2000 frames, 500 dropped at the in-flight cap "
-              "(25.0 %), 7 still queued at the end; to the GUI thread "
-              "in median 2.5 ms, p99 2.5 ms, max 2.5 ms; 4000 values, "
-              "to the model in median 53 ms, p99 99 ms, max 99 ms "
-              "(10 past the staging's limit, not timed)");
-}
-
 /* The activity log's "Reply timing:" line (ADR-0042): the requests asked,
  * their outcomes, the spread of their median latencies, the intervals'
  * clock and ISO-TP's counts where core reassembles; nothing when no
@@ -526,45 +477,6 @@ TEST(BridgeTest, TimingTextNamesTheRequestsAndTheClock)
         "ISO-TP: 640 messages, 40 segmented, 1 dropped, none unusable");
 }
 
-/* At disconnect the activity log says how the session's frames and
- * values were delivered: over the engine-start fixture at full speed,
- * every frame accounted for (handled or dropped at the cap), each
- * handled frame and each staged value timed, and the line is the
- * figures the bridge kept */
-TEST(BridgeTest, DisconnectLogsTheDelivery)
-{
-    const QString uri =
-        QStringLiteral("replay://%1/2026-10-25-engine-start?profile=obd2&speed=max")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
-    constexpr quint64 kFrames = 7074;
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() { return bridge.frameCount() + bridge.droppedFrames() >= int(kFrames); },
-        20000));
-    spinLoop(300);   // past two ticks: every value drained
-
-    const SessionBridge::DeliveryStats s = bridge.deliveryStats();
-    EXPECT_EQ(s.frames, kFrames);
-    EXPECT_EQ(s.dropped + static_cast<quint64>(bridge.frameCount()), kFrames);
-    EXPECT_EQ(s.queuedAtEnd, 0u);
-    EXPECT_EQ(s.frameToGui.count(), static_cast<quint64>(bridge.frameCount()))
-        << "every handled frame timed";
-    EXPECT_GT(s.values, 0u);
-    EXPECT_EQ(s.valuesMissed, 0u);
-    EXPECT_EQ(s.valueToModel.count(), s.values) << "every staged value timed";
-
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const QStringList delivery = log.filter(QStringLiteral("Delivery: "));
-    ASSERT_EQ(delivery.size(), 1) << log.join('\n').toStdString();
-    EXPECT_EQ(delivery.first(), SessionBridge::deliveryText(s));
-    EXPECT_TRUE(delivery.first().startsWith(QStringLiteral("Delivery: 7074 frames, ")));
-    EXPECT_TRUE(delivery.first().contains(QStringLiteral("values, to the model in median ")));
-}
-
 TEST(BridgeTest, SessionInfoTextDescribesAReplay)
 {
     ecuio_session_info_t info{};
@@ -593,10 +505,4 @@ TEST(BridgeTest, SessionInfoTextDescribesAReplay)
               "Session: replay of a recording, 7194 frames over 275.2 s at "
               "full speed, its last row cut short and left out; "
               "profile obd2");
-}
-
-TEST(BridgeTest, TheStaleAgeIsCores)
-{
-    EXPECT_EQ(SessionBridge::valueStaleMs(),
-              static_cast<int>(ECUIO_VALUE_STALE_US / 1000u));
 }

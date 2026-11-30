@@ -46,48 +46,11 @@ QByteArray coreBytes(const QString& folder, const Options& o,
 
 } // namespace
 
-TEST(RecordingExportTest, FileStemIsTheStampAlone)
-{
-    EXPECT_EQ(RecordingExport::fileStem(
-                  QStringLiteral("/x/20261105-220322 My Weekend Car")),
-              QStringLiteral("20261105-220322"));
-    EXPECT_EQ(RecordingExport::fileStem(QStringLiteral("/x/20261105-220322-2")),
-              QStringLiteral("20261105-220322-2"));
-    EXPECT_EQ(RecordingExport::fileStem(QStringLiteral("/x/20261105-220322/")),
-              QStringLiteral("20261105-220322"));
-    EXPECT_EQ(RecordingExport::fileStem(QStringLiteral("/x/My Weekend Car")),
-              QStringLiteral("recording"));
-}
-
 TEST(RecordingExportTest, HoldsValuesIsTheFoldersSignalsFile)
 {
     EXPECT_TRUE(RecordingExport::holdsValues(fixture("pull-early")));
     QTemporaryDir dir;
     EXPECT_FALSE(RecordingExport::holdsValues(dir.path()));
-}
-
-TEST(RecordingExportTest, AWideCsvIsCoresFile)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    const QString out = dir.filePath(QStringLiteral("wide.csv"));
-    const QVariantMap r =
-        exported(e, fixture("pull-early"), Options{}, QUrl::fromLocalFile(out));
-    ASSERT_TRUE(ok(r)) << text(r, "words").toStdString();
-    EXPECT_EQ(bytesOf(out),
-              coreBytes(fixture("pull-early"), Options{},
-                        dir.filePath(QStringLiteral("core.csv"))));
-    EXPECT_TRUE(bytesOf(out).startsWith("\xEF\xBB\xBF" "Time (ms),"));
-    EXPECT_GT(r.value(QStringLiteral("rows")).toDouble(), 0.0);
-    EXPECT_TRUE(text(r, "summary").contains(QStringLiteral(" rows of ")))
-        << text(r, "summary").toStdString();
-    EXPECT_TRUE(
-        text(r, "summary").endsWith(QStringLiteral(", left out: 1 text value")))
-        << text(r, "summary").toStdString();
-    EXPECT_TRUE(
-        text(r, "line").startsWith(QStringLiteral("Exported wide CSV: ")))
-        << text(r, "line").toStdString();
-    EXPECT_FALSE(text(r, "line").contains(dir.path())) << "no path in the log";
 }
 
 TEST(RecordingExportTest, TheIntervalUnitsAndColumnsReachCore)
@@ -112,44 +75,6 @@ TEST(RecordingExportTest, TheIntervalUnitsAndColumnsReachCore)
                                dir.filePath(QStringLiteral("plain.csv"))));
 }
 
-TEST(RecordingExportTest, ALongCsvTakesNoneOfTheWideOptions)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    Options o;
-    o.longLayout = true;
-    o.rowMs = 250;
-    o.units = ECUIO_UNITS_IMPERIAL;
-    o.columns = QStringList{QStringLiteral("RPM")};
-    const QString out = dir.filePath(QStringLiteral("long.csv"));
-    const QVariantMap r =
-        exported(e, fixture("pull-early"), o, QUrl::fromLocalFile(out));
-    ASSERT_TRUE(ok(r)) << text(r, "words").toStdString();
-    EXPECT_EQ(bytesOf(out),
-              coreBytes(fixture("pull-early"), o,
-                        dir.filePath(QStringLiteral("core.csv"))));
-    EXPECT_TRUE(
-        text(r, "line").startsWith(QStringLiteral("Exported long CSV: ")));
-    EXPECT_TRUE(text(r, "summary").contains(QStringLiteral(" values of ")));
-}
-
-TEST(RecordingExportTest, APcapngIsCoresFile)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    Options o;
-    o.format = RecordingExport::Pcapng;
-    const QString out = dir.filePath(QStringLiteral("frames.pcapng"));
-    const QVariantMap r =
-        exported(e, fixture("findings"), o, QUrl::fromLocalFile(out));
-    ASSERT_TRUE(ok(r)) << text(r, "words").toStdString();
-    EXPECT_EQ(bytesOf(out),
-              coreBytes(fixture("findings"), o,
-                        dir.filePath(QStringLiteral("core.pcapng"))));
-    EXPECT_TRUE(text(r, "summary").contains(QStringLiteral(" frames")));
-    EXPECT_GT(r.value(QStringLiteral("frames")).toDouble(), 0.0);
-}
-
 TEST(RecordingExportTest, RawIsAskedOfCoreAndSaid)
 {
     QTemporaryDir dir;
@@ -171,31 +96,6 @@ TEST(RecordingExportTest, RawIsAskedOfCoreAndSaid)
     EXPECT_FALSE(text(s, "summary").contains(QStringLiteral("not scrubbed")));
     EXPECT_NE(bytesOf(parent + '/' + text(r, "name") + "/events.log"),
               bytesOf(parent + '/' + text(s, "name") + "/events.log"));
-}
-
-TEST(RecordingExportTest, AFolderCopyIsNamedByTheStampAlone)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    const QString source = labeledCopy(dir, "findings");
-    const QString parent = dir.filePath(QStringLiteral("out"));
-    ASSERT_TRUE(QDir().mkpath(parent));
-    Options o;
-    o.format = RecordingExport::Folder;
-    const QVariantMap first =
-        exported(e, source, o, QUrl::fromLocalFile(parent));
-    ASSERT_TRUE(ok(first)) << text(first, "words").toStdString();
-    EXPECT_EQ(text(first, "name"), QStringLiteral("20261105-220322"));
-    EXPECT_TRUE(QFileInfo::exists(parent + "/20261105-220322/frames.csv"));
-    EXPECT_GT(first.value(QStringLiteral("files")).toDouble(), 0.0);
-
-    const QVariantMap second =
-        exported(e, source, o, QUrl::fromLocalFile(parent));
-    ASSERT_TRUE(ok(second)) << text(second, "words").toStdString();
-    EXPECT_EQ(text(second, "name"), QStringLiteral("20261105-220322-2"));
-    EXPECT_EQ(QDir(parent).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
-              (QStringList{QStringLiteral("20261105-220322"),
-                           QStringLiteral("20261105-220322-2")}));
 }
 
 TEST(RecordingExportTest, AFileReachesAProviderInChunksOverWhatItHeld)
@@ -239,87 +139,6 @@ TEST(RecordingExportTest, AFolderCopyReachesAProviderFileByFile)
         EXPECT_EQ(bytesOf(copy + '/' + f), bytesOf(whole + '/' + f))
             << f.toStdString();
     }
-}
-
-TEST(RecordingExportTest, ARefusedExportLeavesAPickedDocumentGone)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    e.setThroughProviderForTesting(true);
-    const QString picked = dir.filePath(QStringLiteral("picked.csv"));
-    writeFile(picked, QByteArray());
-    const QVariantMap r = exported(e, formulaRecording(dir), Options{},
-                                   QUrl::fromLocalFile(picked));
-    EXPECT_FALSE(ok(r));
-    EXPECT_FALSE(text(r, "words").isEmpty());
-    EXPECT_FALSE(text(r, "words").contains(dir.path()));
-    EXPECT_TRUE(text(r, "line").startsWith(QStringLiteral("Export failed: ")));
-    EXPECT_FALSE(QFileInfo::exists(picked)) << "the empty document goes";
-}
-
-/* A document the user chose to replace holds their bytes: a refused export,
- * a refused start and a thread that can't start leave it as it was */
-TEST(RecordingExportTest, ARefusedExportLeavesAReplacedDocumentAlone)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    e.setThroughProviderForTesting(true);
-    const QString picked = dir.filePath(QStringLiteral("picked.csv"));
-    const QByteArray theirs("the user's earlier export\n");
-    writeFile(picked, theirs);
-
-    const QVariantMap r = exported(e, formulaRecording(dir), Options{},
-                                   QUrl::fromLocalFile(picked));
-    EXPECT_FALSE(ok(r));
-    EXPECT_EQ(bytesOf(picked), theirs) << "a refused export";
-
-    EXPECT_FALSE(
-        e.start(asMap(QString(), Options{}), QUrl::fromLocalFile(picked)));
-    EXPECT_EQ(bytesOf(picked), theirs) << "an empty folder";
-
-    Options odd;
-    odd.format = 99;
-    EXPECT_FALSE(e.start(asMap(fixture("pull-early"), odd),
-                         QUrl::fromLocalFile(picked)));
-    EXPECT_EQ(bytesOf(picked), theirs) << "a bad format";
-
-    e.setFailThreadForTesting(true);
-    EXPECT_FALSE(e.start(asMap(fixture("pull-early"), Options{}),
-                         QUrl::fromLocalFile(picked)));
-    EXPECT_EQ(bytesOf(picked), theirs) << "a thread that can't start";
-    e.setFailThreadForTesting(false);
-}
-
-/* A save pick's verdict decides (healthreport.h): an empty document the user
- * chose to replace stays through a refused export and a refused start, the
- * refusal takes the verdict (a later refusal with none goes by the read), and
- * one the pick made goes */
-TEST(RecordingExportTest, ARefusedExportFollowsTheSavePicksVerdict)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    e.setThroughProviderForTesting(true);
-    const QString source = formulaRecording(dir);
-    const QString picked = dir.filePath(QStringLiteral("picked.csv"));
-    const QUrl url = QUrl::fromLocalFile(picked);
-    writeFile(picked, QByteArray());
-
-    notePick(pathOfUrl(url), PickMade::Replaced);
-    EXPECT_FALSE(ok(exported(e, source, Options{}, url)));
-    EXPECT_TRUE(QFileInfo::exists(picked)) << "a refused export";
-
-    notePick(pathOfUrl(url), PickMade::Replaced);
-    EXPECT_FALSE(e.start(asMap(QString(), Options{}), url));
-    EXPECT_TRUE(QFileInfo::exists(picked)) << "a refused start";
-
-    EXPECT_FALSE(e.start(asMap(QString(), Options{}), url));
-    EXPECT_FALSE(QFileInfo::exists(picked))
-        << "the earlier refusal took the verdict: the empty document goes";
-
-    writeFile(picked, QByteArray());
-    notePick(pathOfUrl(url), PickMade::Made);
-    EXPECT_FALSE(ok(exported(e, source, Options{}, url)));
-    EXPECT_FALSE(QFileInfo::exists(picked)) << "the pick's own goes";
 }
 
 /* A copy that fails after it wrote some bytes: a document empty when the

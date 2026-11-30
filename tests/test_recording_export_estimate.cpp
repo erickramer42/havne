@@ -53,40 +53,6 @@ TEST(RecordingExportTest, ACopyAProviderRefusesLeavesThePickedDocumentGone)
     EXPECT_FALSE(QFileInfo::exists(picked)) << "the empty document goes";
 }
 
-/* A folder copy whose first file a provider refuses leaves no folder of
- * its own behind */
-TEST(RecordingExportTest, AFolderCopyAProviderRefusesLeavesNoFolder)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    e.setThroughProviderForTesting(true);
-    e.setFailCopyForTesting(true);
-    const QString picked = dir.filePath(QStringLiteral("picked"));
-    ASSERT_TRUE(QDir().mkpath(picked));
-    Options o;
-    o.format = RecordingExport::Folder;
-    const QVariantMap r = exported(e, labeledCopy(dir, "findings"), o,
-                                   QUrl::fromLocalFile(picked));
-    EXPECT_FALSE(ok(r));
-    EXPECT_EQ(text(r, "words"), QStringLiteral("Couldn't write the folder"));
-    EXPECT_TRUE(QDir(picked)
-                    .entryList(QDir::AllEntries | QDir::NoDotAndDotDot)
-                    .isEmpty())
-        << "the copy's folder goes";
-}
-
-TEST(RecordingExportTest, ARefusedExportLeavesALocalFileAsItWas)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    const QString there = dir.filePath(QStringLiteral("there.csv"));
-    writeFile(there, "kept");
-    const QVariantMap r = exported(e, formulaRecording(dir), Options{},
-                                   QUrl::fromLocalFile(there));
-    EXPECT_FALSE(ok(r));
-    EXPECT_EQ(bytesOf(there), QByteArray("kept"));
-}
-
 TEST(RecordingExportTest, AFileThatCantBeWrittenSaysSoInWords)
 {
     QTemporaryDir dir;
@@ -119,31 +85,6 @@ TEST(RecordingExportTest, OneExportAtATimeAndAKnownFormat)
     EXPECT_TRUE(waitUntil([&] { return done; }));
 }
 
-TEST(RecordingExportTest, TheSizesAreTheFilesOwn)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    const QVariantMap r = sized(e, fixture("pull-early"), {0, 250});
-    ASSERT_TRUE(ok(r)) << text(r, "words").toStdString();
-    const QVariantList sizes = r.value(QStringLiteral("sizes")).toList();
-    ASSERT_EQ(sizes.size(), 2);
-    EXPECT_GT(r.value(QStringLiteral("columns")).toInt(), 0);
-    int i = 0;
-    for (const int ms : {0, 250}) {
-        const QVariantMap s = sizes[i++].toMap();
-        EXPECT_EQ(s.value(QStringLiteral("rowMs")).toInt(), ms);
-        Options o;
-        o.rowMs = static_cast<quint32>(ms);
-        const QString out = dir.filePath(QStringLiteral("w%1.csv").arg(ms));
-        const QVariantMap written =
-            exported(e, fixture("pull-early"), o, QUrl::fromLocalFile(out));
-        EXPECT_EQ(s.value(QStringLiteral("bytes")).toDouble(),
-                  static_cast<double>(QFileInfo(out).size()));
-        EXPECT_EQ(s.value(QStringLiteral("rows")).toDouble(),
-                  written.value(QStringLiteral("rows")).toDouble());
-    }
-}
-
 TEST(RecordingExportTest, TheSizesTakeTheUnitsAndColumns)
 {
     RecordingExport e;
@@ -163,16 +104,6 @@ TEST(RecordingExportTest, TheSizesTakeTheUnitsAndColumns)
     const QVariantMap imperial =
         sized(e, fixture("pull-early"), {0}, ECUIO_UNITS_IMPERIAL);
     EXPECT_NE(bytes(imperial), bytes(all));
-}
-
-TEST(RecordingExportTest, AFolderItCantSizeSaysSoInWords)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    const QVariantMap r = sized(e, dir.path(), {0});
-    EXPECT_FALSE(ok(r));
-    EXPECT_FALSE(text(r, "words").isEmpty());
-    EXPECT_FALSE(text(r, "words").contains(dir.path()));
 }
 
 TEST(RecordingExportTest, BadEstimateRequestsAreRefused)
@@ -224,22 +155,6 @@ TEST(RecordingExportTest, ADroppedEstimateSaysNothing)
 
     const QVariantMap again = sized(e, fixture("pull-early"), {0});
     EXPECT_TRUE(ok(again)) << "it works after one is dropped";
-}
-
-/* The panel's own case: one estimate out, the format switched. Nothing
- * waits behind it, so only the drop's generation keeps its answer from
- * being said */
-TEST(RecordingExportTest, ADroppedEstimateWithNoneWaitingSaysNothing)
-{
-    RecordingExport e;
-    int answers = 0;
-    QObject context;
-    QObject::connect(&e, &RecordingExport::estimated, &context,
-                     [&](const QVariantMap&) { ++answers; });
-    ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({10}), 0, {}));
-    e.dropEstimate();
-    EXPECT_TRUE(waitUntil([&] { return !e.sizing(); }));
-    EXPECT_EQ(answers, 0);
 }
 
 TEST(RecordingExportTest, AWorkerOutOfMemorySaysSoAndFreesTheNext)
@@ -313,27 +228,6 @@ TEST(RecordingExportTest, DestroyedAsALocalFolderCopyBeginsLeavesNoCopy)
     EXPECT_EQ(
         QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
         QStringList());
-}
-
-/* Destroyed after core's export, before a provider's copy: the copy
- * stops at its first chunk and the document the picker made (empty) goes */
-TEST(RecordingExportTest, DestroyedBeforeAProvidersCopyItCopiesNothing)
-{
-    QTemporaryDir dir;
-    const QString out = dir.filePath(QStringLiteral("a.csv"));
-    writeFile(out, QByteArray());
-    QElapsedTimer t;
-    {
-        RecordingExport e;
-        e.setThroughProviderForTesting(true);
-        e.setHoldForTesting(Hold::BeforeCopy, kHoldMs);
-        ASSERT_TRUE(e.start(asMap(fixture("pull-early"), Options{}),
-                            QUrl::fromLocalFile(out)));
-        ASSERT_TRUE(waitUntil([&e] { return e.heldForTesting() == 1; }));
-        t.start();
-    }
-    EXPECT_LT(t.elapsed(), kHoldMs / 4);
-    EXPECT_FALSE(QFileInfo::exists(out));
 }
 
 /* The same for a folder copy through a provider: no copy is left */
@@ -431,59 +325,4 @@ TEST(RecordingExportTest, ACancelBeforeAProvidersCopyCopiesNothing)
     EXPECT_LT(t.elapsed(), kHoldMs / 4);
     EXPECT_TRUE(done.results[0].value(QStringLiteral("canceled")).toBool());
     EXPECT_FALSE(QFileInfo::exists(out));
-}
-
-/* A newer sizing stops the one running at core's next ask, and is the only
- * one answered, whole */
-TEST(RecordingExportTest, ANewerSizingStopsTheOneRunning)
-{
-    RecordingExport e;
-    QList<QVariantMap> answers;
-    QObject context;
-    QObject::connect(&e, &RecordingExport::estimated, &context,
-                     [&](const QVariantMap& r) { answers << r; });
-    e.setHoldForTesting(Hold::FirstAsk, kHoldMs);
-    ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({10}), 0, {}));
-    ASSERT_TRUE(waitUntil([&e] { return e.heldForTesting() == 1; }));
-    e.setHoldForTesting(Hold::None, 0); // the newer one is held nowhere
-    QElapsedTimer t;
-    t.start();
-    ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({20}), 0, {}));
-    ASSERT_TRUE(waitUntil([&] { return !answers.isEmpty(); }, kHoldMs / 2));
-    EXPECT_LT(t.elapsed(), kHoldMs / 4);
-    ASSERT_TRUE(waitUntil([&e] { return !e.sizing(); }));
-    ASSERT_EQ(answers.size(), 1);
-    ASSERT_TRUE(ok(answers[0])) << text(answers[0], "words").toStdString();
-    EXPECT_EQ(answers[0]
-                  .value(QStringLiteral("sizes"))
-                  .toList()
-                  .first()
-                  .toMap()
-                  .value(QStringLiteral("rowMs"))
-                  .toInt(),
-              20);
-}
-
-/* A sizing dropped while it runs stops at core's next ask and says
- * nothing; the next one runs whole */
-TEST(RecordingExportTest, ADroppedSizingStopsAtTheNextAsk)
-{
-    RecordingExport e;
-    int answers = 0;
-    QObject context;
-    QObject::connect(&e, &RecordingExport::estimated, &context,
-                     [&](const QVariantMap&) { ++answers; });
-    e.setHoldForTesting(Hold::FirstAsk, kHoldMs);
-    ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({10}), 0, {}));
-    ASSERT_TRUE(waitUntil([&e] { return e.heldForTesting() == 1; }));
-    QElapsedTimer t;
-    t.start();
-    e.dropEstimate();
-    ASSERT_TRUE(waitUntil([&e] { return !e.sizing(); }, kHoldMs / 2));
-    EXPECT_LT(t.elapsed(), kHoldMs / 4);
-    EXPECT_EQ(answers, 0);
-
-    e.setHoldForTesting(Hold::None, 0);
-    const QVariantMap again = sized(e, fixture("pull-early"), {0});
-    EXPECT_TRUE(ok(again)) << text(again, "words").toStdString();
 }

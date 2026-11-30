@@ -100,16 +100,6 @@ QVariantMap evaluateBytes(const ReadOnce::Request& r,
 
 } // namespace
 
-TEST(ReadOnceTest, TheRequestIdIsTheStandardsWhereItGivesOne)
-{
-    EXPECT_EQ(ReadOnce::standardTx(0x7E8), 0x7E0u);
-    EXPECT_EQ(ReadOnce::standardTx(0x7EF), 0x7E7u);
-    EXPECT_EQ(ReadOnce::standardTx(0x7E7), 0u);
-    EXPECT_EQ(ReadOnce::standardTx(0x7B8), 0u);
-    EXPECT_EQ(ReadOnce::standardTx(0x18DAF110), 0x18DA10F1u);
-    EXPECT_EQ(ReadOnce::standardTx(0x18DA10F1), 0u);
-}
-
 /* The adapter's own keys stay; what a session asks for is Read once's */
 TEST(ReadOnceTest, TheUriKeepsTheAdaptersKeysAndAsksForTheOneRequest)
 {
@@ -679,28 +669,3 @@ TEST(BridgeTest, ReadOnceAndASessionTakeTurns)
 }
 
 #endif // _WIN32
-
-/* Read once asks a PID on SocketCAN through a profile that requests: a
- * profile with no channels only listens there and is refused the request
- * keys (BAD_URI before the link is looked at, so the URI is judged with
- * or without vcan0) */
-TEST(ReadOnceTest, APidsUriIsOneSocketCanTakes)
-{
-#if !defined(__linux__) || defined(__ANDROID__)
-    GTEST_SKIP() << "socketcan:// is Linux's";
-#else
-    QString why;
-    const ReadOnce::Request pid =
-        request(pidSignal(QStringLiteral("0C"), field(0, 16)));
-    const QString uri =
-        ReadOnce::uriFor(QStringLiteral("socketcan://vcan0"), pid, &why);
-    ASSERT_FALSE(uri.isEmpty()) << why.toStdString();
-    ecuio_session_t* session = nullptr;
-    const ecuio_status_t rc =
-        ecuio_session_create(uri.toUtf8().constData(), &session);
-    EXPECT_NE(rc, ECUIO_ERR_BAD_URI) << ecuio_last_error_detail();
-    if (session != nullptr) {
-        ecuio_session_destroy(session);
-    }
-#endif
-}

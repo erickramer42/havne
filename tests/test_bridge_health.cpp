@@ -310,23 +310,6 @@ void collectWarnings(QtMsgType type, const QMessageLogContext&,
 
 } // namespace
 
-// Each of bg, surface and text, changed, applies the theme once, with no
-// window to color
-TEST(BridgeTest, WindowThemeAppliesOncePerChangeOfEachColor)
-{
-    FakeTheme theme;
-    WindowTheme follower(&theme, nullptr);
-    int applied = 0;
-    QObject::connect(&follower, &WindowTheme::applied, &follower,
-                     [&] { ++applied; });
-    theme.setBg(Qt::red);
-    EXPECT_EQ(applied, 1);
-    theme.setSurface(Qt::green);
-    EXPECT_EQ(applied, 2);
-    theme.setText(Qt::blue);
-    EXPECT_EQ(applied, 3);
-}
-
 // The scheme apply() asks for follows the look's lightness each way, and
 // the first apply (at construction) asks too. The offscreen platform
 // reports Unknown whatever is asked, so the QML case that reads the

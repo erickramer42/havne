@@ -201,33 +201,6 @@ TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
     EXPECT_EQ(overflows, flagged);
 }
 
-TEST(BridgeTest, ReplayUriForTakesTheRecordedProfile)
-{
-    // A folder as QFileInfo gives it, '/' on every platform
-    const auto r = [](const char* recorded) {
-        return SessionBridge::replayUriFor(
-                   QStringLiteral("C:/rec/20261028-143012 Daily driver"),
-                   QString::fromUtf8(recorded))
-            .toStdString();
-    };
-    const std::string base =
-        "replay://C:/rec/20261028-143012 Daily driver?profile=";
-    EXPECT_EQ(r("elm327://192.168.4.1:23?profile=raw&poll=0x0C"), base + "raw")
-        << "an adapter's keys stay behind";
-    EXPECT_EQ(r("elm327://COM5"), base + "obd2");
-    EXPECT_EQ(r("j2534://OBDX Pro - VX"), base + "obd2");
-    EXPECT_EQ(r("mock://demo"), base + "mock");
-    EXPECT_EQ(r("replay://C:/rec/x?speed=10"), base + "raw");
-    EXPECT_EQ(r(""), base + "raw")
-        << "no source named: what can't decode wrongly";
-    EXPECT_EQ(r("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16"),
-              base + "uds-generic&did=F190:text,1E1C:u16");
-    EXPECT_EQ(r("mock://demo?did=F190&profile=obd2"), base + "obd2")
-        << "did= only under uds-generic, which core insists on";
-    EXPECT_EQ(r("mock://demo?profile=raw&profile=obd2"), base + "obd2")
-        << "the last profile= wins, as in core";
-}
-
 /* A row says how long it is, whether it is a log of chosen signals or a
  * whole session, its signal count and its marks */
 TEST(BridgeTest, ARecordingsRowSaysItsLengthKindSignalsAndMarks)
@@ -274,86 +247,6 @@ TEST(BridgeTest, ARecordingsRowSaysItsLengthKindSignalsAndMarks)
     EXPECT_EQ(session.value(QStringLiteral("marks")).toInt(), 2);
     EXPECT_TRUE(log.value(QStringLiteral("log")).toBool());
     EXPECT_EQ(log.value(QStringLiteral("marks")).toInt(), 0);
-}
-
-/* A requesting session's recording with a set of conditions and a default
- * pick: its header holds conditions, pick, min sweep and link lines among
- * those the row reads (core's begins "co" too). The row is a session's,
- * not a log's, with every signal counted and the uri read */
-TEST(BridgeTest, ARowReadsPastTheConditionsPickAndMinSweepLines)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString dir = root.path() + QStringLiteral("/20261114-090000");
-    ASSERT_TRUE(QDir().mkpath(dir));
-    {
-        QFile frames(dir + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::WriteOnly));
-        QFile events(dir + QStringLiteral("/events.log"));
-        ASSERT_TRUE(events.open(QIODevice::WriteOnly));
-        events.write("ecuio session recording, format 3 (ADR-0049)\n"
-                     "started  2026-11-14 09:00:00.000 (local time)\n"
-                     "core  0.8.0\n"
-                     "uri  elm327://COM5?profile=obd2\n"
-                     "profile  obd2\n"
-                     "conditions  conditions.json,");
-        events.write(QByteArray(64, '0'));
-        events.write("\n"
-                     "frame flags  complete\n"
-                     "pick  \"A\",\"B\"\n"
-                     "min sweep  100 ms\n"
-                     "link  healthy (state 0, 0 episodes)\n"
-                     "signal  A,number,km/h,1,1,1\n"
-                     "signal  B,number,%,1,2,2\n"
-                     "signal  C,number,C,0,0,3\n"
-                     "columns  local time, seconds\n\n"
-                     "09:00:25.000  +25.500  end  x\n");
-    }
-    SessionBridge bridge;
-    const QVariantMap row = bridge.recordingRow(dir);
-    ASSERT_FALSE(row.isEmpty());
-    EXPECT_FALSE(row.value(QStringLiteral("log")).toBool())
-        << "a default pick is no log's focus";
-    EXPECT_EQ(row.value(QStringLiteral("signals")).toInt(), 3);
-    const QString uri = row.value(QStringLiteral("uri")).toString();
-    EXPECT_TRUE(uri.startsWith(QStringLiteral("replay://")) &&
-                uri.endsWith(QStringLiteral("/20261114-090000?profile=obd2")))
-        << uri.toStdString();
-    EXPECT_EQ(row.value(QStringLiteral("source")).toString(),
-              QStringLiteral("elm327://COM5?profile=obd2"));
-    EXPECT_EQ(row.value(QStringLiteral("durationMs")).toLongLong(), 25500);
-}
-
-// A format 3 header's "signal file" line is no signal, and a header holds a
-// line for each of its signals, past 400 lines
-TEST(BridgeTest, ARecordingsRowCountsASignalFilesSignalsOnly)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString dir = root.path() + QStringLiteral("/20261112-090000");
-    ASSERT_TRUE(QDir().mkpath(dir));
-    QFile frames(dir + QStringLiteral("/frames.csv"));
-    ASSERT_TRUE(frames.open(QIODevice::WriteOnly));
-    QFile events(dir + QStringLiteral("/events.log"));
-    ASSERT_TRUE(events.open(QIODevice::WriteOnly));
-    events.write(
-        "ecuio session recording, format 3 (ADR-0049)\n"
-        "uri  mock://demo\n"
-        "signal file  signals.json,"
-        "0000000000000000000000000000000000000000000000000000000000000000"
-        "\n");
-    for (int i = 0; i < 500; ++i) {
-        events.write("signal  S" + QByteArray::number(i) +
-                     ",number,km/h,1,1,1\n");
-    }
-    events.write("columns  local time, seconds\n\n"
-                 "09:00:25.000  +25.500  end  x\n");
-    events.close();
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    const QVariantList rows = bridge.recentRecordings(10);
-    ASSERT_EQ(rows.size(), 1);
-    EXPECT_EQ(rows.at(0).toMap().value(QStringLiteral("signals")).toInt(), 500);
 }
 
 // A focus line far longer than one read names picks whose quoted names hold
@@ -615,31 +508,4 @@ TEST(BridgeTest, ARecordingRowIsTheListsRowWhileItsFolderHoldsItsValues)
     EXPECT_TRUE(bridge.recordingRow(dir).isEmpty()) << "nothing to open";
     ASSERT_TRUE(QDir(dir).removeRecursively());
     EXPECT_TRUE(bridge.recordingRow(dir).isEmpty()) << "the folder is gone";
-}
-
-/* With Record on, a replay isn't recorded: it would copy the recording
- * it plays (the third phone run's Record left on made one) */
-TEST(BridgeTest, AReplayIsNotRecorded)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecording(true);
-    bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri =
-        QStringLiteral(
-            "replay://%1/2026-10-25-engine-start?profile=obd2&speed=max")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
-    ASSERT_EQ(bridge.connectSession(uri), QString());
-    EXPECT_FALSE(bridge.recordingActive());
-    EXPECT_TRUE(log.contains(
-        QStringLiteral("Not recording: a replay plays a recording already")))
-        << log.join(QLatin1Char('\n')).toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_TRUE(recordingFolders(root.path()).isEmpty());
-    EXPECT_TRUE(bridge.recording())
-        << "the switch stays on for the next session";
 }

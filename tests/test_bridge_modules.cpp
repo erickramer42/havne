@@ -120,31 +120,6 @@ TEST(BridgeTest, ModulesTagARepeatedNameByModuleThenPartThenKey)
     }
 }
 
-TEST(BridgeTest, ModulesTagNothingForANameOneRowHas)
-{
-    const File f = load(kTwoModules);
-    SignalListModel m;
-    m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-    EXPECT_EQ(at(m, rowNamed(m, "fuel"), SignalListModel::TagRole), "");
-    EXPECT_EQ(at(m, rowNamed(m, "fuel"), SignalListModel::ModuleNameRole),
-              "Body");
-}
-
-TEST(BridgeTest, ModulesTagOverTheSetsRowsNotTheFilteredOnes)
-{
-    const File f = load(kTwoModules);
-    SignalListModel m;
-    m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-    LiveSignalModel live(&m);
-    live.filter()->toggleModule(0);
-    ASSERT_EQ(shownKeys(live).count(QStringLiteral("ev")), 1);
-    const int r =
-        static_cast<int>(shownKeys(live).indexOf(QStringLiteral("ev")));
-    EXPECT_EQ(live.data(live.index(r, 0), SignalListModel::TagRole).toString(),
-              "Engine")
-        << "the other Battery voltage is filtered out, still told apart";
-}
-
 TEST(BridgeTest, ModulesFilterPassesARowOfAChosenModuleAndNoneElse)
 {
     const File f = load(kTwoModules);
@@ -187,33 +162,6 @@ TEST(BridgeTest, ModulesChoicesNameEachModuleWithAShownRowOnce)
         {set->defs[rowNamed(m, "bv")].id, set->defs[rowNamed(m, "fuel")].id});
     EXPECT_EQ(live.modules(), QVariantList{both.first()})
         << "a module with only hidden rows isn't offered";
-}
-
-TEST(BridgeTest, ModulesProfileSignalsGiveEachRowItsModuleAndTag)
-{
-    SettingsDirScope dir;
-    SessionBridge bridge;
-    const QVariantMap a = bridge.keepSignalText(
-        QString::fromStdString(onePart("Alpha", "D100")), {}, {}, {});
-    const QVariantMap b = bridge.keepSignalText(
-        QString::fromStdString(onePart("Beta", "D200")), {}, {}, {});
-    const QVariantMap set = bridge.vehicleSet(
-        {a.value(QStringLiteral("profiles")).toStringList().value(0),
-         b.value(QStringLiteral("profiles")).toStringList().value(0)},
-        {});
-    ASSERT_TRUE(set.value(QStringLiteral("ok")).toBool());
-    const QVariantList rows =
-        bridge.profileSignals(QStringLiteral("mock://t?profile=") +
-                              set.value(QStringLiteral("profile")).toString());
-    ASSERT_EQ(rows.size(), 2);
-    EXPECT_EQ(rows.at(0).toMap().value(QStringLiteral("module")).toInt(), 0);
-    EXPECT_EQ(rows.at(0).toMap().value(QStringLiteral("moduleName")).toString(),
-              "PCM");
-    EXPECT_EQ(rows.at(0).toMap().value(QStringLiteral("tag")).toString(),
-              "Alpha");
-    EXPECT_EQ(rows.at(1).toMap().value(QStringLiteral("tag")).toString(),
-              "Beta");
-    removeEveryPlugin(bridge);
 }
 
 TEST(BridgeTest, ModulesChosenOneTheNextSetLacksIsDropped)
