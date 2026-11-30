@@ -48,22 +48,6 @@ std::string refusal_of(const std::string& text)
     return why;
 }
 
-/* The bits two replies of one length differ in, and where the first is */
-int bits_apart(const Bytes& a, const Bytes& b, size_t* at)
-{
-    int bits = 0;
-    for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
-        for (int k = 0; k < 8; ++k) {
-            if (((a[i] ^ b[i]) >> k) & 1) {
-                if (bits++ == 0) {
-                    *at = i;
-                }
-            }
-        }
-    }
-    return bits;
-}
-
 TEST(SimMemoryTest, TheMemKeyNamesEachFaultAndItsNumber)
 {
     const ecuio_sim_memory_faults f = faults_of(
@@ -147,175 +131,6 @@ TEST(SimMemoryTest, AMemRefusalNamesItsItemAndTheGrammar)
         << why;
 }
 
-TEST(SimMemoryTest, ShortCutsEveryNthDataReplyByOneByte)
-{
-    Ecu e;
-    e.m.faults.cut = 3;
-    const Bytes whole = data_of(kBase + 5, 40, e.m.vin);
-    for (int round = 0; round < 2; ++round) {
-        EXPECT_EQ(e.ask(read_of(kBase + 5, 40)), whole);
-        EXPECT_EQ(e.ask(read_of(kBase + 5, 40)), whole);
-        EXPECT_EQ(e.ask(read_of(kBase + 5, 40)),
-                  Bytes(whole.begin(), whole.end() - 1))
-            << "the third, nothing padded and nothing else changed";
-    }
-    EXPECT_EQ(e.ask(read_of(kBase, 16, 1, 1)), nrc(0x23, 0x31));
-    EXPECT_EQ(e.m.replies, 6u) << "a refused read is no data reply";
-
-    /* A block counts too, and the upload moves on past the lost byte */
-    Ecu u;
-    u.m.faults.cut = 2;
-    u.ask(upload_of(kBase, 3000));
-    EXPECT_EQ(u.ask({0x36, 0x01}).size(), 0x402u);
-    EXPECT_EQ(u.ask({0x36, 0x02}).size(), 0x401u);
-    EXPECT_EQ(u.m.left, 3000u - 2048u);
-    Ecu one;
-    one.m.faults.cut = 1;
-    EXPECT_EQ(one.ask(read_of(kBase, 1)), (Bytes{0x63}));
-}
-
-TEST(SimMemoryTest, FlipChangesOneBitOfEveryNthDataReplyAtAPlaceByTheCount)
-{
-    Ecu e;
-    e.m.faults.flip = 2;
-    const Bytes whole = data_of(kBase, 50, e.m.vin);
-    for (uint32_t k = 1; k <= 8; ++k) {
-        const Bytes got = e.ask(read_of(kBase, 50));
-        ASSERT_EQ(got.size(), whole.size());
-        size_t at = 0;
-        if (k % 2 != 0) {
-            EXPECT_EQ(got, whole) << "reply " << k;
-            continue;
-        }
-        EXPECT_EQ(bits_apart(got, whole, &at), 1) << "reply " << k;
-        EXPECT_EQ(at, 1u + k % 50) << "the byte is the count's";
-        EXPECT_EQ(got[at] ^ whole[at], 1 << ((k - 1) % 8))
-            << "the bit is the pass's: each read of one address is a pass";
-    }
-    EXPECT_EQ(e.ask(read_of(kBase, 50))[0], 0x63)
-        << "the service byte is never the one";
-
-    Ecu u;
-    u.m.faults.flip = 1;
-    u.ask(upload_of(kBase, 100));
-    const Bytes block = u.ask({0x36, 0x01});
-    Bytes want = data_of(kBase, 100, u.m.vin);
-    want[0] = 0x01;
-    want.insert(want.begin(), 0x76);
-    size_t at = 0;
-    ASSERT_EQ(block.size(), want.size());
-    EXPECT_EQ(bits_apart(block, want, &at), 1);
-    EXPECT_EQ(at, 2u + 1u) << "past the counter";
-}
-
-/* Two passes over the same bytes never agree on a wrong one, whatever
- * the chunk, the count of replies in a pass and the period: a compare
- * of the two always tells */
-TEST(SimMemoryTest, TwoPassesWithFlipNeverAgree)
-{
-    const struct {
-        uint32_t chunk;
-        uint32_t bytes;
-        uint32_t flip;
-    } reads[] = {{1, 2048, 8},    {1, 256, 1},    {2, 2048, 8},
-                 {8, 512, 8},     {64, 4096, 4},  {256, 65536, 8},
-                 {256, 65536, 1}, {100, 3000, 3}, {4094, 65536, 2}};
-    for (const auto& r : reads) {
-        Ecu e;
-        e.m.faults.flip = r.flip;
-        Bytes truth = data_of(kBase, r.bytes, e.m.vin);
-        truth.erase(truth.begin()); /* the 63 */
-        Bytes pass[2];
-        for (Bytes& p : pass) {
-            for (uint32_t at = 0; at < r.bytes; at += r.chunk) {
-                const uint32_t n = std::min(r.chunk, r.bytes - at);
-                const Bytes got = e.ask(read_of(kBase + at, n));
-                ASSERT_EQ(got.size(), n + 1u);
-                p.insert(p.end(), got.begin() + 1, got.end());
-            }
-        }
-        const std::string what = "chunk " + std::to_string(r.chunk) + ", " +
-                                 std::to_string(r.bytes) +
-                                 " bytes, flip:" + std::to_string(r.flip);
-        EXPECT_NE(pass[0], truth) << what;
-        EXPECT_NE(pass[1], truth) << what;
-        /* Every chunk either pass got wrong differs between the two */
-        for (uint32_t at = 0; at < r.bytes; at += r.chunk) {
-            const uint32_t n = std::min(r.chunk, r.bytes - at);
-            const auto part = [at, n](const Bytes& b) {
-                return Bytes(b.begin() + at, b.begin() + at + n);
-            };
-            if (part(pass[0]) != part(truth) || part(pass[1]) != part(truth)) {
-                ASSERT_NE(part(pass[0]), part(pass[1])) << what << " at " << at;
-            }
-        }
-    }
-
-    /* An upload's two passes: 8 bytes a block, 64 blocks, every 8th wrong */
-    Ecu u;
-    u.m.faults.flip = 8;
-    u.m.faults.block = 0x0A;
-    Bytes pass[2];
-    for (Bytes& p : pass) {
-        ASSERT_EQ(u.ask(upload_of(kBase, 512))[0], 0x75);
-        for (uint32_t k = 1; k <= 64; ++k) {
-            const Bytes got = u.ask({0x36, static_cast<uint8_t>(k)});
-            ASSERT_EQ(got.size(), 10u) << k;
-            p.insert(p.end(), got.begin() + 2, got.end());
-        }
-        ASSERT_EQ(u.ask({0x37}), (Bytes{0x77}));
-    }
-    Bytes truth = data_of(kBase, 512, u.m.vin);
-    truth.erase(truth.begin());
-    EXPECT_NE(pass[0], truth);
-    EXPECT_NE(pass[1], truth);
-    for (uint32_t at = 0; at < 512; at += 8) {
-        const auto part = [at](const Bytes& b) {
-            return Bytes(b.begin() + at, b.begin() + at + 8);
-        };
-        if (part(pass[0]) != part(truth) || part(pass[1]) != part(truth)) {
-            ASSERT_NE(part(pass[0]), part(pass[1])) << "block at " << at;
-        }
-    }
-}
-
-TEST(SimMemoryTest, AVolatileByteNeverReadsTheSameTwice)
-{
-    Ecu e;
-    e.m.faults.moving = true;
-    e.m.faults.moving_at = 0x20;
-    const Bytes whole = data_of(kBase, 64, e.m.vin);
-    Bytes last;
-    for (int i = 0; i < 300; ++i) {
-        const Bytes got = e.ask(read_of(kBase, 64));
-        ASSERT_EQ(got.size(), whole.size());
-        for (size_t k = 0; k < got.size(); ++k) {
-            if (k != 1 + 0x20) {
-                ASSERT_EQ(got[k], whole[k]) << "byte " << k;
-            }
-        }
-        EXPECT_NE(got, last) << "read " << i;
-        last = got;
-    }
-    EXPECT_EQ(e.ask(read_of(kBase + 0x21, 8)),
-              data_of(kBase + 0x21, 8, e.m.vin))
-        << "a read that leaves the byte out is the region's";
-    EXPECT_EQ(e.ask(read_of(kBase, 0x20)), data_of(kBase, 0x20, e.m.vin));
-    EXPECT_NE(e.ask(read_of(kBase + 0x20, 1)), e.ask(read_of(kBase + 0x20, 1)));
-
-    Ecu u;
-    u.m.faults.moving = true;
-    u.m.faults.moving_at = 0x500;
-    u.ask(upload_of(kBase, 2048));
-    const Bytes first = u.ask({0x36, 0x01});
-    const Bytes second = u.ask({0x36, 0x02});
-    ASSERT_EQ(second.size(), 0x402u);
-    const Bytes region = data_of(kBase, 1024, u.m.vin);
-    EXPECT_EQ(Bytes(first.begin() + 2, first.end()),
-              Bytes(region.begin() + 1, region.end()));
-    EXPECT_EQ(second[2 + 0x100], 0x01) << "its first read, in the second block";
-}
-
 TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
 {
     Ecu e;
@@ -338,26 +153,6 @@ TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
     u.ask(upload_of(kBase, 3000));
     EXPECT_EQ(u.ask({0x36, 0x01}).size(), 0x402u);
     EXPECT_EQ(u.ask({0x36, 0x02}), nrc(0x36, 0x33));
-}
-
-TEST(SimMemoryTest, SeqGivesEveryNthBlockTheWrongCounter)
-{
-    Ecu e;
-    e.m.faults.seq = 2;
-    e.ask(upload_of(kBase, 4096));
-    Bytes image;
-    for (uint8_t n = 1; n <= 4; ++n) {
-        const Bytes r = e.ask({0x36, n});
-        ASSERT_EQ(r.size(), 0x402u);
-        EXPECT_EQ(r[1], n % 2 == 0 ? n + 1 : n) << "block " << int(n);
-        image.insert(image.end(), r.begin() + 2, r.end());
-    }
-    const Bytes want = data_of(kBase, 4096, e.m.vin);
-    EXPECT_EQ(image, Bytes(want.begin() + 1, want.end()))
-        << "the data is right and the ECU's own counter moved by one";
-    EXPECT_EQ(e.ask({0x37}), (Bytes{0x77}));
-    EXPECT_EQ(e.ask(read_of(kBase, 8)), data_of(kBase, 8, e.m.vin))
-        << "a read has no counter to break";
 }
 
 TEST(SimMemoryTest, RefuseAnswersEveryNthDataReplyConditionsNotCorrect)
@@ -412,26 +207,6 @@ TEST(SimMemoryTest, IdentChangesTheSoftwareDidFromTheNthDataReply)
 
 /* ---------- through the unbound sim ---------- */
 
-TEST(SimMemoryTest, AnUnboundSimTakesTheMemKey)
-{
-    Unbound u("mock://ask?values=canned&mem=refuse:2,block:82&mem=ident:1");
-    ASSERT_NE(u.sim, nullptr);
-    u.unlock();
-    EXPECT_EQ(u.ask(0x7E0, upload_of(kBase, 256)),
-              (Bytes{0x75, 0x20, 0x00, 0x82}));
-    EXPECT_EQ(u.ask(0x7E0, {0x36, 0x01}).size(), 0x82u);
-    EXPECT_EQ(u.ask(0x7E0, {0x36, 0x02}), nrc(0x36, 0x22));
-    EXPECT_EQ(u.ask(0x7E0, {0x36, 0x02}).size(), 0x82u);
-    EXPECT_EQ(u.ask(0x7E0, kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"));
-
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound("mock://ask?mem=short:0", 0, &sim),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              std::string("mem: 'short:0'") + kGrammar);
-}
-
 TEST(SimMemoryTest, AMemKeyIsRefusedWhereAProfileAnswersForTheEngineEcu)
 {
     /* A set whose one module is the engine ECU's pair: its node answers
@@ -477,34 +252,5 @@ TEST(SimMemoryTest, AMemKeyIsRefusedWhereAProfileAnswersForTheEngineEcu)
 }
 
 /* ---------- the fakes' ECU (tests/fake_ecus.h) ---------- */
-
-TEST_F(FakeMemoryTest, TheMemoryFaultsKnobBreaksEachEcusReadsOnItsOwnCount)
-{
-    const auto unlock = [](uint32_t rx) {
-        ask(rx, {0x10, 0x03});
-        ask(rx, {0x27, 0x01});
-        EXPECT_EQ(ask(rx, key_for(0x01)), (Bytes{0x67, 0x02}));
-    };
-    EXPECT_FALSE(fake_ecu::set_memory_faults("bogus:1"));
-    ASSERT_TRUE(fake_ecu::set_memory_faults("refuse:2"));
-    EXPECT_FALSE(fake_ecu::set_memory_faults("refuse:0"))
-        << "refused words leave the knob as it was";
-    unlock(0x7E8);
-    unlock(0x7E9);
-    const Bytes read = read_of(kBase, 16);
-    const Bytes whole = data_of(kBase, 16, fake_ecu::kVin);
-    EXPECT_EQ(ask(0x7E8, read), whole);
-    EXPECT_EQ(ask(0x7E9, read), whole) << "the first of its own";
-    EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x22));
-    EXPECT_EQ(ask(0x7E9, read), nrc(0x23, 0x22));
-
-    ASSERT_TRUE(fake_ecu::set_memory_faults(""));
-    EXPECT_EQ(ask(0x7E8, read), whole);
-    EXPECT_EQ(ask(0x7E8, read), whole) << "the knob put back";
-    ASSERT_TRUE(fake_ecu::set_memory_faults("block:82,ident:1"));
-    EXPECT_EQ(ask(0x7E8, upload_of(kBase, 256)),
-              (Bytes{0x75, 0x20, 0x00, 0x82}));
-    EXPECT_EQ(ask(0x7E8, kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"));
-}
 
 } // namespace

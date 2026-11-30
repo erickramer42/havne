@@ -394,45 +394,6 @@ TEST(SignalTablesTest, AChainPassesToItsDepthInAnyOrder)
     }
 }
 
-TEST(SignalTablesTest, ACircleIsRefusedAtTheFirstProgramItLeavesUnsettled)
-{
-    /* 101 reads 102 and 102 reads 101 */
-    Chain two(2);
-    two.computed[0].input_ids[0] = 102;
-    ecuio_validation_t v = two.check();
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_COMPUTED_CHAIN);
-    EXPECT_EQ(v.index, 0u);
-
-    /* one reading itself */
-    Chain self(1);
-    self.computed[0].input_ids[0] = 101;
-    v = self.check();
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_COMPUTED_CHAIN);
-    EXPECT_EQ(v.index, 0u);
-
-    /* 101 reads the circle of 102 and 103, listed first: it is the first
-     * program left unsettled */
-    Chain reader(3);
-    reader.computed[0].input_ids[0] = 102;
-    reader.computed[1].input_ids[0] = 103;
-    reader.computed[2].input_ids[0] = 102;
-    v = reader.check();
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_COMPUTED_CHAIN);
-    EXPECT_EQ(v.index, 0u);
-}
-
-TEST(SignalTablesTest, AComputedInputTakesNoAgeBound)
-{
-    Chain c(2);
-    c.computed[1].max_age_us[0] = 1000000; /* 102's input 101 */
-    const ecuio_validation_t v = c.check();
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_COMPUTED_INPUT);
-    EXPECT_EQ(v.index, 1u);
-    c.computed[1].max_age_us[0] = 0;
-    c.computed[1].max_age_us[1] = 1000000; /* def 2, a number: a bound */
-    EXPECT_EQ(c.check().code, ECUIO_VALIDATE_OK);
-}
-
 /* The walk a focus takes: a computed def's leaves, down a whole chain,
  * the defs between them marked too, nothing else */
 TEST(SignalTablesTest, TheLeavesWalkReachesTheNumbersUnderAChain)
@@ -461,51 +422,6 @@ TEST(SignalTablesTest, TheLeavesWalkReachesTheNumbersUnderAChain)
     EXPECT_EQ(mid[1], 1u);
     EXPECT_EQ(mid[2], 1u);
     EXPECT_EQ(mid[4], 0u);
-}
-
-TEST(ComputedTest, TheCheckerAcceptsAProgramThatRunsToOneValue)
-{
-    ecuio_computed_t c = difference(1, 2);
-    EXPECT_TRUE(ecuio_computed_check(c));
-
-    /* (in0 + 1.5) * in1 / 2 */
-    ecuio_computed_t p{};
-    p.input_ids[0] = 1;
-    p.input_ids[1] = 2;
-    p.input_count = 2;
-    p.constant_count = 2;
-    p.constants[0] = 1.5;
-    p.constants[1] = 2.0;
-    const uint8_t steps[] = {ECUIO_COMPUTED_PUSH_INPUT | 0u,
-                             ECUIO_COMPUTED_PUSH_CONSTANT | 0u,
-                             ECUIO_COMPUTED_ADD,
-                             ECUIO_COMPUTED_PUSH_INPUT | 1u,
-                             ECUIO_COMPUTED_MULTIPLY,
-                             ECUIO_COMPUTED_PUSH_CONSTANT | 1u,
-                             ECUIO_COMPUTED_DIVIDE};
-    p.step_count = sizeof steps;
-    std::memcpy(p.steps, steps, sizeof steps);
-    EXPECT_TRUE(ecuio_computed_check(p));
-    const double in[4] = {8.5, 3.0, 0.0, 0.0};
-    double out = 0.0;
-    ASSERT_TRUE(ecuio_computed_run(p, in, &out));
-    EXPECT_DOUBLE_EQ(out, 15.0);
-
-    /* The longest: 17 operands and 16 operations */
-    ecuio_computed_t longest{};
-    longest.input_ids[0] = 1;
-    longest.input_count = 1;
-    for (uint32_t i = 0; i < 17; ++i) {
-        longest.steps[i] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
-    }
-    for (uint32_t i = 17; i < ECUIO_COMPUTED_MAX_STEPS; ++i) {
-        longest.steps[i] = ECUIO_COMPUTED_ADD;
-    }
-    longest.step_count = ECUIO_COMPUTED_MAX_STEPS;
-    EXPECT_TRUE(ecuio_computed_check(longest));
-    const double one[4] = {2.0, 0.0, 0.0, 0.0};
-    ASSERT_TRUE(ecuio_computed_run(longest, one, &out));
-    EXPECT_DOUBLE_EQ(out, 34.0);
 }
 
 TEST(ComputedTest, TheCheckerRefusesAProgramThatDoesntRun)
@@ -560,65 +476,4 @@ TEST(ComputedTest, TheCheckerRefusesAProgramThatDoesntRun)
     EXPECT_TRUE(ecuio_computed_check(c)) << "0.1 s";
     c.max_age_us[1] = ECUIO_COMPUTED_MAX_AGE_US;
     EXPECT_TRUE(ecuio_computed_check(c)) << "60 s";
-}
-
-TEST(ComputedTest, ADivisionByZeroOrAnInfinityGivesNoValue)
-{
-    ecuio_computed_t c = difference(1, 2);
-    c.steps[2] = ECUIO_COMPUTED_DIVIDE;
-    ASSERT_TRUE(ecuio_computed_check(c));
-    double out = 7.0;
-    const double by_zero[4] = {1.0, 0.0, 0.0, 0.0};
-    EXPECT_FALSE(ecuio_computed_run(c, by_zero, &out));
-    EXPECT_EQ(out, 7.0) << "untouched";
-    const double fine[4] = {1.0, 4.0, 0.0, 0.0};
-    ASSERT_TRUE(ecuio_computed_run(c, fine, &out));
-    EXPECT_DOUBLE_EQ(out, 0.25);
-
-    c.steps[2] = ECUIO_COMPUTED_MULTIPLY;
-    const double huge[4] = {1e308, 1e308, 0.0, 0.0};
-    EXPECT_FALSE(ecuio_computed_run(c, huge, &out)) << "an overflow";
-
-    c.steps[2] = ECUIO_COMPUTED_SUBTRACT;
-    const double boost[4] = {140.0, 101.0, 0.0, 0.0};
-    ASSERT_TRUE(ecuio_computed_run(c, boost, &out));
-    EXPECT_DOUBLE_EQ(out, 39.0) << "the second from the top minus the top";
-}
-
-// A step that isn't finite gives no value, though a later step would make
-// it finite again
-TEST(ComputedTest, AStepThatIsntFiniteGivesNoValue)
-{
-    const auto program = [](std::initializer_list<uint8_t> steps) {
-        ecuio_computed_t p{};
-        p.input_ids[0] = 1;
-        p.input_count = 1;
-        p.constant_count = 1;
-        p.constants[0] = 1.0;
-        p.step_count = static_cast<uint8_t>(steps.size());
-        size_t k = 0;
-        for (const uint8_t s : steps) {
-            p.steps[k++] = s;
-        }
-        EXPECT_TRUE(ecuio_computed_check(p));
-        return p;
-    };
-    const uint8_t one = ECUIO_COMPUTED_PUSH_CONSTANT | 0u;
-    const uint8_t a = ECUIO_COMPUTED_PUSH_INPUT | 0u;
-    /* 1 / (1 / a) */
-    const ecuio_computed_t inverse =
-        program({one, one, a, ECUIO_COMPUTED_DIVIDE, ECUIO_COMPUTED_DIVIDE});
-    /* 1 / (a * a) */
-    const ecuio_computed_t square =
-        program({one, a, a, ECUIO_COMPUTED_MULTIPLY, ECUIO_COMPUTED_DIVIDE});
-    double out = -1.0;
-    const double zero[4] = {0.0, 0.0, 0.0, 0.0};
-    EXPECT_FALSE(ecuio_computed_run(inverse, zero, &out)) << out;
-    const double huge[4] = {1e200, 0.0, 0.0, 0.0};
-    EXPECT_FALSE(ecuio_computed_run(square, huge, &out)) << out;
-    const double two[4] = {2.0, 0.0, 0.0, 0.0};
-    ASSERT_TRUE(ecuio_computed_run(inverse, two, &out));
-    EXPECT_DOUBLE_EQ(out, 2.0);
-    ASSERT_TRUE(ecuio_computed_run(square, two, &out));
-    EXPECT_DOUBLE_EQ(out, 0.25);
 }

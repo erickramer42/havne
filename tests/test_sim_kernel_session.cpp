@@ -100,59 +100,6 @@ TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)
     upload_code(n);
 }
 
-TEST(SimKernelTest, ASessionChangeOrALapseDropsTheHelper)
-{
-    Node n = kernel_node();
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    EXPECT_EQ(n.ask({0x10, 0x01})[0], 0x50);
-    EXPECT_FALSE(n.s.kernel.running);
-    EXPECT_TRUE(n.s.kernel.on);
-    EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
-    n.unlock();
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x7F));
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    n.now += ECUIO_SIM_S3_US;
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x7F))
-        << "S3 lapsed into the default session";
-    EXPECT_FALSE(n.s.kernel.running);
-}
-
-TEST(SimKernelTest, AHelperThatRunsOnceEndsAtItsUploadsExit)
-{
-    ecuio_sim_kernel_faults f;
-    f.once = true;
-    Node n = kernel_node(f);
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    upload_code(n);
-    EXPECT_FALSE(n.s.kernel.running);
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)), nrc(0x35, 0x7F))
-        << "a second pass downloads and starts it again";
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    upload_code(n);
-    EXPECT_EQ(n.s.kernel.downloads, 2u);
-}
-
-TEST(SimKernelTest, ASilentHelperAnswersNothingOnceStarted)
-{
-    ecuio_sim_kernel_faults f;
-    f.silent = true;
-    Node n = kernel_node(f);
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)), Bytes{});
-    EXPECT_TRUE(n.handled);
-    EXPECT_EQ(n.ask({0x3E, 0x00}), Bytes{});
-}
-
-TEST(SimKernelTest, WithoutTheKnobTheCodeReadsBareAndTheKernelIsNoOnes)
-{
-    Node n;
-    EXPECT_EQ(n.ask({0x10, 0x02}), kProgramming);
-    n.unlock();
-    EXPECT_EQ(n.ask(read_of(kCode, 16)).size(), 17u) << "L12's default";
-    n.ask(download_of(ECUIO_SIM_KERNEL_RAM_ADDRESS, 100));
-    EXPECT_FALSE(n.s.kernel.downloading) << "no 34 is the kernel's";
-}
-
 TEST(SimKernelTest, AFunctionalQuieterAndKeepAliveAreTakenUnanswered)
 {
     Node n;

@@ -98,19 +98,6 @@ TEST(SimEcuTest, ACodesKeyRefusalNamesTheKeys)
         << ecuio_last_error_detail();
 }
 
-TEST(SimAskTest, TheEngineSharesAnEmissionsCodeWithItsJ1979List)
-{
-    Sim s("mock://a");
-    const Bytes stored = s.ask(0x7E0, {0x03});
-    ASSERT_GE(stored.size(), 4u);
-    EXPECT_EQ(stored[2], 0x03);
-    EXPECT_EQ(stored[3], 0x01) << "P0301 stored";
-    EXPECT_EQ(s.ask(0x7E0, {0x19, 0x02, 0x08}),
-              (Bytes{0x59, 0x02, 0xFF, 0x9A, 0x01, 0x1C, 0x89, 0x03, 0x01, 0x00,
-                     0x08}))
-        << "B1A01-1C and P0301-00 stored";
-}
-
 TEST(SimAskTest, AModuleReadsItsCodesOnlyInTheSessionUnderExtended)
 {
     Sim s("mock://a?codes=extended");

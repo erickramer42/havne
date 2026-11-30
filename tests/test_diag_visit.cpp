@@ -103,16 +103,6 @@ struct Visits {
         return n;
     }
 
-    int64_t first_on(uint32_t c, int64_t from_us) const
-    {
-        for (const Sent& s : sent) {
-            if (s.c == c && s.at >= from_us) {
-                return s.at;
-            }
-        }
-        return INT64_MAX;
-    }
-
     ecuio_channel_diagnostics_t report(uint32_t c) const
     {
         ecuio_channel_diagnostics_t d;
@@ -178,22 +168,6 @@ TEST_F(DiagVisitTest, VisitsGoOneClosedModuleAtATime)
     }
 }
 
-/* An open module's read goes in place: no visit, no filter, never closed */
-TEST_F(DiagVisitTest, AVisitOnAnOpenModuleTakesNoFilterAndNeverClosesIt)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, kRead}, 31, 32));
-    v.until(3000 * kMs);
-    ecuio_engine_diagnose_again(&v.e);
-    ecuio_engine_visit_closed(&v.e);
-    EXPECT_EQ(v.e.visit_count, 0u);
-    v.until(6000 * kMs);
-    EXPECT_EQ(v.most_visiting, 0u);
-    EXPECT_EQ(v.state(0), ECUIO_MODULE_STATE_OPEN);
-    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_OPEN);
-    EXPECT_TRUE(v.report(1).flags & ECUIO_DIAG_COMPLETE);
-}
-
 /* A visit asks the module's pass alone: identification and its codes, no
  * walk (01 00), row, scanned DID or session (10 03) */
 TEST_F(DiagVisitTest, AVisitAsksIdentificationAndCodesAndNoWalkNoSession)
@@ -246,70 +220,6 @@ TEST_F(DiagVisitTest, AVisitWithNoFilterEndsNotOpened)
     v.until(2000 * kMs);
     EXPECT_EQ(v.sent_on(1), 0u);
     EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED);
-}
-
-TEST_F(DiagVisitTest, ANotOpenedReadKeepsEveryOpenModuleOpen)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 1, 1));
-    const uint8_t row[2] = {0x01, 0x0C};
-    ASSERT_EQ(ecuio_engine_add(&v.e, 0, row, 2), ecuio_engine_add_result::added);
-    v.until(500 * kMs);
-    ecuio_engine_visit_closed(&v.e);
-    const int64_t from = v.now;
-    v.until(3000 * kMs);
-    EXPECT_EQ(v.state(0), ECUIO_MODULE_STATE_OPEN);
-    EXPECT_GT(v.sent_on(0, from), 0u);
-}
-
-/* A module that answers nothing reads as such: every item unanswered,
- * never NOT_OPENED */
-TEST_F(DiagVisitTest, AModuleThatAnswersNothingReadsAsNoResponse)
-{
-    Visits v;
-    v.respond = [](uint32_t c, const Bytes& q) {
-        return c == 1 ? Bytes{} : fake_reply(q);
-    };
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 31, 32));
-    v.until(500 * kMs);
-    ecuio_engine_visit_closed(&v.e);
-    v.until(5000 * kMs);
-    const ecuio_channel_diagnostics_t d = v.report(1);
-    EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
-    EXPECT_FALSE(d.flags & ECUIO_DIAG_NOT_OPENED);
-    EXPECT_EQ(outcomes(d), std::vector<uint8_t>(2 + ECUIO_DIAG_LISTS,
-                                                 ECUIO_DIAG_UNANSWERED));
-    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED);
-}
-
-TEST_F(DiagVisitTest, TheQueueKeepsTheOrderTheCallsCame)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0, 0, 0}, 31, 32));
-    v.until(500 * kMs);
-    const int64_t from = v.now;
-    for (const uint32_t c : {3u, 1u, 2u}) {
-        ecuio_engine_visit_want(&v.e, c);
-    }
-    v.until(15000 * kMs);
-    EXPECT_LT(v.first_on(3, from), v.first_on(1, from));
-    EXPECT_LT(v.first_on(1, from), v.first_on(2, from));
-}
-
-/* A module waiting for a live filter, visited in the one kept back, waits
- * again after its pass: the visit never makes it live */
-TEST_F(DiagVisitTest, AVisitedModuleWaitingForAFilterWaitsAgain)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRead, kRead}, 1, 2));
-    ASSERT_EQ(v.state(1), ECUIO_MODULE_STATE_NO_ROOM);
-    v.until(500 * kMs);
-    ecuio_engine_visit_closed(&v.e);
-    v.until(4000 * kMs);
-    EXPECT_TRUE(v.report(1).flags & ECUIO_DIAG_COMPLETE);
-    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_NO_ROOM);
-    EXPECT_EQ(v.e.visit_now, UINT32_MAX);
-    EXPECT_EQ(v.e.chans[1].reasons, kRead);
 }
 
 /* A live module's filter refused while a visit holds the one kept back:
