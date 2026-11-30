@@ -28,6 +28,7 @@ set(APP_BRIDGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/choicerows.h
     ${CMAKE_CURRENT_LIST_DIR}/consentflow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/operationflow.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/operation_copies.cpp
     ${CMAKE_CURRENT_LIST_DIR}/consentflow.h
     ${CMAKE_CURRENT_LIST_DIR}/framelistmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/framelistmodel.h

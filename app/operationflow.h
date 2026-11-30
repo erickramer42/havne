@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -56,6 +57,11 @@ public:
     Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
     Q_INVOKABLE QVariantMap cancel();
     Q_INVOKABLE void refreshCopies();
+    Q_INVOKABLE void verifyCopy(const QString& name);
+    Q_INVOKABLE void exportCopy(const QString& name, const QUrl& to);
+    Q_INVOKABLE void importCopy(const QUrl& from);
+    Q_INVOKABLE void removeCopy(const QString& name);
+    Q_INVOKABLE QString localPathOf(const QUrl& url) const;
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
 
@@ -66,6 +72,8 @@ signals:
     void copiesChanged();
     void started(bool ok, const QString& words);
     void ended(const QString& end, const QString& words);
+    void copyAnswered(const QString& what, const QString& name, bool ok,
+                      const QString& words);
 
 private:
     void launch(const QVariantMap& ask, uint32_t session);
@@ -75,6 +83,7 @@ private:
     void readHeld();
     void finish();
     void log(const QString& line);
+    void copyJob(const QString& what, const std::function<QVariantMap()>& job);
 
     ecuio_session_t* m_session = nullptr;
     const ecuio_plugin_t* m_plugin = nullptr;
