@@ -8,6 +8,7 @@
 # time and never coverage. Only the full run counts as a verify for a PR.
 #
 #   python3 scripts/verify_scope.py classify < paths      one path per line
+#   python3 scripts/verify_scope.py ci < paths            core=yes|no for CI
 #   python3 scripts/verify_scope.py suite Bridge,Qml,c_abi
 #   python3 scripts/verify_scope.py selftest
 #
@@ -267,6 +268,18 @@ def tidy(paths):
     return "no", "no C++ changed"
 
 
+def ci_core(paths):
+    """(yes|no, reason): whether a change can reach CI's Qt-free jobs"""
+    for p in paths:
+        kind = classify_path(p)
+        if kind in (NONE, QML):
+            continue
+        spec = area_of(p)
+        if is_build_file(p) or spec is None or not set(spec["groups"]) <= {"bridge", "qml"}:
+            return "yes", p + " can reach core's jobs"
+    return "no", "only the app, its tests, QML and docs changed"
+
+
 def classify_text(text, root=None):
     # By line feed alone: splitlines() also splits on what a path may hold
     lines = (line.rstrip("\r") for line in text.split("\n"))
@@ -319,6 +332,18 @@ def selftest():
         if got != want:
             fails.append(f"{what}: got {got!r}, want {want!r}")
 
+    for paths, want in [
+        (["app/qml/Main.qml", "docs/ci.md"], "no"),
+        (["app/sessionbridge.cpp", "tests/test_bridge_session.cpp", "tests/qml/tst_settings.qml"], "no"),
+        (["tests/test_store_migration.cpp"], "no"),
+        (["app/CMakeLists.txt"], "yes"),
+        (["app/android/AndroidManifest.xml"], "yes"),
+        (["core/src/sim.cpp", "app/qml/Main.qml"], "yes"),
+        (["tests/test_core.cpp"], "yes"),
+        ([".github/workflows/ci.yml"], "yes"),
+        ([], "no"),
+    ]:
+        check(f"ci {paths}", ci_core(paths)[0], want)
     for path, want in [
         ("docs/testing.md", NONE),
         ("docs/bench-sessions/2026-10-20/wire.log", NONE),
@@ -484,6 +509,12 @@ def main(argv):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         sys.stdout.write(classify_text(data))
         return 0
+    if command == "ci" and len(argv) == 2:
+        data = sys.stdin.buffer.read().decode("utf-8", "replace")
+        paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
+        core, why = ci_core(paths)
+        sys.stdout.write(f"core={core}\nreason={why}\n")
+        return 0
     if command == "suite" and len(argv) == 3:
         try:
             regex, each = suite_regex(argv[2])
@@ -494,7 +525,7 @@ def main(argv):
         for name, one in each:
             print(f"{name}\t{one}")
         return 0
-    print("usage: verify_scope.py classify | suite <names> | selftest", file=sys.stderr)
+    print("usage: verify_scope.py classify | ci | suite <names> | selftest", file=sys.stderr)
     return 2
 
 
