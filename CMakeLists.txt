@@ -115,6 +115,12 @@ if(MSVC)
     if(CMAKE_GENERATOR MATCHES "^Visual Studio")
         add_compile_options(/MP)
     endif()
+    # A /Z7 link takes gigabytes: one per core ran a 32 GB machine out of memory
+    set(HAVNE_LINK_JOBS 4 CACHE STRING "Ninja: MSVC links at a time")
+    if(CMAKE_GENERATOR MATCHES "^Ninja")
+        set_property(GLOBAL APPEND PROPERTY JOB_POOLS app_link=${HAVNE_LINK_JOBS})
+        set(CMAKE_JOB_POOL_LINK app_link)
+    endif()
 endif()
 
 # Compiler warnings for every first-party target: core, the surrogate,

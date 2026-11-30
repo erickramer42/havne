@@ -147,7 +147,8 @@ cmake -B build -G "Ninja Multi-Config" -DCMAKE_PREFIX_PATH=<qt-install>/msvc2022
 `HAVNE_EMBEDDED_DEBUG_INFO` is required with sccache, which can't cache
 `/Zi`. `scripts/verify.sh` reads each tree's generator: a Ninja tree
 builds in its arch's environment with `HAVNE_BUILD_JOBS` compilers
-(Ninja's default when unset), and before the build it makes sure the
+(Ninja's default when unset) and `HAVNE_LINK_JOBS` links (a CMake
+setting, default 4: a `/Z7` link takes gigabytes), and before the build it makes sure the
 sccache server lists every worktree in `SCCACHE_BASEDIRS` (the server
 reads it only at start, and without it a file compiled in another
 checkout never hits). A Visual Studio tree builds as before.
