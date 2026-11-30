@@ -73,7 +73,9 @@ struct Answer {
 /* U0100 from a functional 10 82, as the sim's boot= modules */
 struct Beside {
     bool lost = false;
+    uint32_t sets_again = 0;
     bool no_reads = false;
+    std::function<bool(const Bytes& request)> unsent;
     std::function<bool(const Bytes& request, Answer* out)> answer;
     std::vector<Bytes> heard;
     std::vector<int64_t> heard_at;
@@ -175,6 +177,8 @@ struct Bench {
         }
         if (q == engine_talk_test::kRow) {
             a.frames = {Bytes{0x62, 0x1E, 0x1C, 0x12, 0x34}};
+        } else if (q.size() == 3 && q[0] == 0x19 && q[1] == 0x02) {
+            a.frames = {Bytes{0x59, 0x02, 0xFF}};
         } else if (const Bytes r = node.ask(q); !r.empty()) {
             a.frames = {r};
         }
@@ -224,6 +228,26 @@ struct Bench {
         }
     }
 
+    static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
+    {
+        if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF}) {
+            b.lost = b.sets_again > 0;
+            b.sets_again -= b.sets_again > 0 ? 1u : 0u;
+            return {Bytes{0x54}};
+        }
+        if (q == Bytes{0x10, 0x01}) {
+            return {Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}};
+        }
+        if (q.size() == 3 && q[0] == 0x19 && q[1] == 0x02) {
+            Bytes r = {0x59, 0x02, 0xFF};
+            if (b.lost) {
+                r.insert(r.end(), {0xC1, 0x21, 0x87, 0x09});
+            }
+            return {r};
+        }
+        return {};
+    }
+
     void serve_beside(uint32_t c)
     {
         Beside& b = beside[c - 1];
@@ -232,15 +256,14 @@ struct Bench {
             return;
         }
         const Bytes q = engine_talk_test::wire(e.get(), c, r);
-        const bool written = !(unsent && unsent(q));
+        const bool written =
+            !(unsent && unsent(q)) && !(b.unsent && b.unsent(q));
         ecuio_engine_sent(e.get(), c, r, written, now);
         b.heard.push_back(q);
         b.heard_at.push_back(now);
         Answer a;
-        if (written && !(b.answer && b.answer(q, &a)) &&
-            q == Bytes{0x14, 0xFF, 0xFF, 0xFF}) {
-            b.lost = false;
-            a.frames = {Bytes{0x54}};
+        if (written && !(b.answer && b.answer(q, &a))) {
+            a.frames = beside_answer(b, q);
         }
         for (size_t i = 0; i < a.frames.size(); ++i) {
             now += i == 0 ? (a.first_us != 0 ? a.first_us
@@ -364,8 +387,11 @@ struct Bench {
                 return v;
             }
             pass();
-            if (v.phase == ECUIO_OPERATION_PHASE_SAVING ||
-                sent_at_ == sent.size()) {
+            const ecuio_operation::session_run* o = s->operation.get();
+            const bool closing = o != nullptr && o->closing_left_us != 0 &&
+                                 o->closing_at < o->p->closing.size();
+            if (!closing && (v.phase == ECUIO_OPERATION_PHASE_SAVING ||
+                             sent_at_ == sent.size())) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             sent_at_ = sent.size();

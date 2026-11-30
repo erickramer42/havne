@@ -353,7 +353,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
         return;
     }
-    closing_told(s, o, e);
+    closing_told(s, o, e, now_us);
     o.closing_held = held;
     if (written || !f.floor) {
         if (!own_leave(o, e, now_us)) {

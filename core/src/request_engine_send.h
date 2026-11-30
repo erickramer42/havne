@@ -351,14 +351,13 @@ inline bool ecuio_engine_closing_leaves(const ecuio_request_engine*,
            ch.session_step == ECUIO_SESSION_STATE_ENTERED;
 }
 
-/* Whether closing module ch has what it began still to send: a clear's
- * steps, a diagnostics read (the read after a clear's 44 too), its 10 01 */
 inline bool ecuio_engine_closing_owes(const ecuio_request_engine* e,
                                       const ecuio_engine_channel& ch)
 {
     return ecuio_engine_clear_on(ch) || ch.diag_pending > 0 || ch.diagnosing ||
            ch.clearing || ecuio_engine_codes_asks(ch) || ch.codes.out ||
-           ch.sessioning || ecuio_engine_closing_leaves(e, ch);
+           ch.sessioning || ch.closing_visit ||
+           ecuio_engine_closing_leaves(e, ch);
 }
 
 /* When closing module ch next sends: its floor while it owes something

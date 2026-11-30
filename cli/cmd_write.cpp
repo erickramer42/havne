@@ -250,6 +250,9 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
                      "module's check passed\n",
                      s.end == ECUIO_OPERATION_END_RECOVERED ? "recovered"
                                                             : "written");
+        if (s.words[0] != '\0') {
+            std::fprintf(stderr, "havne-cli: %s\n", s.words);
+        }
     } else {
         std::fprintf(stderr, "havne-cli: the %s ended (%s): %s\n", kind,
                      cli::dump_end_word(s.end), s.words);

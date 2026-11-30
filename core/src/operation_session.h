@@ -21,6 +21,7 @@
 #define ECUIO_OPERATION_SESSION_H
 
 #include "ecuio/operation.h"
+#include "ecuio/signals.h"
 #include "operation_checks.h"
 #include "operation_flash.h"
 #include "operation_identity.h"
@@ -66,6 +67,43 @@ enum class own_step : uint8_t {
     leaving,
     left,
     tried /* the leave still goes */
+};
+
+enum class closing_ask : uint8_t { none, wake, clear, read };
+
+enum class closing_next : uint8_t {
+    wake,
+    woken,
+    passive,
+    clear,
+    read,
+    unopened,
+    done
+};
+
+enum class closing_kind : uint8_t {
+    clean,
+    codes_left,
+    unanswered,
+    unread,
+    skipped
+};
+
+constexpr uint32_t kClosingCodesKept = 3;
+
+struct module_closing {
+    closing_next at = closing_next::wake;
+    bool ended = false;
+    closing_kind kind = closing_kind::skipped;
+    uint8_t clears = 0;
+    uint8_t clean = 0;
+    uint8_t found = 0;
+    uint8_t nrc = 0;
+    bool heard = false;
+    bool cleared = false;
+    bool again = false;
+    uint32_t codes[kClosingCodesKept] = {};
+    int64_t due_us = 0;
 };
 
 struct session_run {
@@ -128,8 +166,14 @@ struct session_run {
     bool closing_held = false; /* a flash's end leaves the module held */
     uint32_t closing_module = 0;
     int64_t closing_visit_until_us = 0;
-    int64_t closing_keep_us = 0;
     int64_t closing_left_us = 0;
+    int64_t closing_keep_us = 0;
+    closing_ask ask = closing_ask::none;
+    bool closing_woken = false;
+    bool got_read = false;
+    uint8_t got_found = 0;
+    uint32_t got_codes[kClosingCodesKept] = {};
+    module_closing mods[ECUIO_MAX_CHANNELS];
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */

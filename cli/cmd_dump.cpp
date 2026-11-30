@@ -161,6 +161,9 @@ int finish(Output& out, const ecuio_operation_state_t& s, const DumpArgs& a)
                      verified == 1 ? " and reads back whole"
                                    : ", but doesn't read back whole",
                      path.c_str());
+        if (s.words[0] != '\0') {
+            std::fprintf(stderr, "havne-cli: %s\n", s.words);
+        }
     } else {
         const char* note = cli::dump_end_note(s);
         std::fprintf(stderr, "havne-cli: the dump ended (%s): %s\n",
