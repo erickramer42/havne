@@ -7,7 +7,7 @@ becomes a release. The desktop builds and tests are in
 ## Linux: the AppImage
 
 `packaging/linux/make-appimage.sh <version> [build dir] [out dir]`
-packs a Release tree into `dist/havne-<version>-linux-<arch>.AppImage`,
+packs a Release tree into `dist/havne-<version>-<arch>.AppImage`,
 `<arch>` the build machine's (`x86_64` or `aarch64`, from `uname -m`):
 linuxdeploy and its Qt plugin, pinned releases for each architecture
 checked against their SHA-256 and kept in `~/.cache/havne-linuxdeploy`,
@@ -74,8 +74,12 @@ after it starts on the offscreen platform.
   `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) QT_RCC_SOURCE_DATE_OVERRIDE=$SOURCE_DATE_EPOCH`.
 - **glibc:** an AppImage runs only where glibc is at least its build
   machine's, so the one to hand out is CI's (`linux-appimage`, Ubuntu
-  24.04, glibc 2.39, on x86_64 and on the ARM runner). One built on a
-  newer distribution is for checking the packing.
+  22.04, glibc 2.35, on x86_64 and on the ARM runner): 22.04 is the
+  oldest Ubuntu LTS in standard support, which AppImageHub's catalog
+  tests on. One built on a newer distribution is for checking the
+  packing. With `GLIBC_MAX` set (CI and the release: `2.35`), the pack
+  fails when any file in the AppDir needs a later `GLIBC_` version
+  (`objdump -T`), naming the file.
 - **Some libraries come from the system:** linuxdeploy's exclude list
   leaves out what every desktop has. Those are OpenGL (libGL, libGLX
   and libEGL, which belong to the machine's graphics driver),
@@ -156,11 +160,13 @@ A version tag publishes these downloads through
 - **Linux x86_64 and 64-bit ARM (aarch64),** for each the AppImage
   ([Linux: the AppImage](#linux-the-appimage)), and core alone as a deb
   and a tarball ([Linux: the core packages](#linux-the-core-packages)),
-  built on Ubuntu 24.04, so they run where glibc is 2.39 or later
-  (on a Raspberry Pi, the 64-bit Raspberry Pi OS 13).
+  built on Ubuntu 22.04, so they run where glibc is 2.35 or later
+  (on a Raspberry Pi, the 64-bit Raspberry Pi OS 12 or later). The
+  AppImage is `havne-<version>-<arch>.AppImage`, AppImage's
+  Name-Version-arch convention.
 - **The Python wheel,** one for Windows x64
   (`havne-<version>-py3-none-win_amd64.whl`), Linux x86_64 and aarch64
-  (`manylinux_2_39`: glibc 2.39 or later) and macOS arm64 (13.0 or
+  (`manylinux_2_35`: glibc 2.35 or later) and macOS arm64 (13.0 or
   later): the `havne` package with core's shared library, the Visual
   C++ runtime linked into it, and on Windows both J2534 surrogates
   ([ADR-0053](adr/0053-python-bindings.md)). An `-rcN` tag's wheel is
@@ -296,14 +302,14 @@ that each hold `build`, `build-win32` and `dist`.
   `HAVNE_CERT_SHA256` overrides the pin, so a throwaway key runs the
   same checks. A last step writes the APK's component list
   (`sbom.py apk`).
-- **`linux`: build and pack** (Ubuntu 24.04, once on x86_64 and once on
+- **`linux`: build and pack** (Ubuntu 22.04, once on x86_64 and once on
   the ARM runner). Qt as `linux-appimage`, the app built and packed by
   `make-appimage.sh`, dated by the commit, then
   `make-core-packages.sh`: the same scripts and checks CI ran on the
   commit.
 - **`windows`, `linux`, `macos`: the wheel.** `packaging/python/make_wheel.py`
   packs each platform's wheel under its tag (`win_amd64` with both
-  surrogates; `manylinux_2_39_<arch>` from `make-core-packages.sh`'s
+  surrogates; `manylinux_2_35_<arch>` from `make-core-packages.sh`'s
   tree, its debug info stripped; `macosx_13_0_arm64`) and refuses a
   library that doesn't fit it. `check_wheel.py` then installs it into a
   fresh venv and runs `read_pids.py mock://` through it, under

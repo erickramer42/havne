@@ -347,3 +347,20 @@ each a matrix over the two):
   each pinned by SHA-256), in `SHA256SUMS.txt` and the provenance
   attestation, and the notice's runtime section names them. The release
   lists twenty-two files.
+
+## Appendix: built on Ubuntu 22.04 (2026-11-30)
+
+- **Built on 22.04,** so an AppImage runs where glibc is 2.35 or later:
+  ci.yml's `linux-appimage` and `linux-packages` and release.yml's
+  `linux` job run on `ubuntu-22.04` and `ubuntu-22.04-arm`, so the
+  deb, the tarballs and the wheel (`manylinux_2_35`) built on that
+  leg move with it. AppImageHub's catalog tests on the oldest Ubuntu
+  LTS in standard support, 22.04; built on 24.04, the AppImage stopped
+  at launch there (`GLIBC_2.38 not found`). Qt 6.12's kit needs at most
+  `GLIBC_2.34`.
+- **A ceiling, checked:** `make-appimage.sh` with `GLIBC_MAX=2.35` (both
+  workflows) fails when any file in the AppDir needs a later `GLIBC_`
+  version.
+- **The name:** `havne-X.Y.Z-x86_64.AppImage` and
+  `havne-X.Y.Z-aarch64.AppImage`, AppImage's Name-Version-arch
+  convention; the deb, the tarballs and the wheels keep theirs.

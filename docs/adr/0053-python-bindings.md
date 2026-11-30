@@ -784,3 +784,9 @@ when `variant` is None), and None for a signal that isn't computed or no
 such signal. A chain's values reach a script as any values do; Python
 builds no program and reads none. `PythonTest.test_signal_file` and
 `test_plugin`.
+
+## Note: the Linux wheels are manylinux_2_35 (2026-11-30)
+
+The Linux wheels build on Ubuntu 22.04 with the AppImage (ADR-0035's
+appendix of the same date): `manylinux_2_35_x86_64` and
+`manylinux_2_35_aarch64`, glibc 2.35 or later.
