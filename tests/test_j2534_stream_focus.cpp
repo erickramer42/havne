@@ -227,7 +227,7 @@ struct CheckEvery {
     CheckEvery(const CheckEvery&) = delete;
     CheckEvery& operator=(const CheckEvery&) = delete;
 };
-constexpr int64_t kCheckMs = 2000;
+constexpr int64_t kCheckMs = 500;
 
 bool within(int ms, const std::function<bool()>& done)
 {
