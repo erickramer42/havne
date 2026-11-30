@@ -185,6 +185,30 @@ void write_held_session(Output& out, ecuio_session_t* session,
     write_session(out, session, info);
 }
 
+bool open_started(Output& out, const char* uri, ecuio_session_t** session,
+                  ecuio_session_info_t* info)
+{
+    std::string detail;
+    ecuio_status_t st = create_within(out, uri, session, &detail);
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        return false;
+    }
+    std::memset(info, 0, sizeof *info);
+    ecuio_session_get_info(*session, info);
+    write_session(out, *session, *info);
+    out.flush();
+    install_handlers();
+    st = ecuio_session_start(*session);
+    if (st != ECUIO_OK) {
+        write_error(out, st);
+        ecuio_session_destroy(*session);
+        *session = nullptr;
+        return false;
+    }
+    return true;
+}
+
 void write_session(Output& out, const ecuio_session_t* session,
                    const ecuio_session_info_t& info)
 {

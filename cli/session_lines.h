@@ -29,6 +29,8 @@ constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false);
+bool open_started(Output& out, const char* uri, ecuio_session_t** session,
+                  ecuio_session_info_t* info);
 // create_within, then the record need_consent found applied between create
 // and start (cmd_consent.cpp; none: as create_within); a refused apply
 // destroys the session, *detail its words

@@ -107,22 +107,8 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     Output out;
     write_start(out);
     ecuio_session_t* session = nullptr;
-    std::string detail;
-    ecuio_status_t st = create_within(out, args.uri, &session, &detail);
-    if (st != ECUIO_OK) {
-        write_error(out, st, detail.c_str());
-        return ended(out, kExitConnect);
-    }
     ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
-    ecuio_session_get_info(session, &info);
-    write_session(out, session, info);
-    out.flush();
-    install_handlers();
-    st = ecuio_session_start(session);
-    if (st != ECUIO_OK) {
-        write_error(out, st);
-        ecuio_session_destroy(session);
+    if (!open_started(out, args.uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
 
@@ -147,7 +133,7 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     Tally t;
     bool first = true;
     for (const uint32_t c : channels) {
-        st = visit_module(session, c, args, text, out, t);
+        const ecuio_status_t st = visit_module(session, c, args, text, out, t);
         if (st != ECUIO_OK && first) {
             write_error(out, st);
             ecuio_session_destroy(session);

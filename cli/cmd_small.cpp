@@ -35,6 +35,24 @@ namespace {
 // outcome, the read after it
 constexpr auto kClearWait = std::chrono::seconds(30);
 
+int clear_ended(Output& out, ecuio_session_t* session,
+                const cli::ClearResult& r)
+{
+    ecuio_session_destroy(session);
+    if (out.failed) {
+        return ended(out, kExitOk);
+    }
+    char buf[256];
+    cli::Line l(buf, sizeof buf);
+    cli::clear_end_line(l, r);
+    write_line(out, l);
+    out.flush();
+    if (!out.ok()) {
+        return kExitFailed;
+    }
+    return std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
+}
+
 } // namespace
 
 // The machine's CAN interfaces (ecuio/socketcan.h); none off Linux
@@ -61,22 +79,8 @@ int run_clear_command(const char* uri, uint32_t flags)
     Output out;
     write_start(out);
     ecuio_session_t* session = nullptr;
-    std::string detail;
-    ecuio_status_t st = create_within(out, uri, &session, &detail);
-    if (st != ECUIO_OK) {
-        write_error(out, st, detail.c_str());
-        return ended(out, kExitConnect);
-    }
     ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
-    ecuio_session_get_info(session, &info);
-    write_session(out, session, info);
-    out.flush();
-    install_handlers();
-    st = ecuio_session_start(session);
-    if (st != ECUIO_OK) {
-        write_error(out, st);
-        ecuio_session_destroy(session);
+    if (!open_started(out, uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
     const uint32_t channels = module_count(info);
@@ -89,19 +93,7 @@ int run_clear_command(const char* uri, uint32_t flags)
     io.stop = [] { return g_interrupted.load(); };
     const cli::ClearResult r =
         cli::run_clear(session, channels, flags, io, kClearWait);
-    ecuio_session_destroy(session);
-    if (out.failed) {
-        return ended(out, kExitOk);
-    }
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
-    cli::clear_end_line(l, r);
-    write_line(out, l);
-    out.flush();
-    if (!out.ok()) {
-        return kExitFailed;
-    }
-    return std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
+    return clear_ended(out, session, r);
 }
 
 namespace {
@@ -153,22 +145,8 @@ int run_module_clear_command(const ModuleClearArgs& args)
     Output out;
     write_start(out);
     ecuio_session_t* session = nullptr;
-    std::string detail;
-    ecuio_status_t st = create_within(out, args.uri, &session, &detail);
-    if (st != ECUIO_OK) {
-        write_error(out, st, detail.c_str());
-        return ended(out, kExitConnect);
-    }
     ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
-    ecuio_session_get_info(session, &info);
-    write_session(out, session, info);
-    out.flush();
-    install_handlers();
-    st = ecuio_session_start(session);
-    if (st != ECUIO_OK) {
-        write_error(out, st);
-        ecuio_session_destroy(session);
+    if (!open_started(out, args.uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
     std::vector<uint32_t> channels;
@@ -205,19 +183,7 @@ int run_module_clear_command(const ModuleClearArgs& args)
     };
     const cli::ClearResult r = cli::run_module_clear(
         session, channels, args.group, args.flags, io, kClearWait);
-    ecuio_session_destroy(session);
-    if (out.failed) {
-        return ended(out, kExitOk);
-    }
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
-    cli::clear_end_line(l, r);
-    write_line(out, l);
-    out.flush();
-    if (!out.ok()) {
-        return kExitFailed;
-    }
-    return std::strcmp(r.reason, "cleared") == 0 ? kExitOk : kExitFailed;
+    return clear_ended(out, session, r);
 }
 
 // A typed VIN's decode (ADR-0043), offline: spaces dropped and upper
