@@ -12,7 +12,7 @@ A mark means the tier runs for that area: `yes` (a few words say where, if it is
 | Mock and replay | yes | yes | yes | n/a | n/a | yes (replay reader) | n/a | yes (`mock://demo`) | n/a | n/a | [What is verified](#what-is-verified) |
 | ELM327 | yes (protocol) | yes | yes (URI and Bluetooth picker cases) | yes (every desktop platform) | n/a | yes | n/a | yes (serial-port picker) | yes (VX in ELM mode) | yes (MX+, VX; one car) | [Suites](#suites), [Gaps](#gaps) |
 | SocketCAN | yes (no bus) | yes | yes (Settings) | vcan (Linux CI) | n/a | yes | n/a | n/a | yes (desk bus) | yes (listening, one car) | [Suites](#suites), [Gaps](#gaps) |
-| J2534 and the surrogate | - | - | yes (Windows, link states) | yes (Windows, x64) | yes (dev machine) | yes (the pipe's replies) | n/a | yes (link-health recipe) | yes (VX, x86 DLL) | yes (VX, one car) | [Manual smoke](#manual-smoke-link-health-ui), [Gaps](#gaps) |
+| J2534 and the surrogate | - | - | yes (Windows, link states) | yes (Windows, x64) | yes (CI and the dev machine) | yes (the pipe's replies) | n/a | yes (link-health recipe) | yes (VX, x86 DLL) | yes (VX, one car) | [Manual smoke](#manual-smoke-link-health-ui), [Gaps](#gaps) |
 | Decoding, signal files and plugins | yes | yes | yes | n/a | n/a | yes | n/a | - | - (the bench sessions had no bus) | yes (one car) | [What is verified](#what-is-verified) |
 | Request engine and diagnostics (probe, identification, trouble codes, clearing, extended session) | yes | yes | yes (diagnostics page) | yes (the fakes' ECU) | n/a | yes (engine, ISO-TP, replies) | n/a | - | yes | yes (one ECU, or two, per feature) | [Gaps](#gaps) |
 | Plugins' operations: a module's memory copied (the file, the plan, the run and its envelope) | yes | - | - | yes (the fakes' ECU; vcan on Linux) | yes (dev machine) | yes (the file, the run's machine) | n/a | - | - | - | The inventory's rows under [plugins](testing-inventory.md#decoding-signal-files-and-plugins) and [the request engine](testing-inventory.md#request-engine-and-diagnostics) |
@@ -43,7 +43,6 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 - A sleep in session time has run on Android only: no CI runner or WSL VM can sleep.
 - The Win32 serial port has no automated test: Windows has no built-in virtual COM pair, so it is checked at BENCH and on the vehicle.
 - CI never launches the desktop app, and the QML tests read properties, not pixels: drawing, gauges, layout at each width, focus rings and the GPU backends are manual smoke only.
-- The cross-arch configuration never runs in CI: it runs on the dev machine.
 - The release zip has run on a PC without Visual Studio only on mock data; no adapter has been connected on such a PC.
 - ThreadSanitizer, the Python notebook example and Discovery's registry read (it needs elevation) run by hand or not at all: no CI job carries them.
 
@@ -67,7 +66,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 | **Bridge** | Qt bridge and models, headless (`Qt6::Core` only) against the real 50 ms mock worker | CI on Windows, macOS and Linux, and locally |
 | **QML** | The app's QML module against a real bridge (Qt Quick Test, `test_qml`), offscreen on the software renderer. Pages are built and bound as in the app, and checked through their properties (color, text, visibility), not their pixels | CI on Windows, macOS and Linux, and locally. The link states past ok need the fake vendor DLL, so they run on Windows only |
 | **HARNESS** | The J2534 stack end to end against the in-tree fake vendor DLL; the ELM327 transport against the in-tree fake ELM327, behind its port opener, a loopback socket, an app stream and (Linux, macOS) a pseudo-terminal | J2534: CI on Windows (same-arch, all x64). ELM327: CI on every desktop platform |
-| **Cross-arch** | HARNESS with an x64 test process driving an x86 surrogate and an x86 fake | Dev machine only; needs environment variables ([development.md](development.md#running-tests)) |
+| **Cross-arch** | HARNESS with an x64 test process driving an x86 surrogate and an x86 fake | CI's `win-cross` job on Windows, and the dev machine; needs environment variables ([development.md](development.md#running-tests)) |
 | **Fuzzing** | libFuzzer harnesses, one for each parser of input from outside and one stateful harness (a requesting session's engine and ISO-TP against an ECU on a simulated bus), all run under ASan (and UBSan with Clang) and checking their contracts on every input. Not ctest cases: a time-bounded fuzzer would make a green suite stop meaning green. [fuzz/README.md](../fuzz/README.md) lists each harness and what it checks | CI `fuzz` job (Linux, Clang), 60 s per harness (the JSON, signal-file, plugin and OBDb harnesses started from the seeds `fuzz/seeds.py` builds from the committed fixtures), crashing inputs uploaded; locally with MSVC's libFuzzer in a tree of its own |
 | **Simulator smoke** | The iOS app installs and launches on the iOS Simulator, QML loads, and the app is still running 45 s later. Nothing drives the UI. A pass doesn't prove the app drew anything, so look at the screenshots. | CI on request: a manual run with `ios_smoke` ticked (`smoke_only` instead skips the other platform jobs), or `[ios-smoke]` in the commit message (`ios-simulator-smoke`, Intel macOS runner) |
 | **Manual smoke** | Running the app: layout, Dashboard gauges, LiveView, strip chart, Settings picker against the live registry and the machine's serial ports | Dev machine |
@@ -109,8 +108,8 @@ view once all three legs have uploaded. `scripts/coverage.sh` runs the same meas
   recorder). A line counts as covered when any test binary ran it.
 - **Not counted:** QML and its JavaScript, which `test_qml` exercises
   but OpenCppCoverage can't see; `app/main.cpp`, which no test links;
-  the x86 surrogate, because CI never runs the cross-arch
-  configuration; and the tests and fake DLLs themselves. There's no
+  the x86 surrogate, which only the cross-arch run (`win-cross`, no
+  coverage tool) loads; and the tests and fake DLLs themselves. There's no
   branch coverage. Two cases are left out of the coverage run (the
   reason is in `scripts/coverage.sh`): they fail under the tool on CI's
   runners and pass natively.

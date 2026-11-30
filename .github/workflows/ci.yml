@@ -1194,6 +1194,44 @@ jobs:
         shell: bash
         run: build/tests/bench_bridge.exe --load | tee -a "$GITHUB_STEP_SUMMARY"
 
+  win-cross:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: py32
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x86
+          update-environment: false
+      - name: Install pytest for the x86 Python
+        env:
+          PY32: ${{ steps.py32.outputs.python-path }}
+        run: |
+          & $env:PY32 -m venv "$env:RUNNER_TEMP\py32"
+          & "$env:RUNNER_TEMP\py32\Scripts\python.exe" -m pip install --require-hashes -r .github/pytest-requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Configure the x86 and x64 trees
+        run: |
+          cmake -B build-win32 -A Win32 -DHAVNE_BUILD_CORE_ONLY=ON -DPython3_EXECUTABLE="$env:RUNNER_TEMP\py32\Scripts\python.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake -B build -A x64 -DHAVNE_BUILD_CORE_ONLY=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build and run the cross-arch suites
+        shell: bash
+        env:
+          ECUIO_PYTEST_REQUIRED: '1'
+        run: scripts/verify.sh --cross-only | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-cross-logs
+          path: Testing/verify/*.log
+          retention-days: 7
+
   # The Visual Studio generator is what release.yml builds with, but win-build
   # and win-coverage use Ninja (a compiler cache needs it). This job keeps the
   # generator, the multi-config layout and /Zi in CI: core, the shared
