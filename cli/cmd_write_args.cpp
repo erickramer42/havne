@@ -38,16 +38,10 @@ constexpr WriteOption kWriteOptions[] = {
     {"--folder", "--folder takes one folder", &WriteArgs::folder},
     {"--current", "--current takes one copy's name", &WriteArgs::current},
     {"--raw", "--raw takes one file", &WriteArgs::raw},
-    {"--consent-store", "--consent-store takes one file",
-     &WriteArgs::consent_store},
     {"--security-store", "--security-store takes one file",
      &WriteArgs::security_store},
     {"--vehicle", "--vehicle takes one label", &WriteArgs::vehicle},
 };
-
-constexpr char kBatteryWords[] =
-    "connect a battery charger or power supply first, set to its "
-    "power-supply mode: a write needs steady power from start to end";
 
 constexpr size_t kImageFileMost = 64u * 1024u * 1024u;
 
@@ -79,6 +73,7 @@ Option flag_option(const char* w, WriteArgs* a)
 {
     bool* to = std::strcmp(w, "--parked") == 0            ? &a->parked
                : std::strcmp(w, "--battery-support") == 0 ? &a->battery
+               : std::strcmp(w, "--yes") == 0             ? &a->yes
                                                           : nullptr;
     if (to == nullptr) {
         return Option::other;
@@ -440,34 +435,14 @@ int bind_image(WriteArgs* a)
     }
 }
 
-int confirm_battery(WriteArgs* a)
-{
-    if (a->battery) {
-        return -1;
-    }
-    if (!stdin_is_terminal()) {
-        std::fprintf(stderr, "havne-cli: %s, then give --battery-support\n",
-                     kBatteryWords);
-        return kExitUsage;
-    }
-    std::fprintf(stderr,
-                 "havne-cli: %s.\nType yes once it is: ", kBatteryWords);
-    std::fflush(stderr);
-    char line[16] = {};
-    if (std::fgets(line, sizeof line, stdin) != nullptr &&
-        cli::dump_said_yes(line)) {
-        a->battery = true;
-        return -1;
-    }
-    std::fprintf(stderr, "havne-cli: not confirmed: nothing was asked of the "
-                         "module\n");
-    return kExitUsage;
-}
-
 int cmd_write(int argc, char** argv, cli::WriteKind kind)
 {
     WriteArgs a;
     a.kind = kind;
+    if (!take_consent_store(argc, argv, &a.consent_store)) {
+        usage(stderr);
+        return kExitUsage;
+    }
     int rc = read_write(argc, argv, &a);
     rc = rc >= 0 ? rc : check_write_args(&a);
     rc = rc >= 0 ? rc : use_plugin(a.plugin, a.uri);
@@ -475,8 +450,7 @@ int cmd_write(int argc, char** argv, cli::WriteKind kind)
     rc = rc >= 0 ? rc : pick_folder(&a);
     rc = rc >= 0 ? rc : bind_image(&a);
     rc = rc >= 0 ? rc : need_consent(a.uri, a.plugin, a.consent_store);
-    rc = rc >= 0 ? rc : confirm_parked(&a);
-    rc = rc >= 0 ? rc : confirm_battery(&a);
+    rc = rc >= 0 ? rc : check_run_words(a, true);
     return rc >= 0 ? rc : run_write(a);
 }
 

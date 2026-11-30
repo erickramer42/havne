@@ -37,7 +37,8 @@ from cli_kit import Emulator, of_type  # noqa: E402
 
 
 def run(cli, args, env=None):
-    done = subprocess.run([cli] + args, capture_output=True, env=env)
+    done = subprocess.run([cli] + args, capture_output=True, env=env,
+                          stdin=subprocess.DEVNULL)
     return (done.returncode,
             done.stdout.decode("utf-8").replace("\r\n", "\n"),
             done.stderr.decode("utf-8", "replace").replace("\r\n", "\n"))

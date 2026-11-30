@@ -306,3 +306,32 @@ TEST(CliWriteLineTest, TheHashIsSha256)
                         million.size()),
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
+
+TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
+{
+    const struct {
+        cli::Confirm kind;
+        uint32_t closing;
+        std::vector<std::string> added;
+    } rows[] = {
+        {cli::Confirm::dump, 0, {}},
+        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR, {"clear-module"}},
+        {cli::Confirm::dump,
+         ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY,
+         {"clear-every"}},
+        {cli::Confirm::flash,
+         ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR,
+         {"closing-routine", "clear-module"}},
+    };
+    for (const auto& row : rows) {
+        const std::vector<std::string> plain = keys_of(row.kind);
+        std::vector<std::string> added;
+        for (const cli::ConfirmLine& l :
+             cli::confirm_lines(row.kind, 2, 1, row.closing)) {
+            if (!has(plain, l.key.c_str())) {
+                added.push_back(l.key);
+            }
+        }
+        EXPECT_EQ(added, row.added) << row.closing;
+    }
+}

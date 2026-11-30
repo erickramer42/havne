@@ -1343,6 +1343,9 @@ if(TARGET havne-cli)
         add_test(NAME CliDumpTest.AnIdentityPastTheWaitEndsTheStart
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late-out
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+        add_test(NAME CliDumpTest.OneYesCoversTheRunAndItsClosingClear
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} clear
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
         add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses
             COMMAND ${Python3_EXECUTABLE} ${_cli_consent} classes
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
@@ -1353,6 +1356,7 @@ if(TARGET havne-cli)
             CliDumpTest.AnInterruptBeforeTheStartAsksNothing
             CliDumpTest.AStartWaitsForTheModulesIdentity
             CliDumpTest.AnIdentityPastTheWaitEndsTheStart
+            CliDumpTest.OneYesCoversTheRunAndItsClosingClear
             PROPERTIES TIMEOUT 180)
         if(WIN32)
             add_test(NAME CliDumpTest.AKernelReadWarnsAndKeepsTheCode
@@ -1785,6 +1789,12 @@ if(TARGET havne-cli)
         "--out <folder>")
     app_cli_usage_says(DumpParkedTwiceIsUsage
         "dump|mock://x|--parked|--parked" "--parked is given once")
+    app_cli_usage_says(DumpYesTwiceIsUsage
+        "dump|mock://x|--yes|--yes" "--yes is given once")
+    app_cli_usage_says(DumpAConsentNotHexIsUsage
+        "dump|mock://x|--consent|0123456z" "its first 8 or more digits")
+    app_cli_usage_says(StreamAConsentTooShortIsUsage
+        "stream|mock://x|--consent|0123456" "its first 8 or more digits")
     app_cli_usage_says(DumpAnOptionTwiceIsUsage
         "dump|mock://x|--out|a|--out|b" "--out takes one folder")
     app_cli_usage_says(DumpSeveralPlansNoneNamedIsUsage
@@ -1831,6 +1841,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteBatteryTwiceIsUsage
         "flash|mock://x|--battery-support|--battery-support"
         "--battery-support is given once")
+    app_cli_usage_says(WriteYesTwiceIsUsage
+        "restore|mock://x|--yes|--yes" "--yes is given once")
     app_cli_usage_says(WriteAFolderTwiceIsUsage
         "recover|mock://x|--folder|a|--folder|b" "--folder takes one folder")
     app_cli_usage_says(WriteAThirdPositionalIsUsage

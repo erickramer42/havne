@@ -90,6 +90,8 @@ struct OperationArgs {
     const char* plugin = nullptr;
     const char* operation = nullptr;
     bool parked = false;
+    bool battery = false;
+    bool yes = false;
     const char* consent_store = nullptr;
     const char* security_store = nullptr;
     const char* vehicle = nullptr;
@@ -111,7 +113,6 @@ struct WriteArgs : OperationArgs {
     const char* current = nullptr;
     const char* copy = nullptr;
     const char* raw = nullptr;
-    bool battery = false;
     bool own = false;
     const char* own_file = nullptr;
     std::string own_sha;
@@ -225,9 +226,6 @@ int plugins_consent(int argc, char** argv);
 // on (a record found, or none needed), else the exit code, the refusal's
 // words on standard error and nothing on standard output
 int need_consent(const char* uri, const char* package, const char* store_named);
-// --consent-store <path> taken out of argv (argc shrinks by two): *store its
-// path, NULL for none; false with words on standard error for one with no
-// path or given twice
 bool take_consent_store(int& argc, char** argv, const char** store);
 
 // cmd_signals.cpp

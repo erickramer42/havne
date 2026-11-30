@@ -70,7 +70,8 @@ class Case:
         args = [command, self.uri(), "--plugin", plugin or self.plugin,
                 "--consent-store", self.store(),
                 "--security-store", os.path.join(self.d, "security.json"),
-                "--vehicle", "bench", "--parked", "--battery-support"]
+                "--vehicle", "bench", "--parked", "--battery-support",
+                "--yes"]
         return args + (["--folder", self.backups] if folder else []) + \
             list(extra)
 

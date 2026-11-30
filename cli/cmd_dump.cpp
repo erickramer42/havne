@@ -1,3 +1,4 @@
+#include "confirm_lines.h"
 #include "dump_lines.h"
 #include "operation_run.h"
 #include "operation_words.h"
@@ -33,8 +34,6 @@ constexpr DumpOption kDumpOptions[] = {
     {"--plugin", "--plugin takes one package", &DumpArgs::plugin},
     {"--out", "--out takes one folder", &DumpArgs::out},
     {"--operation", "--operation takes one plan's id", &DumpArgs::operation},
-    {"--consent-store", "--consent-store takes one file",
-     &DumpArgs::consent_store},
     {"--security-store", "--security-store takes one file",
      &DumpArgs::security_store},
     {"--vehicle", "--vehicle takes one label", &DumpArgs::vehicle},
@@ -57,11 +56,15 @@ int read_dump(int argc, char** argv, DumpArgs* a)
 {
     for (int i = 2; i < argc; ++i) {
         const char* w = argv[i];
-        if (std::strcmp(w, "--parked") == 0) {
-            if (a->parked) {
-                return dump_usage("--parked is given once");
+        bool* flag = std::strcmp(w, "--parked") == 0 ? &a->parked
+                     : std::strcmp(w, "--yes") == 0  ? &a->yes
+                                                     : nullptr;
+        if (flag != nullptr) {
+            if (*flag) {
+                std::fprintf(stderr, "havne-cli: %s is given once\n", w);
+                return kExitUsage;
             }
-            a->parked = true;
+            *flag = true;
             continue;
         }
         if (const DumpOption* o = option_of(w)) {
@@ -100,8 +103,7 @@ int start_plan(Output& out, ecuio_session_t* session, const DumpArgs& a)
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags =
-        ECUIO_OPERATION_MAY_UNLOCK | (a.parked ? ECUIO_OPERATION_PARKED : 0u);
+    r.flags = run_flags(a);
     const auto until =
         std::chrono::steady_clock::now() +
         std::chrono::milliseconds(env_ms("HAVNE_CLI_CONNECT_MS", kTalkingMs));
@@ -179,7 +181,7 @@ int finish(Output& out, const ecuio_operation_state_t& s, const DumpArgs& a)
     return verified == 1 ? kExitOk : kExitFailed;
 }
 
-int run_plan(Output& out, ecuio_session_t* session, const DumpArgs& a,
+int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
              uint32_t channels)
 {
     uint32_t channel = 0;
@@ -198,6 +200,13 @@ int run_plan(Output& out, ecuio_session_t* session, const DumpArgs& a,
     }
     if (!talking && !g_interrupted.load()) {
         return kExitConnect;
+    }
+    if (!g_interrupted.load()) {
+        write_run_lines(out, session, a, channel, cli::Confirm::dump);
+        out.flush();
+        if (!ask_run(&a, false)) {
+            return kExitUsage;
+        }
     }
     const int refused =
         g_interrupted.load() ? kNotStarted : start_plan(out, session, a);
@@ -220,8 +229,9 @@ int run_plan(Output& out, ecuio_session_t* session, const DumpArgs& a,
 
 } // namespace
 
-int run_dump(const DumpArgs& a)
+int run_dump(const DumpArgs& args)
 {
+    DumpArgs a = args;
     Output out;
     ecuio_session_t* session = nullptr;
     std::string detail;
@@ -253,6 +263,10 @@ int run_dump(const DumpArgs& a)
 int cmd_dump(int argc, char** argv)
 {
     DumpArgs a;
+    if (!take_consent_store(argc, argv, &a.consent_store)) {
+        usage(stderr);
+        return kExitUsage;
+    }
     int rc = read_dump(argc, argv, &a);
     if (rc >= 0) {
         return rc;
@@ -269,7 +283,7 @@ int cmd_dump(int argc, char** argv)
     if (rc >= 0) {
         return rc;
     }
-    rc = confirm_parked(&a);
+    rc = check_run_words(a, false);
     if (rc >= 0) {
         return rc;
     }

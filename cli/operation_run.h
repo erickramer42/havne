@@ -1,6 +1,8 @@
 #ifndef HAVNE_CLI_OPERATION_RUN_H
 #define HAVNE_CLI_OPERATION_RUN_H
 
+#include "confirm_lines.h"
+
 #include "commands.h"
 #include "common.h"
 
@@ -9,6 +11,7 @@
 #include "ecuio/plugin.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace cmd {
 
@@ -18,7 +21,15 @@ int dump_usage(const char* words);
 bool plan_at(uint32_t i, ecuio_plugin_operation_t* o);
 int pick_plan(OperationArgs* a);
 bool stdin_is_terminal();
-int confirm_parked(OperationArgs* a);
+bool said_yes(const char* asked);
+uint32_t closing_confirm(uint32_t index);
+uint32_t run_flags(const OperationArgs& a);
+int check_run_words(const OperationArgs& a, bool write);
+void write_run_lines(Output& out, const ecuio_session_t* session,
+                     const OperationArgs& a, uint32_t channel,
+                     cli::Confirm kind);
+bool ask_run(OperationArgs* a, bool write);
+void write_confirm(Output& out, const std::vector<cli::ConfirmLine>& lines);
 void write_plan(Output& out, uint32_t index);
 bool arm_store(Output& out, ecuio_session_t* session, const OperationArgs& a);
 bool plan_channel(Output& out, ecuio_session_t* session, uint32_t index,
