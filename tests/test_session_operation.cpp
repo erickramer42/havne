@@ -55,7 +55,7 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
     v = b.state();
     EXPECT_EQ(v.generation, 1u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_CHECKING);
-    EXPECT_EQ(v.bytes_total, 2u * (kLowBytes + kHighBytes));
+    EXPECT_EQ(v.bytes_total, kLowBytes + kHighBytes);
     v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_DONE);
@@ -79,7 +79,7 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
     EXPECT_STREQ(info.operation, "copy");
     EXPECT_STREQ(info.scheme, "j2534");
     EXPECT_EQ(info.unlocks, 1u);
-    EXPECT_EQ(info.passes, 2u);
+    EXPECT_EQ(info.passes, 1u);
     Bytes image(kLowBytes + kHighBytes);
     size_t count = 0;
     ASSERT_EQ(
@@ -144,7 +144,7 @@ TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)
         EXPECT_TRUE(of_the_run(q) || q == kKeep) << "request " << i;
     }
     /* The order: the engine's and the vehicle's speed, one unlock, the
-     * identifiers, each range twice, the identifiers again */
+     * identifiers, each range once, the identifiers again */
     std::vector<Bytes> run;
     for (size_t i = from; i < to; ++i) {
         if (of_the_run(b.sent[i])) {
@@ -163,9 +163,9 @@ TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)
     EXPECT_EQ(run[run.size() - 2], sim_memory_test::kHardware);
     EXPECT_EQ(run.back(), sim_memory_test::kSoftware);
     EXPECT_EQ(b.count(0x27, from), 2u) << "one seed and its key";
-    EXPECT_EQ(b.count(0x23, from), 2u * (kLowBytes / 256));
-    EXPECT_EQ(b.count(0x35, from), 2u) << "the upload opened once a reading";
-    EXPECT_EQ(b.count(0x37, from), 2u);
+    EXPECT_EQ(b.count(0x23, from), kLowBytes / 256);
+    EXPECT_EQ(b.count(0x35, from), 1u) << "the upload opened once";
+    EXPECT_EQ(b.count(0x37, from), 1u);
     b.passes(6);
     EXPECT_EQ(b.sent.back(), kRow) << "the rotation goes on after the run";
 }
@@ -312,7 +312,7 @@ TEST(SessionOperationTest, ARequestTooLongForTheAdapterIsRefusedBeforeASeed)
     ASSERT_EQ(fits.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = fits.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(fits.count(0x23), 2u * (kLowBytes / 128));
+    EXPECT_EQ(fits.count(0x23), kLowBytes / 128);
 }
 
 } // namespace

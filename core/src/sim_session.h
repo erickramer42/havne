@@ -329,7 +329,8 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
             now_us, req, len, out);
     }
     ecuio_sim_security_between(s.security);
-    if (s.kernel.running && s.kernel.faults.silent) {
+    if ((s.kernel.running && s.kernel.faults.silent) ||
+        (len > 0 && ecuio_sim_kernel_gone(s.kernel, now_us, req[0]))) {
         *handled = true;
         return 0;
     }
@@ -341,8 +342,11 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
     if (s.memory.vin != nullptr && len > 0 &&
         ecuio_sim_kernel_service(s.kernel, req)) {
         *handled = true;
-        return ecuio_sim_kernel_answer(s.kernel, s.security, s.programming, req,
-                                       len, out);
+        const bool was = s.kernel.running;
+        const uint32_t n = ecuio_sim_kernel_answer(
+            s.kernel, s.security, s.programming, req, len, out);
+        s.kernel.started_us = was ? s.kernel.started_us : now_us;
+        return n;
     }
     if (s.memory.vin != nullptr && len > 0 &&
         ecuio_sim_memory_service(req[0])) {

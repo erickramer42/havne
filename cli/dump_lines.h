@@ -139,7 +139,7 @@ inline void dump_line(Line& l, const ecuio_operation_state_t& s,
     const std::string hash = saved ? dump_name_hash(s.name) : "";
     dump_text_or_null(l, hash.c_str());
     l.key("bytes");
-    l.u64(s.bytes_total / 2u);
+    l.u64(s.bytes_total);
     l.key("verified");
     l.raw(verified < 0 ? "null" : verified ? "true" : "false");
     l.key("nrc");

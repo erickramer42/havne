@@ -120,7 +120,7 @@ def saved_case(cli, plain, lib_path, d):
     if [r.get("id") for r in of_type(rows, "operation")] != ["copy"]:
         return f"saved: the plan's line {of_type(rows, 'operation')!r}"
     phases = [p["phase"] for p in of_type(rows, "phase")]
-    for want in ("reading", "comparing", "done"):
+    for want in ("reading", "done"):
         if want not in phases:
             return f"saved: no {want} phase in {phases!r}"
     if kept(d) != [dumps[0]["name"]] or dumps[0]["sha256"] not in \
@@ -345,7 +345,7 @@ def claimed_case(cli, claimed, uri, d):
 
 
 HELD_SIM = ("mock://sim?values=parked&kernel=1&mem=block:82"
-            "&faults=pending:80&pending_ms=6000:36")
+            "&faults=pending:40&pending_ms=6000:36")
 
 
 class BusSim:

@@ -18,6 +18,8 @@ using kernel_test::Kernel;
 constexpr uint32_t kBytes = 0x4000;
 constexpr uint16_t kBlock = 0x22;
 constexpr int64_t kHeldUs = 6000 * kMs;
+constexpr int64_t kBurstUs = 150 * kMs; /* a block's reply streaming in */
+constexpr int64_t kEveryUs = 2000 * kMs;
 const std::vector<size_t> kHeldAt = {100, 250, 400};
 const char kNoKeepAlive[] = R"([{"request": "10 82"}])";
 
@@ -59,7 +61,9 @@ void hold_blocks(Bench& b, std::vector<int64_t>* asked_at)
         }
         const size_t n = ++*nth;
         if (std::find(kHeldAt.begin(), kHeldAt.end(), n) == kHeldAt.end()) {
-            return false;
+            out->frames = {b.node.ask(q)};
+            out->first_us = kBurstUs;
+            return true;
         }
         asked_at->push_back(b.now);
         const Bytes wait = {0x7F, 0x36, 0x78};
@@ -113,16 +117,26 @@ TEST(SessionOperationTest,
     }
     ASSERT_LT(first, b.functional.size());
     for (size_t i = first + 1; i < b.functional.size(); ++i) {
-        EXPECT_LE(b.functional_at[i] - b.functional_at[i - 1],
-                  2000 * kMs + 2 * ECUIO_ENGINE_GAP_US + 100 * kMs)
+        const int64_t at = b.functional_at[i];
+        EXPECT_LE(at - b.functional_at[i - 1],
+                  kEveryUs + kEveryUs / 4 + 2 * ECUIO_ENGINE_GAP_US + 100 * kMs)
             << i;
+        const size_t last = b.functional_after[i] - 1;
+        const bool waiting = std::any_of(held.begin(), held.end(),
+                                         [at](int64_t t) {
+                                             return at > t && at <= t + kHeldUs;
+                                         });
+        if (!waiting && is_block_ask(b.sent[last])) {
+            EXPECT_GE(at - b.sent_at[last], kBurstUs)
+                << i << ": never while a block's reply streams in";
+        }
     }
     size_t blocks = 0;
     for (const Bytes& q : b.sent) {
         blocks += is_block_ask(q) ? 1u : 0u;
     }
-    EXPECT_EQ(blocks, 2u * (kBytes / (kBlock - 2u)))
-        << "the code read twice, no block asked again";
+    EXPECT_EQ(blocks, kBytes / (kBlock - 2u))
+        << "the code read once, no block asked again";
     EXPECT_EQ(b.node.s.kernel.downloads, 1u);
     EXPECT_EQ(b.node.s.kernel.starts, 1u);
     const std::vector<std::string> names = b.files();

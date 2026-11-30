@@ -7,7 +7,7 @@ namespace ecuio_operation {
 
 struct no_sink {
     bool room(uint32_t) const { return true; }
-    void data(uint32_t, uint32_t, uint64_t, const uint8_t*, uint32_t) {}
+    void data(uint32_t, uint64_t, const uint8_t*, uint32_t) {}
     void ident(uint32_t, const uint8_t*, size_t) {}
 };
 

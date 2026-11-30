@@ -112,7 +112,7 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
         ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = session_operation::ended(s.get());
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_EQ(v.bytes_done, 2u * kLowBytes);
+        EXPECT_EQ(v.bytes_done, kLowBytes);
         ASSERT_EQ(files(), std::vector<std::string>{v.name});
         EXPECT_EQ(session_operation::image_at(folder_.at(v.name)), memory);
     }

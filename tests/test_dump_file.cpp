@@ -72,7 +72,7 @@ TEST(DumpFileTest, ABuiltFileReadsBackThroughEveryGetter)
     EXPECT_EQ(info.range_count, 2u);
     EXPECT_EQ(info.ident_count, 2u);
     EXPECT_EQ(info.calibration_count, 2u);
-    EXPECT_EQ(info.passes, 2u);
+    EXPECT_EQ(info.passes, 1u);
     EXPECT_EQ(info.seconds, 41u);
     EXPECT_EQ(info.volts_mv, 12450u);
     EXPECT_EQ(info.volts_min_mv, 12310u);
