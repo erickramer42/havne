@@ -54,14 +54,12 @@ typedef void (*fn_inject_frame)(const unsigned char*, unsigned long,
                                 unsigned long, unsigned long, unsigned long);
 typedef void (*fn_get_connect_params)(unsigned long*, unsigned long*,
                                       unsigned long*);
-typedef void (*fn_set_filter_gating)(int);
 typedef void (*fn_get_write_count)(unsigned long*);
 typedef void (*fn_get_recorded_write)(unsigned long, unsigned char*,
                                       unsigned long*, unsigned long*);
 typedef void (*fn_get_last_filter_start)(unsigned long*, unsigned long*,
                                          unsigned char*, unsigned char*,
                                          unsigned long*);
-typedef void (*fn_get_last_filter_stop)(unsigned long*);
 
 inline fake_control::Page* fake_page()
 {
@@ -79,12 +77,6 @@ inline void page_inject(const unsigned char* data, unsigned long size,
                             is_extended ? ECUIO_PT_CAN_29BIT_ID : 0u)) {
         ADD_FAILURE() << "the fake's inbox is full";
     }
-}
-
-inline void page_set_gating(int enable)
-{
-    fake_control::set(fake_page(), "ECUIO_FAKE_FILTER_GATING",
-                      enable ? "1" : nullptr);
 }
 
 inline void page_write_count(unsigned long* count)
@@ -115,11 +107,6 @@ inline void page_last_filter(unsigned long* id, unsigned long* type,
     memcpy(mask, f.mask, fake_control::kFilterMax);
     memcpy(pattern, f.pattern, fake_control::kFilterMax);
     *len = f.len;
-}
-
-inline void page_last_stop(unsigned long* id)
-{
-    *id = fake_control::last_stopped(fake_page());
 }
 
 struct StreamCapture {
@@ -157,11 +144,9 @@ inline void capture_cb(const ecuio_frame_t* frame, void* user_data)
 class J2534AdoptionTest : public ::testing::Test {
 protected:
     fn_inject_frame inject = page_inject;
-    fn_set_filter_gating set_gating = page_set_gating;
     fn_get_write_count get_write_count = page_write_count;
     fn_get_recorded_write get_recorded_write = page_recorded_write;
     fn_get_last_filter_start get_last_filter = page_last_filter;
-    fn_get_last_filter_stop get_last_stop = page_last_stop;
 
     void SetUp() override
     {

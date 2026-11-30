@@ -36,7 +36,7 @@ before the check is caught too. Either way the open fails with
   variable only relocates its surrogate: it must be an absolute path
   to an existing file of that exe's name, or the open fails with the
   reason in the session log
-  (`J2534SurrogateTest.SurrogateExeOverrideIsRestricted`). A missing
+  (`J2534SurrogateTest.TheSurrogateIsTheOneItWasBuiltAndNamedFor`). A missing
   exe fails the session ("no surrogate (<exe>): none next to the
   app"); nothing falls back to loading the DLL in the app.
   The spawn line names the exe and says when it came from the
@@ -226,7 +226,7 @@ names every missing export, so the log alone identifies the gap;
   The blocked-open test fails at its window instead of burning 8 s.
 - `ECUIO_SUR_TEST_FINGERPRINT`: replaces the child's build
   fingerprint, so it stands in for a child from another build and
-  refuses every `OP_OPEN`. `MismatchedFingerprintRefusesOpenBeforeVendor`
+  refuses every `OP_OPEN`. `TheSurrogateIsTheOneItWasBuiltAndNamedFor`
   uses it.
 - `ECUIO_SUR_TEST_REPLY_TWICE=<opcode>`: the child sends its first
   reply to that opcode twice (never `OP_READ`'s), putting the pipe one
@@ -285,7 +285,7 @@ names every missing export, so the log alone identifies the gap;
   `AVendorDllThatCrashesEndsOnlyItsChild` sets it mid-session.
 - `ECUIO_FAKE_ZERO_IDS`: `1` makes `PassThruOpen` return device 0 and
   `PassThruConnect` channel 0, read at open.
-  `DeviceAndChannelIdZeroAreRealIds` uses it.
+  `OpenConnectFilterAndWriteRoundTrip` uses it.
 - `ECUIO_FAKE_READ_STATUS`: makes every fake `ReadMsgs` return the
   given vendor status with no messages (for example `0x09` for a
   quiet bus, `0x07` for a dead adapter). Re-read on every call, and
@@ -293,14 +293,12 @@ names every missing export, so the log alone identifies the gap;
 - `ECUIO_FAKE_UNTOUCHED_COUNT_STATUS`: makes every fake `ReadMsgs`
   return the given status with the caller's count and message buffer
   left as passed, emulating a vendor that doesn't write its outputs on
-  error. `UntouchedCountUnderHardErrorReportsUnhealthy` (both
-  backends) and `HardErrorUntouchedCountDeliversNoFrames` (surrogate)
-  use it.
+  error. `HardErrorUntouchedCountDeliversNoFrames` uses it.
 - `ECUIO_FAKE_WRITE_STATUS`: makes every fake `WriteMsgs` return
   the given status without recording the message or queuing a
   response, leaving the count as passed: the VX's no-ACK write
   failure. Re-read on every call. `WriteFailureLatchesRequestFailedAndClears`
-  and `HardReadFailureOutranksRequestFailed` use it.
+  uses it.
 - `ECUIO_FAKE_WRITE_ZERO_COUNT`: `1` makes every fake `WriteMsgs`
   return `STATUS_NOERROR` with a count of 0, recording and answering
   nothing: a vendor reporting success for a message it never sent.
