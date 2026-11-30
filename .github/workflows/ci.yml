@@ -14,7 +14,7 @@ on:
   pull_request:
     branches: [main]
   # Actions > CI > Run workflow, or: gh workflow run ci.yml --ref <branch>
-  # [-f ios_smoke=true | -f smoke_only=true]. A manual run skips the
+  # [-f ios_smoke=true | -f smoke_only=true] [-f all=true]. A manual run skips the
   # 20-minute iOS simulator smoke unless
   # asked: ios_smoke adds it to the whole run, smoke_only runs it with
   # core-and-tests alone. [ios-smoke] in a pushed commit's message also
@@ -76,6 +76,12 @@ on:
           newest of dev's)
         type: string
         default: ''
+      all:
+        description: >-
+          Run every job on a lane branch, whatever its diff from dev
+          (a run on dev or main always does)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -116,16 +122,20 @@ env:
 jobs:
   # Whether the change is docs alone. A pull request is judged on its diff
   # from the base's merge-base, a push on the diff from the commit it
-  # replaced; a manual run, a push whose diff git can't give (a forced
-  # push's old tip is gone) and an [ios-smoke] request are never docs-only.
-  # Every other job needs this one and skips on docs_only == 'true'
-  # (release.yml's gate tells such a run from a full one by
-  # core-and-tests, which it reads as having run).
+  # replaced, a manual run on a lane branch on its diff from dev's
+  # merge-base; a manual run on dev or main or with all=true, a diff git
+  # can't give (a forced push's old tip is gone) and an iOS smoke request
+  # are never docs-only. Every other job needs this one and skips on
+  # docs_only == 'true' (release.yml's gate tells such a run from a full
+  # one by core-and-tests, which it reads as having run). A lane branch's
+  # manual run whose diff stays in the app, its tests and QML also skips
+  # core-and-tests, core-sanitizers and fuzz (core == 'no').
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      core: ${{ steps.scope.outputs.core }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,13 +151,21 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
           MESSAGE: ${{ github.event.head_commit.message }}
+          REF: ${{ github.ref }}
+          ALL: ${{ inputs.all }}
+          SMOKE: ${{ inputs.ios_smoke || inputs.smoke_only }}
         run: |
           docs_only=false
-          reason='a manual run runs everything'
+          core=yes
+          reason='a manual run on dev or main, or with all=true, runs everything'
           range=()
           case "$EVENT" in
             pull_request) range=("$BASE_SHA...$HEAD_SHA") ;;
             push) range=("$BEFORE" "$AFTER") ;;
+            workflow_dispatch)
+              if [ "$REF" != refs/heads/dev ] && [ "$REF" != refs/heads/main ] && [ "$ALL" != true ] && [ "$SMOKE" != true ]; then
+                base=$(git merge-base origin/dev "$AFTER") && range=("$base" "$AFTER")
+              fi ;;
           esac
           if [[ "$MESSAGE" == *'[ios-smoke]'* ]]; then
             reason='the commit asks for the iOS smoke'
@@ -162,13 +180,20 @@ jobs:
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
+            if [ "$EVENT" = workflow_dispatch ] && [ "$docs_only" = false ]; then
+              judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) || judged='core=yes'
+              echo "$judged"
+              core=$(sed -n 's/^core=//p' <<< "$judged")
+              [ "$core" = no ] || core=yes
+            fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason" >> "$GITHUB_STEP_SUMMARY"
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
 
   core-and-tests:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # actions: read lists and downloads dev's seed artifact
@@ -306,7 +331,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -459,7 +484,7 @@ jobs:
   # barely leaves the JSON reader. The others start empty.
   fuzz:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -2025,7 +2050,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure()) && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

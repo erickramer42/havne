@@ -21,6 +21,20 @@ if(MSVC)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
 
+# Test code builds unoptimized for compile time; product sources and benches get Release's optimization back below
+set(_app_test_opt "")
+foreach(_lang C CXX)
+    string(REGEX MATCHALL "(^| )[-/]O[0-9a-z]*" _found " ${CMAKE_${_lang}_FLAGS_RELEASE}")
+    string(REGEX REPLACE "(^| )[-/]O[0-9a-z]*" "" CMAKE_${_lang}_FLAGS_RELEASE " ${CMAKE_${_lang}_FLAGS_RELEASE}")
+    string(STRIP "${CMAKE_${_lang}_FLAGS_RELEASE}" CMAKE_${_lang}_FLAGS_RELEASE)
+    if(_lang STREQUAL "CXX")
+        foreach(_f IN LISTS _found)
+            string(STRIP "${_f}" _f)
+            list(APPEND _app_test_opt "$<$<CONFIG:Release>:${_f}>")
+        endforeach()
+    endif()
+endforeach()
+
 # --- Core tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
 add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_core_drive_cycle.cpp test_core_clock_profile.cpp test_core_replay.cpp
@@ -2610,10 +2624,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
 
     find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)   # app/CMakeLists.txt's minimum
 
-    # APP_BRIDGE_SOURCES: the bridge's own sources, which test_bridge and
-    # bench_bridge compile as app_ui does
-    include(${CMAKE_SOURCE_DIR}/app/bridge_sources.cmake)
-
     add_executable(test_bridge
         test_bridge.cpp
         test_bridge_session.cpp
@@ -2684,26 +2694,9 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/recording_pairs.cpp
         ../app/recordingexport.cpp
         ../app/recordingframes.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
         ../app/exprcheck.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
         ../app/blepicker.cpp
         ../app/btconnect.cpp
-        ../app/carryover.cpp
         ../app/adapterrelay.cpp
         ../app/windowtheme.cpp
         bridge_support.h
@@ -2736,6 +2729,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     )
 
     target_link_libraries(test_bridge PRIVATE
+        app_bridge
         ecuio-core
         Qt6::Core
         Qt6::Gui
@@ -2773,29 +2767,12 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # docs/performance.md; built with the tests, never run by ctest
     add_executable(bench_bridge
         bench_bridge.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
-        ../app/carryover.cpp
     )
     set_target_properties(bench_bridge PROPERTIES AUTOMOC ON)
     app_enable_warnings(bench_bridge)
     target_include_directories(bench_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../app
                                                     ${CMAKE_SOURCE_DIR}/cli)
-    target_link_libraries(bench_bridge PRIVATE ecuio-core Qt6::Core)
+    target_link_libraries(bench_bridge PRIVATE app_bridge ecuio-core Qt6::Core)
     # The engine-start fixture, replayed as the load test (ADR-0023)
     target_compile_definitions(bench_bridge PRIVATE
         ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
@@ -3309,4 +3286,28 @@ if(WIN32)
     add_dependencies(bench_timing fake_j2534)
     app_deploy_surrogate(bench_timing)
     target_link_libraries(bench_timing PRIVATE winmm)   # timeBeginPeriod
+endif()
+
+get_property(_app_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+set(_app_optimized "")
+foreach(_t IN LISTS _app_test_targets)
+    get_target_property(_type ${_t} TYPE)
+    if(_type STREQUAL "UTILITY" OR _type STREQUAL "INTERFACE_LIBRARY")
+        continue()
+    endif()
+    get_target_property(_srcs ${_t} SOURCES)
+    foreach(_s IN LISTS _srcs)
+        if(_s MATCHES "^\\$<" OR NOT _s MATCHES "\\.(c|cc|cpp|cxx)$")
+            continue()
+        endif()
+        get_filename_component(_abs "${_s}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        string(FIND "${_abs}" "${CMAKE_CURRENT_SOURCE_DIR}/" _at)
+        if(NOT _at EQUAL 0 OR _t MATCHES "^bench_")
+            list(APPEND _app_optimized "${_abs}")
+        endif()
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES _app_optimized)
+if(_app_optimized AND _app_test_opt)
+    set_source_files_properties(${_app_optimized} PROPERTIES COMPILE_OPTIONS "${_app_test_opt}")
 endif()
