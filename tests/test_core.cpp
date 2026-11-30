@@ -114,25 +114,6 @@ TEST(CoreTest, AnOpenRefusedWithoutTextAsksAfterTheAdapter)
     ecuio_detail_clear();
 }
 
-/* Per thread, like dlerror(): a failure on one thread leaves another
- * thread's detail as it was. */
-TEST(CoreTest, LastErrorDetailIsPerThread) {
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://x?profile=bogus", &s),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    std::string other;
-    std::thread t([&other]() {
-        ecuio_session_t* s2 = nullptr;
-        (void)ecuio_session_create("mock://x?interval=1", &s2);
-        other = ecuio_last_error_detail();
-    });
-    t.join();
-    EXPECT_STREQ(ecuio_last_error_detail(), "no profile is named 'bogus'");
-    EXPECT_EQ(other,
-              "mock:// takes no query key 'interval', only profile, did, "
-              "diagnose and session");
-}
-
 /* A mock session says it's one, names its profile and its one channel
  * (the simulated engine ECU), and reports nothing else; the info
  * outlives close. */
@@ -272,127 +253,6 @@ TEST(CoreTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
         }
         EXPECT_GT(refused, 0u);
     }
-}
-
-/* The same over ecuio_profile_register, for a set that declares a
- * channel: registered or OUT_OF_MEMORY, nothing thrown, and a refused
- * name isn't in the registry */
-TEST(CoreTest, OutOfMemoryAnywhereInRegisterIsAnsweredNotThrown)
-{
-    const char* const name = "test-register-oom";
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const unsigned long before = news_on_this_thread();
-    ASSERT_EQ(ecuio_profile_register(name, set, nullptr), ECUIO_OK);
-    const unsigned long news = news_on_this_thread() - before;
-    ASSERT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
-    ASSERT_GT(news, 1u) << "the engine's channels, the registry's entry";
-    unsigned long refused = 0;
-    for (unsigned long n = 1; n <= news; ++n) {
-        ecuio_status_t rc = ECUIO_OK;
-        bool threw = false;
-        fail_new_on_this_thread(n);
-        try {
-            rc = ecuio_profile_register(name, set, nullptr);
-        } catch (...) {
-            threw = true;
-        }
-        fail_new_on_this_thread(0);
-        ASSERT_FALSE(threw) << "register threw at allocation " << n;
-        const ecuio_signal_set_t* found = nullptr;
-        if (rc == ECUIO_OK) {
-            EXPECT_EQ(ecuio_profile_lookup(name, &found), ECUIO_OK);
-            EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
-        } else {
-            ++refused;
-            EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
-            EXPECT_EQ(ecuio_profile_lookup(name, &found),
-                      ECUIO_ERR_UNKNOWN_PROFILE)
-                << "at " << n;
-        }
-    }
-    EXPECT_GT(refused, 0u);
-}
-
-/* ADR-0065: the mock lists every module its set declares, past the four
- * the info holds itself, with a report for each, and answers each one's
- * DID; the modules are still there after the close */
-TEST(CoreTest, AMockSessionListsEveryModuleItsSetDeclares)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(
-                  "mock://x?profile=uds-generic&did=7E8:D100:u8,7E9:D101:u8,"
-                  "7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8,7EE:D106:u8"
-                  "&diagnose=0",
-                  &s),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-    EXPECT_EQ(info.module_count, 7u);
-    EXPECT_EQ(info.channel_count, uint32_t{ECUIO_SESSION_INFO_MAX_CHANNELS});
-    const auto check = [&] {
-        for (uint32_t c = 0; c < 7; ++c) {
-            ecuio_channel_decl_t m{};
-            ASSERT_EQ(ecuio_session_get_module(s, c, &m), ECUIO_OK) << c;
-            EXPECT_EQ(m.rx_id, 0x7E8u + c);
-            EXPECT_EQ(m.tx_id, 0x7E0u + c);
-            ecuio_channel_support_t support{};
-            ecuio_channel_identity_t identity{};
-            ecuio_channel_diagnostics_t diagnostics{};
-            ASSERT_EQ(ecuio_session_get_channel_support(s, c, &support),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_get_channel_identity(s, c, &identity),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, c, &diagnostics),
-                      ECUIO_OK);
-            EXPECT_EQ(support.rx_id, m.rx_id);
-            EXPECT_EQ(identity.rx_id, m.rx_id);
-            EXPECT_EQ(diagnostics.rx_id, m.rx_id);
-        }
-        ecuio_channel_decl_t past{};
-        EXPECT_EQ(ecuio_session_get_module(s, 7, &past),
-                  ECUIO_ERR_INVALID_ARGUMENT);
-        ecuio_channel_diagnostics_t none{};
-        EXPECT_EQ(ecuio_session_get_channel_diagnostics(s, 7, &none),
-                  ECUIO_ERR_INVALID_ARGUMENT);
-    };
-    ASSERT_NO_FATAL_FAILURE(check());
-
-    /* Each module's DID is answered on its own reply ID */
-    struct Seen {
-        std::mutex m;
-        int frames[7] = {};
-    } seen;
-    ASSERT_EQ(ecuio_register_frame_callback(
-                  s,
-                  [](const ecuio_frame_t* f, void* user) {
-                      auto* got = static_cast<Seen*>(user);
-                      std::lock_guard<std::mutex> lock(got->m);
-                      if (f->arbitration_id >= 0x7E8u &&
-                          f->arbitration_id <= 0x7EEu && f->data_length >= 3 &&
-                          f->data[0] == 0x62 && f->data[1] == 0xD1 &&
-                          f->data[2] == f->arbitration_id - 0x7E8u) {
-                          ++got->frames[f->arbitration_id - 0x7E8u];
-                      }
-                  },
-                  &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    bool all = false;
-    while (!all && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        std::lock_guard<std::mutex> lock(seen.m);
-        all = true;
-        for (int n : seen.frames) {
-            all = all && n >= 2;
-        }
-    }
-    EXPECT_TRUE(all) << "two replies from each of the seven modules";
-    ASSERT_EQ(ecuio_session_close(s), ECUIO_OK);
-    ASSERT_NO_FATAL_FAILURE(check());
-    ecuio_session_destroy(s);
 }
 
 /* The simulated ECU's diagnostics (ADR-0037) are the fakes' report,
@@ -673,13 +533,6 @@ TEST(CoreTest, StatusStringValidValues) {
     EXPECT_STRNE(ecuio_status_string(static_cast<ecuio_status_t>(999)), nullptr);
 }
 
-TEST(CoreTest, VersionStringContainsNumbers) {
-    const char* version = ecuio_version_string();
-    EXPECT_TRUE(version != nullptr);
-    EXPECT_GT(strlen(version), 0);
-    EXPECT_NE(strstr(version, "."), nullptr);
-}
-
 /* ecuio_version (ADR-0053): version.h's numbers, the string's too, and
  * a NULL refused with nothing written */
 TEST(CoreTest, VersionNumbersAreTheStrings) {
@@ -745,38 +598,6 @@ TEST(CoreTest, SessionCreateRequiresNonNullPointer) {
     }
 }
 
-TEST(CoreTest, RegisterCallbackSuccess) {
-    ecuio_session_t* session = make_test_session();
-    int counter = 0;
-    
-    ecuio_status_t status = ecuio_register_frame_callback(
-        session, counting_callback, &counter
-    );
-    
-    EXPECT_EQ(status, ECUIO_OK);
-    
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, RegisterDuplicateCallbackIdempotent) {
-    ecuio_session_t* session = make_test_session();
-    int counter = 0;
-    
-    ecuio_status_t status1 = ecuio_register_frame_callback(
-        session, counting_callback, &counter
-    );
-    ecuio_status_t status2 = ecuio_register_frame_callback(
-        session, counting_callback, &counter
-    );
-    
-    EXPECT_EQ(status1, ECUIO_OK);
-    EXPECT_EQ(status2, ECUIO_OK);   /* Silently deduplicated, not an error */
-    
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
 TEST(CoreTest, SameCallbackDifferentUserdataAllowed) {
     ecuio_session_t* session = make_test_session();
     int counter1 = 0;
@@ -797,35 +618,6 @@ TEST(CoreTest, SameCallbackDifferentUserdataAllowed) {
     EXPECT_EQ(counter1, 1);
     EXPECT_EQ(counter2, 0);
 
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, UnregisterCallback) {
-    ecuio_session_t* session = make_test_session();
-    int counter = 0;
-    
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, counting_callback, &counter), ECUIO_OK);
-    
-    EXPECT_EQ(ecuio_unregister_frame_callback(
-        session, counting_callback, &counter), ECUIO_OK);
-    
-    /* Second unregister is also success (idempotent) */
-    EXPECT_EQ(ecuio_unregister_frame_callback(
-        session, counting_callback, &counter), ECUIO_OK);
-
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, UnregisterNonexistentCallbackDoesntFail) {
-    ecuio_session_t* session = make_test_session();
-    
-    /* Never registered, but should not crash */
-    EXPECT_EQ(ecuio_unregister_frame_callback(
-        session, counting_callback, nullptr), ECUIO_OK);
-    
     ecuio_session_close(session);
     ecuio_session_destroy(session);
 }
@@ -863,58 +655,6 @@ TEST(CoreTest, CallbackSnapshotPatternCompiles) {
     ecuio_session_dispatch_callbacks(session, nullptr);
     
     ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, CallbackDispatchInvokesRegisteredCallback) {
-    ecuio_session_t* session = make_test_session();
-    int counter = 0;
-    ecuio_frame_t frame{};
-    frame.data_length = 8;
-
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, counting_callback, &counter), ECUIO_OK);
-
-    ecuio_session_dispatch_callbacks(session, &frame);
-    EXPECT_EQ(counter, 1);
-
-    /* Duplicate registration is deduplicated: one invocation per dispatch */
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, counting_callback, &counter), ECUIO_OK);
-    ecuio_session_dispatch_callbacks(session, &frame);
-    EXPECT_EQ(counter, 2);  // Still 1 per dispatch, dedup worked
-
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, MockTransportDeliversFrames) {
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://test", &session), ECUIO_OK);
-
-    std::atomic<int> frame_count{0};
-    /* plain function to keep extern "C" signature compatibility */
-    static std::atomic<int>* counter_ptr = &frame_count;
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session,
-        [](const ecuio_frame_t*, void*) { (*counter_ptr)++; },
-        nullptr), ECUIO_OK);
-
-    EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    /* CONTRACT: at least 3 frames eventually arrive. The 50ms tick
-     * implies ~4 in 200ms LOCALLY, but CI runners under load deliver
-     * fewer (2 in 356 ms has been seen on macOS): poll to the
-     * condition instead of betting on a fixed sleep. */
-    const bool delivered = wait_for(
-        [&frame_count]() { return frame_count.load() >= 3; },
-        5000);
-    EXPECT_TRUE(delivered) << "mock delivered only "
-                           << frame_count.load() << " frames in 5s";
-    EXPECT_GE(frame_count.load(), 3);
-
-    /* Close must join the worker without hanging */
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
 }
 

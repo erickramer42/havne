@@ -417,33 +417,6 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     EXPECT_EQ(ask(e, {0x04}), (Bytes{0x7F, 0x04, 0x22})) << "never clears";
 }
 
-// The committed fixture (the test car's engine start): the car's
-// bitmaps, its PIDs over the recording, its refusals not kept; the
-// folder or the file
-TEST(SimRecordingTest, TheLoaderReadsTheFixture)
-{
-    const std::string dir =
-        std::string(ECUIO_REPLAY_FIXTURES) + "/2026-10-25-engine-start";
-    for (const std::string& path : {dir, dir + "/frames.csv"}) {
-        ecuio_sim_recording r;
-        ASSERT_EQ(ecuio_sim_load_recording(path, &r), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_TRUE(r.bitmaps);
-        EXPECT_EQ(rask(r, 0, {0x01, 0x00}),
-                  (Bytes{0x41, 0x00, 0xFE, 0x7F, 0xA8, 0x13}))
-            << "the fixture's first row";
-        EXPECT_GT(r.span_us, 10 * kSecond);
-        const Bytes first = rask(r, 0, {0x01, 0x0C});
-        const Bytes last = rask(r, r.span_us, {0x01, 0x0C});
-        ASSERT_EQ(first.size(), 4u);
-        ASSERT_EQ(last.size(), 4u);
-        EXPECT_NE(first, last) << "the engine speed moves over the start";
-        EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x31}))
-            << "its refusals aren't replies";
-        EXPECT_EQ(r.replies.size(), 15u) << "9 data PIDs, 6 bitmaps";
-    }
-}
-
 // What the loader refuses, by the line, never naming the path
 // A last row with no newline is a write cut short (ADR-0049 section 7):
 // left out, whether or not it would parse

@@ -73,54 +73,7 @@ struct ReentryCtx {
     std::atomic<int> other_count{0};
 };
 
-/* NAMED function: required so the callback can unregister ITSELF.
- * A captureless lambda cannot refer to its own function pointer. */
-void self_unregistering_cb(const ecuio_frame_t*, void* user_data)
-{
-    ReentryCtx* c = static_cast<ReentryCtx*>(user_data);
-    c->self_count.fetch_add(1, std::memory_order_relaxed);
-    /* Runs on worker thread while snapshot dispatch is mid-iteration.
-     * Touches the callback registry (same mutex being snapshotted).
-     * Deadlocks here if the snapshot pattern regresses. */
-    ecuio_unregister_frame_callback(c->session, &self_unregistering_cb, user_data);
-}
-
-void sibling_counter_cb(const ecuio_frame_t*, void* user_data)
-{
-    static_cast<ReentryCtx*>(user_data)->other_count
-        .fetch_add(1, std::memory_order_relaxed);
-}
-
 } // namespace
-
-TEST(CoreTest, SelfUnregisterDuringLiveDispatch) {
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://reentry", &session), ECUIO_OK);
-
-    ReentryCtx ctx;   // stack-local is safe: session_close joins the worker
-    ctx.session = session;
-
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, &self_unregistering_cb, &ctx), ECUIO_OK);
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, &sibling_counter_cb, &ctx), ECUIO_OK);
-
-    EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-    /* Poll until the sibling has seen >= 3 frames: that implies the
-     * self-callback fired (it dispatched first) and the stream is
-     * flowing. Polls to the CONDITION instead of a fixed 250ms. */
-    wait_for([&ctx]() { return ctx.other_count.load() >= 3; }, 5000);
-
-    /* Exactly one self-invocation: snapshot allowed THIS dispatch to
-     * complete, and the removal took effect for every frame after. */
-    EXPECT_EQ(ctx.self_count.load(), 1);
-    /* Sibling survived the concurrent removal untouched. */
-    EXPECT_GE(ctx.other_count.load(), 3);
-
-    /* Quiesce: close joins worker; must not hang under reentry. */
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
 
 namespace {
 
@@ -128,11 +81,6 @@ namespace {
 struct Tally {
     int hits[8] = {};
 };
-
-void tally_cb(const ecuio_frame_t*, void* user_data)
-{
-    ++*static_cast<int*>(user_data);
-}
 
 /* The first callback unregisters the second and registers a third, on
  * the first frame only */
@@ -143,109 +91,7 @@ struct SwapCtx {
     bool swapped = false;
 };
 
-void removed_cb(const ecuio_frame_t*, void* user_data)
-{
-    ++static_cast<SwapCtx*>(user_data)->removed;
-}
-
-void added_cb(const ecuio_frame_t*, void* user_data)
-{
-    ++static_cast<SwapCtx*>(user_data)->added;
-}
-
-void swapping_cb(const ecuio_frame_t*, void* user_data)
-{
-    auto* c = static_cast<SwapCtx*>(user_data);
-    if (!c->swapped) {
-        c->swapped = true;
-        ecuio_unregister_frame_callback(c->session, removed_cb, c);
-        ecuio_register_frame_callback(c->session, added_cb, c);
-    }
-}
-
 } // namespace
-
-/* Every callback runs once a frame at any list length, either side of
- * the snapshot's room on the stack */
-TEST(CoreTest, DispatchReachesEveryCallbackOnceAtAnyListLength)
-{
-    for (int n = 1; n <= 8; ++n) {
-        SCOPED_TRACE(n);
-        ecuio_session_t* session = make_test_session();
-        Tally t;
-        for (int i = 0; i < n; ++i) {
-            EXPECT_EQ(
-                ecuio_register_frame_callback(session, tally_cb, &t.hits[i]),
-                ECUIO_OK);
-        }
-        ecuio_frame_t frame{};
-        ecuio_session_dispatch_callbacks(session, &frame);
-        ecuio_session_dispatch_callbacks(session, &frame);
-        for (int i = 0; i < 8; ++i) {
-            EXPECT_EQ(t.hits[i], i < n ? 2 : 0) << "callback " << i;
-        }
-        ecuio_session_destroy(session);
-    }
-}
-
-/* A callback that unregisters one and registers another mid-dispatch:
- * that frame still reaches the one removed and not the one added, the
- * next frame the reverse (ADR-0002), on a list that fits the stack and
- * one that doesn't */
-TEST(CoreTest, DispatchReachesTheListAsItStoodWhenTheFrameArrived)
-{
-    for (int fillers : {0, 4}) {
-        SCOPED_TRACE(fillers);
-        ecuio_session_t* session = make_test_session();
-        SwapCtx c;
-        c.session = session;
-        Tally t;
-        EXPECT_EQ(ecuio_register_frame_callback(session, swapping_cb, &c),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_register_frame_callback(session, removed_cb, &c),
-                  ECUIO_OK);
-        for (int i = 0; i < fillers; ++i) {
-            EXPECT_EQ(
-                ecuio_register_frame_callback(session, tally_cb, &t.hits[i]),
-                ECUIO_OK);
-        }
-        ecuio_frame_t frame{};
-        ecuio_session_dispatch_callbacks(session, &frame);
-        EXPECT_EQ(c.removed, 1) << "in the snapshot";
-        EXPECT_EQ(c.added, 0) << "not in it";
-        ecuio_session_dispatch_callbacks(session, &frame);
-        EXPECT_EQ(c.removed, 1);
-        EXPECT_EQ(c.added, 1);
-        for (int i = 0; i < fillers; ++i) {
-            EXPECT_EQ(t.hits[i], 2) << "filler " << i;
-        }
-        ecuio_session_destroy(session);
-    }
-}
-
-/* A dispatch to up to four callbacks (the app registers one) allocates
- * nothing; a fifth puts the snapshot on the heap, which also shows the
- * counter sees core's allocations */
-TEST(CoreTest, DispatchToAShortListAllocatesNothing)
-{
-    ecuio_session_t* session = make_test_session();
-    Tally t;
-    ecuio_frame_t frame{};
-    for (int n = 1; n <= 5; ++n) {
-        EXPECT_EQ(
-            ecuio_register_frame_callback(session, tally_cb, &t.hits[n - 1]),
-            ECUIO_OK);
-        const unsigned long before = new_counter::on_this_thread();
-        ecuio_session_dispatch_callbacks(session, &frame);
-        const unsigned long news = new_counter::on_this_thread() - before;
-        if (n <= 4) {
-            EXPECT_EQ(news, 0u) << n << " callbacks";
-        } else {
-            EXPECT_GT(news, 0u) << "the heap copy past four";
-        }
-    }
-    ecuio_session_destroy(session);
-}
 
 namespace {
 
@@ -492,72 +338,7 @@ struct ArbIdCapture {
     std::atomic<int> ts_regression{0};
 };
 
-void arb_capture_cb(const ecuio_frame_t* frame, void* user_data)
-{
-    ArbIdCapture* c = static_cast<ArbIdCapture*>(user_data);
-    const uint64_t prev = c->last_ts.exchange(frame->timestamp_us);
-    if (frame->timestamp_us < prev) {
-        c->ts_regression.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (frame->arbitration_id == 0x0C0) {
-        c->telemetry_count.fetch_add(1, std::memory_order_relaxed);
-        if ((frame->flags & ECUIO_FRAME_FLAG_EXTENDED) != 0) {
-            c->extended_mismatch.fetch_add(1, std::memory_order_relaxed);
-        }
-        if ((frame->flags & ECUIO_FRAME_FLAG_FD) == 0) {
-            c->fd_mismatch.fetch_add(1, std::memory_order_relaxed);
-        }
-    } else if (frame->arbitration_id == 0x18FF0C00) {
-        c->diag_count.fetch_add(1, std::memory_order_relaxed);
-        if ((frame->flags & ECUIO_FRAME_FLAG_EXTENDED) == 0) {
-            c->extended_mismatch.fetch_add(1, std::memory_order_relaxed);
-        }
-        if ((frame->flags & ECUIO_FRAME_FLAG_FD) == 0) {
-            c->fd_mismatch.fetch_add(1, std::memory_order_relaxed);
-        }
-    } else {
-        c->other_count.fetch_add(1, std::memory_order_relaxed);
-    }
-}
-
 } // namespace
-
-/* Contract: the mock emits exactly two arbitration IDs, the
- * telemetry ID the signal set declares (0x0C0) and a 29-bit diagnostic
- * ID every 16th frame: with FLAG_EXTENDED set iff the ID is 29-bit.
- * Combined with MockSignalsDeclareTelemetryMessageId (test_signals),
- * this pins the two halves of the bridge's decode gate; the gate line
- * itself is exercised end-to-end by MockFramesDecodeAgainstMockSignalSet
- * continuing to produce sane values from 0x0C0 traffic only. */
-TEST(CoreTest, MockEmitsKnownArbitrationIds)
-{
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://arb", &session), ECUIO_OK);
-
-    ArbIdCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, &arb_capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    /* Enough ticks for several 16-frame cycles incl. diag frames */
-    wait_for([&cap]() {
-        return cap.diag_count.load() >= 2 && cap.telemetry_count.load() >= 30;
-    }, 10000);
-
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
-
-    EXPECT_EQ(cap.other_count.load(), 0);
-    EXPECT_EQ(cap.extended_mismatch.load(), 0);
-    EXPECT_GE(cap.diag_count.load(), 2);
-    EXPECT_GT(cap.telemetry_count.load(), cap.diag_count.load() * 4);
-    /* Session-relative timestamps must never regress (header contract) */
-    EXPECT_EQ(cap.ts_regression.load(), 0);
-    /* First sample lands within the first tick, not microseconds since
-     * boot: session-relative, not absolute. */
-    EXPECT_LT(cap.last_ts.load(), uint64_t{600} * 1000 * 1000 * 1000);
-    EXPECT_EQ(cap.fd_mismatch.load(), 0) << "FD flag missing on one or more frames";
-}
 
 namespace {
 

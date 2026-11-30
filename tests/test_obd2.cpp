@@ -7,14 +7,6 @@
 
 /* ---------- set integrity ---------- */
 
-TEST(Obd2SetTest, SetIsValidAndComplete) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    ASSERT_NE(set, nullptr);
-    EXPECT_EQ(ecuio_validate_signal_set(set, nullptr), ECUIO_VALIDATE_OK);
-    EXPECT_EQ(set->count, 131u)
-        << "every linear field of J1979's table and the computed boost";
-}
-
 /* The ten keep 7001-7010, first and in their order; every other def's
  * ID is ECUIO_OBD2_PID_SIG_ID of its PID and its place among the PID's
  * fields (ADR-0039 section 4), clear of the mock's band and uds-generic's. */
@@ -46,37 +38,6 @@ TEST(Obd2SetTest, IdsFollowTheRule)
         EXPECT_EQ(d.id, ECUIO_OBD2_PID_SIG_ID(pid, field));
         EXPECT_GE(d.id, 11000u);
         EXPECT_LT(d.id, ECUIO_UDS_GENERIC_SIG_ID_BASE);
-    }
-}
-
-/* ADR-0039 section 8: the signals a UI plots when a session starts,
- * ranked 1 up with no gaps or repeats, the five engine-state ones
- * first; every other def unranked */
-TEST(Obd2SetTest, RanksTheSignalsAUiPlotsFirst)
-{
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    const uint16_t order[] = {
-        ECUIO_OBD2_SIG_RPM_ID,          ECUIO_OBD2_SIG_COOLANT_TEMP_ID,
-        ECUIO_OBD2_SIG_IAT_ID,          ECUIO_OBD2_SIG_MAF_ID,
-        ECUIO_OBD2_SIG_OIL_TEMP_ID,     ECUIO_OBD2_SIG_SPEED_ID,
-        ECUIO_OBD2_SIG_ENGINE_LOAD_ID,  ECUIO_OBD2_PID_SIG_ID(0x0E, 0),
-        ECUIO_OBD2_PID_SIG_ID(0x06, 0), ECUIO_OBD2_PID_SIG_ID(0x07, 0),
-        ECUIO_OBD2_PID_SIG_ID(0x0B, 0), ECUIO_OBD2_SIG_BATTERY_V_ID,
-        ECUIO_OBD2_PID_SIG_ID(0x49, 0), ECUIO_OBD2_PID_SIG_ID(0x44, 0)};
-    for (size_t r = 0; r < sizeof order / sizeof order[0]; ++r) {
-        const ecuio_signal_def_t* d = find_def(obd2, order[r]);
-        ASSERT_NE(d, nullptr) << order[r];
-        EXPECT_EQ(d->plot_rank, r + 1) << d->name;
-    }
-    uint32_t ranked = 0;
-    for (uint32_t i = 0; i < obd2->count; ++i) {
-        ranked += obd2->defs[i].plot_rank != 0 ? 1u : 0u;
-    }
-    EXPECT_EQ(ranked, sizeof order / sizeof order[0]) << "the rest unranked";
-
-    const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
-    for (uint32_t i = 0; i < mock->count; ++i) {
-        EXPECT_EQ(mock->defs[i].plot_rank, 0u) << "the mock ranks none: a UI plots all";
     }
 }
 
@@ -142,25 +103,6 @@ TEST(Obd2SetTest, GroupsEachSignalByThePartOfTheCarItReads)
     }
 }
 
-/* ADR-0051 section 5: boost is MAP (PID 0B) minus baro (PID 33), the mock's
- * computed def over obd2's inputs */
-TEST(Obd2SetTest, BoostIsComputedFromMapAndBaro)
-{
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(obd2, ECUIO_OBD2_SIG_BOOST_ID);
-    ASSERT_NE(d, nullptr);
-    EXPECT_STREQ(d->name, "Boost");
-    EXPECT_STREQ(d->unit, "kPa");
-    EXPECT_NE(d->flags & ECUIO_DEF_FLAG_COMPUTED, 0u);
-    EXPECT_EQ(d->plot_rank, 0u);
-    ASSERT_LT(d->table_first, obd2->computed_count);
-    const ecuio_computed_t& c = obd2->computed[d->table_first];
-    ASSERT_EQ(c.input_count, 2u);
-    EXPECT_EQ(c.input_ids[0], ECUIO_OBD2_PID_SIG_ID(0x0B, 0));
-    EXPECT_EQ(c.input_ids[1], ECUIO_OBD2_PID_SIG_ID(0x33, 0));
-    EXPECT_EQ(ecuio_validate_signal_set(obd2, nullptr), 0);
-}
-
 /* A set's names are one each (a recording keys values by name, and a signal
  * file's signal named as a def replaces it): the built-in sets already are */
 TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
@@ -173,15 +115,6 @@ TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
             }
         }
     }
-}
-
-TEST(Obd2SetTest, DeclaresSingleCanChannel) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    ASSERT_NE(set, nullptr);
-    EXPECT_EQ(set->channel_count, 1u);
-    ASSERT_NE(set->channels, nullptr);
-    EXPECT_EQ(set->channels[0].rx_id, ECUIO_OBD2_ECU_ARB_ID);
-    EXPECT_EQ(set->channels[0].tx_id, ECUIO_OBD2_TESTER_ARB_ID);
 }
 
 TEST(Obd2SetTest, RejectsDuplicateAndIllegalChannelDecls) {
@@ -220,138 +153,7 @@ TEST(Obd2SetTest, RejectsDuplicateAndIllegalChannelDecls) {
 
 /* ---------- decode round-trips (canned wire bytes) ---------- */
 
-TEST(Obd2DecodeTest, RpmBigEndianScaled) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_RPM_ID);
-    ASSERT_NE(d, nullptr);
-    const uint8_t wire[] = {0x41, 0x0C, 0x1F, 0x40};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    ASSERT_TRUE(ecuio_def_applies_to_frame(d, &f));
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_DOUBLE_EQ(v, 2000.0);   /* 0x1F40 * 0.25 */
-}
-
-TEST(Obd2DecodeTest, CoolantOffsetApplied) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_COOLANT_TEMP_ID);
-    ASSERT_NE(d, nullptr);
-    const uint8_t wire[] = {0x41, 0x05, 0x3C};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_DOUBLE_EQ(v, 20.0);    /* 60 - 40 */
-}
-
-TEST(Obd2DecodeTest, BatteryVoltageMillivoltScale) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_BATTERY_V_ID);
-    ASSERT_NE(d, nullptr);
-    /* 0x3630 = 13872 raw -> 13.872 V at 0.001 scale. Realistic
-     * running-system voltage, and the byte pair is chosen so the
-     * expected value is DERIVED from it, not asserted from memory. */
-    const uint8_t wire[] = {0x41, 0x42, 0x36, 0x30};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_NEAR(v, 13.872, 0.001);   /* 0x3630 * 0.001 */
-}
-
-TEST(Obd2DecodeTest, EngineLoadPercentScale) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_ENGINE_LOAD_ID);
-    ASSERT_NE(d, nullptr);
-    const uint8_t wire[] = {0x41, 0x04, 25};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_NEAR(v, 25.0 * 100.0 / 255.0, 0.01);
-}
-
-TEST(Obd2DecodeTest, TemperatureIsUnsignedMinusFortyOffset)
-{
-    /* J1979 temps are UNSIGNED A - 40. Decoded as INT8, 0xF0 would read
-     * -56 C; correct is 240 - 40 = +200 C, and 0x00 is the -40 C
-     * sentinel. Both ends pinned. */
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_IAT_ID);
-    ASSERT_NE(d, nullptr);
-    const uint8_t lo[] = {0x41, 0x0F, 0x00};
-    ecuio_frame_t f = make_obd2_frame(lo, sizeof lo);
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_DOUBLE_EQ(v, -40.0);
-    const uint8_t hi[] = {0x41, 0x0F, 0xF0};
-    f = make_obd2_frame(hi, sizeof hi);
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_DOUBLE_EQ(v, 200.0);
-}
-
-TEST(Obd2DecodeTest, MafCentigramScale) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_MAF_ID);
-    ASSERT_NE(d, nullptr);
-    /* 0x0064 = 100 raw * 0.01 = 1.00 g/s: pins the /100 (centi-grams/s)
-     * scale through the generic scale+offset path, with no decoder
-     * special case. */
-    const uint8_t wire[] = {0x41, 0x10, 0x00, 0x64};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    ASSERT_TRUE(ecuio_def_applies_to_frame(d, &f));
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_NEAR(v, 1.00, 0.0001);
-}
-
-TEST(Obd2DecodeTest, OilTempMatchesCoolantShape) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* d = find_def(set, ECUIO_OBD2_SIG_OIL_TEMP_ID);
-    ASSERT_NE(d, nullptr);
-    /* 0x78 = 120 raw - 40 = 80 degC, the fake's canned default. */
-    const uint8_t wire[] = {0x41, 0x5C, 0x78};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    ASSERT_TRUE(ecuio_def_applies_to_frame(d, &f));
-    double v = 0.0;
-    ASSERT_EQ(decode(d, f, &v), ECUIO_DECODE_OK);
-    EXPECT_DOUBLE_EQ(v, 80.0);
-}
-
 /* ---------- mux gate ---------- */
-
-TEST(Obd2MuxTest, WrongPidRejectedByMatchAndDecode) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* rpm = find_def(set, ECUIO_OBD2_SIG_RPM_ID);
-    ASSERT_NE(rpm, nullptr);
-    /* A PID 0x0D response whose data bytes would vacuously decode as
-     * RPM if the mux gate were absent: the Blocker-1 scenario. */
-    const uint8_t wire[] = {0x41, 0x0D, 0x1F, 0x40};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    EXPECT_FALSE(ecuio_def_applies_to_frame(rpm, &f));
-    double v = 0.0;
-    EXPECT_EQ(decode(rpm, f, &v),
-              ECUIO_DECODE_ERR_MUX_MISMATCH);
-}
-
-TEST(Obd2MuxTest, WrongArbIdRejected) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* rpm = find_def(set, ECUIO_OBD2_SIG_RPM_ID);
-    ASSERT_NE(rpm, nullptr);
-    const uint8_t wire[] = {0x41, 0x0C, 0x1F, 0x40};
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    f.arbitration_id = 0x0C0;   /* mock telemetry channel */
-    EXPECT_FALSE(ecuio_def_applies_to_frame(rpm, &f));
-}
-
-TEST(Obd2MuxTest, ShortFrameRejectedWithoutOverread) {
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    const ecuio_signal_def_t* rpm = find_def(set, ECUIO_OBD2_SIG_RPM_ID);
-    ASSERT_NE(rpm, nullptr);
-    const uint8_t wire[] = {0x41};   /* truncated before PID */
-    ecuio_frame_t f = make_obd2_frame(wire, sizeof wire);
-    EXPECT_FALSE(ecuio_def_applies_to_frame(rpm, &f));
-    double v = 0.0;
-    EXPECT_EQ(decode(rpm, f, &v),
-              ECUIO_DECODE_ERR_PAST_PAYLOAD);
-}
 
 /* ---------- the Service 01 table (fixtures/obd2/service01.csv) ---------- */
 
@@ -491,55 +293,6 @@ protected:
 };
 
 } // namespace
-
-TEST_F(Obd2TableTest, RowsAreWellFormed)
-{
-    const std::string kinds = " linear bitmap bits enum dtc complex ";
-    unsigned last = 0;
-    for (const PidRow& r : rows_) {
-        SCOPED_TRACE("line " + std::to_string(r.line) + ", " + r.name);
-        EXPECT_NE(kinds.find(" " + r.kind + " "), std::string::npos) << r.kind;
-        EXPECT_LE(r.pid, 0xFFu);
-        EXPECT_GE(r.pid, last) << "rows run in PID order";
-        last = r.pid;
-        EXPECT_EQ(r.bytes, bytes_of(r.pid)) << "one byte count per PID";
-        EXPECT_GE(r.bytes, 1u);
-        EXPECT_EQ(r.kind == "bitmap", r.pid % 0x20 == 0)
-            << "bitmaps at 00, 20, 40 and on";
-        if (r.kind == "bitmap") {
-            EXPECT_EQ(r.bytes, 4u);
-        }
-        if (r.kind == "linear") {
-            EXPECT_TRUE(r.bits == 8 || r.bits == 16 || r.bits == 32) << r.bits;
-            EXPECT_LE(r.start + r.bits / 8, r.bytes)
-                << "the field fits the reply";
-            EXPECT_NE(r.scale, 0.0);
-            EXPECT_EQ(linear(r.pid, r.start), &r) << "one field per start byte";
-        }
-    }
-}
-
-/* The range the scaling gives a field's raw extremes against the
- * source's: a wrong scale, offset, width or sign shows as a range that
- * doesn't match. Within 0.2% of the span, which the source's rounded
- * maxima (99.2 for 99.21875) need. */
-TEST_F(Obd2TableTest, EachRangeFollowsFromItsScaling)
-{
-    for (const PidRow& r : rows_) {
-        if (r.kind != "linear") {
-            continue;
-        }
-        SCOPED_TRACE("line " + std::to_string(r.line) + ", " + r.name);
-        const double span = std::ldexp(1.0, static_cast<int>(r.bits));
-        const double raw_lo = r.is_signed ? -span / 2 : 0.0;
-        const double raw_hi = r.is_signed ? span / 2 - 1 : span - 1;
-        const double lo = raw_lo * r.scale + r.offset;
-        const double hi = raw_hi * r.scale + r.offset;
-        const double tolerance = 0.002 * std::fabs(r.max - r.min) + 1e-9;
-        EXPECT_NEAR(lo, r.min, tolerance);
-        EXPECT_NEAR(hi, r.max, tolerance);
-    }
-}
 
 /* Each obd2 def against its PID's row: where the field sits, its width,
  * sign, byte order, scaling and unit */

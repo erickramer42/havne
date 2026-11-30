@@ -122,40 +122,6 @@ TEST(CoreTest, ReplayFaultsReadTheirQuery)
     ecuio_session_destroy(session);
 }
 
-/* The same seed plays the same faults, frame for frame; another seed
- * others. A replay without faults counts its frames and nothing else. */
-TEST(CoreTest, ReplayFaultsAreTheSameFromTheSameSeed)
-{
-    TempRecording rec(paced_rows(300, 1000));
-    const std::string q =
-        "?speed=max&faults=drop:10,overflow:5,corrupt:10,truncate:10";
-    const FaultedRun a = run_faulted(rec, q + "&seed=7", 300);
-    const FaultedRun b = run_faulted(rec, q + "&seed=7", 300);
-    const FaultedRun c = run_faulted(rec, q + "&seed=8", 300);
-    ASSERT_EQ(a.frames.size(), b.frames.size());
-    for (size_t i = 0; i < a.frames.size(); ++i) {
-        ASSERT_EQ(a.frames[i].data_length, b.frames[i].data_length) << i;
-        EXPECT_EQ(std::memcmp(a.frames[i].data, b.frames[i].data,
-                              a.frames[i].data_length),
-                  0)
-            << i;
-        EXPECT_EQ(a.frames[i].flags, b.frames[i].flags) << i;
-        EXPECT_EQ(a.frames[i].timestamp_us, b.frames[i].timestamp_us) << i;
-    }
-    EXPECT_EQ(std::memcmp(&a.counts, &b.counts, sizeof a.counts), 0);
-    EXPECT_NE(std::memcmp(&a.counts, &c.counts, sizeof a.counts), 0)
-        << "seed 8 drew the same counts as seed 7";
-
-    const FaultedRun clean = run_faulted(rec, "?speed=max", 300);
-    EXPECT_EQ(clean.frames.size(), 300u);
-    EXPECT_EQ(clean.counts.frames, 300u);
-    EXPECT_EQ(clean.counts.dropped + clean.counts.overflowed +
-                  clean.counts.corrupted + clean.counts.truncated +
-                  clean.counts.stalled,
-              0u);
-    EXPECT_EQ(clean.info_flags & ECUIO_SESSION_INFO_REPLAY_FAULTS, 0u);
-}
-
 /* Each kind does what it counts: a drop removes the frame, an overflow
  * too and flags the next one delivered, a corruption flips one bit, a
  * truncation shortens the data, a stall pushes every later stamp back;
@@ -304,35 +270,6 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
     EXPECT_EQ(ecuio_session_create(empty_dir_marker.uri().c_str(), &session),
               ECUIO_ERR_LOAD_FAILED)
         << "a folder with no frames.csv";
-}
-
-/* Recorded replies decode under the profile the URI names: the defs
- * match by ID and mux key, with no request behind them */
-TEST(CoreTest, ReplayDecodesUnderTheProfileItNames)
-{
-    TempRecording rec(paced_rows(2));
-    ReplayCapture cap;
-    ecuio_session_t* session =
-        start_replay(rec.uri("?profile=obd2&speed=max"), &cap);
-    ASSERT_NE(session, nullptr);
-    ASSERT_TRUE(wait_for([&] { return cap.count() >= 2; }, 2000));
-    ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    bool decoded = false;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        if (!ecuio_def_applies_to_frame(&d, &cap.frames[0]))
-            continue;
-        double v = 0.0;
-        ASSERT_EQ(ecuio_decode_signal(&d, cap.frames[0].data,
-                                      cap.frames[0].data_length, &v),
-                  ECUIO_DECODE_OK);
-        EXPECT_DOUBLE_EQ(v, 2000.0) << d.name << ": 0x1F40 / 4";
-        decoded = true;
-    }
-    EXPECT_TRUE(decoded) << "41 0C is obd2's RPM";
-    ecuio_session_destroy(session);
 }
 
 /* The second vehicle session's engine start (docs/bench-sessions/

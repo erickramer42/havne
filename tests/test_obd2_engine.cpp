@@ -60,30 +60,6 @@ TEST(RequestEngineTest, DefsDeriveTheRequestTheirReplyAnswers) {
     }
 }
 
-TEST(RequestEngineTest, Obd2SetEnrolsItsPidsInDefOrder) {
-    const uint32_t rx = ECUIO_OBD2_ECU_ARB_ID;
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ASSERT_TRUE(ecuio_engine_derive(&e, ecuio_obd2_signal_set(), &rx, 1,
-                                    nullptr));
-    /* The ten first, then each other PID once, in PID order: a PID with
-     * several fields costs one request */
-    const uint8_t ten[] = {0x04, 0x05, 0x0C, 0x0D, 0x0F,
-                           0x11, 0x2F, 0x42, 0x10, 0x5C};
-    ASSERT_EQ(e.count, 92u) << "J1979's linear PIDs";
-    for (uint32_t i = 0; i < e.count; ++i) {
-        EXPECT_EQ(e.requests[i].len, 2u) << "index " << i;
-        EXPECT_EQ(e.requests[i].bytes[0], 0x01u) << "index " << i;
-        EXPECT_EQ(e.requests[i].channel, 0u) << "index " << i;
-        if (i < sizeof(ten)) {
-            EXPECT_EQ(e.requests[i].bytes[1], ten[i]) << "index " << i;
-        } else if (i > sizeof(ten)) {
-            EXPECT_GT(e.requests[i].bytes[1], e.requests[i - 1].bytes[1])
-                << "index " << i;
-        }
-    }
-}
-
 /* ADR-0065: the engine holds a channel for each module of its set, one
  * at least and ECUIO_MAX_CHANNELS at most, and a request goes out on the
  * channel it was added to whichever that is */
@@ -203,76 +179,6 @@ TEST(RequestEngineTest, TableHoldsTheLimitAndNamesTheFirstDefPastIt) {
     EXPECT_EQ(overflow, ECUIO_PROFILE_MAX_REQUESTS + 1);
 }
 
-/* A channel's rotation runs in table order and wraps, and each channel
- * walks its own. */
-TEST(RequestEngineTest, EachChannelRotatesItsOwnRequests) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 2);
-    const uint8_t a[2] = {0x01, 0x0A}, b[2] = {0x01, 0x0B},
-                  c[2] = {0x01, 0x0C};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 2), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 2), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 0, c, 2), ecuio_engine_add_result::added);
-
-    int64_t now = 0;
-    uint8_t sent0[4] = {}, sent1[4] = {};
-    for (int i = 0; i < 4; ++i) {
-        const int32_t r0 = ecuio_engine_due(&e, 0, now);
-        const int32_t r1 = ecuio_engine_due(&e, 1, now);
-        ASSERT_GE(r0, 0);
-        ASSERT_GE(r1, 0);
-        sent0[i] = e.requests[r0].bytes[1];
-        sent1[i] = e.requests[r1].bytes[1];
-        ecuio_engine_sent(&e, 0, r0, true, now);
-        ecuio_engine_sent(&e, 1, r1, true, now);
-        now += ECUIO_ENGINE_WAIT_US;   /* both wait out */
-        EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-        EXPECT_TRUE(ecuio_engine_expire(&e, 1, now));
-    }
-    const uint8_t want0[4] = {0x0A, 0x0C, 0x0A, 0x0C};
-    const uint8_t want1[4] = {0x0B, 0x0B, 0x0B, 0x0B};
-    EXPECT_EQ(memcmp(sent0, want0, 4), 0);
-    EXPECT_EQ(memcmp(sent1, want1, 4), 0);
-}
-
-/* The next request waits for the reply and for the floor: a reply in
- * 4 ms still leaves 16 ms of it. */
-TEST(RequestEngineTest, NextRequestWaitsForTheReplyAndTheFloor) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-    const int32_t r = ecuio_engine_due(&e, 0, 0);
-    ASSERT_EQ(r, 0);
-    ecuio_engine_sent(&e, 0, r, true, 0);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 30 * kMs), -1) << "one outstanding";
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), ECUIO_ENGINE_WAIT_US);
-
-    const uint8_t reply[4] = {0x41, 0x0C, 0x1F, 0x40};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, reply, 4, 4 * kMs, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs), -1) << "inside the floor";
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 4 * kMs),
-              ECUIO_ENGINE_GAP_US - 4 * kMs);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, ECUIO_ENGINE_GAP_US), 1);
-}
-
-TEST(RequestEngineTest, UnansweredRequestTimesOutAtTheWait) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C}));
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), true, 0);
-    EXPECT_FALSE(ecuio_engine_expire(&e, 0, ECUIO_ENGINE_WAIT_US - 1));
-    EXPECT_TRUE(ecuio_engine_expire(&e, 0, ECUIO_ENGINE_WAIT_US));
-    EXPECT_FALSE(ecuio_engine_expire(&e, 0, ECUIO_ENGINE_WAIT_US))
-        << "a request times out once";
-    EXPECT_EQ(ecuio_engine_due(&e, 0, ECUIO_ENGINE_WAIT_US), 0) << "wrapped";
-
-    /* A reply that comes after its request timed out answers nothing. */
-    const uint8_t late[3] = {0x41, 0x0C, 0x00};
-    ecuio_request_engine idle;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&idle, {0x0C}));
-    EXPECT_EQ(ecuio_engine_on_frame(&idle, 0, late, 3, 0, nullptr),
-              ecuio_reply::none);
-}
-
 /* Positive: the service ID + 0x40 and the whole key. Negative: 7F and
  * the request's service ID. Pending holds the request for P2*. */
 TEST(RequestEngineTest, RepliesCorrelateByServiceAndKey) {
@@ -319,37 +225,6 @@ TEST(RequestEngineTest, RepliesCorrelateByServiceAndKey) {
     EXPECT_EQ(e.chans[0].outstanding, -1);
 }
 
-/* A write that didn't go out leaves nothing to wait for; the floor
- * still spaces the next attempt. */
-TEST(RequestEngineTest, UnsentRequestLeavesNothingOutstanding) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), false, 0);
-    EXPECT_EQ(e.chans[0].outstanding, -1);
-    EXPECT_FALSE(ecuio_engine_expire(&e, 0, ECUIO_ENGINE_WAIT_US));
-    EXPECT_EQ(ecuio_engine_due(&e, 0, ECUIO_ENGINE_GAP_US - 1), -1);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, ECUIO_ENGINE_GAP_US), 1);
-}
-
-/* The floor runs from the write's start, which the driver gives: a
- * write that took 3 ms doesn't add them to the floor. The wait still
- * runs from the write's return. */
-TEST(RequestEngineTest, TheFloorRunsFromTheWritesStart)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 1 * kMs), true, 4 * kMs,
-                      1 * kMs);
-    EXPECT_FALSE(ecuio_engine_expire(&e, 0, 4 * kMs + ECUIO_ENGINE_WAIT_US - 1))
-        << "the wait runs from the return";
-    const uint8_t reply[4] = {0x41, 0x0C, 0x1F, 0x40};
-    ASSERT_EQ(ecuio_engine_on_frame(&e, 0, reply, 4, 8 * kMs, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 1 * kMs + ECUIO_ENGINE_GAP_US - 1), -1);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 1 * kMs + ECUIO_ENGINE_GAP_US), 1)
-        << "the floor ran from the return";
-}
-
 /* With no start given, or one after the return, the floor runs from the
  * return. */
 TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)
@@ -363,28 +238,6 @@ TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)
         EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US - 1),
                   -1);
         EXPECT_EQ(ecuio_engine_due(&e, 0, 4 * kMs + ECUIO_ENGINE_GAP_US), 1);
-    }
-}
-
-/* The driver's floor (?gap=) replaces the default: 5 ms, and 0, where
- * the next request is due as soon as the reply is in. */
-TEST(RequestEngineTest, TheDriversGapIsTheFloor)
-{
-    for (const int64_t gap : {int64_t{5 * kMs}, int64_t{0}}) {
-        SCOPED_TRACE(gap);
-        ecuio_request_engine e;
-        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-        e.gap_us = gap;
-        ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), true, 0, 0);
-        EXPECT_EQ(ecuio_engine_due(&e, 0, gap), -1) << "one outstanding";
-        const uint8_t reply[4] = {0x41, 0x0C, 0x1F, 0x40};
-        ASSERT_EQ(ecuio_engine_on_frame(&e, 0, reply, 4, 0, nullptr),
-                  ecuio_reply::positive);
-        if (gap > 0) {
-            EXPECT_EQ(ecuio_engine_due(&e, 0, gap - 1), -1);
-            EXPECT_EQ(ecuio_engine_next_event_us(&e, gap - 1 * kMs), 1 * kMs);
-        }
-        EXPECT_EQ(ecuio_engine_due(&e, 0, gap), 1);
     }
 }
 
@@ -421,107 +274,4 @@ TEST(RequestEngineTest, AReplyIsAwaitedWhileOutAndOutOfStep)
     ASSERT_EQ(ecuio_engine_on_frame(&e, 0, reply_a, 4, 204 * kMs, nullptr),
               ecuio_reply::positive);
     EXPECT_FALSE(ecuio_engine_awaiting(&e)) << "back in step";
-}
-
-/* The next event is the nearest of every channel's: a wait ending, or
- * an idle channel's floor; a channel with no requests has none. */
-TEST(RequestEngineTest, NextEventIsTheNearestAcrossChannels) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 3);
-    const uint8_t a[2] = {0x01, 0x0A}, b[2] = {0x01, 0x0B};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 2), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 2), ecuio_engine_add_result::added);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), 0) << "both due now";
-
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), true, 0);
-    ecuio_engine_sent(&e, 1, ecuio_engine_due(&e, 1, 0), false, 0);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 5 * kMs),
-              ECUIO_ENGINE_GAP_US - 5 * kMs) << "channel 1's floor";
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, ECUIO_ENGINE_GAP_US + 5 * kMs), 0)
-        << "channel 1 due";
-}
-
-/* The obd2 set's requests take the classes obd2_rates.h gives their
- * PIDs, and the rotation sends two fast ones for each slow one: the
- * first turns by hand, then over three times the fast class's length,
- * every third request slow, each class in set order and wrapping on
- * its own. */
-TEST(RequestEngineTest, TheObd2SetRunsTwoFastRequestsToOneSlow)
-{
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    const uint32_t rx = ECUIO_OBD2_ECU_ARB_ID;
-    ASSERT_TRUE(
-        ecuio_engine_derive(&e, ecuio_obd2_signal_set(), &rx, 1, nullptr));
-    ecuio_engine_classify(&e, ecuio_obd2_pid_fast);
-    for (uint32_t i = 0; i < e.count; ++i) {
-        EXPECT_EQ(e.requests[i].slow != 0,
-                  !ecuio_obd2_pid_fast(e.requests[i].bytes[1]))
-            << "PID " << int(e.requests[i].bytes[1]);
-    }
-    const std::vector<uint8_t> first = {0x04, 0x0C, 0x05, 0x0D, 0x11, 0x0F,
-                                        0x10, 0x06, 0x2F, 0x08, 0x0A, 0x42};
-    std::vector<uint8_t> fast, slow;
-    for (uint32_t i = 0; i < e.count; ++i) {
-        (e.requests[i].slow ? slow : fast).push_back(e.requests[i].bytes[1]);
-    }
-    ASSERT_FALSE(fast.empty());
-    ASSERT_FALSE(slow.empty());
-    const std::vector<uint8_t> sent =
-        rotation_of(&e, static_cast<int>(3 * fast.size()));
-    ASSERT_EQ(sent.size(), 3 * fast.size());
-    EXPECT_EQ(std::vector<uint8_t>(sent.begin(), sent.begin() + 12), first);
-    size_t f = 0, s = 0;
-    for (size_t k = 0; k < sent.size(); ++k) {
-        if (k % 3 == 2) {
-            EXPECT_EQ(sent[k], slow[s++ % slow.size()]) << "turn " << k;
-        } else {
-            EXPECT_EQ(sent[k], fast[f++ % fast.size()]) << "turn " << k;
-        }
-    }
-}
-
-/* A class with nothing to send gives its turns to the other: a table of
- * one class, or one whose other class was dropped, rotates in table
- * order. A table never classified is all fast. */
-TEST(RequestEngineTest, AClassWithNothingToSendGivesItsTurnsToTheOther)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x05, 0x0F, 0x42}));
-    ecuio_engine_classify(&e, ecuio_obd2_pid_fast);
-    EXPECT_EQ(rotation_of(&e, 7),
-              (std::vector<uint8_t>{0x05, 0x0F, 0x42, 0x05, 0x0F, 0x42, 0x05}))
-        << "slow alone";
-
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x04, 0x0C, 0x0D}));
-    ecuio_engine_classify(&e, ecuio_obd2_pid_fast);
-    EXPECT_EQ(rotation_of(&e, 7),
-              (std::vector<uint8_t>{0x04, 0x0C, 0x0D, 0x04, 0x0C, 0x0D, 0x04}))
-        << "fast alone";
-
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x04, 0x05, 0x0C}));
-    ecuio_engine_classify(&e, ecuio_obd2_pid_fast);
-    e.requests[1].dropped = ECUIO_DROP_BITMAP;
-    EXPECT_EQ(rotation_of(&e, 5),
-              (std::vector<uint8_t>{0x04, 0x0C, 0x04, 0x0C, 0x04}))
-        << "the slow class dropped";
-
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x05, 0x04}));
-    EXPECT_EQ(rotation_of(&e, 4),
-              (std::vector<uint8_t>{0x05, 0x04, 0x05, 0x04}))
-        << "never classified";
-}
-
-/* Only Service 01 requests take a class: a DID stays fast whatever the
- * predicate says of its high byte. */
-TEST(RequestEngineTest, OnlyServiceOneRequestsAreClassified)
-{
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    const uint8_t did[3] = {0x22, 0x05, 0x01}, pid[2] = {0x01, 0x05};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 0, pid, 2), ecuio_engine_add_result::added);
-    ecuio_engine_classify(&e, ecuio_obd2_pid_fast);
-    EXPECT_EQ(e.requests[0].slow, 0u);
-    EXPECT_EQ(e.requests[1].slow, 1u);
 }

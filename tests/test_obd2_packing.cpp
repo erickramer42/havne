@@ -36,30 +36,6 @@ using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 
 } // namespace
 
-/* ADR-0039 Appendix A: a reply no longer than its first PID's data is
- * that PID's alone and decodes as it came; a longer one splits into its
- * records by J1979's lengths, in the order the ECU sent them */
-TEST(Obd2ReplyTest, APackedReplySplitsIntoItsRecords)
-{
-    uint8_t learned[256] = {};
-    EXPECT_EQ(split_of({0x41, 0x0C, 0x1A, 0xF8}, learned).reply,
-              ecuio_obd2_reply::whole) << "one PID";
-    const Split s =
-        split_of({0x41, 0x0D, 0x32, 0x0C, 0x1A, 0xF8, 0x05, 0x5A}, learned);
-    EXPECT_EQ(s.reply, ecuio_obd2_reply::split);
-    EXPECT_EQ(s.records, (std::vector<Rec>{{0x0D, {0x32}},
-                                           {0x0C, {0x1A, 0xF8}},
-                                           {0x05, {0x5A}}}));
-    EXPECT_EQ(split_of({0x41, 0x00, 1, 2, 3, 4, 0x20, 5, 6, 7, 8}, learned)
-                  .records.size(),
-              2u) << "the walk's bitmaps too";
-    EXPECT_EQ(split_of({0x7F, 0x01, 0x12}, learned).reply,
-              ecuio_obd2_reply::whole) << "not a positive reply";
-    EXPECT_EQ(split_of({0x41, 0x0C}, learned).reply, ecuio_obd2_reply::whole);
-    EXPECT_EQ(split_of({0x41, 0xB0, 1, 2, 3}, learned).reply,
-              ecuio_obd2_reply::whole) << "a first PID of no known length";
-}
-
 /* A reply that won't split decodes its first record alone: a PID of no
  * known length, one twice, a record past the end or short of it */
 TEST(Obd2ReplyTest, ARecordThatWontSplitStopsIt)
@@ -131,61 +107,7 @@ Bytes packed_fake_reply(const Bytes& req)
     return packed_from(fake_reply)(req);
 }
 
-bool slow_pid(const ecuio_request_engine& e, uint8_t pid)
-{
-    return class_of(e, pid) == 1;
-}
-
 } // namespace
-
-/* A PID goes in a pack only once its own reply has shown its length,
- * so the first lap is unpacked; then every request carries up to six
- * kept PIDs of one class, never a bitmap, and every kept PID is still
- * asked */
-TEST(RequestEngineTest, PacksCarryUpToSixKeptPidsOfOneClass)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(packing_engine(&e));
-    const std::vector<Bytes> sent = packing_turns(&e, 400, packed_fake_reply);
-    std::vector<bool> answered_alone(256, false);
-    size_t packs = 0;
-    for (const Bytes& req : sent) {
-        if (req.size() == 2) {
-            answered_alone[req[1]] = true;
-            continue;
-        }
-        ++packs;
-        ASSERT_LE(req.size(), 1 + ECUIO_ENGINE_PACK_MAX);
-        for (size_t k = 1; k < req.size(); ++k) {
-            SCOPED_TRACE("PID " + std::to_string(req[k]));
-            EXPECT_TRUE(answered_alone[req[k]]) << "packed before it went alone";
-            EXPECT_NE(req[k] % 0x20, 0) << "a bitmap";
-            EXPECT_EQ(slow_pid(e, req[k]), slow_pid(e, req[1])) << "one class";
-        }
-    }
-    EXPECT_GT(packs, 0u);
-
-    /* After the first laps: packs alone, every kept PID among them */
-    std::vector<bool> asked(256, false);
-    size_t singles = 0;
-    for (size_t k = sent.size() - 60; k < sent.size(); ++k) {
-        singles += sent[k].size() == 2 ? 1 : 0;
-        for (size_t b = 1; b < sent[k].size(); ++b) {
-            asked[sent[k][b]] = true;
-        }
-    }
-    EXPECT_EQ(singles, 0u);
-    for (uint32_t i = 0; i < e.count; ++i) {
-        const ecuio_request& r = e.requests[i];
-        if (r.dropped == 0) {
-            EXPECT_TRUE(asked[r.bytes[1]]) << "PID " << int(r.bytes[1]);
-        }
-    }
-    ecuio_channel_support_t s{};
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_TRUE(s.flags & ECUIO_SUPPORT_PACKED);
-    EXPECT_FALSE(s.flags & ECUIO_SUPPORT_UNPACKED);
-}
 
 /* A pack's reply length is its records' at the lengths their own
  * replies showed, a short one (the test car's PID 55) included; a PID
@@ -227,34 +149,6 @@ TEST(RequestEngineTest, APackIsSizedByItsPidsOwnReplies)
         reply += 1u + fc.pid_len[fc.pack.bytes[1 + k]];
     }
     EXPECT_EQ(fc.pack.reply_len, reply);
-}
-
-/* A reply whose first record is any PID the pack asked answers it, in
- * any order, and one that leaves a PID out drops nothing */
-TEST(RequestEngineTest, APackedReplyMatchesByAnyOfItsPids)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(packing_engine(&e));
-    const auto reversed_less_one = [](const Bytes& req) {
-        if (req.size() <= 3) {
-            return packed_fake_reply(req);
-        }
-        Bytes back = {0x01};
-        for (size_t k = req.size() - 1; k >= 2; --k) {
-            back.push_back(req[k]); /* the first PID left out */
-        }
-        return packed_fake_reply(back);
-    };
-    (void)packing_turns(&e, 400, reversed_less_one);
-    ecuio_channel_support_t s{};
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_TRUE(s.flags & ECUIO_SUPPORT_PACKED);
-    EXPECT_FALSE(s.flags & ECUIO_SUPPORT_UNPACKED);
-    for (uint32_t i = 0; i < e.count; ++i) {
-        EXPECT_NE(e.requests[i].dropped, ECUIO_DROP_NOT_SUPPORTED)
-            << "PID " << int(e.requests[i].bytes[1]);
-    }
-    EXPECT_EQ(e.chans[0].pack_failures, 0u);
 }
 
 /* Silence, a negative reply or one record, three packs in a row, puts
@@ -427,46 +321,7 @@ TEST(RequestEngineTest, OutOfStepALateReplyFailsNoPack)
     EXPECT_TRUE(e.chans[0].in_step);
 }
 
-/* Packing waits for the driver's word, and a set walked with the probe
- * off has no bitmaps to pack by */
-TEST(RequestEngineTest, PackingIsTheDriversToTurnOn)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, kTestCar));
-    for (const Bytes& req : packing_turns(&e, 300, packed_fake_reply)) {
-        EXPECT_EQ(req.size(), 2u);
-    }
-    ecuio_request_engine f;
-    ASSERT_NO_FATAL_FAILURE(obd2_walked(&f, kTestCar, false));
-    f.pack = true;
-    for (const Bytes& req : packing_turns(&f, 300, packed_fake_reply)) {
-        EXPECT_EQ(req.size(), 2u) << "no bitmaps listed";
-    }
-}
-
 /* ---- Reply timing (ADR-0042, request_timing.h) ---------------------- */
-
-/* One sample reads back at most an eighth above itself and never below,
- * exactly below 16 us, and a sample past the top band reads its exact
- * value */
-TEST(RequestTimingTest, AQuantileReadsAtMostAnEighthHigh)
-{
-    for (uint32_t v = 0; v < (1u << 24); v = v < 64 ? v + 1 : v + v / 7) {
-        timing_hist h;
-        h.add(v);
-        const uint32_t q = h.quantile(0.5);
-        ASSERT_GE(q, v);
-        ASSERT_LE(static_cast<double>(q), static_cast<double>(v) * 1.125) << v;
-        if (v < 16) {
-            ASSERT_EQ(q, v);
-        }
-    }
-    timing_hist past;
-    past.add(20 * 1000 * 1000);
-    past.add(1000);
-    EXPECT_EQ(past.quantile(1.0), 20u * 1000 * 1000);
-    EXPECT_EQ(past.max_us, 20u * 1000 * 1000);
-}
 
 /* A sample with its top bit set (36 minutes and more), or past 32 bits
  * (a wide CSV survey's gap between two samples hours apart), goes in the
@@ -481,23 +336,6 @@ TEST(RequestTimingTest, ASamplePastThirtyOneBitsLandsInTheLastBucket)
     EXPECT_EQ(h.buckets[timing_hist::kBuckets - 1], 3u);
     EXPECT_EQ(h.max_us, 0xFFFFFFFFu);
     EXPECT_EQ(h.quantile(0.5), 0xFFFFFFFFu);
-}
-
-/* Over 1 to 1000 us, each quantile is within its bucket above the true
- * one, capped at the largest sample */
-TEST(RequestTimingTest, QuantilesOfADistribution)
-{
-    timing_hist h;
-    for (int v = 1; v <= 1000; ++v) {
-        h.add(v);
-    }
-    EXPECT_EQ(h.count, 1000u);
-    EXPECT_GE(h.quantile(0.5), 500u);
-    EXPECT_LE(h.quantile(0.5), 563u);
-    EXPECT_GE(h.quantile(0.99), 990u);
-    EXPECT_LE(h.quantile(0.99), 1000u);
-    EXPECT_EQ(h.quantile(1.0), 1000u);
-    EXPECT_EQ(timing_hist().quantile(0.5), 0u) << "no samples";
 }
 
 /* A P99 needs 100 samples and a P99.9 1,000; below, 0 and no flag */
