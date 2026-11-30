@@ -13,7 +13,6 @@
 import ctypes
 import time
 from collections import namedtuple
-from datetime import datetime, timezone
 
 from . import _ecuio as e
 from ._asks import _Asks
@@ -38,10 +37,6 @@ def _clock_us():
     return time.time_ns() // 1000
 
 
-def _this_year_plus_one():
-    return datetime.now(timezone.utc).year + 1
-
-
 def options_for(out, format, units, baseline, utc_us, latest_model_year):
     """(core's health options with the fields a folder and a session share,
     the baseline as given or None, the time and model year used) after
@@ -61,7 +56,7 @@ def options_for(out, format, units, baseline, utc_us, latest_model_year):
         utc_us = _clock_us()
     o.utc_us = _whole("utc_us", utc_us)
     if latest_model_year is None:
-        latest_model_year = _this_year_plus_one()
+        latest_model_year = lib.ecuio_latest_model_year()
     if _whole("latest_model_year", latest_model_year) > _UINT32:
         raise ValueError(f"latest_model_year is too large: {latest_model_year}")
     o.latest_model_year = latest_model_year
