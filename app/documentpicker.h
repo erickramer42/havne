@@ -108,6 +108,10 @@ public:
     {
         return static_cast<double>(m_launchedMs);
     }
+    Q_INVOKABLE void setLaunchedMsForTesting(double ms)
+    {
+        m_launchedMs = static_cast<qint64>(ms);
+    }
     // The last save pick's offered name and MIME type, as Android is asked
     Q_INVOKABLE QString titleForTesting() const { return m_title; }
     Q_INVOKABLE QString mimeTypeForTesting() const { return m_mimeType; }

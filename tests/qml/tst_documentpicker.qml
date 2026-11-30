@@ -389,7 +389,7 @@ TestCase {
         // A document made late in a long pick: past the launch's window, at
         // the answer
         s.d.open()
-        wait(2500)
+        DocumentPicker.setLaunchedMsForTesting(DocumentPicker.launchedMsForTesting() - 2500)
         DocumentPicker.deliver(s.d.request, ok, made, "a.json", Date.now())
         compare(DocumentPicker.verdictOfForTesting(made), 1, "made at the answer")
         compare(s.accepted, 5)
