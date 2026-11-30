@@ -242,7 +242,8 @@ with one entry for each line (`file`, `line`, the candidate cases
 `cands`, the other cases that hit it `remaining`), read from origin at
 the given ref and path. Each shard (up to 20 Ubuntu runners, `vcan0` up)
 takes a share of the plan's files, so no two shards mutate one file, and
-runs `scripts/mut_lines.py run` on the core-only Release tree of `ref`:
+runs `scripts/mut_lines.py run` on the core-only Release tree of `ref`,
+built with `-D_GLIBCXX_ASSERTIONS`:
 one mutant for each line, the candidates first, the remaining cases only
 when a candidate kills it. With `scripts/mut_schema.py` in the
 workflow's ref, a file's lines are wrapped and built once (a line that
@@ -251,8 +252,9 @@ build. A shard stops starting lines after 5 h 20 min, inside the 6 h job
 limit, and uploads its verdicts as `mut-shard-<k>`; the `merge` job
 joins them into `mut-lines-out` (`mut_lines_out.json`, keyed
 `<file>:<line>`) and writes the counts, unjudged lines included, to the
-run's summary. A mutant whose kill depends on memory contents (an
-out-of-bounds read) can be judged differently on another compiler.
+run's summary. The assertions make an out-of-bounds mutant abort
+wherever a case reaches it, so its verdict doesn't hang on memory
+contents.
 
 ### The C ABI check
 

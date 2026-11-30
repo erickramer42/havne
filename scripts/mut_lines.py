@@ -237,10 +237,13 @@ def configure(tree, ms):
     tree.b.mkdir(parents=True, exist_ok=True)
     cmd = ["cmake", "-S", str(tree.src), "-B", str(tree.b), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
            "-DHAVNE_BUILD_CORE_ONLY=ON"]
+    cxx = "-D_GLIBCXX_ASSERTIONS"
     if ms:
         hdr = tree.b / "mutant_on.h"
         hdr.write_text(ms.HEADER)
-        cmd += [f"-DCMAKE_C_FLAGS=-include {hdr}", f"-DCMAKE_CXX_FLAGS=-include {hdr}"]
+        cmd.append(f"-DCMAKE_C_FLAGS=-include {hdr}")
+        cxx += f" -include {hdr}"
+    cmd.append(f"-DCMAKE_CXX_FLAGS={cxx}")
     for step in (cmd, None):
         r = tree.sh(step) if step else tree.build()
         if r.returncode:
