@@ -230,9 +230,9 @@ A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
   (`request_operation.h`) while the engine holds every other request
   back. Core makes each request, inside the read ceiling
   (`tier3_ceiling.h`). The bytes go through a ring to a writer thread
-  (`operation_sink.h`), which compares the second reading with what the
-  disk holds of the first and seals the copy under its checksum
-  (`ecuio/dump.h`, whose opening comment is the file's specification).
+  (`operation_sink.h`), which writes each range once and seals the copy
+  under its checksum (`ecuio/dump.h`, whose opening comment is the file's
+  specification). The machine holds every block to its request.
 - **Enumerations and computed signals:** an enum def is a raw number
   with a label from the set's table (`ecuio_enum_label`); a computed
   def reads no frame and runs a bounded program over up to four other
