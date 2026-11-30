@@ -48,7 +48,6 @@ inline void closing_read(session_run& o, module_closing& d,
     d.found = o.got_found;
     std::memcpy(d.codes, o.got_codes, sizeof d.codes);
     if (d.found > 0) {
-        d.clean = 0;
         d.at = d.clears < kClosingClearsMost ? closing_next::clear
                                              : closing_next::done;
         d.due_us = now_us;
