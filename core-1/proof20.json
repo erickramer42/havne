@@ -1,0 +1,240 @@
+[
+{
+"file": "core/src/frame_decoder.cpp",
+"line": 153,
+"cands": [
+"CoreTest.AChainJoinsTheBatchInTheSetsOrder",
+"CoreTest.AChainsLeafPastItsBoundLeavesNoValueAndNoLater",
+"CoreTest.AChainFedThroughOneInputWorksOutTheOtherAtItsFrame",
+"CoreTest.TheDeepestChainComputesAndAllocatesNothing"
+],
+"remaining": [
+"RecordingFramesTest.AChainsRecordingDecodesFromItsFramesAlike",
+"CliGoldenTest.StreamComputesTheExamplesChain"
+]
+},
+{
+"file": "core/src/sim_session.h",
+"line": 267,
+"cands": [
+"SimAskTest.TheEngineNodeHasAnExtendedSessionAndTheModuleHasNone",
+"SimEcuTest.SessionControlEntersKeepsAndLeaves"
+],
+"remaining": [
+"SimSecurityTest.AStrictEcuWantsItsKeyStraightAfterItsSeed",
+"SimGatewayTest.TheGatewayAnswersItsOwnServices"
+]
+},
+{
+"file": "core/src/frame_decoder.cpp",
+"line": 361,
+"cands": [
+"CoreTest.APackedReplyGivesEachRecordsTextASlotOfItsOwn"
+],
+"remaining": [
+"CoreTest.ValuesGiveEachTextValueASlotOfItsOwn"
+]
+},
+{
+"file": "core/src/link_health.h",
+"line": 212,
+"cands": [
+"CoreTest.LinkHardReadOutranksTheLatchAndStepsDownToIt"
+],
+"remaining": [
+"CoreTest.LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads"
+]
+},
+{
+"file": "core/src/replay_faults.h",
+"line": 230,
+"cands": [
+"CoreTest.ReplayFaultsDoWhatTheyCount",
+"CoreTest.ReplayFaultsAreTheSameFromTheSameSeed"
+],
+"remaining": [
+"CliGoldenTest.ReplayWithFaultsEndsAndCountsThem"
+]
+},
+{
+"file": "core/src/replay_transport.cpp",
+"line": 340,
+"cands": [
+"CoreTest.ReplayFaultsDoWhatTheyCount",
+"CoreTest.ReplayFaultsAreTheSameFromTheSameSeed"
+],
+"remaining": [
+"CliGoldenTest.ReplayWithFaultsEndsAndCountsThem"
+]
+},
+{
+"file": "core/src/replay_transport.cpp",
+"line": 348,
+"cands": [
+"CoreTest.ReplayFaultsDoWhatTheyCount",
+"CoreTest.ReplayFaultsAreTheSameFromTheSameSeed"
+],
+"remaining": [
+"CliGoldenTest.ReplayWithFaultsEndsAndCountsThem"
+]
+},
+{
+"file": "core/src/signal_file_merge_signals.cpp",
+"line": 356,
+"cands": [
+"MergeSessionTest.ASessionOnAMergedSetDecodesEachPartsSignals"
+],
+"remaining": [
+"MergeSessionTest.EveryAllocationFailedOnceIsOutOfMemoryOrTheWholeSet",
+"MergeTest.TheNoteBesideObd2FollowsTheSignalThatStands",
+"MergeTest.WhatTheSetCannotComputeIsLeftOut"
+]
+},
+{
+"file": "core/src/replay_transport.cpp",
+"line": 188,
+"cands": [
+"CoreTest.ReplayPacesByTheRecordingsTimeOverTheSpeed",
+"CoreTest.ReplayCatchesUpAfterALateFrameAndNeverDrifts"
+],
+"remaining": [
+"CoreTest.ReplayJudgesItsPathAndQuery"
+]
+},
+{
+"file": "core/src/replay_transport.cpp",
+"line": 326,
+"cands": [
+"CoreTest.ReplayFaultsDoWhatTheyCount"
+],
+"remaining": [
+"CoreTest.ReplayFaultsStallThePace",
+"CliGoldenTest.ReplayWithFaultsEndsAndCountsThem"
+]
+},
+{
+"file": "core/src/uds_generic.cpp",
+"line": 334,
+"cands": [
+"CoreTest.DidKeyBelongsToUdsGeneric"
+],
+"remaining": [
+"UdsGenericTest.RefusalsNameTheirCause"
+]
+},
+{
+"file": "core/src/frame_decoder.cpp",
+"line": 144,
+"cands": [
+"CoreTest.AChainJoinsTheBatchInTheSetsOrder",
+"CoreTest.AChainsLeafPastItsBoundLeavesNoValueAndNoLater",
+"CoreTest.AChainFedThroughOneInputWorksOutTheOtherAtItsFrame",
+"CoreTest.TheDeepestChainComputesAndAllocatesNothing"
+],
+"remaining": [
+"CoreTest.AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt",
+"RecordingFramesTest.AChainsRecordingDecodesFromItsFramesAlike",
+"CliGoldenTest.StreamComputesTheExamplesChain"
+]
+},
+{
+"file": "core/src/replay_faults.h",
+"line": 166,
+"cands": [
+"CoreTest.ReplayFaultsDoWhatTheyCount"
+],
+"remaining": [
+"CoreTest.ReplayFaultsReadTheirQuery",
+"CoreTest.ReplayFaultsStallThePace",
+"CliGoldenTest.ReplayWithFaultsEndsAndCountsThem"
+]
+},
+{
+"file": "core/src/frame_decoder.cpp",
+"line": 353,
+"cands": [
+"CoreTest.APackedReplyGivesEachRecordsTextASlotOfItsOwn"
+],
+"remaining": [
+"CoreTest.ValuesGiveEachTextValueASlotOfItsOwn"
+]
+},
+{
+"file": "core/src/precise_wait.h",
+"line": 72,
+"cands": [
+"CoreTest.APreciseWaitEndsOnTime"
+],
+"remaining": [
+"CoreTest.APreciseWaitsFallbackNeverEndsEarly"
+]
+},
+{
+"file": "core/src/frame_decoder.cpp",
+"line": 178,
+"cands": [
+"CoreTest.AChainJoinsTheBatchInTheSetsOrder",
+"CoreTest.AChainsLeafPastItsBoundLeavesNoValueAndNoLater",
+"CoreTest.AChainFedThroughOneInputWorksOutTheOtherAtItsFrame",
+"CoreTest.TheDeepestChainComputesAndAllocatesNothing"
+],
+"remaining": [
+"CoreTest.AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt",
+"RecordingFramesTest.AChainsRecordingDecodesFromItsFramesAlike",
+"CliGoldenTest.StreamComputesTheExamplesChain"
+]
+},
+{
+"file": "core/src/sim.cpp",
+"line": 224,
+"cands": [
+"SimAskTest.FaultsAreTheRepliesTimesAndFlags"
+],
+"remaining": [
+"SimAskTest.ABusyModuleIgnoresOrRefuses",
+"CliElm327Test.FaultsAsAnAdapterSeesThem",
+"SimBusTest.FaultsLeaveTheSessionInStep"
+]
+},
+{
+"file": "core/src/core.cpp",
+"line": 295,
+"cands": [
+"CoreTest.DidKeyBelongsToUdsGeneric"
+],
+"remaining": [
+"Elm327SessionTest.MalformedUrisAreRefusedBeforeThePortOpens"
+]
+},
+{
+"file": "core/src/link_health.h",
+"line": 247,
+"cands": [
+"CoreTest.LinkAnUnpickedPassCountsNoQuietAndEndsOnlyAQuietReadsTimeout",
+"CoreTest.LinkAReplyUnderTheWriteLatchStillAnswers"
+],
+"remaining": [
+"CoreTest.LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads",
+"PickOnlyTest.AnUnpickedSessionWithItsLinkDownChecksAModuleEachInterval",
+"Elm327SessionTest.AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake",
+"CliLogRunTest.APickOnlySessionSaysNothingIsAsked",
+"SocketCanRequestTest.AnUnpickedSessionLeavesAHardFailureOnceTheBusReadsClean"
+]
+},
+{
+"file": "core/src/mock_drive_cycle.h",
+"line": 761,
+"cands": [
+"CoreTest.MockDriveCycleLaterLoopsRunAtOperatingTemperature",
+"CoreTest.MockDriveCycleSignalsStayPhysical",
+"CoreTest.MockDriveCycleEachLoopStartsWithTheEngineStopped",
+"CoreTest.MockDriveCycleEachWotPullBoostsAndALiftVentsIt",
+"SimAskTest.TheClockIsTheCallersAndNeverGoesBack"
+],
+"remaining": [
+"CoreTest.MockDriveCycleEveryTickRoundTripsThroughTheMockSet",
+"SimAskTest.ABusyModuleIgnoresOrRefuses",
+"SimSecurityTest.ALockoutNearTheClocksEndStillRuns"
+]
+}
+]
