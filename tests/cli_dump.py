@@ -345,7 +345,7 @@ def claimed_case(cli, claimed, uri, d):
 
 
 HELD_SIM = ("mock://sim?values=parked&kernel=1&mem=block:82"
-            "&faults=pending:80&pending_ms=6000:36")
+            "&faults=pending:40&pending_ms=6000:36")
 
 
 class BusSim:
