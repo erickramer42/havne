@@ -128,7 +128,7 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
 inline bool plan_reaches_modules(const plan& p)
 {
     for (const closing_step& c : p.closing) {
-        if (c.modules) {
+        if (sweeps(c)) {
             return true;
         }
     }
@@ -448,7 +448,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         if (clears(c) && closing_wake(s, o, e, now_us)) {
             return true;
         }
-        if (c.modules) {
+        if (sweeps(c)) {
             if (closing_sweep(s, o, e, c, now_us)) {
                 return true;
             }

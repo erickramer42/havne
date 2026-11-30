@@ -2787,6 +2787,30 @@ there; a `10 01` ends the session itself. So:
   |---|---|---|
   | `closing_settle_ms` | Meaning | One ceiling on the closing's waits, no longer a fixed wait; 0 is 30,000 ms |
 
+**Note (2026-11-30): a functional `14` is each module's clear.**
+A clear sent to a module still held in its session does nothing (the note
+above), and a functional `14 FF FF FF` reaches every module at once, with
+no wake and no read-back. A `14` therefore goes physical only:
+
+- **The step.** A closing step `{"request": "14 FF FF FF", "functional":
+  true}` runs as the modules clear: each module woken, cleared physically
+  and read back, with that note's lines and end words. It meets a
+  functional clear's gates first: the run's module held, any module
+  part-written, or a step before it unsent skips it whole, with its skip
+  line. Beside a modules step it adds nothing: each module is cleared
+  once.
+- **Its confirmation** is `ECUIO_CONFIRM_CLEAR_MODULES`, not
+  `_CLEAR_EVERY`, so an ELM327 run takes it and a part-written module
+  refuses no start (the run skips the step). A functional `04` keeps
+  `ECUIO_CONFIRM_CLEAR_EVERY` and its refusals.
+- **Its readback.** `ecuio_plugin_operation_closing` gives such a step
+  `ECUIO_OPERATION_CLOSING_FUNCTIONAL` and `_MODULES` both; `plugins
+  check` prints `"functional":true,"modules":true`.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | A functional `14 FF FF FF` closing step | Meaning | Each module's physical clear and read-back; its confirmation is `ECUIO_CONFIRM_CLEAR_MODULES` and its flags add `ECUIO_OPERATION_CLOSING_MODULES` |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
