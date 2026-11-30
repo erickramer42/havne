@@ -81,6 +81,47 @@ inline QString valueText(double value, int decimals, const QString& unit)
 
 // A clear's vehicle speed in the unit system, converted by core
 // (ADR-0022): "48 km/h", "30 mph"; "" if core can't convert it.
+// QML's key for a clear's outcome, its NRC as "7F xx yy" where one came
+inline QString clearOutcome(uint8_t clear, uint8_t nrc, uint8_t service,
+                            QString* nrcText)
+{
+    const auto refusal = [&](uint8_t by, bool always) {
+        if (always || nrc != 0) {
+            *nrcText =
+                QStringLiteral("7F %1 %2").arg(hexByte(by), hexByte(nrc));
+        }
+    };
+    switch (clear) {
+    case ECUIO_CLEAR_CLEARED:
+        return QStringLiteral("cleared");
+    case ECUIO_CLEAR_REFUSED:
+        refusal(service, true);
+        return QStringLiteral("refused");
+    case ECUIO_CLEAR_UNANSWERED:
+        return QStringLiteral("unanswered");
+    case ECUIO_CLEAR_ENGINE_RUNNING:
+        return QStringLiteral("engineRunning");
+    case ECUIO_CLEAR_NO_ENGINE_SPEED:
+        refusal(0x01, false);
+        return QStringLiteral("noEngineSpeed");
+    case ECUIO_CLEAR_REPORT_CHANGED:
+        return QStringLiteral("reportChanged");
+    case ECUIO_CLEAR_MOVING:
+        return QStringLiteral("moving");
+    case ECUIO_CLEAR_NO_VEHICLE_SPEED:
+        refusal(0x01, false);
+        return QStringLiteral("noVehicleSpeed");
+    case ECUIO_CLEAR_NOT_EMISSIONS:
+        return QStringLiteral("notEmissions");
+    case ECUIO_CLEAR_NOT_OPENED:
+        return QStringLiteral("notOpened");
+    case ECUIO_CLEAR_NOT_READ:
+        return QStringLiteral("notRead");
+    default:
+        return QStringLiteral("none");
+    }
+}
+
 inline QString clearSpeedText(uint32_t kmh, uint32_t units)
 {
     ecuio_display_value_t out{};

@@ -264,3 +264,113 @@ TEST(BridgeTest, TheSessionHintIsOfferedByProfileAndKey)
     EXPECT_FALSE(offered("elm327://COM3?profile=obd2"));
     EXPECT_FALSE(offered("mock://demo?profile=uds-generic"));
 }
+
+TEST(BridgeTest, AModulesOwnClearIsSavedFirstAndLoggedOnce)
+{
+    const struct {
+        bool writable;
+        const char* line;
+        int files;
+    } rows[] = {
+        {true, "ECU 0x7E8 clear (UDS 14): cleared", 1},
+        {false, "Clear not sent: the report couldn't be saved", 0},
+    };
+    for (const auto& row : rows) {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        QFile blocker(root.path() + QStringLiteral("/file"));
+        ASSERT_TRUE(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(
+            row.writable ? root.path() : blocker.fileName() + "/sub");
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const auto said = [&log, &row]() {
+            return log.filter(QString::fromUtf8(row.line)).size();
+        };
+        ASSERT_TRUE(
+            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+        bridge.readModuleCodes();
+        const auto enhanced = [&bridge]() {
+            const QVariantList d = bridge.diagnostics();
+            return d.isEmpty() ? QVariantMap()
+                               : d.at(0).toMap().value("enhanced").toMap();
+        };
+        ASSERT_TRUE(spinUntil(
+            [&]() { return enhanced().value("clearable").toBool(); }, 4000));
+        EXPECT_EQ(bridge.clearModuleCodes(0).isEmpty(), row.files == 0);
+        ASSERT_TRUE(spinUntil([&]() { return said() == 1; }, 6000))
+            << row.line << "\n"
+            << log.join('\n').toStdString();
+        const QStringList saved =
+            QDir(root.path())
+                .entryList({QStringLiteral("*.jsonl")}, QDir::Files);
+        EXPECT_EQ(saved.size(), row.files) << row.line;
+        if (row.files == 1) {
+            ASSERT_TRUE(spinUntil(
+                [&]() {
+                    return enhanced().value("clearable").toBool() &&
+                           enhanced().value("codes").toStringList().isEmpty();
+                },
+                6000));
+            EXPECT_EQ(enhanced().value("clear").toString(),
+                      QStringLiteral("cleared"));
+            QFile file(root.path() + QLatin1Char('/') + saved.first());
+            ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+            EXPECT_TRUE(file.readAll().contains("\"type\":\"enhanced_codes\""));
+        } else {
+            EXPECT_TRUE(log.filter(QStringLiteral("clear (UDS 14)")).isEmpty());
+        }
+        spinLoop(300);
+        EXPECT_EQ(said(), 1) << row.line;
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+}
+
+TEST(BridgeTest, AModuleIsClearableOnceItsListIsAnswered)
+{
+    const ecuio_channel_diagnostics_t standard{};
+    const auto entry = [&standard](uint32_t flags, uint8_t list, uint8_t clear,
+                                   uint8_t nrc) {
+        ecuio_module_codes_t r{};
+        r.flags = flags;
+        r.list_outcome = list;
+        r.clear = clear;
+        r.clear_nrc = nrc;
+        r.read_id = 1;
+        return BridgeFormats::moduleCodesEntry(r, standard, QString());
+    };
+    const uint32_t done = ECUIO_MODULE_CODES_COMPLETE;
+    const struct {
+        uint32_t flags;
+        uint8_t list;
+        bool clearable;
+    } rows[] = {
+        {done, ECUIO_DIAG_ANSWERED, true},
+        {done, ECUIO_DIAG_REFUSED, false},
+        {0, ECUIO_DIAG_ANSWERED, false},
+        {done | ECUIO_MODULE_CODES_READING, ECUIO_DIAG_ANSWERED, false},
+        {done | ECUIO_MODULE_CODES_CLEARING, ECUIO_DIAG_ANSWERED, false},
+        {done | ECUIO_MODULE_CODES_NOT_OPENED, ECUIO_DIAG_ANSWERED, false},
+    };
+    for (const auto& row : rows) {
+        EXPECT_EQ(entry(row.flags, row.list, 0, 0).value("clearable").toBool(),
+                  row.clearable)
+            << row.flags << " " << int(row.list);
+    }
+    const QVariantMap refused =
+        entry(done, ECUIO_DIAG_ANSWERED, ECUIO_CLEAR_REFUSED, 0x22);
+    EXPECT_EQ(refused.value("clear").toString(), QStringLiteral("refused"));
+    EXPECT_EQ(refused.value("clearNrc").toString(), QStringLiteral("7F 14 22"));
+    ecuio_module_codes_t r{};
+    r.rx_id = 0x7E9;
+    r.clear = ECUIO_CLEAR_NOT_READ;
+    EXPECT_EQ(BridgeFormats::moduleClearText(r, 0).toStdString(),
+              "ECU 0x7E9 clear (UDS 14): not sent: its codes were not read");
+    r.clear = ECUIO_CLEAR_REFUSED;
+    r.clear_nrc = 0x22;
+    EXPECT_EQ(BridgeFormats::moduleClearText(r, 0).toStdString(),
+              "ECU 0x7E9 clear (UDS 14): refused (7F 14 22)");
+}
