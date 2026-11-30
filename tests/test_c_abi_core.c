@@ -38,6 +38,7 @@ int c_abi_core(void)
     ecuio_channel_conversation_t conversation;
     uint32_t wait_ms = 7;
     uint32_t version_major = 0, version_minor = 0, version_patch = 0;
+    char uri_profile[ECUIO_PROFILE_NAME_MAX + 1];
 
     if (ecuio_version(&version_major, &version_minor, &version_patch) !=
             ECUIO_OK ||
@@ -46,6 +47,15 @@ int c_abi_core(void)
         version_patch != ECUIO_VERSION_PATCH ||
         ecuio_version(NULL, &version_minor, &version_patch) !=
             ECUIO_ERR_NULL_ARGUMENT) {
+        return 1;
+    }
+    if (ecuio_uri_profile("MOCK://demo", ECUIO_URI_PROFILE_RECORDED,
+                          uri_profile, sizeof uri_profile) != ECUIO_OK ||
+        strcmp(uri_profile, "mock") != 0 ||
+        ecuio_uri_profile("mock://demo", 0, NULL, 0) !=
+            ECUIO_ERR_NULL_ARGUMENT ||
+        ECUIO_URI_PROFILE_RECORDED != 0x1u ||
+        ecuio_latest_model_year() < 2027) {
         return 1;
     }
     if (ecuio_session_get_channel_conversation(NULL, 0, &conversation) !=
