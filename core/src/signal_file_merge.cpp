@@ -191,6 +191,10 @@ void merger::join_module(uint32_t p, const ecuio_ecus::ecu& e,
     if (have.name.empty() && name != nullptr) {
         have.name = name->text;
     }
+    if (const Value* reads = entry.find("reads")) {
+        have.no_reads =
+            have.no_reads || (reads->type == Type::boolean && !reads->boolean);
+    }
     if (const Value* session = entry.find("session")) {
         if (session->text == "default") {
             if (have.said_default == ECUIO_SIGNAL_PART_NONE) {
@@ -354,6 +358,13 @@ Value merger::written_ecus() const
                 asked.items.push_back(whole_value(p));
             }
             add(entry, "session_parts", std::move(asked));
+        }
+        bool read = false;
+        for (const item& i : items_) {
+            read = read || (i.alive && !i.left && i.module == m);
+        }
+        if (modules_[m].no_reads && !read) {
+            add(entry, "reads", empty_of(Type::boolean));
         }
         if (modules_[m].part != ECUIO_SIGNAL_PART_NONE) {
             add(entry, "part", whole_value(modules_[m].part));

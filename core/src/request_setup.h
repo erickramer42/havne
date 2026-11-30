@@ -254,7 +254,8 @@ inline void ecuio_setup_channels(ecuio_request_engine* e,
     }
 }
 
-/* Each channel's declared session; false for ?keepalive_ms= with none */
+/* Each channel's declared session and "reads": false; false for
+ * ?keepalive_ms= with no session */
 inline bool ecuio_declare_sessions(ecuio_request_engine* e,
                                    const ecuio_signal_set_t* set,
                                    const uint32_t* rx_ids, uint32_t chan_count,
@@ -266,6 +267,9 @@ inline bool ecuio_declare_sessions(ecuio_request_engine* e,
         for (uint32_t k = 0; k < set->channel_count; ++k) {
             if (set->channels[k].rx_id == rx_ids[c]) {
                 declared = set->channels[k].session;
+                e->chans[c].no_reads =
+                    e->chans[c].no_reads ||
+                    (set->channels[k].flags & ECUIO_CHANNEL_NO_READS) != 0;
             }
         }
         bool standard = false;

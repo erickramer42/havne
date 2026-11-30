@@ -517,6 +517,36 @@ TEST(MergeTest, APartWithNoSessionOverrulesNothing)
               ECUIO_CHANNEL_SESSION_NONE);
 }
 
+TEST(MergeTest, AModuleAnyPartMarksReadsFalseStaysSoInTheText)
+{
+    const std::string off =
+        R"([{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9","reads":false}])";
+    const std::string on =
+        R"([{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9"}])";
+    File marks = load(doc("Marks", num("a", "D100"), "", 3, off));
+    File silent = load(doc("Silent", num("c", "D200"), "", 3, on));
+    ASSERT_NE(marks, nullptr) << ecuio_last_error_detail();
+    ASSERT_NE(silent, nullptr) << ecuio_last_error_detail();
+    for (const Merged& m : {merge({marks.get(), silent.get()}),
+                            merge({silent.get(), marks.get()})}) {
+        ASSERT_EQ(m.status, ECUIO_OK) << m.words;
+        EXPECT_EQ(module_at(m.file.get(), 0).flags, 0u);
+        EXPECT_EQ(module_at(m.file.get(), 1).flags, ECUIO_MODULE_NO_READS);
+        size_t length = 0;
+        const char* text = ecuio_signal_file_text(m.file.get(), &length);
+        File again = load(std::string(text, length));
+        ASSERT_NE(again, nullptr) << ecuio_last_error_detail();
+        EXPECT_EQ(module_at(again.get(), 1).flags, ECUIO_MODULE_NO_READS);
+    }
+    File reads =
+        load(doc("Reads", num("t", "D300", R"(,"ecu":"tcm")"), "", 3, on));
+    ASSERT_NE(reads, nullptr) << ecuio_last_error_detail();
+    const Merged read = merge({marks.get(), reads.get()});
+    ASSERT_EQ(read.status, ECUIO_OK) << read.words;
+    EXPECT_EQ(module_at(read.file.get(), 1).flags, 0u)
+        << "a module another part reads is read";
+}
+
 TEST(MergeTest, AMergedSetNamesThePartsThatAskAModulesSession)
 {
     File asks = load(doc("Asks", num("a", "D100"), "", 3, kTcmExtended));

@@ -158,10 +158,12 @@ _Static_assert(offsetof(ecuio_signal_def_t, reserved) == 104, "def reserved offs
 typedef struct ecuio_channel_decl {
     uint32_t rx_id;    /* flow-control filter target */
     uint32_t tx_id;    /* request destination */
-    uint32_t flags;    /* zero: none defined */
+    uint32_t flags;    /* ECUIO_CHANNEL_*; any other bit zero */
     uint8_t session;   /* 0, or ECUIO_CHANNEL_SESSION_* */
     uint8_t reserved[3];
 } ecuio_channel_decl_t;
+
+#define ECUIO_CHANNEL_NO_READS 0x1u
 
 /* A module's declared session; values are append-only */
 #define ECUIO_CHANNEL_SESSION_NONE     0u
@@ -531,7 +533,8 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi);
                                                       two defs may share
                                                       a name (ADR-0065
                                                       section 9) */
-#define ECUIO_VALIDATE_ERR_CHANNEL_RESERVED (-26)  /* a channel's flags or
+#define ECUIO_VALIDATE_ERR_CHANNEL_RESERVED (-26)  /* a channel's flag no
+                                                      ECUIO_CHANNEL_*, or
                                                       reserved word not
                                                       zero */
 #define ECUIO_VALIDATE_ERR_CHANNEL_SESSION  (-27)  /* a channel's session
@@ -1153,6 +1156,7 @@ const char* ecuio_signal_file_text(const ecuio_signal_file_t* file,
 /* ecuio_signal_module_t's flags. Values are append-only. BASE: a channel
  * of the set the file extends that no "ecus" entry of the file names. */
 #define ECUIO_MODULE_BASE 0x1u
+#define ECUIO_MODULE_NO_READS 0x2u
 
 /* One module of a file's set, as its "ecus" entry names it */
 typedef struct ecuio_signal_module {

@@ -501,6 +501,7 @@ public:
             if (same != nullptr) {
                 id_here[t.id] = same->id;
                 keep_name(own_list.items[i], same->id);
+                keep_no_reads(own_list.items[i], same->id);
                 if (same->id != t.id) {
                     notes_.push_back("the file's ecu " + q(t.id) +
                                      " is the plugin's " + q(same->id));
@@ -581,6 +582,24 @@ private:
         for (Value& e : list->items) {
             if (e.find("id")->text == id && e.find("name") == nullptr) {
                 add(e, "name", *name);
+            }
+        }
+    }
+
+    void keep_no_reads(const Value& theirs, const std::string& id)
+    {
+        const Value* reads = theirs.find("reads");
+        Value* list = at(p_.doc, "ecus");
+        if (reads == nullptr || reads->boolean || list == nullptr) {
+            return;
+        }
+        for (Value& e : list->items) {
+            if (e.find("id")->text == id) {
+                if (Value* own = at(e, "reads")) {
+                    own->boolean = false;
+                } else {
+                    add(e, "reads", *reads);
+                }
             }
         }
     }

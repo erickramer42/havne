@@ -126,6 +126,10 @@ struct session_run {
     bool closing_aside = false;
     bool closing_stopped = false;
     bool closing_held = false; /* a flash's end leaves the module held */
+    uint32_t closing_module = 0;
+    int64_t closing_visit_until_us = 0;
+    int64_t closing_keep_us = 0;
+    int64_t closing_left_us = 0;
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */

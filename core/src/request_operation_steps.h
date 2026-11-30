@@ -412,6 +412,7 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
         if (offer_own(o, e, reset ? kEcuReset : ECUIO_SESSION_CONTROL,
                       reset ? kHardReset : ECUIO_SESSION_DEFAULT, now_us)) {
             o.own = own_step::leaving;
+            e->closing_quiet = true;
         }
         return false;
     }
@@ -591,7 +592,8 @@ inline void take_settled(session_run& o, ecuio_engine_talk_state& t)
         o.closing_out = false;
         o.fed = false;
         o.orphan = false;
-        o.closing_stopped = res.end == ecuio_talk_end::unsent;
+        o.closing_stopped = res.end == ecuio_talk_end::unsent &&
+                            !o.p->closing[o.closing_at].modules;
         o.closing_end = res;
         o.closing_told = false;
         return;
@@ -820,11 +822,12 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if ((o.own == own_step::none || o.own == own_step::left) &&
         closing_done(o)) {
         e->operation_hold = false;
+        e->closing_quiet = false;
     }
     if (o.out) {
         return; /* a talk given up is taken first: the slot is left free */
     }
-    closing_told(s, o);
+    closing_told(s, o, e);
     if (!own_leave(o, e, now_us)) {
         return; /* the hold stands until the session is left */
     }
@@ -834,6 +837,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     ecuio_engine_session_returned(e, o.channel);
     e->chans[o.channel].run_entry = false;
     e->operation_hold = false;
+    e->closing_quiet = false;
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
         drop_word(*b, o);
     }
@@ -897,10 +901,12 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.pause_until_us = settle_us != 0 ? now_us + settle_us : 0;
         o.keep_at_us = k.quiet_keepalive != 0 ? now_us + every_us : 0;
     }
-    if (o.r.at == run_stage::done) {
+    if (o.r.at == run_stage::done || o.own == own_step::leaving ||
+        o.own == own_step::left) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
+        o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }

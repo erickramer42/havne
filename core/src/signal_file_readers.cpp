@@ -245,6 +245,9 @@ ecuio_status_t ecuio_signal_file_module(const ecuio_signal_file_t* file,
     ecuio_signal_module_t filled{};
     filled.struct_size = sizeof(ecuio_signal_module_t);
     filled.flags = m.id.empty() ? ECUIO_MODULE_BASE : 0u;
+    if ((file->channels[index].flags & ECUIO_CHANNEL_NO_READS) != 0) {
+        filled.flags |= ECUIO_MODULE_NO_READS;
+    }
     filled.rx_id = file->channels[index].rx_id;
     filled.tx_id = file->channels[index].tx_id;
     filled.part = m.part;

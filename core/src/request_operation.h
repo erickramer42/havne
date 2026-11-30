@@ -75,7 +75,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         cancel(r);
     }
     take_settled(o, e->chans[o.talk_at].talk);
-    closing_told(s, o);
+    closing_told(s, o, e);
     own_settle(o, e, now_us);
     busy_step(o, now_us);
     /* The writer's word, over the machine's complete too: a difference
@@ -266,6 +266,12 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->resend = false;
     o->began_us = now_us;
     e->operation_hold = true;
+    e->closing_quiet = false;
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        e->chans[c].closing_visit = false;
+        e->chans[c].closing_visited = false;
+        e->chans[c].closing_unopened = false;
+    }
     ecuio_session_talk* t = s->talk.get();
     for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
         ecuio_conversation_hold(&t->bound[k].conversation, e);
@@ -345,6 +351,7 @@ inline void on_close(ecuio_session_t* s, ecuio_request_engine* e)
         return;
     }
     e->operation_hold = false;
+    e->closing_quiet = false;
     e->chans[o->channel].run_entry = false;
     ecuio_engine_session_returned(e, o->channel);
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o->channel)) {

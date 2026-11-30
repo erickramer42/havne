@@ -299,6 +299,11 @@
           "description": "The diagnostic session the module's signals are read in: \"extended\" (10 03, once a person allowed it for the file or plugin) or \"default\" (keeps the module out of a session another part declares). Never the programming session. A core older than 0.9.1 refuses the key.",
           "enum": ["default", "extended"]
         },
+        "reads": {
+          "title": "Reads",
+          "description": "false marks a module the session must never read: no signal of the file may read it, and a session reads none of its signals. Left out or true, it is read. A core older than 0.9.1 refuses the key.",
+          "type": "boolean"
+        },
         "session_parts": {
           "title": "Session parts",
           "description": "In a merged set: the parts that asked the module's extended session, by their place in \"parts\" from 0.",

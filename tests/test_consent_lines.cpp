@@ -105,17 +105,18 @@ constexpr uint32_t kSets[] = {ECUIO_CONSENT_SET_CONVERSATION,
                                   ECUIO_CONSENT_SET_READ |
                                   ECUIO_CONSENT_SET_WRITE};
 
-constexpr uint32_t kConfirms[] = {ECUIO_CONFIRM_UNLOCK,
-                                  ECUIO_CONFIRM_DUMP,
-                                  ECUIO_CONFIRM_FLASH,
-                                  ECUIO_CONFIRM_RESTORE_COPY,
-                                  ECUIO_CONFIRM_RESTORE_FILE,
-                                  ECUIO_CONFIRM_RECOVERY,
-                                  ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT,
-                                  ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR,
-                                  ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_ROUTINE,
-                                  ECUIO_CONFIRM_FLASH |
-                                      ECUIO_CONFIRM_CLEAR_EVERY};
+constexpr uint32_t kConfirms[] = {
+    ECUIO_CONFIRM_UNLOCK,
+    ECUIO_CONFIRM_DUMP,
+    ECUIO_CONFIRM_FLASH,
+    ECUIO_CONFIRM_RESTORE_COPY,
+    ECUIO_CONFIRM_RESTORE_FILE,
+    ECUIO_CONFIRM_RECOVERY,
+    ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT,
+    ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR,
+    ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_ROUTINE,
+    ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_EVERY,
+    ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR_MODULES};
 
 size_t count(const std::string& text, const std::string& what)
 {
@@ -334,6 +335,20 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
                       exposures,
                       {road, own}}))
         << "every module's clear names the wider";
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
+                        ECUIO_CONFIRM_CLEAR_EVERY |
+                        ECUIO_CONFIRM_CLEAR_MODULES),
+              joined({write_actions,
+                      {ECUIO_CONSENT_LINE_CLEAR_EVERY,
+                       ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
+                      exposures,
+                      {road, own}}))
+        << "each module's clear covers the module's own";
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_MODULES),
+              joined({write_actions,
+                      {ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
+                      exposures,
+                      {road, own}}));
     ecuio_consent_line_t none{};
     none.struct_size = sizeof none;
     EXPECT_EQ(ecuio_confirm_line(ECUIO_CONFIRM_UNLOCK | ECUIO_CONFIRM_ROUTINE,
@@ -383,7 +398,7 @@ TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
     for (const uint32_t c : {0u, 7u, ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_RESTORE_FILE | ECUIO_CONFIRM_REPEAT,
-                             ECUIO_CONFIRM_FLASH | 0x1000u}) {
+                             ECUIO_CONFIRM_FLASH | 0x2000u}) {
         EXPECT_EQ(ecuio_confirm_line(c, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
             << c;
     }
@@ -595,6 +610,6 @@ TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "57b1b037722680b2f8bf3882b2b40484307fc4deef990c5fe29ccee5b7531581")
+        "dee5b7d73cd9a64cbab201d3a47ef8e81cb1025304517f890756cc64969ae830")
         << "a confirmation's own words";
 }

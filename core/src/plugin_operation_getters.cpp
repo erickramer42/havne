@@ -205,6 +205,7 @@ ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
     t.unlock_pause_ms = p->unlock_pause_ms;
     t.step_pause_ms = p->step_pause_ms;
     t.retry_ms = p->retry_ms;
+    t.closing_settle_ms = p->closing_settle_ms;
     *out = t;
     return ECUIO_OK;
 }
@@ -225,10 +226,29 @@ ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
     const ecuio_operation::closing_step& c = p->closing[index];
     ecuio_plugin_operation_closing_t r{};
     r.struct_size = sizeof r;
-    r.flags = c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u;
+    r.flags = (c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u) |
+              (c.modules ? ECUIO_OPERATION_CLOSING_MODULES : 0u);
     r.length = c.len;
     std::memcpy(r.request, c.bytes, c.len);
     *out = r;
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
+                                              uint32_t operation, uint32_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const plan* p = plan_at(plugin, operation);
+    if (p == nullptr) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    uint32_t c = ecuio_operation::clear_confirm_of(*p);
+    for (const ecuio_operation::closing_step& s : p->closing) {
+        c |= ecuio_operation::routine_fits(s) ? ECUIO_CONFIRM_ROUTINE : 0u;
+    }
+    *out = c;
     return ECUIO_OK;
 }
 

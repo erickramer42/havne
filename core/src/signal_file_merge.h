@@ -103,6 +103,7 @@ struct module {
     bool made_up = false; /* its id is "obd2", for want of any part's */
     uint32_t said_default = ECUIO_SIGNAL_PART_NONE; /* the first part's */
     std::vector<uint32_t> said_extended;
+    bool no_reads = false;
 };
 
 /* One signal of the merged list */

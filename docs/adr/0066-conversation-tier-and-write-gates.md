@@ -2673,3 +2673,50 @@ steps; core sends them, and nothing a plugin's code asks for.
   | `ecuio_plugin_operation_closing_t` and `ecuio_plugin_operation_closing` | Additive | 40 bytes, `struct_size` first, a getter by index |
   | `ECUIO_PLUGIN_MAX_CLOSING_STEPS`, `ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
   | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `_ROUTINE`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY`, `_CLOSING_ROUTINE` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+
+**Note (2026-11-29): each module's clear, the settle and modules never read.**
+A programming burst leaves the modules beside the target with their own
+lost-communication codes, and a functional `04` doesn't reach a module that
+answers only UDS. A car's own tools close by clearing each module
+physically, one after another, in the default session. So:
+
+- **Each module's clear.** A closing step `{"request": "14 FF FF FF",
+  "modules": "all"}` (physical only, at most one in a plan) goes to every
+  module the session holds (`ecuio_session_get_module`'s list, the
+  variant's `ecus` and any emissions module the attach probe found),
+  functional channels left out, the plan's own module in its place, one at
+  a time. A module not open is opened by a visit held for the clear alone
+  (no identification, no read), which closes after it; with no filter free
+  in `kClosingVisitUs` (2 s) it is logged "skipped: no filter was free to
+  open it". A `7F 14 78` is waited out under the run's pending ceiling.
+  Each module writes `run closing  <rx>  14 FF FF FF  <answer>`; a
+  refusal, a silence or an unsent clear stops none of the others, and a
+  part-written module is skipped alone. Every end runs it, as the other
+  clears.
+- **The settle.** A plan's `closing_settle_ms` (0 to 60,000, only with
+  `closing`) holds the clears until that long after the run's last
+  functional `3E` (or its leave, with none). From the leave to the last
+  closing step the engine sends nothing but the closing's own requests:
+  no keep-alive, no entry, no talk, on any module (`closing_quiet`); a
+  session that lapses meanwhile is entered again after it. A cancel in the
+  settle still clears.
+- **Modules never read.** An ECU's `"reads": false` (`ECUIO_CHANNEL_NO_READS`,
+  `ECUIO_MODULE_NO_READS`) keeps it out of the reads: no RANGE, no READ, no
+  identification, no diagnostics; a signal reading it is refused at the
+  load. Such a module hears only a functional request until a visit or the
+  closing opens it, so a plan can list a car's modules for the closing
+  alone.
+- **Its confirmation.** `ECUIO_CONFIRM_CLEAR_MODULES` (0x1000) and its line
+  `ECUIO_CONSENT_LINE_CLEAR_MODULES` (42), shown after the functional
+  clear's, in no set; it covers the module's own clear, whose line it
+  replaces. `ECUIO_OPERATION_MAY_CLEAR` confirms it.
+  `ecuio_plugin_operation_confirm` gives a plan's closing bits (the
+  routine's and the clears'), the one rule `judge_closing` holds.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_CLOSING_MODULES` | Additive | A closing step's flag |
+  | `ecuio_plugin_operation_timing_t`'s `closing_settle_ms` | Additive | One of its reserved words, at 28; the size stays 48 |
+  | `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` | Additive | A confirmation flag and a line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+  | `ECUIO_CHANNEL_NO_READS`, `ECUIO_MODULE_NO_READS` | Additive | A channel's and a module's flag; a channel's other bits stay refused |
+  | `ecuio_plugin_operation_confirm` | Additive | The `ECUIO_CONFIRM_*` bits a plan's closing adds to its run's confirmation, so a front end lists its lines with `ecuio_confirm_line` and no table of its own |

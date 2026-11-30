@@ -353,7 +353,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
         return;
     }
-    closing_told(s, o);
+    closing_told(s, o, e);
     o.closing_held = held;
     if (written || !f.floor) {
         if (!own_leave(o, e, now_us)) {
@@ -376,6 +376,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         ecuio_engine_session_returned(e, o.channel);
     }
     e->operation_hold = false;
+    e->closing_quiet = false;
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
         drop_word(*b, o);
     }

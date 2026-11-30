@@ -229,6 +229,48 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
     EXPECT_EQ(manifest_name(added, "tcm"), "Transmission");
 }
 
+// A wrap keeps an ECU's "reads": false, and a put adds it to a module the
+// manifest has as reading
+TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusReadsFalse)
+{
+    const auto reads_of = [](const std::string& text) {
+        const Value doc = parsed(text);
+        for (const Value& e : doc.find("ecus")->items) {
+            if (e.find("id")->text == "abs") {
+                const Value* reads = e.find("reads");
+                return reads == nullptr
+                           ? std::string("none")
+                           : std::string(reads->boolean ? "true" : "false");
+            }
+        }
+        return std::string("no abs");
+    };
+    const std::string silent =
+        std::string(kPcm) +
+        R"(, {"id": "abs", "rx": "768", "tx": "760", "reads": false})";
+    const std::string wrapped =
+        ok(wrap(file("Silent", "By hand", silent, sig("oil", "F40D", "pcm"))));
+    EXPECT_EQ(reads_of(wrapped), "false");
+    Plugin p = load(wrapped);
+    ASSERT_NE(p, nullptr);
+    ecuio_signal_module_t m{};
+    m.struct_size = sizeof m;
+    ASSERT_EQ(
+        ecuio_signal_file_module(ecuio_plugin_variant_file(p.get(), 0), 1, &m),
+        ECUIO_OK);
+    EXPECT_EQ(m.flags, ECUIO_MODULE_NO_READS);
+
+    const std::string reading =
+        std::string(kPcm) + R"(, {"id": "abs", "rx": "768", "tx": "760"})";
+    const std::string bare = ok(
+        wrap(file("Reading", "By hand", reading, sig("oil", "F40D", "pcm"))));
+    EXPECT_EQ(reads_of(bare), "none");
+    const std::string added = ok(
+        put(bare, "track",
+            file("Track", "From a forum", silent, sig("egt", "F40E", "pcm"))));
+    EXPECT_EQ(reads_of(added), "false");
+}
+
 namespace {
 
 std::vector<std::string> needs_of(const ecuio_signal_file_t* f)

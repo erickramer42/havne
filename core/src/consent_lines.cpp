@@ -151,6 +151,13 @@ constexpr line_row kLines[] = {
      "freeze frames are gone, and the emissions readiness monitors start "
      "over. The vehicle may fail an inspection until it has been driven "
      "enough for them to complete again."},
+    {ECUIO_CONSENT_LINE_CLEAR_MODULES, 0, kAction, "clear-modules", "",
+     "This run ends by asking each of the vehicle's modules this session "
+     "knows, one at a time, to clear its trouble codes, those the run "
+     "caused among them: they and their freeze frames are gone, and the "
+     "emissions readiness monitors start over. The vehicle may fail an "
+     "inspection until it has been driven enough for them to complete "
+     "again."},
     {ECUIO_CONSENT_LINE_MONITORS, 0, kAction, "monitors", "",
      "A write usually resets the vehicle's emissions readiness monitors. The "
      "vehicle may fail an inspection until it has been driven enough for "
@@ -235,6 +242,8 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_CLEAR_MODULE, kDump | kWrites, ECUIO_CONFIRM_CLEAR},
     {ECUIO_CONSENT_LINE_CLEAR_EVERY, kDump | kWrites,
      ECUIO_CONFIRM_CLEAR_EVERY},
+    {ECUIO_CONSENT_LINE_CLEAR_MODULES, kDump | kWrites,
+     ECUIO_CONFIRM_CLEAR_MODULES},
     {ECUIO_CONSENT_LINE_MONITORS, kWrites},
     {ECUIO_CONSENT_LINE_EMISSIONS, kWrites},
     {ECUIO_CONSENT_LINE_STABILITY, kWrites},
@@ -410,7 +419,8 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     const uint32_t clear =
-        confirm & (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY);
+        confirm & (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
+                   ECUIO_CONFIRM_CLEAR_MODULES);
     const uint32_t routine = confirm & ECUIO_CONFIRM_ROUTINE;
     const uint32_t kind = confirm & ~(ECUIO_CONFIRM_REPEAT | clear | routine);
     const bool repeat = (confirm & ECUIO_CONFIRM_REPEAT) != 0;
@@ -420,16 +430,20 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
         out->struct_size < sizeof(ecuio_consent_line_t)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    const uint32_t shown = (clear & ECUIO_CONFIRM_CLEAR_EVERY) != 0
+    const uint32_t modules = clear & ECUIO_CONFIRM_CLEAR_MODULES;
+    const uint32_t one = clear & ~ECUIO_CONFIRM_CLEAR_MODULES;
+    const uint32_t shown = (one & ECUIO_CONFIRM_CLEAR_EVERY) != 0
                                ? ECUIO_CONFIRM_CLEAR_EVERY
-                               : clear;
+                           : modules != 0 ? 0u
+                                          : one;
     uint32_t seen = 0;
     for (const confirm_row& c : kConfirm) {
         const line_row& row = row_of(c.id);
+        const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
+                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES;
         if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0) ||
-            (c.needs == ECUIO_CONFIRM_ROUTINE && routine == 0) ||
-            (c.needs != 0 && c.needs != ECUIO_CONFIRM_ROUTINE &&
-             c.needs != shown)) {
+            (own && (confirm & c.needs) == 0) ||
+            (c.needs != 0 && !own && c.needs != shown)) {
             continue;
         }
         if (seen++ == index) {

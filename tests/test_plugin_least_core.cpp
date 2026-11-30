@@ -308,6 +308,11 @@ TEST(PluginWrapTest, EachRowsInputNeedsItsCore)
         {"an ECU's name",
          one_file(R"({"id": "pcm", "rx": "7E8", "name": "Engine"})", data(oil)),
          "0.9.1"},
+        {"an ECU that reads no more",
+         one_file(std::string(kPcm) +
+                      R"(, {"id": "tcm", "rx": "7E9", "reads": false})",
+                  data(oil)),
+         "0.9.1"},
         {"a page",
          packed(
              kPcm, R"({"id": "base", "files": ["a.json"]})",

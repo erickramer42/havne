@@ -124,7 +124,7 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
 inline bool ecuio_engine_session_live(const ecuio_request_engine* e,
                                       const ecuio_engine_channel& ch)
 {
-    if (ch.taken ||
+    if (ch.taken || e->closing_quiet ||
         (e->operation_hold && ch.session_step == ECUIO_SESSION_STATE_ENTERING &&
          !ch.run_entry)) {
         return false;
@@ -286,6 +286,7 @@ inline bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
 {
     const ecuio_engine_channel& ch = e->chans[c];
     return ecuio_engine_session_sub(ch) != 0 && !ch.taken &&
+           !e->closing_quiet &&
            ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
            now_us - ch.last_sent_us >= e->keepalive_us &&
            ecuio_engine_session_fill(e, c, ECUIO_TESTER_PRESENT, 0x00);

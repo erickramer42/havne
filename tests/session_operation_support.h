@@ -19,6 +19,7 @@
 
 #include "../core/src/operation_session.h"
 #include "../core/src/recovery_open.h"
+#include "../core/src/request_modules.h"
 
 #include <ecuio/operation.h>
 
@@ -69,6 +70,15 @@ struct Answer {
     bool timed = false;     /* a frame past the request's wait comes late */
 };
 
+/* U0100 from a functional 10 82, as the sim's boot= modules */
+struct Beside {
+    bool lost = false;
+    bool no_reads = false;
+    std::function<bool(const Bytes& request, Answer* out)> answer;
+    std::vector<Bytes> heard;
+    std::vector<int64_t> heard_at;
+};
+
 struct Bench {
     using Script =
         std::function<bool(const Bytes& request, size_t nth, Answer* out)>;
@@ -101,6 +111,10 @@ struct Bench {
     std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
     std::vector<int64_t> functional_at;
     std::vector<size_t> functional_after; /* the requests sent before */
+    /* channels 1 on; filters 0 is no bound */
+    std::vector<Beside> beside;
+    uint32_t filters = 0;
+    ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
      * the extended session entered, nothing unlocked. worker false: bound
@@ -127,6 +141,20 @@ struct Bench {
         s->info.flags |= ECUIO_SESSION_INFO_REQUESTS;
         s->started = true;
         ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
+        if (!beside.empty()) {
+            ASSERT_EQ(s->module_rx.size(), beside.size() + 1);
+            ASSERT_TRUE(ecuio_engine_init(
+                e.get(), static_cast<uint32_t>(beside.size() + 1)));
+            const uint8_t did[3] = {0x22, engine_talk_test::kDid >> 8,
+                                    engine_talk_test::kDid & 0xFF};
+            ASSERT_EQ(ecuio_engine_add(e.get(), 0, did, 3),
+                      ecuio_engine_add_result::added);
+            for (size_t c = 0; c < beside.size(); ++c) {
+                e->chans[c + 1].no_reads = beside[c].no_reads;
+            }
+            e->filters_most = filters;
+            e->module_budget = filters > 1 ? filters - 1 : 0;
+        }
         e->pdu_max = pdu_max;
         e->write_max = write_max;
         node.s.security.strict = true;
@@ -188,6 +216,46 @@ struct Bench {
             functional_after.push_back(sent.size());
             ecuio_sim_session_functional(node.s, true, now, e->aside,
                                          e->aside_len);
+            const bool burst =
+                e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
+            for (Beside& b : beside) {
+                b.lost = b.lost || burst;
+            }
+        }
+    }
+
+    void serve_beside(uint32_t c)
+    {
+        Beside& b = beside[c - 1];
+        const int32_t r = ecuio_engine_due(e.get(), c, now);
+        if (r == ECUIO_ENGINE_NONE) {
+            return;
+        }
+        const Bytes q = engine_talk_test::wire(e.get(), c, r);
+        const bool written = !(unsent && unsent(q));
+        ecuio_engine_sent(e.get(), c, r, written, now);
+        b.heard.push_back(q);
+        b.heard_at.push_back(now);
+        Answer a;
+        if (written && !(b.answer && b.answer(q, &a)) &&
+            q == Bytes{0x14, 0xFF, 0xFF, 0xFF}) {
+            b.lost = false;
+            a.frames = {Bytes{0x54}};
+        }
+        for (size_t i = 0; i < a.frames.size(); ++i) {
+            now += i == 0 ? (a.first_us != 0 ? a.first_us
+                                             : 4 * engine_talk_test::kMs)
+                          : a.pending_us;
+            (void)ecuio_engine_on_frame(
+                e.get(), c, a.frames[i].data(),
+                static_cast<uint16_t>(a.frames[i].size()), now, nullptr);
+            ecuio_conversations_frame(
+                s, e.get(), c, a.frames[i].data(),
+                static_cast<uint32_t>(a.frames[i].size()));
+        }
+        while (e->chans[c].outstanding != ECUIO_ENGINE_NONE) {
+            now = e->chans[c].deadline_us;
+            (void)ecuio_engine_expire(e.get(), c, now);
         }
     }
 
@@ -195,6 +263,9 @@ struct Bench {
     void pass()
     {
         serve_battery();
+        if (!beside.empty()) {
+            (void)ecuio_take_modules(s, e.get(), seen, now);
+        }
         ecuio_step_conversations(s, e.get(), now);
         serve_functional();
         const int32_t r = ecuio_engine_due(e.get(), 0, now);
@@ -224,6 +295,9 @@ struct Bench {
                 (void)ecuio_engine_expire(e.get(), 0, now);
             }
             writer_idle();
+        }
+        for (uint32_t c = 1; c <= beside.size(); ++c) {
+            serve_beside(c);
         }
         now += ECUIO_ENGINE_GAP_US;
         serve_battery();
