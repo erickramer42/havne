@@ -133,6 +133,13 @@ Release) adds `-Brepro` and `-d1trimfile:` (the dash spelling, which sccache acc
 match byte for byte ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)).
 Turn it off only to compare against a build made without it.
 
+**Test code builds unoptimized.** `tests/CMakeLists.txt` takes the
+optimization options out of Release for its own directory, so a test's
+`.cpp` compiles without them; the product sources a test target compiles
+itself (the bridge's in `test_bridge`) and every `bench_*` target get
+them back as source options. The back end of a gtest file is most of
+its compile time, and the code under test still runs optimized.
+
 **How the app tree finds the surrogates (automatic).** The x64 one
 is the app tree's own `ecuio-j2534-surrogate` target
 (`ecuio-j2534-surrogate-x64.exe`), built and copied with the app. For
