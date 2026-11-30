@@ -908,6 +908,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
+        o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }

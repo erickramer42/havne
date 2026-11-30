@@ -456,7 +456,7 @@
         },
         "closing_settle_ms": {
           "title": "Closing ceiling",
-          "description": "The longest wait in milliseconds, 0 to 60000 (0: 30000), first for every module's answer to its 10 01 after the leave, then for the clears and their read-backs; each module goes on at its own answer. Only with \"closing\".",
+          "description": "The longest wait in milliseconds from the leave, 0 to 60000 (0: 30000), for every module's answer to its 10 01 and for a clear asked again; each module goes on at its own answer, and one that never answers is cleared no sooner than 16000 after the last keep-alive. Only with \"closing\".",
           "type": "integer",
           "minimum": 0,
           "maximum": 60000

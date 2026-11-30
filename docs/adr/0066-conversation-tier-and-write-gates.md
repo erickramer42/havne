@@ -2725,44 +2725,57 @@ physically, one after another, in the default session. So:
 The settle copied one tool's observed gap between its last `3E 80` and
 its first clear. What it covers: the modules a burst's `10 82` holds in a
 session return to the default session as their S3 runs out once the
-functional `3E 80` stops, restart, and their traffic resumes. A module
-slower than the settle was cleared too early, and a code set again after
-its clear stayed. A probe (`3E`, `22`) to a module still in its session
-restarts its S3 and keeps it there; a `10 01` ends the session itself. So:
+functional `3E 80` stops, restart, and their traffic resumes. On the test
+car a clear sent to a module still held in its session did nothing, and a
+recovery there waited 16.0 s from its last `3E 80` before it cleared each
+of the 15 modules its burst reached. A module slower than the settle was
+cleared too early, and a code set again after its clear stayed. A probe
+(`3E`, `22`) to a module still in its session restarts its S3 and keeps it
+there; a `10 01` ends the session itself. So:
 
-- **The wake.** After the leave, each module of the closing (every module
-  for a modules clear, else the run's own) that a burst may hold in a
-  session (the modules beside the run's after a plan's `10 82`; the run's
-  own after a reset leave or a leave unanswered) is asked one physical
-  `10 01`. A `50 01` is its answer. A refusal or a silence is never asked
-  again: the module waits out the ceiling, its S3 running out meanwhile.
-  The clears start once every module answered, or at the ceiling.
+- **The wake.** The functional `3E 80` stops at the leave. Each module of
+  the closing (every module for a modules clear, else the run's own) that
+  a burst may hold in a session (the modules beside the run's after a
+  plan's `10 82`; the run's own after a reset leave or a leave unanswered)
+  is asked a physical `10 01`, again every 0.5 s while it goes unanswered
+  or unsent. Any answer (`50 01`, or a refusal other than `78`) shows the
+  module out of its session and running: it is cleared with no S3 wait.
+  The clears start once every module answered, at the ceiling, or at a
+  cancel.
+- **A module that never answered** is cleared no sooner than 16 s after
+  the last functional `3E 80` (or the leave, with none), the S3 the test
+  car showed, whatever the ceiling.
 - **The clears and the read-backs.** A modules clear clears each module
   (`14 FF FF FF`, a `78` waited out), then reads it back with `19 02 AF`
   at least 1 s after its clear's answer, and again at least 1 s after
   that: two read-backs in a row with no code end it clean, since a
   lost-communication code can set seconds after the bus resumes. A code
-  back is cleared again, at most three clears; a clear unanswered or
-  unsent goes again 0.5 s later within the three. A read-back refused or
-  unanswered ends the module "not read back", never the run.
-  `"reads": false` keeps a module out of the session's reads, not out of
-  the closing's read-back. Modules take turns, one request at a time,
-  each at its own floor.
+  back is cleared again. A clear refused busy (`7F 14 21`, `22`) is asked
+  again 0.5 s later; one unanswered or unsent too, an unsent one counting
+  no clear. At most three clears are sent. A read-back refused or
+  unanswered, or a module no filter opens for it, ends the module "not
+  read back", never the run. `"reads": false` keeps a module out of the
+  session's reads, not out of the closing's read-back. Modules take
+  turns, one request at a time, each at its own floor.
 - **The ceiling.** `closing_settle_ms` keeps its name, offset and range
-  and is a ceiling: on the wake from the leave, then on the clears and
-  read-backs from the wake's end. 0 is 30,000 ms, where it was no settle:
-  a plan that set 0 waits up to 30 s for a module that doesn't answer its
-  `10 01`. Past the ceiling a module never cleared is cleared once, and a
-  module between read-backs ends as it stands.
+  and is one ceiling from the leave (0 is 30,000 ms, where it was no
+  settle): past it nothing more is waited for (no `10 01`, no clear asked
+  again after a silence, an unsent send or a busy refusal), and each
+  module still takes its one clear and the read-backs and clears its
+  answers call for, within three clears and two clean reads 1 s apart. A
+  closing lasts at most the longer of the ceiling and the 16 s floor,
+  plus about 3 s for each module. One module that never answers holds
+  the wake to the ceiling; the others are cleared and read back after it.
 - **The report.** Each module writes one line, `run closing  <rx>  14 FF
-  FF FF  <end>`: `clean after N clears`, `codes left: U0121-87 ...`,
-  `never answered`, `cleared, not read back` or `refused XX, not read
-  back`; a part-written module and one no filter opens keep their skip
-  lines. The run's end words add "the closing: codes left on <rx>, ...;
-  never answered: <rx>, ...; not read back: <rx>, ..." for the modules so
-  ended; the run's end is unchanged. The app's end note and `havne-cli`'s
-  `dump` line carry the words, and `havne-cli` writes them to standard
-  error after a kept copy or a whole write.
+  FF FF  <end>`: `clean after N clears`, `no codes read back, clear
+  refused XX`, `codes left: U0121-87 ...`, `never answered`, `cleared,
+  not read back` or `refused XX, not read back`; a part-written module
+  and one no filter opens for its clear keep their skip lines. The run's
+  end words add "the closing: codes left on <rx>, ...; never answered:
+  <rx>, ...; not read back: <rx>, ..." for the modules so ended; the
+  run's end is unchanged. The app's end note and `havne-cli`'s `dump`
+  line carry the words, and `havne-cli` writes them to standard error
+  after a kept copy or a whole write.
 - **Unchanged.** From the leave to the closing's end nothing else goes to
   any module (`closing_quiet`); the closing sends no `10 03`, `22`,
   `11 01` or `3E`; every end runs it; the confirmation and its lines stay
@@ -2770,4 +2783,4 @@ restarts its S3 and keeps it there; a `10 01` ends the session itself. So:
 
   | Change | ABI | Notes |
   |---|---|---|
-  | `closing_settle_ms` | Meaning | A ceiling on the modules' answers, no longer a fixed wait; 0 is 30,000 ms |
+  | `closing_settle_ms` | Meaning | One ceiling on the closing's waits, no longer a fixed wait; 0 is 30,000 ms |

@@ -74,7 +74,7 @@ enum class closing_ask : uint8_t { none, wake, clear, read };
 enum class closing_next : uint8_t {
     wake,
     woken,
-    passive, /* its wake refused or unanswered: S3 is left to run out */
+    passive,
     clear,
     read,
     unopened,
@@ -101,6 +101,7 @@ struct module_closing {
     uint8_t nrc = 0;
     bool heard = false;
     bool cleared = false;
+    bool again = false;
     uint32_t codes[kClosingCodesKept] = {};
     int64_t due_us = 0;
 };
@@ -166,7 +167,7 @@ struct session_run {
     uint32_t closing_module = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
-    int64_t closing_round_us = 0;
+    int64_t closing_keep_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool got_read = false;

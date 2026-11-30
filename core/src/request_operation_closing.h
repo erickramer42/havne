@@ -46,6 +46,7 @@ static_assert(ECUIO_PLUGIN_CLOSING_REQUEST_MAX <= ECUIO_ENGINE_PDU_SINGLE,
 
 constexpr int64_t kClosingVisitUs = 2000000;
 constexpr int64_t kClosingWaitDefaultUs = 30000000;
+constexpr int64_t kClosingS3FloorUs = 16000000;
 constexpr int64_t kClosingReadFloorUs = 1000000;
 constexpr int64_t kClosingAgainUs = 500000;
 constexpr uint8_t kClosingClearsMost = 3;
