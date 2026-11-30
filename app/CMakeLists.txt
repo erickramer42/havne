@@ -458,37 +458,17 @@ if(WIN32)
     endif()
 endif()
 
-# --- Deploy the J2534 surrogates next to the exe (Windows only) ---
-# Every vendor DLL loads in a surrogate of its own architecture
-# (ADR-0025): x64 ones in this tree's ecuio-j2534-surrogate-x64.exe,
-# copied first, and x86 ones in the build-win32 tree's
-# ecuio-j2534-surrogate.exe. The client picks each by name, so the two
-# can't be mixed up.
 if(WIN32 AND TARGET ecuio-j2534-surrogate)
-    add_dependencies(havne ecuio-j2534-surrogate)
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:ecuio-j2534-surrogate>
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying x64 J2534 surrogate next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne ecuio-j2534-surrogate)
 endif()
 
 # havne-cli ships beside havne.exe (ADR-0031 section 7), where it finds both
 # surrogates, and stage.ps1 packs the folder
 if(WIN32 AND TARGET havne-cli)
-    add_dependencies(havne havne-cli)
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:havne-cli>
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying havne-cli next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne havne-cli)
 endif()
 
-# The x86 one:
+# The Win32 tree's x86 surrogate:
 # Resolution order:
 #   1. HAVNE_SURROGATE_SOURCE cache variable (explicit override)
 #   2. Auto-detect: conventional sibling build-win32 tree
@@ -513,13 +493,7 @@ if(WIN32 AND NOT HAVNE_SURROGATE_SOURCE STREQUAL "")
         message(FATAL_ERROR "HAVNE_SURROGATE_SOURCE not found: ${HAVNE_SURROGATE_SOURCE}")
     endif()
     message(STATUS "Deploying Win32 J2534 surrogate: ${HAVNE_SURROGATE_SOURCE}")
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${HAVNE_SURROGATE_SOURCE}"
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying Win32 J2534 surrogate next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne "${HAVNE_SURROGATE_SOURCE}")
 elseif(WIN32)
     message(STATUS "No build-win32 surrogate found; build the Win32 tree per development.md and reconfigure, or set HAVNE_SURROGATE_SOURCE, or export ECUIO_SURROGATE_EXE at runtime")
 endif()

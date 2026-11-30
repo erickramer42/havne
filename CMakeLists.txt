@@ -115,6 +115,12 @@ if(MSVC)
     if(CMAKE_GENERATOR MATCHES "^Visual Studio")
         add_compile_options(/MP)
     endif()
+    # A /Z7 link takes gigabytes: one per core ran a 32 GB machine out of memory
+    set(HAVNE_LINK_JOBS 4 CACHE STRING "Ninja: MSVC links at a time")
+    if(CMAKE_GENERATOR MATCHES "^Ninja")
+        set_property(GLOBAL APPEND PROPERTY JOB_POOLS app_link=${HAVNE_LINK_JOBS})
+        set(CMAKE_JOB_POOL_LINK app_link)
+    endif()
 endif()
 
 # Compiler warnings for every first-party target: core, the surrogate,
@@ -175,6 +181,47 @@ function(app_add_version_resource target name description)
     set(rc "${CMAKE_CURRENT_BINARY_DIR}/${name}_version.rc")
     configure_file("${APP_VERSION_RC_IN}" "${rc}" @ONLY)
     target_sources(${target} PRIVATE "${rc}")
+endfunction()
+
+# Copies <target or file> beside <consumer> whenever the source changes: Ninja
+# runs a POST_BUILD copy only when the consumer itself relinks
+function(app_copy_beside consumer source)
+    if(TARGET "${source}")
+        get_target_property(_name "${source}" OUTPUT_NAME)
+        if(NOT _name)
+            set(_name "${source}")
+        endif()
+        get_target_property(_type "${source}" TYPE)
+        if(_type STREQUAL "SHARED_LIBRARY")
+            set(_file "${CMAKE_SHARED_LIBRARY_PREFIX}${_name}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+        else()
+            set(_file "${_name}${CMAKE_EXECUTABLE_SUFFIX}")
+        endif()
+        set(_from "$<TARGET_FILE:${source}>")
+    else()
+        get_filename_component(_file "${source}" NAME)
+        set(_from "${source}")
+    endif()
+    get_target_property(_dir "${consumer}" RUNTIME_OUTPUT_DIRECTORY)
+    if(NOT _dir)
+        get_target_property(_dir "${consumer}" BINARY_DIR)
+    endif()
+    get_property(_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(_multi)
+        string(APPEND _dir "/$<CONFIG>")
+    endif()
+    string(MD5 _key "${_dir}/${_file}")
+    string(SUBSTRING "${_key}" 0 12 _key)
+    if(NOT TARGET "app_copy_${_key}")
+        add_custom_command(OUTPUT "${_dir}/${_file}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${_dir}"
+            COMMAND ${CMAKE_COMMAND} -E copy "${_from}" "${_dir}/${_file}"
+            DEPENDS "${source}"
+            COMMENT "Copying ${_file} to ${_dir}"
+            VERBATIM)
+        add_custom_target("app_copy_${_key}" DEPENDS "${_dir}/${_file}")
+    endif()
+    add_dependencies("${consumer}" "app_copy_${_key}")
 endfunction()
 
 # WAMR, the sandbox a conversation plugin's code runs in (ADR-0066

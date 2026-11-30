@@ -2418,11 +2418,7 @@ if(HAVNE_SHARED_CORE)
     target_include_directories(test_c_abi_shared PRIVATE ${CMAKE_SOURCE_DIR}/core/include)
     target_link_libraries(test_c_abi_shared PRIVATE ecuio)
     if(WIN32)
-        # ecuio.dll beside the test: Windows finds a DLL in the exe's folder
-        add_custom_command(TARGET test_c_abi_shared POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:test_c_abi_shared> $<TARGET_FILE_DIR:test_c_abi_shared>
-            COMMAND_EXPAND_LISTS)
+        app_copy_beside(test_c_abi_shared ecuio)
     endif()
     add_test(NAME c_abi_shared COMMAND test_c_abi_shared)
     set_tests_properties(c_abi_shared PROPERTIES LABELS "abi")
@@ -2436,10 +2432,7 @@ if(HAVNE_SHARED_CORE)
     target_include_directories(test_c_abi_merge_shared PRIVATE ${CMAKE_SOURCE_DIR}/core/include)
     target_link_libraries(test_c_abi_merge_shared PRIVATE ecuio)
     if(WIN32)
-        add_custom_command(TARGET test_c_abi_merge_shared POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:test_c_abi_merge_shared> $<TARGET_FILE_DIR:test_c_abi_merge_shared>
-            COMMAND_EXPAND_LISTS)
+        app_copy_beside(test_c_abi_merge_shared ecuio)
     endif()
     add_test(NAME c_abi_merge_shared COMMAND test_c_abi_merge_shared)
     set_tests_properties(c_abi_merge_shared PROPERTIES LABELS "abi")
@@ -2955,19 +2948,10 @@ endif()
 # no known hang surface there, and mock tests are sub-2s anyway.
 set(J2534_TEST_TIMEOUT_SECONDS 30)
 
-# Every J2534 session runs in a surrogate (ADR-0025), found next to the
-# running exe as in the app: each test that opens one gets this tree's
-# (x64) surrogate beside it. The cross-arch run names the x86 one with
-# ECUIO_SURROGATE_EXE instead.
+# The cross-arch run names the x86 surrogate with ECUIO_SURROGATE_EXE instead
 function(app_deploy_surrogate target)
     if(TARGET ecuio-j2534-surrogate)
-        add_dependencies(${target} ecuio-j2534-surrogate)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:ecuio-j2534-surrogate>
-                $<TARGET_FILE_DIR:${target}>
-            COMMENT "Deploying the surrogate next to ${target}"
-        )
+        app_copy_beside(${target} ecuio-j2534-surrogate)
     endif()
 endfunction()
 
