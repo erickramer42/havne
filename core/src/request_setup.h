@@ -245,12 +245,17 @@ inline bool ecuio_pack_frames_fit(const request_params& params)
  * filters: a filter for each module up to the cap, one kept back for a
  * visit (J2534's attach lowers both) */
 inline void ecuio_setup_channels(ecuio_request_engine* e,
-                                 const uint32_t* tx_ids, uint32_t chan_count)
+                                 const uint32_t* rx_ids, const uint32_t* tx_ids,
+                                 uint32_t chan_count)
 {
     e->filters_most = ECUIO_MAX_CHANNELS;
     e->module_budget = ECUIO_MAX_CHANNELS - 1;
     for (uint32_t c = 0; c < chan_count; ++c) {
         e->chans[c].functional = isotp_functional_id(tx_ids[c]);
+        if (e->engine_reply_chan == UINT32_MAX && !e->chans[c].functional &&
+            (rx_ids[c] == ECUIO_OBD2_ECU_ARB_ID || rx_ids[c] == 0x18DAF110u)) {
+            e->engine_reply_chan = c;
+        }
     }
 }
 
@@ -353,7 +358,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
     if (!ecuio_engine_init(e, chan_count, static_cast<uint32_t>(room))) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
-    ecuio_setup_channels(e, tx_ids, chan_count);
+    ecuio_setup_channels(e, rx_ids, tx_ids, chan_count);
     /* More than a session asks: nothing until a focus picks (section 2) */
     const bool pick_only =
         session->uds == nullptr && derived.total > ECUIO_PROFILE_MAX_REQUESTS;

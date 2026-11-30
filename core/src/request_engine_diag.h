@@ -382,9 +382,8 @@ inline bool ecuio_engine_clear_running(const ecuio_request_engine* e)
     return false;
 }
 
-/* The engine module, whose rpm a clear judges by: rpm_module when set,
- * else the lowest channel a row of the table asks PID 0C of (a pack's
- * too); UINT32_MAX for none */
+/* The engine module: rpm_module when set, else the lowest channel a row
+ * of the table asks PID 0C of (a pack's too); UINT32_MAX for none */
 inline uint32_t ecuio_engine_rpm_module_of(const ecuio_request_engine* e)
 {
     if (e->rpm_module != UINT32_MAX) {
@@ -399,6 +398,12 @@ inline uint32_t ecuio_engine_rpm_module_of(const ecuio_request_engine* e)
         }
     }
     return found;
+}
+
+inline uint32_t ecuio_engine_clear_rpm_module(const ecuio_request_engine* e)
+{
+    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    return m != UINT32_MAX ? m : e->engine_reply_chan;
 }
 
 /* Target c's gate (ADR-0038): its report the one the caller saved (read
@@ -578,7 +583,7 @@ inline void ecuio_engine_judge_speed(ecuio_request_engine* e, uint8_t nrc)
     if (!ecuio_engine_judge_waits(e)) {
         return;
     }
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    const uint32_t m = ecuio_engine_clear_rpm_module(e);
     for (uint32_t k = 0; k <= e->chan_count; ++k) {
         const uint32_t c = k == 0 ? m : k - 1;
         if (c >= e->chan_count || ((e->speed_asked >> c) & 1u) != 0 ||
@@ -625,7 +630,7 @@ inline bool ecuio_engine_clear_judge(ecuio_request_engine* e, uint32_t flags)
 {
     e->clear_flags = flags;
     e->speed_asked = 0;
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
+    const uint32_t m = ecuio_engine_clear_rpm_module(e);
     if (m < e->chan_count && ecuio_engine_module_hears(e->chans[m])) {
         e->chans[m].judge_step = ECUIO_CLEAR_STEP_SPEED;
     } else {

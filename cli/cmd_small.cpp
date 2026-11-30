@@ -42,6 +42,13 @@ int clear_ended(Output& out, ecuio_session_t* session,
     if (out.failed) {
         return ended(out, kExitOk);
     }
+    if (r.no_engine_speed) {
+        std::fprintf(stderr,
+                     "havne-cli: no engine speed came, so nothing was sent: "
+                     "turn the ignition on and add the engine module to the "
+                     "URI (did=7E8:<DID>), or pass --engine-running to clear "
+                     "without it\n");
+    }
     char buf[256];
     cli::Line l(buf, sizeof buf);
     cli::clear_end_line(l, r);

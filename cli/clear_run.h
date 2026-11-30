@@ -126,6 +126,7 @@ struct ClearResult {
                                        output-failed, interrupted */
     uint32_t cleared = 0;           /* ECUs that answered 44 */
     uint32_t not_cleared = 0;       /* every other ECU of the session */
+    bool no_engine_speed = false;
 };
 
 /* What the run writes through and is stopped by */
@@ -251,6 +252,7 @@ run_clear(ecuio_session_t* s, uint32_t channels, uint32_t flags,
         if (d[c].clear == ECUIO_CLEAR_CLEARED) {
             ++r.cleared;
         }
+        r.no_engine_speed |= d[c].clear == ECUIO_CLEAR_NO_ENGINE_SPEED;
         asked[c] = d[c].generation;
         state[c] = clear_reads_again(d[c].clear) ? kSettled : kDone;
         return true;

@@ -1,12 +1,7 @@
-// File/layer: tests/test_clear_request.cpp | test_obd2, Qt-free
-// Testing: UNIT: ClearRequestTest (one clear request over several modules:
-//          the engine and vehicle speed judged once, every target's 04
-//          after it, each target's gate; request_engine_diag.h,
-//          ADR-0038), and the call's refusals on a mock:// session
-
 #include "test_obd2_support.h"
 
-#include "session.h" /* core/src: part_written */
+#include "request_setup.h"
+#include "session.h"
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -336,19 +332,10 @@ TEST_F(ClearRequestTest, NoSpeedFromAnyModuleSendsNothing)
     EXPECT_EQ(m.e.chans[2].diag.clear_nrc, 0x31u);
 }
 
-/* No engine module (no row reads PID 0C), or one that never answers:
- * every target NO_ENGINE_SPEED, nothing sent; ALLOW_RUNNING clears */
+/* An engine module that never answers: every target NO_ENGINE_SPEED,
+ * nothing sent; with no engine module ALLOW_RUNNING clears */
 TEST_F(ClearRequestTest, NoEngineModuleMeansNoRpmForEveryTarget)
 {
-    static Clears none;
-    ASSERT_NO_FATAL_FAILURE(none.make(3, false));
-    ASSERT_TRUE(none.request({1, 2}));
-    none.until(none.now + 3000 * kMs);
-    EXPECT_TRUE(none.senders(kRpm).empty());
-    EXPECT_TRUE(none.senders(kClear).empty());
-    EXPECT_EQ(none.clear_of(1), ECUIO_CLEAR_NO_ENGINE_SPEED);
-    EXPECT_EQ(none.clear_of(2), ECUIO_CLEAR_NO_ENGINE_SPEED);
-
     static Clears silent;
     silent.respond = [](uint32_t c, const Bytes& q) {
         return c == 0 && q == kRpm ? Bytes{} : Clears::answer(q);
@@ -711,29 +698,43 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
     }
 }
 
-/* The judgment is the 04's: a running engine sends nothing without the
- * word and the rpm read lands in the codes report */
+/* With no row asking 0C, the engine is the module on J1979's reply ID */
 TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
 {
-    static Clears m;
-    m.respond = [](uint32_t, const Bytes& q) {
-        return q == kRpm ? Bytes{0x41, 0x0C, 0x1F, 0x40} : Clears::answer(q);
-    };
-    ASSERT_NO_FATAL_FAILURE(m.make(2));
-    m.read_codes({1});
-    ASSERT_TRUE(m.own({1}));
-    m.until(m.now + 2000 * kMs);
-    EXPECT_TRUE(m.senders(kAll).empty());
-    EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_ENGINE_RUNNING);
-    EXPECT_EQ(m.codes(1).clear_rpm, 2000u);
-    m.sent.clear();
-    ASSERT_TRUE(m.own({1}, ECUIO_MODULE_CLEAR_ALL,
-                      ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING));
-    m.until(m.now + 2000 * kMs);
-    EXPECT_EQ(m.senders(kAll), Chans{1});
-    EXPECT_EQ(m.codes(1).flags &
-                  (ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH),
-              ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH);
+    const uint32_t both =
+        ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH;
+    const uint8_t none = ECUIO_CLEAR_NO_ENGINE_SPEED;
+    const std::pair<bool, uint32_t> rows[] = {
+        {true, 0x760}, {false, 0x7E8}, {false, 0x18DAF110}, {false, 0x760}};
+    for (const auto& [engine_row, rx0] : rows) {
+        const bool engine = engine_row || rx0 != 0x760;
+        const auto held = std::make_unique<Clears>();
+        Clears& m = *held;
+        Bytes rpm = {0x41, 0x0C, 0x1F, 0x40};
+        m.respond = [&rpm](uint32_t, const Bytes& q) {
+            return q == kRpm ? rpm : Clears::answer(q);
+        };
+        ASSERT_NO_FATAL_FAILURE(m.make(2, engine_row));
+        const uint32_t rx[] = {rx0, 0x7E9}, tx[] = {0x7E0, 0x7E1};
+        ecuio_setup_channels(&m.e, rx, tx, 2);
+        m.read_codes({1});
+        std::vector<uint8_t> got;
+        for (const uint32_t flags :
+             {0u, 0u, ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING}) {
+            ASSERT_TRUE(m.own({1}, ECUIO_MODULE_CLEAR_ALL, flags));
+            m.until(m.now + 2000 * kMs);
+            got.push_back(m.codes(1).clear);
+            rpm = {0x41, 0x0C, 0x00, 0x00};
+        }
+        const uint8_t first = engine ? ECUIO_CLEAR_ENGINE_RUNNING : none,
+                      then = engine ? ECUIO_CLEAR_CLEARED : none;
+        EXPECT_EQ(got,
+                  (std::vector<uint8_t>{first, then, ECUIO_CLEAR_CLEARED}));
+        EXPECT_EQ(m.set_of(kRpm), (engine ? Chans{0, 0, 0} : Chans{})) << rx0;
+        EXPECT_EQ(m.codes(1).flags & both,
+                  engine ? both : ECUIO_MODULE_CODES_CLEAR_KMH)
+            << rx0;
+    }
 }
 
 /* A 54 or no answer reads the codes and the J1979 report again; a

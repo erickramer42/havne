@@ -283,6 +283,7 @@ private:
             }
             put([&](Line& l) { module_clear_line(l, c, group_); });
             r.cleared += c.clear == ECUIO_CLEAR_CLEARED ? 1u : 0u;
+            r.no_engine_speed |= c.clear == ECUIO_CLEAR_NO_ENGINE_SPEED;
             asked_[k] = c.generation;
             state_[k] = clear_reads_again(c.clear) ? kSettled : kDone;
             if (state_[k] == kSettled &&

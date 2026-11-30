@@ -608,6 +608,7 @@ struct ecuio_request_engine {
     uint32_t clear_flags = 0;
     uint32_t speed_asked = 0;
     uint32_t rpm_module = UINT32_MAX;
+    uint32_t engine_reply_chan = UINT32_MAX;
 };
 
 /* Whether module ch has a clear under way: a target's step, or the
