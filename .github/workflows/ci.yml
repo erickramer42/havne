@@ -1932,7 +1932,7 @@ jobs:
   # The Linux AppImage (packaging/linux/make-appimage.sh), on the oldest
   # Ubuntu it supports: an AppImage runs where glibc is at least its
   # build machine's. One per architecture: x86_64, and aarch64 on
-  # GitHub's ARM runner
+  # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
@@ -1941,8 +1941,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-22.04, qt_host: linux, qt_arch: linux_gcc_64 }
-          - { arch: aarch64, runner: ubuntu-22.04-arm, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+          - { arch: x86_64, runner: ubuntu-22.04, glibc: '2.35', qt_host: linux, qt_arch: linux_gcc_64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, glibc: '2.39', qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -2027,7 +2027,7 @@ jobs:
       - name: Pack and check the AppImage
         env:
           GH_TOKEN: ${{ github.token }}
-          GLIBC_MAX: '2.35'
+          GLIBC_MAX: ${{ matrix.glibc }}
         run: |
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           QMAKE="$QT_ROOT_DIR/bin/qmake" bash packaging/linux/make-appimage.sh "$VERSION-ci" build dist
@@ -2049,7 +2049,7 @@ jobs:
           retention-days: 14
 
   # The core packages (ADR-0035): a deb, its -dbgsym and two tarballs,
-  # on 22.04 like the release's. Built twice by reprotest, the second
+  # on the release's runners. Built twice by reprotest, the second
   # time in another folder, locale, time zone, umask, CPU count and so on;
   # every byte must match. user_group is left out: it needs other
   # accounts on the runner. Then installed and used as a user would.
@@ -2063,7 +2063,7 @@ jobs:
       matrix:
         include:
           - { arch: x86_64, debarch: amd64, runner: ubuntu-22.04 }
-          - { arch: aarch64, debarch: arm64, runner: ubuntu-22.04-arm }
+          - { arch: aarch64, debarch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
