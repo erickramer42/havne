@@ -11,6 +11,7 @@
 #include "ecuio/plugin.h"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace cmd {
@@ -38,6 +39,8 @@ bool await_talking(Output& out, ecuio_session_t* session, uint32_t channel);
 bool cancel_at(const char* where);
 ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
                                uint32_t index);
+using PlanRun = std::function<int(Output&, ecuio_session_t*, uint32_t)>;
+int run_operation(const OperationArgs& a, const PlanRun& plan);
 
 } // namespace cmd
 

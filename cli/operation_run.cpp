@@ -468,4 +468,34 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
     }
 }
 
+int run_operation(const OperationArgs& a, const PlanRun& plan)
+{
+    Output out;
+    ecuio_session_t* session = nullptr;
+    std::string detail;
+    const ecuio_status_t st = create_consented(out, a.uri, &session, &detail,
+                                               /*start_first=*/true);
+    if (st != ECUIO_OK && consent_refused_exit() >= 0) {
+        return consent_refused_exit();
+    }
+    write_start(out);
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        return ended(out, kExitConnect);
+    }
+    ecuio_session_info_t info;
+    std::memset(&info, 0, sizeof info);
+    ecuio_session_get_info(session, &info);
+    write_session(out, session, info);
+    write_plan(out, a.index);
+    out.flush();
+    install_handlers();
+    const int code = plan(out, session, module_count(info));
+    ecuio_session_destroy(session);
+#ifdef _WIN32
+    g_done.store(true);
+#endif
+    return ended(out, code);
+}
+
 } // namespace cmd

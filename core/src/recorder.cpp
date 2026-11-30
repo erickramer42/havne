@@ -259,6 +259,25 @@ bool put_pending_operations(ecuio_recorder_t* r)
 
 /* The worker's: everything carried into the ring, in its order; false
  * while some of it still waits */
+event_body event_of(const ecuio_recorder_t* r, uint32_t k, uint32_t held,
+                    uint64_t held_us, const ecuio_condition_event_t* events)
+{
+    event_body e{};
+    if (k < held) {
+        e = r->held[k];
+        e.t_us = held_us;
+        return e;
+    }
+    const ecuio_condition_event_t& c = events[k - held];
+    e.t_us = c.timestamp_us;
+    e.value = c.value;
+    e.condition = c.condition;
+    e.term = c.term;
+    e.state = static_cast<uint8_t>(c.state);
+    e.flags = static_cast<uint8_t>(c.flags);
+    return e;
+}
+
 bool put_pending(ecuio_recorder_t* r)
 {
     return put_pending_conditions(r) && put_pending_link(r) &&
@@ -510,19 +529,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
         return back < host_us - floor_us ? host_us - back : floor_us;
     };
     const auto event_at = [&](uint32_t k) {
-        event_body e{};
-        if (k < held) {
-            e = r->held[k];
-            e.t_us = held_us;
-        } else {
-            const ecuio_condition_event_t& c = events[k - held];
-            e.t_us = c.timestamp_us;
-            e.value = c.value;
-            e.condition = c.condition;
-            e.term = c.term;
-            e.state = static_cast<uint8_t>(c.state);
-            e.flags = static_cast<uint8_t>(c.flags);
-        }
+        event_body e = event_of(r, k, held, held_us, events);
         e.host_us = host_of(e.t_us);
         return e;
     };
@@ -608,19 +615,7 @@ void ecuio_recorder_put_events(ecuio_recorder_t* r, uint64_t host_us,
     /* What was carried, and the link line before these, go in first */
     const bool behind = !put_pending(r);
     for (uint32_t k = 0; k < held + settled; ++k) {
-        event_body e{};
-        if (k < held) {
-            e = r->held[k];
-            e.t_us = held_us;
-        } else {
-            const ecuio_condition_event_t& c = events[k - held];
-            e.t_us = c.timestamp_us;
-            e.value = c.value;
-            e.condition = c.condition;
-            e.term = c.term;
-            e.state = static_cast<uint8_t>(c.state);
-            e.flags = static_cast<uint8_t>(c.flags);
-        }
+        event_body e = event_of(r, k, held, held_us, events);
         const uint64_t back = time_us - (std::min)(e.t_us, time_us);
         e.host_us = back < host_us - floor_us ? host_us - back : floor_us;
         carry_event(r, e);
