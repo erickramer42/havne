@@ -22,22 +22,154 @@ QByteArray osEnv(const char* name)
 
 } // namespace
 
-/* Recording is off by default: a session writes nothing. */
-TEST(BridgeTest, RecordingIsOffByDefault)
+TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    EXPECT_FALSE(bridge.recording());
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        EXPECT_FALSE(bridge.recording());
 
-    ASSERT_TRUE(bridge.connectSession("mock://off").isEmpty());
-    ASSERT_TRUE(spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-    EXPECT_FALSE(bridge.recordingActive());
-    ASSERT_TRUE(disconnectAndWait(bridge));
+        ASSERT_TRUE(bridge.connectSession("mock://off").isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
+        EXPECT_FALSE(bridge.recordingActive());
+        ASSERT_TRUE(disconnectAndWait(bridge));
 
-    EXPECT_TRUE(recordingFolders(root.path()).isEmpty());
-    EXPECT_TRUE(bridge.recordingFolder().isEmpty());
+        EXPECT_TRUE(recordingFolders(root.path()).isEmpty());
+        EXPECT_TRUE(bridge.recordingFolder().isEmpty());
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        EXPECT_FALSE(bridge.mark()) << "no recording";
+        EXPECT_EQ(bridge.markCount(), 0);
+
+        bridge.setRecording(true);
+        ASSERT_TRUE(bridge.connectSession("mock://marks").isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
+        EXPECT_TRUE(bridge.mark());
+        EXPECT_TRUE(bridge.mark(QStringLiteral("  launch, \"go\"  ")));
+        EXPECT_TRUE(bridge.mark(QStringLiteral(" ")));
+        EXPECT_EQ(bridge.markCount(), 3);
+        EXPECT_TRUE(log.contains(QStringLiteral("Marked: Mark 1")));
+        EXPECT_TRUE(log.contains(QStringLiteral("Marked: launch, \"go\"")));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_FALSE(bridge.mark()) << "the recording ended";
+        EXPECT_EQ(bridge.markCount(), 3) << "the last recording's";
+
+        const QStringList folders = recordingFolders(root.path());
+        ASSERT_EQ(folders.size(), 1);
+        const QString dir = root.path() + QStringLiteral("/") + folders.first();
+        const QList<QByteArray> rows =
+            fileLines(dir + QStringLiteral("/markers.csv"));
+        ASSERT_EQ(rows.size(), 4);
+        EXPECT_EQ(rows[0], QByteArray("host_us,label"));
+        EXPECT_TRUE(rows[1].endsWith(",Mark 1")) << rows[1].toStdString();
+        EXPECT_TRUE(rows[2].endsWith(",\"launch, \"\"go\"\"\""))
+            << rows[2].toStdString();
+        EXPECT_TRUE(rows[3].endsWith(",Mark 3")) << rows[3].toStdString();
+        EXPECT_LE(rows[1].split(',')[0].toLongLong(),
+                  rows[3].split(',')[0].toLongLong());
+        const QByteArray events = readFile(dir + QStringLiteral("/events.log"));
+        EXPECT_FALSE(events.contains("Marked:"))
+            << "markers.csv holds them, not notes";
+
+        // A new recording counts from one
+        ASSERT_TRUE(bridge.connectSession("mock://marks-again").isEmpty());
+        EXPECT_EQ(bridge.markCount(), 0);
+        EXPECT_TRUE(bridge.mark());
+        EXPECT_EQ(log.count(QStringLiteral("Marked: Mark 1")), 2);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        {
+            SessionBridge bridge;
+            bridge.setRecordingsRootForTesting(root.path());
+            bridge.setRecording(true);
+            ASSERT_TRUE(bridge.connectSession("mock://closing").isEmpty());
+            ASSERT_TRUE(spinUntil(
+                [&bridge]() { return bridge.frameCount() > 2; }, 5000));
+            ASSERT_TRUE(bridge.recordingActive());
+        }
+
+        const QStringList folders = recordingFolders(root.path());
+        ASSERT_EQ(folders.size(), 1);
+        const QByteArray events =
+            readFile(root.path() + QStringLiteral("/") + folders.first() +
+                     QStringLiteral("/events.log"));
+        EXPECT_TRUE(events.contains("  end  the app closed: "))
+            << events.toStdString();
+        EXPECT_FALSE(events.contains("Disconnecting:")) << events.toStdString();
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        const QString file = root.path() + QStringLiteral("/not-a-folder");
+        {
+            QFile f(file);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        }
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(file);
+        bridge.setRecording(true);
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+
+        ASSERT_TRUE(bridge.connectSession("mock://unrecorded").isEmpty());
+        EXPECT_FALSE(bridge.recordingActive());
+        EXPECT_TRUE(
+            log.filter(QStringLiteral("Recording failed: can't create "))
+                .size() == 1)
+            << log.join('\n').toStdString();
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        const EnvRestore restore("ECUIO_SUR_LOG_FRAMES");
+        qunsetenv("ECUIO_SUR_LOG_FRAMES");
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+
+        bridge.setRecording(true);
+        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        const QStringList folders = recordingFolders(root.path());
+        ASSERT_EQ(folders.size(), 1);
+        EXPECT_TRUE(
+            readFile(root.path() + QStringLiteral("/") + folders.first() +
+                     QStringLiteral("/events.log"))
+                .contains(
+                    "surrogate frame logging  on, set by this recording"));
+
+        bridge.setRecording(false);
+        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        EXPECT_TRUE(osEnv("ECUIO_SUR_LOG_FRAMES").isEmpty());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+
+        qputenv("ECUIO_SUR_LOG_FRAMES", "1"); // set at launch
+        bridge.setRecording(true);
+        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        bridge.setRecording(false);
+        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
 }
 
 /* One folder per connect, which core writes (ADR-0049): every frame
@@ -114,60 +246,6 @@ TEST(BridgeTest, RecordingWritesFramesValuesAndEvents)
     }
 }
 
-/* The app's Mark (ADR-0049 section 4): a marker in markers.csv at the
- * time it's tapped, "Mark N" unless labeled, counted per recording, said
- * in the activity log; nothing to mark without a recording. */
-TEST(BridgeTest, AMarkGoesIntoTheRecording)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    EXPECT_FALSE(bridge.mark()) << "no recording";
-    EXPECT_EQ(bridge.markCount(), 0);
-
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://marks").isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-    EXPECT_TRUE(bridge.mark());
-    EXPECT_TRUE(bridge.mark(QStringLiteral("  launch, \"go\"  ")));
-    EXPECT_TRUE(bridge.mark(QStringLiteral(" ")));
-    EXPECT_EQ(bridge.markCount(), 3);
-    EXPECT_TRUE(log.contains(QStringLiteral("Marked: Mark 1")));
-    EXPECT_TRUE(log.contains(QStringLiteral("Marked: launch, \"go\"")));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_FALSE(bridge.mark()) << "the recording ended";
-    EXPECT_EQ(bridge.markCount(), 3) << "the last recording's";
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QString dir = root.path() + QStringLiteral("/") + folders.first();
-    const QList<QByteArray> rows =
-        fileLines(dir + QStringLiteral("/markers.csv"));
-    ASSERT_EQ(rows.size(), 4);
-    EXPECT_EQ(rows[0], QByteArray("host_us,label"));
-    EXPECT_TRUE(rows[1].endsWith(",Mark 1")) << rows[1].toStdString();
-    EXPECT_TRUE(rows[2].endsWith(",\"launch, \"\"go\"\"\""))
-        << rows[2].toStdString();
-    EXPECT_TRUE(rows[3].endsWith(",Mark 3")) << rows[3].toStdString();
-    EXPECT_LE(rows[1].split(',')[0].toLongLong(),
-              rows[3].split(',')[0].toLongLong());
-    const QByteArray events = readFile(dir + QStringLiteral("/events.log"));
-    EXPECT_FALSE(events.contains("Marked:"))
-        << "markers.csv holds them, not notes";
-
-    // A new recording counts from one
-    ASSERT_TRUE(bridge.connectSession("mock://marks-again").isEmpty());
-    EXPECT_EQ(bridge.markCount(), 0);
-    EXPECT_TRUE(bridge.mark());
-    EXPECT_EQ(log.count(QStringLiteral("Marked: Mark 1")), 2);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
 namespace {
 
 /* A folder's files' sizes summed */
@@ -241,46 +319,193 @@ TEST(BridgeTest, StartLogIsRefusedWithItsReason)
     EXPECT_EQ(recordingFolders(root.path()).size(), 1);
 }
 
-/* An attach the session refuses, with a folder core can't give whole:
- * the bridge removes nothing, so the working folder (QDir("") is it) is
- * left alone. The working folder is a scratch one of the case's own, so
- * a mutant without the guard empties only that. */
-TEST(BridgeTest, ARecorderFolderCoreCantGiveRemovesNothing)
+TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
 {
-    QTemporaryDir root;
-    QTemporaryDir own;
-    QTemporaryDir work;
-    ASSERT_TRUE(root.isValid() && own.isValid() && work.isValid());
     {
-        QFile kept(work.filePath(QStringLiteral("kept.txt")));
-        ASSERT_TRUE(kept.open(QIODevice::WriteOnly));
-        kept.write("the user's");
+        QTemporaryDir root;
+        QTemporaryDir own;
+        QTemporaryDir work;
+        ASSERT_TRUE(root.isValid() && own.isValid() && work.isValid());
+        {
+            QFile kept(work.filePath(QStringLiteral("kept.txt")));
+            ASSERT_TRUE(kept.open(QIODevice::WriteOnly));
+            kept.write("the user's");
+        }
+        struct Cwd {
+            QString was = QDir::currentPath();
+            ~Cwd() { QDir::setCurrent(was); }
+        } cwd;
+        ASSERT_TRUE(QDir::setCurrent(work.path()));
+
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        ASSERT_TRUE(bridge.connectSession("mock://cut").isEmpty());
+        const QByteArray own8 = own.path().toUtf8();
+        ecuio_record_options_t o{};
+        o.root_utf8 = own8.constData();
+        ecuio_recorder_t* holder = nullptr;
+        ASSERT_EQ(ecuio_recorder_open(&o, &holder), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_record(bridge.sessionForTesting(), holder),
+                  ECUIO_OK);
+
+        bridge.failRecorderFolderForTesting(true);
+        EXPECT_FALSE(bridge.startLog());
+        EXPECT_TRUE(
+            QFileInfo::exists(work.filePath(QStringLiteral("kept.txt"))))
+            << "the working folder's file is still there";
+        EXPECT_EQ(recordingFolders(root.path()).size(), 1)
+            << "the refused log's folder stays: its name couldn't be read";
+        (void)ecuio_recorder_close(holder, "the test's");
+        ASSERT_TRUE(disconnectAndWait(bridge));
     }
-    struct Cwd {
-        QString was = QDir::currentPath();
-        ~Cwd() { QDir::setCurrent(was); }
-    } cwd;
-    ASSERT_TRUE(QDir::setCurrent(work.path()));
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        int changes = 0;
+        QObject::connect(&bridge, &SessionBridge::logNoticeChanged,
+                         [&changes]() { ++changes; });
 
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    ASSERT_TRUE(bridge.connectSession("mock://cut").isEmpty());
-    const QByteArray own8 = own.path().toUtf8();
-    ecuio_record_options_t o{};
-    o.root_utf8 = own8.constData();
-    ecuio_recorder_t* holder = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &holder), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_record(bridge.sessionForTesting(), holder),
-              ECUIO_OK);
+        EXPECT_EQ(bridge.logNotice(), QString());
+        EXPECT_FALSE(bridge.startLog());
+        EXPECT_EQ(bridge.logNotice(),
+                  QStringLiteral("Log not started: not connected"));
+        EXPECT_EQ(changes, 1);
+        EXPECT_FALSE(bridge.startLog());
+        EXPECT_EQ(changes, 1) << "the same text again is no change";
+        bridge.clearLogNotice();
+        EXPECT_EQ(bridge.logNotice(), QString());
+        EXPECT_EQ(changes, 2);
+        bridge.clearLogNotice();
+        EXPECT_EQ(changes, 2) << "clearing nothing is no change";
 
-    bridge.failRecorderFolderForTesting(true);
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(QFileInfo::exists(work.filePath(QStringLiteral("kept.txt"))))
-        << "the working folder's file is still there";
-    EXPECT_EQ(recordingFolders(root.path()).size(), 1)
-        << "the refused log's folder stays: its name couldn't be read";
-    (void)ecuio_recorder_close(holder, "the test's");
-    ASSERT_TRUE(disconnectAndWait(bridge));
+        // The recorder's refusal, the root a file: openRecorder's reason
+        const QString file = root.path() + QStringLiteral("/not-a-folder");
+        {
+            QFile f(file);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        }
+        bridge.setRecordingsRootForTesting(file);
+        ASSERT_TRUE(bridge.connectSession("mock://failing").isEmpty());
+        EXPECT_FALSE(bridge.startLog());
+        EXPECT_TRUE(bridge.logNotice().startsWith(
+            QStringLiteral("Log not started: can't create ")))
+            << bridge.logNotice().toStdString();
+        EXPECT_TRUE(log.contains(bridge.logNotice()))
+            << "the activity log's own line: " << log.join('\n').toStdString();
+        EXPECT_EQ(
+            log.filter(QStringLiteral("Log not started: can't create ")).size(),
+            1)
+            << "once, not twice";
+        bridge.setRecordingsRootForTesting(root.path());
+
+        // A log that starts clears it; a failed write ends it, told
+        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
+        EXPECT_EQ(bridge.logNotice(), QString());
+        ASSERT_NE(bridge.recorderForTesting(), nullptr);
+        ecuio_recorder_test_fail_writes(bridge.recorderForTesting());
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
+        EXPECT_EQ(bridge.logNotice(),
+                  QStringLiteral("Log ended: the disk is full"))
+            << "the recorder's own words, not the end note's";
+
+        // Stop log's end says nothing: the viewer opens on it
+        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
+        EXPECT_EQ(bridge.logNotice(), QString());
+        const int before = changes;
+        bridge.stopLog();
+        EXPECT_FALSE(bridge.logActive());
+        EXPECT_EQ(bridge.logNotice(), QString());
+        EXPECT_EQ(changes, before);
+
+        // The user's Disconnect closes a running log: "Log ended" on the
+        // Dashboard, "disconnected" in the recording's end note
+        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
+        const QString folder = bridge.recordingFolder();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_EQ(bridge.logNotice(), QStringLiteral("Log ended"));
+        EXPECT_TRUE(readFile(folder + QStringLiteral("/events.log"))
+                        .contains("  end  disconnected: "));
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+
+        EXPECT_EQ(bridge.minSweepMs(), 0);
+        EXPECT_EQ(bridge.minSweepChoices(),
+                  (QVariantList{0, 100, 250, 500, 1000}));
+        int changes = 0;
+        QObject::connect(&bridge, &SessionBridge::minSweepMsChanged,
+                         [&changes]() { ++changes; });
+        bridge.setMinSweepMs(250);
+        EXPECT_EQ(bridge.minSweepMs(), 250);
+        EXPECT_EQ(changes, 1);
+        bridge.setMinSweepMs(251);
+        bridge.setMinSweepMs(-100);
+        bridge.setMinSweepMs(250);
+        EXPECT_EQ(bridge.minSweepMs(), 250)
+            << "anything but a choice is ignored";
+        EXPECT_EQ(changes, 1);
+
+        ASSERT_TRUE(bridge.connectSession("mock://paced").isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
+        SignalListModel* model = bridge.signalModel();
+        std::vector<uint16_t> picks;
+        for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
+            const QModelIndex i = model->index(r);
+            if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
+                picks.push_back(static_cast<uint16_t>(
+                    model->data(i, SignalListModel::IdRole).toUInt()));
+            }
+        }
+        ASSERT_EQ(picks.size(), 2u);
+        plotOnly(model, picks);
+
+        const auto header = [](const QString& folder) {
+            QFile f(folder + QStringLiteral("/events.log"));
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll())
+                                               : QString();
+        };
+        const auto stoppedFolder = [&bridge]() {
+            return bridge.recordingFolderUrl().toLocalFile();
+        };
+
+        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
+        EXPECT_TRUE(log.contains(QStringLiteral("Log started: %1 (2 signals)")
+                                     .arg(bridge.recordingFolder())))
+            << log.join('\n').toStdString();
+        QString folder = stoppedFolder();
+        bridge.stopLog();
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
+        EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
+            << header(folder).toStdString();
+
+        bridge.setMinSweepMs(0);
+        log.clear();
+        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
+        EXPECT_TRUE(log.contains(QStringLiteral("Log started: %1 (2 signals)")
+                                     .arg(bridge.recordingFolder())))
+            << log.join('\n').toStdString();
+        folder = stoppedFolder();
+        bridge.stopLog();
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
+        EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
+            << header(folder).toStdString();
+        disconnectAndWait(bridge);
+    }
 }
 
 /* A start the session refuses after its focus took (a recorder of the
@@ -366,85 +591,6 @@ TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
     EXPECT_EQ(byUser, QList<bool>{false}) << "once";
 }
 
-/* The Dashboard header's notice: a refusal's "Log not started: <why>"
- * (startLog's own reasons and the recorder's), an end the user didn't
- * ask for as "Log ended: <why>", the user's Disconnect as "Log ended"
- * (the recording's end note keeps "disconnected"), nothing for Stop
- * log's, a log that starts clearing it, Dismiss clearing it, and a
- * change signal for each change alone. */
-TEST(BridgeTest, TheLogNoticeTellsRefusalsAndUnaskedEnds)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    int changes = 0;
-    QObject::connect(&bridge, &SessionBridge::logNoticeChanged,
-                     [&changes]() { ++changes; });
-
-    EXPECT_EQ(bridge.logNotice(), QString());
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_EQ(bridge.logNotice(),
-              QStringLiteral("Log not started: not connected"));
-    EXPECT_EQ(changes, 1);
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_EQ(changes, 1) << "the same text again is no change";
-    bridge.clearLogNotice();
-    EXPECT_EQ(bridge.logNotice(), QString());
-    EXPECT_EQ(changes, 2);
-    bridge.clearLogNotice();
-    EXPECT_EQ(changes, 2) << "clearing nothing is no change";
-
-    // The recorder's refusal, the root a file: openRecorder's reason
-    const QString file = root.path() + QStringLiteral("/not-a-folder");
-    {
-        QFile f(file);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    bridge.setRecordingsRootForTesting(file);
-    ASSERT_TRUE(bridge.connectSession("mock://failing").isEmpty());
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(bridge.logNotice().startsWith(
-        QStringLiteral("Log not started: can't create ")))
-        << bridge.logNotice().toStdString();
-    EXPECT_TRUE(log.contains(bridge.logNotice()))
-        << "the activity log's own line: " << log.join('\n').toStdString();
-    EXPECT_EQ(
-        log.filter(QStringLiteral("Log not started: can't create ")).size(), 1)
-        << "once, not twice";
-    bridge.setRecordingsRootForTesting(root.path());
-
-    // A log that starts clears it; a failed write ends it, told
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    EXPECT_EQ(bridge.logNotice(), QString());
-    ASSERT_NE(bridge.recorderForTesting(), nullptr);
-    ecuio_recorder_test_fail_writes(bridge.recorderForTesting());
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-    EXPECT_EQ(bridge.logNotice(), QStringLiteral("Log ended: the disk is full"))
-        << "the recorder's own words, not the end note's";
-
-    // Stop log's end says nothing: the viewer opens on it
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    EXPECT_EQ(bridge.logNotice(), QString());
-    const int before = changes;
-    bridge.stopLog();
-    EXPECT_FALSE(bridge.logActive());
-    EXPECT_EQ(bridge.logNotice(), QString());
-    EXPECT_EQ(changes, before);
-
-    // The user's Disconnect closes a running log: "Log ended" on the
-    // Dashboard, "disconnected" in the recording's end note
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    const QString folder = bridge.recordingFolder();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(bridge.logNotice(), QStringLiteral("Log ended"));
-    EXPECT_TRUE(readFile(folder + QStringLiteral("/events.log"))
-                    .contains("  end  disconnected: "));
-}
-
 /* A connect started from disconnectingChanged's end (as a QML handler
  * may) finds the last session's recording closed: that one ends with
  * the teardown, and the new session's runs on. */
@@ -480,82 +626,6 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_TRUE(readFile(second + QStringLiteral("/events.log"))
                     .contains("  end  disconnected: "));
-}
-
-/* ADR-0056 section 4: Settings' minimum time takes only its choices,
- * and on a session that asks nothing (the mock), where it changes
- * nothing, neither the log's line nor its header name it; a session
- * that asks is ALogOnARequestingSessionNamesItsMinimumTime */
-TEST(BridgeTest, ALogTakesItsMinimumTimeBetweenSweeps)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-
-    EXPECT_EQ(bridge.minSweepMs(), 0);
-    EXPECT_EQ(bridge.minSweepChoices(), (QVariantList{0, 100, 250, 500, 1000}));
-    int changes = 0;
-    QObject::connect(&bridge, &SessionBridge::minSweepMsChanged,
-                     [&changes]() { ++changes; });
-    bridge.setMinSweepMs(250);
-    EXPECT_EQ(bridge.minSweepMs(), 250);
-    EXPECT_EQ(changes, 1);
-    bridge.setMinSweepMs(251);
-    bridge.setMinSweepMs(-100);
-    bridge.setMinSweepMs(250);
-    EXPECT_EQ(bridge.minSweepMs(), 250) << "anything but a choice is ignored";
-    EXPECT_EQ(changes, 1);
-
-    ASSERT_TRUE(bridge.connectSession("mock://paced").isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-    SignalListModel* model = bridge.signalModel();
-    std::vector<uint16_t> picks;
-    for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
-        const QModelIndex i = model->index(r);
-        if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
-            picks.push_back(static_cast<uint16_t>(
-                model->data(i, SignalListModel::IdRole).toUInt()));
-        }
-    }
-    ASSERT_EQ(picks.size(), 2u);
-    plotOnly(model, picks);
-
-    const auto header = [](const QString& folder) {
-        QFile f(folder + QStringLiteral("/events.log"));
-        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll())
-                                           : QString();
-    };
-    const auto stoppedFolder = [&bridge]() {
-        return bridge.recordingFolderUrl().toLocalFile();
-    };
-
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    EXPECT_TRUE(log.contains(QStringLiteral("Log started: %1 (2 signals)")
-                                 .arg(bridge.recordingFolder())))
-        << log.join('\n').toStdString();
-    QString folder = stoppedFolder();
-    bridge.stopLog();
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-    EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
-        << header(folder).toStdString();
-
-    bridge.setMinSweepMs(0);
-    log.clear();
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    EXPECT_TRUE(log.contains(QStringLiteral("Log started: %1 (2 signals)")
-                                 .arg(bridge.recordingFolder())))
-        << log.join('\n').toStdString();
-    folder = stoppedFolder();
-    bridge.stopLog();
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-    EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
-        << header(folder).toStdString();
-    disconnectAndWait(bridge);
 }
 
 /* A log on a running session (ADR-0056 section 1): its own folder, the
@@ -653,62 +723,6 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }
 
-/* An app closed while connected: the bridge's destructor destroys the
- * session itself and ends the recording, with no disconnect first. */
-TEST(BridgeTest, DestroyedWhileRecordingClosesSessionAndRecording)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    {
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
-        bridge.setRecording(true);
-        ASSERT_TRUE(bridge.connectSession("mock://closing").isEmpty());
-        ASSERT_TRUE(
-            spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-        ASSERT_TRUE(bridge.recordingActive());
-    }
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QByteArray events =
-        readFile(root.path() + QStringLiteral("/") + folders.first() +
-                 QStringLiteral("/events.log"));
-    EXPECT_TRUE(events.contains("  end  the app closed: "))
-        << events.toStdString();
-    EXPECT_FALSE(events.contains("Disconnecting:")) << events.toStdString();
-}
-
-/* A recording that can't start (the root is a file, so no folder can
- * be made under it) says why in the activity log and leaves the
- * session running unrecorded. */
-TEST(BridgeTest, RecordingThatCantStartIsLoggedAndTheSessionRuns)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString file = root.path() + QStringLiteral("/not-a-folder");
-    {
-        QFile f(file);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(file);
-    bridge.setRecording(true);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-
-    ASSERT_TRUE(bridge.connectSession("mock://unrecorded").isEmpty());
-    EXPECT_FALSE(bridge.recordingActive());
-    EXPECT_TRUE(
-        log.filter(QStringLiteral("Recording failed: can't create ")).size() ==
-        1)
-        << log.join('\n').toStdString();
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
 /* A write that fails (a full disk) stops the recording, never the
  * session: the activity log says why, once, with no path, the folder is
  * no longer active, and frames keep coming. */
@@ -769,39 +783,3 @@ TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }
 
-/* Recording turns on the surrogate's frame logging for the spawns it
- * records, in the OS environment the child inherits, and takes it off
- * again at the next connect without recording. A value set at launch
- * stays. */
-TEST(BridgeTest, RecordingTurnsOnSurrogateFrameLogging)
-{
-    const EnvRestore restore("ECUIO_SUR_LOG_FRAMES");
-    qunsetenv("ECUIO_SUR_LOG_FRAMES");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
-    EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    EXPECT_TRUE(readFile(root.path() + QStringLiteral("/") + folders.first() + QStringLiteral("/events.log"))
-                    .contains("surrogate frame logging  on, set by this recording"));
-
-    bridge.setRecording(false);
-    ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
-    EXPECT_TRUE(osEnv("ECUIO_SUR_LOG_FRAMES").isEmpty());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-
-    qputenv("ECUIO_SUR_LOG_FRAMES", "1");   // set at launch
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    bridge.setRecording(false);
-    ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
-    EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}

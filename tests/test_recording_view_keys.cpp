@@ -104,111 +104,102 @@ struct HookScope {
 
 } // namespace
 
-/* Frames decoded through the recording's own signals.json are keyed by
- * that file: a computed signal has its author's key, as the recording of
- * the file was written */
-TEST(RecordingViewTest, ItsOwnSignalFileKeysTheFramesOpen)
+TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QByteArray file = keyedFile();
-    const QByteArray sha =
-        QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex();
-    writeFile(dir.filePath(QStringLiteral("signals.json")), file);
-    writeFile(dir.filePath(QStringLiteral("events.log")),
-              "ecuio session recording, format 3 (ADR-0049)\n"
-              "profile  user.viewer-keys\n"
-              "signal file  signals.json," +
-                  sha + "\n\n");
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
-    RecordingView v;
-    v.open(dir.path());
-    ASSERT_TRUE(opened(v)) << v.error().toStdString();
-    EXPECT_EQ(v.decodedWith(), QStringLiteral("signals.json"));
-    EXPECT_EQ(keyOf(v, "RPM in Thousands"), QStringLiteral("krpm"));
-    EXPECT_EQ(keyOf(v, "RPM"), QStringLiteral("7E8:410C:2.0:16"));
-    EXPECT_EQ(signalNamed(v, "RPM in Thousands")
-                  .value(QStringLiteral("samples"))
-                  .toDouble(),
-              3.0);
-}
-
-/* Through a registered profile the hook's text keys the open, loaded by
- * the viewer itself, so the profile can go mid-open; unset, given no
- * text, text that doesn't load or the text of another set (other defs,
- * one more, another formula or label under the same defs), the open
- * decodes with the set alone */
-TEST(RecordingViewTest, ARegisteredProfilesFileTextKeysTheFramesOpen)
-{
-    HookScope scope;
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
-    const QByteArray mine = keyedFile();
-    // Each case: the hook's text (null: unset), the computed signal's key
-    // and the name its row has
-    const struct {
-        const char* tag;
-        QByteArray text;
-        bool hooked;
-        const char* key; // nullptr: "id:<n>"
-    } cases[] = {
-        {"its own text", mine, true, "krpm"},
-        {"unset", QByteArray(), false, nullptr},
-        {"no text", QByteArray(), true, nullptr},
-        {"text that doesn't load", QByteArray("{"), true, nullptr},
-        {"another set's defs", keyedFile("hrpm", "RPM in Hundreds"), true,
-         nullptr},
-        {"a set with one more def",
-         keyedFile("krpm", "RPM in Thousands",
-                   R"(, {"key": "extra", "name": "Extra", "kind": "computed",
-                      "expr": "obd2.rpm / 10", "max_age": {"obd2.rpm": 2}})"),
-         true, nullptr},
-        {"same defs, another formula",
-         keyedFile("krpm", "RPM in Thousands", "", "obd2.rpm / 100"), true,
-         nullptr},
-        {"same defs, another enum label",
-         keyedFile("krpm", "RPM in Thousands", "", "obd2.rpm / 1000",
-                   "Closed loop, trimmed"),
-         true, nullptr},
-    };
-    for (const auto& c : cases) {
-        ecuio_signal_file_t* file = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load(mine.constData(),
-                                         static_cast<size_t>(mine.size()),
-                                         &file),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        const char* profile = ecuio_signal_file_profile(file);
-        const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
-        ASSERT_EQ(ecuio_profile_register(profile, set, nullptr), ECUIO_OK);
-        const QByteArray text = c.text;
-        RecordingFrameSet::setSignalFileText(
-            c.hooked ? RecordingFrameSet::SignalFileText(
-                           [set, text](const ecuio_signal_set_t* asked) {
-                               return asked == set ? text : QByteArray();
-                           })
-                     : RecordingFrameSet::SignalFileText());
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const QByteArray file = keyedFile();
+        const QByteArray sha =
+            QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex();
+        writeFile(dir.filePath(QStringLiteral("signals.json")), file);
+        writeFile(dir.filePath(QStringLiteral("events.log")),
+                  "ecuio session recording, format 3 (ADR-0049)\n"
+                  "profile  user.viewer-keys\n"
+                  "signal file  signals.json," +
+                      sha + "\n\n");
+        writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
         RecordingView v;
-        v.openFrames(dir.path(), QString::fromUtf8(profile));
-        // The store drops the file while the open runs
-        ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
-        ecuio_signal_file_free(file);
-        ASSERT_TRUE(opened(v)) << c.tag << ": " << v.error().toStdString();
-        const QString key = keyOf(v, "RPM in Thousands");
-        if (c.key != nullptr) {
-            EXPECT_EQ(key, QString::fromLatin1(c.key)) << c.tag;
-        } else {
-            EXPECT_TRUE(key.startsWith(QStringLiteral("id:")))
-                << c.tag << ": " << key.toStdString();
-        }
+        v.open(dir.path());
+        ASSERT_TRUE(opened(v)) << v.error().toStdString();
+        EXPECT_EQ(v.decodedWith(), QStringLiteral("signals.json"));
+        EXPECT_EQ(keyOf(v, "RPM in Thousands"), QStringLiteral("krpm"));
+        EXPECT_EQ(keyOf(v, "RPM"), QStringLiteral("7E8:410C:2.0:16"));
         EXPECT_EQ(signalNamed(v, "RPM in Thousands")
                       .value(QStringLiteral("samples"))
                       .toDouble(),
-                  3.0)
-            << c.tag << ": decoded by the profile's set";
-        EXPECT_TRUE(signalNamed(v, "Extra").isEmpty()) << c.tag;
-        EXPECT_TRUE(signalNamed(v, "RPM in Hundreds").isEmpty()) << c.tag;
+                  3.0);
+    }
+    {
+        HookScope scope;
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
+        const QByteArray mine = keyedFile();
+        const struct {
+            const char* tag;
+            QByteArray text;
+            bool hooked;
+            const char* key; // nullptr: "id:<n>"
+        } cases[] = {
+            {"its own text", mine, true, "krpm"},
+            {"unset", QByteArray(), false, nullptr},
+            {"no text", QByteArray(), true, nullptr},
+            {"text that doesn't load", QByteArray("{"), true, nullptr},
+            {"another set's defs", keyedFile("hrpm", "RPM in Hundreds"), true,
+             nullptr},
+            {"a set with one more def",
+             keyedFile(
+                 "krpm", "RPM in Thousands",
+                 R"(, {"key": "extra", "name": "Extra", "kind": "computed",
+                          "expr": "obd2.rpm / 10", "max_age": {"obd2.rpm": 2}})"),
+             true, nullptr},
+            {"same defs, another formula",
+             keyedFile("krpm", "RPM in Thousands", "", "obd2.rpm / 100"), true,
+             nullptr},
+            {"same defs, another enum label",
+             keyedFile("krpm", "RPM in Thousands", "", "obd2.rpm / 1000",
+                       "Closed loop, trimmed"),
+             true, nullptr},
+        };
+        for (const auto& c : cases) {
+            ecuio_signal_file_t* file = nullptr;
+            ASSERT_EQ(ecuio_signal_file_load(mine.constData(),
+                                             static_cast<size_t>(mine.size()),
+                                             &file),
+                      ECUIO_OK)
+                << ecuio_last_error_detail();
+            const char* profile = ecuio_signal_file_profile(file);
+            const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+            ASSERT_EQ(ecuio_profile_register(profile, set, nullptr), ECUIO_OK);
+            const QByteArray text = c.text;
+            RecordingFrameSet::setSignalFileText(
+                c.hooked ? RecordingFrameSet::SignalFileText(
+                               [set, text](const ecuio_signal_set_t* asked) {
+                                   return asked == set ? text : QByteArray();
+                               })
+                         : RecordingFrameSet::SignalFileText());
+            RecordingView v;
+            v.openFrames(dir.path(), QString::fromUtf8(profile));
+            // The store drops the file while the open runs
+            ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
+            ecuio_signal_file_free(file);
+            ASSERT_TRUE(opened(v)) << c.tag << ": " << v.error().toStdString();
+            const QString key = keyOf(v, "RPM in Thousands");
+            if (c.key != nullptr) {
+                EXPECT_EQ(key, QString::fromLatin1(c.key)) << c.tag;
+            } else {
+                EXPECT_TRUE(key.startsWith(QStringLiteral("id:")))
+                    << c.tag << ": " << key.toStdString();
+            }
+            EXPECT_EQ(signalNamed(v, "RPM in Thousands")
+                          .value(QStringLiteral("samples"))
+                          .toDouble(),
+                      3.0)
+                << c.tag << ": decoded by the profile's set";
+            EXPECT_TRUE(signalNamed(v, "Extra").isEmpty()) << c.tag;
+            EXPECT_TRUE(signalNamed(v, "RPM in Hundreds").isEmpty()) << c.tag;
+        }
     }
 }
 

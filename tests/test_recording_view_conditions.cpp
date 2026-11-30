@@ -63,6 +63,20 @@ QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
     return folder;
 }
 
+// One ON span from 1 ms with n stale parts, each 1 ms long every 4 ms from
+// 2 ms, ending at last_us
+QByteArray flappingSpan(int n, uint64_t last_us)
+{
+    QByteArray cond = condLine("coolant_high", true, "fired", 1000);
+    for (int i = 0; i < n; ++i) {
+        const auto at = static_cast<uint64_t>(i) * 4000u + 2000u;
+        cond += condLine("coolant_high", true, "stale", at);
+        cond += condLine("coolant_high", true, "", at + 1000u);
+    }
+    cond += condLine("coolant_high", false, "", last_us);
+    return cond;
+}
+
 } // namespace
 
 // A held ON line (the state the recording began in) draws from the start,
@@ -104,196 +118,165 @@ TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
     EXPECT_TRUE(open.value(QStringLiteral("openEnd")).toBool());
 }
 
-// A conditions.json that isn't the one the header names can't say the
-// levels the session judged by: the keys stand for the names, with no
-// level, and the open goes on with no error
-TEST(RecordingViewTest, AConditionsFileThatDoesntMatchShowsTheKeys)
+TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    RecordingView v;
-    v.open(conditionsCopy(dir, nullptr, [](QByteArray& set) {
-        set.replace("\"warning\"", "\"danger\"");
-    }));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_TRUE(v.error().isEmpty());
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        RecordingView v;
+        v.open(conditionsCopy(dir, nullptr, [](QByteArray& set) {
+            set.replace("\"warning\"", "\"danger\"");
+        }));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_TRUE(v.error().isEmpty());
 
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 3);
-    for (const QVariantMap& s : spans) {
-        EXPECT_EQ(s.value(QStringLiteral("name")).toString(),
-                  s.value(QStringLiteral("key")).toString());
-        EXPECT_EQ(s.value(QStringLiteral("level")).toInt(),
-                  static_cast<int>(ECUIO_ALERT_NONE));
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), 3);
+        for (const QVariantMap& s : spans) {
+            EXPECT_EQ(s.value(QStringLiteral("name")).toString(),
+                      s.value(QStringLiteral("key")).toString());
+            EXPECT_EQ(s.value(QStringLiteral("level")).toInt(),
+                      static_cast<int>(ECUIO_ALERT_NONE));
+        }
+    }
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const QByteArray cond =
+            condLine("coolant_high", true, "fired", 7251000) +
+            condLine("rpm_high", false, "", 20000000);
+        RecordingView v;
+        v.setConditionsCutForTesting(true);
+        v.open(conditionsCopy(dir, &cond));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+
+        EXPECT_TRUE(v.info().value(QStringLiteral("conditionsCut")).toBool());
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), 1);
+        EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 7251.0);
+        EXPECT_EQ(spans[0].value(QStringLiteral("toMs")).toDouble(), 20000.0);
+        EXPECT_FALSE(spans[0].value(QStringLiteral("openEnd")).toBool());
+
+        v.setConditionsCutForTesting(false);
+        v.open(conditionsCopy(dir, &cond));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_FALSE(v.info().value(QStringLiteral("conditionsCut")).toBool());
+        ASSERT_EQ(spansOf(v).size(), 1);
+        EXPECT_TRUE(spansOf(v)[0].value(QStringLiteral("openEnd")).toBool());
+    }
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const QByteArray cond = flappingSpan(20000, 90000000);
+        const QString folder = conditionsCopy(dir, &cond);
+        RecordingView v;
+        v.open(folder);
+        v.close();
+        EXPECT_EQ(v.state(), RecordingView::Closed);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
+        EXPECT_TRUE(v.conditionSpans().isEmpty());
+        EXPECT_TRUE(v.info().isEmpty());
+
+        v.open(folder);
+        v.open(fixture("conditions"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), 3);
+        EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 7251.0);
+        EXPECT_EQ(v.info().value(QStringLiteral("conditionEvents")).toDouble(),
+                  7.0);
     }
 }
 
-// Past ViewerConditionSpans entries the earliest are kept, and every one
-// is counted
-TEST(RecordingViewTest, TheEarliestConditionSpansAreKeptPastTheBound)
+TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const int n = RecordingView::ViewerConditionSpans + 5;
-    QByteArray cond;
-    for (int i = 0; i < n; ++i) {
-        const auto at = static_cast<uint64_t>(i) * 4000u + 1000u;
-        cond += condLine("rpm_high", true, "fired", at);
-        cond += condLine("rpm_high", false, "", at + 2000u);
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const int n = RecordingView::ViewerConditionSpans + 5;
+        QByteArray cond;
+        for (int i = 0; i < n; ++i) {
+            const auto at = static_cast<uint64_t>(i) * 4000u + 1000u;
+            cond += condLine("rpm_high", true, "fired", at);
+            cond += condLine("rpm_high", false, "", at + 2000u);
+        }
+        RecordingView v;
+        v.open(conditionsCopy(dir, &cond));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+
+        EXPECT_EQ(
+            v.info().value(QStringLiteral("conditionSpanCount")).toDouble(),
+            static_cast<double>(n));
+        EXPECT_TRUE(
+            v.info().value(QStringLiteral("conditionSpansCut")).toBool());
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), RecordingView::ViewerConditionSpans);
+        EXPECT_EQ(spans.first().value(QStringLiteral("fromMs")).toDouble(),
+                  1.0);
+        EXPECT_EQ(spans.last().value(QStringLiteral("fromMs")).toDouble(),
+                  (RecordingView::ViewerConditionSpans - 1) * 4.0 + 1.0);
     }
-    RecordingView v;
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const QByteArray cond =
+            condLine("coolant_high", true, "fired", 2000000) +
+            condLine("coolant_high", true, "stale", 3000000) +
+            condLine("coolant_high", false, "stale", 5000000) +
+            condLine("coolant_high", true, "fired", 8000000) +
+            condLine("coolant_high", true, "stale", 10000000);
+        RecordingView v;
+        v.open(conditionsCopy(dir, &cond));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
 
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionSpanCount")).toDouble(),
-              static_cast<double>(n));
-    EXPECT_TRUE(v.info().value(QStringLiteral("conditionSpansCut")).toBool());
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), RecordingView::ViewerConditionSpans);
-    EXPECT_EQ(spans.first().value(QStringLiteral("fromMs")).toDouble(), 1.0);
-    EXPECT_EQ(spans.last().value(QStringLiteral("fromMs")).toDouble(),
-              (RecordingView::ViewerConditionSpans - 1) * 4.0 + 1.0);
-}
-
-// STALE across a change of state ends the stretch at the change: ON and
-// stale to OFF and stale ends the span's part there and starts an OFF
-// entry; OFF and stale to ON ends that entry where the span starts; a
-// span stale at the end has its part to the end
-TEST(RecordingViewTest, AStaleStretchEndsAtAChangeOfState)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QByteArray cond = condLine("coolant_high", true, "fired", 2000000) +
-                            condLine("coolant_high", true, "stale", 3000000) +
-                            condLine("coolant_high", false, "stale", 5000000) +
-                            condLine("coolant_high", true, "fired", 8000000) +
-                            condLine("coolant_high", true, "stale", 10000000);
-    RecordingView v;
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 3);
-    EXPECT_TRUE(spans[0].value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 2000.0);
-    EXPECT_EQ(spans[0].value(QStringLiteral("toMs")).toDouble(), 5000.0);
-    EXPECT_EQ(staleOf(spans[0]),
-              (QList<std::pair<double, double>>{{3000.0, 5000.0}}));
-    EXPECT_FALSE(spans[1].value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(spans[1].value(QStringLiteral("fromMs")).toDouble(), 5000.0);
-    EXPECT_EQ(spans[1].value(QStringLiteral("toMs")).toDouble(), 8000.0);
-    EXPECT_FALSE(spans[1].value(QStringLiteral("openEnd")).toBool());
-    EXPECT_TRUE(spans[2].value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(spans[2].value(QStringLiteral("fromMs")).toDouble(), 8000.0);
-    EXPECT_EQ(spans[2].value(QStringLiteral("toMs")).toDouble(), v.durationMs());
-    EXPECT_TRUE(spans[2].value(QStringLiteral("openEnd")).toBool());
-    EXPECT_EQ(staleOf(spans[2]),
-              (QList<std::pair<double, double>>{{10000.0, v.durationMs()}}));
-    EXPECT_FALSE(v.info().value(QStringLiteral("conditionPartsCut")).toBool());
-}
-
-namespace {
-
-// One ON span from 1 ms with n stale parts, each 1 ms long every 4 ms from
-// 2 ms, ending at last_us
-QByteArray flappingSpan(int n, uint64_t last_us)
-{
-    QByteArray cond = condLine("coolant_high", true, "fired", 1000);
-    for (int i = 0; i < n; ++i) {
-        const auto at = static_cast<uint64_t>(i) * 4000u + 2000u;
-        cond += condLine("coolant_high", true, "stale", at);
-        cond += condLine("coolant_high", true, "", at + 1000u);
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), 3);
+        EXPECT_TRUE(spans[0].value(QStringLiteral("on")).toBool());
+        EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 2000.0);
+        EXPECT_EQ(spans[0].value(QStringLiteral("toMs")).toDouble(), 5000.0);
+        EXPECT_EQ(staleOf(spans[0]),
+                  (QList<std::pair<double, double>>{{3000.0, 5000.0}}));
+        EXPECT_FALSE(spans[1].value(QStringLiteral("on")).toBool());
+        EXPECT_EQ(spans[1].value(QStringLiteral("fromMs")).toDouble(), 5000.0);
+        EXPECT_EQ(spans[1].value(QStringLiteral("toMs")).toDouble(), 8000.0);
+        EXPECT_FALSE(spans[1].value(QStringLiteral("openEnd")).toBool());
+        EXPECT_TRUE(spans[2].value(QStringLiteral("on")).toBool());
+        EXPECT_EQ(spans[2].value(QStringLiteral("fromMs")).toDouble(), 8000.0);
+        EXPECT_EQ(spans[2].value(QStringLiteral("toMs")).toDouble(),
+                  v.durationMs());
+        EXPECT_TRUE(spans[2].value(QStringLiteral("openEnd")).toBool());
+        EXPECT_EQ(staleOf(spans[2]), (QList<std::pair<double, double>>{
+                                         {10000.0, v.durationMs()}}));
+        EXPECT_FALSE(
+            v.info().value(QStringLiteral("conditionPartsCut")).toBool());
     }
-    cond += condLine("coolant_high", false, "", last_us);
-    return cond;
-}
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        const int bound = RecordingView::ViewerConditionSpans;
+        const QByteArray cond = flappingSpan(bound + 4, 20000000);
+        RecordingView v;
+        v.open(conditionsCopy(dir, &cond));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
 
-} // namespace
-
-// The kept spans' stale parts share ViewerConditionSpans: past it a span's
-// next part runs to the span's end, drawn as more stale than there was
-TEST(RecordingViewTest, StalePartsPastTheBoundRunToTheSpansEnd)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const int bound = RecordingView::ViewerConditionSpans;
-    const QByteArray cond = flappingSpan(bound + 4, 20000000);
-    RecordingView v;
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 1);
-    const QList<std::pair<double, double>> parts = staleOf(spans[0]);
-    ASSERT_EQ(parts.size(), bound + 1);
-    EXPECT_EQ(parts[bound - 1],
-              std::make_pair((bound - 1) * 4.0 + 2.0, (bound - 1) * 4.0 + 3.0));
-    // The first part past the bound, to the span's end
-    EXPECT_EQ(parts[bound], std::make_pair(bound * 4.0 + 2.0, 20000.0));
-    EXPECT_TRUE(v.info().value(QStringLiteral("conditionPartsCut")).toBool());
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionBound")).toInt(), bound);
-}
-
-// After core's cut (more cond lines than it keeps) what came after the last
-// line kept isn't known: an entry still open ends at that line, not at the
-// recording's end
-TEST(RecordingViewTest, ACutRecordingsOpenEntriesEndAtTheLastLine)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QByteArray cond = condLine("coolant_high", true, "fired", 7251000) +
-                            condLine("rpm_high", false, "", 20000000);
-    RecordingView v;
-    v.setConditionsCutForTesting(true);
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-
-    EXPECT_TRUE(v.info().value(QStringLiteral("conditionsCut")).toBool());
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 1);
-    EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 7251.0);
-    EXPECT_EQ(spans[0].value(QStringLiteral("toMs")).toDouble(), 20000.0);
-    EXPECT_FALSE(spans[0].value(QStringLiteral("openEnd")).toBool());
-
-    // The same lines uncut run to the end
-    v.setConditionsCutForTesting(false);
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_FALSE(v.info().value(QStringLiteral("conditionsCut")).toBool());
-    ASSERT_EQ(spansOf(v).size(), 1);
-    EXPECT_TRUE(spansOf(v)[0].value(QStringLiteral("openEnd")).toBool());
-}
-
-// A close or another open while the pairing runs keeps none of its entries:
-// the closed view has none, and the next recording shows its own alone
-TEST(RecordingViewTest, AnOpenEndedWhilePairingShowsNoneOfItsSpans)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    const QByteArray cond = flappingSpan(20000, 90000000);
-    const QString folder = conditionsCopy(dir, &cond);
-    RecordingView v;
-    v.open(folder);
-    v.close();
-    EXPECT_EQ(v.state(), RecordingView::Closed);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
-    EXPECT_TRUE(v.conditionSpans().isEmpty());
-    EXPECT_TRUE(v.info().isEmpty());
-
-    v.open(folder);
-    v.open(fixture("conditions"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 3);
-    EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 7251.0);
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEvents")).toDouble(),
-              7.0);
+        const QList<QVariantMap> spans = spansOf(v);
+        ASSERT_EQ(spans.size(), 1);
+        const QList<std::pair<double, double>> parts = staleOf(spans[0]);
+        ASSERT_EQ(parts.size(), bound + 1);
+        EXPECT_EQ(parts[bound - 1], std::make_pair((bound - 1) * 4.0 + 2.0,
+                                                   (bound - 1) * 4.0 + 3.0));
+        EXPECT_EQ(parts[bound], std::make_pair(bound * 4.0 + 2.0, 20000.0));
+        EXPECT_TRUE(
+            v.info().value(QStringLiteral("conditionPartsCut")).toBool());
+        EXPECT_EQ(v.info().value(QStringLiteral("conditionBound")).toInt(),
+                  bound);
+    }
 }

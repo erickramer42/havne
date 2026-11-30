@@ -87,83 +87,77 @@ bool loaded(const RecordingFrames& r)
 
 } // namespace
 
-// A view's left edge before the recording's start is the start, and a
-// view wholly at or before it has no rows (core reads a to of 0 as the
-// end, which a view never means)
-TEST(ViewerFramesTest, AViewBeforeTheStartIsClampedOrEmpty)
+TEST(ViewerFramesTest, AReadIsClampedCappedOrRefusedInCoresWords)
 {
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
-    std::atomic<int> reads{0};
-    RecordingFrames r;
-    r.setReadForTesting([&](const char* f, uint64_t from, uint64_t to,
-                            ecuio_frame_row_callback_t cb, void* user,
-                            ecuio_frames_read_t* summary) {
-        ++reads;
-        return ecuio_recording_read_frames(f, from, to, cb, user, summary);
-    });
-    r.load(folder, -20000, -8000);
-    EXPECT_FALSE(r.loading()) << "no read for a view that has no rows";
-    EXPECT_EQ(r.rows(), 0);
-    r.load(folder, -20, 0);
-    EXPECT_FALSE(r.loading());
-    EXPECT_EQ(reads.load(), 0);
-
-    r.load(folder, -1000, 250);
-    ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-    ASSERT_EQ(r.rows(), 2) << "from the start to 0.25 s";
-    EXPECT_EQ(timeOfRow(r, 0), 100000u);
-    EXPECT_EQ(timeOfRow(r, 1), 200000u);
-    EXPECT_EQ(reads.load(), 1);
-}
-
-// Exactly the cap is no more than fits: no note. One row past it is, and
-// the note says where the table begins (never before the start)
-TEST(ViewerFramesTest, TheCapIsTheRowAfterTheLastThatFits)
-{
-    QTemporaryDir root;
-    constexpr double kEverything = 2000000; // ms: past the last row
     {
-        const QString folder =
-            writeRecording(root, RecordingFrames::MaxRows, "exact");
+        QTemporaryDir root;
+        const QString folder = writeRecording(root, 5);
+        std::atomic<int> reads{0};
         RecordingFrames r;
-        r.load(folder, 0, kEverything);
-        ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-        EXPECT_EQ(r.rows(), RecordingFrames::MaxRows);
-        EXPECT_TRUE(r.note().isEmpty()) << r.note().toStdString();
-    }
-    {
-        const QString folder =
-            writeRecording(root, RecordingFrames::MaxRows + 200, "over");
-        RecordingFrames r;
-        r.load(folder, 12300, kEverything);
-        ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-        EXPECT_EQ(r.rows(), RecordingFrames::MaxRows);
-        EXPECT_TRUE(r.error().isEmpty()) << "the cap's stop is not a failure";
-        EXPECT_EQ(r.note().toStdString(),
-                  "The first 10,000 frames from 12.3 s: zoom in for the rest");
-        // The rows are the first from the left edge (host_us 12.3 s onward)
-        EXPECT_EQ(timeOfRow(r, 0), 12300000u);
+        r.setReadForTesting([&](const char* f, uint64_t from, uint64_t to,
+                                ecuio_frame_row_callback_t cb, void* user,
+                                ecuio_frames_read_t* summary) {
+            ++reads;
+            return ecuio_recording_read_frames(f, from, to, cb, user, summary);
+        });
+        r.load(folder, -20000, -8000);
+        EXPECT_FALSE(r.loading()) << "no read for a view that has no rows";
+        EXPECT_EQ(r.rows(), 0);
+        r.load(folder, -20, 0);
+        EXPECT_FALSE(r.loading());
+        EXPECT_EQ(reads.load(), 0);
 
-        // A view that starts before 0 says it begins at 0
-        r.load(folder, -5000, kEverything);
+        r.load(folder, -1000, 250);
         ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-        EXPECT_EQ(r.note().toStdString(),
-                  "The first 10,000 frames from 0.0 s: zoom in for the rest");
+        ASSERT_EQ(r.rows(), 2) << "from the start to 0.25 s";
         EXPECT_EQ(timeOfRow(r, 0), 100000u);
+        EXPECT_EQ(timeOfRow(r, 1), 200000u);
+        EXPECT_EQ(reads.load(), 1);
     }
-}
+    {
+        QTemporaryDir root;
+        constexpr double kEverything = 2000000; // ms: past the last row
+        {
+            const QString folder =
+                writeRecording(root, RecordingFrames::MaxRows, "exact");
+            RecordingFrames r;
+            r.load(folder, 0, kEverything);
+            ASSERT_TRUE(waitFor([&] { return loaded(r); }));
+            EXPECT_EQ(r.rows(), RecordingFrames::MaxRows);
+            EXPECT_TRUE(r.note().isEmpty()) << r.note().toStdString();
+        }
+        {
+            const QString folder =
+                writeRecording(root, RecordingFrames::MaxRows + 200, "over");
+            RecordingFrames r;
+            r.load(folder, 12300, kEverything);
+            ASSERT_TRUE(waitFor([&] { return loaded(r); }));
+            EXPECT_EQ(r.rows(), RecordingFrames::MaxRows);
+            EXPECT_TRUE(r.error().isEmpty())
+                << "the cap's stop is not a failure";
+            EXPECT_EQ(
+                r.note().toStdString(),
+                "The first 10,000 frames from 12.3 s: zoom in for the rest");
+            EXPECT_EQ(timeOfRow(r, 0), 12300000u);
 
-TEST(ViewerFramesTest, AFolderWithNoFramesIsAnErrorWithCoresWords)
-{
-    QTemporaryDir root;
-    QDir().mkpath(root.path() + QStringLiteral("/empty"));
-    RecordingFrames r;
-    r.load(root.path() + QStringLiteral("/empty"), 0, 1000);
-    ASSERT_TRUE(waitFor([&] { return loaded(r); }));
-    EXPECT_EQ(r.rows(), 0);
-    EXPECT_NE(r.error().indexOf(QStringLiteral("frames.csv")), -1)
-        << r.error().toStdString();
+            r.load(folder, -5000, kEverything);
+            ASSERT_TRUE(waitFor([&] { return loaded(r); }));
+            EXPECT_EQ(
+                r.note().toStdString(),
+                "The first 10,000 frames from 0.0 s: zoom in for the rest");
+            EXPECT_EQ(timeOfRow(r, 0), 100000u);
+        }
+    }
+    {
+        QTemporaryDir root;
+        QDir().mkpath(root.path() + QStringLiteral("/empty"));
+        RecordingFrames r;
+        r.load(root.path() + QStringLiteral("/empty"), 0, 1000);
+        ASSERT_TRUE(waitFor([&] { return loaded(r); }));
+        EXPECT_EQ(r.rows(), 0);
+        EXPECT_NE(r.error().indexOf(QStringLiteral("frames.csv")), -1)
+            << r.error().toStdString();
+    }
 }
 
 namespace {

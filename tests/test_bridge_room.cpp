@@ -229,19 +229,48 @@ TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
               "1 gauge on Track, 2 gauges on Home, 1 alert).");
 }
 
-TEST(BridgeTest, ANoRoomModuleIsNamedByNameElseReplyId)
+TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
 {
-    RoomCase t("4");
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    const QString words =
-        t.bridge.roomHolders(kPages).value(QStringLiteral("words")).toString();
-    EXPECT_TRUE(words.startsWith(QStringLiteral("DOOR isn't read")))
-        << words.toStdString();
-    EXPECT_FALSE(words.contains(QStringLiteral("7E4")))
-        << "never the request ID";
-    EXPECT_EQ(t.why(QStringLiteral("s4")).toStdString(), "room");
-    EXPECT_EQ(t.bridge.signalModel()->noRoomNames(),
-              QStringList{QStringLiteral("DOOR's N s4")});
+    {
+        RoomCase t("4");
+        ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
+        const QString words = t.bridge.roomHolders(kPages)
+                                  .value(QStringLiteral("words"))
+                                  .toString();
+        EXPECT_TRUE(words.startsWith(QStringLiteral("DOOR isn't read")))
+            << words.toStdString();
+        EXPECT_FALSE(words.contains(QStringLiteral("7E4")))
+            << "never the request ID";
+        EXPECT_EQ(t.why(QStringLiteral("s4")).toStdString(), "room");
+        EXPECT_EQ(t.bridge.signalModel()->noRoomNames(),
+                  QStringList{QStringLiteral("DOOR's N s4")});
+    }
+    {
+        RoomCase t("4");
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        t.bridge.setRecordingsRootForTesting(root.path());
+        ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
+        ASSERT_TRUE(spinUntil(
+            [&] { return t.bridge.signalModel()->noRoomCount() == 1; }, 5000));
+        ASSERT_TRUE(t.bridge.startLog());
+        EXPECT_TRUE(t.log.contains(QStringLiteral(
+            "Logging 1 signal the adapter has no room for: DOOR's N s4: their "
+            "columns stay empty")))
+            << t.log.join(QLatin1Char('\n')).toStdString();
+        t.bridge.stopLog();
+    }
+    {
+        ecuio_channel_support_t s{};
+        s.rx_id = 0x7EC;
+        s.flags = ECUIO_SUPPORT_CLOSED;
+        EXPECT_TRUE(SessionBridge::channelSupportText(s).contains(
+            QStringLiteral("ECU 0x7EC: closed: nothing read on it; ")));
+        s.flags = ECUIO_SUPPORT_NO_ROOM;
+        EXPECT_TRUE(SessionBridge::channelSupportText(s).contains(
+            QStringLiteral("ECU 0x7EC: no room: every module the adapter "
+                           "listens to is in use; ")));
+    }
 }
 
 TEST(BridgeTest, RoomHoldersOfferNoneWhileALogRuns)
@@ -261,35 +290,6 @@ TEST(BridgeTest, RoomHoldersOfferNoneWhileALogRuns)
                         "it to change what is read.")))
         << r.value(QStringLiteral("words")).toString().toStdString();
     t.bridge.stopLog();
-}
-
-TEST(BridgeTest, StartLogNamesTheSignalsWithNoRoom)
-{
-    RoomCase t("4");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    t.bridge.setRecordingsRootForTesting(root.path());
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    ASSERT_TRUE(spinUntil(
-        [&] { return t.bridge.signalModel()->noRoomCount() == 1; }, 5000));
-    ASSERT_TRUE(t.bridge.startLog());
-    EXPECT_TRUE(t.log.contains(QStringLiteral(
-        "Logging 1 signal the adapter has no room for: DOOR's N s4: their "
-        "columns stay empty")))
-        << t.log.join(QLatin1Char('\n')).toStdString();
-    t.bridge.stopLog();
-}
-
-TEST(BridgeTest, ChannelSupportTextSaysClosedAndNoRoom)
-{
-    ecuio_channel_support_t s{};
-    s.rx_id = 0x7EC;
-    s.flags = ECUIO_SUPPORT_CLOSED;
-    EXPECT_TRUE(SessionBridge::channelSupportText(s).contains(
-        QStringLiteral("ECU 0x7EC: closed: nothing read on it; ")));
-    s.flags = ECUIO_SUPPORT_NO_ROOM;
-    EXPECT_TRUE(SessionBridge::channelSupportText(s).contains(QStringLiteral(
-        "ECU 0x7EC: no room: every module the adapter listens to is in use; ")));
 }
 
 #endif // _WIN32

@@ -40,32 +40,64 @@ QVariantMap rule(const char* key, const QVariant& value)
     return {{QLatin1String(key), value}};
 }
 
-// A later ask replaces one waiting, and a close drops one
-TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnswered)
+TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
 {
-    RecordingView v;
-    v.open(fixture("pull-twice"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    std::vector<int> answered;
-    std::vector<qsizetype> sizes;
-    QObject::connect(&v, &RecordingView::stretchesReady,
-                     [&](int request, const QVariantList& s, bool) {
-                         answered.push_back(request);
-                         sizes.push_back(s.size());
-                     });
-    // No events run meanwhile, so an earlier answer is posted and waiting
-    ASSERT_GT(v.stretches(true, true), 0);
-    QThread::msleep(300);
-    const int last = v.stretches(true, false);
-    ASSERT_TRUE(
-        waitFor([&] { return !answered.empty() && answered.back() == last; }));
-    EXPECT_EQ(answered.size(), 1u);
-    EXPECT_EQ(sizes.back(), 2);
+    {
+        RecordingView v;
+        v.open(fixture("pull-twice"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        std::vector<int> answered;
+        std::vector<qsizetype> sizes;
+        QObject::connect(&v, &RecordingView::stretchesReady,
+                         [&](int request, const QVariantList& s, bool) {
+                             answered.push_back(request);
+                             sizes.push_back(s.size());
+                         });
+        // No events run meanwhile, so an earlier answer is posted and waiting
+        ASSERT_GT(v.stretches(true, true), 0);
+        QThread::msleep(300);
+        const int last = v.stretches(true, false);
+        ASSERT_TRUE(waitFor(
+            [&] { return !answered.empty() && answered.back() == last; }));
+        EXPECT_EQ(answered.size(), 1u);
+        EXPECT_EQ(sizes.back(), 2);
 
-    ASSERT_GT(v.stretches(true, false), 0);
-    v.close();
-    EXPECT_FALSE(waitFor([&] { return answered.size() > 1; }, 300))
-        << "a closed recording's answer is dropped";
+        ASSERT_GT(v.stretches(true, false), 0);
+        v.close();
+        EXPECT_FALSE(waitFor([&] { return answered.size() > 1; }, 300))
+            << "a closed recording's answer is dropped";
+    }
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        QDir().mkpath(dir.filePath(QStringLiteral("copy")));
+        for (const char* name : {"events.log", "signals.csv"}) {
+            ASSERT_TRUE(QFile::copy(
+                fixture("pull-twice") + QLatin1Char('/') + QLatin1String(name),
+                dir.filePath(QStringLiteral("copy/") + QLatin1String(name))));
+        }
+        RecordingView v;
+        v.open(dir.filePath(QStringLiteral("copy")));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open);
+        QFile rows(dir.filePath(QStringLiteral("copy/signals.csv")));
+        ASSERT_TRUE(rows.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+        ASSERT_TRUE(rows.remove());
+        bool answered = false;
+        bool ok = true;
+        qsizetype count = -1;
+        QObject::connect(&v, &RecordingView::stretchesReady,
+                         [&](int, const QVariantList& s, bool good) {
+                             answered = true;
+                             ok = good;
+                             count = s.size();
+                         });
+        ASSERT_GT(v.stretches(true, false), 0);
+        ASSERT_TRUE(waitFor([&] { return answered; }));
+        EXPECT_FALSE(ok);
+        EXPECT_EQ(count, 0);
+        EXPECT_TRUE(v.stale());
+    }
 }
 
 // A close stops a stretches pass under way at its next second: a pass held
@@ -168,244 +200,203 @@ TEST(RecordingViewTest, AClosedOpensStatsAndStepAreNotRead)
     EXPECT_EQ(v.readsStoppedForTesting(), 3);
 }
 
-// A file changed since the open: the ask says it failed, with no stretch,
-// so a page never reads it as a recording with no pull
-TEST(RecordingViewTest, AStretchesAskOnAChangedFileSaysItFailed)
+TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    QDir().mkpath(dir.filePath(QStringLiteral("copy")));
-    for (const char* name : {"events.log", "signals.csv"}) {
-        ASSERT_TRUE(QFile::copy(
-            fixture("pull-twice") + QLatin1Char('/') + QLatin1String(name),
-            dir.filePath(QStringLiteral("copy/") + QLatin1String(name))));
-    }
-    RecordingView v;
-    v.open(dir.filePath(QStringLiteral("copy")));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open);
-    QFile rows(dir.filePath(QStringLiteral("copy/signals.csv")));
-    ASSERT_TRUE(rows.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
-    ASSERT_TRUE(rows.remove());
-    bool answered = false;
-    bool ok = true;
-    qsizetype count = -1;
-    QObject::connect(&v, &RecordingView::stretchesReady,
-                     [&](int, const QVariantList& s, bool good) {
-                         answered = true;
-                         ok = good;
-                         count = s.size();
-                     });
-    ASSERT_GT(v.stretches(true, false), 0);
-    ASSERT_TRUE(waitFor([&] { return answered; }));
-    EXPECT_FALSE(ok);
-    EXPECT_EQ(count, 0);
-    EXPECT_TRUE(v.stale());
-}
-
-// A recording holding neither a throttle nor an engine-load signal has no
-// pull to find whatever the levels: the page says so in the Jump row
-TEST(RecordingViewTest, PullsLackSignalsWhenNeitherThrottleNorLoadIsRecorded)
-{
-    RecordingView v;
-    EXPECT_FALSE(v.pullsLackSignals()) << "not open";
-    v.open(fixture("pull-twice"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_FALSE(v.pullsLackSignals()) << "a throttle";
-
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    v.open(copiedFixture(dir, "pull-twice", [](QByteArray& line) {
-        line.replace("Throttle", "Engine Load");
-        return true;
-    }));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_FALSE(v.pullsLackSignals()) << "an engine load alone is enough";
-
-    QTemporaryDir bare;
-    ASSERT_TRUE(bare.isValid());
-    v.open(copiedFixture(bare, "pull-twice", [](QByteArray& line) {
-        return !line.contains(",Throttle,") &&
-               !line.startsWith("signal  Throttle,");
-    }));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_TRUE(v.pullsLackSignals());
-    EXPECT_EQ(found(v, true, false, {}), 0) << "and so it finds no pull";
-    EXPECT_EQ(found(v, false, true, {}), 0);
-
-    v.close();
-    EXPECT_FALSE(v.pullsLackSignals()) << "closed";
-}
-
-// A rule core can't take is refused where it is asked, with words that
-// name it, and no pass starts
-TEST(RecordingViewTest, AStretchesRuleOutOfRangeIsRefusedWithWords)
-{
-    RecordingView v;
-    int changes = 0;
-    QObject::connect(&v, &RecordingView::stretchesProblemChanged,
-                     [&] { ++changes; });
-    // Not open: bad rules are still named, good ones leave no words
-    EXPECT_EQ(v.stretches(true, false, rule("pullLevel", 101)), 0);
-    EXPECT_EQ(v.stretchesProblem(),
-              QStringLiteral("Pull throttle must be a number from 0 to 100"));
-    EXPECT_EQ(v.stretches(true, false, rule("pullLevel", 90)), 0);
-    EXPECT_EQ(v.stretchesProblem(), QString());
-    EXPECT_EQ(changes, 2);
-
-    v.open(fixture("pull-twice"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    int answers = 0;
-    QObject::connect(&v, &RecordingView::stretchesReady,
-                     [&](int, const QVariantList&, bool) { ++answers; });
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();
-    const struct {
-        const char* key;
-        QVariant value;
-        const char* words;
-    } refused[] = {
-        {"pullLevel", 100.5, "Pull throttle must be a number from 0 to 100"},
-        {"pullLevel", -1, "Pull throttle must be a number from 0 to 100"},
-        {"pullLoadLevel", nan,
-         "Pull load, with no throttle must be a number from 0 to 100"},
-        {"cruiseThrottleBand", 101,
-         "Throttle within must be a number from 0 to 100"},
-        {"pullHoldS", 3600.5, "Pull at least must be a number from 0 to 3600 s"},
-        {"pullGapS", inf, "A dip shorter than must be a number from 0 to 3600 s"},
-        {"cruiseHoldS", -0.1, "Cruise at least must be a number from 0 to 3600 s"},
-        {"pullRise", -1, "Engine speed rises must be a number, 0 or more"},
-        {"pullRise", inf, "Engine speed rises must be a number, 0 or more"},
-        {"pullGain", 1000.5, "Speed gains, no rpm must be a number from 0 to 1000 km/h"},
-        {"cruiseSpeedBand", QStringLiteral("wide"),
-         "Speed within must be a number from 0 to 1000 km/h"},
-        {"cruiseFloor", true,
-         "Cruise above must be a number from 0 to 1000 km/h"},
-        {"pullEnd", QStringLiteral("top"),
-         "Where a pull ends must be lift or top-speed"},
-        {"pullEnd", 1, "Where a pull ends must be lift or top-speed"},
-        {"pullSpeed", 1, "'pullSpeed' isn't a stretch rule"},
-    };
-    changes = 0;
-    for (const auto& r : refused) {
-        EXPECT_EQ(v.stretches(true, true, rule(r.key, r.value)), 0) << r.key;
-        EXPECT_EQ(v.stretchesProblem(), QLatin1String(r.words)) << r.key;
-    }
-    EXPECT_EQ(changes, 12) << "a change for each new wording, none for the "
-                              "three refusals that repeat the one before";
-    // One bad rule among good ones refuses the ask
-    EXPECT_EQ(v.stretches(true, true,
-                          {{QStringLiteral("pullLevel"), 90},
-                           {QStringLiteral("pullRise"), -5}}),
-              0);
-    EXPECT_FALSE(waitFor([&] { return answers > 0; }, 300))
-        << "a refused ask starts no pass";
-
-    // The most of each is taken, and an ask taken clears the words
-    changes = 0;
-    EXPECT_EQ(found(v, true, false, rule("pullLevel", 100)), 0);
-    EXPECT_EQ(v.stretchesProblem(), QString());
-    EXPECT_EQ(changes, 1);
-    EXPECT_GT(v.stretches(true, false, rule("pullHoldS", 3600)), 0);
-    EXPECT_GT(v.stretches(true, false, rule("pullGain", 1000)), 0);
-    EXPECT_GT(v.stretches(true, false, rule("pullRise", 1e9)), 0);
-    // In mph the most is 1000 km/h still: 621 mph, and its words say so
-    v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    EXPECT_GT(v.stretches(true, false, rule("cruiseFloor", 621)), 0);
-    EXPECT_EQ(v.stretches(true, false, rule("cruiseFloor", 622)), 0);
-    EXPECT_EQ(
-        v.stretchesProblem(),
-        QStringLiteral("Cruise above must be a number from 0 to 621 mph"));
-    v.setUnitSystem(ECUIO_UNITS_METRIC);
-
-    // A refused ask leaves the one before it to answer
-    ASSERT_TRUE(waitFor([&] { return answers >= 1; }));
-    QThread::msleep(100);
-    QCoreApplication::processEvents();
-    answers = 0;
-    const int asked = v.stretches(true, false);
-    ASSERT_GT(asked, 0);
-    EXPECT_EQ(v.stretches(true, false, rule("pullLevel", -3)), 0);
-    int last = 0;
-    const auto c = QObject::connect(
-        &v, &RecordingView::stretchesReady,
-        [&](int request, const QVariantList&, bool) { last = request; });
-    EXPECT_TRUE(waitFor([&] { return last == asked; }));
-    QObject::disconnect(c);
-}
-
-// The levels a page shows as defaults are core's macros, a speed in the
-// viewer's unit, and asking with them finds what asking with none does
-TEST(RecordingViewTest, TheDefaultsAreCoresOwn)
-{
-    RecordingView v;
-    const auto value = [&](const char* key) {
-        const QVariantMap d = v.stretchDefaults();
-        EXPECT_TRUE(d.contains(QLatin1String(key))) << key;
-        return d.value(QLatin1String(key)).toDouble();
-    };
-    EXPECT_EQ(v.stretchDefaults().size(), 11);
-    EXPECT_EQ(v.stretchDefaults().value(QStringLiteral("pullEnd")),
-              QVariant(QStringLiteral("lift")))
-        << "a pull ends at the lift unless asked";
-    // Every number rule has the name a refusal and the panel's field use;
-    // pullEnd, a word with its own switch, has none
-    const QVariantMap names = v.stretchRuleNames();
-    const QVariantMap defaults = v.stretchDefaults();
-    EXPECT_EQ(names.size(), defaults.size() - 1);
-    for (auto it = defaults.constBegin(); it != defaults.constEnd(); ++it) {
-        if (it.key() == QLatin1String("pullEnd"))
-            continue;
-        EXPECT_TRUE(names.contains(it.key())) << it.key().toStdString();
-        EXPECT_FALSE(names.value(it.key()).toString().isEmpty());
-    }
-    EXPECT_EQ(value("pullLevel"), ECUIO_STRETCH_DEFAULT_PULL_LEVEL);
-    EXPECT_EQ(value("pullLoadLevel"), ECUIO_STRETCH_DEFAULT_PULL_LOAD_LEVEL);
-    EXPECT_EQ(value("pullHoldS"), ECUIO_STRETCH_DEFAULT_PULL_HOLD_US / 1e6);
-    EXPECT_EQ(value("pullGapS"), ECUIO_STRETCH_DEFAULT_PULL_GAP_US / 1e6);
-    EXPECT_EQ(value("pullRise"), ECUIO_STRETCH_DEFAULT_PULL_RISE);
-    EXPECT_EQ(value("pullGain"), ECUIO_STRETCH_DEFAULT_PULL_GAIN);
-    EXPECT_EQ(value("cruiseHoldS"), ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US / 1e6);
-    EXPECT_EQ(value("cruiseSpeedBand"),
-              ECUIO_STRETCH_DEFAULT_CRUISE_SPEED_BAND);
-    EXPECT_EQ(value("cruiseThrottleBand"),
-              ECUIO_STRETCH_DEFAULT_CRUISE_THROTTLE_BAND);
-    EXPECT_EQ(value("cruiseFloor"), ECUIO_STRETCH_DEFAULT_CRUISE_FLOOR);
-    // Each its own: no two alike but the two levels and the two holds'
-    // neighbors, which the macros make differ where they should
-    EXPECT_NE(value("pullHoldS"), value("pullGapS"));
-    EXPECT_NE(value("pullHoldS"), value("cruiseHoldS"));
-    EXPECT_NE(value("pullGain"), value("cruiseSpeedBand"));
-    EXPECT_NE(value("cruiseSpeedBand"), value("cruiseThrottleBand"));
-
-    int changed = 0;
-    QObject::connect(&v, &RecordingView::unitSystemChanged, [&] { ++changed; });
-    v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    EXPECT_EQ(changed, 1) << "the defaults' notify";
-    EXPECT_DOUBLE_EQ(value("cruiseFloor"), 35.0) << "35 mph";
-    EXPECT_DOUBLE_EQ(value("pullGain"),
-                     ECUIO_STRETCH_DEFAULT_PULL_GAIN / 1.609344);
-    EXPECT_DOUBLE_EQ(value("cruiseSpeedBand"),
-                     ECUIO_STRETCH_DEFAULT_CRUISE_SPEED_BAND / 1.609344);
-    EXPECT_EQ(value("pullLevel"), ECUIO_STRETCH_DEFAULT_PULL_LEVEL);
-    EXPECT_EQ(value("pullRise"), ECUIO_STRETCH_DEFAULT_PULL_RISE);
-    EXPECT_EQ(value("cruiseHoldS"), ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US / 1e6);
-
-    // Handed back as rules, in either unit system, they find what core's
-    // own defaults find
-    for (const char* name : {"pull-twice", "cruise"}) {
-        v.open(fixture(name));
+    {
+        RecordingView v;
+        EXPECT_FALSE(v.pullsLackSignals()) << "not open";
+        v.open(fixture("pull-twice"));
         ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        for (uint32_t units : {ECUIO_UNITS_IMPERIAL, ECUIO_UNITS_METRIC}) {
-            v.setUnitSystem(static_cast<int>(units));
-            const QVariantList plain = askedStretches(v, true, true);
-            const QVariantList ruled =
-                askedStretches(v, true, true, v.stretchDefaults());
-            EXPECT_EQ(plain.size(), 2) << name;
-            EXPECT_EQ(ruled, plain) << name;
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_FALSE(v.pullsLackSignals()) << "a throttle";
+
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        v.open(copiedFixture(dir, "pull-twice", [](QByteArray& line) {
+            line.replace("Throttle", "Engine Load");
+            return true;
+        }));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_FALSE(v.pullsLackSignals()) << "an engine load alone is enough";
+
+        QTemporaryDir bare;
+        ASSERT_TRUE(bare.isValid());
+        v.open(copiedFixture(bare, "pull-twice", [](QByteArray& line) {
+            return !line.contains(",Throttle,") &&
+                   !line.startsWith("signal  Throttle,");
+        }));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_TRUE(v.pullsLackSignals());
+        EXPECT_EQ(found(v, true, false, {}), 0) << "and so it finds no pull";
+        EXPECT_EQ(found(v, false, true, {}), 0);
+
+        v.close();
+        EXPECT_FALSE(v.pullsLackSignals()) << "closed";
+    }
+    {
+        RecordingView v;
+        int changes = 0;
+        QObject::connect(&v, &RecordingView::stretchesProblemChanged,
+                         [&] { ++changes; });
+        EXPECT_EQ(v.stretches(true, false, rule("pullLevel", 101)), 0);
+        EXPECT_EQ(
+            v.stretchesProblem(),
+            QStringLiteral("Pull throttle must be a number from 0 to 100"));
+        EXPECT_EQ(v.stretches(true, false, rule("pullLevel", 90)), 0);
+        EXPECT_EQ(v.stretchesProblem(), QString());
+        EXPECT_EQ(changes, 2);
+
+        v.open(fixture("pull-twice"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        int answers = 0;
+        QObject::connect(&v, &RecordingView::stretchesReady,
+                         [&](int, const QVariantList&, bool) { ++answers; });
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double inf = std::numeric_limits<double>::infinity();
+        const struct {
+            const char* key;
+            QVariant value;
+            const char* words;
+        } refused[] = {
+            {"pullLevel", 100.5,
+             "Pull throttle must be a number from 0 to 100"},
+            {"pullLevel", -1, "Pull throttle must be a number from 0 to 100"},
+            {"pullLoadLevel", nan,
+             "Pull load, with no throttle must be a number from 0 to 100"},
+            {"cruiseThrottleBand", 101,
+             "Throttle within must be a number from 0 to 100"},
+            {"pullHoldS", 3600.5,
+             "Pull at least must be a number from 0 to 3600 s"},
+            {"pullGapS", inf,
+             "A dip shorter than must be a number from 0 to 3600 s"},
+            {"cruiseHoldS", -0.1,
+             "Cruise at least must be a number from 0 to 3600 s"},
+            {"pullRise", -1, "Engine speed rises must be a number, 0 or more"},
+            {"pullRise", inf, "Engine speed rises must be a number, 0 or more"},
+            {"pullGain", 1000.5,
+             "Speed gains, no rpm must be a number from 0 to 1000 km/h"},
+            {"cruiseSpeedBand", QStringLiteral("wide"),
+             "Speed within must be a number from 0 to 1000 km/h"},
+            {"cruiseFloor", true,
+             "Cruise above must be a number from 0 to 1000 km/h"},
+            {"pullEnd", QStringLiteral("top"),
+             "Where a pull ends must be lift or top-speed"},
+            {"pullEnd", 1, "Where a pull ends must be lift or top-speed"},
+            {"pullSpeed", 1, "'pullSpeed' isn't a stretch rule"},
+        };
+        changes = 0;
+        for (const auto& r : refused) {
+            EXPECT_EQ(v.stretches(true, true, rule(r.key, r.value)), 0)
+                << r.key;
+            EXPECT_EQ(v.stretchesProblem(), QLatin1String(r.words)) << r.key;
+        }
+        EXPECT_EQ(changes, 12) << "a change for each new wording, none for the "
+                                  "three refusals that repeat the one before";
+        EXPECT_EQ(v.stretches(true, true,
+                              {{QStringLiteral("pullLevel"), 90},
+                               {QStringLiteral("pullRise"), -5}}),
+                  0);
+        EXPECT_FALSE(waitFor([&] { return answers > 0; }, 300))
+            << "a refused ask starts no pass";
+
+        changes = 0;
+        EXPECT_EQ(found(v, true, false, rule("pullLevel", 100)), 0);
+        EXPECT_EQ(v.stretchesProblem(), QString());
+        EXPECT_EQ(changes, 1);
+        EXPECT_GT(v.stretches(true, false, rule("pullHoldS", 3600)), 0);
+        EXPECT_GT(v.stretches(true, false, rule("pullGain", 1000)), 0);
+        EXPECT_GT(v.stretches(true, false, rule("pullRise", 1e9)), 0);
+        // 1000 km/h is 621 mph
+        v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
+        EXPECT_GT(v.stretches(true, false, rule("cruiseFloor", 621)), 0);
+        EXPECT_EQ(v.stretches(true, false, rule("cruiseFloor", 622)), 0);
+        EXPECT_EQ(
+            v.stretchesProblem(),
+            QStringLiteral("Cruise above must be a number from 0 to 621 mph"));
+        v.setUnitSystem(ECUIO_UNITS_METRIC);
+
+        ASSERT_TRUE(waitFor([&] { return answers >= 1; }));
+        QThread::msleep(100);
+        QCoreApplication::processEvents();
+        answers = 0;
+        const int asked = v.stretches(true, false);
+        ASSERT_GT(asked, 0);
+        EXPECT_EQ(v.stretches(true, false, rule("pullLevel", -3)), 0);
+        int last = 0;
+        const auto c = QObject::connect(
+            &v, &RecordingView::stretchesReady,
+            [&](int request, const QVariantList&, bool) { last = request; });
+        EXPECT_TRUE(waitFor([&] { return last == asked; }));
+        QObject::disconnect(c);
+    }
+    {
+        RecordingView v;
+        const auto value = [&](const char* key) {
+            const QVariantMap d = v.stretchDefaults();
+            EXPECT_TRUE(d.contains(QLatin1String(key))) << key;
+            return d.value(QLatin1String(key)).toDouble();
+        };
+        EXPECT_EQ(v.stretchDefaults().size(), 11);
+        EXPECT_EQ(v.stretchDefaults().value(QStringLiteral("pullEnd")),
+                  QVariant(QStringLiteral("lift")))
+            << "a pull ends at the lift unless asked";
+        // pullEnd, a word with its own switch, has no name
+        const QVariantMap names = v.stretchRuleNames();
+        const QVariantMap defaults = v.stretchDefaults();
+        EXPECT_EQ(names.size(), defaults.size() - 1);
+        for (auto it = defaults.constBegin(); it != defaults.constEnd(); ++it) {
+            if (it.key() == QLatin1String("pullEnd"))
+                continue;
+            EXPECT_TRUE(names.contains(it.key())) << it.key().toStdString();
+            EXPECT_FALSE(names.value(it.key()).toString().isEmpty());
+        }
+        EXPECT_EQ(value("pullLevel"), ECUIO_STRETCH_DEFAULT_PULL_LEVEL);
+        EXPECT_EQ(value("pullLoadLevel"),
+                  ECUIO_STRETCH_DEFAULT_PULL_LOAD_LEVEL);
+        EXPECT_EQ(value("pullHoldS"), ECUIO_STRETCH_DEFAULT_PULL_HOLD_US / 1e6);
+        EXPECT_EQ(value("pullGapS"), ECUIO_STRETCH_DEFAULT_PULL_GAP_US / 1e6);
+        EXPECT_EQ(value("pullRise"), ECUIO_STRETCH_DEFAULT_PULL_RISE);
+        EXPECT_EQ(value("pullGain"), ECUIO_STRETCH_DEFAULT_PULL_GAIN);
+        EXPECT_EQ(value("cruiseHoldS"),
+                  ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US / 1e6);
+        EXPECT_EQ(value("cruiseSpeedBand"),
+                  ECUIO_STRETCH_DEFAULT_CRUISE_SPEED_BAND);
+        EXPECT_EQ(value("cruiseThrottleBand"),
+                  ECUIO_STRETCH_DEFAULT_CRUISE_THROTTLE_BAND);
+        EXPECT_EQ(value("cruiseFloor"), ECUIO_STRETCH_DEFAULT_CRUISE_FLOOR);
+        EXPECT_NE(value("pullHoldS"), value("pullGapS"));
+        EXPECT_NE(value("pullHoldS"), value("cruiseHoldS"));
+        EXPECT_NE(value("pullGain"), value("cruiseSpeedBand"));
+        EXPECT_NE(value("cruiseSpeedBand"), value("cruiseThrottleBand"));
+
+        int changed = 0;
+        QObject::connect(&v, &RecordingView::unitSystemChanged,
+                         [&] { ++changed; });
+        v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
+        EXPECT_EQ(changed, 1) << "the defaults' notify";
+        EXPECT_DOUBLE_EQ(value("cruiseFloor"), 35.0) << "35 mph";
+        EXPECT_DOUBLE_EQ(value("pullGain"),
+                         ECUIO_STRETCH_DEFAULT_PULL_GAIN / 1.609344);
+        EXPECT_DOUBLE_EQ(value("cruiseSpeedBand"),
+                         ECUIO_STRETCH_DEFAULT_CRUISE_SPEED_BAND / 1.609344);
+        EXPECT_EQ(value("pullLevel"), ECUIO_STRETCH_DEFAULT_PULL_LEVEL);
+        EXPECT_EQ(value("pullRise"), ECUIO_STRETCH_DEFAULT_PULL_RISE);
+        EXPECT_EQ(value("cruiseHoldS"),
+                  ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US / 1e6);
+
+        for (const char* name : {"pull-twice", "cruise"}) {
+            v.open(fixture(name));
+            ASSERT_TRUE(waitFor([&] { return settled(v); }));
+            for (uint32_t units : {ECUIO_UNITS_IMPERIAL, ECUIO_UNITS_METRIC}) {
+                v.setUnitSystem(static_cast<int>(units));
+                const QVariantList plain = askedStretches(v, true, true);
+                const QVariantList ruled =
+                    askedStretches(v, true, true, v.stretchDefaults());
+                EXPECT_EQ(plain.size(), 2) << name;
+                EXPECT_EQ(ruled, plain) << name;
+            }
         }
     }
 }

@@ -448,91 +448,85 @@ TEST(BridgeTest, ArmedWritesNothingUntilAFiring)
     EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
 }
 
-TEST(BridgeTest, ALogIsRefusedWhileArmed)
+TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
 {
-    ArmedRig rig(armedConditions(false));
-    ASSERT_TRUE(rig.connectMock());
-    ASSERT_TRUE(rig.bridge.startArmed());
-    EXPECT_FALSE(rig.bridge.startLog());
-    EXPECT_TRUE(rig.logHas(
-        QStringLiteral("Log not started: Armed is recording this session")))
-        << rig.log.join('\n').toStdString();
-    EXPECT_FALSE(rig.bridge.logActive());
-    EXPECT_TRUE(rig.bridge.armedActive()) << "the refusal leaves Armed be";
-    rig.bridge.stopArmed();
-}
+    {
+        ArmedRig rig(armedConditions(false));
+        ASSERT_TRUE(rig.connectMock());
+        ASSERT_TRUE(rig.bridge.startArmed());
+        EXPECT_FALSE(rig.bridge.startLog());
+        EXPECT_TRUE(rig.logHas(
+            QStringLiteral("Log not started: Armed is recording this session")))
+            << rig.log.join('\n').toStdString();
+        EXPECT_FALSE(rig.bridge.logActive());
+        EXPECT_TRUE(rig.bridge.armedActive()) << "the refusal leaves Armed be";
+        rig.bridge.stopArmed();
+    }
+    {
+        ArmedRig rig(armedConditions(true));
+        ASSERT_TRUE(rig.connectMock());
+        ASSERT_TRUE(rig.bridge.startArmed())
+            << rig.log.join('\n').toStdString();
+        ASSERT_TRUE(spinUntil(
+            [&rig]() {
+                return rig.bridge.armedWindows() == 1 &&
+                       rig.bridge.armedRecording();
+            },
+            10000))
+            << rig.log.join('\n').toStdString();
+        const QStringList folders = windowFolders(rig.root.path());
+        ASSERT_EQ(folders.size(), 1);
+        EXPECT_EQ(rig.bridge.armedFolder(), folders.first());
+        EXPECT_TRUE(rig.logHas(
+            QStringLiteral("Armed window opened: %1").arg(folders.first())))
+            << rig.log.join('\n').toStdString();
+        EXPECT_FALSE(rig.log.join(u'\n').contains(rig.root.path()))
+            << "a folder name, never a path";
+        EXPECT_TRUE(rig.bridge.mark(QStringLiteral("in the window")))
+            << "a mark inside a window goes into it";
+        EXPECT_EQ(rig.bridge.markCount(), 1);
 
-TEST(BridgeTest, AFiringOpensAWindowAndLogsIt)
-{
-    ArmedRig rig(armedConditions(true));
-    ASSERT_TRUE(rig.connectMock());
-    ASSERT_TRUE(rig.bridge.startArmed()) << rig.log.join('\n').toStdString();
-    ASSERT_TRUE(spinUntil(
-        [&rig]() {
-            return rig.bridge.armedWindows() == 1 &&
-                   rig.bridge.armedRecording();
-        },
-        10000))
-        << rig.log.join('\n').toStdString();
-    const QStringList folders = windowFolders(rig.root.path());
-    ASSERT_EQ(folders.size(), 1);
-    EXPECT_EQ(rig.bridge.armedFolder(), folders.first());
-    EXPECT_TRUE(rig.logHas(
-        QStringLiteral("Armed window opened: %1").arg(folders.first())))
-        << rig.log.join('\n').toStdString();
-    EXPECT_FALSE(rig.log.join(u'\n').contains(rig.root.path()))
-        << "a folder name, never a path";
-    EXPECT_TRUE(rig.bridge.mark(QStringLiteral("in the window")))
-        << "a mark inside a window goes into it";
-    EXPECT_EQ(rig.bridge.markCount(), 1);
-
-    rig.bridge.stopArmed();
-    EXPECT_FALSE(rig.bridge.armedActive());
-    EXPECT_FALSE(rig.bridge.armedRecording());
-    EXPECT_TRUE(rig.logHas(
-        QStringLiteral("Armed window closed: %1").arg(folders.first())));
-    EXPECT_TRUE(rig.logHas(QStringLiteral("Armed ended: 1 window")));
-    EXPECT_TRUE(QFileInfo::exists(
-        QDir(rig.root.path()).filePath(folders.first() + "/frames.csv")));
-}
-
-// The app judged "no condition records" itself; with that judgment off,
-// core's own refusal at the attach reaches the user in core's words, not
-// the status string the close after a failed attach leaves
-TEST(BridgeTest, ArmedShowsCoresWordsWhenCoreRefusesTheAttach)
-{
-    ArmedRig rig(mockConditions());
-    ASSERT_TRUE(rig.connectMock());
-    rig.bridge.skipArmedJudgmentForTesting(true);
-    EXPECT_FALSE(rig.bridge.startArmed());
-    EXPECT_TRUE(rig.bridge.logNotice().startsWith(
-        QStringLiteral("Armed not started: no condition records")))
-        << rig.bridge.logNotice().toStdString();
-    EXPECT_TRUE(
-        rig.logHas(QStringLiteral("Armed not started: no condition records")))
-        << rig.log.join('\n').toStdString();
-    EXPECT_FALSE(rig.bridge.armedActive());
-    EXPECT_FALSE(rig.bridge.recordingActive());
-    EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
-}
-
-TEST(BridgeTest, ArmedIsRefusedOnAReplay)
-{
-    ArmedRig rig(armedConditions(true));
-    ASSERT_TRUE(
-        rig.bridge
-            .connectSession(QStringLiteral("replay://%1/2026-10-25-engine-start"
+        rig.bridge.stopArmed();
+        EXPECT_FALSE(rig.bridge.armedActive());
+        EXPECT_FALSE(rig.bridge.armedRecording());
+        EXPECT_TRUE(rig.logHas(
+            QStringLiteral("Armed window closed: %1").arg(folders.first())));
+        EXPECT_TRUE(rig.logHas(QStringLiteral("Armed ended: 1 window")));
+        EXPECT_TRUE(QFileInfo::exists(
+            QDir(rig.root.path()).filePath(folders.first() + "/frames.csv")));
+    }
+    {
+        ArmedRig rig(mockConditions());
+        ASSERT_TRUE(rig.connectMock());
+        rig.bridge.skipArmedJudgmentForTesting(true);
+        EXPECT_FALSE(rig.bridge.startArmed());
+        EXPECT_TRUE(rig.bridge.logNotice().startsWith(
+            QStringLiteral("Armed not started: no condition records")))
+            << rig.bridge.logNotice().toStdString();
+        EXPECT_TRUE(rig.logHas(
+            QStringLiteral("Armed not started: no condition records")))
+            << rig.log.join('\n').toStdString();
+        EXPECT_FALSE(rig.bridge.armedActive());
+        EXPECT_FALSE(rig.bridge.recordingActive());
+        EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
+    }
+    {
+        ArmedRig rig(armedConditions(true));
+        ASSERT_TRUE(rig.bridge
+                        .connectSession(
+                            QStringLiteral("replay://%1/2026-10-25-engine-start"
                                            "?profile=obd2&speed=100")
                                 .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES)))
-            .isEmpty());
-    EXPECT_EQ(rig.bridge.armedWhy(),
-              QStringLiteral("a replay plays a recording already"));
-    EXPECT_FALSE(rig.bridge.startArmed());
-    EXPECT_TRUE(rig.logHas(QStringLiteral(
-        "Armed not started: a replay plays a recording already")))
-        << rig.log.join('\n').toStdString();
-    EXPECT_FALSE(rig.bridge.armedActive());
-    EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
+                        .isEmpty());
+        EXPECT_EQ(rig.bridge.armedWhy(),
+                  QStringLiteral("a replay plays a recording already"));
+        EXPECT_FALSE(rig.bridge.startArmed());
+        EXPECT_TRUE(rig.logHas(QStringLiteral(
+            "Armed not started: a replay plays a recording already")))
+            << rig.log.join('\n').toStdString();
+        EXPECT_FALSE(rig.bridge.armedActive());
+        EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
+    }
 }
 
 // A failed write ends Armed with the recorder's own words in the log and

@@ -45,105 +45,158 @@ int main(int argc, char** argv)
     return RUN_ALL_TESTS();
 }
 
-TEST(BridgeTest, LifecycleIsIdempotent)
+namespace {
+
+void countFramesCb(const ecuio_frame_t*, void* user_data)
 {
-    SessionBridge bridge;
-
-    EXPECT_FALSE(bridge.connected());
-
-    EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
-    EXPECT_TRUE(bridge.connected());
-
-    // Double connect = idempotent success, no new session
-    EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
-    EXPECT_TRUE(bridge.connected());
-
-    bridge.disconnectSession();
-    EXPECT_FALSE(bridge.connected());     // drops at once; the teardown
-    EXPECT_TRUE(bridge.disconnecting());  // ends on its own thread
-
-    bridge.disconnectSession();   // double + triple disconnect: no-op
-    bridge.disconnectSession();
-    EXPECT_FALSE(bridge.connected());
-
-    // No connect until the teardown ends
-    EXPECT_FALSE(bridge.connectSession("mock://test").isEmpty());
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); }, 5000, 10));
-
-    // Reconnect after disconnect must work (fresh session path)
-    EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
-    EXPECT_TRUE(bridge.connected());
-    bridge.disconnectSession();
+    static_cast<std::atomic<int>*>(user_data)->fetch_add(1);
 }
 
-/* The built-in layouts name a signal by a key here, one ID for each set the
- * connection may use: boost is the mock's computed one and obd2's */
-TEST(BridgeTest, GaugeSignalsNameBoostOnTheMockAndObd2)
+} // namespace
+
+TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
 {
-    SessionBridge bridge;
-    const QVariantList boost = bridge.gaugeSignals().value("boost").toList();
-    ASSERT_EQ(boost.size(), 2);
-    EXPECT_EQ(boost[0].toString(),
-              QString("id:%1").arg(ECUIO_MOCK_SIG_BOOST_ID));
-    EXPECT_EQ(boost[1].toString(),
-              QString("id:%1").arg(ECUIO_OBD2_SIG_BOOST_ID));
-}
+    {
+        SessionBridge bridge;
 
-// The error a failed connect returns, and logs, names the cause: the
-// status, then core's detail.
-TEST(BridgeTest, FailedConnectNamesItsCause)
-{
-    SessionBridge bridge;
-    EXPECT_EQ(bridge.connectSession("mock://demo?interval=10"),
-              QStringLiteral(
-                  "malformed transport URI: mock:// takes no query "
-                  "key 'interval', only profile, did, diagnose and session"));
-    EXPECT_EQ(bridge.connectSession("mock://demo?profile=bogus"),
-              QStringLiteral("unknown profile: no profile is named 'bogus'"));
-    EXPECT_FALSE(bridge.connected());
-    EXPECT_EQ(bridge.statusString(ECUIO_ERR_BAD_URI),
-              QStringLiteral("malformed transport URI"));
-}
+        EXPECT_FALSE(bridge.connected());
 
-// An app-fed stream's link is readied before core is asked (ADR-0028):
-// the preparer sees the trimmed URI before each connect, sync or async,
-// and its refusal fails the connect with its words, logged as any other
-TEST(BridgeTest, AStreamPreparersRefusalFailsTheConnect)
-{
-    SessionBridge bridge;
-    QStringList asked;
-    bridge.setStreamPreparer([&asked](const QString& uri) {
-        asked << uri;
-        return uri.startsWith(QStringLiteral("elm327://bt:"))
-                   ? QStringLiteral("bt:AA: not reachable")
-                   : QString();
-    });
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(bridge.connected());
 
-    EXPECT_EQ(bridge.connectSession("  elm327://bt:AA?poll=0x0C "),
-              QStringLiteral("bt:AA: not reachable"));
-    EXPECT_FALSE(bridge.connected());
-    ASSERT_EQ(asked.size(), 1);
-    EXPECT_EQ(asked.front(), QStringLiteral("elm327://bt:AA?poll=0x0C"));
-    EXPECT_TRUE(log.contains(QStringLiteral(
-        "Connect failed: elm327://bt:AA?poll=0x0C (bt:AA: not reachable)")))
-        << log.join('\n').toStdString();
+        // Double connect = idempotent success, no new session
+        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(bridge.connected());
 
-    QString result = QStringLiteral("none");
-    QObject::connect(
-        &bridge, &SessionBridge::connectResult,
-        [&result](const QString&, const QString& error) { result = error; });
-    bridge.connectSessionAsync("elm327://bt:AA");
-    EXPECT_EQ(result, QStringLiteral("bt:AA: not reachable"))
-        << "refused at once";
-    EXPECT_FALSE(bridge.connecting()) << "no connect started";
+        bridge.disconnectSession();
+        EXPECT_FALSE(bridge.connected());    // drops at once; the teardown
+        EXPECT_TRUE(bridge.disconnecting()); // ends on its own thread
 
-    EXPECT_EQ(bridge.connectSession("mock://demo"), QString());
-    EXPECT_TRUE(bridge.connected()) << "a URI it passes connects";
-    EXPECT_EQ(asked.size(), 3);
-    bridge.disconnectSession();
+        bridge.disconnectSession(); // double + triple disconnect: no-op
+        bridge.disconnectSession();
+        EXPECT_FALSE(bridge.connected());
+
+        // No connect until the teardown ends
+        EXPECT_FALSE(bridge.connectSession("mock://test").isEmpty());
+        ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); },
+                              5000, 10));
+
+        // Reconnect after disconnect must work (fresh session path)
+        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(bridge.connected());
+        bridge.disconnectSession();
+    }
+    {
+        SessionBridge bridge;
+        EXPECT_EQ(
+            bridge.connectSession("mock://demo?interval=10"),
+            QStringLiteral(
+                "malformed transport URI: mock:// takes no query "
+                "key 'interval', only profile, did, diagnose and session"));
+        EXPECT_EQ(
+            bridge.connectSession("mock://demo?profile=bogus"),
+            QStringLiteral("unknown profile: no profile is named 'bogus'"));
+        EXPECT_FALSE(bridge.connected());
+        EXPECT_EQ(bridge.statusString(ECUIO_ERR_BAD_URI),
+                  QStringLiteral("malformed transport URI"));
+    }
+    {
+        SessionBridge bridge;
+        QStringList asked;
+        bridge.setStreamPreparer([&asked](const QString& uri) {
+            asked << uri;
+            return uri.startsWith(QStringLiteral("elm327://bt:"))
+                       ? QStringLiteral("bt:AA: not reachable")
+                       : QString();
+        });
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+
+        EXPECT_EQ(bridge.connectSession("  elm327://bt:AA?poll=0x0C "),
+                  QStringLiteral("bt:AA: not reachable"));
+        EXPECT_FALSE(bridge.connected());
+        ASSERT_EQ(asked.size(), 1);
+        EXPECT_EQ(asked.front(), QStringLiteral("elm327://bt:AA?poll=0x0C"));
+        EXPECT_TRUE(log.contains(QStringLiteral(
+            "Connect failed: elm327://bt:AA?poll=0x0C (bt:AA: not reachable)")))
+            << log.join('\n').toStdString();
+
+        QString result = QStringLiteral("none");
+        QObject::connect(&bridge, &SessionBridge::connectResult,
+                         [&result](const QString&, const QString& error) {
+                             result = error;
+                         });
+        bridge.connectSessionAsync("elm327://bt:AA");
+        EXPECT_EQ(result, QStringLiteral("bt:AA: not reachable"))
+            << "refused at once";
+        EXPECT_FALSE(bridge.connecting()) << "no connect started";
+
+        EXPECT_EQ(bridge.connectSession("mock://demo"), QString());
+        EXPECT_TRUE(bridge.connected()) << "a URI it passes connects";
+        EXPECT_EQ(asked.size(), 3);
+        bridge.disconnectSession();
+    }
+    {
+        SessionBridge bridge;
+        ASSERT_TRUE(bridge.connectSession("mock://notify").isEmpty());
+        ASSERT_TRUE(spinUntil(
+            [&bridge]() { return bridge.guiNotifyCount() > 0; }, 5000));
+        EXPECT_EQ(bridge.guiNotifyCount(), bridge.frameCount());
+        EXPECT_GT(bridge.guiNotifyCount(), 0);
+        bridge.disconnectSession();
+    }
+    {
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        bool tried = false;
+        QObject::connect(&bridge, &SessionBridge::connectingChanged, [&]() {
+            if (!tried && !bridge.connecting()) {
+                tried = true;
+                bridge.connectSessionAsync(QStringLiteral("mock://second"));
+            }
+        });
+        bridge.connectSessionAsync(QStringLiteral("mock://first"));
+        ASSERT_TRUE(
+            spinUntil([&bridge]() { return bridge.connected(); }, 5000));
+        spinLoop(300); // a second connect let through completes in here
+        ASSERT_TRUE(tried);
+        EXPECT_EQ(bridge.currentUri().toStdString(), "mock://first");
+        EXPECT_TRUE(log.filter(QStringLiteral("mock://second")).isEmpty())
+            << log.join('\n').toStdString();
+        EXPECT_EQ(log.filter(QStringLiteral("Connected:")).size(), 1);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        // No event loop runs while the bridge lives: the completion can't start the session
+        auto bridge = std::make_unique<SessionBridge>();
+        bridge->connectSessionAsync(QStringLiteral("mock://demo"));
+
+        ecuio_session_t* pending = nullptr;
+        for (int i = 0; i < 500 && pending == nullptr; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            pending = bridge->pendingSessionForTesting();
+        }
+        ASSERT_NE(pending, nullptr) << "the connect thread produced no session";
+
+        std::atomic<int> frames{0};
+        ASSERT_EQ(
+            ecuio_register_frame_callback(pending, countFramesCb, &frames),
+            ECUIO_OK);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        EXPECT_EQ(frames.load(), 0)
+            << "the session started before the GUI thread took it";
+        ASSERT_EQ(
+            ecuio_unregister_frame_callback(pending, countFramesCb, &frames),
+            ECUIO_OK);
+
+        bridge
+            .reset(); // the queued completion is dropped; the destructor destroys `pending`
+        spinLoop(50); // nothing queued may run against the freed bridge
+        EXPECT_EQ(frames.load(), 0);
+    }
 }
 
 TEST(BridgeTest, ClearFramesResets)
@@ -158,17 +211,6 @@ TEST(BridgeTest, ClearFramesResets)
     EXPECT_EQ(bridge.frameCount(), 0);
     EXPECT_EQ(bridge.model()->rowCount(), 0);
 
-    bridge.disconnectSession();
-}
-
-TEST(BridgeTest, NotifyCountTracksFrameProcessing)
-{
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://notify").isEmpty());
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() { return bridge.guiNotifyCount() > 0; }, 5000));
-    EXPECT_EQ(bridge.guiNotifyCount(), bridge.frameCount());
-    EXPECT_GT(bridge.guiNotifyCount(), 0);
     bridge.disconnectSession();
 }
 
@@ -203,19 +245,16 @@ TEST(BridgeTest, StreamingContinuesPastTenThousandFrames)
     bridge.disconnectSession();
 }
 
-// ---------------------------------------------------------------------------
-// J2534 picker surface: discovery marshaling + currentUri contract
-// ---------------------------------------------------------------------------
-
-TEST(BridgeTest, DiscoveredDevicesHaveWellFormedEntries)
+TEST(BridgeTest, GaugesDevicesAndPortsAreListedAsCoreGivesThem)
 {
-    /* Marshaling only: the discovery itself is covered by
-       test_j2534_discovery against the live registry. Count is
-       registry-dependent (0..16, empty on non-Windows), so this pins
-       SHAPE: every entry carries string vendorName/dllPath/architecture.
-       An entry with a missing or non-string field would feed garbage
-       into the SettingsPage picker's bindings. */
     SessionBridge bridge;
+    const QVariantList boost = bridge.gaugeSignals().value("boost").toList();
+    ASSERT_EQ(boost.size(), 2);
+    EXPECT_EQ(boost[0].toString(),
+              QString("id:%1").arg(ECUIO_MOCK_SIG_BOOST_ID));
+    EXPECT_EQ(boost[1].toString(),
+              QString("id:%1").arg(ECUIO_OBD2_SIG_BOOST_ID));
+
     const QVariantList devices = bridge.discoverJ2534Devices();
 
     EXPECT_GE(devices.size(), 0);   // documents the legitimate empty case
@@ -229,13 +268,7 @@ TEST(BridgeTest, DiscoveredDevicesHaveWellFormedEntries)
         ASSERT_TRUE(m.value("dllPath").canConvert<QString>());
         ASSERT_TRUE(m.value("architecture").canConvert<QString>());
     }
-}
 
-/* The serial ports as core lists them, name for name and in its order
- * (most machines have none, and the call itself is SerialPortsTest's) */
-TEST(BridgeTest, SerialPortsAreListedAsCoreFindsThem)
-{
-    SessionBridge bridge;
     const QVariantList listed = bridge.discoverSerialPorts();
 
     uint32_t count = 0;
@@ -342,68 +375,4 @@ TEST(BridgeTest, AConnectFromAHandlerDuringTheApplyIsRefused)
     EXPECT_EQ(log.filter(QStringLiteral("Connected:")).size(), 1)
         << log.join('\n').toStdString();
     ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-/* The async completion: connectingChanged, as connecting clears, is a
- * handler's chance too */
-TEST(BridgeTest, AConnectFromConnectingChangedIsRefused)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    bool tried = false;
-    QObject::connect(&bridge, &SessionBridge::connectingChanged, [&]() {
-        if (!tried && !bridge.connecting()) {
-            tried = true;
-            bridge.connectSessionAsync(QStringLiteral("mock://second"));
-        }
-    });
-    bridge.connectSessionAsync(QStringLiteral("mock://first"));
-    ASSERT_TRUE(spinUntil([&bridge]() { return bridge.connected(); }, 5000));
-    spinLoop(300); // a second connect let through completes in here
-    ASSERT_TRUE(tried);
-    EXPECT_EQ(bridge.currentUri().toStdString(), "mock://first");
-    EXPECT_TRUE(log.filter(QStringLiteral("mock://second")).isEmpty())
-        << log.join('\n').toStdString();
-    EXPECT_EQ(log.filter(QStringLiteral("Connected:")).size(), 1);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-namespace {
-
-void countFramesCb(const ecuio_frame_t*, void* user_data)
-{
-    static_cast<std::atomic<int>*>(user_data)->fetch_add(1);
-}
-
-} // namespace
-
-/* An async connect whose completion never runs, because the bridge is
- * destroyed first, must not leave a running session calling onFrame on
- * the freed bridge. The connect thread creates and registers but doesn't
- * start, and the destructor destroys what it left pending. The event
- * loop isn't spun while the bridge lives, so the completion can't run;
- * a started mock session would reach the probe callback every 50 ms. */
-TEST(BridgeTest, DestroyedMidConnectLeavesNoRunningSession)
-{
-    auto bridge = std::make_unique<SessionBridge>();
-    bridge->connectSessionAsync(QStringLiteral("mock://demo"));
-
-    ecuio_session_t* pending = nullptr;
-    for (int i = 0; i < 500 && pending == nullptr; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        pending = bridge->pendingSessionForTesting();
-    }
-    ASSERT_NE(pending, nullptr) << "the connect thread produced no session";
-
-    std::atomic<int> frames{0};
-    ASSERT_EQ(ecuio_register_frame_callback(pending, countFramesCb, &frames), ECUIO_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    EXPECT_EQ(frames.load(), 0) << "the session started before the GUI thread took it";
-    ASSERT_EQ(ecuio_unregister_frame_callback(pending, countFramesCb, &frames), ECUIO_OK);
-
-    bridge.reset();   // the queued completion is dropped; the destructor destroys `pending`
-    spinLoop(50);     // nothing queued may run against the freed bridge
-    EXPECT_EQ(frames.load(), 0);
 }

@@ -80,7 +80,7 @@ QStringList shownKeys(const LiveSignalModel& live)
 
 } // namespace
 
-TEST(BridgeTest, ModulesTagARepeatedNameByModuleThenPartThenKey)
+TEST(BridgeTest, ModulesTagFilterAndChoicesFollowTheSetsModules)
 {
     {
         const File f = load(kTwoModules);
@@ -118,63 +118,60 @@ TEST(BridgeTest, ModulesTagARepeatedNameByModuleThenPartThenKey)
         EXPECT_NE(at(m, 0, SignalListModel::TagRole),
                   at(m, 1, SignalListModel::TagRole));
     }
+    {
+        const File f = load(kTwoModules);
+        SignalListModel m;
+        m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
+        EXPECT_EQ(
+            m.data(m.index(rowNamed(m, "sum")), SignalListModel::ModuleRole)
+                .toInt(),
+            -1)
+            << "leaves on two modules";
+        EXPECT_EQ(
+            m.data(m.index(rowNamed(m, "twice")), SignalListModel::ModuleRole)
+                .toInt(),
+            0)
+            << "a computed row takes its leaves' module";
+        LiveSignalModel live(&m);
+        EXPECT_EQ(live.rowCount(), 5);
+        live.filter()->toggleModule(1);
+        EXPECT_TRUE(live.filter()->active());
+        EXPECT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}))
+            << "no module-less row under a chosen module";
+        live.filter()->toggleModule(0);
+        EXPECT_EQ(shownKeys(live), (QStringList{"ev", "bv", "fuel", "twice"}));
+        live.filter()->clear();
+        EXPECT_EQ(live.rowCount(), 5);
+        EXPECT_FALSE(live.filter()->active());
+    }
+    {
+        const File f = load(kTwoModules);
+        SignalListModel m;
+        m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
+        LiveSignalModel live(&m);
+        const QVariantList both{QVariantMap{{QStringLiteral("index"), 0},
+                                            {QStringLiteral("name"), "Engine"}},
+                                QVariantMap{{QStringLiteral("index"), 1},
+                                            {QStringLiteral("name"), "Body"}}};
+        EXPECT_EQ(live.modules(), both);
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        m.applyUnsupported({set->defs[rowNamed(m, "bv")].id,
+                            set->defs[rowNamed(m, "fuel")].id});
+        EXPECT_EQ(live.modules(), QVariantList{both.first()})
+            << "a module with only hidden rows isn't offered";
+    }
+    {
+        const File two = load(kTwoModules);
+        const File one = load(onePart("One", "D200"));
+        SignalListModel m;
+        m.setSignalSet(ecuio_signal_file_set(two.get()), two.get());
+        LiveSignalModel live(&m);
+        live.filter()->toggleModule(1);
+        ASSERT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}));
+        m.setSignalSet(ecuio_signal_file_set(one.get()), one.get());
+        EXPECT_FALSE(live.filter()->moduleChosen(1));
+        EXPECT_FALSE(live.filter()->active());
+        EXPECT_EQ(live.rowCount(), 1) << "Live shows the new set's row";
+    }
 }
 
-TEST(BridgeTest, ModulesFilterPassesARowOfAChosenModuleAndNoneElse)
-{
-    const File f = load(kTwoModules);
-    SignalListModel m;
-    m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-    EXPECT_EQ(m.data(m.index(rowNamed(m, "sum")), SignalListModel::ModuleRole)
-                  .toInt(),
-              -1)
-        << "leaves on two modules";
-    EXPECT_EQ(m.data(m.index(rowNamed(m, "twice")), SignalListModel::ModuleRole)
-                  .toInt(),
-              0)
-        << "a computed row takes its leaves' module";
-    LiveSignalModel live(&m);
-    EXPECT_EQ(live.rowCount(), 5);
-    live.filter()->toggleModule(1);
-    EXPECT_TRUE(live.filter()->active());
-    EXPECT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}))
-        << "no module-less row under a chosen module";
-    live.filter()->toggleModule(0);
-    EXPECT_EQ(shownKeys(live), (QStringList{"ev", "bv", "fuel", "twice"}));
-    live.filter()->clear();
-    EXPECT_EQ(live.rowCount(), 5);
-    EXPECT_FALSE(live.filter()->active());
-}
-
-TEST(BridgeTest, ModulesChoicesNameEachModuleWithAShownRowOnce)
-{
-    const File f = load(kTwoModules);
-    SignalListModel m;
-    m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-    LiveSignalModel live(&m);
-    const QVariantList both{QVariantMap{{QStringLiteral("index"), 0},
-                                        {QStringLiteral("name"), "Engine"}},
-                            QVariantMap{{QStringLiteral("index"), 1},
-                                        {QStringLiteral("name"), "Body"}}};
-    EXPECT_EQ(live.modules(), both);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    m.applyUnsupported(
-        {set->defs[rowNamed(m, "bv")].id, set->defs[rowNamed(m, "fuel")].id});
-    EXPECT_EQ(live.modules(), QVariantList{both.first()})
-        << "a module with only hidden rows isn't offered";
-}
-
-TEST(BridgeTest, ModulesChosenOneTheNextSetLacksIsDropped)
-{
-    const File two = load(kTwoModules);
-    const File one = load(onePart("One", "D200"));
-    SignalListModel m;
-    m.setSignalSet(ecuio_signal_file_set(two.get()), two.get());
-    LiveSignalModel live(&m);
-    live.filter()->toggleModule(1);
-    ASSERT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}));
-    m.setSignalSet(ecuio_signal_file_set(one.get()), one.get());
-    EXPECT_FALSE(live.filter()->moduleChosen(1));
-    EXPECT_FALSE(live.filter()->active());
-    EXPECT_EQ(live.rowCount(), 1) << "Live shows the new set's row";
-}

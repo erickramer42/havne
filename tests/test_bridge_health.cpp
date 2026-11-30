@@ -310,21 +310,51 @@ void collectWarnings(QtMsgType type, const QMessageLogContext&,
 
 } // namespace
 
-// The scheme apply() asks for follows the look's lightness each way, and
-// the first apply (at construction) asks too. The offscreen platform
-// reports Unknown whatever is asked, so the QML case that reads the
-// platform's scheme skips there: this is what pins the choice
-TEST(BridgeTest, WindowThemeAsksTheSchemeOfTheLookEachWay)
+TEST(BridgeTest, WindowThemeAsksTheLooksSchemeAndWarnsOfAColorItCannotFollow)
 {
-    FakeTheme theme; // black: a dark look
-    WindowTheme follower(&theme, nullptr);
-    EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Dark);
-    theme.setBg(QColor(QLatin1String("#f3f3f1")));
-    EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Light);
-    theme.setBg(QColor(QLatin1String("#0d0a07"))); // Night amber
-    EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Dark);
-    theme.setBg(QColor(QLatin1String("#ffffff")));
-    EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Light);
+    {
+        FakeTheme theme; // black: a dark look
+        WindowTheme follower(&theme, nullptr);
+        EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Dark);
+        theme.setBg(QColor(QLatin1String("#f3f3f1")));
+        EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Light);
+        theme.setBg(QColor(QLatin1String("#0d0a07"))); // Night amber
+        EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Dark);
+        theme.setBg(QColor(QLatin1String("#ffffff")));
+        EXPECT_EQ(follower.askedScheme(), Qt::ColorScheme::Light);
+    }
+    {
+        g_themeWarnings.clear();
+        const QtMessageHandler previous =
+            qInstallMessageHandler(collectWarnings);
+        {
+            FakeTheme whole;
+            WindowTheme follower(&whole, nullptr);
+        }
+        EXPECT_TRUE(g_themeWarnings.isEmpty()) << "a whole theme says nothing";
+        {
+            FakeThemeWithoutSurface partial;
+            WindowTheme follower(&partial, nullptr);
+            int applied = 0;
+            QObject::connect(&follower, &WindowTheme::applied, &follower,
+                             [&] { ++applied; });
+            partial.setBg(Qt::red);
+            EXPECT_EQ(applied, 1) << "the colors it has still follow";
+        }
+        {
+            FakeThemeWithConstantSurface constant;
+            WindowTheme follower(&constant, nullptr);
+        }
+        qInstallMessageHandler(previous);
+        ASSERT_EQ(g_themeWarnings.size(), 2)
+            << g_themeWarnings.join(u'\n').toStdString();
+        EXPECT_TRUE(g_themeWarnings[0].contains(QStringLiteral("'surface'")))
+            << g_themeWarnings[0].toStdString();
+        EXPECT_TRUE(g_themeWarnings[1].contains(
+            QStringLiteral("no notifying property 'surface'")))
+            << "a property that never notifies: "
+            << g_themeWarnings[1].toStdString();
+    }
 }
 
 // A light look's page gets dark bar icons and the Light scheme; Dark and
@@ -339,39 +369,4 @@ TEST(BridgeTest, WindowThemeLightBarsFollowTheBackground)
         EXPECT_TRUE(WindowTheme::lightBars(QColor(QLatin1String(light))))
             << light;
     }
-}
-
-// A property the theme lacks, or does not notify, is a warning: a rename
-// would otherwise leave the window not following the theme
-TEST(BridgeTest, WindowThemeWarnsOfAColorItCannotFollow)
-{
-    g_themeWarnings.clear();
-    const QtMessageHandler previous = qInstallMessageHandler(collectWarnings);
-    {
-        FakeTheme whole;
-        WindowTheme follower(&whole, nullptr);
-    }
-    EXPECT_TRUE(g_themeWarnings.isEmpty()) << "a whole theme says nothing";
-    {
-        FakeThemeWithoutSurface partial;
-        WindowTheme follower(&partial, nullptr);
-        int applied = 0;
-        QObject::connect(&follower, &WindowTheme::applied, &follower,
-                         [&] { ++applied; });
-        partial.setBg(Qt::red);
-        EXPECT_EQ(applied, 1) << "the colors it has still follow";
-    }
-    {
-        FakeThemeWithConstantSurface constant;
-        WindowTheme follower(&constant, nullptr);
-    }
-    qInstallMessageHandler(previous);
-    ASSERT_EQ(g_themeWarnings.size(), 2)
-        << g_themeWarnings.join(u'\n').toStdString();
-    EXPECT_TRUE(g_themeWarnings[0].contains(QStringLiteral("'surface'")))
-        << g_themeWarnings[0].toStdString();
-    EXPECT_TRUE(g_themeWarnings[1].contains(
-        QStringLiteral("no notifying property 'surface'")))
-        << "a property that never notifies: "
-        << g_themeWarnings[1].toStdString();
 }

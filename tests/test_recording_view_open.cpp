@@ -3,61 +3,58 @@
 
 #include "test_recording_view_support.h"
 
-// An open started over another drops the first one's result
-TEST(RecordingViewTest, ALaterOpenWins)
+TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
 {
-    RecordingView v;
-    v.open(fixture("findings"));
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    EXPECT_EQ(v.state(), RecordingView::Open);
-    EXPECT_EQ(v.folder(), fixture("pull-early"));
-    EXPECT_EQ(v.signalList().size(), 4);
-    // Whatever the first pass posted is dropped, now and later
-    waitFor([] { return false; }, 200);
-    EXPECT_EQ(v.signalList().size(), 4);
-    EXPECT_TRUE(v.findings().isEmpty());
-}
-
-// A long open reports its progress, and a close stops it where it is:
-// nothing it posts afterwards lands
-TEST(RecordingViewTest, AnOpenReportsProgressAndACloseStopsIt)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
     {
-        // About 30 MB of rows: the reader reports every 4 MiB
-        QFile f(dir.filePath(QStringLiteral("signals.csv")));
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write("host_us,signal,value,unit\n");
-        QByteArray chunk;
-        for (qint64 t = 0; t < 1500000; ++t) {
-            chunk += QByteArray::number(100000 + t * 1000) + ",RPM,1234,rpm\n";
-            if (chunk.size() > (1 << 20)) {
-                f.write(chunk);
-                chunk.clear();
-            }
-        }
-        f.write(chunk);
+        RecordingView v;
+        v.open(fixture("findings"));
+        v.open(fixture("pull-early"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        EXPECT_EQ(v.state(), RecordingView::Open);
+        EXPECT_EQ(v.folder(), fixture("pull-early"));
+        EXPECT_EQ(v.signalList().size(), 4);
+        waitFor([] { return false; }, 200);
+        EXPECT_EQ(v.signalList().size(), 4);
+        EXPECT_TRUE(v.findings().isEmpty());
     }
-    RecordingView v;
-    double seen = 0;
-    QObject::connect(&v, &RecordingView::progressChanged, [&] {
-        if (v.state() == RecordingView::Opening)
-            seen = std::max(seen, v.progress());
-    });
-    v.open(dir.path());
-    ASSERT_TRUE(waitFor([&] { return seen > 0 || settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Opening)
-        << "the open ended before any progress";
-    EXPECT_GT(seen, 0.0);
-    EXPECT_LT(seen, 1.0);
-    v.close();
-    EXPECT_EQ(v.state(), RecordingView::Closed);
-    EXPECT_EQ(v.progress(), 0.0);
-    waitFor([] { return false; }, 200);
-    EXPECT_EQ(v.state(), RecordingView::Closed);
-    EXPECT_TRUE(v.signalList().isEmpty());
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        {
+            // About 30 MB of rows: the reader reports every 4 MiB
+            QFile f(dir.filePath(QStringLiteral("signals.csv")));
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write("host_us,signal,value,unit\n");
+            QByteArray chunk;
+            for (qint64 t = 0; t < 1500000; ++t) {
+                chunk +=
+                    QByteArray::number(100000 + t * 1000) + ",RPM,1234,rpm\n";
+                if (chunk.size() > (1 << 20)) {
+                    f.write(chunk);
+                    chunk.clear();
+                }
+            }
+            f.write(chunk);
+        }
+        RecordingView v;
+        double seen = 0;
+        QObject::connect(&v, &RecordingView::progressChanged, [&] {
+            if (v.state() == RecordingView::Opening)
+                seen = std::max(seen, v.progress());
+        });
+        v.open(dir.path());
+        ASSERT_TRUE(waitFor([&] { return seen > 0 || settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Opening)
+            << "the open ended before any progress";
+        EXPECT_GT(seen, 0.0);
+        EXPECT_LT(seen, 1.0);
+        v.close();
+        EXPECT_EQ(v.state(), RecordingView::Closed);
+        EXPECT_EQ(v.progress(), 0.0);
+        waitFor([] { return false; }, 200);
+        EXPECT_EQ(v.state(), RecordingView::Closed);
+        EXPECT_TRUE(v.signalList().isEmpty());
+    }
 }
 
 // ---- The values from the frames (ADR-0049's appendix of 2026-11-06) ----
@@ -94,112 +91,103 @@ const QByteArray kOneDidFrames = "host_us,timestamp_us,id,flags,data\n"
 
 } // namespace
 
-// A listener's wire frames through the profile its header names, as
-// havne-cli view --frames reads them
-TEST(RecordingViewTest, AListenersFramesDecodeThroughItsRecordedProfile)
+TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
 {
-    RecordingView v;
-    v.openFrames(fixture("findings"), QString());
-    EXPECT_EQ(v.state(), RecordingView::Opening);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_EQ(v.decodedWith(), QStringLiteral("obd2"));
-    EXPECT_EQ(v.recordedProfile(), QStringLiteral("obd2"));
-    EXPECT_FALSE(v.ownSignalFile());
-    EXPECT_TRUE(v.check().value(QStringLiteral("ran")).toBool());
-    const QVariantMap rpm = signalNamed(v, "RPM");
-    EXPECT_EQ(rpm.value(QStringLiteral("samples")).toDouble(), 307.0);
-    EXPECT_EQ(rpm.value(QStringLiteral("lowest")).toDouble(), 804.0);
-    EXPECT_EQ(rpm.value(QStringLiteral("firstMs")).toDouble(), 100.0)
-        << "the frame's time, not signals.csv's";
-    EXPECT_TRUE(rpm.value(QStringLiteral("plotted")).toBool());
+    {
+        RecordingView v;
+        v.openFrames(fixture("findings"), QString());
+        EXPECT_EQ(v.state(), RecordingView::Opening);
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_EQ(v.decodedWith(), QStringLiteral("obd2"));
+        EXPECT_EQ(v.recordedProfile(), QStringLiteral("obd2"));
+        EXPECT_FALSE(v.ownSignalFile());
+        EXPECT_TRUE(v.check().value(QStringLiteral("ran")).toBool());
+        const QVariantMap rpm = signalNamed(v, "RPM");
+        EXPECT_EQ(rpm.value(QStringLiteral("samples")).toDouble(), 307.0);
+        EXPECT_EQ(rpm.value(QStringLiteral("lowest")).toDouble(), 804.0);
+        EXPECT_EQ(rpm.value(QStringLiteral("firstMs")).toDouble(), 100.0)
+            << "the frame's time, not signals.csv's";
+        EXPECT_TRUE(rpm.value(QStringLiteral("plotted")).toBool());
 
-    v.open(fixture("findings"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    EXPECT_TRUE(v.decodedWith().isEmpty()) << "signals.csv again";
-}
-
-// The replay fixture holds frames.csv alone: open goes to the frames, and
-// with no header to name a profile it says to pick one
-TEST(RecordingViewTest, AFolderOfFramesAloneOpensThroughAProfile)
-{
-    const QString folder =
-        kReplayFixtures + QStringLiteral("/2026-10-25-engine-start");
-    RecordingView v;
-    v.open(folder);
-    EXPECT_EQ(v.state(), RecordingView::Failed) << "nothing names a profile";
-    EXPECT_EQ(v.error(),
-              QStringLiteral("it names no profile: pick one to decode its "
-                             "frames with"));
-    v.openFrames(folder, QStringLiteral("obd2"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_EQ(v.decodedWith(), QStringLiteral("obd2"));
-    EXPECT_EQ(signalNamed(v, "RPM").value(QStringLiteral("highest")).toDouble(),
-              1261.25);
-}
-
-// What can't decode fails at once, in words that never name the path
-TEST(RecordingViewTest, AProfileThatCantDecodeFailsAtOnce)
-{
-    RecordingView v;
-    const struct {
-        const char* profile;
-        const char* words;
-    } cases[] = {
-        {"raw", "the profile raw has no signals to decode with"},
-        {"user.not-loaded", "the profile user.not-loaded isn't loaded"},
-        {"signals.json",
-         "its signals.json isn't the file it was recorded with"},
-    };
-    for (const auto& c : cases) {
-        v.openFrames(fixture("findings"), QString::fromLatin1(c.profile));
-        EXPECT_EQ(v.state(), RecordingView::Failed) << c.profile;
-        EXPECT_EQ(v.error(), QString::fromLatin1(c.words));
-        EXPECT_TRUE(v.decodedWith().isEmpty());
+        v.open(fixture("findings"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        EXPECT_TRUE(v.decodedWith().isEmpty()) << "signals.csv again";
     }
+    {
+        const QString folder =
+            kReplayFixtures + QStringLiteral("/2026-10-25-engine-start");
+        RecordingView v;
+        v.open(folder);
+        EXPECT_EQ(v.state(), RecordingView::Failed)
+            << "nothing names a profile";
+        EXPECT_EQ(v.error(),
+                  QStringLiteral("it names no profile: pick one to decode its "
+                                 "frames with"));
+        v.openFrames(folder, QStringLiteral("obd2"));
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        EXPECT_EQ(v.decodedWith(), QStringLiteral("obd2"));
+        EXPECT_EQ(
+            signalNamed(v, "RPM").value(QStringLiteral("highest")).toDouble(),
+            1261.25);
+    }
+    {
+        RecordingView v;
+        const struct {
+            const char* profile;
+            const char* words;
+        } cases[] = {
+            {"raw", "the profile raw has no signals to decode with"},
+            {"user.not-loaded", "the profile user.not-loaded isn't loaded"},
+            {"signals.json",
+             "its signals.json isn't the file it was recorded with"},
+        };
+        for (const auto& c : cases) {
+            v.openFrames(fixture("findings"), QString::fromLatin1(c.profile));
+            EXPECT_EQ(v.state(), RecordingView::Failed) << c.profile;
+            EXPECT_EQ(v.error(), QString::fromLatin1(c.words));
+            EXPECT_TRUE(v.decodedWith().isEmpty());
+        }
 
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeFile(dir.filePath(QStringLiteral("events.log")),
-              "ecuio session recording, format 2 (ADR-0049)\n"
-              "profile  raw\n\n");
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
-    v.openFrames(dir.path(), QString());
-    EXPECT_EQ(v.state(), RecordingView::Failed);
-    EXPECT_EQ(v.error(),
-              QStringLiteral("it was recorded under raw, which decodes "
-                             "nothing: pick a profile to decode its frames "
-                             "with"));
-    EXPECT_FALSE(v.error().contains(dir.path()));
-}
-
-// The set is copied before the open's thread starts: a profile gone the
-// moment after still decodes the open under way
-TEST(RecordingViewTest, TheSetIsCopiedBeforeTheOpenRuns)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
-    ecuio_signal_file_t* file = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(kOneDid.constData(),
-                                     static_cast<size_t>(kOneDid.size()),
-                                     &file),
-              ECUIO_OK);
-    const char* profile = ecuio_signal_file_profile(file);
-    ASSERT_STREQ(profile, "user.frames-view");
-    ASSERT_EQ(
-        ecuio_profile_register(profile, ecuio_signal_file_set(file), nullptr),
-        ECUIO_OK);
-    RecordingView v;
-    v.openFrames(dir.path(), QStringLiteral("user.frames-view"));
-    ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
-    ecuio_signal_file_free(file);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    const QVariantMap a = signalNamed(v, "Input A");
-    EXPECT_EQ(a.value(QStringLiteral("samples")).toDouble(), 3.0);
-    EXPECT_EQ(a.value(QStringLiteral("highest")).toDouble(), 9.0);
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        writeFile(dir.filePath(QStringLiteral("events.log")),
+                  "ecuio session recording, format 2 (ADR-0049)\n"
+                  "profile  raw\n\n");
+        writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
+        v.openFrames(dir.path(), QString());
+        EXPECT_EQ(v.state(), RecordingView::Failed);
+        EXPECT_EQ(v.error(),
+                  QStringLiteral("it was recorded under raw, which decodes "
+                                 "nothing: pick a profile to decode its frames "
+                                 "with"));
+        EXPECT_FALSE(v.error().contains(dir.path()));
+    }
+    {
+        QTemporaryDir dir;
+        ASSERT_TRUE(dir.isValid());
+        writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
+        ecuio_signal_file_t* file = nullptr;
+        ASSERT_EQ(ecuio_signal_file_load(kOneDid.constData(),
+                                         static_cast<size_t>(kOneDid.size()),
+                                         &file),
+                  ECUIO_OK);
+        const char* profile = ecuio_signal_file_profile(file);
+        ASSERT_STREQ(profile, "user.frames-view");
+        ASSERT_EQ(ecuio_profile_register(profile, ecuio_signal_file_set(file),
+                                         nullptr),
+                  ECUIO_OK);
+        RecordingView v;
+        v.openFrames(dir.path(), QStringLiteral("user.frames-view"));
+        ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
+        ecuio_signal_file_free(file);
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        const QVariantMap a = signalNamed(v, "Input A");
+        EXPECT_EQ(a.value(QStringLiteral("samples")).toDouble(), 3.0);
+        EXPECT_EQ(a.value(QStringLiteral("highest")).toDouble(), 9.0);
+    }
 }
 
 // A copy past a written file's megabyte, a session's whole set (ADR-0065
@@ -386,129 +374,124 @@ TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
     EXPECT_EQ(saved, 0) << "another open drops it too";
 }
 
-// A report the viewer refuses before its thread (nothing open) drops the
-// pick's own empty document and leaves one the user chose to replace
-TEST(RecordingViewTest, AReportRefusedWithNothingOpenFollowsTheSavePicksVerdict)
+TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    const auto empty = [&](const char* name) {
-        const QString path =
-            root.path() + QLatin1Char('/') + QString::fromLatin1(name);
-        QFile f(path);
-        EXPECT_TRUE(f.open(QIODevice::WriteOnly));
-        return path;
-    };
-    const QString made = empty("made.txt");
-    notePick(pathOfUrl(QUrl::fromLocalFile(made)), PickMade::Made);
-    EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(made), 0));
-    EXPECT_FALSE(QFile::exists(made)) << "the pick's own empty document goes";
-    const QString replaced = empty("replaced.txt");
-    notePick(pathOfUrl(QUrl::fromLocalFile(replaced)), PickMade::Replaced);
-    EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(replaced), 0));
-    EXPECT_TRUE(QFile::exists(replaced)) << "a replaced document stays";
-}
-
-TEST(RecordingViewTest, ARefusedReportLeavesAReplacedDocumentAlone)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
     {
-        QFile frames(folder + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        frames.write("not a frames file\n");
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        RecordingView v;
+        v.setThroughProviderForTesting(true);
+        const auto empty = [&](const char* name) {
+            const QString path =
+                root.path() + QLatin1Char('/') + QString::fromLatin1(name);
+            QFile f(path);
+            EXPECT_TRUE(f.open(QIODevice::WriteOnly));
+            return path;
+        };
+        const QString made = empty("made.txt");
+        notePick(pathOfUrl(QUrl::fromLocalFile(made)), PickMade::Made);
+        EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(made), 0));
+        EXPECT_FALSE(QFile::exists(made))
+            << "the pick's own empty document goes";
+        const QString replaced = empty("replaced.txt");
+        notePick(pathOfUrl(QUrl::fromLocalFile(replaced)), PickMade::Replaced);
+        EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(replaced), 0));
+        EXPECT_TRUE(QFile::exists(replaced)) << "a replaced document stays";
     }
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
-    const QByteArray theirs("the user's earlier report\n");
     {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(theirs);
-    }
-    QList<QVariantMap> saved;
-    QObject::connect(&v, &RecordingView::reportSaved,
-                     [&](const QVariantMap& r) { saved << r; });
-    ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
-    EXPECT_FALSE(saved[0].value(QStringLiteral("ok")).toBool());
-    QFile after(picked);
-    ASSERT_TRUE(after.open(QIODevice::ReadOnly));
-    EXPECT_EQ(after.readAll(), theirs) << "the replaced document stays";
-}
-
-TEST(RecordingViewTest, AStoppedReportLeavesAPickedDocumentGone)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    {
-        QFile frames(folder + QStringLiteral("/frames.csv"));
-        ASSERT_TRUE(frames.open(QIODevice::Append));
-        QByteArray rows;
-        for (int i = 0; i < 200000; ++i) {
-            const QByteArray us = QByteArray::number(400000 + i * 100);
-            rows += us + ',' + us + ",0x7E8,0x0,04 41 0C 0C 90 00 00 00\n";
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        const QString folder = carRecording(root);
+        ASSERT_FALSE(folder.isEmpty());
+        RecordingView v;
+        v.setThroughProviderForTesting(true);
+        v.open(folder);
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        {
+            QFile frames(folder + QStringLiteral("/frames.csv"));
+            ASSERT_TRUE(
+                frames.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            frames.write("not a frames file\n");
         }
-        ASSERT_EQ(frames.write(rows), rows.size());
+        const QString picked = root.path() + QStringLiteral("/picked.txt");
+        const QByteArray theirs("the user's earlier report\n");
+        {
+            QFile f(picked);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+            f.write(theirs);
+        }
+        QList<QVariantMap> saved;
+        QObject::connect(&v, &RecordingView::reportSaved,
+                         [&](const QVariantMap& r) { saved << r; });
+        ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
+        ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
+        EXPECT_FALSE(saved[0].value(QStringLiteral("ok")).toBool());
+        QFile after(picked);
+        ASSERT_TRUE(after.open(QIODevice::ReadOnly));
+        EXPECT_EQ(after.readAll(), theirs) << "the replaced document stays";
     }
-    auto v = std::make_unique<RecordingView>();
-    v->setThroughProviderForTesting(true);
-    v->open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(*v); }, 30000));
-    ASSERT_EQ(v->state(), RecordingView::Open) << v->error().toStdString();
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
     {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        const QString folder = carRecording(root);
+        ASSERT_FALSE(folder.isEmpty());
+        {
+            QFile frames(folder + QStringLiteral("/frames.csv"));
+            ASSERT_TRUE(frames.open(QIODevice::Append));
+            QByteArray rows;
+            for (int i = 0; i < 200000; ++i) {
+                const QByteArray us = QByteArray::number(400000 + i * 100);
+                rows += us + ',' + us + ",0x7E8,0x0,04 41 0C 0C 90 00 00 00\n";
+            }
+            ASSERT_EQ(frames.write(rows), rows.size());
+        }
+        auto v = std::make_unique<RecordingView>();
+        v->setThroughProviderForTesting(true);
+        v->open(folder);
+        ASSERT_TRUE(waitFor([&] { return settled(*v); }, 30000));
+        ASSERT_EQ(v->state(), RecordingView::Open) << v->error().toStdString();
+        const QString picked = root.path() + QStringLiteral("/picked.txt");
+        {
+            QFile f(picked);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        }
+        ASSERT_TRUE(v->saveHealthReport(QUrl::fromLocalFile(picked), 0));
+        v.reset();
+        EXPECT_FALSE(QFile::exists(picked)) << "the empty document goes";
     }
-    ASSERT_TRUE(v->saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    v.reset();
-    EXPECT_FALSE(QFile::exists(picked)) << "the empty document goes";
-}
-
-// A report thread the system can't start says no, with nothing reporting,
-// and the picker's document goes
-TEST(RecordingViewTest, AReportWhoseThreadCantStartSaysSo)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
     {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    int changes = 0;
-    QObject::connect(&v, &RecordingView::reportingChanged, [&] { ++changes; });
-    v.setFailThreadForTesting(true);
-    EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    EXPECT_FALSE(v.reporting());
-    EXPECT_EQ(changes, 0);
-    EXPECT_FALSE(QFile::exists(picked));
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        const QString folder = carRecording(root);
+        ASSERT_FALSE(folder.isEmpty());
+        RecordingView v;
+        v.setThroughProviderForTesting(true);
+        v.open(folder);
+        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        const QString picked = root.path() + QStringLiteral("/picked.txt");
+        {
+            QFile f(picked);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        }
+        int changes = 0;
+        QObject::connect(&v, &RecordingView::reportingChanged,
+                         [&] { ++changes; });
+        v.setFailThreadForTesting(true);
+        EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
+        EXPECT_FALSE(v.reporting());
+        EXPECT_EQ(changes, 0);
+        EXPECT_FALSE(QFile::exists(picked));
 
-    v.setFailThreadForTesting(false);
-    QList<QVariantMap> saved;
-    QObject::connect(&v, &RecordingView::reportSaved,
-                     [&](const QVariantMap& r) { saved << r; });
-    ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
-    EXPECT_TRUE(saved[0].value(QStringLiteral("ok")).toBool());
+        v.setFailThreadForTesting(false);
+        QList<QVariantMap> saved;
+        QObject::connect(&v, &RecordingView::reportSaved,
+                         [&](const QVariantMap& r) { saved << r; });
+        ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
+        ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
+        EXPECT_TRUE(saved[0].value(QStringLiteral("ok")).toBool());
+    }
 }
 
 // A statistics ask put in while a column means pass is under way is
