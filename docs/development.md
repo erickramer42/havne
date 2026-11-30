@@ -121,12 +121,36 @@ them, are 32-bit, and their surrogate comes from a core-only Win32
 tree, because Qt ships no 32-bit kits; the app tree copies it next to
 `havne.exe`, beside its own x64 surrogate. The recipe is in
 [Start here](#start-here): its first tree also builds the x86 fakes the
-cross-arch tests load, and the app tree's build prints "Deploying x64
-J2534 surrogate" and "Deploying Win32 J2534 surrogate" (windeployqt has
-run post-build). The Visual Studio generator is multi-config, so
-`--config` and `-C` are required. `scripts/verify.sh` (Git Bash) runs
+cross-arch tests load, and the app tree's build prints "Copying
+ecuio-j2534-surrogate-x64.exe" and "Copying ecuio-j2534-surrogate.exe"
+(windeployqt has run post-build). The Visual Studio and Ninja
+Multi-Config generators are multi-config, so `--config` and `-C` are
+required. `scripts/verify.sh` (Git Bash) runs
 both builds in this order, then the whole suite and the cross-arch
 subset ([Running tests](#running-tests)).
+
+**Ninja Multi-Config and sccache (Windows, optional).** A tree configured
+with `-G "Ninja Multi-Config"` keeps the Visual Studio layout
+(`build/app/Release/havne.exe`, `--config` and `-C`) but schedules every
+file of the tree under one job count, and with sccache as its compiler
+launcher shares one cache across checkouts. Configure it, and
+`build-win32` with `x86` in place of `x64`, inside the MSVC environment
+`scripts/msvc_env.sh` prints:
+
+```sh
+eval "$(scripts/msvc_env.sh x64)"
+cmake -B build -G "Ninja Multi-Config" -DCMAKE_PREFIX_PATH=<qt-install>/msvc2022_64 \
+  -DCMAKE_C_COMPILER_LAUNCHER=<sccache> -DCMAKE_CXX_COMPILER_LAUNCHER=<sccache> \
+  -DHAVNE_EMBEDDED_DEBUG_INFO=ON
+```
+
+`HAVNE_EMBEDDED_DEBUG_INFO` is required with sccache, which can't cache
+`/Zi`. `scripts/verify.sh` reads each tree's generator: a Ninja tree
+builds in its arch's environment with `HAVNE_BUILD_JOBS` compilers
+(Ninja's default when unset), and before the build it makes sure the
+sccache server lists every worktree in `SCCACHE_BASEDIRS` (the server
+reads it only at start, and without it a file compiled in another
+checkout never hits). A Visual Studio tree builds as before.
 
 **Reproducible Release builds.** `HAVNE_REPRODUCIBLE` (on by default, MSVC
 Release) adds `-Brepro` and `-d1trimfile:` (the dash spelling, which sccache accepts; spell any new MSVC compile option so), and the link option `/Brepro`, so two builds of one commit
@@ -147,7 +171,7 @@ the x86 one, with the two-tree layout there is nothing to configure:
 when
 `HAVNE_SURROGATE_SOURCE` is unset (the default), CMake searches the
 sibling `build-win32/` tree and copies the surrogate next to
-`havne.exe` on every app build. `HAVNE_SURROGATE_SOURCE` is the app
+`havne.exe` whenever it changes. `HAVNE_SURROGATE_SOURCE` is the app
 build's CMake setting, for a surrogate built somewhere else; the
 runtime variable `ECUIO_SURROGATE_EXE` is separate, and points one run
 at a surrogate (the cross-arch tests use it).
@@ -170,9 +194,9 @@ Detection runs only at configure time, so an x64 tree configured before
 the Win32 surrogate existed has no copy step at all, and building it
 again doesn't add one. Check the configure output for `Deploying Win32
 J2534 surrogate: <path>`; if it isn't there, re-run `cmake -B build`
-after building the Win32 tree. Once the copy step exists, the Visual
-Studio generator runs it on every app build (`copy_if_different`), so
-building the app before the Win32 tree deploys the previous surrogate.
+after building the Win32 tree. Once the copy step exists, it runs
+whenever the Win32 surrogate changes, so building the app before the
+Win32 tree deploys the previous surrogate.
 
 **Cache caveat.** The cache variable
 persists across reconfigures. A tree previously configured with an
@@ -702,7 +726,7 @@ gets a `NOLINTNEXTLINE(<check>)` with the reason beside it.
 | In the app, an x86 adapter (for example the OBDX Pro VX) fails with "surrogate process failed: no surrogate (ecuio-j2534-surrogate.exe)", and `%TEMP%\ecuio-surrogate.log` holds an `open: no surrogate exe` line | No surrogate next to `havne.exe`, so the child never launched. The x64 tree was configured before `build-win32` had a surrogate. Build the Win32 tree, re-run `cmake -B build`, check for `Deploying Win32 J2534 surrogate` in the output, and rebuild. Setting `ECUIO_SURROGATE_EXE` also works. |
 | The cross-arch routing case skips although the variables were exported | They're named something else, for example `HAVNE_SURROGATE_EXE`: nothing reads that. The names are `ECUIO_SURROGATE_EXE` and `ECUIO_FAKE_DLL` (Cross-arch run, above). The rest of the run passes on the x64 surrogate, so the skip is the only sign. |
 | Cross-arch test fails expecting an x86 DLL, or the session log names `ecuio-j2534-surrogate-x64.exe` | `ECUIO_FAKE_DLL` points at an x64 fake (or the wrong tree). Check the value, not the code: unset skips, wrong-value fails. |
-| In the app or a test, an x64 DLL fails with "no surrogate (ecuio-j2534-surrogate-x64.exe): none next to the app" | The x64 surrogate wasn't copied: the app and each J2534 test copy it from their own tree POST_BUILD (`app_deploy_surrogate` in `tests/CMakeLists.txt`). Build the target again. |
+| In the app or a test, an x64 DLL fails with "no surrogate (ecuio-j2534-surrogate-x64.exe): none next to the app" | The x64 surrogate wasn't copied: the app and each J2534 test copy it from their own tree whenever it changes (`app_copy_beside` in the root `CMakeLists.txt`, which `app_deploy_surrogate` in `tests/CMakeLists.txt` calls). Build the target again. |
 | J2534 test fails as `Failed (Timeout)` | A genuine hang, bounded by the 30 s ceiling. Attach to the surviving test and surrogate processes and check thread wait states before killing; the child log is `%TEMP%\ecuio-surrogate.log`, and earlier spawns' logs are kept beside it under dated names. |
 | Linker warning LNK4070 on a fake DLL | The `.def` file's `LIBRARY` directive disagrees with the output filename. Make them match. |
 

@@ -44,6 +44,12 @@
 #               registers them; the line adds "x86 core N/M", M being
 #               ComputedTest's cases, plus 2 and those with the shared core.
 #
+# A Ninja Multi-Config tree builds in its arch's MSVC environment
+# (scripts/msvc_env.sh), HAVNE_BUILD_JOBS compilers at a time (Ninja's
+# default when unset), and through one sccache server for every worktree
+# when the tree's launcher is sccache (SCCACHE_DIR, default
+# ~/.cache/havne-sccache); its line adds the cache hits.
+#
 # --build-only runs win32 and build and stops: fresh binaries without the
 # suite, for a machine that only runs them (the laptop at the car).
 #
@@ -347,6 +353,63 @@ ctest_failed() {
     exit 1
 }
 
+cache_value() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" | tr -d '\r'; }
+
+# One server for every worktree; it reads SCCACHE_BASEDIRS only when it starts
+sccache_server() {
+    local sc=$1 roots root stats missing=0
+    export SCCACHE_DIR=${SCCACHE_DIR:-$HOME/.cache/havne-sccache}
+    export SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-30G}
+    roots=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r root; do cygpath -m "$root"; done)
+    SCCACHE_BASEDIRS=$(printf '%s\n' "$roots" | paste -sd';' -)
+    export SCCACHE_BASEDIRS
+    stats=$("$sc" --show-stats 2>/dev/null | tr 'A-Z\\' 'a-z/')
+    while read -r root; do
+        grep -qF "$(printf '%s/' "$root" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
+    done <<< "$roots"
+    grep -qF "$(cygpath -m "$SCCACHE_DIR" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
+    # a running cl is another tree's build, whose compiles a restart would fail
+    if [ "$missing" = 1 ] && ! tasklist //FI "IMAGENAME eq cl.exe" //NH 2>/dev/null | grep -qi '^cl\.exe'; then
+        "$sc" --stop-server > /dev/null 2>&1
+        "$sc" --start-server || return 1
+    fi
+    "$sc" --zero-stats > /dev/null
+}
+
+# A Ninja tree on Windows builds in its arch's MSVC environment, through
+# sccache when it is the tree's launcher; _CL_'s /MP cap means nothing there
+build_tree() {
+    local tree=$1 arch=$2 sc; shift 2
+    case "$(cache_value "$tree" CMAKE_GENERATOR)" in
+        Ninja*) ;;
+        *) cmake --build "$tree" --config Release --parallel "$@"; return ;;
+    esac
+    (
+        if [ "$windows" = 1 ]; then
+            envf=$tree/msvc-env.sh
+            tools=$(cache_value "$tree" CMAKE_CXX_COMPILER | sed -n 's|.*/MSVC/\([^/]*\)/.*|\1|p')
+            if ! grep -qF "MSVC/$tools/" "$envf" 2>/dev/null; then
+                scripts/msvc_env.sh "$arch" > "$envf.tmp" && mv "$envf.tmp" "$envf" || exit 1
+            fi
+            . "$envf"
+            unset _CL_ CL
+        fi
+        sc=$(cache_value "$tree" CMAKE_CXX_COMPILER_LAUNCHER)
+        case "$sc" in *sccache*) sccache_server "$sc" || exit 1 ;; *) sc="" ;; esac
+        # shellcheck disable=SC2086
+        cmake --build "$tree" --config Release --parallel ${HAVNE_BUILD_JOBS:-} "$@" || exit 1
+        [ -z "$sc" ] || "$sc" --show-stats | sed -nE 's/^Cache (hits|misses) +([0-9]+)$/sccache \1 \2/p'
+    )
+}
+
+# "<hits>/<hits + misses> cached" from a Ninja tree's log, else nothing
+cached() {
+    local hits misses
+    hits=$(sed -n 's/^sccache hits //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
+    misses=$(sed -n 's/^sccache misses //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
+    grep -q '^sccache hits ' "$LOGDIR/$1.log" && echo ", $hits/$((hits + misses)) cached"
+}
+
 if [ "$do_build" = 1 ]; then
     if [ "$do_win32" = 1 ] && [ "$have_win32" = 1 ]; then
         # test_signals and test_sandbox build here for the cross-arch step's
@@ -363,20 +426,20 @@ if [ "$do_build" = 1 ]; then
             shared_listed=1
         fi
         # shellcheck disable=SC2086
-        run win32 cmake --build build-win32 --config Release --parallel             --target $win32_targets
+        run win32 build_tree build-win32 x86 --target $win32_targets
         [ "$rc" = 0 ] || build_failed win32
         if [ "$shared_listed" = 0 ] && grep -q '^HAVNE_SHARED_CORE:BOOL=ON' build-win32/CMakeCache.txt; then
             win32_dur=$dur
-            run win32-shared cmake --build build-win32 --config Release --parallel                 --target ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture
+            run win32-shared build_tree build-win32 x86 --target ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture
             [ "$rc" = 0 ] || build_failed win32-shared
             cat "$LOGDIR/win32-shared.log" >> "$LOGDIR/win32.log"
             dur=$((win32_dur + dur))
         fi
-        line win32 ok "$dur" "$(warnings win32) warnings"
+        line win32 ok "$dur" "$(warnings win32) warnings$(cached win32)"
     fi
-    run build cmake --build build --config Release --parallel
+    run build build_tree build x64
     [ "$rc" = 0 ] || build_failed build
-    line build ok "$dur" "$(warnings build) warnings"
+    line build ok "$dur" "$(warnings build) warnings$(cached build)"
 fi
 [ "$do_tests" = 0 ] && exit 0
 
