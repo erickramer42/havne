@@ -255,6 +255,9 @@ named() {   # the common licenses a copyright file points to
 }
 for pkg in $packages; do
     shipped=$appdir/usr/share/doc/$pkg/copyright
+    if [ ! -f "$shipped" ] && [ -s "/usr/share/doc/$pkg/copyright" ]; then
+        mkdir -p "${shipped%/*}" && cp -L "/usr/share/doc/$pkg/copyright" "$shipped"
+    fi
     [ -f "$shipped" ] || continue   # the check below names it
     for lic in $(named "$shipped"); do
         [ -s "$lic" ] || die "$pkg's copyright names $lic, which isn't there"
