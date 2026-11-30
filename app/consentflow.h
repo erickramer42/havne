@@ -128,6 +128,9 @@ public:
     void begin(ecuio_session_t* session, const ConsentNeed& need);
     void poll(uint32_t channels);
     void end();
+    // GUI thread: job on the worker the teardown drains, done back here
+    void runJob(std::function<QVariantMap()> job,
+                std::function<void(const QVariantMap&)> done);
     // Any thread: returns once every job posted has run
     void drain();
     // GUI thread: runs what is posted, then stops the worker
@@ -169,7 +172,7 @@ signals:
     void unlockAnswered(int channel, bool ok, const QString& words);
 
 private:
-    void post(std::function<void()> job);
+    void post(std::function<void()> job, bool counted = true);
     void work();
     void log(const QString& line);
     void decline(const QString& line);

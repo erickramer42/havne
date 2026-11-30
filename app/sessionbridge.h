@@ -21,6 +21,7 @@
 #include "conditionmodel.h"
 #include "conditionstore.h"
 #include "consentflow.h"
+#include "operationflow.h"
 #include "framelistmodel.h"
 #include "hostclock.h"
 #include "signallistmodel.h"
@@ -209,8 +210,8 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // (ConditionStore) or, on a replay, the recording's own copy, one row
     // per condition, judged while a session runs
     Q_PROPERTY(ConditionModel* conditionModel READ conditionModel CONSTANT)
-    // A plugin's consent and its unlocks (ADR-0066, consentflow.h)
     Q_PROPERTY(ConsentFlow* consent READ consent CONSTANT)
+    Q_PROPERTY(OperationFlow* operation MEMBER m_operation CONSTANT)
     // Why a saved edit isn't judged yet ("applies when this recording
     // ends"), "" when the set judged is the one saved
     Q_PROPERTY(QString conditionsPending READ conditionsPending NOTIFY
