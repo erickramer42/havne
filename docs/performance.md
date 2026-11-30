@@ -538,10 +538,36 @@ timing: one Single Frame DID at a median interval of 6.14 ms (the model
 17.12 ms). The next request followed each three-frame reply at the count
 digit's pace, with no late prompt; the late prompt of about 100 ms
 ([ADR-0056](adr/0056-analysis-log.md)'s appendix of 2026-11-08) came on
-the firmware before it, and no car run has used 1.1.10.426 in ELM mode
-yet. The model's link takes 0.5 ms each way, a character 10 us (a USB
-virtual COM port, no UART) and a command 0.6 ms; `PacingTest` holds
-both within 10%.
+the firmware before it; T6 (below) is the first car run on 1.1.10.426
+in ELM mode. The model's link takes 0.5 ms each way, a character 10 us
+(a USB virtual COM port, no UART) and a command 0.6 ms; `PacingTest`
+holds both within 10%.
+
+#### The rate classes on the car (2026-11-30)
+
+The car's T6 run, `obd2` whole and packed through the VX in ELM mode,
+asked 46.9 requests a second; the fast class refreshed at a P50 of
+62-65 ms and the slowest signal, Coolant Temp, at 318 ms (311 ms through
+J2534 the same day). With two fast requests to each slow one, a slow lap
+is the slowest P50 times the requests a second: about 15 requests, five
+slow packs. The model's car PIDs stopped at the third bitmap, so it
+asked four (259 ms). The six bitmaps of
+[2026-10-25-vehicle](bench-sessions/2026-10-25-vehicle.md) add six slow
+PIDs (0x62, 0x63, 0x67, 0x68, 0x8E, 0xA6), the fifth pack:
+
+| T6 | Car | Model |
+|---|---|---|
+| VX ELM, requests a second | 46.9 | 47.9 |
+| VX ELM, slow lap in requests | 14.9 | 15.7 |
+| VX ELM, fast P50 | 62-65 ms | 57-66 ms |
+| VX J2534, requests a second | 48.2 | 57.1 |
+| VX J2534, slow lap in requests | 15.0 | 15.0 |
+
+The P50s read at a bucket's top (12.5% steps), so the model's laps are
+upper bounds. `PacingTest` holds T6's pace in ELM mode within 10% and
+both laps within 1.5 requests. The J2534 run's pace is the model's at a
+20 ms floor (48.8 at D5's shape), not at J2534's 5 ms; its cause isn't
+known.
 
 #### Two modules through the VX (Known Issue #42)
 

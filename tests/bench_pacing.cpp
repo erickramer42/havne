@@ -227,9 +227,11 @@ void print_car(const car_row& c)
         std::printf("%-32s refused: %s\n", c.shape.label, why.c_str());
         return;
     }
-    const double model = b.run().requests_per_s();
-    std::printf("%-32s %8.1f %8.1f %+7.1f%%\n", c.shape.label, model, c.car,
-                100.0 * (model - c.car) / c.car);
+    const pacing::bench_result res = b.run();
+    const double model = res.requests_per_s();
+    std::printf("%-32s %8.1f %8.1f %+7.1f%% %9.1f\n", c.shape.label, model,
+                c.car, 100.0 * (model - c.car) / c.car,
+                cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0);
 }
 
 } // namespace
@@ -297,9 +299,12 @@ int main(int argc, char** argv)
          138.4},
         {{"D3 MX+, obd2", mx, -1, true, {}, 0, car}, 40.9},
         {{"D8 MX+, obd2, gap=0", mx, 0, true, {}, 0, car}, 41.9},
+        {{"T6 VX ELM, obd2 (worst 318)", elm, -1, true, {}, 0, car}, 46.9},
+        {{"T6 VX J2534, obd2 (worst 311)", vx_j2534(), -1, true, {}, 0, car},
+         48.2},
     };
-    std::printf("\n%-32s %8s %8s %8s\n", "the car's run", "model", "car",
-                "off");
+    std::printf("\n%-32s %8s %8s %8s %9s\n", "the car's run", "model", "car",
+                "off", "worst ms");
     for (const car_row& c : cars) {
         print_car(c);
     }
