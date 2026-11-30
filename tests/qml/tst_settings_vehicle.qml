@@ -569,7 +569,7 @@ SettingsKit {
     function test_controlsLockWhileAConnectIsInFlight() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
-        Harness.armFakeKnob("ECUIO_FAKE_OPEN_DELAY_MS", "1500")
+        Harness.armFakeKnob("ECUIO_FAKE_OPEN_DELAY_MS", "300")
         const page = createPage()
         page.j2534Devices = [{ vendorName: "Fake", dllPath: Harness.fakeDllPath,
                                architecture: "x64" }]
