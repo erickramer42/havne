@@ -3,6 +3,8 @@
 #          UDS 0x19 on mock://, the loop, and its lines against havne-cli
 #          enhanced-codes (HAVNE_CLI), field for field
 
+import time
+
 import pytest
 
 import havne
@@ -133,3 +135,68 @@ def test_a_module_that_could_not_be_opened_is_not_reached(monkeypatch):
         monkeypatch.setattr(s, "module_codes", lambda channel=0: closed)
         reports, not_reached = s.read_all_module_codes()
     assert reports == [] and not_reached == 1
+
+
+def test_a_module_clear_needs_the_caller_s_word():
+    with havne.Session("mock://py") as s:
+        with pytest.raises(ValueError):
+            s.clear_module_codes(0)
+
+
+@pytest.mark.parametrize("running,moving,flags", [
+    (False, False, 0),
+    (False, True, c.ECUIO_CLEAR_ALLOW_MOVING),
+    (True, False, c.ECUIO_CLEAR_ALLOW_RUNNING),
+    (True, True, c.ECUIO_CLEAR_ALLOW_RUNNING | c.ECUIO_CLEAR_ALLOW_MOVING),
+])
+def test_a_module_clear_passes_the_caller_s_word(monkeypatch, running, moving, flags):
+    from havne import session as module
+    calls = []
+
+    def take(handle, targets, count, given):
+        calls.append(([(targets[k].channel, targets[k].generation, targets[k].group)
+                       for k in range(count)], given))
+        return 0
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_module_codes", take)
+    with havne.Session("mock://py") as s:
+        assert s.clear_module_codes(0, confirm=True, engine_running=running,
+                                    moving=moving) == 0
+    assert calls == [([(0, 0, c.ECUIO_MODULE_CLEAR_ALL)], flags)]
+
+
+def test_a_module_clear_of_several_leaves_a_moved_report_out(monkeypatch):
+    from havne import session as module
+    calls = []
+    reports = {0: 5, 1: 9, 2: 7}
+
+    def take(handle, targets, count, flags):
+        asked = [(targets[k].channel, targets[k].generation) for k in range(count)]
+        calls.append(asked)
+        reports[1] = 10
+        return c.ECUIO_ERR_REPORT_CHANGED if (1, 9) in asked else 0
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_module_codes", take)
+    with havne.Session("mock://py") as s:
+        def codes(channel=0):
+            r = c.ecuio_module_codes_t()
+            r.generation = reports[channel]
+            r.flags = c.ECUIO_MODULE_CODES_COMPLETE
+            return r
+        monkeypatch.setattr(s, "module_codes", codes)
+        assert s.clear_module_codes([0, 1, 2], confirm=True) == [5, None, 7]
+    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]
+
+
+def test_a_module_clear_of_the_simulated_car_takes_its_codes():
+    with havne.Session("mock://py") as s:
+        s.start()
+        assert s.wait_module_codes(s.read_module_codes(0)).held == len(CODES)
+        s.clear_module_codes(0, confirm=True)
+        until = time.monotonic() + 10
+        while time.monotonic() < until and s.module_codes(0).clear == c.ECUIO_CLEAR_NONE:
+            time.sleep(0.05)
+        assert s.module_codes(0).clear == c.ECUIO_CLEAR_CLEARED
+        done = c.ECUIO_MODULE_CODES_COMPLETE | c.ECUIO_MODULE_CODES_READING
+        until = time.monotonic() + 10
+        while time.monotonic() < until and s.module_codes(0).flags & done !=                 c.ECUIO_MODULE_CODES_COMPLETE:
+            time.sleep(0.05)
+        assert s.module_codes(0).held == 0
