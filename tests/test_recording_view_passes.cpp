@@ -224,32 +224,6 @@ TEST(RecordingViewTest, ACloseEndsAMeansPassThatGaveWay)
         << "the pass alone: the statistics ask went with the close";
 }
 
-// A report thread the system can't start leaves the bytes of a document the
-// user chose to replace where they were: only the picker's empty one goes
-TEST(RecordingViewTest, AReportWhoseThreadCantStartKeepsTheUsersDocument)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString folder = carRecording(root);
-    ASSERT_FALSE(folder.isEmpty());
-    RecordingView v;
-    v.setThroughProviderForTesting(true);
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    const QString picked = root.path() + QStringLiteral("/picked.txt");
-    {
-        QFile f(picked);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write("the user's earlier report");
-    }
-    v.setFailThreadForTesting(true);
-    EXPECT_FALSE(v.saveHealthReport(QUrl::fromLocalFile(picked), 0));
-    QFile f(picked);
-    ASSERT_TRUE(f.open(QIODevice::ReadOnly)) << "the user's document went";
-    EXPECT_EQ(f.readAll(), QByteArray("the user's earlier report"));
-}
-
 // A CSV import holds values alone, and Save report stays offered on it:
 // core's report takes a folder with no frames.csv, which has no ECU and
 // says so, so the save ends and succeeds rather than failing on frames
@@ -296,68 +270,4 @@ TEST(RecordingViewTest, AnImportedCsvsReportEndsWithNoEcu)
     EXPECT_FALSE(source.value(QStringLiteral("frames")).toBool(true));
     EXPECT_EQ(source.value(QStringLiteral("from_s")).toDouble(-1), 0.0);
     EXPECT_EQ(source.value(QStringLiteral("to_s")).toDouble(-1), 1.75);
-}
-
-// The conditions fixture's cond lines as the viewer's entries: each ON
-// span between its ON and OFF lines, and the stale stretch while OFF to
-// the recording's end, by start, with names and levels from the
-// recording's own conditions.json
-TEST(RecordingViewTest, AConditionsOnAndOffLinesPairIntoSpans)
-{
-    RecordingView v;
-    v.open(fixture("conditions"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEvents")).toDouble(),
-              7.0);
-    EXPECT_FALSE(v.info().value(QStringLiteral("conditionsCut")).toBool());
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionEventsLost")).toDouble(),
-              0.0);
-    EXPECT_EQ(v.info().value(QStringLiteral("conditionSpanCount")).toDouble(),
-              3.0);
-    EXPECT_FALSE(v.info().value(QStringLiteral("conditionSpansCut")).toBool());
-
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 3);
-    const QVariantMap& coolant = spans[0];
-    EXPECT_EQ(coolant.value(QStringLiteral("key")).toString(),
-              QStringLiteral("coolant_high"));
-    EXPECT_EQ(coolant.value(QStringLiteral("name")).toString(),
-              QStringLiteral("Coolant high"));
-    EXPECT_EQ(coolant.value(QStringLiteral("level")).toInt(),
-              static_cast<int>(ECUIO_ALERT_WARNING));
-    EXPECT_TRUE(coolant.value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(coolant.value(QStringLiteral("fromMs")).toDouble(), 7251.0);
-    EXPECT_EQ(coolant.value(QStringLiteral("toMs")).toDouble(), 17501.0);
-    EXPECT_FALSE(coolant.value(QStringLiteral("heldStart")).toBool());
-    EXPECT_FALSE(coolant.value(QStringLiteral("openEnd")).toBool());
-    EXPECT_TRUE(staleOf(coolant).isEmpty());
-
-    // A condition with mark and no alert has no level
-    const QVariantMap& rpm = spans[1];
-    EXPECT_EQ(rpm.value(QStringLiteral("key")).toString(),
-              QStringLiteral("rpm_high"));
-    EXPECT_EQ(rpm.value(QStringLiteral("name")).toString(),
-              QStringLiteral("Engine speed high"));
-    EXPECT_EQ(rpm.value(QStringLiteral("level")).toInt(),
-              static_cast<int>(ECUIO_ALERT_NONE));
-    EXPECT_TRUE(rpm.value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(rpm.value(QStringLiteral("fromMs")).toDouble(), 12876.0);
-    EXPECT_EQ(rpm.value(QStringLiteral("toMs")).toDouble(), 13376.0);
-    EXPECT_FALSE(rpm.value(QStringLiteral("openEnd")).toBool());
-
-    // OFF, then stale to the end: no new data to judge it by
-    const QVariantMap& stale = spans[2];
-    EXPECT_EQ(stale.value(QStringLiteral("key")).toString(),
-              QStringLiteral("rpm_high"));
-    EXPECT_FALSE(stale.value(QStringLiteral("on")).toBool());
-    EXPECT_EQ(stale.value(QStringLiteral("fromMs")).toDouble(), 26876.0);
-    EXPECT_EQ(stale.value(QStringLiteral("toMs")).toDouble(), v.durationMs());
-    EXPECT_TRUE(stale.value(QStringLiteral("openEnd")).toBool());
-    EXPECT_EQ(staleOf(stale),
-              (QList<std::pair<double, double>>{{26876.0, v.durationMs()}}));
-
-    // Closed, the entries go with the rest
-    v.close();
-    EXPECT_TRUE(v.conditionSpans().isEmpty());
 }

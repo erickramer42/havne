@@ -385,7 +385,7 @@ ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534Adoption|
 
 `gtest_discover_tests` registers each case with ctest as
 `Suite.Case`. Anchor `-R` on the suite name, because `-R Signal` also
-matches `BridgeTest.SignalBatchesAreCoalesced`. The suites and what
+matches `BridgeTest.SignalRoleNamesMatchQmlBindings`. The suites and what
 each one covers are listed in [testing.md](testing.md).
 
 **QML tests** (`test_qml`, Qt Quick Test) load the app's QML module,

@@ -47,332 +47,315 @@ TEST(BridgeTest, AsyncConnectOpensOffGuiThread)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A slow vendor teardown runs off the GUI thread. With PassThruDisconnect
- * stalled, disconnectSession returns at once with the session already
- * gone as far as the UI can tell; `disconnecting` holds, and refuses a
- * connect, until the teardown ends; the log brackets it. */
-TEST(BridgeTest, DisconnectTearsDownOffGuiThread)
+TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
 {
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
+    {
+        FakeHooks hooks;
+        ASSERT_TRUE(hooks.load());
 
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
-    const unsigned long disconnects_before = hooks.disconnect_count();
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        const unsigned long disconnects_before = hooks.disconnect_count();
 
-    FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "800");
-    QElapsedTimer clock;
-    clock.start();
-    bridge.disconnectSession();
-    EXPECT_LT(clock.elapsed(), 300) << "disconnectSession blocked on the teardown";
-    EXPECT_FALSE(bridge.connected());
-    EXPECT_TRUE(bridge.disconnecting());
-    EXPECT_EQ(bridge.linkState(), QStringLiteral("disconnected"));
-    EXPECT_TRUE(bridge.currentUri().isEmpty());
+        FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "800");
+        QElapsedTimer clock;
+        clock.start();
+        bridge.disconnectSession();
+        EXPECT_LT(clock.elapsed(), 300)
+            << "disconnectSession blocked on the teardown";
+        EXPECT_FALSE(bridge.connected());
+        EXPECT_TRUE(bridge.disconnecting());
+        EXPECT_EQ(bridge.linkState(), QStringLiteral("disconnected"));
+        EXPECT_TRUE(bridge.currentUri().isEmpty());
 
-    // No connect while the adapter is still closing
-    EXPECT_FALSE(bridge.connectSession(fakeUri()).isEmpty());
-    bridge.connectSessionAsync(fakeUri());
-    EXPECT_FALSE(bridge.connecting());
+        // No connect while the adapter is still closing
+        EXPECT_FALSE(bridge.connectSession(fakeUri()).isEmpty());
+        bridge.connectSessionAsync(fakeUri());
+        EXPECT_FALSE(bridge.connecting());
 
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); }, 10000, 10));
-    EXPECT_GE(clock.elapsed(), 700) << "the stall never reached the teardown";
-    EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
+        ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); },
+                              10000, 10));
+        EXPECT_GE(clock.elapsed(), 700)
+            << "the stall never reached the teardown";
+        EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
 
-    ASSERT_GE(log.size(), 3);
-    EXPECT_TRUE(log.at(log.size() - 3).startsWith(QStringLiteral("Disconnecting: ")));
-    EXPECT_TRUE(log.at(log.size() - 2).startsWith(QStringLiteral("Delivery: ")));
-    EXPECT_TRUE(log.last().startsWith(QStringLiteral("Disconnected: ")));
+        ASSERT_GE(log.size(), 3);
+        EXPECT_TRUE(log.at(log.size() - 3)
+                        .startsWith(QStringLiteral("Disconnecting: ")));
+        EXPECT_TRUE(
+            log.at(log.size() - 2).startsWith(QStringLiteral("Delivery: ")));
+        EXPECT_TRUE(log.last().startsWith(QStringLiteral("Disconnected: ")));
 
-    // The adapter is free again once the teardown has ended
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
+        // The adapter is free again once the teardown has ended
+        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        FakeHooks hooks;
+        ASSERT_TRUE(hooks.load());
 
-/* A bridge destroyed mid-teardown waits for it: the destructor joins the
- * teardown thread before shutting core down, and the dropped completion
- * never runs against the freed bridge. */
-TEST(BridgeTest, DestroyedMidDisconnectWaitsForTeardown)
-{
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
+        auto bridge = std::make_unique<SessionBridge>();
+        ASSERT_TRUE(bridge->connectSession(fakeUri()).isEmpty());
+        const unsigned long disconnects_before = hooks.disconnect_count();
 
-    auto bridge = std::make_unique<SessionBridge>();
-    ASSERT_TRUE(bridge->connectSession(fakeUri()).isEmpty());
-    const unsigned long disconnects_before = hooks.disconnect_count();
+        FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "500");
+        bridge->disconnectSession();
+        ASSERT_TRUE(bridge->disconnecting());
 
-    FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "500");
-    bridge->disconnectSession();
-    ASSERT_TRUE(bridge->disconnecting());
-
-    QElapsedTimer clock;
-    clock.start();
-    bridge.reset();
-    EXPECT_GE(clock.elapsed(), 300) << "the destructor didn't wait for the teardown";
-    EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
-    spinLoop(50);   // the dropped completion must not run
-}
-
-/* The adapter's session in the activity log, right after "Connected:",
- * from the fake's own readings. */
-TEST(BridgeTest, ConnectLogsTheAdaptersSession)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
-    ASSERT_GE(log.size(), 2);
-    EXPECT_TRUE(log.at(log.size() - 2).startsWith(QStringLiteral("Connected: ")));
-    EXPECT_EQ(log.last().toStdString(),
-              "Session: x64 DLL, through the surrogate; ISO 15765 at 500000 baud; "
-              "profile raw, channel 0x7E8/0x7E0 (rx/tx); battery 13.8 V; "
-              "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
-    /* What Settings keeps for the device, and none past the session */
-    EXPECT_EQ(bridge.adapterVersions().toStdString(),
-              "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_TRUE(bridge.adapterVersions().isEmpty());
-}
-
-/* The probe's answer reaches the activity log once: the fake's ECU lists
- * every linear PID J1979 defines, with 01, 41 and 7F, across its six
- * bitmaps, so nothing the set asks is dropped. The fake answers packed
- * requests, so a second line says so, and nothing more follows. */
-TEST(BridgeTest, ConnectLogsWhatTheEcuSupports)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri = QStringLiteral("j2534://%1")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    const auto ecu_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8:"));
-    };
-    ASSERT_TRUE(spinUntil([&]() { return ecu_lines().size() >= 2; }, 5000))
-        << ecu_lines().join('\n').toStdString();
-    spinLoop(300);
-    ASSERT_EQ(ecu_lines().size(), 2) << ecu_lines().join('\n').toStdString();
-    EXPECT_EQ(ecu_lines().at(0).toStdString(),
-              "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped");
-    EXPECT_EQ(ecu_lines().at(1).toStdString(),
-              "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped; "
-              "several PIDs per request");
-
-    /* Identification (ADR-0021) logs one line once every item has an
-     * outcome: the fake's FAKE values, and the two DIDs it refuses. */
-    const auto identity_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8 identity:"));
-    };
-    ASSERT_TRUE(spinUntil([&]() { return !identity_lines().isEmpty(); }, 5000))
-        << "no identity line in the log";
-    spinLoop(300);
-    ASSERT_EQ(identity_lines().size(), 1) << identity_lines().join('\n').toStdString();
-    EXPECT_EQ(identity_lines().first().toStdString(),
-              "ECU 0x7E8 identity: VIN FAKEJ2534VIN00001; CALID FAKECAL-01; "
-              "CVN DE AD BE EF; ECU name FAKE-ECM; part number FAKE-PART-0001; "
-              "software number FAKE-SW-0001; software version FAKE 1.0; "
-              "supplier FAKE SUPPLIER; ECU serial FAKE-SERIAL-000001; "
-              "VIN (F190) FAKEJ2534VIN00001; hardware number FAKE-HW-01; "
-              "2 refused: 22 F1 94 (7F 22 31), 22 F1 95 (7F 22 31)");
-
-    /* Diagnostics (ADR-0037) log one line once the list has settled:
-     * the fake ECU's codes, readiness and freeze frame */
-    const auto diagnostics_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8 diagnostics:"));
-    };
-    ASSERT_TRUE(
-        spinUntil([&]() { return !diagnostics_lines().isEmpty(); }, 5000))
-        << "no diagnostics line in the log";
-    spinLoop(300);
-    ASSERT_EQ(diagnostics_lines().size(), 1)
-        << diagnostics_lines().join('\n').toStdString();
-    EXPECT_EQ(diagnostics_lines().first().toStdString(),
-              kFakeEcuDiagnosticsLine);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-/* ADR-0060 in the app: with ?session=03 each module's session has a line
- * of its own, once; the module with none is named with its refusal and
- * read in the default session; the support lines end with the session in
- * force; Disconnect names the module returning to the default session; a
- * recording keeps every one of them as a note */
-TEST(BridgeTest, AnExtendedSessionNamesEachModulesSessionOnce)
-{
-    FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
-    /* Paced by its replies, the range's scan spans two ticks or more
-     * only when each reply takes a while (well under the 100 ms wait) */
-    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri =
-        QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,D800-D803,"
-                       "7E9:D801&session=03&identify=0&diagnose=0")
-            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    const QString entered =
-        QStringLiteral("ECU 0x7E8: reading in the extended session (50 03)");
-    const QString refused = QStringLiteral(
-        "ECU 0x7E9: refused the extended session (subFunctionNotSupported, "
-        "7F 10 12): reading in the default session");
-    ASSERT_TRUE(spinUntil(
-        [&]() { return log.contains(entered) && log.contains(refused); }, 5000))
-        << log.join('\n').toStdString();
-    spinLoop(300);
-    EXPECT_EQ(log.count(entered), 1) << log.join('\n').toStdString();
-    EXPECT_EQ(log.count(refused), 1) << log.join('\n').toStdString();
-    const auto support = [&log](const QString& ecu) {
-        QStringList out;
-        for (const QString& l : log.filter(ecu)) {
-            if (l.contains(QStringLiteral(" requests")) ||
-                l.contains(QStringLiteral(" request,"))) {
-                out << l;
-            }
+        QElapsedTimer clock;
+        clock.start();
+        bridge.reset();
+        EXPECT_GE(clock.elapsed(), 300)
+            << "the destructor didn't wait for the teardown";
+        EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
+        spinLoop(50); // the dropped completion must not run
+    }
+    {
+        SessionBridge bridge;
+        const QString uri = QStringLiteral("j2534://%1")
+                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        {
+            FakeEnvArm refuse("ECUIO_FAKE_FILTER_STATUS", "7");
+            EXPECT_EQ(
+                bridge.connectSession(uri).toStdString(),
+                "the adapter's driver refused: PassThruStartMsgFilter "
+                "returned status 7 (0x7, ERR_FAILED): fake_j2534: "
+                "PassThruStartMsgFilter refused (ECUIO_FAKE_FILTER_STATUS)");
+            EXPECT_FALSE(bridge.connected());
         }
-        return out;
-    };
-    ASSERT_FALSE(support(QStringLiteral("ECU 0x7E8: ")).isEmpty());
-    ASSERT_FALSE(support(QStringLiteral("ECU 0x7E9: ")).isEmpty());
-    /* the range's steps report after the entry, so a repeat would show */
-    EXPECT_GE(log.mid(log.indexOf(entered))
-                  .filter(QStringLiteral("ECU 0x7E8: "))
-                  .size(),
-              3)
-        << log.join('\n').toStdString();
-    EXPECT_TRUE(support(QStringLiteral("ECU 0x7E8: "))
-                    .last()
-                    .endsWith(QStringLiteral("; extended session")))
-        << support(QStringLiteral("ECU 0x7E8: ")).last().toStdString();
-    for (const QString& l : support(QStringLiteral("ECU 0x7E9: "))) {
-        EXPECT_TRUE(l.endsWith(QStringLiteral("; default session")))
-            << l.toStdString();
-    }
-    const QString folder = bridge.recordingFolder();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const QString returned =
-        QStringLiteral("ECU 0x7E8: returning to the default session (10 01)");
-    EXPECT_EQ(log.count(returned), 1) << log.join('\n').toStdString();
-    EXPECT_FALSE(
-        log.join('\n').contains(QStringLiteral("ECU 0x7E9: returning")));
-    const QByteArray events =
-        readFile(folder + QStringLiteral("/events.log")).replace("\r\n", "\n");
-    for (const QString& line : {entered, refused, returned}) {
-        EXPECT_TRUE(events.contains(("  note  " + line + "\n").toUtf8()))
-            << line.toStdString() << "\n"
-            << events.toStdString();
-    }
-}
-
-/* Without ?session=03 the same modules give no session line and no
- * session part in their support lines (the module scans two DIDs, so it
- * reports something) */
-TEST(BridgeTest, WithoutASessionNoSessionIsNamed)
-{
-    FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri =
-        QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801"
-                       "&identify=0&diagnose=0")
-            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    ASSERT_TRUE(spinUntil(
-        [&]() { return !log.filter(QStringLiteral("ECU 0x7E9: ")).isEmpty(); },
-        5000))
-        << log.join('\n').toStdString();
-    spinLoop(300);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const QString all = log.join('\n');
-    EXPECT_FALSE(all.contains(QStringLiteral("session (")));
-    EXPECT_FALSE(all.contains(QStringLiteral("; extended session")));
-    EXPECT_FALSE(all.contains(QStringLiteral("; default session")));
-    EXPECT_FALSE(all.contains(QStringLiteral("returning to the default")));
-}
-
-/* A session of six modules: the session line lists the info's four and
- * counts the rest, and the modules past them get their ECU lines too */
-TEST(BridgeTest, ASessionOfSixModulesNamesTheRestAndReportsEachOne)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri =
-        QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801,"
-                       "7EA:D800-D801,7EB:D800-D801,7EC:D800-D801,"
-                       "7ED:D800-D801&identify=0&diagnose=0")
-            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    const QStringList session = log.filter(QStringLiteral("Session: "));
-    ASSERT_EQ(session.size(), 1) << log.join('\n').toStdString();
-    EXPECT_TRUE(session.first().contains(QStringLiteral(
-        "channels 0x7E8/0x7E0, 0x7E9/0x7E1, 0x7EA/0x7E2, 0x7EB/0x7E3 "
-        "and 2 more (rx/tx)")))
-        << session.first().toStdString();
-    ASSERT_TRUE(spinUntil(
-        [&]() {
-            return !log.filter(QStringLiteral("ECU 0x7EC: ")).isEmpty() &&
-                   !log.filter(QStringLiteral("ECU 0x7ED: ")).isEmpty();
-        },
-        10000))
-        << log.join('\n').toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-/* A second connect from the same bridge names the session again: what was
- * written is per connect */
-TEST(BridgeTest, AReconnectNamesTheSessionAgain)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri = QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C"
-                                       "&session=03&identify=0&diagnose=0")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    const QString entered =
-        QStringLiteral("ECU 0x7E8: reading in the extended session (50 03)");
-    for (int n = 1; n <= 2; ++n) {
         ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-        ASSERT_TRUE(spinUntil([&]() { return log.count(entered) == n; }, 5000))
-            << "connect " << n << "\n"
-            << log.join('\n').toStdString();
+        EXPECT_TRUE(bridge.connected());
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
 }
 
-/* A session that opens but won't start (the adapter refuses the obd2
- * channel's filter) fails the connect with the cause, and the bridge
- * keeps no session: a second connect works once the refusal is gone. */
-TEST(BridgeTest, RefusedStartNamesItsCauseAndLeavesNoSession)
+TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
 {
-    SessionBridge bridge;
-    const QString uri = QStringLiteral("j2534://%1")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
     {
-        FakeEnvArm refuse("ECUIO_FAKE_FILTER_STATUS", "7");
-        EXPECT_EQ(bridge.connectSession(uri).toStdString(),
-                  "the adapter's driver refused: PassThruStartMsgFilter "
-                  "returned status 7 (0x7, ERR_FAILED): fake_j2534: "
-                  "PassThruStartMsgFilter refused (ECUIO_FAKE_FILTER_STATUS)");
-        EXPECT_FALSE(bridge.connected());
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_GE(log.size(), 2);
+        EXPECT_TRUE(
+            log.at(log.size() - 2).startsWith(QStringLiteral("Connected: ")));
+        EXPECT_EQ(log.last().toStdString(),
+                  "Session: x64 DLL, through the surrogate; ISO 15765 at "
+                  "500000 baud; "
+                  "profile raw, channel 0x7E8/0x7E0 (rx/tx); battery 13.8 V; "
+                  "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
+        /* What Settings keeps for the device, and none past the session */
+        EXPECT_EQ(bridge.adapterVersions().toStdString(),
+                  "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(bridge.adapterVersions().isEmpty());
     }
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    EXPECT_TRUE(bridge.connected());
-    ASSERT_TRUE(disconnectAndWait(bridge));
+    {
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const QString uri = QStringLiteral("j2534://%1")
+                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        const auto ecu_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8:"));
+        };
+        ASSERT_TRUE(spinUntil([&]() { return ecu_lines().size() >= 2; }, 5000))
+            << ecu_lines().join('\n').toStdString();
+        spinLoop(300);
+        ASSERT_EQ(ecu_lines().size(), 2)
+            << ecu_lines().join('\n').toStdString();
+        EXPECT_EQ(ecu_lines().at(0).toStdString(),
+                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped");
+        EXPECT_EQ(ecu_lines().at(1).toStdString(),
+                  "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped; "
+                  "several PIDs per request");
+
+        /* Identification (ADR-0021) logs one line once every item has an
+         * outcome: the fake's FAKE values, and the two DIDs it refuses. */
+        const auto identity_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 identity:"));
+        };
+        ASSERT_TRUE(
+            spinUntil([&]() { return !identity_lines().isEmpty(); }, 5000))
+            << "no identity line in the log";
+        spinLoop(300);
+        ASSERT_EQ(identity_lines().size(), 1)
+            << identity_lines().join('\n').toStdString();
+        EXPECT_EQ(
+            identity_lines().first().toStdString(),
+            "ECU 0x7E8 identity: VIN FAKEJ2534VIN00001; CALID FAKECAL-01; "
+            "CVN DE AD BE EF; ECU name FAKE-ECM; part number FAKE-PART-0001; "
+            "software number FAKE-SW-0001; software version FAKE 1.0; "
+            "supplier FAKE SUPPLIER; ECU serial FAKE-SERIAL-000001; "
+            "VIN (F190) FAKEJ2534VIN00001; hardware number FAKE-HW-01; "
+            "2 refused: 22 F1 94 (7F 22 31), 22 F1 95 (7F 22 31)");
+
+        /* Diagnostics (ADR-0037) log one line once the list has settled:
+         * the fake ECU's codes, readiness and freeze frame */
+        const auto diagnostics_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 diagnostics:"));
+        };
+        ASSERT_TRUE(
+            spinUntil([&]() { return !diagnostics_lines().isEmpty(); }, 5000))
+            << "no diagnostics line in the log";
+        spinLoop(300);
+        ASSERT_EQ(diagnostics_lines().size(), 1)
+            << diagnostics_lines().join('\n').toStdString();
+        EXPECT_EQ(diagnostics_lines().first().toStdString(),
+                  kFakeEcuDiagnosticsLine);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
+        /* Paced by its replies, the range's scan spans two ticks or more
+         * only when each reply takes a while (well under the 100 ms wait) */
+        FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        bridge.setRecording(true);
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const QString uri =
+            QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,D800-D803,"
+                           "7E9:D801&session=03&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        const QString entered = QStringLiteral(
+            "ECU 0x7E8: reading in the extended session (50 03)");
+        const QString refused = QStringLiteral(
+            "ECU 0x7E9: refused the extended session (subFunctionNotSupported, "
+            "7F 10 12): reading in the default session");
+        ASSERT_TRUE(spinUntil(
+            [&]() { return log.contains(entered) && log.contains(refused); },
+            5000))
+            << log.join('\n').toStdString();
+        spinLoop(300);
+        EXPECT_EQ(log.count(entered), 1) << log.join('\n').toStdString();
+        EXPECT_EQ(log.count(refused), 1) << log.join('\n').toStdString();
+        const auto support = [&log](const QString& ecu) {
+            QStringList out;
+            for (const QString& l : log.filter(ecu)) {
+                if (l.contains(QStringLiteral(" requests")) ||
+                    l.contains(QStringLiteral(" request,"))) {
+                    out << l;
+                }
+            }
+            return out;
+        };
+        ASSERT_FALSE(support(QStringLiteral("ECU 0x7E8: ")).isEmpty());
+        ASSERT_FALSE(support(QStringLiteral("ECU 0x7E9: ")).isEmpty());
+        /* the range's steps report after the entry, so a repeat would show */
+        EXPECT_GE(log.mid(log.indexOf(entered))
+                      .filter(QStringLiteral("ECU 0x7E8: "))
+                      .size(),
+                  3)
+            << log.join('\n').toStdString();
+        EXPECT_TRUE(support(QStringLiteral("ECU 0x7E8: "))
+                        .last()
+                        .endsWith(QStringLiteral("; extended session")))
+            << support(QStringLiteral("ECU 0x7E8: ")).last().toStdString();
+        for (const QString& l : support(QStringLiteral("ECU 0x7E9: "))) {
+            EXPECT_TRUE(l.endsWith(QStringLiteral("; default session")))
+                << l.toStdString();
+        }
+        const QString folder = bridge.recordingFolder();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        const QString returned = QStringLiteral(
+            "ECU 0x7E8: returning to the default session (10 01)");
+        EXPECT_EQ(log.count(returned), 1) << log.join('\n').toStdString();
+        EXPECT_FALSE(
+            log.join('\n').contains(QStringLiteral("ECU 0x7E9: returning")));
+        const QByteArray events =
+            readFile(folder + QStringLiteral("/events.log"))
+                .replace("\r\n", "\n");
+        for (const QString& line : {entered, refused, returned}) {
+            EXPECT_TRUE(events.contains(("  note  " + line + "\n").toUtf8()))
+                << line.toStdString() << "\n"
+                << events.toStdString();
+        }
+    }
+    {
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const QString uri =
+            QStringLiteral(
+                "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801"
+                "&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7E9: ")).isEmpty();
+            },
+            5000))
+            << log.join('\n').toStdString();
+        spinLoop(300);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        const QString all = log.join('\n');
+        EXPECT_FALSE(all.contains(QStringLiteral("session (")));
+        EXPECT_FALSE(all.contains(QStringLiteral("; extended session")));
+        EXPECT_FALSE(all.contains(QStringLiteral("; default session")));
+        EXPECT_FALSE(all.contains(QStringLiteral("returning to the default")));
+    }
+    {
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const QString uri =
+            QStringLiteral(
+                "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801,"
+                "7EA:D800-D801,7EB:D800-D801,7EC:D800-D801,"
+                "7ED:D800-D801&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        const QStringList session = log.filter(QStringLiteral("Session: "));
+        ASSERT_EQ(session.size(), 1) << log.join('\n').toStdString();
+        EXPECT_TRUE(session.first().contains(QStringLiteral(
+            "channels 0x7E8/0x7E0, 0x7E9/0x7E1, 0x7EA/0x7E2, 0x7EB/0x7E3 "
+            "and 2 more (rx/tx)")))
+            << session.first().toStdString();
+        ASSERT_TRUE(spinUntil(
+            [&]() {
+                return !log.filter(QStringLiteral("ECU 0x7EC: ")).isEmpty() &&
+                       !log.filter(QStringLiteral("ECU 0x7ED: ")).isEmpty();
+            },
+            10000))
+            << log.join('\n').toStdString();
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        SessionBridge bridge;
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const QString uri =
+            QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C"
+                           "&session=03&identify=0&diagnose=0")
+                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
+        const QString entered = QStringLiteral(
+            "ECU 0x7E8: reading in the extended session (50 03)");
+        for (int n = 1; n <= 2; ++n) {
+            ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+            ASSERT_TRUE(
+                spinUntil([&]() { return log.count(entered) == n; }, 5000))
+                << "connect " << n << "\n"
+                << log.join('\n').toStdString();
+            ASSERT_TRUE(disconnectAndWait(bridge));
+        }
+    }
 }
 
 /* ADR-0027 section 3: the fake's VIN reaches QML only as a salted SHA-256, once

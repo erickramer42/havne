@@ -84,306 +84,251 @@ TEST(BridgeTest, ChannelIdentityTextNamesWhatTheEcuSaid)
               "ECU 0x7E8 identity: nothing asked");
 }
 
-/* The mock's one ECU reports the fake ECU's diagnostics, so the line
- * the activity log and a recording's events.log keep is the same on
- * every platform: logged once, after the Session line */
-TEST(BridgeTest, ConnectLogsTheMocksDiagnostics)
+TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
 {
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    const auto lines = [&log]() {
-        return log.filter(QStringLiteral(" diagnostics: "));
-    };
-    ASSERT_TRUE(spinUntil([&]() { return !lines().isEmpty(); }, 2000))
-        << "no diagnostics line in the log";
-    spinLoop(300);
-    ASSERT_EQ(lines().size(), 1) << lines().join('\n').toStdString();
-    EXPECT_EQ(lines().first().toStdString(), kFakeEcuDiagnosticsLine);
-    EXPECT_GT(
-        log.indexOf(lines().first()),
-        log.indexOf(QStringLiteral("Session: mock transport; profile mock")));
-    ASSERT_TRUE(disconnectAndWait(bridge));
+    {
+        const auto monitor = [](uint8_t id, bool complete) {
+            ecuio_monitor_t m{};
+            m.id = id;
+            m.flags = complete ? ECUIO_MONITOR_COMPLETE : 0;
+            return m;
+        };
 
-    /* ?diagnose=0: no line */
-    log.clear();
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
-                    .isEmpty());
-    spinLoop(300);
-    EXPECT_TRUE(lines().isEmpty()) << lines().join('\n').toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
+        ecuio_channel_diagnostics_t older{};
+        older.flags =
+            ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS;
+        older.rx_id = 0x7E8;
+        older.readiness = ECUIO_DIAG_ANSWERED;
+        older.monitor_count = 4;
+        older.monitors[0] = monitor(0, true);
+        older.monitors[1] = monitor(8, false);
+        older.monitors[2] = monitor(10, false);
+        older.monitors[3] = monitor(14, true);
+        older.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
+        older.lists[ECUIO_DIAG_PENDING].outcome = ECUIO_DIAG_ANSWERED;
+        older.lists[ECUIO_DIAG_PENDING].reported = 5;
+        older.lists[ECUIO_DIAG_PENDING].held = 2;
+        older.lists[ECUIO_DIAG_PENDING].codes[0] = 0x0171;
+        older.lists[ECUIO_DIAG_PENDING].codes[1] = 0x4035;
+        older.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_REFUSED;
+        older.lists[ECUIO_DIAG_PERMANENT].nrc = 0x11;
+        older.freeze = ECUIO_DIAG_ANSWERED;
+        EXPECT_EQ(
+            SessionBridge::channelDiagnosticsText(older).toStdString(),
+            "ECU 0x7E8 diagnostics: MIL off; stored none; pending P0171 C0035 "
+            "and 3 more; permanent refused (7F 0A 11); readiness 2 of 4 "
+            "complete (catalyst, EVAP incomplete); no freeze frame");
 
-/* The diagnostics line's wording: each list as answered, cut, refused
- * or unanswered; readiness with the incomplete monitors by their short
- * names, a compression engine's by its own; the freeze frame's code or
- * its absence; nothing asked */
-TEST(BridgeTest, ChannelDiagnosticsTextNamesWhatTheEcuReported)
-{
-    const auto monitor = [](uint8_t id, bool complete) {
-        ecuio_monitor_t m{};
-        m.id = id;
-        m.flags = complete ? ECUIO_MONITOR_COMPLETE : 0;
-        return m;
-    };
+        ecuio_channel_diagnostics_t diesel{};
+        diesel.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE |
+                       ECUIO_DIAG_READINESS | ECUIO_DIAG_MIL_ON |
+                       ECUIO_DIAG_COMPRESSION | ECUIO_DIAG_FREEZE_FRAME;
+        diesel.rx_id = 0x7E8;
+        diesel.readiness = ECUIO_DIAG_ANSWERED;
+        diesel.monitor_count = 2;
+        diesel.monitors[0] = monitor(8, false);
+        diesel.monitors[1] = monitor(14, false);
+        diesel.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
+        diesel.lists[ECUIO_DIAG_STORED].reported = 1;
+        diesel.lists[ECUIO_DIAG_STORED].held = 1;
+        diesel.lists[ECUIO_DIAG_STORED].codes[0] = 0x2002;
+        diesel.freeze = ECUIO_DIAG_ANSWERED;
+        diesel.freeze_dtc = 0x2002;
+        EXPECT_EQ(
+            SessionBridge::channelDiagnosticsText(diesel).toStdString(),
+            "ECU 0x7E8 diagnostics: MIL on; stored P2002; readiness 0 of 2 "
+            "complete (NMHC catalyst, PM filter incomplete); freeze frame for "
+            "P2002");
 
-    ecuio_channel_diagnostics_t older{};
-    older.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS;
-    older.rx_id = 0x7E8;
-    older.readiness = ECUIO_DIAG_ANSWERED;
-    older.monitor_count = 4;
-    older.monitors[0] = monitor(0, true);
-    older.monitors[1] = monitor(8, false);
-    older.monitors[2] = monitor(10, false);
-    older.monitors[3] = monitor(14, true);
-    older.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
-    older.lists[ECUIO_DIAG_PENDING].outcome = ECUIO_DIAG_ANSWERED;
-    older.lists[ECUIO_DIAG_PENDING].reported = 5;
-    older.lists[ECUIO_DIAG_PENDING].held = 2;
-    older.lists[ECUIO_DIAG_PENDING].codes[0] = 0x0171;
-    older.lists[ECUIO_DIAG_PENDING].codes[1] = 0x4035;
-    older.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_REFUSED;
-    older.lists[ECUIO_DIAG_PERMANENT].nrc = 0x11;
-    older.freeze = ECUIO_DIAG_ANSWERED;
-    EXPECT_EQ(
-        SessionBridge::channelDiagnosticsText(older).toStdString(),
-        "ECU 0x7E8 diagnostics: MIL off; stored none; pending P0171 C0035 "
-        "and 3 more; permanent refused (7F 0A 11); readiness 2 of 4 "
-        "complete (catalyst, EVAP incomplete); no freeze frame");
-
-    ecuio_channel_diagnostics_t diesel{};
-    diesel.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE |
-                   ECUIO_DIAG_READINESS | ECUIO_DIAG_MIL_ON |
-                   ECUIO_DIAG_COMPRESSION | ECUIO_DIAG_FREEZE_FRAME;
-    diesel.rx_id = 0x7E8;
-    diesel.readiness = ECUIO_DIAG_ANSWERED;
-    diesel.monitor_count = 2;
-    diesel.monitors[0] = monitor(8, false);
-    diesel.monitors[1] = monitor(14, false);
-    diesel.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
-    diesel.lists[ECUIO_DIAG_STORED].reported = 1;
-    diesel.lists[ECUIO_DIAG_STORED].held = 1;
-    diesel.lists[ECUIO_DIAG_STORED].codes[0] = 0x2002;
-    diesel.freeze = ECUIO_DIAG_ANSWERED;
-    diesel.freeze_dtc = 0x2002;
-    EXPECT_EQ(
-        SessionBridge::channelDiagnosticsText(diesel).toStdString(),
-        "ECU 0x7E8 diagnostics: MIL on; stored P2002; readiness 0 of 2 "
-        "complete (NMHC catalyst, PM filter incomplete); freeze frame for "
-        "P2002");
-
-    ecuio_channel_diagnostics_t silent{};
-    silent.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
-    silent.rx_id = 0x18DAF110;
-    silent.readiness = ECUIO_DIAG_UNANSWERED;
-    for (ecuio_dtc_list_t& l : silent.lists) {
-        l.outcome = ECUIO_DIAG_UNANSWERED;
-    }
-    silent.freeze = ECUIO_DIAG_REFUSED;
-    silent.freeze_nrc = 0x12;
-    EXPECT_EQ(SessionBridge::channelDiagnosticsText(silent).toStdString(),
-              "ECU 0x18DAF110 diagnostics: stored unanswered; pending "
-              "unanswered; permanent unanswered; readiness unanswered; freeze "
-              "frame refused (7F 02 12)");
-
-    ecuio_channel_diagnostics_t none{};
-    none.rx_id = 0x7E8;
-    EXPECT_EQ(SessionBridge::channelDiagnosticsText(none).toStdString(),
-              "ECU 0x7E8 diagnostics: nothing asked");
-}
-
-/* The page's entry for an ECU (ADR-0037): the mock's report, named and
- * converted as the Diagnostics page shows it, in either unit system */
-TEST(BridgeTest, DiagnosticsEntryIsWhatThePageShows)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
-    ecuio_session_destroy(s);
-
-    const QVariantMap e =
-        SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(e.value("ecu").toString(), QStringLiteral("0x7E8"));
-    EXPECT_TRUE(e.value("asked").toBool());
-    EXPECT_TRUE(e.value("complete").toBool());
-    EXPECT_EQ(e.value("readiness").toString(), QStringLiteral("answered"));
-    EXPECT_TRUE(e.value("mil").toBool());
-    EXPECT_EQ(e.value("dtcCount").toInt(), 3);
-    EXPECT_FALSE(e.value("compression").toBool());
-    EXPECT_EQ(e.value("cycle").toString(), QStringLiteral("answered"));
-
-    const QVariantList lists = e.value("lists").toList();
-    ASSERT_EQ(lists.size(), 3);
-    const QStringList keys = {"stored", "pending", "permanent"};
-    const QList<QStringList> codes = {
-        {"P0301", "P0420", "U0100"}, {"P0171", "C0035", "B1001"}, {"P0420"}};
-    for (int l = 0; l < 3; ++l) {
-        const QVariantMap list = lists.at(l).toMap();
-        EXPECT_EQ(list.value("key").toString(), keys.at(l));
-        EXPECT_EQ(list.value("outcome").toString(), QStringLiteral("answered"));
-        EXPECT_EQ(list.value("codes").toStringList(), codes.at(l));
-        // Each code's title beside it, "" with none (ADR-0044)
-        const QStringList listed = list.value("titles").toStringList();
-        ASSERT_EQ(listed.size(), codes.at(l).size());
-        for (int i = 0; i < listed.size(); ++i) {
-            uint16_t raw = 0;
-            ASSERT_EQ(
-                ecuio_dtc_parse(codes.at(l).at(i).toLatin1().constData(), &raw),
-                ECUIO_OK);
-            EXPECT_EQ(listed.at(i), QString::fromLatin1(ecuio_dtc_title(raw)));
+        ecuio_channel_diagnostics_t silent{};
+        silent.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
+        silent.rx_id = 0x18DAF110;
+        silent.readiness = ECUIO_DIAG_UNANSWERED;
+        for (ecuio_dtc_list_t& l : silent.lists) {
+            l.outcome = ECUIO_DIAG_UNANSWERED;
         }
-        EXPECT_EQ(list.value("more").toInt(), 0);
+        silent.freeze = ECUIO_DIAG_REFUSED;
+        silent.freeze_nrc = 0x12;
+        EXPECT_EQ(
+            SessionBridge::channelDiagnosticsText(silent).toStdString(),
+            "ECU 0x18DAF110 diagnostics: stored unanswered; pending "
+            "unanswered; permanent unanswered; readiness unanswered; freeze "
+            "frame refused (7F 02 12)");
+
+        ecuio_channel_diagnostics_t none{};
+        none.rx_id = 0x7E8;
+        EXPECT_EQ(SessionBridge::channelDiagnosticsText(none).toStdString(),
+                  "ECU 0x7E8 diagnostics: nothing asked");
     }
+    {
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
+        ecuio_channel_diagnostics_t d{};
+        ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
+        ecuio_session_destroy(s);
 
-    const QVariantList monitors = e.value("monitors").toList();
-    QStringList names;
-    for (const QVariant& m : monitors) {
-        names << m.toMap().value("name").toString();
-        EXPECT_TRUE(m.toMap().value("complete").toBool());
-        EXPECT_TRUE(m.toMap().value("cycleEnabled").toBool());
-        EXPECT_TRUE(m.toMap().value("cycleComplete").toBool());
+        const QVariantMap e =
+            SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
+        EXPECT_EQ(e.value("ecu").toString(), QStringLiteral("0x7E8"));
+        EXPECT_TRUE(e.value("asked").toBool());
+        EXPECT_TRUE(e.value("complete").toBool());
+        EXPECT_EQ(e.value("readiness").toString(), QStringLiteral("answered"));
+        EXPECT_TRUE(e.value("mil").toBool());
+        EXPECT_EQ(e.value("dtcCount").toInt(), 3);
+        EXPECT_FALSE(e.value("compression").toBool());
+        EXPECT_EQ(e.value("cycle").toString(), QStringLiteral("answered"));
+
+        const QVariantList lists = e.value("lists").toList();
+        ASSERT_EQ(lists.size(), 3);
+        const QStringList keys = {"stored", "pending", "permanent"};
+        const QList<QStringList> codes = {{"P0301", "P0420", "U0100"},
+                                          {"P0171", "C0035", "B1001"},
+                                          {"P0420"}};
+        for (int l = 0; l < 3; ++l) {
+            const QVariantMap list = lists.at(l).toMap();
+            EXPECT_EQ(list.value("key").toString(), keys.at(l));
+            EXPECT_EQ(list.value("outcome").toString(),
+                      QStringLiteral("answered"));
+            EXPECT_EQ(list.value("codes").toStringList(), codes.at(l));
+            // Each code's title beside it, "" with none (ADR-0044)
+            const QStringList listed = list.value("titles").toStringList();
+            ASSERT_EQ(listed.size(), codes.at(l).size());
+            for (int i = 0; i < listed.size(); ++i) {
+                uint16_t raw = 0;
+                ASSERT_EQ(ecuio_dtc_parse(
+                              codes.at(l).at(i).toLatin1().constData(), &raw),
+                          ECUIO_OK);
+                EXPECT_EQ(listed.at(i),
+                          QString::fromLatin1(ecuio_dtc_title(raw)));
+            }
+            EXPECT_EQ(list.value("more").toInt(), 0);
+        }
+
+        const QVariantList monitors = e.value("monitors").toList();
+        QStringList names;
+        for (const QVariant& m : monitors) {
+            names << m.toMap().value("name").toString();
+            EXPECT_TRUE(m.toMap().value("complete").toBool());
+            EXPECT_TRUE(m.toMap().value("cycleEnabled").toBool());
+            EXPECT_TRUE(m.toMap().value("cycleComplete").toBool());
+        }
+        EXPECT_EQ(
+            names,
+            (QStringList{"Misfire", "Fuel system", "Comprehensive components",
+                         "Catalyst", "Evaporative system", "Oxygen sensor",
+                         "Oxygen sensor heater", "EGR and/or VVT system"}));
+
+        const QVariantMap freeze = e.value("freeze").toMap();
+        EXPECT_EQ(freeze.value("outcome").toString(),
+                  QStringLiteral("answered"));
+        EXPECT_TRUE(freeze.value("stored").toBool());
+        EXPECT_EQ(freeze.value("code").toString(), QStringLiteral("P0301"));
+        const auto value = [](const QVariantMap& f, int i) {
+            return f.value("values").toList().at(i).toMap();
+        };
+        ASSERT_EQ(freeze.value("values").toList().size(), 4);
+        EXPECT_EQ(value(freeze, 0).value("name").toString(),
+                  QStringLiteral("Engine Load"));
+        EXPECT_NEAR(value(freeze, 0).value("value").toDouble(),
+                    0xB3 * 100.0 / 255, 1e-9);
+        EXPECT_EQ(value(freeze, 0).value("decimals").toInt(), 1);
+        EXPECT_EQ(value(freeze, 1).value("name").toString(),
+                  QStringLiteral("Coolant Temp"));
+        EXPECT_EQ(value(freeze, 1).value("value").toDouble(), 90.0);
+        EXPECT_EQ(value(freeze, 1).value("unit").toString(),
+                  QString::fromUtf8("\xC2\xB0"
+                                    "C"));
+        EXPECT_EQ(value(freeze, 2).value("name").toString(),
+                  QStringLiteral("RPM"));
+        EXPECT_EQ(value(freeze, 2).value("value").toDouble(), 3000.0);
+        EXPECT_EQ(value(freeze, 3).value("name").toString(),
+                  QStringLiteral("Vehicle Speed"));
+        EXPECT_EQ(value(freeze, 3).value("unit").toString(),
+                  QStringLiteral("km/h"));
+
+        /* The same report in imperial units: the values convert, as Live's do */
+        const QVariantMap us =
+            SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL)
+                .value("freeze")
+                .toMap();
+        EXPECT_EQ(value(us, 1).value("unit").toString(),
+                  QString::fromUtf8("\xC2\xB0"
+                                    "F"));
+        EXPECT_NEAR(value(us, 1).value("value").toDouble(), 194.0, 1e-9);
+        EXPECT_EQ(value(us, 3).value("unit").toString(), QStringLiteral("mph"));
+        EXPECT_NEAR(value(us, 3).value("value").toDouble(), 80.0 / 1.609344,
+                    1e-9);
+
+        /* Refusals carry their reply; an unasked report says so */
+        ecuio_channel_diagnostics_t old{};
+        old.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
+        old.rx_id = 0x7E9;
+        old.readiness = ECUIO_DIAG_REFUSED;
+        old.readiness_nrc = 0x12;
+        old.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_REFUSED;
+        old.lists[ECUIO_DIAG_PERMANENT].nrc = 0x11;
+        old.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
+        old.lists[ECUIO_DIAG_STORED].reported = 40;
+        old.lists[ECUIO_DIAG_STORED].held = 1;
+        old.lists[ECUIO_DIAG_STORED].codes[0] = 0xC100;
+        old.freeze = ECUIO_DIAG_UNANSWERED;
+        const QVariantMap o =
+            SessionBridge::diagnosticsEntry(old, ECUIO_UNITS_METRIC);
+        EXPECT_EQ(o.value("ecu").toString(), QStringLiteral("0x7E9"));
+        EXPECT_EQ(o.value("readiness").toString(), QStringLiteral("refused"));
+        EXPECT_EQ(o.value("readinessNrc").toString(),
+                  QStringLiteral("7F 01 12"));
+        EXPECT_EQ(o.value("lists").toList().at(0).toMap().value("more").toInt(),
+                  39);
+        EXPECT_EQ(
+            o.value("lists").toList().at(1).toMap().value("outcome").toString(),
+            QStringLiteral("unasked"));
+        EXPECT_EQ(
+            o.value("lists").toList().at(2).toMap().value("nrc").toString(),
+            QStringLiteral("7F 0A 11"));
+        EXPECT_EQ(o.value("freeze").toMap().value("outcome").toString(),
+                  QStringLiteral("unanswered"));
+        EXPECT_FALSE(SessionBridge::diagnosticsEntry(
+                         ecuio_channel_diagnostics_t{}, ECUIO_UNITS_METRIC)
+                         .value("asked")
+                         .toBool());
+        EXPECT_FALSE(o.value("notOpened").toBool());
+        ecuio_channel_diagnostics_t closed{};
+        closed.flags =
+            ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_NOT_OPENED;
+        EXPECT_TRUE(SessionBridge::diagnosticsEntry(closed, ECUIO_UNITS_METRIC)
+                        .value("notOpened")
+                        .toBool());
     }
-    EXPECT_EQ(names,
-              (QStringList{"Misfire", "Fuel system", "Comprehensive components",
-                           "Catalyst", "Evaporative system", "Oxygen sensor",
-                           "Oxygen sensor heater", "EGR and/or VVT system"}));
+    {
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create("mock://file", &s), ECUIO_OK);
+        ecuio_channel_diagnostics_t d{};
+        ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
+        ecuio_session_destroy(s);
 
-    const QVariantMap freeze = e.value("freeze").toMap();
-    EXPECT_EQ(freeze.value("outcome").toString(), QStringLiteral("answered"));
-    EXPECT_TRUE(freeze.value("stored").toBool());
-    EXPECT_EQ(freeze.value("code").toString(), QStringLiteral("P0301"));
-    const auto value = [](const QVariantMap& f, int i) {
-        return f.value("values").toList().at(i).toMap();
-    };
-    ASSERT_EQ(freeze.value("values").toList().size(), 4);
-    EXPECT_EQ(value(freeze, 0).value("name").toString(),
-              QStringLiteral("Engine Load"));
-    EXPECT_NEAR(value(freeze, 0).value("value").toDouble(), 0xB3 * 100.0 / 255,
-                1e-9);
-    EXPECT_EQ(value(freeze, 0).value("decimals").toInt(), 1);
-    EXPECT_EQ(value(freeze, 1).value("name").toString(),
-              QStringLiteral("Coolant Temp"));
-    EXPECT_EQ(value(freeze, 1).value("value").toDouble(), 90.0);
-    EXPECT_EQ(value(freeze, 1).value("unit").toString(),
-              QString::fromUtf8("\xC2\xB0"
-                                "C"));
-    EXPECT_EQ(value(freeze, 2).value("name").toString(), QStringLiteral("RPM"));
-    EXPECT_EQ(value(freeze, 2).value("value").toDouble(), 3000.0);
-    EXPECT_EQ(value(freeze, 3).value("name").toString(),
-              QStringLiteral("Vehicle Speed"));
-    EXPECT_EQ(value(freeze, 3).value("unit").toString(),
-              QStringLiteral("km/h"));
-
-    /* The same report in imperial units: the values convert, as Live's do */
-    const QVariantMap us =
-        SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL)
-            .value("freeze")
-            .toMap();
-    EXPECT_EQ(value(us, 1).value("unit").toString(),
-              QString::fromUtf8("\xC2\xB0"
-                                "F"));
-    EXPECT_NEAR(value(us, 1).value("value").toDouble(), 194.0, 1e-9);
-    EXPECT_EQ(value(us, 3).value("unit").toString(), QStringLiteral("mph"));
-    EXPECT_NEAR(value(us, 3).value("value").toDouble(), 80.0 / 1.609344, 1e-9);
-
-    /* Refusals carry their reply; an unasked report says so */
-    ecuio_channel_diagnostics_t old{};
-    old.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
-    old.rx_id = 0x7E9;
-    old.readiness = ECUIO_DIAG_REFUSED;
-    old.readiness_nrc = 0x12;
-    old.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_REFUSED;
-    old.lists[ECUIO_DIAG_PERMANENT].nrc = 0x11;
-    old.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
-    old.lists[ECUIO_DIAG_STORED].reported = 40;
-    old.lists[ECUIO_DIAG_STORED].held = 1;
-    old.lists[ECUIO_DIAG_STORED].codes[0] = 0xC100;
-    old.freeze = ECUIO_DIAG_UNANSWERED;
-    const QVariantMap o =
-        SessionBridge::diagnosticsEntry(old, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(o.value("ecu").toString(), QStringLiteral("0x7E9"));
-    EXPECT_EQ(o.value("readiness").toString(), QStringLiteral("refused"));
-    EXPECT_EQ(o.value("readinessNrc").toString(), QStringLiteral("7F 01 12"));
-    EXPECT_EQ(o.value("lists").toList().at(0).toMap().value("more").toInt(),
-              39);
-    EXPECT_EQ(
-        o.value("lists").toList().at(1).toMap().value("outcome").toString(),
-        QStringLiteral("unasked"));
-    EXPECT_EQ(o.value("lists").toList().at(2).toMap().value("nrc").toString(),
-              QStringLiteral("7F 0A 11"));
-    EXPECT_EQ(o.value("freeze").toMap().value("outcome").toString(),
-              QStringLiteral("unanswered"));
-    EXPECT_FALSE(SessionBridge::diagnosticsEntry(ecuio_channel_diagnostics_t{},
-                                                 ECUIO_UNITS_METRIC)
-                     .value("asked")
-                     .toBool());
-    EXPECT_FALSE(o.value("notOpened").toBool());
-    ecuio_channel_diagnostics_t closed{};
-    closed.flags =
-        ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_NOT_OPENED;
-    EXPECT_TRUE(SessionBridge::diagnosticsEntry(closed, ECUIO_UNITS_METRIC)
-                    .value("notOpened")
-                    .toBool());
-}
-
-/* Bridge.diagnostics follows the session: the mock's report after the
- * first tick, converted again when the unit system changes, kept after
- * disconnect, emptied at the next connect, and Read again moves it on */
-TEST(BridgeTest, DiagnosticsFollowTheSession)
-{
-    SessionBridge bridge;
-    bridge.setUnitSystem(ECUIO_UNITS_METRIC);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    EXPECT_TRUE(bridge.diagnostics().isEmpty());
-    bridge.readDiagnostics(); // no session: nothing happens
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
-    const auto speedUnit = [&bridge]() {
-        return bridge.diagnostics()
-            .at(0)
-            .toMap()
-            .value("freeze")
-            .toMap()
-            .value("values")
-            .toList()
-            .at(3)
-            .toMap()
-            .value("unit")
-            .toString();
-    };
-    EXPECT_EQ(speedUnit(), QStringLiteral("km/h"));
-    // the mock's light is on: the car's verdict (ADR-0045)
-    EXPECT_EQ(bridge.inspection().value("verdict").toString(),
-              QStringLiteral("mil_on"));
-    bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);
-    EXPECT_EQ(speedUnit(), QStringLiteral("mph"));
-    bridge.setUnitSystem(ECUIO_UNITS_METRIC);
-
-    const auto lines = [&log]() {
-        return log.filter(QStringLiteral(" diagnostics: "));
-    };
-    ASSERT_TRUE(spinUntil([&]() { return lines().size() == 1; }, 2000));
-    bridge.readDiagnostics();
-    ASSERT_TRUE(spinUntil([&]() { return lines().size() == 2; }, 2000))
-        << "Read again logs a second read";
-
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(bridge.diagnostics().size(), 1) << "the last read, kept";
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
-                    .isEmpty());
-    EXPECT_TRUE(bridge.diagnostics().isEmpty()) << "emptied at connect";
-    ASSERT_TRUE(
-        spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
-    EXPECT_FALSE(bridge.diagnostics().at(0).toMap().value("asked").toBool());
-    EXPECT_TRUE(bridge.inspection().value("verdict").toString().isEmpty())
-        << "nothing read, nothing judged";
-    ASSERT_TRUE(disconnectAndWait(bridge));
+        const QList<QByteArray> lines =
+            SessionBridge::diagnosticsFileText(&d, 1).split('\n');
+        ASSERT_EQ(lines.size(), 3) << "two lines, each ended";
+        EXPECT_TRUE(lines.at(2).isEmpty());
+        const QJsonObject start = QJsonDocument::fromJson(lines.at(0)).object();
+        EXPECT_EQ(start.value("type").toString(), QStringLiteral("start"));
+        EXPECT_EQ(start.value("schema").toInt(), 1);
+        EXPECT_EQ(start.value("core").toString(),
+                  QString::fromUtf8(ecuio_version_string()));
+        const QJsonObject line = QJsonDocument::fromJson(lines.at(1)).object();
+        EXPECT_EQ(line.value("type").toString(), QStringLiteral("diagnostics"));
+        EXPECT_EQ(line.value("rx").toString(), QStringLiteral("0x7E8"));
+        EXPECT_EQ(line.value("generation").toInt(),
+                  static_cast<int>(d.generation));
+        EXPECT_TRUE(line.value("readiness").toObject().value("mil").toBool());
+        const QJsonArray stored =
+            line.value("stored").toObject().value("codes").toArray();
+        ASSERT_EQ(stored.size(), 3);
+        EXPECT_EQ(stored.at(0).toString(), QStringLiteral("P0301"));
+        EXPECT_EQ(line.value("freeze").toObject().value("code").toString(),
+                  QStringLiteral("P0301"));
+    }
 }
 
 /* A clear's line for each outcome (ADR-0038), as the activity log
@@ -480,38 +425,6 @@ TEST(BridgeTest, ChannelClearTextNamesEachOutcome)
     e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
     EXPECT_EQ(e.value("clear").toString(), QStringLiteral("noVehicleSpeed"));
     EXPECT_EQ(e.value("clearNrc").toString(), QStringLiteral("7F 01 12"));
-}
-
-/* The saved file is havne-cli's: a start line, then each report as its
- * diagnostics line, here the mock's before any clear */
-TEST(BridgeTest, DiagnosticsFileTextIsTheCliLines)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://file", &s), ECUIO_OK);
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
-    ecuio_session_destroy(s);
-
-    const QList<QByteArray> lines =
-        SessionBridge::diagnosticsFileText(&d, 1).split('\n');
-    ASSERT_EQ(lines.size(), 3) << "two lines, each ended";
-    EXPECT_TRUE(lines.at(2).isEmpty());
-    const QJsonObject start = QJsonDocument::fromJson(lines.at(0)).object();
-    EXPECT_EQ(start.value("type").toString(), QStringLiteral("start"));
-    EXPECT_EQ(start.value("schema").toInt(), 1);
-    EXPECT_EQ(start.value("core").toString(),
-              QString::fromUtf8(ecuio_version_string()));
-    const QJsonObject line = QJsonDocument::fromJson(lines.at(1)).object();
-    EXPECT_EQ(line.value("type").toString(), QStringLiteral("diagnostics"));
-    EXPECT_EQ(line.value("rx").toString(), QStringLiteral("0x7E8"));
-    EXPECT_EQ(line.value("generation").toInt(), static_cast<int>(d.generation));
-    EXPECT_TRUE(line.value("readiness").toObject().value("mil").toBool());
-    const QJsonArray stored =
-        line.value("stored").toObject().value("codes").toArray();
-    ASSERT_EQ(stored.size(), 3);
-    EXPECT_EQ(stored.at(0).toString(), QStringLiteral("P0301"));
-    EXPECT_EQ(line.value("freeze").toObject().value("code").toString(),
-              QStringLiteral("P0301"));
 }
 
 /* ADR-0038 on the mock, which starts each loop with its engine stopped:
@@ -675,8 +588,6 @@ TEST(BridgeTest, AFailedSaveSendsNoClear)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* ADR-0044: Diagnostics' lookup of a typed code: spaces and lower case
- * taken, a title, a code with none, not a code */
 namespace {
 
 // A read report whose PID 01 answered, the first `incomplete` of the
@@ -700,67 +611,125 @@ ecuio_channel_diagnostics_t readinessReport(std::initializer_list<uint8_t> ids,
 
 } // namespace
 
-/* The inspection line as Diagnostics shows it (ADR-0045): each verdict's
- * word, as havne-cli writes it, and its sentence */
-TEST(BridgeTest, InspectionEntryIsWhatThePageShows)
+TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
 {
-    const auto entry = [](const ecuio_channel_diagnostics_t& d, uint32_t year) {
-        return SessionBridge::inspectionEntry(&d, 1, year);
-    };
-    QVariantMap m = entry(readinessReport({8, 10, 13}, 0), 2015);
-    EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("ready"));
-    EXPECT_EQ(m.value("text").toString(),
-              QStringLiteral("Ready for an emissions inspection: every monitor "
-                             "complete, the check-engine light off."));
-    EXPECT_TRUE(
-        m.value("rule").toString().contains(QStringLiteral("40 CFR 85.2222")));
-    m = entry(readinessReport({10, 8, 13}, 1), 2015);
-    EXPECT_EQ(m.value("text").toString(),
-              QStringLiteral("Ready for an emissions inspection: 1 monitor "
-                             "incomplete (EVAP), which a model year 2015 car "
-                             "may have."));
-    m = entry(readinessReport({8, 10, 13}, 2), 2015);
-    EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("not_ready"));
-    EXPECT_EQ(
-        m.value("text").toString(),
-        QStringLiteral("Not ready for an emissions inspection: 2 monitors "
-                       "incomplete (catalyst, EVAP), and a model year "
-                       "2015 car may have 1 at most. A station would "
-                       "send it away to be driven until they complete."));
-    EXPECT_EQ(entry(readinessReport({8, 10, 13}, 2), 1999)
-                  .value("verdict")
-                  .toString(),
-              QStringLiteral("ready"));
-    m = entry(readinessReport({8, 10, 13}, 2), 0);
-    EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("year_needed"));
-    EXPECT_EQ(
-        m.value("text").toString(),
-        QStringLiteral("2 monitors incomplete (catalyst, EVAP): ready for "
-                       "an emissions inspection if the car is model year "
-                       "1996-2000, not if it's 2001 or newer, and no VIN "
-                       "gave its year."));
-    EXPECT_EQ(
-        entry(readinessReport({8}, 0, true), 2015).value("verdict").toString(),
-        QStringLiteral("mil_on"));
-    EXPECT_EQ(entry(readinessReport({8}, 0), 1995).value("verdict").toString(),
-              QStringLiteral("not_covered"));
-    ecuio_channel_diagnostics_t reading = readinessReport({8}, 0);
-    reading.flags &= ~ECUIO_DIAG_COMPLETE;
-    EXPECT_TRUE(entry(reading, 2015).value("verdict").toString().isEmpty());
-    EXPECT_TRUE(SessionBridge::inspectionEntry(nullptr, 0, 2015)
-                    .value("text")
-                    .toString()
-                    .isEmpty());
-}
+    {
+        SessionBridge bridge;
+        bridge.setUnitSystem(ECUIO_UNITS_METRIC);
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        EXPECT_TRUE(bridge.diagnostics().isEmpty());
+        bridge.readDiagnostics(); // no session: nothing happens
+        ASSERT_TRUE(
+            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
+        const auto speedUnit = [&bridge]() {
+            return bridge.diagnostics()
+                .at(0)
+                .toMap()
+                .value("freeze")
+                .toMap()
+                .value("values")
+                .toList()
+                .at(3)
+                .toMap()
+                .value("unit")
+                .toString();
+        };
+        EXPECT_EQ(speedUnit(), QStringLiteral("km/h"));
+        // the mock's light is on: the car's verdict (ADR-0045)
+        EXPECT_EQ(bridge.inspection().value("verdict").toString(),
+                  QStringLiteral("mil_on"));
+        bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);
+        EXPECT_EQ(speedUnit(), QStringLiteral("mph"));
+        bridge.setUnitSystem(ECUIO_UNITS_METRIC);
 
-TEST(BridgeTest, ATypedCodeIsDescribed)
-{
-    SessionBridge bridge;
-    EXPECT_EQ(bridge.describeDtc(QStringLiteral(" p0 301 ")),
-              QStringLiteral("P0301: Cylinder 1 Misfire Detected"));
-    EXPECT_TRUE(bridge.describeDtc(QStringLiteral("C0035"))
-                    .startsWith(QStringLiteral("C0035: no title here")));
-    EXPECT_TRUE(bridge.describeDtc(QStringLiteral("P0301X"))
-                    .startsWith(QStringLiteral("not a trouble code")));
-    EXPECT_TRUE(bridge.describeDtc(QStringLiteral("   ")).isEmpty());
+        const auto lines = [&log]() {
+            return log.filter(QStringLiteral(" diagnostics: "));
+        };
+        ASSERT_TRUE(spinUntil([&]() { return lines().size() == 1; }, 2000));
+        bridge.readDiagnostics();
+        ASSERT_TRUE(spinUntil([&]() { return lines().size() == 2; }, 2000))
+            << "Read again logs a second read";
+
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_EQ(bridge.diagnostics().size(), 1) << "the last read, kept";
+        ASSERT_TRUE(
+            bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
+                .isEmpty());
+        EXPECT_TRUE(bridge.diagnostics().isEmpty()) << "emptied at connect";
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
+        EXPECT_FALSE(
+            bridge.diagnostics().at(0).toMap().value("asked").toBool());
+        EXPECT_TRUE(bridge.inspection().value("verdict").toString().isEmpty())
+            << "nothing read, nothing judged";
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        const auto entry = [](const ecuio_channel_diagnostics_t& d,
+                              uint32_t year) {
+            return SessionBridge::inspectionEntry(&d, 1, year);
+        };
+        QVariantMap m = entry(readinessReport({8, 10, 13}, 0), 2015);
+        EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("ready"));
+        EXPECT_EQ(
+            m.value("text").toString(),
+            QStringLiteral("Ready for an emissions inspection: every monitor "
+                           "complete, the check-engine light off."));
+        EXPECT_TRUE(m.value("rule").toString().contains(
+            QStringLiteral("40 CFR 85.2222")));
+        m = entry(readinessReport({10, 8, 13}, 1), 2015);
+        EXPECT_EQ(
+            m.value("text").toString(),
+            QStringLiteral("Ready for an emissions inspection: 1 monitor "
+                           "incomplete (EVAP), which a model year 2015 car "
+                           "may have."));
+        m = entry(readinessReport({8, 10, 13}, 2), 2015);
+        EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("not_ready"));
+        EXPECT_EQ(
+            m.value("text").toString(),
+            QStringLiteral("Not ready for an emissions inspection: 2 monitors "
+                           "incomplete (catalyst, EVAP), and a model year "
+                           "2015 car may have 1 at most. A station would "
+                           "send it away to be driven until they complete."));
+        EXPECT_EQ(entry(readinessReport({8, 10, 13}, 2), 1999)
+                      .value("verdict")
+                      .toString(),
+                  QStringLiteral("ready"));
+        m = entry(readinessReport({8, 10, 13}, 2), 0);
+        EXPECT_EQ(m.value("verdict").toString(), QStringLiteral("year_needed"));
+        EXPECT_EQ(
+            m.value("text").toString(),
+            QStringLiteral("2 monitors incomplete (catalyst, EVAP): ready for "
+                           "an emissions inspection if the car is model year "
+                           "1996-2000, not if it's 2001 or newer, and no VIN "
+                           "gave its year."));
+        EXPECT_EQ(entry(readinessReport({8}, 0, true), 2015)
+                      .value("verdict")
+                      .toString(),
+                  QStringLiteral("mil_on"));
+        EXPECT_EQ(
+            entry(readinessReport({8}, 0), 1995).value("verdict").toString(),
+            QStringLiteral("not_covered"));
+        ecuio_channel_diagnostics_t reading = readinessReport({8}, 0);
+        reading.flags &= ~ECUIO_DIAG_COMPLETE;
+        EXPECT_TRUE(entry(reading, 2015).value("verdict").toString().isEmpty());
+        EXPECT_TRUE(SessionBridge::inspectionEntry(nullptr, 0, 2015)
+                        .value("text")
+                        .toString()
+                        .isEmpty());
+    }
+    {
+        SessionBridge bridge;
+        EXPECT_EQ(bridge.describeDtc(QStringLiteral(" p0 301 ")),
+                  QStringLiteral("P0301: Cylinder 1 Misfire Detected"));
+        EXPECT_TRUE(bridge.describeDtc(QStringLiteral("C0035"))
+                        .startsWith(QStringLiteral("C0035: no title here")));
+        EXPECT_TRUE(bridge.describeDtc(QStringLiteral("P0301X"))
+                        .startsWith(QStringLiteral("not a trouble code")));
+        EXPECT_TRUE(bridge.describeDtc(QStringLiteral("   ")).isEmpty());
+    }
 }
