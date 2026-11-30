@@ -37,7 +37,8 @@ struct Running {
         bridge.setVehicleLabel(QStringLiteral("bench"));
         bridge.connectSessionAsync(k.uri());
         if (!waitsForConsent(bridge)) {
-            ADD_FAILURE() << "no consent asked";
+            ADD_FAILURE() << "no consent asked\n"
+                          << k.log.join(QLatin1Char('\n')).toStdString();
             return false;
         }
         bridge.consent()->answer(true);
@@ -186,8 +187,11 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     bool askedWriting = false;
     QObject scope;
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
-        if (r.op()->writing()) {
+        // ERASING shows before the first erase closes core's clean-cancel gate
+        if (!askedWriting && r.op()->state().value("phase").toString() ==
+                                 QLatin1String("writing")) {
             askedWriting = true;
+            EXPECT_TRUE(r.op()->writing());
             const QVariantMap c = r.op()->cancel();
             EXPECT_FALSE(c.value("ok").toBool());
             EXPECT_TRUE(c.value("words").toString().startsWith(
