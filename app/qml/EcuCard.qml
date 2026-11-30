@@ -54,6 +54,68 @@ Rectangle {
                 onClicked: card.host.unlockOpen(card.conversation)
             }
         }
+        Flow {
+            id: actions
+            objectName: "operationActions"
+            readonly property var plans: card.host.plansOf(card.ecu)
+            readonly property var held: card.host.heldOf(card.ecu)
+            visible: plans.length > 0 || held !== null
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: 1
+            spacing: Theme.spacing
+            Repeater {
+                model: actions.plans
+                Row {
+                    id: planRow
+                    required property var modelData
+                    spacing: Theme.spacing
+                    ThemedButton {
+                        objectName: "opDump_" + planRow.modelData.id
+                        visible: planRow.modelData.kind === "dump"
+                        enabled: card.host.canOperate
+                        compact: true
+                        text: qsTr("Copy memory…")
+                        onClicked: card.host.operationOpen(planRow.modelData, "dump")
+                    }
+                    ThemedButton {
+                        objectName: "opFlash_" + planRow.modelData.id
+                        visible: planRow.modelData.kind === "flash" && !planRow.modelData.restoreOnly
+                        enabled: card.host.canOperate
+                        compact: true
+                        text: qsTr("Flash…")
+                        onClicked: card.host.operationOpen(planRow.modelData, "flash")
+                    }
+                    ThemedButton {
+                        objectName: "opRestore_" + planRow.modelData.id
+                        visible: planRow.modelData.kind === "flash" && planRow.modelData.restores
+                        enabled: card.host.canOperate
+                        compact: true
+                        text: qsTr("Restore…")
+                        onClicked: card.host.operationOpen(planRow.modelData, "restore")
+                    }
+                }
+            }
+            ThemedButton {
+                objectName: "opRecover"
+                visible: actions.held !== null
+                enabled: card.host.canOperate
+                compact: true
+                text: qsTr("Recover…")
+                onClicked: card.host.recoverOpen(card.ecu.ecu)
+            }
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "heldState"
+            visible: actions.held !== null
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: actions.held === null ? ""
+                  : qsTr("Its software was left part-written: recover it before the vehicle is driven")
+            color: Theme.danger
+        }
+
         // What the plugin's unlock of this module did, and why not
         Label {
             textFormat: Text.PlainText

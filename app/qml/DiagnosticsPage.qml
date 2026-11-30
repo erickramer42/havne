@@ -64,6 +64,7 @@ Page {
         }
         function onConnectedChanged() {
             root.confirming = false
+            root.operating = null
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
@@ -160,6 +161,49 @@ Page {
         repeat: true
         running: root.conversations.some(c => c.delayEndsMs > root.nowMs)
         onTriggered: root.nowMs = Theme.now().getTime()
+    }
+
+    property var plans: JSON.parse(JSON.stringify(Bridge.operation.plans))
+    property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
+    readonly property var copies: JSON.parse(JSON.stringify(Bridge.operation.copies))
+    readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
+    property var operating: null
+    property string operationNote: ""
+    function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
+    function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
+    function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
+    readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
+    function operationOpen(plan, kind) {
+        operating = { plan: plan, kind: kind,
+                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
+        operationNote = ""
+        if (kind !== "dump")
+            Bridge.operation.refreshCopies()
+        flick.contentY = 0
+    }
+    function recoverOpen(ecu) {
+        const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
+        if (plan !== undefined)
+            operationOpen(plan, "recover")
+    }
+    function operationStart(ask) {
+        const r = Bridge.operation.start(ask)
+        operationNote = r.ok ? "" : r.words
+    }
+    function operationCancel() {
+        const r = Bridge.operation.cancel()
+        operationNote = r.words
+    }
+    Connections {
+        target: Bridge.operation
+        function onStarted(ok, words) {
+            if (!ok)
+                root.operationNote = words
+        }
+        function onEnded(end, words) {
+            root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
+                                              : qsTr("Ended %1").arg(end)
+        }
     }
 
     function clearCodes() {
@@ -600,6 +644,25 @@ Page {
                     }
                 }
 
+                OperationPanel {
+                    objectName: "operationPanel"
+                    visible: root.operating !== null && Bridge.connected
+                    Layout.fillWidth: true
+                    plan: root.operating !== null ? root.operating.plan : ({})
+                    kind: root.operating !== null ? root.operating.kind : ""
+                    lines: root.operating !== null ? root.operating.lines : []
+                    copies: root.copies
+                    runState: root.operationState
+                    running: Bridge.operation.running
+                    fileOffered: !Theme.mobile
+                    note: root.operationNote
+                    pickedFile: imageDialog.picked
+                    onStartChosen: ask => root.operationStart(ask)
+                    onCancelChosen: root.operationCancel()
+                    onCloseChosen: root.operating = null
+                    onFileWanted: imageDialog.open()
+                }
+
                 // The unlock's question, in place and scrolling with the
                 // cards: core's words in full, then the word itself
                 UnlockDialog {
@@ -698,5 +761,12 @@ Page {
                 }
             }
         }
+    }
+
+    DocumentOpenDialog {
+        id: imageDialog
+        property string picked: ""
+        title: qsTr("Choose the image to write back")
+        onAccepted: picked = Bridge.operation.localPathOf(selectedFile)
     }
 }

@@ -26,6 +26,27 @@ ApplicationWindow {
     title: qsTr("Havne")
     color: Theme.bg
 
+    property string writeAsked: ""
+    property bool quitAnyway: false
+    onClosing: close => {
+        if (WriteGuard.writing && !quitAnyway) {
+            close.accepted = false
+            writeAsked = "quit"
+        }
+    }
+    Connections {
+        target: WriteGuard
+        function onAsked(quitting) { root.writeAsked = quitting ? "quit" : "disconnect" }
+        function onWritingChanged() {
+            if (!WriteGuard.writing)
+                root.writeAsked = ""
+        }
+    }
+    function openRecover(ecu) {
+        gotoPage(diagnosticsPage)
+        diagnosticsView.recoverOpen(ecu)
+    }
+
     // Every role the Basic style reads, so stock controls (CheckBox,
     // TextField, ScrollBar) draw from Theme whatever the OS color
     // scheme is
@@ -106,6 +127,7 @@ ApplicationWindow {
     readonly property int homePage: 0
     readonly property int dashboardPage: 1
     readonly property int livePage: 2
+    readonly property int diagnosticsPage: 3
     readonly property int logPage: 4
     readonly property int recordingsPage: 5
     readonly property int settingsPage: 6
@@ -486,6 +508,37 @@ ApplicationWindow {
                 visible: shown && !root.driving
             }
 
+            HeldBand {
+                objectName: "heldBand"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.barGap
+                Layout.rightMargin: Theme.barGap
+                Layout.topMargin: Theme.barGap
+                visible: shown && !root.driving
+                onRecoverRequested: ecu => root.openRecover(ecu)
+            }
+
+            WriteQuestion {
+                objectName: "writeQuestion"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.barGap
+                Layout.rightMargin: Theme.barGap
+                Layout.topMargin: Theme.barGap
+                visible: root.writeAsked !== ""
+                quitting: root.writeAsked === "quit"
+                onKeepChosen: root.writeAsked = ""
+                onLeaveChosen: {
+                    const quit = root.writeAsked === "quit"
+                    root.writeAsked = ""
+                    if (quit) {
+                        root.quitAnyway = true
+                        root.close()
+                    } else {
+                        Bridge.disconnectSession()
+                    }
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -607,6 +660,7 @@ ApplicationWindow {
                         onConnectRequested: root.openConnect()
                     }
                     DiagnosticsPage {
+                        id: diagnosticsView
                         objectName: "diagnosticsPage"
                         // The report names the picked vehicle's baseline
                         vehicles: settingsView.vehicles

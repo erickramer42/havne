@@ -139,7 +139,7 @@ Rectangle {
                 visible: !Bridge.logActive
                 enabled: !Bridge.connecting && !Bridge.disconnecting
                 text: Bridge.disconnecting ? qsTr("Disconnecting…") : qsTr("Disconnect")
-                onClicked: Bridge.disconnectSession()
+                onClicked: WriteGuard.disconnect()
             }
         }
         RowLayout {
