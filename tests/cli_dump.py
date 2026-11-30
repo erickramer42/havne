@@ -62,11 +62,12 @@ def elm_uri(port):
             "&identify=0&diagnose=0&probe=0")
 
 
-def dump_args(uri, package, d, extra=(), out="out"):
+def dump_args(uri, package, d, extra=(), out="out", yes=True):
     return (["dump", uri, "--plugin", package, "--out", os.path.join(d, out),
              "--consent-store", os.path.join(d, "consent.json"),
              "--security-store", os.path.join(d, "security.json"),
-             "--vehicle", "bench"] + list(extra))
+             "--vehicle", "bench"] + (["--yes"] if yes else []) +
+            list(extra))
 
 
 def kept(d):
@@ -214,6 +215,79 @@ def late_out_case(cli, plain, d):
     return None
 
 
+def wire_of(logs):
+    wire = ""
+    for name in sorted(os.listdir(logs)):
+        if name.startswith("ecuio-elm327"):
+            with open(os.path.join(logs, name), encoding="utf-8",
+                      errors="replace") as f:
+                wire += f.read()
+    return wire
+
+
+def asked_run(cli, args, env, answers):
+    p = subprocess.run([cli] + args, capture_output=True, text=True, env=env,
+                       input=answers, timeout=120)
+    return p.returncode, p.stdout, p.stderr
+
+
+def with_store(args, store):
+    args = list(args)
+    args[args.index("--consent-store") + 1] = store
+    return args
+
+
+def clear_case(cli, writer, d):
+    """A plan that ends by clearing the module's codes. A script: without
+    --yes refused before any connection, and a --consent prefix that isn't
+    the plugin's exit 2. A terminal with no record: one yes gives the
+    consent and a second covers the run, parked and the clear, which goes
+    after the copy is kept"""
+    package = os.path.join(d, "clear.json")
+    done = subprocess.run([writer, "--clear", package], capture_output=True)
+    if done.returncode != 0:
+        return f"the clear fixture: {done.stderr!r}"
+    consent(cli, package, os.path.join(d, "consent.json"))
+    nowhere = "elm327://127.0.0.1:1?profile=plugin.talker.base"
+    code, out, err = run(cli, dump_args(nowhere, package, d, ["--parked"],
+                                        yes=False))
+    if (code != 2 or out or "--yes" not in err
+            or "the clear of trouble codes" not in err):
+        return f"no --yes: exit {code} {out!r} {err!r}"
+    fresh = os.path.join(d, "fresh.json")
+    print_ = fingerprint_of(cli, package)
+    wrong = ("1" if print_[0] == "0" else "0") + print_[1:8]
+    code, out, err = run(cli, with_store(dump_args(nowhere, package, d,
+                                                   ["--consent", wrong]),
+                                         fresh))
+    if code != 2 or out or "does not match" not in err:
+        return f"a wrong --consent: exit {code} {out!r} {err!r}"
+    logs = tempfile.mkdtemp(prefix="wire-", dir=d)
+    env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
+               HAVNE_CLI_ASK_TERMINAL="1")
+    sim = Sim(cli, "mock://sim?values=parked")
+    try:
+        code, out, err = asked_run(cli, with_store(
+            dump_args(elm_uri(sim.port), package, d, yes=False), fresh),
+            env, "yes\nyes\n")
+    finally:
+        sim.end()
+    rows = rows_of(out)
+    dumps = of_type(rows, "dump")
+    lines = [r.get("line") for r in of_type(rows, "confirm")]
+    wire = wire_of(logs)
+    if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
+            or "clear-module" not in lines or "allowed" not in err
+            or "run closing  7E8  04  answered" not in wire):
+        closing = [x for x in wire.splitlines() if "run closing" in x]
+        return f"cleared: exit {code} {dumps!r} {lines!r} {closing!r} {err!r}"
+    code, out, _ = run(cli, ["plugins", "consent", "--list",
+                             "--consent-store", fresh])
+    if code != 0 or print_ not in out:
+        return f"the store after a given consent: exit {code} {out!r}"
+    return None
+
+
 def fake_env(dll_knobs):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("ECUIO_FAKE_")}
@@ -354,7 +428,7 @@ def fixtures(writer, d, held=False):
 def main(argv):
     if len(argv) < 4:
         print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
-              "kernel|held "
+              "clear|kernel|held "
               "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
               "[<fake_j2534.dll>]")
         return 2
@@ -373,7 +447,7 @@ def main(argv):
                                        "?profile=plugin.talker.base", "--plugin",
                                        plain, "--out", d, "--consent-store",
                                        store, "--parked"])
-            why = None if code == 2 and not out and "consent" in err else \
+            why = None if code == 2 and not out and "--consent" in err else \
                 f"no consent: exit {code} {out!r} {err!r}"
             why = why or refusals_case(cli, plain, kernel, d)
         elif case == "abort":
@@ -384,6 +458,8 @@ def main(argv):
             why = late_case(cli, plain, d)
         elif case == "late-out":
             why = late_out_case(cli, plain, d)
+        elif case == "clear":
+            why = clear_case(cli, writer, d)
         elif case == "kernel" and len(argv) > 5:
             why = kernel_case(cli, kernel, claimed, argv[5], lib_path, d)
         elif case == "held":

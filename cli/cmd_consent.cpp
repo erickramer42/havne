@@ -9,11 +9,11 @@
 // prints them again, then records the consent; `plugins consent --list`
 // and `--withdraw <id> [<fp>]` read and change the store. A run (stream,
 // log) whose plugin talks to a car on ELM327 or J2534 finds its record
-// before create, refusing with words and exit 2 without one, and applies
-// it between create and start. The store is --consent-store's, or the
+// before create and applies it between create and start. The store is --consent-store's, or the
 // app's consent.json (settings_home.h). Public headers only.
 
 #include "consent_lines.h"
+#include "operation_run.h"
 #include "settings_home.h"
 
 #include "commands.h"
@@ -323,6 +323,8 @@ struct JudgedAfterCreate {
 JudgedAfterCreate g_after_create;
 int g_refused_exit = -1;
 const char* g_store_named = nullptr;
+const char* g_consent_typed = nullptr;
+const char* g_consent_package = nullptr;
 
 bool starts(const char* uri, const char* scheme)
 {
@@ -330,7 +332,69 @@ bool starts(const char* uri, const char* scheme)
            std::strncmp(uri, scheme, std::strlen(scheme)) == 0;
 }
 
-// -1 with the record's store kept for the apply, else the exit code
+bool typed_matches(const cli::ConsentFacts& f)
+{
+    const std::string print = cli::hex_text(f.fingerprint, 32);
+    for (size_t i = 0; g_consent_typed[i] != '\0'; ++i) {
+        const char c = g_consent_typed[i];
+        const char lower = c >= 'A' && c <= 'F' ? static_cast<char>(c + 32) : c;
+        if (lower != print[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int ask_consent(const cli::ConsentFacts& f, const std::string& words,
+                bool asked_before)
+{
+    const std::string print = cli::hex_text(f.fingerprint, 32);
+    if (g_consent_typed != nullptr) {
+        if (typed_matches(f)) {
+            return -1;
+        }
+        std::fprintf(stderr,
+                     "havne-cli: --consent does not match this plugin (its "
+                     "fingerprint begins %s)\n",
+                     print.substr(0, 16).c_str());
+        return kExitUsage;
+    }
+    if (!stdin_is_terminal()) {
+        std::fwrite(words.data(), 1, words.size(), stderr);
+        std::fprintf(stderr, "  Or allow it in this run:  add --consent %s\n",
+                     print.substr(0, 16).c_str());
+        return kExitUsage;
+    }
+    if (asked_before) {
+        std::fwrite(words.data(), 1, words.size(), stderr);
+    }
+    const std::string terms =
+        cli::terms_text(f, g_consent_package, g_store_named);
+    std::fwrite(terms.data(), 1, terms.size(), stderr);
+    const std::string asked = std::string("Allow ") + f.info.name + " " +
+                              f.info.version + "? Type yes: ";
+    return said_yes(asked.c_str()) ? -1 : kExitUsage;
+}
+
+int give_now(const cli::ConsentFacts& f, ecuio_consent_store_t* store)
+{
+    const uint64_t now = static_cast<uint64_t>(std::time(nullptr));
+    make_home(g_store_named);
+    if (ecuio_consent_store_give(store, g_plugin, now) != ECUIO_OK) {
+        std::fprintf(stderr, "havne-cli: the consent wasn't given: %s\n",
+                     ecuio_last_error_detail());
+        ecuio_consent_store_close(store);
+        return kExitConnect;
+    }
+    std::fprintf(stderr, "havne-cli: allowed %s %s, fingerprint %s\n",
+                 f.info.id, f.info.version,
+                 cli::hex_text(f.fingerprint, 32).c_str());
+    g_found_store = store;
+    std::memcpy(g_found_print, f.fingerprint, sizeof g_found_print);
+    g_found_utc = now;
+    return -1;
+}
+
 int find_or_refuse(const cli::ConsentFacts& f, const char* package,
                    const char* named)
 {
@@ -349,13 +413,9 @@ int find_or_refuse(const cli::ConsentFacts& f, const char* package,
     const bool found =
         ecuio_consent_store_find(store, f.fingerprint, &r) == ECUIO_OK;
     uint32_t why = 0;
-    if (found && ecuio_consent_again(&r, f.set, &why) == ECUIO_OK && why != 0) {
-        ecuio_consent_store_close(store);
-        const std::string words = cli::again_text(f, why, package, named);
-        std::fwrite(words.data(), 1, words.size(), stderr);
-        return kExitUsage;
-    }
-    if (found) {
+    const bool again =
+        found && ecuio_consent_again(&r, f.set, &why) == ECUIO_OK && why != 0;
+    if (found && !again) {
         g_found_store = store;
         std::memcpy(g_found_print, f.fingerprint, sizeof g_found_print);
         g_found_utc = r.given_utc;
@@ -363,14 +423,20 @@ int find_or_refuse(const cli::ConsentFacts& f, const char* package,
     }
     ecuio_consent_record_t before{};
     before.struct_size = sizeof before;
-    const bool changed =
-        ecuio_consent_store_latest(store, f.info.id, &before) == ECUIO_OK;
-    ecuio_consent_store_close(store);
-    const std::string words =
-        changed ? cli::version_change_text(f, before, package, named)
-                : cli::refusal_text(f, package, named);
-    std::fwrite(words.data(), 1, words.size(), stderr);
-    return kExitUsage;
+    const bool changed = !again && ecuio_consent_store_latest(
+                                       store, f.info.id, &before) == ECUIO_OK;
+    g_consent_package = package;
+    const int asked = ask_consent(
+        f,
+        again     ? cli::again_text(f, why, package, named)
+        : changed ? cli::version_change_text(f, before, package, named)
+                  : cli::refusal_text(f, package, named),
+        again || changed);
+    if (asked >= 0) {
+        ecuio_consent_store_close(store);
+        return asked;
+    }
+    return give_now(f, store);
 }
 
 } // namespace
@@ -408,19 +474,51 @@ int consent_refused_exit()
     return g_refused_exit;
 }
 
+namespace {
+
+bool typed_form(const char* text)
+{
+    const size_t n = std::strlen(text);
+    if (n < 8 || n > 64) {
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const char c = text[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+              (c >= 'A' && c <= 'F'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 bool take_consent_store(int& argc, char** argv, const char** store)
 {
     *store = nullptr;
     for (int i = 2; i < argc;) {
-        if (std::strcmp(argv[i], kStoreOption) != 0) {
+        const bool named = std::strcmp(argv[i], kStoreOption) == 0;
+        const bool typed = std::strcmp(argv[i], "--consent") == 0;
+        if (!named && !typed) {
             ++i;
             continue;
         }
-        if (*store != nullptr || i + 1 >= argc || argv[i + 1][0] == '\0') {
+        const char* value = i + 1 < argc ? argv[i + 1] : nullptr;
+        if (named &&
+            (*store != nullptr || value == nullptr || value[0] == '\0')) {
             std::fprintf(stderr, "havne-cli: --consent-store takes one file\n");
             return false;
         }
-        *store = argv[i + 1];
+        if (typed && (g_consent_typed != nullptr || value == nullptr ||
+                      !typed_form(value))) {
+            std::fprintf(stderr,
+                         "havne-cli: --consent takes the fingerprint "
+                         "`plugins terms` prints, or its first 8 or more "
+                         "digits, once\n");
+            return false;
+        }
+        (named ? *store : g_consent_typed) = value;
         for (int k = i; k + 2 < argc; ++k) {
             argv[k] = argv[k + 2];
         }

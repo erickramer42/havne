@@ -126,36 +126,11 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     return -1;
 }
 
-cli::Confirm confirm_of(cli::WriteKind k, bool recovering)
+bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
+                   uint32_t channel, bool recovering)
 {
-    if (recovering || k == cli::WriteKind::recover) {
-        return cli::Confirm::recovery;
-    }
-    switch (k) {
-    case cli::WriteKind::restore:
-        return cli::Confirm::restore_copy;
-    case cli::WriteKind::restore_raw:
-        return cli::Confirm::restore_file;
-    default:
-        return cli::Confirm::flash;
-    }
-}
-
-void show_confirmation(Output& out, const ecuio_session_t* session,
-                       const WriteArgs& a, uint32_t channel, bool recovering)
-{
-    ecuio_plugin_operation_t o;
-    ecuio_channel_conversation_t c{};
-    ecuio_session_get_channel_conversation(session, channel, &c);
-    const uint32_t attempts = plan_at(a.index, &o) ? o.unlock_sessions : 0u;
-    for (const cli::ConfirmLine& line : cli::confirm_lines(
-             confirm_of(a.kind, recovering), attempts, c.failed)) {
-        BigLine b(cli::kWriteLineBytes +
-                  cli::Line::string_bytes(line.words.c_str()));
-        cli::confirm_line(b.line, line.key, line.words);
-        write_line(out, b.line);
-        std::fprintf(stderr, "havne-cli: %s\n", line.words.c_str());
-    }
+    write_run_lines(out, session, a, channel,
+                    cli::confirm_of(a.kind, recovering));
     if (a.own_file != nullptr &&
         cli::car_link_uri(
             a.uri, cli::env_utf8("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")) {
@@ -167,6 +142,7 @@ void show_confirmation(Output& out, const ecuio_session_t* session,
         std::fprintf(stderr, "havne-cli: %s\n", words.c_str());
     }
     out.flush();
+    return ask_run(&a, true);
 }
 
 ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
@@ -175,10 +151,7 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags = ECUIO_OPERATION_MAY_UNLOCK |
-              (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
-              (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
-              (recovering ? ECUIO_OPERATION_RECOVER : 0u);
+    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:
@@ -324,7 +297,7 @@ int begin_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
     return judge_hold(out, session, a, *channel, recovering);
 }
 
-int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
+int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
                    uint32_t channels)
 {
     uint32_t channel = 0;
@@ -342,8 +315,10 @@ int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
         say_held(session, channel);
         return kExitConnect;
     }
-    if (!g_interrupted.load()) {
-        show_confirmation(out, session, a, channel, recovering);
+    if (!g_interrupted.load() &&
+        !confirm_write(out, session, a, channel, recovering)) {
+        say_held(session, channel);
+        return kExitUsage;
     }
     const int refused = g_interrupted.load()
                             ? kNotStarted
@@ -370,8 +345,9 @@ int run_write_plan(Output& out, ecuio_session_t* session, const WriteArgs& a,
 
 } // namespace
 
-int run_write(const WriteArgs& a)
+int run_write(const WriteArgs& args)
 {
+    WriteArgs a = args;
     Output out;
     ecuio_session_t* session = nullptr;
     std::string detail;

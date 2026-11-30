@@ -1,9 +1,11 @@
+#include "confirm_lines.h"
 #include "conversation_lines.h"
 #include "dump_lines.h"
 #include "operation_lines.h"
 #include "operation_run.h"
 #include "operation_words.h"
 #include "settings_home.h"
+#include "write_lines.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -20,6 +22,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <vector>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -33,6 +36,10 @@ constexpr char kParkedWords[] =
     "confirm the vehicle is parked first: ignition on, not Ready; engine off "
     "by the key, not by start-stop; in P or neutral with the parking brake "
     "on";
+
+constexpr char kBatteryWords[] =
+    "connect a battery charger or power supply first, set to its "
+    "power-supply mode: a write needs steady power from start to end";
 
 const char* conversation_word(uint32_t state)
 {
@@ -224,6 +231,9 @@ int pick_plan(OperationArgs* a)
 
 bool stdin_is_terminal()
 {
+    if (cli::env_utf8("HAVNE_CLI_ASK_TERMINAL") == "1") {
+        return true;
+    }
 #ifdef _WIN32
     DWORD mode = 0;
     return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
@@ -232,27 +242,124 @@ bool stdin_is_terminal()
 #endif
 }
 
-int confirm_parked(OperationArgs* a)
+bool said_yes(const char* asked)
 {
-    if (a->parked) {
-        return -1;
-    }
-    if (!stdin_is_terminal()) {
-        std::fprintf(stderr, "havne-cli: %s, then give --parked\n",
-                     kParkedWords);
-        return kExitUsage;
-    }
-    std::fprintf(stderr, "havne-cli: %s.\nType yes once it is: ", kParkedWords);
+    std::fprintf(stderr, "%s", asked);
     std::fflush(stderr);
     char line[16] = {};
     if (std::fgets(line, sizeof line, stdin) != nullptr &&
         cli::dump_said_yes(line)) {
-        a->parked = true;
-        return -1;
+        return true;
     }
     std::fprintf(stderr, "havne-cli: not confirmed: nothing was asked of the "
                          "module\n");
+    return false;
+}
+
+uint32_t closing_confirm(uint32_t index)
+{
+    ecuio_plugin_operation_t o;
+    if (!plan_at(index, &o)) {
+        return 0;
+    }
+    uint32_t confirm = 0;
+    for (uint32_t i = 0; i < o.closing_count; ++i) {
+        ecuio_plugin_operation_closing_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_plugin_operation_closing(g_plugin, index, i, &c) !=
+            ECUIO_OK) {
+            continue;
+        }
+        if (c.request[0] == 0x31) {
+            confirm |= ECUIO_CONFIRM_ROUTINE;
+        } else {
+            confirm |= (c.flags & ECUIO_OPERATION_CLOSING_FUNCTIONAL) != 0
+                           ? ECUIO_CONFIRM_CLEAR_EVERY
+                           : ECUIO_CONFIRM_CLEAR;
+        }
+    }
+    return confirm;
+}
+
+uint32_t run_flags(const OperationArgs& a)
+{
+    const bool clears =
+        (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+    return ECUIO_OPERATION_MAY_UNLOCK |
+           (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
+           (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
+           (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u);
+}
+
+int check_run_words(const OperationArgs& a, bool write)
+{
+    const bool battery = !write || a.battery;
+    if (stdin_is_terminal() || (a.parked && battery && a.yes)) {
+        return -1;
+    }
+    if (!a.parked) {
+        std::fprintf(stderr, "havne-cli: %s, then give --parked\n",
+                     kParkedWords);
+    }
+    if (!battery) {
+        std::fprintf(stderr, "havne-cli: %s, then give --battery-support\n",
+                     kBatteryWords);
+    }
+    if (!a.yes) {
+        const bool clears =
+            (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+        std::fprintf(stderr,
+                     "havne-cli: the run shows its confirmation lines once "
+                     "the module talks%s: give --yes to accept them\n",
+                     clears ? ", the clear of trouble codes the plan ends "
+                              "with among them"
+                            : "");
+    }
     return kExitUsage;
+}
+
+void write_run_lines(Output& out, const ecuio_session_t* session,
+                     const OperationArgs& a, uint32_t channel,
+                     cli::Confirm kind)
+{
+    ecuio_plugin_operation_t o;
+    ecuio_channel_conversation_t c{};
+    ecuio_session_get_channel_conversation(session, channel, &c);
+    const uint32_t attempts = plan_at(a.index, &o) ? o.unlock_sessions : 0u;
+    write_confirm(out, cli::confirm_lines(kind, attempts, c.failed,
+                                          closing_confirm(a.index)));
+}
+
+bool ask_run(OperationArgs* a, bool write)
+{
+    const bool battery = !write || a->battery;
+    if (a->parked && battery && a->yes) {
+        return true;
+    }
+    if (!a->parked) {
+        std::fprintf(stderr, "havne-cli: %s.\n", kParkedWords);
+    }
+    if (!battery) {
+        std::fprintf(stderr, "havne-cli: %s.\n", kBatteryWords);
+    }
+    if (!said_yes("Type yes to go on: ")) {
+        return false;
+    }
+    a->parked = true;
+    a->battery = a->battery || write;
+    a->yes = true;
+    return true;
+}
+
+void write_confirm(Output& out, const std::vector<cli::ConfirmLine>& lines)
+{
+    for (const cli::ConfirmLine& line : lines) {
+        BigLine b(cli::kWriteLineBytes +
+                  cli::Line::string_bytes(line.words.c_str()));
+        cli::confirm_line(b.line, line.key, line.words);
+        write_line(out, b.line);
+        std::fprintf(stderr, "havne-cli: %s\n", line.words.c_str());
+    }
 }
 
 void write_plan(Output& out, uint32_t index)

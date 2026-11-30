@@ -1,6 +1,8 @@
 #ifndef HAVNE_CLI_CONFIRM_LINES_H
 #define HAVNE_CLI_CONFIRM_LINES_H
 
+#include "operation_words.h"
+
 #include "ecuio/core.h"
 #include "ecuio/plugin.h"
 
@@ -11,7 +13,7 @@
 
 namespace cli {
 
-enum class Confirm { flash, restore_copy, restore_file, recovery };
+enum class Confirm { flash, restore_copy, restore_file, recovery, dump };
 
 struct ConfirmLine {
     std::string key;
@@ -28,8 +30,25 @@ inline uint32_t confirm_value(Confirm c)
         return ECUIO_CONFIRM_RESTORE_FILE;
     case Confirm::recovery:
         return ECUIO_CONFIRM_RECOVERY;
+    case Confirm::dump:
+        return ECUIO_CONFIRM_DUMP;
     default:
         return ECUIO_CONFIRM_FLASH;
+    }
+}
+
+inline Confirm confirm_of(WriteKind k, bool recovering)
+{
+    if (recovering || k == WriteKind::recover) {
+        return Confirm::recovery;
+    }
+    switch (k) {
+    case WriteKind::restore:
+        return Confirm::restore_copy;
+    case WriteKind::restore_raw:
+        return Confirm::restore_file;
+    default:
+        return Confirm::flash;
     }
 }
 
@@ -51,13 +70,14 @@ inline std::string confirm_filled(const char* text, uint32_t attempts,
 }
 
 inline std::vector<ConfirmLine> confirm_lines(Confirm c, uint32_t attempts,
-                                              uint32_t failed)
+                                              uint32_t failed,
+                                              uint32_t closing = 0)
 {
     std::vector<ConfirmLine> out;
     for (uint32_t i = 0;; ++i) {
         ecuio_consent_line_t l{};
         l.struct_size = sizeof l;
-        if (ecuio_confirm_line(confirm_value(c), i, &l) != ECUIO_OK) {
+        if (ecuio_confirm_line(confirm_value(c) | closing, i, &l) != ECUIO_OK) {
             break;
         }
         const bool action = (l.flags & ECUIO_CONSENT_LINE_ACTION) != 0;
