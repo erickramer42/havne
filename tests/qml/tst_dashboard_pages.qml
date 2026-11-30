@@ -403,14 +403,16 @@ DashboardKit {
         verify(a && b, "both load (the neighbor loads at once)")
         verify(a.traceSource === Bridge.signalModel && a.signalId >= 0, "it reads the model's row")
         tryVerify(() => a.samples.length > 6, 5000, "the shown page reads")
-        wait(300)
+        const shownHad = a.samples.length
+        tryVerify(() => a.samples.length >= shownHad + 4, 5000, "two more samples on the shown page")
         compare(b.samples.length, 0, "the other page reads nothing")
         page.goTo(1)
         tryVerify(() => b.samples.length > 6, 5000, "the page reached reads, its history whole")
         const kept = a.samples.length
         const leftAt = a.samples[kept - 2]
         verify(kept > 6, "the page left keeps its trace")
-        wait(600)
+        const reachedHad = b.samples.length
+        tryVerify(() => b.samples.length >= reachedHad + 4, 5000, "two more samples on the page reached")
         compare(a.samples.length, kept, "and reads nothing meanwhile")
         page.goTo(0)
         tryVerify(() => {

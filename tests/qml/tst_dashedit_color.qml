@@ -392,46 +392,52 @@ DashEditKit {
     }
 
     function test_aPickedColorPaintsTheValueMarks_data() {
-        const rows = []
-        for (const look of ["dark", "daylight"])
-            for (const kind of ["analog", "ring", "bar", "digital", "segments", "seven-segment", "sparkline"])
-                rows.push({ tag: kind + " " + look, kind: kind, look: look })
-        return rows
+        return [{ tag: "dark", look: "dark" }, { tag: "daylight", look: "daylight" }]
     }
     function test_aPickedColorPaintsTheValueMarks(data) {
-        const g = colored(data.kind, data.look, "teal")
-        const teal = Theme.gaugePalettes[data.look].teal
-        const plain = colored(data.kind, data.look, "")
-        const wasPlain = drawnColors(data.kind, plain)
-        const drawn = drawnColors(data.kind, g)
-        for (const part in drawn) {
-            verify(Qt.colorEqual(drawn[part], teal), data.kind + "'s " + part + " is " + drawn[part])
-            verify(!Qt.colorEqual(wasPlain[part], teal), "and the default's " + part + " is not")
+        Theme.night = "off"
+        Theme.look = data.look
+        const kinds = ["analog", "ring", "bar", "digital", "segments", "seven-segment", "sparkline"]
+        const cells = []
+        for (const kind of kinds) {
+            const teal = cellOf("A", kind)
+            teal.options.color = "teal"
+            cells.push(teal, cellOf("B", kind))
         }
+        const page = pageOf({}, docOf(cells))
+        const teal = Theme.gaugePalettes[data.look].teal
+        kinds.forEach((kind, i) => {
+            const drawnOf = at => {
+                const gauge = find(find(page, "dashCell_0_" + at), "gauge")
+                tryVerify(() => gauge.item !== null, 5000, kind + " loads")
+                gauge.item.hasValue = true
+                gauge.item.value = 10
+                return drawnColors(kind, gauge.item)
+            }
+            const drawn = drawnOf(2 * i)
+            const wasPlain = drawnOf(2 * i + 1)
+            for (const part in drawn) {
+                verify(Qt.colorEqual(drawn[part], teal), kind + "'s " + part + " is " + drawn[part])
+                verify(!Qt.colorEqual(wasPlain[part], teal), "and the default " + kind + "'s " + part + " is not")
+            }
+        })
         Theme.look = "dark"
     }
 
-    function test_aZoneBeatsThePickedColor() {
-        const g = colored("analog", "dark", "teal", { warnFrom: 6000, dangerFrom: 7000 })
-        g.value = 6500
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeWarn), 3000, "warn")
-        g.value = 7500
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeDanger), 3000, "danger")
-        g.value = 10
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugePalettes.dark.teal), 3000,
-                  "and back to the pick")
+    function test_aZoneBeatsThePickedColor_data() {
+        const high = { tag: "analog, high", kind: "analog", zones: { warnFrom: 6000, dangerFrom: 7000 },
+                       warn: 6500, danger: 7500, none: 10 }
+        return [high].concat(["analog", "bar", "digital", "ring"].map(k => ({
+            tag: k + ", low", kind: k, zones: { warnBelow: 600, dangerBelow: 300 },
+            warn: 500, danger: 200, none: 1000 })))
     }
-
-    function test_aLowZoneBeatsThePickedColor_data() {
-        return ["analog", "bar", "digital", "ring"].map(k => ({ tag: k, kind: k }))
-    }
-    function test_aLowZoneBeatsThePickedColor(data) {
-        const g = colored(data.kind, "dark", "teal", { warnBelow: 600, dangerBelow: 300 })
-        g.value = 500
+    function test_aZoneBeatsThePickedColor(data) {
+        const g = colored(data.kind, "dark", "teal", data.zones)
+        g.value = data.warn
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeWarn), 3000, "warn")
-        g.value = 200
+        g.value = data.danger
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeDanger), 3000, "danger")
-        g.value = 1000
+        g.value = data.none
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugePalettes.dark.teal), 3000,
                   "and back to the pick")
     }

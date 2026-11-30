@@ -51,6 +51,12 @@ TestCase {
         return page
     }
 
+    // 200 frames a second for 20 s
+    function connectFrames() {
+        const folder = Harness.writeFramesRecording("log-frames", 4000, 50000)
+        compare(Bridge.connectSession("replay://" + folder + "?profile=raw&speed=10"), "")
+    }
+
     // Export CSV through the save picker: a CSV's type, and a picker with
     // no document says so in the export's words
     function test_theFrameExportsPickerSaysWhyNothingWasSaved() {
@@ -162,7 +168,7 @@ TestCase {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
         const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
         Bridge.logPaused = true
         list.follow = false
@@ -185,7 +191,7 @@ TestCase {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
         const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
         Bridge.logPaused = true
         list.follow = false
@@ -213,7 +219,7 @@ TestCase {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
         const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
         Bridge.logPaused = true
         Bridge.model.newestFirst = false
@@ -241,7 +247,7 @@ TestCase {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
         const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
         Bridge.logPaused = true
         list.follow = false
@@ -348,7 +354,7 @@ TestCase {
         const list = find(page, "frameList")
         const latest = find(page, "latestButton")
         tryVerify(() => list.height > 200, 2000, "the table is laid out")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.contentHeight > 3 * list.height, 15000, "enough rows to scroll")
 
         const order = find(page, "orderToggle")

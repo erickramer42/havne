@@ -32,7 +32,6 @@ DashEditKit {
     function centerOf(page, item) {
         return item.mapToItem(page, item.width / 2, item.height / 2)
     }
-    readonly property int holdMs: Application.styleHints.mousePressAndHoldInterval
     // Set on the held cell alone, just before its press (a reflow can replace
     // the delegate); other cells' taps keep the platform's interval
     readonly property int shortHoldMs: 200
