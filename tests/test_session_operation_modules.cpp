@@ -80,9 +80,8 @@ std::vector<std::string> closing_lines(const ecuio_session_t* s)
 {
     std::vector<std::string> out;
     for (uint32_t i = 0; i < s->run_lines.count; ++i) {
-        const std::string line = s->run_lines.text[i];
-        if (line.rfind("run closing", 0) == 0) {
-            out.push_back(line);
+        if (std::string(s->run_lines.text[i]).rfind("run closing", 0) == 0) {
+            out.emplace_back(s->run_lines.text[i]);
         }
     }
     return out;
@@ -101,12 +100,11 @@ std::string line_of(const std::vector<std::string>& lines,
                     const std::string& rx)
 {
     const std::string head = "run closing  " + rx + "  14 FF FF FF  ";
-    for (const std::string& l : lines) {
-        if (l.rfind(head, 0) == 0) {
-            return l.substr(head.size());
-        }
-    }
-    return "(no line)";
+    const auto at =
+        std::find_if(lines.begin(), lines.end(), [&head](const std::string& l) {
+            return l.rfind(head, 0) == 0;
+        });
+    return at == lines.end() ? "(no line)" : at->substr(head.size());
 }
 
 int64_t first_at(const Beside& m, const Bytes& q)
@@ -211,6 +209,7 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
         R"([{"request": "14 FF FF FF"}])", kModules, "[" + f + "]",
         "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
+    const std::vector<Bytes> none, swept = {kClear, kRead, kRead};
     for (int row = 0; row < 5; ++row) {
         Bench c;
         c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
@@ -221,10 +220,7 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
                              : made_of(1, false, closings[row], 0, no_burst)));
         ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
-        const std::vector<Bytes> heard =
-            row == 0 || row == 4 ? std::vector<Bytes>{}
-                                 : std::vector<Bytes>{kClear, kRead, kRead};
-        EXPECT_EQ(c.beside[0].heard, heard) << row;
+        EXPECT_EQ(c.beside[0].heard, row % 4 == 0 ? none : swept) << row;
         EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), row < 4)
             << row;
         EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0],
@@ -242,10 +238,8 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         bool refuses_wake;
         int64_t cancel_ms;
         const char* line;
-        int64_t clear_from_ms;
-        int64_t clear_before_ms;
-        size_t wakes_least;
-        size_t wakes_most;
+        int64_t clear_from_ms, clear_before_ms;
+        size_t wakes_least, wakes_most;
     };
     const Row rows[] = {
         {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1},
@@ -316,8 +310,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         int refusals;
         bool unsent_first;
         int silent_read;
-        Bytes read_lost;
-        Bytes read_clean;
+        Bytes read_lost, read_clean;
         std::vector<Bytes> heard;
         const char* line;
         const char* words;
