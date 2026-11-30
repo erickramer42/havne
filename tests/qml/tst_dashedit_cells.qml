@@ -26,7 +26,6 @@ DashEditKit {
         mousePress(cell)
         tryVerify(() => page.held >= 0, 10000, "the hold completes")
     }
-    readonly property int holdMs: Application.styleHints.mousePressAndHoldInterval
     // Set on the held cell alone, just before its press (a reflow can replace
     // the delegate); other cells' taps keep the platform's interval
     readonly property int shortHoldMs: 200
@@ -211,8 +210,9 @@ DashEditKit {
         const cell = find(page, "dashCell_0_0")
         tryVerify(() => cell.width > 0, 3000, "laid out")
         verify(waitForPolish(page.Window.window), "laid out")
+        find(cell, "cellTap").pressAndHoldInterval = 100
         mousePress(cell)
-        wait(holdMs + 300)   // the platform's interval, as a user's finger meets it
+        wait(400)
         compare(page.held, -1, "not held outside edit mode")
         mouseRelease(cell)
         compare(page.panel, "")

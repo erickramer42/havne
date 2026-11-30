@@ -262,9 +262,11 @@ TestCase {
         page.animated = true
         tryVerify(() => logo.swept && !logo.sweeping, 3000, "the sweep ends")
         tryVerify(() => Math.abs(logo.rpm - logo.idle) < 1, 1500, "at idle")
-        const start = logo.target
-        wait(1500)   // two ticks of the old hunt; the first blip is 3.5 s out
-        compare(logo.target, start, "the target hasn't moved")
+        const blip = find(logo, "logoBlip")
+        compare(blip.interval, 3500, "the first blip is 3.5 s out")
+        compare(logo.data.filter(o => o !== blip && o.running === true).map(String), [],
+                "nothing but the blip moves the needle")
+        compare(logo.target, logo.idle, "the target is idle")
         compare(logo.rpm, logo.idle, "still at idle")
     }
 

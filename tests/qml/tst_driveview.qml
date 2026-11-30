@@ -214,8 +214,6 @@ DriveViewKit {
         verify(view.contentHeight > view.height, "it scrolls")
     }
 
-    readonly property int holdMs: Application.styleHints.mousePressAndHoldInterval
-
     function test_editModeIsNotReachable() {
         const s = driven()
         enterOn(s)
@@ -225,8 +223,12 @@ DriveViewKit {
         tryCompare(s.dash.drivePart, "barsShown", 0, 2000)
         const cell = find(s.dash, "dashCell_0_0")
         verify(waitForPolish(s.main))
+        const tap = find(cell, "cellTap")
+        tap.pressAndHoldInterval = 100
+        const held = createTemporaryQmlObject("import QtTest; SignalSpy { signalName: 'pressAndHold' }", testCase)
+        held.target = tap
         mousePress(cell)
-        wait(holdMs + 300)
+        held.wait(3000)
         compare(s.dash.held, -1, "the hold lifts nothing")
         mouseRelease(cell)
         compare(s.dash.panel, "", "and opens no menu")

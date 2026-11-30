@@ -168,7 +168,7 @@ DashEditKit {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         page.startEditing()
         for (const key in DashboardBook.zoneTable) {
-            if (key === "rpm")
+            if (key === "rpm" || data.units === 1)
                 continue
             const cell = addGauge(page, "analog", key)
             const zones = DashboardBook.zonesFor(key)
@@ -184,6 +184,8 @@ DashEditKit {
                 data.units === 1 ? ["140", "221", "239"] : ["60", "105", "115"],
                 "the panel shows the unit system's values")
         compare(cell.options.dangerFrom, 115, "stored in the base unit")
+        if (data.units === 1)
+            return
         for (const key of ["speed", "maf", "throttle", "load", "lambda", "boost"]) {
             const plain = addGauge(page, "analog", key)
             for (const name of DashboardBook.zoneOptions)

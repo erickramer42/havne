@@ -31,44 +31,31 @@ DriveViewKit {
         tryVerify(() => s.dash.drivePart.driving, 3000, "it comes back with the session")
     }
 
-    function test_aConnectFromAnotherPageStaysThere() {
-        dashStore.setValue("phoneDrive", true)
+    function test_aConnectThatDoesntEnter_data() {
+        return [{ tag: "from another page", stored: true, page: 2 },
+                { tag: "a replay", stored: true, replay: true },
+                { tag: "in edit mode", stored: true, editing: true },
+                { tag: "the setting left off", stored: false }]
+    }
+    function test_aConnectThatDoesntEnter(data) {
+        dashStore.setValue("phoneDrive", data.stored)
         dashStore.sync()
         const s = phoneMain()
-        s.main.gotoPage(2)
-        connect("mock://demo")
-        wait(50)
-        compare(s.main.currentPage, 2)
-        compare(s.dash.drivePart.driving, false)
-    }
-
-    function test_aReplayNeverEntersByItself() {
-        dashStore.setValue("phoneDrive", true)
-        dashStore.sync()
-        const s = phoneMain()
-        verify(s.dash.drivePart.isReplay("REPLAY://x"), "whatever its case")
-        verify(!s.dash.drivePart.isReplay("mock://demo"))
-        connect(replayUri())
+        if (data.page)
+            s.main.gotoPage(data.page)
+        if (data.editing)
+            s.dash.startEditing()
+        if (data.replay) {
+            verify(s.dash.drivePart.isReplay("REPLAY://x"), "whatever its case")
+            verify(!s.dash.drivePart.isReplay("mock://demo"))
+        }
+        connect(data.replay ? replayUri() : "mock://demo")
         wait(50)
         compare(s.dash.drivePart.driving, false)
-    }
-
-    function test_aConnectLeavesEditModeAlone() {
-        dashStore.setValue("phoneDrive", true)
-        dashStore.sync()
-        const s = phoneMain()
-        s.dash.startEditing()
-        connect("mock://demo")
-        wait(50)
-        compare(s.dash.drivePart.driving, false, "edit mode is never interrupted")
-        s.dash.stopEditing()
-    }
-
-    function test_aSettingLeftOffDoesntEnter() {
-        const s = phoneMain()
-        connect("mock://demo")
-        wait(50)
-        compare(s.dash.drivePart.driving, false)
+        if (data.page)
+            compare(s.main.currentPage, data.page)
+        if (data.editing)
+            s.dash.stopEditing()
     }
 
     // ---- The hint (section 3)
