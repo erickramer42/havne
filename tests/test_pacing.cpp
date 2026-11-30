@@ -309,10 +309,8 @@ TEST(PacingTest, TheVxInElmModeHoldsAMultiFramePackToItsLatePrompt)
     EXPECT_GT(kept.requests_per_s(), 4.0 * late.requests_per_s());
 }
 
-/* ?packframes=1 with the late prompt, the test car's PIDs: each pack a
- * Single Frame, so the count digit's prompt ends it and the late prompt
- * never waits. A pack of about 2.6 values every 21 ms (the floor) against
- * about 6.9 every 118 ms: about 1.9x the values, 5.7x the requests */
+/* Single Frame packs end at the count digit's prompt: about 2.2 values
+ * each 22 ms floor against 7.0 each 117 ms late prompt */
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
@@ -323,7 +321,7 @@ TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
     cfg.params.pack_frames = 1;
     const pacing::bench_result one = run(cfg);
     ASSERT_GT(whole.values_per_s(), 0.0);
-    EXPECT_GT(one.values_per_s(), 1.7 * whole.values_per_s())
+    EXPECT_GT(one.values_per_s(), 1.5 * whole.values_per_s())
         << one.values_per_s() << " one-frame packs, " << whole.values_per_s()
         << " unlimited";
     EXPECT_GT(one.requests_per_s(), 4.0 * whole.requests_per_s());
@@ -583,16 +581,21 @@ pacing::bench_config the_car(pacing::adapter_model model)
 
 } // namespace
 
-/* The car pins: each model against its run in
- * docs/bench-sessions/2026-11-18-pacing-car.md, replies a second from
- * the engine ECU. Every run there asked one module, so each VX run holds
- * with ?hold= on or off. D1, obd2 whole through the VX, packed: 58.7. D4, the
- * same at ?gap=0, ran 52.7 on the car, its ECU's first frame later (P50
- * 5.05 against 3.80 ms); the model's reply timing doesn't follow the
- * pace, so it runs D4 as D1, a gap it doesn't cover and no pin */
-TEST(PacingTest, TheVxPackedRunsAtTheCarsPace)
+/* docs/bench-sessions/2026-11-18-pacing-car.md's D1 and D3, and T6
+ * (2026-11-30): slowest P50 318 ms over ELM, 311 over J2534. D4 (?gap=0)
+ * has no pin: the model's reply timing doesn't follow the pace */
+TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
 {
-    near_the_car(car_run(the_car(pacing::adapter_model{})), 58.7);
+    /* at 10% a character or command time a step off (6% each) would pass */
+    near_the_car(car_run(the_car(pacing::elm327_bluetooth())), 40.9, 0.05);
+    const pacing::bench_result j2534 = car_run(the_car({}));
+    near_the_car(j2534, 58.7);
+    const pacing::bench_result elm = car_run(the_car(pacing::vx_elm_mode()));
+    near_the_car(elm, 46.9);
+    for (const pacing::bench_result* r : {&j2534, &elm}) {
+        const auto worst = cli::summary_figures(r->tally, {}).worst_p50_us;
+        EXPECT_NEAR(worst * r->requests_per_s() / 1e6, 15.0, 1.5) << worst;
+    }
 }
 
 /* D2 and D6, unpacked through the VX: the whole set 140.8, RPM alone
@@ -604,15 +607,6 @@ TEST(PacingTest, TheVxUnpackedRunsAtTheCarsPace)
     near_the_car(car_run(cfg), 140.8);
     cfg.picks = {id_of("RPM")};
     near_the_car(car_run(cfg), 140.3);
-}
-
-/* D3, obd2 whole through the MX+ over Bluetooth: 40.9, within 5%. The
- * car's own D3 and D8 differ by 2.4%, so 5% still leaves room, and at
- * 10% a character or a command time set back a step (about 6% each)
- * would pass */
-TEST(PacingTest, TheMxPlusRunsAtTheCarsPace)
-{
-    near_the_car(car_run(the_car(pacing::elm327_bluetooth())), 40.9, 0.05);
 }
 
 /* D9 and D10, one DID through the VX: a Single Frame on 0x7E9, 147; a

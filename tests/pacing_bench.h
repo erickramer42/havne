@@ -194,15 +194,16 @@ inline void filter_bitmap(uint8_t* data, uint32_t len,
     std::memcpy(data + 2, bits, 4);
 }
 
-// The test car's engine ECU: the Service 01 PIDs its bitmaps list to 0x60
-// (docs/bench-sessions/2026-10-22-vehicle.md), 0x60 the last read
+// The test car's engine ECU: the Service 01 PIDs its six bitmaps list
+// (docs/bench-sessions/2026-10-25-vehicle.md)
 inline std::vector<uint8_t> test_car_pids()
 {
     std::vector<uint8_t> pids;
-    const uint8_t bitmaps[3][4] = {{0xFE, 0x7F, 0xA8, 0x13},
-                                   {0xA0, 0x17, 0xF0, 0x11},
-                                   {0xFE, 0xD0, 0x8C, 0x81}};
-    for (uint32_t b = 0; b < 3; ++b) {
+    const uint8_t bitmaps[6][4] = {
+        {0xFE, 0x7F, 0xA8, 0x13}, {0xA0, 0x17, 0xF0, 0x11},
+        {0xFE, 0xD0, 0x8C, 0x81}, {0x63, 0x08, 0x00, 0x01},
+        {0x00, 0x04, 0x00, 0x0D}, {0x04, 0x00, 0x00, 0x00}};
+    for (uint32_t b = 0; b < 6; ++b) {
         for (uint32_t k = 0; k < 32; ++k) {
             if (bitmaps[b][k / 8] & (0x80u >> (k % 8))) {
                 pids.push_back(static_cast<uint8_t>(b * 0x20 + k + 1));
