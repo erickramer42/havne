@@ -82,6 +82,12 @@ on:
           (a run on dev or main always does)
         type: boolean
         default: false
+      test_growth:
+        description: >-
+          Let a lane branch grow the test suite (cases or test lines) over
+          its merge base with dev
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -190,6 +196,36 @@ jobs:
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
+
+  # A pull request to main is never judged: it carries a release's growth.
+  test-size:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Refuse test cases or test lines over dev's merge base
+        shell: bash
+        env:
+          ALLOW: ${{ inputs.test_growth }}
+        run: |
+          base=$(git merge-base origin/dev HEAD)
+          status=0
+          out=$(python3 -P scripts/test_size.py check "$base" HEAD) || status=$?
+          echo "$out"
+          { echo "### Test size over dev's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" = 1 ] && [ "$ALLOW" = true ]; then
+            echo "::warning::the test suite grew; test_growth=true lets it"
+          elif [ "$status" = 1 ]; then
+            echo "::error::the branch grows the test suite; cut as many cases and lines as it adds"
+            exit 1
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          fi
 
   core-and-tests:
     needs: scope
