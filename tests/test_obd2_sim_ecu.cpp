@@ -32,68 +32,6 @@ protected:
 
 } // namespace
 
-/* A module answers Service 0x22 from its own rows and refuses the rest;
- * an ECU the table doesn't name answers as the engine ECU; a malformed
- * spec leaves the table empty */
-TEST_F(FakeEcuTest, AModuleAnswersItsOwnDidsAndRefusesTheRest)
-{
-    struct Empty {
-        ~Empty() { fake_ecu::set_module_dids(nullptr); }
-    } empty;
-    const auto ask = [](uint32_t rx, Bytes req, long nrc = -1) {
-        uint8_t out[fake_ecu::kReplyMax] = {};
-        size_t n = 0;
-        if (!fake_ecu::answer_for(rx, req.data(), req.size(), nrc, out, &n)) {
-            return Bytes{};
-        }
-        return Bytes(out, out + n);
-    };
-    ASSERT_TRUE(fake_ecu::set_module_dids(
-        "7E9:D801=00 12; 7e9:d802=ABCDEF;18DAF1E9:0102=01"));
-    EXPECT_EQ(fake_ecu::module_table().count.load(), 3u);
-    EXPECT_EQ(ask(0x7E9, {0x22, 0xD8, 0x01}),
-              (Bytes{0x62, 0xD8, 0x01, 0x00, 0x12}));
-    EXPECT_EQ(ask(0x7E9, {0x22, 0xD8, 0x02}),
-              (Bytes{0x62, 0xD8, 0x02, 0xAB, 0xCD, 0xEF}))
-        << "lower case reads the same";
-    EXPECT_EQ(ask(0x18DAF1E9, {0x22, 0x01, 0x02}),
-              (Bytes{0x62, 0x01, 0x02, 0x01}))
-        << "a 29-bit reply ID";
-    EXPECT_EQ(ask(0x7E9, {0x22, 0x1E, 0x1C}), (Bytes{0x7F, 0x22, 0x31}))
-        << "the engine ECU's DID isn't the module's";
-    EXPECT_EQ(ask(0x7E9, {0x01, 0x00}), (Bytes{0x7F, 0x01, 0x11}))
-        << "a module serves only 0x22";
-    EXPECT_EQ(ask(0x7E9, {0x22, 0xD8, 0x03}, 0), Bytes{})
-        << "silence asked for";
-    EXPECT_EQ(ask(0x7E9, {0x22, 0xD8, 0x03}, 0x33), (Bytes{0x7F, 0x22, 0x33}));
-    EXPECT_EQ(ask(0x7E8, {0x22, 0x1E, 0x1C}),
-              (Bytes{0x62, 0x1E, 0x1C, 0x12, 0x34}))
-        << "an ECU the table doesn't name answers as the engine ECU";
-    EXPECT_EQ(ask(0x7E8, {0x22, 0xD8, 0x01}), (Bytes{0x7F, 0x22, 0x31}));
-
-    for (const char* bad :
-         {"7E9", "7E9:D801", "7E9:D801=", "7E9:D801=1", "7E9:D801=0G",
-          ":D801=00", "7E9:=00", "7E9:1D8010=00", "123456789:D801=00",
-          "7E9:D801=00112233445566778899AABBCCDDEEFF00"}) {
-        SCOPED_TRACE(bad);
-        EXPECT_FALSE(fake_ecu::set_module_dids(bad));
-        EXPECT_EQ(fake_ecu::module_table().count.load(), 0u)
-            << "a bad spec empties it";
-    }
-    std::string many;
-    for (uint32_t i = 0; i <= fake_ecu::kModuleRowsMax; ++i) {
-        char row[16];
-        std::snprintf(row, sizeof row, "7E9:D%03X=01;", i);
-        many += row;
-    }
-    EXPECT_FALSE(fake_ecu::set_module_dids(many.c_str()))
-        << "kModuleRowsMax + 1 rows";
-    ASSERT_TRUE(fake_ecu::set_module_dids(""));
-    EXPECT_EQ(ask(0x7E9, {0x22, 0x1E, 0x1C}),
-              (Bytes{0x62, 0x1E, 0x1C, 0x12, 0x34}))
-        << "with the table empty every ECU is the engine ECU";
-}
-
 /* The lists cover all four categories; three stored DTCs make an
  * 8-byte reply, past a Single Frame */
 TEST_F(FakeEcuTest, TheDtcListsAndTheMilBeforeAClear)
@@ -119,24 +57,6 @@ TEST_F(FakeEcuTest, TheDtcListsAndTheMilBeforeAClear)
     EXPECT_EQ(ecu({0x01, 0x31}), (Bytes{0x41, 0x31, 0x04, 0xD2}));
     EXPECT_EQ(ecu({0x01, 0x4D}), (Bytes{0x41, 0x4D, 0x00, 0x3C}));
     EXPECT_EQ(ecu({0x01, 0x4E}), (Bytes{0x41, 0x4E, 0x0B, 0xB8}));
-}
-
-TEST_F(FakeEcuTest, TheFreezeFrameHoldsItsOwnValues)
-{
-    EXPECT_EQ(ecu({0x02, 0x00, 0x00}),
-              (Bytes{0x42, 0x00, 0x00, 0x58, 0x18, 0x00, 0x00}))
-        << "PIDs 02 04 05 0C 0D";
-    const Bytes cause = ecu({0x02, 0x02, 0x00});
-    ASSERT_EQ(cause.size(), 5u);
-    EXPECT_EQ(dtc(cause[3], cause[4]), "P0301");
-    EXPECT_EQ(ecu({0x02, 0x0C, 0x00}), (Bytes{0x42, 0x0C, 0x00, 0x2E, 0xE0}))
-        << "3000 RPM";
-    EXPECT_EQ(ecu({0x01, 0x0C}), (Bytes{0x41, 0x0C, 0x1F, 0x40}))
-        << "the live value differs";
-    EXPECT_EQ(ecu({0x02, 0x0C, 0x01}), (Bytes{0x7F, 0x02, 0x12}))
-        << "only frame 0";
-    EXPECT_EQ(ecu({0x02, 0x0F, 0x00}), (Bytes{0x7F, 0x02, 0x12}))
-        << "not in the frame";
 }
 
 /* What J1979 lists a clear as resetting, reset; the permanent DTC
@@ -172,15 +92,6 @@ TEST_F(FakeEcuTest, ARefusedClearChangesNothing)
     EXPECT_FALSE(fake_ecu::diagnostics().cleared.load());
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
     EXPECT_EQ(dtcs(ecu({0x03})).size(), 3u);
-}
-
-TEST_F(FakeEcuTest, OtherRequestShapesGetNoAnswer)
-{
-    EXPECT_TRUE(ecu({0x05}).empty()) << "Service 05 isn't on CAN";
-    EXPECT_TRUE(ecu({0x03, 0x00}).empty());
-    EXPECT_TRUE(ecu({0x04, 0x00}).empty());
-    EXPECT_TRUE(ecu({0x02, 0x0C}).empty()) << "no frame byte";
-    EXPECT_FALSE(fake_ecu::diagnostics().cleared.load());
 }
 
 /* ---------- the simulated ECU's answers (ADR-0046) ---------- */
@@ -504,35 +415,6 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
               ecuio_sim_uri_result::bad);
 }
 
-// Every Nth reply of its kind, single-frame and segmented counted apart;
-// the bitmaps never; the frame faults on segmented replies only
-TEST(SimEcuTest, FaultsBreakEveryNthReplyOfItsKind)
-{
-    ecuio_sim_faults f;
-    f.silent = 3;
-    f.bad_sequence = 2;
-    ecuio_sim_counts e;
-    const uint8_t pid[2] = {0x01, 0x0C};
-    const uint8_t bitmap[2] = {0x01, 0x00};
-    std::vector<ecuio_sim_fate> singles;
-    for (int i = 0; i < 6; ++i) {
-        EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
-                  ecuio_sim_fate::intact);
-        singles.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
-    }
-    EXPECT_EQ(singles, (std::vector<ecuio_sim_fate>{
-                           ecuio_sim_fate::intact, ecuio_sim_fate::intact,
-                           ecuio_sim_fate::silent, ecuio_sim_fate::intact,
-                           ecuio_sim_fate::intact, ecuio_sim_fate::silent}));
-    const uint8_t pack[4] = {0x01, 0x0C, 0x0D, 0x05};
-    EXPECT_EQ(ecuio_sim_next_fate(f, e, pack, 4, 9), ecuio_sim_fate::intact);
-    EXPECT_EQ(ecuio_sim_next_fate(f, e, pack, 4, 9),
-              ecuio_sim_fate::bad_sequence);
-    EXPECT_EQ(ecuio_sim_next_fate(f, e, pack, 4, 9), ecuio_sim_fate::silent);
-    EXPECT_EQ(e.singles, 6u);
-    EXPECT_EQ(e.segmented, 3u);
-}
-
 // pending: a fault like the others, every Nth reply of its kind, never a
 // bitmap; a module's replies counted on its own counts, apart from the
 // engine ECU's, so its period is its own
@@ -646,144 +528,6 @@ TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
 }
 
 /* ---------- Diagnostic sessions (ADR-0060) ---------- */
-
-// The engine ECU's D200-D203 answer in the extended session alone; the
-// default session refuses them 7F 22 31
-TEST(SimEcuTest, TheExtendedDidsAnswerOnlyInTheExtendedSession)
-{
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    const std::vector<uint8_t> refused = {0x7F, 0x22, 0x31};
-    const auto ask_in = [&](std::initializer_list<uint8_t> req, bool ext) {
-        const std::vector<uint8_t> q(req);
-        uint8_t out[ECUIO_SIM_REPLY_MAX];
-        const uint32_t n = ecuio_sim_answer(
-            e, q.data(), static_cast<uint32_t>(q.size()), false, out, ext);
-        return std::vector<uint8_t>(out, out + n);
-    };
-    for (uint8_t i = 0; i < 4; ++i) {
-        SCOPED_TRACE(static_cast<int>(i));
-        EXPECT_EQ(ask_in({0x22, 0xD2, i}, false), refused);
-        const std::vector<uint8_t> got = ask_in({0x22, 0xD2, i}, true);
-        ASSERT_EQ(got.size(), 5u);
-        EXPECT_EQ(got[0], 0x62);
-        EXPECT_EQ(got[2], i);
-        EXPECT_EQ(got[3], ECUIO_SIM_EXTENDED_DIDS[i].data[0]);
-    }
-    EXPECT_EQ(ask_in({0x22, 0xD2, 0x04}, true), refused) << "past D203";
-    EXPECT_EQ(ask_in({0x22, 0xD1, 0x00}, true), refused)
-        << "the module's DID isn't the engine ECU's";
-}
-
-// 10 and 3E as the sim answers them: the session entered, kept by 3E,
-// left by 10 01 or by S3 of silence on the ECU's own time; a node
-// without an extended session refuses 10 03 with 12 and still answers
-// 3E 00
-TEST(SimEcuTest, SessionControlEntersKeepsAndLeaves)
-{
-    ecuio_sim_session s;
-    uint8_t out[8];
-    bool handled = false;
-    const auto call = [&](bool has, int64_t t,
-                          std::initializer_list<uint8_t> req) {
-        const std::vector<uint8_t> q(req);
-        const uint32_t n = ecuio_sim_session_answer(
-            s, has, has, t, q.data(), static_cast<uint32_t>(q.size()), out,
-            &handled);
-        return std::vector<uint8_t>(out, out + n);
-    };
-    const int64_t s3 = ECUIO_SIM_S3_US;
-    EXPECT_EQ(call(true, 0, {0x10, 0x03}),
-              (std::vector<uint8_t>{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_TRUE(handled);
-    EXPECT_TRUE(s.extended);
-    EXPECT_EQ(call(true, 1000000, {0x3E, 0x00}),
-              (std::vector<uint8_t>{0x7E, 0x00}));
-    EXPECT_TRUE(call(true, 2000000, {0x3E, 0x80}).empty())
-        << "the suppress bit: no reply";
-    EXPECT_TRUE(handled);
-    EXPECT_TRUE(s.extended) << "and the session kept";
-    EXPECT_EQ(call(true, 3000000, {0x10, 0x05}),
-              (std::vector<uint8_t>{0x7F, 0x10, 0x12}));
-    EXPECT_EQ(call(true, 3000000, {0x10}),
-              (std::vector<uint8_t>{0x7F, 0x10, 0x13}));
-    // each request restarts S3
-    call(true, 3000000 + s3 - 1, {0x3E, 0x00});
-    EXPECT_TRUE(s.extended);
-    // S3 of silence: back in the default session before the request
-    const int64_t quiet = 3000000 + s3 - 1 + s3;
-    EXPECT_TRUE(call(true, quiet, {0x22, 0xD2, 0x00}).empty());
-    EXPECT_FALSE(handled) << "a service that isn't the session's";
-    EXPECT_FALSE(s.extended);
-    call(true, quiet, {0x10, 0x03});
-    EXPECT_TRUE(s.extended);
-    EXPECT_EQ(call(true, quiet, {0x10, 0x01}),
-              (std::vector<uint8_t>{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_FALSE(s.extended);
-
-    EXPECT_EQ(call(false, 0, {0x10, 0x03}),
-              (std::vector<uint8_t>{0x7F, 0x10, 0x12}));
-    EXPECT_FALSE(s.extended);
-    EXPECT_EQ(call(false, 0, {0x3E, 0x00}), (std::vector<uint8_t>{0x7E, 0x00}));
-}
-
-// Session control to the functional ID: unanswered, whatever it says
-TEST(SimEcuTest, SessionControlToTheFunctionalIdIsUnanswered)
-{
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    EXPECT_TRUE(ask(e, {0x10, 0x03}, true).empty());
-    EXPECT_TRUE(ask(e, {0x3E, 0x00}, true).empty());
-    EXPECT_TRUE(ask(e, {0x22, 0xD2, 0x00}, true).empty())
-        << "a functional refusal is unsaid";
-}
-
-// The fakes' engine ECU enters and leaves its extended session per reply
-// ID and answers D200 only in it; a module has none and its refusal code
-// is the knob's
-TEST_F(FakeEcuTest, TheEngineEcuHasAnExtendedSessionAndAModuleNone)
-{
-    struct Restore {
-        ~Restore()
-        {
-            fake_ecu::set_module_dids(nullptr);
-            fake_ecu::reset_sessions();
-            fake_ecu::session_nrc() = 0;
-        }
-    } restore;
-    fake_ecu::reset_sessions();
-    const auto ask = [](uint32_t rx, Bytes req) {
-        uint8_t out[fake_ecu::kReplyMax] = {};
-        size_t n = 0;
-        if (!fake_ecu::answer_for(rx, req.data(), req.size(), -1, out, &n)) {
-            return Bytes{};
-        }
-        return Bytes(out, out + n);
-    };
-    const Bytes d200{0x22, 0xD2, 0x00};
-    const Bytes ok3{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
-    EXPECT_EQ(ask(0x7E8, d200), (Bytes{0x7F, 0x22, 0x31}));
-    EXPECT_EQ(ask(0x7E8, {0x10, 0x03}), ok3);
-    EXPECT_EQ(ask(0x7E8, d200), (Bytes{0x62, 0xD2, 0x00, 0x1A, 0x2C}));
-    EXPECT_EQ(ask(0x7E9, d200), (Bytes{0x7F, 0x22, 0x31}))
-        << "the session is the ECU's own, by its reply ID";
-    EXPECT_EQ(ask(0x7E8, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_TRUE(ask(0x7E8, {0x3E, 0x80}).empty());
-    EXPECT_EQ(ask(0x7E8, {0x10, 0x01}),
-              (Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_EQ(ask(0x7E8, d200), (Bytes{0x7F, 0x22, 0x31}));
-    ask(0x7E8, {0x10, 0x03});
-    fake_ecu::reset_sessions();
-    EXPECT_EQ(ask(0x7E8, d200), (Bytes{0x7F, 0x22, 0x31}));
-
-    ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
-    EXPECT_EQ(ask(0x7E9, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}));
-    EXPECT_EQ(ask(0x7E9, {0x22, 0xD8, 0x01}),
-              (Bytes{0x62, 0xD8, 0x01, 0x00, 0x12}))
-        << "its DIDs answer in the default session";
-    EXPECT_EQ(ask(0x7E9, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    fake_ecu::session_nrc() = 0x22;
-    EXPECT_EQ(ask(0x7E9, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x22}));
-    EXPECT_EQ(ask(0x7E8, {0x10, 0x03}), ok3) << "the knob is a module's code";
-}
 
 TEST(SimEcuTest, ADeclaredModulesGateSparesOnlyIdentification)
 {

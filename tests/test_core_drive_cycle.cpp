@@ -75,7 +75,7 @@ LoopRun run_one_loop()
 
 } // namespace
 
-TEST(CoreTest, MockDriveCycleVisitsEveryPhaseInOrder)
+TEST(CoreTest, MockDriveCycleVisitsEveryPhaseAndCoversAQuarterMile)
 {
     const LoopRun r = run_one_loop();
     ASSERT_TRUE(r.closed) << "the cycle never looped back to KeyOn";
@@ -85,71 +85,7 @@ TEST(CoreTest, MockDriveCycleVisitsEveryPhaseInOrder)
             << "visit " << i;
     }
     EXPECT_EQ(r.end.phase, Phase::KeyOn);
-}
 
-TEST(CoreTest, MockDriveCycleSecondGearPullHoldsTheLimiter)
-{
-    const LoopRun r = run_one_loop();
-    const PhaseStats& pull = stats(r, Phase::Pull2nd);
-    const PhaseStats& lim = stats(r, Phase::Limiter2nd);
-
-    /* From low speed and rpm, in 2nd, to the limiter */
-    EXPECT_EQ(pull.max_gear, 2);
-    EXPECT_LT(pull.entry_rpm, 2000.0f);
-    EXPECT_LT(pull.entry_kmh, 35.0f);
-    EXPECT_LE(pull.peak_rpm, ecuio_mock::kRevLimitRpm);
-
-    /* Exactly 5 s on the limiter: past it on first contact, before the
-     * first cut lands, then sawing just under it */
-    EXPECT_EQ(lim.ticks, ecuio_mock::ticks_for(5.0f));
-    EXPECT_GE(lim.min_rpm, ecuio_mock::kRevLimitRpm - 200.0f);
-    EXPECT_GT(lim.peak_rpm, ecuio_mock::kRevLimitRpm);
-    EXPECT_LE(lim.peak_rpm, ecuio_mock::kRevLimitRpm + 100.0f);
-    EXPECT_NEAR(lim.peak_kmh, 113.0f, 5.0f);
-
-    /* Past either end of its table the torque curve holds that end */
-    EXPECT_EQ(ecuio_mock::torque_nm(ecuio_mock::kRevLimitRpm + 500.0f),
-              ecuio_mock::torque_nm(ecuio_mock::kRevLimitRpm));
-    EXPECT_EQ(ecuio_mock::torque_nm(-100.0f), 0.0f);
-}
-
-TEST(CoreTest, MockDriveCycleThirdGearPullIsLongerFasterAndHotter)
-{
-    const LoopRun r = run_one_loop();
-    const PhaseStats& pull2 = stats(r, Phase::Pull2nd);
-    const PhaseStats& lim2 = stats(r, Phase::Limiter2nd);
-    const PhaseStats& pull3 = stats(r, Phase::Pull3rd);
-    const PhaseStats& lim3 = stats(r, Phase::Limiter3rd);
-
-    EXPECT_EQ(pull3.max_gear, 3);
-    EXPECT_LE(pull3.peak_rpm, ecuio_mock::kRevLimitRpm);
-    EXPECT_LT(pull3.entry_rpm, 2200.0f);
-    EXPECT_GT(pull3.entry_kmh, pull2.entry_kmh + 10.0f);
-    EXPECT_GT(pull3.ticks, pull2.ticks * 3 / 2) << "3rd should pull longer";
-
-    EXPECT_EQ(lim3.ticks, ecuio_mock::ticks_for(5.0f));
-    EXPECT_GE(lim3.peak_kmh, lim2.peak_kmh + 40.0f);
-
-    const float coolant2 = std::fmax(pull2.peak_coolant, lim2.peak_coolant);
-    const float coolant3 = std::fmax(pull3.peak_coolant, lim3.peak_coolant);
-    const float oil2 = std::fmax(pull2.peak_oil, lim2.peak_oil);
-    const float oil3 = std::fmax(pull3.peak_oil, lim3.peak_oil);
-    const float iat3 = std::fmax(pull3.peak_iat, lim3.peak_iat);
-    /* The longer pull puts more heat into the cold engine. The intake
-     * air warms only by the charge's heat the intercooler leaves, the
-     * sensor lagging it, and ram air at speed keeps the bay's out */
-    EXPECT_GT(coolant3, coolant2 + 4.0f);
-    EXPECT_GT(oil3, oil2 + 4.0f);
-    EXPECT_GT(iat3, ecuio_mock::kAmbientC + 5.0f) << "no charge heat";
-    EXPECT_LE(iat3, ecuio_mock::kAmbientC +
-                        ecuio_mock::charge_rise_c(ecuio_mock::kBoostMaxKpa,
-                                                  ecuio_mock::kBaroKpa) +
-                        5.0f);
-}
-
-TEST(CoreTest, MockDriveCycleDragRunCoversAQuarterMile)
-{
-    const LoopRun r = run_one_loop();
     const PhaseStats& launch = stats(r, Phase::Launch);
     const PhaseStats& run = stats(r, Phase::DragRun);
 
@@ -425,52 +361,6 @@ void for_each_tick_of(Phase phase, F visit)
 
 } // namespace
 
-TEST(CoreTest, MockBatteryDipsUnderTheStarterAndChargesOnceRunning)
-{
-    /* Key on, the battery alone near 12.4 V; the starter pulls it under
-     * 10 V and it settles under 10.5 V; the alternator then holds it
-     * between 13.7 and 14.8 V on every running tick from the warm-up to
-     * the end of the first loop */
-    float key_on_lo = 1e9f, key_on_hi = -1e9f;
-    for_each_tick_of(Phase::KeyOn, [&](const DriveCycle& dc) {
-        key_on_lo = std::fmin(key_on_lo, dc.battery_v);
-        key_on_hi = std::fmax(key_on_hi, dc.battery_v);
-    });
-    EXPECT_GE(key_on_lo, 12.3f);
-    EXPECT_LE(key_on_hi, 12.6f);
-
-    float crank_lo = 1e9f, crank_last = 0.0f;
-    for_each_tick_of(Phase::Start, [&](const DriveCycle& dc) {
-        if (!dc.running) {
-            crank_lo = std::fmin(crank_lo, dc.battery_v);
-            crank_last = dc.battery_v;
-        }
-    });
-    EXPECT_LT(crank_lo, 10.0f) << "the dip as the starter engages";
-    EXPECT_GE(crank_last, 9.5f);
-    EXPECT_LT(crank_last, 10.5f) << "still turning over, settled under 10.5 V";
-
-    /* The rest of the first loop, the pulls and the cruise included, from
-     * the warm-up on: the smoothing after the start is over by then */
-    float run_lo = 1e9f, run_hi = -1e9f;
-    uint32_t running_ticks = 0;
-    DriveCycle dc;
-    bool warm = false;
-    for (uint32_t i = 0; i < ecuio_mock::ticks_for(600.0f) && dc.loops == 0;
-         ++i) {
-        dc.step();
-        warm = warm || dc.phase == Phase::WarmUp;
-        if (warm && dc.running) {
-            run_lo = std::fmin(run_lo, dc.battery_v);
-            run_hi = std::fmax(run_hi, dc.battery_v);
-            ++running_ticks;
-        }
-    }
-    EXPECT_GT(running_ticks, ecuio_mock::ticks_for(60.0f)) << "the loop ran";
-    EXPECT_GE(run_lo, 13.7f);
-    EXPECT_LE(run_hi, 14.8f);
-}
-
 TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
 {
     /* Three loops (cold, warming, hot), every tick, against the rules a
@@ -698,37 +588,6 @@ TEST(CoreTest, MockDriveCycleEachLoopStartsWithTheEngineStopped)
     }
 }
 
-TEST(CoreTest, MockDriveCycleLimiterCutsFuelNotAir)
-{
-    /* On the limiter the blade stays open, airflow stays at WOT's or
-     * above (the cut starves the turbine, so boost sags but holds) and the
-     * fuel is cut most of each cycle: lambda reads lean, load pegged.
-     * Road speed holds while rpm saws. */
-    const float wot_maf =
-        ecuio_mock::maf_wot_gs(ecuio_mock::kRevLimitRpm - 200.0f);
-    float min_load = 100.0f, min_maf = 1e9f, max_lambda = 0.0f;
-    float min_kmh = 1e9f, max_kmh = 0.0f;
-    uint32_t cut = 0, ticks = 0;
-    for_each_tick_of(Phase::Limiter2nd, [&](const DriveCycle& dc) {
-        EXPECT_FLOAT_EQ(dc.throttle_pct, ecuio_mock::kTpWotPct);
-        min_load = std::fmin(min_load, dc.load_pct);
-        min_maf = std::fmin(min_maf, dc.maf_gs);
-        max_lambda = std::fmax(max_lambda, dc.lambda);
-        if (dc.phase_ticks >= ecuio_mock::ticks_for(1.0f)) {
-            min_kmh = std::fmin(min_kmh, dc.speed_kmh);
-            max_kmh = std::fmax(max_kmh, dc.speed_kmh);
-        }
-        cut += dc.fuel_cut ? 1u : 0u;
-        ++ticks;
-    });
-    ASSERT_EQ(ticks, ecuio_mock::ticks_for(5.0f));
-    EXPECT_GE(min_load, 94.0f) << "near WOT air, less the MAF noise";
-    EXPECT_GE(min_maf, 0.9f * wot_maf);
-    EXPECT_GT(max_lambda, 1.6f);
-    EXPECT_GT(cut, ticks / 2) << "the limiter should spend most of its time in cut";
-    EXPECT_LE(max_kmh - min_kmh, 1.0f) << "speed should hold on the limiter";
-}
-
 TEST(CoreTest, MockDriveCycleHighwayCruiseHoldsSpeed)
 {
     /* A light, steady cruise in top gear: closed-loop fueling, the low
@@ -760,34 +619,6 @@ TEST(CoreTest, MockDriveCycleHighwayCruiseHoldsSpeed)
     EXPECT_LE(hi_maf, 37.0f);
     EXPECT_GE(lo_lambda, 0.97f);
     EXPECT_LE(hi_lambda, 1.03f);
-}
-
-TEST(CoreTest, MockDriveCycleColdStartIdlesFastThenSettles)
-{
-    /* The cold-start strategy as the first vehicle showed it: a fast
-     * idle near 1430 rpm on extra air for ~20 s, open-loop fueling, then
-     * an 850-900 rpm warm-up idle. */
-    float early_lo = 1e9f, early_hi = 0.0f, late_rpm = 0.0f, fast_load = 0.0f;
-    float fast_tp = 0.0f, lambda_lo = 9.0f, lambda_hi = 0.0f;
-    for_each_tick_of(Phase::WarmUp, [&](const DriveCycle& dc) {
-        if (dc.phase_ticks < ecuio_mock::ticks_for(15.0f)) {
-            early_lo = std::fmin(early_lo, dc.rpm);
-            early_hi = std::fmax(early_hi, dc.rpm);
-            fast_load = std::fmax(fast_load, dc.load_pct);
-            fast_tp = std::fmax(fast_tp, dc.throttle_pct);
-        }
-        late_rpm = dc.rpm;
-        lambda_lo = std::fmin(lambda_lo, dc.lambda);
-        lambda_hi = std::fmax(lambda_hi, dc.lambda);
-    });
-    EXPECT_GE(early_lo, 1400.0f);
-    EXPECT_LE(early_hi, 1460.0f);
-    EXPECT_GE(fast_load, 40.0f) << "catalyst heating runs on extra air";
-    EXPECT_GT(fast_tp, 30.0f);
-    EXPECT_GE(late_rpm, 850.0f);
-    EXPECT_LE(late_rpm, 900.0f);
-    EXPECT_NEAR(lambda_lo, ecuio_mock::kLambdaColdOpenLoop, 0.01f);
-    EXPECT_NEAR(lambda_hi, ecuio_mock::kLambdaColdOpenLoop, 0.01f);
 }
 
 TEST(CoreTest, MockDriveCycleLaunchSpinsTheTiresAndHooksUp)

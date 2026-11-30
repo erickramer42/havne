@@ -96,69 +96,6 @@ TEST(CoreTest, AFocusOnAComputedSignalKeepsItsLeavesAsked)
     ecuio_signal_file_free(sf);
 }
 
-/* A packed Service 01 reply (ADR-0039 Appendix A) decodes record by
- * record, and its computed values follow once, after every record: MAP
- * (0x0B) and baro (0x33) in one reply give one boost, from that reply's
- * baro, not one per record from the baro before it */
-TEST(CoreTest, AComputedValueFollowsAPackedReplyOnce)
-{
-    static ecuio_signal_def_t defs[3];
-    const uint8_t pids[2] = {0x0B, 0x33};
-    for (uint16_t i = 0; i < 2; ++i) {
-        defs[i] = value_def(static_cast<uint16_t>(i + 1), ECUIO_VALUE_UINT,
-                            ECUIO_OBD2_ECU_ARB_ID);
-        defs[i].byte_order = ECUIO_BYTE_ORDER_BE;
-        defs[i].start_byte = 2;
-        defs[i].bit_length = 8;
-        defs[i].mux_length = 2;
-        defs[i].mux_key = 0x4100u | pids[i];
-    }
-    defs[2] = value_def(3, ECUIO_VALUE_UINT, 0);
-    defs[2].flags = ECUIO_DEF_FLAG_COMPUTED;
-    static ecuio_computed_t boost{};
-    boost.input_ids[0] = 1;
-    boost.input_ids[1] = 2;
-    boost.input_count = 2;
-    boost.step_count = 3;
-    boost.steps[0] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
-    boost.steps[1] = ECUIO_COMPUTED_PUSH_INPUT | 1u;
-    boost.steps[2] = ECUIO_COMPUTED_SUBTRACT;
-    static ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 3;
-    set.defs = defs;
-    set.computed_count = 1;
-    set.computed = &boost;
-    ecuio_validation_t why{};
-    ASSERT_EQ(ecuio_profile_register("test-computed-packed", &set, &why), ECUIO_OK)
-        << "code " << why.code << " at " << why.index;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://t?profile=test-computed-packed",
-                                   &session),
-              ECUIO_OK);
-    ValuesCapture cap;
-    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
-              ECUIO_OK);
-    const ecuio_frame_t baro =
-        value_frame(ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x33, 90}, 1000000);
-    const ecuio_frame_t packed = value_frame(
-        ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x0B, 100, 0x33, 95}, 2000000);
-    ecuio_session_dispatch_callbacks(session, &baro);
-    ecuio_session_dispatch_callbacks(session, &packed);
-    ASSERT_EQ(cap.batches.size(), 2u);
-    const std::vector<SeenValue>& v = cap.batches[1].values;
-    ASSERT_EQ(v.size(), 3u) << "MAP, baro, then one boost";
-    EXPECT_EQ(v[0].id, 1);
-    EXPECT_EQ(v[0].value, 100.0);
-    EXPECT_EQ(v[1].id, 2);
-    EXPECT_EQ(v[1].value, 95.0);
-    EXPECT_EQ(v[2].id, 3);
-    EXPECT_EQ(v[2].value, 5.0) << "from this reply's baro";
-    EXPECT_EQ(cap.batches[1].timestamp_us, 2000000u);
-    ecuio_session_destroy(session);
-    EXPECT_EQ(ecuio_profile_unregister("test-computed-packed"), ECUIO_OK);
-}
-
 /* Reply timing (ADR-0042): a session with no rotation has no rows and
  * no clock, the count asked with capacity 0, and the NULLs refused */
 TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)

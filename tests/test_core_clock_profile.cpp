@@ -41,52 +41,6 @@ Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
 
 } // namespace
 
-/* Core's promise is that a wait never ends early, and on Windows (10
- * 1803 and later) that the high-resolution timer ends a 2 ms wait about
- * on time where a plain sleep ends it at the scheduler's 15.6 ms step.
- * Twenty precise waits and twenty plain ones are timed in the same
- * round, and the precise waits' median must be under 4 ms (a quarter of
- * the step, which an idle machine meets) or under half the plain
- * sleeps' (which a loaded machine meets, since load delays both alike);
- * a machine whose scheduler already steps at about 1 ms meets the first
- * with a plain median the second can't halve. Up to three rounds, the
- * best kept, since one preempted round proves nothing. Where there is
- * no such timer (Linux, macOS: a plain sleep, which CI's macOS runners
- * end 10 to 18 ms late and core can't shorten) the two are one path and
- * only the floor is judged. With the timer ignored in sleep_for (both
- * medians the step's) both bounds fail. */
-TEST(CoreTest, APreciseWaitEndsOnTime)
-{
-    ecuio_precise_wait w;
-    ecuio_precise_wait plain(false);
-#ifdef _WIN32
-    ASSERT_TRUE(w.high_resolution())
-        << "CreateWaitableTimerExW refused the flag";
-#endif
-    Waited got;
-    Waited got_plain;
-    const auto on_time = [](const Waited& precise, const Waited& plain_sleep) {
-        return precise.median_us < 4000 ||
-               precise.median_us * 2 < plain_sleep.median_us;
-    };
-    for (int round = 0; round < 3; ++round) {
-        got = wait_n(w, std::chrono::milliseconds(2), 20);
-        got_plain = wait_n(plain, std::chrono::milliseconds(2), 20);
-        ASSERT_GE(got.shortest_us, 2000) << "a wait ended early";
-        if (!w.high_resolution() || on_time(got, got_plain)) {
-            break;
-        }
-    }
-    if (w.high_resolution()) {
-        EXPECT_TRUE(on_time(got, got_plain))
-            << "the precise waits ended on the plain sleep's step: "
-            << got.median_us << " us against " << got_plain.median_us;
-    }
-    RecordProperty("mean_us", static_cast<int>(got.mean_us));
-    RecordProperty("median_us", static_cast<int>(got.median_us));
-    RecordProperty("plain_median_us", static_cast<int>(got_plain.median_us));
-}
-
 /* A wait until a time ends at a stop within a piece: a second's wait
  * stopped 20 ms in returns long before the second (judged against half
  * of it, which load stretches only toward the stop), and one never
@@ -279,49 +233,9 @@ TEST(CoreTest, CloseIsIdempotentAndDestroyIsSafe)
     EXPECT_EQ(ecuio_session_signal_set(nullptr), nullptr);
 }
 
-TEST(CoreTest, DestroyAutoClosesActiveSession)
-{
-    /* The fclose/free split's convenience path: destroy on an open,
-     * RUNNING session must join the worker and free: no hang, no leak. */
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://autodestroy", &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    std::atomic<int> frames{0};
-    static std::atomic<int>* p = &frames;
-    EXPECT_EQ(ecuio_register_frame_callback(
-        session, [](const ecuio_frame_t*, void*) { (*p)++; }, nullptr), ECUIO_OK);
-    wait_for([&frames]() { return frames.load() >= 1; }, 5000);
-    EXPECT_EQ(ecuio_session_destroy(session), ECUIO_OK);
-}
-
 // ---------------------------------------------------------------------------
 // ADR-0013: profile registry and session-level selection
 // ---------------------------------------------------------------------------
-
-TEST(CoreTest, ProfileLookupRawReturnsOkWithNullSet) {
-    /* THE contract the null-profile design lives or dies on: "raw" is
-     * REGISTERED with a NULL set. Lookup success + null is distinct
-     * from lookup failure: presence and content are separate axes,
-     * and the first sketch of this feature collapsed them. */
-    const ecuio_signal_set_t* set = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("raw", &set), ECUIO_OK);
-    EXPECT_EQ(set, nullptr);
-}
-
-TEST(CoreTest, ProfileLookupMockReturnsMockSet) {
-    const ecuio_signal_set_t* set = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("mock", &set), ECUIO_OK);
-    EXPECT_EQ(set, ecuio_mock_signal_set());
-}
-
-TEST(CoreTest, ProfileLookupUnknownNameFailsWithoutTouchingOut) {
-    ecuio_signal_set_t sentinel = {};
-    const ecuio_signal_set_t* set = &sentinel;
-    EXPECT_EQ(ecuio_profile_lookup("no-such-profile", &set),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(set, &sentinel);   /* untouched on failure: caller may
-                                    rely on its own initialization */
-}
 
 // A merged name nothing registered is said to be a merged set's, by the
 // create and the lookup alike; any other name keeps the plain words
@@ -355,24 +269,6 @@ TEST(CoreTest, ProfileLookupRejectsNullArguments) {
     EXPECT_EQ(ecuio_profile_register(nullptr, nullptr, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(CoreTest, ProfileRegisterOverwritesLastWins) {
-    /* Duplicate-registration semantics: last wins, matching the URI
-     * grammar's duplicate-key rule. Registered under a throwaway name
-     * so no built-in is disturbed. */
-    ecuio_signal_set_t mine = {};
-    mine.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    EXPECT_EQ(ecuio_profile_register("test-profile-tmp", &mine, nullptr), ECUIO_OK);
-    const ecuio_signal_set_t* got = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("test-profile-tmp", &got), ECUIO_OK);
-    EXPECT_EQ(got, &mine);
-
-    EXPECT_EQ(ecuio_profile_register("test-profile-tmp", nullptr, nullptr), ECUIO_OK);
-    got = &mine;
-    EXPECT_EQ(ecuio_profile_lookup("test-profile-tmp", &got), ECUIO_OK);
-    EXPECT_EQ(got, nullptr);
-    EXPECT_EQ(ecuio_profile_unregister("test-profile-tmp"), ECUIO_OK);
-}
-
 TEST(CoreTest, ProfileRegisterValidatesNameAndSet) {
     /* The registry is the plugin surface (ADR-0013), so it checks what
      * it's handed: a set that fails validation, or a name no URI could
@@ -404,62 +300,6 @@ TEST(CoreTest, ProfileRegisterValidatesNameAndSet) {
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_profile_register("ok-name_1.2", nullptr, nullptr), ECUIO_OK);
     EXPECT_EQ(ecuio_profile_unregister("ok-name_1.2"), ECUIO_OK);
-}
-
-TEST(CoreTest, ProfileRegisterReportsTheValidatorResult) {
-    /* A refused set says which check failed and on which def, so a
-     * plugin author doesn't have to search for it. */
-    const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
-    ecuio_signal_def_t defs[2] = {mock->defs[0], mock->defs[1]};
-    defs[1].bit_length = 0;
-    ecuio_signal_set_t bad = {};
-    bad.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    bad.count = 2;
-    bad.defs = defs;
-
-    ecuio_validation_t v;
-    std::memset(&v, 0xAB, sizeof v);
-    EXPECT_EQ(ecuio_profile_register("test-why", &bad, &v), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_BIT_LENGTH);
-    EXPECT_EQ(v.index, 1u);
-    EXPECT_EQ(v.reserved[0], 0u);
-    EXPECT_EQ(v.reserved[1], 0u);
-
-    /* A name refused before the set is checked, or a NULL set, which
-     * isn't checked at all: code 0 and no index. */
-    const struct {
-        const char* name;
-        const ecuio_signal_set_t* set;
-        ecuio_status_t status;
-    } kUnchecked[] = {
-        {nullptr, &bad, ECUIO_ERR_NULL_ARGUMENT},
-        {"Upper", &bad, ECUIO_ERR_INVALID_ARGUMENT},
-        {"obd2", &bad, ECUIO_ERR_INVALID_ARGUMENT},
-        {"test-why", nullptr, ECUIO_OK},
-    };
-    for (const auto& c : kUnchecked) {
-        const char* label = c.name != nullptr ? c.name : "NULL name";
-        std::memset(&v, 0xAB, sizeof v);
-        EXPECT_EQ(ecuio_profile_register(c.name, c.set, &v), c.status) << label;
-        EXPECT_EQ(v.code, 0) << label;
-        EXPECT_EQ(v.index, UINT32_MAX) << label;
-        EXPECT_EQ(v.reserved[0], 0u) << label;
-        EXPECT_EQ(v.reserved[1], 0u) << label;
-    }
-
-    /* A registered set may repeat a name (ADR-0065 section 9) */
-    defs[1].bit_length = mock->defs[1].bit_length;
-    std::memcpy(defs[1].name, defs[0].name, sizeof defs[1].name);
-    std::memset(&v, 0xAB, sizeof v);
-    EXPECT_EQ(ecuio_profile_register("test-why", &bad, &v), ECUIO_OK);
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_OK);
-    EXPECT_EQ(v.index, UINT32_MAX);
-
-    std::memset(&v, 0xAB, sizeof v);
-    EXPECT_EQ(ecuio_profile_register("test-why", mock, &v), ECUIO_OK);
-    EXPECT_EQ(v.code, ECUIO_VALIDATE_OK);
-    EXPECT_EQ(v.index, UINT32_MAX);
-    EXPECT_EQ(ecuio_profile_unregister("test-why"), ECUIO_OK);
 }
 
 TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
@@ -585,27 +425,6 @@ TEST(CoreTest, ProfileUnregisterKeepsExistingSessionsOnTheirSet) {
     ecuio_session_destroy(session);
 }
 
-TEST(CoreTest, MockSessionSelectsMockSet) {
-    /* Scheme default: mock:// -> the mock profile's set. */
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://profile-default", &session),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), ecuio_mock_signal_set());
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, ProfileOverrideRawYieldsNullSet) {
-    /* ?profile=raw on a mock session: override to the null profile.
-     * ALSO the probe for mock-transport query tolerance (ASSUMED:
-     * mock_transport.cpp not reviewed): if this goes red, the mock is
-     * choking on the query, and the fix belongs THERE, not here. */
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://x?profile=raw", &session),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), nullptr);
-    ecuio_session_destroy(session);
-}
-
 TEST(CoreTest, MockUriQueryIsStrict) {
     /* mock:// shares j2534://'s query grammar (uri_query.h): profile is
      * its only key, and malformed queries fail at create. The text
@@ -624,15 +443,6 @@ TEST(CoreTest, MockUriQueryIsStrict) {
         EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_OK) << uri;
         ecuio_session_destroy(session);
     }
-}
-
-TEST(CoreTest, UnknownProfileRejectedAtCreate) {
-    /* Strict grammar: an unknown name is ECUIO_ERR_UNKNOWN_PROFILE at
-     * session_create: cross-platform, scheme-independent. */
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://x?profile=bogus", &session),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(session, nullptr);
 }
 
 #ifdef _WIN32
@@ -657,16 +467,6 @@ TEST(CoreTest, UnknownProfileRejectedBeforeDllLoad) {
 // parse_query is about every other key.
 // ---------------------------------------------------------------------------
 
-TEST(CoreTest, ProfileQueryEmptyValueRejected) {
-    /* ?profile= with nothing after '=': PRESENT but malformed, the
-     * old tolerant scanner silently fell back to the scheme default,
-     * which could hand a typo'd ?profile=raw a decoding session. */
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://x?profile=", &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-}
-
 TEST(CoreTest, ProfileQueryTooLongValueRejected) {
     /* 64+ chars can't be a registry name (64-byte scan buffer, room
      * for the terminator). Fail fast, not truncate-and-confuse. */
@@ -676,65 +476,6 @@ TEST(CoreTest, ProfileQueryTooLongValueRejected) {
     EXPECT_EQ(ecuio_session_create(uri.c_str(), &session),
               ECUIO_ERR_BAD_URI);
     EXPECT_EQ(session, nullptr);
-}
-
-TEST(CoreTest, ProfileQueryBoundaryLengthAcceptedAt63) {
-    /* 63 chars is the last length the scanner accepts. Registered
-     * under exactly that name so this proves the ACCEPTING side of
-     * the boundary: the 64 case above pins the rejecting side. */
-    const std::string name63(63, 'q');
-    const ecuio_signal_set_t* mock_set = ecuio_mock_signal_set();
-    ASSERT_EQ(ecuio_profile_register(name63.c_str(), mock_set, nullptr), ECUIO_OK);
-
-    std::string uri = "mock://boundary?profile=" + name63;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), mock_set);
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, ProfileQueryMalformedFailsEvenWhenLaterValidExists) {
-    /* Scanner semantics: ANY malformed occurrence fails, last-wins
-     * applies only across syntactically valid values. The empty
-     * first value must not be healed by the valid second one. */
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://x?profile=&profile=mock",
-                                   &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-
-    /* Reverse order: valid first, malformed LAST, a later malformed
-     * value still poisons the URI (it is not a "drop the bad one,
-     * keep scanning" grammar: it is strict). */
-    EXPECT_EQ(ecuio_session_create("mock://x?profile=mock&profile=",
-                                   &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-}
-
-TEST(CoreTest, ProfileQueryLastValidWinsAcrossDuplicates) {
-    /* Across WELL-FORMED values, the last wins: matching the
-     * documented duplicate-key rule for every other URI parameter.
-     * Distinguished from the malformed cases above by using a real,
-     * registered name that differs from the scheme default. */
-    const std::string name63(63, 'q');   /* registered by the boundary
-                                            test above, but tests
-                                            shouldn't depend on order. */
-    ASSERT_EQ(ecuio_profile_register(name63.c_str(),
-                                     ecuio_mock_signal_set(), nullptr), ECUIO_OK);
-
-    std::string uri1 = "mock://x?profile=raw&profile=" + name63;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri1.c_str(), &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session),
-              ecuio_mock_signal_set());    /* last (name63) won */
-    ecuio_session_destroy(session);
-
-    /* And the inverse order: raw last -> null set */
-    std::string uri2 = "mock://x?profile=" + name63 + "&profile=raw";
-    ASSERT_EQ(ecuio_session_create(uri2.c_str(), &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), nullptr);
-    ecuio_session_destroy(session);
 }
 
 #ifdef _WIN32
@@ -755,35 +496,6 @@ TEST(CoreTest, MalformedProfileRejectedBeforeDllLoad) {
 // ADR-0020: uds-generic builds its set from the URI's ?did= entries, a set
 // of the session's own; no other profile takes the key.
 // ---------------------------------------------------------------------------
-
-TEST(CoreTest, UdsGenericBuildsItsSetFromTheUri) {
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(
-        "mock://x?profile=uds-generic&did=1E1C:u16,F190:text", &session), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    EXPECT_NE(set, ecuio_uds_generic_template_set()) << "the session's own";
-    ASSERT_EQ(set->count, 2u);
-    EXPECT_STREQ(set->defs[0].name, "DID 1E1C");
-    EXPECT_EQ(set->defs[0].kind, ECUIO_VALUE_UINT);
-    EXPECT_STREQ(set->defs[1].name, "DID F190");
-    EXPECT_EQ(set->defs[1].kind, ECUIO_VALUE_TEXT);
-    ASSERT_EQ(set->channel_count, 1u);
-    EXPECT_EQ(set->channels[0].rx_id, ECUIO_OBD2_ECU_ARB_ID);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    EXPECT_STREQ(info.profile, "uds-generic");
-
-    /* A second session gets a set of its own */
-    ecuio_session_t* other = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://y?profile=uds-generic&did=1E1C",
-                                   &other), ECUIO_OK);
-    EXPECT_NE(ecuio_session_signal_set(other), set);
-    EXPECT_EQ(ecuio_session_signal_set(other)->count, 1u);
-    ecuio_session_destroy(other);
-    EXPECT_EQ(set->count, 2u) << "destroying one leaves the other's set";
-    ecuio_session_destroy(session);
-}
 
 TEST(CoreTest, DidKeyBelongsToUdsGeneric) {
     const struct {

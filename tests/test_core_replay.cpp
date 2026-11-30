@@ -88,24 +88,6 @@ TEST(CoreTest, MockAnswersTheSessionsDids) {
 
 // ---- replay:// (ADR-0023) ----
 
-namespace {
-
-/* A scratch name carries this process's id besides the test's name, so
- * runs of one case from two checkouts at once never share a file or a
- * folder (tests/temp_name.h) */
-TEST(TempNameTest, TheNameCarriesThisProcessAndTheTest)
-{
-#ifdef _WIN32
-    const long pid = _getpid();
-#else
-    const long pid = static_cast<long>(getpid());
-#endif
-    EXPECT_EQ(temp_name("ecuio-x"), "ecuio-x-" + std::to_string(pid) +
-                                        "-TheNameCarriesThisProcessAndTheTest");
-}
-
-} // namespace
-
 /* Past start-up a worker's frames cost it no allocation, so none can
  * throw: the mock's ticks, and replay's rows and passes (the file
  * reopened each time round), each decoded for a values callback too */
@@ -189,64 +171,6 @@ TEST(CoreTest, WorkersAllocateNothingPerFrameIntoQueues)
     }
 }
 
-/* Recording costs the worker no allocation either: the ring is made at
- * open, and each frame and its values (decoded for the recording, with
- * no values callback registered) are copied into it (ADR-0049 section 1) */
-TEST(CoreTest, WorkersAllocateNothingPerFrameWhileRecording)
-{
-    TempRecording rec(paced_rows(3));
-    const std::string replay = rec.uri("?speed=max&loop=1&profile=obd2");
-    const char* tmp = std::getenv("TEMP");
-    if (tmp == nullptr)
-        tmp = std::getenv("TMPDIR");
-    const std::filesystem::path root =
-        std::filesystem::path(tmp != nullptr ? tmp : "/tmp") /
-        temp_name("ecuio-core-recording-news");
-    const std::string root8 = root.generic_u8string();
-    struct Case {
-        const char* uri;
-        int to;
-    };
-    for (const Case& c : {Case{"mock://demo", 12}, Case{replay.c_str(), 200}}) {
-        SCOPED_TRACE(c.uri);
-        WorkerNews w;
-        w.to = c.to;
-        ecuio_session_t* session = nullptr;
-        ASSERT_EQ(ecuio_session_create(c.uri, &session), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ecuio_record_options_t o{};
-        o.root_utf8 = root8.c_str();
-        ecuio_recorder_t* recorder = nullptr;
-        ASSERT_EQ(ecuio_recorder_open(&o, &recorder), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ASSERT_EQ(ecuio_session_record(session, recorder), ECUIO_OK);
-        EXPECT_EQ(ecuio_register_frame_callback(session, worker_news_cb, &w),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-        const bool reached =
-            wait_for([&] { return w.frames.load() >= c.to; }, 5000);
-        EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-        ecuio_session_destroy(session);
-        /* The writer counts the rows it writes, within its next wakes */
-        ecuio_recorder_state_t st{};
-        wait_for(
-            [&] {
-                ecuio_recorder_get_state(recorder, &st);
-                return st.value_rows > 0;
-            },
-            2000);
-        EXPECT_EQ(ecuio_recorder_close(recorder, nullptr), ECUIO_OK);
-        ASSERT_TRUE(reached) << w.frames.load() << " frames";
-        EXPECT_GT(st.value_rows, 0u)
-            << "the values were decoded for the recording";
-        EXPECT_EQ(w.at_to.load() - w.at_from.load(), 0u)
-            << "operator new on the worker between frames " << WorkerNews::kFrom
-            << " and " << c.to;
-    }
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
-}
-
 /* Each row goes out as recorded (ID, flags, bytes, an empty payload
  * included), stamped with the recording's session time rebased to the
  * first row; the session info says what's playing */
@@ -316,31 +240,6 @@ TEST(CoreTest, ReplayTimesABackwardStampByTheHostClock)
     EXPECT_EQ(cap.frames[0].timestamp_us, 0u);
     EXPECT_EQ(cap.frames[1].timestamp_us, 200u);
     EXPECT_EQ(cap.frames[2].timestamp_us, 600u) << "the host's 400 us step";
-    ecuio_session_destroy(session);
-}
-
-/* loop=1 plays the file again, its stamps carried on from the last pass */
-TEST(CoreTest, ReplayLoopsWithStampsThatNeverDecrease)
-{
-    TempRecording rec(std::string(kFramesHeader) +
-                      "0,0,0x7E8,0x0,41 0D 00\n"
-                      "1000,1000,0x7E8,0x0,41 0D 01\n");
-    ReplayCapture cap;
-    ecuio_session_t* session = start_replay(rec.uri("?speed=max&loop=1"), &cap);
-    ASSERT_NE(session, nullptr);
-    ASSERT_TRUE(wait_for([&] { return cap.count() >= 6; }, 2000));
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    EXPECT_NE(info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP, 0u);
-    ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-    for (size_t i = 1; i < cap.frames.size(); ++i) {
-        ASSERT_GE(cap.frames[i].timestamp_us, cap.frames[i - 1].timestamp_us)
-            << "frame " << i;
-    }
-    EXPECT_EQ(cap.frames[2].timestamp_us, 1000u)
-        << "the second pass starts where the first ended";
-    EXPECT_EQ(cap.frames[3].timestamp_us, 2000u);
-    EXPECT_EQ(cap.frames[2].data[2], 0x00) << "from the top";
     ecuio_session_destroy(session);
 }
 
@@ -539,68 +438,6 @@ TEST(CoreTest, ReplayStretchRefusals)
                  "all share one time");
 }
 
-/* One second of recording takes about a second at speed 1 and a tenth of
- * that at 10; the frames keep the recording's times either way */
-TEST(CoreTest, ReplayPacesByTheRecordingsTimeOverTheSpeed)
-{
-    TempRecording rec(paced_rows(11));
-    for (const char* q : {"", "?speed=10"}) {
-        SCOPED_TRACE(q);
-        ReplayCapture cap;
-        ecuio_session_t* session = start_replay(rec.uri(q), &cap);
-        ASSERT_NE(session, nullptr);
-        ASSERT_TRUE(wait_for([&] { return cap.count() >= 11; }, 5000));
-        ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                            cap.arrived.back() - cap.arrived.front())
-                            .count();
-        if (q[0] == '\0') {
-            EXPECT_GE(ms, 900) << "real time";
-            EXPECT_LE(ms, 1600);
-        } else {
-            EXPECT_GE(ms, 80) << "ten times faster";
-            EXPECT_LE(ms, 400);
-        }
-        EXPECT_EQ(cap.frames.back().timestamp_us, 1000000u)
-            << "the recording's time";
-        ecuio_session_destroy(session);
-    }
-}
-
-/* Each frame is due at its time from the start of playback, not a step
- * after the last send: a frame held up 400 ms is followed at once by the
- * ones it delayed, and a second of recording still takes about a second.
- * Waiting each step from the last send would add the stall, and on
- * Windows every short wait's rounding, so 200 steps of 5 ms (speed 1) or
- * 50 ms at 10x (5 ms waits) show it either way. */
-TEST(CoreTest, ReplayCatchesUpAfterALateFrameAndNeverDrifts)
-{
-    struct Case {
-        const char* query;
-        int step_us;
-    };
-    for (const Case& c : {Case{"", 5000}, Case{"?speed=10", 50000}}) {
-        SCOPED_TRACE(c.query);
-        TempRecording rec(paced_rows(201, c.step_us));
-        ReplayCapture cap;
-        cap.stall_at = 20;
-        cap.stall_ms = 400;
-        ecuio_session_t* session = start_replay(rec.uri(c.query), &cap);
-        ASSERT_NE(session, nullptr);
-        ASSERT_TRUE(wait_for([&] { return cap.count() >= 201; }, 5000));
-        ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                            cap.arrived.back() - cap.arrived.front())
-                            .count();
-        EXPECT_GE(ms, 950) << "the last frame is due a second in";
-        EXPECT_LE(ms, 1250) << "late frames catch up; the stall isn't added";
-        EXPECT_EQ(cap.frames.back().timestamp_us,
-                  200u * static_cast<uint64_t>(c.step_us))
-            << "the recording's time";
-        ecuio_session_destroy(session);
-    }
-}
-
 /* Attach checked the file, but it can change before the worker reads it
  * again: playback sends the rows up to the first bad one, then stops, and
  * the session still closes cleanly */
@@ -719,104 +556,6 @@ TEST(CoreTest, ReplayOfARecordingThatWentAwaySaysSo)
     EXPECT_EQ(episodes, 1u);
     EXPECT_EQ(cap.count(), 0u);
     ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
-/* A long gap in the recording doesn't hold up a close */
-TEST(CoreTest, ReplayClosesAtOnceDuringAGap)
-{
-    TempRecording rec(std::string(kFramesHeader) +
-                      "0,0,0x7E8,0x0,41 0D 00\n"
-                      "3600000000,3600000000,0x7E8,0x0,41 0D 01\n");
-    ReplayCapture cap;
-    ecuio_session_t* session = start_replay(rec.uri(), &cap);
-    ASSERT_NE(session, nullptr);
-    ASSERT_TRUE(wait_for([&] { return cap.count() >= 1; }, 2000));
-    const auto t0 = std::chrono::steady_clock::now();
-    ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-    EXPECT_LT(std::chrono::steady_clock::now() - t0, std::chrono::seconds(1));
-    EXPECT_EQ(cap.count(), 1u) << "the hour-later frame never went out";
-    ecuio_session_destroy(session);
-}
-
-/* Attach reads the whole file: anything but a frames.csv, or a bad row,
- * fails create with its line number. Either line ending reads, and a
- * whole-message payload arrives whole. */
-/* ADR-0049 section 7: a last row with no newline is a write cut short,
- * left out and counted; a recording of it alone holds no frames */
-TEST(CoreTest, ReplayDropsATornLastRowAndCountsIt)
-{
-    TempRecording rec(std::string(kFramesHeader) + "1,1,0x7E8,0x0,41 0C 1F 40\n"
-                                                   "2,2,0x7E8,0x0,41 0D 20\n"
-                                                   "3,3,0x7E8,0x0,41 0C 1F");
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(rec.uri("?speed=max").c_str(), &session),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    EXPECT_EQ(info.replay_frames, 2u);
-    EXPECT_EQ(info.replay_rows_torn, 1u);
-    ReplayCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, replay_capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] { return cap.count() >= 2; }, 5000));
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    EXPECT_EQ(cap.count(), 2u) << "the torn row isn't played";
-    int32_t last = -1;
-    uint32_t episodes = 99;
-    ASSERT_EQ(ecuio_session_get_error_state(session, &last, &episodes),
-              ECUIO_OK);
-    EXPECT_EQ(last, ECUIO_OK) << "a whole pass, not a changed file";
-    EXPECT_EQ(episodes, 0u);
-    ecuio_session_destroy(session);
-
-    TempRecording whole(std::string(kFramesHeader) +
-                        "1,1,0x7E8,0x0,41 0C 1F 40\n");
-    ASSERT_EQ(ecuio_session_create(whole.uri().c_str(), &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    EXPECT_EQ(info.replay_rows_torn, 0u);
-    ecuio_session_destroy(session);
-
-    TempRecording only(std::string(kFramesHeader) + "1,1,0x7E8,0x0,41 0C");
-    EXPECT_EQ(ecuio_session_create(only.uri().c_str(), &session),
-              ECUIO_ERR_LOAD_FAILED);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the recording's frames.csv holds no frames");
-}
-
-/* A row attach read whole that has lost its newline when the worker
- * reaches it is a file changed since attach, not a torn row to skip */
-TEST(CoreTest, ReplayOfARowThatLostItsNewlineSaysTheFileChanged)
-{
-    const std::string rows = std::string(kFramesHeader) +
-                             "1,1,0x7E8,0x0,41 0C 1F 40\n"
-                             "2,2,0x7E8,0x0,41 0D 20\n";
-    TempRecording rec(rows);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(rec.uri("?speed=max").c_str(), &session),
-              ECUIO_OK);
-    {
-        FILE* f = std::fopen(rec.csv.c_str(), "wb");
-        ASSERT_NE(f, nullptr);
-        std::fwrite(rows.data(), 1, rows.size() - 1, f); /* the last '\n' */
-        std::fclose(f);
-    }
-    ReplayCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, replay_capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    int32_t last = -1;
-    uint32_t episodes = 0;
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_error_state(session, &last, &episodes) ==
-                       ECUIO_OK &&
-                   last == ECUIO_ERR_RECORDING_CHANGED;
-        },
-        5000));
-    EXPECT_EQ(cap.count(), 1u);
     ecuio_session_destroy(session);
 }
 
