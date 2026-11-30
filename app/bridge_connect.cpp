@@ -10,6 +10,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 
+#include <QDir>
 #include <QMetaObject>
 #include <QStringList>
 
@@ -80,6 +81,21 @@ bool namesPoll(const QString& uri)
     });
 }
 
+QString nameJournalFolder(ecuio_session_t* session, const QString& uri)
+{
+    const bool live = uri.startsWith(QLatin1String("j2534://")) ||
+                      uri.startsWith(QLatin1String("elm327://")) ||
+                      uri.startsWith(QLatin1String("socketcan://"));
+    const QString folder = OperationFlow::folder();
+    if (!live || !QDir().mkpath(folder)) {
+        return live ? QStringLiteral("the backups folder can't be made")
+                    : QString();
+    }
+    const ecuio_status_t rc =
+        ecuio_session_journal_folder(session, folder.toUtf8().constData());
+    return rc == ECUIO_OK ? QString() : detailOr(rc);
+}
+
 } // namespace
 
 QString SessionBridge::startSession(ecuio_session_t* session,
@@ -112,6 +128,10 @@ QString SessionBridge::startSession(ecuio_session_t* session,
     // (ECUIO_ERR_IN_USE after), and before the start, so the first frame
     // is judged
     attachSessionConditions(session, uri);
+    const QString journal = nameJournalFolder(session, uri);
+    if (!journal.isEmpty()) {
+        emit logMessage(QStringLiteral("Backups: %1").arg(journal));
+    }
     // Attached before the worker starts, so the recording holds every frame
     startRecording(session, uri);
     m_accepting.store(true, std::memory_order_release);
@@ -283,6 +303,12 @@ QString SessionBridge::connectSession(const QString& typed)
     m_consent->begin(session, need);
     applyConnectedState(session, uri);
     applyAwake(session);
+    if (m_session == session) {
+        QString sha;
+        m_operation->begin(
+            session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
+            m_channelCount);
+    }
     releaseTogether(false);
     return {};
 }
@@ -373,6 +399,12 @@ void SessionBridge::finishConnect(const QString& uri, QString err,
         m_consent->begin(session, need);
         applyConnectedState(session, uri);
         applyAwake(session);
+        if (m_session == session) {
+            QString sha;
+            m_operation->begin(
+                session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
+                m_channelCount);
+        }
     } else {
         m_heldSet = nullptr;
     }
@@ -402,16 +434,13 @@ void SessionBridge::disconnectSession()
         }
     }
 
-    // Every flag before any emit: a QML handler can run synchronously
-    // inside one, and must already see disconnecting with connected
-    // false, never a moment where Connect looks available. From here
-    // onFrame and handleFrameInternal drop everything, and the GUI
-    // thread never touches the session again.
+    // Every flag before any emit: a handler must see disconnecting already
     ecuio_session_t* session = std::exchange(m_session, nullptr);
     m_accepting.store(false, std::memory_order_release);
     m_connected.store(false, std::memory_order_release);
     m_disconnecting = true;
     m_consent->end();
+    m_operation->end();
     m_coalesceTimer->stop();
     notifyFrameCounts();   // the last tick's worth
     flushValues();         // and its values

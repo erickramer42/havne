@@ -169,6 +169,7 @@ struct BridgeState
     ConditionStore m_conditionStore;
     ConditionModel* m_conditionModel = nullptr;
     ConsentFlow* m_consent = nullptr; // ADR-0066: consent and the unlock
+    OperationFlow* m_operation = nullptr;
     int m_failAttaches = 0; // failConditionsAttachesForTesting
     std::function<void()> m_duringFailedAttach;
     uint32_t m_conditionsGeneration =

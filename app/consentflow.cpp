@@ -867,7 +867,7 @@ void ConsentFlow::log(const QString& line)
     }
 }
 
-void ConsentFlow::post(std::function<void()> job)
+void ConsentFlow::post(std::function<void()> job, bool counted)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -880,9 +880,21 @@ void ConsentFlow::post(std::function<void()> job)
         m_worker = std::thread([this]() { work(); });
     }
     m_cv.notify_all();
-    if (m_jobsOut++ == 0) {
+    if (counted && m_jobsOut++ == 0) {
         emit busyChanged();
     }
+}
+
+void ConsentFlow::runJob(std::function<QVariantMap()> job,
+                         std::function<void(const QVariantMap&)> done)
+{
+    post(
+        [this, job = std::move(job), done = std::move(done)]() {
+            const QVariantMap r = job();
+            QMetaObject::invokeMethod(
+                this, [done, r]() { done(r); }, Qt::QueuedConnection);
+        },
+        false);
 }
 
 void ConsentFlow::jobDone()

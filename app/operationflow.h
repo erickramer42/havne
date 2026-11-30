@@ -1,0 +1,99 @@
+#pragma once
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include "ecuio/core.h"
+#include "ecuio/operation.h"
+#include "ecuio/plugin.h"
+
+#include <atomic>
+#include <functional>
+#include <memory>
+
+class OperationFlow : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList plans READ plans NOTIFY plansChanged)
+    Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(bool writing READ writing NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList held READ held NOTIFY heldChanged)
+    Q_PROPERTY(QVariantList copies READ copies NOTIFY copiesChanged)
+
+public:
+    using Job = std::function<QVariantMap()>;
+    using Done = std::function<void(const QVariantMap&)>;
+    using Post = std::function<void(Job, Done)>;
+
+    static constexpr int StartWaitMs = 60000;
+
+    explicit OperationFlow(QObject* parent = nullptr);
+
+    static QString folder();
+    void setPost(Post post) { m_post = std::move(post); }
+    void setLog(std::function<void(const QString&)> log)
+    {
+        m_log = std::move(log);
+    }
+
+    void begin(ecuio_session_t* session, const ecuio_plugin_t* plugin,
+               uint32_t channels);
+    void poll();
+    void end();
+
+    QVariantList plans() const { return m_plans; }
+    QVariantMap state() const { return m_state; }
+    bool running() const { return m_running || m_starting; }
+    bool writing() const;
+    QVariantList held() const { return m_held; }
+    QVariantList copies() const { return m_copies; }
+
+    Q_INVOKABLE QVariantList confirmFor(int index, const QString& kind) const;
+    Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
+    Q_INVOKABLE QVariantMap cancel();
+    Q_INVOKABLE void refreshCopies();
+
+    Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
+
+signals:
+    void plansChanged();
+    void stateChanged();
+    void heldChanged();
+    void copiesChanged();
+    void started(bool ok, const QString& words);
+    void ended(const QString& end, const QString& words);
+
+private:
+    void launch(const QVariantMap& ask, uint32_t session);
+    void answered(const QVariantMap& ask, uint32_t session,
+                  const QVariantMap& r);
+    void readPlans();
+    void readHeld();
+    void finish();
+    void log(const QString& line);
+
+    ecuio_session_t* m_session = nullptr;
+    const ecuio_plugin_t* m_plugin = nullptr;
+    uint32_t m_channels = 0;
+    uint32_t m_sessions = 0;
+    std::shared_ptr<std::atomic<uint32_t>> m_live =
+        std::make_shared<std::atomic<uint32_t>>(0);
+    uint32_t m_copiesAsked = 0;
+    Post m_post;
+    std::function<void(const QString&)> m_log;
+    QVariantList m_plans;
+    QVariantMap m_state;
+    QVariantList m_held;
+    QVariantList m_copies;
+    ecuio_operation_state_t m_last{};
+    QString m_plan;
+    QElapsedTimer m_since;
+    bool m_running = false;
+    bool m_starting = false;
+    bool m_cancelAsked = false;
+    std::atomic<Qt::HANDLE> m_startThread{nullptr};
+};

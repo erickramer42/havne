@@ -67,6 +67,12 @@ SessionBridge::SessionBridge(QObject* parent)
         [this](const QString& line) { emit logMessage(line); });
     m_consent = new ConsentFlow(&m_pluginStore, this);
     m_consent->setLog([this](const QString& line) { emit logMessage(line); });
+    m_operation = new OperationFlow(this);
+    m_operation->setLog([this](const QString& line) { emit logMessage(line); });
+    m_operation->setPost(
+        [this](OperationFlow::Job job, OperationFlow::Done done) {
+            m_consent->runJob(std::move(job), std::move(done));
+        });
     m_conditionModel = new ConditionModel(this);
     loadSavedConditions();
 
@@ -81,6 +87,7 @@ SessionBridge::SessionBridge(QObject* parent)
         pollChannelDiagnostics();
         pollModuleCodes();
         m_consent->poll(m_channelCount);
+        m_operation->poll();
         pollSleep();
         // Fires even when nothing arrived this window: dimming exists for
         // rows that stopped updating. 100 ms is well inside the 3 s dim
