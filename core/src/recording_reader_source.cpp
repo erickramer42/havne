@@ -13,6 +13,37 @@ using ecuio_frames_csv::file_size;
 
 using namespace ecuio_recording_reader;
 
+namespace {
+
+bool stopped(ecuio_open_progress_t progress, void* user, uint64_t at,
+             uint64_t total, bool* canceled)
+{
+    if (progress != nullptr && progress(at, total, user) != 0) {
+        *canceled = true;
+        return true;
+    }
+    return false;
+}
+
+bool header_read(line_reader& lines, std::string& line, const char* file,
+                 const char* header)
+{
+    bool ended = false;
+    bool too_long = false;
+    if (!lines.next(line, &ended, &too_long) || !ended || too_long) {
+        ecuio_detail_set("%s has no header row", file);
+        return false;
+    }
+    const size_t bom = rows::bom_length(line.data(), line.size());
+    if (!rows::equals(line.data() + bom, line.size() - bom, header)) {
+        ecuio_detail_set("%s's header row isn't %s", file, header);
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 /* The signal whose rows are under id, added with that name when new: a
  * row with no signal line above it shows its id as its name */
 uint32_t ecuio_recording::add_signal(const std::string& id,
@@ -44,23 +75,14 @@ bool ecuio_recording::read_signals(ecuio_open_progress_t progress, void* user,
         return false;
     }
     const uint64_t total = file_size(f.get());
-    if (progress != nullptr && progress(0, total, user) != 0) {
-        *canceled = true;
+    if (stopped(progress, user, 0, total, canceled)) {
         return false;
     }
     line_reader lines(f.get(), 0);
     std::string line;
     bool ended = false;
     bool too_long = false;
-    if (!lines.next(line, &ended, &too_long) || !ended || too_long) {
-        ecuio_detail_set("signals.csv has no header row");
-        return false;
-    }
-    const size_t bom = rows::bom_length(line.data(), line.size());
-    if (!rows::equals(line.data() + bom, line.size() - bom,
-                      rows::kSignalsHeader)) {
-        ecuio_detail_set("signals.csv's header row isn't %s",
-                         rows::kSignalsHeader);
+    if (!header_read(lines, line, "signals.csv", rows::kSignalsHeader)) {
         return false;
     }
     end_offset = lines.offset();
@@ -150,18 +172,13 @@ bool ecuio_recording::read_signals(ecuio_open_progress_t progress, void* user,
         }
         if (progress != nullptr && lines.offset() >= next_progress) {
             next_progress = lines.offset() + kProgressBytes;
-            if (progress(lines.offset(), total, user) != 0) {
-                *canceled = true;
+            if (stopped(progress, user, lines.offset(), total, canceled)) {
                 return false;
             }
         }
     }
     info.duration_us = (std::max)(info.duration_us, prev_us);
-    if (progress != nullptr && progress(total, total, user) != 0) {
-        *canceled = true;
-        return false;
-    }
-    return true;
+    return !stopped(progress, user, total, total, canceled);
 }
 
 /* The set's defs as the signals, in its order, before frames.csv's pass:
@@ -259,23 +276,14 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
         return false;
     }
     const uint64_t total = file_size(f.get());
-    if (progress != nullptr && progress(0, total, user) != 0) {
-        *canceled = true;
+    if (stopped(progress, user, 0, total, canceled)) {
         return false;
     }
     line_reader lines(f.get(), 0);
     std::string line;
     bool ended = false;
     bool too_long = false;
-    if (!lines.next(line, &ended, &too_long) || !ended || too_long) {
-        ecuio_detail_set("frames.csv has no header row");
-        return false;
-    }
-    const size_t bom = rows::bom_length(line.data(), line.size());
-    if (!rows::equals(line.data() + bom, line.size() - bom,
-                      ecuio_frames_csv::kHeader)) {
-        ecuio_detail_set("frames.csv's header row isn't %s",
-                         ecuio_frames_csv::kHeader);
+    if (!header_read(lines, line, "frames.csv", ecuio_frames_csv::kHeader)) {
         return false;
     }
     end_offset = lines.offset();
@@ -372,16 +380,11 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
         }
         if (progress != nullptr && lines.offset() >= next_progress) {
             next_progress = lines.offset() + kProgressBytes;
-            if (progress(lines.offset(), total, user) != 0) {
-                *canceled = true;
+            if (stopped(progress, user, lines.offset(), total, canceled)) {
                 return false;
             }
         }
     }
     info.duration_us = (std::max)(info.duration_us, prev_us);
-    if (progress != nullptr && progress(total, total, user) != 0) {
-        *canceled = true;
-        return false;
-    }
-    return true;
+    return !stopped(progress, user, total, total, canceled);
 }
