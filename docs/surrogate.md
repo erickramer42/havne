@@ -293,14 +293,12 @@ names every missing export, so the log alone identifies the gap;
 - `ECUIO_FAKE_UNTOUCHED_COUNT_STATUS`: makes every fake `ReadMsgs`
   return the given status with the caller's count and message buffer
   left as passed, emulating a vendor that doesn't write its outputs on
-  error. `UntouchedCountUnderHardErrorReportsUnhealthy` (both
-  backends) and `HardErrorUntouchedCountDeliversNoFrames` (surrogate)
-  use it.
+  error. `HardErrorUntouchedCountDeliversNoFrames` uses it.
 - `ECUIO_FAKE_WRITE_STATUS`: makes every fake `WriteMsgs` return
   the given status without recording the message or queuing a
   response, leaving the count as passed: the VX's no-ACK write
   failure. Re-read on every call. `WriteFailureLatchesRequestFailedAndClears`
-  and `HardReadFailureOutranksRequestFailed` use it.
+  uses it.
 - `ECUIO_FAKE_WRITE_ZERO_COUNT`: `1` makes every fake `WriteMsgs`
   return `STATUS_NOERROR` with a count of 0, recording and answering
   nothing: a vendor reporting success for a message it never sent.
