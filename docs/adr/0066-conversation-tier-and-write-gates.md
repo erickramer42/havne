@@ -2720,3 +2720,54 @@ physically, one after another, in the default session. So:
   | `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` | Additive | A confirmation flag and a line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
   | `ECUIO_CHANNEL_NO_READS`, `ECUIO_MODULE_NO_READS` | Additive | A channel's and a module's flag; a channel's other bits stay refused |
   | `ecuio_plugin_operation_confirm` | Additive | The `ECUIO_CONFIRM_*` bits a plan's closing adds to its run's confirmation, so a front end lists its lines with `ecuio_confirm_line` and no table of its own |
+
+**Note (2026-11-30): the closing advances on each module's answers.**
+The settle copied one tool's observed gap between its last `3E 80` and
+its first clear. What it covers: the modules a burst's `10 82` holds in a
+session return to the default session as their S3 runs out once the
+functional `3E 80` stops, restart, and their traffic resumes. A module
+slower than the settle was cleared too early, and a code set again after
+its clear stayed. A probe (`3E`, `22`) to a module still in its session
+restarts its S3 and keeps it there; a `10 01` ends the session itself. So:
+
+- **The wake.** After the leave, each module of the closing (every module
+  for a modules clear, else the run's own) that a burst may hold in a
+  session (the modules beside the run's after a plan's `10 82`; the run's
+  own after a reset leave or a leave unanswered) is asked one physical
+  `10 01`. A `50 01` is its answer. A refusal or a silence is never asked
+  again: the module waits out the ceiling, its S3 running out meanwhile.
+  The clears start once every module answered, or at the ceiling.
+- **The clears and the read-backs.** A modules clear clears each module
+  (`14 FF FF FF`, a `78` waited out), then reads it back with `19 02 AF`
+  at least 1 s after its clear's answer, and again at least 1 s after
+  that: two read-backs in a row with no code end it clean, since a
+  lost-communication code can set seconds after the bus resumes. A code
+  back is cleared again, at most three clears; a clear unanswered or
+  unsent goes again 0.5 s later within the three. A read-back refused or
+  unanswered ends the module "not read back", never the run.
+  `"reads": false` keeps a module out of the session's reads, not out of
+  the closing's read-back. Modules take turns, one request at a time,
+  each at its own floor.
+- **The ceiling.** `closing_settle_ms` keeps its name, offset and range
+  and is a ceiling: on the wake from the leave, then on the clears and
+  read-backs from the wake's end. 0 is 30,000 ms, where it was no settle:
+  a plan that set 0 waits up to 30 s for a module that doesn't answer its
+  `10 01`. Past the ceiling a module never cleared is cleared once, and a
+  module between read-backs ends as it stands.
+- **The report.** Each module writes one line, `run closing  <rx>  14 FF
+  FF FF  <end>`: `clean after N clears`, `codes left: U0121-87 ...`,
+  `never answered`, `cleared, not read back` or `refused XX, not read
+  back`; a part-written module and one no filter opens keep their skip
+  lines. The run's end words add "the closing: codes left on <rx>, ...;
+  never answered: <rx>, ...; not read back: <rx>, ..." for the modules so
+  ended; the run's end is unchanged. The app's end note and `havne-cli`'s
+  `dump` line carry the words, and `havne-cli` writes them to standard
+  error after a kept copy or a whole write.
+- **Unchanged.** From the leave to the closing's end nothing else goes to
+  any module (`closing_quiet`); the closing sends no `10 03`, `22`,
+  `11 01` or `3E`; every end runs it; the confirmation and its lines stay
+  (`10 01` and `19 02` write nothing).
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `closing_settle_ms` | Meaning | A ceiling on the modules' answers, no longer a fixed wait; 0 is 30,000 ms |

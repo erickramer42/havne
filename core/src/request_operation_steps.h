@@ -5,7 +5,7 @@
 #include "host_awake.h"
 #include "operation_session.h"
 #include "recorder.h"
-#include "request_operation_closing.h"
+#include "request_operation_closing_modules.h"
 #include "request_engine.h"
 #include "session.h"
 
@@ -263,6 +263,8 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
                     const char* words)
 {
     record_line(s, o, end);
+    char closing[sizeof o.view.words];
+    closing_summary(s, o, closing, sizeof closing);
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         ecuio_operation_state_t& v = o.view;
@@ -288,9 +290,9 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
         if (end == ECUIO_OPERATION_END_SAVED) {
             std::memcpy(v.name, o.sink->name(), sizeof v.name);
         }
-        const size_t n = (std::min)(std::strlen(words), sizeof v.words - 1);
-        std::memcpy(v.words, words, n);
-        v.words[n] = '\0';
+        std::snprintf(v.words, sizeof v.words, "%s%s%s", words,
+                      words[0] != '\0' && closing[0] != '\0' ? "; " : "",
+                      closing);
     }
     if (o.held_awake) {
         o.held_awake = false;
@@ -592,8 +594,8 @@ inline void take_settled(session_run& o, ecuio_engine_talk_state& t)
         o.closing_out = false;
         o.fed = false;
         o.orphan = false;
-        o.closing_stopped = res.end == ecuio_talk_end::unsent &&
-                            !o.p->closing[o.closing_at].modules;
+        o.closing_stopped =
+            res.end == ecuio_talk_end::unsent && o.ask == closing_ask::none;
         o.closing_end = res;
         o.closing_told = false;
         return;
@@ -827,7 +829,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.out) {
         return; /* a talk given up is taken first: the slot is left free */
     }
-    closing_told(s, o, e);
+    closing_told(s, o, e, now_us);
     if (!own_leave(o, e, now_us)) {
         return; /* the hold stands until the session is left */
     }
@@ -906,7 +908,6 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
-        o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }
