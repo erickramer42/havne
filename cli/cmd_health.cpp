@@ -17,6 +17,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "ecuio/vin.h"
 
 namespace cmd {
 
@@ -89,7 +90,7 @@ int run_health_recording(cli::HealthArgs& a)
     write_start(out);
     out.flush(); // a second interrupt leaves no half line behind
     a.options.utc_us = utc_now_us();
-    a.options.latest_model_year = latest_model_year();
+    a.options.latest_model_year = ecuio_latest_model_year();
     ecuio_health_report_t r{};
     bool asked = false;
     const ecuio_status_t rc =
@@ -219,7 +220,7 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
     a.options.values = held.empty() ? nullptr : held.data();
     a.options.value_count = static_cast<uint32_t>(held.size());
     a.options.utc_us = utc_now_us();
-    a.options.latest_model_year = latest_model_year();
+    a.options.latest_model_year = ecuio_latest_model_year();
     ecuio_health_report_t r{};
     const ecuio_status_t rc = ecuio_health_export(&a.options, &r);
     ecuio_session_destroy(session);

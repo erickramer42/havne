@@ -8,7 +8,6 @@
 # (scripts/tidy.sh --update-size-baseline), and a line is added by hand only.
 app/bridge_connect.cpp	applyConnectedState	96	-
 app/bridge_connect.cpp	disconnectSession	97	-
-app/bridge_diagnostics.cpp	clearDiagnostics	92	-
 app/bridge_diagnostics_entries.cpp	diagnosticsEntry	176	-
 app/bridge_diagnostics_entries.cpp	inspectionEntry	85	-
 app/bridge_diagnostics_text.cpp	channelDiagnosticsText	106	-

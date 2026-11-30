@@ -97,6 +97,9 @@ const char* ecuio_vin_make(const char* wmi);
  * Static, never NULL. */
 const char* ecuio_vin_source(void);
 
+/* the UTC year plus one; 0, no bound, when the clock can't be read */
+uint32_t ecuio_latest_model_year(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -108,6 +108,16 @@ BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
     m[QStringLiteral("emissions")] = emissions;
     m[QStringLiteral("more")] =
         r.reported > held && held > 0 ? r.reported - held : 0;
+    const bool clearing = (r.flags & ECUIO_MODULE_CODES_CLEARING) != 0;
+    m[QStringLiteral("clearing")] = clearing;
+    m[QStringLiteral("clearable")] =
+        listCodes(r) && !clearing &&
+        (r.flags &
+         (ECUIO_MODULE_CODES_READING | ECUIO_MODULE_CODES_NOT_OPENED)) == 0;
+    QString clearNrc;
+    m[QStringLiteral("clear")] =
+        clearOutcome(r.clear, r.clear_nrc, 0x14, &clearNrc);
+    m[QStringLiteral("clearNrc")] = clearNrc;
     return m;
 }
 
@@ -306,6 +316,12 @@ void SessionBridge::pollModuleCodes()
             m_codesShown[c] = r;
             changed = true;
         }
+        if (m_moduleClearAsked[c] && r.generation > m_moduleClearAt[c] &&
+            r.clear != ECUIO_CLEAR_NONE &&
+            (r.flags & ECUIO_MODULE_CODES_CLEARING) == 0) {
+            m_moduleClearAsked[c] = false;
+            emit logMessage(moduleClearText(r, m_signalModel->unitSystem()));
+        }
         if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 && r.read_id != 0 &&
             r.read_id != m_codesLogged[c]) {
             m_codesLogged[c] = r.read_id;
@@ -356,6 +372,8 @@ void SessionBridge::resetModuleCodes()
     std::fill(std::begin(m_codesShown), std::end(m_codesShown),
               ecuio_module_codes_t{});
     std::fill(std::begin(m_codesLogged), std::end(m_codesLogged), 0u);
+    std::fill(std::begin(m_moduleClearAsked), std::end(m_moduleClearAsked),
+              false);
     m_codesVisit = CodesVisit{};
     emit readingCodesChanged();
 }
@@ -369,6 +387,47 @@ SessionBridge::clearFileText(const ecuio_channel_diagnostics_t* reports,
         codes[i] = m_codesShown[channels[i]];
     }
     return diagnosticsFileText(reports, n, codes);
+}
+
+QString SessionBridge::clearModuleCodes(int channel)
+{
+    if (!m_connected.load(std::memory_order_acquire) || m_session == nullptr ||
+        channel < 0 || static_cast<uint32_t>(channel) >= m_channelCount) {
+        return {};
+    }
+    const auto c = static_cast<uint32_t>(channel);
+    ecuio_module_codes_t r{};
+    ecuio_channel_diagnostics_t d{};
+    const QString head = QStringLiteral("ECU %1 clear (UDS 14): not sent: ")
+                             .arg(hexId(m_codesShown[c].rx_id));
+    if (ecuio_session_get_module_codes(m_session, c, &r) != ECUIO_OK ||
+        !listCodes(r) || (r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
+        emit logMessage(head + QStringLiteral("its codes were not read"));
+        return {};
+    }
+    (void)ecuio_session_get_channel_diagnostics(m_session, c, &d);
+    QString shown = saveClearFile(diagnosticsFileText(&d, 1, &r));
+    if (shown.isEmpty()) {
+        return {};
+    }
+    const ecuio_module_clear_t target{c, r.generation, ECUIO_MODULE_CLEAR_ALL,
+                                      0};
+    const QString before = QString::fromUtf8(ecuio_last_error_detail());
+    const ecuio_status_t rc =
+        ecuio_session_clear_module_codes(m_session, &target, 1, 0);
+    if (rc != ECUIO_OK) {
+        const QString said = QString::fromUtf8(ecuio_last_error_detail());
+        emit logMessage(head +
+                        (rc == ECUIO_ERR_REPORT_CHANGED
+                             ? QStringLiteral("the report changed")
+                         : said != before && !said.isEmpty()
+                             ? said
+                             : QString::fromUtf8(ecuio_status_string(rc))));
+        return {};
+    }
+    m_moduleClearAsked[c] = true;
+    m_moduleClearAt[c] = r.generation;
+    return shown;
 }
 
 void SessionBridge::queueModuleCodes(uint32_t channel)

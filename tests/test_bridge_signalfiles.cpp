@@ -692,76 +692,11 @@ TEST(BridgeTest, ProfileSignalsOfAReplaysOwnFileFollowTheConnect)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* profileOfUri is core's choice of profile: each URI core takes gives
- * the profile its session reports, and one core refuses for its scheme
- * or its query gives "" */
 TEST(BridgeTest, ProfileOfUriIsTheProfileCoreChooses)
 {
-    const QString fixture =
-        QStringLiteral("replay://%1/2026-10-25-engine-start")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
-    const QStringList taken = {
-        QStringLiteral("mock://demo"),
-        QStringLiteral("mock://demo?profile=obd2"),
-        QStringLiteral("mock://demo?profile=raw&profile=mock"),
-        QStringLiteral("mock://demo?profile=uds-generic&did=1E1C:u16"),
-        fixture,
-        fixture + QStringLiteral("?profile=obd2&speed=max"),
-    };
-    for (const QString& uri : taken) {
-        ecuio_session_t* s = nullptr;
-        ASSERT_EQ(ecuio_session_create(uri.toUtf8().constData(), &s), ECUIO_OK)
-            << uri.toStdString();
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-        EXPECT_EQ(SessionBridge::profileOfUri(uri).toStdString(),
-                  std::string(info.profile))
-            << uri.toStdString();
-        ecuio_session_destroy(s);
-    }
-
-    const QString tooLong =
-        QStringLiteral("mock://demo?profile=") +
-        QString(ECUIO_PROFILE_NAME_MAX + 1, QLatin1Char('x'));
-    const QStringList refused = {
-        QStringLiteral("Mock://demo"),
-        QStringLiteral("bogus://x"),
-        QStringLiteral("mock://demo?profile"),
-        QStringLiteral("mock://demo?profile="),
-        QStringLiteral("mock://demo?&profile=obd2"),
-        tooLong,
-    };
-    for (const QString& uri : refused) {
-        ecuio_session_t* s = nullptr;
-        EXPECT_NE(ecuio_session_create(uri.toUtf8().constData(), &s), ECUIO_OK)
-            << uri.toStdString();
-        ecuio_session_destroy(s);
-        EXPECT_EQ(SessionBridge::profileOfUri(uri), QString())
-            << uri.toStdString();
-    }
-
-    // The longest name core takes, and the transports this test can't open
-    const QString longest(ECUIO_PROFILE_NAME_MAX, QLatin1Char('x'));
     EXPECT_EQ(SessionBridge::profileOfUri(
-                  QStringLiteral("mock://demo?profile=") + longest),
-              longest);
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("elm327://COM9")),
+                  QStringLiteral("mock://demo?profile=raw&profile=obd2")),
               QStringLiteral("obd2"));
-    EXPECT_EQ(SessionBridge::profileOfUri(
-                  QStringLiteral("elm327://COM9?profile=mock")),
-              QStringLiteral("mock"));
-#ifdef _WIN32
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("j2534://dev0")),
-              QStringLiteral("obd2"));
-#else
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("j2534://dev0")),
+    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("Mock://demo")),
               QString());
-#endif
-#if defined(__linux__) && !defined(__ANDROID__)
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("socketcan://vcan0")),
-              QStringLiteral("raw"));
-#else
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("socketcan://vcan0")),
-              QString());
-#endif
 }

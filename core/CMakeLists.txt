@@ -6,6 +6,7 @@ add_library(ecuio-core STATIC
     src/core_getters.cpp
     src/core_dispatch.cpp
     src/core_pick.cpp
+    src/uri_profile.cpp
     src/frame_decoder.cpp
     src/dtc_titles.cpp
     src/export.cpp

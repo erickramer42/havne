@@ -726,6 +726,7 @@ public:
     // since (not the one the saved file holds) is refused unsent. No
     // second file: nothing was sent, and the first holds their reports
     Q_INVOKABLE void clearDiagnosticsMoving();
+    Q_INVOKABLE QString clearModuleCodes(int channel);
     // No word on a moving vehicle: clearMoving empties, nothing more sent
     Q_INVOKABLE void cancelClearMoving();
     QStringList clearMoving() const;
@@ -979,6 +980,7 @@ private:
     void queueModuleCodes(uint32_t channel);
     QByteArray clearFileText(const ecuio_channel_diagnostics_t* reports,
                              const uint32_t* channels, uint32_t n) const;
+    QString saveClearFile(const QByteArray& text);
     void advanceCodesVisit();
     QVariantMap previewObdbBytes(const QByteArray& bytes,
                                  const QString& refusal, int modelYear,

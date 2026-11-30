@@ -65,31 +65,37 @@ QString BridgeFormats::channelIdentityText(const ecuio_channel_identity_t& s)
            parts.join(QStringLiteral("; "));
 }
 
-/* One channel's "ECU 0x… clear:" line (ADR-0038): what became of the
- * clear its report names, a speed in the unit system the page shows */
-QString BridgeFormats::channelClearText(const ecuio_channel_diagnostics_t& s,
-                                        uint32_t units)
+namespace {
+
+struct ClearRead {
+    uint8_t clear;
+    uint8_t nrc;
+    uint8_t service;
+    bool rpm_read;
+    uint32_t rpm;
+    bool kmh_read;
+    uint32_t kmh;
+};
+
+QString clearWhat(const ClearRead& s, uint32_t units)
 {
     QString what;
-    const bool rpm_read = (s.flags & ECUIO_DIAG_CLEAR_RPM) != 0;
-    const bool kmh_read = (s.flags & ECUIO_DIAG_CLEAR_KMH) != 0;
     switch (s.clear) {
     case ECUIO_CLEAR_CLEARED:
         what = QStringLiteral("cleared");
-        /* The speeds it was cleared at, when the user's word let it run */
-        if (kmh_read) {
+        if (s.kmh_read) {
             what +=
                 QStringLiteral(" (%1, %2)")
-                    .arg(rpm_read ? QStringLiteral("%1 rpm").arg(s.clear_rpm)
-                                  : QStringLiteral("engine speed unknown"))
-                    .arg(clearSpeedText(s.clear_kmh, units));
+                    .arg(s.rpm_read ? QStringLiteral("%1 rpm").arg(s.rpm)
+                                    : QStringLiteral("engine speed unknown"))
+                    .arg(clearSpeedText(s.kmh, units));
         }
         break;
     case ECUIO_CLEAR_REFUSED:
-        what = QStringLiteral("refused (7F 04 %1)").arg(hexByte(s.clear_nrc));
-        /* J1979: an ECU that can't clear with the engine running answers
-         * conditionsNotCorrect */
-        if (s.clear_nrc == 0x22 && rpm_read && s.clear_rpm > 0) {
+        what = QStringLiteral("refused (7F %1 %2)")
+                   .arg(hexByte(s.service), hexByte(s.nrc));
+        /* conditionsNotCorrect: an ECU that won't clear running (J1979) */
+        if (s.nrc == 0x22 && s.rpm_read && s.rpm > 0) {
             what += QStringLiteral(": this ECU won't clear with the engine "
                                    "running: stop and turn it off, then try "
                                    "again");
@@ -99,13 +105,12 @@ QString BridgeFormats::channelClearText(const ecuio_channel_diagnostics_t& s,
         what = QStringLiteral("no answer");
         break;
     case ECUIO_CLEAR_ENGINE_RUNNING:
-        what = QStringLiteral("not sent: engine running (%1 rpm)")
-                   .arg(s.clear_rpm);
+        what = QStringLiteral("not sent: engine running (%1 rpm)").arg(s.rpm);
         break;
     case ECUIO_CLEAR_NO_ENGINE_SPEED:
-        what = s.clear_nrc != 0
+        what = s.nrc != 0
                    ? QStringLiteral("not sent: no engine speed (7F 01 %1)")
-                         .arg(hexByte(s.clear_nrc))
+                         .arg(hexByte(s.nrc))
                    : QStringLiteral("not sent: no engine speed");
         break;
     case ECUIO_CLEAR_REPORT_CHANGED:
@@ -113,12 +118,12 @@ QString BridgeFormats::channelClearText(const ecuio_channel_diagnostics_t& s,
         break;
     case ECUIO_CLEAR_MOVING:
         what = QStringLiteral("not sent: moving (%1)")
-                   .arg(clearSpeedText(s.clear_kmh, units));
+                   .arg(clearSpeedText(s.kmh, units));
         break;
     case ECUIO_CLEAR_NO_VEHICLE_SPEED:
-        what = s.clear_nrc != 0
+        what = s.nrc != 0
                    ? QStringLiteral("not sent: no vehicle speed (7F 01 %1)")
-                         .arg(hexByte(s.clear_nrc))
+                         .arg(hexByte(s.nrc))
                    : QStringLiteral("not sent: no vehicle speed");
         break;
     case ECUIO_CLEAR_NOT_EMISSIONS:
@@ -127,11 +132,41 @@ QString BridgeFormats::channelClearText(const ecuio_channel_diagnostics_t& s,
     case ECUIO_CLEAR_NOT_OPENED:
         what = QStringLiteral("not sent: no room to open the module");
         break;
+    case ECUIO_CLEAR_NOT_READ:
+        what = QStringLiteral("not sent: its codes were not read");
+        break;
     default:
         what = QStringLiteral("not asked");
         break;
     }
-    return QStringLiteral("ECU %1 clear: %2").arg(hexId(s.rx_id), what);
+    return what;
+}
+
+} // namespace
+
+/* One channel's "ECU 0x... clear:" line (ADR-0038), speeds in the unit
+ * system the page shows */
+QString BridgeFormats::channelClearText(const ecuio_channel_diagnostics_t& s,
+                                        uint32_t units)
+{
+    const ClearRead r{s.clear,     s.clear_nrc,
+                      0x04,        (s.flags & ECUIO_DIAG_CLEAR_RPM) != 0,
+                      s.clear_rpm, (s.flags & ECUIO_DIAG_CLEAR_KMH) != 0,
+                      s.clear_kmh};
+    return QStringLiteral("ECU %1 clear: %2")
+        .arg(hexId(s.rx_id), clearWhat(r, units));
+}
+
+QString BridgeFormats::moduleClearText(const ecuio_module_codes_t& c,
+                                       uint32_t units)
+{
+    const ClearRead r{
+        c.clear,     c.clear_nrc,
+        0x14,        (c.flags & ECUIO_MODULE_CODES_CLEAR_RPM) != 0,
+        c.clear_rpm, (c.flags & ECUIO_MODULE_CODES_CLEAR_KMH) != 0,
+        c.clear_kmh};
+    return QStringLiteral("ECU %1 clear (UDS 14): %2")
+        .arg(hexId(c.rx_id), clearWhat(r, units));
 }
 
 /* One channel's "ECU 0x… diagnostics:" line: the MIL, each code list,

@@ -251,6 +251,14 @@ ecuio_status_t ecuio_session_start(ecuio_session_t* session);
  * next create or start on the same thread. Never NULL. */
 const char* ecuio_last_error_detail(void);
 
+/* a recording's source: any platform's scheme in any case, keys unjudged */
+#define ECUIO_URI_PROFILE_RECORDED 0x1u
+
+/* create's choice before the registry and ?did= are judged, into
+ * len > ECUIO_PROFILE_NAME_MAX bytes; no detail set */
+ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags, char* buf,
+                                 size_t len);
+
 /* Send/receive - synchronous API. Neither is built yet: send returns
  * ECUIO_ERR_INVALID_ARGUMENT for a data_length past
  * ECUIO_FRAME_DATA_MAX and ECUIO_ERR_NOT_IMPLEMENTED for any frame that

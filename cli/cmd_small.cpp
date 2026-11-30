@@ -242,7 +242,7 @@ int run_vin(const char* typed)
     write_start(out);
     char buf[512];
     cli::Line l(buf, sizeof buf);
-    cli::vin_line(l, vin.c_str(), latest_model_year());
+    cli::vin_line(l, vin.c_str(), ecuio_latest_model_year());
     write_line(out, l);
     return ended(out, kExitOk);
 }

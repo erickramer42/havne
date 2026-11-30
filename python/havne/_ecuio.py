@@ -748,6 +748,7 @@ ECUIO_UNLOCK_REFUSED = 13
 ECUIO_UNLOCK_SEED = 2
 ECUIO_UNLOCK_UNLOCKED = 4
 ECUIO_UNLOCK_WAITING = 1
+ECUIO_URI_PROFILE_RECORDED = 1
 ECUIO_VALIDATE_ERR_BIG_ENDIAN = 12
 ECUIO_VALIDATE_ERR_BIT_LENGTH = 3
 ECUIO_VALIDATE_ERR_BIT_OFFSET = 4
@@ -2520,6 +2521,7 @@ FUNCTIONS = {
     'ecuio_j2534_free_devices': (None, [POINTER(ecuio_j2534_device_t)]),  # j2534.h
     'ecuio_j2534_open': (c_int, [POINTER(ecuio_j2534_device_t), POINTER(POINTER(ecuio_j2534_handle_t))]),  # j2534.h
     'ecuio_last_error_detail': (c_char_p, []),  # core.h
+    'ecuio_latest_model_year': (c_uint32, []),  # vin.h
     'ecuio_mock_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_module_code_emissions_lists': (c_uint32, [POINTER(ecuio_channel_diagnostics_t), c_uint32, c_uint8]),  # core.h
     'ecuio_monitor_name': (c_char_p, [c_uint8, c_uint32]),  # core.h
@@ -2710,6 +2712,7 @@ FUNCTIONS = {
     'ecuio_unregister_conditions_callback': (c_int, [POINTER(ecuio_session_t), ecuio_conditions_callback_t, c_void_p]),  # conditions.h
     'ecuio_unregister_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h
     'ecuio_unregister_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h
+    'ecuio_uri_profile': (c_int, [c_char_p, c_uint32, c_char_p, c_size_t]),  # core.h
     'ecuio_validate_signal': (c_int, [POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_validate_signal_set': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_validation_t)]),  # signals.h
     'ecuio_version': (c_int, [POINTER(c_uint32), POINTER(c_uint32), POINTER(c_uint32)]),  # core.h

@@ -275,24 +275,6 @@ void write_diagnostics(Output& out, const ecuio_channel_diagnostics_t& d)
 
 } // namespace
 
-// The latest model year a VIN can carry (ADR-0043): this year plus one,
-// the bridge's bound too
-uint32_t latest_model_year()
-{
-    const std::time_t now = std::time(nullptr);
-    std::tm utc{};
-#ifdef _WIN32
-    if (gmtime_s(&utc, &now) != 0) {
-        return 0;
-    }
-#else
-    if (gmtime_r(&now, &utc) == nullptr) {
-        return 0;
-    }
-#endif
-    return static_cast<uint32_t>(utc.tm_year + 1900 + 1);
-}
-
 // A line for each ECU whose identity has settled since the last call
 // (vin_line.h): generations holds each channel's last written. Ahead of
 // them, the vehicle line once the first channel's VIN is in and new
@@ -308,7 +290,7 @@ void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
         if (c == 0 && cli::vehicle_due(id, vehicle)) {
             char buf[512];
             cli::Line l(buf, sizeof buf);
-            cli::vehicle_line(l, id, latest_model_year());
+            cli::vehicle_line(l, id, ecuio_latest_model_year());
             write_line(out, l);
         }
         if ((id.flags & ECUIO_IDENTITY_COMPLETE) &&
@@ -316,7 +298,7 @@ void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
             generations[c] = id.generation;
             char buf[4096];
             cli::Line l(buf, sizeof buf);
-            cli::identity_line(l, id, latest_model_year());
+            cli::identity_line(l, id, ecuio_latest_model_year());
             write_line(out, l);
         }
     }
@@ -383,7 +365,7 @@ uint32_t session_model_year(const ecuio_session_t* session)
     if (ecuio_session_get_channel_identity(session, 0, &id) != ECUIO_OK ||
         ecuio_identity_vin(&id, vin, sizeof vin) != ECUIO_OK ||
         vin[0] == '\0' ||
-        ecuio_vin_decode(vin, latest_model_year(), &v) != ECUIO_OK) {
+        ecuio_vin_decode(vin, ecuio_latest_model_year(), &v) != ECUIO_OK) {
         return 0;
     }
     return v.model_year;

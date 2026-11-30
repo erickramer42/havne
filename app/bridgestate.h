@@ -268,6 +268,8 @@ struct BridgeState
     // last logged, and the visit one Read makes over the modules
     ecuio_module_codes_t m_codesShown[ECUIO_MAX_CHANNELS] = {};
     uint32_t m_codesLogged[ECUIO_MAX_CHANNELS] = {};
+    bool m_moduleClearAsked[ECUIO_MAX_CHANNELS] = {};
+    uint32_t m_moduleClearAt[ECUIO_MAX_CHANNELS] = {};
     struct CodesVisit {
         enum class Step {
             idle,

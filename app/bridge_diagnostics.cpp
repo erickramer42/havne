@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "ecuio/vin.h"
 #include "bridgetext.h"
 #include "clear_request.h"    /* cli/: one clear request over the ECUs */
 #include "diagnostics_line.h" /* cli/: havne-cli's diagnostics line */
@@ -9,7 +10,6 @@
 
 #include <QByteArray>
 #include <QCryptographicHash>
-#include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -76,8 +76,9 @@ void SessionBridge::takeVin(const ecuio_channel_identity_t& s)
     }
     m_vin = vin;
     // What the VIN says of the car (ADR-0043)
-    emit logMessage(QStringLiteral("VIN: ") +
-                    vinSummary(vin, QDate::currentDate().year() + 1));
+    emit logMessage(
+        QStringLiteral("VIN: ") +
+        vinSummary(vin, static_cast<int>(ecuio_latest_model_year())));
     emit vehicleIdentified();
     // the inspection's model year (ADR-0045)
     emit diagnosticsChanged();
@@ -235,6 +236,36 @@ QString SessionBridge::clearDiagnostics()
         return {};
     }
 
+    QString shown = saveClearFile(clearFileText(reports, channels, n));
+    if (shown.isEmpty()) {
+        return {};
+    }
+    m_clearSavedTo = shown;
+    std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
+    emit clearMovingChanged();
+
+    /* One request: the engine and vehicle speed judged once for every ECU */
+    std::vector<ecuio_clear_target_t> targets(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        targets[i] = {channels[i], reports[i].generation, {0, 0}};
+    }
+    const std::vector<ecuio_status_t> rc =
+        cli::ask_clears(m_session, targets, ECUIO_CLEAR_ALLOW_RUNNING);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (rc[i] == ECUIO_OK) {
+            m_clearAsked[channels[i]] = true;
+            m_clearAskedGeneration[channels[i]] = reports[i].generation;
+        } else {
+            emit logMessage(
+                QStringLiteral("ECU %1 clear: not sent: %2")
+                    .arg(hexId(reports[i].rx_id), clearNotSent(rc[i])));
+        }
+    }
+    return shown;
+}
+
+QString SessionBridge::saveClearFile(const QByteArray& text)
+{
     const auto refuse = [this](const QString& why) {
         emit logMessage(
             QStringLiteral("Clear not sent: the report couldn't be saved (%1)")
@@ -269,10 +300,8 @@ QString SessionBridge::clearDiagnostics()
         return refuse(
             QStringLiteral("nine files already have this second's name"));
     }
-    /* No folder, no file: either way nothing is sent */
     const bool folder = QDir().mkpath(root);
     QSaveFile file(path);
-    const QByteArray text = clearFileText(reports, channels, n);
     if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() ||
         !file.commit()) {
         return refuse(folder ? file.errorString()
@@ -282,27 +311,6 @@ QString SessionBridge::clearDiagnostics()
     const QString shown = documentsRelative(path);
     emit logMessage(
         QStringLiteral("Diagnostics saved before the clear: %1").arg(shown));
-    m_clearSavedTo = shown;
-    std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
-    emit clearMovingChanged();
-
-    /* One request: the engine and vehicle speed judged once for every ECU */
-    std::vector<ecuio_clear_target_t> targets(n);
-    for (uint32_t i = 0; i < n; ++i) {
-        targets[i] = {channels[i], reports[i].generation, {0, 0}};
-    }
-    const std::vector<ecuio_status_t> rc =
-        cli::ask_clears(m_session, targets, ECUIO_CLEAR_ALLOW_RUNNING);
-    for (uint32_t i = 0; i < n; ++i) {
-        if (rc[i] == ECUIO_OK) {
-            m_clearAsked[channels[i]] = true;
-            m_clearAskedGeneration[channels[i]] = reports[i].generation;
-        } else {
-            emit logMessage(
-                QStringLiteral("ECU %1 clear: not sent: %2")
-                    .arg(hexId(reports[i].rx_id), clearNotSent(rc[i])));
-        }
-    }
     return shown;
 }
 
@@ -479,7 +487,7 @@ QString SessionBridge::describeVin(const QString& typed) const
     if (vin.isEmpty()) {
         return {};
     }
-    return vinSummary(vin, QDate::currentDate().year() + 1);
+    return vinSummary(vin, static_cast<int>(ecuio_latest_model_year()));
 }
 
 QString SessionBridge::vinSource() const
