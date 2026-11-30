@@ -258,10 +258,7 @@ bool said_yes(const char* asked)
 
 uint32_t closing_confirm(uint32_t index)
 {
-    uint32_t confirm = 0;
-    return ecuio_plugin_operation_confirm(g_plugin, index, &confirm) == ECUIO_OK
-               ? confirm
-               : 0u;
+    return cli::plan_closing(g_plugin, index);
 }
 
 uint32_t run_flags(const OperationArgs& a)

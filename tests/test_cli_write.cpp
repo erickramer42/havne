@@ -5,6 +5,8 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -307,6 +309,26 @@ TEST(CliWriteLineTest, TheHashIsSha256)
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
+namespace {
+
+uint32_t fixture_closing(uint32_t plan)
+{
+    std::ifstream f(ECUIO_PLUGIN_FIXTURES "/operation.json", std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(f)),
+                           std::istreambuf_iterator<char>());
+    ecuio_plugin_t* p = nullptr;
+    if (ecuio_plugin_load(text.data(), text.size(), nullptr, nullptr, &p) !=
+        ECUIO_OK) {
+        ADD_FAILURE() << ecuio_last_error_detail();
+        return 0;
+    }
+    const uint32_t c = cli::plan_closing(p, plan);
+    ecuio_plugin_free(p);
+    return c;
+}
+
+} // namespace
+
 TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
 {
     const struct {
@@ -322,6 +344,10 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         {cli::Confirm::flash,
          ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR,
          {"closing-routine", "clear-module"}},
+        {cli::Confirm::dump, fixture_closing(0), {}},
+        {cli::Confirm::dump,
+         fixture_closing(1),
+         {"closing-routine", "clear-every", "clear-modules"}},
     };
     for (const auto& row : rows) {
         const std::vector<std::string> plain = keys_of(row.kind);
