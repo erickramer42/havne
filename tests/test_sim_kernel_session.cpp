@@ -141,6 +141,16 @@ TEST(SimKernelTest, ASilentHelperAnswersNothingOnceStarted)
     EXPECT_EQ(n.ask(upload_of(kCode, 16)), Bytes{});
     EXPECT_TRUE(n.handled);
     EXPECT_EQ(n.ask({0x3E, 0x00}), Bytes{});
+
+    ecuio_sim_kernel_faults aging;
+    aging.life_ms = 2000;
+    Node a = kernel_node(aging);
+    start_helper([&](const Bytes& q) { return a.ask(q); });
+    a.now += int64_t{aging.life_ms} * 1000 - 1;
+    EXPECT_EQ(a.ask(upload_of(kCode, 16)), (Bytes{0x75, 0x20, 0x04, 0x02}));
+    a.now += 1;
+    EXPECT_EQ(a.ask({0x36, 0x01}), Bytes{}) << "its life is over";
+    EXPECT_EQ(a.ask({0x10, 0x01}).at(0), 0x50) << "the module's own stack";
 }
 
 TEST(SimKernelTest, WithoutTheKnobTheCodeReadsBareAndTheKernelIsNoOnes)
@@ -193,21 +203,25 @@ TEST(SimKernelTest, TheUrisKernelKeyIsTheEngineEcusAndItsWords)
         << why;
     EXPECT_TRUE(c.kernel);
     EXPECT_FALSE(c.kernel_faults.once);
-    ASSERT_EQ(
-        ecuio_sim_parse_uri("mock://x?kernel=once,silent", &c, why, sizeof why),
-        ecuio_sim_uri_result::ok)
+    ASSERT_EQ(ecuio_sim_parse_uri("mock://x?kernel=once,silent,life:594000", &c,
+                                  why, sizeof why),
+              ecuio_sim_uri_result::ok)
         << why;
     EXPECT_TRUE(c.kernel);
     EXPECT_TRUE(c.kernel_faults.once);
     EXPECT_TRUE(c.kernel_faults.silent);
     EXPECT_FALSE(c.kernel_faults.storm);
-    for (const char* bad : {"mock://x?kernel=0", "mock://x?kernel=",
-                            "mock://x?kernel=once,", "mock://x?kernel=loud"}) {
+    EXPECT_EQ(c.kernel_faults.life_ms, 594000u);
+    for (const char* bad :
+         {"mock://x?kernel=0", "mock://x?kernel=", "mock://x?kernel=once,",
+          "mock://x?kernel=loud", "mock://x?kernel=life:0",
+          "mock://x?kernel=life:3600001"}) {
         EXPECT_EQ(ecuio_sim_parse_uri(bad, &c, why, sizeof why),
                   ecuio_sim_uri_result::bad)
             << bad;
-        EXPECT_EQ(std::string(why), "kernel takes 1, or once, storm, silent "
-                                    "and refuse, comma-separated")
+        EXPECT_EQ(std::string(why), "kernel takes 1, or once, storm, silent, "
+                                    "refuse and life:<ms> (1 to 3600000), "
+                                    "comma-separated")
             << bad;
     }
 

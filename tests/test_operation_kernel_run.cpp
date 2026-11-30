@@ -303,6 +303,21 @@ TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
     const std::vector<uint8_t> tail(all.end() - 2, all.end());
     EXPECT_EQ(tail, (std::vector<uint8_t>{0x35, 0x37}))
         << "the 35 is asked once and closed by one 37";
+
+    /* A helper that serves for 56 blocks' time: a read of 32 blocks is
+     * kept, one twice as long (two readings of it) stops near its end */
+    ecuio_sim_kernel_faults aging;
+    aging.life_ms = 56 * 100;
+    for (const uint32_t blocks : {32u, 64u}) {
+        KernelDrive t(kernel_plan(blocks * 1024u), aging);
+        t.while_out = [](KernelDrive& k) { k.n.now += 100000; };
+        EXPECT_EQ(t.go(),
+                  blocks == 32 ? run_end::complete : run_end::no_answer);
+        EXPECT_EQ(t.count_of(0x36), blocks == 32 ? 34u : 57u)
+            << "2 of them the helper's";
+        EXPECT_EQ(t.n.ask({0x10, 0x01}).at(0), 0x50)
+            << "its own stack takes the leave";
+    }
 }
 
 TEST(OperationRunTest, ADownloadsFaultIsClosedByOne37)
