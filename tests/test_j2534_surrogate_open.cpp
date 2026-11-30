@@ -113,28 +113,6 @@ struct EnvSwap {
 
 } // namespace
 
-/* The surrogate's variable (ECUIO_SURROGATE_EXE, or _X64_EXE)
- * relocates the surrogate and nothing more: a
- * relative path, another program, or a missing file is refused before
- * anything spawns. */
-TEST(J2534SurrogateTest, SurrogateExeOverrideIsRestricted)
-{
-    char self[MAX_PATH] = {};
-    ASSERT_GT(GetModuleFileNameA(nullptr, self, MAX_PATH), 0u);
-    const std::string too_long =
-        "C:/" + std::string(MAX_PATH, 'a') + "/" + surrogate_name();
-    const std::string missing =
-        std::string("C:/ecuio-definitely-missing/") + surrogate_name();
-    for (const char* exe :
-         {surrogate_name(), static_cast<const char*>(self), missing.c_str(),
-          too_long.c_str()}) {
-        EnvSwap swap(surrogate_env(), exe);
-        ecuio_j2534_sur_handle_t* h = nullptr;
-        EXPECT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_ERR_SURROGATE_FAILED) << exe;
-        EXPECT_EQ(h, nullptr) << exe;
-    }
-}
-
 /* A surrogate that exits before it opens the pipe: the client sees the
  * process end during the handshake and names its exit code. Not ours:
  * whoami.exe under the surrogate's name, which refuses the surrogate's
@@ -176,33 +154,55 @@ TEST(J2534SurrogateTest, SurrogateExitingAtStartupNamesItsExitCode)
  * another build. The refusal comes before the vendor is called: the
  * fake's open is armed to block for 60 s, so a child that called
  * PassThruOpen would hold the open until the 8 s handshake deadline. */
-TEST(J2534SurrogateTest, MismatchedFingerprintRefusesOpenBeforeVendor)
+TEST(J2534SurrogateTest, TheSurrogateIsTheOneItWasBuiltAndNamedFor)
 {
-    EnvArm fingerprint("ECUIO_SUR_TEST_FINGERPRINT", "1");
-    EnvArm blocked_open("ECUIO_FAKE_OPEN_DELAY_MS", "60000");
-    const auto t0 = std::chrono::steady_clock::now();
+    {
+        EnvArm fingerprint("ECUIO_SUR_TEST_FINGERPRINT", "1");
+        EnvArm blocked_open("ECUIO_FAKE_OPEN_DELAY_MS", "60000");
+        const auto t0 = std::chrono::steady_clock::now();
 
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    EXPECT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(h, nullptr);
+        ecuio_j2534_sur_handle_t* h = nullptr;
+        EXPECT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                  ECUIO_ERR_SURROGATE_FAILED);
+        EXPECT_EQ(h, nullptr);
 
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - t0).count();
-    EXPECT_LT(elapsed, 5000) << "the child called PassThruOpen";
-}
-
-/* The DLL path reaches the child as UTF-16 (wmain), so a path no ANSI
- * code page can spell loads there too. */
-TEST(J2534SurrogateTest, NonAsciiDllPathLoadsInTheChild)
-{
-    NonAsciiCopy copy(fake_dll_path());
-    ASSERT_TRUE(copy.ok) << "couldn't stage the fake under a non-ASCII path";
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(copy.utf8, fake_dll_arch(), &h), ECUIO_OK);
-    unsigned long channel = 0;
-    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);     /* the child exits, so the copy can go */
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0)
+                .count();
+        EXPECT_LT(elapsed, 5000) << "the child called PassThruOpen";
+    }
+    {
+        char self[MAX_PATH] = {};
+        ASSERT_GT(GetModuleFileNameA(nullptr, self, MAX_PATH), 0u);
+        const std::string too_long =
+            "C:/" + std::string(MAX_PATH, 'a') + "/" + surrogate_name();
+        const std::string missing =
+            std::string("C:/ecuio-definitely-missing/") + surrogate_name();
+        for (const char* exe :
+             {surrogate_name(), static_cast<const char*>(self), missing.c_str(),
+              too_long.c_str()}) {
+            EnvSwap swap(surrogate_env(), exe);
+            ecuio_j2534_sur_handle_t* h = nullptr;
+            EXPECT_EQ(
+                ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                ECUIO_ERR_SURROGATE_FAILED)
+                << exe;
+            EXPECT_EQ(h, nullptr) << exe;
+        }
+    }
+    {
+        NonAsciiCopy copy(fake_dll_path());
+        ASSERT_TRUE(copy.ok)
+            << "couldn't stage the fake under a non-ASCII path";
+        ecuio_j2534_sur_handle_t* h = nullptr;
+        ASSERT_EQ(ecuio_j2534_sur_open(copy.utf8, fake_dll_arch(), &h),
+                  ECUIO_OK);
+        unsigned long channel = 0;
+        EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_sur_close(h),
+                  ECUIO_OK); /* the child exits, so the copy can go */
+    }
 }
 
 #endif // _WIN32

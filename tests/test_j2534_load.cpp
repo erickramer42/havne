@@ -43,20 +43,22 @@ struct FakeFixture : public ::testing::Test {
     }
 };
 
-TEST_F(FakeFixture, NullArgumentsRejected) {
-    ecuio_j2534_handle_t* h = nullptr;
-    ecuio_j2534_device_t dev{};
+TEST_F(FakeFixture, NullArgumentsRejected)
+{
+    {
+        ecuio_j2534_handle_t* h = nullptr;
+        ecuio_j2534_device_t dev{};
 
-    EXPECT_EQ(ecuio_j2534_open(nullptr, &h), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_open(&dev, nullptr), ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_j2534_open(nullptr, &h), ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_j2534_open(&dev, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 
-    dev.dll_path[0] = '\0';
-    EXPECT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(h, nullptr);
-}
-
-TEST_F(FakeFixture, CloseNullIsSafeNoOp) {
-    EXPECT_EQ(ecuio_j2534_close(nullptr), ECUIO_OK);
+        dev.dll_path[0] = '\0';
+        EXPECT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(h, nullptr);
+    }
+    {
+        EXPECT_EQ(ecuio_j2534_close(nullptr), ECUIO_OK);
+    }
 }
 
 /* Legacy-spelling FALLBACK: the legacy fixture exports

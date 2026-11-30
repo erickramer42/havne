@@ -27,41 +27,45 @@ uint32_t expected_devices() {
     return n > 0 ? static_cast<uint32_t>(n) : 0;
 }
 
-TEST(J2534DiscoveryTest, NullArgumentsRejected) {
-    ecuio_j2534_device_t* devices = nullptr;
-    uint32_t count = 0;
+TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
+{
+    {
+        ecuio_j2534_device_t* devices = nullptr;
+        uint32_t count = 0;
 
-    EXPECT_EQ(ecuio_j2534_discover_devices(nullptr, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_discover_devices(&devices, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-}
-
-TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine) {
-    ecuio_j2534_device_t* devices = nullptr;
-    uint32_t count = 0;
-
-    EXPECT_EQ(ecuio_j2534_discover_devices(&devices, &count), ECUIO_OK);
-
-    /* Array/count consistency: pair or nothing, never one-sided */
-    EXPECT_TRUE((devices != nullptr) == (count > 0));
-
-    /* Where the machine is declared to have drivers, the shape checks
-     * below must run on real entries: an empty result would be a
-     * discovery bug, not a quiet pass */
-    EXPECT_GE(count, expected_devices())
-        << "ECUIO_EXPECT_J2534_DEVICES says this machine has Pass-Thru drivers";
-
-    if (count > 0 && devices != nullptr) {
-        EXPECT_LE(count, ECUIO_J2534_MAX_VENDORS);
-        for (uint32_t i = 0; i < count; ++i) {
-            EXPECT_GT(strlen(devices[i].vendor_name), 0u);
-            EXPECT_GT(strlen(devices[i].dll_path), 0u);
-            EXPECT_EQ(devices[i].vendor_id, i);   /* discovery-order indexing */
-        }
+        EXPECT_EQ(ecuio_j2534_discover_devices(nullptr, &count),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_j2534_discover_devices(&devices, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
     }
+    {
+        ecuio_j2534_device_t* devices = nullptr;
+        uint32_t count = 0;
 
-    ecuio_j2534_free_devices(devices);
+        EXPECT_EQ(ecuio_j2534_discover_devices(&devices, &count), ECUIO_OK);
+
+        /* Array/count consistency: pair or nothing, never one-sided */
+        EXPECT_TRUE((devices != nullptr) == (count > 0));
+
+        /* Where the machine is declared to have drivers, the shape checks
+         * below must run on real entries: an empty result would be a
+         * discovery bug, not a quiet pass */
+        EXPECT_GE(count, expected_devices())
+            << "ECUIO_EXPECT_J2534_DEVICES says this machine has Pass-Thru "
+               "drivers";
+
+        if (count > 0 && devices != nullptr) {
+            EXPECT_LE(count, ECUIO_J2534_MAX_VENDORS);
+            for (uint32_t i = 0; i < count; ++i) {
+                EXPECT_GT(strlen(devices[i].vendor_name), 0u);
+                EXPECT_GT(strlen(devices[i].dll_path), 0u);
+                EXPECT_EQ(devices[i].vendor_id,
+                          i); /* discovery-order indexing */
+            }
+        }
+
+        ecuio_j2534_free_devices(devices);
+    }
 }
 
 /* Out of memory at each of discovery's allocations in turn (tests.md's
