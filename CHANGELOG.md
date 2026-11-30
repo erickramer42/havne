@@ -54,7 +54,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 
 ### Changed
 
-- **The Linux AppImage, packages and wheel run on glibc 2.35 or later** (Ubuntu 22.04, Debian 12, Raspberry Pi OS 12), and the AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
+- **The x86_64 Linux AppImage, packages and wheel run on glibc 2.35 or later** (Ubuntu 22.04, Debian 12); the 64-bit ARM ones still need 2.39. The AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
 
 ### Fixed
 

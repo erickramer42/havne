@@ -4,12 +4,15 @@ Havne runs on Linux as an AppImage, and its core and command-line client
 (`havne-cli`) come as a deb and a tarball for scripts and other programs
 ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)); releases
 carry them from v0.3.4, for x86_64, and from v0.5.0 for 64-bit ARM
-(aarch64) as well. Both are built on Ubuntu 22.04 and run on
-distributions whose glibc is 2.35 or later: Ubuntu 22.04 and newer,
-Debian 12 and newer, Fedora 36 and newer, Arch, Kali and their kin,
-and on a Raspberry Pi 3 or later, the 64-bit Raspberry Pi OS 12
-(bookworm) or 13 (trixie) or Ubuntu 22.04 and newer. 32-bit
-Raspberry Pi OS isn't built for. Building from source is in
+(aarch64) as well. The x86_64 files are built on Ubuntu 22.04 and run
+on distributions whose glibc is 2.35 or later: Ubuntu 22.04 and newer,
+Debian 12 and newer, Fedora 36 and newer, Arch, Kali and their kin.
+The aarch64 files are built on Ubuntu 24.04 (Qt's 64-bit ARM libraries
+need glibc 2.38) and run where glibc is 2.39 or later: on a Raspberry
+Pi 3 or later, the 64-bit Raspberry Pi OS 13 (trixie) or Ubuntu 24.04
+and newer. Raspberry Pi OS 12 (bookworm) has glibc 2.36, too old for
+them: upgrade it to 13, or build from source. 32-bit Raspberry Pi OS
+isn't built for. Building from source is in
 [development.md](development.md).
 
 ## The app: the AppImage
@@ -362,7 +365,7 @@ build-core/cli/havne-cli`).
 ## What has run where
 
 - **CI,** on every change: the app built and its tests run on Ubuntu
-  (GCC); the AppImage built on Ubuntu 22.04 and started offscreen; the
+  (GCC); the AppImage built on Ubuntu 22.04 (aarch64: 24.04) and started offscreen; the
   core packages built twice and compared byte for byte, installed and
   used; SocketCAN against `vcan0`; the USDT probes traced with
   `bpftrace`.

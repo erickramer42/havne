@@ -350,17 +350,21 @@ each a matrix over the two):
 
 ## Appendix: built on Ubuntu 22.04 (2026-11-30)
 
-- **Built on 22.04,** so an AppImage runs where glibc is 2.35 or later:
-  ci.yml's `linux-appimage` and `linux-packages` and release.yml's
-  `linux` job run on `ubuntu-22.04` and `ubuntu-22.04-arm`, so the
-  deb, the tarballs and the wheel (`manylinux_2_35`) built on that
-  leg move with it. AppImageHub's catalog tests on the oldest Ubuntu
-  LTS in standard support, 22.04; built on 24.04, the AppImage stopped
-  at launch there (`GLIBC_2.38 not found`). Qt 6.12's kit needs at most
-  `GLIBC_2.34`.
-- **A ceiling, checked:** `make-appimage.sh` with `GLIBC_MAX=2.35` (both
-  workflows) fails when any file in the AppDir needs a later `GLIBC_`
-  version.
+- **x86_64 built on 22.04,** so its AppImage runs where glibc is 2.35
+  or later: ci.yml's `linux-appimage` and `linux-packages` and
+  release.yml's `linux` job run x86_64 on `ubuntu-22.04`, so the deb,
+  the tarballs and the wheel (`manylinux_2_35_x86_64`) built on that
+  leg move with it. AppImageHub's catalog tests x86_64 on the oldest
+  Ubuntu LTS in standard support, 22.04; built on 24.04, the AppImage
+  stopped at launch there (`GLIBC_2.38 not found`). Qt 6.12's x86_64
+  kit needs at most `GLIBC_2.34`.
+- **aarch64 stays on 24.04** (`ubuntu-24.04-arm`, glibc 2.39, wheel
+  `manylinux_2_39_aarch64`): Qt 6.12's `linux_gcc_arm64` kit needs
+  `GLIBC_2.38` and `GLIBCXX_3.4.32`, so it can't run on 22.04. Building
+  Qt from source for it was left out.
+- **A ceiling, checked:** `make-appimage.sh` with `GLIBC_MAX` (both
+  workflows: 2.35 for x86_64, 2.39 for aarch64) fails when any file in
+  the AppDir needs a later `GLIBC_` version.
 - **The name:** `havne-X.Y.Z-x86_64.AppImage` and
   `havne-X.Y.Z-aarch64.AppImage`, AppImage's Name-Version-arch
   convention; the deb, the tarballs and the wheels keep theirs.
