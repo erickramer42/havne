@@ -552,7 +552,7 @@ values. Each part links to the doc that holds its detail.
 | Python | The `havne` package against the shared core under pytest, every example script, and a wheel built from the tree and installed into a fresh venv |
 | QML | The app's own QML module against a real bridge, offscreen: properties, not pixels |
 | HARNESS | The whole J2534 stack against an in-tree fake vendor DLL, through the x64 surrogate; the ELM327 transport against a fake ELM327 behind its port, and on Linux and macOS the serial port code over a pseudo-terminal |
-| Cross-arch | x64 tests driving the x86 surrogate and fake. Local only; CI never runs it |
+| Cross-arch | x64 tests driving the x86 surrogate and fake, then the x86 core's own checks. CI's `win-cross` job and the dev machine |
 | Sanitizers | Core under ASan/UBSan in CI |
 | Fuzzing | Each parser of outside input (frames and replies, ELM327 text and the emulator's hosts, ISO-TP, SocketCAN's netlink and frames, the replay and recording readers, candump logs and CSV imports, the exports, JSON, signal files, plugins, OBDb sets, VINs, trouble codes, `?did=`), the simulated ECU, the diagnostics rules and the set validator under libFuzzer, 60 s each in CI, the structured formats starting from seeds built from the committed fixtures ([fuzz/README.md](../fuzz/README.md)) |
 | Static analysis | clang-tidy's analyzer and bug-finding checks over core, the surrogate, `havne-cli` and the desktop app, any warning failing CI; CodeQL too |
