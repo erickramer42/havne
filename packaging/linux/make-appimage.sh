@@ -4,9 +4,9 @@
 #          hand in WSL (docs/packaging.md, "Linux: the AppImage")
 #
 # Packs a built Release tree into an AppImage and checks it:
-#   dist/havne-<version>-linux-<arch>.AppImage, <arch> the build
+#   dist/havne-<version>-<arch>.AppImage, <arch> the build
 #     machine's: x86_64 or aarch64
-#   dist/havne-<version>-linux-<arch>.AppImage.components.json, what it
+#   dist/havne-<version>-<arch>.AppImage.components.json, what it
 #     bundles, for the release's SBOM (packaging/sbom.py, ADR-0035 section 5)
 # linuxdeploy and its Qt plugin (pinned releases, the build machine's
 # architecture's, checked against their SHA-256) gather the app, the Qt libraries, plugins and QML modules it
@@ -25,7 +25,7 @@
 #     on the offscreen platform, which a missing Qt plugin or QML module
 #     would stop at once.
 # The AppImage runs on distributions whose glibc is at least the build
-# machine's: build it on the oldest one to support (CI: Ubuntu 24.04,
+# machine's: build it on the oldest one to support (CI: Ubuntu 22.04,
 # on x86_64 and on ARM runners).
 # Two builds of one commit make the same bytes when both carry its time
 # (ADR-0035 section 4): rcc records each embedded file's modification time,
@@ -139,7 +139,7 @@ export SOURCE_DATE_EPOCH
 appdir=$build/AppDir
 rm -rf "$appdir"
 mkdir -p "$out"
-name="havne-$version-linux-$arch.AppImage"
+name="havne-$version-$arch.AppImage"
 # The QML the app loads, for the plugin's import scan; offscreen for
 # the smoke below, xcb (X11 and XWayland) for everyone
 export QML_SOURCES_PATHS=$PWD/app/qml
@@ -255,6 +255,9 @@ named() {   # the common licenses a copyright file points to
 }
 for pkg in $packages; do
     shipped=$appdir/usr/share/doc/$pkg/copyright
+    if [ ! -f "$shipped" ] && [ -s "/usr/share/doc/$pkg/copyright" ]; then
+        mkdir -p "${shipped%/*}" && cp -L "/usr/share/doc/$pkg/copyright" "$shipped"
+    fi
     [ -f "$shipped" ] || continue   # the check below names it
     for lic in $(named "$shipped"); do
         [ -s "$lic" ] || die "$pkg's copyright names $lic, which isn't there"
@@ -290,6 +293,19 @@ echo "notices: $(find "$doc" -type f | wc -l) files, $(echo "$packages" | wc -w)
 "linuxdeploy-$arch.AppImage" --appdir "$appdir" --output appimage >> "$build/appimage.log" 2>&1 \
     || { tail -n 30 "$build/appimage.log"; die "linuxdeploy's packing failed (log: $build/appimage.log)"; }
 [ -f "$out/$name" ] || die "linuxdeploy wrote no $out/$name (log: $build/appimage.log)"
+
+if [ -n "${GLIBC_MAX:-}" ]; then
+    later() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" != "$1" ]; }
+    need=0 needer=
+    while IFS= read -r -d '' f; do
+        v=$({ objdump -T "$f" 2>/dev/null || true; } | { grep -o 'GLIBC_[0-9][0-9.]*' || true; } \
+            | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
+        if [ -n "$v" ] && later "$need" "$v"; then need=$v needer=${f#"$appdir"/}; fi
+    done < <(find "$appdir" -type f -print0)
+    [ "$need" != 0 ] || die "no file in the AppDir names a GLIBC_ version: is objdump there?"
+    later "$GLIBC_MAX" "$need" && die "$needer needs GLIBC_$need, past GLIBC_MAX $GLIBC_MAX"
+    echo "glibc: $need at most ($needer), GLIBC_MAX $GLIBC_MAX"
+fi
 
 # ---- Check: the runtime is the pinned one (a linuxdeploy that ignored
 # LDAI_RUNTIME_FILE would have downloaded another); it prints its

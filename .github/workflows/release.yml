@@ -6,7 +6,7 @@ name: Release
 # arm64-v8a APK signed with the release key (ADR-0030), a Linux AppImage,
 # and core alone for Linux as a deb and a tarball (ADR-0035), each Linux
 # file for x86_64 and for aarch64 (arm64); the Python package as a wheel
-# for Windows x64, Linux x86_64 and aarch64 (manylinux_2_39) and macOS
+# for Windows x64, Linux x86_64 (manylinux_2_35) and aarch64 (manylinux_2_39) and macOS
 # arm64 (13.0 and later), each holding the shared core (ADR-0053); an
 # unsigned iOS arm64 .ipa for sideloading (docs/ios.md) and a macOS
 # arm64 app, ad hoc signed and not notarized (docs/macos.md);
@@ -392,10 +392,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # On 24.04, the oldest distribution supported: a binary runs where glibc
-  # is at least its build machine's. The same builds as ci.yml's
-  # linux-appimage and linux-packages, which ran on the tagged commit,
-  # one per architecture: x86_64, and aarch64 on GitHub's ARM runner.
+  # On the oldest Ubuntu each architecture builds on: a binary runs where
+  # glibc is at least its build machine's. x86_64 on 22.04, aarch64 on
+  # 24.04, since Qt's arm64 kit needs glibc 2.38. The same builds as
+  # ci.yml's linux-appimage and linux-packages, which ran on the tagged
+  # commit.
   linux:
     needs: gate
     name: linux (${{ matrix.arch }})
@@ -403,8 +404,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-24.04, qt_host: linux, qt_arch: linux_gcc_64 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+          - { arch: x86_64, runner: ubuntu-22.04, glibc: '2.35', qt_host: linux, qt_arch: linux_gcc_64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, glibc: '2.39', qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -485,6 +486,7 @@ jobs:
       - name: Build and pack the AppImage
         env:
           GH_TOKEN: ${{ github.token }}
+          GLIBC_MAX: ${{ matrix.glibc }}
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build
@@ -493,31 +495,39 @@ jobs:
       - name: Build the core packages
         run: bash packaging/linux/make-core-packages.sh "$VERSION" build-packages dist
 
+      - id: py
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          update-environment: false
+
       # The packages' tree built the shared core too, reproducibly and
       # with -g: the wheel takes it with its debug info stripped (the
-      # build ID stays). manylinux_2_39 is this runner's glibc, 24.04's;
+      # build ID stays). The manylinux tag is this runner's glibc;
       # make_wheel.py refuses a library that needs a later one or links
       # a library manylinux leaves out
       - name: The wheel
         env:
           ECUIO_PYTEST_REQUIRED: '1'   # check_wheel.py fails, never skips
+          PY: ${{ steps.py.outputs.python-path }}
+          GLIBC: ${{ matrix.glibc }}
         run: |
-          python3 -c 'import sys; assert sys.version_info >= (3, 11), sys.version'
+          tag="manylinux_${GLIBC//./_}_$(uname -m)"
           lib="$RUNNER_TEMP/$(basename "$(readlink -f build-packages/core/libecuio.so)")"
           cp "$(readlink -f build-packages/core/libecuio.so)" "$lib"
           strip --strip-debug "$lib"
-          python3 packaging/python/make_wheel.py build --version "$VERSION" --library "$lib" \
-            --platform-tag "manylinux_2_39_$(uname -m)" --out dist
-          python3 packaging/python/check_wheel.py dist/havne-*-py3-none-manylinux_2_39_"$(uname -m)".whl
+          "$PY" packaging/python/make_wheel.py build --version "$VERSION" --library "$lib" \
+            --platform-tag "$tag" --out dist
+          "$PY" packaging/python/check_wheel.py dist/havne-*-py3-none-"$tag".whl
 
       - name: Upload the Linux files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
           path: |
-            dist/havne-${{ env.VERSION }}-linux-${{ matrix.arch }}.AppImage*
+            dist/havne-${{ env.VERSION }}-${{ matrix.arch }}.AppImage*
             dist/havne-core*
-            dist/havne-*-py3-none-manylinux_2_39_${{ matrix.arch }}.whl*
+            dist/havne-*-py3-none-manylinux_*_${{ matrix.arch }}.whl*
           if-no-files-found: error
           retention-days: 1
 
@@ -634,12 +644,12 @@ jobs:
             echo "ZIP=dist/havne-$VERSION-windows-x64.zip"
             echo "SYMBOLS=dist/havne-$VERSION-windows-x64-symbols.zip"
             echo "APK=dist/havne-$VERSION-android-arm64-v8a.apk"
-            echo "APPIMAGE=dist/havne-$VERSION-linux-x86_64.AppImage"
+            echo "APPIMAGE=dist/havne-$VERSION-x86_64.AppImage"
             echo "DEB=dist/havne-core_${VERSION}_amd64.deb"
             echo "DBGSYM=dist/havne-core-dbgsym_${VERSION}_amd64.deb"
             echo "TARBALL=dist/havne-core-$VERSION-linux-x86_64.tar.gz"
             echo "DEBUG_TARBALL=dist/havne-core-$VERSION-linux-x86_64-debug.tar.gz"
-            echo "APPIMAGE_ARM=dist/havne-$VERSION-linux-aarch64.AppImage"
+            echo "APPIMAGE_ARM=dist/havne-$VERSION-aarch64.AppImage"
             echo "DEB_ARM=dist/havne-core_${VERSION}_arm64.deb"
             echo "DBGSYM_ARM=dist/havne-core-dbgsym_${VERSION}_arm64.deb"
             echo "TARBALL_ARM=dist/havne-core-$VERSION-linux-aarch64.tar.gz"
@@ -651,7 +661,7 @@ jobs:
             # the wheels carry the version as PEP 440 spells it: 0.6.0rc1
             wheel="dist/havne-${VERSION/-rc/rc}-py3-none"
             echo "WHEEL_WIN=$wheel-win_amd64.whl"
-            echo "WHEEL_LINUX=$wheel-manylinux_2_39_x86_64.whl"
+            echo "WHEEL_LINUX=$wheel-manylinux_2_35_x86_64.whl"
             echo "WHEEL_LINUX_ARM=$wheel-manylinux_2_39_aarch64.whl"
             echo "WHEEL_MACOS=$wheel-macosx_13_0_arm64.whl"
             echo "IPA=dist/havne-$VERSION-ios-arm64-unsigned.ipa"

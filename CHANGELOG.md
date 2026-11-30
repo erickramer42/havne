@@ -52,6 +52,10 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 - **Codes says how to reach a module's enhanced codes** when the module reads them only in its extended session and a plugin declares that session without consent (allow the plugin in Settings, Plugins, then connect again), or with consent while its session hasn't opened (read one of its signals to open its session).
 - **C API:** dump files in `ecuio/dump.h` (`ecuio_dump_list`, `_open`, `_read`, `_verify`, `_export`, `_import`, `_remove`, `_close` and the `_get_` calls); runs in `ecuio/operation.h` (`ecuio_session_operation_start`, `_start_from`, `_restore`, `_cancel`, `_cancel_clean`, `ecuio_session_get_operation`, `ecuio_session_journal_folder`, `ecuio_session_get_module_recovery`) and a plugin's plans (`ecuio_plugin_operation`, `_count`, `_blob`, `_step`, `_step_blob`, `_step_option`); enhanced codes (`ecuio_session_read_module_codes`, `ecuio_session_get_module_codes`, `ecuio_session_read_diagnostics_channel`, `ecuio_dtc_format_uds`, `ecuio_dtc_title_uds`, `ecuio_dtc_status_state`, `_class`, `_lamp`, `ecuio_module_code_emissions_lists`); one clear over several ECUs (`ecuio_session_clear_diagnostics_set`, `ECUIO_CLEAR_NOT_OPENED` for a module with no filter free); merged signal files (`ecuio_signal_file_merge`, `_part`, `_part_count`, `_part_source`, `_needs`, `_note`, `_note_count`, `_replaced_keys`, `_module`, `_def_part`, `ecuio_signal_set_def_module`); `ecuio_expr_names`; `ecuio_session_keep_awake` and `ecuio_session_get_awake`; `ecuio_session_security_store`, `ecuio_session_security_unlock`, `ecuio_session_get_channel_conversation` and `ecuio_session_declared_prints`; `ecuio_sim_get_gateway`.
 
+### Changed
+
+- **The x86_64 Linux AppImage, packages and wheel run on glibc 2.35 or later** (Ubuntu 22.04, Debian 12); the 64-bit ARM ones still need 2.39. The AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
+
 ### Fixed
 
 - **Windows: a J2534 session started while the last session's log is open in a viewer no longer empties that log;** it writes to a log of its own (`ecuio-surrogate-<pid>-<n>.log`), named in its `open: log` line.
