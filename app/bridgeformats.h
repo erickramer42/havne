@@ -118,7 +118,7 @@ struct BridgeFormats
     static QVariantMap
     moduleCodesEntry(const ecuio_module_codes_t& r,
                      const ecuio_channel_diagnostics_t& standard,
-                     const QString& sessionWay);
+                     const QString& sessionWay, uint32_t units = 0);
     static QString moduleCodesText(const ecuio_module_codes_t& r,
                                    const ecuio_channel_diagnostics_t& standard,
                                    const QString& sessionWay);

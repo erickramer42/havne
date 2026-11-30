@@ -259,6 +259,7 @@ struct BridgeState
     bool m_clearWaiting[ECUIO_MAX_CHANNELS] = {};
     uint32_t m_clearWaitGeneration[ECUIO_MAX_CHANNELS] = {};
     uint32_t m_clearWaitKmh[ECUIO_MAX_CHANNELS] = {};
+    bool m_clearWaitModule[ECUIO_MAX_CHANNELS] = {};
     // The file the last clear saved its reports to, as shown
     QString m_clearSavedTo;
     // The reports the page shows, as last read, and their entries

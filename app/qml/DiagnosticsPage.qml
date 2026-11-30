@@ -40,19 +40,31 @@ Page {
     // saved the report to; a clear that sent nothing because the report
     // couldn't be saved
     property bool confirming: false
+    property int confirmingModule: -1
     // The confirmation opens at the top of the scrolling area
     onConfirmingChanged: if (confirming) flick.contentY = 0
     property string savedTo: ""
     property bool clearFailed: false
+    property string moduleNotSent: ""
     // The last Save report's outcome in words, "" before one
     property string reportNote: ""
     property bool reportFailed: false
-    readonly property bool clearing: ecus.some(e => e.clearing)
+    readonly property bool clearing: ecus.some(e => e.clearing || e.enhanced.clearing)
     // A clear needs a session, an ECU the bridge would clear, none under
     // way, and no moving vehicle's question open
     readonly property bool canClear: Bridge.connected &&
         Bridge.clearTargets.length > 0 && !clearing &&
         Bridge.clearMoving.length === 0
+    function canClearModule(e) {
+        return Bridge.connected && e.enhanced.clearable && !clearing &&
+               Bridge.clearMoving.length === 0 && !Bridge.operation.running
+    }
+    function moduleClearOpen(channel) {
+        confirmingModule = channel
+        confirming = true
+    }
+    readonly property var confirmingEcu: confirmingModule >= 0 && confirmingModule < ecus.length
+                                         ? ecus[confirmingModule] : null
 
     Connections {
         target: Bridge
@@ -64,10 +76,12 @@ Page {
         }
         function onConnectedChanged() {
             root.confirming = false
+            root.confirmingModule = -1
             root.operating = null
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
+                root.moduleNotSent = ""
                 root.reportNote = ""
                 root.reportFailed = false
             }
@@ -207,7 +221,17 @@ Page {
     }
 
     function clearCodes() {
+        const module = confirmingEcu
+        const channel = confirmingModule
         confirming = false
+        confirmingModule = -1
+        moduleNotSent = ""
+        clearFailed = false
+        if (module !== null) {
+            savedTo = Bridge.clearModuleCodes(channel)
+            moduleNotSent = savedTo === "" ? module.ecu : ""
+            return
+        }
         savedTo = Bridge.clearDiagnostics()
         clearFailed = savedTo === ""
     }
@@ -234,6 +258,8 @@ Page {
             return qsTr("Clearing: reading the engine and vehicle speeds, then clearing")
         if (clearFailed)
             return qsTr("Nothing was cleared: the report couldn't be saved first (the Activity page says why)")
+        if (moduleNotSent !== "")
+            return qsTr("Nothing was sent to ECU %1 (the Activity page says why)").arg(moduleNotSent)
         if (savedTo !== "")
             return qsTr("The report was saved before the clear: %1").arg(savedTo)
         return qsTr("Read at connect · Clear codes… asks first and saves the report")
@@ -259,7 +285,7 @@ Page {
         case "refused":
             // J1979: an ECU that can't clear with the engine running
             // answers conditionsNotCorrect
-            if (e.clearRunning && e.clearNrc === "7F 04 22")
+            if (e.clearRunning && e.clearNrc.endsWith(" 22"))
                 return qsTr("This ECU won't clear with the engine running (%1): stop and turn it off, then try again. Nothing was erased").arg(e.clearNrc)
             return qsTr("The ECU refused the clear (%1): nothing was erased").arg(e.clearNrc)
         case "unanswered":
@@ -282,6 +308,8 @@ Page {
             return qsTr("Not sent: this ECU gave no emissions answer (01 00 or 03), so it isn't cleared with them")
         case "notOpened":
             return qsTr("Not sent: no room to open this ECU for the clear: live data holds every filter the adapter has")
+        case "notRead":
+            return qsTr("Not sent: its codes weren't read. Read, then clear again")
         default:
             return ""
         }
@@ -537,8 +565,9 @@ Page {
                             objectName: "clearConfirmTitle"
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            // The bridge's list, the one clearDiagnostics sends to
-                            text: qsTr("Clear the trouble codes of ECU %1?").arg(Bridge.clearTargets.join(", "))
+                            text: root.confirmingEcu !== null
+                                  ? qsTr("Clear the module's own trouble codes of ECU %1?").arg(root.confirmingEcu.ecu)
+                                  : qsTr("Clear the trouble codes of ECU %1?").arg(Bridge.clearTargets.join(", "))
                             font.weight: Font.DemiBold
                             color: Theme.text
                         }
@@ -550,10 +579,12 @@ Page {
                             color: Theme.text
                             // J1979: "Other manufacturer specific
                             // clearing/resetting actions may also occur"
-                            text: (Bridge.clearFindsNothing
+                            text: (root.confirmingEcu !== null
+                                   ? qsTr("Clears the module's own trouble codes (UDS 14): its freeze frames and snapshots go and its readiness monitors start over. The read after shows what remains.")
+                                   : (Bridge.clearFindsNothing
                                    ? qsTr("No codes are stored and the check-engine light is off: a clear now only sets the readiness monitors back to incomplete and resets any values the manufacturer chose.") + "\n\n"
                                    : "") +
-                                  qsTr("Each ECU that obeys erases its stored and pending codes and its freeze frame, turns the check-engine light off, and sets its readiness monitors back to incomplete. Permanent codes stay: only the ECU clears them, once its monitor passes. Until the monitors complete again, which takes some driving, the car can fail an emissions inspection.") +
+                                  qsTr("Each ECU that obeys erases its stored and pending codes and its freeze frame, turns the check-engine light off, and sets its readiness monitors back to incomplete. Permanent codes stay: only the ECU clears them, once its monitor passes. Until the monitors complete again, which takes some driving, the car can fail an emissions inspection.")) +
                                   "\n\n" +
                                   qsTr("A clear works best with the engine off and the ignition on; some ECUs refuse it while the engine runs. Havne asks each ECU its engine and vehicle speeds first, and asks once more before clearing a moving vehicle. The report is saved to the recordings folder first; if it can't be saved, nothing is sent.")
                         }
@@ -568,13 +599,17 @@ Page {
                                 textColor: Theme.textOnDanger
                                 hoverColor: Qt.lighter(Theme.danger, 1.15)
                                 pressedColor: Qt.darker(Theme.danger, 1.2)
-                                enabled: root.canClear
+                                enabled: root.confirmingEcu !== null ? root.canClearModule(root.confirmingEcu)
+                                                                     : root.canClear
                                 onClicked: root.clearCodes()
                             }
                             ThemedButton {
                                 objectName: "clearCancel"
                                 text: qsTr("Cancel")
-                                onClicked: root.confirming = false
+                                onClicked: {
+                                    root.confirming = false
+                                    root.confirmingModule = -1
+                                }
                             }
                         }
                     }

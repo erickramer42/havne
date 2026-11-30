@@ -72,7 +72,7 @@ uint32_t heldOf(const ecuio_module_codes_t& r)
 QVariantMap
 BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
                                 const ecuio_channel_diagnostics_t& standard,
-                                const QString& sessionWay)
+                                const QString& sessionWay, uint32_t units)
 {
     QVariantMap m;
     const QString outcome = outcomeKey(r);
@@ -118,6 +118,13 @@ BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
     m[QStringLiteral("clear")] =
         clearOutcome(r.clear, r.clear_nrc, 0x14, &clearNrc);
     m[QStringLiteral("clearNrc")] = clearNrc;
+    m[QStringLiteral("clearRpm")] = static_cast<int>(r.clear_rpm);
+    m[QStringLiteral("clearRunning")] =
+        (r.flags & ECUIO_MODULE_CODES_CLEAR_RPM) != 0 && r.clear_rpm > 0;
+    m[QStringLiteral("clearSpeed")] =
+        (r.flags & ECUIO_MODULE_CODES_CLEAR_KMH) != 0
+            ? clearSpeedText(r.clear_kmh, units)
+            : QString();
     return m;
 }
 
@@ -321,6 +328,16 @@ void SessionBridge::pollModuleCodes()
             (r.flags & ECUIO_MODULE_CODES_CLEARING) == 0) {
             m_moduleClearAsked[c] = false;
             emit logMessage(moduleClearText(r, m_signalModel->unitSystem()));
+            if (r.clear == ECUIO_CLEAR_MOVING ||
+                r.clear == ECUIO_CLEAR_NO_VEHICLE_SPEED) {
+                m_clearWaiting[c] = true;
+                m_clearWaitModule[c] = true;
+                m_clearWaitGeneration[c] = r.generation;
+                m_clearWaitKmh[c] =
+                    (r.flags & ECUIO_MODULE_CODES_CLEAR_KMH) != 0 ? r.clear_kmh
+                                                                  : UINT32_MAX;
+            }
+            emit clearMovingChanged();
         }
         if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 && r.read_id != 0 &&
             r.read_id != m_codesLogged[c]) {
@@ -410,11 +427,14 @@ QString SessionBridge::clearModuleCodes(int channel)
     if (shown.isEmpty()) {
         return {};
     }
+    m_clearSavedTo = shown;
+    std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
+    emit clearMovingChanged();
     const ecuio_module_clear_t target{c, r.generation, ECUIO_MODULE_CLEAR_ALL,
                                       0};
     const QString before = QString::fromUtf8(ecuio_last_error_detail());
-    const ecuio_status_t rc =
-        ecuio_session_clear_module_codes(m_session, &target, 1, 0);
+    const ecuio_status_t rc = ecuio_session_clear_module_codes(
+        m_session, &target, 1, ECUIO_CLEAR_ALLOW_RUNNING);
     if (rc != ECUIO_OK) {
         const QString said = QString::fromUtf8(ecuio_last_error_detail());
         emit logMessage(head +
