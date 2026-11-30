@@ -901,10 +901,13 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.pause_until_us = settle_us != 0 ? now_us + settle_us : 0;
         o.keep_at_us = k.quiet_keepalive != 0 ? now_us + every_us : 0;
     }
+    /* a frame sent while a block's reply streams in can be lost */
+    const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
     if (o.r.at == run_stage::done || o.own == own_step::leaving ||
         o.own == own_step::left) {
         o.keep_at_us = 0;
-    } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !e->aside_due) {
+    } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
+               !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
         o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
