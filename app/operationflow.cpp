@@ -141,7 +141,10 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
 
 } // namespace
 
-OperationFlow::OperationFlow(QObject* parent) : QObject(parent) {}
+OperationFlow::OperationFlow(QObject* parent) : QObject(parent)
+{
+    m_copyPool.setMaxThreadCount(1);
+}
 
 QString OperationFlow::folder()
 {
@@ -452,7 +455,7 @@ void OperationFlow::refreshCopies()
     const QByteArray dir = folder().toUtf8();
     QPointer<OperationFlow> self(this);
     const uint32_t asked = ++m_copiesAsked;
-    QThreadPool::globalInstance()->start([self, dir, asked]() {
+    m_copyPool.start([self, dir, asked]() {
         size_t count = 0;
         std::vector<ecuio_dump_entry_t> rows;
         if (ecuio_dump_list(dir.constData(), nullptr, 0, &count) == ECUIO_OK &&
