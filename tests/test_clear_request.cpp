@@ -238,7 +238,8 @@ template <typename Pred> bool poll(Pred pred, int ms)
 } // namespace
 
 /* Four targets: one 01 0C to the engine module, one 01 0D, then a 04 to
- * each; every target holds the readings */
+ * each, none before the speed's answer has settled; every target holds
+ * the readings */
 TEST_F(ClearRequestTest, TheRpmAndSpeedAreJudgedOnceForAllTargets)
 {
     static Clears m;
@@ -248,6 +249,11 @@ TEST_F(ClearRequestTest, TheRpmAndSpeedAreJudgedOnceForAllTargets)
     EXPECT_EQ(m.senders(kRpm), Chans{0});
     EXPECT_EQ(m.senders(kSpeed), Chans{0});
     EXPECT_EQ(m.set_of(kClear), (Chans{0, 1, 2, 3}));
+    for (const Sent& s : m.sent) {
+        if (s.bytes == kClear) {
+            EXPECT_GE(s.at, m.first(kSpeed) + 4 * kMs) << "on " << s.c;
+        }
+    }
     for (uint32_t c = 0; c < 4; ++c) {
         EXPECT_EQ(m.clear_of(c), ECUIO_CLEAR_CLEARED) << c;
         EXPECT_EQ(m.e.chans[c].diag.flags &
@@ -257,38 +263,9 @@ TEST_F(ClearRequestTest, TheRpmAndSpeedAreJudgedOnceForAllTargets)
     }
 }
 
-/* No 04 goes out before the vehicle speed's answer has settled */
-TEST_F(ClearRequestTest, NoTargetsZeroFourBeforeTheJudgmentEnds)
-{
-    static Clears m;
-    ASSERT_NO_FATAL_FAILURE(m.make(3));
-    ASSERT_TRUE(m.request({1, 2}, ECUIO_CLEAR_ALLOW_RUNNING));
-    m.until(m.now + 3000 * kMs);
-    const int64_t speed = m.first(kSpeed);
-    ASSERT_NE(speed, INT64_MAX);
-    for (const Sent& s : m.sent) {
-        if (s.bytes == kClear) {
-            EXPECT_GE(s.at, speed + 4 * kMs) << "on " << s.c;
-        }
-    }
-    EXPECT_EQ(m.set_of(kClear), (Chans{1, 2}));
-}
-
-/* A request of 7E9 alone: the rpm is still the engine module's */
+/* ecuio_engine_clear, a request of one, for 7E9 alone: the rpm is still
+ * the engine module's */
 TEST_F(ClearRequestTest, TheRpmComesFromTheEngineModuleWhenItIsNoTarget)
-{
-    static Clears m;
-    ASSERT_NO_FATAL_FAILURE(m.make(2));
-    ASSERT_TRUE(m.request({1}));
-    m.until(m.now + 3000 * kMs);
-    EXPECT_EQ(m.senders(kRpm), Chans{0});
-    EXPECT_EQ(m.set_of(kClear), Chans{1});
-    EXPECT_EQ(m.clear_of(1), ECUIO_CLEAR_CLEARED);
-    EXPECT_EQ(m.clear_of(0), ECUIO_CLEAR_NONE) << "no target";
-}
-
-/* ecuio_engine_clear is a request of one: the same judgment */
-TEST_F(ClearRequestTest, ClearWithIsARequestOfOne)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
@@ -296,6 +273,8 @@ TEST_F(ClearRequestTest, ClearWithIsARequestOfOne)
     m.until(m.now + 3000 * kMs);
     EXPECT_EQ(m.senders(kRpm), Chans{0});
     EXPECT_EQ(m.set_of(kClear), Chans{1});
+    EXPECT_EQ(m.clear_of(1), ECUIO_CLEAR_CLEARED);
+    EXPECT_EQ(m.clear_of(0), ECUIO_CLEAR_NONE) << "no target";
 }
 
 /* The engine module refuses 01 0D: the first target answering it gives
@@ -698,24 +677,34 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
     }
 }
 
-/* With no row asking 0C, the engine is the module on J1979's reply ID */
+/* The engine is the module a row asks 0C of, else the first channel on
+ * J1979's reply ID that isn't functional */
 TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
 {
     const uint32_t both =
         ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH;
     const uint8_t none = ECUIO_CLEAR_NO_ENGINE_SPEED;
-    const std::pair<bool, uint32_t> rows[] = {
-        {true, 0x760}, {false, 0x7E8}, {false, 0x18DAF110}, {false, 0x760}};
-    for (const auto& [engine_row, rx0] : rows) {
-        const bool engine = engine_row || rx0 != 0x760;
+    constexpr uint32_t kNone = UINT32_MAX;
+    const struct {
+        bool engine_row;
+        uint32_t rx0, rx1, tx0, engine;
+    } rows[] = {{true, 0x760, 0x7E9, 0x7E0, 0},
+                {false, 0x7E8, 0x7E9, 0x7E0, 0},
+                {false, 0x18DAF110, 0x7E9, 0x7E0, 0},
+                {false, 0x760, 0x7E9, 0x7E0, kNone},
+                {false, 0x7E8, 0x7E9, 0x7DF, kNone},
+                {false, 0x7E8, 0x7E8, 0x7E0, 0},
+                {true, 0x760, 0x7E8, 0x7E0, 0}};
+    for (const auto& row : rows) {
+        const bool engine = row.engine != kNone;
         const auto held = std::make_unique<Clears>();
         Clears& m = *held;
         Bytes rpm = {0x41, 0x0C, 0x1F, 0x40};
         m.respond = [&rpm](uint32_t, const Bytes& q) {
             return q == kRpm ? rpm : Clears::answer(q);
         };
-        ASSERT_NO_FATAL_FAILURE(m.make(2, engine_row));
-        const uint32_t rx[] = {rx0, 0x7E9}, tx[] = {0x7E0, 0x7E1};
+        ASSERT_NO_FATAL_FAILURE(m.make(2, row.engine_row));
+        const uint32_t rx[] = {row.rx0, row.rx1}, tx[] = {row.tx0, 0x7E1};
         ecuio_setup_channels(&m.e, rx, tx, 2);
         m.read_codes({1});
         std::vector<uint8_t> got;
@@ -730,10 +719,13 @@ TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
                       then = engine ? ECUIO_CLEAR_CLEARED : none;
         EXPECT_EQ(got,
                   (std::vector<uint8_t>{first, then, ECUIO_CLEAR_CLEARED}));
-        EXPECT_EQ(m.set_of(kRpm), (engine ? Chans{0, 0, 0} : Chans{})) << rx0;
+        EXPECT_EQ(
+            m.set_of(kRpm),
+            (engine ? Chans{row.engine, row.engine, row.engine} : Chans{}))
+            << row.rx0 << " " << row.tx0;
         EXPECT_EQ(m.codes(1).flags & both,
                   engine ? both : ECUIO_MODULE_CODES_CLEAR_KMH)
-            << rx0;
+            << row.rx0;
     }
 }
 
