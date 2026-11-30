@@ -17,6 +17,7 @@
 #include <ecuio/core.h>
 #include <ecuio/dump.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -227,6 +228,17 @@ inline std::string open_refusal(const Folder& f, const std::string& bytes,
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(d, nullptr);
     return ecuio_last_error_detail();
+}
+
+inline std::vector<std::string> names_in(const std::string& folder)
+{
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(fs::u8path(folder), ec)) {
+        names.push_back(e.path().filename().generic_u8string());
+    }
+    std::sort(names.begin(), names.end());
+    return names;
 }
 
 } // namespace dump_file_test

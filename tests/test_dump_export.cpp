@@ -69,17 +69,6 @@ std::string put(const std::string& folder, const std::string& name,
     return path;
 }
 
-std::vector<std::string> names_in(const std::string& folder)
-{
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(fs::u8path(folder), ec)) {
-        names.push_back(e.path().filename().generic_u8string());
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
-
 bool read_only(const std::string& path)
 {
     const fs::perms p = fs::status(fs::u8path(path)).permissions();

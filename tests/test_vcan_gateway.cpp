@@ -15,7 +15,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
-#include "vcan_bus.h"
+#include "vcan_sim.h"
 
 #include <gtest/gtest.h>
 
@@ -32,7 +32,10 @@
 namespace {
 
 using namespace std::chrono_literals;
+using vcan_bus::ask_on;
 using vcan_bus::Fd;
+using vcan_bus::Sim;
+using vcan_bus::wait_for;
 using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t kGw = 0x6F0;
@@ -43,53 +46,6 @@ constexpr uint32_t kModuleReply = 0x7E9;
 const std::string kBase = "mock://sim?modules=2&gateway=6F0:6F8&behind=7E9";
 const Bytes kD100 = {0x22, 0xD1, 0x00};
 const Bytes kD100Answer = {0x62, 0xD1, 0x00, 0x82};
-
-class Sim
-{
-public:
-    explicit Sim(const std::string& uri)
-    {
-        status_ =
-            ecuio_sim_create(uri.c_str(), vcan_bus::interface_name(), &sim_);
-        detail_ = ecuio_last_error_detail();
-    }
-    ~Sim() { ecuio_sim_destroy(sim_); }
-    Sim(const Sim&) = delete;
-    Sim& operator=(const Sim&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_sim_stats_t stats() const
-    {
-        ecuio_sim_stats_t s{};
-        EXPECT_EQ(ecuio_sim_get_stats(sim_, &s), ECUIO_OK);
-        return s;
-    }
-    ecuio_sim_gateway_t gateway() const
-    {
-        ecuio_sim_gateway_t g{};
-        EXPECT_EQ(ecuio_sim_get_gateway(sim_, &g), ECUIO_OK);
-        return g;
-    }
-
-private:
-    ecuio_sim_t* sim_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
-};
-
-/* A whole request on an ISO-TP socket and its whole reply within ms;
- * {} for none */
-Bytes ask_on(const Fd& s, const Bytes& req, int ms = 500)
-{
-    if (::write(s.get(), req.data(), req.size()) !=
-        static_cast<ssize_t>(req.size())) {
-        ADD_FAILURE() << "the request's write failed: " << std::strerror(errno);
-        return {};
-    }
-    uint8_t buf[4096];
-    const long n = vcan_bus::read_for(s.get(), buf, sizeof buf, ms);
-    return n > 0 ? Bytes(buf, buf + n) : Bytes{};
-}
 
 bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
 {
@@ -135,19 +91,6 @@ Bytes made_up_key(const Bytes& seed_reply)
                                            word[i % 5]));
     }
     return key;
-}
-
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return true;
 }
 
 class SimGatewayBusTest : public ::testing::Test

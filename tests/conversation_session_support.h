@@ -342,6 +342,25 @@ inline std::string print_of(const ecuio_plugin_t* p)
     return std::string(reinterpret_cast<const char*>(f.fingerprint), 32);
 }
 
+struct Store {
+    std::string path;
+    ecuio_consent_store_t* store = nullptr;
+    explicit Store(const char* name)
+        : path(testing::TempDir() + std::string(name))
+    {
+        std::remove(path.c_str());
+        EXPECT_EQ(ecuio_consent_store_open(path.c_str(), &store), ECUIO_OK);
+    }
+    ~Store()
+    {
+        ecuio_consent_store_close(store);
+        std::remove(path.c_str());
+        std::remove((path + ".lock").c_str());
+    }
+    Store(const Store&) = delete;
+    Store& operator=(const Store&) = delete;
+};
+
 /* p's record given in a store of the case's own (file in the test
  * folder, gone after) and applied to session s */
 inline void give_and_apply(const char* file, const ecuio_plugin_t* p,
