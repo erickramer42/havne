@@ -197,8 +197,7 @@ TEST(SessionOperationTest, AKernelReadDownloadsStartsCopiesAndLeaves)
     EXPECT_EQ(b.node.s.kernel.downloads, 1u);
     EXPECT_EQ(b.node.s.kernel.starts, 1u);
     EXPECT_EQ(b.count(0x34), 1u);
-    EXPECT_EQ(b.count(0x36, 0), 2u + 2u * 4u)
-        << "two blocks down, four up twice";
+    EXPECT_EQ(b.count(0x36, 0), 2u + 4u) << "two blocks down, four up";
     EXPECT_EQ(b.count(0x11), 0u) << "no reset of any kind";
     size_t exit = 0;
     for (size_t i = 0; i < b.sent.size(); ++i) {
@@ -282,6 +281,9 @@ TEST(SessionOperationTest, EachStartOfAHelperThatEndsShowsAndLogsItsStatus)
     k.blob.resize(2000);
     ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
     k.stays = "false";
+    k.ranges += R"(, {"step": "upload", "name": "more", "session": )"
+                R"("programming", "address": "00084000", "bytes": 1024, )"
+                R"("address_bytes": 4, "size_bytes": 4, "dfi": "00"})";
     Bench b;
     b.node.s.kernel.on = true;
     b.node.s.kernel.faults.once = true;
@@ -303,7 +305,7 @@ TEST(SessionOperationTest, EachStartOfAHelperThatEndsShowsAndLogsItsStatus)
     ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(b.node.s.kernel.starts, 2u) << "a start for each pass";
+    EXPECT_EQ(b.node.s.kernel.starts, 2u) << "a start for each range";
     EXPECT_EQ(v.routine_status_given, 1);
     EXPECT_EQ(v.routine_status, 0x20) << "the latest start's";
     const ecuio_run_lines& l = b.s->run_lines;

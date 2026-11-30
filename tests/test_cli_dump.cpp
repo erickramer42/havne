@@ -127,7 +127,7 @@ TEST(CliDumpLineTest, ProgressAndPhaseLines)
     ecuio_operation_state_t s = state();
     s.phase = ECUIO_OPERATION_PHASE_READING;
     s.step = 1;
-    s.pass = 2;
+    s.pass = 1;
     s.bytes_done = 3000;
     s.bytes_total = 4000;
     s.waiting_ms = 1500;
@@ -139,14 +139,14 @@ TEST(CliDumpLineTest, ProgressAndPhaseLines)
     cli::phase_line(l, s, "code");
     EXPECT_EQ(std::string(l.data(), l.size()),
               R"({"type":"phase","phase":"reading","step":1,"name":"code",)"
-              R"("pass":2})");
+              R"("pass":1})");
 }
 
 TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
 {
     ecuio_operation_state_t s = state();
     s.end = ECUIO_OPERATION_END_SAVED;
-    s.bytes_total = 8192;
+    s.bytes_total = 4096;
     const std::string hash(64, 'a');
     const std::string name = "20261127-7E0-" + hash + ".havnedump";
     std::strcpy(s.name, name.c_str());

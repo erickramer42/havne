@@ -444,33 +444,33 @@ TEST(SessionOperationTest, APendingAnswerIsWaitedForToItsBound)
     EXPECT_EQ(never.files(), kNoFiles);
 }
 
-/* A reading that differs from the first, or an identifier that changed,
- * ends the run where it was found */
-TEST(SessionOperationTest, ADifferenceSaysWhereAndKeepsNothing)
+/* A block whose counter or length isn't the one asked, or an identifier
+ * that changed, ends the run where it was found */
+TEST(SessionOperationTest, ABlockCheckSaysWhereAndKeepsNothing)
 {
-    Bench moving;
-    ASSERT_NO_FATAL_FAILURE(moving.start());
-    moving.node.s.memory.faults.moving = true;
-    moving.node.s.memory.faults.moving_at = 700;
-    ASSERT_EQ(moving.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_operation_state_t v = moving.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_DIFFER) << v.words;
-    EXPECT_EQ(v.step, 0u);
-    EXPECT_EQ(v.differ_offset, 700u);
-    EXPECT_STREQ(v.words, "the two readings differ: nothing was kept");
-    EXPECT_EQ(moving.count(0x35), 0u) << "the next range is never asked";
-    EXPECT_EQ(moving.files(), kNoFiles);
-
-    Bench later;
-    ASSERT_NO_FATAL_FAILURE(later.start());
-    later.node.s.memory.faults.moving = true;
-    later.node.s.memory.faults.moving_at = (kHighAt - kLowAt) + 100;
-    ASSERT_EQ(later.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    v = later.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_DIFFER) << v.words;
-    EXPECT_EQ(v.step, 1u) << "the second range";
-    EXPECT_EQ(v.differ_offset, 100u);
-    EXPECT_EQ(later.files(), kNoFiles);
+    const struct {
+        bool upload;
+        const char* words;
+    } blocks[] = {
+        {false, "the block at offset 512 of \"low\" came back with length "
+                "255, not 256: nothing was kept"},
+        {true, "the block at offset 1024 of \"high\" came back with counter "
+               "3, not 2: nothing was kept"},
+    };
+    ecuio_operation_state_t v{};
+    for (const auto& k : blocks) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        (k.upload ? b.node.s.memory.faults.seq : b.node.s.memory.faults.cut) =
+            k.upload ? 2 : 3;
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        v = b.until_ended();
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
+        EXPECT_EQ(v.step, k.upload ? 1u : 0u);
+        EXPECT_STREQ(v.words, k.words);
+        EXPECT_EQ(b.count(0x37), k.upload ? 1u : 0u);
+        EXPECT_EQ(b.files(), kNoFiles);
+    }
 
     Bench other;
     ASSERT_NO_FATAL_FAILURE(other.start());
@@ -478,7 +478,7 @@ TEST(SessionOperationTest, ADifferenceSaysWhereAndKeepsNothing)
     ASSERT_EQ(other.begin(), ECUIO_OK) << ecuio_last_error_detail();
     v = other.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_CHANGED) << v.words;
-    EXPECT_EQ(v.bytes_done, v.bytes_total) << "found at the last reading";
+    EXPECT_EQ(v.bytes_done, v.bytes_total) << "found after the reading";
     EXPECT_EQ(other.files(), kNoFiles);
 }
 
@@ -490,12 +490,13 @@ TEST(SessionOperationTest, ACancelLeavesNothing)
     const struct {
         const char* what;
         uint8_t service; /* the cancel comes once this is the last sent */
-        uint32_t pass;   /* in this reading (1 or 2); 0 at once */
+        uint32_t pass;   /* 1 while reading; 0 at once */
         size_t exits;    /* the 37s the canceled run sends */
     } places[] = {
-        {"at once", 0, 0, 0},         {"unlocking", 0x27, 0, 0},
-        {"reading", 0x23, 1, 0},      {"comparing", 0x23, 2, 0},
-        {"in an upload", 0x36, 1, 1}, {"in the second upload", 0x36, 2, 2},
+        {"at once", 0, 0, 0},
+        {"unlocking", 0x27, 0, 0},
+        {"reading", 0x23, 1, 0},
+        {"in an upload", 0x36, 1, 1},
     };
     for (const auto& place : places) {
         Bench b;
@@ -539,7 +540,7 @@ TEST(SessionOperationTest, ACancelLeavesNothing)
 /* A close in each phase ends the run canceled and keeps nothing */
 TEST(SessionOperationTest, ACloseMidRunLeavesNothing)
 {
-    for (const int passes : {0, 1, 8, 20, 30}) {
+    for (const int passes : {0, 1, 8, 17, 20}) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
@@ -594,7 +595,7 @@ TEST(SessionOperationTest, TheStateIsCopiedWhole)
     EXPECT_EQ(v.sectors_done, 0u);
 }
 
-/* The worker makes no allocation for a chunk: a reading's passes, the
+/* The worker makes no allocation for a chunk: a reading, the
  * frame and the step hooks included, on stack buffers alone */
 TEST(SessionOperationTest, TheWorkerAllocatesNothingForAChunk)
 {

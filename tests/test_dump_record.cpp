@@ -338,9 +338,8 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
         {"\"firmware\": \"1.0\"", "\"firmware\": 1",
          "the transport's firmware is"},
         /* how it was read */
-        {"\"passes\": 2", "\"passes\": 1",
-         "\"read\"'s passes is 2: a copy is read twice"},
-        {"\"passes\": 2", "\"passes\": 3",
+        {"\"passes\": 1", "\"passes\": 0", "\"read\"'s passes is 1 or 2"},
+        {"\"passes\": 1", "\"passes\": 3",
          "\"read\"'s passes takes a whole number from 0 to 2"},
         {"\"seconds\": 41", "\"seconds\": -1",
          "\"read\"'s seconds takes a whole number from 0 to 4294967295"},

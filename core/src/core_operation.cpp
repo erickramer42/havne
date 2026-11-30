@@ -426,7 +426,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
         o.view.operation = index;
         o.view.phase = ECUIO_OPERATION_PHASE_CHECKING;
         o.view.bytes_total =
-            p.has_flash ? o.f.written : 2 * ecuio_operation::image_bytes(p);
+            p.has_flash ? o.f.written : ecuio_operation::image_bytes(p);
         o.view.sectors = static_cast<uint16_t>(p.has_flash ? o.f.chosen : 0);
     }
     o.stage.store(ecuio_operation::kStageArmed, std::memory_order_release);

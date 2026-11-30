@@ -8,11 +8,9 @@
 //
 // The order: the first step's session is entered (and the plan's level
 // unlocked there, the caller's work), the plan's identifiers are read,
-// then each step's range is read twice back to back, a new session
-// entered where a step names another, and the identifiers are read again
-// and held to the first reading. Every data byte of both passes is handed
-// to the sink once, in order; the sink compares the passes and stops the
-// run where they differ. A flash reads its identifiers in the extended
+// then each step's range is read once, a new session entered where a step
+// names another, and the identifiers are read again and held to the first
+// reading. Every data byte is handed to the sink once, in order. A flash reads its identifiers in the extended
 // session, once, any of them may go unread, and then enters its own; a
 // recovery's reads only those its bootloader answers, in its own session.
 //
@@ -21,7 +19,8 @@
 //   63 and exactly the bytes asked.
 // - An upload is 35 00 <format> <address> <size>, answered 75 <length
 //   format> <the most a 76 holds>; then 36 <counter> from 01, wrapping FF
-//   to 00, each answered 76 <counter> and a block's bytes; then 37.
+//   to 00, each answered 76 <the same counter> and exactly the block's
+//   bytes (the last the range's remainder); then 37, answered 77.
 // - 7F <service> 78 means wait: the caller goes on waiting, kPendingMostMs
 //   in all for one request.
 // - A chunk or an identifier unanswered, or answered 21, is asked again,
@@ -54,11 +53,8 @@ constexpr size_t kRequestMax = 11;
 /* The most a 75 may name: a 76, its counter and its data in one message */
 constexpr uint32_t kBlockMost = 4095;
 
-/* How a run ended. complete: every byte was handed over twice and the
- * identifiers held. That is the machine's word alone: its sink compares
- * behind it, so a sink that finds the last bytes differ stops a run that
- * is already complete (stop() takes it), and only the sink's seal makes
- * a copy. */
+/* complete is the machine's word alone: the sink's failure stops a
+ * complete run too, and only its seal makes a copy */
 enum class run_end : uint8_t {
     none,
     complete,
@@ -66,7 +62,6 @@ enum class run_end : uint8_t {
     refused, /* nrc says how */
     no_answer,
     bad_reply,
-    differ,
     identity_changed,
     identity_unmatched, /* the caller's, before the floor */
     session_lost,       /* 7F .. 33: the unlock is gone */
@@ -77,6 +72,12 @@ enum class run_end : uint8_t {
     moving,
     voltage_low,
     voltage_high,
+};
+
+enum class block_fault : uint8_t {
+    none,
+    counter,
+    length,
 };
 
 enum class run_action : uint8_t {
@@ -127,11 +128,13 @@ struct run {
     uint32_t block = 0;    /* an upload block's data bytes */
     uint32_t asks = 0;     /* of the request that is out or next */
     uint32_t step = 0;
-    uint32_t pass = 0;
     uint32_t ident = 0;
     uint32_t session = 0; /* the one entered; 0 before the first */
-    uint64_t offset = 0;  /* into the step's range, this pass */
-    uint64_t handed = 0;  /* data bytes handed to the sink, both passes */
+    uint64_t offset = 0;  /* into the step's range */
+    uint64_t handed = 0;
+    block_fault fault = block_fault::none;
+    uint32_t fault_got = 0;
+    uint32_t fault_want = 0;
     uint8_t ident_size[ECUIO_PLUGIN_MAX_IDENTS] = {};
     uint8_t ident_value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
     helper_run h;
@@ -151,12 +154,6 @@ inline void begin(run& r, const plan& p, uint32_t wire_max = 0)
     if (p.has_kernel && p.helper.quiet_session != 0) {
         r.at = run_stage::quiet;
     }
-}
-
-/* The data bytes a whole run hands over: each range twice */
-inline uint64_t total_bytes(const run& r)
-{
-    return 2 * image_bytes(*r.p);
 }
 
 /* Ended at once as e: nothing more is asked. The sink's and the
@@ -248,18 +245,11 @@ inline void settle(run& r)
     r.at = s.kind == ECUIO_STEP_READ ? run_stage::read : run_stage::upload_open;
 }
 
-/* A pass over the step's range is whole: its second pass, or the next
- * step */
-inline void pass_done(run& r)
+inline void range_done(run& r)
 {
     r.offset = 0;
     r.open = false;
-    if (r.pass == 0) {
-        r.pass = 1;
-    } else {
-        r.pass = 0;
-        ++r.step;
-    }
+    ++r.step;
     settle(r);
 }
 
@@ -485,22 +475,28 @@ void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
     case run_stage::read:
     case run_stage::upload_block: {
         const uint32_t want = next_bytes(r);
-        const size_t head = r.at == run_stage::read ? 1 : 2;
-        const bool ours = r.at == run_stage::read
-                              ? d[0] == 0x63
-                              : n >= 2 && d[0] == 0x76 && d[1] == r.counter;
-        if (!ours || n != head + want) {
+        const bool read = r.at == run_stage::read;
+        const size_t head = read ? 1 : 2;
+        if (read ? d[0] != 0x63 : n < 2 || d[0] != 0x76) {
             close(r, run_end::bad_reply);
             return;
         }
-        sink.data(r.step, r.pass, r.offset, d + head, want);
+        const bool counted = read || d[1] == r.counter;
+        if (!counted || n != head + want) {
+            r.fault = counted ? block_fault::length : block_fault::counter;
+            r.fault_got = counted ? static_cast<uint32_t>(n - head) : d[1];
+            r.fault_want = counted ? want : r.counter;
+            close(r, run_end::bad_reply);
+            return;
+        }
+        sink.data(r.step, r.offset, d + head, want);
         r.offset += want;
         r.handed += want;
         r.asks = 0;
         ++r.counter; /* a 36's; FF wraps to 00. A read has none */
         if (r.offset == s->bytes) {
-            if (r.at == run_stage::read) {
-                pass_done(r);
+            if (read) {
+                range_done(r);
             } else {
                 r.at = run_stage::upload_exit;
             }
@@ -534,7 +530,7 @@ void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
             return;
         }
         r.h.running = r.h.running && r.p->helper.stays;
-        pass_done(r);
+        range_done(r);
         return;
     }
 }

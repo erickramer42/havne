@@ -111,7 +111,7 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
     EXPECT_EQ(begin(s.get()), ECUIO_ERR_IN_USE);
     const ecuio_operation_state_t v = session_operation::ended(s.get());
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(v.bytes_done, 2u * (kLowBytes + kHighBytes));
+    EXPECT_EQ(v.bytes_done, kLowBytes + kHighBytes);
     ASSERT_EQ(files(), std::vector<std::string>{v.name});
     std::vector<uint8_t> want =
         session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes);
@@ -145,17 +145,18 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
     }
 }
 
-/* The fake's memory answers every third data reply with one bit wrong:
- * the two passes differ, and nothing is kept */
-TEST_F(J2534OperationTest, AReadThatDiffersKeepsNothing)
+/* The fake's memory gives its second block the wrong counter: the block
+ * check ends the run, and nothing is kept */
+TEST_F(J2534OperationTest, ABlockWithTheWrongCounterKeepsNothing)
 {
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MEM", "flip:3"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MEM", "seq:2"));
     conversation_session::Session s;
     ASSERT_NO_FATAL_FAILURE(open(&s));
     ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_DIFFER) << v.words;
-    EXPECT_STREQ(v.words, "the two readings differ: nothing was kept");
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
+    EXPECT_STREQ(v.words, "the block at offset 1024 of \"high\" came back "
+                          "with counter 3, not 2: nothing was kept");
     EXPECT_STREQ(v.name, "");
     EXPECT_EQ(files(), std::vector<std::string>{});
 }
@@ -231,7 +232,7 @@ TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
         ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = session_operation::ended(s.get());
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_EQ(v.bytes_done, 2u * 4096u);
+        EXPECT_EQ(v.bytes_done, 4096u);
         ASSERT_EQ(files(), std::vector<std::string>{v.name});
         EXPECT_EQ(
             session_operation::image_at(folder_.at(v.name)),

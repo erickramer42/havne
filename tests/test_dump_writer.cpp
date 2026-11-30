@@ -3,8 +3,8 @@
 //
 // A dump's ring and writer (core/src/operation_sink.h), fed as a run
 // feeds them: the sealed copy and its name, that nothing reads as a copy
-// before the seal, where a difference is found, what each failing step
-// leaves on the disk (nothing), and a ring that is full.
+// before the seal, what each failing step leaves on the disk (nothing),
+// and a ring that is full.
 
 #include "dump_file_support.h"
 #include "operation_sink.h"
@@ -94,24 +94,17 @@ struct Fed {
         return s;
     }
     size_t base(uint32_t step) const { return step == 0 ? 0 : 3000; }
-    /* One pass over a step's range, piece by piece, waiting for room;
-     * wrong_at, when inside it, has one bit wrong */
-    void pass(uint32_t step, uint32_t n, size_t piece = 256,
-              size_t wrong_at = SIZE_MAX)
+    /* A step's range, piece by piece, waiting for room */
+    void read(uint32_t step, size_t piece = 256)
     {
         const size_t bytes = static_cast<size_t>(p.steps[step].bytes);
         for (size_t at = 0; at < bytes; at += piece) {
             const size_t size = (std::min)(piece, bytes - at);
-            Bytes part(image.begin() + base(step) + at,
-                       image.begin() + base(step) + at + size);
-            if (wrong_at >= at && wrong_at < at + size) {
-                part[wrong_at - at] ^= 0x10;
-            }
             for (int i = 0; i < 5000 && !sink.room(size); ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             ASSERT_TRUE(sink.room(size));
-            sink.data(step, n, at, part.data(), size);
+            sink.data(step, at, image.data() + base(step) + at, size);
         }
     }
     void idents()
@@ -120,13 +113,11 @@ struct Fed {
         const uint8_t sw[] = {0x00, 0xFF, 0x7A};
         sink.ident(1, sw, sizeof sw);
     }
-    void both_passes()
+    void whole()
     {
         idents();
-        for (const uint32_t step : {0u, 1u}) {
-            pass(step, 0);
-            pass(step, 1);
-        }
+        read(0);
+        read(1);
     }
     /* The writer's word once it has one, or once it has taken all */
     sink_state settle()
@@ -183,7 +174,7 @@ TEST(DumpWriterTest, ASealedCopyIsTheFileItsRecordDescribes)
 {
     Fed d;
     ASSERT_EQ(d.open(), ECUIO_OK);
-    d.both_passes();
+    d.whole();
     ASSERT_EQ(d.sealed(), sink_state::saved) << d.sink.words();
     const std::string bytes =
         ecuio_dump_file::build(d.want(), d.image.data(), d.image.size());
@@ -215,7 +206,7 @@ TEST(DumpWriterTest, NothingReadsAsACopyBeforeTheSeal)
 {
     Fed d;
     ASSERT_EQ(d.open(), ECUIO_OK);
-    d.both_passes();
+    d.whole();
     ASSERT_EQ(d.settle(), sink_state::writing);
     const std::vector<std::string> names = names_in(d.f.str());
     ASSERT_EQ(names.size(), 1u);
@@ -235,66 +226,6 @@ TEST(DumpWriterTest, NothingReadsAsACopyBeforeTheSeal)
         << "a close before the seal keeps nothing";
 }
 
-/* The second pass is held to the first byte for byte: the first that
- * differs ends the copy, and names its range and its place */
-TEST(DumpWriterTest, ADifferenceSaysWhereAndKeepsNothing)
-{
-    const struct {
-        uint32_t step;
-        size_t at;
-    } places[] = {{0, 0}, {0, 2999}, {1, 1234}, {1, 4999}};
-    for (const auto& place : places) {
-        Fed d;
-        ASSERT_EQ(d.open(), ECUIO_OK);
-        d.idents();
-        for (uint32_t step = 0; step <= place.step; ++step) {
-            d.pass(step, 0);
-            d.pass(step, 1, 256, step == place.step ? place.at : SIZE_MAX);
-        }
-        EXPECT_EQ(d.settle(), sink_state::differ);
-        EXPECT_EQ(d.sink.differ_step(), place.step);
-        EXPECT_EQ(d.sink.differ_offset(), place.at);
-        EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{});
-        EXPECT_EQ(d.sealed(), sink_state::differ) << "no seal after it";
-        EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{});
-    }
-    /* A wrong byte in the first pass is found by the second, which is
-     * the module's word again */
-    Fed first;
-    ASSERT_EQ(first.open(), ECUIO_OK);
-    first.pass(0, 0, 256, 700);
-    first.pass(0, 1);
-    EXPECT_EQ(first.settle(), sink_state::differ);
-    EXPECT_EQ(first.sink.differ_offset(), 700u);
-}
-
-/* The compare is against the disk, not the bytes still in memory: a byte
- * that changed on the disk after its flush is a difference */
-TEST(DumpWriterTest, TheSecondPassIsHeldToTheDisk)
-{
-    /* At the first piece, and at the second: read once the first was,
-     * so a read that kept what it had read ahead would miss it */
-    for (const size_t pieces_before : {size_t{0}, size_t{1}}) {
-        Fed d;
-        ASSERT_EQ(d.open(), ECUIO_OK);
-        d.pass(0, 0);
-        for (size_t i = 0; i < pieces_before; ++i) {
-            d.sink.data(0, 1, i * 256, d.image.data() + i * 256, 256);
-        }
-        ASSERT_EQ(d.settle(), sink_state::writing);
-        dump_test_fail_at = ecuio_operation::kSinkChangeByte;
-        for (size_t at = pieces_before * 256; at < 3000; at += 256) {
-            d.sink.data(0, 1, at, d.image.data() + at,
-                        (std::min)(size_t{256}, 3000 - at));
-        }
-        EXPECT_EQ(d.settle(), sink_state::differ);
-        EXPECT_EQ(dump_test_fail_at.load(), 0) << "the seam was reached";
-        EXPECT_EQ(d.sink.differ_step(), 0u);
-        EXPECT_EQ(d.sink.differ_offset(), pieces_before * 256);
-        EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{});
-    }
-}
-
 /* The seal reads the whole file back against what it wrote: a byte the
  * disk gives back changed, wherever it is, or one more, is no copy */
 TEST(DumpWriterTest, TheSealReadsTheWholeFileBack)
@@ -304,7 +235,7 @@ TEST(DumpWriterTest, TheSealReadsTheWholeFileBack)
           ecuio_operation::kSinkChangeRecord, ecuio_operation::kSinkAddByte}) {
         Fed d;
         ASSERT_EQ(d.open(), ECUIO_OK);
-        d.both_passes();
+        d.whole();
         ASSERT_EQ(d.settle(), sink_state::writing);
         dump_test_fail_at = change;
         EXPECT_EQ(d.sealed(), sink_state::failed) << change;
@@ -331,8 +262,6 @@ TEST(DumpWriterTest, AFailingStepLeavesNothing)
          "the copy can't be flushed to the disk"},
         {ecuio_operation::kSinkFailFlush, true,
          "the copy can't be flushed to the disk"},
-        {ecuio_operation::kSinkFailReadBack, false,
-         "the copy can't be read back"},
         {ecuio_operation::kSinkFailReadBack, true,
          "the copy can't be read back"},
         {ecuio_operation::kSinkFailRename, true,
@@ -346,7 +275,7 @@ TEST(DumpWriterTest, AFailingStepLeavesNothing)
         if (!fail.at_seal) {
             dump_test_fail_at = fail.step;
         }
-        d.both_passes();
+        d.whole();
         d.settle();
         if (fail.at_seal) {
             ASSERT_EQ(d.sink.state(), sink_state::writing);
@@ -363,60 +292,44 @@ TEST(DumpWriterTest, AFailingStepLeavesNothing)
     }
 }
 
-/* A seal is only for a copy whose every byte came twice, in order */
-TEST(DumpWriterTest, ASealNeedsEveryByteTwiceAndInOrder)
+/* A seal is only for a copy whose every byte came, in order */
+TEST(DumpWriterTest, ASealNeedsEveryByteInOrder)
 {
     Fed once;
     ASSERT_EQ(once.open(), ECUIO_OK);
-    once.pass(0, 0);
-    once.pass(0, 1);
-    once.pass(1, 0);
+    once.read(0);
     EXPECT_EQ(once.sealed(), sink_state::failed);
-    EXPECT_STREQ(once.sink.words(), "not every byte was read twice");
+    EXPECT_STREQ(once.sink.words(), "not every byte was read");
     EXPECT_EQ(names_in(once.f.str()), std::vector<std::string>{});
 
+    const char* const order = "the copy's bytes came out of order";
     Fed gap;
     ASSERT_EQ(gap.open(), ECUIO_OK);
-    gap.sink.data(0, 0, 256, gap.image.data() + 256, 256);
+    gap.sink.data(0, 256, gap.image.data() + 256, 256);
     EXPECT_EQ(gap.settle(), sink_state::failed);
-    EXPECT_STREQ(gap.sink.words(), "the copy's bytes came out of order");
+    EXPECT_STREQ(gap.sink.words(), order);
 
     Fed early;
     ASSERT_EQ(early.open(), ECUIO_OK);
-    early.pass(0, 0, 256);
-    early.sink.data(1, 1, 0, early.image.data() + 3000, 256);
+    early.sink.data(0, 0, early.image.data(), 256);
+    early.sink.data(1, 0, early.image.data() + 3000, 256);
     EXPECT_EQ(early.settle(), sink_state::failed)
-        << "a second pass before its range's first is whole";
+        << "a range before the one ahead of it is whole";
+    EXPECT_STREQ(early.sink.words(), order);
     EXPECT_EQ(names_in(early.f.str()), std::vector<std::string>{});
 
     Fed past;
     ASSERT_EQ(past.open(), ECUIO_OK);
-    past.pass(0, 0, 256);
-    past.sink.data(0, 0, 3000, past.image.data(), 1);
+    past.read(0, 256);
+    past.sink.data(0, 3000, past.image.data(), 1);
     EXPECT_EQ(past.settle(), sink_state::failed) << "past its range's end";
-
-    /* The second pass's own order: from its range's start, once the
-     * first is whole, and no further than the range */
-    const char* const order = "the copy's bytes came out of order";
-    Fed skipped;
-    ASSERT_EQ(skipped.open(), ECUIO_OK);
-    skipped.pass(0, 0);
-    skipped.sink.data(0, 1, 256, skipped.image.data() + 256, 256);
-    EXPECT_EQ(skipped.settle(), sink_state::failed);
-    EXPECT_STREQ(skipped.sink.words(), order);
-    Fed soon;
-    ASSERT_EQ(soon.open(), ECUIO_OK);
-    soon.sink.data(0, 0, 0, soon.image.data(), 256);
-    soon.sink.data(0, 1, 0, soon.image.data(), 256);
-    EXPECT_EQ(soon.settle(), sink_state::failed);
-    EXPECT_STREQ(soon.sink.words(), order);
-    Fed beyond;
-    ASSERT_EQ(beyond.open(), ECUIO_OK);
-    beyond.pass(0, 0);
-    beyond.pass(0, 1);
-    beyond.sink.data(0, 1, 3000, beyond.image.data(), 1);
-    EXPECT_EQ(beyond.settle(), sink_state::failed);
-    EXPECT_STREQ(beyond.sink.words(), order);
+    EXPECT_STREQ(past.sink.words(), order);
+    Fed again;
+    ASSERT_EQ(again.open(), ECUIO_OK);
+    again.read(0);
+    again.sink.data(0, 0, again.image.data(), 256);
+    EXPECT_EQ(again.settle(), sink_state::failed) << "a range read again";
+    EXPECT_STREQ(again.sink.words(), order);
 
     /* A record no reader would take, or one too long to seal, is refused
      * at the start, before a byte is asked of the module */
@@ -441,10 +354,8 @@ TEST(DumpWriterTest, ASealNeedsEveryByteTwiceAndInOrder)
      * identifiers were never read */
     Fed bare;
     ASSERT_EQ(bare.open(), ECUIO_OK);
-    for (const uint32_t step : {0u, 1u}) {
-        bare.pass(step, 0);
-        bare.pass(step, 1);
-    }
+    bare.read(0);
+    bare.read(1);
     EXPECT_EQ(bare.sealed(), sink_state::failed);
     const std::string words = bare.sink.words();
     EXPECT_EQ(words.rfind("the copy's record isn't one a copy holds: ", 0), 0u)
@@ -453,7 +364,7 @@ TEST(DumpWriterTest, ASealNeedsEveryByteTwiceAndInOrder)
 
     Fed abandoned;
     ASSERT_EQ(abandoned.open(), ECUIO_OK);
-    abandoned.both_passes();
+    abandoned.whole();
     abandoned.sink.abandon();
     EXPECT_EQ(abandoned.sealed(), sink_state::dropped);
     EXPECT_STREQ(abandoned.sink.words(), "");
@@ -472,13 +383,12 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     EXPECT_TRUE(d.sink.room(dump_sink::kDataMost));
     EXPECT_FALSE(d.sink.room(dump_sink::kDataMost + 1)) << "however empty";
     d.idents();
-    d.pass(0, 0);
-    d.pass(0, 1);
+    d.read(0);
     ASSERT_EQ(d.settle(), sink_state::writing);
     dump_test_hold_writer = true;
     size_t fed = 0;
     while (d.sink.room(4000) && fed < 600000) {
-        d.sink.data(1, 0, fed, d.image.data() + 3000 + fed, 4000);
+        d.sink.data(1, fed, d.image.data() + 3000 + fed, 4000);
         fed += 4000;
     }
     EXPECT_GE(fed, dump_sink::kRingBytes - 3 * 4096) << "the ring's worth";
@@ -490,9 +400,8 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         ASSERT_TRUE(d.sink.room(4000));
-        d.sink.data(1, 0, fed, d.image.data() + 3000 + fed, 4000);
+        d.sink.data(1, fed, d.image.data() + 3000 + fed, 4000);
     }
-    d.pass(1, 1, 4000);
     ASSERT_EQ(d.sealed(), sink_state::saved) << d.sink.words();
     const Dump copy = open_dump(d.f.at(d.sink.name()));
     ASSERT_NE(copy, nullptr);
@@ -514,7 +423,7 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     size_t filled = 0;
     for (const size_t piece : {size_t{4000}, size_t{1}}) {
         for (; full.sink.room(piece); filled += piece) {
-            full.sink.data(0, 0, filled, full.image.data() + filled, piece);
+            full.sink.data(0, filled, full.image.data() + filled, piece);
         }
     }
     for (uint32_t i = 0; i < ECUIO_PLUGIN_MAX_IDENTS; ++i) {
@@ -533,7 +442,7 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     ASSERT_EQ(over.open(), ECUIO_OK);
     dump_test_hold_writer = true;
     for (size_t at = 0; at < 400000; at += 4000) {
-        over.sink.data(0, 0, at, over.image.data() + at, 4000);
+        over.sink.data(0, at, over.image.data() + at, 4000);
     }
     dump_test_hold_writer = false;
     EXPECT_EQ(over.settle(), sink_state::failed);
@@ -548,7 +457,7 @@ TEST(DumpWriterTest, ASealNeverReplacesAFile)
 {
     Fed first;
     ASSERT_EQ(first.open(), ECUIO_OK);
-    first.both_passes();
+    first.whole();
     ASSERT_EQ(first.sealed(), sink_state::saved);
     const std::string name = first.sink.name();
     const std::string bytes = read_bytes(first.f.at(name));
@@ -556,7 +465,7 @@ TEST(DumpWriterTest, ASealNeverReplacesAFile)
     Fed again;
     again.f.put(name, "mine");
     ASSERT_EQ(again.open(), ECUIO_OK);
-    again.both_passes();
+    again.whole();
     EXPECT_EQ(again.sealed(), sink_state::failed);
     const std::string words = again.sink.words();
     EXPECT_EQ(words.rfind("the copy can't be put in place", 0), 0u) << words;
@@ -572,7 +481,7 @@ TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
 {
     Fed first;
     ASSERT_EQ(first.open(), ECUIO_OK);
-    first.both_passes();
+    first.whole();
     ASSERT_EQ(first.sealed(), sink_state::saved);
     const std::string name = first.sink.name();
     const std::string bytes = read_bytes(first.f.at(name));
@@ -580,7 +489,7 @@ TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
     Fed again;
     again.f.put(name, bytes);
     ASSERT_EQ(again.open(), ECUIO_OK);
-    again.both_passes();
+    again.whole();
     EXPECT_EQ(again.sealed(), sink_state::saved) << again.sink.words();
     EXPECT_EQ(again.sink.name(), name);
     EXPECT_EQ(names_in(again.f.str()), std::vector<std::string>{name});
@@ -597,7 +506,7 @@ TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
 {
     Fed first;
     ASSERT_EQ(first.open(), ECUIO_OK);
-    first.both_passes();
+    first.whole();
     ASSERT_EQ(first.sealed(), sink_state::saved);
     const std::string name = first.sink.name();
     const std::string bytes = read_bytes(first.f.at(name));
@@ -608,7 +517,7 @@ TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
         Fed again;
         again.f.put(name, there);
         ASSERT_EQ(again.open(), ECUIO_OK);
-        again.both_passes();
+        again.whole();
         EXPECT_EQ(again.sealed(), sink_state::failed) << there.size();
         EXPECT_EQ(names_in(again.f.str()), std::vector<std::string>{name});
         EXPECT_EQ(read_bytes(again.f.at(name)), there);
@@ -640,7 +549,7 @@ TEST(DumpWriterTest, AnOpenThatFailsLeavesNothing)
         fail_new_on_this_thread(0);
         if (s == ECUIO_OK) {
             opened = true;
-            d.both_passes();
+            d.whole();
             EXPECT_EQ(d.sealed(), sink_state::saved) << n;
         } else {
             ASSERT_EQ(s, ECUIO_ERR_OUT_OF_MEMORY) << n << ": " << why;
@@ -672,7 +581,7 @@ TEST(DumpWriterTest, AWriterOutOfMemoryLeavesNothing)
         ASSERT_EQ(d.open(), ECUIO_OK);
         g_fail_nth = n;
         ecuio_operation::dump_test_before_take = fail_on_the_writer;
-        d.both_passes();
+        d.whole();
         const sink_state s = d.sealed();
         ecuio_operation::dump_test_before_take = nullptr;
         if (s == sink_state::saved) {

@@ -258,11 +258,11 @@ void usage_operations(FILE* to)
     std::fprintf(
         to,
         "dump     copies a module's memory by a plugin's plan (--operation\n"
-        "         names it among several): read twice, compared, sealed as\n"
-        "         a .havnedump in --out and read back. Once the module\n"
-        "         talks, the run shows its confirmation lines (a clear of\n"
-        "         trouble codes the plan ends with among them) and a\n"
-        "         terminal asks once; a script's word is --parked (the\n"
+        "         names it among several): read once, each block checked,\n"
+        "         sealed as a .havnedump in --out and read back. Once the\n"
+        "         module talks, the run shows its confirmation lines (a\n"
+        "         clear of trouble codes the plan ends with among them) and\n"
+        "         a terminal asks once; a script's word is --parked (the\n"
         "         vehicle is parked) and --yes (the lines). Low voltage\n"
         "         warns and the read goes on; Ctrl+C stops it after the\n"
         "         module's session is left, keeping nothing. Exit 4: it\n"

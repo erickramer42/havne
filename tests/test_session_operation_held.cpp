@@ -121,8 +121,8 @@ TEST(SessionOperationTest,
     for (const Bytes& q : b.sent) {
         blocks += is_block_ask(q) ? 1u : 0u;
     }
-    EXPECT_EQ(blocks, 2u * (kBytes / (kBlock - 2u)))
-        << "the code read twice, no block asked again";
+    EXPECT_EQ(blocks, kBytes / (kBlock - 2u))
+        << "the code read once, no block asked again";
     EXPECT_EQ(b.node.s.kernel.downloads, 1u);
     EXPECT_EQ(b.node.s.kernel.starts, 1u);
     const std::vector<std::string> names = b.files();

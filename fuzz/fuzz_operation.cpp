@@ -19,7 +19,7 @@
 //   - no request that brings data goes out while the sink is full;
 //   - every byte reaches the sink once, in order, inside its range;
 //   - the run ends, and ends complete only when every range was handed
-//     over twice and equal, the identifiers read, and no cancel asked.
+//     over whole, the identifiers read, and no cancel asked.
 
 #include "operation_run.h" /* core/src: the machine */
 #include "tier3_ceiling.h"
@@ -131,22 +131,16 @@ plan plan_from(reader& in, uint32_t* wire_max)
 struct sink {
     const plan* p = nullptr;
     bool full = false;
-    bool differ = false;
     uint32_t idents = 0;
-    bytes got[2][3];
+    bytes got[3];
 
     bool room(size_t) const { return !full; }
-    void data(uint32_t step, uint32_t pass, uint64_t offset, const uint8_t* d,
-              size_t n)
+    void data(uint32_t step, uint64_t offset, const uint8_t* d, size_t n)
     {
-        check(step < p->steps.size() && pass < 2 && n > 0);
-        bytes& to = got[pass][step];
+        check(step < p->steps.size() && n > 0);
+        bytes& to = got[step];
         check(offset == to.size() && offset + n <= p->steps[step].bytes);
-        check(pass == 0 || got[0][step].size() == p->steps[step].bytes);
         to.insert(to.end(), d, d + n);
-        for (size_t i = 0; pass == 1 && i < n; ++i) {
-            differ = differ || got[0][step][offset + i] != d[i];
-        }
     }
     void ident(uint32_t index, const uint8_t*, size_t n)
     {
@@ -446,11 +440,6 @@ void exchange(reader& in, run& r, sink& out, model& m, const run_request& q,
               waited < kPendingMostMs);
         silence(r); /* the answer never comes */
     }
-    /* The sink's word, over the machine's complete too */
-    if (out.differ &&
-        (r.at != run_stage::done || r.result == run_end::complete)) {
-        stop(r, run_end::differ);
-    }
 }
 
 } // namespace
@@ -507,14 +496,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     }
     run_request after;
     check(next(r, after, out) == run_action::done &&
-          r.result != run_end::none && r.handed <= total_bytes(r));
+          r.result != run_end::none && r.handed <= image_bytes(p));
     if (r.result == run_end::complete) {
-        check(!canceled && !out.differ && r.handed == total_bytes(r) &&
+        check(!canceled && r.handed == image_bytes(p) &&
               out.idents == p.idents.size() && !m.open &&
               (!p.has_kernel || m.gone));
         for (size_t i = 0; i < p.steps.size(); ++i) {
-            check(out.got[0][i].size() == p.steps[i].bytes &&
-                  out.got[0][i] == out.got[1][i]);
+            check(out.got[i].size() == p.steps[i].bytes);
         }
     }
     return 0;

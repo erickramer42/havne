@@ -5,8 +5,8 @@
  * An operation run in a session (ADR-0066 section 4): one plan of the
  * session's plugin (ecuio/plugin.h's ecuio_plugin_operation), run by core
  * on the session's worker. This Havne runs one kind, a dump: a module's
- * memory read twice, compared byte for byte and kept as a copy
- * (ecuio/dump.h) in a folder the caller names.
+ * memory read once, each block checked, and kept as a copy (ecuio/dump.h)
+ * in a folder the caller names.
  *
  * What a run is held to:
  *   - Core makes every request, from the plan the manifest declares and
@@ -16,13 +16,13 @@
  *   - While a run is under way the session sends the run's requests and
  *     its sessions' keep-alives, nothing else: no reading, no scan, no
  *     identification, no clear.
- *   - Each range is read twice, back to back, and the second reading is
- *     compared with what the disk holds of the first. The first byte that
- *     differs ends the run, and nothing is kept.
+ *   - Each range is read once. Every reply is held to its request: a
+ *     36's counter, each block's exact length, the range's total, the
+ *     37's answer. The first that fails ends the run, and nothing is kept.
  *   - The module's identification DIDs are read before the first byte and
  *     after the last; a value that changed ends the run.
- *   - A copy is kept only whole: every byte read twice and equal, the
- *     file read back from the disk and named by its checksum. Any other
+ *   - A copy is kept only whole: every byte read, the file read back from
+ *     the disk and named by its checksum. Any other
  *     end leaves nothing in the folder.
  *
  * One run for a session at a time. The state is polled: no callback.
@@ -66,8 +66,8 @@ extern "C" {
 #define ECUIO_OPERATION_PHASE_CHECKING      1u /* handed over, not yet begun */
 #define ECUIO_OPERATION_PHASE_PRECONDITIONS 2u /* the checks before a run */
 #define ECUIO_OPERATION_PHASE_UNLOCKING     3u /* the session and the level */
-#define ECUIO_OPERATION_PHASE_READING       4u /* a range's first reading */
-#define ECUIO_OPERATION_PHASE_COMPARING     5u /* its second */
+#define ECUIO_OPERATION_PHASE_READING       4u /* a range read */
+#define ECUIO_OPERATION_PHASE_COMPARING     5u /* unused: a dump reads once */
 #define ECUIO_OPERATION_PHASE_SAVING        6u /* the copy is sealed */
 #define ECUIO_OPERATION_PHASE_LEAVING       7u /* the session is left */
 #define ECUIO_OPERATION_PHASE_DONE          8u /* end says how */
@@ -81,14 +81,14 @@ extern "C" {
  *   CANCELED          the caller's cancel, or the close
  *   REFUSED           the module refused: nrc is its code
  *   NO_ANSWER         a request went unanswered
- *   DIFFER            the two readings differ: step and differ_offset say
- *                     where
+ *   DIFFER            unused: a dump reads once
  *   IDENTITY_CHANGED  an identification DID changed
  *   UNLOCK_REFUSED    the level stayed locked
  *   SESSION_LOST      the module left its session
  *   LINK_LOST         a request could not be sent
  *   FILE              the copy could not be written
- *   BAD_REPLY         a reply of the wrong shape
+ *   BAD_REPLY         a reply of the wrong shape: words name a block's
+ *                     offset and its counter or length
  *   ENGINE_RUNNING    rpm says how fast; nothing past the checks was sent
  *   MOVING            kmh says how fast; nothing past the checks was sent
  *   VOLTAGE_LOW       a write's battery under 11.5 V at its start, or no
@@ -153,17 +153,16 @@ typedef struct ecuio_operation_state {
     uint32_t operation;     /* the request's */
     uint32_t phase;         /* ECUIO_OPERATION_PHASE_* */
     uint32_t end;           /* ECUIO_OPERATION_END_*; NONE while it runs */
-    uint32_t pass;          /* the reading under way: 1 or 2; 0 outside one */
+    uint32_t pass;          /* 1 while a range is read, else 0 */
     uint32_t step;          /* the plan's step under way, or where it ended */
     uint8_t nrc;            /* END_REFUSED, END_UNLOCK_REFUSED: the module's
                                code, 0 for none */
     uint8_t routine_status; /* the helper's start's status byte */
     uint8_t routine_status_given; /* 1 when its answer carried one */
     uint8_t reserved0[1];         /* zero */
-    uint64_t bytes_done;    /* handed over so far, both readings counted */
-    uint64_t bytes_total;   /* twice the image */
-    uint64_t differ_offset; /* END_DIFFER: the first differing byte's place
-                               in its step's range */
+    uint64_t bytes_done;    /* handed over so far */
+    uint64_t bytes_total;   /* the image's */
+    uint64_t differ_offset; /* unused: 0 */
     char name[ECUIO_DUMP_NAME_MAX]; /* END_SAVED: the copy's name in the
                                        request's folder; else "" */
     char words[160];      /* why it ended, for a person; "" while it runs
