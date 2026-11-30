@@ -2612,10 +2612,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
 
     find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)   # app/CMakeLists.txt's minimum
 
-    # APP_BRIDGE_SOURCES: the bridge's own sources, which test_bridge and
-    # bench_bridge compile as app_ui does
-    include(${CMAKE_SOURCE_DIR}/app/bridge_sources.cmake)
-
     add_executable(test_bridge
         test_bridge.cpp
         test_bridge_session.cpp
@@ -2686,26 +2682,9 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/recording_pairs.cpp
         ../app/recordingexport.cpp
         ../app/recordingframes.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
         ../app/exprcheck.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
         ../app/blepicker.cpp
         ../app/btconnect.cpp
-        ../app/carryover.cpp
         ../app/adapterrelay.cpp
         ../app/windowtheme.cpp
         bridge_support.h
@@ -2738,6 +2717,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     )
 
     target_link_libraries(test_bridge PRIVATE
+        app_bridge
         ecuio-core
         Qt6::Core
         Qt6::Gui
@@ -2775,29 +2755,12 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # docs/performance.md; built with the tests, never run by ctest
     add_executable(bench_bridge
         bench_bridge.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
-        ../app/carryover.cpp
     )
     set_target_properties(bench_bridge PROPERTIES AUTOMOC ON)
     app_enable_warnings(bench_bridge)
     target_include_directories(bench_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../app
                                                     ${CMAKE_SOURCE_DIR}/cli)
-    target_link_libraries(bench_bridge PRIVATE ecuio-core Qt6::Core)
+    target_link_libraries(bench_bridge PRIVATE app_bridge ecuio-core Qt6::Core)
     # The engine-start fixture, replayed as the load test (ADR-0023)
     target_compile_definitions(bench_bridge PRIVATE
         ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"

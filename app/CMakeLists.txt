@@ -14,8 +14,45 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network)
 
 qt_standard_project_setup(REQUIRES 6.12)
 
-# APP_BRIDGE_SOURCES: the bridge's own sources, which tests/ compiles too
 include(${CMAKE_CURRENT_SOURCE_DIR}/bridge_sources.cmake)
+
+qt_add_library(app_bridge OBJECT
+    ${APP_BRIDGE_SOURCES}
+    alerttone.cpp
+    alerttone.h
+    carryover.cpp
+    carryover.h
+    conditionmodel.cpp
+    conditionmodel.h
+    conditionstore.cpp
+    conditionstore.h
+    framefilter.cpp
+    framefilter.h
+    healthreport.cpp
+    healthreport.h
+    obdbimport.cpp
+    obdbimport.h
+    pluginstore.cpp
+    pluginstore_pages.cpp
+    pluginstore_import.cpp
+    pluginstore_picks.cpp
+    pluginstore.h
+    pluginstore_parts.h
+    readonce.cpp
+    readonce.h
+    recordingimport.cpp
+    recordingimport.h
+    signalfilter.cpp
+    signalfilter.h
+    storemigration.cpp
+    storemigration.h
+    variantshape.cpp
+    variantshape.h
+)
+target_include_directories(app_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(app_bridge PRIVATE ${CMAKE_SOURCE_DIR}/cli)
+target_link_libraries(app_bridge PUBLIC Qt6::Core ecuio-core)
+app_enable_warnings(app_bridge)
 
 # The App QML module and the bridge it binds live in a static library
 # of their own, so test_qml (tests/CMakeLists.txt) loads the same module
@@ -33,38 +70,10 @@ qt_add_library(app_ui STATIC
     bluetoothdevices.cpp
     bluetoothdevices.h
     bridgesingleton.h
-    carryover.cpp
-    carryover.h
     documentpicker.cpp
     documentpicker.h
-    framefilter.cpp
-    framefilter.h
-    healthreport.cpp
-    healthreport.h
-    obdbimport.cpp
-    obdbimport.h
-    readonce.cpp
-    readonce.h
     exprcheck.cpp
     exprcheck.h
-    variantshape.cpp
-    variantshape.h
-    pluginstore.cpp
-    pluginstore_pages.cpp
-    pluginstore_import.cpp
-    pluginstore_picks.cpp
-    pluginstore.h
-    pluginstore_parts.h
-    alerttone.cpp
-    alerttone.h
-    conditionmodel.cpp
-    conditionmodel.h
-    conditionstore.cpp
-    conditionstore.h
-    storemigration.cpp
-    storemigration.h
-    recordingimport.cpp
-    recordingimport.h
     recordingexport.cpp
     recordingexport.h
     recording_frameset.cpp
@@ -80,9 +89,6 @@ qt_add_library(app_ui STATIC
     recordingview_conditions.cpp
     recordingview_internal.h
     recordingview.h
-    ${APP_BRIDGE_SOURCES}
-    signalfilter.cpp
-    signalfilter.h
     latencystats.h
     urlwrite.h
     phonewindow.cpp
@@ -280,6 +286,7 @@ target_link_libraries(app_ui PUBLIC
     Qt6::Network
     ecuio-core
 )
+target_link_libraries(app_ui PRIVATE app_bridge)
 app_enable_warnings(app_ui)
 # PhoneWindow's iOS half (UIKit), the one Objective-C++ source
 if(IOS)
