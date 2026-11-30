@@ -354,6 +354,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_CLEAR_MODULE         39u
 #define ECUIO_CONSENT_LINE_CLEAR_EVERY          40u
 #define ECUIO_CONSENT_LINE_CLOSING_ROUTINE      41u
+#define ECUIO_CONSENT_LINE_CLEAR_MODULES        42u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -420,6 +421,7 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 #define ECUIO_CONFIRM_CLEAR_EVERY 0x400u
 /* Not UNLOCK: the plan ends with a routine on its module */
 #define ECUIO_CONFIRM_ROUTINE 0x800u
+#define ECUIO_CONFIRM_CLEAR_MODULES 0x1000u
 
 /* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
@@ -819,6 +821,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_PLUGIN_MAX_CLOSING_STEPS     4u
 #define ECUIO_PLUGIN_CLOSING_REQUEST_MAX   4u
 #define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
+#define ECUIO_OPERATION_CLOSING_MODULES    0x2u
 
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
@@ -897,7 +900,8 @@ typedef struct ecuio_plugin_operation_timing {
     uint32_t unlock_pause_ms;
     uint32_t step_pause_ms;
     uint32_t retry_ms; /* 0: the module's P2* */
-    uint32_t reserved[5];
+    uint32_t closing_settle_ms;
+    uint32_t reserved[4];
 } ecuio_plugin_operation_timing_t;
 
 /* One step of a plan: a range of the module's memory. POD, 88 bytes. */
@@ -995,6 +999,9 @@ static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
               "ecuio_plugin_operation_timing_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24,
               "plugin operation timing retry_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, closing_settle_ms) ==
+                  28,
+              "plugin operation timing closing_settle_ms offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
               "ecuio_plugin_operation_step_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_step_t, chunk) == 32,
@@ -1092,6 +1099,9 @@ ecuio_status_t
 ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
                                uint32_t index,
                                ecuio_plugin_operation_closing_t* out);
+ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
+                                              uint32_t operation,
+                                              uint32_t* out);
 ecuio_status_t ecuio_plugin_operation_blob(const ecuio_plugin_t* plugin,
                                            uint32_t operation,
                                            const uint8_t** bytes,

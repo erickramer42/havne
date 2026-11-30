@@ -454,6 +454,13 @@
           "maxItems": 4,
           "items": {"$ref": "#/$defs/operationClosing"}
         },
+        "closing_settle_ms": {
+          "title": "Closing settle",
+          "description": "How long in milliseconds the closing clears wait after the run's last functional 3E (or its leave, with none), 0 to 60000; nothing goes to any module meanwhile. Only with \"closing\".",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
         "retry_ms": {
           "title": "Retry",
           "description": "How long in milliseconds a request answered busy (21), or a seed answered with its delay (37), is sent again, 25 to 60000; left out, the module's P2*.",
@@ -962,11 +969,25 @@
           "description": "Sent to every module: a clear's alone.",
           "type": "boolean"
         },
+        "modules": {
+          "description": "Sent to each of the session's modules in turn, the plan's own included: a physical \"14 FF FF FF\" alone, at most one such step.",
+          "const": "all"
+        },
         "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
       },
       "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
-      "if": {"properties": {"request": {"pattern": "^31"}}},
-      "then": {"properties": {"functional": {"const": false}}}
+      "allOf": [
+        {
+          "if": {"properties": {"request": {"pattern": "^31"}}},
+          "then": {"properties": {"functional": {"const": false}}}
+        },
+        {
+          "if": {"required": ["modules"]},
+          "then": {
+            "properties": {"request": {"const": "14 FF FF FF"}, "functional": {"const": false}}
+          }
+        }
+      ]
     },
     "operationSector": {
       "title": "Sector",

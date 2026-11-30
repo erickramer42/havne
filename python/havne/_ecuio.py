@@ -47,6 +47,7 @@ ECUIO_CAN_STATE_SLEEPING = 6
 ECUIO_CAN_STATE_STOPPED = 5
 ECUIO_CAN_STATE_UNKNOWN = 0
 ECUIO_CAN_UP = 1
+ECUIO_CHANNEL_NO_READS = 1
 ECUIO_CHANNEL_SESSION_DEFAULT = 1
 ECUIO_CHANNEL_SESSION_EXTENDED = 3
 ECUIO_CHANNEL_SESSION_NONE = 0
@@ -145,6 +146,7 @@ ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
 ECUIO_CONFIRM_CLEAR = 0x200
 ECUIO_CONFIRM_CLEAR_EVERY = 0x400
+ECUIO_CONFIRM_CLEAR_MODULES = 0x1000
 ECUIO_CONFIRM_DUMP = 2
 ECUIO_CONFIRM_FLASH = 3
 ECUIO_CONFIRM_RECOVERY = 6
@@ -164,6 +166,7 @@ ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
 ECUIO_CONSENT_LINE_CLEAR_EVERY = 40
 ECUIO_CONSENT_LINE_CLEAR_MODULE = 39
+ECUIO_CONSENT_LINE_CLEAR_MODULES = 42
 ECUIO_CONSENT_LINE_CLOSING_ROUTINE = 41
 ECUIO_CONSENT_LINE_COPYRIGHT = 23
 ECUIO_CONSENT_LINE_COPY_DATA = 22
@@ -394,6 +397,7 @@ ECUIO_MODULE_CODES_MAX = 128
 ECUIO_MODULE_CODES_NOT_OPENED = 16
 ECUIO_MODULE_CODES_READING = 2
 ECUIO_MODULE_MAX_REQUESTS = 0x400
+ECUIO_MODULE_NO_READS = 2
 ECUIO_MODULE_REASON_CONVERSATION = 4
 ECUIO_MODULE_REASON_RANGE = 1
 ECUIO_MODULE_REASON_READ = 2
@@ -437,6 +441,7 @@ ECUIO_OPERATION_CHECK_VOLTS_SAG = 0x100
 ECUIO_OPERATION_CLASS_READ = 1
 ECUIO_OPERATION_CLASS_WRITE = 2
 ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
+ECUIO_OPERATION_CLOSING_MODULES = 2
 ECUIO_OPERATION_END_BAD_REPLY = 11
 ECUIO_OPERATION_END_CANCELED = 2
 ECUIO_OPERATION_END_CHECK_FAILED = 17
@@ -1967,7 +1972,8 @@ ecuio_plugin_operation_timing_t._fields_ = [
     ('unlock_pause_ms', c_uint32),
     ('step_pause_ms', c_uint32),
     ('retry_ms', c_uint32),
-    ('reserved', (c_uint32 * 5)),
+    ('closing_settle_ms', c_uint32),
+    ('reserved', (c_uint32 * 4)),
 ]
 ecuio_plugin_page_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2543,6 +2549,7 @@ FUNCTIONS = {
     'ecuio_plugin_operation': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_t)]),  # plugin.h
     'ecuio_plugin_operation_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
     'ecuio_plugin_operation_closing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_closing_t)]),  # plugin.h
+    'ecuio_plugin_operation_confirm': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation_flash': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_flash_t)]),  # plugin.h
     'ecuio_plugin_operation_ident': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_ident_t)]),  # plugin.h

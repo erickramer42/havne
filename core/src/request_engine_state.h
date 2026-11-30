@@ -437,6 +437,10 @@ struct ecuio_engine_channel {
     /* a run's own session, before its entry is handed: nothing kept */
     bool taken = false;
     bool run_entry = false;
+    bool no_reads = false;
+    bool closing_visit = false;
+    bool closing_visited = false;
+    bool closing_unopened = false;
 };
 
 /* Whether module ch asks anything new: open */
@@ -515,6 +519,7 @@ struct ecuio_request_engine {
      * entry, a talk and its keep-alive, and nothing else; a module that
      * isn't open, or is visiting, sends nothing until the hold ends */
     bool operation_hold = false;
+    bool closing_quiet = false;
     /* A run's functional request, aside_len bytes: the worker writes it
      * as one Single Frame to aside_tx and clears aside_due */
     uint8_t aside[4] = {};

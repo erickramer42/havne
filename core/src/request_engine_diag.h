@@ -307,7 +307,7 @@ inline void ecuio_engine_diagnose(ecuio_request_engine* e,
 {
     e->diag_set = set;
     for (uint32_t c = 0; c < e->chan_count; ++c) {
-        if (e->chans[c].diag_count == 0) {
+        if (e->chans[c].diag_count == 0 && !e->chans[c].no_reads) {
             ecuio_engine_diag_list(e->chans[c]);
         }
     }

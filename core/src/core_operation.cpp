@@ -239,21 +239,24 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
         }
     }
     const uint32_t clear = ecuio_operation::clear_confirm_of(p);
-    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && scheme_of(s->uri) == "elm327") {
+    const bool every = (clear & ECUIO_CONFIRM_CLEAR_EVERY) != 0;
+    if (every && scheme_of(s->uri) == "elm327") {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "the plan ends by clearing every module's codes, a "
                       "functional request this ELM327 run doesn't send");
     }
-    if (clear == ECUIO_CONFIRM_CLEAR_EVERY && s->part_written.load() != 0) {
+    if (every && s->part_written.load() != 0) {
         return refuse(ECUIO_ERR_IN_USE,
                       "a module was left part-written: a clear sent to every "
                       "module would reach it; reconnect to recover it");
     }
     if (clear != 0 && (flags & ECUIO_OPERATION_MAY_CLEAR) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      clear == ECUIO_CONFIRM_CLEAR_EVERY
-                          ? "the plan ends by clearing every module's trouble "
-                            "codes: confirm the clear first"
+                      every ? "the plan ends by clearing every module's "
+                              "trouble codes: confirm the clear first"
+                      : (clear & ECUIO_CONFIRM_CLEAR_MODULES) != 0
+                          ? "the plan ends by clearing each of the session's "
+                            "modules' trouble codes: confirm the clear first"
                           : "the plan ends by clearing the module's trouble "
                             "codes: confirm the clear first");
     }
@@ -398,6 +401,10 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_out = o.closing_aside = o.closing_stopped = false;
     o.closing_held = false;
     o.closing_told = true;
+    o.closing_module = 0;
+    o.closing_visit_until_us = 0;
+    o.closing_keep_us = 0;
+    o.closing_left_us = 0;
     o.checking = false;
     o.status_logged = 0;
     o.talk_at = channel;

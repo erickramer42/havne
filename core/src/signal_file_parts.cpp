@@ -191,6 +191,17 @@ std::string name_of(const Value& e, const std::string& id, ecuio_signal_file& f)
     return text;
 }
 
+uint32_t reads_of(const Value& e, const std::string& id, ecuio_signal_file& f)
+{
+    const Value* reads = e.find("reads");
+    if (reads == nullptr) {
+        return 0;
+    }
+    ecuio_least::raise(f.least, ecuio_least::kEcuReads);
+    expect(*reads, Type::boolean, "ecu " + q(id) + "'s reads");
+    return reads->boolean ? 0u : ECUIO_CHANNEL_NO_READS;
+}
+
 /* An ECU's "session": the one its signals are read in */
 uint8_t session_of(const Value& e, const std::string& id, ecuio_signal_file& f)
 {
@@ -293,9 +304,10 @@ void read_ecus(const Value* ecus, ecuio_signal_file& f,
     expect(*ecus, Type::array, "\"ecus\"");
     for (const Value& e : ecus->items) {
         expect(e, Type::object, "an ECU");
-        only_keys(
-            e, {"id", "rx", "tx", "name", "session", "session_parts", "part"},
-            "an ECU");
+        only_keys(e,
+                  {"id", "rx", "tx", "name", "session", "session_parts", "part",
+                   "reads"},
+                  "an ECU");
         const Value* id_v = e.find("id");
         if (id_v == nullptr) {
             refuse(e, "an ECU needs an \"id\"");
@@ -338,6 +350,7 @@ void read_ecus(const Value* ecus, ecuio_signal_file& f,
         }
         f.modules[channel].id = id;
         f.modules[channel].name = name_of(e, id, f);
+        f.channels[channel].flags = reads_of(e, id, f);
         f.channels[channel].session = session_of(e, id, f);
         f.modules[channel].part = part_of(e, id, f);
         f.modules[channel].session_parts = session_parts_of(e, id, f);
@@ -352,6 +365,27 @@ void ecu_addresses(const Value& ecu, uint32_t* rx, uint32_t* tx)
     *tx = given != nullptr ? hex_of(*given, 1, 8, "an ECU's tx")
                            : standard_tx(*rx);
 }
+
+namespace {
+
+uint32_t readable_rx(const Value& s, const ecuio_signal_file& f, uint32_t rx,
+                     const std::vector<std::pair<std::string, uint32_t>>& ecus,
+                     const std::string& what)
+{
+    std::string id;
+    for (const auto& e : ecus) {
+        id = e.second == rx ? e.first : id;
+    }
+    for (const ecuio_channel_decl_t& c : f.channels) {
+        if (c.rx_id == rx && (c.flags & ECUIO_CHANNEL_NO_READS) != 0) {
+            refuse(s, what + " reads ecu " + q(id) +
+                          ", which says \"reads\": false");
+        }
+    }
+    return rx;
+}
+
+} // namespace
 
 void read_field(const Value& s, const std::string& kind,
                 const std::vector<std::pair<std::string, uint32_t>>& ecus,
@@ -376,7 +410,7 @@ void read_field(const Value& s, const std::string& kind,
     } else {
         refuse(s, what + " reads a reply, but the file lists no ECU");
     }
-    d.message_id = rx;
+    d.message_id = readable_rx(s, f, rx, ecus, what);
 
     const Value* read = s.find("read");
     if (read == nullptr) {

@@ -279,6 +279,44 @@ TEST(SignalFileFormat3Test, AnEcusSessionIsReadInAnyFormat)
     }
 }
 
+TEST(SignalFileFormat3Test, AnEcusReadsFalseMarksItsChannelAndModule)
+{
+    const auto declared = [](const std::string& reads, const std::string& sig) {
+        return file_of(1, sig,
+                       R"("ecus":[{"id":"pcm","rx":"7E8"},{"id":"tcm",)"
+                       R"("rx":"7E9","reads":)" +
+                           reads + "}],");
+    };
+    const std::string on_pcm = did("a", "A", "D100");
+    for (const char* reads : {"true", "false"}) {
+        File f = load(declared(reads, on_pcm));
+        ASSERT_NE(f, nullptr) << reads << ": " << ecuio_last_error_detail();
+        const bool off = std::string(reads) == "false";
+        EXPECT_EQ(ecuio_signal_file_set(f.get())->channels[1].flags,
+                  off ? ECUIO_CHANNEL_NO_READS : 0u);
+        EXPECT_EQ(module_at(f.get(), 0).flags, 0u);
+        EXPECT_EQ(module_at(f.get(), 1).flags,
+                  off ? ECUIO_MODULE_NO_READS : 0u);
+    }
+    const std::string on_tcm = R"({"key":"b","name":"B","ecu":"tcm",)"
+                               R"("read":{"service":"22","number":"D101"},)"
+                               R"("field":{"byte":0}})";
+    EXPECT_NE(refusal(declared("false", on_tcm))
+                  .find("reads ecu 'tcm', which says \"reads\": false"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_NE(refusal(declared("1", on_pcm))
+                  .find("ecu 'tcm''s reads is a number, not true or false"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    const std::string first_off = file_of(
+        1, on_pcm, R"("ecus":[{"id":"pcm","rx":"7E8","reads":false}],)");
+    EXPECT_NE(refusal(first_off).find("reads ecu 'pcm', which says \"reads\": "
+                                      "false"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+}
+
 // A name adds and changes nothing else: a format 2 file that names its
 // ECU still replaces a base def by name
 TEST(SignalFileFormat3Test, AnEcusNameLeavesAFormat2FilesReplacementAlone)

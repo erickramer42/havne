@@ -129,7 +129,7 @@ inline void ecuio_engine_identify(ecuio_request_engine* e)
 {
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         ecuio_engine_channel& ch = e->chans[c];
-        if (ch.ident_count > 0) {
+        if (ch.ident_count > 0 || ch.no_reads) {
             continue;
         }
         for (uint32_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {

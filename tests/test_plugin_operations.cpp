@@ -707,20 +707,25 @@ TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
 TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
 {
     Op op;
-    op.extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
+    op.extra = R"(, "closing_settle_ms": 16000,)"
+               R"( "closing": [{"request": "31 01 FF 02"},)"
                R"( {"request": "04", "functional": true},)"
-               R"( {"request": "14 FF FF FF"}])";
+               R"( {"request": "14 FF FF FF", "modules": "all"}])";
     ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
     const Plugin p = load_packed(made(op).json(), &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
     ecuio_plugin_operation_t o = operation_of(p.get(), 0);
     ASSERT_EQ(o.closing_count, 3u);
+    ecuio_plugin_operation_timing_t t{};
+    t.struct_size = sizeof t;
+    ASSERT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &t), ECUIO_OK);
+    EXPECT_EQ(t.closing_settle_ms, 16000u);
     const struct {
         std::vector<uint8_t> request;
         uint32_t flags;
     } want[] = {{{0x31, 0x01, 0xFF, 0x02}, 0},
                 {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
-                {{0x14, 0xFF, 0xFF, 0xFF}, 0}};
+                {{0x14, 0xFF, 0xFF, 0xFF}, ECUIO_OPERATION_CLOSING_MODULES}};
     for (uint32_t i = 0; i < 3; ++i) {
         ecuio_plugin_operation_closing_t c{};
         c.struct_size = sizeof c;
@@ -774,9 +779,59 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
         {R"([{"request": "0401"}])",
          what + "'s request '0401' takes bytes of two hex digits, 0-9 and "
                 "A-F, one space between"},
+        {R"([{"request": "14 FF FF FF", "modules": "some"}])",
+         what + "'s modules is \"all\": each of the session's modules in "
+                "turn"},
+        {R"([{"request": "04", "modules": "all"}])",
+         what + "'s \"modules\" goes with a physical \"14 FF FF FF\" alone"},
+        {R"([{"request": "14 FF FF FF", "modules": "all",)"
+         R"( "functional": true}])",
+         what + "'s \"modules\" goes with a physical \"14 FF FF FF\" alone"},
+        {R"([{"request": "14 FF FF FF", "modules": "all"},)"
+         R"( {"request": "14 FF FF FF", "modules": "all"}])",
+         what + " clears every module once"},
     };
     for (const auto& row : refused) {
         op.extra = std::string(R"(, "closing": )") + row.closing;
         EXPECT_EQ(why(op), row.words) << row.closing;
     }
+    const struct {
+        const char* closing;
+        uint32_t confirm;
+    } confirms[] = {
+        {nullptr, 0},
+        {R"([{"request": "31 01 FF 02"}])", ECUIO_CONFIRM_ROUTINE},
+        {R"([{"request": "14 FF FF FF"}])", ECUIO_CONFIRM_CLEAR},
+        {R"([{"request": "14 FF FF FF"}, {"request": "04", "functional": )"
+         R"(true}])",
+         ECUIO_CONFIRM_CLEAR_EVERY},
+        {R"([{"request": "14 FF FF FF"}, {"request": "14 FF FF FF", )"
+         R"("modules": "all"}])",
+         ECUIO_CONFIRM_CLEAR_MODULES},
+        {R"([{"request": "31 01 FF 02"}, {"request": "04", "functional": )"
+         R"(true}, {"request": "14 FF FF FF", "modules": "all"}])",
+         ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR_EVERY |
+             ECUIO_CONFIRM_CLEAR_MODULES},
+    };
+    for (const auto& row : confirms) {
+        op.extra = row.closing == nullptr
+                       ? std::string()
+                       : std::string(R"(, "closing": )") + row.closing;
+        const Plugin q = load_packed(made(op).json(), &s);
+        ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+        uint32_t confirm = 0xA5A5A5A5u;
+        EXPECT_EQ(ecuio_plugin_operation_confirm(q.get(), 0, &confirm),
+                  ECUIO_OK);
+        EXPECT_EQ(confirm, row.confirm) << (row.closing ? row.closing : "none");
+        EXPECT_EQ(ecuio_plugin_operation_confirm(q.get(), 1, &confirm),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(confirm, row.confirm) << "out untouched";
+    }
+    const std::string plan = "operation 'dump-calibration''s ";
+    op.extra = R"(, "closing_settle_ms": 1000)";
+    EXPECT_EQ(why(op), plan + "closing_settle_ms comes before its closing "
+                              "clears: it lists none");
+    op.extra =
+        R"(, "closing_settle_ms": 60001, "closing": [{"request": "04"}])";
+    EXPECT_NE(why(op).find("closing_settle_ms"), std::string::npos);
 }

@@ -148,6 +148,7 @@ int c_abi_plugin(void)
             uint32_t plans = 7u;
             uint8_t option[ECUIO_PLUGIN_MAX_OPTION];
             size_t option_count = 7u;
+            uint32_t confirm = 7u;
             memset(&kernel, 0, sizeof kernel);
             memset(&timing, 0, sizeof timing);
             timing.struct_size = sizeof timing;
@@ -180,6 +181,16 @@ int c_abi_plugin(void)
                  ECUIO_OPERATION_FLASH_RESTORE_ONLY == 0x4u &&
                  ECUIO_PLUGIN_IDENT_BOOT == 0x1u &&
                  ECUIO_PLUGIN_MAX_OPTION == 16u &&
+                 ECUIO_OPERATION_CLOSING_MODULES == 0x2u &&
+                 ECUIO_CONFIRM_CLEAR_MODULES == 0x1000u &&
+                 ECUIO_CONSENT_LINE_CLEAR_MODULES == 42u &&
+                 ECUIO_CHANNEL_NO_READS == 0x1u &&
+                 ECUIO_MODULE_NO_READS == 0x2u &&
+                 ecuio_plugin_operation_confirm(plugin, 0, &confirm) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 confirm == 7u &&
+                 ecuio_plugin_operation_confirm(plugin, 0, NULL) ==
+                     ECUIO_ERR_NULL_ARGUMENT &&
                  offsetof(ecuio_plugin_operation_step_t, option_len) == 76u &&
                  ecuio_plugin_operation_step_option(
                      plugin, 0, 0, option, sizeof option, &option_count) ==

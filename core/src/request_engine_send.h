@@ -397,6 +397,13 @@ inline bool ecuio_engine_visit_owes(const ecuio_engine_channel& ch)
 inline int64_t ecuio_engine_limited_next_us(const ecuio_request_engine* e,
                                             const ecuio_engine_channel& ch)
 {
+    if (e->operation_hold && ch.closing_visit && !ch.part_written &&
+        ecuio_engine_module_hears(ch)) {
+        return ch.outstanding == ECUIO_ENGINE_NONE &&
+                       (ch.talk.offered || ch.talk.out)
+                   ? ch.next_send_us
+                   : INT64_MAX;
+    }
     if (e->operation_hold || ch.part_written) {
         return INT64_MAX; /* it sends nothing under an operation's hold */
     }
@@ -407,6 +414,23 @@ inline int64_t ecuio_engine_limited_next_us(const ecuio_request_engine* e,
                    : INT64_MAX;
     }
     return ecuio_engine_closing_next_us(e, ch);
+}
+
+/* A run's closing clear, the one thing a module visited for it sends */
+inline int32_t ecuio_engine_due_closing_visit(ecuio_request_engine* e,
+                                              uint32_t c, int64_t now_us)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (!ch.closing_visit || !ecuio_engine_module_hears(ch) ||
+        ch.outstanding != ECUIO_ENGINE_NONE || now_us < ch.next_send_us) {
+        return ECUIO_ENGINE_NONE;
+    }
+    if (ch.talk.out) {
+        return ECUIO_ENGINE_ONCE;
+    }
+    return ecuio_talk_turn(ch.talk, false, false)
+               ? ecuio_engine_talk_slot(ch, c)
+               : ECUIO_ENGINE_NONE;
 }
 
 /* due for a visiting module (request_diag_visit.h): its pass alone, a
@@ -595,7 +619,7 @@ inline int32_t ecuio_engine_due(ecuio_request_engine* e, uint32_t c,
     }
     if (e->operation_hold &&
         (!ecuio_engine_module_open(e->chans[c]) || e->chans[c].visiting)) {
-        return ECUIO_ENGINE_NONE;
+        return ecuio_engine_due_closing_visit(e, c, now_us);
     }
     if (!ecuio_engine_module_open(e->chans[c])) {
         return ecuio_engine_due_closing(e, c, now_us);

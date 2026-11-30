@@ -325,8 +325,8 @@ static int check_tables(const ecuio_signal_set_t* set, uint32_t* index)
 
 static int channel_fields(const ecuio_channel_decl_t& d)
 {
-    if (d.flags != 0 || d.reserved[0] != 0 || d.reserved[1] != 0 ||
-        d.reserved[2] != 0) {
+    if ((d.flags & ~ECUIO_CHANNEL_NO_READS) != 0 || d.reserved[0] != 0 ||
+        d.reserved[1] != 0 || d.reserved[2] != 0) {
         return ECUIO_VALIDATE_ERR_CHANNEL_RESERVED;
     }
     if (d.session != ECUIO_CHANNEL_SESSION_NONE &&

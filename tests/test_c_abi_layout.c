@@ -305,6 +305,9 @@ typedef char abi_plugin_timing_entry_wait_check
     [(offsetof(ecuio_plugin_operation_timing_t, entry_wait_ms) == 8) ? 1 : -1];
 typedef char abi_plugin_timing_retry_check
     [(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24) ? 1 : -1];
+typedef char abi_plugin_timing_closing_settle_check
+    [(offsetof(ecuio_plugin_operation_timing_t, closing_settle_ms) == 28) ? 1
+                                                                          : -1];
 typedef char abi_plugin_closing_count_check
     [(offsetof(ecuio_plugin_operation_t, closing_count) == 148) ? 1 : -1];
 typedef char abi_plugin_closing_size_check

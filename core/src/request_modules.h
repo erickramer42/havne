@@ -218,6 +218,9 @@ inline uint32_t ecuio_take_modules(ecuio_session_t* session,
             }
         }
         for (uint32_t c = 0; c < e->chan_count && c < ECUIO_MAX_CHANNELS; ++c) {
+            if (e->chans[c].no_reads) {
+                continue;
+            }
             if (((session->module_range >> c) & 1u) != 0) {
                 reasons[c] |= ECUIO_ENGINE_REASON_RANGE;
             }

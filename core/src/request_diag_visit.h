@@ -73,6 +73,10 @@ inline void ecuio_engine_clear_not_opened(ecuio_request_engine* e, uint32_t c)
 inline void ecuio_engine_visit_refused(ecuio_request_engine* e, uint32_t c)
 {
     ecuio_engine_channel& ch = e->chans[c];
+    if (ch.closing_visit) {
+        ch.closing_visit = false;
+        ch.closing_unopened = true;
+    }
     if (ecuio_engine_clear_on(ch)) {
         ecuio_engine_clear_not_opened(e, c);
     }
@@ -94,14 +98,20 @@ inline void ecuio_engine_clear_visits(ecuio_request_engine* e)
     }
 }
 
-/* The first queued visit, taken off the queue; UINT32_MAX for none */
+/* The first queued visit, taken off the queue (under a hold a closing's
+ * alone: another would hold the filter through it); UINT32_MAX for none */
 inline uint32_t ecuio_engine_visit_next(ecuio_request_engine* e)
 {
-    if (e->visit_count == 0) {
+    uint32_t at = 0;
+    while (e->operation_hold && at < e->visit_count &&
+           !e->chans[e->visit_order[at]].closing_visit) {
+        ++at;
+    }
+    if (at >= e->visit_count) {
         return UINT32_MAX;
     }
-    const uint32_t c = e->visit_order[0];
-    for (uint32_t k = 1; k < e->visit_count; ++k) {
+    const uint32_t c = e->visit_order[at];
+    for (uint32_t k = at + 1; k < e->visit_count; ++k) {
         e->visit_order[k - 1] = e->visit_order[k];
     }
     --e->visit_count;
@@ -141,9 +151,11 @@ inline void ecuio_engine_visits_step(ecuio_request_engine* e)
     if (e->visit_now != UINT32_MAX) {
         const uint32_t c = e->visit_now;
         ecuio_engine_channel& ch = e->chans[c];
+        const bool owes =
+            ch.closing_visited ? ch.closing_visit : ecuio_engine_visit_owes(ch);
         if (ch.module_state == ECUIO_MODULE_STATE_OPEN &&
-            ch.outstanding == ECUIO_ENGINE_NONE &&
-            !ecuio_engine_visit_owes(ch)) {
+            ch.outstanding == ECUIO_ENGINE_NONE && !owes) {
+            ch.closing_visited = false;
             ecuio_engine_visit_end(e, c);
         }
         return;
@@ -156,7 +168,7 @@ inline void ecuio_engine_visits_step(ecuio_request_engine* e)
         ecuio_engine_channel& ch = e->chans[c];
         if (ecuio_engine_module_hears(ch) ||
             (ch.diag_pending == 0 && !ecuio_engine_clear_on(ch) &&
-             !ecuio_engine_codes_asks(ch))) {
+             !ecuio_engine_codes_asks(ch) && !ch.closing_visit)) {
             continue; /* open meanwhile, or owing nothing now */
         }
         if (e->filters_most != 0 &&
@@ -169,6 +181,7 @@ inline void ecuio_engine_visits_step(ecuio_request_engine* e)
         ch.reasons =
             static_cast<uint8_t>(ch.reasons | ECUIO_ENGINE_REASON_VISIT);
         ch.visiting = true;
+        ch.closing_visited = ch.closing_visit;
         e->visit_now = c;
         ++ch.generation;
         return;
@@ -202,6 +215,7 @@ inline void ecuio_engine_filter_refused(ecuio_request_engine* e, uint32_t c,
     if (ch.visiting) {
         waited = ch.visit_from_no_room;
         ch.visiting = false;
+        ch.closing_visited = false;
         e->visit_now = UINT32_MAX;
         ch.reasons =
             static_cast<uint8_t>(ch.reasons & ~ECUIO_ENGINE_REASON_VISIT);

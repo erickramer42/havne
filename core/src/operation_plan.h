@@ -107,6 +107,7 @@ struct closing_step {
     uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     uint8_t len = 0;
     bool functional = false;
+    bool modules = false;
 };
 
 struct plan {
@@ -127,6 +128,7 @@ struct plan {
     uint32_t unlock_pause_ms = 0;
     uint32_t step_pause_ms = 0;
     uint32_t retry_ms = 0;
+    uint32_t closing_settle_ms = 0;
     bool has_flash = false;
     flash writes;
     std::vector<closing_step> closing;
@@ -147,14 +149,17 @@ inline bool routine_fits(const closing_step& c)
 inline uint32_t clear_confirm_of(const plan& p)
 {
     uint32_t c = 0;
+    uint32_t modules = 0;
     for (const closing_step& s : p.closing) {
-        if (clears(s)) {
+        if (clears(s) && s.modules) {
+            modules = ECUIO_CONFIRM_CLEAR_MODULES;
+        } else if (clears(s)) {
             c = s.functional ? ECUIO_CONFIRM_CLEAR_EVERY
                 : c == 0     ? ECUIO_CONFIRM_CLEAR
                              : c;
         }
     }
-    return c;
+    return (modules != 0 && c == ECUIO_CONFIRM_CLEAR ? 0u : c) | modules;
 }
 
 

@@ -322,7 +322,9 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
     channels[2].rx_id = channels[1].rx_id;
     expect("duplicate rx", &set, ECUIO_VALIDATE_ERR_DUPLICATE_RX, 2u);
     channels[2].rx_id = 0x7EAu;
-    channels[1].flags = 1;
+    channels[1].flags = ECUIO_CHANNEL_NO_READS;
+    expect("channel no reads", &set, ECUIO_VALIDATE_OK, UINT32_MAX);
+    channels[1].flags = 2;
     expect("channel flags", &set, ECUIO_VALIDATE_ERR_CHANNEL_RESERVED, 1u);
     channels[1].flags = 0;
     for (uint8_t& r : channels[2].reserved) {

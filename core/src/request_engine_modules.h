@@ -114,6 +114,7 @@ inline void ecuio_engine_visit_hold(ecuio_request_engine* e, uint32_t c)
         return;
     }
     ch.visiting = false;
+    ch.closing_visited = false;
     e->visit_now = UINT32_MAX;
     ch.reasons = static_cast<uint8_t>(ch.reasons & ~ECUIO_ENGINE_REASON_VISIT);
     ch.waiting = 0;

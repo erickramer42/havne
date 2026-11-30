@@ -214,6 +214,7 @@ constexpr int64_t kQuietForMaxMs = 30000;
 constexpr int64_t kPauseMaxMs = 10000;
 constexpr int64_t kEntryWaitMinMs = 25;
 constexpr int64_t kRetryMaxMs = 60000;
+constexpr int64_t kClosingSettleMaxMs = 60000;
 
 uint32_t ms_of(const Value& v, int64_t lo, int64_t hi, const std::string& what)
 {
@@ -615,6 +616,14 @@ void read_pauses(const Value& op, plan& out)
         }
         out.settle_ms = ms_of(*settle, 0, kPauseMaxMs, what + "'s settle_ms");
     }
+    if (const Value* settle = op.find("closing_settle_ms")) {
+        if (op.find("closing") == nullptr) {
+            refuse(*settle, what + "'s closing_settle_ms comes before its "
+                                   "closing clears: it lists none");
+        }
+        out.closing_settle_ms = ms_of(*settle, 0, kClosingSettleMaxMs,
+                                      what + "'s closing_settle_ms");
+    }
     if (const Value* retry = op.find("retry_ms")) {
         out.retry_ms =
             ms_of(*retry, kEntryWaitMinMs, kRetryMaxMs, what + "'s retry_ms");
@@ -652,7 +661,7 @@ ecuio_operation::closing_step read_closing_step(const Value& v,
                                                 const std::string& what)
 {
     expect(v, Type::object, "a closing step");
-    only_keys(v, {"request", "functional"}, "a closing step");
+    only_keys(v, {"request", "functional", "modules"}, "a closing step");
     ecuio_operation::closing_step c;
     const Value& request = required(v, "request", "a closing step");
     c.len = static_cast<uint8_t>(
@@ -675,6 +684,17 @@ ecuio_operation::closing_step read_closing_step(const Value& v,
         refuse(v, what + "'s routine goes to the plan's module alone: it "
                          "takes no \"functional\"");
     }
+    if (const Value* m = v.find("modules")) {
+        if (m->type != Type::string || m->text != "all") {
+            refuse(*m, what + "'s modules is \"all\": each of the "
+                              "session's modules in turn");
+        }
+        if (!all || c.functional) {
+            refuse(*m, what + "'s \"modules\" goes with a physical \"14 FF "
+                              "FF FF\" alone");
+        }
+        c.modules = true;
+    }
     return c;
 }
 
@@ -689,8 +709,13 @@ void read_closing(const Value& list, plan& out)
                          " steps");
     }
     bool cleared = false;
+    bool modules = false;
     for (const Value& v : list.items) {
         const ecuio_operation::closing_step c = read_closing_step(v, what);
+        if (c.modules && modules) {
+            refuse(v, what + " clears every module once");
+        }
+        modules = modules || c.modules;
         if (!ecuio_operation::clears(c) && cleared) {
             refuse(v, what + "'s routine comes before its clears: it goes "
                              "before the leave, they after");
@@ -706,7 +731,8 @@ plan read_operation(const Value& op, const conversation& c)
     only_keys(op,
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
                "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
-               "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing"},
+               "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing",
+               "closing_settle_ms"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");
