@@ -38,8 +38,10 @@ def kit(tmp_path, monkeypatch):
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1"):
+def fake(kit, flash="1", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
+    for knob, value in knobs.items():
+        kit["env"].setenv(knob, value)
     uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
     with havne.ConsentStore(kit["store"]) as store, \
             havne.Session(uri, plugin=kit["plugin"]) as s:
@@ -115,6 +117,32 @@ def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit
         recovered = s.recover(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
         assert s.recoveries()[0].state == "recovered"
+
+
+CANCELS = [
+    ("before the floor", "unlocking", None, "canceled", 0),
+    ("past the floor", "writing", "past the point of no return: the write runs to its end",
+     "written", 2),
+]
+SLOW = {"ECUIO_FAKE_PENDING": "1", "ECUIO_FAKE_REPLY_DELAY_MS": "300"}
+
+
+@pytest.mark.parametrize("what, phase, refusal, end, sectors", CANCELS,
+                         ids=[c[0] for c in CANCELS])
+def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
+    with fake(kit, **SLOW) as s:
+        run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        until(f"the flash is {phase}", lambda: run.state().phase == phase)
+        if refusal is None:
+            run.cancel()
+        else:
+            with pytest.raises(havne.Error) as refused:
+                run.cancel()
+            assert refused.value.name == "IN_USE"
+            assert refusal in refused.value.detail
+        done = run.wait(60)
+        assert (done.end, done.sectors_done) == (end, sectors), done.words
+        assert [r.state for r in s.recoveries()] == ["none"]
 
 
 def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop(tmp_path):

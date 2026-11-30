@@ -7,6 +7,7 @@ from collections import namedtuple
 
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
+from .errors import Error
 
 OperationState = namedtuple("OperationState", "generation operation phase end reading step "
                             "nrc bytes_done bytes_total differ_offset name words volts_mv "
@@ -29,6 +30,8 @@ def _words(prefix):
 
 _PHASES = _words("ECUIO_OPERATION_PHASE_")
 _ENDS = _words("ECUIO_OPERATION_END_")
+_PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
+                     "module if it fails")
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
                     e.ECUIO_RECOVERY_UNREADABLE: "unreadable",
                     e.ECUIO_RECOVERY_RECOVERED: "recovered"}
@@ -80,8 +83,16 @@ class Operation:
             time.sleep(poll_s)
 
     def cancel(self):
-        check(lib.ecuio_session_operation_cancel(self._session._handle()),
-              "ecuio_session_operation_cancel")
+        """Asks the run to stop; past a flash's first erase an Error (IN_USE),
+        and the write runs to its end"""
+        try:
+            check(lib.ecuio_session_operation_cancel_clean(self._session._handle()),
+                  "ecuio_session_operation_cancel_clean")
+        except Error as refused:
+            if refused.status != e.ECUIO_ERR_IN_USE:
+                raise
+            raise Error(refused.status, refused.words, _PAST_FLOOR_WORDS,
+                        refused.call) from None
 
 
 class _Run:
