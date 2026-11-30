@@ -731,6 +731,10 @@ Pane {
                     id: settingsAdvanced
                     host: page
                 }
+
+                SettingsBackups {
+                    host: page
+                }
             }
         }
     }

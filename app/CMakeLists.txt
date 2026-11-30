@@ -236,6 +236,7 @@ qt_add_qml_module(app_ui
         qml/HeldBand.qml
         qml/WriteQuestion.qml
         qml/WriteGuard.qml
+        qml/SettingsBackups.qml
         qml/SectionLabel.qml
         qml/EnhancedCodesSection.qml
         qml/ChartLayout.qml
