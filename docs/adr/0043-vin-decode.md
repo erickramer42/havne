@@ -125,6 +125,12 @@ CLI had no line for it.
 > writes a `vehicle` line, the first ECU's `rx` and the same `vin`
 > decode, once per new VIN and ahead of the identity lines.
 
+> **Amended 2026-11-29:** "this year plus one" is the UTC year plus
+> one, in every front end: core's `ecuio_latest_model_year` (`vin.h`)
+> answers it, and the app, `havne-cli` and the Python package each call
+> it (the app passed its local year before). West of UTC the bound
+> moves on during the evening of December 31, local time.
+
 ## Alternatives considered
 
 - **vPIC's online API:** decodes more (model, trim, engine), but every
