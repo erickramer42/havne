@@ -154,7 +154,7 @@ inline const char* closing_skip(const ecuio_session_t* s, const session_run& o,
                                 const closing_step& c)
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (sweeps(c)) {
+    if (c.modules) {
         return nullptr;
     }
     if (module_held(o, e) ||

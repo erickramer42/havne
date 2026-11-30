@@ -23,6 +23,7 @@ const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
 const Bytes kObdClear = {0x04};
 const Bytes kWake = {0x10, 0x01};
 const Bytes kRead = {0x19, 0x02, 0xAF};
+const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
 constexpr int64_t kMs = engine_talk_test::kMs;
 
 std::string rx_text(uint32_t i, uint32_t less = 0)
@@ -206,10 +207,13 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
 
     const char* const no_burst = R"([{"request": "3E 80", "every_ms": 2000}])";
     const std::string f = R"({"request": "14 FF FF FF", "functional": true})";
-    const std::string closings[] = {R"([{"request": "14 FF FF FF"}])", kModules,
-                                    "[" + f + "]", "[" + f + "," + (kModules + 1)};
-    for (int row = 0; row < 4; ++row) {
+    const std::string closings[] = {
+        R"([{"request": "14 FF FF FF"}])", kModules, "[" + f + "]",
+        "[" + f + "," + (kModules + 1),
+        R"([{"request": "31 01 02 00"},)" + f + "]"};
+    for (int row = 0; row < 5; ++row) {
         Bench c;
+        c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
         c.node.s.kernel.on = true;
         c.beside.resize(1);
         ASSERT_NO_FATAL_FAILURE(
@@ -218,11 +222,14 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
         ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
         const std::vector<Bytes> heard =
-            row == 0 ? std::vector<Bytes>{}
-                     : std::vector<Bytes>{kClear, kRead, kRead};
+            row == 0 || row == 4 ? std::vector<Bytes>{}
+                                 : std::vector<Bytes>{kClear, kRead, kRead};
         EXPECT_EQ(c.beside[0].heard, heard) << row;
-        EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), 1) << row;
-        EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0], 0x14);
+        EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), row < 4)
+            << row;
+        EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0],
+                  0x14)
+            << row;
         EXPECT_EQ(closing_lines(c.s).size(), row == 0 ? 1u : 2u) << row;
     }
 }
