@@ -158,6 +158,10 @@
     {
      "request": "04",
      "functional": true
+    },
+    {
+     "request": "14 FF FF FF",
+     "modules": "all"
     }
    ],
    "steps": [
