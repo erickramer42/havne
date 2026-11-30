@@ -540,7 +540,6 @@ public:
     void reloadSavedConditionsForTesting();
     // alertLevels' level for one def, 0 for none
     Q_INVOKABLE int alertLevelOf(int defId) const;
-    static constexpr int defaultValueSampleLimit() { return DefaultValueSampleLimit; }
     QString linkState() const;
     /* A direct-load DLL or replay path cut to its last name, a Bluetooth address to its last two octets */
     Q_INVOKABLE static QString uriLabelFor(const QString& uri);

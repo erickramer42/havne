@@ -24,8 +24,6 @@ QtObject {
     readonly property int maxKey: 31
     // The share of a gauge's range a level's clear lies inside it
     readonly property real clearShare: 0.02
-    // Core's four link words (ADR-0063 section 4), in its order
-    readonly property var linkWords: ["not_ok", "timeout", "request_failed", "hard_failure"]
 
     function empty() {
         return { havne_conditions: format, conditions: [] }

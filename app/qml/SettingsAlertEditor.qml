@@ -34,15 +34,9 @@ ColumnLayout {
 
     property alias nameField: nameInput
     property alias forField: forInput
-    property alias clearForField: clearForInput
-    property alias alertBox: alertCheck
-    property alias bannerBox: bannerCheck
     property alias soundBox: soundCheck
     property alias recordBox: recordCheck
-    property alias beforeField: beforeInput
     property alias afterField: afterInput
-    property alias markBox: markCheck
-    property alias termRepeater: termRepeater
 
     Connections {
         target: root.alerts
