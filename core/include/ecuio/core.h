@@ -254,7 +254,8 @@ const char* ecuio_last_error_detail(void);
 /* a recording's source: any platform's scheme in any case, keys unjudged */
 #define ECUIO_URI_PROFILE_RECORDED 0x1u
 
-/* create's choice, with no registry look-up and no detail set */
+/* create's choice before the registry and ?did= are judged, into
+ * len > ECUIO_PROFILE_NAME_MAX bytes; no detail set */
 ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags, char* buf,
                                  size_t len);
 

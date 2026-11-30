@@ -96,26 +96,65 @@ TEST(CoreTest, UriProfileRefusesItsArgumentsAndLeavesTheDetail)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_uri_profile("mock://", 0x2u, buf, sizeof buf),
               ECUIO_ERR_INVALID_ARGUMENT);
+}
 
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("bogus://x", &s), ECUIO_ERR_NO_TRANSPORT);
-    const std::string said = ecuio_last_error_detail();
-    ASSERT_FALSE(said.empty());
-    EXPECT_EQ(ecuio_uri_profile("mock://x?profile=", 0, buf, sizeof buf),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(said, ecuio_last_error_detail());
+TEST(CoreTest, UriProfileRefusesAsCreateWithoutItsWords)
+{
+    std::string pairs = "mock://x?profile=mock";
+    for (int i = 0; i < 32; ++i) {
+        pairs += "&profile=mock";
+    }
+    const struct {
+        std::string uri;
+        ecuio_status_t status;
+        const char* words;
+    } rows[] = {
+        {"bogus://x", ECUIO_ERR_NO_TRANSPORT, "unsupported URI scheme"},
+#ifndef _WIN32
+        {"j2534://dev0", ECUIO_ERR_NO_TRANSPORT, "j2534:// needs Windows"},
+#endif
+#if !ECUIO_HAVE_SOCKETCAN
+        {"socketcan://vcan0", ECUIO_ERR_NO_TRANSPORT,
+         "socketcan:// needs Linux"},
+#endif
+        {"mock://x?a", ECUIO_ERR_BAD_URI, "malformed query"},
+        {pairs, ECUIO_ERR_BAD_URI, "more than 32 key=value pairs"},
+        {"mock://x?profile=&bogus=1", ECUIO_ERR_BAD_URI,
+         "takes no query key 'bogus'"},
+        {"mock://x?profile=", ECUIO_ERR_BAD_URI, "?profile= needs"},
+    };
+    for (const auto& row : rows) {
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create(row.uri.c_str(), &s), row.status)
+            << row.uri;
+        EXPECT_NE(std::string(ecuio_last_error_detail()).find(row.words),
+                  std::string::npos)
+            << row.uri << ": " << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_create("mock://x?profile=nosuch", &s),
+                  ECUIO_ERR_UNKNOWN_PROFILE);
+        const std::string said = ecuio_last_error_detail();
+        char buf[ECUIO_PROFILE_NAME_MAX + 1];
+        EXPECT_EQ(ecuio_uri_profile(row.uri.c_str(), 0, buf, sizeof buf),
+                  row.status)
+            << row.uri;
+        EXPECT_EQ(said, ecuio_last_error_detail()) << row.uri;
+    }
 }
 
 TEST(CoreTest, TheLatestModelYearIsTheUtcYearPlusOne)
 {
-    const std::time_t now = std::time(nullptr);
-    std::tm utc{};
+    const auto utc_year = []() {
+        const std::time_t now = std::time(nullptr);
+        std::tm utc{};
 #ifdef _WIN32
-    ASSERT_EQ(gmtime_s(&utc, &now), 0);
+        EXPECT_EQ(gmtime_s(&utc, &now), 0);
 #else
-    ASSERT_NE(gmtime_r(&now, &utc), nullptr);
+        EXPECT_NE(gmtime_r(&now, &utc), nullptr);
 #endif
+        return static_cast<uint32_t>(utc.tm_year + 1900);
+    };
+    const uint32_t before = utc_year();
     const uint32_t year = ecuio_latest_model_year();
-    EXPECT_GE(year, static_cast<uint32_t>(utc.tm_year + 1900 + 1));
-    EXPECT_LE(year, static_cast<uint32_t>(utc.tm_year + 1900 + 2));
+    EXPECT_GE(year, before + 1);
+    EXPECT_LE(year, utc_year() + 1);
 }
