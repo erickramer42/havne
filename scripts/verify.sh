@@ -351,14 +351,15 @@ if [ "$do_build" = 1 ]; then
     if [ "$do_win32" = 1 ] && [ "$have_win32" = 1 ]; then
         # test_signals and test_sandbox build here for the cross-arch step's
         # x86 core checks (ComputedTest and test_sandbox's suites).
-        # The x86 shared core and havne-cli (whose ELM327 emulator
-        # PythonTest.test_read_pids runs) join the one build call when the
+        # The x86 shared core, havne-cli (whose ELM327 emulator
+        # PythonTest.test_read_pids runs) and the CLI fixtures the PythonTest
+        # cases write their plugins with join the one build call when the
         # cache has the option; an older tree's cache gets it from the
         # first call's configure, so those targets follow in a second
         win32_targets="ecuio-j2534-surrogate fake_j2534 fake_j2534_legacy test_signals test_sandbox"
         shared_listed=0
         if grep -q '^HAVNE_SHARED_CORE:BOOL=ON' build-win32/CMakeCache.txt; then
-            win32_targets="$win32_targets ecuio test_c_abi_shared havne-cli"
+            win32_targets="$win32_targets ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture"
             shared_listed=1
         fi
         # shellcheck disable=SC2086
@@ -366,7 +367,7 @@ if [ "$do_build" = 1 ]; then
         [ "$rc" = 0 ] || build_failed win32
         if [ "$shared_listed" = 0 ] && grep -q '^HAVNE_SHARED_CORE:BOOL=ON' build-win32/CMakeCache.txt; then
             win32_dur=$dur
-            run win32-shared cmake --build build-win32 --config Release --parallel                 --target ecuio test_c_abi_shared havne-cli
+            run win32-shared cmake --build build-win32 --config Release --parallel                 --target ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture
             [ "$rc" = 0 ] || build_failed win32-shared
             cat "$LOGDIR/win32-shared.log" >> "$LOGDIR/win32.log"
             dur=$((win32_dur + dur))
