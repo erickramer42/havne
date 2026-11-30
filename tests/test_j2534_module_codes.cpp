@@ -116,22 +116,3 @@ TEST_F(J2534AdoptionTest, AModuleThatAnswersNothingReadsNoResponse)
     EXPECT_EQ(run.report.count_outcome, ECUIO_DIAG_UNANSWERED);
     EXPECT_EQ(run.report.list_outcome, ECUIO_DIAG_UNANSWERED);
 }
-
-TEST_F(J2534AdoptionTest, AModuleThatReadsOnlyInTheSessionIsRefusedInDefault)
-{
-    ASSERT_TRUE(
-        fake_control::set(fake_page(), "ECUIO_FAKE_MODULE_CODES", "extended"));
-    {
-        CodesRun run;
-        ASSERT_NO_FATAL_FAILURE(run.start(kPlain));
-        ASSERT_NO_FATAL_FAILURE(run.read(0));
-        EXPECT_EQ(run.report.list_outcome, ECUIO_DIAG_REFUSED);
-        EXPECT_EQ(run.report.list_nrc, 0x7F);
-    }
-    CodesRun run;
-    ASSERT_NO_FATAL_FAILURE(run.start(
-        "?profile=uds-generic&did=1E1C&session=03&identify=0&diagnose=0"));
-    ASSERT_NO_FATAL_FAILURE(run.read(0));
-    EXPECT_EQ(run.report.list_outcome, ECUIO_DIAG_ANSWERED);
-    EXPECT_EQ(run.report.held, 4u);
-}

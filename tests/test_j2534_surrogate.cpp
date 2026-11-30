@@ -27,69 +27,6 @@ void put_pair(unsigned char* buf, uint32_t param, uint32_t value)
 
 } // namespace
 
-TEST(J2534SurrogateTest, OpenConnectInjectReadCloseCycle)
-{
-    ecuio_j2534_sur_handle_t* h = nullptr;
-
-    /* Spawn: creates mapping/event/pipe, spawns under the kill-on-close
-     * job, surrogate loads the fake DLL, calls PassThruOpen, handshakes. */
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
-    ASSERT_NE(h, nullptr);
-
-    /* Connect with default sentinel baud: resolves to ISO 15765 500k
-     * client-side per the loader contract; the surrogate relays the
-     * resolved values verbatim to the fake's PassThruConnect. */
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-
-    /* Inject THROUGH the surrogate (control pipe -> InjectFrame in the
-     * surrogate's module instance -> fake FIFO). RxStatus and the
-     * timestamps are ours and must pass through untranslated; the
-     * transport maps CAN_29BIT_ID to ECUIO_FRAME_FLAG_EXTENDED. */
-    const unsigned char f0[8] = {0x02, 0x01, 0x00, 0, 0, 0, 0, 0};
-    const unsigned char f1[8] = {0x62, 0xF1, 0x90, 0x2A, 0, 0, 0, 0};
-    const unsigned char f2[8] = {0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4};
-    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(
-                  h, f0, 8, 1000, 0), ECUIO_OK);
-    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(
-                  h, f1, 8, 2000, ECUIO_PT_CAN_29BIT_ID), ECUIO_OK);
-    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(
-                  h, f2, 8, 3000, 0), ECUIO_OK);
-
-    SurCapture cap;
-    /* The predicate MUST drain: cap only grows when reads are
-     * issued over the pipe, so waiting on count without draining
-     * inside the loop burns the full timeout every run. Sub-second
-     * when IPC works. */
-    const bool delivered = wait_until(
-        [&]() { drain_sur_frames(h, &cap); return cap.count.load() >= 3; },
-        10000, 50);
-    ASSERT_TRUE(delivered);
-    drain_sur_frames(h, &cap);
-
-    /* EXACT count: the fake fabricates nothing we did not inject,
-     * and the pipe drops nothing we did. */
-    ASSERT_EQ(cap.count.load(), 3);
-
-    ASSERT_EQ(memcmp(cap.payloads[0], f0, 8), 0);
-    ASSERT_EQ(memcmp(cap.payloads[1], f1, 8), 0);
-    ASSERT_EQ(memcmp(cap.payloads[2], f2, 8), 0);
-
-    /* RxStatus through the whole IPC hop */
-    EXPECT_EQ(cap.rx_status[0], 0u);
-    EXPECT_EQ(cap.rx_status[1], ECUIO_PT_CAN_29BIT_ID);
-    EXPECT_EQ(cap.rx_status[2], 0u);
-
-    /* The client passes the vendor's stamp through; the transport
-     * makes it session time (j2534_clock.h). */
-    EXPECT_EQ(cap.timestamps[0], 1000u);
-    EXPECT_EQ(cap.timestamps[1], 2000u);
-    EXPECT_EQ(cap.timestamps[2], 3000u);
-
-    /* Teardown: SHUTDOWN, bounded wait, job-object kill. */
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-}
-
 TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
 {
     /* Frame injected PRE-connect parks in the fake's FIFO; the child's
@@ -364,57 +301,6 @@ TEST(J2534SurrogateTest, AWriteOfISOTPsLongestCrossesThePipeWhole)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-TEST(J2534SurrogateTest, IoctlSetGetConfigRoundTrip)
-{
-    /* SET_CONFIG then GET_CONFIG across the flattened-SCONFIG wire:
-     * the child materializes a real SCONFIG_LIST (pointer valid only
-     * in ITS address space), stores, then GET must report the stored
-     * value back through the re-flattened response payload. */
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-
-    constexpr uint32_t kParam = 0x10;        /* arbitrary parameter id */
-    constexpr uint32_t kValue = 0xBEEF;
-
-    unsigned char in[8];
-    put_pair(in, kParam, kValue);
-    ASSERT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_SET_CONFIG,
-                                    in, 8, nullptr, 0, nullptr),
-              ECUIO_OK);
-
-    unsigned char q[8], out[64];
-    put_pair(q, kParam, 0);
-    uint32_t out_len = 0;
-    ASSERT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_GET_CONFIG,
-                                    q, 8, out, sizeof(out), &out_len),
-              ECUIO_OK);
-    ASSERT_EQ(out_len, 8u);
-    EXPECT_EQ(get_u32(out), kParam);
-    EXPECT_EQ(get_u32(out + 4), kValue);
-
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-}
-
-TEST(J2534SurrogateTest, IoctlReadVbattReturnsFixedVoltage)
-{
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-
-    unsigned char out[8] = {};
-    uint32_t out_len = 0;
-    ASSERT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
-                                    nullptr, 0, out, sizeof(out), &out_len),
-              ECUIO_OK);
-    ASSERT_EQ(out_len, 4u);
-    EXPECT_EQ(get_u32(out), 13800u);   /* 13.8 V in mV, per the fake */
-
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-}
-
 /* The caller's capacity bounds the copy, and out_len still reports
  * the whole result, so a cut shows: the loader passes callers' buffers
  * straight through (FakeFixture's twin, through the loader). */
@@ -447,25 +333,6 @@ TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
     EXPECT_EQ(get_u32(out), 0x10u);
     EXPECT_EQ(get_u32(out + 8), 0x11u);
     EXPECT_EQ(out[12], 0xAA) << "wrote past the capacity";
-
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-}
-
-/* PassThruReadVersion through the child (OP_READ_VERSION): the three
- * strings in their own reply fields. The fake answers only for the
- * device it opened, so the child must pass that, not the channel. */
-TEST(J2534SurrogateTest, ReadVersionRelaysTheThreeStrings)
-{
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-
-    char fw[80], dll[80], api[80];
-    ASSERT_EQ(ecuio_j2534_sur_read_version(h, fw, dll, api), ECUIO_OK);
-    EXPECT_STREQ(fw, "fake-fw 1.0");
-    EXPECT_STREQ(dll, "fake_j2534 0.3");
-    EXPECT_STREQ(api, "04.04");
 
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }

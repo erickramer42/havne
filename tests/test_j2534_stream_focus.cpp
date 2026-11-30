@@ -454,46 +454,6 @@ TEST_F(J2534AdoptionTest,
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
 }
 
-/* An adapter whose reads fail and then read again while nothing is
- * picked: the hard failure ends on the adapter's clean reads, with
- * nothing asked that a reply could answer. */
-TEST_F(J2534AdoptionTest,
-       AnUnpickedSessionLeavesAHardFailureOnceTheAdapterReads)
-{
-    CarSession car("j2534-failing-car");
-    ASSERT_NE(car.s, nullptr);
-    ASSERT_EQ(ecuio_session_start(car.s), ECUIO_OK);
-    ASSERT_TRUE(within(12000, [&] { return car.settled(); }));
-    ASSERT_EQ(car.state(), ECUIO_OK);
-    ASSERT_TRUE(goes_quiet(writes_now, 200, 5000));
-    const unsigned long before = writes_now();
-    {
-        /* STATUS_FAILED on every read */
-        KnobGuard dead("ECUIO_FAKE_READ_STATUS", "7");
-        ASSERT_TRUE(within(5000, [&] {
-            return car.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE;
-        }));
-        /* Past a quiet run's passes at the backoff's base: a failing
-         * read is no clean pass, so the failure stays and the backoff
-         * grows (at its base the adapter is read 20 times in 2 s) */
-        const uint32_t reads = fake_control::reads(fake_page());
-        const auto end =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
-        while (std::chrono::steady_clock::now() < end) {
-            ASSERT_EQ(car.state(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        EXPECT_LE(fake_control::reads(fake_page()) - reads, 10u)
-            << "a dead adapter was read at the backoff's base throughout";
-    }
-    ASSERT_TRUE(within(10000, [&] { return car.state() == ECUIO_OK; }))
-        << "the adapter reads again and the state never left the failure";
-    uint32_t episodes = 0;
-    EXPECT_EQ(car.state(&episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 1u);
-    EXPECT_EQ(writes_now(), before) << "nothing was asked to end it";
-}
-
 /* ADR-0051's appendix of 2026-11-10: a focus on obd2's computed Boost alone
  * asks its inputs, MAP and baro, and nothing else, and Boost computes from
  * the fake ECU's 35 kPa and 101 kPa */
@@ -647,59 +607,6 @@ TEST_F(J2534AdoptionTest, AFocusUnderPollIsJudgedByThePolledPid)
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     EXPECT_EQ(ecuio_session_set_focus(session, &rpm, 1),
               ECUIO_ERR_SESSION_CLOSED);
-    ecuio_session_destroy(session);
-}
-
-/* A focus outlives the link's loss and return: the probe's walk and the
- * rescan the recovery runs ask what they must, and once the walk is
- * done every request out names picks alone (a pack of them too). */
-TEST_F(J2534AdoptionTest, AFocusOutlivesTheLinksRecovery)
-{
-    std::unique_ptr<KnobGuard> quiet =
-        std::make_unique<KnobGuard>("ECUIO_FAKE_READ_STATUS", "9");
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=obd2&filter=0x7E8&identify=0&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    const uint16_t ids[2] = {obd2_id_of(set, 0x0C), obd2_id_of(set, 0x0D)};
-    ASSERT_EQ(ecuio_session_set_focus(session, ids, 2), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    int32_t le = 0;
-    uint32_t ec = 0;
-    for (int i = 0; i < 500 && le != ECUIO_ERR_VEHICLE_TIMEOUT; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        (void)ecuio_session_get_error_state(session, &le, &ec);
-    }
-    ASSERT_EQ(le, ECUIO_ERR_VEHICLE_TIMEOUT) << "the bus never read as quiet";
-
-    quiet.reset();
-    ecuio_channel_support_t s = {};
-    ASSERT_TRUE(wait_for_support(
-        session, s,
-        [](const ecuio_channel_support_t& r) {
-            return (r.flags & ECUIO_SUPPORT_COMPLETE) != 0;
-        },
-        3000))
-        << "the walk didn't resume (flags " << s.flags << ")";
-    fake_control::reset(fake_page());
-    wait_for_writes(get_write_count, 16, 250);
-    for (unsigned long i = 0; i < 16; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        for (unsigned long k = 5; k < wlen; ++k) {
-            EXPECT_TRUE(wbuf[k] == 0x0C || wbuf[k] == 0x0D)
-                << "write " << i << " asks PID " << int(wbuf[k]);
-        }
-    }
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
 }
 

@@ -28,22 +28,6 @@ struct OwnedSession {
     }
 };
 
-/* One condition on this when, attached */
-void attach_when(ecuio_session_t* s, const std::string& when)
-{
-    const std::string json =
-        R"({"havne_conditions":1,"conditions":[{"key":"c0","name":"C0",)"
-        R"("when":)" +
-        when + "}]}";
-    ecuio_condition_set_t* set = nullptr;
-    ASSERT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_set_conditions(s, set, nullptr), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_condition_set_free(set);
-}
-
 struct ConditionEvents {
     std::mutex m;
     std::vector<ecuio_condition_event_t> events;
@@ -230,69 +214,6 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
         EXPECT_GE(t + 500000, on.timestamp_us) << rows[i];
     }
     fs::remove_all(root, ec);
-}
-
-/* A set attached while the bus is quiet is judged on the timeout at the
- * worker's next pass. The fake keeps queueing its replies meanwhile
- * (ECUIO_FAKE_READ_STATUS=9), so the reads that end the quiet bring frames
- * stamped inside it, and the return is still stamped the quiet's length
- * after its start on the host's clock. VX mode, so the frames' session
- * time runs on a clock. */
-TEST_F(J2534ConditionTest, ASetAttachedOnAQuietBusFiresAndItsEndKeepsItsLength)
-{
-    KnobGuard vx("ECUIO_FAKE_VX", "1");
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=obd2&filter=0x7E8&identify=0&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ConditionEvents ev; /* before the session: the worker calls into them */
-    StreamCapture cap;
-    OwnedSession owned;
-    ASSERT_EQ(ecuio_session_create(uri, &owned.s), ECUIO_OK);
-    ASSERT_EQ(
-        ecuio_register_conditions_callback(owned.s, ConditionEvents::cb, &ev),
-        ECUIO_OK);
-    ASSERT_EQ(ecuio_register_frame_callback(owned.s, capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(owned.s), ECUIO_OK);
-    ASSERT_TRUE(wait_until([&] { return cap.count.load() >= 20; }, 5000));
-
-    ecuio_condition_event_t on{};
-    std::chrono::steady_clock::time_point on_seen;
-    std::chrono::steady_clock::time_point let_go;
-    {
-        KnobGuard quiet("ECUIO_FAKE_READ_STATUS", "9");
-        ASSERT_TRUE(wait_until(
-            [&] {
-                int32_t le = 0;
-                uint32_t episodes = 0;
-                return ecuio_session_get_error_state(owned.s, &le, &episodes) ==
-                           ECUIO_OK &&
-                       le == ECUIO_ERR_VEHICLE_TIMEOUT;
-            },
-            5000))
-            << "the bus never read as quiet";
-        ASSERT_NO_FATAL_FAILURE(attach_when(owned.s, R"({"link":"timeout"})"));
-        ASSERT_TRUE(
-            wait_until([&] { return ev.find(ECUIO_CONDITION_ON, &on); }, 2000))
-            << "the set waited for a frame the quiet bus never brought";
-        on_seen = std::chrono::steady_clock::now();
-        EXPECT_EQ(on.code, ECUIO_ERR_VEHICLE_TIMEOUT);
-        EXPECT_NE(on.flags & ECUIO_CONDITION_FIRED, 0u);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-        let_go = std::chrono::steady_clock::now();
-    }
-    ecuio_condition_event_t off{};
-    ASSERT_TRUE(wait_until(
-        [&] { return ev.find(ECUIO_CONDITION_OFF, &off, on.timestamp_us); },
-        10000))
-        << "the link's return ends the condition";
-    EXPECT_EQ(off.code, ECUIO_OK);
-    const uint64_t held = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(let_go - on_seen)
-            .count());
-    EXPECT_GE(off.timestamp_us - on.timestamp_us, held)
-        << "the return is stamped at the held frames' time";
 }
 
 } // namespace

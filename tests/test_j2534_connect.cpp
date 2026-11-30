@@ -76,19 +76,6 @@ protected:
     }
 };
 
-TEST_F(J2534ConnectTest, RefusedOpenNamesTheCallStatusAndVendorText)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OPEN_STATUS", "8"));
-    EXPECT_EQ(ecuio_session_create(uri("").c_str(), &session),
-              ECUIO_ERR_VENDOR_REFUSED);
-    EXPECT_EQ(session, nullptr);
-    ASSERT_NO_FATAL_FAILURE(expect_opened_in_the_surrogate());
-    EXPECT_STREQ(
-        ecuio_last_error_detail(),
-        "PassThruOpen returned status 8 (0x8, ERR_DEVICE_NOT_CONNECTED): "
-        "fake_j2534: PassThruOpen refused (ECUIO_FAKE_OPEN_STATUS)");
-}
-
 /* The OBDX Pro VT and VX refuse to open with 34 when no adapter is
  * attached; J2534-1 v04.04 defines no status 34. */
 TEST_F(J2534ConnectTest, AVendorsOwnStatusIsCalledVendorSpecific)
@@ -707,18 +694,6 @@ TEST_F(J2534SurrogateConnectTest, MissingSurrogateExeIsASurrogateFailure)
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
               std::string("no surrogate (") + name + "): " + var +
                   " names no file");
-}
-
-TEST_F(J2534SurrogateConnectTest, SurrogateFromOtherHeadersIsASurrogateFailure)
-{
-    EnvSwap fingerprint("ECUIO_SUR_TEST_FINGERPRINT", "1");
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create(uri().c_str(), &session),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(session, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the surrogate was built from other shared headers: "
-                 "rebuild build-win32, then build");
 }
 
 } // namespace

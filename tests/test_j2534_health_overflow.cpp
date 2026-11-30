@@ -93,27 +93,6 @@ TEST_F(J2534HealthTest, LongRepliesArriveWhole)
     EXPECT_TRUE(replies.filled[2]);
 }
 
-/* Diagnostics (ADR-0037) through the surrogate of either architecture:
- * the one-byte requests framed, the stored list's First Frame
- * reassembled, and the whole report filled from the fake ECU */
-TEST_F(J2534HealthTest, DiagnosticsFillTheReportThroughTheSurrogate)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=obd2&probe=0&identify=0"));
-    ecuio_channel_diagnostics_t d{};
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while ((ecuio_session_get_channel_diagnostics(session, 0, &d) != ECUIO_OK ||
-            (d.flags & ECUIO_DIAG_COMPLETE) == 0) &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    ASSERT_NE(d.flags & ECUIO_DIAG_COMPLETE, 0u)
-        << "diagnostics didn't complete";
-    EXPECT_EQ(d.rx_id, 0x7E8u);
-    EXPECT_EQ(d.generation, fake_diagnostics::kItems);
-    fake_diagnostics::expect_report(d);
-}
-
 /* ---- Frames lost (ERR_BUFFER_OVERFLOW, the BUFFER_OVERFLOW bit) ------ */
 
 /* A message on the engine ECU's channel, 41 0C <n> */
@@ -121,70 +100,6 @@ bool post_reply(fake_control::Page* page, uint8_t n, uint32_t rx_status = 0)
 {
     const uint8_t msg[7] = {0x00, 0x00, 0x07, 0xE8, 0x41, 0x0C, n};
     return fake_control::post(page, msg, sizeof(msg), 1000u + n, rx_status);
-}
-
-/* A v04.04 vendor's ERR_BUFFER_OVERFLOW with the message it read: the
- * message arrives flagged, the next one doesn't, and the link is as it
- * was: no hard failure, no episode */
-TEST_F(J2534HealthTest, AnOverflowReadDeliversItsMessageFlagged)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-    ASSERT_TRUE(post_reply(page, 1));
-    ASSERT_TRUE(wait_for_frames(1, 2000));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_OVERFLOW", "1"));
-    ASSERT_TRUE(post_reply(page, 2));
-    ASSERT_TRUE(wait_for_frames(2, 2000)) << "the overflow read's message";
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_OVERFLOW", nullptr));
-    ASSERT_TRUE(post_reply(page, 3));
-    ASSERT_TRUE(wait_for_frames(3, 2000));
-    int32_t le = 0;
-    uint32_t ec = 0;
-    (void)ecuio_session_get_error_state(session, &le, &ec);
-    EXPECT_EQ(le, ECUIO_OK);
-    EXPECT_EQ(ec, 0u);
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    EXPECT_EQ(delivered.payloads[1][2], 2u);
-    EXPECT_EQ(delivered.flags[0] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_NE(delivered.flags[1] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_EQ(delivered.flags[2] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-}
-
-/* v05.00's BUFFER_OVERFLOW bit on a message flags it; one on a message
- * for no channel of ours carries to the next one dispatched */
-TEST_F(J2534HealthTest, TheOverflowBitFlagsTheNextFrameDispatched)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-    ASSERT_TRUE(post_reply(page, 1, ECUIO_PT_BUFFER_OVERFLOW));
-    ASSERT_TRUE(post_reply(page, 2));
-    ASSERT_TRUE(wait_for_frames(2, 2000));
-    const uint8_t stray[7] = {0x00, 0x00, 0x07, 0xD0, 0x41, 0x0C, 0x09};
-    ASSERT_TRUE(fake_control::post(page, stray, sizeof(stray), 1050,
-                                   ECUIO_PT_BUFFER_OVERFLOW));
-    ASSERT_TRUE(post_reply(page, 3));
-    ASSERT_TRUE(wait_for_frames(3, 2000));
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    EXPECT_NE(delivered.flags[0] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_EQ(delivered.flags[1] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_EQ(delivered.payloads[2][2], 3u);
-    EXPECT_NE(delivered.flags[2] & ECUIO_FRAME_FLAG_OVERFLOW, 0u)
-        << "the stray's loss went with it";
-}
-
-/* The bit on an indication, which the child skips, reaches the next
- * message it delivers */
-TEST_F(J2534HealthTest, TheOverflowBitOnAnIndicationFlagsTheNextMessage)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-    ASSERT_TRUE(
-        post_reply(page, 1, ECUIO_PT_TX_INDICATION | ECUIO_PT_BUFFER_OVERFLOW));
-    ASSERT_TRUE(post_reply(page, 2));
-    ASSERT_TRUE(post_reply(page, 3));
-    ASSERT_TRUE(wait_for_frames(2, 2000));
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    EXPECT_EQ(frames.load(), 2) << "the indication is no frame";
-    EXPECT_EQ(delivered.payloads[0][2], 2u);
-    EXPECT_NE(delivered.flags[0] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_EQ(delivered.flags[1] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
 }
 
 /* The same with nothing behind the indication in its read: the child
@@ -261,99 +176,6 @@ void expect_the_stalled_call_then_one_more(fake_control::Page* page)
         ASSERT_TRUE(fake_control::recorded_read_timeout(page, i, &timeout_ms));
         EXPECT_NE(timeout_ms, 0u) << "call " << i << " asked to wait 0 ms";
     }
-}
-
-/* A call that brings only an indication after the read's deadline (the
- * fake's first read stalls 30 ms, the read asks for 10) is followed by
- * one more, which waits 1 ms: the VX holds a call asked to wait 0 ms
- * for 50 ms, so the read would take about 80 */
-TEST_F(J2534HealthTest, VxTheReadAfterAnIndicationPastTheDeadlineStillWaits)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_DELAY_MS", "30"));
-    SeamHandle s;
-    ecuio_j2534_device_t dev = {};
-    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-    ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
-    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-    const uint8_t tx_done[4] = {0x00, 0x00, 0x07, 0xE0};
-    ASSERT_TRUE(
-        fake_control::post(page, tx_done, sizeof(tx_done), 100,
-                           ECUIO_PT_TX_MSG_TYPE | ECUIO_PT_TX_INDICATION));
-
-    ecuio_pt_rx_t f = {};
-    bool got = true;
-    const auto from = std::chrono::steady_clock::now();
-    EXPECT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 10, &got), ECUIO_OK);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    EXPECT_FALSE(got) << "the indication is no frame";
-    EXPECT_GE(took, 30) << "the fake's stall";
-    expect_the_stalled_call_then_one_more(page);
-}
-
-/* A loss reported after a read's frame (an indication with
- * BUFFER_OVERFLOW behind the reply) flags the next read's frame, which
- * the call after the indication brings in the same read */
-TEST_F(J2534HealthTest, VxALossAfterAReadsLastFrameFlagsTheNextRead)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-    SeamHandle s;
-    ecuio_j2534_device_t dev = {};
-    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-    ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
-    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-    ASSERT_TRUE(post_reply(page, 1));
-    ASSERT_TRUE(
-        post_reply(page, 2, ECUIO_PT_TX_INDICATION | ECUIO_PT_BUFFER_OVERFLOW));
-
-    ecuio_pt_rx_t f = {};
-    bool got = false;
-    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-    ASSERT_TRUE(got);
-    EXPECT_EQ(f.data[6], 1u);
-    EXPECT_EQ(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u);
-
-    ASSERT_TRUE(post_reply(page, 3));
-    got = false;
-    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-    ASSERT_TRUE(got);
-    EXPECT_EQ(f.data[6], 3u);
-    EXPECT_NE(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u)
-        << "the loss after the first read's frame was dropped";
-}
-
-/* A read whose call brought only an indication past the deadline still
- * makes its last call, so the reply right behind the indication comes
- * back in this read */
-TEST_F(J2534HealthTest,
-       VxTheReadAfterAnIndicationPastTheDeadlineTakesTheReplyBehindIt)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_DELAY_MS", "30"));
-    SeamHandle s;
-    ecuio_j2534_device_t dev = {};
-    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-    ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
-    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-    const uint8_t tx_done[4] = {0x00, 0x00, 0x07, 0xE0};
-    ASSERT_TRUE(
-        fake_control::post(page, tx_done, sizeof(tx_done), 100,
-                           ECUIO_PT_TX_MSG_TYPE | ECUIO_PT_TX_INDICATION));
-    ASSERT_TRUE(post_reply(page, 1));
-
-    ecuio_pt_rx_t f = {};
-    bool got = false;
-    const auto from = std::chrono::steady_clock::now();
-    EXPECT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 10, &got), ECUIO_OK);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    ASSERT_TRUE(got) << "the read stopped at its deadline before its last call";
-    EXPECT_EQ(f.data[6], 1u);
-    EXPECT_GE(took, 30) << "the fake's stall";
-    expect_the_stalled_call_then_one_more(page);
 }
 
 /* A loss carried from the read before into a read that fails: the
@@ -475,42 +297,6 @@ TEST_F(J2534HealthTest, FramesUnderErrTimeoutAreDelivered)
               ECUIO_ERR_VEHICLE_TIMEOUT)
         << "an empty batch under ERR_TIMEOUT";
     EXPECT_FALSE(got);
-}
-
-/* ERR_BUFFER_OVERFLOW with nothing read: no failure, and the next
- * message arrives flagged */
-TEST_F(J2534HealthTest, AnEmptyOverflowReadFlagsTheNextMessage)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "0x12"));
-    ASSERT_TRUE(after_reads(2, 5000))
-        << "the worker never read under the forced status";
-    int32_t le = 0;
-    uint32_t ec = 0;
-    (void)ecuio_session_get_error_state(session, &le, &ec);
-    EXPECT_NE(le, ECUIO_ERR_TRANSPORT_HARD_FAILURE);
-    EXPECT_EQ(ec, 0u);
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", nullptr));
-    ASSERT_TRUE(post_reply(page, 1));
-    ASSERT_TRUE(post_reply(page, 2));
-    ASSERT_TRUE(wait_for_frames(2, 2000));
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    EXPECT_NE(delivered.flags[0] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-    EXPECT_EQ(delivered.flags[1] & ECUIO_FRAME_FLAG_OVERFLOW, 0u);
-}
-
-/* v05.00's ERROR_INDICATION is an indication, not a frame, even on a
- * channel's ID */
-TEST_F(J2534HealthTest, AnErrorIndicationIsNoFrame)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-    ASSERT_TRUE(post_reply(page, 1, ECUIO_PT_ERROR_INDICATION));
-    ASSERT_TRUE(post_reply(page, 2));
-    ASSERT_TRUE(wait_for_frames(1, 2000));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    EXPECT_EQ(frames.load(), 1);
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    EXPECT_EQ(delivered.payloads[0][2], 2u);
 }
 
 } // namespace

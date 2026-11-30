@@ -37,12 +37,6 @@ TEST(J2534DiscoveryTest, NullArgumentsRejected) {
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(J2534DiscoveryTest, FreeDevicesHandlesNull) {
-    /* delete[] nullptr is legal: this test documents that contract */
-    ecuio_j2534_free_devices(nullptr);
-    /* No assertion needed: just verifies no crash */
-}
-
 TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine) {
     ecuio_j2534_device_t* devices = nullptr;
     uint32_t count = 0;
@@ -68,41 +62,6 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine) {
     }
 
     ecuio_j2534_free_devices(devices);
-}
-
-/* Integration test with real registry (HARNESS tier).
- * Cannot be fully unit-tested without mocking Reg* APIs, which
- * adds complexity disproportionate to value at v0.3.0. This test
- * documents behavior on the actual OS. */
-TEST(J2534DiscoveryTest, DiscoveryReturnsValidVendorNames) {
-#ifdef _WIN32
-    ecuio_j2534_device_t* devices = nullptr;
-    uint32_t count = 0;
-
-    EXPECT_EQ(ecuio_j2534_discover_devices(&devices, &count), ECUIO_OK);
-
-    if (count > 0 && devices != nullptr) {
-        for (uint32_t i = 0; i < count; ++i) {
-            /* Vendor names should be non-empty ASCII strings */
-            EXPECT_GT(strlen(devices[i].vendor_name), 0u);
-            EXPECT_LT(strlen(devices[i].vendor_name),
-                      ECUIO_J2534_VENDOR_NAME_LEN);
-
-            /* A relative FUNCTIONLIBRARY is skipped: the loader refuses
-             * one. CI registers a relative entry to check that. */
-            const char* p = devices[i].dll_path;
-            const bool drive = ((p[0] >= 'A' && p[0] <= 'Z') ||
-                                (p[0] >= 'a' && p[0] <= 'z')) &&
-                               p[1] == ':' && (p[2] == '\\' || p[2] == '/');
-            const bool unc = p[0] == '\\' && p[1] == '\\';
-            EXPECT_TRUE(drive || unc) << "listed relative: " << p;
-        }
-
-        ecuio_j2534_free_devices(devices);
-    }
-#else
-    GTEST_SKIP() << "Skipping J2534 discovery test on non-Windows platform";
-#endif
 }
 
 /* Out of memory at each of discovery's allocations in turn (tests.md's

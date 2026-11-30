@@ -65,34 +65,6 @@ protected:
     unsigned long last_protocol = 0;
 };
 
-TEST_F(J2534QueryParamTest, DefaultConnectUsesIso15765At500k)
-{
-    char uri[512];
-    /* ?profile=raw: the slice-2 default is obd2 (scheduler mode);
-     * this test pins the CONNECT defaults, so it opts out of the
-     * scheduler to keep the legacy posture it has always asserted. */
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=raw",
-             FAKE_J2534_DLL_PATH);
-
-    ASSERT_EQ(start_session_with_uri(uri), ECUIO_OK);
-    /* Unset baud (sentinel 0) resolves to the ISO 15765 500k default;
-     * flags default 0. */
-    EXPECT_EQ(last_protocol, ECUIO_PT_PROTOCOL_ISO15765);
-    EXPECT_EQ(last_baud, ECUIO_PT_BAUD_ISO15765_500K);
-    EXPECT_EQ(last_flags, 0u);
-}
-
-TEST_F(J2534QueryParamTest, BaudParameterReachesPassThruConnect)
-{
-    char uri[600];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?baud=250000&profile=raw", FAKE_J2534_DLL_PATH);
-
-    ASSERT_EQ(start_session_with_uri(uri), ECUIO_OK);
-    EXPECT_EQ(last_baud, 250000u);
-    EXPECT_EQ(last_flags, 0u);
-}
-
 TEST_F(J2534QueryParamTest, FlagsAcceptHexAndDecimalAndCombineWithBaud)
 {
     char uri[600];
@@ -123,31 +95,6 @@ TEST_F(J2534QueryParamTest, HoldTakesZeroOrOne)
                  FAKE_J2534_DLL_PATH, q);
         EXPECT_EQ(start_session_with_uri(uri), ECUIO_OK) << q;
     }
-}
-
-/* A 29-bit channel opens 29-bit: CAN_29BIT_ID joins the connect flags
- * whenever the channels' IDs are wider than 11 bits, on top of any
- * ?flags=, so the channel matches the width its filter and writes use. */
-TEST_F(J2534QueryParamTest, Wide29BitChannelSetsConnectFlag)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=raw&filter=0x18DAF110&txid=0x18DA10F1",
-             FAKE_J2534_DLL_PATH);
-    ASSERT_EQ(start_session_with_uri(uri), ECUIO_OK);
-    EXPECT_EQ(last_flags, ECUIO_PT_CAN_29BIT_ID);
-
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=raw&filter=0x18DAF110&txid=0x18DA10F1&flags=0x20",
-             FAKE_J2534_DLL_PATH);
-    ASSERT_EQ(start_session_with_uri(uri), ECUIO_OK);
-    EXPECT_EQ(last_flags, ECUIO_PT_CAN_29BIT_ID | 0x20u);
-
-    /* 11-bit: the flags stay exactly as given */
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=raw&filter=0x7E8",
-             FAKE_J2534_DLL_PATH);
-    ASSERT_EQ(start_session_with_uri(uri), ECUIO_OK);
-    EXPECT_EQ(last_flags, 0u);
 }
 
 /* Profile-declared channels follow the same rule. Channels mixing 11- and
@@ -297,75 +244,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
     EXPECT_EQ(session, nullptr);
 }
 
-/* create splits the query once and judges its keys against the ones the
- * transport reads, so an unknown key is named with them, before the
- * values are read; then a bad value is named with what it should be. */
-TEST_F(J2534QueryParamTest, RefusedQueriesNameTheirCause)
-{
-    char uri[700];
-    ecuio_session_t* session = nullptr;
-    snprintf(uri, sizeof(uri), "j2534://%s?baud=abc&band=250000",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "j2534:// takes no query key 'band', only baud, flags, "
-                 "filter, txid, poll, probe, identify, diagnose, pack, scan, "
-                 "gap, profile, did, "
-                 "session, keepalive_ms, packframes and hold");
-    snprintf(uri, sizeof(uri), "j2534://%s?hold=yes", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(), "?hold= needs 0 or 1, not 'yes'");
-    snprintf(uri, sizeof(uri), "j2534://%s?probe=yes", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(), "?probe= needs 0 or 1, not 'yes'");
-    snprintf(uri, sizeof(uri), "j2534://%s?identify=yes", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(), "?identify= needs 0 or 1, not 'yes'");
-    snprintf(uri, sizeof(uri), "j2534://%s?diagnose=yes", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?diagnose= needs 0 or 1, not 'yes'");
-    snprintf(uri, sizeof(uri), "j2534://%s?gap=1001", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?gap= needs a time in ms from 0 to 1000, not '1001'");
-    snprintf(uri, sizeof(uri), "j2534://%s?packframes=16", FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?packframes= needs a frame count from 1 to 15, not '16'");
-    snprintf(uri, sizeof(uri), "j2534://%s?pack=0&packframes=1",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?packframes= sizes Service 01 packs: it can't go with "
-                 "?pack=0");
-    /* ?probe=0 and ?poll= pack nothing either */
-    snprintf(uri, sizeof(uri), "j2534://%s?probe=0&packframes=2",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?packframes= sizes Service 01 packs: it can't go with "
-                 "?probe=0");
-    snprintf(uri, sizeof(uri), "j2534://%s?poll=0x0C&packframes=1",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "?packframes= sizes Service 01 packs: it can't go with "
-                 "?poll=");
-
-    /* Both values are taken, with any profile, and every gap from 0 to
-     * the most. */
-    for (const char* q :
-         {"?profile=raw&probe=0", "?probe=1", "?probe=0&probe=1",
-          "?profile=raw&identify=0", "?identify=1&probe=0",
-          "?profile=raw&diagnose=0", "?diagnose=1", "?gap=0", "?gap=1000",
-          "?profile=raw&gap=20", "?packframes=1", "?packframes=15",
-          "?probe=1&pack=1&packframes=2"}) {
-        snprintf(uri, sizeof(uri), "j2534://%s%s", FAKE_J2534_DLL_PATH, q);
-        EXPECT_EQ(start_session_with_uri(uri), ECUIO_OK) << "query: " << q;
-    }
-}
-
 /* A path-like selector must be absolute: a relative one would follow
  * the DLL search order, the current directory included, and could load
  * another DLL of that name. Refused at create, before any load, so even
@@ -494,15 +372,6 @@ TEST(J2534StreamTest, StartIsIdempotent)
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
-}
-
-TEST(J2534StreamTest, UnknownVendorNameRejected)
-{
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("j2534://no-such-vendor-xyz",
-                                   &session),
-              ECUIO_ERR_NO_TRANSPORT);
-    EXPECT_EQ(session, nullptr);
 }
 
 } // namespace

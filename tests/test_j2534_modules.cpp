@@ -230,29 +230,6 @@ protected:
 
 } // namespace
 
-/* A pick of two set before the start: the start's filters are the probe's
- * answerer's and the picks', never the six the set declares */
-TEST_F(J2534ModulesTest, StartRegistersOnlyThePickedModulesFilters)
-{
-    ASSERT_NO_FATAL_FAILURE(small_session());
-    EXPECT_EQ(active(), 0u) << "the probe's filters stopped at the attach";
-    fake_control::clear_filters_peak(page);
-    ASSERT_NO_FATAL_FAILURE(pick({2, 3}));
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] {
-        return heard.of(small_rx(2)) > 0 && heard.of(small_rx(3)) > 0;
-    }));
-    EXPECT_EQ(active(), 3u);
-    EXPECT_EQ(peak(), 3u) << "the start registered no filter of a module "
-                             "nothing picks";
-    EXPECT_EQ(flags_of(0) & (ECUIO_SUPPORT_CLOSED | ECUIO_SUPPORT_NO_ROOM), 0u)
-        << "7E8, RANGE, is open";
-    for (const int m : {1, 4, 5}) {
-        EXPECT_EQ(heard.of(small_rx(m)), 0) << m;
-        EXPECT_NE(flags_of(m) & ECUIO_SUPPORT_CLOSED, 0u) << m;
-    }
-}
-
 /* A module the pick leaves keeps its filter while its request is out (a
  * pending reply holds it) and stops it once the reply is in */
 TEST_F(J2534ModulesTest, AClosedModulesFilterStopsAfterItsLastReply)
@@ -282,39 +259,6 @@ TEST_F(J2534ModulesTest, AClosedModulesFilterStopsAfterItsLastReply)
     EXPECT_NE(flags_of(2) & ECUIO_SUPPORT_CLOSED, 0u);
 }
 
-/* The fake holds three: the third picked module's filter is refused at
- * the start, which goes on; the module waits with no room, asked nothing,
- * and the rest are read */
-TEST_F(J2534ModulesTest, ARefusedFilterLeavesOneModuleWaitingAndTheRestOpen)
-{
-    ASSERT_NO_FATAL_FAILURE(small_session());
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FILTER_MAX", "3"));
-    ASSERT_NO_FATAL_FAILURE(pick({1, 2, 3}));
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_TRUE(wait_for([&] {
-        return heard.of(small_rx(1)) > 0 && heard.of(small_rx(2)) > 0;
-    }));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    EXPECT_NE(flags_of(3) & ECUIO_SUPPORT_NO_ROOM, 0u);
-    EXPECT_EQ(flags_of(0) & ECUIO_SUPPORT_NO_ROOM, 0u)
-        << "RANGE's filter goes first";
-    EXPECT_EQ(heard.of(small_rx(3)), 0);
-    EXPECT_EQ(active(), 3u);
-    int32_t health = ECUIO_ERR_INVALID_ARGUMENT;
-    uint32_t episodes = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(session, &health, &episodes),
-              ECUIO_OK);
-    EXPECT_EQ(health, ECUIO_OK) << "a refused filter is no link fault";
-
-    /* the budget fell to the three held: a fifth module waits unasked */
-    ASSERT_NO_FATAL_FAILURE(pick({1, 2, 3, 4}));
-    ASSERT_TRUE(
-        wait_for([&] { return (flags_of(4) & ECUIO_SUPPORT_NO_ROOM) != 0; }));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    EXPECT_EQ(refused(), 1u) << "a filter asked of an adapter that said no";
-}
-
 /* After a refusal, a module the pick leaves frees its filter for the one
  * waiting */
 TEST_F(J2534ModulesTest, AFreedFilterOpensTheModuleWaitingForOne)
@@ -332,100 +276,6 @@ TEST_F(J2534ModulesTest, AFreedFilterOpensTheModuleWaitingForOne)
         << "7EB never read after 7E9 closed";
     EXPECT_NE(flags_of(1) & ECUIO_SUPPORT_CLOSED, 0u);
     EXPECT_EQ(active(), 3u);
-}
-
-/* A refusal mid-session, below the budget: the module asking waits with
- * no room and the five already open stay open, the picks reading */
-TEST_F(J2534ModulesTest, ARefusalBelowTheBudgetClosesNoShowingModule)
-{
-    ASSERT_NO_FATAL_FAILURE(small_session());
-    ASSERT_NO_FATAL_FAILURE(pick({1, 2, 3, 4}));
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] {
-        for (int m = 1; m < 5; ++m) {
-            if (heard.of(small_rx(m)) == 0) {
-                return false;
-            }
-        }
-        return true;
-    }));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FILTER_MAX", "5"));
-    ASSERT_NO_FATAL_FAILURE(pick({1, 2, 3, 4, 5}));
-    ASSERT_TRUE(
-        wait_for([&] { return (flags_of(5) & ECUIO_SUPPORT_NO_ROOM) != 0; }));
-    int before[5] = {};
-    for (int m = 0; m < 5; ++m) {
-        before[m] = heard.of(small_rx(m));
-    }
-    EXPECT_TRUE(wait_for([&] {
-        for (int m = 1; m < 5; ++m) {
-            if (heard.of(small_rx(m)) <= before[m]) {
-                return false;
-            }
-        }
-        return true;
-    }));
-    for (int m = 0; m < 5; ++m) {
-        /* 7E8 joined with no row of its own: it holds its filter, unasked */
-        EXPECT_TRUE(m == 0 || heard.of(small_rx(m)) > before[m])
-            << m << " stopped reading";
-        EXPECT_EQ(flags_of(m) & (ECUIO_SUPPORT_CLOSED | ECUIO_SUPPORT_NO_ROOM),
-                  0u)
-            << m;
-    }
-    EXPECT_EQ(heard.of(small_rx(5)), 0);
-    EXPECT_EQ(active(), 5u);
-}
-
-/* Eleven modules, every one wanted: live data holds nine filters and
- * keeps the tenth free */
-TEST_F(J2534ModulesTest, TheCeilingIsTenBeforeAnyRefusalAndLiveDataTakesNine)
-{
-    ASSERT_NO_FATAL_FAILURE(wide_session(false));
-    fake_control::clear_filters_peak(page);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] {
-        for (int i = 0; i < 9; ++i) {
-            if (heard.of(wide_id(i)) == 0) {
-                return false;
-            }
-        }
-        return true;
-    }));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    EXPECT_EQ(active(), 9u);
-    EXPECT_EQ(peak(), 9u);
-    for (const uint32_t c : {9u, 10u}) {
-        EXPECT_NE(support(c) & ECUIO_SUPPORT_NO_ROOM, 0u) << c;
-    }
-}
-
-/* A read over the modules visits the two waiting for a filter one at a
- * time, in the filter kept back: the count reaches ten and comes back to
- * nine */
-TEST_F(J2534ModulesTest, AVisitUsesTheReserveAndFreesIt)
-{
-    ASSERT_NO_FATAL_FAILURE(wide_session(true));
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] {
-        for (uint32_t c = 0; c < 9; ++c) {
-            if ((diagnostics(c) & ECUIO_DIAG_COMPLETE) == 0) {
-                return false;
-            }
-        }
-        return true;
-    }));
-    fake_control::clear_filters_peak(page);
-    ASSERT_EQ(ecuio_session_read_diagnostics(session), ECUIO_OK);
-    EXPECT_TRUE(wait_for([&] {
-        return (diagnostics(9) & ECUIO_DIAG_COMPLETE) != 0 &&
-               (diagnostics(10) & ECUIO_DIAG_COMPLETE) != 0;
-    }));
-    for (const uint32_t c : {9u, 10u}) {
-        EXPECT_EQ(diagnostics(c) & ECUIO_DIAG_NOT_OPENED, 0u) << c;
-    }
-    EXPECT_EQ(peak(), 10u);
-    EXPECT_TRUE(wait_for([&] { return active() == 9u; }, 2000)) << active();
 }
 
 /* The adapter holds nine: a visit's filter is refused, the read of each

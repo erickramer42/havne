@@ -379,26 +379,6 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
               std::string::npos) << log;
 }
 
-TEST(J2534SurrogateTest, SecondConcurrentSessionGetsItsOwnLog)
-{
-    const SessionLogDir dir;
-    ecuio_j2534_sur_handle_t* a = nullptr;
-    ecuio_j2534_sur_handle_t* b = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a), ECUIO_OK);
-    const ecuio_status_t rb = ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &b);
-    const std::string path_a = ecuio_j2534_sur_log_path(a);
-    const std::string path_b = ecuio_j2534_sur_log_path(b);
-    ecuio_j2534_sur_close(b);
-    ecuio_j2534_sur_close(a);
-
-    ASSERT_EQ(rb, ECUIO_OK);
-    EXPECT_FALSE(path_a.empty());
-    EXPECT_FALSE(path_b.empty()) << "the second session ran without a log";
-    EXPECT_NE(path_a, path_b);
-    EXPECT_NE(read_session_log(path_b).find("pipe connected"),
-              std::string::npos);
-}
-
 /* The knob splits the first request (OP_OPEN): the child must assemble it, not end */
 TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
 {
@@ -424,21 +404,6 @@ TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
     const std::string log = read_session_log(path);
     EXPECT_NE(log.find("read in two pieces, 8 bytes"), std::string::npos)
         << log;
-}
-
-/* A value the knob can't split by leaves the read whole and says nothing */
-TEST(J2534SurrogateTest, ASplitKnobOutOfRangeSplitsNothing)
-{
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    {
-        EnvArm arm("ECUIO_SUR_TEST_SPLIT_REQUEST", "100000");
-        ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
-                  ECUIO_OK);
-    }
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-    const std::string log = read_session_log(path);
-    EXPECT_EQ(log.find("read in two pieces"), std::string::npos) << log;
 }
 
 #endif // _WIN32

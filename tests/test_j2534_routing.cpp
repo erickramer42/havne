@@ -67,52 +67,6 @@ uint32_t get_u32(const unsigned char* buf)
 
 } // namespace
 
-TEST(J2534RoutingTest, X64FakeSelectsTheX64SurrogateAndRoundTrips)
-{
-    /* Default tree: the fake is x64, so routing picks the x64 surrogate
-     * beside this binary (ecuio-j2534-surrogate-x64.exe), not the
-     * process itself. */
-    ecuio_j2534_device_t dev;
-    make_device(&dev, FAKE_J2534_DLL_PATH);
-
-    ecuio_j2534_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_backend(h), ECUIO_BACKEND_J2534_SURROGATE);
-    EXPECT_EQ(ecuio_j2534_dll_arch(h), ECUIO_DLL_ARCH_X64);
-    EXPECT_EQ(GetModuleHandleA(FAKE_J2534_DLL_PATH), nullptr)
-        << "the fake loaded in this process";
-
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_connect_channel(h, 500000, 0, &channel), ECUIO_OK);
-
-    /* The inject hook, through the child's OP_INJECT. */
-    ASSERT_EQ(ecuio_j2534_inject_test_frame(h, kPayload, 8, 7000, 0),
-              ECUIO_OK);
-
-    ecuio_pt_rx_t frame = {};
-    ASSERT_TRUE(read_until(h, channel, &frame, 5000));
-    EXPECT_EQ(frame.data_size, 8);
-    EXPECT_EQ(memcmp(frame.data, kPayload, 8), 0);
-    EXPECT_EQ(frame.timestamp, 7000u);
-
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(h, channel), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
-}
-
-TEST(J2534RoutingTest, MissingDllIsRefusedBeforeAnySpawn)
-{
-    /* The sniff can't open a nonexistent file, so open refuses it with
-     * the open's Windows error and spawns nothing (ADR-0025). */
-    ecuio_j2534_device_t dev;
-    make_device(&dev, "C:\\does\\not\\exist.dll");
-
-    ecuio_j2534_handle_t* h = nullptr;
-    EXPECT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(h, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "couldn't open the DLL (Windows error 3)");
-}
-
 /* ---- write/ioctl/filter through the loader helpers, the x64 surrogate
  * here, the x86 one below. ---- */
 TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)

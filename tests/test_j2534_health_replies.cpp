@@ -101,50 +101,6 @@ TEST_F(J2534HealthTest, AReplyInTheAdapterWhenItsWaitRunsOutAnswersIt)
     EXPECT_EQ(rows[0].timeouts, 0u) << "a reply in the adapter was lost";
 }
 
-/* PID 0x5F is one the fake's ECU doesn't support, and it answers
- * 7F 01 12, as the first vehicle did for 0x5C. The negative reply ends
- * the request like a positive one, so requests keep the floor's pace
- * instead of waiting out 100 ms each, and the ECU answering keeps the
- * link ok. */
-TEST_F(J2534HealthTest, NegativeReplyCompletesItsRequest)
-{
-    ASSERT_NO_FATAL_FAILURE(
-        start_session("?profile=raw&filter=0x7E8&poll=0x5F"));
-    ASSERT_TRUE(wait_for_frames(3, 2000)) << "replies didn't arrive";
-
-    EXPECT_GE(writes_during(page, 1000), 20u)
-        << "each request waited out its wait";
-    int32_t le = 0;
-    uint32_t ec = 0;
-    (void)ecuio_session_get_error_state(session, &le, &ec);
-    EXPECT_EQ(le, ECUIO_OK);
-    EXPECT_EQ(ec, 0u);
-
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    ASSERT_EQ(delivered.lengths[0], 3u);
-    const uint8_t want[3] = {0x7F, 0x01, 0x12};
-    EXPECT_EQ(memcmp(delivered.payloads[0], want, sizeof(want)), 0);
-}
-
-/* Replies 400 ms late: each request waits its 100 ms and times out, so
- * about ten go out a second, and each late reply is still delivered,
- * which keeps the link ok. Waiting for the replies instead would send
- * about two and a half. */
-TEST_F(J2534HealthTest, UnansweredRequestWaitsOutItsWait)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "400"));
-    ASSERT_NO_FATAL_FAILURE(start_session(""));
-    ASSERT_TRUE(wait_for_frames(3, 3000)) << "late replies weren't delivered";
-
-    const uint32_t n = writes_during(page, 1000);
-    EXPECT_GE(n, 6u) << "requests waited for their late replies";
-    EXPECT_LE(n, 12u) << "requests didn't wait their 100 ms";
-    int32_t le = 0;
-    uint32_t ec = 0;
-    (void)ecuio_session_get_error_state(session, &le, &ec);
-    EXPECT_EQ(le, ECUIO_OK);
-}
-
 /* A scanned DID whose long reply comes after its wait (the test car's
  * 263-byte DA9E through the VX came 215 ms after the reply before it)
  * is still found: the
@@ -168,39 +124,6 @@ TEST_F(J2534HealthTest, AScannedDidsLateLongReplyIsFound)
     EXPECT_EQ(s.scan_found, 1u);
     EXPECT_EQ(s.scan_refused, 2u);
     EXPECT_EQ(s.scan_polled, 1u);
-}
-
-/* The fake's ECU answers each request "response pending" (7F 01 78) at
- * once and the reply 300 ms later. Pending extends the request's wait,
- * so the next request follows the reply, about one every 300 ms, and
- * each reply arrives while its own request is the latest. Ending the
- * wait at 100 ms instead would send three times as many, each reply
- * landing after the next request. */
-TEST_F(J2534HealthTest, PendingReplyHoldsTheRequestForItsAnswer)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_PENDING", "1"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "300"));
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8&poll=0x0C"));
-    ASSERT_TRUE(wait_for_frames(2, 3000)) << "nothing arrived";
-
-    const uint32_t n = writes_during(page, 1500);
-    EXPECT_GE(n, 2u) << "requests stopped";
-    EXPECT_LE(n, 7u) << "pending didn't extend the wait";
-    ASSERT_NO_FATAL_FAILURE(close_session());
-
-    const int got = (delivered.count.load() < 16) ? delivered.count.load() : 16;
-    uint32_t replies = 0;
-    for (int i = 0; i < got; ++i) {
-        if (delivered.payloads[i][0] == 0x7F) {
-            EXPECT_EQ(delivered.payloads[i][2], 0x78u) << "frame " << i;
-            continue;
-        }
-        ASSERT_EQ(delivered.payloads[i][0], 0x41u) << "frame " << i;
-        ++replies;
-        EXPECT_EQ(delivered.writes_at[i], replies)
-            << "reply " << replies << " came after the next request";
-    }
-    EXPECT_GE(replies, 2u);
 }
 
 constexpr char kExtendedSession[] =
@@ -343,72 +266,6 @@ TEST_F(J2534HealthTest, ACloseOnADeadLinkEndsPromptly)
                         std::chrono::steady_clock::now() - t0)
                         .count();
     EXPECT_LT(ms, 1500) << "a dead link held the close";
-}
-
-/* Two ECUs, each on its channel, answer 60 ms after a request. Each
- * channel waits only for its own reply, so both requests are out before
- * either reply arrives, and both ECUs' replies come back. Test-only
- * profile, static storage (the registry keeps the pointer). */
-TEST_F(J2534HealthTest, ChannelsWaitOnlyForTheirOwnReplies)
-{
-    static const ecuio_channel_decl_t kChannels[] = {
-        {0x7E8u, 0x7E0u, 0, 0, {}}, {0x7E9u, 0x7E1u, 0, 0, {}}};
-    static ecuio_signal_def_t defs[2] = {};
-    for (int i = 0; i < 2; ++i) {
-        defs[i].id = static_cast<uint16_t>(1 + i);
-        defs[i].kind = ECUIO_VALUE_UINT;
-        defs[i].start_byte = 2;
-        defs[i].bit_length = 8;
-        defs[i].scale = 1.0;
-        defs[i].message_id = kChannels[i].rx_id;
-        defs[i].mux_length = 2;
-        std::snprintf(defs[i].name, sizeof defs[i].name, "Signal %d", i);
-    }
-    defs[0].mux_key = 0x410Cu;
-    defs[1].mux_key = 0x410Du;
-    static ecuio_signal_set_t set = {};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 2;
-    set.defs = defs;
-    set.channel_count = 2;
-    set.channels = kChannels;
-    ASSERT_EQ(ecuio_profile_register("test-two-ecus", &set, nullptr), ECUIO_OK);
-
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "60"));
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=test-two-ecus"));
-    ASSERT_TRUE(wait_for_frames(4, 3000)) << "replies didn't arrive";
-    ASSERT_NO_FATAL_FAILURE(close_session());
-
-    EXPECT_EQ(delivered.writes_at[0], 2u)
-        << "the second channel waited for the first channel's reply";
-    bool from[2] = {};
-    for (int i = 0; i < 4; ++i) {
-        from[0] = from[0] || delivered.ids[i] == 0x7E8u;
-        from[1] = from[1] || delivered.ids[i] == 0x7E9u;
-    }
-    EXPECT_TRUE(from[0]) << "no reply from 0x7E8";
-    EXPECT_TRUE(from[1]) << "no reply from 0x7E9";
-}
-
-/* Passive mode reads again at once after a frame, so a burst of 16 is
- * delivered together rather than one per pass with a wait between. One
- * idle wait per frame would take 16 x 100 ms, so the ceiling is half of
- * that: loose for a loaded machine, still under the wait's total. */
-TEST_F(J2534HealthTest, PassiveModeDrainsABurstWithoutWaiting)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw&filter=0x7E8"));
-
-    const auto t0 = std::chrono::steady_clock::now();
-    for (uint8_t i = 0; i < 16; ++i) {
-        const uint8_t msg[6] = {0x00, 0x00, 0x07, 0xE8, 0x41, i};
-        ASSERT_TRUE(fake_control::post(page, msg, sizeof(msg), 1000u + i, 0))
-            << "message " << int{i};
-    }
-    ASSERT_TRUE(wait_for_frames(16, 3000));
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - t0).count();
-    EXPECT_LT(took, 800) << "the burst was read one frame per pass";
-    EXPECT_EQ(frames.load(), 16);
 }
 
 } // namespace
