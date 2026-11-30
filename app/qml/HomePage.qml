@@ -408,7 +408,7 @@ Rectangle {
                             flat: true
                             enabled: !Bridge.disconnecting
                             text: Bridge.disconnecting ? qsTr("Disconnecting…") : qsTr("Disconnect")
-                            onClicked: Bridge.disconnectSession()
+                            onClicked: WriteGuard.disconnect()
                         }
                     }
                 }

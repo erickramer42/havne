@@ -64,6 +64,7 @@ Page {
         }
         function onConnectedChanged() {
             root.confirming = false
+            root.operating = null
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
@@ -160,6 +161,49 @@ Page {
         repeat: true
         running: root.conversations.some(c => c.delayEndsMs > root.nowMs)
         onTriggered: root.nowMs = Theme.now().getTime()
+    }
+
+    property var plans: JSON.parse(JSON.stringify(Bridge.operation.plans))
+    property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
+    readonly property var copies: JSON.parse(JSON.stringify(Bridge.operation.copies))
+    readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
+    property var operating: null
+    property string operationNote: ""
+    function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
+    function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
+    function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
+    readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
+    function operationOpen(plan, kind) {
+        operating = { plan: plan, kind: kind,
+                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
+        operationNote = ""
+        if (kind !== "dump")
+            Bridge.operation.refreshCopies()
+        flick.contentY = 0
+    }
+    function recoverOpen(ecu) {
+        const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
+        if (plan !== undefined)
+            operationOpen(plan, "recover")
+    }
+    function operationStart(ask) {
+        const r = Bridge.operation.start(ask)
+        operationNote = r.ok ? "" : r.words
+    }
+    function operationCancel() {
+        const r = Bridge.operation.cancel()
+        operationNote = r.words
+    }
+    Connections {
+        target: Bridge.operation
+        function onStarted(ok, words) {
+            if (!ok)
+                root.operationNote = words
+        }
+        function onEnded(end, words) {
+            root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
+                                              : qsTr("Ended %1").arg(end)
+        }
     }
 
     function clearCodes() {
@@ -600,6 +644,25 @@ Page {
                     }
                 }
 
+                OperationPanel {
+                    objectName: "operationPanel"
+                    visible: root.operating !== null && Bridge.connected
+                    Layout.fillWidth: true
+                    plan: root.operating !== null ? root.operating.plan : ({})
+                    kind: root.operating !== null ? root.operating.kind : ""
+                    lines: root.operating !== null ? root.operating.lines : []
+                    copies: root.copies
+                    runState: root.operationState
+                    running: Bridge.operation.running
+                    fileOffered: !Theme.mobile
+                    note: root.operationNote
+                    pickedFile: imageDialog.picked
+                    onStartChosen: ask => root.operationStart(ask)
+                    onCancelChosen: root.operationCancel()
+                    onCloseChosen: root.operating = null
+                    onFileWanted: imageDialog.open()
+                }
+
                 // The unlock's question, in place and scrolling with the
                 // cards: core's words in full, then the word itself
                 UnlockDialog {
@@ -657,7 +720,7 @@ Page {
 
                 Repeater {
                     model: root.ecus
-                    delegate: EcuCard {}
+                    delegate: EcuCard { host: root }
                 }
 
                 // A typed code's title (ADR-0044): with or without a session
@@ -700,271 +763,10 @@ Page {
         }
     }
 
-    // One ECU's report
-    component EcuCard: Rectangle {
-        id: card
-        required property var modelData
-        readonly property var ecu: modelData
-        // The module's conversation, null where no plugin talks to it
-        readonly property var conversation: root.conversationOf(modelData)
-
-        objectName: "ecu_" + ecu.ecu
-        Layout.fillWidth: true
-        implicitHeight: body.implicitHeight + 2 * Theme.pageMargin
-        radius: Theme.radius
-        color: Theme.surface
-
-        ColumnLayout {
-            id: body
-            anchors.fill: parent
-            anchors.margins: Theme.pageMargin
-            spacing: 10
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spacing
-                Label {
-                    textFormat: Text.PlainText
-                    text: qsTr("ECU %1").arg(card.ecu.ecu)
-                    font.pixelSize: Theme.fontEmphasis
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
-                Label {
-                    textFormat: Text.PlainText
-                    objectName: "ecuState"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.ecuState(card.ecu)
-                    color: Theme.textDim
-                }
-                // A plugin that talks to this module: the question's way in
-                ThemedButton {
-                    objectName: "unlockOpen"
-                    visible: root.canUnlock(card.conversation) && root.unlocking !== card.conversation.channel
-                    enabled: root.unlocking < 0
-                    flat: true
-                    compact: true
-                    Layout.minimumWidth: Theme.touchTarget
-                    text: qsTr("Unlock…")
-                    Accessible.name: qsTr("Unlock ECU %1").arg(card.ecu.ecu)
-                    onClicked: root.unlockOpen(card.conversation)
-                }
-            }
-            // What the plugin's unlock of this module did, and why not
-            Label {
-                textFormat: Text.PlainText
-                objectName: "unlockState"
-                visible: text !== ""
-                text: root.unlockText(card.conversation)
-                color: card.conversation !== null && card.conversation.unlock === "unlocked" ? Theme.success : Theme.warning
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-
-            // The last clear's outcome, above the read that followed it
-            Label {
-                textFormat: Text.PlainText
-                objectName: "clearState"
-                visible: text !== ""
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: root.clearText(card.ecu)
-                color: card.ecu.clear === "cleared" ? Theme.success : Theme.warning
-            }
-
-            ColumnLayout {
-                visible: card.ecu.asked
-                Layout.fillWidth: true
-                spacing: 10
-
-                // The check-engine light (the MIL), from readiness
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacing
-                    Rectangle {
-                        implicitWidth: 12
-                        implicitHeight: 12
-                        radius: 6
-                        color: root.milColor(card.ecu)
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        objectName: "milLabel"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: root.milText(card.ecu)
-                        color: Theme.text
-                    }
-                }
-
-                SectionLabel { text: qsTr("Trouble codes") }
-                Repeater {
-                    model: card.ecu.lists
-                    delegate: ColumnLayout {
-                        id: listRow
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label {
-                            textFormat: Text.PlainText
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.listTitle(listRow.modelData.key) + "  ·  " +
-                                  root.listHint(listRow.modelData.key)
-                            color: Theme.textDim
-                            font.pixelSize: Theme.fontCaption
-                        }
-                        Label {
-                            textFormat: Text.PlainText
-                            objectName: "codes_" + listRow.modelData.key
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.codesText(listRow.modelData)
-                            // An empty family is a bitmap face on Windows
-                            font.family: listRow.modelData.codes.length > 0 ? Theme.monoFamily
-                                                                            : root.font.family
-                            font.pixelSize: listRow.modelData.codes.length > 0 ? Theme.fontEmphasis : Theme.fontBody
-                            color: listRow.modelData.codes.length > 0 ? Theme.text : Theme.textDim
-                        }
-                        Label {
-                            textFormat: Text.PlainText
-                            objectName: "titles_" + listRow.modelData.key
-                            visible: text !== ""
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.titlesText(listRow.modelData)
-                            color: Theme.textDim
-                            font.pixelSize: Theme.fontCaption
-                        }
-                    }
-                }
-
-                EnhancedCodesSection {
-                    ecu: card.ecu
-                    plainFamily: root.font.family
-                }
-
-                SectionLabel {
-                    text: card.ecu.readiness === "answered"
-                          ? qsTr("Readiness monitors · %1").arg(root.readinessSummary(card.ecu))
-                          : qsTr("Readiness monitors")
-                }
-                Label {
-                    textFormat: Text.PlainText
-                    visible: card.ecu.readiness === "answered" && card.ecu.monitors.length === 0
-                    text: qsTr("The ECU reports none")
-                    color: Theme.textDim
-                }
-                // One row a monitor: its name, this drive cycle's state
-                // (PID 41, once answered: a column with its head) and
-                // its state since the last clear (PID 01). A grid, so
-                // the states line up under their heads; a hidden cell
-                // takes no place, so without PID 41 a row is two cells.
-                GridLayout {
-                    id: monitorGrid
-                    objectName: "monitors"
-                    readonly property bool cycleShown: card.ecu.cycle === "answered"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: root.rowsMaxWidth
-                    visible: card.ecu.monitors.length > 0
-                    columns: cycleShown ? 3 : 2
-                    columnSpacing: Theme.spacing
-                    rowSpacing: 2
-                    Item {
-                        visible: monitorGrid.cycleShown
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        visible: monitorGrid.cycleShown
-                        text: qsTr("This drive")
-                        color: Theme.textDim
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        visible: monitorGrid.cycleShown
-                        text: qsTr("Since clear")
-                        color: Theme.textDim
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Repeater {
-                        // three cells a monitor: name, this drive, since the clear
-                        model: card.ecu.monitors.length * 3
-                        delegate: Label {
-                            textFormat: Text.PlainText
-                            id: monitorCell
-                            required property int index
-                            readonly property var monitor: card.ecu.monitors[Math.floor(index / 3)]
-                            readonly property int column: index % 3
-                            objectName: column === 1 ? "monitorCycle"
-                                      : column === 2 ? "monitorState" : "monitorName"
-                            visible: column !== 1 || monitorGrid.cycleShown
-                            Layout.fillWidth: column === 0
-                            elide: column === 0 ? Text.ElideRight : Text.ElideNone
-                            text: column === 0 ? monitor.name
-                                  : column === 1 ? root.cycleText(monitor)
-                                  : monitor.complete ? qsTr("Complete") : qsTr("Incomplete")
-                            color: column === 0 ? Theme.text
-                                   : column === 1 ? (!monitor.cycleEnabled ? Theme.textDim
-                                                     : monitor.cycleComplete ? Theme.success
-                                                     : Theme.warning)
-                                   : monitor.complete ? Theme.success : Theme.warning
-                        }
-                    }
-                }
-
-                SectionLabel { text: qsTr("Freeze frame") }
-                Label {
-                    textFormat: Text.PlainText
-                    objectName: "freezeLabel"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.freezeText(card.ecu.freeze)
-                    color: card.ecu.freeze.stored ? Theme.text : Theme.textDim
-                }
-                ColumnLayout {
-                    objectName: "freezeValues"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: root.rowsMaxWidth
-                    spacing: 2
-                    Repeater {
-                        model: card.ecu.freeze.values
-                        delegate: RowLayout {
-                            id: valueRow
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: Theme.spacing
-                            Label {
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: valueRow.modelData.name
-                                color: Theme.text
-                            }
-                            Label {
-                                textFormat: Text.PlainText
-                                objectName: "freezeValue"
-                                text: root.valueText(valueRow.modelData.value,
-                                                     valueRow.modelData.decimals,
-                                                     valueRow.modelData.unit)
-                                font.family: Theme.monoFamily
-                                color: Theme.text
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    component SectionLabel: Label {
-        textFormat: Text.PlainText
-        Layout.fillWidth: true
-        Layout.topMargin: 4
-        font.pixelSize: Theme.fontCaption
-        font.weight: Font.DemiBold
-        color: Theme.textDim
+    DocumentOpenDialog {
+        id: imageDialog
+        property string picked: ""
+        title: qsTr("Choose the image to write back")
+        onAccepted: picked = Bridge.operation.localPathOf(selectedFile)
     }
 }

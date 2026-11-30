@@ -6,6 +6,8 @@
 #include <gtest/gtest.h>
 
 #include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QThread>
 
 #include "sessionbridge.h"
@@ -97,6 +99,37 @@ QStringList keysOf(const QVariantList& lines)
         keys << l.toMap().value(QStringLiteral("key")).toString();
     }
     return keys;
+}
+
+struct CopyAnswer {
+    bool ok = false;
+    QString name;
+    QString words;
+};
+
+template <typename Act> CopyAnswer copyAnswerOf(OperationFlow* op, Act act)
+{
+    CopyAnswer a;
+    bool came = false;
+    QObject scope;
+    QObject::connect(op, &OperationFlow::copyAnswered, &scope,
+                     [&](const QString&, const QString& name, bool ok,
+                         const QString& words) {
+                         a = {ok, name, words};
+                         came = true;
+                     });
+    act();
+    EXPECT_TRUE(spinUntil([&]() { return came; }, 10000, 20));
+    return a;
+}
+
+QStringList copyNames(OperationFlow* op)
+{
+    QStringList names;
+    for (const QVariant& c : op->copies()) {
+        names << c.toMap().value(QStringLiteral("name")).toString();
+    }
+    return names;
 }
 
 } // namespace
@@ -194,6 +227,48 @@ TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
                      });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "canceled");
     EXPECT_FALSE(r.op()->cancel().value("ok").toBool()) << "nothing runs";
+}
+
+TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
+{
+    Running r;
+    ASSERT_TRUE(r.up(session_operation::made().json()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    ASSERT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "saved");
+    ASSERT_TRUE(
+        spinUntil([&]() { return r.op()->copies().size() == 1; }, 10000, 20));
+    const QString name = copyNames(r.op()).first();
+    OperationFlow* op = r.op();
+
+    CopyAnswer a = copyAnswerOf(op, [&]() { op->verifyCopy(name); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+
+    QTemporaryDir out;
+    const QUrl to = QUrl::fromLocalFile(out.filePath(QStringLiteral("kept")));
+    a = copyAnswerOf(op, [&]() { op->exportCopy(name, to); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_EQ(a.name, name);
+
+    a = copyAnswerOf(op, [&]() { op->removeCopy(name); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_TRUE(spinUntil([&]() { return op->copies().isEmpty(); }, 10000, 20));
+
+    a = copyAnswerOf(op, [&]() { op->importCopy(to); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_EQ(a.name, name);
+    EXPECT_TRUE(spinUntil([&]() { return copyNames(op) == QStringList{name}; },
+                          10000, 20));
+
+    QFile junk(out.filePath(QStringLiteral("junk")));
+    ASSERT_TRUE(junk.open(QIODevice::WriteOnly));
+    junk.write("not a copy");
+    junk.close();
+    a = copyAnswerOf(
+        op, [&]() { op->importCopy(QUrl::fromLocalFile(junk.fileName())); });
+    EXPECT_FALSE(a.ok);
+    EXPECT_FALSE(a.words.isEmpty());
+    a = copyAnswerOf(op, [&]() { op->removeCopy(QStringLiteral("../x")); });
+    EXPECT_FALSE(a.ok);
 }
 
 #endif // _WIN32

@@ -1,0 +1,223 @@
+import QtQuick
+import QtTest
+import App
+
+TestCase {
+    id: testCase
+    name: "Operation"
+    when: windowShown
+    width: 320
+    height: 1600
+
+    readonly property var dumpPlan: ({ index: 0, id: "copy", title: "Copy the calibration", kind: "dump",
+                                       ecu: "0x7E8", restores: false, restoreOnly: false, clears: false })
+    readonly property var flashPlan: ({ index: 1, id: "write", title: "Write the calibration", kind: "flash",
+                                        ecu: "0x7E8", restores: true, restoreOnly: false, clears: false })
+    readonly property var heldEntry: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
+                                        image: "", words: "" })
+    readonly property var lines: [
+        { key: "power-read", words: "Keep the battery charged.", action: false },
+        { key: "road-use", words: "Don't drive it until it ends.", action: true }
+    ]
+
+    Component {
+        id: panelMaker
+        OperationPanel { width: 320 }
+    }
+    Component {
+        id: pageMaker
+        DiagnosticsPage { width: 320; height: 1600 }
+    }
+    Component {
+        id: bandMaker
+        HeldBand { width: 320 }
+    }
+    Component {
+        id: questionMaker
+        WriteQuestion { width: 320 }
+    }
+    Component {
+        id: mainComponent
+        Main {}
+    }
+    SignalSpy { id: spy }
+
+    function init() {
+        failOnWarning(/^qrc:\/qt\/qml\/App\//)
+    }
+    function cleanup() {
+        spy.target = null
+        spy.signalName = ""
+        spy.clear()
+        WriteGuard.writing = Qt.binding(() => Bridge.operation.writing)
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+    }
+    function find(item, name) {
+        const found = findChild(item, name)
+        verify(found, name + " exists")
+        return found
+    }
+    function within(item, edge) {
+        const box = item.mapToItem(edge, 0, 0)
+        return box.x >= -0.5 && box.x + item.width <= edge.width + 0.5
+    }
+    function panel(props) {
+        const p = createTemporaryObject(panelMaker, testCase.parent,
+                                        Object.assign({ plan: flashPlan, kind: "flash", lines: lines }, props))
+        verify(p)
+        return p
+    }
+
+    function test_theLinesShowInFullAndTheStartWaitsForParked() {
+        const p = panel({})
+        compare(find(p, "operationLine_road-use").text, "Don't drive it until it ends.")
+        compare(find(p, "operationLine_road-use").color, Theme.warning)
+        const start = find(p, "operationStart")
+        compare(start.text, "Flash this module")
+        verify(!start.enabled, "not before parked is ticked")
+        find(p, "operationParked").checked = true
+        verify(start.enabled, "a flash's own-restore source is chosen by default")
+        spy.target = p
+        spy.signalName = "startChosen"
+        start.clicked()
+        compare(spy.count, 1)
+        const ask = spy.signalArguments[0][0]
+        compare(ask.kind, "flash")
+        compare(ask.index, 1)
+        verify(ask.own)
+        verify(ask.parked)
+        verify(ask.confirmed)
+    }
+
+    function test_aRestoreTakesACopyOfItsModuleOrAFile() {
+        const p = panel({ kind: "restore", fileOffered: true,
+                          copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },
+                                   { name: "b.havnedump", copy: true, ecu: "0x7E0" },
+                                   { name: "c.havnedump", copy: false, ecu: "0x7E8" }] })
+        compare(p.sources.map(s => s.key), ["copy", "file"])
+        compare(p.sources[0].name, "a.havnedump")
+        find(p, "operationParked").checked = true
+        compare(p.ask().image, "a.havnedump")
+        compare(p.ask().kind, "restore")
+        find(p, "operationSource").currentIndex = 1
+        verify(!find(p, "operationStart").enabled, "no file picked yet")
+        p.pickedFile = "C:/x/own.bin"
+        verify(find(p, "operationStart").enabled)
+        compare(p.ask().kind, "restore_file")
+        compare(p.ask().image, "C:/x/own.bin")
+    }
+
+    function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {
+        const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
+        verify(!find(p, "operationStart").visible)
+        verify(!find(p, "operationParked").visible)
+        verify(find(p, "operationCancel").visible)
+        compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
+        p.note = "the module's software is part-written: a cancel now would leave it so"
+        verify(find(p, "operationNote").visible)
+    }
+
+    function test_theCardOffersEachPlanAndTheQuestionOpensInPlace() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [dumpPlan, flashPlan]
+        const card = find(page, "ecu_0x7E8")
+        verify(find(card, "opDump_copy").visible)
+        verify(find(card, "opFlash_write").visible)
+        verify(find(card, "opRestore_write").visible)
+        verify(!find(card, "opRecover").visible)
+        find(card, "opFlash_write").clicked()
+        const open = find(page, "operationPanel")
+        verify(open.visible)
+        compare(open.kind, "flash")
+        verify(!find(card, "opDump_copy").enabled, "one question at a time")
+        waitForPolish(open)
+        verify(within(open, page), "the question fits 320 px")
+        find(open, "operationClose").clicked()
+        verify(!open.visible)
+    }
+
+    function test_aHeldModuleShowsItsRecoverAndTheBand() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.held = [heldEntry]
+        const card = find(page, "ecu_0x7E8")
+        verify(find(card, "heldState").visible)
+        find(card, "opRecover").clicked()
+        compare(find(page, "operationPanel").kind, "recover")
+        compare(find(find(page, "operationPanel"), "operationStart").text, "Recover this module")
+
+        const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })
+        verify(band.shown)
+        compare(find(band, "heldBandText").text,
+                "A module's software was left part-written: recover it before the vehicle is driven")
+        spy.target = band
+        spy.signalName = "recoverRequested"
+        find(band, "heldBandRecover").clicked()
+        compare(spy.signalArguments[0][0], "0x7E8")
+        waitForPolish(band)
+        verify(within(find(band, "heldBandRecover"), band), "Recover fits 320 px")
+        band.held = []
+        verify(!band.shown)
+    }
+
+    function test_theWriteQuestionKeepsWritingByDefault() {
+        const q = createTemporaryObject(questionMaker, testCase.parent, { quitting: false })
+        verify(find(q, "writeKeep").focus)
+        compare(find(q, "writeLeave").text, "Disconnect anyway")
+        q.quitting = true
+        compare(find(q, "writeLeave").text, "Quit anyway")
+        spy.target = q
+        spy.signalName = "keepChosen"
+        find(q, "writeKeep").clicked()
+        compare(spy.count, 1)
+        waitForPolish(q)
+        verify(within(find(q, "writeLeave"), q), "both fit 320 px")
+    }
+
+    function test_eachDisconnectAsksWhileWriting_data() {
+        return [{ tag: "header", button: "disconnectButton" },
+                { tag: "home", button: "homeDisconnect" },
+                { tag: "settings", button: "connectButton" },
+                { tag: "drive", button: "driveDisconnect" }]
+    }
+    function test_eachDisconnectAsksWhileWriting(row) {
+        const main = createTemporaryObject(mainComponent, testCase)
+        verify(main, "Main loads")
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => Bridge.connected, 5000)
+        const button = find(main.contentItem, row.button)
+        WriteGuard.writing = true
+        button.clicked()
+        compare(main.writeAsked, "disconnect")
+        verify(find(main.contentItem, "writeQuestion").visible)
+        verify(Bridge.connected, "nothing disconnected while writing")
+        find(main.contentItem, "writeKeep").clicked()
+        compare(main.writeAsked, "")
+        verify(Bridge.connected)
+        WriteGuard.writing = false
+        button.clicked()
+        compare(main.writeAsked, "")
+        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
+    }
+
+    function test_aQuitAsksWhileWriting() {
+        const main = createTemporaryObject(mainComponent, testCase)
+        verify(main, "Main loads")
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => Bridge.connected, 5000)
+        WriteGuard.writing = true
+        main.close()
+        verify(main.visible, "the window stays")
+        compare(main.writeAsked, "quit")
+        compare(find(main.contentItem, "writeLeave").text, "Quit anyway")
+        WriteGuard.writing = false
+        compare(main.writeAsked, "", "the question closes once the write ends")
+        main.close()
+        verify(!main.visible, "no write: the window closes")
+    }
+}

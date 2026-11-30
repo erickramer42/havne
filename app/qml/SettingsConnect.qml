@@ -77,7 +77,7 @@ ColumnLayout {
                      || (root.host.ownPart.idle && uriField.text !== "" && !Relay.running)
             onClicked: {
                 if (Bridge.connected) {
-                    Bridge.disconnectSession()
+                    WriteGuard.disconnect()
                     errorLabel.visible = false
                     root.logExplains = false
                     errorLabel.text = ""
