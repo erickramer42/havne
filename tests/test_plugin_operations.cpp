@@ -806,7 +806,7 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
          R"(true}])",
          ECUIO_CONFIRM_CLEAR_EVERY},
         {R"([{"request": "14 FF FF FF"}, {"request": "14 FF FF FF", )"
-         R"("modules": "all"}])",
+         R"("functional": true}])",
          ECUIO_CONFIRM_CLEAR_MODULES},
         {R"([{"request": "31 01 FF 02"}, {"request": "04", "functional": )"
          R"(true}, {"request": "14 FF FF FF", "modules": "all"}])",

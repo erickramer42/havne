@@ -110,21 +110,13 @@ std::string line_of(const std::vector<std::string>& lines,
 
 int64_t first_at(const Beside& m, const Bytes& q)
 {
-    for (size_t i = 0; i < m.heard.size(); ++i) {
-        if (m.heard[i] == q) {
-            return m.heard_at[i];
-        }
-    }
-    return -1;
+    const auto at = std::find(m.heard.begin(), m.heard.end(), q);
+    return at == m.heard.end() ? -1 : m.heard_at[at - m.heard.begin()];
 }
 
 size_t count_of(const Beside& m, const Bytes& q)
 {
-    size_t n = 0;
-    for (const Bytes& h : m.heard) {
-        n += h == q ? 1u : 0u;
-    }
-    return n;
+    return static_cast<size_t>(std::count(m.heard.begin(), m.heard.end(), q));
 }
 
 int64_t left_at(const Bench& b)
@@ -212,21 +204,26 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
         }
     }
 
-    const char* const own = R"([{"request": "14 FF FF FF"}])";
     const char* const no_burst = R"([{"request": "3E 80", "every_ms": 2000}])";
-    for (int row = 0; row < 2; ++row) {
+    const std::string f = R"({"request": "14 FF FF FF", "functional": true})";
+    const std::string closings[] = {R"([{"request": "14 FF FF FF"}])", kModules,
+                                    "[" + f + "]", "[" + f + "," + (kModules + 1)};
+    for (int row = 0; row < 4; ++row) {
         Bench c;
         c.node.s.kernel.on = true;
         c.beside.resize(1);
         ASSERT_NO_FATAL_FAILURE(
-            c.start(row == 0 ? made_of(1, false, own, 0)
-                             : made_of(1, false, kModules, 0, no_burst)));
+            c.start(row == 0 ? made_of(1, false, closings[row], 0)
+                             : made_of(1, false, closings[row], 0, no_burst)));
         ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
         const std::vector<Bytes> heard =
             row == 0 ? std::vector<Bytes>{}
                      : std::vector<Bytes>{kClear, kRead, kRead};
         EXPECT_EQ(c.beside[0].heard, heard) << row;
+        EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), 1) << row;
+        EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0], 0x14);
+        EXPECT_EQ(closing_lines(c.s).size(), row == 0 ? 1u : 2u) << row;
     }
 }
 
