@@ -286,8 +286,11 @@ inline void operation_closing(Line& l, const ecuio_plugin_t* p,
         l.raw(i > 0 ? ",{\"request\":" : "{\"request\":");
         l.hex_bytes(c.request, c.length);
         l.raw((c.flags & ECUIO_OPERATION_CLOSING_FUNCTIONAL) != 0
-                  ? ",\"functional\":true}"
-                  : ",\"functional\":false}");
+                  ? ",\"functional\":true"
+                  : ",\"functional\":false");
+        l.raw((c.flags & ECUIO_OPERATION_CLOSING_MODULES) != 0
+                  ? ",\"modules\":true}"
+                  : ",\"modules\":false}");
     }
     l.ch(']');
 }

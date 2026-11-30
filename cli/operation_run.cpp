@@ -258,27 +258,7 @@ bool said_yes(const char* asked)
 
 uint32_t closing_confirm(uint32_t index)
 {
-    ecuio_plugin_operation_t o;
-    if (!plan_at(index, &o)) {
-        return 0;
-    }
-    uint32_t confirm = 0;
-    for (uint32_t i = 0; i < o.closing_count; ++i) {
-        ecuio_plugin_operation_closing_t c{};
-        c.struct_size = sizeof c;
-        if (ecuio_plugin_operation_closing(g_plugin, index, i, &c) !=
-            ECUIO_OK) {
-            continue;
-        }
-        if (c.request[0] == 0x31) {
-            confirm |= ECUIO_CONFIRM_ROUTINE;
-        } else {
-            confirm |= (c.flags & ECUIO_OPERATION_CLOSING_FUNCTIONAL) != 0
-                           ? ECUIO_CONFIRM_CLEAR_EVERY
-                           : ECUIO_CONFIRM_CLEAR;
-        }
-    }
-    return confirm;
+    return cli::plan_closing(g_plugin, index);
 }
 
 uint32_t run_flags(const OperationArgs& a)

@@ -52,6 +52,12 @@ inline Confirm confirm_of(WriteKind k, bool recovering)
     }
 }
 
+inline uint32_t plan_closing(const ecuio_plugin_t* p, uint32_t index)
+{
+    uint32_t c = 0;
+    return ecuio_plugin_operation_confirm(p, index, &c) == ECUIO_OK ? c : 0u;
+}
+
 inline std::string confirm_filled(const char* text, uint32_t attempts,
                                   uint32_t failed)
 {
