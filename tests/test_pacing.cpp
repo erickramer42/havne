@@ -29,6 +29,16 @@ pacing::sim_timing car_idle()
     return t;
 }
 
+// The 2026-11-18 car's engine ECU on the bus, its 0x22 replies
+// (docs/bench-sessions/2026-11-18-pacing-car.md)
+pacing::sim_timing car_1118()
+{
+    pacing::sim_timing t = car_idle();
+    t.p50_us = 3800;
+    t.p99_us = 12500;
+    return t;
+}
+
 uint16_t id_of(const char* name)
 {
     const ecuio_signal_set_t* set = nullptr;
@@ -132,15 +142,15 @@ TEST(PacingTest, ARunRepeatsAndASeedMovesIt)
 
 /* One PID a request through the VX: a request takes the longer of the
  * floor (5 ms from the write's start) and the write, the bus, the reply
- * and its delivery, about 7 ms at the car's idle, so about 144 a second
+ * and its delivery, about 6.4 ms at the car's idle, so about 156 a second
  * (a write of no time would let it reach the floor's 190s); ?gap=20
  * holds it under 50 */
 TEST(PacingTest, OnePidARequestRunsAtTheFloorOrTheReply)
 {
     pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
     const pacing::bench_result r = run(cfg);
-    EXPECT_GT(r.requests_per_s(), 138.0);
-    EXPECT_LT(r.requests_per_s(), 150.0);
+    EXPECT_GT(r.requests_per_s(), 150.0);
+    EXPECT_LT(r.requests_per_s(), 162.0);
     EXPECT_EQ(r.timeouts, 0u);
 
     cfg.params.gap_us = 20000;
@@ -215,7 +225,7 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
 
 /* An ELM327 asks one command at a time and the engine's 20 ms floor
  * counts from the command's write: over USB one PID's exchange (about
- * 8 ms) is under the floor, so ?gap=0 more than doubles the pace. Over
+ * 6 ms) is under the floor, so ?gap=0 more than doubles the pace. Over
  * Bluetooth one PID's (about 13 ms) is under it too, but a pack of the
  * whole set takes longer than the floor, so there ?gap=0 gains little,
  * as on the car (the MX+'s D3 and D8) */
@@ -229,11 +239,6 @@ TEST(PacingTest, AnElm327RunsAtTheFloorOrItsExchange)
     const pacing::bench_result free = run(usb);
     EXPECT_GT(free.requests_per_s(), 2.0 * floor.requests_per_s());
     EXPECT_EQ(free.timeouts, 0u);
-    /* A tenth of the character time (a raised UART) takes about 2 ms of
-     * the command and the reply's line off the exchange */
-    usb.model.char_us /= 10;
-    const pacing::bench_result fast_line = run(usb);
-    EXPECT_GT(fast_line.requests_per_s(), 1.2 * free.requests_per_s());
 
     pacing::bench_config bt = one_pid_elm(pacing::elm327_bluetooth());
     const pacing::bench_result line = run(bt);
@@ -242,6 +247,12 @@ TEST(PacingTest, AnElm327RunsAtTheFloorOrItsExchange)
     EXPECT_LT(line.requests_per_s(), 50.5);
     EXPECT_GT(bt_free.requests_per_s(), 1.4 * line.requests_per_s());
     EXPECT_EQ(line.headers, 1u); /* one module: AT SH once */
+    /* A tenth of the character time takes about 2.6 ms of the command and
+     * the reply's line off the exchange */
+    pacing::bench_config fast = bt;
+    fast.model.char_us /= 10;
+    const pacing::bench_result fast_line = run(fast);
+    EXPECT_GT(fast_line.requests_per_s(), 1.2 * bt_free.requests_per_s());
 
     bt.picks.clear();
     bt.supported = pacing::test_car_pids();
@@ -274,7 +285,6 @@ TEST(PacingTest, TheCountDigitSparesTheAdaptiveWait)
           "Intake Air Temp", "Intake Manifold Pressure"}) {
         cfg.picks.push_back(id_of(name));
     }
-    cfg.model.late_prompt_us = 0;
     const pacing::bench_result c = run(cfg);
     cfg.model.wait_us /= 4;
     const pacing::bench_result d = run(cfg);
@@ -282,12 +292,14 @@ TEST(PacingTest, TheCountDigitSparesTheAdaptiveWait)
     EXPECT_EQ(c.cuts, 0u);
 }
 
-/* The VX in ELM mode gives a multi-frame reply's prompt one AT ST after
- * it: obd2's six-PID packs (three frames) run near 8 a second, where an
- * adapter keeping the digit runs them at over four times that */
+/* The VX in ELM mode before firmware 1.1.10.426 gave a multi-frame reply's
+ * prompt one AT ST after it: obd2's six-PID packs (three frames) run near
+ * 8 a second, where an adapter keeping the digit runs them at over four
+ * times that */
 TEST(PacingTest, TheVxInElmModeHoldsAMultiFramePackToItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
+    cfg.model.late_prompt_us = 100000;
     cfg.picks.clear();
     const pacing::bench_result late = run(cfg);
     EXPECT_GT(late.requests_per_s(), 6.0);
@@ -297,13 +309,14 @@ TEST(PacingTest, TheVxInElmModeHoldsAMultiFramePackToItsLatePrompt)
     EXPECT_GT(kept.requests_per_s(), 4.0 * late.requests_per_s());
 }
 
-/* ?packframes=1 on the VX in ELM mode, the test car's PIDs: each pack a
+/* ?packframes=1 with the late prompt, the test car's PIDs: each pack a
  * Single Frame, so the count digit's prompt ends it and the late prompt
  * never waits. A pack of about 2.6 values every 21 ms (the floor) against
  * about 6.9 every 118 ms: about 1.9x the values, 5.7x the requests */
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
+    cfg.model.late_prompt_us = 100000;
     cfg.picks.clear();
     cfg.supported = pacing::test_car_pids();
     const pacing::bench_result whole = run(cfg);
@@ -342,15 +355,13 @@ TEST(PacingTest, TwoFramePacksLoseNothingOnJ2534)
 }
 
 /* The simulated car's second module over an ELM327 that keeps the count
- * digit (the VX in ELM mode ignores it after a multi-frame reply, so
- * never cuts one): D102's reply spans frames, so the digit cuts it once;
+ * digit: D102's reply spans frames, so the digit cuts it once;
  * the DID is taken back, asked again with no digit once the module is
  * done sending, and answers from then on, beside D101 in one line. AT SH
  * goes once: nothing is asked of the engine ECU */
 TEST(PacingTest, AnElm327TakesBackALongDid)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
-    cfg.model.late_prompt_us = 0;
     cfg.profile = "uds-generic&did=7E9:D101:u8,7E9:D102:text";
     cfg.sim_keys = "modules=2";
     cfg.params.identify = false;
@@ -564,6 +575,7 @@ pacing::bench_config the_car(pacing::adapter_model model)
 {
     pacing::bench_config cfg = one_pid(model.kind);
     cfg.model = model;
+    cfg.timing = car_1118();
     cfg.picks.clear();
     cfg.supported = pacing::test_car_pids();
     return cfg;
@@ -604,26 +616,67 @@ TEST(PacingTest, TheMxPlusRunsAtTheCarsPace)
 }
 
 /* D9 and D10, one DID through the VX: a Single Frame on 0x7E9, 147; a
- * segmented one on 0x7E8, 80. The bench's session holds the engine
- * ECU's channel beside 0x7E9's, where the car's held 0x7E9 alone: with
- * identification and diagnostics off it asks nothing there, so the run
- * is one module's */
+ * segmented one on 0x7E8, 80. D12 and D15, Single Frame DIDs on 0x7E8 one
+ * a request: 140.5 at the 5 ms floor, 160.1 at ?gap=0. The car's D15 ran
+ * 14% over D12, its ECU answering faster too (bus mean 4.40 against
+ * 4.74 ms), so the floor's own gain is pinned at 4% */
 TEST(PacingTest, OneDidThroughTheVxRunsAtTheCarsPace)
 {
     pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+    cfg.timing = car_1118();
     cfg.picks.clear();
+    cfg.params.identify = false;
+    cfg.params.diagnose = false;
     {
         const OneDid one_frame("pacing-one-frame", 0x7E9, 0x7E1, 1);
         cfg.profile = one_frame.m_name;
-        cfg.params.identify = false;
-        cfg.params.diagnose = false;
         near_the_car(car_run(cfg), 147.0);
+    }
+    {
+        const OneDid engine("pacing-engine-frame", 0x7E8, 0x7E0, 1);
+        cfg.profile = engine.m_name;
+        const pacing::bench_result floor = car_run(cfg);
+        near_the_car(floor, 140.5);
+        cfg.params.gap_us = 0;
+        const pacing::bench_result free = car_run(cfg);
+        near_the_car(free, 160.1);
+        EXPECT_GT(free.requests_per_s(), 1.04 * floor.requests_per_s());
+        cfg.params.gap_us = -1;
     }
     const OneDid segmented("pacing-segmented", 0x7E8, 0x7E0, 10);
     cfg.profile = segmented.m_name;
     cfg.params.identify = true;
     cfg.params.diagnose = true;
     near_the_car(car_run(cfg), 80.0);
+}
+
+/* The VX in ELM mode on firmware 1.1.10.426 against the simulated car on
+ * the desk bus (2026-11-29), at ?gap=0 and the simulated car's timing, by
+ * the median interval (the model has no host tail): one Single Frame DID
+ * on 0x7E9, 6.14 ms; a six-PID pack of three frames, 17.81 ms, so no late
+ * prompt */
+TEST(PacingTest, TheVxInElmModeRunsAtTheDesksPace)
+{
+    pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
+    cfg.params.gap_us = 0;
+    cfg.seconds = 60;
+    {
+        const OneDid one_frame("pacing-desk-frame", 0x7E9, 0x7E1, 1);
+        cfg.profile = one_frame.m_name;
+        cfg.picks.clear();
+        near_the_car(run(cfg), 1000.0 / 6.14);
+    }
+    cfg.profile = "obd2";
+    cfg.params.identify = false;
+    cfg.params.diagnose = false;
+    cfg.picks.clear();
+    for (const char* name : {"RPM", "MAF", "Battery Voltage", "Coolant Temp",
+                             "Engine Load", "Vehicle Speed"}) {
+        cfg.picks.push_back(id_of(name));
+    }
+    const pacing::bench_result packs = run(cfg);
+    near_the_car(packs, 1000.0 / 17.81);
+    EXPECT_EQ(packs.cuts + packs.timeouts, 0u);
 }
 
 /* D11, two modules through the VX with ?hold=0, as the car ran it: the
@@ -638,6 +691,7 @@ TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
 {
     const TwoDids profile;
     pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+    cfg.timing = car_1118();
     cfg.profile = TwoDids::kName;
     cfg.picks.clear();
     cfg.seconds = 60;

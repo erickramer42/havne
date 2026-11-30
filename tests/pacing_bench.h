@@ -58,8 +58,9 @@ enum class adapter { j2534, socketcan, elm327 };
 // the rest are the 2026-11-09 baseline's and the 2026-11-03 tap's
 struct adapter_model {
     adapter kind = adapter::j2534;
-    int64_t write_us = 1500;   /* J2534: a write through the surrogate */
-    int64_t deliver_us = 1000; /* J2534: the last frame to the engine */
+    int64_t write_us = 600;        /* J2534: a write through the surrogate */
+    int64_t deliver_us = 480;      /* J2534: the last frame to the engine, */
+    int64_t deliver_p99_us = 8000; /* drawn: its P50 and P99 */
     bool hold = true;         /* J2534: ?hold= (j2534_hold.h) */
     /* J2534: Known Issue #42 through the VX, a Single Frame reply ending
      * while another module's segmented reply is on the bus (its First
@@ -76,15 +77,16 @@ struct adapter_model {
     int64_t command_us = 500;
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
-    /* The VX in ELM mode: a multi-frame reply's prompt this long after its
-     * last frame, the count digit or not (ADR-0056's appendix of
-     * 2026-11-08); 0 for an adapter that keeps the digit */
+    /* The VX in ELM mode before firmware 1.1.10.426: a multi-frame reply's
+     * prompt this long after its last frame, the count digit or not
+     * (ADR-0056's appendix of 2026-11-08); 0 for an adapter that keeps the
+     * digit */
     int64_t late_prompt_us = 0;
 };
 
 // The MX+ over Bluetooth, fitted to the car (docs/bench-sessions/
-// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB at 115,200
-// baud (10 bits a character), uncalibrated
+// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB on firmware
+// 1.1.10.426, fitted to the simulated car on the desk bus (2026-11-29)
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
@@ -99,8 +101,8 @@ inline adapter_model vx_elm_mode()
     adapter_model m;
     m.kind = adapter::elm327;
     m.link_us = 500;
-    m.char_us = 87;
-    m.late_prompt_us = 100000;
+    m.char_us = 10;
+    m.command_us = 600;
     return m;
 }
 
@@ -289,6 +291,17 @@ private:
         uint32_t frames_left = 0; /* its Consecutive Frames still to come */
     };
 
+    int64_t deliver_delay()
+    {
+        const adapter_model& m = m_cfg.model;
+        if (m.deliver_p99_us <= m.deliver_us) {
+            return m.deliver_us;
+        }
+        sim_timing t;
+        t.p50_us = m.deliver_us;
+        t.p99_us = m.deliver_p99_us;
+        return sim_timing_draw(t, m_host_rng);
+    }
     void at(int64_t t, kind what, uint32_t slot = 0)
     {
         m_events.push(event{t, m_seq++, what, slot});
@@ -342,6 +355,7 @@ private:
     j2534_hold m_hold; /* J2534: the worker's hold, holding no row before
                         * the first look */
     std::vector<std::mt19937_64> m_rng; /* one for each channel's module */
+    std::mt19937_64 m_host_rng;
     std::priority_queue<event, std::vector<event>, std::greater<event>>
         m_events;
     std::vector<flight> m_flights;
@@ -416,6 +430,7 @@ inline bool bench::open(std::string* why)
     for (uint32_t c = 0; c < m_engine->chan_count; ++c) {
         m_rng.push_back(sim_timing_rng(m_cfg.timing.seed, m_rx[c]));
     }
+    m_host_rng = sim_timing_rng(m_cfg.timing.seed, 0);
     m_result.tally = cli::SummaryTally(set, m_cfg.picks);
     m_result.asked.assign(m_engine->chan_count, 0);
     m_result.answered.assign(m_engine->chan_count, 0);
@@ -628,7 +643,7 @@ inline void bench::on_reply_frame(const event& ev)
             ++m_result.lost; /* never delivered: the engine's wait runs out */
             return;
         }
-        at(end + m_cfg.model.deliver_us, deliver, ev.slot);
+        at(end + deliver_delay(), deliver, ev.slot);
     } else if (!f.cut) {
         at(f.line_at, deliver, ev.slot); /* read as its last line arrives */
     }

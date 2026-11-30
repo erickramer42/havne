@@ -435,11 +435,14 @@ from the test car's (request to first frame P50 3.46 ms, P99 10.93 ms;
 the replies share one 500 kbit/s bus, and the replies are counted by
 `log`'s own tally. A run gives the same figures on every machine.
 `PacingTest` (`test_pacing`) pins the engine's pacing against it in
-CI. The J2534 model (the OBDX Pro VX) and the MX+ model are fitted to
+CI. The J2534 model (the OBDX Pro VX) is fitted to the bus capture of
 the car's runs of
-[2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md); the VX
-in ELM mode and SocketCAN keep their earlier constants. `bench_pacing`
-prints the car's runs against the model after its main table.
+[2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md), whose
+pins draw that car's reply timing (P50 3.8 ms, P99 12.5 ms), and the MX+
+model to those runs' figures; the VX in ELM mode is fitted to firmware
+1.1.10.426 on the desk bus, and SocketCAN keeps its earlier constants.
+`bench_pacing` prints the car's runs against the model after its main
+table.
 
 ```sh
 build/tests/Release/bench_pacing.exe [seconds, default 70]
@@ -494,6 +497,51 @@ What the model doesn't cover:
   window's share of the period (about 5.5 of 27 ms). At the default
   floor each module asks as its reply lands, no phase forms, and the
   model matches D11.
+
+#### Fitted to the bus (2026-11-30)
+
+The 2026-11-18 bus capture times each exchange by the kernel's stamps.
+From a reply's last frame to the next request, the worker's turnaround,
+took P50 1.32 ms and mean 1.83 ms at `gap=0` (D15), where the model's
+1.5 ms write and 1 ms delivery took 2.74 ms with the request's frame;
+the ECU's reply after the request took P50 3.6-4.2 ms, slower than the
+2026-11-03 tap's. At the 5 ms floor the two errors canceled, so the
+model ran D15 at D12's pace (145.2 a second against the car's 160.1).
+The J2534 model's write takes 0.6 ms and its delivery is drawn, P50
+0.48 ms and P99 8 ms (the host's tail); the car pins draw the ECU's
+reply at P50 3.8 ms and P99 12.5 ms. Replies a second, 60 s each:
+
+| Run | Car | Model | Off by |
+|---|---|---|---|
+| D1, VX, obd2 packed | 58.7 | 58.3 | -0.7% |
+| D2, VX, `pack=0` | 140.8 | 148.2 | +5.3% |
+| D4, VX, `gap=0` | 52.7 | 58.3 | +10.6% |
+| D5, VX, `gap=20` | 48.2 | 49.1 | +1.9% |
+| D6, VX, `pack=0`, RPM | 140.3 | 148.2 | +5.6% |
+| D7, VX, `pack=0`, eight signals | 138.4 | 148.2 | +7.1% |
+| D9, VX, one DID, a Single Frame on 0x7E9 | 147 | 147.8 | +0.5% |
+| D10, VX, one DID, segmented, on 0x7E8 | 80 | 84.6 | +5.8% |
+| D12, VX, Single Frame DIDs on 0x7E8 | 140.5 | 148.3 | +5.5% |
+| D15, D12 at `gap=0` | 160.1 | 157.0 | -1.9% |
+| D3, MX+, obd2 | 40.9 | 40.1 | -1.9% |
+| D8, MX+, `gap=0` | 41.9 | 40.1 | -4.2% |
+
+`gap=0` gains 5.9% on D12's shape in the model against 14% on the car,
+whose ECU also answered faster in D15 (bus mean 4.40 against 4.74 ms):
+`PacingTest` holds D12 and D15 within 10% of the car and D15 at least 4%
+over D12, beside the runs above.
+
+The VX in ELM mode on firmware 1.1.10.426 against the simulated car on
+the desk bus (2026-11-29, no car), at `gap=0` and the 2026-11-03 tap's
+timing: one Single Frame DID at a median interval of 6.14 ms (the model
+6.32 ms) and a six-PID pack of three frames at 17.81 ms (the model
+17.12 ms). The next request followed each three-frame reply at the count
+digit's pace, with no late prompt; the late prompt of about 100 ms
+([ADR-0056](adr/0056-analysis-log.md)'s appendix of 2026-11-08) came on
+the firmware before it, and no car run has used 1.1.10.426 in ELM mode
+yet. The model's link takes 0.5 ms each way, a character 10 us (a USB
+virtual COM port, no UART) and a command 0.6 ms; `PacingTest` holds
+both within 10%.
 
 #### Two modules through the VX (Known Issue #42)
 
