@@ -106,7 +106,7 @@ int run_plugins_match(const char* path, const char* typed)
         }
     }
     ecuio_vin_info_t decoded{};
-    if (ecuio_vin_decode(vin.c_str(), latest_model_year(), &decoded) !=
+    if (ecuio_vin_decode(vin.c_str(), ecuio_latest_model_year(), &decoded) !=
         ECUIO_OK) {
         std::fprintf(stderr,
                      "havne-cli: not a VIN: 49 CFR 565 takes 17 digits and "

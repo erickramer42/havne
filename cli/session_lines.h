@@ -55,7 +55,6 @@ inline uint32_t module_count(const ecuio_session_info_t& info)
     return info.module_count < ECUIO_MAX_CHANNELS ? info.module_count
                                                   : ECUIO_MAX_CHANNELS;
 }
-uint32_t latest_model_year();
 void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
                    uint32_t* generations, char (&vehicle)[ECUIO_VIN_TEXT_LEN]);
 void poll_scan(Output& out, ecuio_session_t* session, uint32_t channels,
