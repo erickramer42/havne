@@ -331,122 +331,212 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
     }
 }
 
-/* A clear's line for each outcome (ADR-0038), as the activity log
- * and a recording's events.log keep it, a speed in the unit system */
-TEST(BridgeTest, ChannelClearTextNamesEachOutcome)
+TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
 {
-    ecuio_channel_diagnostics_t d{};
-    d.rx_id = 0x7E8;
-    const auto text = [&d](uint8_t clear, uint8_t nrc, uint32_t rpm) {
-        d.clear = clear;
-        d.clear_nrc = nrc;
-        d.clear_rpm = rpm;
-        return SessionBridge::channelClearText(d, ECUIO_UNITS_METRIC)
-            .toStdString();
-    };
-    const auto imperial = [&d](uint8_t clear, uint32_t rpm) {
-        d.clear = clear;
+    {
+        ecuio_channel_diagnostics_t d{};
+        d.rx_id = 0x7E8;
+        const auto text = [&d](uint8_t clear, uint8_t nrc, uint32_t rpm) {
+            d.clear = clear;
+            d.clear_nrc = nrc;
+            d.clear_rpm = rpm;
+            return SessionBridge::channelClearText(d, ECUIO_UNITS_METRIC)
+                .toStdString();
+        };
+        const auto imperial = [&d](uint8_t clear, uint32_t rpm) {
+            d.clear = clear;
+            d.clear_nrc = 0;
+            d.clear_rpm = rpm;
+            return SessionBridge::channelClearText(d, ECUIO_UNITS_IMPERIAL)
+                .toStdString();
+        };
+        EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0), "ECU 0x7E8 clear: cleared");
+        EXPECT_EQ(text(ECUIO_CLEAR_REFUSED, 0x22, 0),
+                  "ECU 0x7E8 clear: refused (7F 04 22)");
+        EXPECT_EQ(text(ECUIO_CLEAR_UNANSWERED, 0, 0),
+                  "ECU 0x7E8 clear: no answer");
+        EXPECT_EQ(text(ECUIO_CLEAR_ENGINE_RUNNING, 0, 812),
+                  "ECU 0x7E8 clear: not sent: engine running (812 rpm)");
+        EXPECT_EQ(text(ECUIO_CLEAR_NO_ENGINE_SPEED, 0, 0),
+                  "ECU 0x7E8 clear: not sent: no engine speed");
+        EXPECT_EQ(text(ECUIO_CLEAR_NO_ENGINE_SPEED, 0x12, 0),
+                  "ECU 0x7E8 clear: not sent: no engine speed (7F 01 12)");
+        EXPECT_EQ(text(ECUIO_CLEAR_REPORT_CHANGED, 0, 0),
+                  "ECU 0x7E8 clear: not sent: the report changed");
+        EXPECT_EQ(text(ECUIO_CLEAR_NONE, 0, 0), "ECU 0x7E8 clear: not asked");
+
+        d.clear_kmh = 48;
+        EXPECT_EQ(text(ECUIO_CLEAR_MOVING, 0, 2000),
+                  "ECU 0x7E8 clear: not sent: moving (48 km/h)");
+        EXPECT_EQ(imperial(ECUIO_CLEAR_MOVING, 2000),
+                  "ECU 0x7E8 clear: not sent: moving (30 mph)");
+        EXPECT_EQ(text(ECUIO_CLEAR_NO_VEHICLE_SPEED, 0, 0),
+                  "ECU 0x7E8 clear: not sent: no vehicle speed");
+        EXPECT_EQ(text(ECUIO_CLEAR_NO_VEHICLE_SPEED, 0x12, 0),
+                  "ECU 0x7E8 clear: not sent: no vehicle speed (7F 01 12)");
+        d.flags = ECUIO_DIAG_CLEAR_RPM | ECUIO_DIAG_CLEAR_KMH;
+        EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 812),
+                  "ECU 0x7E8 clear: cleared (812 rpm, 48 km/h)");
+        EXPECT_EQ(imperial(ECUIO_CLEAR_CLEARED, 812),
+                  "ECU 0x7E8 clear: cleared (812 rpm, 30 mph)");
+        EXPECT_EQ(
+            text(ECUIO_CLEAR_REFUSED, 0x22, 812),
+            "ECU 0x7E8 clear: refused (7F 04 22): this ECU won't clear with "
+            "the engine running: stop and turn it off, then try again");
+        EXPECT_EQ(text(ECUIO_CLEAR_REFUSED, 0x22, 0),
+                  "ECU 0x7E8 clear: refused (7F 04 22)")
+            << "at 0 rpm, not the engine";
+        d.flags = ECUIO_DIAG_CLEAR_KMH;
+        EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0),
+                  "ECU 0x7E8 clear: cleared (engine speed unknown, 48 km/h)");
+        d.flags = ECUIO_DIAG_CLEAR_RPM;
+        EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0), "ECU 0x7E8 clear: cleared")
+            << "no vehicle speed asked: the stopped engine's clear";
+        d.flags = 0;
+        d.clear_kmh = 0;
+
+        d.clear = ECUIO_CLEAR_REFUSED;
+        d.clear_nrc = 0x22;
+        QVariantMap e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
+        EXPECT_EQ(e.value("clear").toString(), QStringLiteral("refused"));
+        EXPECT_EQ(e.value("clearNrc").toString(), QStringLiteral("7F 04 22"));
+        EXPECT_FALSE(e.value("clearing").toBool());
+        d.clear = ECUIO_CLEAR_ENGINE_RUNNING;
         d.clear_nrc = 0;
-        d.clear_rpm = rpm;
-        return SessionBridge::channelClearText(d, ECUIO_UNITS_IMPERIAL)
-            .toStdString();
-    };
-    EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0), "ECU 0x7E8 clear: cleared");
-    EXPECT_EQ(text(ECUIO_CLEAR_REFUSED, 0x22, 0),
-              "ECU 0x7E8 clear: refused (7F 04 22)");
-    EXPECT_EQ(text(ECUIO_CLEAR_UNANSWERED, 0, 0), "ECU 0x7E8 clear: no answer");
-    EXPECT_EQ(text(ECUIO_CLEAR_ENGINE_RUNNING, 0, 812),
-              "ECU 0x7E8 clear: not sent: engine running (812 rpm)");
-    EXPECT_EQ(text(ECUIO_CLEAR_NO_ENGINE_SPEED, 0, 0),
-              "ECU 0x7E8 clear: not sent: no engine speed");
-    EXPECT_EQ(text(ECUIO_CLEAR_NO_ENGINE_SPEED, 0x12, 0),
-              "ECU 0x7E8 clear: not sent: no engine speed (7F 01 12)");
-    EXPECT_EQ(text(ECUIO_CLEAR_REPORT_CHANGED, 0, 0),
-              "ECU 0x7E8 clear: not sent: the report changed");
-    EXPECT_EQ(text(ECUIO_CLEAR_NONE, 0, 0), "ECU 0x7E8 clear: not asked");
+        d.clear_rpm = 812;
+        d.flags = ECUIO_DIAG_CLEARING;
+        e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
+        EXPECT_EQ(e.value("clear").toString(), QStringLiteral("engineRunning"));
+        EXPECT_EQ(e.value("clearRpm").toInt(), 812);
+        EXPECT_TRUE(e.value("clearing").toBool());
+        EXPECT_FALSE(e.value("clearRunning").toBool()) << "no reading flagged";
+        EXPECT_EQ(e.value("clearSpeed").toString(), QString());
+        d.clear = ECUIO_CLEAR_MOVING;
+        d.clear_kmh = 48;
+        d.flags = ECUIO_DIAG_CLEAR_RPM | ECUIO_DIAG_CLEAR_KMH;
+        e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL);
+        EXPECT_EQ(e.value("clear").toString(), QStringLiteral("moving"));
+        EXPECT_TRUE(e.value("clearRunning").toBool());
+        EXPECT_EQ(e.value("clearSpeed").toString(), QStringLiteral("30 mph"));
+        d.clear = ECUIO_CLEAR_NO_VEHICLE_SPEED;
+        d.clear_nrc = 0x12;
+        e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
+        EXPECT_EQ(e.value("clear").toString(),
+                  QStringLiteral("noVehicleSpeed"));
+        EXPECT_EQ(e.value("clearNrc").toString(), QStringLiteral("7F 01 12"));
+    }
+    {
+        ecuio_channel_diagnostics_t r{};
+        EXPECT_FALSE(SessionBridge::clearTarget(r)) << "a read under way";
+        r.flags = ECUIO_DIAG_COMPLETE;
+        EXPECT_TRUE(SessionBridge::clearTarget(r));
+        r.flags = ECUIO_DIAG_COMPLETE | ECUIO_DIAG_CLEARING;
+        EXPECT_FALSE(SessionBridge::clearTarget(r)) << "a clear under way";
+        r.flags = ECUIO_DIAG_CLEARING;
+        EXPECT_FALSE(SessionBridge::clearTarget(r));
 
-    /* Under the user's word (ADR-0038's appendix of 2026-11-01): what was
-     * read, the vehicle's speed, and why an ECU refused a running engine */
-    d.clear_kmh = 48;
-    EXPECT_EQ(text(ECUIO_CLEAR_MOVING, 0, 2000),
-              "ECU 0x7E8 clear: not sent: moving (48 km/h)");
-    EXPECT_EQ(imperial(ECUIO_CLEAR_MOVING, 2000),
-              "ECU 0x7E8 clear: not sent: moving (30 mph)");
-    EXPECT_EQ(text(ECUIO_CLEAR_NO_VEHICLE_SPEED, 0, 0),
-              "ECU 0x7E8 clear: not sent: no vehicle speed");
-    EXPECT_EQ(text(ECUIO_CLEAR_NO_VEHICLE_SPEED, 0x12, 0),
-              "ECU 0x7E8 clear: not sent: no vehicle speed (7F 01 12)");
-    d.flags = ECUIO_DIAG_CLEAR_RPM | ECUIO_DIAG_CLEAR_KMH;
-    EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 812),
-              "ECU 0x7E8 clear: cleared (812 rpm, 48 km/h)");
-    EXPECT_EQ(imperial(ECUIO_CLEAR_CLEARED, 812),
-              "ECU 0x7E8 clear: cleared (812 rpm, 30 mph)");
-    EXPECT_EQ(text(ECUIO_CLEAR_REFUSED, 0x22, 812),
-              "ECU 0x7E8 clear: refused (7F 04 22): this ECU won't clear with "
-              "the engine running: stop and turn it off, then try again");
-    EXPECT_EQ(text(ECUIO_CLEAR_REFUSED, 0x22, 0),
-              "ECU 0x7E8 clear: refused (7F 04 22)")
-        << "at 0 rpm, not the engine";
-    d.flags = ECUIO_DIAG_CLEAR_KMH;
-    EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0),
-              "ECU 0x7E8 clear: cleared (engine speed unknown, 48 km/h)");
-    d.flags = ECUIO_DIAG_CLEAR_RPM;
-    EXPECT_EQ(text(ECUIO_CLEAR_CLEARED, 0, 0), "ECU 0x7E8 clear: cleared")
-        << "no vehicle speed asked: the stopped engine's clear";
-    d.flags = 0;
-    d.clear_kmh = 0;
+        SessionBridge bridge;
+        EXPECT_TRUE(bridge.clearTargets().isEmpty()) << "no session, no report";
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(root.path());
+        bridge.setVehicleLabel(QStringLiteral("Daily driver"));
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        const auto diagnostics_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
+        };
+        const auto clear_lines = [&log]() {
+            return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
+        };
+        ASSERT_TRUE(
+            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&]() { return diagnostics_lines().size() == 1; }, 2000));
 
-    /* The page's entry carries the same */
-    d.clear = ECUIO_CLEAR_REFUSED;
-    d.clear_nrc = 0x22;
-    QVariantMap e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(e.value("clear").toString(), QStringLiteral("refused"));
-    EXPECT_EQ(e.value("clearNrc").toString(), QStringLiteral("7F 04 22"));
-    EXPECT_FALSE(e.value("clearing").toBool());
-    d.clear = ECUIO_CLEAR_ENGINE_RUNNING;
-    d.clear_nrc = 0;
-    d.clear_rpm = 812;
-    d.flags = ECUIO_DIAG_CLEARING;
-    e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(e.value("clear").toString(), QStringLiteral("engineRunning"));
-    EXPECT_EQ(e.value("clearRpm").toInt(), 812);
-    EXPECT_TRUE(e.value("clearing").toBool());
-    EXPECT_FALSE(e.value("clearRunning").toBool()) << "no reading flagged";
-    EXPECT_EQ(e.value("clearSpeed").toString(), QString());
-    d.clear = ECUIO_CLEAR_MOVING;
-    d.clear_kmh = 48;
-    d.flags = ECUIO_DIAG_CLEAR_RPM | ECUIO_DIAG_CLEAR_KMH;
-    e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL);
-    EXPECT_EQ(e.value("clear").toString(), QStringLiteral("moving"));
-    EXPECT_TRUE(e.value("clearRunning").toBool());
-    EXPECT_EQ(e.value("clearSpeed").toString(), QStringLiteral("30 mph"));
-    d.clear = ECUIO_CLEAR_NO_VEHICLE_SPEED;
-    d.clear_nrc = 0x12;
-    e = SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(e.value("clear").toString(), QStringLiteral("noVehicleSpeed"));
-    EXPECT_EQ(e.value("clearNrc").toString(), QStringLiteral("7F 01 12"));
-}
+        const QString shown = bridge.clearDiagnostics();
+        const QStringList files =
+            QDir(root.path())
+                .entryList({QStringLiteral("*.jsonl")}, QDir::Files);
+        ASSERT_EQ(files.size(), 1) << files.join(',').toStdString();
+        EXPECT_TRUE(
+            QRegularExpression(
+                QStringLiteral("^diagnostics-[0-9]{8}-[0-9]{6}\\.jsonl$"))
+                .match(files.first())
+                .hasMatch())
+            << files.first().toStdString();
+        EXPECT_TRUE(shown.endsWith(files.first())) << shown.toStdString();
+        QFile saved(root.path() + QLatin1Char('/') + files.first());
+        ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+        const QList<QByteArray> lines = saved.readAll().split('\n');
+        ASSERT_GE(lines.size(), 2);
+        EXPECT_TRUE(
+            lines.at(1).contains("\"codes\":[\"P0301\",\"P0420\",\"U0100\"]"))
+            << "the codes before the clear: " << lines.at(1).toStdString();
 
-/* ADR-0038 on the mock, which starts each loop with its engine stopped:
- * the report goes to a file of its own first (no vehicle in a mock's
- * name), then the clear, its line, and the read after it, the only
- * other diagnostics line */
-/* ADR-0038: the one rule for a clear's ECUs, which the confirmation
- * names (clearTargets) and clearDiagnostics sends to: a completed read,
- * no clear under way */
-TEST(BridgeTest, AClearGoesToCompletedReportsNotClearing)
-{
-    ecuio_channel_diagnostics_t r{};
-    EXPECT_FALSE(SessionBridge::clearTarget(r)) << "a read under way";
-    r.flags = ECUIO_DIAG_COMPLETE;
-    EXPECT_TRUE(SessionBridge::clearTarget(r));
-    r.flags = ECUIO_DIAG_COMPLETE | ECUIO_DIAG_CLEARING;
-    EXPECT_FALSE(SessionBridge::clearTarget(r)) << "a clear under way";
-    r.flags = ECUIO_DIAG_CLEARING;
-    EXPECT_FALSE(SessionBridge::clearTarget(r));
-
-    SessionBridge bridge;
-    EXPECT_TRUE(bridge.clearTargets().isEmpty()) << "no session, no report";
+        ASSERT_TRUE(
+            spinUntil([&]() { return diagnostics_lines().size() == 2; }, 2000))
+            << log.join('\n').toStdString();
+        spinLoop(300);
+        ASSERT_EQ(clear_lines().size(), 1) << log.join('\n').toStdString();
+        EXPECT_EQ(clear_lines().first().toStdString(),
+                  "ECU 0x7E8 clear: cleared (0 rpm, 0 km/h)")
+            << "the mock's key-on: engine stopped, car standing";
+        EXPECT_EQ(diagnostics_lines().size(), 2);
+        const QString after = diagnostics_lines().at(1);
+        EXPECT_TRUE(after.contains(QStringLiteral(
+            "MIL off; stored none; pending none; permanent P0420")))
+            << after.toStdString();
+        const QStringList saved_lines =
+            log.filter(QStringLiteral("Diagnostics saved before the clear: "));
+        ASSERT_EQ(saved_lines.size(), 1) << log.join('\n').toStdString();
+        EXPECT_TRUE(saved_lines.first().endsWith(shown));
+        EXPECT_LT(log.indexOf(saved_lines.first()),
+                  log.indexOf(clear_lines().first()));
+        EXPECT_LT(log.indexOf(clear_lines().first()), log.indexOf(after));
+        EXPECT_EQ(bridge.diagnostics().at(0).toMap().value("clear").toString(),
+                  QStringLiteral("cleared"));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(bridge.clearDiagnostics().isEmpty()) << "no session";
+    }
+    {
+        QTemporaryDir root;
+        ASSERT_TRUE(root.isValid());
+        const QString file = root.path() + QStringLiteral("/not-a-folder");
+        {
+            QFile f(file);
+            ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        }
+        SessionBridge bridge;
+        bridge.setRecordingsRootForTesting(file +
+                                           QStringLiteral("/recordings"));
+        QStringList log;
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [&log](const QString& line) { log << line; });
+        EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
+        EXPECT_TRUE(log.isEmpty()) << "no session: nothing to say";
+        ASSERT_TRUE(
+            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
+        EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
+        spinLoop(300);
+        EXPECT_EQ(log.filter(QStringLiteral(
+                                 "Clear not sent: the report couldn't be saved "
+                                 "(can't create "))
+                      .size(),
+                  1)
+            << log.join('\n').toStdString();
+        EXPECT_TRUE(log.filter(QStringLiteral(" clear: ")).isEmpty());
+        EXPECT_EQ(log.filter(QStringLiteral(" diagnostics: ")).size(), 1);
+        EXPECT_EQ(bridge.diagnostics().at(0).toMap().value("clear").toString(),
+                  QStringLiteral("none"));
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    }
 }
 
 /* A clear with nothing to erase still goes out (a reset after a repair
@@ -486,106 +576,6 @@ TEST(BridgeTest, NothingStoredIsWhatTheEcuAnsweredEmpty)
 
     SessionBridge bridge;
     EXPECT_FALSE(bridge.clearFindsNothing()) << "no report: nothing known";
-}
-
-TEST(BridgeTest, AClearSavesTheReportFirst)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setVehicleLabel(QStringLiteral("Daily driver"));
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const auto diagnostics_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
-    };
-    const auto clear_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
-    };
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&]() { return diagnostics_lines().size() == 1; }, 2000));
-
-    const QString shown = bridge.clearDiagnostics();
-    const QStringList files =
-        QDir(root.path()).entryList({QStringLiteral("*.jsonl")}, QDir::Files);
-    ASSERT_EQ(files.size(), 1) << files.join(',').toStdString();
-    EXPECT_TRUE(QRegularExpression(
-                    QStringLiteral("^diagnostics-[0-9]{8}-[0-9]{6}\\.jsonl$"))
-                    .match(files.first())
-                    .hasMatch())
-        << files.first().toStdString();
-    EXPECT_TRUE(shown.endsWith(files.first())) << shown.toStdString();
-    QFile saved(root.path() + QLatin1Char('/') + files.first());
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    const QList<QByteArray> lines = saved.readAll().split('\n');
-    ASSERT_GE(lines.size(), 2);
-    EXPECT_TRUE(
-        lines.at(1).contains("\"codes\":[\"P0301\",\"P0420\",\"U0100\"]"))
-        << "the codes before the clear: " << lines.at(1).toStdString();
-
-    ASSERT_TRUE(
-        spinUntil([&]() { return diagnostics_lines().size() == 2; }, 2000))
-        << log.join('\n').toStdString();
-    spinLoop(300);
-    ASSERT_EQ(clear_lines().size(), 1) << log.join('\n').toStdString();
-    EXPECT_EQ(clear_lines().first().toStdString(),
-              "ECU 0x7E8 clear: cleared (0 rpm, 0 km/h)")
-        << "the mock's key-on: engine stopped, car standing";
-    EXPECT_EQ(diagnostics_lines().size(), 2);
-    const QString after = diagnostics_lines().at(1);
-    EXPECT_TRUE(after.contains(
-        QStringLiteral("MIL off; stored none; pending none; permanent P0420")))
-        << after.toStdString();
-    const QStringList saved_lines =
-        log.filter(QStringLiteral("Diagnostics saved before the clear: "));
-    ASSERT_EQ(saved_lines.size(), 1) << log.join('\n').toStdString();
-    EXPECT_TRUE(saved_lines.first().endsWith(shown));
-    EXPECT_LT(log.indexOf(saved_lines.first()),
-              log.indexOf(clear_lines().first()));
-    EXPECT_LT(log.indexOf(clear_lines().first()), log.indexOf(after));
-    EXPECT_EQ(bridge.diagnostics().at(0).toMap().value("clear").toString(),
-              QStringLiteral("cleared"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_TRUE(bridge.clearDiagnostics().isEmpty()) << "no session";
-}
-
-/* A report that can't be saved sends no clear: the root is under a
- * file, so no folder can be made */
-TEST(BridgeTest, AFailedSaveSendsNoClear)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    const QString file = root.path() + QStringLiteral("/not-a-folder");
-    {
-        QFile f(file);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    }
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(file + QStringLiteral("/recordings"));
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
-    EXPECT_TRUE(log.isEmpty()) << "no session: nothing to say";
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
-    EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
-    spinLoop(300);
-    EXPECT_EQ(log.filter(QStringLiteral(
-                             "Clear not sent: the report couldn't be saved "
-                             "(can't create "))
-                  .size(),
-              1)
-        << log.join('\n').toStdString();
-    EXPECT_TRUE(log.filter(QStringLiteral(" clear: ")).isEmpty());
-    EXPECT_EQ(log.filter(QStringLiteral(" diagnostics: ")).size(), 1);
-    EXPECT_EQ(bridge.diagnostics().at(0).toMap().value("clear").toString(),
-              QStringLiteral("none"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
 namespace {

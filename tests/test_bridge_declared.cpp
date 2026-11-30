@@ -110,30 +110,32 @@ const QString kNoConsent = QStringLiteral(
 
 } // namespace
 
-TEST(BridgeTest, ADeclaringFilesRecordEntersItsSessionAtConnect)
+TEST(BridgeTest,
+     ADeclaringFilesRecordEntersItsSessionAtConnectAndNoRecordSaysSo)
 {
-    DeclaredCase k;
-    ASSERT_TRUE(k.scope.valid());
-    ASSERT_TRUE(k.give()) << ecuio_last_error_detail();
-    SessionBridge bridge;
-    k.connect(bridge);
-    ASSERT_TRUE(reads(3));
-    EXPECT_EQ(sent("1003"), 1u);
-    EXPECT_FALSE(k.logged(kNoConsent));
-    EXPECT_TRUE(disconnectAndWait(bridge));
-}
-
-TEST(BridgeTest, APartWithNoRecordSaysSoAndReadsInTheDefaultSession)
-{
-    DeclaredCase k;
-    ASSERT_TRUE(k.scope.valid());
-    SessionBridge bridge;
-    k.connect(bridge);
-    ASSERT_TRUE(reads(3));
-    EXPECT_EQ(sent("1003"), 0u);
-    EXPECT_EQ(std::count_if(
-                  k.log.begin(), k.log.end(),
-                  [](const QString& l) { return l.startsWith(kNoConsent); }),
-              1);
-    EXPECT_TRUE(disconnectAndWait(bridge));
+    {
+        DeclaredCase k;
+        ASSERT_TRUE(k.scope.valid());
+        ASSERT_TRUE(k.give()) << ecuio_last_error_detail();
+        SessionBridge bridge;
+        k.connect(bridge);
+        ASSERT_TRUE(reads(3));
+        EXPECT_EQ(sent("1003"), 1u);
+        EXPECT_FALSE(k.logged(kNoConsent));
+        EXPECT_TRUE(disconnectAndWait(bridge));
+    }
+    {
+        DeclaredCase k;
+        ASSERT_TRUE(k.scope.valid());
+        SessionBridge bridge;
+        k.connect(bridge);
+        ASSERT_TRUE(reads(3));
+        EXPECT_EQ(sent("1003"), 0u);
+        EXPECT_EQ(std::count_if(k.log.begin(), k.log.end(),
+                                [](const QString& l) {
+                                    return l.startsWith(kNoConsent);
+                                }),
+                  1);
+        EXPECT_TRUE(disconnectAndWait(bridge));
+    }
 }

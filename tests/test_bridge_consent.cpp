@@ -39,112 +39,111 @@ QString cleaned(const QString& path)
 
 } // namespace
 
-// D7: havne-cli's default stores are the app's, with and without
-// HAVNE_SETTINGS_DIR
-TEST(BridgeTest, TheCliFindsTheAppsStores)
+TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
 {
-    SettingsDirScope scope;
-    ASSERT_TRUE(scope.valid());
-    for (const char* name : {"consent.json", "security.json"}) {
-        EXPECT_EQ(cleaned(QString::fromStdString(cli::settings_file(name))),
-                  cleaned(ConsentFlow::storePath(name)))
-            << name;
-    }
-    const QByteArray before = qgetenv("HAVNE_SETTINGS_DIR");
-    const QString org = QCoreApplication::organizationName();
-    const QString app = QCoreApplication::applicationName();
-    qunsetenv("HAVNE_SETTINGS_DIR");
-    QCoreApplication::setOrganizationName(QStringLiteral("Havne"));
-    QCoreApplication::setApplicationName(QStringLiteral("Havne"));
-    const QString cli = QString::fromStdString(cli::settings_file("consent.json"));
-    const QString ours = ConsentFlow::storePath("consent.json");
-    QCoreApplication::setOrganizationName(org);
-    QCoreApplication::setApplicationName(app);
-    qputenv("HAVNE_SETTINGS_DIR", before);
-    EXPECT_FALSE(ours.isEmpty());
-    EXPECT_EQ(cleaned(cli), cleaned(ours));
-}
-
-#if defined(_WIN32) || defined(__linux__)
-// The screen shows the lines, title and Allow line of its plans' classes
-TEST(BridgeTest, AConsentScreenShowsThePluginsPlansClasses)
-{
-    const auto keys = [](const std::string& json, QStringList* classes) {
-        conversation_test::Plugin p = conversation_test::load_packed(json);
-        uint32_t set = 0;
-        classes->clear();
-        EXPECT_TRUE(p && ConsentFlow::classesOf(p.get(), &set, classes));
-        QStringList out;
-        for (const QVariant& l : ConsentFlow::linesOf(
-                 set, QStringLiteral("Talker"), QStringLiteral("1.0.0"))) {
-            out << l.toMap().value(QStringLiteral("key")).toString();
+    {
+        SettingsDirScope scope;
+        ASSERT_TRUE(scope.valid());
+        for (const char* name : {"consent.json", "security.json"}) {
+            EXPECT_EQ(cleaned(QString::fromStdString(cli::settings_file(name))),
+                      cleaned(ConsentFlow::storePath(name)))
+                << name;
         }
-        return out;
-    };
-    QStringList classes;
-    const QStringList talker =
-        keys(conversation_session::made3().json(), &classes);
-    EXPECT_EQ(classes, QStringList{QStringLiteral("conversation")});
-    EXPECT_FALSE(talker.contains(QStringLiteral("emissions-read")));
-    EXPECT_FALSE(talker.contains(QStringLiteral("emissions")));
-    const QStringList dump = keys(session_operation::made().json(), &classes);
-    EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
-                                    QStringLiteral("read")}));
-    EXPECT_TRUE(dump.contains(QStringLiteral("emissions-read")));
-    EXPECT_FALSE(dump.contains(QStringLiteral("own-risk")));
-    const QStringList flash =
-        keys(flash_test::made(flash_test::Flash()).json(), &classes);
-    EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
-                                    QStringLiteral("write")}));
-    for (const char* k : {"asks", "emissions", "restraints", "bricked",
-                          "lockout", "copyright", "own-risk"}) {
-        EXPECT_TRUE(flash.contains(QLatin1String(k))) << k;
+        const QByteArray before = qgetenv("HAVNE_SETTINGS_DIR");
+        const QString org = QCoreApplication::organizationName();
+        const QString app = QCoreApplication::applicationName();
+        qunsetenv("HAVNE_SETTINGS_DIR");
+        QCoreApplication::setOrganizationName(QStringLiteral("Havne"));
+        QCoreApplication::setApplicationName(QStringLiteral("Havne"));
+        const QString cli =
+            QString::fromStdString(cli::settings_file("consent.json"));
+        const QString ours = ConsentFlow::storePath("consent.json");
+        QCoreApplication::setOrganizationName(org);
+        QCoreApplication::setApplicationName(app);
+        qputenv("HAVNE_SETTINGS_DIR", before);
+        EXPECT_FALSE(ours.isEmpty());
+        EXPECT_EQ(cleaned(cli), cleaned(ours));
     }
-    EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
-    EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
-    const QString name = QStringLiteral("Talker");
-    const QString version = QStringLiteral("1.0.0");
-    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION,
-                                   ECUIO_CONSENT_PART_TITLE, name, version),
-              QStringLiteral("Allow this plugin to talk to your car?"));
-    EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION |
-                                       ECUIO_CONSENT_SET_READ,
-                                   ECUIO_CONSENT_PART_ALLOW, name, version),
-              QStringLiteral(
-                  "Allow Talker 1.0.0 to unlock and read your car's modules."));
-    EXPECT_EQ(ConsentFlow::titleOf(0, ECUIO_CONSENT_PART_TITLE, name, version),
-              QString());
+#if defined(_WIN32) || defined(__linux__)
+    {
+        const auto keys = [](const std::string& json, QStringList* classes) {
+            conversation_test::Plugin p = conversation_test::load_packed(json);
+            uint32_t set = 0;
+            classes->clear();
+            EXPECT_TRUE(p && ConsentFlow::classesOf(p.get(), &set, classes));
+            QStringList out;
+            for (const QVariant& l : ConsentFlow::linesOf(
+                     set, QStringLiteral("Talker"), QStringLiteral("1.0.0"))) {
+                out << l.toMap().value(QStringLiteral("key")).toString();
+            }
+            return out;
+        };
+        QStringList classes;
+        const QStringList talker =
+            keys(conversation_session::made3().json(), &classes);
+        EXPECT_EQ(classes, QStringList{QStringLiteral("conversation")});
+        EXPECT_FALSE(talker.contains(QStringLiteral("emissions-read")));
+        EXPECT_FALSE(talker.contains(QStringLiteral("emissions")));
+        const QStringList dump =
+            keys(session_operation::made().json(), &classes);
+        EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
+                                        QStringLiteral("read")}));
+        EXPECT_TRUE(dump.contains(QStringLiteral("emissions-read")));
+        EXPECT_FALSE(dump.contains(QStringLiteral("own-risk")));
+        const QStringList flash =
+            keys(flash_test::made(flash_test::Flash()).json(), &classes);
+        EXPECT_EQ(classes, (QStringList{QStringLiteral("conversation"),
+                                        QStringLiteral("write")}));
+        for (const char* k : {"asks", "emissions", "restraints", "bricked",
+                              "lockout", "copyright", "own-risk"}) {
+            EXPECT_TRUE(flash.contains(QLatin1String(k))) << k;
+        }
+        EXPECT_FALSE(flash.contains(QStringLiteral("emissions-read")));
+        EXPECT_EQ(flash.last(), QStringLiteral("own-risk"));
+        const QString name = QStringLiteral("Talker");
+        const QString version = QStringLiteral("1.0.0");
+        EXPECT_EQ(ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION,
+                                       ECUIO_CONSENT_PART_TITLE, name, version),
+                  QStringLiteral("Allow this plugin to talk to your car?"));
+        EXPECT_EQ(
+            ConsentFlow::titleOf(ECUIO_CONSENT_SET_CONVERSATION |
+                                     ECUIO_CONSENT_SET_READ,
+                                 ECUIO_CONSENT_PART_ALLOW, name, version),
+            QStringLiteral(
+                "Allow Talker 1.0.0 to unlock and read your car's modules."));
+        EXPECT_EQ(
+            ConsentFlow::titleOf(0, ECUIO_CONSENT_PART_TITLE, name, version),
+            QString());
 
-    conversation_test::Made data = conversation_session::made3();
-    data.has_group = false;
-    data.has_code = false;
-    data.has_binary = false;
-    data.tiers = R"(["data"])";
-    EXPECT_TRUE(keys(data.json(), &classes).isEmpty()) << "no conversation's";
-    EXPECT_TRUE(classes.isEmpty());
-}
+        conversation_test::Made data = conversation_session::made3();
+        data.has_group = false;
+        data.has_code = false;
+        data.has_binary = false;
+        data.tiers = R"(["data"])";
+        EXPECT_TRUE(keys(data.json(), &classes).isEmpty())
+            << "no conversation's";
+        EXPECT_TRUE(classes.isEmpty());
+    }
 #endif
-
-// A handler that disconnects inside the apply's emits leaves the consent
-// flow no session: an unlock after it never reaches the freed one
-TEST(BridgeTest, AnUnlockAfterAHandlersDisconnectHasNoSession)
-{
-    SessionBridge bridge;
-    bool once = false;
-    QObject::connect(&bridge, &SessionBridge::connectedChanged,
-                     [&](bool connected) {
-                         if (connected && !once) {
-                             once = true;
-                             bridge.disconnectSession();
-                         }
-                     });
-    EXPECT_TRUE(bridge.connectSession(QStringLiteral("mock://")).isEmpty());
-    ASSERT_TRUE(once);
-    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
-    const QVariantMap r = bridge.consent()->unlock(0, 1);
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
-              QStringLiteral("No such module"));
+    {
+        SessionBridge bridge;
+        bool once = false;
+        QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                         [&](bool connected) {
+                             if (connected && !once) {
+                                 once = true;
+                                 bridge.disconnectSession();
+                             }
+                         });
+        EXPECT_TRUE(bridge.connectSession(QStringLiteral("mock://")).isEmpty());
+        ASSERT_TRUE(once);
+        ASSERT_TRUE(
+            spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+        const QVariantMap r = bridge.consent()->unlock(0, 1);
+        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
+                  QStringLiteral("No such module"));
+    }
 }
 
 #ifdef _WIN32
