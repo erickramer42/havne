@@ -87,43 +87,45 @@ const ecuio_signal_set_t* setOf(const QString& profile)
 
 } // namespace
 
-TEST(BridgeTest, StorePicksObd2WithNoPluginAndPastSixteenVariants)
+TEST(BridgeTest, StoreAndPickRowGiveObd2WithNoPluginAndPastSixteenVariants)
 {
-    Together t;
-    const QString real = t.keep(part(QStringLiteral("Real"), "a", "D100"));
-    QStringList picks{QStringLiteral("obd2")};
-    for (int i = 0; i < PluginStore::MaxPicks - 1; ++i) {
-        picks << QStringLiteral("plugin.p%1.base").arg(i);
+    {
+        Together t;
+        const QString real = t.keep(part(QStringLiteral("Real"), "a", "D100"));
+        QStringList picks{QStringLiteral("obd2")};
+        for (int i = 0; i < PluginStore::MaxPicks - 1; ++i) {
+            picks << QStringLiteral("plugin.p%1.base").arg(i);
+        }
+        QVariantMap r = t.bridge.pickVariant(picks, real);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << "obd2 isn't one of the 16: " << str(r, "words").toStdString();
+        picks << QStringLiteral("plugin.p15.base");
+        r = t.bridge.pickVariant(picks, real);
+        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_EQ(
+            str(r, "words").toStdString(),
+            "A vehicle picks at most 16 plugin variants: unpick one first");
+        picks.removeFirst();
+        r = t.bridge.pickVariant(picks, QStringLiteral("obd2"));
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << "obd2 needs no plugin and is taken past 16";
+        EXPECT_EQ(r.value(QStringLiteral("picks")).toStringList().last(),
+                  QStringLiteral("obd2"));
     }
-    QVariantMap r = t.bridge.pickVariant(picks, real);
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << "obd2 isn't one of the 16: " << str(r, "words").toStdString();
-    picks << QStringLiteral("plugin.p15.base");
-    r = t.bridge.pickVariant(picks, real);
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(str(r, "words").toStdString(),
-              "A vehicle picks at most 16 plugin variants: unpick one first");
-    picks.removeFirst();
-    r = t.bridge.pickVariant(picks, QStringLiteral("obd2"));
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << "obd2 needs no plugin and is taken past 16";
-    EXPECT_EQ(r.value(QStringLiteral("picks")).toStringList().last(),
-              QStringLiteral("obd2"));
-}
-
-TEST(BridgeTest, PickRowGivesObd2ABuiltInRow)
-{
-    Together t;
-    const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-    const QVariantList row =
-        t.bridge.pickRow({QStringLiteral("obd2"), a}, true);
-    ASSERT_EQ(row.size(), 2);
-    const QVariantMap obd2 = row.at(0).toMap();
-    EXPECT_TRUE(obd2.value(QStringLiteral("builtIn")).toBool());
-    EXPECT_FALSE(obd2.value(QStringLiteral("missing")).toBool());
-    EXPECT_FALSE(obd2.value(QStringLiteral("standIn")).toBool());
-    EXPECT_EQ(str(obd2, "name").toStdString(), "OBD-II standard signals");
-    EXPECT_FALSE(row.at(1).toMap().value(QStringLiteral("builtIn")).toBool());
+    {
+        Together t;
+        const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
+        const QVariantList row =
+            t.bridge.pickRow({QStringLiteral("obd2"), a}, true);
+        ASSERT_EQ(row.size(), 2);
+        const QVariantMap obd2 = row.at(0).toMap();
+        EXPECT_TRUE(obd2.value(QStringLiteral("builtIn")).toBool());
+        EXPECT_FALSE(obd2.value(QStringLiteral("missing")).toBool());
+        EXPECT_FALSE(obd2.value(QStringLiteral("standIn")).toBool());
+        EXPECT_EQ(str(obd2, "name").toStdString(), "OBD-II standard signals");
+        EXPECT_FALSE(
+            row.at(1).toMap().value(QStringLiteral("builtIn")).toBool());
+    }
 }
 
 TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)

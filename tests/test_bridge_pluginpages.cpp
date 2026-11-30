@@ -102,100 +102,95 @@ std::string words(const QVariantMap& r)
 
 } // namespace
 
-/* An imported plugin's entry lists its pages in the manifest's order, a
- * plugin without pages an empty list, and each page's text is core's;
- * a later start reads them from the kept copy */
-TEST(BridgeTest, OneStoreKeepsAPluginsPages)
+TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
 {
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    const QStringList texts = coresTexts(paged());
-    ASSERT_EQ(texts.size(), 2);
     {
+        SettingsDirScope dir;
+        ASSERT_TRUE(dir.valid());
+        QTemporaryDir from;
+        const QStringList texts = coresTexts(paged());
+        ASSERT_EQ(texts.size(), 2);
+        {
+            SessionBridge bridge;
+            QVariantMap r = bridge.importPlugin(
+                writeScratch(from.path(), QStringLiteral("p.json"), paged()));
+            ASSERT_TRUE(ok(r)) << words(r);
+            r = bridge.importPlugin(writeScratch(from.path(),
+                                                 QStringLiteral("e.json"),
+                                                 packed_plugin::example()));
+            ASSERT_TRUE(ok(r)) << words(r);
+            EXPECT_EQ(entryWithId(bridge, kId)
+                          .value(QStringLiteral("pages"))
+                          .toList(),
+                      expectedPages());
+            const QVariantMap none =
+                entryWithId(bridge, QStringLiteral("example-sim"));
+            ASSERT_TRUE(none.contains(QStringLiteral("pages")));
+            EXPECT_TRUE(none.value(QStringLiteral("pages")).toList().isEmpty());
+            EXPECT_EQ(bridge.pluginPageText(kId, 0), texts.at(0));
+            EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
+        }
+        SessionBridge later;
+        EXPECT_EQ(later.pluginPageText(kId, 1), texts.at(1)) << "no list first";
+        EXPECT_EQ(
+            entryWithId(later, kId).value(QStringLiteral("pages")).toList(),
+            expectedPages());
+    }
+    {
+        SettingsDirScope dir;
+        ASSERT_TRUE(dir.valid());
+        QTemporaryDir from;
+        const QStringList texts = coresTexts(paged());
+        ASSERT_EQ(texts.size(), 2);
         SessionBridge bridge;
         QVariantMap r = bridge.importPlugin(
             writeScratch(from.path(), QStringLiteral("p.json"), paged()));
         ASSERT_TRUE(ok(r)) << words(r);
-        r = bridge.importPlugin(writeScratch(
-            from.path(), QStringLiteral("e.json"), packed_plugin::example()));
+        const QString sha =
+            entryWithId(bridge, kId).value(QStringLiteral("sha256")).toString();
+        ASSERT_TRUE(ok(bridge.markPluginMine(sha)));
+
+        r = bridge.readImport(writeScratch(
+            from.path(), QStringLiteral("extra.json"),
+            signalFile(QStringLiteral("Extra"), QStringLiteral("D150"))));
         ASSERT_TRUE(ok(r)) << words(r);
+        r = bridge.keepSignals(sha, QStringLiteral("extra"), QString());
+        ASSERT_TRUE(ok(r)) << words(r);
+        QVariantMap e = entryWithId(bridge, kId);
+        const QString put = e.value(QStringLiteral("sha256")).toString();
+        ASSERT_NE(put, sha) << "the put made a new copy";
         EXPECT_EQ(
-            entryWithId(bridge, kId).value(QStringLiteral("pages")).toList(),
-            expectedPages());
-        const QVariantMap none =
-            entryWithId(bridge, QStringLiteral("example-sim"));
-        ASSERT_TRUE(none.contains(QStringLiteral("pages")));
-        EXPECT_TRUE(none.value(QStringLiteral("pages")).toList().isEmpty());
+            e.value(QStringLiteral("variants")).toStringList(),
+            (QStringList{QStringLiteral("base"), QStringLiteral("extra")}));
+        EXPECT_EQ(e.value(QStringLiteral("pages")).toList(), expectedPages());
         EXPECT_EQ(bridge.pluginPageText(kId, 0), texts.at(0));
         EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
+
+        r = bridge.dropPluginVariant(put, QStringLiteral("extra"));
+        ASSERT_TRUE(ok(r)) << words(r);
+        e = entryWithId(bridge, kId);
+        EXPECT_EQ(e.value(QStringLiteral("variants")).toStringList(),
+                  QStringList{QStringLiteral("base")});
+        EXPECT_EQ(e.value(QStringLiteral("pages")).toList(), expectedPages());
+        EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
     }
-    SessionBridge later;
-    EXPECT_EQ(later.pluginPageText(kId, 1), texts.at(1)) << "no list first";
-    EXPECT_EQ(entryWithId(later, kId).value(QStringLiteral("pages")).toList(),
-              expectedPages());
-}
-
-/* A plugin of the user's own keeps its pages through a variant put in and
- * one dropped */
-TEST(BridgeTest, OneStoreAPutKeepsThePages)
-{
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    const QStringList texts = coresTexts(paged());
-    ASSERT_EQ(texts.size(), 2);
-    SessionBridge bridge;
-    QVariantMap r = bridge.importPlugin(
-        writeScratch(from.path(), QStringLiteral("p.json"), paged()));
-    ASSERT_TRUE(ok(r)) << words(r);
-    const QString sha =
-        entryWithId(bridge, kId).value(QStringLiteral("sha256")).toString();
-    ASSERT_TRUE(ok(bridge.markPluginMine(sha)));
-
-    r = bridge.readImport(writeScratch(
-        from.path(), QStringLiteral("extra.json"),
-        signalFile(QStringLiteral("Extra"), QStringLiteral("D150"))));
-    ASSERT_TRUE(ok(r)) << words(r);
-    r = bridge.keepSignals(sha, QStringLiteral("extra"), QString());
-    ASSERT_TRUE(ok(r)) << words(r);
-    QVariantMap e = entryWithId(bridge, kId);
-    const QString put = e.value(QStringLiteral("sha256")).toString();
-    ASSERT_NE(put, sha) << "the put made a new copy";
-    EXPECT_EQ(e.value(QStringLiteral("variants")).toStringList(),
-              (QStringList{QStringLiteral("base"), QStringLiteral("extra")}));
-    EXPECT_EQ(e.value(QStringLiteral("pages")).toList(), expectedPages());
-    EXPECT_EQ(bridge.pluginPageText(kId, 0), texts.at(0));
-    EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
-
-    r = bridge.dropPluginVariant(put, QStringLiteral("extra"));
-    ASSERT_TRUE(ok(r)) << words(r);
-    e = entryWithId(bridge, kId);
-    EXPECT_EQ(e.value(QStringLiteral("variants")).toStringList(),
-              QStringList{QStringLiteral("base")});
-    EXPECT_EQ(e.value(QStringLiteral("pages")).toList(), expectedPages());
-    EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
-}
-
-/* No such plugin, an index past the pages or below them, and a plugin
- * removed: each is "" */
-TEST(BridgeTest, OneStoreAnUnknownPageIsEmpty)
-{
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    SessionBridge bridge;
-    EXPECT_EQ(bridge.pluginPageText(kId, 0), QString()) << "an empty store";
-    const QVariantMap r = bridge.importPlugin(
-        writeScratch(from.path(), QStringLiteral("p.json"), paged()));
-    ASSERT_TRUE(ok(r)) << words(r);
-    ASSERT_FALSE(bridge.pluginPageText(kId, 1).isEmpty());
-    EXPECT_EQ(bridge.pluginPageText(kId, 2), QString());
-    EXPECT_EQ(bridge.pluginPageText(kId, -1), QString());
-    EXPECT_EQ(bridge.pluginPageText(QStringLiteral("other"), 0), QString());
-    EXPECT_EQ(bridge.pluginPageText(kId.toUpper(), 0), QString());
-    const QString sha =
-        entryWithId(bridge, kId).value(QStringLiteral("sha256")).toString();
-    ASSERT_TRUE(ok(bridge.removePlugin(sha)));
-    EXPECT_EQ(bridge.pluginPageText(kId, 0), QString());
+    {
+        SettingsDirScope dir;
+        ASSERT_TRUE(dir.valid());
+        QTemporaryDir from;
+        SessionBridge bridge;
+        EXPECT_EQ(bridge.pluginPageText(kId, 0), QString()) << "an empty store";
+        const QVariantMap r = bridge.importPlugin(
+            writeScratch(from.path(), QStringLiteral("p.json"), paged()));
+        ASSERT_TRUE(ok(r)) << words(r);
+        ASSERT_FALSE(bridge.pluginPageText(kId, 1).isEmpty());
+        EXPECT_EQ(bridge.pluginPageText(kId, 2), QString());
+        EXPECT_EQ(bridge.pluginPageText(kId, -1), QString());
+        EXPECT_EQ(bridge.pluginPageText(QStringLiteral("other"), 0), QString());
+        EXPECT_EQ(bridge.pluginPageText(kId.toUpper(), 0), QString());
+        const QString sha =
+            entryWithId(bridge, kId).value(QStringLiteral("sha256")).toString();
+        ASSERT_TRUE(ok(bridge.removePlugin(sha)));
+        EXPECT_EQ(bridge.pluginPageText(kId, 0), QString());
+    }
 }

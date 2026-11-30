@@ -157,99 +157,127 @@ bool anyAskedEvery(const QStringList& log)
 
 } // namespace
 
-/* ADR-0065: on a session read by its picks nothing is asked until a row
- * is ticked, and the pick line says so rather than "every signal"; a
- * ticked row is asked even though the set ranks none, and unticked, the
- * asking stops; Start log and Stop log leave it asking nothing */
-TEST(BridgeTest, APickOnlySessionAsksNothingUntilARowIsTicked)
+TEST(BridgeTest, APickOnlySessionAsksNothingUntilATickOrWhenCoreRefuses)
 {
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E8:1007=2A;7E9:1003=11");
-    ASSERT_EQ(ecuio_profile_register(kCarSet, car_sized::set(), nullptr),
-              ECUIO_OK);
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        ASSERT_TRUE(bridge.connectSession(carUri(kCarSet)).isEmpty());
-        EXPECT_TRUE(log.contains(kNoneToPick)) << log.join('\n').toStdString();
-        EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
-        const auto writes = [] { return fake_control::writes(fakePage()); };
-        // A request chosen just before a step's change may still go out: the
-        // baseline is taken once the writes have been still for 300 ms
-        const auto stillWrites = [&]() -> uint32_t {
-            uint32_t last = writes();
-            QElapsedTimer still;
-            still.start();
-            const bool quiet = spinUntil(
+        FakeHooks hooks;
+        ASSERT_TRUE(hooks.load());
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E8:1007=2A;7E9:1003=11");
+        ASSERT_EQ(ecuio_profile_register(kCarSet, car_sized::set(), nullptr),
+                  ECUIO_OK);
+        {
+            QTemporaryDir root;
+            ASSERT_TRUE(root.isValid());
+            SessionBridge bridge;
+            bridge.setRecordingsRootForTesting(root.path());
+            QStringList log;
+            QObject::connect(&bridge, &SessionBridge::logMessage,
+                             [&log](const QString& line) { log << line; });
+            ASSERT_TRUE(bridge.connectSession(carUri(kCarSet)).isEmpty());
+            EXPECT_TRUE(log.contains(kNoneToPick))
+                << log.join('\n').toStdString();
+            EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
+            const auto writes = [] { return fake_control::writes(fakePage()); };
+            // a request chosen before a change may still go out: still for 300 ms first
+            const auto stillWrites = [&]() -> uint32_t {
+                uint32_t last = writes();
+                QElapsedTimer still;
+                still.start();
+                const bool quiet = spinUntil(
+                    [&]() {
+                        if (writes() != last) {
+                            last = writes();
+                            still.restart();
+                        }
+                        return still.elapsed() >= 300;
+                    },
+                    5000, 10);
+                EXPECT_TRUE(quiet) << "the asking never stopped";
+                return last;
+            };
+            QElapsedTimer quiet;
+            quiet.start();
+            ASSERT_TRUE(
+                spinUntil([&]() { return quiet.elapsed() >= 400; }, 5000));
+            EXPECT_EQ(writes(), 0u) << "nothing is asked before a pick";
+
+            SignalListModel* model = bridge.signalModel();
+            const uint16_t picked = car_sized::id_of(7);
+            model->toggleSubscribed(modelRowOf(model, picked));
+            ASSERT_TRUE(spinUntil(
                 [&]() {
-                    if (writes() != last) {
-                        last = writes();
-                        still.restart();
-                    }
-                    return still.elapsed() >= 300;
+                    return lineStarting(log, QStringLiteral("Asking 1 signal: "
+                                                            "Signal 7")) >= 0;
                 },
-                5000, 10);
-            EXPECT_TRUE(quiet) << "the asking never stopped";
-            return last;
-        };
-        QElapsedTimer quiet;
-        quiet.start();
-        ASSERT_TRUE(spinUntil([&]() { return quiet.elapsed() >= 400; }, 5000));
-        EXPECT_EQ(writes(), 0u) << "nothing is asked before a pick";
+                5000))
+                << log.join('\n').toStdString();
+            ASSERT_TRUE(spinUntil([&]() { return writes() >= 4; }, 5000))
+                << "the ticked row is asked";
+            fake_control::Write w{};
+            ASSERT_TRUE(fake_control::recorded_write(fakePage(), 0, &w));
+            EXPECT_EQ(w.size, 7u);
+            EXPECT_EQ(w.data[5], 0x10);
+            EXPECT_EQ(w.data[6], 0x07);
 
-        SignalListModel* model = bridge.signalModel();
-        const uint16_t picked = car_sized::id_of(7);
-        model->toggleSubscribed(modelRowOf(model, picked));
-        ASSERT_TRUE(spinUntil(
-            [&]() {
-                return lineStarting(log, QStringLiteral("Asking 1 signal: "
-                                                        "Signal 7")) >= 0;
-            },
-            5000))
-            << log.join('\n').toStdString();
-        ASSERT_TRUE(spinUntil([&]() { return writes() >= 4; }, 5000))
-            << "the ticked row is asked";
-        fake_control::Write w{};
-        ASSERT_TRUE(fake_control::recorded_write(fakePage(), 0, &w));
-        EXPECT_EQ(w.size, 7u);
-        EXPECT_EQ(w.data[5], 0x10);
-        EXPECT_EQ(w.data[6], 0x07);
+            model->toggleSubscribed(modelRowOf(model, picked));
+            ASSERT_TRUE(
+                spinUntil([&]() { return log.count(kNoneToPick) == 2; }, 5000))
+                << log.join('\n').toStdString();
+            const auto after = stillWrites();
+            QElapsedTimer settle;
+            settle.start();
+            ASSERT_TRUE(
+                spinUntil([&]() { return settle.elapsed() >= 400; }, 5000));
+            EXPECT_EQ(writes(), after) << "unticked: the asking stops";
 
-        model->toggleSubscribed(modelRowOf(model, picked));
-        ASSERT_TRUE(
-            spinUntil([&]() { return log.count(kNoneToPick) == 2; }, 5000))
-            << log.join('\n').toStdString();
-        const auto after = stillWrites();
-        QElapsedTimer settle;
-        settle.start();
-        ASSERT_TRUE(spinUntil([&]() { return settle.elapsed() >= 400; }, 5000));
-        EXPECT_EQ(writes(), after) << "unticked: the asking stops";
-
-        // A log of nothing isn't started; a log of a ticked row, its row
-        // unticked meanwhile, ends asking nothing and says so
-        EXPECT_FALSE(bridge.startLog());
-        model->toggleSubscribed(modelRowOf(model, picked));
-        ASSERT_TRUE(
-            spinUntil([&]() { return model->tickedCount() == 1; }, 5000));
-        ASSERT_TRUE(bridge.startLog());
-        model->toggleSubscribed(modelRowOf(model, picked));
-        log.clear();
-        bridge.stopLog();
-        EXPECT_TRUE(log.contains(kNoneToPick)) << log.join('\n').toStdString();
-        EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
-        const auto afterLog = stillWrites();
-        settle.restart();
-        ASSERT_TRUE(spinUntil([&]() { return settle.elapsed() >= 400; }, 5000));
-        EXPECT_EQ(writes(), afterLog);
-        ASSERT_TRUE(disconnectAndWait(bridge));
+            EXPECT_FALSE(bridge.startLog());
+            model->toggleSubscribed(modelRowOf(model, picked));
+            ASSERT_TRUE(
+                spinUntil([&]() { return model->tickedCount() == 1; }, 5000));
+            ASSERT_TRUE(bridge.startLog());
+            model->toggleSubscribed(modelRowOf(model, picked));
+            log.clear();
+            bridge.stopLog();
+            EXPECT_TRUE(log.contains(kNoneToPick))
+                << log.join('\n').toStdString();
+            EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
+            const auto afterLog = stillWrites();
+            settle.restart();
+            ASSERT_TRUE(
+                spinUntil([&]() { return settle.elapsed() >= 400; }, 5000));
+            EXPECT_EQ(writes(), afterLog);
+            ASSERT_TRUE(disconnectAndWait(bridge));
+        }
+        EXPECT_EQ(ecuio_profile_unregister(kCarSet), ECUIO_OK);
     }
-    EXPECT_EQ(ecuio_profile_unregister(kCarSet), ECUIO_OK);
+    {
+        FakeHooks hooks;
+        ASSERT_TRUE(hooks.load());
+        FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E8:1007=2A;7E9:1003=11");
+        ASSERT_EQ(ecuio_profile_register(kCarRanked, rankedCarSet(), nullptr),
+                  ECUIO_OK);
+        {
+            SessionBridge bridge;
+            QStringList log;
+            QObject::connect(&bridge, &SessionBridge::logMessage,
+                             [&log](const QString& line) { log << line; });
+            ASSERT_TRUE(bridge.connectSession(carUri(kCarRanked)).isEmpty());
+            const int at =
+                lineStarting(log, QStringLiteral("Asking no signal: "));
+            ASSERT_GE(at, 0) << log.join('\n').toStdString();
+            EXPECT_TRUE(log[at].contains(QStringLiteral(
+                "ask 2048 requests: a session asks 1024 at a time")))
+                << log[at].toStdString();
+            EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
+            QElapsedTimer quiet;
+            quiet.start();
+            ASSERT_TRUE(
+                spinUntil([&]() { return quiet.elapsed() >= 400; }, 5000));
+            EXPECT_EQ(fake_control::writes(fakePage()), 0u);
+            ASSERT_TRUE(disconnectAndWait(bridge));
+        }
+        EXPECT_EQ(ecuio_profile_unregister(kCarRanked), ECUIO_OK);
+    }
 }
 
 TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
@@ -399,37 +427,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
         EXPECT_FALSE(
             bridge.recordingRow(folder).value(QStringLiteral("log")).toBool());
     }
-}
-
-/* A default pick core refuses (every def ranked: 2048 requests) leaves a
- * pick-only session asking nothing, with core's words; never "every
- * signal" */
-TEST(BridgeTest, APickOnlyPickCoreRefusesAsksNothing)
-{
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E8:1007=2A;7E9:1003=11");
-    ASSERT_EQ(ecuio_profile_register(kCarRanked, rankedCarSet(), nullptr),
-              ECUIO_OK);
-    {
-        SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        ASSERT_TRUE(bridge.connectSession(carUri(kCarRanked)).isEmpty());
-        const int at = lineStarting(log, QStringLiteral("Asking no signal: "));
-        ASSERT_GE(at, 0) << log.join('\n').toStdString();
-        EXPECT_TRUE(log[at].contains(
-            QStringLiteral("ask 2048 requests: a session asks 1024 at a time")))
-            << log[at].toStdString();
-        EXPECT_FALSE(anyAskedEvery(log)) << log.join('\n').toStdString();
-        QElapsedTimer quiet;
-        quiet.start();
-        ASSERT_TRUE(spinUntil([&]() { return quiet.elapsed() >= 400; }, 5000));
-        EXPECT_EQ(fake_control::writes(fakePage()), 0u);
-        ASSERT_TRUE(disconnectAndWait(bridge));
-    }
-    EXPECT_EQ(ecuio_profile_unregister(kCarRanked), ECUIO_OK);
 }
 
 /* Start log over the fake ECU (ADR-0056 sections 2 and 3): the session

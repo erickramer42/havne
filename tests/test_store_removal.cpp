@@ -189,144 +189,174 @@ void runEveryStoreCall(SessionBridge& bridge, const QString& out,
 
 } // namespace
 
-/* A book that records no file that didn't move, with the mark set (an
- * earlier version's move, which recorded none, or a book written by hand)
- * takes no copy whose bytes are nowhere else: a copy with no plugin made
- * from it stays through two starts, and only the first says so */
-TEST(BridgeTest, OneStoreRemovalNeverTakesACopyOnTheBooksWordAlone)
+TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
 {
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString stray = old.keep("stray's bytes");
-    const QString moved = keepMoved(old, QStringLiteral("Moved"));
-    old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
-    old.set(kBook, book2({}, {}));
-    markDone();
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString stray = old.keep("stray's bytes");
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({}, {}));
+        markDone();
 
-    const Removal first = removal(old);
-    EXPECT_EQ(first.removed, 1);
-    EXPECT_EQ(first.left, 1);
-    EXPECT_EQ(first.lines,
-              (QStringList{kListRemoved,
-                           QStringLiteral("The earlier version's signal files "
-                                          "removed: 1"),
-                           kLeftOther1}));
-    EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
-    const Removal second = removal(old);
-    EXPECT_EQ(second.removed, 0);
-    EXPECT_EQ(second.left, 1);
-    EXPECT_TRUE(second.lines.isEmpty());
-    EXPECT_EQ(namesIn(old.signalsRoot()),
-              QStringList{stray + QStringLiteral(".json")});
-    EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
-}
+        const Removal first = removal(old);
+        EXPECT_EQ(first.removed, 1);
+        EXPECT_EQ(first.left, 1);
+        EXPECT_EQ(
+            first.lines,
+            (QStringList{kListRemoved,
+                         QStringLiteral("The earlier version's signal files "
+                                        "removed: 1"),
+                         kLeftOther1}));
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+        const Removal second = removal(old);
+        EXPECT_EQ(second.removed, 0);
+        EXPECT_EQ(second.left, 1);
+        EXPECT_TRUE(second.lines.isEmpty());
+        EXPECT_EQ(namesIn(old.signalsRoot()),
+                  QStringList{stray + QStringLiteral(".json")});
+        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+    }
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString edited = keepMoved(old, QStringLiteral("Edited"));
+        const QString kept = old.keep("kept's bytes");
+        writeBytes(keptPath(kept), "kept's bytes");
+        writeBytes(old.copyOf(edited), "edited by hand since the wrap");
+        old.set(kBook, book2({record(kept, true)}, {}));
+        markDone();
 
-/* A copy edited since its wrap or its keep holds bytes neither the
- * plugin nor plugins/unmigrated has: it stays, counted with the copies
- * left, and the unedited ones go */
-TEST(BridgeTest, OneStoreRemovalKeepsACopyEditedSinceItWasMoved)
-{
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString moved = keepMoved(old, QStringLiteral("Moved"));
-    const QString edited = keepMoved(old, QStringLiteral("Edited"));
-    const QString kept = old.keep("kept's bytes");
-    writeBytes(keptPath(kept), "kept's bytes");
-    writeBytes(old.copyOf(edited), "edited by hand since the wrap");
-    old.set(kBook, book2({record(kept, true)}, {}));
-    markDone();
+        const Removal r = removal(old);
+        EXPECT_EQ(r.removed, 2);
+        EXPECT_EQ(r.left, 1);
+        EXPECT_EQ(namesIn(old.signalsRoot()),
+                  QStringList{edited + QStringLiteral(".json")});
+        EXPECT_EQ(readBytes(old.copyOf(edited)),
+                  "edited by hand since the wrap");
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+    }
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString cut = old.keep("cut's whole bytes");
+        const QString edited = old.keep("edited's whole bytes");
+        const QString whole = old.keep("whole's bytes");
+        const QString same = old.keep("same size bytes!");
+        writeBytes(keptPath(same), "SAME SIZE BYTES!");
+        writeBytes(keptPath(cut), "cut's who");
+        writeBytes(keptPath(edited), "edited's whole bytes");
+        writeBytes(old.copyOf(edited), "edited since the keep");
+        writeBytes(keptPath(whole), "whole's bytes");
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({record(cut, true), record(edited, true),
+                              record(whole, true), record(same, true)},
+                             {}));
+        markDone();
 
-    const Removal r = removal(old);
-    EXPECT_EQ(r.removed, 2);
-    EXPECT_EQ(r.left, 1);
-    EXPECT_EQ(namesIn(old.signalsRoot()),
-              QStringList{edited + QStringLiteral(".json")});
-    EXPECT_EQ(readBytes(old.copyOf(edited)), "edited by hand since the wrap");
-    EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
-}
+        QString words;
+        EXPECT_TRUE(StoreMigration::unmigratedBytes(cut, &words).isEmpty());
+        EXPECT_FALSE(words.isEmpty());
+        EXPECT_EQ(StoreMigration::unmigratedBytes(whole, &words),
+                  QByteArray("whole's bytes"));
 
-/* A copy goes with the bytes kept for it only while the kept file is the
- * very bytes: a kept file cut short or damaged (a short read at the move)
- * keeps the copy, as does a copy edited since the keep */
-TEST(BridgeTest, OneStoreRemovalKeepsACopyWhoseKeptFileIsNotItsBytes)
-{
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString cut = old.keep("cut's whole bytes");
-    const QString edited = old.keep("edited's whole bytes");
-    const QString whole = old.keep("whole's bytes");
-    const QString same = old.keep("same size bytes!");
-    writeBytes(keptPath(same), "SAME SIZE BYTES!");
-    writeBytes(keptPath(cut), "cut's who");
-    writeBytes(keptPath(edited), "edited's whole bytes");
-    writeBytes(old.copyOf(edited), "edited since the keep");
-    writeBytes(keptPath(whole), "whole's bytes");
-    old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
-    old.set(kBook, book2({record(cut, true), record(edited, true),
-                          record(whole, true), record(same, true)},
-                         {}));
-    markDone();
+        const Removal r = removal(old);
+        EXPECT_EQ(r.removed, 1);
+        EXPECT_EQ(r.left, 3);
+        QStringList left{cut + QStringLiteral(".json"),
+                         edited + QStringLiteral(".json"),
+                         same + QStringLiteral(".json")};
+        left.sort();
+        EXPECT_EQ(namesIn(old.signalsRoot()), left);
+        EXPECT_EQ(readBytes(old.copyOf(cut)), "cut's whole bytes");
+        EXPECT_EQ(readBytes(old.copyOf(edited)), "edited since the keep");
+        EXPECT_EQ(readBytes(old.copyOf(same)), "same size bytes!");
+    }
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString stray = old.keep("stray's bytes");
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString named = old.keep("named's bytes");
+        const QString keptOnly = old.keep("kept only's bytes");
+        writeBytes(keptPath(keptOnly), "kept only's bytes");
+        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
+        old.set(kBook, book2({record(named, false)}, {}));
+        markDone();
 
-    // A kept file that doesn't hash to its name isn't served to Save
-    QString words;
-    EXPECT_TRUE(StoreMigration::unmigratedBytes(cut, &words).isEmpty());
-    EXPECT_FALSE(words.isEmpty());
-    EXPECT_EQ(StoreMigration::unmigratedBytes(whole, &words),
-              QByteArray("whole's bytes"));
+        const Removal first = removal(old, false);
+        EXPECT_EQ(first.removed, 2);
+        EXPECT_EQ(first.spared, 2);
+        EXPECT_EQ(first.left, 0);
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(keptOnly)));
+        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+        const QJsonArray listed =
+            old.book().value(QStringLiteral("unmigrated")).toArray();
+        ASSERT_EQ(listed.size(), 1)
+            << "one record only: not named's, not kept's";
+        EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("sha256")),
+                  QJsonValue(stray));
+        EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("kept")),
+                  QJsonValue(false));
 
-    const Removal r = removal(old);
-    EXPECT_EQ(r.removed, 1);
-    EXPECT_EQ(r.left, 3);
-    QStringList left{cut + QStringLiteral(".json"),
-                     edited + QStringLiteral(".json"),
-                     same + QStringLiteral(".json")};
-    left.sort();
-    EXPECT_EQ(namesIn(old.signalsRoot()), left);
-    EXPECT_EQ(readBytes(old.copyOf(cut)), "cut's whole bytes");
-    EXPECT_EQ(readBytes(old.copyOf(edited)), "edited since the keep");
-    EXPECT_EQ(readBytes(old.copyOf(same)), "same size bytes!");
-}
+        old.set(kBook, book2({record(named, false)}, {}));
+        const Removal later = removal(old, false);
+        EXPECT_EQ(later.left, 1);
+        EXPECT_TRUE(
+            old.book().value(QStringLiteral("unmigrated")).toArray().isEmpty());
+        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+    }
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString a = old.keep("a's bytes");
+        old.set(kBook, book2({record(a, false)}, {}));
+        markDone();
 
-/* A start after v0.8.0's move, which recorded no copy no vehicle names:
- * each such copy gets a record once, so the page lists it and the removal
- * spares it. A record the user removes afterwards isn't made again */
-TEST(BridgeTest, OneStoreRemovalRecordsTheCopiesAV080MoveLeftUnnamed)
-{
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString stray = old.keep("stray's bytes");
-    const QString moved = keepMoved(old, QStringLiteral("Moved"));
-    // A vehicle's record names this copy (kept false); a kept file holds
-    // that one's bytes with no record: neither gets a record of its own
-    const QString named = old.keep("named's bytes");
-    const QString keptOnly = old.keep("kept only's bytes");
-    writeBytes(keptPath(keptOnly), "kept only's bytes");
-    old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
-    old.set(kBook, book2({record(named, false)}, {}));
-    markDone();
+        const Removal first = removal(old);
+        EXPECT_EQ(first.spared, 1);
+        EXPECT_TRUE(first.lines.isEmpty()) << "nothing went";
+        const auto kept = filesUnder(old.signalsRoot());
+        EXPECT_TRUE(removal(old).lines.isEmpty());
+        EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
 
-    const Removal first = removal(old, false);
-    EXPECT_EQ(first.removed, 2);
-    EXPECT_EQ(first.spared, 2);
-    EXPECT_EQ(first.left, 0);
-    EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
-    EXPECT_FALSE(QFileInfo::exists(old.copyOf(keptOnly)));
-    EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
-    const QJsonArray listed =
-        old.book().value(QStringLiteral("unmigrated")).toArray();
-    ASSERT_EQ(listed.size(), 1) << "one record only: not named's, not kept's";
-    EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("sha256")),
-              QJsonValue(stray));
-    EXPECT_EQ(listed.at(0).toObject().value(QStringLiteral("kept")),
-              QJsonValue(false));
+        old.set(kBook, book2({}, {}));
+        const Removal after = removal(old);
+        EXPECT_EQ(after.removed, 0);
+        EXPECT_EQ(after.left, 1);
+        EXPECT_TRUE(after.lines.isEmpty());
+        EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
+    }
+    {
+        OldState old;
+        ASSERT_TRUE(old.valid());
+        const QString moved = keepMoved(old, QStringLiteral("Moved"));
+        const QString text = QStringLiteral("{\"list\": [broken");
+        old.set(kOldBook, text);
+        old.set(kBook, book2({}, {}));
+        markDone();
 
-    // The page's Remove, then the next start: not recorded again
-    old.set(kBook, book2({record(named, false)}, {}));
-    const Removal later = removal(old, false);
-    EXPECT_EQ(later.left, 1);
-    EXPECT_TRUE(old.book().value(QStringLiteral("unmigrated")).toArray()
-                    .isEmpty());
-    EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
+        const Removal r = removal(old);
+        EXPECT_FALSE(r.oldBook);
+        EXPECT_TRUE(r.oldBookLeft);
+        EXPECT_EQ(old.text(kOldBook), text);
+        EXPECT_EQ(r.removed, 1);
+        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
+        EXPECT_EQ(r.lines,
+                  (QStringList{QStringLiteral("The earlier version's signal "
+                                              "files removed: 1"),
+                               QStringLiteral("The earlier version's vehicle "
+                                              "list couldn't be read and stays "
+                                              "where it is")}));
+        EXPECT_EQ(old.text(kOldBook), text) << "and at every start after";
+        const Removal again = removal(old);
+        EXPECT_TRUE(again.oldBookLeft);
+        EXPECT_TRUE(again.lines.isEmpty())
+            << "nothing was done, so nothing said";
+    }
 }
 
 TEST(BridgeTest,
@@ -425,62 +455,6 @@ TEST(BridgeTest,
             EXPECT_FALSE(book);
         }
     }
-}
-
-/* A second start with a spared copy left changes nothing and says
- * nothing; once its record is removed (the page's Remove), its bytes are
- * still only in the old folder, so the next start leaves it there */
-TEST(BridgeTest, OneStoreRemovalKeepsACopyOnceItsRecordIsRemoved)
-{
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString a = old.keep("a's bytes");
-    old.set(kBook, book2({record(a, false)}, {}));
-    markDone();
-
-    const Removal first = removal(old);
-    EXPECT_EQ(first.spared, 1);
-    EXPECT_TRUE(first.lines.isEmpty()) << "nothing went";
-    const auto kept = filesUnder(old.signalsRoot());
-    EXPECT_TRUE(removal(old).lines.isEmpty());
-    EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
-
-    old.set(kBook, book2({}, {}));
-    const Removal after = removal(old);
-    EXPECT_EQ(after.removed, 0);
-    EXPECT_EQ(after.left, 1);
-    EXPECT_TRUE(after.lines.isEmpty());
-    EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
-}
-
-/* An old book the move couldn't read isn't carried: its key stays, whole,
- * while the copies are judged as ever; a book it read goes */
-TEST(BridgeTest, OneStoreRemovalLeavesAnOldBookTheMoveCouldntRead)
-{
-    OldState old;
-    ASSERT_TRUE(old.valid());
-    const QString moved = keepMoved(old, QStringLiteral("Moved"));
-    const QString text = QStringLiteral("{\"list\": [broken");
-    old.set(kOldBook, text);
-    old.set(kBook, book2({}, {}));
-    markDone();
-
-    const Removal r = removal(old);
-    EXPECT_FALSE(r.oldBook);
-    EXPECT_TRUE(r.oldBookLeft);
-    EXPECT_EQ(old.text(kOldBook), text);
-    EXPECT_EQ(r.removed, 1);
-    EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
-    EXPECT_EQ(r.lines,
-              (QStringList{QStringLiteral("The earlier version's signal "
-                                          "files removed: 1"),
-                           QStringLiteral("The earlier version's vehicle "
-                                          "list couldn't be read and stays "
-                                          "where it is")}));
-    EXPECT_EQ(old.text(kOldBook), text) << "and at every start after";
-    const Removal again = removal(old);
-    EXPECT_TRUE(again.oldBookLeft);
-    EXPECT_TRUE(again.lines.isEmpty()) << "nothing was done, so nothing said";
 }
 
 TEST(BridgeTest,
