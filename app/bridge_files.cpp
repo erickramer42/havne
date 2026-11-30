@@ -7,9 +7,9 @@
 #include "obdbimport.h"
 #include "urlwrite.h"
 #include "ecuio/obdb.h"
+#include "ecuio/vin.h"
 
 #include <QByteArray>
-#include <QDate>
 #include <QFile>
 #include <QStringConverter>
 #include <QStringList>
@@ -149,7 +149,7 @@ QVariantMap SessionBridge::saveHealthReport(const QUrl& url, int filterIndex,
     ecuio_health_options_t o{};
     o.format = healthFormatFor(url, filterIndex);
     o.units = m_signalModel->unitSystem();
-    o.latest_model_year = healthLatestModelYear();
+    o.latest_model_year = ecuio_latest_model_year();
     o.utc_us = healthUtcNow();
     o.session = m_session;
     o.value_count = static_cast<uint32_t>(held.size());
@@ -223,7 +223,7 @@ QVariantMap SessionBridge::previewObdbBytes(const QByteArray& bytes,
 
 int SessionBridge::vinModelYear(const QString& typedVin) const
 {
-    return ObdbImport::modelYear(
-        typedVin.trimmed().isEmpty() ? m_vin : typedVin,
-        QDate::currentDate().year() + 1);
+    return ObdbImport::modelYear(typedVin.trimmed().isEmpty() ? m_vin
+                                                              : typedVin,
+                                 static_cast<int>(ecuio_latest_model_year()));
 }

@@ -2,10 +2,10 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "ecuio/vin.h"
 #include "bridgetext.h"
 
 #include <QByteArray>
-#include <QDate>
 #include <QStringList>
 
 #include <algorithm>
@@ -73,9 +73,8 @@ QVariantMap SessionBridge::inspection() const
     ecuio_vin_info_t v{};
     const QByteArray vin = m_vin.toLatin1();
     if (!m_vin.isEmpty() &&
-        ecuio_vin_decode(vin.constData(),
-                         static_cast<uint32_t>(QDate::currentDate().year() + 1),
-                         &v) == ECUIO_OK) {
+        ecuio_vin_decode(vin.constData(), ecuio_latest_model_year(), &v) ==
+            ECUIO_OK) {
         year = v.model_year;
     }
     return inspectionEntry(m_diagnosticsShown, m_diagnosticsShownCount, year);

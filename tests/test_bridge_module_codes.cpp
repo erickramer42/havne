@@ -257,8 +257,9 @@ TEST(BridgeTest, TheSessionHintIsOfferedByProfileAndKey)
     };
     EXPECT_TRUE(offered("elm327://COM3?profile=uds-generic"));
     EXPECT_FALSE(offered("elm327://COM3?profile=uds-generic&session=03"));
-    EXPECT_TRUE(
-        offered("elm327://COM3?profile=uds-generic&sessions=x&nosession=1"));
+    EXPECT_TRUE(offered("elm327://COM3?profile=uds-generic&serial=session"));
+    EXPECT_FALSE(offered("elm327://COM3?profile=uds-generic&sessions=x"))
+        << "a key core refuses selects no profile";
     EXPECT_FALSE(offered("elm327://COM3"));
     EXPECT_FALSE(offered("elm327://COM3?profile=obd2"));
     EXPECT_FALSE(offered("mock://demo?profile=uds-generic"));

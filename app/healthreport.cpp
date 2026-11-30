@@ -6,7 +6,6 @@
 #include "urlwrite.h"
 
 #include <QByteArray>
-#include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -26,11 +25,6 @@ uint32_t healthFormatFor(const QUrl& url, int filterIndex)
 uint64_t healthUtcNow()
 {
     return static_cast<uint64_t>(QDateTime::currentMSecsSinceEpoch()) * 1000u;
-}
-
-uint32_t healthLatestModelYear()
-{
-    return static_cast<uint32_t>(QDate::currentDate().year() + 1);
 }
 
 namespace {

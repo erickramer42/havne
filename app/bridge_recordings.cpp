@@ -19,44 +19,25 @@
 QString BridgeFormats::replayUriFor(const QString& folder,
                                     const QString& recordedUri)
 {
+    char recorded[ECUIO_PROFILE_NAME_MAX + 1];
+    const QString profile =
+        ecuio_uri_profile(recordedUri.toUtf8().constData(),
+                          ECUIO_URI_PROFILE_RECORDED, recorded,
+                          sizeof recorded) == ECUIO_OK
+            ? QString::fromUtf8(recorded)
+            : QStringLiteral("raw");
     const qsizetype q = recordedUri.indexOf(QLatin1Char('?'));
-    QString profile;
-    QStringList dids;
-    if (q >= 0) {
-        // Core's grammar: key=value pairs split on &, the last profile=
-        // winning
-        const QStringList pairs =
-            recordedUri.mid(q + 1).split(QLatin1Char('&'));
-        for (const QString& pair : pairs) {
-            if (pair.startsWith(QLatin1String("profile="))) {
-                profile = pair.mid(8);
-            } else if (pair.startsWith(QLatin1String("did="))) {
-                dids << pair;
-            }
-        }
-    }
-    if (profile.isEmpty()) {
-        // Core's defaults by scheme (ADR-0013); a replay's is raw, which
-        // can't decode a recording wrongly, and so is an unknown source's.
-        // Not profileOfUri's table: a recording made on another platform
-        // names j2534:// or another case, and its frames still decode
-        profile = recordedUri.startsWith(QLatin1String("mock://"),
-                                         Qt::CaseInsensitive)
-                      ? QStringLiteral("mock")
-                  : recordedUri.startsWith(QLatin1String("j2534://"),
-                                           Qt::CaseInsensitive) ||
-                          recordedUri.startsWith(QLatin1String("elm327://"),
-                                                 Qt::CaseInsensitive)
-                      ? QStringLiteral("obd2")
-                      : QStringLiteral("raw");
-    }
+    const QStringList pairs =
+        q < 0 ? QStringList() : recordedUri.mid(q + 1).split(QLatin1Char('&'));
     QString uri = QStringLiteral("replay://") +
                   QDir::fromNativeSeparators(folder) +
                   QStringLiteral("?profile=") + profile;
     // did= belongs to uds-generic alone; core refuses it under any other
     if (profile == QLatin1String("uds-generic")) {
-        for (const QString& did : dids) {
-            uri += QLatin1Char('&') + did;
+        for (const QString& pair : pairs) {
+            if (pair.startsWith(QLatin1String("did="))) {
+                uri += QLatin1Char('&') + pair;
+            }
         }
     }
     return uri;

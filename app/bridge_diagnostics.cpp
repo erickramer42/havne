@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "ecuio/vin.h"
 #include "bridgetext.h"
 #include "clear_request.h"    /* cli/: one clear request over the ECUs */
 #include "diagnostics_line.h" /* cli/: havne-cli's diagnostics line */
@@ -9,7 +10,6 @@
 
 #include <QByteArray>
 #include <QCryptographicHash>
-#include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -76,8 +76,9 @@ void SessionBridge::takeVin(const ecuio_channel_identity_t& s)
     }
     m_vin = vin;
     // What the VIN says of the car (ADR-0043)
-    emit logMessage(QStringLiteral("VIN: ") +
-                    vinSummary(vin, QDate::currentDate().year() + 1));
+    emit logMessage(
+        QStringLiteral("VIN: ") +
+        vinSummary(vin, static_cast<int>(ecuio_latest_model_year())));
     emit vehicleIdentified();
     // the inspection's model year (ADR-0045)
     emit diagnosticsChanged();
@@ -479,7 +480,7 @@ QString SessionBridge::describeVin(const QString& typed) const
     if (vin.isEmpty()) {
         return {};
     }
-    return vinSummary(vin, QDate::currentDate().year() + 1);
+    return vinSummary(vin, static_cast<int>(ecuio_latest_model_year()));
 }
 
 QString SessionBridge::vinSource() const

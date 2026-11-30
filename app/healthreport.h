@@ -26,10 +26,8 @@
 // content:// URI carries no name, so the filter decides there
 uint32_t healthFormatFor(const QUrl& url, int filterIndex);
 
-// The report's time (now, microseconds since 1970 UTC) and the latest
-// model year a VIN's decode takes (this year + 1, as the front ends pass)
+// The report's time: now, microseconds since 1970 UTC
 uint64_t healthUtcNow();
-uint32_t healthLatestModelYear();
 
 // A baseline's folder as core takes it (UTF-8, the platform's separators),
 // empty for none: baseline_folder_utf8 is then NULL
