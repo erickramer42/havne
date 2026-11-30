@@ -29,6 +29,14 @@ pacing::sim_timing car_idle()
     return t;
 }
 
+pacing::sim_timing car_1118()
+{
+    pacing::sim_timing t = car_idle();
+    t.p50_us = 3800; /* the 2026-11-18 car's 0x22 replies on the bus */
+    t.p99_us = 12500;
+    return t;
+}
+
 uint16_t id_of(const char* name)
 {
     const ecuio_signal_set_t* set = nullptr;
@@ -211,7 +219,9 @@ struct car_row {
 
 void print_car(const car_row& c)
 {
-    pacing::bench b(config_of(c.shape, 60));
+    pacing::bench_config cfg = config_of(c.shape, 60);
+    cfg.timing = car_1118();
+    pacing::bench b(cfg);
     std::string why;
     if (!b.open(&why)) {
         std::printf("%-32s refused: %s\n", c.shape.label, why.c_str());
