@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -105,4 +106,6 @@ private:
     bool m_starting = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
+    // One job at a time: a listing holds each copy open, which fails a remove
+    QThreadPool m_copyPool;
 };

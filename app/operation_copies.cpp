@@ -8,7 +8,6 @@
 #include <QFile>
 #include <QPointer>
 #include <QTemporaryDir>
-#include <QThreadPool>
 
 namespace {
 
@@ -122,7 +121,7 @@ void OperationFlow::copyJob(const QString& what,
                             const std::function<QVariantMap()>& job)
 {
     QPointer<OperationFlow> self(this);
-    QThreadPool::globalInstance()->start([self, what, job]() {
+    m_copyPool.start([self, what, job]() {
         const QVariantMap r = job();
         QCoreApplication* app = QCoreApplication::instance();
         if (app == nullptr) {
