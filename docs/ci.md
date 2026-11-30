@@ -23,8 +23,8 @@ smoke unless asked: `-f ios_smoke=true` adds it to the whole run, and
 `-f smoke_only=true` runs it with `core-and-tests` alone.
 
 **A change to docs alone runs only the `scope` job.** `scope` diffs a
-pull request from its merge-base, and a push from the commit it
-replaced, and asks `scripts/docs_only.py` whether every changed path is
+pull request from its merge-base, a push from the commit it replaced,
+and a manual run on a lane branch from its merge-base with `dev`, and asks `scripts/docs_only.py` whether every changed path is
 on its closed list: the top-level `README.md`, `STATUS.md`,
 `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and
 `CODE_OF_CONDUCT.md`; Markdown anywhere under `docs/` (the release notes
@@ -35,8 +35,8 @@ zip ships it), a `.md` under `tests/`, `schema/`, `plugins/` or
 a script or a workflow. The path and its mode decide, never a commit
 message: a symlink, an executable, a submodule or a type change is not
 docs, and neither is an empty diff, a diff git can't give (a forced
-push's old tip is gone), a manual run or a commit whose message asks
-for the iOS smoke. The list is narrower than `scripts/verify_scope.py`'s
+push's old tip is gone), a manual run on `dev` or `main` or with
+`-f all=true`, or a run that asks for the iOS smoke. The list is narrower than `scripts/verify_scope.py`'s
 table for `verify.sh --changed`, which also takes any `.md` outside
 `tests/` and all of `docs/`; `DocsOnlyTest.SelfTest` holds everything
 `docs_only.py` accepts inside that table. When the diff is docs alone,
@@ -48,6 +48,17 @@ A job that is a matrix and is skipped appears under its unexpanded name
 (`win-build (${{ matrix.shard }}/4)`), so a rule that requires a shard
 by name would wait forever on a docs-only run; require `scope` instead,
 or add a job that always runs.
+
+**A lane branch's change to the app alone skips core's jobs.** On a
+manual run that isn't docs alone, `scope` also asks
+`scripts/verify_scope.py ci` whether any changed path can reach the
+Qt-free jobs. When every path is the app's own C++ or QML, a bridge or
+QML test, or docs (no build file, nothing outside its table of areas),
+`core-and-tests`, `core-sanitizers` and `fuzz` are skipped:
+they build nothing the change touches. Every other job runs, so the run
+takes as long as `win-build` still; the saving is those jobs' runners.
+`-f all=true` runs them anyway; a run on `dev` or `main`, the pull
+request and a push always do.
 `-f macos_repeat='<ctest regex>'` (and
 `-f macos_repeat_count=<n>`, 200 by default) has `macos-build` run the
 matching tests again until one fails, for a failure seen once on macOS
