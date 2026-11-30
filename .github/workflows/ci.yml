@@ -1941,8 +1941,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-24.04, qt_host: linux, qt_arch: linux_gcc_64 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+          - { arch: x86_64, runner: ubuntu-22.04, qt_host: linux, qt_arch: linux_gcc_64 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -2027,6 +2027,7 @@ jobs:
       - name: Pack and check the AppImage
         env:
           GH_TOKEN: ${{ github.token }}
+          GLIBC_MAX: '2.35'
         run: |
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           QMAKE="$QT_ROOT_DIR/bin/qmake" bash packaging/linux/make-appimage.sh "$VERSION-ci" build dist
@@ -2048,7 +2049,7 @@ jobs:
           retention-days: 14
 
   # The core packages (ADR-0035): a deb, its -dbgsym and two tarballs,
-  # on 24.04 like the release's. Built twice by reprotest, the second
+  # on 22.04 like the release's. Built twice by reprotest, the second
   # time in another folder, locale, time zone, umask, CPU count and so on;
   # every byte must match. user_group is left out: it needs other
   # accounts on the runner. Then installed and used as a user would.
@@ -2061,8 +2062,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, debarch: amd64, runner: ubuntu-24.04 }
-          - { arch: aarch64, debarch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: x86_64, debarch: amd64, runner: ubuntu-22.04 }
+          - { arch: aarch64, debarch: arm64, runner: ubuntu-22.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
@@ -2097,11 +2098,19 @@ jobs:
           bash packaging/linux/make-core-packages.sh "$VERSION" build-packages dist
           bash tests/package_check.sh dist "$VERSION"
 
+      - id: py
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          update-environment: false
+
       # packaging/sbom.py over these packages' component lists, and its
       # self-test's document, each validated as the release's is
       - name: The SBOM
+        env:
+          PY: ${{ steps.py.outputs.python-path }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/spdx"
+          "$PY" -m venv "$RUNNER_TEMP/spdx"
           "$RUNNER_TEMP/spdx/bin/pip" install --require-hashes -r .github/spdx-requirements.txt
           python3 packaging/sbom.py selftest --out "$RUNNER_TEMP/selftest.spdx.json"
           python3 packaging/sbom.py build --version "$VERSION" --tag "v$VERSION" --out "$RUNNER_TEMP/core.spdx.json" \
