@@ -7,6 +7,10 @@ ColumnLayout {
     id: section
     required property var ecu
     required property string plainFamily
+    property string clearText: ""
+    property bool canClear: false
+    property bool showClear: false
+    signal clearWanted()
 
     readonly property var e: JSON.parse(JSON.stringify(ecu.enhanced))
 
@@ -49,15 +53,36 @@ ColumnLayout {
     spacing: 2
     objectName: "enhanced"
 
-    Label {
-        textFormat: Text.PlainText
+    RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: 4
-        objectName: "enhancedHeading"
-        text: qsTr("Enhanced codes")
-        font.pixelSize: Theme.fontCaption
-        font.weight: Font.DemiBold
-        color: Theme.textDim
+        spacing: Theme.spacing
+        Label {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            objectName: "enhancedHeading"
+            text: qsTr("Enhanced codes")
+            font.pixelSize: Theme.fontCaption
+            font.weight: Font.DemiBold
+            color: Theme.textDim
+        }
+        ThemedButton {
+            objectName: "enhancedClearCodes"
+            visible: section.showClear && section.e.asked
+            enabled: section.canClear
+            text: qsTr("Clear codes…")
+            Accessible.name: qsTr("Clear the codes of ECU %1").arg(section.ecu.ecu)
+            onClicked: section.clearWanted()
+        }
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "enhancedClear"
+        visible: text !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: section.clearText
+        color: section.e.clear === "cleared" ? Theme.success : Theme.warning
     }
     Repeater {
         model: section.e.codes.length

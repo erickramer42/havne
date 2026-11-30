@@ -7,6 +7,7 @@ Rectangle {
     id: card
     required property DiagnosticsPage host
     required property var modelData
+    required property int index
     readonly property var ecu: modelData
     // The module's conversation, null where no plugin talks to it
     readonly property var conversation: card.host.conversationOf(modelData)
@@ -208,6 +209,10 @@ Rectangle {
             EnhancedCodesSection {
                 ecu: card.ecu
                 plainFamily: card.host.font.family
+                clearText: card.host.clearText(card.ecu.enhanced)
+                canClear: card.host.canClearModule(card.ecu) && !card.host.confirming
+                showClear: Bridge.connected
+                onClearWanted: card.host.moduleClearOpen(card.index)
             }
 
             SectionLabel {

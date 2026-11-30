@@ -121,6 +121,7 @@ void SessionBridge::pollChannelDiagnostics()
             if (s.clear == ECUIO_CLEAR_MOVING ||
                 s.clear == ECUIO_CLEAR_NO_VEHICLE_SPEED) {
                 m_clearWaiting[c] = true;
+                m_clearWaitModule[c] = false;
                 m_clearWaitGeneration[c] = s.generation;
                 m_clearWaitKmh[c] = (s.flags & ECUIO_DIAG_CLEAR_KMH) != 0
                                         ? s.clear_kmh
@@ -158,7 +159,8 @@ void SessionBridge::rebuildDiagnostics()
                                              m_signalModel->unitSystem());
         entry[QStringLiteral("enhanced")] = moduleCodesEntry(
             m_codesShown[c], m_diagnosticsShown[c],
-            sessionWay(m_supportReports[c], sessionOffered(m_currentUri)));
+            sessionWay(m_supportReports[c], sessionOffered(m_currentUri)),
+            m_signalModel->unitSystem());
         m_diagnostics << entry;
     }
     emit diagnosticsChanged();
@@ -318,13 +320,14 @@ QStringList SessionBridge::clearMoving() const
 {
     QStringList ecus;
     for (uint32_t c = 0; c < m_channelCount; ++c) {
-        if (m_clearAsked[c]) {
+        if (m_clearAsked[c] || m_moduleClearAsked[c]) {
             return {}; /* asked once all have ended */
         }
     }
     for (uint32_t c = 0; c < m_channelCount; ++c) {
         if (m_clearWaiting[c]) {
-            ecus << hexId(m_diagnosticsShown[c].rx_id);
+            ecus << hexId(m_clearWaitModule[c] ? m_codesShown[c].rx_id
+                                               : m_diagnosticsShown[c].rx_id);
         }
     }
     return ecus;
@@ -357,10 +360,29 @@ void SessionBridge::clearDiagnosticsMoving()
                                    "saved before the clear: %1")
                         .arg(m_clearSavedTo));
     std::vector<ecuio_clear_target_t> targets;
+    std::vector<ecuio_module_clear_t> modules;
     for (uint32_t c = 0; c < m_channelCount; ++c) {
-        if (m_clearWaiting[c]) {
-            m_clearWaiting[c] = false;
+        if (m_clearWaiting[c] && m_clearWaitModule[c]) {
+            modules.push_back(
+                {c, m_clearWaitGeneration[c], ECUIO_MODULE_CLEAR_ALL, 0});
+        } else if (m_clearWaiting[c]) {
             targets.push_back({c, m_clearWaitGeneration[c], {0, 0}});
+        }
+        m_clearWaiting[c] = false;
+    }
+    if (!modules.empty()) {
+        const ecuio_status_t rc = ecuio_session_clear_module_codes(
+            m_session, modules.data(), static_cast<uint32_t>(modules.size()),
+            ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING);
+        for (const ecuio_module_clear_t& m : modules) {
+            m_moduleClearAsked[m.channel] = rc == ECUIO_OK;
+            m_moduleClearAt[m.channel] = m.generation;
+            if (rc != ECUIO_OK) {
+                emit logMessage(
+                    QStringLiteral("ECU %1 clear (UDS 14): not sent: %2")
+                        .arg(hexId(m_codesShown[m.channel].rx_id),
+                             clearNotSent(rc)));
+            }
         }
     }
     const std::vector<ecuio_status_t> rc =

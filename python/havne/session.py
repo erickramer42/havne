@@ -816,6 +816,57 @@ class Session(_Talk, _Run):
             break
         return generations[0] if isinstance(channel, int) else generations
 
+    def clear_module_codes(self, channels, confirm=False, engine_running=False, moving=False):
+        """Asks the module of channel, or of each channel in a list, to
+        clear its own trouble codes through UDS 14 with the group FF FF FF
+        (ADR-0038's appendix of 2026-11-29): its freeze frames and snapshots
+        go and its readiness monitors start over. Physical channels only.
+        The guards are clear()'s: confirm=True is the caller's word, as
+        havne-cli clear --uds --yes; each module's codes report must be read
+        to its end, its 19 02 answered, and still the channel's; the engine
+        and vehicle speed are judged once for them all, with
+        engine_running and moving as clear()'s. Returns at once with the
+        generation each report was read at (one for a channel, a list for a
+        list, None for a channel whose report moved before the request and
+        was left out); each report's `clear` and `clear_nrc` say what became
+        of it, and after a 54 or no answer its codes are read again. The
+        package's tests clear only the simulated car."""
+        if not confirm:
+            raise ValueError("clear_module_codes() erases the module's trouble codes: "
+                             "pass confirm=True")
+        flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
+                 (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
+        listed = [channels] if isinstance(channels, int) else list(channels)
+        generations = [self.module_codes(c).generation for c in listed]
+        asked = list(range(len(listed)))
+        while asked:
+            targets = (e.ecuio_module_clear_t * len(asked))()
+            for k, at in enumerate(asked):
+                targets[k].channel = listed[at]
+                targets[k].generation = generations[at]
+                targets[k].group = e.ECUIO_MODULE_CLEAR_ALL
+            status = lib.ecuio_session_clear_module_codes(
+                self._handle(), targets, len(asked), flags)
+            if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channels, int):
+                still = [at for at in asked
+                         if self._codes_still(listed[at], generations[at])]
+                if len(still) < len(asked):
+                    for at in set(asked) - set(still):
+                        generations[at] = None
+                    asked = still
+                    continue
+            check(status, "ecuio_session_clear_module_codes")
+            break
+        return generations[0] if isinstance(channels, int) else generations
+
+    def _codes_still(self, channel, generation):
+        """Whether channel's codes report is still the one generation names:
+        read to the end, nothing reading or clearing it"""
+        r = self.module_codes(channel)
+        busy = e.ECUIO_MODULE_CODES_READING | e.ECUIO_MODULE_CODES_CLEARING
+        return (r.generation == generation and bool(r.flags & e.ECUIO_MODULE_CODES_COMPLETE)
+                and not r.flags & busy)
+
     def _report_still(self, channel, generation):
         """Whether channel's report is still the one generation names: read
         to the end and not clearing (havne-cli's clear_report_still)"""

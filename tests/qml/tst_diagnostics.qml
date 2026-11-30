@@ -547,8 +547,8 @@ TestCase {
         EnhancedCodesSection {}
     }
 
-    function readEnhanced(page) {
-        connectAndRead(page, "mock://demo")
+    function readEnhanced(page, uri) {
+        connectAndRead(page, uri ?? "mock://demo")
         const button = find(page, "readAgain")
         tryVerify(() => button.enabled, 2000)
         button.clicked()
@@ -642,5 +642,107 @@ TestCase {
             {ecu: {enhanced: stubEnhanced({})}, plainFamily: page.font.family})
         compare(find(none, "enhancedOutcome").text, "None")
         compare(find(none, "enhancedOutcome").font.family, page.font.family)
+    }
+
+    SignalSpy {
+        id: clearWantedSpy
+        signalName: "clearWanted"
+    }
+
+    function test_enhanced_clear_button_states() {
+        const rows = [
+            {asked: false, canClear: true, visible: false, enabled: true},
+            {asked: true, canClear: false, visible: true, enabled: false},
+            {asked: true, canClear: true, visible: true, enabled: true},
+        ]
+        for (const row of rows) {
+            const s = createTemporaryObject(sectionComponent, testCase.parent,
+                {ecu: {ecu: "0x7E8", enhanced: stubEnhanced({asked: row.asked})},
+                 plainFamily: "x", showClear: true, canClear: row.canClear})
+            const button = find(s, "enhancedClearCodes")
+            compare(button.visible, row.visible, JSON.stringify(row))
+            compare(button.enabled, row.enabled, JSON.stringify(row))
+            clearWantedSpy.target = s
+            clearWantedSpy.clear()
+            button.clicked()
+            compare(clearWantedSpy.count, 1)
+        }
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const words = [
+            [{clear: "refused", clearNrc: "7F 14 22", clearRunning: false},
+             "The ECU refused the clear (7F 14 22): nothing was erased"],
+            [{clear: "refused", clearNrc: "7F 14 22", clearRunning: true},
+             "This ECU won't clear with the engine running (7F 14 22): stop and turn it off, then try again. Nothing was erased"],
+            [{clear: "notRead", clearNrc: ""}, "Not sent: its codes weren't read. Read, then clear again"],
+        ]
+        for (const [entry, text] of words) {
+            const s = createTemporaryObject(sectionComponent, testCase.parent,
+                {ecu: {ecu: "0x7E8", enhanced: stubEnhanced(entry)}, plainFamily: "x",
+                 clearText: page.clearText(entry)})
+            compare(find(s, "enhancedClear").text, text)
+        }
+    }
+
+    function test_enhanced_clear_asks_first_and_shows_its_answer() {
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const button = () => find(find(page, "ecu_0x7E8"), "enhancedClearCodes")
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => Bridge.diagnostics.length === 1, 2000)
+        verify(!button().enabled, "off until the module's codes are read")
+        find(page, "readAgain").clicked()
+        tryVerify(() => button().enabled, 4000, "on once its list is answered")
+        logSpy.clear()
+        button().clicked()
+        const panel = find(page, "clearConfirmPanel")
+        verify(panel.visible)
+        compare(find(page, "clearConfirmTitle").text,
+                "Clear the module's own trouble codes of ECU 0x7E8?")
+        const words = find(page, "clearConfirmText").text
+        for (const part of ["(UDS 14)", "The read after shows what remains",
+                            "the engine off and the ignition on",
+                            "asks once more before clearing a moving vehicle",
+                            "saved to the recordings folder first"])
+            verify(words.indexOf(part) >= 0, "the confirmation says: " + part)
+        verify(!button().enabled && !find(page, "clearCodes").enabled &&
+               !find(page, "readAgain").enabled, "all wait for it")
+        find(page, "clearCancel").clicked()
+        verify(!panel.visible)
+        compare(logged("Diagnostics saved").length, 0, "Cancel saves nothing")
+        verify(button().enabled)
+        button().clicked()
+        find(page, "clearConfirm").clicked()
+        verify(!panel.visible)
+        compare(logged("Diagnostics saved before the clear: ").length, 1, "saved once")
+        const card = () => find(page, "ecu_0x7E8")
+        tryVerify(() => find(card(), "enhancedClear").text.indexOf("Cleared. ") === 0, 6000,
+                  "the answer on the card")
+        compare(logged("ECU 0x7E8 clear (UDS 14): "), ["ECU 0x7E8 clear (UDS 14): cleared (0 rpm, 0 km/h)"])
+        tryCompare(find(card(), "enhancedOutcome"), "text", "None", 6000)
+        verify(find(page, "diagnosticsStatus").text.indexOf("The report was saved before the clear: ") === 0)
+    }
+
+    function test_enhanced_clear_of_a_moving_vehicle_asks_once_more() {
+        if (Harness.fakeDllPath === "")
+            skip("needs the fake J2534 DLL (Windows)")
+        Harness.armFakeKnob("ECUIO_FAKE_SPEED_KMH", "48")
+        const page = createTemporaryObject(pageComponent, testCase.parent)
+        readEnhanced(page, "j2534://" + Harness.fakeDllPath + "?probe=0&identify=0")
+        const card = () => find(page, "ecu_0x7E8")
+        const button = () => find(card(), "enhancedClearCodes")
+        tryVerify(() => button().enabled, 5000)
+        button().clicked()
+        find(page, "clearConfirm").clicked()
+        const panel = find(page, "clearMovingPanel")
+        tryVerify(() => panel.visible, 5000, "asked once more")
+        compare(find(page, "clearMovingTitle").text,
+                "The vehicle reads 48 km/h. Clear ECU 0x7E8 anyway?")
+        compare(find(card(), "enhancedClear").text, "Not sent: the vehicle was moving (48 km/h)")
+        verify(!button().enabled && !find(page, "clearCodes").enabled)
+        logSpy.clear()
+        find(page, "clearMovingConfirm").clicked()
+        verify(!panel.visible)
+        tryVerify(() => logged("ECU 0x7E8 clear (UDS 14): ").length === 1, 5000, "the 14 ends")
+        verify(logged("ECU 0x7E8 clear (UDS 14): ")[0].indexOf("moving") < 0,
+               logged("ECU 0x7E8 clear (UDS 14): ")[0])
     }
 }
