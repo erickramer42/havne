@@ -13,7 +13,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
-#include "vcan_bus.h"
+#include "vcan_sim.h"
 
 #include <gtest/gtest.h>
 
@@ -42,34 +42,7 @@ namespace {
 
 using namespace std::chrono_literals;
 using vcan_bus::Fd;
-
-class Sim
-{
-public:
-    explicit Sim(const std::string& uri)
-    {
-        status_ =
-            ecuio_sim_create(uri.c_str(), vcan_bus::interface_name(), &sim_);
-        detail_ = ecuio_last_error_detail();
-    }
-    ~Sim() { ecuio_sim_destroy(sim_); }
-    Sim(const Sim&) = delete;
-    Sim& operator=(const Sim&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-    ecuio_sim_t* get() const { return sim_; }
-    ecuio_sim_stats_t stats() const
-    {
-        ecuio_sim_stats_t s{};
-        EXPECT_EQ(ecuio_sim_get_stats(sim_, &s), ECUIO_OK);
-        return s;
-    }
-
-private:
-    ecuio_sim_t* sim_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
-};
+using vcan_bus::Sim;
 
 /* A started socketcan:// session, closed and destroyed when it goes */
 class Session

@@ -10,7 +10,7 @@
 #include "ecuio/core.h"
 #include "ecuio/sim.h"
 #include "sim_memory.h"
-#include "vcan_bus.h"
+#include "vcan_sim.h"
 
 #include <gtest/gtest.h>
 
@@ -23,45 +23,12 @@
 
 namespace {
 
+using vcan_bus::ask_on;
 using vcan_bus::Fd;
+using vcan_bus::Sim;
 using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t kBase = ECUIO_SIM_MEMORY_ADDRESS;
-
-class Sim
-{
-public:
-    explicit Sim(const std::string& uri)
-    {
-        status_ =
-            ecuio_sim_create(uri.c_str(), vcan_bus::interface_name(), &sim_);
-        detail_ = ecuio_last_error_detail();
-    }
-    ~Sim() { ecuio_sim_destroy(sim_); }
-    Sim(const Sim&) = delete;
-    Sim& operator=(const Sim&) = delete;
-    ecuio_status_t status() const { return status_; }
-    const std::string& detail() const { return detail_; }
-
-private:
-    ecuio_sim_t* sim_ = nullptr;
-    ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
-    std::string detail_;
-};
-
-/* A whole request on an ISO-TP socket and its whole reply within ms;
- * {} for none */
-Bytes ask_on(const Fd& s, const Bytes& req, int ms = 500)
-{
-    if (::write(s.get(), req.data(), req.size()) !=
-        static_cast<ssize_t>(req.size())) {
-        ADD_FAILURE() << "the request's write failed: " << std::strerror(errno);
-        return {};
-    }
-    uint8_t buf[4096];
-    const long n = vcan_bus::read_for(s.get(), buf, sizeof buf, ms);
-    return n > 0 ? Bytes(buf, buf + n) : Bytes{};
-}
 
 /* 23 44 <address> <size> */
 Bytes read_of(uint32_t address, uint32_t size)

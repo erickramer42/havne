@@ -33,17 +33,6 @@ using ecuio_operation::plan;
 using ecuio_operation::read_facts;
 using ecuio_operation::sink_state;
 
-std::vector<std::string> names_in(const std::string& folder)
-{
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(fs::u8path(folder), ec)) {
-        names.push_back(e.path().filename().generic_u8string());
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
-
 /* Two ranges, a read and an upload, and the two identifiers; every
  * address is made up */
 plan two_ranges()

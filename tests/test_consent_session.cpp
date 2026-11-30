@@ -29,7 +29,10 @@ using conversation_session::Bench;
 using conversation_session::Bound;
 using conversation_session::DoorOpen;
 using conversation_session::made;
+using conversation_session::made3;
 using conversation_session::make_session;
+using conversation_session::print_of;
+using conversation_session::Store;
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
@@ -38,48 +41,10 @@ namespace {
 
 constexpr uint64_t kUtc = 1795132800; /* a made-up second in 2026 */
 
-/* The bench's plugin in format 3, naming its publisher */
-conversation_test::Made made3()
-{
-    conversation_test::Made m = made();
-    m.format = "3";
-    m.publisher = R"({"name": "Made-up Tools", "contact": "c", )"
-                  R"("license": "MIT", "terms": "Use at your own risk."})";
-    return m;
-}
-
-std::string print_of(const ecuio_plugin_t* p)
-{
-    ecuio_plugin_fingerprint_t f{};
-    f.struct_size = sizeof f;
-    EXPECT_EQ(ecuio_plugin_fingerprint(p, &f), ECUIO_OK);
-    return std::string(reinterpret_cast<const char*>(f.fingerprint), 32);
-}
-
 const uint8_t* bytes_of(const std::string& s)
 {
     return reinterpret_cast<const uint8_t*>(s.data());
 }
-
-/* A consent store of the case's own, gone before and after */
-struct Store {
-    std::string path;
-    ecuio_consent_store_t* store = nullptr;
-    explicit Store(const char* name)
-        : path(testing::TempDir() + std::string(name))
-    {
-        std::remove(path.c_str());
-        EXPECT_EQ(ecuio_consent_store_open(path.c_str(), &store), ECUIO_OK);
-    }
-    ~Store()
-    {
-        ecuio_consent_store_close(store);
-        std::remove(path.c_str());
-        std::remove((path + ".lock").c_str());
-    }
-    Store(const Store&) = delete;
-    Store& operator=(const Store&) = delete;
-};
 
 ecuio_status_t unlock(ecuio_session_t* s)
 {

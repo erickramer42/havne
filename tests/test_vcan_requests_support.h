@@ -12,7 +12,7 @@
 #include "car_sized_set.h"
 #include "fake_diagnostics.h"
 #include "fake_ecus.h"
-#include "vcan_bus.h"
+#include "vcan_sim.h"
 #include "vcan_recording_ecu.h"
 
 #include <gtest/gtest.h>
@@ -86,18 +86,7 @@ private:
 
 namespace {
 
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return true;
-}
+using vcan_bus::wait_for;
 
 } // namespace
 
