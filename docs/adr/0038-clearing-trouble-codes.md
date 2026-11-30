@@ -383,3 +383,13 @@ while a clear runs; the `04` takes the same lock. A session that sends
 no requests refuses the call. The simulated modules answer a `14` after
 their boot, session and security handling, so a `14` between a strict
 module's seed and its key spends the seed.
+
+*Note (2026-11-30):* the engine module the judgment asks `01 0C` of is
+the channel a row asks PID 0C of, else the session's channel on
+J1979's engine reply ID (`0x7E8`, `0x18DAF110`), so a `uds-generic`
+session that names the engine ECU among the modules it reads judges
+the engine off without `--engine-running`. With neither the outcome
+stays `ECUIO_CLEAR_NO_ENGINE_SPEED`, nothing sent, and each front end's
+words name the engine ECU to add or the word to clear without it. A
+functional `01 0C` is not asked: its answer would come on an ID the
+session doesn't filter.

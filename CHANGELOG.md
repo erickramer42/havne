@@ -55,6 +55,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 ### Fixed
 
 - **Windows: a J2534 session started while the last session's log is open in a viewer no longer empties that log;** it writes to a log of its own (`ecuio-surrogate-<pid>-<n>.log`), named in its `open: log` line.
+- **A module's own clear (`havne-cli clear --uds`, the Codes page, Python) works key on, engine off when the connection reads only other modules' DIDs:** the engine speed is asked of the engine ECU (7E8, or 18DAF110) when no signal reads it, so `--engine-running` is no longer needed with the engine off. With no engine ECU on the connection the clear is refused, and the words say to add it or clear with the engine running.
 - **Clear codes in the app, `havne-cli clear` and Python's clear reach every ECU asked;** they cleared the first alone. A retried clear while moving reports its confirmed clear, where the app showed nothing.
 - **With `?session=03`, a module is entered again** when its keep-alive would arrive near its S3 timeout, or when it wakes after its session request went unanswered, so its extended-session signals keep reading.
 - A one-row button's word no longer wraps on a scaled screen.
