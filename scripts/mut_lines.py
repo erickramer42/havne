@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+NL = "\n"
+CR = "\r"
+SERIAL = re.compile(r"Vcan|SocketCan|SimBus|Sim\w*BusTest|IsoTpConformance|CliClearRun|CliDumpTest")
+OPS = [
+    (re.compile(r"(?<![<>=!])==(?!=)"), "!="),
+    (re.compile(r"!="), "=="),
+    (re.compile(r"(?<![<>-])<=(?!=)"), "<"),
+    (re.compile(r"(?<![<>-])>=(?!=)"), ">"),
+    (re.compile(r"(?<![<>=-])<(?![<=])"), "<="),
+    (re.compile(r"(?<![<>=-])>(?![>=])"), ">="),
+    (re.compile(r"&&"), "||"),
+    (re.compile(r"\|\|"), "&&"),
+    (re.compile(r"\breturn true\b"), "return false"),
+    (re.compile(r"\breturn false\b"), "return true"),
+    (re.compile(r"\btrue\b"), "false"),
+    (re.compile(r"\bfalse\b"), "true"),
+    (re.compile(r"\"([^\"\\]{2,})\""), lambda m: '"' + m.group(1)[:-1] + 'Q"'),
+    (re.compile(r"(?<![\w.])(\d+)(?![\w.x])"), lambda m: str(int(m.group(1)) + 1)),
+    (re.compile(r"(?<![+\-])\+(?![+=])"), "-"),
+    (re.compile(r"(?<![+\-])-(?![\-=>])"), "+"),
+    (re.compile(r"^(\s*)(\w[\w:.\->]*\(.*\);)\s*$"), lambda m: m.group(1) + "(void)0; // " + m.group(2)),
+]
+
+
+def skip_line(t):
+    s = t.strip()
+    return (not s or s.startswith(("//", "#", "/*", "*")) or s in ("{", "}", "};")
+            or "static_assert" in s or "assert(" in s)
+
+
+def mutants_of(text):
+    if skip_line(text):
+        return []
+    out = []
+    for rx, rep in OPS:
+        for m in rx.finditer(text):
+            new = text[:m.start()] + (rep(m) if callable(rep) else rep) + text[m.end():]
+            if new != text:
+                out.append(new)
+            break
+        if len(out) >= 2:
+            break
+    return out
+
+
+def killed(rc):
+    return rc not in (0, 77)
+
+
+def shard_plan(plan, shard, shards):
+    load = {}
+    for p in plan:
+        load[p["file"]] = load.get(p["file"], 0) + 1
+    bins = [[0, set()] for _ in range(shards)]
+    for f in sorted(sorted(load), key=lambda f: -load[f]):
+        bmin = min(bins, key=lambda x: x[0])
+        bmin[0] += load[f]
+        bmin[1].add(f)
+    return [p for p in plan if p["file"] in bins[shard][1]]
+
+
+def read_lines(path):
+    return path.read_bytes().decode("utf-8", "surrogateescape").split(NL)
+
+
+def write_lines(path, lines):
+    path.write_bytes(NL.join(lines).encode("utf-8", "surrogateescape"))
+
+
+class Tree:
+    def __init__(self, src, build, timeout, jobs):
+        self.src, self.b, self.timeout, self.jobs = src, build, timeout, jobs
+        self.tests = {}
+
+    def sh(self, cmd):
+        return subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def build(self, targets=None):
+        cmd = ["cmake", "--build", str(self.b), "-j", str(self.jobs)]
+        if targets:
+            cmd += ["--target"] + sorted(targets)
+        return self.sh(cmd)
+
+    def load_tests(self):
+        data = json.loads(subprocess.run(["ctest", "--show-only=json-v1"], cwd=self.b, capture_output=True,
+                                         text=True, check=True).stdout)
+        for t in data["tests"]:
+            props = {p["name"]: p["value"] for p in t.get("properties", [])}
+            self.tests[t["name"]] = {"command": t.get("command", []), "env": props.get("ENVIRONMENT", []),
+                                     "cwd": props.get("WORKING_DIRECTORY", str(self.b))}
+
+    def run_test(self, name, mutant):
+        t = self.tests[name]
+        env = dict(os.environ)
+        env.pop("ECUIO_MUTANT", None)
+        if mutant is not None:
+            env["ECUIO_MUTANT"] = str(mutant)
+        for kv in t["env"]:
+            k, _, v = kv.partition("=")
+            env[k] = v
+        try:
+            return subprocess.run(t["command"], cwd=t["cwd"], env=env, capture_output=True,
+                                  stdin=subprocess.DEVNULL, timeout=self.timeout).returncode
+        except subprocess.TimeoutExpired:
+            return "timeout"
+
+    def run_many(self, names, mutant=None):
+        par = [n for n in names if n in self.tests and not SERIAL.search(n)]
+        ser = [n for n in names if n in self.tests and SERIAL.search(n)]
+        rcs = {}
+        with cf.ThreadPoolExecutor(self.jobs) as ex:
+            for n, rc in zip(par, ex.map(lambda n: self.run_test(n, mutant), par)):
+                rcs[n] = rc
+        for n in ser:
+            rcs[n] = self.run_test(n, mutant)
+        return rcs
+
+    def targets_of(self, names):
+        out = set()
+        for n in names:
+            cmd = self.tests.get(n, {}).get("command", [])
+            for w in cmd:
+                if w.startswith(str(self.b)) and os.access(w, os.X_OK) and not w.endswith((".py", ".cmake", ".sh")):
+                    out.add(os.path.basename(w))
+            if cmd and not cmd[0].startswith(str(self.b)):
+                out.update(("havne-cli", "ecuio"))
+        return out
+
+
+def judge(tree, entry, p, mutant):
+    cr = tree.run_many(p["cands"], mutant)
+    entry["cand_kills"] = [c for c, r in cr.items() if killed(r)]
+    if entry["cand_kills"]:
+        rr = tree.run_many(p["remaining"], mutant)
+        entry["remaining_kills"] = [c for c, r in rr.items() if killed(r)][:3]
+        entry["unique"] = not entry["remaining_kills"]
+    return entry
+
+
+def rebuild_line(tree, p, method):
+    path = tree.src / p["file"]
+    lines = read_lines(path)
+    idx = p["line"] - 1
+    entry = {"mutant": None}
+    if method:
+        entry["method"] = method
+    if idx >= len(lines):
+        return entry
+    orig = lines[idx]
+    for mut in mutants_of(orig.rstrip(CR)):
+        lines[idx] = mut
+        write_lines(path, lines)
+        try:
+            if tree.build(tree.targets_of(p["cands"] + p["remaining"])).returncode:
+                continue
+            entry["mutant"] = mut.strip()
+            judge(tree, entry, p, None)
+        finally:
+            lines[idx] = orig
+            write_lines(path, lines)
+        break
+    return entry
+
+
+def wrap_build(ms, tree, path, orig_bytes, by_line, first_id):
+    text = orig_bytes.decode("utf-8", "surrogateescape").replace("\r\n", "\n").split("\n")
+    pick = {ln: 0 for ln in by_line}
+    fallback = set()
+    targets = tree.targets_of(sorted({c for p in by_line.values() for c in p["cands"] + p["remaining"]}))
+    for _ in range(3):
+        muts, chosen = [], {}
+        for ln in sorted(by_line):
+            if ln in fallback or ln - 1 >= len(text):
+                continue
+            cands = mutants_of(text[ln - 1].rstrip(CR))
+            if pick[ln] < len(cands):
+                muts.append((ln, cands[pick[ln]]))
+                chosen[ln] = cands[pick[ln]]
+            elif cands:
+                fallback.add(ln)
+        path.write_bytes(orig_bytes)
+        ids, unwrapped = ms.apply(str(path), muts, first_id)
+        fallback.update(unwrapped)
+        r = tree.build(targets)
+        if r.returncode == 0:
+            return ids, chosen, fallback
+        bad = ms.blame(ms.error_lines(r.stdout + r.stderr, str(path)), set(ids.values()))
+        if not bad:
+            break
+        for ln in bad:
+            pick[ln] += 1
+    fallback.update(ids.values())
+    return {}, chosen, fallback
+
+
+def wrap_file(ms, tree, f, ps, first_id):
+    path = tree.src / f
+    orig_bytes = path.read_bytes()
+    by_line = {p["line"]: p for p in ps}
+    done = {}
+    try:
+        ids, chosen, fallback = wrap_build(ms, tree, path, orig_bytes, by_line, first_id)
+        if ids:
+            base = tree.run_many(sorted({c for ln in ids.values() for c in by_line[ln]["cands"]}))
+            if any(killed(r) for r in base.values()):
+                fallback.update(ids.values())
+                ids = {}
+        for i, ln in sorted(ids.items()):
+            entry = {"mutant": chosen[ln].strip(), "method": "schema", "id": i}
+            done[ln] = judge(tree, entry, by_line[ln], i)
+    finally:
+        path.write_bytes(orig_bytes)
+    return done, fallback - set(done)
+
+
+def schema_module(tree_src):
+    for d in (Path(__file__).resolve().parent, tree_src / "scripts"):
+        if (d / "mut_schema.py").exists():
+            sys.path.insert(0, str(d))
+            import mut_schema
+            return mut_schema
+    return None
+
+
+def configure(tree, ms):
+    tree.b.mkdir(parents=True, exist_ok=True)
+    cmd = ["cmake", "-S", str(tree.src), "-B", str(tree.b), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+           "-DHAVNE_BUILD_CORE_ONLY=ON"]
+    if ms:
+        hdr = tree.b / "mutant_on.h"
+        hdr.write_text(ms.HEADER)
+        cmd += [f"-DCMAKE_C_FLAGS=-include {hdr}", f"-DCMAKE_CXX_FLAGS=-include {hdr}"]
+    for step in (cmd, None):
+        r = tree.sh(step) if step else tree.build()
+        if r.returncode:
+            sys.exit(r.stdout[-3000:] + r.stderr[-3000:])
+
+
+def save(outp, res):
+    tmp = outp.with_suffix(".tmp")
+    tmp.write_text(json.dumps(res))
+    os.replace(tmp, outp)
+
+
+def run(a):
+    src = Path(a.tree).resolve()
+    ms = schema_module(src)
+    shard, shards = (int(x) for x in a.shard.split("/"))
+    plan = shard_plan(json.load(open(a.plan)), shard, shards)
+    tree = Tree(src, src / ("build-mut-schema" if ms else "build-mut"), a.timeout, a.jobs)
+    configure(tree, ms)
+    tree.load_tests()
+    outp = Path(a.out)
+    res = json.loads(outp.read_text()) if outp.exists() else {}
+    save(outp, res)
+    t0 = time.time()
+    files = {}
+    for p in plan:
+        if f"{p['file']}:{p['line']}" not in res:
+            files.setdefault(p["file"], []).append(p)
+    print(f"[{shard}] {sum(map(len, files.values()))} lines in {len(files)} files,"
+          f" {'schemata' if ms else 'rebuilds only'}", flush=True)
+    first_id = 1
+
+    def late():
+        return a.stop_after and time.time() - t0 > a.stop_after
+
+    for f, ps in files.items():
+        if late():
+            print(f"[{shard}] stopped at {a.stop_after} s", flush=True)
+            break
+        t1 = time.time()
+        done, fallback = wrap_file(ms, tree, f, ps, first_id) if ms else ({}, {p["line"] for p in ps})
+        first_id += len(ps) + 1
+        for p in sorted(ps, key=lambda p: p["line"]):
+            ln = p["line"]
+            entry = done.get(ln)
+            if entry is None and ln in fallback and late():
+                continue
+            if entry is None:
+                entry = rebuild_line(tree, p, "rebuild" if ms else None) if ln in fallback else {"mutant": None}
+            res[f"{f}:{ln}"] = entry
+            save(outp, res)
+        u = sum(1 for e in res.values() if e.get("unique"))
+        print(f"[{shard}] {f}: {len(done)} by schema, {len(ps) - len(done)} other, {int(time.time() - t1)} s;"
+              f" unique so far {u} ({int(time.time() - t0)} s)", flush=True)
+
+
+def merge(a):
+    res = {}
+    for f in a.parts:
+        for k, v in json.load(open(f)).items():
+            if k in res and res[k] != v:
+                sys.exit(f"{k}: two shards judged it")
+            res[k] = v
+    save(Path(a.out), res)
+    plan = json.load(open(a.plan)) if a.plan else []
+    left = sum(1 for p in plan if f"{p['file']}:{p['line']}" not in res)
+    mutated = [e for e in res.values() if e.get("mutant")]
+    print(f"| Lines judged | With a mutant | Candidates kill | Unique | Unjudged |\n|---|---|---|---|---|\n"
+          f"| {len(res)} | {len(mutated)} | {sum(1 for e in mutated if e.get('cand_kills'))} |"
+          f" {sum(1 for e in mutated if e.get('unique'))} | {left} |")
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--tree", required=True)
+    r.add_argument("--plan", required=True)
+    r.add_argument("--out", required=True)
+    r.add_argument("--shard", default="0/1")
+    r.add_argument("--timeout", type=int, default=120)
+    r.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    r.add_argument("--stop-after", type=int, default=0)
+    m = sub.add_parser("merge")
+    m.add_argument("--plan")
+    m.add_argument("out")
+    m.add_argument("parts", nargs="+")
+    a = ap.parse_args(argv[1:])
+    (run if a.cmd == "run" else merge)(a)
+
+
+if __name__ == "__main__":
+    main(sys.argv)
