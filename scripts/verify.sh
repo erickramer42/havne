@@ -379,7 +379,7 @@ sccache_server() {
 # A Ninja tree on Windows builds in its arch's MSVC environment, through
 # sccache when it is the tree's launcher; _CL_'s /MP cap means nothing there
 build_tree() {
-    local tree=$1 arch=$2 sc; shift 2
+    local tree=$1 arch=$2 sc py; shift 2
     case "$(cache_value "$tree" CMAKE_GENERATOR)" in
         Ninja*) ;;
         *) cmake --build "$tree" --config Release --parallel "$@"; return ;;
@@ -396,8 +396,11 @@ build_tree() {
         fi
         sc=$(cache_value "$tree" CMAKE_CXX_COMPILER_LAUNCHER)
         case "$sc" in *sccache*) sccache_server "$sc" || exit 1 ;; *) sc="" ;; esac
+        py=$(python_cmd) || py=""
+        [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py purge "$tree"
         # shellcheck disable=SC2086
         cmake --build "$tree" --config Release --parallel ${HAVNE_BUILD_JOBS:-} "$@" || exit 1
+        [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py check "$tree" || exit 1
         [ -z "$sc" ] || "$sc" --show-stats | sed -nE 's/^Cache (hits|misses) +([0-9]+)$/sccache \1 \2/p'
     )
 }
