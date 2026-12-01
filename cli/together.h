@@ -3,6 +3,7 @@
 
 #include "common.h"
 
+#include "ecuio/plugin.h"
 #include "ecuio/signals.h"
 
 #include <cstdint>
@@ -16,6 +17,7 @@ struct Together {
     std::vector<std::string> profiles; // --together's, in merge order
     std::vector<const char*> plugins;  // every --plugin
     std::vector<const char*> signals;  // every --signals
+    const char* unlock = nullptr;
 };
 
 bool take_together(int& argc, char** argv, int first, Together* t);
@@ -25,6 +27,8 @@ struct TogetherSet {
     ecuio_signal_file_t* merged = nullptr;
     std::string profile;
     uint32_t flags = 0;
+    ecuio_plugin_t* talker = nullptr;
+    const char* talker_path = nullptr;
 };
 
 int merge_together(Output& out, const Together& t, TogetherSet* set);
@@ -33,6 +37,7 @@ int take_source(const Together& t, const char* signals, const char* plugin,
                 const char** uri, std::string* opened);
 
 extern ecuio_signal_file_t* g_together;
+extern const char* g_together_plugin;
 
 const char* note_kind_word(uint32_t kind);
 std::vector<uint16_t> together_left_out();

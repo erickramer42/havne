@@ -620,6 +620,9 @@ int check_stream_args(const StreamArgs& args)
 // -1 to go on, else the exit code
 int check_profile_run(StreamArgs& args)
 {
+    if (args.together.given) {
+        args.plugin = g_together_plugin;
+    }
     const int unlock = check_unlock(args);
     if (unlock >= 0) {
         return unlock;
@@ -713,6 +716,7 @@ int cmd_stream(int argc, char** argv)
         usage(stderr);
         return kExitUsage;
     }
+    args.together.unlock = args.unlock;
     return read_stream(argc, argv, args);
 }
 

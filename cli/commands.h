@@ -71,6 +71,7 @@ struct UnlockRun {
 // by two each): false with words on standard error for one with no value
 // or given twice
 bool take_unlock_options(int& argc, char** argv, StreamArgs* args);
+bool talks_to(const ecuio_plugin_t* p, const std::string& ecu);
 // --unlock against the run's plugin, once its profile is read: -1 to go
 // on (unlock_rx and unlock_level set), else the exit code with words on
 // standard error

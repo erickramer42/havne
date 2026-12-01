@@ -336,7 +336,7 @@ def vcan_case(cli, package):
     return 0
 
 
-def unlock_stream(cli, package, consent, security, folder):
+def unlock_stream(cli, package, consent, security, folder, together=False):
     """stream --unlock pcm:01 for 4 s on an emulator of its own, the
     exchanges logged in a temporary folder of its own: (exit, rows,
     standard error, the wire logs' text, the emulator's connections)"""
@@ -344,15 +344,18 @@ def unlock_stream(cli, package, consent, security, folder):
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
                ECUIO_SUR_LOG_FRAMES="1")
     sim = Emulator(cli)
-    uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
-           "&diagnose=0&probe=0")
+    uri = f"elm327://127.0.0.1:{sim.port}?diagnose=0&probe=0"
+    args = ["--together", "obd2-modules,plugin.talker.base"]
+    if not together:
+        uri += "&profile=plugin.talker.base"
+        args = []
     try:
         code, out, err = run(cli, ["stream", uri, "--plugin", package,
                                    "--consent-store", consent,
                                    "--unlock", "pcm:01",
                                    "--security-store", security,
-                                   "--vehicle", "bench", "--seconds", "4"],
-                             env)
+                                   "--vehicle", "bench", "--seconds", "4"]
+                             + args, env)
     finally:
         took = sim.clients()
     wire = ""
@@ -389,12 +392,20 @@ def unlock_case(cli, writer):
             if code != 0:
                 print(f"FAIL  --give {name}: exit {code} {err!r}")
                 return 1
+        code, _, err = run(cli, ["stream", "elm327://127.0.0.1:1",
+                                 "--together", "plugin.talker.base",
+                                 "--plugin", right, "--plugin", wrong,
+                                 "--unlock", "pcm:01"])
+        if code != 2 or "more than one --plugin's code talks to ECU 'pcm' "                 "(talker, talker)" not in err:
+            print(f"FAIL  two talkers: exit {code} {err!r}")
+            return 1
         code, rows, err, wire, _ = unlock_stream(
             cli, right, os.path.join(d, "right-consent.json"),
-            os.path.join(d, "right-security.json"), d)
+            os.path.join(d, "right-security.json"), d, together=True)
         words = of_type(rows, "unlock")
         talk = of_type(rows, "conversation")
-        if code != 0 or [w.get("outcome") for w in words] != ["asked"]                 or not any(t.get("unlock") == "unlocked" for t in talk)                 or seeds_asked(wire) != 1:
+        if code != 0 or "merged" not in (of_type(rows, "session") or [{}])[0] \
+                or [w.get("outcome") for w in words] != ["asked"]                or not any(t.get("unlock") == "unlocked" for t in talk)                 or seeds_asked(wire) != 1:
             print(f"FAIL  the right key: exit {code} {words!r} {talk!r} "
                   f"{seeds_asked(wire)} seeds {err!r}")
             return 1

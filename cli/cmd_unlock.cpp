@@ -52,12 +52,13 @@ int unlock_usage(const char* words)
 }
 
 // The plugin's ECU named id: its reply ID, or 0 for none
-uint32_t plugin_ecu_rx(const std::string& id, uint32_t ecus)
+uint32_t plugin_ecu_rx(const ecuio_plugin_t* p, const std::string& id,
+                       uint32_t ecus)
 {
     for (uint32_t i = 0; i < ecus; ++i) {
         ecuio_plugin_conversation_ecu_t e{};
         e.struct_size = sizeof e;
-        if (ecuio_plugin_conversation_ecu(g_plugin, i, &e) != ECUIO_OK) {
+        if (ecuio_plugin_conversation_ecu(p, i, &e) != ECUIO_OK) {
             continue;
         }
         const void* nul = std::memchr(e.id, 0, sizeof e.id);
@@ -109,6 +110,17 @@ void give_word(Output& out, ecuio_session_t* session, UnlockRun* run,
 
 } // namespace
 
+bool talks_to(const ecuio_plugin_t* p, const std::string& ecu)
+{
+    ecuio_plugin_conversation_t c{};
+    c.struct_size = sizeof c;
+    if (!(plugin_info(p).tiers & ECUIO_PLUGIN_TIER_CONVERSATION) ||
+        ecuio_plugin_conversation(p, &c) != ECUIO_OK) {
+        return false;
+    }
+    return plugin_ecu_rx(p, ecu, c.ecu_count) != 0;
+}
+
 bool take_unlock_options(int& argc, char** argv, StreamArgs* args)
 {
     for (int i = 2; i < argc;) {
@@ -145,8 +157,12 @@ int check_unlock(StreamArgs& args)
                    : -1;
     }
     if (g_plugin == nullptr) {
-        return unlock_usage("--unlock names a module of a plugin's: give "
-                            "it with --plugin");
+        return unlock_usage(
+            args.together.plugins.empty()
+                ? "--unlock names a module of a plugin's: give it with "
+                  "--plugin"
+                : "--unlock names a module no --plugin's code talks to "
+                  "(plugins check lists each one's ECUs)");
     }
     ecuio_plugin_conversation_t c{};
     c.struct_size = sizeof c;
@@ -162,7 +178,7 @@ int check_unlock(StreamArgs& args)
         return unlock_usage("--unlock takes <ecu>:<level>: the plugin's ECU "
                             "id and the level in hex (pcm:01)");
     }
-    const uint32_t rx = plugin_ecu_rx(ecu, c.ecu_count);
+    const uint32_t rx = plugin_ecu_rx(g_plugin, ecu, c.ecu_count);
     if (rx == 0) {
         std::fprintf(stderr,
                      "havne-cli: --unlock: the plugin's code talks to no "
