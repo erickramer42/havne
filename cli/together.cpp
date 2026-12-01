@@ -1,8 +1,10 @@
+#include "conversation_lines.h"
 #include "default_pick.h"
 #include "plugin_lines.h"
 #include "signal_file_lines.h"
 #include "together.h"
 
+#include "commands.h"
 #include "profile_source.h"
 #include "common.h"
 
@@ -11,11 +13,14 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace cmd {
 
 ecuio_signal_file_t* g_together = nullptr;
+const char* g_together_plugin = nullptr;
 
 namespace {
 
@@ -184,6 +189,68 @@ int pick_parts(const Together& t,
     return -1;
 }
 
+bool names_variant(const Together& t, const ecuio_plugin_t* p)
+{
+    const ecuio_plugin_info_t info = plugin_info(p);
+    for (uint32_t v = 0; v < info.variant_count; ++v) {
+        const std::string name =
+            cli::plugin_profile(info.id, variant_of(p, v).c_str());
+        if (std::find(t.profiles.begin(), t.profiles.end(), name) !=
+            t.profiles.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int pick_talker(const Together& t, TogetherSet* set)
+{
+    if (t.unlock == nullptr) {
+        return -1;
+    }
+    std::string ecu;
+    uint8_t level = 0;
+    std::vector<size_t> found;
+    if (cli::parse_unlock(t.unlock, &ecu, &level)) {
+        for (size_t i = 0; i < g_parts_plugins.size(); ++i) {
+            if (talks_to(g_parts_plugins[i], ecu)) {
+                found.push_back(i);
+            }
+        }
+    }
+    set->talks = !found.empty();
+    if (found.empty() && g_parts_plugins.size() == 1) {
+        found.push_back(0);
+    }
+    if (found.size() > 1) {
+        std::string paths;
+        for (const size_t i : found) {
+            paths += (paths.empty() ? "" : ", ") + std::string(t.plugins[i]);
+        }
+        std::fprintf(stderr,
+                     "havne-cli: --unlock: more than one --plugin's code "
+                     "talks to ECU '%s' (%s): give one of them\n",
+                     ecu.c_str(), paths.c_str());
+        return kExitUsage;
+    }
+    if (found.empty()) {
+        return -1;
+    }
+    const size_t i = found[0];
+    if (set->talks && !names_variant(t, g_parts_plugins[i])) {
+        std::fprintf(stderr,
+                     "havne-cli: --unlock: --together names none of %s's "
+                     "variants: name the plugin's variant in --together\n",
+                     t.plugins[i]);
+        return kExitUsage;
+    }
+    set->talker = g_parts_plugins[i];
+    set->talker_path = t.plugins[i];
+    g_parts_plugins.erase(g_parts_plugins.begin() +
+                          static_cast<std::ptrdiff_t>(i));
+    return -1;
+}
+
 void free_parts()
 {
     for (ecuio_plugin_t* p : g_parts_plugins) {
@@ -232,10 +299,37 @@ int merge_parts(Output& out, const Together& t, TogetherSet* set)
 
 int merge_together(Output& out, const Together& t, TogetherSet* set)
 {
-    const int rc = merge_parts(out, t, set);
+    int rc = merge_parts(out, t, set);
+    if (rc < 0) {
+        rc = pick_talker(t, set);
+        if (rc >= 0) {
+            ecuio_signal_file_free(set->merged);
+            set->merged = nullptr;
+        }
+    }
     free_parts();
     return rc;
 }
+
+namespace {
+
+void drop_set(TogetherSet& set)
+{
+    ecuio_signal_file_free(set.merged);
+    ecuio_plugin_free(set.talker);
+}
+
+ecuio_status_t register_set(const TogetherSet& set)
+{
+    if (set.talks) {
+        return ecuio_plugin_register_merged(set.talker, set.merged,
+                                            set.profile.c_str());
+    }
+    return ecuio_profile_register(set.profile.c_str(),
+                                  ecuio_signal_file_set(set.merged), nullptr);
+}
+
+} // namespace
 
 int use_together(const Together& t, const char* uri, std::string* opened)
 {
@@ -249,20 +343,22 @@ int use_together(const Together& t, const char* uri, std::string* opened)
         std::fprintf(stderr,
                      "havne-cli: the URI's profile= isn't --together's, %s\n",
                      set.profile.c_str());
-        ecuio_signal_file_free(set.merged);
+        drop_set(set);
         return kExitUsage;
     }
-    if (set.merged == nullptr) {
-        return -1;
+    if (set.merged != nullptr) {
+        const ecuio_status_t st = register_set(set);
+        if (st != ECUIO_OK) {
+            const std::string why = ecuio_last_error_detail();
+            drop_set(set);
+            return refused(out, st, why);
+        }
+        g_together = set.merged;
     }
-    const ecuio_status_t st = ecuio_profile_register(
-        set.profile.c_str(), ecuio_signal_file_set(set.merged), nullptr);
-    if (st != ECUIO_OK) {
-        const std::string why = ecuio_last_error_detail();
-        ecuio_signal_file_free(set.merged);
-        return refused(out, st, why);
+    if (set.talker != nullptr) {
+        g_plugin = set.talker;
+        g_together_plugin = set.talker_path;
     }
-    g_together = set.merged;
     return -1;
 }
 

@@ -63,16 +63,57 @@ TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
     ecuio_plugin_conversation_t c = conversation_test::conversation_of(p.get());
     EXPECT_EQ(std::memcmp(part->sha256, c.code_sha256, 32), 0);
 
+    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
+    EXPECT_EQ(ecuio_plugin_register_merged(p.get(), variant, "own-a"),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    ecuio_merge_options_t options{};
+    options.struct_size = sizeof options;
+    ecuio_signal_file_t* merged = nullptr;
+    ASSERT_EQ(ecuio_signal_file_merge(&variant, 1, &options, &merged), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_signal_set_t* merged_set = ecuio_signal_file_set(merged);
+    ASSERT_EQ(ecuio_plugin_register_merged(p.get(), merged, "own-a"), ECUIO_OK);
+    ASSERT_EQ(ecuio_plugin_register_merged(p.get(), merged, "own-b"), ECUIO_OK);
+    ecuio_session_t* m = nullptr;
+    ASSERT_EQ(ecuio_session_create(uri_of("own-a").c_str(), &m), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(m->conversation, part);
+    ecuio_session_destroy(m);
+    std::string other = Made{}.json();
+    other.replace(other.find(R"("talker")"), 8, R"("others")");
+    Plugin twin = load_packed(Made{}.json());
+    Plugin stranger = load_packed(other);
+    ASSERT_NE(stranger, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_plugin_register_merged(twin.get(), merged, "own-c"),
+              ECUIO_ERR_IN_USE);
+    EXPECT_EQ(ecuio_plugin_register_merged(twin.get(), merged, "Own C"),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_plugin_register_merged(stranger.get(), merged, "own-c"),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_conversation_of(merged_set), part);
+    ASSERT_EQ(ecuio_profile_unregister("own-a"), ECUIO_OK);
+    EXPECT_EQ(ecuio_conversation_of(merged_set), part) << "own-b names it";
+    ASSERT_EQ(ecuio_profile_unregister("own-b"), ECUIO_OK);
+    EXPECT_EQ(ecuio_conversation_of(merged_set), nullptr);
+    ASSERT_EQ(ecuio_plugin_register_merged(p.get(), merged, "own-a"), ECUIO_OK);
+    EXPECT_EQ(ecuio_conversation_kept(), before + 2);
+
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create(uri_of(name).c_str(), &s), ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_EQ(s->conversation, part);
     ecuio_plugin_t* raw = p.release();
     EXPECT_EQ(ecuio_plugin_free(raw), ECUIO_ERR_IN_USE);
-    EXPECT_EQ(ecuio_conversation_kept(), before + 1) << "nothing forgotten";
+    EXPECT_EQ(ecuio_conversation_kept(), before + 2) << "nothing forgotten";
     ecuio_session_destroy(s);
     EXPECT_EQ(ecuio_plugin_free(raw), ECUIO_OK);
-    EXPECT_EQ(ecuio_conversation_kept(), before);
+    EXPECT_EQ(ecuio_conversation_kept(), before + 1) << "the merged set's";
+    ASSERT_EQ(ecuio_session_create(uri_of("own-a").c_str(), &m), ECUIO_OK);
+    EXPECT_EQ(m->conversation, part) << "outlives its plugin";
+    ecuio_session_destroy(m);
+    ecuio_signal_file_free(merged);
+    EXPECT_EQ(ecuio_conversation_kept(), before) << "forgotten at free";
+    ASSERT_EQ(ecuio_profile_unregister("own-a"), ECUIO_OK);
     EXPECT_EQ(part->plugin_id, "talker") << "a holder's copy lives on";
 }
 

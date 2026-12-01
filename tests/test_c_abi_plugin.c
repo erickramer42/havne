@@ -113,7 +113,9 @@ int c_abi_plugin(void)
              level.key_bytes == 8u && level.delay_ms == 10000u &&
              level.key_window_ms == 500u &&
              ecuio_plugin_security_level(plugin, 1, &level) ==
-                 ECUIO_ERR_INVALID_ARGUMENT;
+                 ECUIO_ERR_INVALID_ARGUMENT &&
+             ecuio_plugin_register_merged(plugin, NULL, "x") ==
+                 ECUIO_ERR_NULL_ARGUMENT;
         /* The fingerprint: a short struct refused, then the whole one */
         ok = ok && sizeof(ecuio_plugin_fingerprint_t) == 72u &&
              offsetof(ecuio_plugin_fingerprint_t, fingerprint) == 8u &&
