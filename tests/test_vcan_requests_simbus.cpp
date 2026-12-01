@@ -565,3 +565,18 @@ TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
     }
     EXPECT_LT(took, 1s) << "the destroy waited for the flood";
 }
+
+TEST_F(SimBusTest, ASimOnABusRefusesAnAsk)
+{
+    Sim sim("mock://sim");
+    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
+    const uint8_t q[2] = {0x01, 0x00};
+    uint32_t n = 99;
+    EXPECT_EQ(ecuio_sim_ask(sim.get(), 0x7E0, q, 2, ECUIO_SIM_NOW, nullptr, 0,
+                            &n),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(n, 99u);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("bus"),
+              std::string::npos);
+    EXPECT_EQ(sim.stats().requests, 0u);
+}

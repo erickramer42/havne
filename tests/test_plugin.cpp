@@ -309,3 +309,19 @@ TEST(PluginTest, TheAccessorsRefuseWhatTheyCantFill)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+// A manifest whose own words say "out of memory" is refused as any
+// other is, never reported as memory run out
+TEST(PluginTest, AnOutOfMemoryInTheWordsIsStillARefusal)
+{
+    ecuio_status_t s = ECUIO_OK;
+    Plugin p = load_packed(
+        packed(R"("id": "out of memory", "name": "P", "version": "1.0.0",)"
+               R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
+               R"( "tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}])",
+               kData),
+        &s);
+    EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("out of memory"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+}
