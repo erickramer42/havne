@@ -1703,7 +1703,7 @@ if(TARGET havne-cli)
         "the plugin declares no plan 'none'")
     app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
         "dumps takes verify <file>")
-    set(_cli_sha0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
+    set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
     app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
     app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
         "flash|mock://x|--image|${_cli_sha}" "--plugin <pkg>")

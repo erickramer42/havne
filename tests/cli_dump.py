@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -82,47 +83,67 @@ def verify(cli, paths):
 
 
 def read_back(cli, path):
-    with open(path, "rb") as f:
-        whole = f.read()
     name = os.path.basename(path)
-    if not name.endswith(".havnedump") or             hashlib.sha256(whole).hexdigest() != name[-74:-10]:
-        return f"the name doesn't hold the file's checksum: {name}"
     code, copies, compares, err = verify(cli, [path])
-    if code != 0 or compares or [c.get("ok") for c in copies] != [True] or             copies[0]["name"] != name or copies[0]["sha256"] != name[-74:-10]:
+    if code != 0 or compares or [c.get("ok") for c in copies] != [True] or \
+            copies[0]["name"] != name or copies[0]["sha256"] != name[-74:-10]:
         return f"dumps verify: exit {code} {copies!r} {err!r}"
     return None
 
 
-def verify_case(cli, path, d):
-    twin = os.path.join(d, "twin", os.path.basename(path))
-    bad = os.path.join(d, "bad", os.path.basename(path))
+def resealed(path, d, folder, change=None, flip=False):
     with open(path, "rb") as f:
         whole = bytearray(f.read())
-    os.makedirs(os.path.dirname(twin))
-    with open(twin, "wb") as f:
+    name = os.path.basename(path)
+    if change:
+        n = struct.unpack_from("<Q", whole, 16)[0]
+        record = json.loads(whole[128 + n:])
+        change(record["ranges"][0], record["module"])
+        text = json.dumps(record).encode()
+        whole = whole[:128 + n] + text
+        struct.pack_into("<I", whole, 24, len(text))
+        whole[64:96] = hashlib.sha256(text).digest()
+        name = name[:-74] + hashlib.sha256(whole).hexdigest() + ".havnedump"
+    whole[128] ^= 0xFF if flip else 0
+    os.makedirs(os.path.join(d, folder))
+    with open(os.path.join(d, folder, name), "wb") as f:
         f.write(whole)
-    whole[128] ^= 0xFF
-    os.makedirs(os.path.dirname(bad))
-    with open(bad, "wb") as f:
-        f.write(whole)
-    code, copies, compares, err = verify(cli, [path, twin])
-    if code != 0 or compares != [{"type": "compare", "files": 2, "verified": 2,
-                                  "contents": 1, "identical": True}] or             copies[0]["image_sha256"] != copies[1]["image_sha256"]:
-        return f"twins: exit {code} {copies!r} {compares!r} {err!r}"
-    code, copies, compares, err = verify(cli, [path, bad])
-    if code != 3 or [c["ok"] for c in copies] != [True, False] or             not copies[1]["words"] or copies[1]["sha256"] is not None or             not compares or compares[0]["identical"] or             "doesn't verify" not in err:
-        return f"tampered: exit {code} {copies!r} {compares!r} {err!r}"
+    return os.path.join(d, folder, name)
+
+
+def verify_case(cli, path, d):
+    twin = resealed(path, d, "twin")
+    moved = resealed(path, d, "moved",
+                     lambda r, m: r.update(address="00F00000"))
+    other = resealed(path, d, "other", lambda r, m: m.update(tx="7E1"))
+    bad = resealed(path, d, "bad", flip=True)
+    for paths, want, said in (([path, twin], [0, 2, 2, 1, 1, True], "one read"),
+                              ([path, moved, other], [0, 3, 3, 3, 3, False],
+                               "3 different images"),
+                              ([path, bad], [3, 2, 1, 1, 1, False],
+                               "doesn't verify")):
+        code, copies, compares, err = verify(cli, paths)
+        got = [code] + [compares[0][k] for k in (
+            "files", "verified", "distinct", "contents", "identical")]
+        if got != want or said not in err:
+            return f"verify {paths!r}: {got!r} {copies!r} {err!r}"
     return None
 
 
-def saved_case(cli, plain, d):
-    sim = Sim(cli, "mock://sim?values=parked")
+def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
+    sim = Sim(cli, sim_uri)
+    uri = elm_uri(sim.port)
     try:
-        code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                            ["--parked"]))
+        code, text, err = run(cli, dump_args(
+            uri.replace("&identify=0", "") if identify else uri, plain, d,
+            ["--parked"], out), dict(os.environ, **dict(env)))
     finally:
         sim.end()
-    rows = rows_of(out)
+    return code, rows_of(text), err
+
+
+def saved_case(cli, plain, d):
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked")
     dumps = of_type(rows, "dump")
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
@@ -137,7 +158,8 @@ def saved_case(cli, plain, d):
     if kept(d) != [dumps[0]["name"]] or dumps[0]["sha256"] not in \
             dumps[0]["name"] or dumps[0]["bytes"] != 2048:
         return f"saved: the folder holds {kept(d)!r} for {dumps[0]!r}"
-    return read_back(cli, dumps[0]["path"]) or         verify_case(cli, dumps[0]["path"], d)
+    return read_back(cli, dumps[0]["path"]) or \
+        verify_case(cli, dumps[0]["path"], d)
 
 
 def refusals_case(cli, plain, kernel, d):
@@ -161,19 +183,9 @@ def refusals_case(cli, plain, kernel, d):
     return None
 
 
-def cancel_run(cli, plain, d, at, out):
-    sim = Sim(cli, "mock://sim?values=parked")
-    env = dict(os.environ, HAVNE_CLI_DUMP_CANCEL_AT=at)
-    try:
-        code, text, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                             ["--parked"], out), env)
-    finally:
-        sim.end()
-    return code, rows_of(text), err
-
-
 def abort_case(cli, plain, d):
-    code, rows, err = cancel_run(cli, plain, d, "run", "out")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              {"HAVNE_CLI_DUMP_CANCEL_AT": "run"})
     dumps = of_type(rows, "dump")
     if code != 4 or len(dumps) != 1 or dumps[0].get("end") != "canceled"             or kept(d) or "stopping" not in err:
         return f"abort: exit {code} {dumps!r} {kept(d)!r} {err!r}"
@@ -181,30 +193,17 @@ def abort_case(cli, plain, d):
 
 
 def before_case(cli, plain, d):
-    code, rows, err = cancel_run(cli, plain, d, "start", "before")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              {"HAVNE_CLI_DUMP_CANCEL_AT": "start"}, "before")
     dumps = of_type(rows, "dump")
     if code != 4 or [x.get("end") for x in dumps] != ["canceled"]             or of_type(rows, "phase") or "nothing was asked" not in err             or os.path.exists(os.path.join(d, "before")):
         return f"before the start: exit {code} {rows!r} {err!r}"
     return None
 
 
-def late_run(cli, plain, d, sim_uri, window_ms=None):
-    sim = Sim(cli, sim_uri)
-    env = dict(os.environ)
-    if window_ms is not None:
-        env["HAVNE_CLI_CONNECT_MS"] = window_ms
-    uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
-           "&diagnose=0&probe=0")
-    try:
-        code, text, err = run(cli, dump_args(uri, plain, d, ["--parked"]),
-                              env)
-    finally:
-        sim.end()
-    return code, rows_of(text), err
-
-
 def late_case(cli, plain, d):
-    code, rows, err = late_run(cli, plain, d, "mock://sim?values=parked")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              identify=True)
     dumps = of_type(rows, "dump")
     if code != 0 or of_type(rows, "error") or len(dumps) != 1 \
             or dumps[0].get("end") != "saved" \
@@ -215,9 +214,9 @@ def late_case(cli, plain, d):
 
 
 def late_out_case(cli, plain, d):
-    code, rows, err = late_run(
+    code, rows, err = sim_run(
         cli, plain, d, "mock://sim?values=parked&faults=pending:1@7E8"
-        "&pending_ms=1500:22", "6000")
+        "&pending_ms=1500:22", {"HAVNE_CLI_CONNECT_MS": "6000"}, identify=True)
     errors = of_type(rows, "error")
     if code != 3 or len(errors) != 1 or errors[0].get("code") != 22 \
             or "identity" not in errors[0].get("detail", "") \

@@ -186,6 +186,8 @@ inline std::string copy_contents(const CopyCheck& c)
 {
     std::string key = lower_hex(c.info.image_sha256, 32);
     char part[48];
+    std::snprintf(part, sizeof part, "@%x:%x", c.info.rx_id, c.info.tx_id);
+    key += part;
     for (const ecuio_dump_range_t& r : c.ranges) {
         std::snprintf(part, sizeof part, ",%llx:%llx",
                       static_cast<unsigned long long>(r.address),
@@ -195,10 +197,25 @@ inline std::string copy_contents(const CopyCheck& c)
     return key;
 }
 
+inline size_t text_bytes(const char* s, size_t field)
+{
+    const void* end = std::memchr(s, '\0', field);
+    return Line::string_bytes(
+        s,
+        end ? static_cast<size_t>(static_cast<const char*>(end) - s) : field);
+}
+
 inline size_t copy_line_bytes(const CopyCheck& c, const std::string& path)
 {
-    return 1024 + Line::string_bytes(path.c_str()) +
-           Line::string_bytes(c.words.c_str()) + 128 * c.ranges.size();
+    size_t n = 512 + Line::string_bytes(path.c_str()) +
+               Line::string_bytes(c.words.c_str()) +
+               Line::string_bytes(c.name.c_str()) +
+               text_bytes(c.info.plugin_id, sizeof c.info.plugin_id) +
+               text_bytes(c.info.operation, sizeof c.info.operation);
+    for (const ecuio_dump_range_t& r : c.ranges) {
+        n += 64 + text_bytes(r.name, sizeof r.name);
+    }
+    return n;
 }
 
 inline void copy_ranges(Line& l, const CopyCheck& c)
@@ -263,6 +280,7 @@ inline void copy_line(Line& l, const CopyCheck& c, const std::string& path)
 struct CopyCompare {
     size_t files = 0;
     size_t verified = 0;
+    size_t distinct = 0;
     size_t contents = 0;
     bool identical() const
     {
@@ -270,26 +288,32 @@ struct CopyCompare {
     }
 };
 
+inline void keep_new(std::vector<std::string>& seen, const std::string& key)
+{
+    for (const std::string& s : seen) {
+        if (s == key) {
+            return;
+        }
+    }
+    seen.push_back(key);
+}
+
 inline CopyCompare compare_copies(const std::vector<CopyCheck>& copies)
 {
     CopyCompare cmp;
     cmp.files = copies.size();
-    std::vector<std::string> seen;
+    std::vector<std::string> files;
+    std::vector<std::string> contents;
     for (const CopyCheck& c : copies) {
         if (!c.ok) {
             continue;
         }
         ++cmp.verified;
-        const std::string key = copy_contents(c);
-        bool known = false;
-        for (const std::string& s : seen) {
-            known = known || s == key;
-        }
-        if (!known) {
-            seen.push_back(key);
-        }
+        keep_new(files, dump_name_hash(c.name.c_str()));
+        keep_new(contents, copy_contents(c));
     }
-    cmp.contents = seen.size();
+    cmp.distinct = files.size();
+    cmp.contents = contents.size();
     return cmp;
 }
 
@@ -300,6 +324,8 @@ inline void compare_line(Line& l, const CopyCompare& cmp)
     l.u64(cmp.files);
     l.key("verified");
     l.u64(cmp.verified);
+    l.key("distinct");
+    l.u64(cmp.distinct);
     l.key("contents");
     l.u64(cmp.contents);
     l.key("identical");

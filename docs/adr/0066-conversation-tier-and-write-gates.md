@@ -3004,11 +3004,15 @@ and Python do, through the public dump calls alone.
   `rx`, `tx`, `utc`, `bytes`, `image_sha256`, `ranges` (`name`,
   `address`, `bytes`), `plugin` and `operation`.
 - **Two or more files** add a `compare` line: `files`, `verified`,
-  `contents` (the distinct contents among the verified copies) and
-  `identical`, true only when every copy verifies and all hold one
-  image SHA-256 read from the same addresses. Two copies of one read
-  differ in their record (the time, the battery), so the whole file's
-  hash can't judge them; the image's can.
+  `distinct` (the different files among the verified copies, by the
+  whole file's SHA-256), `contents` (the different contents among them)
+  and `identical`, true only when every copy verifies and all hold one
+  image SHA-256 read from the same module (`rx`, `tx`) and addresses;
+  the plugin and its plan may differ. Two copies of one read differ in
+  their record (the time, the battery), so the whole file's hash can't
+  judge them; the image's can. A file given twice, or a byte copy of
+  one, is one read: `distinct` counts it once and a stderr line says
+  so, since gate 1 needs reads made apart.
 - **Exit 0** when every copy verifies, whether or not they are
   identical; 3 when any doesn't, with a stderr line naming it. No ABI
   change: everything it shows is in `ecuio_dump_info_t` and

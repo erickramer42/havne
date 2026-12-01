@@ -21,6 +21,26 @@ int verify_interrupted(void*)
     return g_interrupted.load() ? 1 : 0;
 }
 
+bool read_info(const ecuio_dump_t* d, cli::CopyCheck* c)
+{
+    c->info.struct_size = sizeof c->info;
+    if (ecuio_dump_get_info(d, &c->info) != ECUIO_OK) {
+        c->words = "the copy opened, but its info doesn't read";
+        return false;
+    }
+    for (uint32_t i = 0; i < c->info.range_count; ++i) {
+        ecuio_dump_range_t r{};
+        r.struct_size = sizeof r;
+        if (ecuio_dump_get_range(d, i, &r) != ECUIO_OK) {
+            c->words = "the copy opened, but its range " + std::to_string(i) +
+                       " doesn't read";
+            return false;
+        }
+        c->ranges.push_back(r);
+    }
+    return true;
+}
+
 ecuio_status_t check_copy(const char* path, cli::CopyCheck* c)
 {
     ecuio_dump_t* d = nullptr;
@@ -28,16 +48,12 @@ ecuio_status_t check_copy(const char* path, cli::CopyCheck* c)
         c->words = ecuio_last_error_detail();
         return ECUIO_ERR_LOAD_FAILED;
     }
-    c->opened = true;
-    c->info.struct_size = sizeof c->info;
-    (void)ecuio_dump_get_info(d, &c->info);
-    for (uint32_t i = 0; i < c->info.range_count; ++i) {
-        ecuio_dump_range_t r{};
-        r.struct_size = sizeof r;
-        if (ecuio_dump_get_range(d, i, &r) == ECUIO_OK) {
-            c->ranges.push_back(r);
-        }
+    if (!read_info(d, c)) {
+        ecuio_dump_close(d);
+        c->ranges.clear();
+        return ECUIO_ERR_LOAD_FAILED;
     }
+    c->opened = true;
     char name[ECUIO_DUMP_NAME_MAX] = {};
     const ecuio_status_t st =
         ecuio_dump_verify(d, verify_interrupted, nullptr, name, sizeof name);
@@ -55,7 +71,7 @@ void say_compare(const cli::CopyCompare& cmp)
     if (cmp.identical()) {
         std::fprintf(stderr,
                      "havne-cli: the %zu copies hold the same image, read "
-                     "from the same addresses\n",
+                     "from the same module and addresses\n",
                      cmp.files);
     } else if (cmp.verified < cmp.files) {
         std::fprintf(stderr,
@@ -66,6 +82,13 @@ void say_compare(const cli::CopyCompare& cmp)
         std::fprintf(stderr,
                      "havne-cli: the %zu copies hold %zu different images\n",
                      cmp.files, cmp.contents);
+    }
+    if (cmp.distinct < cmp.verified) {
+        std::fprintf(stderr,
+                     "havne-cli: only %zu of the %zu copies that verify are "
+                     "different files: a file given twice, or a copy of one, "
+                     "is one read\n",
+                     cmp.distinct, cmp.verified);
     }
 }
 
