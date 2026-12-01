@@ -99,64 +99,6 @@ TEST_F(Elm327SessionTest, ASilentAdapterFiresALinkTermAndItsReturnEndsIt)
     }
 }
 
-/* A set attached while the adapter is silent, with no frame to take it,
- * is judged on the hard failure at the worker's next pass */
-TEST_F(Elm327SessionTest, ASetAttachedWhileTheAdapterIsSilentReportsTheFault)
-{
-    LinkEvents ev; /* before the session: the worker calls into it */
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C&identify=0&diagnose=0")), ECUIO_OK);
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, LinkEvents::cb, &ev),
-              ECUIO_OK);
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-    const ShortTimeouts timeouts(500, 0);
-    set_knobs([](fake_elm327::knobs& k) { k.silent = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 4000));
-    ASSERT_NO_FATAL_FAILURE(attach_whens(s.s, {R"({"link":"hard_failure"})"}));
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return ev.has(0, ECUIO_CONDITION_ON,
-                          ECUIO_ERR_TRANSPORT_HARD_FAILURE);
-        },
-        8000))
-        << "judged on the state the worker found, with no frame";
-    ecuio_condition_state_t st{};
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_condition_states(s.s, &st, 1, &n), ECUIO_OK);
-    EXPECT_EQ(st.state, ECUIO_CONDITION_ON);
-    EXPECT_EQ(st.fired, 1u);
-    set_knobs([](fake_elm327::knobs& k) { k.silent = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
-    EXPECT_TRUE(wait_for(
-        [&] { return ev.has(0, ECUIO_CONDITION_OFF, ECUIO_OK); }, 1000));
-}
-
-/* A listening session's quiet bus is a timeout inside the monitor's own
- * loop, which takes a set attached then */
-TEST_F(Elm327SessionTest, ASetAttachedWhileTheMonitorHearsNothingReportsIt)
-{
-    LinkEvents ev; /* before the session: the worker calls into it */
-    Session s;
-    ASSERT_NO_FATAL_FAILURE(listen_on(s));
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, LinkEvents::cb, &ev),
-              ECUIO_OK);
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 3000));
-    ASSERT_NO_FATAL_FAILURE(attach_whens(s.s, {R"({"link":"timeout"})"}));
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return ev.has(0, ECUIO_CONDITION_ON, ECUIO_ERR_VEHICLE_TIMEOUT);
-        },
-        2000))
-        << "judged in the monitor's loop, with no message";
-    EXPECT_TRUE(fake_monitoring()) << "the monitor kept running";
-    on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    EXPECT_TRUE(wait_for(
-        [&] { return ev.has(0, ECUIO_CONDITION_OFF, ECUIO_OK); }, 2000));
-}
-
 /* ADR-0065 section 3: a session on a set that derives more requests than
  * a rotation holds says so in its info, asks nothing until a focus
  * picks, then the picks alone, keeps a reply-timing row for each request

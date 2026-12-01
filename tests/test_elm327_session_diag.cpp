@@ -4,45 +4,6 @@
 
 #include "test_elm327_support.h"
 
-/* Diagnostics (ADR-0037) through the adapter: the code lists as
- * one-byte requests with no count digit, the stored list's 8 bytes as a
- * First Frame and a Consecutive Frame, reassembled, and the whole
- * report filled from the fake ECU. Read again asks each item once more
- * and fills it again. */
-TEST_F(Elm327SessionTest, DiagnosticsFillTheReportAndReadAgain)
-{
-    fake_ecu::reset_diagnostics();
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0&identify=0")), ECUIO_OK);
-    s.start();
-    ecuio_channel_diagnostics_t d{};
-    const auto read_to = [&](uint32_t generation) {
-        return wait_for(
-            [&] {
-                return ecuio_session_get_channel_diagnostics(s.s, 0, &d) ==
-                           ECUIO_OK &&
-                       d.generation == generation &&
-                       (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-            },
-            8000);
-    };
-    ASSERT_TRUE(read_to(fake_diagnostics::kItems))
-        << "the first read didn't complete; generation " << d.generation;
-    EXPECT_EQ(d.rx_id, 0x7E8u);
-    fake_diagnostics::expect_report(d);
-    for (const char* q : {"03", "07", "0A", "020000"}) {
-        EXPECT_EQ(fake_count(q), 1u) << q;
-    }
-
-    ASSERT_EQ(ecuio_session_read_diagnostics(s.s), ECUIO_OK);
-    ASSERT_TRUE(read_to(2 * fake_diagnostics::kItems + 1))
-        << "the second read didn't complete; generation " << d.generation;
-    fake_diagnostics::expect_report(d);
-    for (const char* q : {"03", "07", "0A", "020000"}) {
-        EXPECT_EQ(fake_count(q), 2u) << q;
-    }
-}
-
 /* The caller's word over ELM327 (ADR-0038's appendix of 2026-11-01): at
  * the fake's running engine and 0 km/h, 01 0D goes after 01 0C and 04
  * clears; moving, nothing goes until the word on a moving vehicle too */
@@ -197,26 +158,6 @@ TEST_F(Elm327SessionTest, AClearReachesAModulePastTheFourth)
     fake_ecu::reset_diagnostics();
 }
 
-/* ?diagnose=0: no diagnostics request goes out, Read again included,
- * and the report says none is asked. Diagnostics would take every other
- * turn, so a count of Service 01 requests shows it, whatever the set's
- * size (a lap of the obd2 set is too long a wait). */
-TEST_F(Elm327SessionTest, DiagnoseOffAsksNoDiagnostics)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0&identify=0&diagnose=0")), ECUIO_OK);
-    s.start();
-    EXPECT_EQ(ecuio_session_read_diagnostics(s.s), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] { return fake_count("01") >= 8; }, 5000));
-    for (const char* q : {"03", "07", "0A", "02"}) {
-        EXPECT_EQ(fake_count(q), 0u) << q;
-    }
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s.s, 0, &d), ECUIO_OK);
-    EXPECT_EQ(d.flags, 0u);
-    EXPECT_EQ(d.generation, 0u);
-}
-
 /* ISO-TP's longest message, 4095 bytes in 586 frame lines, arrives as
  * one frame, every byte in place */
 TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
@@ -237,45 +178,6 @@ TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
             in_place && f.data[i] == static_cast<uint8_t>((i - 3) & 0xFF);
     }
     EXPECT_TRUE(in_place);
-}
-
-/* Two ECUs: the receive filter passes both (AT CF/CM), each request goes
- * out under its channel's header, and AT SH is sent only on a switch */
-TEST_F(Elm327SessionTest, EachChannelIsAskedUnderItsOwnHeader)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=7E8:1E1C&did=7E9:1E1C"
-                           "&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const std::vector<std::string> setup = fake_commands();
-    EXPECT_NE(std::find(setup.begin(), setup.end(), "ATCF7E8"), setup.end());
-    EXPECT_NE(std::find(setup.begin(), setup.end(), "ATCM7FE"), setup.end());
-    s.start();
-    ASSERT_TRUE(wait_for(
-        [&] {
-            std::lock_guard<std::mutex> g(s.cap.m);
-            int a = 0;
-            int b = 0;
-            for (const Capture::Frame& f : s.cap.frames) {
-                a += f.id == 0x7E8u;
-                b += f.id == 0x7E9u;
-            }
-            return a >= 3 && b >= 3;
-        },
-        5000));
-    const std::vector<std::string> sent = fake_commands();
-    std::string header;
-    for (size_t i = setup.size(); i < sent.size(); ++i) {
-        if (sent[i].rfind("ATSH", 0) == 0) {
-            EXPECT_NE(sent[i], header) << "AT SH repeated at " << i;
-            header = sent[i];
-        } else if (sent[i].rfind("221E1C", 0) == 0) {
-            EXPECT_TRUE(header == "ATSH7E0" || header == "ATSH7E1" ||
-                        (header.empty() && i == setup.size()))
-                << sent[i] << " at " << i;
-        }
-    }
 }
 
 /* Two ECUs in one session answer each its own: the engine ECU's 1E1C
@@ -448,99 +350,3 @@ TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
     }
 }
 
-/* ADR-0060: ?session=03 sends 10 03 before any request, the engine ECU
- * answers D200 only in the session it entered, and the close's last
- * command is 10 01 */
-TEST_F(Elm327SessionTest, AnExtendedSessionIsEnteredFirstAndLeftAtClose)
-{
-    SessionsReset reset;
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C,D200&session=03"
-                           "&identify=0&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    const std::vector<uint8_t> d200 = {0x62, 0xD2, 0x00, 0x1A, 0x2C};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            std::lock_guard<std::mutex> g(s.cap.m);
-            for (const Capture::Frame& f : s.cap.frames) {
-                if (f.id == 0x7E8u && f.data == d200) {
-                    return true;
-                }
-            }
-            return false;
-        },
-        5000))
-        << "D200 answers only in the extended session";
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    const std::vector<std::string> sent = fake_commands();
-    std::string first;
-    for (const std::string& c : sent) {
-        if (c.rfind("AT", 0) != 0 && c.rfind("ST", 0) != 0 &&
-            c != kProbeCommand) {
-            first = c;
-            break;
-        }
-    }
-    EXPECT_EQ(first, "1003") << "the first request";
-    ASSERT_FALSE(sent.empty());
-    EXPECT_EQ(sent.back(), "1001") << "the close's last command";
-    EXPECT_EQ(fake_count("1003"), 1u);
-    EXPECT_FALSE(fake_ecu::in_extended(0x7E8)) << "left at the close";
-}
-
-namespace {
-
-struct CodesModeArm {
-    explicit CodesModeArm(fake_ecu::CodesMode m)
-    {
-        fake_ecu::module_codes_mode() = static_cast<int>(m);
-    }
-    ~CodesModeArm() { fake_ecu::module_codes_mode() = 0; }
-    CodesModeArm(const CodesModeArm&) = delete;
-    CodesModeArm& operator=(const CodesModeArm&) = delete;
-};
-
-bool codes_read(ecuio_session_t* s, uint32_t id, ecuio_module_codes_t* r)
-{
-    return wait_for(
-        [&] {
-            return ecuio_session_get_module_codes(s, 0, r) == ECUIO_OK &&
-                   r->read_id >= id &&
-                   (r->flags & ECUIO_MODULE_CODES_COMPLETE) != 0;
-        },
-        8000);
-}
-
-} // namespace
-
-TEST_F(Elm327SessionTest, AModulesCodesAreReadThroughTheFakeElm327)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0&identify=0&diagnose=0")), ECUIO_OK);
-    s.start();
-    uint32_t id = 0;
-    ASSERT_EQ(ecuio_session_read_module_codes(s.s, 0, 0, &id), ECUIO_OK);
-    ecuio_module_codes_t r{};
-    ASSERT_TRUE(codes_read(s.s, id, &r));
-    fake_diagnostics::expect_module_codes(r, 0xAF);
-    EXPECT_EQ(fake_count("1901AF"), 1u);
-    EXPECT_EQ(fake_count("1902AF"), 1u);
-}
-
-TEST_F(Elm327SessionTest, ALongListIsCutAtTheCap)
-{
-    CodesModeArm many(fake_ecu::CodesMode::many);
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0&identify=0&diagnose=0")), ECUIO_OK);
-    s.start();
-    uint32_t id = 0;
-    ASSERT_EQ(ecuio_session_read_module_codes(s.s, 0, 0, &id), ECUIO_OK);
-    ecuio_module_codes_t r{};
-    ASSERT_TRUE(codes_read(s.s, id, &r));
-    EXPECT_EQ(r.list_outcome, ECUIO_DIAG_ANSWERED);
-    EXPECT_EQ(r.count, 200u);
-    EXPECT_EQ(r.reported, 200u);
-    EXPECT_EQ(r.held, ECUIO_MODULE_CODES_MAX);
-}

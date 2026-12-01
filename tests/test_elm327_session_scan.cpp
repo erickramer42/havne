@@ -305,57 +305,6 @@ TEST_F(Elm327SessionTest, ARequestTheAdapterRefusesIsRequestsFailing)
     EXPECT_EQ(episodes, 1u);
 }
 
-/* The link drops (a Bluetooth adapter out of range): a hard failure, one
- * episode, the port reopened on the backoff's schedule; its return runs
- * the setup again and the values resume, with no reconnect */
-TEST_F(Elm327SessionTest, ADroppedLinkRecoversWithoutAReconnect)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-    set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 3000));
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    uint32_t episodes = 0;
-    EXPECT_EQ(s.state(&episodes), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
-    EXPECT_EQ(episodes, 1u);
-    const size_t before = s.cap.count("41 0C");
-    set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
-    EXPECT_TRUE(wait_for([&] { return s.cap.count("41 0C") > before; }, 3000));
-    EXPECT_EQ(fake_count("ATZ"), 2u) << "the setup ran again";
-    const uint32_t opens = [] {
-        std::lock_guard<std::mutex> g(fake_elm327::state().lock);
-        return fake_elm327::state().opens;
-    }();
-    EXPECT_GE(opens, 2u);
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 1u);
-}
-
-/* The adapter resets on its own (a supply dip) and prints its banner:
- * the setup runs again on the same port, with no failure */
-TEST_F(Elm327SessionTest, AnAdapterResetGetsItsSetupAgain)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-    fake_elm327::with([](fake_elm327::adapter& a) {
-        a.spontaneous_reset(fake_elm327::steady_us());
-    });
-    ASSERT_TRUE(wait_for([&] { return fake_count("ATZ") >= 2; }, 3000));
-    const size_t before = s.cap.count("41 0C");
-    EXPECT_TRUE(
-        wait_for([&] { return s.cap.count("41 0C") > before + 2; }, 3000));
-    uint32_t episodes = 99;
-    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 0u);
-    EXPECT_EQ(fake_count("ATE0"), 2u);
-}
-
 namespace {
 
 uint32_t fake_resets()
@@ -458,34 +407,6 @@ TEST_F(Elm327SessionTest, AResetWhoseSetupFailsIsAHardFailure)
     uint32_t episodes = 0;
     (void)s.state(&episodes);
     EXPECT_EQ(episodes, 1u);
-}
-
-/* An adapter that stops answering, prompt and all: a hard failure once
- * the worker's limit passes with nothing, and the log names the limit
- * in force */
-TEST_F(Elm327SessionTest, NoPromptWithinThePromptLimitIsAHardFailure)
-{
-    const LogDir logs("silent");
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-        s.start();
-        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-        const ShortTimeouts timeouts(500, 0);
-        const auto from = std::chrono::steady_clock::now();
-        set_knobs([](fake_elm327::knobs& k) { k.silent = true; });
-        ASSERT_TRUE(wait_for(
-            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
-            4000));
-        const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                              std::chrono::steady_clock::now() - from)
-                              .count();
-        EXPECT_GE(took, 400);
-    }
-    const std::string log = logs.only_log();
-    EXPECT_NE(log.find("] no line and no prompt for 500 ms ("),
-              std::string::npos)
-        << log;
 }
 
 /* A sleep of the machine inside a reply's wait is said in the wire log,

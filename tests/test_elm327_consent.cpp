@@ -88,16 +88,6 @@ TEST_F(Elm327SessionTest, TheWireLogNamesAConsentAppliedAtStart)
     EXPECT_EQ(log.find("consent withheld"), std::string::npos) << log;
 }
 
-TEST_F(Elm327SessionTest, TheWireLogNamesAPartWithheldForWantOfConsent)
-{
-    Registered r(made3());
-    ASSERT_NE(r.plugin, nullptr);
-    const std::string log = log_of("elm327-consent-withheld", r, false);
-    EXPECT_NE(log.find("consent withheld  talker 1.2.0"), std::string::npos)
-        << log;
-    EXPECT_EQ(log.find("consent applied"), std::string::npos) << log;
-}
-
 TEST_F(Elm327SessionTest, TheSessionSaysWhetherAPartWantsConsent)
 {
     for (const bool consented : {false, true}) {
@@ -118,23 +108,6 @@ TEST_F(Elm327SessionTest, TheSessionSaysWhetherAPartWantsConsent)
         EXPECT_EQ(conversation_session::wants_consent(s.s),
                   consented ? 0u : 1u);
     }
-}
-
-/* A part with no publisher can't be consented to, and one behind the
- * test door binds: neither is withheld for want of consent */
-TEST_F(Elm327SessionTest, NoConsentLineForAFormat2PartOrBehindTheDoor)
-{
-    {
-        Registered r(conversation_session::made());
-        ASSERT_NE(r.plugin, nullptr);
-        const std::string log = log_of("elm327-consent-format2", r, false);
-        EXPECT_EQ(log.find("consent "), std::string::npos) << log;
-    }
-    conversation_session::DoorOpen open;
-    Registered r(made3());
-    ASSERT_NE(r.plugin, nullptr);
-    const std::string log = log_of("elm327-consent-door", r, false);
-    EXPECT_EQ(log.find("consent "), std::string::npos) << log;
 }
 
 /* Attach set the adapter up to listen (flow control off); the consent

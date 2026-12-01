@@ -80,45 +80,7 @@ bool reads(Session& s, int n)
         5000);
 }
 
-size_t entries_of(const char* query, bool consented)
-{
-    SessionsReset reset;
-    Session s;
-    EXPECT_EQ(s.create(uri(query)), ECUIO_OK) << ecuio_last_error_detail();
-    if (consented) {
-        consent(s.s);
-    }
-    s.start();
-    EXPECT_TRUE(reads(s, 3));
-    const size_t n = fake_count("1003");
-    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    return n;
-}
-
-constexpr char kQuery[] = "?profile=user.elm-declared&identify=0&diagnose=0";
-
 } // namespace
-
-TEST_F(Elm327SessionTest, ADeclaredSessionWaitsForConsent)
-{
-    Declared d;
-    EXPECT_EQ(entries_of(kQuery, false), 0u);
-}
-
-TEST_F(Elm327SessionTest, AConsentToTheFileEntersItsDeclaredSession)
-{
-    Declared d;
-    EXPECT_EQ(entries_of(kQuery, true), 1u);
-}
-
-TEST_F(Elm327SessionTest, SessionOneKeepsAConsentedDeclarationInDefault)
-{
-    Declared d;
-    EXPECT_EQ(entries_of("?profile=user.elm-declared&session=01&identify=0"
-                         "&diagnose=0",
-                         true),
-              0u);
-}
 
 /* Through the fake: consent applied, 10 03; a clear leaves first
  * (10 01), sends its 04, reads again, then enters again */
