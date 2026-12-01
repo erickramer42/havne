@@ -2933,21 +2933,31 @@ unlock had nothing to ask through.
 
 - **`ecuio_plugin_register_merged(plugin, merged, name)`** registers a
   merged set as `ecuio_profile_register` does and keeps the plugin's part
-  under its set, the part the plugin's own variants share. A file that
-  isn't a merged set is refused (a plugin's own variant registers through
-  `ecuio_plugin_register`). Binding is unchanged: a module channel binds
-  when the part names an ECU by both of its IDs, so the plugin's code
-  talks to its own modules and no other.
-- **The part is forgotten** when the set's last name is unregistered and
-  when the merged file is freed, besides the plugin's free. A session
-  holds its own copy from create, as before.
+  under its set, the part the plugin's own variants share. Refused with
+  INVALID_ARGUMENT: a file that isn't a merged set (a plugin's own variant
+  registers through `ecuio_plugin_register`), and a merged set that holds
+  none of the plugin's variants (a part naming its id, version and
+  variant, and its fingerprint when the part carries one). Refused with
+  IN_USE: a set that carries another plugin's part already, so one set
+  never changes whose code it runs. Binding is unchanged: a module
+  channel binds when the part names an ECU by both of its IDs.
+- **One lock.** The name is judged first; the part is kept and the name
+  registered under the registry's lock, and an unregister judges whether
+  another name still holds the set under that lock too, so a register
+  racing an unregister never leaves a name without its part.
+- **The part is forgotten** when no name holds the set any longer (an
+  unregister, or a name registered again to another set) and when the
+  merged file is freed, besides the plugin's free. A session holds its
+  own copy from create, and the merged set's part outlives the plugin's
+  free.
 - **`havne-cli stream --together ... --plugin <pkg> --unlock <ecu>:<level>`**
   registers the merge through it with the `--plugin` whose code talks to
-  that ECU, and that plugin's consent is judged as for `--plugin` alone.
-  Two such plugins are usage naming both; `obd2` alone carries no
-  plugin's code and is usage too.
+  that ECU, and that plugin's consent is judged as for `--plugin` alone,
+  before any connection. Two such plugins are usage naming both packages,
+  and so is a `--together` list that names none of that plugin's
+  variants (`obd2` alone among them).
 
   | Change | ABI | Notes |
   |---|---|---|
   | `ecuio_plugin_register_merged` | Additive | A new name |
-  | `ecuio_profile_unregister`, `ecuio_signal_file_free` | Meaning | Each forgets a conversation part kept under the set |
+  | `ecuio_profile_register`, `ecuio_profile_unregister`, `ecuio_signal_file_free` | Meaning | Each forgets a conversation part kept under a set no name holds any longer |
