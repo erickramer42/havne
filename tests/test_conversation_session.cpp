@@ -95,7 +95,9 @@ const engine_talk_test::Bytes kD100Read = {0x62, 0xD1, 0x00, 0x82};
 
 /* The worker's half on an engine of its own, a channel for each of the
  * session's modules, the module behind the gateway with its read, each
- * request asked of the simulated gateway's sim at the bench's time */
+ * request asked of the simulated gateway's sim at the bench's time. The
+ * module is asked first in a pass, and only while serve_module; late
+ * takes its answer after the pass's last step. */
 struct GatewayBench {
     sim_gateway_test::Sim sim{"mock://gw?modules=2&gateway=6F0:6F8&"
                               "behind=7E9&sa=key&route=reads:gated"};
@@ -104,6 +106,9 @@ struct GatewayBench {
         std::make_unique<ecuio_request_engine>();
     uint32_t gw = 0;
     uint32_t module = 0;
+    bool serve_module = true;
+    bool late = false;
+    engine_talk_test::Bytes held;
     std::vector<std::vector<engine_talk_test::Bytes>> sent;
     std::vector<engine_talk_test::Bytes> answers; /* the module's */
 
@@ -150,6 +155,15 @@ struct GatewayBench {
             return;
         }
         sim.now += 4 * engine_talk_test::kMs;
+        if (c == module && late) {
+            held = a;
+            return;
+        }
+        take(c, a);
+    }
+
+    void take(uint32_t c, const engine_talk_test::Bytes& a)
+    {
         (void)ecuio_engine_on_frame(e.get(), c, a.data(),
                                     static_cast<uint16_t>(a.size()), sim.now,
                                     nullptr);
@@ -163,11 +177,20 @@ struct GatewayBench {
     void pass()
     {
         ecuio_step_conversations(s, e.get(), sim.now);
+        if (serve_module) {
+            ask(module);
+        }
         for (uint32_t c = 0; c < sent.size(); ++c) {
-            ask(c);
+            if (c != module) {
+                ask(c);
+            }
         }
         sim.now += ECUIO_ENGINE_GAP_US;
         ecuio_step_conversations(s, e.get(), sim.now);
+        if (!held.empty()) {
+            take(module, held);
+            held.clear();
+        }
     }
 
     void passes(int n)
@@ -249,46 +272,69 @@ TEST(ConversationSessionTest, StartRefusesAModuleItCantRun)
 
 /* Bound to a simulated gateway, the module behind it on 7E1/7E9:
  * begin's 3 enters the gateway's session through the engine's own step,
- * the gateway refuses the module's read 33 and the row drops, the word
- * unlocks the gateway with the plugin's key, and the module's row
- * rejoins and is read */
+ * the word unlocks the gateway with the plugin's key, and the module's
+ * read refused 33 is asked once more and read: dropped before the unlock
+ * and brought back by it, or sent before the unlock and refused after it */
 TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
 {
-    DoorOpen open;
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, gateway_made()));
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    GatewayBench bench;
-    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
-    bench.passes(8);
-    ASSERT_EQ(bench.e->chans[bench.gw].session_step,
-              ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
-    const ecuio_request& read = bench.e->requests[0];
-    ASSERT_EQ(read.dropped, ECUIO_DROP_ACCESS);
-    EXPECT_EQ(read.nrc, 0x33);
+    struct Row {
+        const char* name;
+        bool in_flight;
+    };
+    const Row rows[] = {
+        {"refused before the unlock", false},
+        {"refused after the unlock it went before", true},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        DoorOpen open;
+        Bound b;
+        ASSERT_NO_FATAL_FAILURE(make_session(&b, gateway_made()));
+        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+            << ecuio_last_error_detail();
+        GatewayBench bench;
+        bench.serve_module = !row.in_flight;
+        bench.late = row.in_flight;
+        ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+        bench.passes(8);
+        ASSERT_EQ(bench.e->chans[bench.gw].session_step,
+                  ECUIO_SESSION_STATE_ENTERED);
+        EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
+        const ecuio_request& read = bench.e->requests[0];
+        if (!row.in_flight) {
+            ASSERT_EQ(read.dropped, ECUIO_DROP_ACCESS);
+            EXPECT_EQ(read.nrc, 0x33);
+        }
 
-    uint32_t generation = 0;
-    const uint32_t before = bench.report(&generation).words_ended;
-    const uint32_t support = bench.e->chans[bench.module].generation;
-    ASSERT_EQ(
-        ecuio_conversation_give_word(b.session.get(), bench.gw, 0x01, 7, 1),
-        ECUIO_OK);
-    for (int i = 0; i < 60 && bench.report().words_ended == before; ++i) {
-        bench.pass();
+        uint32_t generation = 0;
+        const uint32_t before = bench.report(&generation).words_ended;
+        const uint32_t support = bench.e->chans[bench.module].generation;
+        ASSERT_EQ(
+            ecuio_conversation_give_word(b.session.get(), bench.gw, 0x01, 7, 1),
+            ECUIO_OK);
+        for (int i = 0; i < 60 && bench.report().words_ended == before; ++i) {
+            if (bench.report().unlock == ecuio_unlock_state::key_offered) {
+                bench.serve_module = true;
+            }
+            bench.pass();
+        }
+        uint32_t after = 0;
+        const ecuio_conversation_report r = bench.report(&after);
+        EXPECT_EQ(r.unlock, ecuio_unlock_state::unlocked);
+        EXPECT_EQ(r.level, 0x01);
+        EXPECT_GT(after, generation);
+        EXPECT_EQ(engine_talk_test::count_of(bench.sent[bench.gw], kSeed01),
+                  1u);
+        EXPECT_EQ(read.dropped, 0) << "asked once more";
+        if (!row.in_flight) {
+            EXPECT_GT(bench.e->chans[bench.module].generation, support);
+        }
+        bench.passes(6);
+        EXPECT_EQ(engine_talk_test::count_of(bench.answers, {0x7F, 0x22, 0x33}),
+                  1u);
+        EXPECT_EQ(engine_talk_test::count_of(bench.answers, kD100Read), 6u);
+        EXPECT_EQ(read.dropped, 0) << "read, not dropped";
     }
-    uint32_t after = 0;
-    const ecuio_conversation_report r = bench.report(&after);
-    EXPECT_EQ(r.unlock, ecuio_unlock_state::unlocked);
-    EXPECT_EQ(r.level, 0x01);
-    EXPECT_GT(after, generation);
-    EXPECT_EQ(engine_talk_test::count_of(bench.sent[bench.gw], kSeed01), 1u);
-    EXPECT_EQ(read.dropped, 0) << "rejoined";
-    EXPECT_GT(bench.e->chans[bench.module].generation, support);
-    bench.passes(6);
-    EXPECT_GT(engine_talk_test::count_of(bench.answers, kD100Read), 0u);
-    EXPECT_EQ(read.dropped, 0) << "read, not dropped";
 }
 
 /* begin's 0: the module keeps the default session, and a built-in

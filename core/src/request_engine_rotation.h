@@ -119,11 +119,13 @@ inline void ecuio_engine_drop(ecuio_request_engine* e, uint32_t i,
 }
 
 /* Every channel's: one module's unlock can open another's (a gateway's) */
-inline void ecuio_engine_rejoin(ecuio_request_engine* e, uint8_t nrc)
+inline void ecuio_engine_unlocked(ecuio_request_engine* e)
 {
+    ++e->unlocks;
     for (uint32_t i = 0; i < e->count; ++i) {
         ecuio_request& r = e->requests[i];
-        if (r.dropped != ECUIO_DROP_ACCESS || r.nrc != nrc) {
+        if (r.dropped != ECUIO_DROP_ACCESS ||
+            r.nrc != ECUIO_NRC_SECURITY_ACCESS_DENIED) {
             continue;
         }
         r.dropped = 0;
@@ -131,6 +133,9 @@ inline void ecuio_engine_rejoin(ecuio_request_engine* e, uint8_t nrc)
         ecuio_engine_channel& ch = e->chans[r.channel];
         if (r.parked == 0) {
             ++ch.requests;
+        }
+        if (r.swept != 0 && ch.sweep_dropped > 0) {
+            --ch.sweep_dropped;
         }
         ++ch.generation;
     }

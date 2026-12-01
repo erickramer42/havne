@@ -46,6 +46,7 @@ inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         ch.last_sent_us = now_us;
         if (r >= 0 && static_cast<uint32_t>(r) < e->count) {
             e->asked_us[r] = now_us;
+            e->requests[r].unlocks_at_send = e->unlocks;
         }
         for (uint32_t k = 0; r == ECUIO_ENGINE_PACK && k < ch.pack_count;
              ++k) {
@@ -316,7 +317,9 @@ inline void ecuio_engine_drop_refused(ecuio_request_engine* e, uint32_t c,
                 ecuio_engine_drop(e, i, reason, code);
             }
         }
-    } else if (reason != 0 && out != ECUIO_ENGINE_ONCE) {
+    } else if (reason != 0 && out != ECUIO_ENGINE_ONCE &&
+               !(code == ECUIO_NRC_SECURITY_ACCESS_DENIED &&
+                 e->requests[out].unlocks_at_send != e->unlocks)) {
         ecuio_engine_drop(e, static_cast<uint32_t>(out), reason, code);
     }
 }
