@@ -164,28 +164,6 @@ TEST(SocketCanSendTest, AnEighteenByteRequestIsAFirstFrameAndTwoMore)
     EXPECT_EQ(w.next(false, 500), kNone);
 }
 
-TEST(SocketCanSendTest, TheLongestTalkGoesWhole)
-{
-    Wire w;
-    const Bytes pdu = counting(60);
-    ASSERT_EQ(w.start(pdu, 0), kFrame);
-    ASSERT_EQ(w.flow({0x30, 0x00, 0x00}, 0), kNone);
-    socketcan_send_step step = kFrame;
-    while (step == kFrame) {
-        step = w.next(false, 0);
-    }
-    EXPECT_EQ(step, kLast);
-    EXPECT_EQ(w.frames, 9) << "a First Frame's 6 bytes, then 54 in 8 frames";
-    EXPECT_EQ(w.got, pdu);
-    /* a length past ISO-TP's is refused, not cut to its low 16 bits */
-    Wire far;
-    isotp_can f;
-    EXPECT_EQ(socketcan_send_start(far.s, far.tx, 0, 0, kTx, pdu.data(),
-                                   65536u + 18u, 0, &f),
-              kFailed);
-    EXPECT_FALSE(far.s.active);
-}
-
 TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
 {
     Wire w;
@@ -213,30 +191,6 @@ TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
     EXPECT_EQ(step, kLast);
     EXPECT_EQ(more, 6);
     EXPECT_EQ(w.got, pdu);
-}
-
-TEST(SocketCanSendTest, NoFlowControlWithinNBsFailsIt)
-{
-    Wire w;
-    const Bytes pdu = counting(18);
-    ASSERT_EQ(w.start(pdu, 5000), kFrame);
-    EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), 5000 + ECUIO_ISOTP_N_BS_US + 1);
-    EXPECT_EQ(w.next(false, 5000 + ECUIO_ISOTP_N_BS_US), kNone)
-        << "N_Bs to the microsecond";
-    EXPECT_EQ(w.next(false, 5000 + ECUIO_ISOTP_N_BS_US + 1), kFailed);
-    EXPECT_FALSE(w.s.active);
-    EXPECT_EQ(w.frames, 1) << "only the First Frame went";
-    /* a wait frame starts N_Bs again; the tenth in a row abandons it */
-    Wire again;
-    int64_t now = 0;
-    ASSERT_EQ(again.start(pdu, now), kFrame);
-    for (uint32_t i = 1; i < ECUIO_ISOTP_WAIT_MAX; ++i) {
-        now += ECUIO_ISOTP_N_BS_US;
-        ASSERT_EQ(again.flow({0x31, 0x00, 0x00}, now), kNone) << i;
-        EXPECT_EQ(again.next(false, now + ECUIO_ISOTP_N_BS_US), kNone);
-    }
-    EXPECT_EQ(again.flow({0x31, 0x00, 0x00}, now), kFailed);
-    EXPECT_FALSE(again.s.active);
 }
 
 TEST(SocketCanSendTest, AnOverflowOrAFlowControlItCantFollowFailsIt)

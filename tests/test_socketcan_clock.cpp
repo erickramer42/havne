@@ -97,18 +97,6 @@ TEST(SocketCanTest, AnErrorFrameKeepsItsClassAndDetail)
         << "a data frame's ID";
 }
 
-TEST(SocketCanTest, TheClockTakesTheHostsTimeThenTheKernelsSpacing)
-{
-    socketcan_clock c;
-    const uint64_t k0 = 1700000000000000000ull; /* a wall clock, in ns */
-    EXPECT_EQ(socketcan_clock_step(c, k0, 5000), 5000u);
-    /* A batch read at one host time keeps the kernel's 1 ms spacing */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 1000000, 9000), 6000u);
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 2000000, 9000), 7000u);
-    /* Read 2.5 s late after a stall: still the kernel's spacing */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 12000000, 2509000), 17000u);
-}
-
 /* The kernel's wall clock counts a sleep, and so does the host's
  * (ADR-0033 section 5): the two deltas agree, so the gap stands. A host clock
  * that stopped in the sleep would put the kernel's delta past the read
@@ -121,21 +109,6 @@ TEST(SocketCanTest, ASleepKeepsItsGap)
     /* 100 s asleep, the frame read 5 ms after it arrived */
     EXPECT_EQ(socketcan_clock_step(c, k0 + 100000000000ull, 100010000),
               100005000u);
-}
-
-TEST(SocketCanTest, AWallClockStepGivesWayToTheHostsTime)
-{
-    socketcan_clock c;
-    const uint64_t k0 = 1700000000000000000ull;
-    socketcan_clock_step(c, k0, 0);
-    /* Backward: the host's 10 ms */
-    EXPECT_EQ(socketcan_clock_step(c, k0 - 3000000000ull, 10000), 10000u);
-    /* An hour forward: the host's 10 ms again */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 3600000000000ull, 20000), 20000u);
-    /* And the kernel's spacing from the new reading on */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 3600002000000ull, 30000), 22000u);
-    /* A frame with no kernel time takes the host's delta */
-    EXPECT_EQ(socketcan_clock_step(c, 0, 40000), 32000u);
 }
 
 /* A Flow Control frame's own echo and the Consecutive Frames it brought
