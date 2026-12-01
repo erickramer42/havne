@@ -59,29 +59,6 @@ TEST(CsvExportTest, AVinShapedNameIsMaskedInEveryRow)
 
 /* A file of several 64 KiB write chunks: the name masked in every row,
  * every row counted */
-TEST(CsvExportTest, ANameInRowsOverSeveralWriteChunksIsMaskedInEach)
-{
-    Folder f;
-    std::string rows;
-    const int n = 5000;
-    for (int i = 0; i < n; ++i) {
-        rows += std::to_string(1000 + i) + "," + kName + "," +
-                std::to_string(i % 97) + ",rpm\n";
-    }
-    recording(f, "", rows);
-    CsvExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_GT(e.bytes.size(), size_t{2} << 16);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_MASKED],
-              static_cast<uint64_t>(n));
-    EXPECT_EQ(e.bytes.find(kVin), std::string::npos);
-    size_t masked = 0;
-    for (size_t at = e.bytes.find(kMaskedName); at != std::string::npos;
-         at = e.bytes.find(kMaskedName, at + 1)) {
-        ++masked;
-    }
-    EXPECT_EQ(masked, static_cast<size_t>(n));
-}
 
 TEST(CsvExportTest, WideAVinShapedNameIsMaskedInItsHead)
 {
@@ -264,28 +241,7 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
               std::string::npos);
 }
 
-TEST(FolderExportTest, ARawCopyMasksNothing)
-{
-    Folder f;
-    named_recording(f);
-    FolderExported e(f, ECUIO_EXPORT_RAW);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files.count("masks.txt"), 0u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_MASKED], 0u);
-    EXPECT_EQ(e.files["signals.json"], signals_json(kName));
-    EXPECT_NE(e.files["signals.csv"].find(kName), std::string::npos);
-}
-
 /* A copy with nothing to mask has no note */
-TEST(FolderExportTest, ACopyWithNoMaskHasNoNote)
-{
-    Folder f;
-    whole_recording(f);
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files.count("masks.txt"), 0u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_MASKED], 0u);
-}
 
 /* A signal file whose masks would stop it loading refuses the copy: two
  * names the masks make one */

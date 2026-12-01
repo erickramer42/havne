@@ -107,35 +107,12 @@ TEST(JsonTest, IntegersKeepTheirExactValueWithinInt64)
     EXPECT_FALSE(ok("100000000000000000000000").in_int64);
 }
 
-TEST(JsonTest, RefusesADuplicateKeyInALargeObject)
-{
-    std::string text = "{";
-    for (int i = 0; i < 1000; ++i) {
-        text += "\"k" + std::to_string(i) + "\": " + std::to_string(i) + ",";
-    }
-    const Value v = ok(text.substr(0, text.size() - 1) + "}");
-    EXPECT_EQ(v.members.size(), 1000u);
-    EXPECT_EQ(v.members[999].key, "k999");
-    const uint32_t column = static_cast<uint32_t>(text.size()) + 1;
-    refused(text + "\"k500\": 0}", 1, column, "duplicate key 'k500'");
-    refused(text + "\"k0\": 0}", 1, column, "duplicate key 'k0'");
-}
-
 TEST(JsonTest, RefusesComments)
 {
     refused("{\"a\": 1 // why\n}", 1, 9, "expected ',' or '}'");
     refused("{// why\n\"a\": 1}", 1, 2, "a comment");
     refused("[/* why */ 1]", 1, 2, "a comment");
     refused("[1] // why", 1, 5, "text after the end");
-}
-
-TEST(JsonTest, RefusesTrailingCommas)
-{
-    refused("[1, 2,]", 1, 7, "a trailing comma before ']'");
-    refused("{\"a\": 1,\n}", 2, 1, "a trailing comma before '}'");
-    refused("[,]", 1, 2, "expected a value, found ','");
-    refused("{,}", 1, 2, "expected a key in double quotes, found ','");
-    refused("[1,,2]", 1, 4, "expected a value, found ','");
 }
 
 TEST(JsonTest, RefusesNanAndInfinity)

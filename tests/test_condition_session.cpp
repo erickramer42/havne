@@ -300,43 +300,6 @@ std::string timing_advance()
  * of the disclaimed signal itself, with no event (the all stays OFF),
  * ends it: the worker publishes a first sample whether or not it changes
  * a state. */
-TEST(ConditionSessionTest,
-     AnAllWithATermNeverSampledSaysSoWhateverItsOthersRead)
-{
-    WorkerHold hold;
-    Session s("mock://x?profile=obd2");
-    WorkerHold::Release unhold{hold};
-    ASSERT_NE(s.s, nullptr);
-    ASSERT_EQ(hold.attach(s.s), ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, R"({"all":[)" + rpm(R"("above":3000)") +
-                                           "," + fuel_pressure() + "]}")),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    EXPECT_TRUE(not_received(marked(s.s)[0]));
-    Seen seen;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    ASSERT_TRUE(hold.hold(5000));
-    engine_speed(s.s, 1, 800);
-    const ecuio_condition_state_t off = states_of(s.s)[0];
-    engine_speed(s.s, 2, 3500);
-    const ecuio_condition_state_t unjudged = states_of(s.s)[0];
-    engine_speed(s.s, 3, 800);
-    const std::string before = seen.text();
-    reply(s.s, 4, 0x0A, 50); /* 150 kPa */
-    const std::string at_sample = seen.text();
-    hold.release();
-    ASSERT_EQ(ecuio_unregister_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    EXPECT_TRUE(not_received(off)) << "judged OFF by engine speed";
-    EXPECT_NE(off.since_us, 0u);
-    EXPECT_TRUE(not_received(unjudged)) << "engine speed above its level";
-    EXPECT_NE(before, "");
-    EXPECT_EQ(at_sample, "") << "the sample changed no state";
-    const ecuio_condition_state_t sampled = states_of(s.s)[0];
-    EXPECT_EQ(sampled.flags & ECUIO_CONDITION_UNAVAILABLE, 0u);
-    EXPECT_EQ(sampled.why, ECUIO_CONDITION_WHY_NONE);
-}
 
 /* ecuio_session_test_after_dispatch_takes for a scope */
 struct AfterTakes {

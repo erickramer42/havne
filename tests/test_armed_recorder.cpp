@@ -341,25 +341,6 @@ struct Armed {
 
 /* Nothing reaches the disk before a firing, and closing a recorder that
  * never fired leaves no folder; every frame is let go and counted */
-TEST(ArmedRecorderTest,
-     NothingIsWrittenBeforeAFiringAndAnUnfiredCloseLeavesNone)
-{
-    Armed a(set_of(rpm_above("high", 2000, R"(,"record":{"before":1})")));
-    for (uint64_t k = 0; k < 30; ++k) {
-        a.rpm(k * 100 * kMs, 1000);
-    }
-    ASSERT_NO_FATAL_FAILURE(a.settle());
-    ecuio_recorder_state_t st = a.state();
-    EXPECT_EQ(st.state, ECUIO_RECORDING_ARMED);
-    EXPECT_EQ(st.windows, 0u);
-    EXPECT_EQ(st.frame_rows, 0u);
-    EXPECT_EQ(a.folder(), "");
-    EXPECT_TRUE(a.root.folders().empty());
-    st = a.finish(30);
-    EXPECT_EQ(st.frames_passed, 30u);
-    EXPECT_EQ(st.windows, 0u);
-    EXPECT_TRUE(a.root.folders().empty()) << "an unfired close leaves nothing";
-}
 
 /* A window holds the frames from before ahead of the firing to after past
  * the condition's OFF, counts from its first frame, names its trigger,

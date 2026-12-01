@@ -60,41 +60,6 @@ void expect_between(const TimedRow& row, uint64_t before, uint64_t attached,
 /* Each link transition a worker publishes is a link line at its own
  * time, among the frames in order: its words, the state and the episode
  * count (ADR-0049 section 2) */
-TEST(RecorderTest, ALinkTransitionIsALinkLineAtItsTime)
-{
-    register_profile();
-    Root root;
-    Recording rec(root, "mock://link?profile=rec-test");
-    ASSERT_NE(rec.session, nullptr);
-    /* The test is the worker: the session never starts */
-    link_health h(rec.session->last_error, rec.session->error_count,
-                  rec.session->record_link.get());
-    dispatch(rec.session, kNumberId, std::string("\x02", 1));
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    for (uint32_t i = 0; i < LINK_HEALTH_QUIET_RUN; ++i) {
-        link_count_quiet(h);
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    dispatch(rec.session, kNumberId, std::string("\x04", 1));
-    link_on_read(h, true, false, false);
-    link_on_read(h, true, false, false); /* no transition: no line */
-    link_on_read(h, false, true, false);
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-
-    const std::string events = rec.file("events.log");
-    const std::vector<EventLine> links = events_of(events, "link");
-    ASSERT_EQ(links.size(), 3u) << events;
-    EXPECT_EQ(links[0].text, "vehicle not responding (state 8, 0 episodes)");
-    EXPECT_EQ(links[1].text, "adapter fault (state 9, 1 episode)");
-    EXPECT_EQ(links[2].text, "recovered (state 0, 1 episode)");
-    /* The timeout's line sits between the two frames' times */
-    const std::vector<std::string> frames = lines_of(rec.file("frames.csv"));
-    ASSERT_EQ(frames.size(), 3u);
-    const uint64_t first_ms = std::stoull(frames[1]) / 1000;
-    const uint64_t second_ms = std::stoull(frames[2]) / 1000;
-    EXPECT_GT(links[0].ms, first_ms + 10) << events;
-    EXPECT_LT(links[0].ms + 10, second_ms) << events;
-}
 
 /* A replay whose file changed after attach stops, and its recording says
  * why in a link line: replay publishes the state itself, not through

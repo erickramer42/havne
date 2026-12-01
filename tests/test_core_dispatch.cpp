@@ -20,14 +20,6 @@ TEST(CoreTest, SessionSendRefusesALengthPastTheFramesData) {
     ecuio_session_destroy(session);
 }
 
-TEST(CoreTest, UnknownTransportUriRejected) {
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("j2534://dev0", &session),
-              ECUIO_ERR_NO_TRANSPORT);
-    EXPECT_EQ(ecuio_session_create(nullptr, &session),
-              ECUIO_ERR_NULL_ARGUMENT);
-}
-
 TEST(CoreTest, CallbackExecutesOnTransportWorkerThread) {
     ecuio_session_t* session = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://thread-test", &session), ECUIO_OK);

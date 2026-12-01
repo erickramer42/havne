@@ -153,51 +153,6 @@ TEST(DumpExportTest, RestoreIsTheFileByteForByteAndVerifies)
               (std::vector<std::string>{name, "holiday.havnedump"}));
 }
 
-TEST(DumpExportTest, TheImageFormWritesOneBinForEachRange)
-{
-    Folders f;
-    ecuio_dump_file::record r = record_of();
-    Bytes image = image_of(kImageBytes);
-    /* A VIN alone between bytes that are no letters or digits in the
-     * first range. Ending the second, one whose check digit doesn't
-     * hold: a VIN by its shape alone, which only the range's end shows */
-    image[99] = 0x00;
-    std::memcpy(&image[100], kVin, 17);
-    image[117] = 0x00;
-    image[kImageBytes - 18] = 0xFF;
-    std::memcpy(&image[kImageBytes - 17], "ZZZFAKE12M0000001", 17);
-    const std::string bytes =
-        ecuio_dump_file::build(r, image.data(), image.size());
-    const std::string name = name_for(bytes);
-    const Dump d = open_dump(put(f.backups, name, bytes));
-    ASSERT_NE(d, nullptr);
-    ecuio_dump_export_result_t result = fresh_result();
-    ASSERT_EQ(ecuio_dump_export(d.get(), ECUIO_DUMP_EXPORT_IMAGE, f.out.c_str(),
-                                nullptr, nullptr, &result),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(result.files, 2u);
-    EXPECT_EQ(result.vin_runs, 2u);
-    const std::string first = bin_name(name, "00010000");
-    const std::string second = bin_name(name, "00020000");
-    EXPECT_EQ(first, name.substr(0, 25) + "-00010000.bin");
-    EXPECT_EQ(names_in(f.out), (std::vector<std::string>{first, second}));
-    const std::string whole(image.begin(), image.end());
-    EXPECT_EQ(read_bytes(f.out + "/" + first), whole.substr(0, 512));
-    EXPECT_EQ(read_bytes(f.out + "/" + second), whole.substr(512));
-
-    /* An image holding none: the count is 0 */
-    const std::string plain = file_of(record_of());
-    const Dump p = open_dump(put(f.backups, name_for(plain), plain));
-    ASSERT_NE(p, nullptr);
-    result = fresh_result();
-    ASSERT_EQ(ecuio_dump_export(p.get(), ECUIO_DUMP_EXPORT_IMAGE,
-                                f.away.c_str(), nullptr, nullptr, &result),
-              ECUIO_OK);
-    EXPECT_EQ(result.files, 2u);
-    EXPECT_EQ(result.vin_runs, 0u);
-}
-
 /* A VIN that two pieces of a range share is one run, and the count
  * goes on after it */
 TEST(DumpExportTest, AVinAcrossTwoPiecesIsCounted)

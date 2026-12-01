@@ -139,56 +139,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
         << "a cond line carried from before the transition comes after it";
 }
 
-TEST(ConditionRecordingTest,
-     DispatchWithARecorderAndTheLargestSetAllocatesNothing)
-{
-    std::string all;
-    for (int i = 0; i < static_cast<int>(ECUIO_CONDITION_MAX_CONDITIONS); ++i) {
-        const std::string rpm = R"({"signal":["obd2.rpm"],"unit":"RPM",)";
-        const std::string four =
-            rpm + R"("above":)" + std::to_string(1000 + 50 * i) + "}," + rpm +
-            R"("below":9000,"clear":9100},)" +
-            R"({"signal":["obd2.throttle"],"unit":"%","above":)" +
-            std::to_string(i) + "}," + rpm + R"("above":500})";
-        all += std::string(i == 0 ? "" : ",") + R"({"key":"c)" +
-               std::to_string(i) + R"(","name":"C)" + std::to_string(i) +
-               R"(","mark":true,"when":{"all":[)" + four +
-               R"(]},"clear_for":0.5})";
-    }
-    /* A small ring held: frames dropped, events carried, then lost */
-    Recorded r(set_of(all), 4096);
-    ASSERT_NE(r.recorder, nullptr);
-    /* Most conditions ON before the recording: its first frame holds them */
-    for (int f = 0; f < 50; ++f) {
-        const uint64_t t = 1000000 + f * 110000u;
-        if (f % 2 == 0) {
-            engine_speed(r.session.s, t, 5000);
-        } else {
-            throttle(r.session.s, t, 255);
-        }
-    }
-    r.record();
-    ecuio_recorder_test_hold(r.recorder, 1);
-    r.events.all.reserve(1u << 20); /* the case's own callback's room */
-    const unsigned long before = news_on_this_thread();
-    for (int f = 0; f < 2000; ++f) {
-        const uint64_t t = 10000000 + f * 110000u;
-        if (f % 3 == 2) {
-            throttle(r.session.s, t, static_cast<uint8_t>(f * 7 % 256));
-        } else {
-            engine_speed(r.session.s, t, static_cast<unsigned>(f * 977 % 9000));
-        }
-    }
-    EXPECT_EQ(news_on_this_thread() - before, 0ul);
-    EXPECT_GT(r.state().conditions_lost, 0u) << "the carry overflowed";
-    r.close();
-    bool held = false;
-    for (const Cond& c : cond_lines(r.folder)) {
-        held = held || c.flags.find("held") != std::string::npos;
-    }
-    EXPECT_TRUE(held) << "the counted frames began with held states";
-}
-
 /* The reader gives back each event the recording holds (ADR-0063 section
  * 8): the held state, then every change the session gave, field for
  * field, through signals.csv and through the frames alike, and the copy

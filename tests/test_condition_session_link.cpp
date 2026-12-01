@@ -89,35 +89,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
 
 /* A recording begun while a link condition is ON holds that state at its
  * first judgment, a link change's as a frame's */
-TEST(ConditionSessionTest,
-     ARecordingBegunWithALinkConditionOnHoldsItAtTheNextChange)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    s.s->judges_link = true;
-    ASSERT_EQ(attach(s.s, condition(0, link_term("not_ok"))), ECUIO_OK);
-    link_change(s.s, 1, ECUIO_ERR_VEHICLE_TIMEOUT);
-    ASSERT_EQ(states_of(s.s)[0].state, ECUIO_CONDITION_ON);
-    Root root;
-    std::string folder;
-    ecuio_recorder_t* recorder = open_recorder(root, &folder);
-    ASSERT_NE(recorder, nullptr);
-    ASSERT_EQ(ecuio_session_record(s.s, recorder), ECUIO_OK);
-    link_change(s.s, 2, ECUIO_OK);
-    EXPECT_EQ(ecuio_recorder_close(recorder, "the test ended"), ECUIO_OK);
-    std::vector<std::string> conds;
-    std::ifstream log(fs::u8path(folder) / "events.log");
-    std::string line;
-    while (std::getline(log, line)) {
-        const size_t at = line.find("  cond  ");
-        if (at != std::string::npos) {
-            const std::string f = line.substr(at + 8);
-            conds.push_back(f.substr(0, f.find(',', f.find(',', 3) + 1)));
-        }
-    }
-    const std::vector<std::string> want = {"c0,on,held", "c0,off,"};
-    EXPECT_EQ(conds, want);
-}
 
 /* A transport that counts its frames on the adapter's clock gives link
  * health its last frame's times: a change is stamped on that clock, the

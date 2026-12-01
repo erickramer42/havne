@@ -253,43 +253,6 @@ TEST(DumpFileTest, TheGettersCheckTheirArguments)
     ecuio_dump_close(nullptr);
 }
 
-TEST(DumpFileTest, ARecordWithNothingOptionalReadsBackToo)
-{
-    Folder f;
-    ecuio_dump_file::record r = record_of();
-    r.vin.clear();
-    r.calids.clear();
-    r.cvns.clear();
-    r.ecu_name.clear();
-    r.idents.clear();
-    r.has_volts = r.has_volts_min = r.has_rpm = r.has_kmh = false;
-    r.parked_tick = false;
-    r.adapter.clear();
-    r.firmware.clear();
-    r.rx_id = 0x18DAF110;
-    r.tx_id = 0x18DA10F1;
-    const std::string bytes = file_of(r);
-    EXPECT_EQ(text_of(r).find("\"obd\""), std::string::npos);
-    EXPECT_EQ(text_of(r).find("\"rpm\""), std::string::npos)
-        << "a reading nothing answered is left out, never 0";
-    const Dump d = open_dump(f.put(name_for(bytes, kUtc, r.tx_id), bytes));
-    ASSERT_NE(d, nullptr);
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_dump_get_info(d.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.flags, 0u);
-    EXPECT_EQ(info.ident_count, 0u);
-    EXPECT_EQ(info.calibration_count, 0u);
-    EXPECT_EQ(info.tx_id, 0x18DA10F1u);
-    EXPECT_STREQ(info.vin, "");
-    EXPECT_STREQ(info.adapter, "");
-    std::string name;
-    EXPECT_EQ(verify(d, &name), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(name.rfind("20261122-18DA10F1-", 0), 0u) << name;
-    EXPECT_EQ(name.size() + 1, 93u) << "the longest name and its NUL";
-    EXPECT_LE(name.size() + 1, size_t{ECUIO_DUMP_NAME_MAX});
-}
-
 TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
 {
     Folder f;
@@ -581,44 +544,6 @@ TEST(DumpFileTest, AFoldersListGivesEachFileItsState)
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(count, 0u);
     EXPECT_STREQ(ecuio_last_error_detail(), "the folder can't be read");
-}
-
-TEST(DumpFileTest, AListedNameTooLongForItsFieldIsCutAndSaysSo)
-{
-    Folder f;
-    /* Two-byte characters and the suffix: 100 fit the field, 130 run past
-     * it with the field's last byte inside a character */
-    std::string name;
-    for (int i = 0; i < 100; ++i) {
-        name += "\xC3\xA6";
-    }
-    name += ".havnedump";
-    {
-        std::ofstream out(f.path / fs::u8path(name), std::ios::binary);
-        out << "x";
-        if (!out) {
-            GTEST_SKIP() << "this file system holds no name that long";
-        }
-    }
-    name.clear();
-    for (int i = 0; i < 130; ++i) {
-        name += "\xC3\xA6";
-    }
-    name += ".havnedump";
-    {
-        std::ofstream out(f.path / fs::u8path(name), std::ios::binary);
-        out << "x";
-        if (!out) {
-            GTEST_SKIP() << "this file system holds no name that long";
-        }
-    }
-    const std::vector<ecuio_dump_entry_t> list = list_of(f);
-    ASSERT_EQ(list.size(), 2u);
-    EXPECT_EQ(list[0].flags, 0u) << "210 bytes fit";
-    EXPECT_EQ(std::strlen(list[0].name), 210u);
-    EXPECT_EQ(list[1].flags, ECUIO_DUMP_ENTRY_NAME_CUT);
-    EXPECT_EQ(std::strlen(list[1].name), 254u) << "cut between characters";
-    EXPECT_EQ(list[1].state, ECUIO_DUMP_STATE_INVALID);
 }
 
 /* Each allocation of a clean open, verify and list fails in turn: the

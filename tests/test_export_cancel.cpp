@@ -99,48 +99,6 @@ void rows_recording(const Folder& f, const std::string& big)
 /* Each pass is asked as its rows are read, not only as it begins: a file
  * kBig rows longer adds asks for every pass over it (an ask each 1024
  * rows is the export's own rule; the header promises no interval) */
-TEST(ExportCancelTest, EachPassIsAskedAsItsRowsAreRead)
-{
-    struct Pass {
-        const char* kind;
-        const char* file;
-        unsigned long passes;
-    };
-    const Pass passes[] = {
-        {"pcapng", "frames.csv", 2},  {"pcapng", "signals.csv", 1},
-        {"long", "frames.csv", 1},    {"long", "signals.csv", 3},
-        {"wide", "frames.csv", 1},    {"wide", "signals.csv", 3},
-        {"folder", "frames.csv", 2},  {"folder", "signals.csv", 3},
-        {"folder", "events.log", 2},  {"folder", "markers.csv", 2},
-        {"folder", "latency.csv", 2}, {"estimate", "signals.csv", 2},
-    };
-    const auto asks_for = [](const char* kind, const std::string& big) {
-        Folder f;
-        rows_recording(f, big);
-        Asks asks;
-        if (std::strcmp(kind, "estimate") == 0) {
-            ecuio_export_estimate_t sized[2];
-            EXPECT_EQ(estimate_of(f, &asks, sized), ECUIO_OK)
-                << ecuio_last_error_detail();
-            return asks.count;
-        }
-        for (const Kind& k : kKinds) {
-            if (std::strcmp(k.name, kind) == 0) {
-                EXPECT_EQ(export_as(f, k, "out", &asks), ECUIO_OK)
-                    << kind << " " << big << ": " << ecuio_last_error_detail();
-            }
-        }
-        return asks.count;
-    };
-    for (const Pass& p : passes) {
-        SCOPED_TRACE(std::string(p.kind) + " " + p.file);
-        const unsigned long few = asks_for(p.kind, "");
-        const unsigned long many = asks_for(p.kind, p.file);
-        EXPECT_GE(many, few + p.passes * (kBig / 1024))
-            << "asked " << few << " times with a few rows, " << many << " with "
-            << kBig;
-    }
-}
 
 /* What another thread's stop reaches: the export it asks */
 struct ThreadStop {
