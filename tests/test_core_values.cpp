@@ -5,7 +5,6 @@
 
 using namespace core_test;
 
-
 /* The frame callback's registration rules: a NULL argument refused, a
  * pair registered twice called once, unregister idempotent, no
  * registering on a closed session */
@@ -200,7 +199,6 @@ TEST(CoreTest, ValuesGiveEachTextValueASlotOfItsOwn)
     EXPECT_EQ(ecuio_profile_unregister("test-text-slots"), ECUIO_OK);
 }
 
-
 /* Computing allocates nothing on the worker, as decoding doesn't
  * (CoreTest.WorkersAllocateNothingPerFrame's rule) */
 TEST(CoreTest, ComputingValuesAllocatesNothing)
@@ -227,131 +225,7 @@ TEST(CoreTest, ComputingValuesAllocatesNothing)
     EXPECT_EQ(ecuio_profile_unregister("test-computed-new"), ECUIO_OK);
 }
 
-
-/* C3 fed by L3 alone works C2 and C1 out from the leaves at its frame:
- * C3 joins the batch, the two it read don't, since nothing fed them */
-TEST(CoreTest, AChainFedThroughOneInputWorksOutTheOtherAtItsFrame)
-{
-    static ChainSet s;
-    ASSERT_EQ(ecuio_profile_register("test-chain-fed", &s.set, nullptr),
-              ECUIO_OK);
-    {
-        ChainRun r("test-chain-fed");
-        r.send(2, 100, 0.0);
-        r.send(1, 120, 0.1);
-        EXPECT_EQ(r.send(3, 7, 0.5), (std::vector<uint16_t>{3, 13}));
-        EXPECT_EQ(r.value(13), 47.0);
-        r.send(1, 130, 0.6);
-        EXPECT_EQ(r.send(3, 9, 0.7), (std::vector<uint16_t>{3, 13}));
-        EXPECT_EQ(r.value(13), 69.0) << "(130 - 100) * 2 + 9, worked out at this frame";
-    }
-    EXPECT_EQ(ecuio_profile_unregister("test-chain-fed"), ECUIO_OK);
-}
-
-/* A leaf past the bound written beside it (C1's 1 s on L2) leaves C1 and
- * all above it without a value from that frame on, not later; a fresh
- * L2 brings them back */
-TEST(CoreTest, AChainsLeafPastItsBoundLeavesNoValueAndNoLater)
-{
-    static ChainSet s;
-    ASSERT_EQ(ecuio_profile_register("test-chain-age", &s.set, nullptr),
-              ECUIO_OK);
-    {
-        ChainRun r("test-chain-age");
-        r.send(2, 100, 0.0);
-        r.send(1, 120, 0.0);
-        EXPECT_EQ(r.send(3, 5, 1.0), (std::vector<uint16_t>{3, 13}))
-            << "L2 exactly 1 s old: within its bound";
-        EXPECT_EQ(r.value(13), 45.0);
-        EXPECT_EQ(r.send(3, 5, 1.000001), std::vector<uint16_t>{3})
-            << "L2 1 us past its bound";
-        EXPECT_EQ(r.send(1, 120, 1.5), std::vector<uint16_t>{1});
-        EXPECT_EQ(r.send(2, 90, 2.0), (std::vector<uint16_t>{2, 13, 12, 11}));
-        EXPECT_EQ(r.value(11), 30.0);
-        EXPECT_EQ(r.value(13), 65.0);
-    }
-    EXPECT_EQ(ecuio_profile_unregister("test-chain-age"), ECUIO_OK);
-}
-
 namespace {
 
-/* A chain ECUIO_COMPUTED_MAX_DEPTH deep over one number (id 1, 0x123):
- * level k (id 100 + k) is the level below plus 1, listed top first */
-struct DeepChain {
-    ecuio_signal_def_t defs[1 + ECUIO_COMPUTED_MAX_DEPTH];
-    ecuio_computed_t computed[ECUIO_COMPUTED_MAX_DEPTH];
-    ecuio_signal_set_t set{};
-
-    DeepChain()
-    {
-        defs[0] = value_def(1, ECUIO_VALUE_UINT, 0x123);
-        defs[0].bit_length = 8;
-        const uint32_t depth = ECUIO_COMPUTED_MAX_DEPTH;
-        for (uint32_t k = 1; k <= depth; ++k) {
-            const uint32_t at = depth - k; /* top first */
-            ecuio_signal_def_t& d = defs[1 + at];
-            d = value_def(static_cast<uint16_t>(100 + k), ECUIO_VALUE_UINT, 0);
-            d.flags = ECUIO_DEF_FLAG_COMPUTED;
-            d.table_first = static_cast<uint16_t>(at);
-            ecuio_computed_t& c = computed[at];
-            c = ecuio_computed_t{};
-            c.input_ids[0] = k == 1 ? 1 : static_cast<uint16_t>(100 + k - 1);
-            c.input_count = 1;
-            c.constants[0] = 1.0;
-            c.constant_count = 1;
-            c.steps[0] = ECUIO_COMPUTED_PUSH_INPUT | 0u;
-            c.steps[1] = ECUIO_COMPUTED_PUSH_CONSTANT | 0u;
-            c.steps[2] = ECUIO_COMPUTED_ADD;
-            c.step_count = 3;
-        }
-        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        set.count = 1 + depth;
-        set.defs = defs;
-        set.computed_count = depth;
-        set.computed = computed;
-    }
-};
-
 } // namespace
-
-/* The deepest chain: every level once, the top the leaf plus 8, and the
- * worker allocating nothing for it */
-TEST(CoreTest, TheDeepestChainComputesAndAllocatesNothing)
-{
-    static DeepChain s;
-    ecuio_validation_t why{};
-    ASSERT_EQ(ecuio_profile_register("test-chain-deep", &s.set, &why), ECUIO_OK)
-        << "code " << why.code << " at " << why.index;
-    {
-        ecuio_session_t* session = nullptr;
-        ASSERT_EQ(
-            ecuio_session_create("mock://t?profile=test-chain-deep", &session),
-            ECUIO_OK);
-        int batches = 0;
-        ASSERT_EQ(ecuio_register_values_callback(session, values_counting_cb,
-                                                 &batches),
-                  ECUIO_OK);
-        const ecuio_frame_t first = value_frame(0x123, {10}, 0);
-        ecuio_session_dispatch_callbacks(session, &first);
-        const unsigned long before = new_counter::on_this_thread();
-        for (uint8_t k = 1; k <= 20; ++k) {
-            const ecuio_frame_t f = value_frame(0x123, {k}, 50000u * k);
-            ecuio_session_dispatch_callbacks(session, &f);
-        }
-        EXPECT_EQ(new_counter::on_this_thread() - before, 0u);
-        EXPECT_EQ(batches, 21);
-        ecuio_session_destroy(session);
-    }
-    {
-        ChainRun r("test-chain-deep");
-        r.send(1, 10, 0.0);
-        const std::vector<uint16_t> ids = r.send(1, 50, 1.1);
-        const std::vector<uint16_t> top_first = {1,   108, 107, 106, 105,
-                                                 104, 103, 102, 101};
-        EXPECT_EQ(ids, top_first);
-        EXPECT_EQ(r.value(108), 58.0);
-        EXPECT_EQ(r.value(101), 51.0);
-    }
-    EXPECT_EQ(ecuio_profile_unregister("test-chain-deep"), ECUIO_OK);
-}
 

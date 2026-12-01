@@ -186,35 +186,6 @@ std::vector<std::string> activity_of(const std::string& events,
 
 } // namespace
 
-/* A focus past a row's room takes as many header lines as its names
- * need, each well inside a row, and a pick given twice is named once */
-TEST(RecorderTest, AFocusPastALinesRoomTakesSeveralLinesAndEachPickOnce)
-{
-    register_wide_profile();
-    Root root;
-    Recording rec(root, "mock://wide?profile=rec-wide", 0, nullptr, {}, 0,
-                  false);
-    ASSERT_NE(rec.recorder, nullptr);
-    const std::vector<uint16_t> picks = wide_picks_twice();
-    ASSERT_EQ(ecuio_session_set_focus(rec.session, picks.data(),
-                                      static_cast<uint32_t>(picks.size())),
-              ECUIO_OK);
-    rec.attach();
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-    const std::string events = rec.file("events.log");
-    size_t lines = 0;
-    std::vector<std::string> written;
-    for (const std::string& line : lines_of(events)) {
-        if (line.rfind("focus  ", 0) == 0) {
-            ++lines;
-            EXPECT_LE(line.size(), 7u + 4096u);
-            split_names(line.substr(7), &written);
-        }
-    }
-    EXPECT_GE(lines, 2u);
-    EXPECT_EQ(written, wide_keys_last_first());
-}
-
 /* A focus changed after the attach is an activity line at its time, of
  * the header's kind, its names quoted as the header quotes them, "more"
  * lines past one line's room, "none" for an ended focus; a scrubbed

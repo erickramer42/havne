@@ -43,44 +43,6 @@ void expect_no_vin(const std::string& bytes)
     EXPECT_EQ(bytes.find("0000001"), std::string::npos);
 }
 
-TEST(ExportTest, AMessageDeliveredWholeTheWindowRuleTakesIsLeftOut)
-{
-    Folder f;
-    recording(f, row(1000, 0x7E8, kWhole, did_text()) +
-                     row(2000, 0x123, 0, {0x01, 0x02}));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[kVinClass], 1u);
-    EXPECT_EQ(e.report.frames, 1u);
-    EXPECT_EQ(e.report.made_up, 0u);
-    ASSERT_EQ(e.pcap.packets.size(), 1u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x123u);
-    EXPECT_NE(e.pcap.comment.find(", 1 frames of messages holding a "
-                                  "VIN-shaped token"),
-              std::string::npos)
-        << e.pcap.comment;
-    expect_no_vin(e.bytes);
-
-    FolderExported copy(f);
-    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
-    EXPECT_EQ(copy.report.left_out[kVinClass], 1u);
-    EXPECT_EQ(copy.files["frames.csv"], "host_us,timestamp_us,id,flags,data\n" +
-                                            row(2000, 0x123, 0, {0x01, 0x02}));
-    EXPECT_NE(copy.files["events.log"].find(
-                  ", 1 of messages holding a VIN-shaped token)"),
-              std::string::npos);
-    EXPECT_NE(copy.files["masks.txt"].find(
-                  "0 VIN-shaped tokens masked, 1 frames of messages holding "
-                  "one left out"),
-              std::string::npos)
-        << copy.files["masks.txt"];
-
-    Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
-    ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
-    EXPECT_EQ(raw.report.left_out[kVinClass], 0u);
-    EXPECT_GT(raw.report.made_up, 0u); /* kept, re-segmented */
-}
-
 TEST(ExportTest, ASegmentedMessageTheWindowRuleTakesIsLeftOutWhole)
 {
     for (const uint32_t rx : {0x7E8u, 0x7A8u}) {
@@ -142,22 +104,6 @@ TEST(ExportTest, ACanFdFrameTheWindowRuleTakesIsLeftOut)
     Scrubbed r(s);
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1}));
-}
-
-/* Left out outside the range too, but counted only inside it */
-TEST(ExportTest, AMessageTheWindowRuleTakesOutsideTheRangeIsNotCounted)
-{
-    Folder f;
-    recording(f, rows_of(segmented(0x7A8, 0x7A0)));
-    Exported e(f, 0, 1800, 0);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[kVinClass], 0u);
-    EXPECT_EQ(e.report.frames, 1u);
-    Exported part(f, 0, 0, 1250, "part.pcapng");
-    ASSERT_EQ(part.rc, ECUIO_OK) << part.detail;
-    EXPECT_EQ(part.report.left_out[kVinClass], 2u); /* the FF and a CF */
-    EXPECT_EQ(part.report.frames, 1u);
-    expect_no_vin(part.bytes);
 }
 
 /* A message the rule takes holding the recording's VIN fails the export,

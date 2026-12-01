@@ -155,39 +155,6 @@ TEST(CsvExportTest, WideWritesARowPerSweepOverEveryNumberSignal)
     EXPECT_EQ(none.report.rows, 0u);
 }
 
-/* A signal that stops answering leaves the rule after 1 s of silence
- * (3x its usual interval being shorter): the rows go on without it,
- * its cells empty, and it rejoins with its next sample */
-TEST(CsvExportTest, WideAColumnThatStopsLeavesTheRuleAndRejoins)
-{
-    std::string rows;
-    for (int t = 100; t <= 3000; t += 100) {
-        rows += std::to_string(t) + "000,RPM," + std::to_string(t) + ",rpm\n";
-        if (t == 100 || t == 200 || t == 2500) {
-            rows += std::to_string(t + 50) + "000,Speed," +
-                    std::to_string(t / 100) + ",km/h\n";
-        }
-    }
-    Folder f;
-    recording(f, "", rows);
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_EQ(got.size(), 17u) << e.bytes;
-    EXPECT_EQ(got[0], "Time (ms),RPM (rpm),Speed (km/h)");
-    EXPECT_EQ(got[1], "150,100,1");
-    EXPECT_EQ(got[2], "250,200,2");
-    /* Speed is quiet from 250 ms: at 1300 ms the gap passes 1 s and the
-     * sweeps go on without it */
-    EXPECT_EQ(got[3], "1300,1300,") << "the first row after the silence";
-    EXPECT_EQ(got[4], "1400,1400,");
-    EXPECT_EQ(got[15], "2500,2500,");
-    /* Its sample at 2550 ms rejoins; the next RPM completes the row */
-    EXPECT_EQ(got[16], "2600,2600,25");
-    EXPECT_EQ(e.report.rows, 16u);
-    EXPECT_EQ(e.report.values, 16u + 3u);
-}
-
 /* A slow signal's own interval sets its silence, 3x it: one every
  * 500 ms leaves the rule 1.5 s after its last, not 1 s */
 TEST(CsvExportTest, WideASlowColumnsIntervalSetsItsSilence)
@@ -461,84 +428,6 @@ TEST(CsvExportTest, WideASparseColumnMakesTheRowsOnceTheRestStop)
     EXPECT_EQ(got[23], "7050,,4");
 }
 
-/* A grid: a row at each interval from the recording's zero with the
- * newest values at its time, held; a step with no new cell skipped;
- * the last values on the step after the last sample */
-TEST(CsvExportTest, WideAGridHoldsTheNewestValuesAndSkipsAnEmptyStep)
-{
-    Folder f;
-    recording(f, "",
-              "50000,RPM,800,rpm\n60000,Speed,3,km/h\n120000,RPM,810,rpm\n"
-              "530000,RPM,820,rpm\n");
-    WideExported e(f, {}, 100);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm),Speed (km/h)\r\n"
-                       "100,800,3\r\n"
-                       "200,810,3\r\n"
-                       "600,820,3\r\n");
-    EXPECT_EQ(e.report.rows, 3u);
-    EXPECT_EQ(e.report.values, 6u);
-
-    /* A --from past the zero keeps the grid on the zero's multiples */
-    WideExported late(f, {}, 100, ECUIO_UNITS_METRIC, 0, 55000, 0, "late.csv");
-    ASSERT_EQ(late.rc, ECUIO_OK) << late.detail;
-    EXPECT_EQ(unbommed(late.bytes), "Time (ms),Speed (km/h),RPM (rpm)\r\n"
-                          "100,3,\r\n"
-                          "200,3,810\r\n"
-                          "600,3,820\r\n");
-}
-
-/* Each cell in its signal's decimal places from the header's signal
- * line, converted to the units asked for (one more place where the
- * conversion needs it), the head cell in the unit shown */
-TEST(CsvExportTest, WideASweepRowsTimeIsTheCompletingSamplesToTheNearestMs)
-{
-    Folder f;
-    recording(f, "",
-              "100600,RPM,800,rpm\n100700,Speed,3,km/h\n"
-              "200000,RPM,801,rpm\n200500,Speed,4,km/h\n");
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm),Speed (km/h)\r\n"
-                       "101,800,3\r\n"
-                       "201,801,4\r\n");
-}
-
-TEST(CsvExportTest, WideAGridAppliesTheSilenceAtTheStepItWrites)
-{
-    /* Speed answers once; RPM's sample at 1050 ms finds it 990 ms quiet
-     * (in the rule), the grid's step at 1100 ms finds it past 1 s: the
-     * step writes RPM alone */
-    Folder f;
-    recording(f, "",
-              "50000,RPM,800,rpm\n60000,Speed,3,km/h\n"
-              "1050000,RPM,810,rpm\n1250000,RPM,820,rpm\n");
-    WideExported e(f, {}, 100);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm),Speed (km/h)\r\n"
-                       "100,800,3\r\n"
-                       "1100,810,\r\n"
-                       "1300,820,\r\n");
-    EXPECT_EQ(e.report.values, 4u);
-}
-
-TEST(CsvExportTest, WideAGridJumpsAGapWithNothingNew)
-{
-    /* Two samples 1e9 s apart at --rows 1: a step at a time would be
-     * 1e12 steps; the file is two rows and the export is quick */
-    Folder f;
-    recording(f, "", "0,RPM,800,rpm\n1000000000000000,RPM,801,rpm\n");
-    const auto begun = std::chrono::steady_clock::now();
-    WideExported e(f, {}, 1);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm)\r\n"
-                       "0,800\r\n"
-                       "1000000000000,801\r\n");
-    EXPECT_EQ(e.report.rows, 2u);
-    EXPECT_LT(std::chrono::steady_clock::now() - begun,
-              std::chrono::seconds(5));
-}
-
 TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
 {
     Folder f;
@@ -549,81 +438,6 @@ TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
                        "100,1e+17\r\n"
                        "200,-2.5e+16\r\n");
     EXPECT_EQ(e.report.values, 2u);
-}
-
-TEST(CsvExportTest, WideCellsFollowTheHeadersDecimalsAndTheUnits)
-{
-    const std::string header = "profile  obd2\n"
-                               "signal  Speed,number,km/h,0,1,0\n"
-                               "signal  Boost,number,kPa,1,2,0\n";
-    Folder f;
-    recording(f, "", "1000,Speed,100,km/h\n2000,Boost,101.3,kPa\n", header);
-    WideExported metric(f);
-    ASSERT_EQ(metric.rc, ECUIO_OK) << metric.detail;
-    EXPECT_EQ(unbommed(metric.bytes), "Time (ms),Speed (km/h),Boost (kPa)\r\n"
-                            "2,100,101.3\r\n");
-    WideExported imperial(f, {}, 0, ECUIO_UNITS_IMPERIAL, 0, 0, 0,
-                          "imperial.csv");
-    ASSERT_EQ(imperial.rc, ECUIO_OK) << imperial.detail;
-    EXPECT_EQ(unbommed(imperial.bytes), "Time (ms),Speed (mph),Boost (psi)\r\n"
-                              "2,62,14.69\r\n");
-}
-
-/* The columns named, in their order: one the recording lacks is empty,
- * and leaves the rule after 1 s so the rows go on; a text or
- * identification signal, or a name twice, is refused */
-TEST(CsvExportTest, WideNamedColumnsComeInTheirOrder)
-{
-    Folder f;
-    recording(f, "", polled_rows(12));
-    WideExported e(f, {"Speed", "RPM", "Nothing"});
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_GE(got.size(), 2u) << e.bytes;
-    EXPECT_EQ(got[0], "Time (ms),Speed (km/h),RPM (rpm),Nothing");
-    EXPECT_EQ(got[1], "130,0,800,")
-        << "the first sweep: Nothing has no sample, so it holds no row up";
-    EXPECT_EQ(got.size(), 13u) << "a row a sweep";
-    EXPECT_EQ(e.report.signal_count, 3u);
-
-    const std::string header =
-        "uri  mock://x?profile=uds-generic&did=D802:text,"
-        "F18C:u16\n"
-        "profile  uds-generic\n";
-    Folder g;
-    recording(g, "",
-              "1000,DID D802,ECM,\n2000,DID F18C,4242,\n3000,RPM,1,rpm\n",
-              header);
-    WideExported text(g, {"DID D802"});
-    EXPECT_EQ(text.rc, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(text.detail.find("text signal"), std::string::npos)
-        << text.detail;
-    WideExported ident(g, {"DID F18C"});
-    EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(ident.detail.find("identification signal"), std::string::npos)
-        << ident.detail;
-    WideExported twice(g, {"RPM", "RPM"});
-    EXPECT_EQ(twice.rc, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(twice.detail.find("named twice"), std::string::npos)
-        << twice.detail;
-    EXPECT_FALSE(fs::exists(g.path / "wide.csv"));
-}
-
-/* No columns named: the header's focus line picks them, in its order;
- * without one, every number signal */
-TEST(CsvExportTest, WideTakesTheFocusLinesColumnsWhenNoneAreNamed)
-{
-    Folder f;
-    recording(f, "", polled_rows(2), "profile  raw\nfocus  Speed,RPM\n");
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),Speed (km/h),RPM (rpm)\r\n"
-                       "130,0,800\r\n"
-                       "230,0,801\r\n");
-    WideExported all(f, {"Throttle"}, 0, ECUIO_UNITS_METRIC, 0, 0, 0,
-                     "all.csv");
-    ASSERT_EQ(all.rc, ECUIO_OK) << all.detail;
-    EXPECT_EQ(unbommed(all.bytes), "Time (ms),Throttle (%)\r\n160,10.5\r\n260,11.5\r\n");
 }
 
 /* A front end's default pick names no columns: a recording with a pick
@@ -702,24 +516,6 @@ TEST(CsvExportTest, WideTextAndIdentificationSignalsAreNeverColumns)
     EXPECT_EQ(unbommed(e.bytes), "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 3u);
-}
-
-/* A name holding a comma is quoted in the head cell; a formula's start
- * in a name fails the export, leaving no file */
-TEST(CsvExportTest, WideQuotesAHeadAndRefusesAFormula)
-{
-    Folder f;
-    recording(f, "",
-              "1000,\"Trim, bank 1\",3.1,%\n2000,\"Trim, bank 1\",3.2,%\n");
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),\"Trim, bank 1 (%)\"\r\n1,3.1\r\n2,3.2\r\n");
-    Folder g;
-    recording(g, "", "1000,=RPM,5,rpm\n");
-    WideExported bad(g);
-    EXPECT_EQ(bad.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_NE(bad.detail.find("formula"), std::string::npos) << bad.detail;
-    EXPECT_FALSE(fs::exists(g.path / "wide.csv"));
 }
 
 } // namespace

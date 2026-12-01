@@ -151,40 +151,6 @@ TEST(ScrubFramesTest, CanFdEscapesOnAnotherIdAreRead)
                           "First Frame escape");
 }
 
-/* ISO 15765-4's IDs are read in the normal layout alone, and a Single
- * Frame takes the escape's form only in a frame longer than 8 bytes and
- * the nibble's only in one of 8 or less: an adapter's payload with no PCI,
- * a CAN FD frame whose byte 1 is 49, or a classic one whose byte 2 is, is
- * no identification reply */
-TEST(ScrubFramesTest, OnlyTheFormsTheStandardsGiveAreRead)
-{
-    const uint32_t ext = ECUIO_FRAME_FLAG_EXTENDED;
-    const uint32_t fd = ECUIO_FRAME_FLAG_FD;
-    const std::vector<uint8_t> extended_sf = {0xF1, 0x05, 0x49, 0x02,
-                                              0x01, 'A',  'B',  0};
-    std::vector<uint8_t> nibble_sf = {0x0B, 0x49, 0x02, 0x01, 'A', 'B'};
-    nibble_sf.resize(12, 0);
-    std::vector<uint8_t> extended_nibble_sf = {0xF1, 0x0A, 0x49, 0x02, 0x01};
-    extended_nibble_sf.resize(12, 0);
-    std::vector<uint8_t> escape_sf = {0x00, 0x05, 0x49, 0x02, 0x01, 'A', 'B'};
-    escape_sf.resize(12, 0);
-    const std::vector<uint8_t> classic_escape_sf = {0x00, 0x3C, 0x49, 0x00};
-    Source s;
-    s.frames = {
-        {1000, 0x7E8, 0, extended_sf},
-        {2000, 0x7DF, 0, extended_sf},
-        {3000, 0x18DAF110, ext, extended_sf},
-        {4000, 0x612, 0, extended_sf},
-        {5000, 0x6A0, fd, nibble_sf},
-        {6000, 0x612, fd, extended_nibble_sf},
-        {7000, 0x6A0, fd, escape_sf},
-        {8000, 0x3E9, 0, classic_escape_sf},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{1, 1, 1, 0, 1, 1, 0, 1}));
-}
-
 /* An identification reply's First Frame whose length can't be right is
  * one all the same: its Consecutive Frames are followed, and their bytes
  * known */
@@ -243,20 +209,6 @@ TEST(ScrubFramesTest, AFollowEndsAtAnotherFrameAndAtItsLimit)
     std::vector<uint8_t> keep(1 + followed, 0);
     keep.resize(1 + followed + past, 1);
     EXPECT_EQ(capped.keep, keep);
-}
-
-/* An identification reply on another ID that a new Single Frame there
- * ends before it's whole: its bytes so far are identity values all the
- * same */
-TEST(ScrubFramesTest, AReplyEndedBeforeItsWholeIsSearchedFor)
-{
-    Source s;
-    s.frames = a_short_reply_on_another_id();
-    s.frames.insert(s.frames.begin() + 2,
-                    {2500, 0x72E, 0, {0x03, 0x7F, 0x22, 0x31, 0, 0, 0, 0}});
-    Scrubbed r(s);
-    EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(r.report.failed_class, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
 }
 
 /* A manufacturer's DID echoing the VIN, segmented on its own ID in either

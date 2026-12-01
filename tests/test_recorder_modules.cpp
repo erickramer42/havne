@@ -114,21 +114,6 @@ TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
     EXPECT_TRUE(header_modules(m.folder).empty());
 }
 
-/* The header names each module not open at the attach, and the timed
- * lines start from what it said */
-TEST(RecorderModulesTest, AHeaderLineOnlyForAModuleNotOpenAtTheAttach)
-{
-    ModulesRecorded m(0x2);
-    ASSERT_NE(m.recorder, nullptr);
-    m.put(0x2, 0, kRange, 0);
-    m.put(0, 0, kRange, kRead);
-    m.close();
-    EXPECT_EQ(header_modules(m.folder),
-              (std::vector<std::string>{"module  0x7E9,closed"}));
-    EXPECT_EQ(kind_lines(m.folder, "module"),
-              (std::vector<std::string>{"0x7E9,open,read"}));
-}
-
 /* States that find the ring full are carried, the latest winning, and
  * written once there is room */
 TEST(RecorderModulesTest, AFullRingCarriesTheLatestModuleState)

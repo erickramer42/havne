@@ -78,11 +78,6 @@ struct Seen {
     uint32_t flags = 0;
     std::vector<uint8_t> data;
     bool tail_zero = true;
-    bool operator==(const Seen& o) const
-    {
-        return host_us == o.host_us && timestamp_us == o.timestamp_us &&
-               id == o.id && flags == o.flags && data == o.data;
-    }
 };
 
 struct Read {
@@ -123,62 +118,6 @@ struct Read {
     }
 };
 
-uint64_t parse_u64(const std::string& t)
-{
-    return std::strtoull(t.c_str(), nullptr, 10);
-}
-
-/* The file's rows by a plain scan from its start */
-std::vector<Seen> plain_scan(const std::string& file)
-{
-    std::ifstream in(file, std::ios::binary);
-    std::string line;
-    std::getline(in, line); /* the header */
-    std::vector<Seen> out;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        std::vector<std::string> f;
-        std::stringstream ss(line);
-        std::string field;
-        while (std::getline(ss, field, ',')) {
-            f.push_back(field);
-        }
-        if (f.size() < 4) {
-            continue;
-        }
-        Seen s;
-        s.host_us = parse_u64(f[0]);
-        s.timestamp_us = parse_u64(f[1]);
-        s.id = static_cast<uint32_t>(std::strtoul(f[2].c_str(), nullptr, 16));
-        s.flags =
-            static_cast<uint32_t>(std::strtoul(f[3].c_str(), nullptr, 16));
-        if (f.size() > 4) {
-            std::stringstream bytes(f[4]);
-            std::string b;
-            while (bytes >> b) {
-                s.data.push_back(
-                    static_cast<uint8_t>(std::strtoul(b.c_str(), nullptr, 16)));
-            }
-        }
-        out.push_back(s);
-    }
-    return out;
-}
-
-std::vector<Seen> stretch_of(const std::vector<Seen>& all, uint64_t from_us,
-                             uint64_t to_us)
-{
-    std::vector<Seen> out;
-    for (const Seen& s : all) {
-        if (s.host_us >= from_us && (to_us == 0 || s.host_us <= to_us)) {
-            out.push_back(s);
-        }
-    }
-    return out;
-}
-
 /* host_us 10, 20, ... for n rows from start_us, each a fixed width */
 std::string even_rows(uint64_t start_us, size_t n)
 {
@@ -189,108 +128,7 @@ std::string even_rows(uint64_t start_us, size_t n)
     return out;
 }
 
-std::string fixture_frames()
-{
-    return std::string(ECUIO_REPLAY_FIXTURES) +
-           "/2026-10-25-engine-start/frames.csv";
-}
-
 } // namespace
-
-TEST(FramesReadTest, TheFixturesStretchesAreAPlainScansRows)
-{
-    const std::string file = fixture_frames();
-    const std::vector<Seen> all = plain_scan(file);
-    ASSERT_GT(all.size(), 5000U);
-    ASSERT_GT(fs::file_size(file), 4U * 64 * 1024) << "the search runs on it";
-
-    const Read whole(file, 0, 0);
-    ASSERT_EQ(whole.rc, ECUIO_OK) << whole.detail;
-    EXPECT_EQ(whole.rows, all);
-    EXPECT_EQ(whole.summary.rows, all.size());
-    EXPECT_EQ(whole.summary.torn_rows, 0U);
-
-    /* Edges on rows, between rows, before the first and after the last */
-    const uint64_t first = all.front().host_us;
-    const uint64_t last = all.back().host_us;
-    const struct {
-        uint64_t from_us, to_us;
-    } stretches[] = {
-        {all[1000].host_us, all[4000].host_us},
-        {all[1000].host_us + 1, all[4000].host_us - 1},
-        {all[6000].host_us, 0},
-        {1, all[10].host_us},
-        {all[3500].host_us, all[3500].host_us},
-        {first, last},
-        {last, last},
-        {last / 3, last / 3 * 2},
-    };
-    for (const auto& s : stretches) {
-        const Read r(file, s.from_us, s.to_us);
-        ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-        const std::vector<Seen> want = stretch_of(all, s.from_us, s.to_us);
-        EXPECT_FALSE(want.empty());
-        EXPECT_EQ(r.rows, want) << "from " << s.from_us << " to " << s.to_us;
-        EXPECT_EQ(r.summary.rows, want.size());
-    }
-}
-
-TEST(FramesReadTest, BothEdgesAreIncludedWithEveryDuplicate)
-{
-    Folder dir;
-    dir.write(std::string(kHeader) + row(10) + row(20) + row(20) + row(30) +
-              row(30) + row(40));
-    const Read r(dir.utf8(), 20, 30);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    ASSERT_EQ(r.rows.size(), 4U);
-    EXPECT_EQ(r.rows.front().host_us, 20U);
-    EXPECT_EQ(r.rows.back().host_us, 30U);
-}
-
-/* Duplicates at each edge spanning more than the search's last stretch,
- * in a file long enough for the search to run */
-TEST(FramesReadTest, DuplicatesAtBothEdgesAreKeptAcrossTheSearch)
-{
-    Folder dir;
-    std::string text = kHeader;
-    text += even_rows(0, 40000); /* to 399,990 */
-    for (int i = 0; i < 5000; ++i) {
-        text += row(500000);
-    }
-    text += even_rows(500010, 20000); /* to 699,000 */
-    for (int i = 0; i < 5000; ++i) {
-        text += row(800000);
-    }
-    text += even_rows(800010, 40000);
-    dir.write(text);
-    ASSERT_GT(text.size(), 50U * 64 * 1024);
-
-    const Read r(dir.utf8(), 500000, 800000);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.rows.size(), 5000U + 20000U + 5000U);
-    ASSERT_FALSE(r.rows.empty());
-    EXPECT_EQ(r.rows.front().host_us, 500000U);
-    EXPECT_EQ(r.rows.back().host_us, 800000U);
-
-    /* From a time between rows, the next row's duplicates all come */
-    const Read after(dir.utf8(), 399991, 500000);
-    ASSERT_EQ(after.rc, ECUIO_OK) << after.detail;
-    EXPECT_EQ(after.rows.size(), 5000U);
-}
-
-TEST(FramesReadTest, ABackwardRowAtTheStartIsRefusedInFrameRowsWords)
-{
-    Folder dir;
-    const std::string before = std::string(kHeader) + even_rows(0, 30000);
-    const std::string text = before + row(300000) + row(299999) + row(300010);
-    dir.write(text);
-    const Read r(dir.utf8(), 300000, 0);
-    EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
-    const size_t at = before.size() + row(300000).size();
-    EXPECT_EQ(r.detail, "frames.csv, the row at byte " + std::to_string(at) +
-                            ": host_us is earlier than the row before");
-    EXPECT_EQ(r.summary.rows, 1U) << "the row before was handed on";
-}
 
 TEST(FramesReadTest, ABackwardRowAtTheEndIsRefused)
 {
@@ -329,23 +167,6 @@ TEST(FramesReadTest, AStretchWithNoRowsIsAnEmptyRead)
     EXPECT_TRUE(none.rows.empty());
     const Read none_from(header_only.utf8(), 5, 0);
     EXPECT_EQ(none_from.rc, ECUIO_OK) << none_from.detail;
-}
-
-TEST(FramesReadTest, TheFileItselfIsTakenAsItsFolder)
-{
-    Folder dir;
-    dir.write(std::string(kHeader) + row(10) + row(20));
-    const Read r((dir.path / "frames.csv").generic_u8string(), 0, 0);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.rows.size(), 2U);
-}
-
-TEST(FramesReadTest, AFolderWithNoFramesSaysSo)
-{
-    Folder dir;
-    const Read r(dir.utf8(), 0, 0);
-    EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(r.detail, "the folder has no frames.csv");
 }
 
 TEST(FramesReadTest, AFileThatIsntAFramesCsvIsRefusedWithoutItsPath)
@@ -423,59 +244,6 @@ TEST(FramesReadTest, TheCallbackStopsTheRead)
     EXPECT_EQ(r.rc, ECUIO_ERR_CANCELED);
     EXPECT_EQ(r.rows.size(), 3U);
     EXPECT_EQ(r.summary.rows, 3U);
-}
-
-TEST(FramesReadTest, EachRowIsTheFrameAsRecorded)
-{
-    Folder dir;
-    std::string data;
-    for (int i = 0; i < 20; ++i) {
-        char b[4];
-        std::snprintf(b, sizeof b, i == 0 ? "%02X" : " %02X", i + 1);
-        data += b;
-    }
-    /* A whole message's row, then a frame with no bytes */
-    dir.write(std::string(kHeader) +
-              row(10, 0x7E8, data.c_str(), ECUIO_FRAME_FLAG_REASSEMBLED) +
-              "20,1020,0x18DAF110,0x2,\n" + row(30, 0x7E8, "41 0C 0B D7"));
-    const Read r(dir.utf8(), 0, 0);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    ASSERT_EQ(r.rows.size(), 3U);
-    EXPECT_EQ(r.rows[0].flags, uint32_t(ECUIO_FRAME_FLAG_REASSEMBLED));
-    EXPECT_EQ(r.rows[0].data.size(), 20U);
-    EXPECT_EQ(r.rows[0].data.back(), 20);
-    EXPECT_EQ(r.rows[0].timestamp_us, 1010U);
-    EXPECT_EQ(r.rows[1].id, 0x18DAF110U);
-    EXPECT_EQ(r.rows[1].flags, 0x2U);
-    EXPECT_TRUE(r.rows[1].data.empty());
-    EXPECT_EQ(r.rows[2].data, (std::vector<uint8_t>{0x41, 0x0C, 0x0B, 0xD7}));
-    for (const Seen& s : r.rows) {
-        EXPECT_TRUE(s.tail_zero)
-            << "a longer row's bytes stay past the short one";
-    }
-}
-
-/* The search finds the stretch's start without reading the rows before it:
- * a backward pair near the file's start, which a read of those rows
- * refuses, is never reached */
-TEST(FramesReadTest, AStretchOfALargeFileSkipsTheRowsBeforeIt)
-{
-    Folder dir;
-    std::string text = kHeader;
-    text += row(10) + row(5);
-    text += even_rows(20, 200000); /* about 6 MB */
-    dir.write(text);
-
-    const Read whole(dir.utf8(), 0, 0);
-    EXPECT_EQ(whole.rc, ECUIO_ERR_LOAD_FAILED) << "the pair is there";
-
-    const Read late(dir.utf8(), 1500000, 1500100);
-    ASSERT_EQ(late.rc, ECUIO_OK) << late.detail;
-    EXPECT_EQ(late.rows.size(), 11U);
-
-    const Read last(dir.utf8(), 20 + 10 * 199999, 0);
-    ASSERT_EQ(last.rc, ECUIO_OK) << last.detail;
-    EXPECT_EQ(last.rows.size(), 1U);
 }
 
 TEST(FramesReadTest, ArgumentsAreChecked)

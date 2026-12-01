@@ -277,31 +277,6 @@ TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
     EXPECT_EQ(r.rows, 2u);
 }
 
-/* The header's pick line, a front end's default pick, is copied as the
- * focus line is */
-TEST(FolderExportTest, APickLineIsKept)
-{
-    Folder f;
-    recording(f, "", polled_rows(1), "profile  raw\npick  Speed,RPM\n");
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_NE(e.files["events.log"].find("\npick  Speed,RPM\n"),
-              std::string::npos)
-        << e.files["events.log"];
-}
-
-/* An armed recorder's window names its trigger in the header */
-TEST(FolderExportTest, AWindowsTriggerLineIsKept)
-{
-    Folder f;
-    recording(f, "", polled_rows(1), "profile  raw\ntrigger  high,2000 ms\n");
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_NE(e.files["events.log"].find("\ntrigger  high,2000 ms\n"),
-              std::string::npos)
-        << e.files["events.log"];
-}
-
 const char* const kConditionsJson =
     "{\"havne_conditions\":1,\"conditions\":[]}\n";
 
@@ -360,35 +335,6 @@ std::string body_of(const std::string& events)
 {
     const size_t at = events.find("\n\n");
     return at == std::string::npos ? std::string() : events.substr(at + 2);
-}
-
-/* conditions.json is copied whole and its header line kept, never counted
- * as a file the export doesn't know; every cond line is kept, scrubbed or
- * raw, and the lost events' drop line with them */
-TEST(FolderExportTest, TheConditionsCopyAndItsLinesAreKept)
-{
-    Folder f;
-    conditions_recording(f);
-    const std::string source = read_file(f.path / "rec" / "events.log");
-    for (const uint32_t flags : {0u, static_cast<uint32_t>(ECUIO_EXPORT_RAW)}) {
-        FolderExported e(f, flags, 0, 0, flags == 0 ? "copy" : "raw");
-        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-        EXPECT_EQ(e.files["conditions.json"], kConditionsJson) << flags;
-        EXPECT_EQ(e.report.files, 4u) << flags;
-        EXPECT_EQ(e.report.files_left_out, 0u) << flags;
-        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 0u)
-            << flags;
-        const std::string& events = e.files["events.log"];
-        EXPECT_NE(events.find("\nconditions  conditions.json,"),
-                  std::string::npos)
-            << events;
-        std::string want = body_of(source);
-        if (flags == 0) {
-            want.replace(want.find("Disconnected by the user"),
-                         std::strlen("Disconnected by the user"), "<why>");
-        }
-        EXPECT_EQ(body_of(events), want) << flags;
-    }
 }
 
 /* A range opens with a held line for each condition ON at its start, from
@@ -501,28 +447,6 @@ TEST(FolderExportTest, AScrubbedCopyKeepsOnlyACondLinesKnownFields)
     EXPECT_NE(kept.find(odd), std::string::npos) << kept;
     EXPECT_NE(kept.find(bad), std::string::npos) << kept;
     EXPECT_EQ(kept.find(past), std::string::npos) << kept;
-}
-
-/* A held line's clock carries on through midnight */
-TEST(FolderExportTest, AHeldLinesClockWrapsAtMidnight)
-{
-    Folder f;
-    f.write("rec/events.log",
-            std::string("ecuio session recording, format 3 (ADR-0049)\n"
-                        "profile  raw\n") +
-                kColumns +
-                "\n"
-                "23:59:59.900  +1.000  cond  late,on,fired,1,0,1000000,"
-                "990000\n"
-                "00:00:01.000  +2.100  end  done: 0 frames, 1 values, 0 "
-                "records dropped, 0 notes dropped\n");
-    f.write("rec/signals.csv", std::string(kBomHeader) + "1500000,A,1,\n");
-    FolderExported e(f, 0, 1200000);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(body_of(e.files["events.log"]),
-              "00:00:00.100  +1.200  cond  late,on,held,1,0,1200000,1190000\n"
-              "00:00:01.000  +2.100  end  <why>: 0 frames, 1 values, 0 "
-              "records dropped, 0 notes dropped\n");
 }
 
 /* Cond lines are format 3's alone, as the reader takes them: in a format

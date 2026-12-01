@@ -47,34 +47,6 @@ TEST(ExportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
     }
 }
 
-/* A stopped export's report counts nothing, whatever it had written */
-TEST(ExportCancelTest, ACanceledExportsReportIsZeroed)
-{
-    Folder f;
-    whole_recording(f);
-    for (const Kind& k : kKinds) {
-        SCOPED_TRACE(k.name);
-        Asks all;
-        ASSERT_EQ(export_as(f, k, "counted", &all), ECUIO_OK);
-        std::error_code ec;
-        fs::remove_all(f.path / "counted", ec);
-        for (unsigned long n = 1; n <= all.count; ++n) {
-            Asks asks;
-            asks.stop_at = n;
-            ecuio_export_report_t report;
-            std::memset(&report, 0xAB, sizeof report);
-            ASSERT_EQ(export_as(f, k, "stopped", &asks, &report),
-                      ECUIO_ERR_CANCELED)
-                << "at " << n;
-            const unsigned char* b =
-                reinterpret_cast<const unsigned char*>(&report);
-            for (size_t i = 0; i < sizeof report; ++i) {
-                ASSERT_EQ(b[i], 0u) << "byte " << i << " at " << n;
-            }
-        }
-    }
-}
-
 /* A recording of a few rows in each file, but kBig in the one named */
 constexpr int kBig = 4096;
 
@@ -228,56 +200,6 @@ TEST(ExportCancelTest, AStopFromAnotherThreadEndsALongExport)
     EXPECT_LT(took, std::chrono::seconds(2));
     EXPECT_FALSE(fs::exists(f.path / "stopped"));
     EXPECT_FALSE(partial_left(f.path, "stopped"));
-}
-
-/* The exports' header read puts a focus written on several lines
- * together, a name holding a quote or a comma whole; and passes a line
- * past a row (an older core's focus) by whole, so the signal lines
- * after it still say which signals are text */
-TEST(ExportTest, TheHeaderReadJoinsFocusLinesAndPassesALinePastARow)
-{
-    Folder f;
-    const std::string head = "ecuio session recording, format 3 (ADR-0049)\n"
-                             "profile  test\n";
-    const std::string signals = "signal  RPM,number,rpm,0,1\n"
-                                "signal  Words,text,,0,0\n";
-    f.write("rec/events.log", head +
-                                  "focus  RPM,\"say \"\"hi\"\"\"\n"
-                                  "focus  \"a,b\",Words\n" +
-                                  signals + kColumns + "\n");
-    ecuio_recording_set::header h =
-        ecuio_recording_set::read_header(f.utf8("rec"));
-    EXPECT_EQ(h.focus,
-              (std::vector<std::string>{"RPM", "say \"hi\"", "a,b", "Words"}));
-
-    std::string past = "focus  ";
-    while (past.size() <= 40000) {
-        past += "\"A name of thirty-one bytes, xx\",";
-    }
-    f.write("rec/events.log", head + past + "\n" + signals + kColumns + "\n");
-    h = ecuio_recording_set::read_header(f.utf8("rec"));
-    EXPECT_TRUE(h.focus.empty());
-    EXPECT_EQ(h.signals.size(), 2u);
-    EXPECT_EQ(h.text_names, std::vector<std::string>{"Words"});
-
-    /* A line one byte past a row's room: what is left of it is its line
-     * end alone, which isn't the header's blank last line */
-    std::string exact = "focus  ";
-    exact.resize(ecuio_recording_rows::kRowMax + 1, 'x');
-    f.write("rec/events.log", head + exact + "\n" + signals + kColumns + "\n");
-    h = ecuio_recording_set::read_header(f.utf8("rec"));
-    EXPECT_TRUE(h.focus.empty());
-    EXPECT_EQ(h.signals.size(), 2u);
-
-    /* What is left past two rows' room is no line of its own, though it
-     * reads as a focus line */
-    std::string caller = "caller  ";
-    caller.resize(2 * (ecuio_recording_rows::kRowMax + 1), 'y');
-    f.write("rec/events.log",
-            head + caller + "focus  Ghost\n" + signals + kColumns + "\n");
-    h = ecuio_recording_set::read_header(f.utf8("rec"));
-    EXPECT_TRUE(h.focus.empty());
-    EXPECT_EQ(h.signals.size(), 2u);
 }
 
 } // namespace

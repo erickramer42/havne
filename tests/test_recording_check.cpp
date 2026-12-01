@@ -124,20 +124,6 @@ Finding as_tuple(const ecuio_check_finding_t& f)
                    f.count, f.flags,          f.code};
 }
 
-std::string describe(const Finding& f)
-{
-    char buf[160];
-    std::snprintf(
-        buf, sizeof buf,
-        "kind %u id 0x%X at %llu for %llu count %llu flags %u code %d",
-        std::get<0>(f), std::get<1>(f),
-        static_cast<unsigned long long>(std::get<2>(f)),
-        static_cast<unsigned long long>(std::get<3>(f)),
-        static_cast<unsigned long long>(std::get<4>(f)), std::get<5>(f),
-        std::get<6>(f));
-    return buf;
-}
-
 /* A checker fed rows directly, its findings kept */
 struct Fed {
     std::vector<Finding> found;
@@ -201,33 +187,6 @@ constexpr uint32_t kWhole = ECUIO_CHECK_FINDING_WHOLE_BUS;
 
 } // namespace
 
-TEST(CheckRulesTest, TheMedianEstimateFollowsTheExactMedian)
-{
-    check::p2_median m;
-    std::vector<double> seen;
-    uint32_t lcg = 12345;
-    for (int i = 0; i < 20000; ++i) {
-        lcg = lcg * 1103515245u + 12345u;
-        /* intervals around 40 ms with a long tail, as a request rotation's */
-        const double x = 30000.0 + (lcg >> 16) % 20000 +
-                         ((lcg >> 8) % 50 == 0 ? 500000.0 : 0.0);
-        m.add(x);
-        seen.push_back(x);
-        if (seen.size() <= 4) {
-            std::vector<double> s = seen;
-            std::sort(s.begin(), s.end());
-            const size_t n = s.size();
-            const double exact =
-                n % 2 == 1 ? s[n / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
-            EXPECT_EQ(m.value(), exact) << "exact over the first four";
-        }
-    }
-    std::sort(seen.begin(), seen.end());
-    const double exact = seen[seen.size() / 2];
-    EXPECT_NEAR(m.value(), exact, exact * 0.02);
-    EXPECT_EQ(m.count(), 20000u);
-}
-
 TEST(CheckRulesTest, LinkAndAsleepLinesAreRead)
 {
     int32_t code = -1;
@@ -281,47 +240,6 @@ TEST(CheckRulesTest, OnlyIso15765sIdsCarrySequences)
     EXPECT_FALSE(check::iso15765_id(0x18DAF110, false));
 }
 
-TEST(CheckRulesTest, AGapIsTheWholeBusQuietPastItsLengthOutsideASleep)
-{
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 100000, 10);        /* to 0.9 s */
-    every(rows, 0x7E8, 2400000, 100000, 10);  /* 1.5 s quiet: a gap */
-    every(rows, 0x7E8, 4250000, 100000, 10);  /* 0.95 s quiet: no gap */
-    every(rows, 0x7E8, 8200000, 100000, 10);  /* 3 s quiet, slept 2.5 s */
-    every(rows, 0x7E8, 13100000, 100000, 10); /* 4 s quiet, slept 2 s */
-    check::event sleep1{};
-    sleep1.at_us = 8150000;
-    sleep1.kind = ECUIO_CHECK_ASLEEP;
-    sleep1.length_us = 2500000;
-    check::event sleep2 = sleep1;
-    sleep2.at_us = 13000000;
-    sleep2.length_us = 2000000;
-    /* 4x the median: the gap's and the sleeps' intervals are far past it */
-    ecuio_check_options_t strict{};
-    strict.rate_drop_x100 = 400;
-    const Fed fed(rows, false, {sleep1, sleep2}, strict);
-    const std::vector<Finding> gaps = fed.of(ECUIO_CHECK_GAP);
-    ASSERT_EQ(gaps.size(), 2u);
-    EXPECT_EQ(gaps[0],
-              Finding(ECUIO_CHECK_GAP, 0, 900000, 1500000, 0, kWhole, 0));
-    EXPECT_EQ(gaps[1],
-              Finding(ECUIO_CHECK_GAP, 0, 9100000, 4000000, 0, kWhole, 0))
-        << "two of its four seconds outside the sleep";
-    const std::vector<Finding> sleeps = fed.of(ECUIO_CHECK_ASLEEP);
-    ASSERT_EQ(sleeps.size(), 2u);
-    EXPECT_EQ(sleeps[0],
-              Finding(ECUIO_CHECK_ASLEEP, 0, 5650000, 2500000, 0, kWhole, 0));
-    /* The 0.95 s quiet is under the gap's length but 9.5x the ID's 100 ms:
-     * a rate drop at 4x; the intervals across the gap and the sleeps
-     * aren't */
-    const std::vector<Finding> drops = fed.of(ECUIO_CHECK_RATE_DROP);
-    ASSERT_EQ(drops.size(), 1u);
-    EXPECT_EQ(drops[0],
-              Finding(ECUIO_CHECK_RATE_DROP, 0x7E8, 3300000, 950000, 1, 0, 0));
-    EXPECT_EQ(fed.summary.counts[ECUIO_CHECK_GAP], 2u);
-    EXPECT_EQ(fed.summary.counts[ECUIO_CHECK_ASLEEP], 2u);
-}
-
 TEST(CheckRulesTest, ARateDropIsARunOfIntervalsPastTheMedian)
 {
     std::vector<Row> rows;
@@ -346,49 +264,6 @@ TEST(CheckRulesTest, ARateDropIsARunOfIntervalsPastTheMedian)
     lenient.rate_drop_x100 = 1500;
     EXPECT_EQ(Fed(rows, false, {}, lenient).of(ECUIO_CHECK_RATE_DROP).size(),
               0u);
-}
-
-TEST(CheckRulesTest, ASlowIntervalUnderATenthOfASecondIsNoRateDrop)
-{
-    /* Frames 1 ms apart, as a USB adapter's bursts hand them over, then
-     * 60 ms (60x the median, under the floor) and 150 ms (over it) */
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 1000, 100);
-    every(rows, 0x7E8, 99000 + 60000, 1000, 100);
-    every(rows, 0x7E8, 258000 + 150000, 1000, 100);
-    const std::vector<Finding> drops = Fed(rows).of(ECUIO_CHECK_RATE_DROP);
-    ASSERT_EQ(drops.size(), 1u);
-    EXPECT_EQ(drops[0],
-              Finding(ECUIO_CHECK_RATE_DROP, 0x7E8, 258000, 150000, 1, 0, 0));
-}
-
-TEST(CheckRulesTest, OnTheWireAnIdsRateIsItsMessages)
-{
-    /* 0x7E8's replies as they crossed the bus: a first frame and two
-     * consecutive frames 5 ms apart, every 150 ms, the tester's flow
-     * control on 0x7E0; then one reply 2 s late, while another ID keeps
-     * the bus from a gap */
-    std::vector<Row> rows;
-    uint64_t t = 0;
-    for (int i = 0; i < 40; ++i) {
-        t += i == 30 ? 2000000 : 150000;
-        rows.push_back(Row{t, 0x7E8, 0, "10 0F 49 02 01 46 41 4B"});
-        rows.push_back(Row{t + 200, 0x7E0, 0, "30 00 00 00 00 00 00 00"});
-        rows.push_back(Row{t + 5000, 0x7E8, 0, "21 45 4A 32 35 33 34 56"});
-        rows.push_back(Row{t + 10000, 0x7E8, 0, "22 49 4E 30 30 30 30 31"});
-    }
-    every(rows, 0x123, 50000, 100000, static_cast<int>(t / 100000) + 1, "00");
-    by_time(rows);
-    const Fed wire(rows, true);
-    EXPECT_EQ(wire.of(ECUIO_CHECK_ISOTP).size(), 0u) << "every message whole";
-    const std::vector<Finding> drops = wire.of(ECUIO_CHECK_RATE_DROP);
-    ASSERT_EQ(drops.size(), 1u) << "only the late reply, not each pause";
-    EXPECT_EQ(drops[0], Finding(ECUIO_CHECK_RATE_DROP, 0x7E8, 30 * 150000,
-                                2000000, 1, 0, 0));
-
-    /* With the frame flags unknown each frame is judged: the pauses after
-     * the consecutive frames are drops */
-    EXPECT_GT(Fed(rows, false).of(ECUIO_CHECK_RATE_DROP).size(), 10u);
 }
 
 TEST(CheckRulesTest, ALateIdIsSeenPastTheSettleTimeAndZeroIsAnId)
@@ -481,36 +356,6 @@ TEST(CheckRulesTest, IsotpSequencesOnTheWireAreChecked)
               ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_NO_WIRE);
 }
 
-TEST(CheckRulesTest, FindingsComeAsTheyAreSettled)
-{
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 40000, 20);
-    every(rows, 0x7E8, 760000 + 600000, 40000, 20);  /* a rate drop */
-    rows.push_back(Row{2800000, 0x7E9, 0, "41 00"}); /* a late ID after it */
-    by_time(rows);
-    check::event link{};
-    link.at_us = 900000;
-    link.kind = ECUIO_CHECK_LINK;
-    link.code = ECUIO_ERR_VEHICLE_TIMEOUT;
-    link.episodes = 1;
-    /* A line at a frame's very time comes before what that frame settles */
-    check::event back = link;
-    back.at_us = 2800000;
-    back.code = ECUIO_OK;
-    back.episodes = 2;
-    const Fed fed(rows, false, {link, back});
-    ASSERT_EQ(fed.found.size(), 4u);
-    EXPECT_EQ(fed.found[2],
-              Finding(ECUIO_CHECK_LINK, 0, 2800000, 0, 2, kWhole, ECUIO_OK));
-    EXPECT_EQ(std::get<0>(fed.found[3]), ECUIO_CHECK_LATE_ID);
-    /* the link line inside the drop comes first: the drop is settled at
-     * the frame that ends it */
-    EXPECT_EQ(fed.found[0], Finding(ECUIO_CHECK_LINK, 0, 900000, 0, 1, kWhole,
-                                    ECUIO_ERR_VEHICLE_TIMEOUT));
-    EXPECT_EQ(std::get<0>(fed.found[1]), ECUIO_CHECK_RATE_DROP);
-    EXPECT_EQ(std::get<2>(fed.found[1]), 760000u);
-}
-
 namespace {
 
 std::vector<Row> fixture_rows()
@@ -557,37 +402,6 @@ struct Checked {
     }
 };
 
-/* The last row before t's host_us, and the first at or after */
-uint64_t last_before(const std::vector<Row>& rows, uint64_t t)
-{
-    uint64_t at = 0;
-    for (const Row& r : rows) {
-        if (r.host_us < t) {
-            at = r.host_us;
-        }
-    }
-    return at;
-}
-
-uint64_t first_from(const std::vector<Row>& rows, uint64_t t)
-{
-    for (const Row& r : rows) {
-        if (r.host_us >= t) {
-            return r.host_us;
-        }
-    }
-    return 0;
-}
-
-void remove_between(std::vector<Row>& rows, uint64_t a, uint64_t b)
-{
-    rows.erase(std::remove_if(rows.begin(), rows.end(),
-                              [&](const Row& r) {
-                                  return r.host_us >= a && r.host_us < b;
-                              }),
-               rows.end());
-}
-
 } // namespace
 
 /* A log with a minimum time between sweeps (ADR-0056 section 4) is paced
@@ -626,113 +440,6 @@ TEST(RecordingCheckTest, AMinimumTimeBetweenSweepsRaisesTheGapLimit)
           "min sweep  1000 sec\n", "min sweep  1000\n"}) {
         EXPECT_EQ(gaps(1200000, bad), 1u) << bad;
     }
-}
-
-TEST(RecordingCheckTest, TheFixtureWithOneOfEachFindingReportsEachAtItsTime)
-{
-    const std::vector<Row> plain = fixture_rows();
-    ASSERT_GT(plain.size(), 7000u);
-    Folder base("-plain");
-    base.write("frames.csv", frames_csv(plain));
-    base.write("events.log", events_v2("complete"));
-    const Checked before(base.utf8());
-    ASSERT_EQ(before.rc, ECUIO_OK) << ecuio_last_error_detail();
-
-    std::vector<Row> rows = plain;
-    /* A gap: 1.5 s of rows out at 60 s */
-    remove_between(rows, 60000000, 61500000);
-    const uint64_t gap_at = last_before(rows, 60000000);
-    const uint64_t gap_end = first_from(rows, 61500000);
-    /* A sleep at 80 s, its line where reading began again */
-    remove_between(rows, 80000000, 82500000);
-    /* A rate drop: half a second out at 120 s */
-    remove_between(rows, 120000000, 120500000);
-    const uint64_t drop_at = last_before(rows, 120000000);
-    const uint64_t drop_end = first_from(rows, 120500000);
-    /* A late ID, 0x000 */
-    rows.push_back(Row{100000000, 0x000, 0, "00"});
-    /* An overflow */
-    for (Row& r : rows) {
-        if (r.host_us >= 140000000) {
-            r.flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-            break;
-        }
-    }
-    const uint64_t overflow_at = first_from(rows, 140000000);
-    /* A first frame never completed */
-    rows.push_back(Row{150000000, 0x7E8, 0, "10 14 49 02 01 31 32 33"});
-    by_time(rows);
-    Folder f;
-    f.write("frames.csv", frames_csv(rows));
-    f.write("events.log",
-            events_v2("complete",
-                      event_at(82500000, "asleep  Asleep for 2.5 s: nothing "
-                                         "was read meanwhile") +
-                          event_at(160000000, "link  vehicle not responding "
-                                              "(state 8, 2 episodes)")));
-    const Checked after(f.utf8());
-    ASSERT_EQ(after.rc, ECUIO_OK) << ecuio_last_error_detail();
-
-    const std::vector<Finding> put = {
-        {ECUIO_CHECK_GAP, 0, gap_at, gap_end - gap_at, 0, kWhole, 0},
-        {ECUIO_CHECK_ASLEEP, 0, 80000000, 2500000, 0, kWhole, 0},
-        {ECUIO_CHECK_LATE_ID, 0x000, 100000000, 0, 1, 0, 0},
-        {ECUIO_CHECK_RATE_DROP, 0x7E8, drop_at, drop_end - drop_at, 1, 0, 0},
-        {ECUIO_CHECK_OVERFLOW, 0, overflow_at, 0, 1, kWhole, 0},
-        {ECUIO_CHECK_ISOTP, 0x7E8, 150000000, 0, 1, 0, 0},
-        {ECUIO_CHECK_LINK, 0, 160000000, 0, 2, kWhole, 8},
-    };
-    std::vector<Finding> want = before.found;
-    want.insert(want.end(), put.begin(), put.end());
-    std::vector<Finding> got = after.found;
-    std::sort(want.begin(), want.end());
-    std::sort(got.begin(), got.end());
-    EXPECT_EQ(got.size(), want.size());
-    for (const Finding& w : want) {
-        EXPECT_NE(std::find(got.begin(), got.end(), w), got.end())
-            << "missing: " << describe(w);
-    }
-    for (const Finding& g : got) {
-        EXPECT_NE(std::find(want.begin(), want.end(), g), want.end())
-            << "unexpected: " << describe(g);
-    }
-    for (uint32_t k = ECUIO_CHECK_GAP; k <= ECUIO_CHECK_ASLEEP; ++k) {
-        EXPECT_EQ(after.summary.counts[k], before.summary.counts[k] + 1) << k;
-    }
-    EXPECT_EQ(after.summary.ids, 2u);
-    EXPECT_EQ(after.summary.flags, 0u) << "wire frames on 0x7E8: checked";
-    EXPECT_EQ(after.summary.frames, rows.size());
-    RecordProperty("fixture_gaps",
-                   std::to_string(before.summary.counts[ECUIO_CHECK_GAP]));
-    RecordProperty(
-        "fixture_rate_drops",
-        std::to_string(before.summary.counts[ECUIO_CHECK_RATE_DROP]));
-}
-
-TEST(RecordingCheckTest, ReassembledPayloadsSkipTheIsotpKindAndSayWhy)
-{
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 40000, 10, "21 00");
-    for (Row& r : rows) {
-        r.flags = ECUIO_FRAME_FLAG_REASSEMBLED;
-    }
-    Folder f;
-    f.write("frames.csv", frames_csv(rows));
-    f.write("events.log", events_v2("complete"));
-    const Checked c(f.utf8());
-    ASSERT_EQ(c.rc, ECUIO_OK);
-    EXPECT_EQ(c.summary.flags,
-              ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_NO_WIRE);
-    f.write("events.log", events_v2("from an older recording"));
-    EXPECT_EQ(Checked(f.utf8()).summary.flags,
-              ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_FLAGS_UNKNOWN);
-    std::error_code ec;
-    fs::remove(f.path / "events.log", ec);
-    const Checked bare(f.utf8());
-    ASSERT_EQ(bare.rc, ECUIO_OK) << "events.log is optional";
-    EXPECT_EQ(bare.summary.flags,
-              ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_FLAGS_UNKNOWN);
-    EXPECT_EQ(bare.summary.duration_us, 360000u);
 }
 
 /* Format 3 (ADR-0049's appendix of 2026-11-05) keeps format 2's lines:

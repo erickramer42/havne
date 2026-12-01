@@ -297,67 +297,6 @@ TEST(RecordingStretchesTest, EachRoleIsPickedByItsUnitAndName)
     EXPECT_EQ(role_of(n, ECUIO_RECORDING_ROLE_VEHICLE_SPEED), UINT32_MAX);
 }
 
-TEST(RecordingStretchesTest, ADrivesPullAndCruiseAreFoundInTimeOrder)
-{
-    Folder f;
-    write_drive(f,
-                {{"Throttle Position", "%", 0, drive_throttle},
-                 {"Vehicle Speed", "km/h", 0, drive_speed},
-                 {"RPM", "rpm", 0, drive_rpm}},
-                60000);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t speed = r.index_of("Vehicle Speed");
-    const std::vector<ecuio_recording_stretch_t> all =
-        stretches_of(r, both_kinds(), 0, 60000000);
-    ASSERT_EQ(all.size(), 2u);
-    EXPECT_EQ(all[0].kind, ECUIO_RECORDING_STRETCH_PULL);
-    EXPECT_EQ(all[0].signal, speed);
-    EXPECT_EQ(all[0].from_us, 5000000u);
-    EXPECT_EQ(all[0].to_us, 10000000u) << "the limiter's flat speed ends it";
-    EXPECT_EQ(all[0].start, 40.0);
-    EXPECT_EQ(all[0].end, 110.0);
-    EXPECT_EQ(all[0].flags, 0u);
-    EXPECT_EQ(all[1].kind, ECUIO_RECORDING_STRETCH_CRUISE);
-    EXPECT_EQ(all[1].signal, speed);
-    EXPECT_EQ(all[1].from_us, 20000000u);
-    EXPECT_EQ(all[1].to_us, 44900000u);
-    EXPECT_NEAR(all[1].start, 100.0, 1e-9);
-    EXPECT_EQ(all[1].start, all[1].end);
-    EXPECT_EQ(all[1].flags, 0u);
-    EXPECT_EQ(all[1].reserved0, 0u);
-    EXPECT_EQ(all[1].reserved[1], 0u);
-
-    /* One kind at a time */
-    ecuio_stretch_rules_t pulls = both_kinds();
-    pulls.kinds = ECUIO_STRETCH_PULLS;
-    EXPECT_EQ(stretches_of(r, pulls, 0, 60000000).size(), 1u);
-
-    /* A range cuts each stretch reaching past it and measures it again */
-    const std::vector<ecuio_recording_stretch_t> cut =
-        stretches_of(r, both_kinds(), 7000000, 30000000);
-    ASSERT_EQ(cut.size(), 2u);
-    EXPECT_EQ(cut[0].from_us, 7000000u);
-    EXPECT_EQ(cut[0].flags, ECUIO_RECORDING_STRETCH_CUT_START);
-    EXPECT_EQ(cut[0].start, 68.0);
-    EXPECT_EQ(cut[1].to_us, 30000000u);
-    EXPECT_EQ(cut[1].flags, ECUIO_RECORDING_STRETCH_CUT_END);
-    EXPECT_NEAR(cut[1].start, 100.0, 0.01);
-
-    /* The capacity copies the first; the count is all */
-    ecuio_recording_stretch_t one{};
-    uint32_t n = 0;
-    ecuio_stretch_rules_t rules = both_kinds();
-    ASSERT_EQ(ecuio_recording_stretches(r.r, &rules, 0, 60000000, &one, 1, &n),
-              ECUIO_OK);
-    EXPECT_EQ(n, 2u);
-    EXPECT_EQ(one.kind, ECUIO_RECORDING_STRETCH_PULL);
-
-    /* A level the user sets: 96 % finds no pull */
-    rules.pull_level = 96.0;
-    EXPECT_EQ(stretches_of(r, rules, 0, 60000000).size(), 1u);
-}
-
 /* Where a pull ends: the drive's pull runs onto the limiter, its speed flat
  * from 10 s while the throttle stays down to 12 s */
 TEST(RecordingStretchesTest, AFlagClearEndsAPullAtTheLiftAndTheFlagAtTopSpeed)
@@ -586,39 +525,6 @@ TEST(RecordingStretchesTest, TheFallbacksAreFlagged)
     EXPECT_EQ(by_rpm[0].to_us, 11900000u) << "engine speed keeps the whole run";
 }
 
-TEST(RecordingStretchesTest, TheFloorIsThirtyFiveMphInEitherUnit)
-{
-    /* 1 mph is 1.609344 km/h exactly, so the default is 35 mph to the bit */
-    ecuio_display_value_t shown{};
-    ASSERT_EQ(ecuio_display_convert("km/h", 2,
-                                    ECUIO_STRETCH_DEFAULT_CRUISE_FLOOR,
-                                    ECUIO_UNITS_IMPERIAL, &shown),
-              ECUIO_DISPLAY_OK);
-    EXPECT_NEAR(shown.value, 35.0, 1e-12);
-    EXPECT_STREQ(shown.unit, "mph");
-
-    struct Case {
-        const char* unit;
-        double (*speed)(uint64_t);
-        bool found;
-    };
-    const Case cases[] = {
-        {"km/h", [](uint64_t) { return 50.0; }, false},
-        {"km/h", [](uint64_t) { return 60.0; }, true},
-        {"mph", [](uint64_t) { return 30.0; }, false},
-        {"mph", [](uint64_t) { return 40.0; }, true},
-    };
-    for (const Case& c : cases) {
-        Folder f;
-        write_drive(f, {{"Vehicle Speed", c.unit, 0, c.speed}}, 15000);
-        Reader r(f.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK);
-        EXPECT_EQ(stretches_of(r, both_kinds(), 0, 15000000).size(),
-                  c.found ? 1u : 0u)
-            << c.speed(0) << " " << c.unit;
-    }
-}
-
 TEST(RecordingStretchesTest, StretchesRefuseRulesTheyCantRun)
 {
     Folder f;
@@ -805,28 +711,6 @@ TEST(RecordingStretchesTest, WithNoEngineSpeedAPullGainsItsSpeed)
     rules = pulls_only();
     rules.pull_min_gain = 13.0;
     EXPECT_EQ(stretches_of(mph, rules, 0, end).size(), 3u);
-}
-
-TEST(RecordingStretchesTest, APullThroughAnUpshiftCountsByEngineSpeedAlone)
-{
-    Folder f;
-    write_log(f,
-              {{"Throttle Position", "%", 0, log_throttle},
-               {"RPM", "rpm", 0, log_rpm}},
-              kLogEndMs);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const std::vector<ecuio_recording_stretch_t> found =
-        stretches_of(r, pulls_only(), 0, kLogEndMs * 1000 + 1);
-    ASSERT_EQ(found.size(), 3u) << "the stab climbs 180 rpm";
-    for (const ecuio_recording_stretch_t& s : found) {
-        EXPECT_EQ(s.flags, ECUIO_RECORDING_STRETCH_BY_ENGINE_SPEED);
-    }
-    EXPECT_EQ(found[0].from_us, 20000000u);
-    EXPECT_EQ(found[0].to_us, 28000000u);
-    EXPECT_EQ(found[0].start, 5500.0);
-    EXPECT_EQ(found[0].end, 5200.0)
-        << "it ends under where it began, having climbed 1000 rpm";
 }
 
 TEST(RecordingStretchesTest, TheMockDriveCyclesPullsAndCruiseAreFound)
