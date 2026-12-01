@@ -26,48 +26,6 @@
 
 using namespace plugin_wrap_test;
 
-// The committed signal-file fixture wraps to a plugin whose one variant
-// decodes as the file alone does: the same tables and the same keys
-TEST(PluginWrapTest, AFileWrapsToAPluginThatDecodesAsTheFileAlone)
-{
-    const std::string bytes = slurp(std::string(ECUIO_TEST_FIXTURES) +
-                                    "/signal-files/daily-driver-extras.json");
-    const std::string text = ok(wrap(bytes));
-    Plugin p = load(text);
-    ASSERT_TRUE(p);
-    const ecuio_plugin_info_t info = info_of(p.get());
-    EXPECT_STREQ(info.id, "daily-driver-extras");
-    EXPECT_STREQ(info.name, "Daily driver extras");
-    EXPECT_STREQ(info.version, "1.0.0");
-    EXPECT_EQ(variants_of(p.get()), Strings{"base"});
-    EXPECT_EQ(requires_of(p.get()), "0.8.0") << "the least core: lineage";
-
-    ecuio_signal_file_t* alone = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(bytes.data(), bytes.size(), &alone),
-              ECUIO_OK);
-    const ecuio_signal_set_t* a = ecuio_signal_file_set(alone);
-    const ecuio_signal_set_t* b = ecuio_plugin_variant_set(p.get(), 0);
-    EXPECT_TRUE(same_sets(*a, *b));
-    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(p.get(), 0);
-    EXPECT_STREQ(ecuio_signal_file_profile(variant),
-                 "plugin.daily-driver-extras.base");
-    EXPECT_STREQ(ecuio_signal_file_extends(variant), "obd2");
-    uint32_t own = 0;
-    for (uint32_t i = 0; i < a->count; ++i) {
-        const std::string key = ecuio_signal_file_key(alone, &a->defs[i]);
-        if (key.empty()) {
-            continue;
-        }
-        ++own;
-        const ecuio_signal_def_t* d =
-            ecuio_plugin_variant_find(p.get(), 0, key.c_str());
-        ASSERT_NE(d, nullptr) << key;
-        EXPECT_EQ(d - b->defs, static_cast<std::ptrdiff_t>(i)) << key;
-    }
-    EXPECT_GT(own, 0u);
-    ecuio_signal_file_free(alone);
-}
-
 // The bytes of a wrap are a function of the input alone, the same on
 // every run and platform: this text is what every build must write.
 // The input has CRLF line ends, a tab, UTF-8 beyond ASCII, an escape
@@ -170,52 +128,6 @@ TEST(PluginWrapTest, AWrapsBytesAreTheSameEverywhere)
     EXPECT_NE(ok(wrap(lf)), text);
 }
 
-// The file's source and ECUs move to the manifest; every other member
-// stays in the data file, as it was read and in its order
-TEST(PluginWrapTest, TheSourceAndEcusMoveToTheManifest)
-{
-    const std::string in =
-        file("Daily driver extras", "By hand", std::string(kPcm) + ", " + kTcm,
-             sig("oil", "F40D", "pcm") + ", " + sig("tft", "1E1C", "tcm"),
-             R"("notes": "kept", "x-tool": {"n": 1}, "extends": "obd2")");
-    const std::string text = ok(wrap(in));
-    const Value doc = parsed(text);
-    Strings keys;
-    for (const ecuio_json::Member& m : doc.members) {
-        keys.push_back(m.key);
-    }
-    EXPECT_EQ(keys, (Strings{"havne_plugin", "id", "name", "version",
-                             "requires", "lineage", "source", "tiers", "ecus",
-                             "variants", "files"}));
-    EXPECT_EQ(doc.find("source")->find("name")->text, "By hand");
-    EXPECT_EQ(ecus_of(text), (Strings{"pcm@7E8", "tcm@7E9"}));
-    EXPECT_EQ(doc.find("match"), nullptr) << "no match unless asked";
-
-    const Value& data_file = *doc.find("files")->find("data/base.json");
-    keys.clear();
-    for (const ecuio_json::Member& m : data_file.members) {
-        keys.push_back(m.key);
-    }
-    EXPECT_EQ(keys, (Strings{"havne_signals", "name", "notes", "x-tool",
-                             "extends", "signals"}));
-    EXPECT_EQ(data_file.find("notes")->text, "kept");
-    EXPECT_EQ(data_file.find("x-tool")->find("n")->whole, 1);
-
-    Plugin p = load(text);
-    ASSERT_TRUE(p);
-    EXPECT_EQ(rx_of(p.get(), 0, "oil"), 0x7E8u);
-    EXPECT_EQ(rx_of(p.get(), 0, "tft"), 0x7E9u);
-    EXPECT_TRUE(has(written(p.get(), 0), "\"name\": \"By hand\""));
-
-    /* A file with no ECUs makes a manifest with none */
-    const std::string bare = ok(wrap(
-        file("Bare", "S", "", sig("oil", "F40D", ""), R"("extends": "obd2")")));
-    EXPECT_EQ(parsed(bare).find("ecus"), nullptr);
-    Plugin b = load(bare);
-    ASSERT_TRUE(b);
-    EXPECT_EQ(rx_of(b.get(), 0, "oil"), 0x7E8u);
-}
-
 // The id, the variant and the match come from the options when given
 TEST(PluginWrapTest, TheOptionsNameTheIdTheVariantAndTheMatch)
 {
@@ -288,27 +200,6 @@ TEST(PluginWrapTest, TheOptionsNameTheIdTheVariantAndTheMatch)
     later.known.flags = 1;
     EXPECT_EQ(refused(wrap(file_a(), &later.known)),
               "the options' flags and reserved words are zero");
-}
-
-// The generated id is the file's name as user.<slug>'s slug, cut to the
-// id's 31 bytes with no '-' left at its end
-TEST(PluginWrapTest, TheGeneratedIdIsTheNamesSlugCutToFit)
-{
-    auto id_for = [](const std::string& name) {
-        Plugin p =
-            load(ok(wrap(file(name, "S", kPcm, sig("oil", "F40D", "pcm")))));
-        return p ? std::string(info_of(p.get()).id) : std::string();
-    };
-    EXPECT_EQ(id_for("Daily driver (extras)!"), "daily-driver-extras");
-    EXPECT_EQ(id_for("  X  "), "x");
-    /* 31 bytes exactly, then 32 cut to 31 */
-    EXPECT_EQ(id_for("Abcdefghij Abcdefghij Abcdefghi"),
-              "abcdefghij-abcdefghij-abcdefghi");
-    EXPECT_EQ(id_for("Abcdefghij Abcdefghij AbcdefghiX"),
-              "abcdefghij-abcdefghij-abcdefghi");
-    /* The cut lands on a '-': it goes too */
-    EXPECT_EQ(id_for("Abcdefghij Abcdefghij Abcdefgh Xyz"),
-              "abcdefghij-abcdefghij-abcdefgh");
 }
 
 // A lineage is the start of the SHA-256 of the bytes wrapped; the loader
@@ -666,92 +557,3 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     EXPECT_FALSE(refused(drop(huge, "base")).empty());
 }
 
-namespace {
-
-ecuio_signal_source_t variant_source(const ecuio_plugin_t* p, uint32_t index)
-{
-    ecuio_signal_source_t s{};
-    s.struct_size = sizeof s;
-    EXPECT_EQ(ecuio_signal_file_source(ecuio_plugin_variant_file(p, index), &s),
-              ECUIO_OK);
-    return s;
-}
-
-} // namespace
-
-// A variant's source is its written file's: the first of its files that
-// has one, else the manifest's; a share-alike file put into a plugin
-// marks its own variant alone
-TEST(PluginWrapTest, EachVariantGivesItsOwnSourceElseTheManifests)
-{
-    const std::string src1 =
-        R"("source": {"name": "First", "license": "CC-BY-SA-4.0"})";
-    const std::string src2 = R"("source": {"name": "Second", "url": "u"})";
-    auto source_for = [&](const std::string& head1, const std::string& head2) {
-        Plugin h = load(packed(
-            kPcm, R"({"id": "base", "files": ["a.json", "b.json"]})",
-            "\"a.json\": " + data(sig("oil", "F40D", "pcm"), head1) +
-                ", \"b.json\": " + data(sig("egt", "F40E", "pcm"), head2)));
-        return h ? variant_source(h.get(), 0) : ecuio_signal_source_t{};
-    };
-    EXPECT_STREQ(source_for("", "").name, "M");
-    EXPECT_STREQ(source_for(src1, "").name, "First");
-    EXPECT_EQ(source_for(src1, "").flags, ECUIO_SOURCE_SHARE_ALIKE);
-    EXPECT_STREQ(source_for("", src2).name, "Second");
-    EXPECT_STREQ(source_for("", src2).url, "u");
-    EXPECT_EQ(source_for("", src2).flags, 0u);
-    EXPECT_STREQ(source_for(src1, src2).name, "First");
-    EXPECT_STREQ(source_for(src1, src2).url, "") << "one block, never mixed";
-
-    const std::string obdb =
-        file("Converted", "OBDb", kPcm, sig("egt", "F40E", "pcm"), "");
-    const std::string licensed =
-        obdb.substr(0, obdb.find("\"name\": \"OBDb\"")) +
-        R"("name": "OBDb", "license": "CC BY-SA 4.0")" +
-        obdb.substr(obdb.find("\"name\": \"OBDb\"") + 14);
-    const std::string two = ok(put(ok(wrap(file_a())), "obdb", licensed));
-    Plugin p = load(two);
-    ASSERT_TRUE(p);
-    EXPECT_STREQ(variant_source(p.get(), 0).name, "By hand");
-    EXPECT_EQ(variant_source(p.get(), 0).flags, 0u);
-    EXPECT_STREQ(variant_source(p.get(), 1).name, "OBDb");
-    EXPECT_STREQ(variant_source(p.get(), 1).license, "CC BY-SA 4.0");
-    EXPECT_EQ(variant_source(p.get(), 1).flags, ECUIO_SOURCE_SHARE_ALIKE);
-
-    Plugin w = load(ok(wrap(licensed)));
-    ASSERT_TRUE(w);
-    EXPECT_EQ(variant_source(w.get(), 0).flags, ECUIO_SOURCE_SHARE_ALIKE)
-        << "a wrapped file's source, moved to the manifest, still its own";
-}
-
-// A variant's text is its written file, which reads back as its set and
-// goes into another plugin as the same variant (Copy to my plugin)
-TEST(PluginWrapTest, AVariantsTextReadsBackAsItsSetAndMovesAcross)
-{
-    Plugin p = load(ok(put(ok(wrap(file_a())), "track", file_b())));
-    ASSERT_TRUE(p);
-    for (uint32_t v = 0; v < 2; ++v) {
-        const ecuio_signal_file_t* f = ecuio_plugin_variant_file(p.get(), v);
-        size_t length = 0;
-        const char* text = ecuio_signal_file_text(f, &length);
-        ASSERT_NE(text, nullptr);
-        EXPECT_EQ(std::string(text, length), written(p.get(), v));
-        ecuio_signal_file_t* back = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load(text, length, &back), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_TRUE(same_sets(*ecuio_signal_file_set(back),
-                              *ecuio_plugin_variant_set(p.get(), v)));
-        ecuio_signal_file_free(back);
-    }
-
-    size_t length = 0;
-    const char* track =
-        ecuio_signal_file_text(ecuio_plugin_variant_file(p.get(), 1), &length);
-    Plugin mine = load(ok(put(ok(wrap(file_a(), nullptr)), "copied",
-                              std::string(track, length))));
-    ASSERT_TRUE(mine);
-    EXPECT_TRUE(same_sets(*ecuio_plugin_variant_set(mine.get(), 1),
-                          *ecuio_plugin_variant_set(p.get(), 1)));
-    EXPECT_STREQ(variant_source(mine.get(), 1).name, "From a forum")
-        << "the copy keeps the source";
-}

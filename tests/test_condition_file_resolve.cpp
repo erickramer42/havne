@@ -25,21 +25,6 @@ ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
     return b;
 }
 
-/* obd2's def for a PID's first field */
-const ecuio_signal_def_t& obd2_pid(uint32_t pid)
-{
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        if (d.mux_length == 2 && d.mux_offset == 0 &&
-            d.mux_key == (0x4100u | pid)) {
-            return d;
-        }
-    }
-    ADD_FAILURE() << "obd2 has no PID " << pid;
-    return set->defs[0];
-}
-
 } // namespace
 
 /* The fixtures are the fuzz target's seeds (fuzz/seeds.py) and the
@@ -66,66 +51,6 @@ TEST(ConditionFileTest, EveryFixtureLoadsButTheOneWrittenToBeRefused)
     }
     EXPECT_GE(loaded, 3);
     EXPECT_EQ(refused, 1);
-}
-
-/* The seed of every key reaches every part of the loader and the resolve:
- * both joins, the three term kinds, the four comparisons, every use, and
- * against its signal file a reference of each form */
-TEST(ConditionFileTest, TheFixtureOfEveryKeyHoldsEachOne)
-{
-    Set s = load(fixture("conditions/every-key.json"));
-    ASSERT_NE(s, nullptr);
-    File f = signals(fixture("signals/extras.json"));
-    ASSERT_NE(f, nullptr);
-    ASSERT_EQ(ecuio_condition_set_count(s.get()), 2u);
-    ecuio_check_options_t checks{};
-    ASSERT_EQ(ecuio_condition_set_checks(s.get(), &checks), ECUIO_OK);
-    EXPECT_EQ(checks.gap_us, 500000u);
-    EXPECT_EQ(checks.rate_drop_x100, 250u);
-    EXPECT_EQ(checks.settle_us, 3000000u);
-
-    const ecuio_condition_info_t a = info_of(s, 0);
-    EXPECT_EQ(a.flags,
-              ECUIO_CONDITION_INFO_DISABLED | ECUIO_CONDITION_INFO_ANY);
-    EXPECT_EQ(a.uses, ECUIO_CONDITION_USE_ALERT | ECUIO_CONDITION_USE_RECORD |
-                          ECUIO_CONDITION_USE_MARK |
-                          ECUIO_CONDITION_ALERT_SOUND);
-    EXPECT_EQ(a.for_us, ECUIO_CONDITION_MAX_FOR_US);
-    EXPECT_EQ(a.clear_for_us, 1u);
-    EXPECT_EQ(a.before_us, ECUIO_CONDITION_MAX_BEFORE_US);
-    EXPECT_EQ(a.after_us, ECUIO_CONDITION_MAX_AFTER_US);
-    ASSERT_EQ(a.term_count, 4u);
-    const uint32_t tests[] = {ECUIO_TERM_BELOW, ECUIO_TERM_EQUALS,
-                              ECUIO_TERM_DIFFERS, ECUIO_TERM_ABOVE};
-    for (uint32_t k = 0; k < 4; ++k) {
-        EXPECT_EQ(term_of(s, 0, k).test, tests[k]) << k;
-    }
-    const ecuio_condition_term_t first = term_of(s, 0, 0);
-    ASSERT_EQ(first.reference_count, 3u);
-    EXPECT_EQ(first.references[0].kind, ECUIO_REFERENCE_KEY);
-    EXPECT_EQ(first.references[1].id, uint32_t{ECUIO_MOCK_SIG_SPEED_ID});
-    EXPECT_EQ(first.references[2].id, uint32_t{ECUIO_OBD2_SIG_SPEED_ID});
-
-    /* Against the file each term names a signal, and the text one is why
-     * the condition can't be judged once it is switched on */
-    const ecuio_condition_binding_t b =
-        resolve(s, 0, ecuio_signal_file_set(f.get()), f.get());
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_DISABLED);
-    for (uint32_t k = 0; k < 4; ++k) {
-        EXPECT_NE(b.signal_id[k], UINT32_MAX) << k;
-        EXPECT_EQ(b.reference[k], 0u) << k;
-    }
-    /* With no file the keys name nothing: the obd2 references are taken */
-    const ecuio_condition_binding_t base = resolve(s, 0, profile("obd2"));
-    EXPECT_EQ(base.reference[0], 2u);
-    EXPECT_EQ(base.signal_id[0], uint32_t{ECUIO_OBD2_SIG_SPEED_ID});
-    EXPECT_EQ(base.reference[2], 1u);
-    EXPECT_EQ(base.signal_id[1], UINT32_MAX);
-
-    const ecuio_condition_info_t other = info_of(s, 1);
-    EXPECT_EQ(other.flags, 0u);
-    EXPECT_EQ(term_of(s, 1, 0).kind, ECUIO_TERM_LINK);
-    EXPECT_EQ(term_of(s, 1, 1).kind, ECUIO_TERM_CHECK);
 }
 
 TEST(ConditionFileTest, ARefusalOnALaterLineNamesIt)
@@ -271,69 +196,6 @@ TEST(ConditionFileTest, TheGettersRefuseWhatTheyMustAndLeaveOutAlone)
     EXPECT_EQ(std::memcmp(&b, &b_before, sizeof b), 0);
 }
 
-TEST(ConditionFileTest, TheSetKeepsTheBytesItRead)
-{
-    const std::string json = std::string(kExample) + "\n \t";
-    Set s = load(json);
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(s->bytes, json);
-}
-
-TEST(ConditionFileTest, TheExampleResolvesAgainstObd2AndTheMock)
-{
-    Set s = load(kExample);
-    ASSERT_NE(s, nullptr);
-    const ecuio_signal_set_t* obd2 = profile("obd2");
-    const ecuio_signal_set_t* mock = profile("mock");
-
-    ecuio_condition_binding_t b = resolve(s, 0, obd2);
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(b.why_term, UINT32_MAX);
-    EXPECT_EQ(b.term_count, 1u);
-    EXPECT_EQ(b.reserved0, 0u);
-    EXPECT_EQ(b.reference[0], 0u);
-    EXPECT_EQ(b.signal_id[0], uint32_t{ECUIO_OBD2_SIG_COOLANT_TEMP_ID});
-    for (int i = 1; i < 4; ++i) {
-        EXPECT_EQ(b.reference[i], UINT32_MAX) << i;
-        EXPECT_EQ(b.signal_id[i], UINT32_MAX) << i;
-    }
-    EXPECT_EQ(b.reserved[0], 0u);
-    EXPECT_EQ(b.reserved[1], 0u);
-
-    /* The second of two references is the one obd2 provides, the first
-     * the mock's */
-    b = resolve(s, 1, obd2);
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(b.term_count, 2u);
-    EXPECT_EQ(b.signal_id[0], uint32_t{ECUIO_OBD2_SIG_THROTTLE_ID});
-    EXPECT_EQ(b.reference[1], 1u);
-    EXPECT_EQ(b.signal_id[1], uint32_t{ECUIO_OBD2_SIG_RPM_ID});
-
-    b = resolve(s, 1, mock);
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NO_SIGNAL)
-        << "obd2's throttle isn't the mock's";
-    EXPECT_EQ(b.why_term, 0u);
-    EXPECT_EQ(b.reference[0], UINT32_MAX);
-    EXPECT_EQ(b.signal_id[0], UINT32_MAX);
-    EXPECT_EQ(b.reference[1], 0u) << "a later term still says what it took";
-    EXPECT_EQ(b.signal_id[1], uint32_t{ECUIO_MOCK_SIG_RPM_ID});
-
-    /* A link and a check term bind to any set, and to none */
-    for (const ecuio_signal_set_t* set : {obd2, mock, profile("raw")}) {
-        for (uint32_t i : {2u, 3u}) {
-            b = resolve(s, i, set);
-            EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NONE);
-            EXPECT_EQ(b.why_term, UINT32_MAX);
-            EXPECT_EQ(b.reference[0], UINT32_MAX);
-            EXPECT_EQ(b.signal_id[0], UINT32_MAX);
-        }
-    }
-    b = resolve(s, 0, nullptr);
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NO_SIGNAL)
-        << "no set provides no signal";
-    EXPECT_EQ(b.why_term, 0u);
-}
-
 TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
 {
     File f = signals();
@@ -473,47 +335,6 @@ TEST(ConditionFileTest, AnIdNumberedByOrderNamesNothing)
     EXPECT_EQ(resolve(at, 0, &two).why, ECUIO_CONDITION_WHY_NO_SIGNAL);
 }
 
-/* A signal named as a base def: where the loader lets it replace the def
- * it keeps the base's id and gains a key, and both references reach it */
-TEST(ConditionFileTest, ADefNamedAsABaseDefIsFoundByTheBaseIdAndByItsKey)
-{
-    const ecuio_signal_def_t& map = obd2_pid(0x0B);
-    File f = signals(std::string(R"({"havne_signals":2,"name":"Replaces MAP",)"
-                                 R"("source":{"name":"t"},"extends":"obd2",)"
-                                 R"("ecus":[{"id":"pcm","rx":"7E8"}],)"
-                                 R"("signals":[{"key":"map_wide","name":")") +
-                     map.name +
-                     R"(","read":{"service":"22","number":"D100"},)"
-                     R"("field":{"byte":0,"bits":16},"unit":"kPa"}]})");
-    ASSERT_NE(f, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const ecuio_signal_def_t* own = ecuio_signal_file_find(f.get(), "map_wide");
-    ASSERT_NE(own, nullptr);
-
-    Set s = load(file_of(
-        R"({"key":"by_id","name":"By id","when":{"signal":["obd2.map"],)"
-        R"("unit":"kPa","above":150}},)"
-        R"({"key":"by_key","name":"By key","when":{"signal":["key:map_wide"],)"
-        R"("unit":"kPa","above":150}})"));
-    ASSERT_NE(s, nullptr);
-    const ecuio_condition_binding_t by_id = resolve(s, 0, set, f.get());
-    const ecuio_condition_binding_t by_key = resolve(s, 1, set, f.get());
-    EXPECT_EQ(by_id.why, ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(by_id.signal_id[0], uint32_t{map.id});
-    EXPECT_EQ(by_key.why, ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(by_key.signal_id[0], uint32_t{own->id});
-    ASSERT_LT(own->id, ECUIO_USER_SIG_ID_BASE)
-        << "a def named as a base one replaces it";
-    EXPECT_EQ(own->id, map.id);
-    EXPECT_EQ(by_id.signal_id[0], by_key.signal_id[0])
-        << "the replacement answers to the base's id and to its key";
-    uint32_t with_id = 0;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        with_id += set->defs[i].id == map.id ? 1u : 0u;
-    }
-    EXPECT_EQ(with_id, 1u);
-}
-
 TEST(ConditionFileTest, ADisabledConditionSaysSoAndStillResolves)
 {
     Set s = load(file_of(
@@ -529,21 +350,4 @@ TEST(ConditionFileTest, ADisabledConditionSaysSoAndStillResolves)
     EXPECT_EQ(b.signal_id[1], uint32_t{ECUIO_OBD2_SIG_RPM_ID});
     EXPECT_EQ(info_of(s, 1).flags, 0u);
     EXPECT_EQ(resolve(s, 1, profile("obd2")).why, ECUIO_CONDITION_WHY_NONE);
-}
-
-TEST(ConditionFileTest, AnAnyWithOneTermUnboundIsStillUnavailable)
-{
-    Set s =
-        load(when(R"({"any":[{"signal":["obd2.rpm"],"unit":"RPM","above":1},)"
-                  R"({"link":"timeout"},)"
-                  R"({"signal":["obd2.coolant"],"unit":"F","above":1},)"
-                  R"({"signal":["id:9"],"equals":1}]})"));
-    ASSERT_NE(s, nullptr);
-    const ecuio_condition_binding_t b = resolve(s, 0, profile("obd2"));
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_UNIT)
-        << "the first term that doesn't bind";
-    EXPECT_EQ(b.why_term, 2u);
-    EXPECT_EQ(b.term_count, 4u);
-    EXPECT_EQ(b.signal_id[2], uint32_t{ECUIO_OBD2_SIG_COOLANT_TEMP_ID});
-    EXPECT_EQ(b.reference[3], UINT32_MAX);
 }

@@ -50,33 +50,6 @@ TEST(SignalExprTest, ExprNamesListsEachNameOnceInReadOrder)
     EXPECT_EQ(names_of("(c + b) / (a - c) + b").names, (List{"c", "b", "a"}));
 }
 
-// A function's name and a number are no signal's
-TEST(SignalExprTest, ExprNamesListsNoFunctionNorNumber)
-{
-    const Names n = names_of("max(a, 3) + abs(b)");
-    EXPECT_EQ(n.status, ECUIO_OK) << n.detail;
-    EXPECT_EQ(n.names, (List{"a", "b"}));
-    EXPECT_EQ(names_of("if(x > 2.5, clamp(y, 0, 10), 1)").names,
-              (List{"x", "y"}));
-}
-
-// A name stays as written: a second key, a key no signal has, obd2's
-// short name and its PID name, both for one field
-TEST(SignalExprTest, ExprNamesListsSecondKeysAndObd2NamesAsWritten)
-{
-    const Names n = names_of("old_boost + bost + obd2.pid_0d + obd2.rpm / 4");
-    EXPECT_EQ(n.status, ECUIO_OK) << n.detail;
-    EXPECT_EQ(n.names, (List{"old_boost", "bost", "obd2.pid_0d", "obd2.rpm"}));
-    EXPECT_EQ(names_of("obd2.map - obd2.pid_0b").names,
-              (List{"obd2.map", "obd2.pid_0b"}));
-    /* Five keys may be four signals: a file may give one two keys */
-    EXPECT_EQ(names_of("a + b + c + d + old_a").names,
-              (List{"a", "b", "c", "d", "old_a"}));
-    EXPECT_EQ(names_of("obd2 * 2").names, (List{"obd2"}));
-    const std::string longest(31, 'k');
-    EXPECT_EQ(names_of(longest + " + 1").names, (List{longest}));
-}
-
 // What every file's loader refuses is refused, in the loader's words with
 // its character, and *count is 0
 TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)

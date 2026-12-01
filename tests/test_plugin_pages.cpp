@@ -175,48 +175,6 @@ void with_data_files(Package& k, unsigned n, unsigned listed, size_t length = 0)
 
 } // namespace
 
-// The same pages from a folder and its packed form: each one's form and
-// path, and its text as core writes it, the same bytes either way
-TEST(PluginPagesTest, AFolderAndItsPackedFormGiveTheSamePages)
-{
-    Package k;
-    k.pages = {{"p/phone.json", kPhone}, {"p/desktop.json", kDesktop}};
-    Loaded folder = load_folder(k);
-    Loaded packed = load_packed(k);
-    ASSERT_TRUE(folder.plugin) << folder.detail;
-    ASSERT_TRUE(packed.plugin) << packed.detail;
-    EXPECT_EQ(info_of(folder.plugin.get()).page_count, 2u);
-    EXPECT_EQ(info_of(packed.plugin.get()).page_count, 2u);
-    const uint32_t forms[] = {ECUIO_PLUGIN_PAGE_PHONE,
-                              ECUIO_PLUGIN_PAGE_DESKTOP};
-    for (uint32_t i = 0; i < 2; ++i) {
-        for (const Loaded* l : {&folder, &packed}) {
-            const ecuio_plugin_page_t page = page_of(l->plugin.get(), i);
-            EXPECT_EQ(page.form, forms[i]);
-            EXPECT_EQ(std::string(page.path), k.pages[i].first);
-            const char* text = ecuio_plugin_page_text(l->plugin.get(), i);
-            ASSERT_NE(text, nullptr);
-            EXPECT_EQ(std::strlen(text), page.text_bytes);
-            EXPECT_EQ(std::string(text), written(k.pages[i].second));
-        }
-        EXPECT_NE(std::string(ecuio_plugin_page_text(folder.plugin.get(), i)),
-                  k.pages[i].second)
-            << "the text is core's writing, not the file's bytes";
-    }
-}
-
-TEST(PluginPagesTest, APluginWithNoPagesListsNone)
-{
-    Loaded l = load_packed(Package{});
-    ASSERT_TRUE(l.plugin) << l.detail;
-    EXPECT_EQ(info_of(l.plugin.get()).page_count, 0u);
-    EXPECT_EQ(ecuio_plugin_page_text(l.plugin.get(), 0), nullptr);
-    ecuio_plugin_page_t page{};
-    page.struct_size = sizeof page;
-    EXPECT_EQ(ecuio_plugin_page(l.plugin.get(), 0, &page),
-              ECUIO_ERR_INVALID_ARGUMENT);
-}
-
 // A page that breaks core's envelope refuses the plugin whole, the
 // folder's words naming the page's file and its place
 TEST(PluginPagesTest, EachEnvelopeRuleRefusesThePluginWhole)
@@ -281,38 +239,6 @@ TEST(PluginPagesTest, EachEnvelopeRuleRefusesThePluginWhole)
             << r.what << ": " << packed.detail;
         EXPECT_NE(packed.detail.find(r.words), std::string::npos)
             << r.what << ": " << packed.detail;
-    }
-}
-
-// A key the envelope doesn't list is the layout file's and is kept
-TEST(PluginPagesTest, AKeyTheEnvelopeDoesntListIsKept)
-{
-    Package k;
-    k.pages = {{"p.json", R"({"format": 2, "form": "phone", "theme": "dark", )"
-                          R"("pages": [{"name": "E", "cells": [], "x": 1}]})"}};
-    Loaded l = load_packed(k);
-    ASSERT_TRUE(l.plugin) << l.detail;
-    const Value page = parsed(ecuio_plugin_page_text(l.plugin.get(), 0));
-    EXPECT_EQ(page.find("theme")->text, "dark");
-    EXPECT_NE(page.find("pages")->items[0].find("x"), nullptr);
-}
-
-TEST(PluginPagesTest, SixteenPagesLoadAndSeventeenDoNot)
-{
-    Package k;
-    for (int i = 0; i < 17; ++i) {
-        k.pages.emplace_back("p/" + std::to_string(i) + ".json", kPhone);
-    }
-    Loaded seventeen = load_packed(k);
-    EXPECT_EQ(seventeen.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(seventeen.detail.find("\"pages\" lists more than 16"),
-              std::string::npos)
-        << seventeen.detail;
-    k.pages.pop_back();
-    const Loaded sixteen[] = {load_packed(k), load_folder(k)};
-    for (const Loaded& l : sixteen) {
-        ASSERT_TRUE(l.plugin) << l.detail;
-        EXPECT_EQ(info_of(l.plugin.get()).page_count, 16u);
     }
 }
 

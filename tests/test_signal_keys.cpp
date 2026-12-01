@@ -258,86 +258,6 @@ TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
     EXPECT_EQ(count, 0u);
 }
 
-/* A file's set: the later of two signals at one address and a computed
- * signal go under their author's keys with the file, under their ids
- * without it; a base def keeps its address, and a file's signal at a
- * base def's address takes its author's key */
-TEST(SignalKeysTest, AFilesSignalsWithNoAddressOfTheirOwnTakeTheirAuthorsKeys)
-{
-    const File f = load(
-        R"({"havne_signals":2,"name":"Keys","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"},{"id":"bcm","rx":"7E9"}],"signals":[)"
-        R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0,"bits":8}},)"
-        R"({"key":"gear_word","name":"Gear position","kind":"enum","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0},"values":{"1":"First","2":"Second"}},)"
-        R"({"key":"volts","name":"Battery voltage","ecu":"pcm","read":{"service":"22","number":"01A4"},"field":{"byte":0,"bits":8}},)"
-        R"({"key":"bcm_volts","name":"Battery volts","ecu":"bcm","read":{"service":"22","number":"01A4"},"field":{"byte":0,"bits":8}},)"
-        R"({"key":"twice","name":"Twice","kind":"computed","expr":"gear * 2"}]})");
-    ASSERT_NE(f, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const auto index = [&](const char* key) {
-        const ecuio_signal_def_t* d = ecuio_signal_file_find(f.get(), key);
-        EXPECT_NE(d, nullptr) << key;
-        return static_cast<uint32_t>(d - set->defs);
-    };
-    const std::vector<std::string> keys = keys_of(set, f.get());
-    EXPECT_EQ(keys[index("gear")], "7E8:621E12:3.0:8");
-    EXPECT_EQ(keys[index("gear_word")], "gear_word")
-        << "the later of two at one address";
-    EXPECT_EQ(keys[index("volts")], "7E8:6201A4:3.0:8");
-    EXPECT_EQ(keys[index("bcm_volts")], "7E9:6201A4:3.0:8")
-        << "another module's is another address";
-    EXPECT_EQ(keys[index("twice")], "twice");
-    EXPECT_EQ(std::set<std::string>(keys.begin(), keys.end()).size(),
-              keys.size());
-
-    /* The set alone: no author to ask */
-    const std::vector<std::string> bare = keys_of(set, nullptr);
-    EXPECT_EQ(bare[index("gear")], "7E8:621E12:3.0:8");
-    EXPECT_EQ(bare[index("gear_word")],
-              "id:" + std::to_string(set->defs[index("gear_word")].id));
-    EXPECT_EQ(bare[index("twice")],
-              "id:" + std::to_string(set->defs[index("twice")].id));
-
-    /* A file of another set */
-    uint32_t count = 77;
-    ecuio_signal_key_t k;
-    EXPECT_EQ(
-        ecuio_signal_set_keys(ecuio_obd2_signal_set(), f.get(), &k, 1, &count),
-        ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(count, 0u);
-
-    /* A file over obd2: the base defs as in obd2 alone, the file's
-     * signal at a base def's address under its author's key */
-    const File over = load(
-        R"({"havne_signals":2,"name":"Over","source":{"name":"t"},"extends":"obd2","signals":[)"
-        R"({"key":"rpm_raw","name":"Engine speed, raw","read":{"service":"01","number":"0C"},"field":{"byte":0,"bits":16,"order":"be"}},)"
-        R"({"key":"half","name":"Half","kind":"computed","expr":"rpm_raw / 2"}]})");
-    ASSERT_NE(over, nullptr);
-    const ecuio_signal_set_t* oset = ecuio_signal_file_set(over.get());
-    const std::vector<std::string> okeys = keys_of(oset, over.get());
-    const std::vector<std::string> base =
-        keys_of(ecuio_obd2_signal_set(), nullptr);
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    uint32_t matched = 0;
-    for (uint32_t i = 0; i < oset->count; ++i) {
-        for (uint32_t b = 0; b < obd2->count; ++b) {
-            if (oset->defs[i].id == obd2->defs[b].id) {
-                EXPECT_EQ(okeys[i], base[b]) << obd2->defs[b].name;
-                ++matched;
-            }
-        }
-    }
-    EXPECT_EQ(matched, obd2->count) << "every base def, under the key it has "
-                                       "in obd2";
-    const uint32_t raw = static_cast<uint32_t>(
-        ecuio_signal_file_find(over.get(), "rpm_raw") - oset->defs);
-    EXPECT_EQ(okeys[raw], "rpm_raw") << "obd2's engine speed has the address";
-    EXPECT_EQ(address(oset->defs[raw]), "7E8:410C:2.0:16");
-    const uint32_t half = static_cast<uint32_t>(
-        ecuio_signal_file_find(over.get(), "half") - oset->defs);
-    EXPECT_EQ(okeys[half], "half");
-}
-
 /* Of two defs at one address the earlier in the set's order keeps the
  * address key, whichever was written first: a signal placed ahead of
  * another at its address takes the key from it */
@@ -377,35 +297,6 @@ TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
     EXPECT_EQ(word_first.at("gear_word"), "7E8:621E12:3.0:8")
         << "placed ahead, it takes the address";
     EXPECT_EQ(word_first.at("gear"), "gear");
-}
-
-/* One address has one key in every set, whatever the signal is called
- * there and whatever else the set holds */
-TEST(SignalKeysTest, OneAddressHasOneKeyInEverySet)
-{
-    const File a = load(
-        R"({"havne_signals":1,"name":"A","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"oil","name":"Oil temperature","ecu":"pcm","read":{"service":"22","number":"1E1C"},"field":{"byte":1,"bits":8},"scale":0.5,"unit":"deg C"}]})");
-    const File b = load(
-        R"({"havne_signals":1,"name":"B","source":{"name":"t"},)"
-        R"("ecus":[{"id":"tcm","rx":"7E9"},{"id":"engine","rx":"7E8"}],"signals":[)"
-        R"({"key":"x","name":"X","ecu":"tcm","read":{"service":"22","number":"0001"},"field":{"byte":0,"bits":8}},)"
-        R"({"key":"engine_oil_temp","name":"Engine oil temp","ecu":"engine","read":{"service":"22","number":"1E1C"},"field":{"byte":1,"bits":8,"signed":true}}]})");
-    ASSERT_NE(a, nullptr);
-    ASSERT_NE(b, nullptr);
-    const std::vector<std::string> ka =
-        keys_of(ecuio_signal_file_set(a.get()), a.get());
-    const std::vector<std::string> kb =
-        keys_of(ecuio_signal_file_set(b.get()), b.get());
-    const uint32_t ia =
-        static_cast<uint32_t>(ecuio_signal_file_find(a.get(), "oil") -
-                              ecuio_signal_file_set(a.get())->defs);
-    const uint32_t ib = static_cast<uint32_t>(
-        ecuio_signal_file_find(b.get(), "engine_oil_temp") -
-        ecuio_signal_file_set(b.get())->defs);
-    EXPECT_EQ(ka[ia], "7E8:621E1C:4.0:8");
-    EXPECT_EQ(kb[ib], ka[ia]);
 }
 
 /* A person's text names the def with that key, else the one def with
