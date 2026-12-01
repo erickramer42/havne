@@ -41,6 +41,7 @@ constexpr Command kCommands[] = {
     {"layout", cmd_layout},
     {"signals", cmd_signals},
     {"dump", cmd_dump},
+    {"dumps", cmd_dumps},
     {"flash", cmd_flash},
     {"restore", cmd_restore},
     {"recover", cmd_recover},

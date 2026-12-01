@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace cli {
 
@@ -158,6 +159,151 @@ inline void dump_line(Line& l, const ecuio_operation_state_t& s,
         l.raw("null");
     }
     dump_volts_keys(l, s);
+    l.ch('}');
+}
+
+struct CopyCheck {
+    bool opened = false;
+    bool ok = false;
+    std::string words;
+    std::string name;
+    ecuio_dump_info_t info{};
+    std::vector<ecuio_dump_range_t> ranges;
+};
+
+inline std::string lower_hex(const uint8_t* p, size_t n)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string out;
+    for (size_t i = 0; i < n; ++i) {
+        out += digits[p[i] >> 4];
+        out += digits[p[i] & 0x0F];
+    }
+    return out;
+}
+
+inline std::string copy_contents(const CopyCheck& c)
+{
+    std::string key = lower_hex(c.info.image_sha256, 32);
+    char part[48];
+    for (const ecuio_dump_range_t& r : c.ranges) {
+        std::snprintf(part, sizeof part, ",%llx:%llx",
+                      static_cast<unsigned long long>(r.address),
+                      static_cast<unsigned long long>(r.bytes));
+        key += part;
+    }
+    return key;
+}
+
+inline size_t copy_line_bytes(const CopyCheck& c, const std::string& path)
+{
+    return 1024 + Line::string_bytes(path.c_str()) +
+           Line::string_bytes(c.words.c_str()) + 128 * c.ranges.size();
+}
+
+inline void copy_ranges(Line& l, const CopyCheck& c)
+{
+    l.ch('[');
+    for (size_t i = 0; i < c.ranges.size(); ++i) {
+        const ecuio_dump_range_t& r = c.ranges[i];
+        char address[24];
+        std::snprintf(address, sizeof address, "%08llX",
+                      static_cast<unsigned long long>(r.address));
+        l.raw(i ? ",{" : "{");
+        l.key("name");
+        l.string(r.name, sizeof r.name);
+        l.key("address");
+        l.string(address, std::strlen(address));
+        l.key("bytes");
+        l.u64(r.bytes);
+        l.ch('}');
+    }
+    l.ch(']');
+}
+
+/* Room: copy_line_bytes */
+inline void copy_line(Line& l, const CopyCheck& c, const std::string& path)
+{
+    l.raw("{\"type\":\"copy\"");
+    l.key("path");
+    l.string(path.data(), path.size());
+    l.key("ok");
+    l.raw(c.ok ? "true" : "false");
+    l.key("words");
+    dump_text_or_null(l, c.words.c_str());
+    l.key("name");
+    dump_text_or_null(l, c.name.c_str());
+    l.key("sha256");
+    const std::string hash = dump_name_hash(c.name.c_str());
+    dump_text_or_null(l, hash.c_str());
+    if (!c.opened) {
+        l.ch('}');
+        return;
+    }
+    l.key("rx");
+    l.hex_id(c.info.rx_id);
+    l.key("tx");
+    l.hex_id(c.info.tx_id);
+    l.key("utc");
+    l.u64(c.info.utc);
+    l.key("bytes");
+    l.u64(c.info.image_bytes);
+    l.key("image_sha256");
+    const std::string image = lower_hex(c.info.image_sha256, 32);
+    l.string(image.data(), image.size());
+    l.key("ranges");
+    copy_ranges(l, c);
+    l.key("plugin");
+    dump_text_or_null(l, c.info.plugin_id);
+    l.key("operation");
+    dump_text_or_null(l, c.info.operation);
+    l.ch('}');
+}
+
+struct CopyCompare {
+    size_t files = 0;
+    size_t verified = 0;
+    size_t contents = 0;
+    bool identical() const
+    {
+        return files > 1 && verified == files && contents == 1;
+    }
+};
+
+inline CopyCompare compare_copies(const std::vector<CopyCheck>& copies)
+{
+    CopyCompare cmp;
+    cmp.files = copies.size();
+    std::vector<std::string> seen;
+    for (const CopyCheck& c : copies) {
+        if (!c.ok) {
+            continue;
+        }
+        ++cmp.verified;
+        const std::string key = copy_contents(c);
+        bool known = false;
+        for (const std::string& s : seen) {
+            known = known || s == key;
+        }
+        if (!known) {
+            seen.push_back(key);
+        }
+    }
+    cmp.contents = seen.size();
+    return cmp;
+}
+
+inline void compare_line(Line& l, const CopyCompare& cmp)
+{
+    l.raw("{\"type\":\"compare\"");
+    l.key("files");
+    l.u64(cmp.files);
+    l.key("verified");
+    l.u64(cmp.verified);
+    l.key("contents");
+    l.u64(cmp.contents);
+    l.key("identical");
+    l.raw(cmp.identical() ? "true" : "false");
     l.ch('}');
 }
 

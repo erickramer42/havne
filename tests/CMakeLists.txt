@@ -1266,16 +1266,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        # An ASan core can't load into a Python without the ASan runtime.
-        if(TARGET ecuio AND NOT "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS}" MATCHES "-fsanitize")
-            set(_cli_dump_core $<TARGET_FILE:ecuio>)
-        else()
-            set(_cli_dump_core -)
-        endif()
         add_test(NAME CliDumpTest.ACopyIsKeptAndReadsBack
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} saved
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                    ${_cli_dump_core})
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
         add_test(NAME CliDumpTest.WhatARunNeedsIsAskedFirst
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} refusals
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
@@ -1310,7 +1303,7 @@ if(TARGET havne-cli)
             add_test(NAME CliDumpTest.AKernelReadWarnsAndKeepsTheCode
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} kernel
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core} $<TARGET_FILE:fake_j2534>)
+                        $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliDumpTest.AKernelReadWarnsAndKeepsTheCode
                 PROPERTIES TIMEOUT 180)
             add_executable(cli_write_fixture cli_write_fixture.cpp)
@@ -1346,12 +1339,10 @@ if(TARGET havne-cli)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core})
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
             add_test(NAME CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} chain
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core})
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
             set_tests_properties(
                 CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
                 CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
@@ -1710,7 +1701,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
         "the plugin declares no plan 'none'")
-    set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
+    app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
+        "dumps takes verify <file>")
+    set(_cli_sha0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
     app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
     app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
         "flash|mock://x|--image|${_cli_sha}" "--plugin <pkg>")

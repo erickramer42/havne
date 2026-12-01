@@ -1,4 +1,3 @@
-import ctypes
 import hashlib
 import json
 import os
@@ -76,36 +75,47 @@ def kept(d):
     return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
 
 
-def read_back(lib_path, path):
+def verify(cli, paths):
+    code, out, err = run(cli, ["dumps", "verify"] + paths)
+    rows = rows_of(out)
+    return code, of_type(rows, "copy"), of_type(rows, "compare"), err
+
+
+def read_back(cli, path):
     with open(path, "rb") as f:
         whole = f.read()
     name = os.path.basename(path)
-    if not name.endswith(".havnedump") or \
-            hashlib.sha256(whole).hexdigest() != name[-74:-10]:
+    if not name.endswith(".havnedump") or             hashlib.sha256(whole).hexdigest() != name[-74:-10]:
         return f"the name doesn't hold the file's checksum: {name}"
-    if lib_path == "-":
-        return None
-    lib = ctypes.CDLL(lib_path)
-    lib.ecuio_dump_open.restype = ctypes.c_int
-    lib.ecuio_dump_open.argtypes = [ctypes.c_char_p,
-                                    ctypes.POINTER(ctypes.c_void_p)]
-    lib.ecuio_dump_verify.restype = ctypes.c_int
-    lib.ecuio_dump_verify.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
-                                      ctypes.c_void_p, ctypes.c_char_p,
-                                      ctypes.c_size_t]
-    lib.ecuio_dump_close.argtypes = [ctypes.c_void_p]
-    handle = ctypes.c_void_p()
-    if lib.ecuio_dump_open(path.encode("utf-8"), ctypes.byref(handle)) != 0:
-        return "ecuio_dump_open refused the copy"
-    out = ctypes.create_string_buffer(256)
-    st = lib.ecuio_dump_verify(handle, None, None, out, 256)
-    lib.ecuio_dump_close(handle)
-    if st != 0 or out.value.decode() != name:
-        return f"ecuio_dump_verify: {st} {out.value!r}"
+    code, copies, compares, err = verify(cli, [path])
+    if code != 0 or compares or [c.get("ok") for c in copies] != [True] or             copies[0]["name"] != name or copies[0]["sha256"] != name[-74:-10]:
+        return f"dumps verify: exit {code} {copies!r} {err!r}"
     return None
 
 
-def saved_case(cli, plain, lib_path, d):
+def verify_case(cli, path, d):
+    twin = os.path.join(d, "twin", os.path.basename(path))
+    bad = os.path.join(d, "bad", os.path.basename(path))
+    with open(path, "rb") as f:
+        whole = bytearray(f.read())
+    os.makedirs(os.path.dirname(twin))
+    with open(twin, "wb") as f:
+        f.write(whole)
+    whole[128] ^= 0xFF
+    os.makedirs(os.path.dirname(bad))
+    with open(bad, "wb") as f:
+        f.write(whole)
+    code, copies, compares, err = verify(cli, [path, twin])
+    if code != 0 or compares != [{"type": "compare", "files": 2, "verified": 2,
+                                  "contents": 1, "identical": True}] or             copies[0]["image_sha256"] != copies[1]["image_sha256"]:
+        return f"twins: exit {code} {copies!r} {compares!r} {err!r}"
+    code, copies, compares, err = verify(cli, [path, bad])
+    if code != 3 or [c["ok"] for c in copies] != [True, False] or             not copies[1]["words"] or copies[1]["sha256"] is not None or             not compares or compares[0]["identical"] or             "doesn't verify" not in err:
+        return f"tampered: exit {code} {copies!r} {compares!r} {err!r}"
+    return None
+
+
+def saved_case(cli, plain, d):
     sim = Sim(cli, "mock://sim?values=parked")
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
@@ -127,7 +137,7 @@ def saved_case(cli, plain, lib_path, d):
     if kept(d) != [dumps[0]["name"]] or dumps[0]["sha256"] not in \
             dumps[0]["name"] or dumps[0]["bytes"] != 2048:
         return f"saved: the folder holds {kept(d)!r} for {dumps[0]!r}"
-    return read_back(lib_path, dumps[0]["path"])
+    return read_back(cli, dumps[0]["path"]) or         verify_case(cli, dumps[0]["path"], d)
 
 
 def refusals_case(cli, plain, kernel, d):
@@ -296,7 +306,7 @@ def fake_env(dll_knobs):
     return env
 
 
-def kernel_case(cli, kernel, claimed, dll, lib_path, d):
+def kernel_case(cli, kernel, claimed, dll, d):
     uri = f"j2534://{dll}?profile=plugin.talker.base&identify=0&diagnose=0"
     knobs = {"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KERNEL": "1",
              "ECUIO_FAKE_VBATT": "11700"}
@@ -309,7 +319,7 @@ def kernel_case(cli, kernel, claimed, dll, lib_path, d):
             or dumps[0].get("bytes") != 4096 or warned.count("volts_low") != 1 \
             or "11.7 V" not in err:
         return f"kernel: exit {code} {dumps!r} {warned!r} {err!r}"
-    why = read_back(lib_path, dumps[0]["path"])
+    why = read_back(cli, dumps[0]["path"])
     if why:
         return why
     knobs = {"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KERNEL": "1",
@@ -388,7 +398,7 @@ def held_run(cli, package, iface, d, out):
     return code, of_type(rows_of(text), "dump"), err, sim.stats
 
 
-def held_case(cli, long_read, bare, lib_path, d):
+def held_case(cli, long_read, bare, d):
     """A programming session over an upload whose blocks wait 6 s each
     now and then, past the module's S3: kept by the 3E 80 alone, and
     lost without it"""
@@ -402,7 +412,7 @@ def held_case(cli, long_read, bare, lib_path, d):
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("bytes") != 16384 or stats.get("pending", 0) < 2:
         return f"held: exit {code} {dumps!r} {stats!r} {err!r}"
-    why = read_back(lib_path, dumps[0]["path"])
+    why = read_back(cli, dumps[0]["path"])
     if why:
         return why
     code, dumps, err, stats = held_run(cli, bare, iface, d, "bare")
@@ -491,7 +501,7 @@ def chain_reads(cli, package, uri, store, security, env):
     return None
 
 
-def chain_case(cli, writer, lib_path, d):
+def chain_case(cli, writer, d):
     iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
     if not os.path.exists(f"/sys/class/net/{iface}"):
         if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
@@ -533,7 +543,7 @@ def chain_case(cli, writer, lib_path, d):
             or "clear-modules" not in lines or "the closing" in err \
             or image_of(dumps[0]) != sim_code(8192):
         return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
-    return read_back(lib_path, dumps[0]["path"])
+    return read_back(cli, dumps[0]["path"])
 
 
 def fixtures(writer, d, held=False):
@@ -552,14 +562,12 @@ def main(argv):
     if len(argv) < 4:
         print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
               "clear|kernel|held|chain "
-              "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
-              "[<fake_j2534.dll>]")
+              "<havne-cli> <cli_dump_fixture> [<fake_j2534.dll>]")
         return 2
     case, cli, writer = argv[1], argv[2], argv[3]
-    lib_path = argv[4] if len(argv) > 4 else "-"
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
         if case == "chain":
-            why = chain_case(cli, writer, lib_path, d)
+            why = chain_case(cli, writer, d)
             print(f"FAIL  {why}" if why else "ok    chain")
             return 1 if why else 0
         packages = fixtures(writer, d, case == "held")
@@ -567,7 +575,7 @@ def main(argv):
         for package in packages:
             consent(cli, package, os.path.join(d, "consent.json"))
         if case == "saved":
-            why = saved_case(cli, plain, lib_path, d)
+            why = saved_case(cli, plain, d)
         elif case == "refusals":
             store = os.path.join(d, "none.json")
             code, out, err = run(cli, ["dump", "elm327://127.0.0.1:1"
@@ -587,10 +595,10 @@ def main(argv):
             why = late_out_case(cli, plain, d)
         elif case == "clear":
             why = clear_case(cli, writer, d)
-        elif case == "kernel" and len(argv) > 5:
-            why = kernel_case(cli, kernel, claimed, argv[5], lib_path, d)
+        elif case == "kernel" and len(argv) > 4:
+            why = kernel_case(cli, kernel, claimed, argv[4], d)
         elif case == "held":
-            why = held_case(cli, packages[3], packages[4], lib_path, d)
+            why = held_case(cli, packages[3], packages[4], d)
         else:
             print(f"FAIL  unknown case {case}")
             return 2
