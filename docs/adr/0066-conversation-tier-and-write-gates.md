@@ -2883,5 +2883,16 @@ the row for good: only a `33` rejoins, and only after an unlock.
   3 puts the channel's `10 03` ahead of every row; one answering 0
   leaves the rows to the default session, as the module chose.
 - **No row waits on a timer.** The entry's answer releases the rows, as
-  it does for the URI's session; a refused or unanswered entry reads on
-  in default, as ADR-0060 says.
+  it does for the URI's session; a refused entry reads on in default, as
+  ADR-0060 says.
+- **A `31` is asked again once.** A module that left its session
+  unnoticed (S3 run out on its side, a reset), or whose first `10 03`
+  went unanswered, refuses a session-gated DID `31`, where a `7E` or
+  `7F` would have said the session. So on a conversation's channel a
+  row that has answered before and is refused `31` in its session, or
+  any row refused `31` after an unanswered entry, sends the `10 03`
+  again and the row after it; only a second `31` drops the row. A row
+  that never answered in the session may simply lack the DID, and
+  entering again would lock a level opened meanwhile, so its `31` drops
+  it as before. The row asks so once until it answers, so it never
+  loops, and no such entry counts toward ADR-0060's abandon.
