@@ -618,6 +618,11 @@ ecuio_status_t ecuio_plugin_match(const ecuio_plugin_t* plugin,
 ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
                                      char* name, size_t cap);
 
+/* A merged set registered as name with plugin's conversation part */
+ecuio_status_t ecuio_plugin_register_merged(ecuio_plugin_t* plugin,
+                                            const ecuio_signal_file_t* merged,
+                                            const char* name);
+
 /*
  * The conversation tier (ADR-0066; "havne_plugin" 2): a plugin that
  * also carries a WebAssembly module and declares, in its manifest, which

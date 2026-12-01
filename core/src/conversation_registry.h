@@ -4,12 +4,12 @@
 //
 // A plugin's conversation part beside its registered sets (ADR-0066
 // section 2.4): nothing else maps a set back to the plugin that carries
-// it. ecuio_plugin_register keeps an immutable copy of the part under
-// each variant's set pointer; ecuio_session_create takes it with its
-// profile hold, before attach, and holds it for the session's life;
-// ecuio_plugin_free forgets the sets once no session holds one, and a
-// session's copy outlives that. A set registered under a caller's name
-// alone, never through ecuio_plugin_register, has no part.
+// it. ecuio_plugin_register and _register_merged keep an immutable copy
+// of the part under each set they register; ecuio_session_create takes it
+// with its profile hold, before attach, and holds it for the session's
+// life; ecuio_plugin_free (once no session holds a set), the set's last
+// unregister and a merged file's free forget it, and a session's copy
+// outlives that. A set registered under a caller's name alone has no part.
 
 #ifndef ECUIO_CONVERSATION_REGISTRY_H
 #define ECUIO_CONVERSATION_REGISTRY_H

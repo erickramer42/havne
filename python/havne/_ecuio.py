@@ -2564,6 +2564,7 @@ FUNCTIONS = {
     'ecuio_plugin_publisher': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_publisher_t)]),  # plugin.h
     'ecuio_plugin_put_variant': (c_int, [c_char_p, c_size_t, c_char_p, c_char_p, c_size_t, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_register': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
+    'ecuio_plugin_register_merged': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_signal_file_t), c_char_p]),  # plugin.h
     'ecuio_plugin_requires_core': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint16), POINTER(c_uint16), POINTER(c_uint16)]),  # plugin.h
     'ecuio_plugin_security_level': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_security_level_t)]),  # plugin.h
     'ecuio_plugin_service': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_service_t)]),  # plugin.h

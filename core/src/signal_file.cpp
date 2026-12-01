@@ -10,6 +10,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/signal_sets.h"
 #include "computed.h"
+#include "conversation_registry.h"
 #include "error_detail.h"
 #include "json.h"
 #include "request_engine.h"
@@ -772,6 +773,9 @@ const char* ecuio_signal_file_text(const ecuio_signal_file_t* file,
 
 void ecuio_signal_file_free(ecuio_signal_file_t* file)
 {
+    if (file != nullptr) {
+        ecuio_conversation_forget(ecuio_signal_file_set(file));
+    }
     delete file;
 }
 

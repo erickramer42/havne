@@ -183,6 +183,22 @@ ecuio_status_t keep_conversation(ecuio_plugin& p, const ecuio_signal_set_t* set,
     return ecuio_conversation_keep(set, p.conversation_part, added);
 }
 
+ecuio_status_t register_with_part(ecuio_plugin& p,
+                                  const ecuio_signal_set_t* set,
+                                  const char* name)
+{
+    bool added = false;
+    const ecuio_status_t kept = keep_conversation(p, set, &added);
+    if (kept != ECUIO_OK) {
+        return kept;
+    }
+    const ecuio_status_t rc = ecuio_profile_register(name, set, nullptr);
+    if (rc != ECUIO_OK && added) {
+        ecuio_conversation_forget(set);
+    }
+    return rc;
+}
+
 } // namespace
 
 extern "C" {
@@ -549,18 +565,9 @@ ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
     if (name != nullptr && cap < v.profile.size() + 1) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(v.file.get());
-    bool added = false;
-    const ecuio_status_t kept = keep_conversation(*plugin, set, &added);
-    if (kept != ECUIO_OK) {
-        return kept;
-    }
-    const ecuio_status_t rc =
-        ecuio_profile_register(v.profile.c_str(), set, nullptr);
+    const ecuio_status_t rc = register_with_part(
+        *plugin, ecuio_signal_file_set(v.file.get()), v.profile.c_str());
     if (rc != ECUIO_OK) {
-        if (added) {
-            ecuio_conversation_forget(set);
-        }
         return rc;
     }
     v.registered = true;
@@ -568,6 +575,21 @@ ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
         copy_out(v.profile, name, cap);
     }
     return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_register_merged(ecuio_plugin_t* plugin,
+                                            const ecuio_signal_file_t* merged,
+                                            const char* name)
+{
+    if (plugin == nullptr || merged == nullptr || name == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (!ecuio_sf::is_merged(*merged)) {
+        ecuio_detail_set("the file isn't a merged set: a plugin's own variant "
+                         "registers through ecuio_plugin_register");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    return register_with_part(*plugin, ecuio_signal_file_set(merged), name);
 }
 
 ecuio_status_t ecuio_plugin_free(ecuio_plugin_t* plugin)

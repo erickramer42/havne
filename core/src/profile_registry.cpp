@@ -2,6 +2,7 @@
 // Testing: UNIT: CoreTest (test_core); PluginTest (test_signals)
 
 #include "ecuio/profile.h"
+#include "conversation_registry.h"
 #include "error_detail.h"
 #include "profile_hold.h"
 #include "request_engine.h"
@@ -166,13 +167,29 @@ ecuio_status_t ecuio_profile_unregister(const char* name)
     if (is_built_in(name)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    const ecuio_signal_set_t* last = nullptr;
     try {
         std::lock_guard<std::mutex> lock(registry_mutex());
-        registry().erase(std::string(name));
-        return ECUIO_OK;
+        Registry& r = registry();
+        const auto it = r.find(std::string(name));
+        if (it == r.end()) {
+            return ECUIO_OK;
+        }
+        const ecuio_signal_set_t* set = it->second;
+        r.erase(it);
+        if (std::none_of(r.begin(), r.end(),
+                         [set](const Registry::value_type& e) {
+                             return e.second == set;
+                         })) {
+            last = set;
+        }
     } catch (...) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
+    if (last != nullptr) {
+        ecuio_conversation_forget(last);
+    }
+    return ECUIO_OK;
 }
 
 ecuio_status_t ecuio_profile_lookup(const char* name,
