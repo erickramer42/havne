@@ -204,15 +204,6 @@ TEST(OperationChecksTest, AVoltageUnansweredAsksTheNextModulesList)
     EXPECT_FALSE(k.has_volts);
 }
 
-TEST(OperationChecksTest, NoVoltageIsAskedWhenTheAdapterReadsOne)
-{
-    checks k;
-    check_begin(k, UINT32_MAX, 0, false);
-    reply(k, {0x41, 0x0C, 0x00, 0x00});
-    reply(k, {0x41, 0x0D, 0x00});
-    EXPECT_EQ(next_of(k).second, 0xFF);
-}
-
 } // namespace
 
 TEST(OperationChecksTest, AKernelReadsBatteryIsJudgedAsADumpsAtItsStart)

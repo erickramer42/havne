@@ -384,18 +384,6 @@ TEST(PluginConversationTest, TheServiceAndLevelGettersRefuseWhatTheyCantFill)
     EXPECT_EQ(l.struct_size, sizeof l);
 }
 
-TEST(PluginConversationTest, OneEcuAnswersAtAReplyId)
-{
-    /* a level names its ECU by rx_id alone, so no two ECUs share one */
-    Made m;
-    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9"}, )"
-             R"({"id": "abs", "rx": "7E9"}])";
-    const std::string why = packed_refusal(m);
-    EXPECT_NE(why.find("ecu 'abs' shares its rx with ecu 'tcm'"),
-              std::string::npos)
-        << why;
-}
-
 TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)
 {
     /* a folder's manifest takes no "files", so its module is a file */

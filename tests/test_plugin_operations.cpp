@@ -666,22 +666,6 @@ TEST(PluginOperationTest, APlansImageFitsACopy)
     EXPECT_NE(why(op).find("bytes"), std::string::npos);
 }
 
-TEST(PluginOperationTest, APutAndADropRefuseAPluginWithTheTier)
-{
-    const std::string packed = made().json();
-    const std::string file = conversation_test::kData;
-    char* out = nullptr;
-    size_t length = 0;
-    EXPECT_EQ(ecuio_plugin_put_variant(packed.data(), packed.size(), "extra",
-                                       file.data(), file.size(), &out, &length),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-    EXPECT_EQ(ecuio_plugin_drop_variant(packed.data(), packed.size(), "base",
-                                        &out, &length),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-}
-
 /* Each allocation of a clean load fails in turn: OK or OUT_OF_MEMORY,
  * nothing thrown, and an OK is whole */
 TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)

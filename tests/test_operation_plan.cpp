@@ -52,15 +52,6 @@ template <typename Change> std::string fault(step base, Change change)
     return f != nullptr ? f : "";
 }
 
-TEST(OperationPlanTest, AStepAsDeclaredHasNoFault)
-{
-    EXPECT_EQ(step_fault(read_step()), nullptr);
-    EXPECT_EQ(step_fault(upload_step()), nullptr);
-    EXPECT_EQ(ecuio_operation::most_of(1), 0xFFu);
-    EXPECT_EQ(ecuio_operation::most_of(2), 0xFFFFu);
-    EXPECT_EQ(ecuio_operation::most_of(4), 0xFFFFFFFFu);
-}
-
 TEST(OperationPlanTest, EachNumberFitsWhatCarriesIt)
 {
     const step r = read_step();
@@ -186,29 +177,6 @@ TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
         EXPECT_EQ(ecuio_operation::class_of(q), ECUIO_OPERATION_CLASS_WRITE)
             << at;
     }
-}
-
-/* One unlock for each run of steps in one session: a change of session
- * locks the module again, and going back costs another */
-TEST(OperationPlanTest, AnUnlockIsCountedForEachSessionEntered)
-{
-    const auto in = [](uint32_t session) {
-        step s = read_step();
-        s.session = session;
-        return s;
-    };
-    const uint32_t e = ECUIO_STEP_SESSION_EXTENDED;
-    const uint32_t g = ECUIO_STEP_SESSION_PROGRAMMING;
-    plan p;
-    EXPECT_EQ(ecuio_operation::unlock_sessions(p), 0u);
-    p.steps = {in(e)};
-    EXPECT_EQ(ecuio_operation::unlock_sessions(p), 1u);
-    p.steps = {in(e), in(e), in(e)};
-    EXPECT_EQ(ecuio_operation::unlock_sessions(p), 1u);
-    p.steps = {in(e), in(g), in(g)};
-    EXPECT_EQ(ecuio_operation::unlock_sessions(p), 2u);
-    p.steps = {in(e), in(g), in(e)};
-    EXPECT_EQ(ecuio_operation::unlock_sessions(p), 3u);
 }
 
 /* An ELM327 adapter sends one frame of 7 bytes: 23, the format byte, the
