@@ -66,7 +66,7 @@
 # included, by scripts/verify_scope.py's table: docs and markdown only run
 # nothing, QML only runs build and QmlTest.* (only the files that read a
 # changed tests/qml file, when that is all that changed), a change the table
-# maps to areas (core/src's families, cli/, app/'s C++, a test file) runs the
+# maps to areas (core/src's families, cli/, app/'s C++, a test file, seven public headers) runs the
 # suites that read those areas, and anything else, or a change it can't
 # read, is the full run. The x86 steps run when core or the surrogate changed.
 #
