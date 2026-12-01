@@ -91,13 +91,34 @@ std::string plans_plugin()
     return m.json();
 }
 
+std::string chain_plugin()
+{
+    const std::string ident =
+        R"("ident": [{"did": "D220", "role": "hardware"}])";
+    flash_test::Flash f = session_flash::restoring_flash(false);
+    f.op_extra = R"(, "leave": "reset", )" + ident +
+                 R"(, "closing": [{"request": "14 FF FF FF"}])";
+    conversation_test::Made m = session_operation::made();
+    m.operations =
+        R"([{"id": "dump-code", "kind": "dump", "title": "The code", )"
+        R"("ecu": "pcm", "level": "01", "leave": "reset", )" +
+        ident +
+        R"(, "steps": [{"step": "upload", "name": "code", )"
+        R"("session": "programming", "address": "00080000", )"
+        R"("bytes": 8192, "address_bytes": 4, "size_bytes": 4, )"
+        R"("dfi": "00"}]}, )" +
+        f.json().substr(1);
+    return m.json();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 5) {
+    if (argc != 5 && argc != 6) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
-                             "<backups folder> <raw image> <plans.json>\n");
+                             "<backups folder> <raw image> <plans.json> "
+                             "[<chain.json>]\n");
         return 2;
     }
     const Bytes raw = restored();
@@ -106,7 +127,7 @@ int main(int argc, char** argv)
     if (!write_text(argv[1], flash_plugin()) ||
         !write_text(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
-        copy.empty() || current.empty()) {
+        (argc == 6 && !write_text(argv[5], chain_plugin())) || copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
         return 1;
     }
