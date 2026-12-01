@@ -90,7 +90,16 @@ def area(groups, qml="none", cross=False):
 
 
 ENGINE_WIDE = area(INNER, "all", True)
+SESSION_WIDE = area(INNER + ["abi"], "all", True)
+OPERATION_GROUPS = ["engine", "elm", "j2534", "can", "bridge", "cli", "signals", "abi"]
 AREA_TABLE = [
+    (r"core/src/(operation_|dump_|core_operation|core_recovery)\w*\.cpp$", area(OPERATION_GROUPS, "operation", True)),
+    (r"core/src/(consent_|core_consent)\w*\.cpp$", area(OPERATION_GROUPS, "consent", True)),
+    (r"core/src/(conversation|core_conversation)\w*\.cpp$", area(OPERATION_GROUPS, "conversation", True)),
+    (r"core/src/store_file\.cpp$", area(OPERATION_GROUPS, "all", True)),
+    (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb", True)),
+    (r"core/src/shared_core\.cpp$", area(["abi"], "none", True)),
+    (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|uri_profile)\.cpp$", SESSION_WIDE),
     (r"core/src/elm327_|core/src/serial_ports\.", area(["elm", "bridge"], "elm327", True)),
     (r"core/src/j2534_|core/src/surrogate_log_names\.h|surrogate/[^/]*$",
      area(["j2534", "bridge"], "j2534", True)),
@@ -115,7 +124,8 @@ AREA_TABLE = [
     (r"tests/(test_j2534|fake_j2534)", area(["j2534"])),
     (r"tests/test_(socketcan|vcan)", area(["can"])),
     (r"tests/test_bridge|tests/test_(one_store|store_)", area(["bridge"])),
-    (r"tests/(test_cli|cli_[a-z0-9_]+\.(py|sh|cmake))", area(["cli"])),
+    (r"tests/(test_cli|cli_[a-z0-9_]+\.(py|sh|cmake)|cli_[a-z0-9_]+_fixture\.cpp)", area(["cli"])),
+    (r"tests/test_c_abi", area(["abi"])),
     (r"tests/test_(sandbox|wamr|wasm)", area(["sandbox"])),
     (r"tests/test_(signal|computed|condition|plugin)", area(["signals"])),
     (r"tests/test_(recording|recorder|armed|export|csv|import|candump|frames_read|health|scrub)",
@@ -151,12 +161,23 @@ def includers(root):
     return users
 
 
-def header_areas(path, users, seen=()):
+def test_area(path, root):
+    """The area of a test source the table doesn't name: the groups of its own suites"""
+    suites = re.findall(r"^\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,", read(root, path), re.M)
+    return area(sorted({group_of(s) for s in suites}), "none", True) if suites else None
+
+
+def header_areas(path, users, seen=(), root=None):
     """The areas of a core/src header: those of the files that include it, through
     other headers; None when any includer, or the header itself, maps to nothing"""
     spec = area_of(path)
     if spec:
         return [spec]
+    if path.startswith("tests/bench_"):
+        return []
+    if path.startswith("tests/") and path.endswith(".cpp"):
+        spec = test_area(path, root or ROOT)
+        return [spec] if spec else None
     if not path.endswith(".h") or path in seen:
         return None if not path.endswith(".h") else []
     found = users.get(os.path.basename(path))
@@ -164,7 +185,7 @@ def header_areas(path, users, seen=()):
         return None
     specs = []
     for user in found:
-        got = header_areas(user, users, seen + (path,))
+        got = header_areas(user, users, seen + (path,), root)
         if got is None:
             return None
         specs += got
@@ -294,7 +315,7 @@ def plan(paths, root=None):
             spec = area_of(p)
             if spec is None and p.startswith("core/src/") and p.endswith(".h"):
                 try:
-                    derived = header_areas(p, includers(root or ROOT))
+                    derived = header_areas(p, includers(root or ROOT), root=root)
                 except OSError:
                     derived = None
                 if derived:
@@ -473,7 +494,7 @@ def selftest():
             check("header " + h + " takes the cross-arch steps", got[2], True)
     with tempfile.TemporaryDirectory() as tmp:
         for rel, text in [("core/src/elm327_a.cpp", '#include "mine.h"\n#include "chain.h"'),
-                          ("cli/cmd_a.cpp", '#include "mine.h"'), ("core/src/core.cpp", '#include "bare.h"\n#include "loop_a.h"'),
+                          ("cli/cmd_a.cpp", '#include "mine.h"'), ("core/src/unlisted.cpp", '#include "bare.h"\n#include "loop_a.h"'),
                           ("core/src/chain.h", '#include "deep.h"'), ("core/src/sim_b.cpp", '#include "deep.h"'),
                           ("core/src/loop_a.h", '#include "loop_b.h"'), ("core/src/loop_b.h", '#include "loop_a.h"'),
                           ("core/src/mine.h", ""), ("core/src/deep.h", ""), ("core/src/lone.h", ""),
@@ -493,6 +514,22 @@ def selftest():
         check("a header an unlisted file includes is full", derived("core/src/bare.h"), None)
         check("a header nothing includes is full", derived("core/src/lone.h"), None)
         check("a cycle of headers with no source is full", derived("core/src/loop_a.h"), None)
+    real = includers(root)
+    check("every core/src file maps to an area", [n for n in sorted(os.listdir(os.path.join(root, "core", "src")))
+          if n.endswith(CPP) and not area_of("core/src/" + n) and not (n.endswith(".h") and header_areas("core/src/" + n, real, root=root))], [])
+    for path, runs, skips in [
+            ("core/src/dump_file.cpp", ["J2534OperationTest.x", "CliDumpTest.x", "c_abi", "SessionOperationTest.x"],
+             ["RecorderTest.x", "SandboxTest.x", "DocsTest.x"]),
+            ("core/src/consent_store.cpp", ["ConsentStoreTest.x", "BridgeTest.x", "PluginPublisherTest.x"], ["RecorderTest.x", "SandboxTest.x"]),
+            ("core/src/conversation_registry.cpp", ["ConversationRegistryTest.x", "Elm327SessionTest.x"], ["RecorderTest.x", "SandboxTest.x"]),
+            ("core/src/core_operation.cpp", ["SessionOperationTest.x", "SocketCanOperationTest.x"], ["RecorderTest.x", "SandboxTest.x"]),
+            ("core/src/core.cpp", ["RecorderTest.x", "PythonTest.x", "BridgeTest.x", "CoreTest.x"], ["SandboxTest.x", "DocsTest.x"]),
+            ("core/src/shared_core.cpp", ["c_abi_shared", "PythonTest.x"], ["CoreTest.x", "BridgeTest.x"]),
+            ("core/src/civil_days.h", ["RecorderTest.x", "CoreTest.x"], ["SandboxTest.x", "DocsTest.x"])]:
+        got = areas(path)
+        check(path + " is areas", got[0], AREAS)
+        check(path + " runs", [bool(re.search(got[1], n)) for n in runs], [True] * len(runs))
+        check(path + " skips", [bool(re.search(got[1], n)) for n in skips], [False] * len(skips))
     check("a header added later is full", areas("core/include/ecuio/new_thing.h")[0], FULL)
     check("a name that only starts like a header is full", areas("core/include/ecuio/serial.hpp")[0], FULL)
     check("a header beside a mapped path is full", areas("core/include/ecuio/serial.h", "core/include/ecuio/core.h")[0], FULL)
@@ -502,9 +539,9 @@ def selftest():
     check("a surrogate header runs the J2534 suites and skips the elm ones",
           (bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "J2534HealthTest.x")),
            bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "Elm327SessionTest.x"))), (True, False))
-    check("an unlisted core file is full", areas("core/src/core.cpp")[0], FULL)
+    check("an unlisted core file is full", areas("core/src/not_listed.cpp")[0], FULL)
     check("an unlisted test file is full", areas("tests/fake_ecu.h")[0], FULL)
-    check("one unlisted path makes it full", areas("cli/cmd_log.cpp", "core/src/core.cpp")[0], FULL)
+    check("one unlisted path makes it full", areas("cli/cmd_log.cpp", "core/src/not_listed.cpp")[0], FULL)
     check("a build file makes it full", areas("cli/cmd_log.cpp", "cli/CMakeLists.txt")[0], FULL)
     kind, regex, cross = areas("app/sessionbridge.cpp", "app/qml/A.qml")
     check("app C++ with QML", (kind, cross, bool(re.search(regex, "QmlTest.home"))), (AREAS, False, True))
