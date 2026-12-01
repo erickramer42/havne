@@ -29,7 +29,6 @@ namespace {
 
 const store_key kKey{kCar, kRx, 0x01};
 const store_key kOtherKey{kCar, kRxLong, 0x03};
-constexpr uint32_t kSteps = 10; /* each thread's attempts */
 
 /* A second step started from inside the first's save */
 enum class other_step : uint8_t { ended, unlocked, counts };
