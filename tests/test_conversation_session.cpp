@@ -74,9 +74,9 @@ std::string text_of(const std::string& path)
 
 /* A plugin bound to the gateway at 6F8, level 01 at the sim's 4 bytes,
  * reading the module behind it at 7E9 */
-conversation_test::Made gateway_made()
+conversation_test::Made gateway_made(const GuestShape& shape = {})
 {
-    conversation_test::Made m = made();
+    conversation_test::Made m = made(shape);
     m.ecus = R"([{"id": "gw", "rx": "6F8", "tx": "6F0"}, )"
              R"({"id": "bcm", "rx": "7E9"}])";
     m.group.ecus = R"(["gw"])";
@@ -99,8 +99,12 @@ const engine_talk_test::Bytes kD100Read = {0x62, 0xD1, 0x00, 0x82};
  * module is asked first in a pass, and only while serve_module; late
  * takes its answer after the pass's last step. */
 struct GatewayBench {
-    sim_gateway_test::Sim sim{"mock://gw?modules=2&gateway=6F0:6F8&"
-                              "behind=7E9&sa=key&route=reads:gated"};
+    sim_gateway_test::Sim sim;
+    explicit GatewayBench(const std::string& sa = "sa=key")
+        : sim("mock://gw?modules=2&gateway=6F0:6F8&behind=7E9&"
+              "route=reads:gated&" +
+              sa)
+    {}
     ecuio_session_t* s = nullptr;
     std::unique_ptr<ecuio_request_engine> e =
         std::make_unique<ecuio_request_engine>();
@@ -210,6 +214,35 @@ struct GatewayBench {
         }
         return r;
     }
+
+    /* words given in turn, each key refused, the last with last_nrc; a
+     * word given inside each delay is refused unsent */
+    void refused_words(uint32_t words, uint8_t last_nrc)
+    {
+        const ecuio_security::level_state& level =
+            ecuio_bound_channel_of(s, gw)->conversation.access.levels[0];
+        for (uint32_t w = 1; w <= words; ++w) {
+            SCOPED_TRACE(w);
+            while (sim.now < level.wait_until_us) {
+                pass();
+            }
+            const uint32_t before = report().words_ended;
+            ASSERT_EQ(ecuio_conversation_give_word(s, gw, 0x01, 7, 1),
+                      ECUIO_OK);
+            for (int i = 0; i < 60 && report().words_ended == before; ++i) {
+                pass();
+            }
+            EXPECT_EQ(report().unlock, ecuio_unlock_state::failed);
+            EXPECT_EQ(report().nrc, w == words ? last_nrc : 0x35);
+            EXPECT_EQ(level.failed, w);
+            ASSERT_EQ(ecuio_conversation_give_word(s, gw, 0x01, 7, 1),
+                      ECUIO_OK);
+            pass();
+            EXPECT_EQ(report().unlock, ecuio_unlock_state::delayed);
+            EXPECT_GT(report().left_us, 0);
+        }
+        EXPECT_EQ(engine_talk_test::count_of(sent[gw], kSeed01), words);
+    }
 };
 
 } // namespace
@@ -274,25 +307,38 @@ TEST(ConversationSessionTest, StartRefusesAModuleItCantRun)
  * begin's 3 enters the gateway's session through the engine's own step,
  * the word unlocks the gateway with the plugin's key, and the module's
  * read refused 33 is asked once more and read: dropped before the unlock
- * and brought back by it, or sent before the unlock and refused after it */
+ * and brought back by it, or sent before the unlock and refused after it.
+ * A refused key brings nothing back and no seed reaches the gateway
+ * inside either delay */
 TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
 {
     struct Row {
         const char* name;
         bool in_flight;
+        const char* sa;
+        uint8_t flip;
+        uint32_t refused; /* words, each key refused */
+        uint8_t last_nrc;
+        bool outlasts; /* the machine's delay covers the gateway's */
     };
     const Row rows[] = {
-        {"refused before the unlock", false},
-        {"refused after the unlock it went before", true},
+        {"refused before the unlock", false, "sa=key", 0, 0, 0, false},
+        {"refused after the unlock it went before", true, "sa=key", 0, 0, 0,
+         false},
+        {"a wrong key", false, "sa=key", 0x01, 1, 0x35, false},
+        {"three wrong keys", false, "sa=key&sa_delay=200", 0x01, 3, 0x36, true},
+        {"never", false, "sa=never", 0, 3, 0x36, false},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
         DoorOpen open;
         Bound b;
-        ASSERT_NO_FATAL_FAILURE(make_session(&b, gateway_made()));
+        GuestShape shape;
+        shape.flip = row.flip;
+        ASSERT_NO_FATAL_FAILURE(make_session(&b, gateway_made(shape)));
         ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
             << ecuio_last_error_detail();
-        GatewayBench bench;
+        GatewayBench bench(row.sa);
         bench.serve_module = !row.in_flight;
         bench.late = row.in_flight;
         ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
@@ -304,6 +350,23 @@ TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
         if (!row.in_flight) {
             ASSERT_EQ(read.dropped, ECUIO_DROP_ACCESS);
             EXPECT_EQ(read.nrc, 0x33);
+        }
+        if (row.refused > 0) {
+            bench.refused_words(row.refused, row.last_nrc);
+            ecuio_sim_gateway_t v{};
+            ASSERT_EQ(ecuio_sim_get_gateway(bench.sim.sim, &v), ECUIO_OK);
+            EXPECT_EQ(v.too_early, 0u);
+            EXPECT_EQ(v.wrong_keys, row.refused);
+            EXPECT_EQ(v.lockouts, row.last_nrc == 0x36 ? 1u : 0u);
+            if (row.outlasts) {
+                EXPECT_GE(ecuio_bound_channel_of(b.session.get(), bench.gw)
+                              ->conversation.access.levels[0]
+                              .wait_until_us,
+                          v.delayed_until_us);
+            }
+            EXPECT_EQ(read.dropped, ECUIO_DROP_ACCESS);
+            EXPECT_EQ(engine_talk_test::count_of(bench.answers, kD100Read), 0u);
+            continue;
         }
 
         uint32_t generation = 0;
