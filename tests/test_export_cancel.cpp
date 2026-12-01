@@ -47,59 +47,6 @@ TEST(ExportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
     }
 }
 
-/* A recording of a few rows in each file, but kBig in the one named */
-constexpr int kBig = 4096;
-
-void rows_recording(const Folder& f, const std::string& big)
-{
-    const auto rows_of = [&big](const char* name) {
-        return big == name ? kBig : 3;
-    };
-    std::string events = "ecuio session recording, format 3 (ADR-0049)\n"
-                         "started  2023-11-14 22:13:20.250 (UTC)\n"
-                         "utc  2023-11-14T22:13:20.250Z\n"
-                         "profile  raw\n"
-                         "frame flags  complete\n"
-                         "signal  RPM,number,rpm,0,1\n" +
-                         std::string(kColumns) + "\n";
-    std::string frames = "host_us,timestamp_us,id,flags,data\n";
-    std::string values = "host_us,signal,value,unit\n";
-    std::string markers = "host_us,label\n";
-    std::string latency = "t_s,ecu,request,answered\n";
-    char b[160];
-    for (int i = 0; i < rows_of("events.log"); ++i) {
-        events += "22:13:23.250  +3.000  asleep  Asleep for 1.0 s: nothing "
-                  "was read meanwhile\n";
-    }
-    for (int i = 0; i < rows_of("frames.csv"); ++i) {
-        frames += row(1000000 + 1000u * static_cast<unsigned>(i), 0x123, 0,
-                      {0x01, 0x02, 0x03});
-    }
-    for (int i = 0; i < rows_of("signals.csv"); ++i) {
-        std::snprintf(b, sizeof b, "%d,RPM,%d,rpm\n", 1000000 + 1000 * i,
-                      800 + i % 100);
-        values += b;
-    }
-    for (int i = 0; i < rows_of("markers.csv"); ++i) {
-        std::snprintf(b, sizeof b, "%d,m%d\n", 1000000 + 1000 * i, i);
-        markers += b;
-    }
-    for (int i = 0; i < rows_of("latency.csv"); ++i) {
-        std::snprintf(b, sizeof b, "%d.%03d,7E8,01 0C,5\n", 1 + i / 1000,
-                      i % 1000);
-        latency += b;
-    }
-    f.write("rec/events.log", events);
-    f.write("rec/frames.csv", frames);
-    f.write("rec/signals.csv", values);
-    f.write("rec/markers.csv", markers);
-    f.write("rec/latency.csv", latency);
-}
-
-/* Each pass is asked as its rows are read, not only as it begins: a file
- * kBig rows longer adds asks for every pass over it (an ask each 1024
- * rows is the export's own rule; the header promises no interval) */
-
 /* What another thread's stop reaches: the export it asks */
 struct ThreadStop {
     std::atomic<bool> stop{false};

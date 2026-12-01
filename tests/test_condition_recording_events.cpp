@@ -6,18 +6,6 @@
 namespace {
 
 /* Throttle position (PID 11, a 255th of the travel per count) likewise */
-void throttle(ecuio_session_t* s, uint64_t t_us, uint8_t a)
-{
-    static ecuio_frame_t f;
-    std::memset(&f, 0, sizeof f);
-    f.arbitration_id = ECUIO_OBD2_ECU_ARB_ID;
-    f.timestamp_us = t_us;
-    f.data[0] = 0x41;
-    f.data[1] = 0x11;
-    f.data[2] = a;
-    f.data_length = 3;
-    ecuio_session_dispatch_callbacks(s, &f);
-}
 
 /* The drop lines that count lost condition events, in the file's order */
 std::vector<std::string> lost_lines(const fs::path& folder)

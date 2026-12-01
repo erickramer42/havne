@@ -34,7 +34,6 @@ aids::samples every(uint64_t from_ms, uint64_t to_ms, uint64_t step_ms, F f)
 }
 
 const aids::pull_rules kPull{80.0, 1 * kS, 500 * kMs, 0.0, 750.0, 10.0};
-const aids::cruise_rules kCruise{10 * kS, 2.0, 3.0, 56.32704};
 
 } // namespace
 

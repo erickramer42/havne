@@ -30,21 +30,6 @@ uint32_t generation_of(ecuio_session_t* s)
 }
 
 /* frames.csv's host_us by each row's session time */
-std::map<uint64_t, uint64_t> frame_hosts(const fs::path& folder)
-{
-    std::map<uint64_t, uint64_t> out;
-    for (const std::string& l : lines_of(folder / "frames.csv")) {
-        const size_t a = l.find(',');
-        const size_t b = l.find(',', a + 1);
-        if (a == std::string::npos || b == std::string::npos ||
-            l.compare(0, a, "host_us") == 0) {
-            continue;
-        }
-        out[std::stoull(l.substr(a + 1, b - a - 1))] =
-            std::stoull(l.substr(0, a));
-    }
-    return out;
-}
 
 /* ecuio_session_test_before_record_attach for a scope */
 struct BeforeAttach {

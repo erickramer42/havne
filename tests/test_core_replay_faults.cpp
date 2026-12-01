@@ -15,55 +15,7 @@ struct FaultedRun {
     uint32_t info_flags = 0;
 };
 
-FaultedRun run_faulted(const TempRecording& rec, const std::string& query,
-                       uint64_t rows)
-{
-    FaultedRun r;
-    ReplayCapture capture;
-    ecuio_session_t* session = start_replay(rec.uri(query.c_str()), &capture);
-    if (session == nullptr) {
-        return r;
-    }
-    EXPECT_TRUE(wait_for(
-        [&] {
-            ecuio_replay_faults_t c{};
-            ecuio_session_get_replay_faults(session, &c);
-            return c.frames == rows &&
-                   capture.count() == rows - c.dropped - c.overflowed;
-        },
-        10000))
-        << query;
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_get_replay_faults(session, &r.counts), ECUIO_OK);
-    ecuio_session_info_t info{};
-    EXPECT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    r.info_flags = info.flags;
-    ecuio_session_destroy(session);
-    std::lock_guard<std::mutex> lock(capture.mutex);
-    r.frames = capture.frames;
-    return r;
-}
-
 /* Within six standard deviations of n * p: a bound no seed should miss */
-void expect_rate(uint64_t got, uint64_t n, double p, const char* what)
-{
-    const double mean = n * p;
-    const double sd = std::sqrt(n * p * (1 - p));
-    EXPECT_GE(static_cast<double>(got), mean - 6 * sd) << what;
-    EXPECT_LE(static_cast<double>(got), mean + 6 * sd) << what;
-}
-
-int bits_apart(const ecuio_frame_t& f, const uint8_t* want, uint16_t len)
-{
-    int n = 0;
-    for (uint16_t i = 0; i < len; ++i) {
-        uint8_t x = static_cast<uint8_t>(f.data[i] ^ want[i]);
-        for (; x != 0; x &= static_cast<uint8_t>(x - 1)) {
-            ++n;
-        }
-    }
-    return n;
-}
 
 } // namespace
 
