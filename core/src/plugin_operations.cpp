@@ -624,6 +624,15 @@ void read_pauses(const Value& op, plan& out)
         out.closing_settle_ms = ms_of(*settle, 0, kClosingSettleMaxMs,
                                       what + "'s closing_settle_ms");
     }
+    if (const Value* hold = op.find("closing_hold_ms")) {
+        if (op.find("closing") == nullptr ||
+            !ecuio_operation::programming_of(out)) {
+            refuse(*hold, what + "'s closing_hold_ms follows a programming "
+                                 "plan's closing: it has none");
+        }
+        out.closing_hold_ms =
+            ms_of(*hold, 0, kClosingSettleMaxMs, what + "'s closing_hold_ms");
+    }
     if (const Value* retry = op.find("retry_ms")) {
         out.retry_ms =
             ms_of(*retry, kEntryWaitMinMs, kRetryMaxMs, what + "'s retry_ms");
@@ -732,7 +741,7 @@ plan read_operation(const Value& op, const conversation& c)
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
                "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
                "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing",
-               "closing_settle_ms"},
+               "closing_settle_ms", "closing_hold_ms"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");

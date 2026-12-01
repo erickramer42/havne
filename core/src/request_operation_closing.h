@@ -56,7 +56,7 @@ constexpr uint8_t kClosingCleanReads = 2;
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !o.closing_out;
+           !o.closing_out && (o.p->closing_hold_ms == 0 || o.closing_hold_done);
 }
 
 inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,

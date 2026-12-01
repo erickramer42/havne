@@ -206,6 +206,7 @@ ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
     t.step_pause_ms = p->step_pause_ms;
     t.retry_ms = p->retry_ms;
     t.closing_settle_ms = p->closing_settle_ms;
+    t.closing_hold_ms = p->closing_hold_ms;
     *out = t;
     return ECUIO_OK;
 }

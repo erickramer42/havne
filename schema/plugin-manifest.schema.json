@@ -461,6 +461,13 @@
           "minimum": 0,
           "maximum": 60000
         },
+        "closing_hold_ms": {
+          "title": "Closing hold",
+          "description": "How long in milliseconds, 0 to 60000 (0: none), the plan's module is still asked 10 01 every 500 ms after the closing, before the session's reads go on, so none restarts on a module still settling. Only on a programming plan with \"closing\".",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
         "retry_ms": {
           "title": "Retry",
           "description": "How long in milliseconds a request answered busy (21), or a seed answered with its delay (37), is sent again, 25 to 60000; left out, the module's P2*.",

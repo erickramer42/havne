@@ -70,8 +70,10 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
         d.due_us = now_us + kClosingAgainUs;
     } else if (a == closing_ask::clear) {
         closing_cleared(d, r, now_us);
-    } else {
+    } else if (a == closing_ask::read) {
         closing_read(o, d, r, now_us);
+    } else {
+        o.closing_hold_next_us = now_us + kClosingAgainUs;
     }
 }
 
@@ -429,6 +431,33 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
     }
 }
 
+/* true while the run's module is still asked 10 01 after the closing */
+inline bool closing_hold(ecuio_session_t* s, session_run& o,
+                         ecuio_request_engine* e, int64_t now_us)
+{
+    const int64_t hold_us = int64_t{o.p->closing_hold_ms} * 1000;
+    if (o.closing_hold_done || hold_us == 0 || o.own == own_step::none ||
+        module_part_written(s, o, e, o.channel)) {
+        o.closing_hold_done = true;
+        return false;
+    }
+    if (o.closing_hold_from_us == 0) {
+        o.closing_hold_from_us = now_us;
+    }
+    if (now_us - o.closing_hold_from_us >= hold_us) {
+        o.closing_hold_done = true;
+        return false;
+    }
+    if (now_us >= o.closing_hold_next_us &&
+        offer_talk_to(
+            o, e, o.channel,
+            closing_request(kClosingWake, 2, ecuio_talk_kind::session),
+            now_us) == ecuio_talk_offer::taken) {
+        o.ask = closing_ask::hold;
+    }
+    return true;
+}
+
 /* true while a closing step is out or due */
 inline bool closing_due(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, int64_t now_us)
@@ -481,7 +510,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         log_closing(s, o, "sent to every module");
         ++o.closing_at;
     }
-    return o.out;
+    return o.out || closing_hold(s, o, e, now_us);
 }
 
 } // namespace ecuio_operation

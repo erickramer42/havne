@@ -69,7 +69,7 @@ enum class own_step : uint8_t {
     tried /* the leave still goes */
 };
 
-enum class closing_ask : uint8_t { none, wake, clear, read };
+enum class closing_ask : uint8_t { none, wake, clear, read, hold };
 
 enum class closing_next : uint8_t {
     wake,
@@ -170,6 +170,9 @@ struct session_run {
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;
     int64_t closing_floor_us = 0;
+    int64_t closing_hold_from_us = 0;
+    int64_t closing_hold_next_us = 0;
+    bool closing_hold_done = false;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool got_read = false;

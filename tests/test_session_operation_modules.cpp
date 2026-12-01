@@ -46,7 +46,8 @@ std::string ecus_of(uint32_t n, bool no_reads)
 
 conversation_test::Made made_of(uint32_t n, bool no_reads,
                                 const std::string& closing, uint32_t settle_ms,
-                                const char* functional = nullptr)
+                                const char* functional = nullptr,
+                                uint32_t hold_ms = 0)
 {
     kernel_test::Kernel k;
     if (functional != nullptr) {
@@ -54,8 +55,11 @@ conversation_test::Made made_of(uint32_t n, bool no_reads,
     }
     k.blob.resize(2000);
     (void)ecuio_sim_kernel_image(k.blob.data(), 2000);
-    k.plan_extra = R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
-                   R"(, "closing": )" + closing;
+    k.plan_extra =
+        R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
+        R"(, "closing": )" + closing +
+        (hold_ms == 0 ? std::string()
+                      : R"(, "closing_hold_ms": )" + std::to_string(hold_ms));
     conversation_test::Made m = session_operation::made();
     m.ecus = ecus_of(n, no_reads);
     m.operations = k.json();
@@ -249,15 +253,18 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         int64_t clear_from_ms, clear_before_ms;
         size_t wakes_least, wakes_most;
         int64_t own_silent_ms;
+        uint32_t hold_ms;
     };
     const Row rows[] = {
-        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0},
-        {20000, 0, false, 0, "clean after 1 clear", 22000, 23000, 30, 41, 0},
-        {20000, 16000, false, 0, "never answered", 18000, 19000, 25, 33, 0},
-        {0, 0, true, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0},
-        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0},
-        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0},
-        {0, 0, false, 0, "clean after 1 clear", 8000, 9500, 1, 1, 6000},
+        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 0},
+        {20000, 0, false, 0, "clean after 1 clear", 22000, 23000, 30, 41, 0, 0},
+        {20000, 16000, false, 0, "never answered", 18000, 19000, 25, 33, 0, 0},
+        {0, 0, true, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 0},
+        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0, 0},
+        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0,
+         0},
+        {0, 0, false, 0, "clean after 1 clear", 8000, 9500, 1, 1, 6000, 0},
+        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 3000},
     };
     for (const Row& row : rows) {
         Bench b;
@@ -276,8 +283,8 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
             }
             return left != 0 && b.now - left < row.silent_ms * kMs;
         };
-        ASSERT_NO_FATAL_FAILURE(
-            b.start(made_of(1, false, kModules, row.settle_ms)));
+        ASSERT_NO_FATAL_FAILURE(b.start(
+            made_of(1, false, kModules, row.settle_ms, nullptr, row.hold_ms)));
         ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
         if (row.cancel_ms != 0) {
             for (int i = 0;
@@ -312,6 +319,17 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         }
         EXPECT_GE(own_wakes, static_cast<size_t>(row.own_silent_ms / 700 + 1))
             << "the run's own module is polled back";
+        const int64_t held = b.s->operation->closing_hold_from_us;
+        size_t holds = 0;
+        for (size_t i = 0; i < b.sent.size(); ++i) {
+            if (row.hold_ms != 0 && b.sent_at[i] > m.heard_at.back() &&
+                b.sent_at[i] < held + int64_t{row.hold_ms} * kMs) {
+                EXPECT_EQ(b.sent[i], kWake) << "nothing else under the hold";
+                ++holds;
+            }
+        }
+        EXPECT_GE(holds, size_t{row.hold_ms / 700});
+        EXPECT_LE(holds, size_t{row.hold_ms / 500 + 1});
         EXPECT_EQ(m.lost, row.silent_ms != 0 && row.line[0] == 'n')
             << row.settle_ms;
     }
