@@ -21,9 +21,13 @@ TEST(SessionOperationTest, TheBatteryIsReadAtTheStartAndThroughTheRun)
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery = [](uint32_t nth) { return nth == 1 ? 12600u : 12350u; };
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_phase(ECUIO_OPERATION_PHASE_PRECONDITIONS);
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_PRECONDITIONS);
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(v.checks, kSpeeds | kVolts);
+    EXPECT_EQ(v.rpm, 0u);
+    EXPECT_EQ(v.kmh, 0u);
     EXPECT_EQ(v.volts_mv, 12350u);
     EXPECT_EQ(v.volts_min_mv, 12350u);
     EXPECT_GE(b.battery_reads, 3u) << "the start and each step's start";
@@ -124,11 +128,16 @@ TEST(SessionOperationTest, AStartUnderTheFloorOnlyWarns)
 
 TEST(SessionOperationTest, NoAdapterReadingAsksTheEngineModulesOwn)
 {
-    for (const bool source : {true, false}) {
+    struct Row {
+        bool source;
+        int held;
+    };
+    for (const Row& row : {Row{true, 0}, Row{false, 0}, Row{true, 12}}) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        b.battery_source = source;
+        b.battery_source = row.source;
         b.battery = [](uint32_t) { return 0u; };
+        b.battery_held = row.held;
         const size_t from = b.sent.size();
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
@@ -150,18 +159,6 @@ TEST(SessionOperationTest, NoAdapterReadingAsksTheEngineModulesOwn)
 
 /* The checks wait for the adapter's answer before they judge whether
  * the module is asked its own */
-TEST(SessionOperationTest, TheChecksWaitForTheAdaptersAnswer)
-{
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.battery = [](uint32_t) { return 0u; };
-    b.battery_held = 12;
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU, 0u);
-}
-
 /* A module that doesn't list 42 isn't asked it; the run goes on with no
  * voltage at all */
 TEST(SessionOperationTest, NoReadingAnywhereLetsTheRunGoOn)

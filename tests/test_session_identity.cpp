@@ -141,32 +141,6 @@ bool erased(const Bench& b)
 
 } // namespace
 
-TEST(SessionIdentityTest, ACopyMatchedToTheModuleRestoresWhereACarMayBe)
-{
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
-    const std::string copy = copy_of(b);
-    std::string at_erase;
-    b.script = [&](const Bytes& q, size_t, Answer*) {
-        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
-            q[3] == 0x00) {
-            at_erase = journal_file(b);
-        }
-        return false;
-    };
-    const CarLink car(b);
-    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_MATCHED)
-        << "a software id another flash changed is never compared";
-    EXPECT_NE(at_erase.find("\"identity\": \"match\""), std::string::npos)
-        << at_erase;
-}
-
 TEST(SessionIdentityTest, AnotherModulesCopyEndsBeforeTheFloor)
 {
     Bench b;

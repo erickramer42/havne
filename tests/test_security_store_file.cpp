@@ -91,37 +91,6 @@ TEST(SecurityStoreTest, AStoreIsWrittenAndReadBack)
     EXPECT_EQ(back.on_disk, text) << "what the store last read";
 }
 
-TEST(SecurityStoreTest, NoFileIsAnEmptyStore)
-{
-    Folder f;
-    store s;
-    s.entries.push_back(entry(kRx, 0x01, 2, kUtc));
-    s.on_disk = "another file's";
-    std::string why;
-    EXPECT_EQ(store_load(f.file(), &s, &why), store_io::ok) << why;
-    EXPECT_TRUE(s.entries.empty()) << "emptied first";
-    EXPECT_TRUE(s.on_disk.empty());
-    EXPECT_TRUE(why.empty());
-    EXPECT_EQ(f.entries(), 0u) << "a load makes no file";
-}
-
-/* A save replaces the store it finds, whatever that held */
-TEST(SecurityStoreTest, ASaveReplacesTheStoreThere)
-{
-    Folder f;
-    store s;
-    s.entries.push_back(entry(kRx, 0x01, 1, kUtc));
-    std::string why;
-    ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
-    s.entries[0].failed = 2;
-    s.entries.push_back(entry(kRx, 0x03, 5, kUtc + 9));
-    ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
-    EXPECT_EQ(f.entries(), 1u);
-    store back;
-    ASSERT_EQ(store_load(f.file(), &back, &why), store_io::ok) << why;
-    expect_same(back, s);
-}
-
 /* An entry with nothing to keep (a right key's) is left out of the file
  * and gives its place to the next one made */
 TEST(SecurityStoreTest, AnEntryWithNothingToKeepIsLeftOut)

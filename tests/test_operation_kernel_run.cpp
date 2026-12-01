@@ -241,7 +241,7 @@ TEST(OperationRunTest, AKernelsDownloadCounterWrapsAndStartsAtOne)
     EXPECT_EQ(counters[256], 0x01);
 }
 
-TEST(OperationRunTest, AHelperThatEndsAtItsExitIsDownloadedForEachRange)
+TEST(OperationRunTest, AHelperIsDownloadedForEachRangeUnlessItStays)
 {
     ecuio_sim_kernel_faults once;
     once.once = true;
@@ -261,19 +261,16 @@ TEST(OperationRunTest, AHelperThatEndsAtItsExitIsDownloadedForEachRange)
     EXPECT_EQ(kept.go(), run_end::refused) << "declared to stay, it didn't";
     EXPECT_EQ(kept.r.nrc, 0x7F);
     EXPECT_EQ(kept.r.h.downloads, 1u);
-}
 
-TEST(OperationRunTest, AHelperThatStaysIsDownloadedOnceForEveryRange)
-{
     plan p = kernel_plan(1000);
     step second = p.steps[0];
     second.address = kCode + 0x4000;
     p.steps.push_back(second);
-    KernelDrive d(p);
-    d.sink = Sink(2);
-    EXPECT_EQ(d.go(), run_end::complete);
-    EXPECT_EQ(d.r.h.downloads, 1u);
-    EXPECT_EQ(d.sink.got[1].size(), 1000u);
+    KernelDrive stays(p);
+    stays.sink = Sink(2);
+    EXPECT_EQ(stays.go(), run_end::complete);
+    EXPECT_EQ(stays.r.h.downloads, 1u);
+    EXPECT_EQ(stays.sink.got[1].size(), 1000u);
 }
 
 TEST(OperationRunTest, AStartRefusedOrPendingForeverSendsNoUpload)
@@ -358,7 +355,7 @@ TEST(OperationRunTest, ADownloadsFaultIsClosedByOne37)
     EXPECT_EQ(exit.count_of(0x37), 1u) << "the 37 refused was the one";
 }
 
-TEST(OperationRunTest, ACancelMidDownloadSendsOne37AndACancelInTheQuietNone)
+TEST(OperationRunTest, ACancelClosesWhatItOpenedAndNothingMore)
 {
     KernelDrive mid(kernel_plan());
     mid.while_out = [](KernelDrive& d) {
@@ -373,6 +370,21 @@ TEST(OperationRunTest, ACancelMidDownloadSendsOne37AndACancelInTheQuietNone)
     quiet.while_out = [](KernelDrive& d) { ecuio_operation::cancel(d.r); };
     EXPECT_EQ(quiet.go(), run_end::canceled);
     EXPECT_EQ(quiet.services(), std::vector<uint8_t>{0x10});
+
+    KernelDrive at34(kernel_plan());
+    at34.while_out = [](KernelDrive& k) {
+        if (k.sent.back()[0] == 0x34) {
+            ecuio_operation::cancel(k.r);
+        }
+    };
+    EXPECT_EQ(at34.go(), run_end::canceled);
+    EXPECT_EQ(at34.services(), (std::vector<uint8_t>{0x10, 0x34, 0x37}));
+    KernelDrive refused(kernel_plan());
+    refused.while_out = at34.while_out;
+    refused.script = answer_to(0x34, nrc(0x34, 0x70));
+    EXPECT_EQ(refused.go(), run_end::canceled);
+    EXPECT_EQ(refused.services(), (std::vector<uint8_t>{0x10, 0x34}))
+        << "a 34 refused opened nothing";
 }
 
 TEST(OperationRunTest, TheQuietersAnswersAreNotJudged)
@@ -414,24 +426,6 @@ TEST(OperationRunTest, AStartAnsweredForAnotherRoutineIsABadReply)
     KernelDrive cut(kernel_plan());
     cut.script = answer_to(0x31, {0x71, 0x01, 0x02});
     EXPECT_EQ(cut.go(), run_end::bad_reply);
-}
-
-TEST(OperationRunTest, ACancelWhileThe34IsOutClosesWhatItOpened)
-{
-    KernelDrive d(kernel_plan());
-    d.while_out = [](KernelDrive& k) {
-        if (k.sent.back()[0] == 0x34) {
-            ecuio_operation::cancel(k.r);
-        }
-    };
-    EXPECT_EQ(d.go(), run_end::canceled);
-    EXPECT_EQ(d.services(), (std::vector<uint8_t>{0x10, 0x34, 0x37}));
-    KernelDrive refused(kernel_plan());
-    refused.while_out = d.while_out;
-    refused.script = answer_to(0x34, nrc(0x34, 0x70));
-    EXPECT_EQ(refused.go(), run_end::canceled);
-    EXPECT_EQ(refused.services(), (std::vector<uint8_t>{0x10, 0x34}))
-        << "a 34 refused opened nothing";
 }
 
 TEST(OperationRunTest, AKernelReadReadsItsIdentifiersAgainAfterTheLeave)

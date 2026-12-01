@@ -1941,3 +1941,8 @@ changes nothing.
 Python's `LeftOut` has a field for each of `left_out`'s six classes
 (`ECUIO_EXPORT_LEFT_OUT_VIN_MASKED` is the sixth, in `vin_masked`), so a
 caller unpacks six names.
+
+Note of 2026-12-01: `CliUsageTest.ImportCsv*` and `CliGoldenTest.ImportCsvRefusesAMapsUnknownKey`
+(`import-csv-unknown-key.jsonl`) are gone. `CliUsageTest.ImportWithoutCandumpIsUsage`
+keeps the usage wire, `CliTransferTest` the refusal words of each form, and
+`CliTransferRunTest.csv-import` the refused map (exit 3, the key named, no folder).

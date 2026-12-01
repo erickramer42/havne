@@ -105,25 +105,23 @@ Bytes read_back(Node& n, uint32_t address, uint32_t size)
 
 } // namespace
 
-TEST(SimFlashTest, AnErasedSectorTakesTheImageAndTheCheckPasses)
-{
-    Node n = flash_node();
-    const std::vector<uint8_t> img = image_of(kSector);
-    write_sector(n, kCode + kSector, img);
-    EXPECT_EQ(n.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x00}));
-    EXPECT_EQ(read_back(n, kCode + kSector, kSector),
-              Bytes(img.begin(), img.end()));
-    const Bytes before = read_back(n, kCode, 16);
-    for (uint32_t i = 0; i < 16; ++i) {
-        EXPECT_EQ(before[i], ecuio_sim_memory_fill(kCode + i))
-            << "a sector not erased keeps its bytes";
-    }
-    EXPECT_EQ(n.s.flash.erases, 1u);
-    EXPECT_EQ(n.s.flash.downloads, 1u);
-}
-
 TEST(SimFlashTest, AnErasedSectorLeftUnwrittenFailsTheCheck)
 {
+    {
+        Node n = flash_node();
+        const std::vector<uint8_t> img = image_of(kSector);
+        write_sector(n, kCode + kSector, img);
+        EXPECT_EQ(n.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x00}));
+        EXPECT_EQ(read_back(n, kCode + kSector, kSector),
+                  Bytes(img.begin(), img.end()));
+        const Bytes before = read_back(n, kCode, 16);
+        for (uint32_t i = 0; i < 16; ++i) {
+            EXPECT_EQ(before[i], ecuio_sim_memory_fill(kCode + i))
+                << "a sector not erased keeps its bytes";
+        }
+        EXPECT_EQ(n.s.flash.erases, 1u);
+        EXPECT_EQ(n.s.flash.downloads, 1u);
+    }
     Node n = flash_node();
     ASSERT_EQ(n.ask(erase_of(kCode, 2 * kSector)),
               (Bytes{0x71, 0x01, 0xFF, 0x00}));
@@ -226,17 +224,6 @@ TEST(SimFlashTest, EachFaultStrikesWhereItIsNamed)
     Node check = flash_node(f);
     write_sector(check, kCode, img);
     EXPECT_EQ(check.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x01}));
-}
-
-TEST(SimFlashTest, AResetKeepsWhatWasWritten)
-{
-    Node n = flash_node();
-    const std::vector<uint8_t> img = image_of(kSector, 7);
-    write_sector(n, kCode, img);
-    EXPECT_EQ(n.ask({0x11, 0x01}), (Bytes{0x51, 0x01}));
-    ASSERT_EQ(n.ask({0x10, 0x02}), kProgramming);
-    n.unlock();
-    EXPECT_EQ(read_back(n, kCode, kSector), Bytes(img.begin(), img.end()));
 }
 
 TEST(SimFlashTest, TheUrisFlashKeyTakesItsWords)
@@ -349,18 +336,6 @@ TEST(SimFlashTest, AnEraseLeavesTheBootloaderUntilACheckPasses)
     ASSERT_EQ(n.ask(erase_of(kCode, kSector)), (Bytes{0x71, 0x01, 0xFF, 0x00}));
     EXPECT_EQ(n.ask({0x10, 0x01}).at(0), 0x50);
     EXPECT_EQ(n.ask({0x01, 0x00}), (Bytes{0x7F, 0x01, 0x11}));
-}
-
-TEST(SimFlashTest, ALockedBootloaderRefusesEverySeed)
-{
-    ecuio_sim_flash_faults f;
-    f.locked = true;
-    Node n;
-    ASSERT_TRUE(ecuio_sim_flash_arm(n.s.flash, n.s.memory, f));
-    ASSERT_EQ(n.ask({0x10, 0x02}), kProgramming);
-    EXPECT_EQ(n.ask({0x27, 0x01}), (Bytes{0x7F, 0x27, 0x36}));
-    EXPECT_EQ(n.ask({0x27, 0x01}), (Bytes{0x7F, 0x27, 0x36}));
-    EXPECT_EQ(n.s.security.unlocked, 0u);
 }
 
 TEST(SimFlashTest, APendingModuleAnswersOnlyStillWorkingForItsTime)

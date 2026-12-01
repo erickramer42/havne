@@ -80,21 +80,6 @@ TEST(SessionOperationTest, AMovingVehicleEndsTheRunBeforeTheUnlock)
     EXPECT_TRUE(b.files().empty());
 }
 
-TEST(SessionOperationTest, AParkedVehicleIsReadAndTheRunGoesOn)
-{
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    b.until_phase(ECUIO_OPERATION_PHASE_PRECONDITIONS);
-    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_PRECONDITIONS);
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(v.checks & kSpeeds,
-              ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH);
-    EXPECT_EQ(v.rpm, 0u);
-    EXPECT_EQ(v.kmh, 0u);
-}
-
 /* No answer is no reading, never a zero: the parked confirmation stands
  * for it */
 TEST(SessionOperationTest, SpeedsUnansweredOrRefusedLetTheRunGoOn)

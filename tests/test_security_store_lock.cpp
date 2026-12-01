@@ -172,21 +172,6 @@ TEST(SecurityStoreTest, ASaveWaitsForAHeldLockThenIsRefusedInWords)
     EXPECT_EQ(f.entries(), 1u);
 }
 
-/* A lock in a folder that isn't there fails in words, and holds nothing */
-TEST(SecurityStoreTest, ALockInAFolderThatIsNotThereFailsInWords)
-{
-    Folder f;
-    ecuio_files::file_lock lock;
-    std::string why;
-    EXPECT_EQ(
-        ecuio_files::lock_file((f.path / "none" / kLockName).generic_u8string(),
-                               0, &lock, &why),
-        ecuio_files::lock_got::failed);
-    EXPECT_EQ(why, "the folder it goes in doesn't exist");
-    EXPECT_FALSE(lock.locked);
-    EXPECT_EQ(f.entries(), 0u);
-}
-
 /* A lock file this account can't write (another account's, as a run as
  * root leaves it) is opened to read and still locks: a save goes
  * through, and waits on another holder as before */

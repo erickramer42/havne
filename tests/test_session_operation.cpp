@@ -51,6 +51,13 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
     ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.generation, 0u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_NONE);
+    /* Readings first, for less than the node's S3: the bench answers
+     * the rotation itself, so the node hears none of it */
+    for (int i = 0; i < 3; ++i) {
+        b.now += 1000000;
+        b.pass();
+    }
+    const int64_t began = b.now;
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     v = b.state();
     EXPECT_EQ(v.generation, 1u);
@@ -80,6 +87,7 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
     EXPECT_STREQ(info.scheme, "j2534");
     EXPECT_EQ(info.unlocks, 1u);
     EXPECT_EQ(info.passes, 1u);
+    EXPECT_LE(info.seconds, static_cast<uint32_t>((b.now - began) / 1000000));
     Bytes image(kLowBytes + kHighBytes);
     size_t count = 0;
     ASSERT_EQ(
@@ -99,29 +107,6 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
 }
 
 /* The record's seconds are the run's own, from its start */
-TEST(SessionOperationTest, TheRecordsSecondsCountFromTheRunsStart)
-{
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    /* Readings first, for less than the node's S3: the bench answers
-     * the rotation itself, so the node hears none of it */
-    for (int i = 0; i < 3; ++i) {
-        b.now += 1000000;
-        b.pass();
-    }
-    const int64_t began = b.now;
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    const dump_file_test::Dump copy =
-        dump_file_test::open_dump(b.folder.at(v.name));
-    ASSERT_NE(copy, nullptr);
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_dump_get_info(copy.get(), &info), ECUIO_OK);
-    EXPECT_LE(info.seconds, static_cast<uint32_t>((b.now - began) / 1000000));
-}
-
 /* While a run is under way the session sends the run's requests and its
  * keep-alive, nothing else; the readings go on after it */
 TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)

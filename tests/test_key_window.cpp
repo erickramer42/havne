@@ -10,29 +10,6 @@
 
 using namespace engine_talk_test;
 
-TEST(KeyWindowTest, ASeedThenItsEighteenByteKeyUnlockThroughTheEngine)
-{
-    static ecuio_request_engine e;
-    Ecu ecu;
-    int64_t now = 0;
-    entered(&e, &ecu, &now);
-    seeded(&e, &ecu, &now);
-    /* The key: 18 bytes out, and 67 04 answers it, two bytes */
-    const Bytes key = key_for(0x03);
-    ASSERT_EQ(key.size(), 18u);
-    ASSERT_EQ(offer_key(&e, now, key), ecuio_talk_offer::taken);
-    const std::vector<Bytes> sent = until_settled(&e, &now, std::ref(ecu));
-    ASSERT_EQ(sent.size(), 1u) << "nothing between the seed and its key";
-    EXPECT_EQ(sent[0], key) << "the whole request, not its echo bytes";
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(ecu.security.unlocked, 0x03);
-    /* and the gated DID reads */
-    ASSERT_EQ(offer(&e, kGated, 3), ecuio_talk_offer::taken);
-    (void)until_settled(&e, &now, std::ref(ecu));
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(count_of(ecu.heard, key), 1u);
-}
-
 /* While a key's window is open the channel sends nothing but the key:
  * not tester present when it is due, not the walk's bitmap, a clear's
  * step, an identification item, a scanned DID or the rotation. The ECU

@@ -115,20 +115,7 @@ TEST(SecurityStoreTest, AStoreOfAnotherShapeIsRefusedInItsWords)
         {with_entries(e + ", " + e),
          "line 2, column 127: an entry's vehicle, rx and level are given "
          "twice"},
-    });
-    EXPECT_EQ(refusal(with_entries(e)), "")
-        << "the entry the rows are cut from";
-    EXPECT_EQ(refusal(with_entries("")), "") << "no entries";
-    std::string other = kEntry;
-    other.replace(other.find("0123456789ABCDEF"), 16, "FEDCBA9876543210");
-    EXPECT_EQ(refusal(with_entries(e + ", " + other)), "")
-        << "two vehicles with one address and level";
-}
-
-/* An entry holds its six keys and no other */
-TEST(SecurityStoreTest, AnEntryMissingAKeyOrWithAnotherIsRefused)
-{
-    expect_refused({
+        /* An entry holds its six keys and no other */
         {entry_with("\"rx\": \"7E8\", ", ""),
          "line 2, column 14: an entry needs \"rx\""},
         {entry_with("\"level\": 1, ", ""),
@@ -144,6 +131,13 @@ TEST(SecurityStoreTest, AnEntryMissingAKeyOrWithAnotherIsRefused)
         {entry_with("\"pending_utc\": 0", "\"pending\": false"),
          "line 2, column 77: unknown key 'pending' in an entry"},
     });
+    EXPECT_EQ(refusal(with_entries(e)), "")
+        << "the entry the rows are cut from";
+    EXPECT_EQ(refusal(with_entries("")), "") << "no entries";
+    std::string other = kEntry;
+    other.replace(other.find("0123456789ABCDEF"), 16, "FEDCBA9876543210");
+    EXPECT_EQ(refusal(with_entries(e + ", " + other)), "")
+        << "two vehicles with one address and level";
 }
 
 /* An rx has one spelling: upper-case hex with no leading zero, 1 to

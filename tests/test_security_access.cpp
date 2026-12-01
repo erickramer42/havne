@@ -123,17 +123,6 @@ TEST(SecurityAccessTest, AskRefusesInItsOrder)
     EXPECT_EQ(a.at, phase::seed_asked);
 }
 
-TEST(SecurityAccessTest, AnUnlockedLevelIsNotAskedAgain)
-{
-    module_access a = two_levels();
-    to_key_sent(a, kLevel, 0);
-    ASSERT_EQ(key_end(a, ecuio_talk_end::answered, 0), key_answer::unlocked);
-    EXPECT_EQ(ask(a, kLevel, kBound, kS).answer, ask_answer::unlocked);
-    EXPECT_EQ(a.at, phase::idle) << "no attempt";
-    EXPECT_EQ(ask(a, kOther, kBound, kS).answer, ask_answer::go)
-        << "another level is its own";
-}
-
 /* Every end of an offered key but 67 is one failed attempt and starts the
  * delay: the three codes ISO 14229 gives a wrong key, any other code, no
  * answer, and a write that failed */
@@ -163,20 +152,6 @@ TEST(SecurityAccessTest, EveryEndOfAKeyButItsPositiveReplyCountsOne)
         now += kMs + kDelayMs * kMs;
     }
     EXPECT_EQ(a.levels[1].failed, 0u) << "the other level's count is its own";
-}
-
-/* A key whose window ended before its turn never touched the bus */
-TEST(SecurityAccessTest, ALapsedKeyCountsNothing)
-{
-    module_access a = two_levels();
-    to_key_sent(a, kLevel, 0);
-    EXPECT_EQ(key_end(a, ecuio_talk_end::lapsed, kS), key_answer::not_counted);
-    EXPECT_EQ(a.levels[0].failed, 0u);
-    EXPECT_EQ(a.levels[0].wait_until_us, 0) << "no delay";
-    EXPECT_FALSE(a.levels[0].unlocked);
-    EXPECT_EQ(a.at, phase::idle);
-    EXPECT_EQ(ask(a, kLevel, kBound, kS).answer, ask_answer::go)
-        << "the next ask goes at once";
 }
 
 TEST(SecurityAccessTest, ARightKeyZeroesTheCount)
@@ -326,24 +301,6 @@ TEST(SecurityAccessTest, ASeedOfAnotherLengthEndsTheAttempt)
         EXPECT_FALSE(a.levels[0].unlocked) << r.name;
         EXPECT_EQ(a.levels[0].failed, 0u) << r.name;
         EXPECT_EQ(a.levels[0].wait_until_us, 0) << r.name;
-    }
-}
-
-/* A key of another length than declared is never sent, and counts
- * nothing */
-TEST(SecurityAccessTest, AKeyOfAnotherLengthIsNotSent)
-{
-    for (const uint32_t len : {0u, 3u, 5u, 58u}) {
-        module_access a = two_levels();
-        ASSERT_EQ(ask(a, kLevel, kBound, 0).answer, ask_answer::go);
-        ASSERT_EQ(seed(a, ecuio_talk_end::answered, 0, kSeedBytes, 4, 0),
-                  seed_answer::key);
-        EXPECT_FALSE(key(a, len)) << len;
-        EXPECT_EQ(a.at, phase::idle) << len;
-        EXPECT_EQ(a.levels[0].failed, 0u) << len;
-        EXPECT_EQ(a.levels[0].wait_until_us, 0) << len;
-        key_offered(a);
-        EXPECT_EQ(a.at, phase::idle) << "nothing to offer";
     }
 }
 

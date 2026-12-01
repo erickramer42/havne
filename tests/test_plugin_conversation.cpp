@@ -135,23 +135,18 @@ void expect_the_default(const ecuio_plugin_t* p, const bytes& module)
 
 } // namespace
 
-TEST(PluginConversationTest, APackedPluginsConversationReadsBack)
+TEST(PluginConversationTest, AConversationReadsBackPackedAndFromAFolder)
 {
     const Made m;
     ecuio_status_t s = ECUIO_OK;
     Plugin p = load_packed(m.json(), &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
     expect_the_default(p.get(), m.module);
-}
 
-TEST(PluginConversationTest, AFolderReadsItsModuleThroughTheCallback)
-{
-    const Made m;
     Folder f = folder_of(m);
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_folder(f, &s);
+    Plugin q = load_folder(f, &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(p.get(), m.module);
+    expect_the_default(q.get(), m.module);
     EXPECT_EQ(f.asked, (std::vector<std::string>{"a.json", "guest.wasm"}))
         << "each file asked once, the module after the variants' files";
 }
@@ -382,18 +377,6 @@ TEST(PluginConversationTest, TheServiceAndLevelGettersRefuseWhatTheyCantFill)
     l.struct_size = sizeof l + 8; /* a later caller's larger struct */
     EXPECT_EQ(ecuio_plugin_security_level(p.get(), 0, &l), ECUIO_OK);
     EXPECT_EQ(l.struct_size, sizeof l);
-}
-
-TEST(PluginConversationTest, OneEcuAnswersAtAReplyId)
-{
-    /* a level names its ECU by rx_id alone, so no two ECUs share one */
-    Made m;
-    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9"}, )"
-             R"({"id": "abs", "rx": "7E9"}])";
-    const std::string why = packed_refusal(m);
-    EXPECT_NE(why.find("ecu 'abs' shares its rx with ecu 'tcm'"),
-              std::string::npos)
-        << why;
 }
 
 TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)

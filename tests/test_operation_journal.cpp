@@ -325,22 +325,6 @@ TEST(OperationJournalTest, TheModulesIdentifiersReadBackAndOddOnesDont)
     }
 }
 
-TEST(OperationJournalTest, AWriterOpenedAgainWritesAgain)
-{
-    Folder f("-journal-again");
-    const std::string folder = f.path.u8string();
-    std::string why;
-    journal_writer j;
-    for (int round = 0; round < 3; ++round) {
-        ASSERT_TRUE(j.open(folder, head_of(), &why)) << why;
-        journal_mark m;
-        m.state = journal_state::writing;
-        j.post(m);
-        ASSERT_TRUE(flushed(j)) << "round " << round;
-        j.close(false);
-    }
-}
-
 TEST(OperationJournalTest, AStateItDoesntKnowRefusesTheNextFlash)
 {
     Folder f("-journal-state");

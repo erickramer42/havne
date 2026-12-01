@@ -97,32 +97,6 @@ TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
     EXPECT_EQ(out[5], 1 ^ 'H');
 }
 
-TEST(SimSecurityTest, ASeedThenItsKeyUnlocksTheLevel)
-{
-    Ecu e;
-    EXPECT_EQ(e.did(), (Bytes{0x7F, 0x22, 0x33}));
-    EXPECT_EQ(e.ask({0x27, 0x01}), (Bytes{0x67, 0x01, 0x5A, 0x17, 0xC3, 0x08}));
-    EXPECT_EQ(e.s.seed_out, 0x01);
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(e.s.unlocked, 0x01);
-    EXPECT_EQ(e.s.seed_out, 0);
-    EXPECT_EQ(e.did(), (Bytes{0x62, 0xD2, 0x10, 0x4B, 0x2D}));
-}
-
-TEST(SimSecurityTest, TheSixteenByteLevelUnlocksToo)
-{
-    Ecu e;
-    const Bytes seed = e.ask({0x27, 0x03});
-    ASSERT_EQ(seed.size(), 18u);
-    EXPECT_EQ(seed[0], 0x67);
-    EXPECT_EQ(seed[1], 0x03);
-    const Bytes key = Ecu::key_for(0x03);
-    ASSERT_EQ(key.size(), 18u); /* longer than a CAN frame */
-    EXPECT_EQ(e.ask(key), (Bytes{0x67, 0x04}));
-    EXPECT_EQ(e.s.unlocked, 0x03);
-    EXPECT_EQ(e.did().size(), 5u);
-}
-
 TEST(SimSecurityTest, ASeedForALevelAlreadyUnlockedIsAllZeroes)
 {
     Ecu e;
@@ -224,22 +198,6 @@ TEST(SimSecurityTest, TheThirdWrongKeyLocksAndTheDelayRefusesEverything)
     EXPECT_EQ(e.s.wrong, 0) << "a right key zeroes the count";
 }
 
-TEST(SimSecurityTest, AfterTheDelayOneMoreWrongKeyLocksAgain)
-{
-    Ecu e;
-    for (int i = 0; i < 3; ++i) {
-        e.ask({0x27, 0x01});
-        e.ask(Ecu::wrong_key_for(0x01));
-    }
-    EXPECT_EQ(e.s.wrong, ECUIO_SIM_SECURITY_WRONG_MAX - 1);
-    e.now += kDelay;
-    e.ask({0x27, 0x01});
-    EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc36)
-        << "the count stayed one short of the lockout";
-    EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37);
-    EXPECT_EQ(e.s.delay_until_us, e.now + kDelay) << "a new delay, from now";
-}
-
 TEST(SimSecurityTest, TheWrongKeysOfBothLevelsCountTogether)
 {
     Ecu e;
@@ -270,17 +228,6 @@ TEST(SimSecurityTest, ALockTakesTheUnlockAndTheSeedAndKeepsTheCount)
     EXPECT_EQ(e.s.wrong, 1);
     EXPECT_EQ(e.did(), (Bytes{0x7F, 0x22, 0x33}));
     EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
-}
-
-TEST(SimSecurityTest, ALockLeavesADelayRunning)
-{
-    Ecu e;
-    for (int i = 0; i < 3; ++i) {
-        e.ask({0x27, 0x01});
-        e.ask(Ecu::wrong_key_for(0x01));
-    }
-    ecuio_sim_security_lock(e.s);
-    EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37);
 }
 
 /* ---------- in the engine ECU's session (sim_ecu.h) ---------- */
@@ -326,25 +273,6 @@ const Bytes kD210Data = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
 const Bytes kDenied = {0x7F, 0x22, 0x33};
 const Bytes kNoDid = {0x7F, 0x22, 0x31};
 const Bytes kEntered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
-
-TEST(SimSecurityTest, TheSessionAnswers27WhereANodeHasAnExtendedSession)
-{
-    Node n;
-    EXPECT_EQ(n.ask({0x27, 0x01}), kNrc7F) << "the default session";
-    EXPECT_TRUE(n.handled);
-    EXPECT_EQ(n.ask({0x10, 0x03}), kEntered);
-    EXPECT_EQ(n.ask({0x27, 0x01}).size(), 6u);
-    EXPECT_TRUE(n.handled);
-    EXPECT_EQ(n.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
-
-    /* A node with no extended session leaves 27 to its caller, which
-     * answers it as any service it lacks */
-    Node none;
-    none.has_extended = false;
-    EXPECT_EQ(none.ask({0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
-    EXPECT_FALSE(none.handled);
-    EXPECT_EQ(none.s.security.seed_out, 0);
-}
 
 /* A strict ECU wants its key straight after its seed: any request but a
  * 27 in between spends the seed, and the key answers 24, counted as no

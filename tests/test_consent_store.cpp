@@ -534,53 +534,6 @@ TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
               std::string::npos);
 }
 
-TEST(ConsentStoreTest, TwoOpensOfAPathShareOneStore)
-{
-    Folder f;
-    const Store a = open_store(path_in(f));
-    const Store b = open_store(path_in(f));
-    const Plugin p = plugin("1.0.0");
-    ASSERT_EQ(ecuio_consent_store_give(a.get(), p.get(), kUtc), ECUIO_OK);
-    EXPECT_EQ(count_of(b.get()), 1u);
-}
-
-TEST(ConsentStoreTest, ASaveMergesAnotherWritersRecords)
-{
-    Folder f;
-    const std::string path = path_in(f);
-    const Plugin v1 = plugin("1.0.0");
-    const Plugin v2 = plugin("1.1.0");
-    const Plugin other = plugin("1.0.0", "other");
-    const Store s = open_store(path);
-    ASSERT_EQ(ecuio_consent_store_give(s.get(), v1.get(), kUtc), ECUIO_OK);
-    ASSERT_EQ(ecuio_consent_store_give(s.get(), v2.get(), kUtc), ECUIO_OK);
-
-    /* Another program gives other and withdraws v2 */
-    ecuio_consent::store them;
-    std::string why;
-    ASSERT_EQ(ecuio_consent::store_load(path, &them, &why),
-              ecuio_consent::store_io::ok);
-    ASSERT_EQ(them.records.size(), 2u);
-    ecuio_consent::record r = them.records[1];
-    std::memcpy(r.fingerprint, bytes_of(print_of(other.get())), 32);
-    r.id = "other";
-    them.records[1] = r; /* v2 out, other in */
-    ASSERT_EQ(ecuio_consent::store_save(path, &them, &why),
-              ecuio_consent::store_io::ok)
-        << why;
-
-    /* This store withdraws v1: other stays, v2 stays withdrawn */
-    ASSERT_EQ(ecuio_consent_store_withdraw(s.get(), "talker",
-                                           bytes_of(print_of(v1.get()))),
-              ECUIO_OK);
-    ecuio_consent::store after;
-    ASSERT_EQ(ecuio_consent::store_load(path, &after, &why),
-              ecuio_consent::store_io::ok);
-    ASSERT_EQ(after.records.size(), 1u);
-    EXPECT_EQ(after.records[0].id, "other");
-    EXPECT_EQ(count_of(s.get()), 1u) << "the store holds what it wrote";
-}
-
 /* The file removed between two saves: the records it held stay removed,
  * and only what this store gave since is written */
 TEST(ConsentStoreTest, AFileRemovedBetweenTwoSavesBringsNothingBack)
@@ -728,6 +681,31 @@ TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
     EXPECT_EQ(count_of(s.get()), 0u);
     EXPECT_EQ(ecuio_consent_store_find(s.get(), bytes_of(print1), &out),
               ECUIO_ERR_CONSENT_REQUIRED);
+
+    /* A save merges another writer's records: a record this store never
+     * held survives its withdraw */
+    const Plugin other = plugin("1.0.0", "other");
+    ASSERT_EQ(ecuio_consent_store_give(s.get(), v1.get(), kUtc), ECUIO_OK);
+    ASSERT_EQ(ecuio_consent_store_give(s.get(), v2.get(), kUtc), ECUIO_OK);
+    ecuio_consent::store them;
+    ASSERT_EQ(ecuio_consent::store_load(path, &them, &why),
+              ecuio_consent::store_io::ok);
+    ASSERT_EQ(them.records.size(), 2u);
+    ecuio_consent::record swapped = them.records[1];
+    std::memcpy(swapped.fingerprint, bytes_of(print_of(other.get())), 32);
+    swapped.id = "other";
+    them.records[1] = swapped; /* v2 out, other in */
+    ASSERT_EQ(ecuio_consent::store_save(path, &them, &why),
+              ecuio_consent::store_io::ok)
+        << why;
+    ASSERT_EQ(ecuio_consent_store_withdraw(s.get(), "talker", bytes_of(print1)),
+              ECUIO_OK);
+    ecuio_consent::store after;
+    ASSERT_EQ(ecuio_consent::store_load(path, &after, &why),
+              ecuio_consent::store_io::ok);
+    ASSERT_EQ(after.records.size(), 1u);
+    EXPECT_EQ(after.records[0].id, "other");
+    EXPECT_EQ(count_of(s.get()), 1u) << "the store holds what it wrote";
 }
 
 TEST(ConsentStoreTest, EachFailingStepOfASaveLeavesTheStoreAsItWas)
