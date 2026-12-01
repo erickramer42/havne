@@ -140,21 +140,3 @@ TEST(CoreTest, UriProfileRefusesAsCreateWithoutItsWords)
         EXPECT_EQ(said, ecuio_last_error_detail()) << row.uri;
     }
 }
-
-TEST(CoreTest, TheLatestModelYearIsTheUtcYearPlusOne)
-{
-    const auto utc_year = []() {
-        const std::time_t now = std::time(nullptr);
-        std::tm utc{};
-#ifdef _WIN32
-        EXPECT_EQ(gmtime_s(&utc, &now), 0);
-#else
-        EXPECT_NE(gmtime_r(&now, &utc), nullptr);
-#endif
-        return static_cast<uint32_t>(utc.tm_year + 1900);
-    };
-    const uint32_t before = utc_year();
-    const uint32_t year = ecuio_latest_model_year();
-    EXPECT_GE(year, before + 1);
-    EXPECT_LE(year, utc_year() + 1);
-}

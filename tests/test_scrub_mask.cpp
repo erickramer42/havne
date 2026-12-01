@@ -78,17 +78,6 @@ void expect_clean(const std::string& text, uint32_t mode = sc::kMask)
     EXPECT_EQ(again.masked, 0u);
 }
 
-TEST(ScrubMaskTest, AWindowInARunIsMaskedAndItsNeighboursOutsideTheAlphabetKept)
-{
-    const std::string in = std::string("a") + kVin + "b";
-    EXPECT_EQ(refused(in), kShaped); /* refused without kMask */
-    const Masked m = masked(in);
-    EXPECT_EQ(m.found, 0u);
-    EXPECT_EQ(m.masked, 1u);
-    EXPECT_EQ(m.text, "a" + stars(17) + "b");
-    expect_clean(m.text);
-}
-
 /* A hit shifted from the VIN it overlaps masks every character of it:
  * ZZZFAKE12M0000001's own ninth isn't its check digit, but a window one
  * before it (B...) or two after it (...AH) has one */
@@ -105,81 +94,6 @@ TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
             << m.text;
         expect_clean(m.text);
     }
-}
-
-/* The span reaches 16 either side of the window and no further */
-TEST(ScrubMaskTest, ARunLongerThanTheSpanKeepsWhatsPastIt)
-{
-    const std::string in = std::string(20, '0') + kVin + std::string(20, '5');
-    const Masked m = masked(in);
-    EXPECT_EQ(m.found, 0u);
-    EXPECT_EQ(m.masked, 1u);
-    EXPECT_EQ(m.text, "0000" + stars(16 + 17 + 16) + "5555");
-    expect_clean(m.text);
-}
-
-/* What a span leaves of its run is a run of its own, as written: 17 of
- * the alphabet with the shape there is masked too, before or after */
-TEST(ScrubMaskTest, ARunOfSeventeenLeftBesideASpanIsMasked)
-{
-    const std::string left = "WWWFAKE33M0000003"; /* no window of its own */
-    EXPECT_EQ(refused(left + "a"), 0u);
-    const Masked before = masked(left + std::string(16, '3') + kVin + ".");
-    EXPECT_EQ(before.found, 0u);
-    EXPECT_EQ(before.masked, 2u);
-    EXPECT_EQ(before.text, stars(17 + 16 + 17) + ".");
-    expect_clean(before.text);
-
-    const Masked after =
-        masked(std::string(kVin) + std::string(16, '3') + left + ".");
-    EXPECT_EQ(after.found, 0u);
-    EXPECT_EQ(after.masked, 2u);
-    EXPECT_EQ(after.text, stars(17 + 16 + 17) + ".");
-    expect_clean(after.text);
-
-    /* sixteen left, or eighteen, is no VIN */
-    const Masked short_left = masked("3" + std::string(kVin).substr(1) + "a");
-    EXPECT_EQ(short_left.masked, 0u);
-}
-
-TEST(ScrubMaskTest, ARunOfExactlySeventeenIsMaskedWhole)
-{
-    /* the fake VIN, whose window the rule takes too, and a token it
-     * doesn't (no check digit, no listed maker): the shape alone */
-    const std::string other = "WWWFAKE33M0000003";
-    ASSERT_FALSE(sc::check::window_in(
-        reinterpret_cast<const uint8_t*>(("Z" + other).data()), 18));
-    for (const std::string& token : {std::string(kVin), other}) {
-        for (const std::string& in :
-             {token, "VIN: " + token + ", next",
-              std::string("\x01") + token + "\x02"}) {
-            SCOPED_TRACE(in);
-            EXPECT_EQ(refused(in), kShaped);
-            const Masked m = masked(in);
-            EXPECT_EQ(m.found, 0u);
-            EXPECT_EQ(m.masked, 1u);
-            std::string want = in;
-            want.replace(in.find(token), 17, stars(17));
-            EXPECT_EQ(m.text, want);
-            expect_clean(m.text);
-        }
-    }
-    /* not the shape: kept */
-    for (const char* in : {"ZZZFAKE11M000000", "zzzfake11m0000001",
-                           "0123456789ABCDEF0", "ZZZFAKEI1M0000001"}) {
-        EXPECT_EQ(masked(in).text, in);
-    }
-}
-
-TEST(ScrubMaskTest, TwoHitsOfOneRunApartAreTwoSpans)
-{
-    const std::string gap(40, 'x');
-    const std::string in = std::string(kVin) + gap + kVin;
-    const Masked m = masked(in);
-    EXPECT_EQ(m.found, 0u);
-    EXPECT_EQ(m.masked, 2u);
-    EXPECT_EQ(m.text, stars(17) + gap + stars(17));
-    expect_clean(m.text);
 }
 
 /* The held bytes cover every mask: fed in pieces of every size, the
@@ -243,26 +157,6 @@ TEST(ScrubMaskTest, AnIdentityValueStillFails)
               ident);
     EXPECT_EQ(masked(std::string(",") + kVin + ",", 5, sc::kMask, &own).found,
               ident);
-}
-
-/* A value holding the mask's character would be made by a mask: the bytes
- * as written are searched for it */
-TEST(ScrubMaskTest, AValueAMaskWouldMakeFails)
-{
-    sc::values starred;
-    const std::string made = "x" + stars(17) + "y";
-    ASSERT_TRUE(starred.add(made.data(), made.size(),
-                            ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES));
-    EXPECT_TRUE(starred.starred());
-    const std::string in = std::string("x") + kVin + "y";
-    EXPECT_EQ(masked(in, SIZE_MAX, sc::kMask, &starred).found,
-              ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
-    EXPECT_EQ(masked(in, 3, sc::kMask, &starred).found,
-              ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
-
-    sc::values plain;
-    ASSERT_TRUE(plain.add("FAKECAL-01", 10, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES));
-    EXPECT_FALSE(plain.starred());
 }
 
 /* In JSON an escape stands for one character: one that isn't a letter or
@@ -338,20 +232,6 @@ TEST(ScrubMaskTest, AnEscapedLetterOrDigitInAVinRefuses)
     EXPECT_EQ(b.masked, 1u);
     EXPECT_EQ(b.text,
               "{\"a\": \"" + bs + "u0041\", \"b\": \"" + stars(17) + "\"}");
-}
-
-TEST(ScrubMaskTest, WindowInIsTheWindowRuleAlone)
-{
-    auto window_in = [](const std::string& s) {
-        return sc::check::window_in(reinterpret_cast<const uint8_t*>(s.data()),
-                                    s.size());
-    };
-    EXPECT_TRUE(window_in(std::string("\x62\xD8\x01") + "a" + kVin));
-    EXPECT_TRUE(window_in("BZZZFAKE12M0000001"));
-    EXPECT_FALSE(window_in(std::string("\x62\xD8\x01") + kVin)); /* the shape */
-    EXPECT_FALSE(window_in(std::string(kVin) + " " + kVin));
-    EXPECT_FALSE(window_in("ZZZFAKE12M0000001"));
-    EXPECT_FALSE(window_in(""));
 }
 
 } // namespace

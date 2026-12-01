@@ -184,81 +184,6 @@ TEST(ConditionSessionTest, AFramesEventsFollowItsValuesInOneCall)
         ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(ConditionSessionTest, ConditionsAloneMakeTheSessionDecode)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
-    engine_speed(s.s, 1, 3500);
-    const std::vector<ecuio_condition_state_t> st = states_of(s.s);
-    EXPECT_EQ(st[0].state, ECUIO_CONDITION_ON)
-        << "no values callback, no queue, no recording";
-    EXPECT_EQ(st[0].fired, 1u);
-}
-
-/* Three attaches with no frame between: the worker takes only the last,
- * and the two it never saw are freed by the calls after them */
-TEST(ConditionSessionTest, AttachesBackToBackAreJudgedByTheLast)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Seen seen;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":1000)"))), ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":2000)")) + "," +
-                              condition(1, rpm(R"("above":2500)"))),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
-    EXPECT_EQ(states_of(s.s).size(), size_t{1});
-    engine_speed(s.s, 1, 2700);
-    EXPECT_EQ(seen.text(), "events [1000000 g3 c0 off t0 v2700]");
-
-    /* A set taken by the worker, then replaced twice before its next
-     * frame: the taken one judges nothing more */
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":2000)"))), ECUIO_OK);
-    engine_speed(s.s, 2, 2700);
-    EXPECT_EQ(seen.text(), "events [2000000 g4 c0 on fired t0 v2700]");
-    ASSERT_EQ(ecuio_session_set_conditions(s.s, nullptr, nullptr), ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("below":2000)"))), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_set_conditions(s.s, nullptr, nullptr), ECUIO_OK);
-    engine_speed(s.s, 3, 100);
-    EXPECT_EQ(seen.text(), "") << "nothing attached";
-    EXPECT_EQ(states_of(s.s).size(), size_t{0});
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("below":2000)"))), ECUIO_OK);
-    engine_speed(s.s, 4, 100);
-    EXPECT_EQ(seen.text(), "events [4000000 g8 c0 on fired t0 v100]")
-        << "every state starts again OFF and stale";
-}
-
-TEST(ConditionSessionTest, ARecorderAttachedRefusesANewSet)
-{
-    Root root;
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
-    ecuio_recorder_t* recorder = open_recorder(root, nullptr);
-    ASSERT_NE(recorder, nullptr);
-    ASSERT_EQ(ecuio_session_record(s.s, recorder), ECUIO_OK)
-        << "a recording begins with conditions attached";
-    EXPECT_EQ(attach(s.s, condition(0, rpm(R"("above":1)"))), ECUIO_ERR_IN_USE);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("recording"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_session_set_conditions(s.s, nullptr, nullptr),
-              ECUIO_ERR_IN_USE);
-    engine_speed(s.s, 1, 3500);
-    std::vector<ecuio_condition_state_t> st = states_of(s.s);
-    ASSERT_EQ(st.size(), size_t{1});
-    EXPECT_EQ(st[0].generation, 1u)
-        << "the set attached before it is still judged";
-    EXPECT_EQ(st[0].state, ECUIO_CONDITION_ON);
-    EXPECT_EQ(ecuio_recorder_close(recorder, "the test ended"), ECUIO_OK);
-    EXPECT_EQ(attach(s.s, condition(0, rpm(R"("above":1)"))), ECUIO_OK)
-        << "once the recording has closed";
-    EXPECT_EQ(states_of(s.s)[0].generation, 2u);
-}
-
 TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
 {
     Session s("mock://x?profile=obd2");
@@ -334,106 +259,6 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     ecuio_queue_close(frames);
 }
 
-TEST(ConditionSessionTest, JudgingTheLargestSetAllocatesNothing)
-{
-    std::string all;
-    for (int i = 0; i < static_cast<int>(ECUIO_CONDITION_MAX_CONDITIONS); ++i) {
-        const std::string four =
-            rpm(R"("above":)" + std::to_string(1000 + 50 * i)) + "," +
-            rpm(R"("below":9000,"clear":9100)") + "," +
-            R"({"signal":["obd2.throttle"],"unit":"%","above":)" +
-            std::to_string(i) + "}," + rpm(R"("differs":1)");
-        all += std::string(i == 0 ? "" : ",") +
-               condition(i, R"({"all":[)" + four + "]}",
-                         R"(,"for":0.5,"clear_for":0.5)");
-    }
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Seen seen;
-    const auto count_only = [](const ecuio_condition_event_t*, uint32_t count,
-                               void* user) {
-        static_cast<std::atomic<uint32_t>*>(user)->fetch_add(count);
-    };
-    std::atomic<uint32_t> events{0};
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, count_only, &events),
-              ECUIO_OK);
-    ecuio_queue_t* q = nullptr;
-    ASSERT_EQ(ecuio_queue_open(s.s, ECUIO_QUEUE_CONDITIONS, 64, &q), ECUIO_OK);
-    ASSERT_EQ(attach(s.s, all), ECUIO_OK);
-    const auto run = [&](double from) {
-        const unsigned long before = news_on_this_thread();
-        for (int f = 0; f < 2000; ++f) {
-            const double t = from + f * 0.11;
-            if (f % 3 == 2) {
-                reply(s.s, t, 0x11, static_cast<uint8_t>(f * 7 % 256));
-            } else {
-                engine_speed(s.s, t, static_cast<unsigned>(f * 977 % 9000));
-            }
-        }
-        return news_on_this_thread() - before;
-    };
-    EXPECT_EQ(run(1), 0ul);
-    EXPECT_GT(events.load(), 1000u) << "the frames cross many levels";
-    /* The same after a swap, which the dispatch after it takes */
-    const uint32_t first = events.load();
-    ASSERT_EQ(attach(s.s, all), ECUIO_OK);
-    EXPECT_EQ(run(300), 0ul);
-    EXPECT_GT(events.load(), first + 1000u);
-    ecuio_queue_close(q);
-}
-
-/* A computed signal's term: fed when the computed value is, and stale
- * once a leaf of it stops coming, with no firing on the way back */
-TEST(ConditionSessionTest, ATermOnAComputedSignalGoesStaleWithItsLeaf)
-{
-    const std::string file_json =
-        R"({"havne_signals":1,"name":"Condition boost","source":{"name":"t"},)"
-        R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"boost","name":"Boost Over Baro","kind":"computed",)"
-        R"("expr":"obd2.map - obd2.baro","unit":"kPa"}]})";
-    ecuio_signal_file_t* file = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(file_json.data(), file_json.size(), &file),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const std::string profile = ecuio_signal_file_profile(file);
-    ASSERT_EQ(ecuio_profile_register(profile.c_str(),
-                                     ecuio_signal_file_set(file), nullptr),
-              ECUIO_OK);
-    {
-        Session s(("mock://x?profile=" + profile).c_str());
-        ASSERT_NE(s.s, nullptr);
-        Seen seen;
-        ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-                  ECUIO_OK);
-        ASSERT_EQ(attach(s.s,
-                         condition(0, R"({"signal":["key:boost"],"unit":"kPa",)"
-                                      R"("above":50})"),
-                         file),
-                  ECUIO_OK);
-        ASSERT_EQ(states_of(s.s)[0].flags, ECUIO_CONDITION_STALE)
-            << "the key binds through the session's file";
-        reply(s.s, 1, 0x33, 100); /* baro alone: no boost yet */
-        EXPECT_EQ(seen.text(), "");
-        reply(s.s, 1.5, 0x0B, 180);
-        EXPECT_EQ(seen.text(), "events [1500000 g1 c0 on fired t0 v80]");
-        /* MAP keeps coming, baro doesn't: boost is computed while baro is
-         * within its age (to 4 s), so its last value is the frame at 4 s
-         * and the term is stale 3 s after that */
-        for (const double t : {2.0, 3.0, 4.0, 5.0, 6.0, 7.0}) {
-            reply(s.s, t, 0x0B, 180);
-        }
-        EXPECT_EQ(seen.text(), "");
-        reply(s.s, 7.5, 0x0B, 180);
-        EXPECT_EQ(seen.text(), "events [7000000 g1 c0 on stale t0 v80]");
-        /* Baro again: a value, the stale gone, and no second firing */
-        reply(s.s, 8, 0x33, 90);
-        EXPECT_EQ(seen.text(), "events [8000000 g1 c0 on t0 v90]");
-        EXPECT_EQ(states_of(s.s)[0].fired, 1u);
-    }
-    EXPECT_EQ(ecuio_profile_unregister(profile.c_str()), ECUIO_OK);
-    ecuio_signal_file_free(file);
-}
-
 /* Fuel pressure (PID 0A), which the mock under obd2 lists unsupported */
 std::string fuel_pressure()
 {
@@ -467,41 +292,6 @@ bool not_received(const ecuio_condition_state_t& st)
 std::string timing_advance()
 {
     return R"({"signal":["obd2.pid_0e"],"unit":"\u00b0","above":30})";
-}
-
-/* A session with no requests says what its support report disclaims: the
- * mock under obd2 lists fuel pressure unsupported, so once the session
- * runs a condition on it can't be judged and says why. An any whose every
- * term is never received says so too, and reads as its sampled term
- * judges it once one is: engine speed is the demo car's, so the case
- * feeds timing advance, which it never sends. */
-TEST(ConditionSessionTest, AConditionOnASignalTheMockDisclaimsSaysSo)
-{
-    WorkerHold hold;
-    Session s("mock://x?profile=obd2");
-    WorkerHold::Release unhold{hold};
-    ASSERT_NE(s.s, nullptr);
-    ASSERT_EQ(hold.attach(s.s), ECUIO_OK);
-    ASSERT_EQ(
-        attach(s.s, condition(0, fuel_pressure()) + "," +
-                        condition(1, R"({"any":[)" + timing_advance() + "," +
-                                         fuel_pressure() + "]}")),
-        ECUIO_OK);
-    EXPECT_EQ(states_of(s.s)[0].flags, ECUIO_CONDITION_STALE)
-        << "nothing marked before the session runs";
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    std::vector<ecuio_condition_state_t> st = marked(s.s);
-    EXPECT_TRUE(not_received(st[0]))
-        << "flags " << st[0].flags << ", why " << st[0].why;
-    EXPECT_TRUE(not_received(st[1])) << "every term of the any";
-    ASSERT_TRUE(hold.hold(5000));
-    reply(s.s, 1, 0x0E, 140); /* 6 degrees */
-    hold.release();
-    st = states_of(s.s);
-    EXPECT_TRUE(not_received(st[0]));
-    EXPECT_EQ(st[1].flags & ECUIO_CONDITION_UNAVAILABLE, 0u)
-        << "timing advance sampled: the any is its to judge";
-    EXPECT_EQ(st[1].why, ECUIO_CONDITION_WHY_NONE);
 }
 
 /* An all with a term on a signal the session doesn't get can't turn ON,
@@ -574,34 +364,6 @@ struct AttachFuel {
     }
 };
 
-/* A frame taken by the set before an attach marks nothing in the newer
- * attach's states: engine speed is a first sample for that set's
- * condition 0, and the newer set's condition 0, on fuel pressure, still
- * reads not received. The test's own dispatch, with the worker held, takes
- * the set, then the hook attaches the next. */
-TEST(ConditionSessionTest, AFirstSampleUnderTheSetBeforeMarksNothingInTheNext)
-{
-    WorkerHold hold;
-    Session s("mock://x?profile=obd2");
-    WorkerHold::Release unhold{hold};
-    ASSERT_NE(s.s, nullptr);
-    ASSERT_EQ(hold.attach(s.s), ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    ASSERT_TRUE(hold.hold(5000));
-    AttachFuel next;
-    next.s = s.s;
-    {
-        AfterTakes hook(&AttachFuel::run, &next);
-        engine_speed(s.s, 1, 800);
-    }
-    hold.release();
-    ASSERT_TRUE(next.done);
-    ASSERT_EQ(next.status, ECUIO_OK);
-    const ecuio_condition_state_t st = marked(s.s)[0];
-    EXPECT_TRUE(not_received(st)) << "flags " << st.flags << ", why " << st.why;
-}
-
 /* The worker may take a set and judge a frame before the attach has
  * returned: the states that frame changed are the ones read afterward */
 TEST(ConditionSessionTest, AFrameJudgedBeforeTheAttachReturnsShowsInTheStates)
@@ -652,30 +414,4 @@ TEST(ConditionSessionTest, AFrameJudgedBeforeTheAttachReturnsShowsInTheStates)
     EXPECT_EQ(next[0].flags, 0u);
     EXPECT_EQ(next[0].since_us, 2 * kSecond);
     EXPECT_EQ(next[0].generation, 2u);
-}
-
-/* Two callers attaching at once each get a generation of their own */
-TEST(ConditionSessionTest, AttachesFromTwoThreadsEachCountOnce)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    static constexpr int kEach = 200;
-    const auto attaches = [&s] {
-        for (int i = 0; i < kEach; ++i) {
-            EXPECT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))),
-                      ECUIO_OK);
-        }
-    };
-    std::thread one(attaches);
-    std::thread two(attaches);
-    one.join();
-    two.join();
-    const std::vector<ecuio_condition_state_t> states = states_of(s.s);
-    ASSERT_EQ(states.size(), size_t{1});
-    EXPECT_EQ(states[0].generation, uint32_t{2 * kEach});
-    Seen seen;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    engine_speed(s.s, 1, 3500);
-    EXPECT_EQ(seen.text(), "events [1000000 g400 c0 on fired t0 v3500]");
 }

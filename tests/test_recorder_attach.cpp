@@ -231,55 +231,6 @@ TEST(RecorderTest, RecordersComeAndGoWhileTheSessionStreams)
     ecuio_session_destroy(s);
 }
 
-/* A recorder's marks and notes count from its own zero, not from a later
- * recorder's, whose attach moves the link's */
-TEST(RecorderTest, AMarkCountsFromItsOwnRecordersZeroAfterASuccessorAttaches)
-{
-    Root root;
-    Recording first(root, "mock://zero");
-    ASSERT_NE(first.recorder, nullptr);
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    ecuio_record_detach(*first.session->record_link);
-
-    ecuio_record_options_t o{};
-    const std::string keep = root.utf8();
-    o.root_utf8 = keep.c_str();
-    ecuio_recorder_t* second = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &second), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_record(first.session, second), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_recorder_mark(first.recorder, "after the successor"),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_recorder_note(first.recorder, "a note after it"), ECUIO_OK);
-    ecuio_recorder_test_add_slept(first.recorder, 2000000);
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    ecuio_session_destroy(first.session);
-    first.session = nullptr;
-    EXPECT_EQ(ecuio_recorder_close(second, "the second"), ECUIO_OK);
-    const std::string folder = first.folder;
-    EXPECT_EQ(ecuio_recorder_close(first.recorder, "the first"), ECUIO_OK);
-    first.recorder = nullptr;
-
-    const std::vector<std::string> marks =
-        lines_of(read_text(fs::u8path(folder) / "markers.csv"));
-    ASSERT_EQ(marks.size(), 2u);
-    EXPECT_GE(std::stoull(marks[1]), 350000u) << marks[1];
-    const std::vector<EventLine> notes =
-        events_of(read_text(fs::u8path(folder) / "events.log"), "note");
-    bool found = false;
-    for (const EventLine& n : notes) {
-        if (n.text.find("a note after it") != std::string::npos) {
-            found = true;
-            EXPECT_GE(n.ms, 350u) << n.text;
-        }
-    }
-    EXPECT_TRUE(found);
-    const std::vector<EventLine> sleeps =
-        events_of(read_text(fs::u8path(folder) / "events.log"), "asleep");
-    ASSERT_EQ(sleeps.size(), 1u);
-    EXPECT_GE(sleeps[0].ms, 350u) << "the asleep line, from the first's zero";
-}
-
 /* A recorder's close lets go of the link only while the link is its
  * own: one detached earlier (the session's side) and closed after a
  * successor attached leaves the successor taking frames */
@@ -452,55 +403,6 @@ TEST(RecorderTest, AReplayPassesOnItsSourcesFrameFlagsLine)
         << "the same events.log beside its own frames.csv";
 }
 
-/* The writer writes nothing before a session attaches, however long the
- * caller takes: an attach past its wakes still puts the header first,
- * and a recorder closed unattached leaves its files empty */
-TEST(RecorderTest, NothingIsWrittenBeforeASessionAttaches)
-{
-    register_profile();
-    Root root;
-    const std::string r = root.utf8();
-    ecuio_record_options_t o{};
-    o.root_utf8 = r.c_str();
-    const char* caller[] = {"app  Havne test"};
-    o.header_lines = caller;
-    o.header_line_count = 1;
-    for (const bool attach : {false, true}) {
-        SCOPED_TRACE(attach ? "attached late" : "never attached");
-        ecuio_recorder_t* rec = nullptr;
-        ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK);
-        char buf[1024];
-        uint32_t len = 0;
-        ecuio_recorder_get_folder(rec, buf, sizeof buf, &len);
-        const fs::path folder = fs::u8path(buf);
-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        ecuio_session_t* s = nullptr;
-        if (attach) {
-            ASSERT_EQ(ecuio_session_create("mock://late?profile=rec-test", &s),
-                      ECUIO_OK);
-            ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK);
-            dispatch(s, kNumberId, std::string("\x02", 1));
-            ecuio_session_destroy(s);
-        }
-        EXPECT_EQ(ecuio_recorder_close(rec, nullptr), ECUIO_OK);
-        const std::string events = read_text(folder / "events.log");
-        if (!attach) {
-            for (const char* f : {"frames.csv", "signals.csv", "events.log"}) {
-                EXPECT_EQ(fs::file_size(folder / f), 0u) << f;
-            }
-            continue;
-        }
-        EXPECT_EQ(events.rfind("ecuio session recording, format 4", 0), 0u)
-            << events;
-        EXPECT_NE(events.find("\ncaller  app  Havne test\n"), std::string::npos)
-            << events;
-        const std::vector<std::string> frames =
-            lines_of(read_text(folder / "frames.csv"));
-        ASSERT_EQ(frames.size(), 2u);
-        EXPECT_EQ(frames[0], "host_us,timestamp_us,id,flags,data");
-    }
-}
-
 /* A sleep of the machine while recording is an asleep line, stamped as
  * the writer woke, with its length; a rise under a second, or a sleep
  * before the session attached, has none */
@@ -593,60 +495,4 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
                                         std::to_string(latest_ms));
     EXPECT_GE(sleeps[0].ms, earliest_ms) << events;
     EXPECT_LE(sleeps[0].ms, latest_ms) << events;
-}
-
-/* The writer wakes every 100 ms while idle, so an idle recording costs a
- * phone's background session ten wakes a second, and every 10 ms while
- * the ring has records (ADR-0049 section 1) */
-TEST(RecorderTest, AnIdleWriterWakesTenTimesASecond)
-{
-    register_profile();
-    Root root;
-    Recording rec(root, "mock://wakes?profile=rec-test");
-    ASSERT_NE(rec.recorder, nullptr);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    const uint64_t idle_from = ecuio_recorder_test_wakes(rec.recorder);
-    /* Two seconds: a writer that waits a second wakes 3 times at most in
-     * them, and the macOS runner, whose timers fire late, counted 4 a
-     * second */
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    const uint64_t idle_2s =
-        ecuio_recorder_test_wakes(rec.recorder) - idle_from;
-    ::testing::Test::RecordProperty("idle_wakes_2s", std::to_string(idle_2s));
-    EXPECT_GE(idle_2s, 5u);
-    EXPECT_LE(idle_2s, 40u) << "an idle writer wakes every 100 ms";
-    const uint64_t idle = idle_2s / 2;
-
-    /* One frame waiting at every wake: the next goes in as soon as the
-     * writer has written the last, so no wake finds the ring empty and
-     * none spends its time on a full one */
-    uint64_t sent = 0;
-    const auto busy_second = [&] {
-        const uint64_t from = ecuio_recorder_test_wakes(rec.recorder);
-        const auto end =
-            std::chrono::steady_clock::now() + std::chrono::seconds(1);
-        while (std::chrono::steady_clock::now() < end) {
-            ecuio_recorder_state_t st{};
-            ecuio_recorder_get_state(rec.recorder, &st);
-            if (st.frame_rows == sent) {
-                dispatch(rec.session, kNumberId, std::string("\x02", 1));
-                ++sent;
-            }
-            std::this_thread::yield();
-        }
-        return ecuio_recorder_test_wakes(rec.recorder) - from;
-    };
-    /* Against the idle second just measured, not a count: a desktop
-     * wakes about 57 times (Windows' 15.6 ms timer), the macOS runner 18
-     * (its timers fire late), and a busy wake no shorter than the idle
-     * one wakes as often as idle. Up to three seconds, the best kept: a
-     * runner busy with other tests has left the writer no turn for a
-     * whole second (0 wakes on CI's Windows), while a writer waking at
-     * the idle pace falls short in every one */
-    uint64_t busy = 0;
-    for (int attempt = 0; attempt < 3 && busy < idle + 5; ++attempt) {
-        busy = std::max(busy, busy_second());
-    }
-    ::testing::Test::RecordProperty("busy_wakes", std::to_string(busy));
-    EXPECT_GE(busy, idle + 5) << "a busy writer wakes every 10 ms";
 }

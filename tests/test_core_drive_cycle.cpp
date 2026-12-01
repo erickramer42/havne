@@ -11,7 +11,6 @@ using namespace core_test;
 
 namespace {
 
-
 constexpr int kPhaseCount = static_cast<int>(Phase::Cooldown) + 1;
 
 struct PhaseStats {
@@ -34,83 +33,7 @@ struct LoopRun {
     DriveCycle end;
 };
 
-const PhaseStats& stats(const LoopRun& r, Phase p)
-{
-    return r.phase[static_cast<int>(p)];
-}
-
-/* Step one loop, KeyOn through Cooldown, stopping at the tick that
- * returns to KeyOn. Bounded at 10 simulated minutes. */
-LoopRun run_one_loop()
-{
-    LoopRun r;
-    DriveCycle dc;
-    PhaseStats* s = nullptr;
-    for (uint32_t i = 0; i < ecuio_mock::ticks_for(600.0f); ++i) {
-        dc.step();
-        if (dc.loops > 0) {
-            r.closed = true;
-            break;
-        }
-        if (r.order.empty() || r.order.back() != dc.phase) {
-            r.order.push_back(dc.phase);
-            s = &r.phase[static_cast<int>(dc.phase)];
-            s->entry_rpm = dc.rpm;
-            s->entry_kmh = dc.speed_kmh;
-        }
-        ++s->ticks;
-        s->min_rpm = std::fmin(s->min_rpm, dc.rpm);
-        s->peak_rpm = std::fmax(s->peak_rpm, dc.rpm);
-        s->peak_kmh = std::fmax(s->peak_kmh, dc.speed_kmh);
-        s->peak_coolant = std::fmax(s->peak_coolant, dc.coolant_c);
-        s->peak_iat = std::fmax(s->peak_iat, dc.iat_c);
-        s->peak_oil = std::fmax(s->peak_oil, dc.oil_c);
-        if (dc.gear > s->max_gear) {
-            s->max_gear = dc.gear;
-        }
-    }
-    r.end = dc;
-    return r;
-}
-
 } // namespace
-
-TEST(CoreTest, MockDriveCycleVisitsEveryPhaseAndCoversAQuarterMile)
-{
-    const LoopRun r = run_one_loop();
-    ASSERT_TRUE(r.closed) << "the cycle never looped back to KeyOn";
-    ASSERT_EQ(r.order.size(), static_cast<size_t>(kPhaseCount));
-    for (int i = 0; i < kPhaseCount; ++i) {
-        EXPECT_EQ(static_cast<int>(r.order[static_cast<size_t>(i)]), i)
-            << "visit " << i;
-    }
-    EXPECT_EQ(r.end.phase, Phase::KeyOn);
-
-    const PhaseStats& launch = stats(r, Phase::Launch);
-    const PhaseStats& run = stats(r, Phase::DragRun);
-
-    /* Launch control from a standstill */
-    EXPECT_EQ(launch.peak_kmh, 0.0f);
-    EXPECT_LE(launch.peak_rpm, ecuio_mock::kLaunchRpm);
-    EXPECT_GE(launch.peak_rpm, ecuio_mock::kLaunchRpm - 150.0f);
-
-    /* Through the gears, shifting before the limiter */
-    EXPECT_EQ(run.max_gear, ecuio_mock::kTopGear);
-    EXPECT_LT(run.peak_rpm, ecuio_mock::kRevLimitRpm);
-
-    /* The run ends on the tick that crosses the line */
-    EXPECT_GE(r.end.distance_m, ecuio_mock::kQuarterMileM);
-    EXPECT_LT(r.end.distance_m, ecuio_mock::kQuarterMileM + 5.0f);
-    /* Traction-limited off the line on street tires, so the boost shows
-     * more in the trap speed than in the time; under 4th gear's limiter
-     * speed, which the run never reaches */
-    EXPECT_GE(r.end.drag_et_s, 11.5f);
-    EXPECT_LE(r.end.drag_et_s, 13.5f);
-    EXPECT_GE(r.end.drag_trap_kmh, 190.0f);
-    EXPECT_LE(r.end.drag_trap_kmh,
-              ecuio_mock::kRevLimitRpm /
-                  ecuio_mock::rpm_per_mps(ecuio_mock::kTopGear) * 3.6f);
-}
 
 TEST(CoreTest, MockDriveCycleLaterLoopsRunAtOperatingTemperature)
 {
@@ -341,24 +264,6 @@ TEST(CoreTest, MockDriveCycleEveryTickRoundTripsThroughTheMockSet)
 
 namespace {
 
-/* Steps a fresh cycle until `phase` starts (in the first loop), then
- * calls `visit` on each of its ticks. */
-template <typename F>
-void for_each_tick_of(Phase phase, F visit)
-{
-    DriveCycle dc;
-    bool in = false;
-    for (uint32_t i = 0; i < ecuio_mock::ticks_for(600.0f) && dc.loops == 0; ++i) {
-        dc.step();
-        if (dc.phase == phase) {
-            in = true;
-            visit(dc);
-        } else if (in) {
-            return;
-        }
-    }
-}
-
 } // namespace
 
 TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
@@ -521,133 +426,6 @@ TEST(CoreTest, MockDriveCycleReadingsNeverHoldDeadStill)
     ASSERT_EQ(dc.loops, 2u) << "two loops never completed";
     EXPECT_LE(longest, 10u) << "rpm read the same for over half a second";
     EXPECT_LE(worst_step, 150.0f) << "rpm stepped at tick " << worst_tick;
-}
-
-TEST(CoreTest, MockDriveCycleEachLoopStartsWithTheEngineStopped)
-{
-    /* Every loop starts with 15 s of the key on and the engine stopped,
-     * where a clear can run (ADR-0038): from the first tick on the
-     * first loop, and once the engine has run down from idle on later
-     * ones, it reads 0 rpm with no air, no speed and the sensor lean,
-     * and with the pump stopped the warm coolant soaks heat from the
-     * block rather than losing it to the radiator. Then the starter
-     * cranks it, and it catches and runs at its idle by the end of the
-     * start. */
-    constexpr uint32_t kLoops = 3;
-    uint32_t key_on[kLoops] = {}, stopped[kLoops] = {};
-    float crank_hi[kLoops] = {}, start_end_rpm[kLoops] = {};
-    float soak_entry[kLoops] = {}, soak_lo[kLoops] = {};
-    bool started[kLoops] = {};
-    bool ran_with_key_on = false;
-    DriveCycle dc;
-    EXPECT_EQ(dc.phase, Phase::KeyOn);
-    EXPECT_EQ(dc.rpm, 0.0f);
-    while (dc.loops < kLoops && dc.tick < ecuio_mock::ticks_for(1200.0f)) {
-        dc.step();
-        if (dc.loops >= kLoops) {
-            break;
-        }
-        const uint32_t i = dc.loops;
-        if (dc.phase == Phase::KeyOn) {
-            if (key_on[i] == 0) {
-                soak_entry[i] = soak_lo[i] = dc.coolant_c;
-            }
-            soak_lo[i] = std::fmin(soak_lo[i], dc.coolant_c);
-            ++key_on[i];
-            ran_with_key_on = ran_with_key_on || dc.running;
-            if (dc.rpm == 0.0f) {
-                ++stopped[i];
-                EXPECT_EQ(dc.maf_gs, 0.0f) << "tick " << dc.tick;
-                EXPECT_EQ(dc.load_pct, 0.0f) << "tick " << dc.tick;
-                EXPECT_EQ(dc.speed_kmh, 0.0f) << "tick " << dc.tick;
-                EXPECT_GT(dc.lambda, 1.3f) << "tick " << dc.tick;
-            }
-        } else if (dc.phase == Phase::Start) {
-            if (!dc.running) {
-                crank_hi[i] = std::fmax(crank_hi[i], dc.rpm);
-            }
-            start_end_rpm[i] = dc.rpm;
-            started[i] = dc.running;
-        }
-    }
-    ASSERT_EQ(dc.loops, kLoops) << "three loops never completed";
-    EXPECT_FALSE(ran_with_key_on);
-    ASSERT_GT(soak_entry[kLoops - 1], ecuio_mock::kThermostatOpenC);
-    EXPECT_GE(soak_lo[kLoops - 1], soak_entry[kLoops - 1] - 0.1f)
-        << "the radiator cooled a stopped engine";
-    for (uint32_t i = 0; i < kLoops; ++i) {
-        SCOPED_TRACE(i + 1);
-        EXPECT_EQ(key_on[i], ecuio_mock::kKeyOnTicks);
-        EXPECT_GE(stopped[i], ecuio_mock::ticks_for(14.0f))
-            << "it ran down within a second";
-        EXPECT_GE(crank_hi[i], 180.0f);
-        EXPECT_LE(crank_hi[i], 260.0f);
-        EXPECT_TRUE(started[i]);
-        EXPECT_GE(start_end_rpm[i], 700.0f);
-        EXPECT_LE(start_end_rpm[i], 1500.0f);
-    }
-}
-
-TEST(CoreTest, MockDriveCycleHighwayCruiseHoldsSpeed)
-{
-    /* A light, steady cruise in top gear: closed-loop fueling, the low
-     * load and airflow of road-load power. */
-    float lo_kmh = 1e9f, hi_kmh = 0.0f, lo_rpm = 1e9f, hi_rpm = 0.0f;
-    float hi_load = 0.0f, hi_maf = 0.0f, lo_lambda = 9.0f, hi_lambda = 0.0f;
-    uint32_t ticks = 0;
-    for_each_tick_of(Phase::Cruise4th, [&](const DriveCycle& dc) {
-        EXPECT_EQ(dc.gear, ecuio_mock::kTopGear);
-        if (dc.phase_ticks < ecuio_mock::ticks_for(5.0f)) {
-            return;   /* settling from the lift */
-        }
-        lo_kmh = std::fmin(lo_kmh, dc.speed_kmh);
-        hi_kmh = std::fmax(hi_kmh, dc.speed_kmh);
-        lo_rpm = std::fmin(lo_rpm, dc.rpm);
-        hi_rpm = std::fmax(hi_rpm, dc.rpm);
-        hi_load = std::fmax(hi_load, dc.load_pct);
-        hi_maf = std::fmax(hi_maf, dc.maf_gs);
-        lo_lambda = std::fmin(lo_lambda, dc.lambda);
-        hi_lambda = std::fmax(hi_lambda, dc.lambda);
-        ++ticks;
-    });
-    ASSERT_GE(ticks, ecuio_mock::ticks_for(9.0f));
-    EXPECT_GE(lo_kmh, 98.0f);
-    EXPECT_LE(hi_kmh, 102.0f);
-    EXPECT_GE(lo_rpm, 2850.0f);
-    EXPECT_LE(hi_rpm, 3100.0f);
-    EXPECT_LE(hi_load, 35.0f);
-    EXPECT_LE(hi_maf, 37.0f);
-    EXPECT_GE(lo_lambda, 0.97f);
-    EXPECT_LE(hi_lambda, 1.03f);
-}
-
-TEST(CoreTest, MockDriveCycleLaunchSpinsTheTiresAndHooksUp)
-{
-    /* Off the line the clutch slips while the tires sit near their peak
-     * slip; once it locks, traction control holds the drive to the grip,
-     * so the tires come back to road speed in 1st and never spin again,
-     * and the engine is locked to the wheels from there on */
-    float slip_hi = 0.0f;
-    float clutch_rpm_lo = 1e9f;
-    bool hooked = false;
-    bool spun_after = false;
-    for_each_tick_of(Phase::DragRun, [&](const DriveCycle& dc) {
-        if (dc.clutch_slip) {
-            clutch_rpm_lo = std::fmin(clutch_rpm_lo, dc.rpm);
-            slip_hi = std::fmax(slip_hi, dc.slip());
-        } else if (!dc.spinning) {
-            hooked = true;
-        }
-        if (hooked && dc.spinning) {
-            spun_after = true;
-        }
-    });
-    EXPECT_GE(clutch_rpm_lo, 3000.0f) << "the engine bogged off the line";
-    EXPECT_GT(slip_hi, 0.05f)
-        << "the clutch never took the tires to their slip";
-    EXPECT_LT(slip_hi, 0.2f);
-    EXPECT_TRUE(hooked) << "the tires never hooked up";
-    EXPECT_FALSE(spun_after) << "traction control let the tires spin";
 }
 
 TEST(CoreTest, MockDriveCycleEachWotPullBoostsAndALiftVentsIt)

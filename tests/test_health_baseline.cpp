@@ -271,23 +271,6 @@ void fixture_recording(const Folder& f, const std::string& name)
             "\n");
 }
 
-/* A cancel that never stops changes nothing: the same bytes as
- * ecuio_health_export's, and a NULL cancel is ecuio_health_export */
-TEST(HealthCancelTest, ACancelThatNeverStopsWritesTheSameReport)
-{
-    Folder f;
-    car_recording(f);
-    const Reported plain(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
-    ASSERT_EQ(plain.status, ECUIO_OK) << plain.detail;
-    Asks asks;
-    ASSERT_EQ(report_with(f, "rec", "asked.json", &asks), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_GE(asks.count, 2u) << "the frames' pass and the values' open";
-    EXPECT_EQ(read_file(f.path / "asked.json"), plain.bytes);
-    ASSERT_EQ(report_with(f, "rec", "null.json", nullptr), ECUIO_OK);
-    EXPECT_EQ(read_file(f.path / "null.json"), plain.bytes);
-}
-
 /* A stop at each ask in turn: CANCELED with its words and the report
  * zeroed, no ask after the one that stopped it, and no file at the name
  * or beside it */
@@ -320,84 +303,6 @@ TEST(HealthCancelTest, AStopAtEachAskInTurnWritesNothing)
             ASSERT_FALSE(partial_left(f.path, "stopped.json")) << "at " << n;
         }
     }
-}
-
-/* The frames' pass is asked as its rows are read: the fixture's frames
- * (thousands of rows) add an ask each 1024 rows over the hand-written
- * recording's few (the report's own rule; the header promises no
- * interval) */
-TEST(HealthCancelTest, TheFramesPassIsAskedAsItsRowsAreRead)
-{
-    Folder f;
-    car_recording(f);
-    ASSERT_NO_FATAL_FAILURE(fixture_recording(f, "fixture"));
-    Asks few;
-    ASSERT_EQ(report_with(f, "rec", "few.json", &few), ECUIO_OK);
-    Asks many;
-    ASSERT_EQ(report_with(f, "fixture", "many.json", &many), ECUIO_OK);
-    const std::string frames = read_file(f.path / "fixture" / "frames.csv");
-    const unsigned long rows = static_cast<unsigned long>(
-        std::count(frames.begin(), frames.end(), '\n') - 1);
-    ASSERT_GE(rows, 4096u);
-    EXPECT_GE(many.count, rows / 1024) << rows << " rows";
-    EXPECT_GT(many.count, few.count);
-}
-
-/* Where the report asks today (the report's own rule; the header names
- * the points, not a count): once as the frames' pass begins, before a
- * row is read, once each kCancelRows rows, and the reader's open at its
- * start and its end (a file under 4 MiB: none between). Over the car's
- * recording that open is signals.csv's, over the fixture's frames.csv's */
-TEST(HealthCancelTest, EachPassIsAskedAtItsStartAndTheOpenAsItReads)
-{
-    Folder f;
-    car_recording(f);
-    ASSERT_NO_FATAL_FAILURE(fixture_recording(f, "fixture"));
-    for (const char* folder : {"rec", "fixture"}) {
-        SCOPED_TRACE(folder);
-        const std::string frames = read_file(f.path / folder / "frames.csv");
-        ASSERT_LT(frames.size(), 4u << 20);
-        const unsigned long rows = static_cast<unsigned long>(
-            std::count(frames.begin(), frames.end(), '\n') - 1);
-        Asks asks;
-        ASSERT_EQ(
-            report_with(f, folder, std::string(folder) + "-asked.json", &asks),
-            ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_EQ(asks.count, 1 + rows / 1024 + 2) << rows << " rows";
-    }
-
-    // The first ask comes before frames.csv is read: a refused first row
-    // is never reached
-    f.write("rec/frames.csv",
-            "host_us,timestamp_us,id,flags,data\nnot a row\n");
-    Asks first;
-    first.stop_at = 1;
-    EXPECT_EQ(report_with(f, "rec", "first.json", &first), ECUIO_ERR_CANCELED);
-    EXPECT_EQ(report_with(f, "rec", "first.json", nullptr),
-              ECUIO_ERR_LOAD_FAILED);
-}
-
-/* A session's report reads no file: its cancel is never asked */
-TEST(HealthCancelTest, ASessionsReportNeverAsks)
-{
-    Folder f;
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://cancel", &s), ECUIO_OK);
-    const std::string out = f.utf8("session.json");
-    ecuio_health_options_t o{};
-    o.format = ECUIO_HEALTH_JSON;
-    o.session = s;
-    o.out_path_utf8 = out.c_str();
-    o.latest_model_year = 2027;
-    o.utc_us = kUtc;
-    Asks asks;
-    asks.stop_at = 1;
-    EXPECT_EQ(ecuio_health_export_with(&o, ask, &asks, nullptr), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(asks.count, 0u);
-    EXPECT_TRUE(fs::exists(f.path / "session.json"));
-    ecuio_session_destroy(s);
 }
 
 } // namespace

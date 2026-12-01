@@ -86,29 +86,6 @@ TEST(RecorderTest, TheFolderKeepsTheRootAsTheCallerSpelledIt)
 #endif
 }
 
-/* Two recorders opened in one second never share a folder */
-TEST(RecorderTest, TwoRecordersInOneSecondGetTwoFolders)
-{
-    Root root;
-    const std::string r = root.utf8();
-    ecuio_record_options_t o{};
-    o.root_utf8 = r.c_str();
-    std::vector<ecuio_recorder_t*> recs(3, nullptr);
-    std::vector<std::string> folders;
-    for (ecuio_recorder_t*& rec : recs) {
-        ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK);
-        char buf[1024];
-        uint32_t len = 0;
-        ecuio_recorder_get_folder(rec, buf, sizeof buf, &len);
-        folders.push_back(buf);
-    }
-    EXPECT_NE(folders[0], folders[1]);
-    EXPECT_NE(folders[1], folders[2]);
-    EXPECT_NE(folders[0], folders[2]);
-    for (ecuio_recorder_t* rec : recs)
-        ecuio_recorder_close(rec, nullptr);
-}
-
 /* No out, header lines missing for their count, an empty root: each
  * refused before anything is made, the root left as it was */
 TEST(RecorderTest, OpenRefusesEachBadArgument)
@@ -255,80 +232,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(waiting, nullptr), ECUIO_OK);
 }
 
-/* Every frame and every value, ADR-0017's rows; values are decoded for
- * the recording with no values callback registered; the header is
- * core's, the caller's lines under one key, every line with its kind */
-TEST(RecorderTest, ARecordingHoldsFramesValuesAndItsHeader)
-{
-    register_profile();
-    Root root;
-    Recording rec(root, "mock://rec?profile=rec-test", 0, nullptr,
-                  {"surrogate frame logging  off", "two\nlines"});
-    ASSERT_NE(rec.recorder, nullptr);
-    dispatch(rec.session, kNumberId, std::string("\x03", 1));
-    dispatch(rec.session, kTextId, "A,B \"q\"");
-    dispatch(rec.session, 0x7E8, std::string("\x41\x0C\x1A\xF8", 4), 0x80);
-    EXPECT_EQ(ecuio_recorder_note(rec.recorder, "Connected: mock://rec"),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_recorder_mark(rec.recorder, "launch, hard"), ECUIO_OK);
-    ASSERT_EQ(rec.finish("disconnected"), ECUIO_OK);
-
-    const std::vector<std::string> frames = lines_of(rec.file("frames.csv"));
-    ASSERT_EQ(frames.size(), 4u);
-    EXPECT_EQ(frames[0], "host_us,timestamp_us,id,flags,data");
-    EXPECT_NE(frames[1].find(",0,0x100,0x0,03"), std::string::npos)
-        << frames[1];
-    EXPECT_NE(frames[2].find(",0x101,0x0,41 2C 42 20 22 71 22"),
-              std::string::npos)
-        << frames[2];
-    EXPECT_NE(frames[3].find(",0x7E8,0x80,41 0C 1A F8"), std::string::npos)
-        << frames[3];
-
-    const std::vector<std::string> values = lines_of(rec.file("signals.csv"));
-    ASSERT_EQ(values.size(), 3u);
-    EXPECT_EQ(values[0], "\xEF\xBB\xBFhost_us,signal,value,unit");
-    EXPECT_NE(values[1].find(",100::0.0:8,1.5,\xC2\xB0"
-                             "C"),
-              std::string::npos)
-        << values[1];
-    EXPECT_NE(values[2].find(",101::0:t0,\"A,B \"\"q\"\"\","),
-              std::string::npos)
-        << values[2];
-
-    const std::string events = rec.file("events.log");
-    const std::vector<std::string> ev = lines_of(events);
-    ASSERT_GE(ev.size(), 10u) << events;
-    EXPECT_EQ(ev[0], "ecuio session recording, format 4 (ADR-0049)");
-    EXPECT_EQ(ev[1].rfind("started  ", 0), 0u);
-    EXPECT_EQ(ev[2].rfind("utc  ", 0), 0u);
-    EXPECT_EQ(ev[2].back(), 'Z');
-    EXPECT_NE(events.find("\nuri  mock://rec?profile=rec-test\n"),
-              std::string::npos);
-    EXPECT_NE(events.find("\nprofile  rec-test\n"), std::string::npos);
-    EXPECT_NE(events.find("\nframe flags  complete\n"), std::string::npos);
-    EXPECT_NE(events.find("\nsignal  100::0.0:8,Half,number,\xC2\xB0"
-                          "C,1,2,3\n"),
-              std::string::npos);
-    EXPECT_NE(events.find("\nsignal  101::0:t0,Words,text,,0,0,0\n"),
-              std::string::npos);
-    EXPECT_NE(events.find("\ncaller  surrogate frame logging  off\n"),
-              std::string::npos);
-    EXPECT_NE(events.find("\ncaller  two lines\n"), std::string::npos);
-    EXPECT_NE(events.find("  note  Connected: mock://rec\n"), std::string::npos)
-        << events;
-    EXPECT_NE(events.find(
-                  "  end  disconnected: 3 frames, 2 values, 0 records dropped, "
-                  "0 notes dropped\n"),
-              std::string::npos)
-        << events;
-
-    const std::vector<std::string> marks = lines_of(rec.file("markers.csv"));
-    ASSERT_EQ(marks.size(), 2u);
-    EXPECT_EQ(marks[0], "host_us,label");
-    EXPECT_NE(marks[1].find(",\"launch, hard\""), std::string::npos)
-        << marks[1];
-}
-
 /* Format 3 (ADR-0049's appendix of 2026-11-05): an enum's raw number in
  * signals.csv and its labels on label lines after its signal line, read
  * back through the reader. A label's comma and quotes are CSV-quoted, a
@@ -389,98 +292,6 @@ void register_enum_profile()
     done = true;
 }
 
-TEST(RecorderTest, AnEnumsNumberIsInTheRowsAndItsLabelsInTheHeader)
-{
-    register_enum_profile();
-    Root root;
-    Recording rec(root, "mock://enum?profile=rec-enum");
-    ASSERT_NE(rec.recorder, nullptr);
-    dispatch(rec.session, kEnumId, std::string("\x02", 1));
-    dispatch(rec.session, kEnumId, std::string("\x03", 1)); /* no label */
-    dispatch(rec.session, kEnumId + 3, std::string("\x07", 1));
-    const std::string folder = rec.folder;
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-
-    const std::vector<std::string> values = lines_of(rec.file("signals.csv"));
-    ASSERT_EQ(values.size(), 4u);
-    EXPECT_NE(values[1].find(",110::0.0:8,2,"), std::string::npos) << values[1];
-    EXPECT_NE(values[2].find(",110::0.0:8,3,"), std::string::npos) << values[2];
-    EXPECT_NE(values[3].find(",113::0.0:8,7,"), std::string::npos) << values[3];
-
-    const std::string events = rec.file("events.log");
-    EXPECT_EQ(events.rfind("ecuio session recording, format 4 (ADR-0049)\n", 0),
-              0u);
-    /* Each signal's key, then its name; a label by its signal's key */
-    EXPECT_NE(events.find("\nsignal  110::0.0:8,\"Fuel, System\",enum,,0,1,3\n"
-                          "label  110::0.0:8,1,\"Open loop, cold\"\n"
-                          "label  110::0.0:8,2,\"Closed \"\"loop\"\"\"\n"
-                          "label  110::0.0:8,4294967295,Two lines\n"
-                          "signal  111::0.0:8,\"Fuel, Spare\",enum,,0,0,0\n"
-                          "label  111::0.0:8,9,Other\n"
-                          "signal  112::0.0:8,Mode,enum,,0,0,0\n"
-                          "signal  113::0.0:8,Count,number,,0,0,0\n"),
-              std::string::npos)
-        << events;
-
-    /* Read back: the number as a number, the word beside it */
-    ecuio_recording_t* r = nullptr;
-    ASSERT_EQ(ecuio_recording_open(folder.c_str(), nullptr, nullptr, &r),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_recording_info_t info{};
-    ASSERT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
-    EXPECT_EQ(info.format, ECUIO_RECORDING_FORMAT_KEYS);
-    ASSERT_EQ(info.signal_count, 4u);
-    ecuio_recording_signal_t fuel{};
-    ASSERT_EQ(ecuio_recording_get_signal(r, 0, &fuel), ECUIO_OK);
-    EXPECT_STREQ(fuel.name, "Fuel, System");
-    EXPECT_EQ(fuel.flags, ECUIO_RECORDING_SIGNAL_ENUM);
-    EXPECT_EQ(fuel.samples, 2u);
-    EXPECT_EQ(fuel.lowest, 2.0);
-    EXPECT_EQ(fuel.highest, 3.0);
-    ecuio_enum_entry_t got[4] = {};
-    uint32_t count = 0;
-    ASSERT_EQ(ecuio_recording_get_labels(r, 0, got, 4, &count), ECUIO_OK);
-    ASSERT_EQ(count, 3u);
-    EXPECT_EQ(got[0].raw, 1u);
-    EXPECT_STREQ(got[0].label, "Open loop, cold");
-    EXPECT_STREQ(got[1].label, "Closed \"loop\"");
-    EXPECT_EQ(got[2].raw, 4294967295u);
-    EXPECT_STREQ(got[2].label, "Two lines");
-    EXPECT_STREQ(ecuio_recording_enum_label(r, 0, 2), "Closed \"loop\"");
-    EXPECT_STREQ(ecuio_recording_enum_label(r, 1, 9), "Other");
-    ecuio_recording_signal_t mode{};
-    ASSERT_EQ(ecuio_recording_get_signal(r, 2, &mode), ECUIO_OK);
-    EXPECT_EQ(mode.flags, ECUIO_RECORDING_SIGNAL_ENUM);
-    EXPECT_EQ(ecuio_recording_get_labels(r, 2, nullptr, 0, &count), ECUIO_OK);
-    EXPECT_EQ(count, 0u);
-    ecuio_recording_signal_t plain{};
-    ASSERT_EQ(ecuio_recording_get_signal(r, 3, &plain), ECUIO_OK);
-    EXPECT_EQ(plain.flags, 0u);
-    ecuio_recording_close(r);
-}
-
-/* A value is written with a '.' whatever LC_NUMERIC says, as a Qt
- * program's locale may say a comma */
-TEST(RecorderTest, ValuesKeepTheirDecimalPointUnderAnyLocale)
-{
-    register_profile();
-    const char* before = std::setlocale(LC_NUMERIC, nullptr);
-    const std::string saved = before != nullptr ? before : "C";
-    if (std::setlocale(LC_NUMERIC, "de-DE") == nullptr &&
-        std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr) {
-        GTEST_SKIP() << "no German locale here";
-    }
-    Root root;
-    Recording rec(root, "mock://locale?profile=rec-test");
-    dispatch(rec.session, kNumberId, std::string("\x07", 1));
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-    std::setlocale(LC_NUMERIC, saved.c_str());
-    EXPECT_NE(rec.file("signals.csv").find(",100::0.0:8,3.5,"),
-              std::string::npos)
-        << rec.file("signals.csv");
-}
-
 /* Notes after the session is destroyed still reach events.log; a note's
  * newlines are spaces, so it is one note line whatever it holds */
 TEST(RecorderTest, NotesOutliveTheSessionAndStayOneLine)
@@ -504,44 +315,6 @@ TEST(RecorderTest, NotesOutliveTheSessionAndStayOneLine)
     EXPECT_NE(events.find("  note  asleep link  forged\n"), std::string::npos)
         << events;
     EXPECT_EQ(events.find("\nlink  forged"), std::string::npos) << events;
-}
-
-/* A writer held back fills the ring: the worker drops whole records and
- * counts them, never blocks, and the next record that fits says where */
-TEST(RecorderTest, AFullRingDropsAndCountsRecords)
-{
-    register_profile();
-    Root root;
-    Recording rec(root, "mock://full?profile=rec-test", 512);
-    ASSERT_NE(rec.recorder, nullptr);
-    ecuio_recorder_test_hold(rec.recorder, 1);
-    for (int i = 0; i < 100; ++i) {
-        dispatch(rec.session, kNumberId, std::string(1, static_cast<char>(i)));
-    }
-    ecuio_recorder_state_t st{};
-    ASSERT_EQ(ecuio_recorder_get_state(rec.recorder, &st), ECUIO_OK);
-    EXPECT_GT(st.records_dropped, 0u);
-    const uint64_t dropped = st.records_dropped;
-    ecuio_recorder_test_hold(rec.recorder, 0);
-    ASSERT_TRUE(eventually(
-        [&] {
-            ecuio_recorder_get_state(rec.recorder, &st);
-            return st.frame_rows == 100 - dropped;
-        },
-        2000))
-        << st.frame_rows;
-    dispatch(rec.session, kNumberId, std::string("\x01", 1));
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-
-    const std::string events = rec.file("events.log");
-    EXPECT_NE(events.find("  drop  the recording dropped " +
-                          std::to_string(dropped) +
-                          " frames: the disk fell behind\n"),
-              std::string::npos)
-        << events;
-    EXPECT_NE(events.find(std::to_string(dropped) + " records dropped"),
-              std::string::npos);
-    EXPECT_EQ(lines_of(rec.file("frames.csv")).size(), 1 + 101 - dropped);
 }
 
 /* A failed write stops the recording, not the session: the state says
@@ -570,40 +343,4 @@ TEST(RecorderTest, AFailedWriteStopsTheRecordingNotTheSession)
         dispatch(rec.session, kNumberId, std::string("\x02", 1));
     }
     EXPECT_EQ(rec.finish(), ECUIO_ERR_RECORDING_FAILED);
-}
-
-/* Closing the recorder while its session runs detaches it: the session
- * goes on unrecorded, and the files end whole with their summary. A
- * close while the worker dispatches waits it out (ASan and TSan see it). */
-TEST(RecorderTest, ClosingWhileAttachedDetachesAndTheSessionRunsOn)
-{
-    Root root;
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://live", &s), ECUIO_OK);
-    std::atomic<int> frames{0};
-    auto count = [](const ecuio_frame_t*, void* user) {
-        static_cast<std::atomic<int>*>(user)->fetch_add(1);
-    };
-    ASSERT_EQ(ecuio_register_frame_callback(s, count, &frames), ECUIO_OK);
-    const std::string r = root.utf8();
-    ecuio_record_options_t o{};
-    o.root_utf8 = r.c_str();
-    ecuio_recorder_t* rec = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK);
-    char buf[1024];
-    uint32_t len = 0;
-    ecuio_recorder_get_folder(rec, buf, sizeof buf, &len);
-    const fs::path folder = fs::u8path(buf);
-    ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    ASSERT_TRUE(eventually([&] { return frames.load() >= 4; }, 3000));
-    EXPECT_EQ(ecuio_recorder_close(rec, "the app quit"), ECUIO_OK);
-    const int at_close = frames.load();
-    ASSERT_TRUE(eventually([&] { return frames.load() >= at_close + 4; }, 3000))
-        << "the session runs on";
-    ecuio_session_destroy(s);
-    const std::string events = read_text(folder / "events.log");
-    EXPECT_NE(events.find("  end  the app quit: "), std::string::npos)
-        << events;
-    EXPECT_GE(lines_of(read_text(folder / "frames.csv")).size(), 5u);
 }

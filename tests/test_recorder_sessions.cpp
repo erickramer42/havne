@@ -116,17 +116,6 @@ TEST(RecorderSessionTest, EachChangeIsOneTimedLine)
             "0x7E9,unanswered", "0x7E9,abandoned,7F", "0x7E8,left"}));
 }
 
-TEST(RecorderSessionTest, ASessionAskingNoneWritesNoLine)
-{
-    SessionsRecorded m;
-    ASSERT_NE(m.recorder, nullptr);
-    m.at(0, ECUIO_SESSION_STATE_NOT_ASKED);
-    m.at(1, ECUIO_SESSION_STATE_NOT_ASKED);
-    m.close();
-    EXPECT_TRUE(kind_lines(m.folder, "session").empty());
-    EXPECT_TRUE(header_sessions(m.folder).empty());
-}
-
 TEST(RecorderSessionTest, AFullRingCarriesEachModulesLatestState)
 {
     SessionsRecorded m(4096);

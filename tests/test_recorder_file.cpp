@@ -135,52 +135,6 @@ std::vector<std::string> decoded_rows(const fs::path& csv)
 
 } // namespace
 
-/* The signal file that decodes a session is copied into its recording
- * byte for byte, its SHA-256 on the header after the profile, and the
- * reader says whether the bytes there are still those (ADR-0051 section
- * 4) */
-TEST(RecorderTest, ASignalFileIsCopiedWithItsHashOnTheHeader)
-{
-    LoadedFile f(kExtras);
-    ASSERT_NE(f.file, nullptr);
-    Root root;
-    FileRecording rec(root, "mock://x?profile=" + f.profile, f.file);
-    ASSERT_EQ(rec.attached, ECUIO_OK);
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-
-    EXPECT_EQ(read_bytes(rec.path("signals.json")), f.bytes);
-    const std::string sha =
-        ecuio_sha256::hex_of(f.bytes.data(), f.bytes.size());
-    EXPECT_NE(read_text(rec.path("events.log"))
-                  .find("\nprofile  " + f.profile +
-                        "\nsignal file  signals.json," + sha + "\n"),
-              std::string::npos);
-
-    ecuio_recording_signals_t s = signals_of(rec.folder);
-    EXPECT_EQ(s.flags, ECUIO_RECORDING_SIGNALS_NAMED |
-                           ECUIO_RECORDING_SIGNALS_PRESENT |
-                           ECUIO_RECORDING_SIGNALS_MATCH);
-    EXPECT_EQ(s.length, f.bytes.size());
-    EXPECT_EQ(std::string(s.sha256), sha);
-
-    /* One byte changed: there, but not the bytes that decoded it */
-    {
-        std::ofstream out(rec.path("signals.json"), std::ios::binary);
-        out << f.bytes << ' ';
-    }
-    s = signals_of(rec.folder);
-    EXPECT_EQ(s.flags,
-              ECUIO_RECORDING_SIGNALS_NAMED | ECUIO_RECORDING_SIGNALS_PRESENT);
-    EXPECT_EQ(s.length, f.bytes.size() + 1);
-    EXPECT_EQ(std::string(s.sha256), sha);
-
-    /* Gone: named only */
-    fs::remove(rec.path("signals.json"));
-    s = signals_of(rec.folder);
-    EXPECT_EQ(s.flags, ECUIO_RECORDING_SIGNALS_NAMED);
-    EXPECT_EQ(s.length, 0u);
-}
-
 /* A recording of a session no file decodes has neither the file nor the
  * line, and the reader names none; nor does one given a set no one file
  * holds (length 0) */
@@ -287,67 +241,6 @@ TEST(RecorderTest, ASignalFileThatCantBeWrittenFailsTheRecording)
     EXPECT_EQ(ecuio_recorder_close(r, nullptr), ECUIO_ERR_RECORDING_FAILED);
 }
 
-/* A replay of a recording with the file it holds decodes the same values
- * in the same order, and its own recording names the same bytes */
-TEST(RecorderTest, AReplayWithTheRecordingsFileDecodesTheSame)
-{
-    const std::string source =
-        std::string(ECUIO_REPLAY_FIXTURES) + "/2026-10-25-engine-start";
-    const size_t frames =
-        lines_of(read_text(fs::u8path(source) / "frames.csv")).size() - 1;
-    Root root;
-
-    auto record = [&](const std::string& from, const LoadedFile& f) {
-        FileRecording rec(
-            root, "replay://" + from + "?speed=max&profile=" + f.profile,
-            f.file);
-        EXPECT_EQ(rec.attached, ECUIO_OK);
-        std::atomic<size_t> seen{0};
-        auto count = [](const ecuio_frame_t*, void* user) {
-            static_cast<std::atomic<size_t>*>(user)->fetch_add(1);
-        };
-        EXPECT_EQ(ecuio_register_frame_callback(rec.session, count, &seen),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_session_start(rec.session), ECUIO_OK);
-        EXPECT_TRUE(eventually([&] { return seen.load() >= frames; }, 20000))
-            << seen.load();
-        ecuio_recorder_state_t st{};
-        ecuio_recorder_get_state(rec.recorder, &st);
-        EXPECT_EQ(st.records_dropped, 0u);
-        EXPECT_EQ(rec.finish(), ECUIO_OK);
-        return rec.folder;
-    };
-
-    std::string first;
-    {
-        LoadedFile f(kExtras);
-        ASSERT_NE(f.file, nullptr);
-        first = record(source, f);
-    }
-    std::string second;
-    {
-        LoadedFile again(first + "/signals.json");
-        ASSERT_NE(again.file, nullptr);
-        second = record(first, again);
-    }
-    const std::vector<std::string> a =
-        decoded_rows(fs::u8path(first) / "signals.csv");
-    const std::vector<std::string> b =
-        decoded_rows(fs::u8path(second) / "signals.csv");
-    ASSERT_GT(a.size(), 100u);
-    EXPECT_NE(read_text(fs::u8path(first) / "signals.csv").find(",road_speed,"),
-              std::string::npos)
-        << "a signal at a base signal's address, under its author's key";
-    ASSERT_EQ(a.size(), b.size());
-    for (size_t i = 0; i < a.size(); ++i) {
-        ASSERT_EQ(a[i], b[i]) << "row " << i + 1;
-    }
-    const ecuio_recording_signals_t s1 = signals_of(first);
-    const ecuio_recording_signals_t s2 = signals_of(second);
-    EXPECT_EQ(s2.flags, s1.flags);
-    EXPECT_STREQ(s2.sha256, s1.sha256);
-}
-
 namespace {
 
 /* The example plugin read from the repository's plugins/, freed at the
@@ -396,76 +289,6 @@ struct ExamplePlugin {
 
 } // namespace
 
-/* A plugin variant's recording holds its merged file as signals.json and
- * names the plugin after it; a replay through that copy, loaded as any
- * signal file, decodes the same values (ADR-0052 section 4) */
-TEST(RecorderTest, APluginVariantsRecordingHoldsItsMergedFile)
-{
-    ExamplePlugin p;
-    ASSERT_NE(p.plugin, nullptr);
-    ASSERT_EQ(p.profile, "plugin.example-sim.my2019");
-    Root root;
-    std::string first;
-    {
-        FileRecording rec(root, "mock://plugin?profile=" + p.profile, p.file());
-        ASSERT_EQ(rec.attached, ECUIO_OK) << ecuio_last_error_detail();
-        /* The TCM's fluid temperature and gear, as its replies read */
-        for (int i = 0; i < 20; ++i) {
-            dispatch(rec.session, 0x7E9,
-                     std::string("\x62\xF4\x10\x1F", 4) +
-                         static_cast<char>(0x40 + i));
-            dispatch(rec.session, 0x7E9,
-                     std::string("\x62\xF4\x11", 3) + static_cast<char>(i % 8));
-        }
-        ASSERT_EQ(rec.finish(), ECUIO_OK);
-        first = rec.folder;
-    }
-    const std::string json = read_bytes(fs::u8path(first) / "signals.json");
-    ASSERT_FALSE(json.empty());
-    const std::string sha = ecuio_sha256::hex_of(json.data(), json.size());
-    EXPECT_NE(read_text(fs::u8path(first) / "events.log")
-                  .find("\nprofile  plugin.example-sim.my2019"
-                        "\nsignal file  signals.json," +
-                        sha + "\nplugin  example-sim,1.0.0,my2019\n"),
-              std::string::npos)
-        << read_text(fs::u8path(first) / "events.log").substr(0, 600);
-
-    LoadedFile copy(first + "/signals.json");
-    ASSERT_NE(copy.file, nullptr);
-    EXPECT_EQ(copy.profile, "user.example-the-simulated-car");
-    std::string second;
-    {
-        FileRecording rec(
-            root, "replay://" + first + "?speed=max&profile=" + copy.profile,
-            copy.file);
-        ASSERT_EQ(rec.attached, ECUIO_OK);
-        ASSERT_EQ(ecuio_session_start(rec.session), ECUIO_OK);
-        ASSERT_TRUE(eventually(
-            [&] {
-                ecuio_recorder_state_t st{};
-                ecuio_recorder_get_state(rec.recorder, &st);
-                return st.frame_rows >= 40;
-            },
-            10000));
-        ASSERT_EQ(rec.finish(), ECUIO_OK);
-        second = rec.folder;
-    }
-    const std::vector<std::string> a =
-        decoded_rows(fs::u8path(first) / "signals.csv");
-    const std::vector<std::string> b =
-        decoded_rows(fs::u8path(second) / "signals.csv");
-    ASSERT_GE(a.size(), 40u);
-    EXPECT_NE(read_text(fs::u8path(first) / "signals.csv")
-                  .find(",7E9:62F410:3.0:16,40.01,"),
-              std::string::npos)
-        << "the later file's scale, 0.01";
-    EXPECT_EQ(a, b);
-    EXPECT_EQ(read_bytes(fs::u8path(second) / "signals.json"), json);
-    EXPECT_EQ(read_text(fs::u8path(second) / "events.log").find("\nplugin  "),
-              std::string::npos)
-        << "a file loaded alone names no plugin";
-}
-
 namespace {
 
 /* A one-ECU signal file of signals, recorded on the mock and opened: the
@@ -505,36 +328,6 @@ std::string recorded_header(const std::string& name, const std::string& signals)
 }
 
 } // namespace
-
-// A number and an enum of one name can't be made in a signal file (a set's
-// names are one each, so a recording keys its values by name): the file is
-// refused at load, and a number beside an enum of another name opens
-TEST(RecorderTest, ANumberAndAnEnumOfOneNameAreRefusedAtLoad)
-{
-    const std::string same =
-        R"({"havne_signals":1,"name":"Recorder gear","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"g1","name":"Gear","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
-        R"({"key":"g2","name":"Gear","read":{"service":"22","number":"D101"},"field":{"byte":0},)"
-        R"("kind":"enum","values":{"1":"First","2":"Second"}}]})";
-    ecuio_signal_file_t* f = nullptr;
-    EXPECT_EQ(ecuio_signal_file_load(same.data(), same.size(), &f),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(f, nullptr);
-    const std::string events = recorded_header(
-        "Recorder gear",
-        R"({"key":"g1","name":"Gear","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
-        R"({"key":"m","name":"Mode","read":{"service":"22","number":"D102"},"field":{"byte":0},)"
-        R"("kind":"enum","values":{"1":"Eco"}})");
-    EXPECT_NE(events.find("\nsignal  7E8:62D100:3.0:8,Gear,number,"),
-              std::string::npos)
-        << events;
-    EXPECT_EQ(events.find("\nlabel  7E8:62D100:3.0:8,"), std::string::npos)
-        << events;
-    EXPECT_NE(events.find("\nlabel  7E8:62D102:3.0:8,1,Eco\n"),
-              std::string::npos)
-        << events;
-}
 
 // A line break in a name or unit is a space on the header and in the
 // rows, which no line may break

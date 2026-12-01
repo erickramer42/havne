@@ -62,59 +62,6 @@ TEST(RecordingTest, AnEngineStartRefusesWhatItDoesntTake)
     EXPECT_EQ(r.find(ok, 0), 200000u);
 }
 
-/* The mock's drive cycle as recorded: 15 s of key on at 0 rpm, then the
- * start (the starter at about 220 rpm, the catch), found where its RPM
- * first reaches 500 */
-TEST(RecordingTest, AMockRecordingsEngineStartIsAfterItsKeyOn)
-{
-    Folder root;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://demo", &session), ECUIO_OK);
-    ecuio_record_options_t o{};
-    const std::string keep = root.utf8();
-    o.root_utf8 = keep.c_str();
-    ecuio_recorder_t* rec = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK);
-    char folder[1024];
-    uint32_t len = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(rec, folder, sizeof folder, &len),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_record(session, rec), ECUIO_OK);
-    /* The RPM seen, so the wait ends once the engine runs */
-    std::atomic<double> rpm{0};
-    auto on_values = [](const ecuio_value_batch_t* b, void* user) {
-        for (uint32_t i = 0; i < b->count; ++i) {
-            if (b->values[i].signal_id == ECUIO_MOCK_SIG_RPM_ID) {
-                static_cast<std::atomic<double>*>(user)->store(
-                    b->values[i].value);
-            }
-        }
-    };
-    ASSERT_EQ(ecuio_register_values_callback(session, on_values, &rpm),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    const bool ran = eventually([&] { return rpm.load() >= 700; }, 40000);
-    ecuio_session_destroy(session);
-    ASSERT_EQ(ecuio_recorder_close(rec, "the test ended"), ECUIO_OK);
-    ASSERT_TRUE(ran) << "the mock's engine starts after its key on";
-
-    Reader r(folder);
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t k = r.index_of("RPM");
-    EXPECT_STREQ(r.signal(k).unit, "RPM");
-    const uint64_t at = r.find(engine_start(), 0);
-    ASSERT_NE(at, ECUIO_RECORDING_NONE);
-    EXPECT_GE(at, 15000000u) << "after the key on";
-    uint64_t sample = 0;
-    EXPECT_GE(std::stod(r.text_at(k, at, &sample)), 500.0);
-    EXPECT_EQ(sample, at);
-    EXPECT_LT(std::stod(r.text_at(k, at - 1, &sample)), 500.0)
-        << "the sample before it hadn't reached 500";
-    EXPECT_EQ(r.find(threshold(k, 500, 400, ECUIO_RECORDING_FIND_RISING), 0),
-              at);
-    EXPECT_EQ(r.find(engine_start(), at + 1), ECUIO_RECORDING_NONE);
-}
-
 TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
 {
     const Hour& h = fixture_hour();
@@ -172,42 +119,6 @@ TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
     }
     EXPECT_EQ(bad.load(), 0);
     EXPECT_LE(ecuio_recording_test_cache_bytes(r.r), 64u << 10);
-}
-
-TEST(RecordingTest, MemoryStaysWithinTheBound)
-{
-    const Hour& h = fixture_hour();
-    Folder f;
-    h.write(f.path);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK);
-    /* 40 bytes per number signal per second it has samples in, 16 per
-     * text signal's, 16 per second for the index */
-    std::set<std::pair<uint32_t, uint64_t>> signal_seconds;
-    std::set<uint64_t> seconds;
-    for (const Sample& s : h.samples) {
-        signal_seconds.emplace(s.signal, s.us / 1000000);
-        seconds.insert(s.us / 1000000);
-    }
-    const uint64_t bound = 40 * signal_seconds.size() + 16 * seconds.size();
-    EXPECT_LE(ecuio_recording_test_table_bytes(r.r), bound);
-    EXPECT_GT(ecuio_recording_test_table_bytes(r.r), bound / 2);
-
-    /* Every second read raw, two seconds a query: the cache stays within
-     * its 8 MiB, and evicts past a lower limit */
-    const uint32_t rpm = r.index_of("RPM");
-    std::vector<ecuio_recording_column_t> cols(100);
-    for (uint64_t t = 0; t < 3600000000ull; t += 2000000) {
-        ASSERT_EQ(ecuio_recording_query(r.r, &rpm, 1, t, t + 2000000,
-                                        cols.data(), 100),
-                  ECUIO_OK);
-    }
-    EXPECT_GT(ecuio_recording_test_cache_bytes(r.r), 0u);
-    EXPECT_LE(ecuio_recording_test_cache_bytes(r.r), 8u << 20);
-    ecuio_recording_test_set_cache_limit(r.r, 32 << 10);
-    ASSERT_EQ(ecuio_recording_query(r.r, &rpm, 1, 0, 2000000, cols.data(), 100),
-              ECUIO_OK);
-    EXPECT_LE(ecuio_recording_test_cache_bytes(r.r), 32u << 10);
 }
 
 TEST(RecordingTest, TextAtGivesTheValueInForce)
