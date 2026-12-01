@@ -2869,3 +2869,32 @@ block (154 ms against Havne's 151 ms).
   | `ecuio_operation_state_t`'s `bytes_total`, `bytes_done`, `pass` | Meaning | The image once, not twice; `pass` is 1 or 0 |
   | `ECUIO_OPERATION_PHASE_COMPARING`, `ECUIO_OPERATION_END_DIFFER`, `differ_offset` | Meaning | Never given; the values stay |
   | A copy's `"passes"` | Format | 1 written; 1 or 2 read |
+
+### Appendix: a merged set carries its plugin's conversation (2026-11-30)
+
+A whole-car read is a read together (ADR-0065 step 7) with session-gated
+DIDs behind an unlock. Core kept a plugin's conversation part only under
+the sets `ecuio_plugin_register` registers, so a merged set registered
+under its own name had none: its session bound no module's code and an
+unlock had nothing to ask through.
+
+- **`ecuio_plugin_register_merged(plugin, merged, name)`** registers a
+  merged set as `ecuio_profile_register` does and keeps the plugin's part
+  under its set, the part the plugin's own variants share. A file that
+  isn't a merged set is refused (a plugin's own variant registers through
+  `ecuio_plugin_register`). Binding is unchanged: a module channel binds
+  when the part names an ECU by both of its IDs, so the plugin's code
+  talks to its own modules and no other.
+- **The part is forgotten** when the set's last name is unregistered and
+  when the merged file is freed, besides the plugin's free. A session
+  holds its own copy from create, as before.
+- **`havne-cli stream --together ... --plugin <pkg> --unlock <ecu>:<level>`**
+  registers the merge through it with the `--plugin` whose code talks to
+  that ECU, and that plugin's consent is judged as for `--plugin` alone.
+  Two such plugins are usage naming both; `obd2` alone carries no
+  plugin's code and is usage too.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_register_merged` | Additive | A new name |
+  | `ecuio_profile_unregister`, `ecuio_signal_file_free` | Meaning | Each forgets a conversation part kept under the set |
