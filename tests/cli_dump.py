@@ -2,6 +2,7 @@ import ctypes
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -413,6 +414,113 @@ def held_case(cli, long_read, bare, lib_path, d):
     return None
 
 
+def sim_code(n):
+    word = b"HAVNE"
+    out = bytearray(n)
+    for i in range(n):
+        a = 0x00080000 + i
+        x = (a * 0x9E3779B1) & 0xFFFFFFFF
+        out[i] = ((x >> 24) ^ (x >> 11) ^ word[a % 5]) & 0xFF
+    return bytes(out)
+
+
+def image_of(dump):
+    with open(dump["path"], "rb") as f:
+        return f.read()[128:128 + dump["bytes"]]
+
+
+def read_until(cli, args, env, wanted):
+    p = subprocess.Popen([cli] + args, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         text=True, env=env)
+    rows, found = [], None
+    timer = threading.Timer(120, p.kill)
+    timer.start()
+    for line in p.stdout:
+        rows.append(json.loads(line))
+        if found is None and wanted(rows):
+            found = rows[-1]
+            p.send_signal(signal.SIGINT)
+    timer.cancel()
+    return p.wait(timeout=60), rows, p.stderr.read(), found
+
+
+def gated_value(rows):
+    ids = {s["id"] for r in of_type(rows, "signals")
+           for s in r["signals"] if s["name"] == "Gated"}
+    return any(v.get("id") in ids and v.get("value") is not None
+               for v in rows[-1].get("values", []))
+
+
+def codes_on(cli, iface):
+    code, _, err, diag = read_until(
+        cli, ["stream", f"socketcan://{iface}?profile=obd2"], None,
+        lambda rows: rows[-1].get("type") == "diagnostics")
+    if code != 0 or diag is None:
+        return None, f"codes: exit {code} {err!r}"
+    return diag["readiness"].get("dtc_count"), None
+
+
+def chain_reads(cli, package, uri, store, security, env):
+    code, rows, err, gated = read_until(cli, [
+        "stream", uri, "--plugin", package, "--consent-store", store,
+        "--unlock", "pcm:01", "--security-store", security,
+        "--vehicle", "bench", "--values"], env, gated_value)
+    session = (of_type(rows, "session") or [{}])[0]
+    talk = of_type(rows, "conversation")
+    if code != 0 or gated is None or not session.get("consent") \
+            or [w.get("outcome") for w in of_type(rows, "unlock")] != \
+            ["asked"] or not any(t.get("unlock") == "unlocked" for t in talk):
+        return f"read: exit {code} {session!r} {talk!r} {rows[-3:]!r} {err!r}"
+    return None
+
+
+def chain_case(cli, writer, lib_path, d):
+    iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
+    if not os.path.exists(f"/sys/class/net/{iface}"):
+        if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
+            return f"no {iface}"
+        print(f"skipped: no {iface}")
+        sys.exit(77)
+    package = os.path.join(d, "chain.json")
+    done = subprocess.run([writer, "--chain", package], capture_output=True)
+    if done.returncode != 0:
+        return f"the chain fixture: {done.stderr!r}"
+    store = os.path.join(d, "chain-consent.json")
+    security = os.path.join(d, "chain-security.json")
+    env = dict(os.environ, ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN="1")
+    own = f"socketcan://{iface}?profile=plugin.talker.base&diagnose=0"
+    dump = ["dump", own, "--plugin", package, "--consent-store", store,
+            "--security-store", security, "--vehicle", "bench", "--parked",
+            "--yes", "--out", os.path.join(d, "backups")]
+    code, out, err = run(cli, dump, env)
+    if code != 2 or out or "--consent" not in err:
+        return f"no consent: exit {code} {out!r} {err!r}"
+    consent(cli, package, store)
+    sim = BusSim(cli, "mock://sim?values=parked", iface)
+    try:
+        before, why = codes_on(cli, iface)
+        why = why or chain_reads(cli, package, own + "&probe=0", store,
+                                 security, env)
+        if why:
+            return why
+        code, text, err = run(cli, dump, env)
+        after, why = codes_on(cli, iface)
+        if why or not before or after != 0:
+            return why or f"codes before {before}, after {after}"
+    finally:
+        sim.end()
+    rows = rows_of(text)
+    dumps = of_type(rows, "dump")
+    lines = [r.get("line") for r in of_type(rows, "confirm")]
+    if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
+            or dumps[0].get("verified") is not True \
+            or "clear-modules" not in lines or "the closing" in err \
+            or image_of(dumps[0]) != sim_code(8192):
+        return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
+    return read_back(lib_path, dumps[0]["path"])
+
+
 def fixtures(writer, d, held=False):
     plain = os.path.join(d, "plain.json")
     kernel = os.path.join(d, "kernel.json")
@@ -428,13 +536,17 @@ def fixtures(writer, d, held=False):
 def main(argv):
     if len(argv) < 4:
         print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
-              "clear|kernel|held "
+              "clear|kernel|held|chain "
               "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
               "[<fake_j2534.dll>]")
         return 2
     case, cli, writer = argv[1], argv[2], argv[3]
     lib_path = argv[4] if len(argv) > 4 else "-"
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
+        if case == "chain":
+            why = chain_case(cli, writer, lib_path, d)
+            print(f"FAIL  {why}" if why else "ok    chain")
+            return 1 if why else 0
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
