@@ -278,15 +278,6 @@ TEST(DeclaredSessionTest, AReadAgainOnAHeldModuleLeavesTheSessionFirst)
     EXPECT_EQ(b.held.obd_inside(), 0u);
     EXPECT_EQ(b.held.count(kLeave), 1u);
     EXPECT_EQ(b.idle(), ECUIO_SESSION_IDLE_NONE);
-}
-
-TEST(DeclaredSessionTest, ReEntryWaitsForEveryObdItemToSettle)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ecuio_engine_diagnose_again(&e);
-    b.run_until(back_in);
     const size_t entry = b.held.at(kEnter);
     ASSERT_NE(entry, SIZE_MAX);
     EXPECT_GT(entry, b.held.last_obd());
@@ -368,18 +359,8 @@ TEST(DeclaredSessionTest, NoReEntryBetweenTheClearsJudgmentAndItsZeroFour)
         << "no 10 03 between the leave and the 04";
     EXPECT_EQ(b.held.obd_inside(), 0u);
     EXPECT_EQ(e.chans[1].diag.clear, ECUIO_CLEAR_CLEARED);
-}
-
-TEST(DeclaredSessionTest, ReEntryAfterAClearWaitsForTheReadAfter)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ASSERT_NO_FATAL_FAILURE(b.clear());
-    b.run_until(back_in);
-    const size_t clear = b.held.at(kClear);
-    const size_t read = b.held.at({0x03}, clear);
-    ASSERT_NE(read, SIZE_MAX) << "the read after the 44";
+    ASSERT_NE(b.held.at({0x03}, clear), SIZE_MAX)
+        << "the read after the 44";
     EXPECT_GT(b.held.at(kEnter, clear), b.held.last_obd());
     EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }

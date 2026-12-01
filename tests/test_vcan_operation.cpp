@@ -154,17 +154,14 @@ TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
     ecuio_sim_destroy(sim);
 }
 
-TEST_F(SocketCanOperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
-{
-    ecuio_operation_state_t v{};
-    ASSERT_NO_FATAL_FAILURE(kernel_read(sim_helper(), &v));
-    EXPECT_EQ(v.routine_status_given, 0);
-}
-
 /* 31 01 <rid> and a 4-byte option is 8 bytes: an ISO-TP send of two
  * frames, and the start's answer carries its status */
 TEST_F(SocketCanOperationTest, AHelpersDfiAndStartOptionGoOverIsoTp)
 {
+    ecuio_operation_state_t plain{};
+    ASSERT_NO_FATAL_FAILURE(kernel_read(sim_helper(), &plain));
+    EXPECT_EQ(plain.routine_status_given, 0);
+
     kernel_test::Kernel k = sim_helper();
     ecuio_sim_kernel_scramble(k.blob.data(), 2000);
     k.download_extra = R"(, "dfi": "01")";
