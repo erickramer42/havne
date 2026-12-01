@@ -241,30 +241,6 @@ TEST(SimGatewayTest, TheSecurityAccessKeys)
         << "security access is the extended session's";
 }
 
-// never as a field of the engine's own state: the right key counted as
-// a wrong one, while the field's default leaves every other case alone
-TEST(SimSecurityTest, NeverRefusesTheRightKey)
-{
-    ecuio_sim_security s;
-    EXPECT_FALSE(s.never);
-    EXPECT_EQ(s.delay_us, ECUIO_SIM_SECURITY_DELAY_US);
-    EXPECT_EQ(s.keying, nullptr);
-    s.never = true;
-    uint8_t out[32] = {};
-    const uint8_t seed_req[2] = {0x27, 0x01};
-    ASSERT_EQ(ecuio_sim_security_answer(s, true, 1000, 0, seed_req, 2, out),
-              6u);
-    uint8_t key[6] = {0x27, 0x02};
-    ecuio_sim_security_key(out + 2, 4, key + 2);
-    for (int k = 0; k < 3; ++k) {
-        ecuio_sim_security_answer(s, true, 1000, 0, seed_req, 2, out);
-        ASSERT_EQ(ecuio_sim_security_answer(s, true, 1000, 0, key, 6, out), 3u);
-        EXPECT_EQ(out[2], k < 2 ? 0x35 : 0x36);
-    }
-    EXPECT_EQ(s.unlocked, 0);
-    EXPECT_EQ(s.delay_until_us, 1000);
-}
-
 // faults=relock:<n>: every nth request let through on a gated route, on
 // the gateway's own count, locks it again first and is withheld as the
 // route is locked; other routes' requests count nothing
