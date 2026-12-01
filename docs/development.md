@@ -335,7 +335,7 @@ tree, untracked files included, with its merge-base with `origin/dev`
 | A path in `core/src`, `cli/`, `app/`'s C++, a test file or one of the public headers `internal.h`, `j2534.h`, `j2534_surrogate.h`, `surrogate_protocol.h`, `stream.h`, `serial.h` and `socketcan.h` | `build`, then the suites of the groups that read it (a header adds the C ABI, exports and Python suites) |
 | Anything else (any other public header, `core.h` among them, and one added later), a build file among them, or a change it can't read | The full run |
 
-The table lives in `scripts/verify_scope.py`. A new suite needs no entry
+A `core/src` header the table doesn't name takes the areas of the files that include it, through other headers; one that an unmapped file includes, or that nothing includes, takes the full run. The table lives in `scripts/verify_scope.py`. A new suite needs no entry
 (a name no group matches is `engine`, run wherever the engine runs); a new
 group or path family needs a row and a case in the file's selftest. A kit's
 tests are found by `<Kit> {` in a `tst_` file, and a `tests/qml` file that is

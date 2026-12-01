@@ -133,6 +133,44 @@ def area_of(path):
     return None
 
 
+INCLUDE_DIRS = ("core", "cli", "app", "tests", "surrogate")
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+
+
+def includers(root):
+    """{header file name: the source files that include it} over the C and C++ trees"""
+    users = {}
+    for top in INCLUDE_DIRS:
+        for folder, _, names in os.walk(os.path.join(root, top)):
+            for name in names:
+                if not name.endswith(CPP):
+                    continue
+                rel = os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+                for inc in set(INCLUDE_RE.findall(read(root, rel))):
+                    users.setdefault(os.path.basename(inc), []).append(rel)
+    return users
+
+
+def header_areas(path, users, seen=()):
+    """The areas of a core/src header: those of the files that include it, through
+    other headers; None when any includer, or the header itself, maps to nothing"""
+    spec = area_of(path)
+    if spec:
+        return [spec]
+    if not path.endswith(".h") or path in seen:
+        return None if not path.endswith(".h") else []
+    found = users.get(os.path.basename(path))
+    if not found:
+        return None
+    specs = []
+    for user in found:
+        got = header_areas(user, users, seen + (path,))
+        if got is None:
+            return None
+        specs += got
+    return specs
+
+
 def read(root, rel):
     with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
         return f.read()
@@ -254,6 +292,14 @@ def plan(paths, root=None):
     for p, k in zip(paths, kinds):
         if k == FULL:
             spec = area_of(p)
+            if spec is None and p.startswith("core/src/") and p.endswith(".h"):
+                try:
+                    derived = header_areas(p, includers(root or ROOT))
+                except OSError:
+                    derived = None
+                if derived:
+                    specs += derived
+                    continue
             if spec is None:
                 return FULL, p + " is outside the table of areas", "", False
             specs.append(spec)
@@ -425,6 +471,28 @@ def selftest():
             check("header " + h + " reaches the ABI suites",
                   all(re.search(got[1], n) for n in ["c_abi", "ExportsTest.x", "PythonTest.x"]), True)
             check("header " + h + " takes the cross-arch steps", got[2], True)
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel, text in [("core/src/elm327_a.cpp", '#include "mine.h"\n#include "chain.h"'),
+                          ("cli/cmd_a.cpp", '#include "mine.h"'), ("core/src/core.cpp", '#include "bare.h"\n#include "loop_a.h"'),
+                          ("core/src/chain.h", '#include "deep.h"'), ("core/src/sim_b.cpp", '#include "deep.h"'),
+                          ("core/src/loop_a.h", '#include "loop_b.h"'), ("core/src/loop_b.h", '#include "loop_a.h"'),
+                          ("core/src/mine.h", ""), ("core/src/deep.h", ""), ("core/src/lone.h", ""),
+                          ("core/src/bare.h", ""), ("core/src/note.txt", '#include "lone.h"')]:
+            os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
+            with open(os.path.join(tmp, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        users = includers(tmp)
+
+        def derived(path):
+            got = header_areas(path, users)
+            return None if got is None else sorted({g for s in got for g in s["groups"]})
+
+        check("a header takes its includers' areas", derived("core/src/mine.h"), ["bridge", "cli", "elm"])
+        check("a header reaches through a header", derived("core/src/deep.h"),
+              sorted(set(INNER) | {"elm", "bridge"}))
+        check("a header an unlisted file includes is full", derived("core/src/bare.h"), None)
+        check("a header nothing includes is full", derived("core/src/lone.h"), None)
+        check("a cycle of headers with no source is full", derived("core/src/loop_a.h"), None)
     check("a header added later is full", areas("core/include/ecuio/new_thing.h")[0], FULL)
     check("a name that only starts like a header is full", areas("core/include/ecuio/serial.hpp")[0], FULL)
     check("a header beside a mapped path is full", areas("core/include/ecuio/serial.h", "core/include/ecuio/core.h")[0], FULL)
