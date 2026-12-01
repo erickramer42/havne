@@ -4,7 +4,6 @@
 // Cases for replays, the recordings' list and the earlier name's carry-over.
 
 #include "test_bridge_replay_support.h"
-#include "test_paths.h"
 
 /* A replay whose recording changes under it stops, and the bridge says
  * why: the "stopped" state and one log line with the frames sent, never

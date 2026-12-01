@@ -22,7 +22,6 @@
 #include "bench_bridge_common.h"
 #include "bench_bridge_load.h"
 
-#include "test_paths.h"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX

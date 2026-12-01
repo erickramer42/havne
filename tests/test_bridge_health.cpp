@@ -29,7 +29,6 @@
 #include "ecuio/internal.h" // core's recorder seams (a failed write)
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
-#include "test_paths.h"
 
 // ---- The health report, Diagnostics' Save report (ADR-0054's appendix
 // "the health report as built") ----------------------------------------

@@ -27,7 +27,6 @@
 #include "surrogate_log_names.h"
 
 #include <tlhelp32.h>
-#include "test_paths.h"
 
 namespace {
 

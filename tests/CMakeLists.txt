@@ -17,7 +17,10 @@ endif()
 # Paths reach a test through ctest's environment: a path compiled into an
 # object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
 set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
-set(_app_fake_dll "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
+if(WIN32)
+    set(_app_fake_props ENVIRONMENT_MODIFICATION
+        "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
+endif()
 
 # The tests fill fixed buffers with strncpy/strcpy (one deliberately
 # leaves a name unterminated) and read the fake's knobs with getenv.
@@ -2462,7 +2465,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # Listing its cases loads Qt's DLLs first, which on a loaded machine
     # took past the default 5 s and failed the build. The "qt" label marks
     # this block's tests, which linux-build runs
-    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" LABELS "qt")
+    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} LABELS "qt")
     # The dense-recording cases generate and read a million-row file, so
     # each counts as two jobs against ctest's -j; the include runs after
     # the discovery's, which defines the tests
@@ -2758,7 +2761,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_load)
     app_enable_warnings(test_j2534_load)
     gtest_discover_tests(test_j2534_load DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2791,7 +2794,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_stream)
     app_enable_warnings(test_j2534_stream)
     gtest_discover_tests(test_j2534_stream DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2825,7 +2828,7 @@ if(WIN32)
     # The suite is about 14 s; CMake 3.22's TEST_FILTER could serialize
     # that one case alone.
     gtest_discover_tests(test_j2534_surrogate DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
     )
 endif()
 
@@ -2859,7 +2862,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_health)
     app_enable_warnings(test_j2534_health)
     gtest_discover_tests(test_j2534_health DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2883,7 +2886,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_connect)
     app_enable_warnings(test_j2534_connect)
     gtest_discover_tests(test_j2534_connect DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
     # The out-of-memory loop outlasts the ceiling's margin under load; the
     # include runs after the discovery's, which defines the test
@@ -2907,7 +2910,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_routing)
     app_enable_warnings(test_j2534_routing)
     gtest_discover_tests(test_j2534_routing DISCOVERY_TIMEOUT 60
-        PROPERTIES ENVIRONMENT "${_app_source_env}" ENVIRONMENT_MODIFICATION "${_app_fake_dll}" TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 

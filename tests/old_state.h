@@ -38,7 +38,6 @@
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
-#include "test_paths.h"
 
 namespace old_state {
 

@@ -2,7 +2,6 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "test_recording_view_support.h"
-#include "test_paths.h"
 
 TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
 {

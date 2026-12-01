@@ -21,7 +21,6 @@
 #include "ecuio/internal.h" // core's recorder seams (a failed write)
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
-#include "test_paths.h"
 
 // ---- An OBDb set imported in the app (ADR-0051's appendix of 2026-11-06)
 namespace {

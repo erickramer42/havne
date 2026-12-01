@@ -2,7 +2,6 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_recorder_support.h"
-#include "test_paths.h"
 
 /* Settings' recordings list: a recording replays under the profile it
  * was recorded with, so a tap leaves nothing to type */

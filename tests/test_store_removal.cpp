@@ -28,7 +28,6 @@
 #include "sessionbridge.h"
 #include "storemigration.h"
 #include <ecuio/plugin.h>
-#include "test_paths.h"
 
 using namespace old_state;
 

@@ -11,7 +11,6 @@
 // case has a settings folder of its own.
 
 #include "test_one_store_support.h"
-#include "test_paths.h"
 
 namespace {
 

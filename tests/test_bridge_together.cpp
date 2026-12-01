@@ -16,7 +16,6 @@
 #include <ecuio/signal_sets.h>
 #include <ecuio/signals.h>
 #include "bridge_support.h"
-#include "test_paths.h"
 
 namespace {
 

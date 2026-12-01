@@ -4,7 +4,6 @@
 // Cases for signal files, plugins, refs and ranges, layout files and the pickers.
 
 #include "test_bridge_signalfiles_support.h"
-#include "test_paths.h"
 
 // ---------------------------------------------------------------------------
 // The vehicles' signal files (ADR-0051), kept as plugins (ADR-0064): each

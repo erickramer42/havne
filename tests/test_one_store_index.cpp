@@ -2,7 +2,6 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_one_store_support.h"
-#include "test_paths.h"
 
 TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
 {

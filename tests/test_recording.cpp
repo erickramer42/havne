@@ -5,7 +5,6 @@
 // the end.
 
 #include "test_recording_support.h"
-#include "test_paths.h"
 
 namespace {
 

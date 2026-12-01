@@ -24,7 +24,6 @@
 #include "ecuio/internal.h" // core's recorder seams (a failed write)
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
-#include "test_paths.h"
 
 // ---------------------------------------------------------------------------
 // ADR-0013: the bridge renders the SESSION's profile, not a hardcoded

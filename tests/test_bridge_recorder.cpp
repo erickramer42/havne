@@ -4,7 +4,6 @@
 // Cases for the recorder: Record sessions, the log, marks, the armed recorder.
 
 #include "test_bridge_recorder_support.h"
-#include "test_paths.h"
 
 namespace {
 

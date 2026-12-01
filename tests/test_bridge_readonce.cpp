@@ -33,7 +33,6 @@
 #include "fake_control.h"   // the fake J2534 DLL's control page
 #endif
 #include "bridge_support.h"
-#include "test_paths.h"
 
 // ---------------------------------------------------------------------------
 // Read once (ADR-0051's form, app/readonce.h): the draft into a request

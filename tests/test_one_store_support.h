@@ -30,7 +30,6 @@
 #include <ecuio/obdb.h>
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>
-#include "test_paths.h"
 
 namespace {
 

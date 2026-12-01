@@ -60,8 +60,6 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 
-#include "test_paths.h"
-
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
