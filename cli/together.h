@@ -28,6 +28,7 @@ struct TogetherSet {
     std::string profile;
     uint32_t flags = 0;
     ecuio_plugin_t* talker = nullptr;
+    bool talks = false;
     const char* talker_path = nullptr;
 };
 

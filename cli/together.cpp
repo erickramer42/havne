@@ -13,6 +13,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -188,13 +189,27 @@ int pick_parts(const Together& t,
     return -1;
 }
 
+bool names_variant(const Together& t, const ecuio_plugin_t* p)
+{
+    const ecuio_plugin_info_t info = plugin_info(p);
+    for (uint32_t v = 0; v < info.variant_count; ++v) {
+        const std::string name =
+            cli::plugin_profile(info.id, variant_of(p, v).c_str());
+        if (std::find(t.profiles.begin(), t.profiles.end(), name) !=
+            t.profiles.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int pick_talker(const Together& t, TogetherSet* set)
 {
-    std::string ecu;
-    uint8_t level = 0;
     if (t.unlock == nullptr) {
         return -1;
     }
+    std::string ecu;
+    uint8_t level = 0;
     std::vector<size_t> found;
     if (cli::parse_unlock(t.unlock, &ecu, &level)) {
         for (size_t i = 0; i < g_parts_plugins.size(); ++i) {
@@ -203,27 +218,36 @@ int pick_talker(const Together& t, TogetherSet* set)
             }
         }
     }
+    set->talks = !found.empty();
     if (found.empty() && g_parts_plugins.size() == 1) {
         found.push_back(0);
     }
     if (found.size() > 1) {
-        std::string ids;
+        std::string paths;
         for (const size_t i : found) {
-            ids += (ids.empty() ? "" : ", ") +
-                   std::string(plugin_info(g_parts_plugins[i]).id);
+            paths += (paths.empty() ? "" : ", ") + std::string(t.plugins[i]);
         }
         std::fprintf(stderr,
                      "havne-cli: --unlock: more than one --plugin's code "
                      "talks to ECU '%s' (%s): give one of them\n",
-                     ecu.c_str(), ids.c_str());
+                     ecu.c_str(), paths.c_str());
         return kExitUsage;
     }
-    if (found.size() == 1) {
-        set->talker = g_parts_plugins[found[0]];
-        set->talker_path = t.plugins[found[0]];
-        g_parts_plugins.erase(g_parts_plugins.begin() +
-                              static_cast<std::ptrdiff_t>(found[0]));
+    if (found.empty()) {
+        return -1;
     }
+    const size_t i = found[0];
+    if (set->talks && !names_variant(t, g_parts_plugins[i])) {
+        std::fprintf(stderr,
+                     "havne-cli: --unlock: --together names none of %s's "
+                     "variants: name the plugin's variant in --together\n",
+                     t.plugins[i]);
+        return kExitUsage;
+    }
+    set->talker = g_parts_plugins[i];
+    set->talker_path = t.plugins[i];
+    g_parts_plugins.erase(g_parts_plugins.begin() +
+                          static_cast<std::ptrdiff_t>(i));
     return -1;
 }
 
@@ -297,7 +321,7 @@ void drop_set(TogetherSet& set)
 
 ecuio_status_t register_set(const TogetherSet& set)
 {
-    if (set.talker != nullptr) {
+    if (set.talks) {
         return ecuio_plugin_register_merged(set.talker, set.merged,
                                             set.profile.c_str());
     }
@@ -322,23 +346,15 @@ int use_together(const Together& t, const char* uri, std::string* opened)
         drop_set(set);
         return kExitUsage;
     }
-    if (set.merged == nullptr) {
-        if (set.talker != nullptr) {
-            std::fprintf(stderr, "havne-cli: --unlock: obd2 alone carries no "
-                                 "plugin's code: name the plugin's variant in "
-                                 "--together\n");
-            ecuio_plugin_free(set.talker);
-            return kExitUsage;
+    if (set.merged != nullptr) {
+        const ecuio_status_t st = register_set(set);
+        if (st != ECUIO_OK) {
+            const std::string why = ecuio_last_error_detail();
+            drop_set(set);
+            return refused(out, st, why);
         }
-        return -1;
+        g_together = set.merged;
     }
-    const ecuio_status_t st = register_set(set);
-    if (st != ECUIO_OK) {
-        const std::string why = ecuio_last_error_detail();
-        drop_set(set);
-        return refused(out, st, why);
-    }
-    g_together = set.merged;
     if (set.talker != nullptr) {
         g_plugin = set.talker;
         g_together_plugin = set.talker_path;

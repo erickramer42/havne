@@ -396,8 +396,21 @@ def unlock_case(cli, writer):
                                  "--together", "plugin.talker.base",
                                  "--plugin", right, "--plugin", wrong,
                                  "--unlock", "pcm:01"])
-        if code != 2 or "more than one --plugin's code talks to ECU 'pcm' "                 "(talker, talker)" not in err:
+        if code != 2 or f"talks to ECU 'pcm' ({right}, {wrong})" not in err:
             print(f"FAIL  two talkers: exit {code} {err!r}")
+            return 1
+        code, _, err = run(cli, ["stream", "elm327://127.0.0.1:1",
+                                 "--together", "obd2-modules",
+                                 "--plugin", right, "--unlock", "pcm:01"])
+        if code != 2 or "name the plugin's variant in --together" not in err:
+            print(f"FAIL  no variant named: exit {code} {err!r}")
+            return 1
+        code, rows, err, wire, took = unlock_stream(
+            cli, right, os.path.join(d, "none-consent.json"),
+            os.path.join(d, "none-security.json"), d, together=True)
+        if code != 2 or rows or took or seeds_asked(wire) != 0:
+            print(f"FAIL  together with no consent: exit {code} {rows!r} "
+                  f"{len(took)} connections {err!r}")
             return 1
         code, rows, err, wire, _ = unlock_stream(
             cli, right, os.path.join(d, "right-consent.json"),
