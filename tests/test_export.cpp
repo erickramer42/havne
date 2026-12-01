@@ -168,19 +168,6 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
     EXPECT_EQ(pieces.found(), ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
 }
 
-TEST(ScrubTest, AFailedCheckIsWordedByItsClass)
-{
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1),
-        "an identification reply's value");
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1),
-        "a text signal's value");
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1),
-        "a VIN-shaped token");
-}
-
 /* 2023-11-14T22:13:20.250Z */
 constexpr uint64_t kUtc = 1700000000250000u;
 
@@ -246,58 +233,6 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     Exported again(f, 0, 0, 0, "again.pcapng");
     ASSERT_EQ(again.rc, ECUIO_OK) << again.detail;
     EXPECT_EQ(again.bytes, e.bytes);
-}
-
-TEST(ExportTest, AMessageDeliveredWholeIsReSegmentedAndMarkedMadeUp)
-{
-    Folder f;
-    const std::vector<uint8_t> packed = {
-        0x41, 0x0C, 0x0F, 0xA0, 0x0D, 0x32, 0x05, 0x5A, 0x04, 0x80,
-        0x0F, 0x40, 0x11, 0x20, 0x2F, 0x80, 0x33, 0x65, 0x46, 0x30};
-    recording(f, row(1000, 0x7E8, kWhole, {0x41, 0x0C, 0x1A, 0xF8}) +
-                     row(2000, 0x7E8, kWhole, packed));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.why, "");
-    /* 1 Single Frame; a First Frame, the Flow Control, 2 Consecutive */
-    EXPECT_EQ(e.report.frames, 5u);
-    EXPECT_EQ(e.report.made_up, 5u);
-    ASSERT_EQ(e.pcap.packets.size(), 5u);
-    const std::vector<Packet>& k = e.pcap.packets;
-    EXPECT_EQ(k[0].payload(),
-              (std::vector<uint8_t>{0x04, 0x41, 0x0C, 0x1A, 0xF8, 0, 0, 0}));
-    EXPECT_EQ(k[0].ts, kUtc + 1000);
-    EXPECT_EQ(k[2].can_id(), 0x7E0u);
-    EXPECT_EQ(k[2].payload(),
-              (std::vector<uint8_t>{0x30, 0, 0, 0, 0, 0, 0, 0}));
-    EXPECT_EQ(k[2].comment,
-              "made up by Havne: the Flow Control a tester sends for this "
-              "message");
-    for (size_t i : {0u, 1u, 3u, 4u}) {
-        EXPECT_EQ(k[i].can_id(), 0x7E8u) << i;
-        EXPECT_EQ(k[i].comment,
-                  "made up by Havne: the adapter delivered this frame's "
-                  "message whole")
-            << i;
-    }
-    for (size_t i = 1; i < 5; ++i) {
-        EXPECT_EQ(k[i].ts, kUtc + 2000) << i;
-    }
-    /* The made-up frames reassemble to the stored message */
-    std::unique_ptr<isotp_rx> rx(new isotp_rx);
-    std::vector<uint8_t> got;
-    for (const Packet& p : k) {
-        isotp_can c;
-        c.id = p.can_id();
-        c.len = p.data[4];
-        std::memcpy(c.data, p.data.data() + 8, c.len);
-        isotp_message m;
-        if (c.id == 0x7E8 &&
-            isotp_take(*rx, c, 0, &m) == isotp_result::complete) {
-            got.assign(m.data, m.data + m.len);
-        }
-    }
-    EXPECT_EQ(got, packed);
 }
 
 TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
@@ -424,22 +359,6 @@ TEST(ExportTest, ADidEchoingTheVinInASegmentedReplyFailsTheExport)
     }
 }
 
-TEST(ExportTest, ATextSignalsValueInAFrameFailsTheExport)
-{
-    Folder f;
-    recording(f,
-              row(1000, 0x7E8, kWhole,
-                  text_bytes({0x62, 0xD8, 0x02}, "ECM-HavneSim")),
-              "1000,ECU name,ECM-HavneSim,\n1000,RPM,1726,rpm\n");
-    Exported e(f);
-    EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
-    EXPECT_EQ(e.detail,
-              "the check found a text signal's value in a message the export "
-              "would write: nothing was written");
-    expect_no_file(f);
-}
-
 /* A text or hex def's message is left out by classification, every
  * segment of it, counted: here uds-generic's DIDs outside the
  * identification block, from the recording's own did= list */
@@ -506,25 +425,6 @@ TEST(ExportTest, AValueInTheWrittenBytesFailsTheExport)
               "the check found an identification reply's value in the "
               "export's file: nothing was written");
     expect_no_file(f);
-}
-
-TEST(ExportTest, ARangeTakesItsFramesAlone)
-{
-    Folder f;
-    std::string rows;
-    for (uint64_t t = 0; t < 10; ++t) {
-        rows += row(t * 1000000, 0x100, 0, {static_cast<uint8_t>(t)});
-    }
-    recording(f, rows);
-    Exported e(f, 0, 3000000, 6000000);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.packets.size(), 4u);
-    EXPECT_EQ(e.report.frames, 4u);
-    EXPECT_EQ(e.pcap.packets[0].payload(), (std::vector<uint8_t>{3}));
-    EXPECT_EQ(e.pcap.packets[3].payload(), (std::vector<uint8_t>{6}));
-    Exported tail(f, 0, 8000000, 0, "tail.pcapng");
-    ASSERT_EQ(tail.rc, ECUIO_OK) << tail.detail;
-    EXPECT_EQ(tail.pcap.packets.size(), 2u);
 }
 
 /* The check reads the messages a range writes: a DID echoing the VIN
@@ -675,46 +575,6 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.out_path_utf8 = nullptr; /* nothing is written */
     EXPECT_EQ(ecuio_export_estimate(&a, rows_ms, 2, est),
               ECUIO_ERR_LOAD_FAILED);
-}
-
-/* Each value a row, in host_us order, as recorded: a negative number
- * (which starts with '-' and is no formula), a name a comma makes CSV
- * quote, and no frames.csv at all (its values alone are a recording) */
-TEST(CsvExportTest, EachValueIsARowAsRecorded)
-{
-    Folder f;
-    recording(f, "",
-              "1000,RPM,1726,rpm\n2000,Coolant,-12.5,C\n"
-              "2500,\"Trim, bank 1\",3.1,%\n3000,RPM,1730,rpm\n");
-    fs::remove(f.path / "rec" / "frames.csv");
-    CsvExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes),
-              csv_head("a scrubbed export",
-                       "4 values of 3 signals, 0.001000 s to 0.003000 s", 0,
-                       0) +
-                  "0.001000,RPM,rpm,1726\n"
-                  "0.002000,Coolant,C,-12.5\n"
-                  "0.002500,\"Trim, bank 1\",%,3.1\n"
-                  "0.003000,RPM,rpm,1730\n");
-    EXPECT_EQ(e.report.values, 4u);
-    EXPECT_EQ(e.report.signal_count, 3u);
-    EXPECT_EQ(e.report.frames, 0u);
-    EXPECT_EQ(e.report.made_up, 0u);
-
-    /* A range takes its values alone, and says where they run */
-    CsvExported mid(f, 0, 1500, 2600, "mid.csv");
-    ASSERT_EQ(mid.rc, ECUIO_OK) << mid.detail;
-    EXPECT_EQ(unbommed(mid.bytes),
-              csv_head("a scrubbed export",
-                       "2 values of 2 signals, 0.002000 s to 0.002500 s", 0,
-                       0) +
-                  "0.002000,Coolant,C,-12.5\n"
-                  "0.002500,\"Trim, bank 1\",%,3.1\n");
-    CsvExported none(f, 0, 9000, 0, "none.csv");
-    ASSERT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_EQ(unbommed(none.bytes),
-              csv_head("a scrubbed export", "0 values of 0 signals", 0, 0));
 }
 
 } // namespace

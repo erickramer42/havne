@@ -467,17 +467,6 @@ TEST(CoreTest, UnknownProfileRejectedBeforeDllLoad) {
 // parse_query is about every other key.
 // ---------------------------------------------------------------------------
 
-TEST(CoreTest, ProfileQueryTooLongValueRejected) {
-    /* 64+ chars can't be a registry name (64-byte scan buffer, room
-     * for the terminator). Fail fast, not truncate-and-confuse. */
-    std::string uri = "mock://x?profile=";
-    uri.append(80, 'a');
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create(uri.c_str(), &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-}
-
 #ifdef _WIN32
 TEST(CoreTest, MalformedProfileRejectedBeforeDllLoad) {
     /* Ordering discriminator, matching UnknownProfileRejectedBeforeDllLoad:

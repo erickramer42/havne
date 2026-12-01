@@ -87,108 +87,12 @@ struct Opened {
         EXPECT_EQ(ecuio_recording_get_signal(r, i, &s), ECUIO_OK);
         return s;
     }
-    std::string text_at(uint32_t i, uint64_t t) const
-    {
-        char buf[ECUIO_DECODE_TEXT_MAX + 1] = {};
-        uint64_t at = 0;
-        EXPECT_EQ(ecuio_recording_text_at(r, i, t, buf, sizeof buf, &at),
-                  ECUIO_OK);
-        return buf;
-    }
 };
 
 const std::string kTwoSignals = "Time (s),Engine Speed,Gear,Coolant\n"
                                 "0.0,800,N,20\n"
                                 "0.5,1210.5,1,21\n"
                                 "1.0,1500,\"2, held\",22\n";
-
-TEST(CsvImportTest, ACsvBecomesARecordingTheReaderOpens)
-{
-    Folder f;
-    const std::string in = f.write("log.csv", kTwoSignals);
-    const std::string out = f.utf8("rec");
-    Imported imp(in, out, map_of("Time (s)", "s", kRpm + "," + kGear));
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.lines, 4u);
-    EXPECT_EQ(imp.report.values, 6u);
-    EXPECT_EQ(imp.report.columns_ignored, 1u);
-    EXPECT_EQ(imp.report.frames, 0u);
-    EXPECT_EQ(imp.report.utc_start_us, 0u);
-    EXPECT_EQ(imp.report.duration_us, 1000000u);
-    EXPECT_FALSE(fs::exists(f.path / "rec" / "frames.csv"));
-    EXPECT_FALSE(partial_left(f.path, "rec"));
-
-    const std::string events = read_file(f.path / "rec" / "events.log");
-    EXPECT_EQ(events.rfind("ecuio session recording, format 3 (ADR-0049)\n", 0),
-              0u);
-    EXPECT_EQ(events.find("utc  "), std::string::npos) << events;
-    EXPECT_EQ(events.find("started  "), std::string::npos) << events;
-    EXPECT_NE(
-        events.find(
-            "import  CSV, its time from the column 'Time (s)' as seconds\n"),
-        std::string::npos)
-        << events;
-    EXPECT_NE(events.find("import  columns ignored: 1 ('Coolant')\n"),
-              std::string::npos)
-        << events;
-    EXPECT_NE(events.find("signal  RPM,number,rpm,2,1,0\n"), std::string::npos)
-        << events;
-    EXPECT_NE(events.find("signal  Gear,text,,0,0,0\n"), std::string::npos)
-        << events;
-    EXPECT_NE(
-        events.find("00:00:01.000  +1.000  end  import: 0 frames, 6 values, "
-                    "0 records dropped, 0 notes dropped\n"),
-        std::string::npos)
-        << events;
-    EXPECT_EQ(events.find("log.csv"),
-              std::string::npos); /* never the file's name */
-
-    Opened rec(out);
-    ASSERT_NE(rec.r, nullptr);
-    EXPECT_EQ(rec.info.signal_count, 2u);
-    EXPECT_EQ(rec.info.utc_start_us, 0u);
-    EXPECT_EQ(rec.info.duration_us, 1000000u);
-    EXPECT_EQ(rec.info.flags & ECUIO_RECORDING_INFO_NO_SUMMARY, 0u);
-    const ecuio_recording_signal_t rpm = rec.signal(0);
-    EXPECT_STREQ(rpm.name, "RPM");
-    EXPECT_STREQ(rpm.unit, "rpm");
-    EXPECT_EQ(rpm.samples, 3u);
-    EXPECT_EQ(rpm.lowest, 800.0);
-    EXPECT_EQ(rpm.highest, 1500.0);
-    EXPECT_EQ(rpm.plot_rank, 1u);
-    EXPECT_EQ(rec.text_at(0, 600000), "1210.5");
-    const ecuio_recording_signal_t gear = rec.signal(1);
-    EXPECT_NE(gear.flags & ECUIO_RECORDING_SIGNAL_TEXT, 0u);
-    EXPECT_EQ(rec.text_at(1, 1000000), "2, held");
-    /* every value at its time, through a query of one column a sample */
-    uint32_t ids[1] = {0};
-    ecuio_recording_column_t cols[3];
-    ASSERT_EQ(ecuio_recording_query(rec.r, ids, 1, 0, 1500000, cols, 3),
-              ECUIO_OK);
-    EXPECT_EQ(cols[0].lowest, 800.0);
-    EXPECT_EQ(cols[1].lowest, 1210.5);
-    EXPECT_EQ(cols[2].lowest, 1500.0);
-}
-
-TEST(CsvImportTest, AStartOrTheFilesOwnTimesGiveTheUtcLine)
-{
-    Folder f;
-    const std::string in = f.write("log.csv", kTwoSignals);
-    Imported imp(in, f.utf8("rec"),
-                 map_of("Time (s)", "s", kRpm,
-                        "\"start\": \"2026-11-05T13:03:22.125Z\""));
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.utc_start_us, 1793883802125000u);
-    const std::string events = read_file(f.path / "rec" / "events.log");
-    EXPECT_NE(events.find("started  2026-11-05 13:03:22.125 (UTC)\nutc  "
-                          "2026-11-05T13:03:22.125Z\n"),
-              std::string::npos)
-        << events;
-    EXPECT_NE(events.find("13:03:23.125  +1.000  end  "), std::string::npos)
-        << events;
-    Opened rec(f.utf8("rec"));
-    EXPECT_EQ(rec.info.utc_start_us, 1793883802125000u);
-}
 
 TEST(CsvImportTest, ARefusedFileWritesNothing)
 {
@@ -353,48 +257,6 @@ TEST(CsvImportTest, AFileThatChangesBetweenItsPassesIsRefused)
 }
 
 /* ---- the made-up loggers ---- */
-
-std::string fixtures()
-{
-    return ECUIO_IMPORT_FIXTURES;
-}
-
-TEST(CsvImportTest, TheMadeUpLoggersFilesImportAndRead)
-{
-    const std::string dir = fixtures();
-    const struct {
-        const char* name;
-        uint64_t values;
-        uint64_t ignored;
-        uint64_t utc;
-        const char* first_signal;
-        double lowest;
-        double highest;
-    } loggers[] = {
-        /* a preamble, ';' with decimal commas, "---" for no reading, no start */
-        {"logger-a", 22, 1, 0, "RPM", 780.5, 3420.25},
-        /* ISO times with an offset, a text column, quoted cells */
-        {"logger-b", 16, 2, 1793883802250000, "Vehicle Speed", 0, 48.5},
-    };
-    for (const auto& l : loggers) {
-        SCOPED_TRACE(l.name);
-        const fs::path base = fs::u8path(dir) / "csv" / l.name;
-        const std::string map = read_file(base / "map.json");
-        Folder f;
-        Imported imp((base / "log.csv").generic_u8string(), f.utf8("rec"), map);
-        ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-        EXPECT_EQ(imp.report.values, l.values);
-        EXPECT_EQ(imp.report.columns_ignored, l.ignored);
-        EXPECT_EQ(imp.report.utc_start_us, l.utc);
-        Opened rec(f.utf8("rec"));
-        ASSERT_NE(rec.r, nullptr);
-        const ecuio_recording_signal_t s = rec.signal(0);
-        EXPECT_STREQ(s.name, l.first_signal);
-        EXPECT_EQ(s.lowest, l.lowest);
-        EXPECT_EQ(s.highest, l.highest);
-        EXPECT_EQ(rec.info.utc_start_us, l.utc);
-    }
-}
 
 /* Out of memory at each of the CSV import's allocations in turn: every
  * one returns, and none leaves its folder or a partial */

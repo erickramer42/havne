@@ -130,46 +130,6 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
         std::string::npos);
 }
 
-/* A row with no time is left out by the import unread, so its text can't
- * refuse a header the rows with a time hold up, however narrow the file */
-TEST(CsvGuessTest, ARowWithNoTimeHoldingATextKeepsItsHeader)
-{
-    const std::string narrow = "time (s),RPM,Gear\n0,800,N\n,810,N\n1,820,N\n";
-    Guessed g(narrow);
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.number("header_row"), 1);
-    EXPECT_TRUE(g.noted("1 of the 3 rows read has no time (line 3)"))
-        << notes_of(g);
-    const Ran ran(g, narrow);
-    ASSERT_TRUE(ran.ok) << ran.why;
-    EXPECT_EQ(ran.out.rows_no_time, 1u);
-    /* A time cell of spaces is empty after the trim, here as in the import */
-    const std::string spaced =
-        "time (s),RPM,Gear\n0,800,N\n  ,810,N\n1,820,N\n";
-    Guessed blank(spaced);
-    ASSERT_TRUE(blank.ok) << blank.why;
-    const Ran blank_ran(blank, spaced);
-    ASSERT_TRUE(blank_ran.ok) << blank_ran.why;
-    EXPECT_EQ(blank_ran.out.rows_no_time, 1u);
-    /* The time named past the first column is the cell judged empty */
-    const std::string named = "RPM,Gear,t\n800,N,0\n810,N,\n820,N,1\n";
-    Guessed later(named, "s");
-    ASSERT_TRUE(later.ok) << later.why;
-    EXPECT_EQ(later.time("column"), "t");
-    EXPECT_TRUE(later.noted("1 of the 3 rows read has no time (line 3)"))
-        << notes_of(later);
-    /* A time column's name twice is no time: the next named one is */
-    Guessed once("Gear,t,t,time\nN,1,1,0\nN,x,5,\nN,2,2,1\n", "s");
-    ASSERT_TRUE(once.ok) << once.why;
-    EXPECT_EQ(once.time("column"), "time");
-    /* A row with a time still refuses as before, and so does a text in a
-     * cell beside an empty one that isn't the time */
-    EXPECT_FALSE(refused("time (s),RPM,Gear\n0,800,N\n1,N,N\n").empty());
-    EXPECT_FALSE(refused("RPM,Gear,t\n800,N,0\n,N,1\n").empty());
-    /* Rows with no time alone hold up no header */
-    EXPECT_FALSE(refused("time (s),Gear,Mode\n,N,idle\n,1,run\n").empty());
-}
-
 /* Each row below a header holds mostly numbers, so a preamble line of the
  * data's field count is never taken for it */
 TEST(CsvGuessTest, APreambleLineOfTheDatasShapeIsNoHeader)

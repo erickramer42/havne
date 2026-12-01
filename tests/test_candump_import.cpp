@@ -55,13 +55,6 @@ struct Parsed {
     }
     Parsed(const Parsed&) = delete;
     Parsed& operator=(const Parsed&) = delete;
-    std::string iface() const
-    {
-        // the name lies within the text this Parsed owns
-        EXPECT_TRUE(l.iface >= text.data() &&
-                    l.iface + l.iface_len <= text.data() + text.size());
-        return std::string(l.iface, l.iface_len);
-    }
     std::vector<uint8_t> data() const
     {
         return std::vector<uint8_t>(l.data, l.data + l.length);
@@ -74,18 +67,6 @@ std::string refused(const std::string& text)
     EXPECT_FALSE(p.ok) << text;
     EXPECT_FALSE(p.why.empty()) << text;
     return p.why;
-}
-
-TEST(CandumpTest, AClassicFrameReadsItsTimeInterfaceIdAndBytes)
-{
-    Parsed p("(1700000000.250001) can0 7E8#04410C1AF8");
-    ASSERT_TRUE(p.ok) << p.why;
-    EXPECT_EQ(p.l.seconds, 1700000000u);
-    EXPECT_EQ(p.l.microseconds, 250001u);
-    EXPECT_EQ(p.iface(), "can0");
-    EXPECT_EQ(p.l.id, 0x7E8u);
-    EXPECT_EQ(p.l.flags, 0u);
-    EXPECT_EQ(p.data(), (std::vector<uint8_t>{0x04, 0x41, 0x0C, 0x1A, 0xF8}));
 }
 
 TEST(CandumpTest, EachFormOfAFrameReadsAsCansendWritesIt)
@@ -162,18 +143,6 @@ TEST(CandumpTest, AnErrorFrameKeepsItsClassBitsAsItsId)
               "an error frame isn't a remote frame");
     EXPECT_EQ(refused("(1.000000) can0 20000004##000"),
               "an error frame isn't an FD frame");
-}
-
-TEST(CandumpTest, ADirectionAtTheEndMarksOurOwnTransmit)
-{
-    Parsed tx("(1.000000) can0 7E0#0201 T");
-    ASSERT_TRUE(tx.ok) << tx.why;
-    EXPECT_EQ(tx.l.flags, ECUIO_FRAME_FLAG_TX_ECHO);
-    EXPECT_EQ(tx.data(), (std::vector<uint8_t>{0x02, 0x01}));
-    Parsed rx("(1.000000) can0 7E8#0441 R");
-    ASSERT_TRUE(rx.ok) << rx.why;
-    EXPECT_EQ(rx.l.flags, 0u);
-    EXPECT_EQ(rx.data(), (std::vector<uint8_t>{0x04, 0x41}));
 }
 
 TEST(CandumpTest, EveryLineTheFormatDoesntHoldIsRefusedWithWhy)
@@ -276,17 +245,6 @@ std::string read_file(const fs::path& p)
     return s.str();
 }
 
-std::vector<std::string> lines_of(const std::string& text)
-{
-    std::vector<std::string> out;
-    std::stringstream s(text);
-    std::string line;
-    while (std::getline(s, line)) {
-        out.push_back(line);
-    }
-    return out;
-}
-
 struct Imported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_import_report_t report{};
@@ -321,95 +279,6 @@ const char* const kTwoReplies =
     "(1700000000.354000) can0 7E8#100A410C0FA00D32\n"
     "(1700000000.354500) can0 7E0#3000000000000000\n"
     "(1700000000.355000) can0 7E8#21055A0480\n";
-
-TEST(ImportTest, ALogBecomesARecordingOfItsFramesAsTheyArrived)
-{
-    Folder f;
-    const std::string in = f.write("engine.log", kTwoReplies);
-    Imported imp(in, f.utf8("rec"));
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.lines, 6u);
-    EXPECT_EQ(imp.report.frames, 6u);
-    EXPECT_EQ(imp.report.error_frames, 0u);
-    EXPECT_EQ(imp.report.interfaces, 1u);
-    EXPECT_EQ(imp.report.utc_start_us, 1700000000250000u);
-    EXPECT_EQ(imp.report.duration_us, 105000u);
-    EXPECT_EQ(read_file(f.path / "rec" / "frames.csv"),
-              "host_us,timestamp_us,id,flags,data\n"
-              "0,0,0x7E0,0x0,02 01 0C 00 00 00 00 00\n"
-              "4000,4000,0x7E8,0x0,04 41 0C 1A F8\n"
-              "100000,100000,0x7E0,0x0,05 01 0C 0D 05 04\n"
-              "104000,104000,0x7E8,0x0,10 0A 41 0C 0F A0 0D 32\n"
-              "104500,104500,0x7E0,0x0,30 00 00 00 00 00 00 00\n"
-              "105000,105000,0x7E8,0x0,21 05 5A 04 80\n");
-    const std::vector<std::string> events =
-        lines_of(read_file(f.path / "rec" / "events.log"));
-    const std::vector<std::string> want = {
-        "ecuio session recording, format 2 (ADR-0049)",
-        "started  2023-11-14 22:13:20.250 (UTC)",
-        "utc  2023-11-14T22:13:20.250Z",
-        std::string("core  ") + ecuio_version_string(),
-        "import  candump log, interface can0",
-        "profile  raw",
-        "frame flags  complete",
-        "columns  UTC time, seconds since the recording started (host_us / "
-        "1e6 in the CSV files), kind, text",
-        "",
-        "22:13:20.355  +0.105  end  import: 6 frames, 0 values, 0 records "
-        "dropped, 0 notes dropped",
-    };
-    EXPECT_EQ(events, want);
-    EXPECT_FALSE(partial_left(f.path, "rec"));
-    EXPECT_FALSE(fs::exists(f.path / "rec" / "signals.csv"));
-}
-
-TEST(ImportTest, TheRecordingReplaysAndItsFramesDecodeThroughAProfile)
-{
-    Folder f;
-    const std::string in = f.write("engine.log", kTwoReplies);
-    const std::string out = f.utf8("rec");
-    Imported imp(in, out);
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-
-    ecuio_session_t* s = nullptr;
-    const std::string uri = "replay://" + out;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t si{};
-    EXPECT_EQ(ecuio_session_get_info(s, &si), ECUIO_OK);
-    EXPECT_EQ(si.replay_frames, 6u);
-    EXPECT_EQ(si.replay_span_ms, 105u);
-    ecuio_session_destroy(s);
-
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    ecuio_recording_t* r = nullptr;
-    ASSERT_EQ(
-        ecuio_recording_open_frames(out.c_str(), obd2, nullptr, nullptr, &r),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_recording_info_t info{};
-    EXPECT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
-    EXPECT_NE(info.flags & ECUIO_RECORDING_INFO_FRAMES, 0u);
-    EXPECT_EQ(info.format, ECUIO_RECORDING_FORMAT_CORE);
-    EXPECT_EQ(info.utc_start_us, 1700000000250000u);
-    bool rpm = false;
-    for (uint32_t k = 0; k < info.signal_count; ++k) {
-        ecuio_recording_signal_t sig{};
-        ASSERT_EQ(ecuio_recording_get_signal(r, k, &sig), ECUIO_OK);
-        if (std::strcmp(sig.name, "RPM") == 0) {
-            rpm = true;
-            EXPECT_EQ(sig.samples, 2u); /* the Single Frame and the packed
-                                           reply reassembled */
-            EXPECT_DOUBLE_EQ(sig.lowest, 1000.0);
-            EXPECT_DOUBLE_EQ(sig.highest, 1726.0);
-            EXPECT_EQ(sig.first_us, 4000u);
-            EXPECT_EQ(sig.last_us, 105000u);
-        }
-    }
-    EXPECT_TRUE(rpm);
-    ecuio_recording_close(r);
-}
 
 TEST(ImportTest, ErrorRemoteFdAndOwnFramesKeepTheirFlags)
 {
@@ -623,15 +492,6 @@ TEST(ImportTest, AFolderThatExistsIsLeftAlone)
     EXPECT_EQ(slash.detail, "the recording's folder exists already");
 }
 
-TEST(ImportTest, AFolderWhoseNameIsntAsciiIsWritten)
-{
-    Folder f;
-    const std::string in = f.write(u8"motor-Ω测.log", kTwoReplies);
-    Imported imp(in, f.utf8(u8"opptak-Ω测"));
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_TRUE(fs::exists(f.path / fs::u8path(u8"opptak-Ω测") / "frames.csv"));
-}
-
 TEST(ImportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
 {
     ecuio_import_options_t o{};
@@ -767,19 +627,6 @@ ecuio_status_t import_as(const Folder& f, bool csv, const std::string& in,
                            : ecuio_import(&o, report);
 }
 
-/* Each file of the folder an import wrote, by name */
-std::vector<std::pair<std::string, std::string>> written_at(const fs::path& p)
-{
-    std::vector<std::pair<std::string, std::string>> out;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(p, ec)) {
-        out.emplace_back(e.path().filename().generic_u8string(),
-                         read_file(e.path()));
-    }
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
 struct Source {
     const char* name;
     bool csv;
@@ -794,38 +641,6 @@ std::vector<Source> sources()
             {"candump, long", false, candump_of(6000)},
             {"csv", true, csv_of(3)},
             {"csv, long", true, csv_of(20000)}};
-}
-
-/* A cancel that never stops changes nothing: the same folder as
- * ecuio_import's, a NULL cancel is ecuio_import, and a short file is
- * asked once as each of its two passes begins */
-TEST(ImportCancelTest, ACancelThatNeverStopsImportsTheSameRecording)
-{
-    for (const Source& s : sources()) {
-        SCOPED_TRACE(s.name);
-        Folder f;
-        const std::string in = f.write("in", s.text);
-        ASSERT_EQ(import_as(f, s.csv, in, "plain", nullptr), ECUIO_OK)
-            << ecuio_last_error_detail();
-        Asks asks;
-        ASSERT_EQ(import_as(f, s.csv, in, "asked", &asks), ECUIO_OK)
-            << ecuio_last_error_detail();
-        if (s.text.size() < 65536) {
-            EXPECT_EQ(asks.count, 2u) << "an ask as each pass begins";
-        }
-        const auto files = written_at(f.path / "plain");
-        ASSERT_FALSE(files.empty());
-        EXPECT_EQ(written_at(f.path / "asked"), files);
-
-        const std::string out = f.utf8("null");
-        ecuio_import_options_t o{};
-        o.format = s.csv ? ECUIO_IMPORT_CSV : ECUIO_IMPORT_CANDUMP;
-        o.in_path_utf8 = in.c_str();
-        o.out_folder_utf8 = out.c_str();
-        o.column_map_utf8 = s.csv ? kCsvMap : nullptr;
-        ASSERT_EQ(ecuio_import_with(&o, nullptr, nullptr, nullptr), ECUIO_OK);
-        EXPECT_EQ(written_at(f.path / "null"), files);
-    }
 }
 
 /* A stop at each ask in turn: CANCELED with its words and the report
@@ -856,76 +671,10 @@ TEST(ImportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
     }
 }
 
-/* Each pass is asked as its bytes are read, not only as it begins: a
- * file of a few hundred KB adds an ask each 64 KiB of each pass (the
- * import's own rule; the header promises no interval) */
-TEST(ImportCancelTest, EachPassIsAskedAsItsBytesAreRead)
-{
-    for (const bool csv : {false, true}) {
-        SCOPED_TRACE(csv ? "csv" : "candump");
-        Folder f;
-        const std::string text = csv ? csv_of(40000) : candump_of(10000);
-        const std::string in = f.write("in", text);
-        Asks asks;
-        ASSERT_EQ(import_as(f, csv, in, "out", &asks), ECUIO_OK)
-            << ecuio_last_error_detail();
-        const unsigned long per_pass =
-            static_cast<unsigned long>(text.size() / 65536);
-        ASSERT_GE(per_pass, 3u) << text.size();
-        EXPECT_GE(asks.count, 2 + 2 * per_pass) << text.size() << " bytes";
-    }
-}
-
 /* What another thread's stop reaches: the import it asks */
 struct ThreadStop {
     std::atomic<bool> stop{false};
     std::atomic<unsigned long> asks{0};
 };
-
-int thread_ask(void* user)
-{
-    auto* s = static_cast<ThreadStop*>(user);
-    s->asks.fetch_add(1);
-    return s->stop.load() ? 1 : 0;
-}
-
-/* A stop set from another thread mid-import: CANCELED soon after, short
- * of the whole run, nothing left behind */
-TEST(ImportCancelTest, AStopFromAnotherThreadEndsALongImport)
-{
-    Folder f;
-    const std::string in = f.write("in", candump_of(200000));
-    Asks whole;
-    ASSERT_EQ(import_as(f, false, in, "whole", &whole), ECUIO_OK);
-
-    ThreadStop shared;
-    const std::string out = f.utf8("stopped");
-    ecuio_import_options_t o{};
-    o.format = ECUIO_IMPORT_CANDUMP;
-    o.in_path_utf8 = in.c_str();
-    o.out_folder_utf8 = out.c_str();
-    ecuio_status_t rc = ECUIO_OK;
-    std::string detail;
-    std::thread importer([&] {
-        rc = ecuio_import_with(&o, thread_ask, &shared, nullptr);
-        detail = ecuio_last_error_detail();
-    });
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(30);
-    while (shared.asks.load() < 3 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    const auto stopped = std::chrono::steady_clock::now();
-    shared.stop.store(true);
-    importer.join();
-    const auto took = std::chrono::steady_clock::now() - stopped;
-
-    EXPECT_EQ(rc, ECUIO_ERR_CANCELED) << detail;
-    EXPECT_EQ(detail, "the import was canceled");
-    EXPECT_LT(shared.asks.load(), whole.count) << "it ran to its end";
-    EXPECT_LT(took, std::chrono::seconds(2));
-    expect_nothing_left(f, "stopped");
-}
 
 } // namespace

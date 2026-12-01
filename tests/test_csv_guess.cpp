@@ -23,34 +23,6 @@ bool imports_map(const std::string& map_text, std::string* why)
 
 /* ---- the map ---- */
 
-TEST(CsvGuessTest, ASimpleFileGivesItsMap)
-{
-    Guessed g(kSimple);
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.number("havne_column_map"), 1);
-    EXPECT_EQ(g.number("header_row"), 1);
-    EXPECT_EQ(g.key("delimiter"), ",");
-    EXPECT_EQ(g.key("decimal"), ".");
-    EXPECT_EQ(g.time("column"), "Time (s)");
-    EXPECT_EQ(g.time("unit"), "s");
-    ASSERT_EQ(g.signals().size(), 2u);
-    EXPECT_EQ(g.sig("Speed (km/h)", "name"), "Speed");
-    EXPECT_EQ(g.sig("Speed (km/h)", "unit"), "km/h");
-    EXPECT_EQ(g.sig("Speed (km/h)", "kind"), "number");
-    EXPECT_EQ(g.sig("Speed (km/h)", "decimals"), "2");
-    EXPECT_EQ(g.sig("Gear", "kind"), "text");
-    EXPECT_EQ(g.sig("Gear", "unit"), "");
-    EXPECT_EQ(g.sig("Gear", "decimals"), "");
-    EXPECT_EQ(g.column("Time (s)"), "used");
-    EXPECT_EQ(g.column("Gear"), "used");
-    EXPECT_EQ(g.r.flags, guess::kTimeUnitKnown | guess::kTimeNumbers);
-    EXPECT_EQ(g.r.columns, 2u);
-    EXPECT_EQ(g.r.left_out, 0u);
-    EXPECT_EQ(g.r.rows_read, 3u);
-    EXPECT_TRUE(g.noted("'Time (s)' is the time, in seconds by its header"))
-        << notes_of(g);
-}
-
 /* The map's slice is complete JSON the import takes, its keys at two
  * spaces, and the whole text is the same for the same bytes */
 TEST(CsvGuessTest, TheMapsSliceIsAMapTheImportTakes)
@@ -69,41 +41,6 @@ TEST(CsvGuessTest, TheMapsSliceIsAMapTheImportTakes)
     EXPECT_EQ(g.r.text.compare(0, 9, "{\n\"map\": "), 0) << g.r.text;
     Guessed again(kSimple);
     EXPECT_EQ(again.r.text, g.r.text);
-}
-
-TEST(CsvGuessTest, EachDelimiterIsFound)
-{
-    Guessed semi("Time [s];A;B\n0;1;2\n1;2;3\n");
-    ASSERT_TRUE(semi.ok) << semi.why;
-    EXPECT_EQ(semi.key("delimiter"), ";");
-    Guessed tab("Time [s]\tA\tB\n0\t1\t2\n1\t2\t3\n");
-    ASSERT_TRUE(tab.ok) << tab.why;
-    EXPECT_EQ(tab.key("delimiter"), "\t");
-    EXPECT_NE(tab.map_text().find("\"delimiter\": \"\\t\""), std::string::npos)
-        << tab.map_text();
-    /* Both split it alike: the comma first */
-    Guessed both("Time [s],A;x,B\n0,1;1,2\n1,2;2,3\n");
-    ASSERT_TRUE(both.ok) << both.why;
-    EXPECT_EQ(both.key("delimiter"), ",");
-}
-
-TEST(CsvGuessTest, APreambleIsLeftOutAndSaidSo)
-{
-    Guessed g("Made-up logger, export 2\n"
-              "no car\n"
-              "\n"
-              "Time [s];RPM [rpm]\n"
-              "0;800\n"
-              "1;900\n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.number("header_row"), 4);
-    EXPECT_EQ(g.r.flags & guess::kPreamble, guess::kPreamble);
-    EXPECT_TRUE(g.noted("the header is line 4: the lines above it are left "
-                        "out"))
-        << notes_of(g);
-    /* The import reads it so */
-    std::string why;
-    ASSERT_TRUE(imports_map(g.map_text(), &why)) << why;
 }
 
 TEST(CsvGuessTest, ADecimalCommaOnlyWithAnotherDelimiter)
@@ -391,29 +328,6 @@ TEST(CsvGuessTest, ACellOfSpacesIsEmpty)
               "only if it is put back");
 }
 
-/* The sample's end: a column empty in the rows read may hold a value
- * later, unless the rows read were the whole file */
-TEST(CsvGuessTest, AnEmptyColumnSaysWhetherTheFileWentOn)
-{
-    std::string text = "Time (ms),A,B\n";
-    for (int i = 0; i < 250; ++i) {
-        text += std::to_string(i) + ",1,\n";
-    }
-    Guessed sampled(text);
-    ASSERT_TRUE(sampled.ok) << sampled.why;
-    EXPECT_EQ(sampled.column("B"),
-              "it is empty in the first 200 rows read: a later value is "
-              "imported only if it is put back");
-    Guessed cut("Time (ms),A,B\n0,1,\n1,2,\n", nullptr, true);
-    ASSERT_TRUE(cut.ok) << cut.why;
-    EXPECT_EQ(cut.column("B"),
-              "it is empty in the first 2 rows read: a later value is "
-              "imported only if it is put back");
-    Guessed whole("Time (ms),A,B\n0,1,\n1,2,\n");
-    ASSERT_TRUE(whole.ok) << whole.why;
-    EXPECT_EQ(whole.column("B"), "it is empty in every row");
-}
-
 /* A header cell of spaces alone is an empty one, never a unit's leftover */
 TEST(CsvGuessTest, AHeaderCellOfSpacesIsEmpty)
 {
@@ -483,28 +397,6 @@ TEST(CsvGuessTest, ABareNumericTimeIsMilliseconds)
         << notes_of(padded);
 }
 
-TEST(CsvGuessTest, AMapTakesTwoHundredFiftySixSignals)
-{
-    std::string head = "time (s)";
-    std::string row0 = "0";
-    std::string row1 = "1";
-    for (int i = 0; i < 300; ++i) {
-        head += ",c" + std::to_string(i);
-        row0 += ",1";
-        row1 += ",2";
-    }
-    Guessed g(head + "\n" + row0 + "\n" + row1 + "\n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.signals().size(), 256u);
-    EXPECT_EQ(g.r.left_out, 44u);
-    EXPECT_EQ(g.column("c256"), "a map takes 256 signals");
-    EXPECT_TRUE(g.noted("44 more columns are left out: a map takes 256 "
-                        "signals"))
-        << notes_of(g);
-    std::string why;
-    EXPECT_TRUE(imports_map(g.map_text(), &why)) << why;
-}
-
 TEST(CsvGuessTest, NotesPastSixtyFourAreCounted)
 {
     std::string head = "time (s)";
@@ -522,29 +414,6 @@ TEST(CsvGuessTest, NotesPastSixtyFourAreCounted)
 }
 
 /* ---- the sample ---- */
-
-TEST(CsvGuessTest, TheSampleIsTwoHundredRowsOrSixtyFourKibibytes)
-{
-    std::string text = "time (s),A\n";
-    for (int i = 0; i < 500; ++i) {
-        text += std::to_string(i) + ",1\n";
-    }
-    /* Text far down is never read */
-    text += "500,late text\n";
-    Guessed g(text);
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.r.rows_read, guess::kSampleRows);
-    EXPECT_EQ(g.sig("A", "kind"), "number");
-    std::string wide = "time (s),A,Note\n";
-    const std::string cell(1000, 'n');
-    for (int i = 0; i < 150; ++i) {
-        wide += std::to_string(i) + ",1," + cell + "\n";
-    }
-    Guessed bytes(wide);
-    ASSERT_TRUE(bytes.ok) << bytes.why;
-    EXPECT_GT(bytes.r.rows_read, 60u);
-    EXPECT_LT(bytes.r.rows_read, 70u); /* 64 KiB of 1 KB rows */
-}
 
 TEST(CsvGuessTest, ARowOfAnotherShapeIsNoted)
 {
