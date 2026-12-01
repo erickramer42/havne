@@ -1,7 +1,6 @@
 #include "error_detail.h"
 #include "operation_plan.h"
 #include "plugin_loader.h"
-#include "sha256.h"
 
 #include <algorithm>
 #include <cstring>
@@ -341,18 +340,6 @@ ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
     }
     *bytes = p->steps[index].blob.data();
     *length = p->steps[index].blob.size();
-    return ECUIO_OK;
-}
-
-ecuio_status_t ecuio_sha256_digest(const uint8_t* bytes, size_t length,
-                                   uint8_t* out)
-{
-    if (out == nullptr || (bytes == nullptr && length != 0)) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    ecuio_sha256::hasher h;
-    h.add(bytes, length);
-    h.finish(out);
     return ECUIO_OK;
 }
 

@@ -216,6 +216,10 @@ uint64_t ecuio_clock_us(void);
  * them; 0 where the platform can't say. Any thread. */
 uint64_t ecuio_clock_slept_us(void);
 
+/* out: 32 bytes; NULL out, or NULL bytes with a length: NULL_ARGUMENT */
+ecuio_status_t ecuio_sha256_digest(const uint8_t* bytes, size_t length,
+                                   uint8_t* out);
+
 /* Session management.
  *
  * Lifecycle follows FILE/free discipline:

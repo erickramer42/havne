@@ -7,7 +7,7 @@
 
 #include "sha256.h"
 
-#include "ecuio/plugin.h"
+#include "ecuio/core.h"
 
 #include <gtest/gtest.h>
 

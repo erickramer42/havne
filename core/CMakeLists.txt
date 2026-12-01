@@ -42,6 +42,7 @@ add_library(ecuio-core STATIC
     src/recording_reader_search.cpp
     src/scrub.cpp
     src/scrub_frames.cpp
+    src/sha256.cpp
     src/mock_transport.cpp
     src/replay_transport.cpp
     src/j2534_loader.cpp
