@@ -69,7 +69,7 @@ enum class own_step : uint8_t {
     tried /* the leave still goes */
 };
 
-enum class closing_ask : uint8_t { none, wake, clear, read };
+enum class closing_ask : uint8_t { none, wake, clear, read, hold };
 
 enum class closing_next : uint8_t {
     wake,
@@ -94,6 +94,7 @@ constexpr uint32_t kClosingCodesKept = 3;
 struct module_closing {
     closing_next at = closing_next::wake;
     bool ended = false;
+    bool begun = false;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
     uint8_t clean = 0;
@@ -102,6 +103,8 @@ struct module_closing {
     bool heard = false;
     bool cleared = false;
     bool again = false;
+    bool busy = false;
+    uint8_t unsent = 0;
     uint32_t codes[kClosingCodesKept] = {};
     int64_t due_us = 0;
 };
@@ -164,10 +167,16 @@ struct session_run {
     bool closing_aside = false;
     bool closing_stopped = false;
     bool closing_held = false; /* a flash's end leaves the module held */
-    uint32_t closing_module = 0;
+    bool closing_hold_done = false;
+    bool closing_reading = false;
+    uint8_t closing_hold_asked = 0;
+    uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;
+    int64_t closing_floor_us = 0;
+    int64_t closing_hold_from_us = 0;
+    int64_t closing_hold_next_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool got_read = false;

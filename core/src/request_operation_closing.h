@@ -49,13 +49,14 @@ constexpr int64_t kClosingWaitDefaultUs = 30000000;
 constexpr int64_t kClosingS3FloorUs = 16000000;
 constexpr int64_t kClosingReadFloorUs = 1000000;
 constexpr int64_t kClosingAgainUs = 500000;
+constexpr int64_t kClosingAfterObdUs = 2000000;
 constexpr uint8_t kClosingClearsMost = 3;
 constexpr uint8_t kClosingCleanReads = 2;
 
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !o.closing_out;
+           !o.closing_out && (o.p->closing_hold_ms == 0 || o.closing_hold_done);
 }
 
 inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,

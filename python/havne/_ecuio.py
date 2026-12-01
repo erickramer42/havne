@@ -1973,7 +1973,8 @@ ecuio_plugin_operation_timing_t._fields_ = [
     ('step_pause_ms', c_uint32),
     ('retry_ms', c_uint32),
     ('closing_settle_ms', c_uint32),
-    ('reserved', (c_uint32 * 4)),
+    ('closing_hold_ms', c_uint32),
+    ('reserved', (c_uint32 * 3)),
 ]
 ecuio_plugin_page_t._fields_ = [
     ('struct_size', c_uint32),

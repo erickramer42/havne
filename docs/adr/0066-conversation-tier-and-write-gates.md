@@ -2825,6 +2825,59 @@ no wake and no read-back. A `14` therefore goes physical only:
   |---|---|---|
   | A functional `14 FF FF FF` closing step | Meaning | Each module's physical clear and read-back; its confirmation is `ECUIO_CONFIRM_CLEAR_MODULES` and its flags add `ECUIO_OPERATION_CLOSING_MODULES` |
 
+**Note (2026-11-30): the closing paced by answers.**
+A dump on the test car ended with codes left on one module and four
+modules that never answered the closing, and modules logged their codes
+again after it. A commercial datalogger's read close of the same car,
+seen in a passive capture, ends clean: after the routine it asks the
+read module `10 01` every 0.5 s until `50 01` (the module was silent
+about 6.6 s), sends the functional `04`, waits about 2 s, then clears
+one module at a time, each `14` only after the previous module's `54`,
+a `7F 14 78` waited out. So:
+
+- **The run's own module is polled back** with `10 01` every 0.5 s until
+  it answers, whatever its leave: an answered `10 01` leave no longer
+  counts as its wake, since a routine can restart the module after it.
+  The modules beside it are woken as before.
+- **A floor of 2 s after a functional `04`** before the first `14`, so
+  the modules' traffic resumes before their codes are cleared.
+- **The clears first, one module at a time.** Each module's `14` goes
+  only once the module before it ended its clear: answered, refused, its
+  `78` waited out, or unanswered. A busy refusal, a silence or an unsent
+  send is asked again 0.5 s later before the next module's; at most three
+  clears and three unsent sends. A module not yet begun waits its own
+  floor (a silent module's 16 s) without holding the others. Past the
+  ceiling a busy module is still asked again (it answers); a silent or
+  unsent one is not.
+- **Then the read-backs, in module order.** Once every module's first
+  clear has ended (a silent module's late clear too), each module is read
+  back in turn, twice at least 1 s apart; a code back is cleared again and
+  read before the next module. With no read-back between the clears,
+  16 modules' clears take a few seconds and fit the ceiling after a 6.6 s
+  wake and the 2 s floor.
+- **The order.** A plan lists a functional `04` before each module's
+  clear; the manifest refuses it after (the floor follows the `04`).
+- **The hold after the closing** (`closing_hold_ms`, 0 to 60,000, 0 by
+  default, a programming plan with a closing only): the run's module is
+  asked `10 01` every 0.5 s for that long after the closing's last step,
+  before the session's reads go on, so no poll restarts on a module still
+  settling. It is outside the ceiling, ends at a cancel or after an
+  unsent closing step, and writes one line, `run closing  <rx>  10 01
+  held N ms, A of B answered`.
+- **Unchanged.** `closing_settle_ms` is still the one ceiling from the
+  leave (0 is 30,000 ms); the wake, the floor and the clears sit inside
+  it. The 16 s floor, the part-written and unsent gates and the closing's
+  lines stay. A modules clear takes the wake, the 2 s floor, the clears
+  one after another, then about 1 s of read-backs for each module.
+- **Proposed, not built:** a physical `04` before a module's `14`, gated
+  on its `44`, as the capture shows for the transmission module alone.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_timing_t`'s `closing_hold_ms` | Additive | One of its reserved words, at 32; the size stays 48 |
+  | The closing's order | Meaning | The run's own module polled back before any clear, 2 s after a functional `04`, every module's clear in turn, then the read-backs |
+  | A functional `04` after a modules clear | Meaning | A manifest listing it is refused at the load |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
