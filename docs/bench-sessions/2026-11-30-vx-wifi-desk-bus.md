@@ -27,7 +27,7 @@ The wired control, the same signals over the VX's USB port (`elm327://COM4?profi
 | 8 | 3,346 (47.8 a second) | 19,874 | no finding |
 | 4 | 3,373 (48.2 a second) | 13,352 | no finding |
 
-At 8 signals the stall shows over WiFi on Windows too, once in 70 s against the Linux car run's 10, and not over USB: it is the VX's WiFi link's. WiFi also ran 2-5% fewer requests a second than USB.
+At 8 signals the stall shows over WiFi on Windows too, once in 70 s against the Linux car run's 10, and not over USB: it is the VX's WiFi link's. WiFi also ran 3-5% fewer requests a second than USB.
 
 ## The reconnect after a close
 
