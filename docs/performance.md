@@ -718,3 +718,19 @@ one `br_table` walking every cached record a module can hold under the 8
 MiB making bound: 0.52 ms at 180,000 records on x64, 0.63 ms at 220,000 on
 the x86 core. That is how far past its budget a call can run. The phone's
 figures are owed when a front end reaches the sandbox.
+
+### MSVC build time under sccache
+
+Result: `win-build`'s "Build full app" step takes about 3 minutes when the compiler cache holds the tree's own entry (99.6% hits) and 28 to 34 minutes when it holds little (23 to 28% hits); a dev seed alone gave 23 to 46%.
+
+2026-11-30, GitHub's `windows-latest` runner, MSVC 2022, Ninja under sccache, shard 1/4 of CI's `win-build` (every shard builds the whole app), step durations from the run logs:
+
+| Run | Cache tier at the start | Compile requests | Hits | "Build full app" |
+|---|---|---|---|---|
+| 46526789024 (branch) | own branch | 997 | 993 (99.6%) | 2 min 55 s |
+| 46523505562 (new branch) | dev seed | 997 | 456 (45.7%) | 12 min 28 s |
+| 45794739907 (branch) | own branch, stale | 974 | 275 (28.2%) | 28 min 12 s |
+| 46322191473 (dev) | dev seed | 1,058 | 247 (23.4%) | 31 min 48 s |
+| 46347955491 (branch) | dev seed | 1,059 | 244 (23.0%) | 34 min 25 s |
+
+The step's median over the 178 successful runs since 2026-11-25 is 9 min 29 s, its fastest 2 min 35 s and its slowest 34 min 25 s.
