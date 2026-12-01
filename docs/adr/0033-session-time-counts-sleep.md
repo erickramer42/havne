@@ -429,3 +429,11 @@ take wins, and the take's hold is released at once.
   nothing while connected.
 - **The display too, or only while recording:** more battery and a
   lit screen in a car; a drive watched without Record sleeps.
+
+Note of 2026-12-01: section 4's seam cases are folded.
+`Elm327AwakeTest.KeepAwakeWithZeroReleasesAtOnce` holds
+`.ASecondCallTakesNothingMore`, and
+`.WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins` holds
+`.AZeroDuringATakeReturnsAtOnceAndWins`,
+`.ACloseDuringATakeReturnsAtOnceAndHoldsNothing` and
+`.CoresFalseDuringItsTakeReturnsAtOnceAndWins` as its rows.

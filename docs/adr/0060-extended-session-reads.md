@@ -439,3 +439,8 @@ the module is read ([ADR-0067](0067-declared-sessions.md)).
 `?session=01` keeps every declaration inert, and `?keepalive_ms=` takes
 a declared session as it takes `?session=03`. Sections 2 to 7 hold for
 each module so entered.
+
+Note of 2026-12-01:
+`Elm327SessionTest.TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001`
+holds `.TheCloseWaitsForTheReplyUnderWayBefore1001` and
+`.AReplyStillRunningAtTheCloseIsStoppedBefore1001` as its rows.

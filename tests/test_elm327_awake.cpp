@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <future>
 #include <mutex>
 #include <thread>
@@ -72,7 +73,7 @@ TEST_F(Elm327AwakeTest, ALiveSessionHoldsUntilItsClose)
     EXPECT_EQ(awake(s.s), 0u);
 }
 
-TEST_F(Elm327AwakeTest, ASecondCallTakesNothingMore)
+TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
 {
     Session s;
     ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
@@ -81,16 +82,8 @@ TEST_F(Elm327AwakeTest, ASecondCallTakesNothingMore)
     EXPECT_EQ(AwakeSeam::why(), "Reading a vehicle") << "the neutral default";
     ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "again"),
               ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 1);
+    EXPECT_EQ(AwakeSeam::takes.load(), 1) << "a second call takes nothing more";
     EXPECT_EQ(AwakeSeam::releases.load(), 0);
-}
-
-TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
     ASSERT_EQ(ecuio_session_keep_awake(s.s, 0, nullptr), ECUIO_OK);
     EXPECT_EQ(AwakeSeam::releases.load(), 1) << "before the call returns";
     EXPECT_EQ(awake(s.s), 0u);
@@ -202,50 +195,56 @@ void note_the_port()
 
 } // namespace
 
-TEST_F(Elm327AwakeTest, AZeroDuringATakeReturnsAtOnceAndWins)
+/* A release, the close or core's false during a take in the seam: the call
+ * returns at once, and the take that lost leaves nothing held */
+TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    HeldTake take([&] {
-        return ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr);
-    });
-    ASSERT_TRUE(AwakeSeam::a_take_is_held());
-    EXPECT_TRUE(returns_while_held(
-        [&] { return ecuio_session_keep_awake(s.s, 0, nullptr); }))
-        << "the 0 waited on the take";
-    EXPECT_EQ(take.finish(), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 1);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1) << "the take that lost";
-    EXPECT_EQ(awake(s.s), 0u) << "the 0 came last";
-}
-
-/* The close racing a take: neither waits, and nothing stays held */
-TEST_F(Elm327AwakeTest, ACloseDuringATakeReturnsAtOnceAndHoldsNothing)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    HeldTake take([&] {
-        return ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr);
-    });
-    ASSERT_TRUE(AwakeSeam::a_take_is_held());
-    EXPECT_TRUE(returns_while_held([&] { return ecuio_session_close(s.s); }))
-        << "the close waited on the take";
-    EXPECT_EQ(take.finish(), ECUIO_ERR_SESSION_CLOSED);
-    EXPECT_EQ(AwakeSeam::releases.load(), AwakeSeam::takes.load());
-    EXPECT_EQ(awake(s.s), 0u);
-}
-
-TEST_F(Elm327AwakeTest, CoresFalseDuringItsTakeReturnsAtOnceAndWins)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    HeldTake take([&] { return ecuio_awake_core_hold(s.s, true); });
-    ASSERT_TRUE(AwakeSeam::a_take_is_held());
-    EXPECT_TRUE(returns_while_held(
-        [&] { return ecuio_awake_core_hold(s.s, false); }));
-    EXPECT_EQ(take.finish(), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-    EXPECT_EQ(awake(s.s), 0u);
+    struct Row {
+        const char* name;
+        std::function<int(ecuio_session_t*)> take;
+        std::function<int(ecuio_session_t*)> ender;
+        int take_status;
+        int takes;    /* -1: not checked */
+        int releases; /* -1: as many as the takes */
+    };
+    const Row rows[] = {
+        {"a 0",
+         [](ecuio_session_t* s) {
+             return ecuio_session_keep_awake(s, ECUIO_AWAKE_SYSTEM, nullptr);
+         },
+         [](ecuio_session_t* s) {
+             return ecuio_session_keep_awake(s, 0, nullptr);
+         },
+         ECUIO_OK, 1, 1},
+        {"the close",
+         [](ecuio_session_t* s) {
+             return ecuio_session_keep_awake(s, ECUIO_AWAKE_SYSTEM, nullptr);
+         },
+         [](ecuio_session_t* s) { return ecuio_session_close(s); },
+         ECUIO_ERR_SESSION_CLOSED, -1, -1},
+        {"core's false",
+         [](ecuio_session_t* s) { return ecuio_awake_core_hold(s, true); },
+         [](ecuio_session_t* s) { return ecuio_awake_core_hold(s, false); },
+         ECUIO_OK, -1, 1},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.name);
+        fake_elm327::installed fresh;
+        AwakeSeam seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        HeldTake take([&] { return r.take(s.s); });
+        ASSERT_TRUE(AwakeSeam::a_take_is_held());
+        EXPECT_TRUE(returns_while_held([&] { return r.ender(s.s); }))
+            << "the call waited on the take";
+        EXPECT_EQ(take.finish(), r.take_status);
+        if (r.takes >= 0) {
+            EXPECT_EQ(AwakeSeam::takes.load(), r.takes);
+        }
+        EXPECT_EQ(AwakeSeam::releases.load(),
+                  r.releases >= 0 ? r.releases : AwakeSeam::takes.load());
+        EXPECT_EQ(awake(s.s), 0u);
+    }
 }
 
 /* The hold covers the whole close: released once the port is shut */

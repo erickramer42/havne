@@ -38,11 +38,14 @@ public:
  * (the replies 7E8-7EF heard, one functional 01 00, the channels' filter
  * again), then the readings, then the requests: the obd2 profile's walk
  * first, each Service 01 request to the engine ECU with the count digit
- * (ADR-0026 section 3) */
+ * (ADR-0026 section 3). The values arrive from the engine ECU as the
+ * J2534 fake's do: the same ECU answers both (tests/fake_ecu.h), and the
+ * session stays OK */
 TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
 {
     Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    /* One PID per request, so each engine speed is a reply of its own */
+    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
     const std::vector<std::string> setup = {
         "ATZ",      "ATE0",    "ATL0",    "ATS0",    "ATH1",        "ATD0",
         "ATCAF1",   "ATCFC1",  "ATSP6",   "ATAT1",   "ATST19",      "ATSH7E0",
@@ -61,6 +64,22 @@ TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
         on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.bare_crs; }),
         0u)
         << "a bare CR repeats the last command";
+
+    /* The second engine speed comes after the probe, identification,
+     * diagnostics and a lap of the whole obd2 set: seconds on a slow
+     * runner */
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
+    Capture::Frame f{};
+    ASSERT_TRUE(s.cap.find("41 0C", &f));
+    EXPECT_EQ(f.id, 0x7E8u);
+    EXPECT_EQ(f.flags, uint32_t{ECUIO_FRAME_FLAG_REASSEMBLED})
+        << "a message's payload, not a frame as it crossed the bus";
+    EXPECT_EQ(hex_of(f.data.data(), f.data.size()), "41 0C 1F 40")
+        << "the PCI byte and the padding are gone";
+    EXPECT_GE(s.cap.count("41 05"), 1u);
+    uint32_t episodes = 99;
+    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+    EXPECT_EQ(episodes, 0u);
 }
 
 /* An adapter whose reset answers OK alone (the OBDX Pro VX, ADR-0026's
@@ -140,32 +159,6 @@ TEST_F(Elm327SessionTest, AnStnSetNotToWaitOnPendingRepliesIsReported)
         EXPECT_EQ((info.flags & ECUIO_SESSION_INFO_PENDING_OFF) != 0,
                   c.reported);
     }
-}
-
-/* The obd2 profile's values arrive from the engine ECU as the J2534
- * fake's do: the same ECU answers both (tests/fake_ecu.h), and the
- * session stays OK */
-TEST_F(Elm327SessionTest, Obd2ValuesArriveFromTheEngineEcu)
-{
-    Session s;
-    /* One PID per request, so each engine speed is a reply of its own */
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    /* The second engine speed comes after the probe, identification,
-     * diagnostics and a lap of the whole obd2 set: seconds on a slow
-     * runner */
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("41 0C", &f));
-    EXPECT_EQ(f.id, 0x7E8u);
-    EXPECT_EQ(f.flags, uint32_t{ECUIO_FRAME_FLAG_REASSEMBLED})
-        << "a message's payload, not a frame as it crossed the bus";
-    EXPECT_EQ(hex_of(f.data.data(), f.data.size()), "41 0C 1F 40")
-        << "the PCI byte and the padding are gone";
-    EXPECT_GE(s.cap.count("41 05"), 1u);
-    uint32_t episodes = 99;
-    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 0u);
 }
 
 namespace {

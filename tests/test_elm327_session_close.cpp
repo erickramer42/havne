@@ -65,46 +65,45 @@ long long close_ms(Session& s)
 
 /* A close while a reply is under way waits for its prompt before 10 01:
  * a byte typed into the reply would stop it, and the 10 01 with it
- * (docs/bench-sessions/2026-11-11-ext-session-car.md). The reply takes
- * 600 ms, longer than any wait counted from the close's start would give
- * it; the module answers 50 01 and leaves the session */
-TEST_F(Elm327SessionTest, TheCloseWaitsForTheReplyUnderWayBefore1001)
+ * (docs/bench-sessions/2026-11-11-ext-session-car.md). A reply of 600 ms
+ * is longer than any wait counted from the close's start would give it;
+ * one still running at its wait (ELM327_LEAVE_MS from its send, 1500 ms)
+ * is stopped with a space, which the adapter answers STOPPED. Either way
+ * the module answers 50 01 and leaves the session */
+TEST_F(Elm327SessionTest, TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001)
 {
-    SessionsReset reset;
-    LogDir logs("close-waits");
-    Session s;
-    ASSERT_NO_FATAL_FAILURE(entered(s));
-    ASSERT_NO_FATAL_FAILURE(close_mid_reply(s, 600));
-    EXPECT_EQ(interrupts(), 0u) << "a byte went into a reply under way";
-    const std::vector<std::string> sent = fake_commands();
-    ASSERT_FALSE(sent.empty());
-    EXPECT_EQ(sent.back(), "1001");
-    EXPECT_EQ(fake_count("1001"), 1u);
-    EXPECT_FALSE(fake_ecu::in_extended(0x7E8)) << "left at the close";
-    EXPECT_TRUE(in_order(logs.only_log(),
-                         {"the close waits for ", "'s prompt",
-                          "the close returns 7E8 to the default session",
-                          "7E8 is back in the default session (50 01)"}));
-}
-
-/* A reply still running at its wait (ELM327_LEAVE_MS from its send) is
- * stopped with a space, which the adapter answers STOPPED, and 10 01
- * follows the prompt */
-TEST_F(Elm327SessionTest, AReplyStillRunningAtTheCloseIsStoppedBefore1001)
-{
-    SessionsReset reset;
-    LogDir logs("close-stops");
-    Session s;
-    ASSERT_NO_FATAL_FAILURE(entered(s));
-    ASSERT_NO_FATAL_FAILURE(close_mid_reply(s, 1500));
-    EXPECT_EQ(interrupts(), 1u) << "the space stops the reply, once";
-    const std::vector<std::string> sent = fake_commands();
-    ASSERT_FALSE(sent.empty());
-    EXPECT_EQ(sent.back(), "1001");
-    EXPECT_FALSE(fake_ecu::in_extended(0x7E8)) << "left at the close";
-    EXPECT_TRUE(in_order(logs.only_log(),
-                         {"the close stops ", "'s reply with a space",
-                          "the close returns 7E8 to the default session"}));
+    struct Row {
+        uint32_t delay_ms;
+        uint32_t interrupts;
+        std::vector<std::string> said;
+    };
+    const Row rows[] = {
+        {600,
+         0,
+         {"the close waits for ", "'s prompt",
+          "the close returns 7E8 to the default session",
+          "7E8 is back in the default session (50 01)"}},
+        {1500,
+         1,
+         {"the close stops ", "'s reply with a space",
+          "the close returns 7E8 to the default session"}},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.delay_ms);
+        fake_elm327::installed fresh;
+        SessionsReset reset;
+        LogDir logs(r.interrupts == 0 ? "close-waits" : "close-stops");
+        Session s;
+        ASSERT_NO_FATAL_FAILURE(entered(s));
+        ASSERT_NO_FATAL_FAILURE(close_mid_reply(s, r.delay_ms));
+        EXPECT_EQ(interrupts(), r.interrupts) << "spaces typed into the reply";
+        const std::vector<std::string> sent = fake_commands();
+        ASSERT_FALSE(sent.empty());
+        EXPECT_EQ(sent.back(), "1001");
+        EXPECT_EQ(fake_count("1001"), 1u);
+        EXPECT_FALSE(fake_ecu::in_extended(0x7E8)) << "left at the close";
+        EXPECT_TRUE(in_order(logs.only_log(), r.said));
+    }
 }
 
 /* An adapter printing 7F 22 78 every 50 ms holds no read at the close
@@ -271,73 +270,61 @@ void register_run_time(const char* name, ecuio_signal_def_t* def,
 
 } // namespace
 
-/* A def ending past a Single Frame (0x7F's idle time, bytes 7 to 10)
- * says the reply spans frames: the PID goes without the count digit,
- * which would end the reply after its First Frame */
-TEST_F(Elm327SessionTest, ALongServiceOnePidGoesWithoutTheCountDigit)
+/* Whether a Service 01 PID takes the count digit, which would end a reply
+ * after its First Frame. A def ending past a Single Frame (0x7F's idle
+ * time, bytes 7 to 10) says the reply spans frames; one that fits (0x7F's
+ * total, bytes 3 to 6) can't, but J1979's 13 bytes for the PID do: neither
+ * ever takes the digit. An ECU answering a PID longer than J1979 gives it
+ * (0x0C, 2 bytes, here 13) gets the digit once: the adapter stops after
+ * the First Frame, and from then on the PID goes without it. Every reply
+ * arrives whole */
+TEST_F(Elm327SessionTest, APidSaidToSpanFramesGoesWithoutTheCountDigit)
 {
     static ecuio_signal_def_t def;
     static ecuio_signal_set_t set;
-    register_run_time("test-elm-idle-time", &def, &set, 7);
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=test-elm-idle-time&probe=0&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 7F") >= 2; }, 3000));
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("41 7F", &f));
-    EXPECT_EQ(hex_of(f.data.data(), f.data.size()),
-              "41 7F 07 00 00 0E 10 00 00 03 84 00 00 00 00");
-    EXPECT_EQ(fake_count("017F1"), 0u);
-}
-
-/* A def that fits a Single Frame (0x7F's total, bytes 3 to 6) can't say
- * the reply is longer, but J1979's 13 bytes for the PID do: no request
- * carries the digit, and every reply arrives whole, the first too */
-TEST_F(Elm327SessionTest, APidJ1979SaysSpansFramesNeverTakesTheDigit)
-{
-    static ecuio_signal_def_t def;
-    static ecuio_signal_set_t set;
-    register_run_time("test-elm-run-time", &def, &set, 3);
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=test-elm-run-time&probe=0&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 7F") >= 2; }, 3000));
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("41 7F", &f));
-    EXPECT_EQ(f.data.size(), 15u);
-    const std::vector<uint32_t> counts =
-        on_fake<std::vector<uint32_t>>([](fake_elm327::adapter& a) {
-            return std::vector<uint32_t>{a.count("017F1"), a.count("017F")};
-        });
-    EXPECT_EQ(counts[0], 0u) << "no digit, the first request too";
-    EXPECT_GE(counts[1], 2u);
-}
-
-/* An ECU answering a PID longer than J1979 gives it (0x0C, 2 bytes, here
- * 13): the first request goes with the digit, the adapter stops after
- * the First Frame, and from then on the PID goes without it and its
- * replies arrive whole */
-TEST_F(Elm327SessionTest, AReplyLongerThanJ1979SaysTakesThePidOffTheCountDigit)
-{
-    set_knobs([](fake_elm327::knobs& k) { k.longer_pid = 0x0C; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C&identify=0")), ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 3000));
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("41 0C", &f));
-    EXPECT_EQ(f.data.size(), 15u);
-    const std::vector<uint32_t> counts =
-        on_fake<std::vector<uint32_t>>([](fake_elm327::adapter& a) {
-            return std::vector<uint32_t>{a.count("010C1"), a.count("010C")};
-        });
-    EXPECT_EQ(counts[0], 1u) << "the digit once, on the first request";
-    EXPECT_GE(counts[1] - counts[0], 2u) << "then none";
+    struct Row {
+        const char* profile; /* registered with the def at start_byte */
+        uint16_t start_byte;
+        int longer_pid; /* -1 none */
+        const char* reply;
+        const char* whole; /* the first reply's bytes, or "" */
+        uint32_t digits;
+    };
+    const Row rows[] = {
+        {"test-elm-idle-time", 7, -1, "41 7F",
+         "41 7F 07 00 00 0E 10 00 00 03 84 00 00 00 00", 0},
+        {"test-elm-run-time", 3, -1, "41 7F", "", 0},
+        {nullptr, 0, 0x0C, "41 0C", "", 1},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.reply + std::string(" ") + std::to_string(r.start_byte));
+        fake_elm327::installed fresh;
+        set_knobs([&](fake_elm327::knobs& k) { k.longer_pid = r.longer_pid; });
+        std::string query = "?poll=0x0C&identify=0";
+        if (r.profile != nullptr) {
+            register_run_time(r.profile, &def, &set, r.start_byte);
+            query =
+                std::string("?profile=") + r.profile + "&probe=0&identify=0";
+        }
+        Session s;
+        ASSERT_EQ(s.create(uri(query)), ECUIO_OK) << ecuio_last_error_detail();
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return s.cap.count(r.reply) >= 2; }, 3000));
+        Capture::Frame f{};
+        ASSERT_TRUE(s.cap.find(r.reply, &f));
+        EXPECT_EQ(f.data.size(), 15u);
+        if (*r.whole != 0) {
+            EXPECT_EQ(hex_of(f.data.data(), f.data.size()), r.whole);
+        }
+        const std::string pid = r.reply[3] == '7' ? "017F" : "010C";
+        const std::vector<uint32_t> counts =
+            on_fake<std::vector<uint32_t>>([&](fake_elm327::adapter& a) {
+                return std::vector<uint32_t>{a.count((pid + "1").c_str()),
+                                             a.count(pid.c_str())};
+            });
+        EXPECT_EQ(counts[0], r.digits) << "the digit, the first request's";
+        EXPECT_GE(counts[1] - counts[0], 2u) << "then none";
+    }
 }
 
 /* The waits as shipped; the cases below shorten them */
