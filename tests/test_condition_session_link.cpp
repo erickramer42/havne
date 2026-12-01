@@ -21,12 +21,6 @@ void link_change(ecuio_session_t* s, double seconds, int32_t state)
                                 static_cast<uint64_t>(seconds * 1e6 + 0.5));
 }
 
-const std::string kTimeout = " k" + std::to_string(ECUIO_ERR_VEHICLE_TIMEOUT);
-
-} // namespace
-
-namespace {
-
 } // namespace
 
 /* Judging link changes allocates nothing: the largest set, half its
@@ -86,9 +80,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
     EXPECT_EQ(ecuio_recorder_close(recorder, "the test ended"), ECUIO_OK);
     ecuio_queue_close(q);
 }
-
-/* A recording begun while a link condition is ON holds that state at its
- * first judgment, a link change's as a frame's */
 
 /* A transport that counts its frames on the adapter's clock gives link
  * health its last frame's times: a change is stamped on that clock, the

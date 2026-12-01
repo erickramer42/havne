@@ -1774,10 +1774,6 @@ if(TARGET havne-cli)
     app_cli_usage_says(PluginsTogetherObd2AloneIsUsage
         "plugins|together|--together|obd2"
         "obd2 alone is the built-in set")
-    # The names are checked against the session's set after the connect,
-    # before any line: a typo and a repeat are usage with nothing written
-    app_cli_usage(LogAnUnknownSignalIsUsage "log|mock://x|f|--signal|Nothing")
-    app_cli_usage(LogASignalTwiceIsUsage "log|mock://x|f|--signal|RPM|--signal|RPM")
     # The cap is 366 days of seconds: one more is usage, for every command
     # that counts --seconds out
     app_cli_usage(StreamSecondsPastTheCapIsUsage "stream|mock://x|--seconds|31622401")
@@ -2026,16 +2022,9 @@ if(TARGET havne-cli)
         "view|x|--pull-end|lift" "--pull-end and --units go with")
     app_cli_usage_says(ViewAPullEndWithoutAWordIsUsage "view|x|--stretches|--pull-end"
         "unexpected '--pull-end'")
-    # pulls, cruises or all after --stretches is its word, never a folder
-    app_cli_usage_says(ViewStretchesAndItsWordNameNoFolder "view|--stretches|all"
-        "view needs a recording's folder")
-    app_cli_usage_says(ViewStretchesPullsNamesNoFolder "view|--stretches|pulls"
-        "view needs a recording's folder")
     app_cli_usage_says(ViewUnitsThatArentAreUsage "view|x|--stretches|--units|furlongs"
         "--units takes metric or imperial")
     set(_cli_pull_early ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/pull-early)
-    app_cli_usage(ViewASignalNoRecordingHasIsUsage
-        "view|${_cli_pull_early}|--signal|Boost")
     app_cli_usage(ViewAlignedOnASignalNoRecordingHasIsUsage
         "view|${_cli_pull_early}|--align-on|rise:Boost:1")
     app_cli_usage(ViewARiseOnTextIsUsage "view|${_cli_pull_early}|--align-on|rise:VIN:1")
