@@ -24,7 +24,7 @@ std::vector<double> recordedAt(double share)
 
 }  // namespace
 
-TEST(BenchLoadJudgeTest, TheFloorsAreTheOnesTheirCommentDerives)
+TEST(BenchLoadJudgeTest, EachSideTakesItsBestRunAndTheShareMeetsItsFloor)
 {
     EXPECT_DOUBLE_EQ(kRecordedLoopShareLinux, 0.66);
     EXPECT_DOUBLE_EQ(kRecordedLoopShareOther, 0.6);
@@ -33,52 +33,51 @@ TEST(BenchLoadJudgeTest, TheFloorsAreTheOnesTheirCommentDerives)
 #else
     EXPECT_DOUBLE_EQ(bench_judge::minRecordedLoopShare(), kRecordedLoopShareOther);
 #endif
-}
-
-TEST(BenchLoadJudgeTest, ATypicalAndALoadedLinuxRunnerPass)
-{
-    EXPECT_TRUE(recordedShareHolds(recordedShare(recordedAt(0.86), kUnrecorded),
-                                   kRecordedLoopShareLinux));
-    // The lowest single run CI has read, 0.69, and a loaded runner's 0.67
-    // before its best of three
-    EXPECT_TRUE(recordedShareHolds(recordedShare(recordedAt(0.69), kUnrecorded),
-                                   kRecordedLoopShareLinux));
-    EXPECT_TRUE(recordedShareHolds(recordedShare({0.67 * 330000.0, 0.69 * 330000.0, 0.68 * 330000.0},
-                                                 kUnrecorded),
-                                   kRecordedLoopShareLinux));
-}
-
-TEST(BenchLoadJudgeTest, ALossOfAQuarterFromTheMedianTripsLinuxButNotTheOtherFloor)
-{
-    // 0.86 less a quarter is 0.645
-    const double share = recordedShare(recordedAt(0.86 * 0.75), kUnrecorded);
-    EXPECT_FALSE(recordedShareHolds(share, kRecordedLoopShareLinux));
-    EXPECT_TRUE(recordedShareHolds(share, kRecordedLoopShareOther));
-}
-
-TEST(BenchLoadJudgeTest, ALossOfAFifthFromTheMedianPasses)
-{
-    EXPECT_TRUE(recordedShareHolds(recordedShare(recordedAt(0.86 * 0.85), kUnrecorded),
-                                   kRecordedLoopShareLinux));
-}
-
-TEST(BenchLoadJudgeTest, EachSideTakesItsBestRun)
-{
     EXPECT_DOUBLE_EQ(best({100.0, 300.0, 200.0}), 300.0);
-    // One slow recorded run among three doesn't fail the check, and one
-    // slow unrecorded run doesn't lift it
-    EXPECT_TRUE(recordedShareHolds(recordedShare({150000.0, 290000.0, 140000.0}, kUnrecorded),
-                                   kRecordedLoopShareLinux));
-    EXPECT_FALSE(recordedShareHolds(recordedShare({150000.0, 160000.0, 140000.0},
-                                                  {330000.0, 150000.0, 150000.0}),
-                                    kRecordedLoopShareLinux));
-}
 
-TEST(BenchLoadJudgeTest, TheShareAtTheFloorHoldsAndNoUnrecordedRateFails)
-{
+    struct Row {
+        const char* why;
+        std::vector<double> recorded;
+        std::vector<double> unrecorded;
+        double floor;
+        bool holds;
+    };
+    const Row rows[] = {
+        {"a typical runner", recordedAt(0.86), kUnrecorded,
+         kRecordedLoopShareLinux, true},
+        {"the lowest single run CI has read", recordedAt(0.69), kUnrecorded,
+         kRecordedLoopShareLinux, true},
+        {"a loaded runner's 0.67 before its best of three",
+         {0.67 * 330000.0, 0.69 * 330000.0, 0.68 * 330000.0},
+         kUnrecorded,
+         kRecordedLoopShareLinux,
+         true},
+        {"a quarter off the median, Linux", recordedAt(0.86 * 0.75),
+         kUnrecorded, kRecordedLoopShareLinux, false},
+        {"a quarter off the median, the other floor", recordedAt(0.86 * 0.75),
+         kUnrecorded, kRecordedLoopShareOther, true},
+        {"a fifth off the median", recordedAt(0.86 * 0.85), kUnrecorded,
+         kRecordedLoopShareLinux, true},
+        {"one slow recorded run of three",
+         {150000.0, 290000.0, 140000.0},
+         kUnrecorded,
+         kRecordedLoopShareLinux,
+         true},
+        {"one slow unrecorded run lifts nothing",
+         {150000.0, 160000.0, 140000.0},
+         {330000.0, 150000.0, 150000.0},
+         kRecordedLoopShareLinux,
+         false},
+        {"no unrecorded rate", {1.0}, {}, kRecordedLoopShareOther, false},
+    };
+    for (const Row& r : rows) {
+        EXPECT_EQ(recordedShareHolds(recordedShare(r.recorded, r.unrecorded),
+                                     r.floor),
+                  r.holds)
+            << r.why;
+    }
     EXPECT_TRUE(recordedShareHolds(0.66, 0.66));
     EXPECT_FALSE(recordedShareHolds(0.6599, 0.66));
     EXPECT_DOUBLE_EQ(recordedShare({1.0}, {}), 0.0);
     EXPECT_DOUBLE_EQ(recordedShare({1.0}, {0.0}), 0.0);
-    EXPECT_FALSE(recordedShareHolds(recordedShare({1.0}, {}), kRecordedLoopShareOther));
 }

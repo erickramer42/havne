@@ -49,26 +49,18 @@ uint32_t peak_out(const j2534_hold_test::Bus& b)
     return peak;
 }
 
-TEST(J2534HoldTest, TheHoldWritesNoMoreThanTheCap)
+TEST(J2534HoldTest, TheHoldAndThePlainPassWriteNoMoreThanTheCap)
 {
-    j2534_hold_test::Bus b;
-    ASSERT_NO_FATAL_FAILURE(six_single_frames(b));
-    b.until(2000 * kMs);
-    EXPECT_EQ(peak_out(b), ECUIO_ENGINE_INFLIGHT_DEFAULT);
-    for (uint32_t c = 0; c < 6; ++c) {
-        EXPECT_GT(b.written(c).size(), 10u) << "module " << c;
-    }
-}
-
-TEST(J2534HoldTest, ThePlainPassWritesNoMoreThanTheCap)
-{
-    j2534_hold_test::Bus b;
-    ASSERT_NO_FATAL_FAILURE(six_single_frames(b));
-    b.plain = true;
-    b.until(2000 * kMs);
-    EXPECT_EQ(peak_out(b), ECUIO_ENGINE_INFLIGHT_DEFAULT);
-    for (uint32_t c = 0; c < 6; ++c) {
-        EXPECT_GT(b.written(c).size(), 10u) << "module " << c;
+    for (const bool plain : {false, true}) {
+        SCOPED_TRACE(plain ? "plain" : "hold");
+        j2534_hold_test::Bus b;
+        ASSERT_NO_FATAL_FAILURE(six_single_frames(b));
+        b.plain = plain;
+        b.until(2000 * kMs);
+        EXPECT_EQ(peak_out(b), ECUIO_ENGINE_INFLIGHT_DEFAULT);
+        for (uint32_t c = 0; c < 6; ++c) {
+            EXPECT_GT(b.written(c).size(), 10u) << "module " << c;
+        }
     }
 }
 
