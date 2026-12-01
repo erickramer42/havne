@@ -790,3 +790,7 @@ builds no program and reads none. `PythonTest.test_signal_file` and
 The Linux wheels build with the AppImage (ADR-0035's appendix of the
 same date): `manylinux_2_35_x86_64` on Ubuntu 22.04, and
 `manylinux_2_39_aarch64` on 24.04, as Qt's arm64 kit needs glibc 2.38.
+
+Note of 2026-12-01: `QueueTest.AReplayThatDropsFramesStillEnds` and
+`.ALoopingReplayEndsOnlyAtTheClose` are the two parts of
+`.AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose`.
