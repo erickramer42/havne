@@ -148,16 +148,10 @@ std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
     return out;
 }
 
-/* The plugin's conversation part, copied once, kept under set; OK with
- * nothing kept for a plugin without the tier */
-ecuio_status_t keep_conversation(ecuio_plugin& p, const ecuio_signal_set_t* set,
-                                 bool* added)
+/* The plugin's conversation part, copied once; NULL without the tier */
+ecuio_status_t make_part(ecuio_plugin& p)
 {
-    *added = false;
-    if (p.conversation == nullptr) {
-        return ECUIO_OK;
-    }
-    if (p.conversation_part == nullptr) {
+    if (p.conversation != nullptr && p.conversation_part == nullptr) {
         try {
             auto part = std::make_shared<ecuio_conversation_part>();
             const ecuio_plugin_loader::conversation& c = *p.conversation;
@@ -180,23 +174,34 @@ ecuio_status_t keep_conversation(ecuio_plugin& p, const ecuio_signal_set_t* set,
             return ECUIO_ERR_OUT_OF_MEMORY;
         }
     }
-    return ecuio_conversation_keep(set, p.conversation_part, added);
+    return ECUIO_OK;
 }
 
 ecuio_status_t register_with_part(ecuio_plugin& p,
                                   const ecuio_signal_set_t* set,
                                   const char* name)
 {
-    bool added = false;
-    const ecuio_status_t kept = keep_conversation(p, set, &added);
-    if (kept != ECUIO_OK) {
-        return kept;
+    const ecuio_status_t made = make_part(p);
+    return made != ECUIO_OK
+               ? made
+               : ecuio_profile_register_part(name, set, p.conversation_part);
+}
+
+bool holds_variant(const ecuio_plugin& p, const ecuio_signal_file& merged)
+{
+    for (const ecuio_signal_file::part& part : merged.parts) {
+        const bool same =
+            part.has_plugin && part.plugin_id == p.id &&
+            part.plugin_version == p.version &&
+            (!part.has_fingerprint ||
+             std::memcmp(part.fingerprint, p.fingerprint, 32) == 0);
+        for (const ecuio_plugin_loader::variant& v : p.variants) {
+            if (same && v.id == part.plugin_variant) {
+                return true;
+            }
+        }
     }
-    const ecuio_status_t rc = ecuio_profile_register(name, set, nullptr);
-    if (rc != ECUIO_OK && added) {
-        ecuio_conversation_forget(set);
-    }
-    return rc;
+    return false;
 }
 
 } // namespace
@@ -589,7 +594,17 @@ ecuio_status_t ecuio_plugin_register_merged(ecuio_plugin_t* plugin,
                          "registers through ecuio_plugin_register");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    return register_with_part(*plugin, ecuio_signal_file_set(merged), name);
+    if (!holds_variant(*plugin, *merged)) {
+        ecuio_detail_set("the merged set holds none of plugin %s's variants",
+                         plugin->id.c_str());
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const ecuio_status_t rc =
+        register_with_part(*plugin, ecuio_signal_file_set(merged), name);
+    if (rc == ECUIO_ERR_IN_USE) {
+        ecuio_detail_set("the merged set carries another plugin's code");
+    }
+    return rc;
 }
 
 ecuio_status_t ecuio_plugin_free(ecuio_plugin_t* plugin)

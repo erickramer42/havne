@@ -109,13 +109,20 @@ ecuio_status_t fits_request_table(const ecuio_signal_set_t* set,
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-} // namespace
+/* Under registry_mutex: the table's part of a set no name holds now */
+void forget_if_unnamed(const ecuio_signal_set_t* set)
+{
+    const Registry& r = registry();
+    if (set != nullptr &&
+        std::none_of(r.begin(), r.end(), [set](const Registry::value_type& e) {
+            return e.second == set;
+        })) {
+        ecuio_conversation_forget(set);
+    }
+}
 
-extern "C" {
-
-ecuio_status_t ecuio_profile_register(const char* name,
-                                      const ecuio_signal_set_t* signal_set,
-                                      ecuio_validation_t* out)
+ecuio_status_t judge(const char* name, const ecuio_signal_set_t* signal_set,
+                     ecuio_validation_t* out)
 {
     /* Code 0 and no index unless the validator runs below, so a
      * refusal with code 0 is the name's (profile.h). */
@@ -150,13 +157,58 @@ ecuio_status_t ecuio_profile_register(const char* name,
             return fits;
         }
     }
+    return ECUIO_OK;
+}
+
+ecuio_status_t put(const char* name, const ecuio_signal_set_t* set,
+                   const ecuio_conversation_part_ref& part)
+{
     try {
+        std::string key(name);
         std::lock_guard<std::mutex> lock(registry_mutex());
-        registry()[std::string(name)] = signal_set;   /* last wins */
+        bool added = false;
+        if (part != nullptr) {
+            const ecuio_status_t kept =
+                ecuio_conversation_keep(set, part, &added);
+            if (kept != ECUIO_OK) {
+                return kept;
+            }
+        }
+        Registry& r = registry();
+        const ecuio_signal_set_t* was = nullptr;
+        const auto it = r.find(key);
+        if (it != r.end()) {
+            was = it->second;
+            it->second = set; /* last wins */
+        } else {
+            try {
+                r.emplace(std::move(key), set);
+            } catch (...) {
+                if (added) {
+                    ecuio_conversation_forget(set);
+                }
+                throw;
+            }
+        }
+        if (was != set) {
+            forget_if_unnamed(was);
+        }
         return ECUIO_OK;
     } catch (...) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
+}
+
+} // namespace
+
+extern "C" {
+
+ecuio_status_t ecuio_profile_register(const char* name,
+                                      const ecuio_signal_set_t* signal_set,
+                                      ecuio_validation_t* out)
+{
+    const ecuio_status_t judged = judge(name, signal_set, out);
+    return judged != ECUIO_OK ? judged : put(name, signal_set, nullptr);
 }
 
 ecuio_status_t ecuio_profile_unregister(const char* name)
@@ -167,29 +219,19 @@ ecuio_status_t ecuio_profile_unregister(const char* name)
     if (is_built_in(name)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    const ecuio_signal_set_t* last = nullptr;
     try {
         std::lock_guard<std::mutex> lock(registry_mutex());
         Registry& r = registry();
         const auto it = r.find(std::string(name));
-        if (it == r.end()) {
-            return ECUIO_OK;
+        if (it != r.end()) {
+            const ecuio_signal_set_t* set = it->second;
+            r.erase(it);
+            forget_if_unnamed(set);
         }
-        const ecuio_signal_set_t* set = it->second;
-        r.erase(it);
-        if (std::none_of(r.begin(), r.end(),
-                         [set](const Registry::value_type& e) {
-                             return e.second == set;
-                         })) {
-            last = set;
-        }
+        return ECUIO_OK;
     } catch (...) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
-    if (last != nullptr) {
-        ecuio_conversation_forget(last);
-    }
-    return ECUIO_OK;
 }
 
 ecuio_status_t ecuio_profile_lookup(const char* name,
@@ -303,3 +345,11 @@ const ecuio_signal_set_t* ecuio_session_signal_set(ecuio_session_t* session)
 }
 
 } // extern "C"
+
+ecuio_status_t
+ecuio_profile_register_part(const char* name, const ecuio_signal_set_t* set,
+                            const ecuio_conversation_part_ref& part)
+{
+    const ecuio_status_t judged = judge(name, set, nullptr);
+    return judged != ECUIO_OK ? judged : put(name, set, part);
+}

@@ -52,8 +52,7 @@ ecuio_status_t ecuio_conversation_keep(const ecuio_signal_set_t* set,
     }
     std::lock_guard<std::mutex> lock(table_mutex());
     if (kept_part* k = find(set)) {
-        k->part = std::move(part);
-        return ECUIO_OK;
+        return k->part == part ? ECUIO_OK : ECUIO_ERR_IN_USE;
     }
     try {
         table().push_back(kept_part{set, std::move(part)});

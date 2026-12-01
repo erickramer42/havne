@@ -51,10 +51,10 @@ struct ecuio_conversation_part {
 using ecuio_conversation_part_ref =
     std::shared_ptr<const ecuio_conversation_part>;
 
-/* Keeps part under set (a set kept already takes the new part).
- * ECUIO_ERR_OUT_OF_MEMORY with the table unchanged; *added says whether
- * the set is new to the table, so a caller undoing its own keep forgets
- * only a set it added. */
+/* Keeps part under set: ECUIO_ERR_IN_USE for a set kept with another part,
+ * ECUIO_ERR_OUT_OF_MEMORY, each with the table unchanged; *added says
+ * whether the set is new to the table, so a caller undoing its own keep
+ * forgets only a set it added. */
 ecuio_status_t ecuio_conversation_keep(const ecuio_signal_set_t* set,
                                        ecuio_conversation_part_ref part,
                                        bool* added) noexcept;
@@ -70,5 +70,10 @@ ecuio_conversation_of(const ecuio_signal_set_t* set) noexcept;
 
 /* The sets the table keeps: the tests' count */
 size_t ecuio_conversation_kept() noexcept;
+
+/* ecuio_profile_register keeping part under set in the registry's lock */
+ecuio_status_t
+ecuio_profile_register_part(const char* name, const ecuio_signal_set_t* set,
+                            const ecuio_conversation_part_ref& part);
 
 #endif /* ECUIO_CONVERSATION_REGISTRY_H */
