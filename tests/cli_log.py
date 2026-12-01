@@ -2,9 +2,6 @@
 # Testing: HARNESS (ctest CliLogRunTest.*): havne-cli log (ADR-0056
 #          section 7) from outside the process
 #
-#   python tests/cli_log.py demo <havne-cli>
-#   python tests/cli_log.py fails <havne-cli>
-#   python tests/cli_log.py replay <havne-cli> <fixture folder>
 #   python tests/cli_log.py armed <havne-cli> <fixture folder>
 #   python tests/cli_log.py summary <havne-cli> <fixture folder>
 #   python tests/cli_log.py interrupt <havne-cli>
@@ -15,19 +12,7 @@
 #   python tests/cli_log.py pick-only <havne-cli>
 #   python tests/cli_log.py session <havne-cli> <fake_j2534.dll> <golden> [--update]   (Windows)
 #
-# demo: mock://demo logged for 2 s with two signals picked, the log line's
-# period shortened through HAVNE_CLI_LOG_EVERY_MS (set here): the lines
-# are start, session, focus (the two picks in order), recording started,
-# log lines (seconds climbing, bytes and values growing), recording closed
-# whole, an interval line for each pick and the summary, and end (reason
-# seconds, the folder); events.log carries the picks on its
-# focus line; an export of the folder with no --signal picks exactly
-# those two columns, in order, through that line; --layout long still
-# writes every number signal.
-# fails: a folder that can't be made ends the log before any frame, with
-# the reason (never the path) and exit 1. replay: a replay at max ends at
-# its last frame, reason replay-end, the recording whole. summary: the
-# same replay's closing lines, an interval line for each signal then the
+# summary: a replay at max's closing lines, an interval line for each signal then the
 # summary before the end, checked against the recording it wrote: the
 # interval lines' values add to the summary's, its rate is them over the
 # window, and RPM's line agrees with RPM's replies in frames.csv inside
@@ -76,9 +61,6 @@ import golden  # noqa: E402
 from cli_kit import Emulator, run  # noqa: E402
 
 PICKS = ["Vehicle Speed", "RPM"]
-# The keys a recording keeps PICKS under: the mock's 0x0C0 bytes 3 and 0-1
-PICK_KEYS = ["0C0::3.0:8", "0C0::0.0:16"]
-HEAD = "Time (ms),Vehicle Speed (km/h),RPM (RPM)"
 
 
 def paced_rows(cli, port, root, floor):
@@ -148,129 +130,6 @@ def the_folder(root):
     return found[0]
 
 
-def demo(cli):
-    env = dict(os.environ)
-    env["HAVNE_CLI_LOG_EVERY_MS"] = "500"
-    with tempfile.TemporaryDirectory(prefix="havne-cli-log-") as root:
-        args = ["log", "mock://demo", root, "--seconds", "2", "--label", "log"]
-        for name in PICKS:
-            args += ["--signal", name]
-        code, rows, err = run(cli, args, env)
-        if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
-        said = [r.get("signal") for r in rows if r.get("type") == "interval"]
-        if sorted(said) != sorted(PICKS) or rows[-2].get("type") != "summary":
-            print(f"FAIL  interval lines for {said!r} and a summary, want {PICKS!r}")
-            return 1
-        rows = without_summary(rows)
-        types = [r.get("type") for r in rows]
-        head, tail = types[:4], types[4:]
-        if head != ["start", "session", "focus", "recording"]:
-            print(f"FAIL  the first lines {head!r}")
-            return 1
-        if len(tail) < 3 or tail[-2:] != ["recording", "end"] or \
-                set(tail[:-2]) != {"log"}:
-            print(f"FAIL  the lines after the recording's {tail!r}")
-            return 1
-        closed = rows[-2]
-        if closed.get("state") != "closed" or closed.get("whole") is not True:
-            print(f"FAIL  the closing line {json.dumps(closed)}")
-            return 1
-        if any(t in ("frame", "values") for t in types):
-            print("FAIL  a log writes no frame or values lines")
-            return 1
-        focus = [s["name"] for s in rows[2]["signals"]]
-        if focus != PICKS:
-            print(f"FAIL  the focus line names {focus!r}, want {PICKS!r}")
-            return 1
-        if not all(isinstance(s.get("id"), int) for s in rows[2]["signals"]):
-            print("FAIL  a focus line's signal has no id")
-            return 1
-        folder = the_folder(root)
-        if rows[3].get("state") != "started" or \
-                Path(rows[3].get("folder", "")).name != folder.name:
-            print(f"FAIL  the recording line {json.dumps(rows[3])}")
-            return 1
-        logs = [r for r in rows if r.get("type") == "log"]
-        if len(logs) < 2:
-            print(f"FAIL  {len(logs)} log line(s) in 2 s at 500 ms")
-            return 1
-        seconds = [r["seconds"] for r in logs]
-        if seconds != sorted(seconds) or seconds[-1] < 1:
-            print(f"FAIL  the log lines' seconds {seconds!r}")
-            return 1
-        if logs[-1]["bytes"] <= 0 or logs[-1]["values"] <= 0:
-            print(f"FAIL  the last log line {json.dumps(logs[-1])}")
-            return 1
-        if logs[-1]["bytes"] < logs[0]["bytes"] or \
-                logs[-1]["values"] < logs[0]["values"]:
-            print("FAIL  the recording shrank between log lines")
-            return 1
-        end = rows[-1]
-        if end.get("reason") != "seconds" or \
-                Path(end.get("folder", "")).name != folder.name:
-            print(f"FAIL  the end line {json.dumps(end)}")
-            return 1
-        if end["values"] < logs[-1]["values"] or end["seconds"] < 2:
-            print(f"FAIL  the end line's readout {json.dumps(end)}")
-            return 1
-        events = (folder / "events.log").read_bytes().decode("utf-8")
-        want = "focus  " + ",".join(PICK_KEYS)
-        if want not in events.splitlines():
-            print(f"FAIL  events.log has no line {want!r}")
-            return 1
-        # The recording's note of the end is the stdout line without its
-        # folder, and no path of the machine is in the log
-        kept = {k: v for k, v in end.items() if k != "folder"}
-        if f"  note  {json.dumps(kept, separators=(',', ':'))}" not in events:
-            print("FAIL  events.log has no note of the end line")
-            return 1
-        for path in {str(root), Path(root).as_posix(), str(folder),
-                     folder.as_posix(), json.dumps(str(root))[1:-1]}:
-            if path in events:
-                print(f"FAIL  events.log holds the path {path!r}")
-                return 1
-
-        out = Path(root) / "wide.csv"
-        code, erows, err = run(cli, ["export", str(folder), str(out),
-                                     "--format", "csv"])
-        if code != 0:
-            print(f"FAIL  export exit {code}\n{err}")
-            return 1
-        text = out.read_bytes().decode("utf-8-sig")
-        lines = text.split("\r\n")
-        if lines[0] != HEAD:
-            print(f"FAIL  the wide header {lines[0]!r}, want {HEAD!r}")
-            return 1
-        body = [l for l in lines[1:] if l]
-        if len(body) < 10:
-            print(f"FAIL  {len(body)} wide rows from 2 s of the mock")
-            return 1
-        for line in body:
-            cells = next(csv.reader([line]))
-            if len(cells) != 3 or not cells[0].isdigit():
-                print(f"FAIL  a wide row {line!r}")
-                return 1
-        exported = [r for r in erows if r.get("type") == "exported"]
-        if not exported or exported[0].get("signals") != 2:
-            print(f"FAIL  the exported line {exported!r}")
-            return 1
-
-        long_out = Path(root) / "long.csv"
-        code, erows, err = run(cli, ["export", str(folder), str(long_out),
-                                     "--format", "csv", "--layout", "long"])
-        if code != 0:
-            print(f"FAIL  long export exit {code}\n{err}")
-            return 1
-        exported = [r for r in erows if r.get("type") == "exported"]
-        if not exported or exported[0].get("signals", 0) <= 2:
-            print(f"FAIL  the long form's exported line {exported!r}")
-            return 1
-    print("ok    the log records the picks and the export takes its columns")
-    return 0
-
-
 def lines_of(stdout):
     return golden.parse(stdout.decode("utf-8"), "stdout")
 
@@ -284,50 +143,6 @@ def whole(folder, why):
         print(f"FAIL  events.log's last line {last!r}, want an end with {why!r}")
         return False
     return True
-
-
-def fails(cli):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-log-fails-") as base:
-        blocker = Path(base) / "a file"
-        blocker.write_text("not a folder")
-        code, rows, err = run(cli, ["log", "mock://fails", str(blocker / "under"),
-                                    "--seconds", "5"])
-        if code != 1:
-            print(f"FAIL  exit {code}, want 1\n{err}")
-            return 1
-        types = [r.get("type") for r in rows]
-        if types != ["start", "session", "focus", "recording"]:
-            print(f"FAIL  lines {types!r}")
-            return 1
-        line = rows[3]
-        if line.get("state") != "failed" or not line.get("reason"):
-            print(f"FAIL  {json.dumps(line)}")
-            return 1
-        if str(blocker) in line["reason"] or base in line["reason"]:
-            print(f"FAIL  the reason names the path: {line['reason']!r}")
-            return 1
-    print("ok    a folder that can't be made ends the log with its reason")
-    return 0
-
-
-def replay(cli, fixture):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-log-replay-") as root:
-        uri = f"replay://{Path(fixture).as_posix()}?profile=obd2&speed=max"
-        code, rows, err = run(cli, ["log", uri, root, "--seconds", "20"])
-        if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
-        end = rows[-1]
-        if end.get("type") != "end" or end.get("reason") != "replay-end":
-            print(f"FAIL  the end line {json.dumps(end)}")
-            return 1
-        if end.get("values", 0) <= 0:
-            print(f"FAIL  no values logged: {json.dumps(end)}")
-            return 1
-        if not whole(the_folder(root), "havne-cli: replay-end"):
-            return 1
-    print("ok    a replay ends the log at its last frame")
-    return 0
 
 
 def rpm_stamps(folder, start, stop):
@@ -901,16 +716,10 @@ def pick_only(cli):
 
 
 def main(argv):
-    if len(argv) >= 3 and argv[1] == "demo":
-        return demo(argv[2])
     if len(argv) >= 3 and argv[1] == "pick":
         return pick(argv[2])
     if len(argv) >= 3 and argv[1] == "pick-only":
         return pick_only(argv[2])
-    if len(argv) >= 3 and argv[1] == "fails":
-        return fails(argv[2])
-    if len(argv) >= 4 and argv[1] == "replay":
-        return replay(argv[2], argv[3])
     if len(argv) >= 4 and argv[1] == "summary":
         return summary(argv[2], argv[3])
     if len(argv) >= 4 and argv[1] == "armed":

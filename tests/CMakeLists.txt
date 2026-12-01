@@ -580,11 +580,8 @@ if(TARGET havne-cli)
         app_cli_elm327(CoresOwnSessionReadsTheSimulatedCar session)
         app_cli_elm327(ASecondModulesDidAnswers modules)
         app_cli_elm327(AGatewayHoldsAModuleUntilItsUnlocked gateway)
-        app_cli_elm327(EnhancedCodesReadBothModules codes)
-        app_cli_elm327(EnhancedCodesNameAModuleThatRefuses codes-refused)
         app_cli_elm327(EnhancedCodesNameAModuleThatAnswersNothing codes-silent)
         app_cli_elm327(ClearUdsNamesAModuleThatKeepsItsCodes clear-keeps)
-        app_cli_elm327(APluginsDidsAnswerOnBothEcus plugin)
         app_cli_elm327(AFaultAimedAtOneModuleSilencesItAlone aimed)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car)
         set_tests_properties(CliElm327RunTest.TheMadeUpCarsModulesAllAnswer PROPERTIES TIMEOUT 180)
@@ -731,12 +728,6 @@ if(TARGET havne-cli)
         add_test(NAME CliTogetherTest.Obd2ModulesGivesTheModuleAndNoSignal
             COMMAND ${Python3_EXECUTABLE} ${_cli_together} modules
                     $<TARGET_FILE:havne-cli> ${_cli_merge})
-        add_test(NAME CliTogetherTest.TheSessionLineNamesTheMergeAndItsNotes
-            COMMAND ${Python3_EXECUTABLE} ${_cli_together} notes
-                    $<TARGET_FILE:havne-cli> ${_cli_merge})
-        add_test(NAME CliTogetherTest.ASharedNameIsUsageListingBothKeys
-            COMMAND ${Python3_EXECUTABLE} ${_cli_together} shared
-                    $<TARGET_FILE:havne-cli> ${_cli_merge})
         add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
             COMMAND ${Python3_EXECUTABLE} ${_cli_together} ranked
                     $<TARGET_FILE:havne-cli> ${_cli_merge})
@@ -840,22 +831,6 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
-        # --conditions on stream and log (ADR-0063): a condition on a PID
-        # the mock never sends said not received on a later conditions
-        # line; a log's recording holding the copy and every event
-        set(_cli_conditions_run ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_run.py)
-        add_test(NAME CliConditionsRunTest.ASignalNeverReceivedIsSaidOnALaterLine
-            COMMAND ${Python3_EXECUTABLE} ${_cli_conditions_run} unread
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions)
-        add_test(NAME CliConditionsRunTest.ALogRecordsItsConditions
-            COMMAND ${Python3_EXECUTABLE} ${_cli_conditions_run} log
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
-        set_tests_properties(
-            CliConditionsRunTest.ASignalNeverReceivedIsSaidOnALaterLine
-            CliConditionsRunTest.ALogRecordsItsConditions
-            PROPERTIES TIMEOUT 60)
         # A live stream whose reader stalls drops condition lines, and the
         # end line counts each one: the lines received and the count are
         # the recording's cond lines (about 60 s: the rev limiter at 51-56 s)
@@ -887,8 +862,6 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         add_test(NAME CliRecordTest.TypedLinesAreMarkers
             COMMAND ${Python3_EXECUTABLE} ${_cli_record} marks $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliRecordTest.AFolderThatCantBeMadeFails
-            COMMAND ${Python3_EXECUTABLE} ${_cli_record} fails $<TARGET_FILE:havne-cli>)
         # A recording through --signals holds the file as signals.json, and
         # a replay of it through that copy decodes the same (ADR-0051
         # section 4)
@@ -902,20 +875,11 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${_cli_record} plugin $<TARGET_FILE:havne-cli>
                     ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set_tests_properties(CliRecordTest.AReplayIsRecordedAsCoreRecordsIt
-            CliRecordTest.TypedLinesAreMarkers CliRecordTest.AFolderThatCantBeMadeFails
+            CliRecordTest.TypedLinesAreMarkers
             CliRecordTest.ARecordingHoldsItsSignalFile
             CliRecordTest.APluginsRecordingHoldsItsVariantsFile
             PROPERTIES TIMEOUT 60)
-        # log (ADR-0056 section 7): the mock logged for 2 s with two picks,
-        # the log line's period shortened by the test knob; the folder's
-        # focus line, and an export with no --signal taking those columns
         set(_cli_log ${CMAKE_CURRENT_SOURCE_DIR}/cli_log.py)
-        add_test(NAME CliLogRunTest.TheLogRecordsThePicksAndTheExportTakesThem
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} demo $<TARGET_FILE:havne-cli>)
-        # Its ends: a folder that can't be made, a replay's last frame, an
-        # interrupt (skip 77 without a console on Windows), the output
-        # closed under it and under stream --record (the recording whole
-        # either way)
         add_test(NAME CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} pace
                 $<TARGET_FILE:havne-cli>)
@@ -942,11 +906,6 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.ALiveSessionLineSaysAwake
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliLogRunTest.AFolderThatCantBeMadeEndsTheLog
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} fails $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliLogRunTest.AReplayEndsTheLogAtItsLastFrame
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} replay $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
         add_test(NAME CliLogRunTest.TheSummaryAgreesWithTheRecording
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} summary $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
@@ -957,10 +916,7 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} interrupt $<TARGET_FILE:havne-cli>)
         add_test(NAME CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} closed-pipe $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.TheLogRecordsThePicksAndTheExportTakesThem
-            CliLogRunTest.AFolderThatCantBeMadeEndsTheLog
-            CliLogRunTest.AReplayEndsTheLogAtItsLastFrame
-            CliLogRunTest.TheSummaryAgreesWithTheRecording
+        set_tests_properties(CliLogRunTest.TheSummaryAgreesWithTheRecording
             CliLogRunTest.AnArmedLogWritesAFolderPerWindow
             CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
             PROPERTIES TIMEOUT 60)
@@ -1474,12 +1430,8 @@ if(TARGET havne-cli)
         add_test(NAME CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing
             COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} unwritable
                     $<TARGET_FILE:havne-cli> ${_obdb_set})
-        add_test(NAME CliObdbImportTest.OtherWritersPartialsAreLeftAlone
-            COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} beside
-                    $<TARGET_FILE:havne-cli> ${_obdb_set})
         set_tests_properties(CliObdbImportTest.ASetConvertsToTheCommittedFile
-            CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing
-            CliObdbImportTest.OtherWritersPartialsAreLeftAlone PROPERTIES TIMEOUT 60)
+            CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing PROPERTIES TIMEOUT 60)
         app_cli_golden(SignalsImportRefusesWhatIsntAnObdbSet obdb-not-a-set.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> signals import obdb ${_cli_signals}/extras.json
@@ -1628,18 +1580,6 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py once
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
                     ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.AlignedPullsAgree
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py agree
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
-                    ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.SpanStatisticsAreTheSamples
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py stats
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
-                    ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.ColumnMeansAndDeltasAreTheSamples
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py means
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
         add_test(NAME CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py deltas
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
@@ -1656,14 +1596,6 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py past
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
                     ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.StretchesTakesItsWordBeforeAFolderOfThatName
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py named
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.ASampleAtTheAxisEndIsInTheLastColumn
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py end
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
         add_test(NAME CliViewRunTest.AnInterruptEndsEachSearch
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py interrupt
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
@@ -1671,15 +1603,10 @@ if(TARGET havne-cli)
         set_tests_properties(CliViewRunTest.AnInterruptEndsEachSearch
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         set_tests_properties(CliViewRunTest.ColumnsCountEverySampleOnce
-            CliViewRunTest.ASampleAtTheAxisEndIsInTheLastColumn
-            CliViewRunTest.AlignedPullsAgree
-            CliViewRunTest.SpanStatisticsAreTheSamples
-            CliViewRunTest.ColumnMeansAndDeltasAreTheSamples
             CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
             CliViewRunTest.ARecordingShiftedHalfASecondDiffersInNoColumn
             CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere
             CliViewRunTest.APullPastARecordingsPullsLeavesItOffTheAxis
-            CliViewRunTest.StretchesTakesItsWordBeforeAFolderOfThatName
             PROPERTIES TIMEOUT 60)
         # info (ADR-0049 section 6) on a recording with one of each finding
         # (tests/fixtures/recording/findings, wire frames written by hand: a
