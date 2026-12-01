@@ -165,6 +165,7 @@ struct session_run {
     bool closing_aside = false;
     bool closing_stopped = false;
     bool closing_held = false; /* a flash's end leaves the module held */
+    bool closing_hold_done = false;
     uint32_t closing_module = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
@@ -172,7 +173,6 @@ struct session_run {
     int64_t closing_floor_us = 0;
     int64_t closing_hold_from_us = 0;
     int64_t closing_hold_next_us = 0;
-    bool closing_hold_done = false;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool got_read = false;
