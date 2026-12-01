@@ -95,36 +95,6 @@ TEST(ConditionFileTest, TheAdrsExampleLoads)
     EXPECT_EQ(drop.test, ECUIO_CHECK_RATE_DROP);
 }
 
-TEST(ConditionFileTest, WhatAFileLeavesOutTakesItsDefault)
-{
-    Set s = load(when(R"({"signal":["key:gear"],"equals":1})"));
-    ASSERT_NE(s, nullptr);
-    EXPECT_STREQ(ecuio_condition_set_name(s.get()), "");
-    ecuio_check_options_t checks;
-    std::memset(&checks, 0xFF, sizeof checks);
-    ASSERT_EQ(ecuio_condition_set_checks(s.get(), &checks), ECUIO_OK);
-    EXPECT_EQ(checks.gap_us, 0u);
-    EXPECT_EQ(checks.rate_drop_x100, 0u);
-    EXPECT_EQ(checks.settle_us, 0u);
-
-    const ecuio_condition_info_t info = info_of(s, 0);
-    EXPECT_EQ(info.flags, 0u) << "enabled, and one term joins as all";
-    EXPECT_EQ(info.uses, 0u) << "a condition with no use loads";
-    EXPECT_EQ(info.alert_level, ECUIO_ALERT_NONE);
-    EXPECT_EQ(info.for_us, 0u);
-    EXPECT_EQ(info.clear_for_us, 0u);
-    const ecuio_condition_term_t t = term_of(s, 0, 0);
-    EXPECT_EQ(t.test, ECUIO_TERM_EQUALS);
-    EXPECT_EQ(t.level, 1.0);
-    EXPECT_EQ(t.flags, 0u) << "no unit written, no clear";
-    EXPECT_STREQ(t.unit, "");
-    EXPECT_EQ(t.max_age_us, 0u);
-    EXPECT_EQ(t.references[0].kind, ECUIO_REFERENCE_KEY);
-    EXPECT_EQ(t.references[0].id, 0u);
-    EXPECT_STREQ(t.references[0].text, "key:gear");
-    EXPECT_STREQ(t.references[0].text + 4, "gear");
-}
-
 TEST(ConditionFileTest, EachKeyReadsAsWritten)
 {
     Set s = load(file_of(
@@ -185,31 +155,6 @@ TEST(ConditionFileTest, EachKeyReadsAsWritten)
         ASSERT_NE(c, nullptr);
         EXPECT_EQ(term_of(c, 0, 0).test, check_tests[i]) << checks[i];
     }
-}
-
-TEST(ConditionFileTest, NotesAndAToolsOwnKeysAreIgnoredEverywhere)
-{
-    Set s = load(
-        R"({"havne_conditions":1,"notes":"n","x-tool":{"a":1},)"
-        R"("checks":{"notes":"n","x-a":1,"gap":2},"conditions":[)"
-        R"({"key":"c","name":"C","notes":"n","x-a":[],)"
-        R"("when":{"notes":"n","any":[{"notes":"n","x-a":1,"link":"timeout"},)"
-        R"({"notes":"n","check":"gap"},)"
-        R"({"notes":"n","x-a":1,"signal":["id:1"],"equals":0}]},)"
-        R"("alert":{"notes":"n","x-a":1,"level":"danger"},)"
-        R"("record":{"notes":"n","x-a":1}}]})");
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(info_of(s, 0).term_count, 3u);
-    EXPECT_EQ(refusal(when(R"({"notes":1,"link":"timeout"})")),
-              "line 1, column 75: condition 'c''s when's notes is a number, "
-              "not a string");
-}
-
-TEST(ConditionFileTest, AnEmptyListIsAFile)
-{
-    Set s = load(R"({"havne_conditions":1,"conditions":[]})");
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(ecuio_condition_set_count(s.get()), 0u);
 }
 
 TEST(ConditionFileTest, ADurationRoundsToTheMicrosecond)

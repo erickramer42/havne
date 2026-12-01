@@ -294,8 +294,8 @@ Page {
             return qsTr("Not sent: the engine is running (%1 rpm). Stop it, leave the ignition on, and clear again").arg(e.clearRpm)
         case "noEngineSpeed":
             return e.clearNrc !== ""
-                ? qsTr("Not sent: the engine ECU didn't give its engine speed (%1). Turn the ignition on, read the engine ECU on this connection too, and clear again").arg(e.clearNrc)
-                : qsTr("Not sent: the engine ECU didn't give its engine speed. Turn the ignition on, read the engine ECU on this connection too, and clear again")
+                ? qsTr("Not sent: the engine ECU refused its engine speed (%1). Nothing was erased").arg(e.clearNrc)
+                : qsTr("Not sent: no engine speed came. Turn the ignition on and clear again; if this connection doesn't read the engine ECU, add it")
         case "reportChanged":
             return qsTr("Not sent: the report changed after it was saved. Clear again to save this one")
         case "moving":

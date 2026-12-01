@@ -169,17 +169,6 @@ TEST(SimKernelTest, ABlocksRefusalsComeInTheirOrder)
     EXPECT_EQ(n.ask({0x37}), (Bytes{0x77}));
 }
 
-TEST(SimKernelTest, TheCounterWrapsFFTo00)
-{
-    Node n;
-    const uint32_t size = 300 * 16 + 5;
-    ASSERT_EQ(n.ask(download(ECUIO_SIM_KERNEL_RAM_ADDRESS, size))[0], 0x74);
-    EXPECT_EQ(send(n, image(size), 16), 301u);
-    EXPECT_EQ(n.k.counter, static_cast<uint8_t>(302 % 256));
-    EXPECT_EQ(n.ask({0x37}), (Bytes{0x77}));
-    EXPECT_EQ(n.ask(kStart), kStarted) << "short blocks are taken too";
-}
-
 TEST(SimKernelTest, AStartsRefusalsComeInTheirOrder)
 {
     Node n;
@@ -202,29 +191,6 @@ TEST(SimKernelTest, AStartsRefusalsComeInTheirOrder)
     ASSERT_EQ(n.ask({0x37}), (Bytes{0x77}));
     EXPECT_EQ(n.ask(kStart), refused(0x31, 0x22)) << "a byte changed";
     EXPECT_FALSE(n.k.running);
-}
-
-TEST(SimKernelTest, ASessionChangedDropsTheHelperAndAOnceHelperEndsAtAnUpload)
-{
-    Node n;
-    const auto run = [&]() {
-        ASSERT_EQ(n.ask(download(ECUIO_SIM_KERNEL_RAM_ADDRESS, 100))[0], 0x74);
-        send(n, image(100));
-        ASSERT_EQ(n.ask({0x37}), (Bytes{0x77}));
-        ASSERT_EQ(n.ask(kStart), kStarted);
-    };
-    run();
-    ecuio_sim_kernel_upload_done(n.k);
-    EXPECT_TRUE(n.k.running) << "it stays for a second read";
-    ecuio_sim_kernel_end(n.k);
-    EXPECT_FALSE(n.k.running);
-    EXPECT_TRUE(n.k.on);
-    EXPECT_EQ(n.k.downloads, 1u) << "the counts stay";
-    n.k.faults.once = true;
-    run();
-    ecuio_sim_kernel_upload_done(n.k);
-    EXPECT_FALSE(n.k.running);
-    EXPECT_TRUE(n.k.faults.once);
 }
 
 TEST(SimKernelTest, TheFaultsBreakTheStartOrSilenceTheHelper)

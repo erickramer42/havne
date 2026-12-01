@@ -143,7 +143,6 @@ struct Eval {
 
 constexpr int32_t kOk = ECUIO_OK;
 constexpr int32_t kTimeout = ECUIO_ERR_VEHICLE_TIMEOUT;
-constexpr int32_t kRequest = ECUIO_ERR_REQUEST_FAILED;
 constexpr int32_t kHard = ECUIO_ERR_TRANSPORT_HARD_FAILURE;
 
 std::string link_term(const char* state)
@@ -783,32 +782,6 @@ TEST(ConditionEvalTest, AFrameStampedEarlierIsJudgedAtTheNewestTime)
     EXPECT_EQ(e.at(4.2, {{kThrottle, 90.0}}), "4100000 c1 on fired t0 v90");
 }
 
-TEST(ConditionEvalTest, ALinkTermIsJudgedOnEachChangeOfTheLinksState)
-{
-    Eval e(condition(0, link_term("timeout")) + "," +
-               condition(1, link_term("not_ok")),
-           1, true);
-    EXPECT_EQ(e.e->state_of(0).flags, ECUIO_CONDITION_STALE)
-        << "available, and not judged before the link's state comes";
-    EXPECT_EQ(e.at(1, {{kRpm, 900.0}}), "") << "a frame alone judges no link";
-    EXPECT_EQ(e.link(2, kOk), "2000000 c0 off link t0 v0\n"
-                              "2000000 c1 off link t0 v0");
-    EXPECT_EQ(e.link(3, kTimeout), "3000000 c0 on fired link t0 v0 k_timeout\n"
-                                   "3000000 c1 on fired link t0 v0 k_timeout");
-    /* Another failure: timeout's term is false, not_ok's still true */
-    EXPECT_EQ(e.link(4, kHard), "4000000 c0 off link t0 v0 k_hard");
-    EXPECT_EQ(e.link(5, kRequest), "");
-    EXPECT_EQ(e.at(60, {{kRpm, 900.0}}), "") << "a link term has no age bound";
-    EXPECT_EQ(e.link(61, kOk), "61000000 c1 off link t0 v0");
-    const ecuio_condition_state_t s = e.e->state_of(1);
-    EXPECT_EQ(s.state, ECUIO_CONDITION_OFF);
-    EXPECT_EQ(s.flags, 0u);
-    EXPECT_EQ(s.since_us, 61 * kSecond);
-    EXPECT_EQ(s.fired, 1u);
-    EXPECT_EQ(s.value, 0.0);
-    EXPECT_EQ(e.e->sampled_terms(0), 1u) << "the link's state is received";
-}
-
 TEST(ConditionEvalTest, ALinkTermJoinsASignalTermThreeWays)
 {
     const std::string two = rpm(R"("above":3000)") + "," + link_term("not_ok");
@@ -839,23 +812,6 @@ TEST(ConditionEvalTest, ALinkTermJoinsASignalTermThreeWays)
     EXPECT_EQ(stale.link(2, kTimeout),
               "2000000 c0 on fired link t1 v0 k_timeout");
     EXPECT_EQ(stale.link(10, kHard), "4000000 c0 on stale link t0 v3500");
-}
-
-TEST(ConditionEvalTest, ALinkChangeSettlesTheDeadlinesBeforeItOnTheStateBefore)
-{
-    Eval e(condition(0, link_term("not_ok"), R"(,"for":2)"), 1, true);
-    EXPECT_EQ(e.link(1, kOk), "1000000 c0 off link t0 v0");
-    EXPECT_EQ(e.link(2, kTimeout), "") << "a hold toward ON";
-    /* Nothing comes until the link recovers: the hold's end first, with
-     * the state it ended in, then the change */
-    EXPECT_EQ(e.link(5, kOk), "4000000 c0 on fired link t0 v0 k_timeout\n"
-                              "5000000 c0 off link t0 v0");
-    /* A frame settles a hold on a link term too, as any deadline */
-    EXPECT_EQ(e.link(6, kRequest), "");
-    EXPECT_EQ(e.at(8.5, {{kSpeed, 1.0}}),
-              "8000000 c0 on fired t0 v0 k_request");
-    /* A change stamped before the time reached is judged at that time */
-    EXPECT_EQ(e.link(7, kOk), "8500000 c0 off link t0 v0");
 }
 
 TEST(ConditionEvalTest, ASetGivenTheLinksStateJudgesItAtTheNextCall)

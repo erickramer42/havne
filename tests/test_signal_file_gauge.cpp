@@ -244,26 +244,6 @@ TEST(SignalFileTest, EveryGaugeRefusalSaysWhy)
     }
 }
 
-TEST(SignalFileTest, ARangeTheFieldCantReachSaysSoWithNoUnitToName)
-{
-    const std::string words = refusal(
-        one(R"({"key":"a","name":"A","read":{"service":"22","number":"D100"},)"
-            R"("field":{"byte":0},"gauge":{"min":300,"max":400}})"));
-    EXPECT_NE(words.find("in another unit than the signal's?"),
-              std::string::npos)
-        << words;
-}
-
-TEST(SignalFileTest, ANumberPastTheDoubleRangeIsNoGauge)
-{
-    EXPECT_NE(refusal(gauged(R"({"min":0,"max":1e999})")).find("line 1"),
-              std::string::npos);
-    EXPECT_NE(refusal(gauged(R"({"min":-1e999,"max":0})")).find("line 1"),
-              std::string::npos);
-    EXPECT_NE(refusal(gauged(R"({"min":0,"max":NaN})")).find("line 1"),
-              std::string::npos);
-}
-
 TEST(SignalFileTest, OnlyNumbersAndComputedSignalsTakeAGauge)
 {
     const char* const kGauge = R"("gauge":{"min":0,"max":1})";

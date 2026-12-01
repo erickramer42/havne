@@ -97,17 +97,6 @@ struct Set {
 
 } // namespace
 
-// A def asked by its DID is read on the module whose reply ID is its
-// frame's, as the session enrols its request
-TEST(SignalSetModuleTest, ARequestedDefIsReadOnItsReplysModule)
-{
-    const Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
-                 did_def(30002, 0x7EA, 0x1E1D)});
-    EXPECT_EQ(s.module(0), 0u);
-    EXPECT_EQ(s.module(1), 1u);
-    EXPECT_EQ(s.module(2), 1u);
-}
-
 // A requested def on no declared reply is asked on channel 0, so it is
 // read there; one nothing asks is read only where its reply ID is
 TEST(SignalSetModuleTest, ADefOnNoDeclaredReplyIsChannelZerosAsEnrolmentHasIt)

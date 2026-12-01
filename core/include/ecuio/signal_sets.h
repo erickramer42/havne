@@ -74,6 +74,7 @@ extern "C" {
  * ID 0x7E0. Shared by obd2_signal_sets.cpp (defs), test fixtures, and
  * the fake's canned response header so all three agree on the channel. */
 #define ECUIO_OBD2_ECU_ARB_ID  0x7E8u
+#define ECUIO_OBD2_ECU_ARB_ID_29BIT 0x18DAF110u
 
 /* OBD-II tester request arbitration ID: physical pairing with
  * ECUIO_OBD2_ECU_ARB_ID (0x7E0 <-> 0x7E8). Consumed by the obd2 set's

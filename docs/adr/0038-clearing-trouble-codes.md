@@ -393,3 +393,12 @@ stays `ECUIO_CLEAR_NO_ENGINE_SPEED`, nothing sent, and each front end's
 words name the engine ECU to add or the word to clear without it. A
 functional `01 0C` is not asked: its answer would come on an ID the
 session doesn't filter.
+
+*Note (2026-11-30, after review):* the fallback is the judgment's, so a
+`04` clear takes it too, not only a module's `14`: `ecuio_engine_clear_judge`
+asks one module for both. A functional channel (tx `0x7DF`) is never
+the engine module, and the first channel on the reply ID wins; a row
+asking PID 0C outranks both. `havne-cli`'s words say the engine ECU
+gave no speed when its channel is on the URI, and name the ID to add
+(`0x18DAF110` on a 29-bit session) only for `--uds`, where a `did=` can
+add it; the Codes page says a refused speed apart from none.

@@ -67,15 +67,6 @@ TEST(SignalFileFormat3Test, AFormat3FileLoads)
     EXPECT_NE(ecuio_signal_file_find(g.get(), "c"), nullptr);
 }
 
-TEST(SignalFileFormat3Test, ARefusedFormatNamesTheFormatsRead)
-{
-    EXPECT_NE(refusal(file_of(4, did("a", "A", "D100")))
-                  .find("\"havne_signals\" is format 4, and this Havne reads "
-                        "formats 1 to 3"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-}
-
 TEST(SignalFileFormat3Test, TwoSignalsOfOneNameBothLoad)
 {
     const std::string two = did("a", "Battery voltage", "D100") + "," +

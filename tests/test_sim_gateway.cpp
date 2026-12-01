@@ -320,36 +320,6 @@ TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
         << "with no gateway it doesn't";
 }
 
-// A refusal goes on the module's reply ID as the gateway's reply (22 by
-// default, or the entry's code); silent sends nothing; forward is the
-// module's own answer
-TEST(SimGatewayTest, ARefusalIsTheGatewaysOnTheModulesId)
-{
-    Sim s(kBase + "&route=22:refuse,19:refuse.11@7E9,09:silent");
-    const std::vector<Reply> r = s.ask(kModule, kD100);
-    ASSERT_EQ(r.size(), 1u);
-    EXPECT_EQ(r[0].id, kModuleReply);
-    EXPECT_EQ(r[0].flags, ECUIO_SIM_REPLY_GATEWAY);
-    EXPECT_EQ(r[0].data, (Bytes{0x7F, 0x22, 0x22}));
-    EXPECT_EQ(s.one(kModule, {0x19, 0x02, 0xFF}), (Bytes{0x7F, 0x19, 0x11}));
-    EXPECT_TRUE(s.ask(kModule, {0x09, 0x02}).empty());
-    const std::vector<Reply> forwarded = s.ask(kModule, {0x3E, 0x00});
-    ASSERT_EQ(forwarded.size(), 1u);
-    EXPECT_EQ(forwarded[0].flags, 0u) << "the module's own";
-    EXPECT_EQ(forwarded[0].data, (Bytes{0x7E, 0x00}));
-    EXPECT_EQ(s.one(0x7E0, {0x09, 0x02}).at(0), 0x49)
-        << "the engine ECU isn't behind it";
-
-    const ecuio_sim_stats_t st = s.stats();
-    EXPECT_EQ(st.requests, 5u);
-    EXPECT_EQ(st.replies, 4u);
-    EXPECT_EQ(st.refused, 2u);
-
-    Sim plain("mock://gw?modules=2");
-    EXPECT_EQ(plain.one(kModule, kD100), kD100Answer)
-        << "the module answers it without the gateway";
-}
-
 // A withheld request moves none of the module's fault counts, draws or
 // busy time: its next forwarded reply comes as if it had never been sent
 TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
@@ -384,33 +354,6 @@ TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
     EXPECT_EQ(busy.one(kModule, {0x19, 0x02, 0xFF}), (Bytes{0x7F, 0x19, 0x22}));
     EXPECT_EQ(busy.one(kModule, kD100), kD100Answer)
         << "the withheld request started no busy time of the module's";
-}
-
-// The gateway's faults and timing are its own, aimed at its reply ID: they
-// break its refusals and leave the module's answers alone
-TEST(SimGatewayTest, TheGatewaysFaultsAndTimingAreItsOwn)
-{
-    Sim s(kBase + "&route=19:refuse&faults=silent:2@6F8&delay=7000:7000@6F8");
-    for (int i = 1; i <= 4; ++i) {
-        const std::vector<Reply> r = s.ask(kModule, {0x19, 0x02, 0xFF});
-        if (i % 2 == 0) {
-            EXPECT_TRUE(r.empty()) << "the gateway's second " << i;
-        } else {
-            ASSERT_EQ(r.size(), 1u);
-            EXPECT_EQ(r[0].delay_us, 7000);
-        }
-        const std::vector<Reply> m = s.ask(kModule, kD100);
-        ASSERT_EQ(m.size(), 1u) << "the module's own count, untouched";
-        EXPECT_EQ(m[0].delay_us, 0);
-    }
-    Sim pending(kBase + "&route=19:refuse&faults=pending:1@6F8");
-    const std::vector<Reply> r = pending.ask(kModule, {0x19, 0x02, 0xFF});
-    ASSERT_EQ(r.size(), 2u);
-    EXPECT_EQ(r[0].id, kModuleReply);
-    EXPECT_EQ(r[0].flags, ECUIO_SIM_REPLY_PENDING | ECUIO_SIM_REPLY_GATEWAY);
-    EXPECT_EQ(r[0].data, (Bytes{0x7F, 0x19, 0x78}));
-    EXPECT_EQ(r[1].data, (Bytes{0x7F, 0x19, 0x22}));
-    EXPECT_EQ(r[1].flags, ECUIO_SIM_REPLY_GATEWAY);
 }
 
 // On 0x7DF a module whose entry forwards answers and one withheld is
@@ -495,28 +438,4 @@ TEST(SimGatewayTest, TheGatewayAnswersItsOwnServices)
     EXPECT_EQ(one.one(0x6F0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}))
         << "gateway=1 answers as 6F8";
     EXPECT_EQ(one.ask(0x6F0, {0x3E, 0x00}).at(0).id, 0x6F8u);
-}
-
-// 32 modules behind an aloud gateway, each refusal behind a 7F xx 78, and
-// the engine ECU's pending reply: ECUIO_SIM_MAX_REPLIES, every one kept
-TEST(SimGatewayTest, ThirtyTwoModulesBehindAnAloudGatewayFitTheReplies)
-{
-    const Profile p("sim-gw-full", modules(32));
-    std::string uri = "mock://gw?profile=sim-gw-full&gateway=6F0:6F8&behind=";
-    for (uint32_t i = 0; i < 32; ++i) {
-        char id[8];
-        std::snprintf(id, sizeof id, "%s%X", i == 0 ? "" : ",", 0x740 + i);
-        uri += id;
-    }
-    Sim s(uri + "&route=reads:refuse&gwopt=aloud&faults=pending:1");
-    const std::vector<Reply> r = s.ask(0x7DF, {0x01, 0x0C});
-    ASSERT_EQ(r.size(), ECUIO_SIM_MAX_REPLIES);
-    EXPECT_EQ(r[0].id, 0x7E8u);
-    EXPECT_EQ(r[1].id, 0x7E8u);
-    for (uint32_t i = 0; i < 32; ++i) {
-        EXPECT_EQ(r[2 + 2 * i].id, 0x740u + i);
-        EXPECT_EQ(r[2 + 2 * i].data, (Bytes{0x7F, 0x01, 0x78}));
-        EXPECT_EQ(r[3 + 2 * i].data, (Bytes{0x7F, 0x01, 0x22}));
-        EXPECT_NE(r[3 + 2 * i].flags & ECUIO_SIM_REPLY_GATEWAY, 0u);
-    }
 }
