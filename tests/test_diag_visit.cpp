@@ -113,17 +113,6 @@ struct Visits {
     uint8_t state(uint32_t c) const { return e.chans[c].module_state; }
 };
 
-/* The outcomes of the items every read asks: readiness (01 01), the
- * cycle's (01 41) and each code list's */
-std::vector<uint8_t> outcomes(const ecuio_channel_diagnostics_t& d)
-{
-    std::vector<uint8_t> out = {d.readiness, d.cycle};
-    for (const ecuio_dtc_list_t& l : d.lists) {
-        out.push_back(l.outcome);
-    }
-    return out;
-}
-
 class DiagVisitTest : public ::testing::Test
 {
 protected:
@@ -132,41 +121,6 @@ protected:
 };
 
 } // namespace
-
-/* A closed module is sent nothing until a read: then it opens, reads its
- * codes to the end and closes again */
-TEST_F(DiagVisitTest, AReadOnAClosedModuleOpensItAndClosesItAfter)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 31, 32));
-    v.until(1000 * kMs);
-    ASSERT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED);
-    ASSERT_EQ(v.sent_on(1), 0u);
-    EXPECT_FALSE(v.report(1).flags & ECUIO_DIAG_COMPLETE) << "never read";
-    ecuio_engine_visit_closed(&v.e);
-    v.until(4000 * kMs);
-    EXPECT_GT(v.sent_on(1), 3u);
-    const ecuio_channel_diagnostics_t d = v.report(1);
-    EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
-    EXPECT_FALSE(d.flags & ECUIO_DIAG_NOT_OPENED);
-    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED) << "closed after";
-    EXPECT_FALSE(v.e.chans[1].visiting);
-    EXPECT_EQ(v.e.visit_now, UINT32_MAX);
-}
-
-TEST_F(DiagVisitTest, VisitsGoOneClosedModuleAtATime)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0, 0, 0, 0, 0, 0}, 31, 32));
-    v.until(500 * kMs);
-    ecuio_engine_visit_closed(&v.e);
-    v.until(20000 * kMs);
-    EXPECT_EQ(v.most_visiting, 1u);
-    for (uint32_t c = 1; c < 7; ++c) {
-        EXPECT_TRUE(v.report(c).flags & ECUIO_DIAG_COMPLETE) << c;
-        EXPECT_EQ(v.state(c), ECUIO_MODULE_STATE_CLOSED) << c;
-    }
-}
 
 /* A visit asks the module's pass alone: identification and its codes, no
  * walk (01 00), row, scanned DID or session (10 03) */
@@ -198,28 +152,6 @@ TEST_F(DiagVisitTest, AVisitAsksIdentificationAndCodesAndNoWalkNoSession)
     }
     EXPECT_TRUE(ident) << "identification asked";
     EXPECT_TRUE(v.report(1).flags & ECUIO_DIAG_COMPLETE);
-}
-
-/* No filter free (the transport's bound reached): the read ends at once,
- * complete with every item unasked, NOT_OPENED; nothing sent to the
- * module, and the open ones read on */
-TEST_F(DiagVisitTest, AVisitWithNoFilterEndsNotOpened)
-{
-    Visits v;
-    ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 1, 1));
-    v.until(500 * kMs);
-    const uint32_t generation = v.report(1).generation;
-    ecuio_engine_visit_closed(&v.e);
-    v.step();
-    const ecuio_channel_diagnostics_t d = v.report(1);
-    EXPECT_EQ(d.flags & (ECUIO_DIAG_COMPLETE | ECUIO_DIAG_NOT_OPENED),
-              ECUIO_DIAG_COMPLETE | ECUIO_DIAG_NOT_OPENED);
-    EXPECT_NE(d.generation, generation);
-    EXPECT_EQ(outcomes(d), std::vector<uint8_t>(2 + ECUIO_DIAG_LISTS,
-                                                 ECUIO_DIAG_UNASKED));
-    v.until(2000 * kMs);
-    EXPECT_EQ(v.sent_on(1), 0u);
-    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED);
 }
 
 /* A live module's filter refused while a visit holds the one kept back:

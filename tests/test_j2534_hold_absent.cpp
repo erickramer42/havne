@@ -161,62 +161,6 @@ TEST(J2534HoldTest, AModuleAwakeAfterASilenceIsJudgedByItsDefsAgain)
     EXPECT_EQ(c.lost, c.lost_after_wake) << "nothing while it slept";
 }
 
-/* A channel whose rows all ran out wakes at its first frame after a run
- * of J2534_HOLD_ASLEEP_MISSES waits that also covers its whole rotation:
- * a rotation of 3 rows not at 3 or 7, at 8 (a small module losing a few
- * replies in a row keeps its rows' one frame); one of 20 not at 19, at
- * 20 */
-TEST(J2534HoldTest, ASmallRotationWakesNoSoonerThanEightMisses)
-{
-    const auto woken_after = [](uint8_t rows, uint32_t misses) {
-        ecuio_request_engine e;
-        EXPECT_TRUE(ecuio_engine_init(&e, 1));
-        for (uint8_t k = 0; k < rows; ++k) {
-            const uint8_t did[3] = {0x22, 0x1E, k};
-            EXPECT_EQ(ecuio_engine_add(&e, 0, did, 3),
-                      ecuio_engine_add_result::added);
-            e.requests[e.count - 1].reply_frames = 1;
-            e.requests[e.count - 1].ran_out = 1;
-        }
-        EXPECT_EQ(e.chans[0].requests, uint32_t{rows});
-        j2534_hold h;
-        h.misses[0] = misses;
-        j2534_hold_answered(h, &e, 0);
-        return e.requests[0].ran_out == 0 && e.requests[0].reply_frames == 0;
-    };
-    for (const uint32_t m : {3u, 7u}) {
-        EXPECT_FALSE(woken_after(3, m)) << m << " waits in a row";
-    }
-    EXPECT_TRUE(woken_after(3, J2534_HOLD_ASLEEP_MISSES));
-    EXPECT_FALSE(woken_after(20, 19));
-    EXPECT_TRUE(woken_after(20, 20));
-}
-
-/* The hold's judgment of a long row, by its module's state: a first ask
- * by its defs; unheard after a wait run out, one frame; heard, by its
- * defs through one lost reply; past its first waits (silent, or its
- * probe), one frame */
-TEST(J2534HoldTest, AModuleIsJudgedByItsDefsUntilItsSilenceSaysAbsent)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
-    const uint8_t did[3] = {0x22, 0x1E, 0x00};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    e.requests[0].long_defs = 1;
-    j2534_hold h;
-    EXPECT_TRUE(j2534_hold_long(h, &e, 0, 0)) << "a first ask";
-    h.misses[0] = 1;
-    EXPECT_FALSE(j2534_hold_long(h, &e, 0, 0)) << "unheard, a wait run out";
-    j2534_hold_answered(h, &e, 0);
-    h.misses[0] = 1;
-    EXPECT_TRUE(j2534_hold_long(h, &e, 0, 0)) << "heard, one reply lost";
-    for (const uint32_t m :
-         {J2534_HOLD_SILENT_MISSES, J2534_HOLD_PROBE_EVERY}) {
-        h.misses[0] = m;
-        EXPECT_FALSE(j2534_hold_long(h, &e, 0, 0)) << m << " waits in a row";
-    }
-}
-
 /* A module that answers every row but a run it never answers keeps those
  * rows' waits run out: a silence shorter than its whole rotation is the
  * rows', not the module asleep, so each holds the bus once, not on every

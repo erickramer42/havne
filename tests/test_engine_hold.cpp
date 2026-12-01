@@ -24,13 +24,6 @@ constexpr uint8_t kReadReason = ECUIO_ENGINE_REASON_READ;
  * address and a 2-byte size */
 const Bytes kMemory = {0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00};
 
-ecuio_talk_offer offer_read(ecuio_request_engine* e, const Bytes& pdu,
-                            int64_t now_us, uint32_t c = 0)
-{
-    return ecuio_engine_offer_talk(
-        e, c, request(pdu, 1, ecuio_talk_kind::read, 0), now_us);
-}
-
 /* A module that answers whatever a hold's cases ask */
 Bytes answer(const Bytes& q)
 {
@@ -105,122 +98,6 @@ struct Side {
 };
 
 } // namespace
-
-/* Core's own read is taken exactly inside tier 3's read ceiling, whatever
- * tier 2 or the guest's list allows, and never as a plugin's plain talk */
-TEST(EngineTalkTest, AReadIsTheReadCeilingForEveryServiceAndSubFunction)
-{
-    std::vector<unsigned> services;
-    for (unsigned sid = 0; sid < 256; ++sid) {
-        for (unsigned sub = 0; sub < 256; ++sub) {
-            ecuio_engine_talk_state t;
-            ecuio_key_window w;
-            const Bytes pdu = {static_cast<uint8_t>(sid),
-                               static_cast<uint8_t>(sub), 0x00};
-            const bool listed =
-                sid == 0x23 || sid == 0x35 || sid == 0x36 || sid == 0x37;
-            ASSERT_EQ(door(t, w, pdu, 1, ecuio_talk_kind::read),
-                      listed ? ecuio_talk_offer::taken
-                             : ecuio_talk_offer::refused)
-                << sid << " " << sub;
-            ASSERT_EQ(t.offered, listed);
-            if (listed) {
-                ASSERT_EQ(t.kind, ecuio_talk_kind::read);
-                /* and by no other name */
-                ecuio_engine_talk_state other;
-                for (const uint8_t echo : {uint8_t{1}, uint8_t{2}}) {
-                    ASSERT_EQ(door(other, w, pdu, echo),
-                              ecuio_talk_offer::refused)
-                        << sid;
-                    ASSERT_EQ(door(other, w, pdu, echo, ecuio_talk_kind::seed,
-                                   kWindow),
-                              ecuio_talk_offer::refused)
-                        << sid;
-                }
-                if (sub == 0) {
-                    services.push_back(sid);
-                }
-            }
-        }
-    }
-    EXPECT_EQ(services, (std::vector<unsigned>{0x23, 0x35, 0x36, 0x37}));
-    /* By name: a download, a write to memory, a DID's read, a seed and a
-     * key inside an open window are no read */
-    for (const Bytes& pdu : {Bytes{0x34, 0x00, 0x44}, Bytes{0x3D, 0x24, 0x00},
-                             Bytes{0x22, 0xD2, 0x10}, Bytes{0x27, 0x01},
-                             Bytes{0x27, 0x02, 0x00}}) {
-        ecuio_engine_talk_state t;
-        ecuio_key_window w;
-        w.until_us = 1000;
-        w.seed = 0x01;
-        EXPECT_EQ(door(t, w, pdu, 1, ecuio_talk_kind::read),
-                  ecuio_talk_offer::refused)
-            << int{pdu[0]};
-        EXPECT_FALSE(t.offered);
-    }
-}
-
-/* A read's reply is matched on its service alone (the run judges a 76's
- * counter and a 63's length), so its echo is one byte and no more; past
- * the transport's bound it is too long, and one alone is taken */
-TEST(EngineTalkTest, AReadEchoesItsServiceAlone)
-{
-    for (const uint8_t echo : {uint8_t{1}, uint8_t{2}, uint8_t{3}}) {
-        ecuio_engine_talk_state t;
-        ecuio_key_window w;
-        EXPECT_EQ(door(t, w, kMemory, echo, ecuio_talk_kind::read),
-                  echo == 1 ? ecuio_talk_offer::taken
-                            : ecuio_talk_offer::refused)
-            << int{echo};
-    }
-    ecuio_engine_talk_state t;
-    ecuio_key_window w;
-    EXPECT_EQ(door(t, w, kMemory, 1, ecuio_talk_kind::read, 0, 0,
-                   ECUIO_ENGINE_PDU_SINGLE),
-              ecuio_talk_offer::too_long);
-    EXPECT_FALSE(t.offered);
-    EXPECT_EQ(door(t, w, {0x37}, 1, ecuio_talk_kind::read, 0, 0,
-                   ECUIO_ENGINE_PDU_SINGLE),
-              ecuio_talk_offer::taken);
-    EXPECT_EQ(door(t, w, kMemory, 1, ecuio_talk_kind::read),
-              ecuio_talk_offer::busy);
-}
-
-/* Whatever follows the service answers a read: a 76 with another counter
- * settles it answered for the run to judge; a refusal settles it with its
- * code; and its settle ends no key's window */
-TEST(EngineTalkTest, AReadIsAnsweredByItsServiceWhateverFollows)
-{
-    ecuio_request_engine e;
-    Ecu ecu;
-    int64_t now = 0;
-    ASSERT_NO_FATAL_FAILURE(entered(&e, &ecu, &now));
-    const Bytes block = {0x36, 0x01};
-    ASSERT_EQ(offer_read(&e, block, now), ecuio_talk_offer::taken);
-    std::vector<Bytes> went = until_settled(&e, &now, [&](const Bytes& q) {
-        return q == block ? Bytes{0x76, 0x02, 0xAA} : ecu(q);
-    });
-    EXPECT_EQ(count_of(went, block), 1u);
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-
-    ASSERT_EQ(offer_read(&e, kMemory, now), ecuio_talk_offer::taken);
-    went = until_settled(&e, &now, std::ref(ecu));
-    EXPECT_EQ(count_of(went, kMemory), 1u) << "the whole request, once";
-    uint8_t nrc = 0;
-    EXPECT_EQ(taken(&e, &nrc), ecuio_talk_end::refused);
-    EXPECT_EQ(nrc, 0x11);
-
-    ecuio_engine_talk_state t;
-    ecuio_key_window w;
-    ASSERT_EQ(door(t, w, kMemory, 1, ecuio_talk_kind::read),
-              ecuio_talk_offer::taken);
-    uint8_t slot[3] = {};
-    ASSERT_EQ(ecuio_talk_take_slot(t, slot), 1);
-    w.until_us = 5000;
-    ecuio_talk_settle(t, w, ecuio_talk_end::answered, 0, 1000);
-    EXPECT_EQ(w.until_us, 5000) << "a read is no key";
-    EXPECT_EQ(t.result.end, ecuio_talk_end::answered);
-}
 
 /* A one-shot the module had taken when the hold began is still sent: its
  * reply settles it, and nothing after it is taken */

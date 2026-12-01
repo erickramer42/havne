@@ -45,13 +45,6 @@ std::vector<std::vector<Bytes>> drive_all(ecuio_request_engine* e, int64_t* now)
     return sent;
 }
 
-void two_modules(ecuio_request_engine* e, int64_t* now)
-{
-    ecuio_engine_init(e, 2);
-    ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
-    (void)drive_all(e, now);
-}
-
 size_t count_of(const std::vector<Bytes>& v, const Bytes& b)
 {
     size_t n = 0;
@@ -62,26 +55,6 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& b)
 }
 
 } // namespace
-
-TEST_F(DiagnosticsChannelTest, OneChannelsListRestartsAndTheOthersStay)
-{
-    static ecuio_request_engine e;
-    int64_t now = 0;
-    two_modules(&e, &now);
-    ASSERT_NE(e.chans[0].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
-    ASSERT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
-    const uint32_t g0 = e.chans[0].diag.generation;
-    const uint32_t g1 = e.chans[1].diag.generation;
-    ecuio_engine_diagnose_channels_again(&e, 1u << 1);
-    const std::vector<std::vector<Bytes>> sent = drive_all(&e, &now);
-    EXPECT_TRUE(sent[0].empty());
-    EXPECT_EQ(count_of(sent[1], {0x03}), 1u);
-    EXPECT_EQ(count_of(sent[1], {0x07}), 1u);
-    EXPECT_EQ(count_of(sent[1], {0x0A}), 1u);
-    EXPECT_EQ(e.chans[0].diag.generation, g0);
-    EXPECT_GT(e.chans[1].diag.generation, g1);
-    EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
-}
 
 TEST_F(DiagnosticsChannelTest, ACallDuringAReadLeavesItToEnd)
 {

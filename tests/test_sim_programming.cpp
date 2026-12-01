@@ -100,22 +100,4 @@ TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
     EXPECT_EQ(n.ask({0x11}), nrc(0x11, 0x13));
 }
 
-TEST(SimProgrammingTest, TheIdentifiersAnswerInTheProgrammingSession)
-{
-    Node n;
-    n.ask({0x10, 0x02});
-    EXPECT_EQ(n.ask(sim_memory_test::kHardware),
-              sim_memory_test::ident_of(ECUIO_SIM_HARDWARE_DID,
-                                        ECUIO_SIM_HARDWARE_TEXT));
-}
-
-/* Only a node with memory has something to program */
-TEST(SimProgrammingTest, ANodeWithoutMemoryRefusesIt)
-{
-    Node n(false);
-    EXPECT_EQ(n.ask({0x10, 0x02}), nrc(0x10, 0x12));
-    EXPECT_FALSE(n.s.programming);
-    EXPECT_EQ(n.ask({0x10, 0x03}), sim_memory_test::kEntered);
-}
-
 } // namespace

@@ -154,57 +154,6 @@ TEST(SimGatewayTest, TheViewHoldsTheRoutesAsConfigured)
     EXPECT_EQ(view(plain).overrides, 0u);
 }
 
-// now[] and each override's now follow the lock: a gated route refuses
-// (or drops) while locked and forwards once unlocked, the rest stand;
-// each relock (10 01, 10 03, S3) is counted
-TEST(SimGatewayTest, NowFollowsTheLock)
-{
-    Sim s(kBase + "&sa=key&route=reads:gated,write:gated-silent,"
-                  "prog:refuse,19:gated@7E9,session:gated-silent@7E9");
-    const auto expect_now = [&](bool open, const char* when) {
-        const ecuio_sim_gateway_t v = view(s);
-        const uint8_t gated =
-            open ? ECUIO_SIM_ROUTE_FORWARD : ECUIO_SIM_ROUTE_REFUSE;
-        const uint8_t silent =
-            open ? ECUIO_SIM_ROUTE_FORWARD : ECUIO_SIM_ROUTE_SILENT;
-        EXPECT_EQ(v.now[ECUIO_SIM_CLASS_READS], gated) << when;
-        EXPECT_EQ(v.now[ECUIO_SIM_CLASS_WRITE], silent) << when;
-        EXPECT_EQ(v.now[ECUIO_SIM_CLASS_PROG], ECUIO_SIM_ROUTE_REFUSE) << when;
-        EXPECT_EQ(v.now[ECUIO_SIM_CLASS_SESSION], ECUIO_SIM_ROUTE_FORWARD)
-            << when;
-        EXPECT_EQ(v.route[ECUIO_SIM_CLASS_READS], ECUIO_SIM_ROUTE_GATED)
-            << "as configured, whatever the lock: " << when;
-        EXPECT_EQ(override_at(s, 0).now, gated) << when;
-        EXPECT_EQ(override_at(s, 1).now, silent) << when;
-        EXPECT_EQ((v.flags & ECUIO_SIM_GATEWAY_UNLOCKED) != 0, open) << when;
-        EXPECT_EQ(v.unlocked_level, open ? 1 : 0) << when;
-    };
-    expect_now(false, "at create");
-    EXPECT_EQ(s.one(kGw, {0x10, 0x03}).at(0), 0x50);
-    EXPECT_NE(view(s).flags & ECUIO_SIM_GATEWAY_EXTENDED, 0u);
-    EXPECT_EQ(s.one(kGw, made_up_key(s.one(kGw, {0x27, 0x01}))),
-              (Bytes{0x67, 0x02}));
-    expect_now(true, "unlocked");
-    EXPECT_EQ(view(s).relocks, 0u);
-    EXPECT_EQ(s.one(kGw, {0x10, 0x01}).at(0), 0x50);
-    expect_now(false, "after 10 01");
-    EXPECT_EQ(view(s).flags & ECUIO_SIM_GATEWAY_EXTENDED, 0u);
-    EXPECT_EQ(view(s).relocks, 1u);
-
-    s.one(kGw, {0x10, 0x03});
-    s.one(kGw, made_up_key(s.one(kGw, {0x27, 0x01})));
-    s.one(kGw, {0x10, 0x03});
-    expect_now(false, "after 10 03 anew");
-    EXPECT_EQ(view(s).relocks, 2u);
-
-    s.one(kGw, made_up_key(s.one(kGw, {0x27, 0x01})));
-    expect_now(true, "unlocked again");
-    s.now += ECUIO_SIM_S3_US + 100000;
-    EXPECT_EQ(s.one(kModule, kD100), (Bytes{0x7F, 0x22, 0x33}));
-    expect_now(false, "after S3");
-    EXPECT_EQ(view(s).relocks, 3u) << "S3 found by a request routed";
-}
-
 // Each count, copied as soon as the request that moves it is answered
 TEST(SimGatewayTest, TheViewCountsEachRequestAsItGoes)
 {

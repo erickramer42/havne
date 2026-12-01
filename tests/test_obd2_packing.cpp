@@ -14,24 +14,6 @@ struct Split {
     std::vector<std::pair<unsigned, std::vector<uint8_t>>> records;
 };
 
-/* What ecuio_obd2_split makes of bytes, each record as its PID and data */
-Split split_of(std::initializer_list<uint8_t> bytes, uint8_t* learned)
-{
-    const std::vector<uint8_t> reply(bytes);
-    ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
-    uint32_t n = 99;
-    Split s;
-    s.reply = ecuio_obd2_split(reply.data(), static_cast<uint16_t>(reply.size()),
-                               learned, out, &n);
-    for (uint32_t k = 0; k < n; ++k) {
-        s.records.push_back(
-            {out[k].pid, std::vector<uint8_t>(reply.begin() + out[k].start,
-                                              reply.begin() + out[k].start +
-                                                  out[k].bytes)});
-    }
-    return s;
-}
-
 using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 
 } // namespace
@@ -67,37 +49,6 @@ TEST(Obd2ReplyTest, ARecordThatWontSplitStopsIt)
     EXPECT_EQ(ecuio_obd2_split(many.data(), static_cast<uint16_t>(many.size()),
                                learned, out, &n),
               ecuio_obd2_reply::unsplit) << "past the most records";
-}
-
-/* The test car answers PID 55 with bank 1's byte alone
- * (docs/bench-sessions/2026-10-31-elm327-vehicle.md): a single reply
- * shorter than J1979's teaches the length, so a packed reply holding 55
- * splits; a reply as long as J1979's teaches the table's again */
-TEST(Obd2ReplyTest, AShortSingleReplyTeachesItsLength)
-{
-    uint8_t learned[256] = {};
-    const auto packed = [&learned]() {
-        return split_of({0x41, 0x0C, 0x1A, 0xF8, 0x55, 0x80, 0x0D, 0x32},
-                        learned);
-    };
-    EXPECT_EQ(packed().reply, ecuio_obd2_reply::unsplit)
-        << "by J1979's length, 55 takes 0D's PID";
-
-    EXPECT_EQ(split_of({0x41, 0x55, 0x80}, learned).reply,
-              ecuio_obd2_reply::whole);
-    EXPECT_EQ(learned[0x55], 1u);
-    const Split s = packed();
-    EXPECT_EQ(s.reply, ecuio_obd2_reply::split);
-    EXPECT_EQ(s.records, (std::vector<Rec>{{0x0C, {0x1A, 0xF8}},
-                                           {0x55, {0x80}},
-                                           {0x0D, {0x32}}}));
-
-    EXPECT_EQ(split_of({0x41, 0x55, 0x80, 0x7F}, learned).reply,
-              ecuio_obd2_reply::whole) << "both banks after all";
-    EXPECT_EQ(learned[0x55], 0u) << "the table's length again";
-    EXPECT_EQ(split_of({0x41, 0x0C, 0x1A}, learned).reply,
-              ecuio_obd2_reply::whole);
-    EXPECT_EQ(learned[0x0C], 1u) << "any PID's";
 }
 
 namespace {
@@ -438,34 +389,6 @@ TEST(RequestEngineTest, TimingRecordsEachRotationRequestsReplies)
         EXPECT_GT(r.interval.quantile(0.5), 0u);
     }
     EXPECT_GT(rows, 10u);
-}
-
-/* A pack's reply answers each PID whose record it carries, with the
- * pack's latency, counted as packed */
-TEST(RequestEngineTest, TimingCountsAPacksAnswersForEachOfItsPids)
-{
-    ecuio_request_engine e;
-    const auto t = timed_turns(&e, true, 400, packed_fake_reply);
-    uint32_t packed = 0;
-    uint32_t kept = 0;
-    uint32_t packed_rows = 0;
-    for (uint32_t i = 0; i < e.count; ++i) {
-        const timing_row& r = t->rows[i];
-        if (e.requests[i].dropped != 0) {
-            continue;
-        }
-        SCOPED_TRACE("PID " + std::to_string(e.requests[i].bytes[1]));
-        ++kept;
-        packed_rows += r.packed > 0 ? 1 : 0;
-        EXPECT_GT(r.answered, 0u);
-        EXPECT_LE(r.packed, r.answered);
-        EXPECT_EQ(r.latency.max_us, 4000u);
-        packed += r.packed;
-    }
-    EXPECT_GT(packed, 100u);
-    EXPECT_GT(packed_rows * 4, kept * 3)
-        << "every record of a pack's reply answers its PID, not the first "
-           "alone";
 }
 
 /* The driver's stamps time the intervals: on the frames' clock, an

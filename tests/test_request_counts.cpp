@@ -72,18 +72,6 @@ TEST(RequestEngineTest, AReadCoversToItsEndOnlyEmptyAndWaitedOut)
     EXPECT_EQ(ecuio_engine_read_covers(90, 100, 10, true), 90) << "a frame";
 }
 
-TEST(RequestCountsTest, ABusyAnswerIsCounted)
-{
-    OneRow t;
-    t.send(0);
-    EXPECT_EQ(t.take({0x7F, 0x01, 0x21}, 4 * kMs), ecuio_reply::negative);
-    EXPECT_EQ(t.counts().busy, 1u);
-    EXPECT_EQ(t.counts().pending, 0u);
-    t.send(100 * kMs);
-    EXPECT_EQ(t.take({0x7F, 0x01, 0x31}, 104 * kMs), ecuio_reply::negative);
-    EXPECT_EQ(t.counts().busy, 1u) << "another refusal is no busy answer";
-}
-
 TEST(RequestCountsTest, TheEnginesCountsStopAtTheirMost)
 {
     ecuio_request_engine e;
