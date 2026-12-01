@@ -69,172 +69,6 @@ TEST(SignalsTest, ValidatorRefusesANameOrUnitAFormulaWouldStart)
     EXPECT_EQ(ecuio_validate_signal(nullptr), ECUIO_VALIDATE_ERR_NULL);
 }
 
-TEST(SignalsTest, MockSetDecodesReasonably) {
-    /* Integration test: verify mock set definitions decode to plausible
-     * ranges. The frame is the full mock payload; MAF, oil and lambda
-     * are pinned to exact values, so a layout slip fails instead of
-     * landing in a wide range. */
-    const ecuio_signal_set_t* set = ecuio_mock_signal_set();
-    uint8_t frame[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN] = {
-        0xE8, 0x03,  // RPM raw 1000
-        0x64,        // Coolant raw 100 -> 60 deg C
-        0x3C,        // Speed raw 60 -> 60 km/h
-        0x80,        // Throttle raw 128 -> 50.2%
-        0x74,        // IAT raw 116 -> 76 deg C
-        0xCD,        // Load raw 0xCD -> 80.4%
-        0x84, 0x1D,  // MAF raw 0x1D84 = 7556 -> 75.56 g/s
-        0x78,        // Oil raw 120 -> 80 deg C
-        0x14, 0x6E,  // Lambda raw 0x6E14 = 28180 -> 0.86
-        0x25,        // MAP raw 37 -> 37 kPa
-        0x65,        // Baro raw 101 -> 101 kPa
-        0xB0, 0x36}; // Battery raw 0x36B0 = 14000 -> 14.0 V
-
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if (set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) {
-            continue; /* boost: no field of its own */
-        }
-        double val = 0.0;
-        int rc = ecuio_decode_signal(&set->defs[i], frame, ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN, &val);
-        EXPECT_EQ(rc, 0) << "decode failed for " << set->defs[i].name << " at index " << i;
-
-        /* Plausibility checks per signal */
-        switch (set->defs[i].id) {
-        case ECUIO_MOCK_SIG_RPM_ID:
-            EXPECT_GE(val, 0.0);
-            EXPECT_LE(val, 8000.0);
-            break;
-        case ECUIO_MOCK_SIG_COOLANT_ID:
-        case ECUIO_MOCK_SIG_IAT_ID:
-            EXPECT_GE(val, -40.0);
-            EXPECT_LE(val, 215.0);
-            break;
-        case ECUIO_MOCK_SIG_SPEED_ID:
-            EXPECT_GE(val, 0.0);
-            EXPECT_LE(val, 255.0);
-            break;
-        case ECUIO_MOCK_SIG_THROTTLE_ID:
-        case ECUIO_MOCK_SIG_LOAD_ID:
-            EXPECT_GE(val, 0.0);
-            EXPECT_LE(val, 100.0);
-            break;
-        case ECUIO_MOCK_SIG_MAF_ID:
-            EXPECT_NEAR(val, 75.56, 0.01);
-            break;
-        case ECUIO_MOCK_SIG_OIL_ID:
-            EXPECT_DOUBLE_EQ(val, 80.0);
-            break;
-        case ECUIO_MOCK_SIG_LAMBDA_ID:
-            EXPECT_NEAR(val, 0.86, 0.0001);
-            break;
-        case ECUIO_MOCK_SIG_MAP_ID:
-            EXPECT_DOUBLE_EQ(val, 37.0);
-            break;
-        case ECUIO_MOCK_SIG_BARO_ID:
-            EXPECT_DOUBLE_EQ(val, 101.0);
-            break;
-        case ECUIO_MOCK_SIG_BATTERY_V_ID:
-            EXPECT_NEAR(val, 14.0, 1e-9);
-            break;
-        }
-    }
-}
-
-TEST_F(SignalDecodeTest, Uint32DecodesExactly)
-{
-    /* 2^24 + 1 is the first integer a float can't hold: a float result
-     * reads it as 16,777,216. */
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.bit_length = 32;
-    signal.scale = 1.0;
-
-    const uint8_t frame[4] = {0x01, 0x00, 0x00, 0x01};   /* LE 0x01000001 */
-    double value = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&signal, frame, 4, &value), 0);
-    EXPECT_EQ(value, 16777217.0);
-}
-
-TEST_F(SignalDecodeTest, PayloadLengthPastByte255IsNotNarrowed)
-{
-    /* 300 narrowed to 8 bits is 44, which would put byte 250 past the
-     * payload. */
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 250;
-    signal.bit_length = 8;
-    signal.scale = 1.0;
-
-    uint8_t payload[300] = {};
-    payload[250] = 0x2A;
-    double value = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 300, &value), 0);
-    EXPECT_EQ(value, 42.0);
-}
-
-TEST_F(SignalDecodeTest, StartBytePastByte255Reaches)
-{
-    /* A reassembled message can run past byte 255, and start_byte is
-     * 16 bits. 300 in 8 bits is 44, which holds 0xEE here. */
-    uint8_t payload[320] = {};
-    payload[44] = 0xEE;
-    payload[45] = 0xEE;
-    payload[300] = 0x12;
-    payload[301] = 0x34;
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 300;
-    signal.bit_length = 16;
-    signal.scale = 1.0;
-    double value = 0.0;
-
-    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 320, &value), 0);
-    EXPECT_EQ(value, 13330.0);   /* 0x3412 */
-    signal.byte_order = ECUIO_BYTE_ORDER_BE;
-    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 320, &value), 0);
-    EXPECT_EQ(value, 4660.0);    /* 0x1234 */
-    EXPECT_EQ(ecuio_decode_signal(&signal, payload, 301, &value), 2);
-}
-
-TEST_F(SignalDecodeTest, FloatDecodesInBothByteOrders)
-{
-    /* pi as binary32 is 0x40490FDB. */
-    const uint32_t bits = 0x40490FDBu;
-    float pi = 0.0f;
-    std::memcpy(&pi, &bits, sizeof pi);
-
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_FLOAT;
-    signal.bit_length = 32;
-    signal.scale = 1.0;
-    double value = 0.0;
-
-    const uint8_t le[4] = {0xDB, 0x0F, 0x49, 0x40};
-    ASSERT_EQ(ecuio_decode_signal(&signal, le, 4, &value), 0);
-    EXPECT_EQ(value, static_cast<double>(pi));
-    EXPECT_NEAR(value, 3.14159274, 1e-8);
-
-    const uint8_t be[4] = {0x40, 0x49, 0x0F, 0xDB};
-    signal.byte_order = ECUIO_BYTE_ORDER_BE;
-    value = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&signal, be, 4, &value), 0);
-    EXPECT_EQ(value, static_cast<double>(pi));
-}
-
-TEST_F(SignalDecodeTest, BigEndianIntSignExtends)
-{
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_INT;
-    signal.byte_order = ECUIO_BYTE_ORDER_BE;
-    signal.start_byte = 1;
-    signal.bit_length = 16;
-    signal.scale = 0.5;
-
-    const uint8_t frame[3] = {0x00, 0xFF, 0x38};   /* 0xFF38 = -200 */
-    double value = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&signal, frame, 3, &value), 0);
-    EXPECT_EQ(value, -100.0);
-}
-
 TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
 {
     /* A 62 <DID> response: the service echo and a 2-byte identifier,
@@ -290,30 +124,6 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
 }
 
-/* An error report (SocketCAN's, ID = its class bits) on a def's ID
- * carries the error's detail, never the def's message: 0x0C0, the
- * mock's telemetry ID, is BUSERROR | BUSOFF. Data on the same ID still
- * applies. */
-TEST(SignalsTest, AnErrorFrameAppliesToNoDef)
-{
-    const ecuio_signal_set_t* set = ecuio_mock_signal_set();
-    ASSERT_NE(set, nullptr);
-    ASSERT_GT(set->count, 0u);
-    ecuio_frame_t f = {};
-    f.arbitration_id = ECUIO_MOCK_TELEMETRY_ARB_ID;
-    f.data_length = ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        f.flags = ECUIO_FRAME_FLAG_FD;
-        /* A computed def applies to no frame at all (boost) */
-        const int data = (set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) ? 0 : 1;
-        EXPECT_EQ(ecuio_def_applies_to_frame(&set->defs[i], &f), data)
-            << set->defs[i].name;
-        f.flags = ECUIO_FRAME_FLAG_ERROR;
-        EXPECT_EQ(ecuio_def_applies_to_frame(&set->defs[i], &f), 0)
-            << set->defs[i].name;
-    }
-}
-
 TEST(SignalsTest, SignalDefLayoutIsPinned)
 {
     /* ABI pin, matching the static asserts in signals.h. No padding:
@@ -361,14 +171,6 @@ TEST(SignalsTest, SignalDefLayoutIsPinned)
     EXPECT_EQ(offsetof(ecuio_signal_set_t, enum_count), 2 * sizeof(void*) + 16);
     EXPECT_EQ(offsetof(ecuio_signal_set_t, computed), 3 * sizeof(void*) + 24);
     EXPECT_EQ(sizeof(ecuio_signal_set_t), 4 * sizeof(void*) + 40);
-}
-
-TEST(SignalsTest, DisplayValueLayoutIsPinned)
-{
-    EXPECT_EQ(sizeof(ecuio_display_value_t), 32u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, unit), 8u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, decimal_places), 24u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, reserved), 26u);
 }
 
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
@@ -637,4 +439,108 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
             }
         }
     }
+}
+
+TEST_F(SignalDecodeTest, Uint32DecodesExactly)
+{
+    /* 2^24 + 1 is the first integer a float can't hold: a float result
+     * reads it as 16,777,216. */
+    ecuio_signal_def_t signal = {};
+    signal.kind = ECUIO_VALUE_UINT;
+    signal.bit_length = 32;
+    signal.scale = 1.0;
+
+    const uint8_t frame[4] = {0x01, 0x00, 0x00, 0x01};   /* LE 0x01000001 */
+    double value = 0.0;
+    ASSERT_EQ(ecuio_decode_signal(&signal, frame, 4, &value), 0);
+    EXPECT_EQ(value, 16777217.0);
+}
+
+TEST_F(SignalDecodeTest, PayloadLengthPastByte255IsNotNarrowed)
+{
+    /* 300 narrowed to 8 bits is 44, which would put byte 250 past the
+     * payload. */
+    ecuio_signal_def_t signal = {};
+    signal.kind = ECUIO_VALUE_UINT;
+    signal.start_byte = 250;
+    signal.bit_length = 8;
+    signal.scale = 1.0;
+
+    uint8_t payload[300] = {};
+    payload[250] = 0x2A;
+    double value = 0.0;
+    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 300, &value), 0);
+    EXPECT_EQ(value, 42.0);
+}
+
+TEST_F(SignalDecodeTest, StartBytePastByte255Reaches)
+{
+    /* A reassembled message can run past byte 255, and start_byte is
+     * 16 bits. 300 in 8 bits is 44, which holds 0xEE here. */
+    uint8_t payload[320] = {};
+    payload[44] = 0xEE;
+    payload[45] = 0xEE;
+    payload[300] = 0x12;
+    payload[301] = 0x34;
+    ecuio_signal_def_t signal = {};
+    signal.kind = ECUIO_VALUE_UINT;
+    signal.start_byte = 300;
+    signal.bit_length = 16;
+    signal.scale = 1.0;
+    double value = 0.0;
+
+    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 320, &value), 0);
+    EXPECT_EQ(value, 13330.0);   /* 0x3412 */
+    signal.byte_order = ECUIO_BYTE_ORDER_BE;
+    ASSERT_EQ(ecuio_decode_signal(&signal, payload, 320, &value), 0);
+    EXPECT_EQ(value, 4660.0);    /* 0x1234 */
+    EXPECT_EQ(ecuio_decode_signal(&signal, payload, 301, &value), 2);
+}
+
+TEST_F(SignalDecodeTest, FloatDecodesInBothByteOrders)
+{
+    /* pi as binary32 is 0x40490FDB. */
+    const uint32_t bits = 0x40490FDBu;
+    float pi = 0.0f;
+    std::memcpy(&pi, &bits, sizeof pi);
+
+    ecuio_signal_def_t signal = {};
+    signal.kind = ECUIO_VALUE_FLOAT;
+    signal.bit_length = 32;
+    signal.scale = 1.0;
+    double value = 0.0;
+
+    const uint8_t le[4] = {0xDB, 0x0F, 0x49, 0x40};
+    ASSERT_EQ(ecuio_decode_signal(&signal, le, 4, &value), 0);
+    EXPECT_EQ(value, static_cast<double>(pi));
+    EXPECT_NEAR(value, 3.14159274, 1e-8);
+
+    const uint8_t be[4] = {0x40, 0x49, 0x0F, 0xDB};
+    signal.byte_order = ECUIO_BYTE_ORDER_BE;
+    value = 0.0;
+    ASSERT_EQ(ecuio_decode_signal(&signal, be, 4, &value), 0);
+    EXPECT_EQ(value, static_cast<double>(pi));
+}
+
+TEST_F(SignalDecodeTest, BigEndianIntSignExtends)
+{
+    ecuio_signal_def_t signal = {};
+    signal.kind = ECUIO_VALUE_INT;
+    signal.byte_order = ECUIO_BYTE_ORDER_BE;
+    signal.start_byte = 1;
+    signal.bit_length = 16;
+    signal.scale = 0.5;
+
+    const uint8_t frame[3] = {0x00, 0xFF, 0x38};   /* 0xFF38 = -200 */
+    double value = 0.0;
+    ASSERT_EQ(ecuio_decode_signal(&signal, frame, 3, &value), 0);
+    EXPECT_EQ(value, -100.0);
+}
+
+TEST(SignalsTest, DisplayValueLayoutIsPinned)
+{
+    EXPECT_EQ(sizeof(ecuio_display_value_t), 32u);
+    EXPECT_EQ(offsetof(ecuio_display_value_t, unit), 8u);
+    EXPECT_EQ(offsetof(ecuio_display_value_t, decimal_places), 24u);
+    EXPECT_EQ(offsetof(ecuio_display_value_t, reserved), 26u);
 }

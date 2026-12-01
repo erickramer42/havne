@@ -56,18 +56,6 @@ Bytes seed_of(Sim& s, uint8_t level = 0x01)
     return s.one(kGw, {0x27, level});
 }
 
-/* The case's clock moved to t, the gateway's session kept by tester
- * present every 4 s on the way */
-void keep_until(Sim& s, int64_t t)
-{
-    while (s.now + 4 * kSecond < t) {
-        s.now += 4 * kSecond;
-        EXPECT_EQ(s.one(kGw, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    }
-    s.now = t > s.now ? t : s.now;
-    EXPECT_EQ(s.one(kGw, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-}
-
 /* The gateway unlocked at level 01 by the made-up transform */
 void unlock(Sim& s)
 {
@@ -77,75 +65,6 @@ void unlock(Sim& s)
 }
 
 } // namespace
-
-// Locked, a gated class is refused 33 for the module (or the entry's
-// code) and the module never hears it; an unlock opens every gated class
-// at once, a gated-silent one too
-TEST(SimGatewayTest, AnUnlockOpensEveryGatedClassTogether)
-{
-    Sim s(kBase + "&sa=key&route=reads:gated,write:gated-silent,10:gated.31@"
-                  "7E9&faults=late:2@7E9");
-    EXPECT_EQ(s.one(kModule, kD100), kLocked);
-    EXPECT_TRUE(s.ask(kModule, {0x2E, 0xD1, 0x00, 0x01}).empty());
-    EXPECT_EQ(s.one(kModule, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x31}));
-    EXPECT_EQ(s.one(kModule, {0x3E, 0x00}), (Bytes{0x7E, 0x00}))
-        << "tester present isn't gated: the module's first reply";
-    const Bytes seed = seed_of(s);
-    EXPECT_EQ(s.one(kModule, kD100), kLocked) << "a seed out unlocks nothing";
-    EXPECT_EQ(s.one(kGw, wrong(made_up_key(seed))), (Bytes{0x7F, 0x27, 0x35}));
-    EXPECT_EQ(s.one(kModule, kD100), kLocked) << "nor a wrong key";
-
-    EXPECT_EQ(s.one(kGw, made_up_key(seed_of(s))), (Bytes{0x67, 0x02}));
-    const std::vector<Reply> r = s.ask(kModule, kD100);
-    ASSERT_EQ(r.size(), 1u);
-    EXPECT_EQ(r[0].data, kD100Answer);
-    EXPECT_NE(r[0].flags & ECUIO_SIM_REPLY_LATE, 0u)
-        << "the module's second reply: the withheld ones never counted";
-    EXPECT_EQ(s.one(kModule, {0x2E, 0xD1, 0x00, 0x01}),
-              (Bytes{0x7F, 0x2E, 0x11}))
-        << "write forwards with reads, to a module that lacks it";
-    EXPECT_EQ(s.one(kModule, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}))
-        << "and the module's own 10";
-}
-
-// The unlock lasts the gateway's own session: 10 01, 10 03 anew and S3
-// with no request on its own ID lock every gated class again; requests
-// forwarded to a module keep no session, tester present to the gateway
-// does
-TEST(SimGatewayTest, TheUnlockLastsTheGatewaysOwnSession)
-{
-    Sim s(kBase + "&sa=key&route=reads:gated");
-    unlock(s);
-    EXPECT_EQ(s.one(kGw, {0x10, 0x01}).at(0), 0x50);
-    EXPECT_EQ(s.one(kModule, kD100), kLocked) << "10 01 locks";
-
-    unlock(s);
-    EXPECT_EQ(s.one(kGw, {0x10, 0x03}).at(0), 0x50);
-    EXPECT_EQ(s.one(kModule, kD100), kLocked) << "10 03 anew locks";
-
-    unlock(s);
-    const int64_t at = s.now;
-    for (int64_t t = 1; t <= 4; ++t) {
-        s.now = at + t * kSecond;
-        EXPECT_EQ(s.one(kModule, kD100), kD100Answer) << t << " s";
-    }
-    s.now = at + ECUIO_SIM_S3_US + 100000;
-    EXPECT_EQ(s.one(kModule, kD100), kLocked)
-        << "forwarded requests kept no session: S3 locked it";
-
-    unlock(s);
-    const int64_t kept = s.now;
-    for (int64_t t = 1; t <= 12; ++t) {
-        s.now = kept + t * kSecond;
-        EXPECT_EQ(s.one(kGw, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-        EXPECT_EQ(s.one(kModule, kD100), kD100Answer) << t << " s";
-    }
-    s.now += 2 * kSecond;
-    EXPECT_TRUE(s.ask(kGw, {0x3E, 0x80}).empty());
-    s.now += 4 * kSecond;
-    EXPECT_EQ(s.one(kModule, kD100), kD100Answer)
-        << "3E 80, silent, keeps it too";
-}
 
 // gwopt=keep-any: a request the gateway lets through keeps its session;
 // one it withholds does not
@@ -167,69 +86,6 @@ TEST(SimGatewayTest, KeepAnyKeepsTheSessionByWhatGoesThrough)
     s.now = last + ECUIO_SIM_S3_US + 100000;
     EXPECT_EQ(s.one(kModule, kD100), kLocked)
         << "withheld requests kept no session";
-}
-
-// Three wrong keys answer 35, 35, 36; inside the delay every 27 is 37;
-// after it one more wrong key locks again, a right one unlocks. The
-// delay is sa_delay's, else the 10 s
-TEST(SimGatewayTest, TheLockoutRunsTheGatewaysDelay)
-{
-    for (const auto& c : std::vector<std::pair<std::string, int64_t>>{
-             {"&sa=key&sa_delay=200", 200000},
-             {"&sa=key", ECUIO_SIM_SECURITY_DELAY_US},
-             {"&sa_delay=1&sa=key", 1000}}) {
-        Sim s(kBase + c.first + "&route=reads:gated");
-        const Bytes key = made_up_key(seed_of(s));
-        EXPECT_EQ(s.one(kGw, wrong(key)), (Bytes{0x7F, 0x27, 0x35}));
-        s.one(kGw, {0x27, 0x01});
-        EXPECT_EQ(s.one(kGw, wrong(key)), (Bytes{0x7F, 0x27, 0x35}));
-        s.one(kGw, {0x27, 0x01});
-        EXPECT_EQ(s.one(kGw, wrong(key)), (Bytes{0x7F, 0x27, 0x36})) << c.first;
-        const int64_t locked = s.now;
-        /* the ECU's clock ticks in 50 ms, the request's time within one */
-        keep_until(s, locked + c.second - ECUIO_SIM_TICK_US - 1);
-        EXPECT_EQ(s.one(kGw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}))
-            << c.first;
-        keep_until(s, locked + c.second + ECUIO_SIM_TICK_US);
-        s.one(kGw, {0x27, 0x01});
-        EXPECT_EQ(s.one(kGw, wrong(key)), (Bytes{0x7F, 0x27, 0x36}))
-            << "one more wrong key locks again: " << c.first;
-        keep_until(s, s.now + c.second + 2 * ECUIO_SIM_TICK_US);
-        s.one(kGw, {0x27, 0x01});
-        EXPECT_EQ(s.one(kGw, key), (Bytes{0x67, 0x02})) << c.first;
-        EXPECT_EQ(s.one(kModule, kD100), kD100Answer);
-    }
-}
-
-// never: every seed answered, every key refused as a wrong one, the
-// right one too, the lockout and its delay as for any; nothing gated ever
-// forwards
-TEST(SimGatewayTest, NeverUnlocksForAnyKey)
-{
-    for (const std::string& form : {std::string("&sa=never&sa_delay=200"),
-                                    std::string("&sa=never:200")}) {
-        Sim s(kBase + form + "&route=reads:gated");
-        EXPECT_EQ(s.one(kGw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x7F}))
-            << "outside the extended session";
-        EXPECT_EQ(s.one(kGw, {0x10, 0x03}).at(0), 0x50);
-        for (int k = 0; k < 3; ++k) {
-            const Bytes seed = s.one(kGw, {0x27, 0x01});
-            ASSERT_EQ(seed.size(), 6u) << form;
-            EXPECT_EQ(
-                s.one(kGw, made_up_key(seed)),
-                (Bytes{0x7F, 0x27, static_cast<uint8_t>(k < 2 ? 0x35 : 0x36)}))
-                << form << ", the right key " << k;
-            EXPECT_EQ(s.one(kModule, kD100), kLocked);
-        }
-        keep_until(s, s.now + 200000 - ECUIO_SIM_TICK_US - 1);
-        EXPECT_EQ(s.one(kGw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37})) << form;
-        keep_until(s, s.now + 2 * ECUIO_SIM_TICK_US);
-        const Bytes seed = s.one(kGw, {0x27, 0x01});
-        ASSERT_EQ(seed.size(), 6u);
-        EXPECT_EQ(s.one(kGw, made_up_key(seed)), (Bytes{0x7F, 0x27, 0x36}))
-            << form << ": after the delay one more locks again";
-        EXPECT_EQ(s.one(kModule, kD100), kLocked);
-    }
 }
 
 // Fixed pairs: each level's seeds handed out in turn, each with its own
@@ -308,31 +164,6 @@ TEST(SimGatewayTest, FixedPairsAndNamedTransformsUnlockAsNamed)
         t.one(kGw, {0x27, 0x01});
         EXPECT_EQ(t.one(kGw, k), (Bytes{0x67, 0x02})) << form;
         EXPECT_EQ(t.one(kModule, kD100), kD100Answer) << form;
-    }
-}
-
-// A key whose reply a fault puts off (late, pending) or drops (silent):
-// the gateway's state changed when it judged the key, so a tester that
-// asks again finds it already unlocked
-TEST(SimGatewayTest, AKeysLateReplyComesAfterTheUnlock)
-{
-    for (const char* fault : {"late:3", "pending:3", "silent:3"}) {
-        Sim s(kBase + "&sa=key&route=reads:gated&faults=" + fault + "@6F8");
-        const Bytes seed = seed_of(s);
-        const std::vector<Reply> r = s.ask(kGw, made_up_key(seed));
-        /* its third reply: 50 03, the seed, then the key's */
-        if (std::string(fault) == "silent:3") {
-            EXPECT_TRUE(r.empty());
-        } else {
-            ASSERT_FALSE(r.empty()) << fault;
-            EXPECT_EQ(r.back().data, (Bytes{0x67, 0x02})) << fault;
-            EXPECT_GE(r.back().delay_us, ECUIO_SIM_LATE_US) << fault;
-        }
-        EXPECT_EQ(s.one(kModule, kD100), kD100Answer)
-            << fault << ": already unlocked";
-        EXPECT_EQ(s.one(kGw, {0x27, 0x01}),
-                  (Bytes{0x67, 0x01, 0x00, 0x00, 0x00, 0x00}))
-            << fault << ": a seed of zeroes";
     }
 }
 

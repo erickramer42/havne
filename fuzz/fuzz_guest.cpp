@@ -386,7 +386,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     check(ecuio_engine_add(h.e.get(), 0, row, 3) ==
           ecuio_engine_add_result::added);
     h.sec.strict = true;
-    ecuio_conversations_start(h.s, h.e.get());
+    ecuio_conversations_start(h.s, h.e.get(), h.now);
     const int word_at = when >> 2; /* the pass, 0 to 63 */
     for (int i = 0; i < kPasses; ++i) {
         if (i == word_at || i == word_at + 160) {

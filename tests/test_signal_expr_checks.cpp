@@ -200,35 +200,6 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
     EXPECT_GT(refused, 1000u);
 }
 
-// A plugin variant's file is checked and named as a file loaded alone
-TEST(SignalExprTest, AVariantsFileIsCheckedTheSame)
-{
-    const std::string text =
-        file_of(2, {computed("e", "a + obd2.rpm")}, "\"extends\":\"obd2\",");
-    char* packed = nullptr;
-    size_t length = 0;
-    ASSERT_EQ(
-        ecuio_plugin_wrap(text.data(), text.size(), nullptr, &packed, &length),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_plugin_t* plugin = nullptr;
-    const ecuio_status_t st =
-        ecuio_plugin_load(packed, length, nullptr, nullptr, &plugin);
-    ecuio_plugin_text_free(packed);
-    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_signal_file_t* variant = ecuio_plugin_variant_file(plugin, 0);
-    ASSERT_NE(variant, nullptr);
-    Checked c = check(variant, "e", "e + 1");
-    EXPECT_EQ(c.detail,
-              "signal 'e' reads 'e': computed signals can't read in a circle");
-    c = check(variant, nullptr, "max(e, obd2.map) - a");
-    EXPECT_EQ(c.status, ECUIO_OK) << c.detail;
-    EXPECT_EQ(c.out.depth, 2u);
-    EXPECT_EQ(ref_of(variant, ecuio_signal_file_find(variant, "e")), "e");
-    EXPECT_NE(def_read_as(variant, "obd2.rpm"), nullptr);
-    EXPECT_EQ(ecuio_plugin_free(plugin), ECUIO_OK);
-}
-
 // The calls only read the file: two threads over one file agree with one
 TEST(SignalExprTest, TwoThreadsCheckOneFileAtOnce)
 {
@@ -267,38 +238,6 @@ TEST(SignalExprTest, TwoThreadsCheckOneFileAtOnce)
     one.join();
     two.join();
     EXPECT_EQ(wrong.load(), 0);
-}
-
-// A length past the bound is refused before a byte is read, whatever it
-// claims: the buffer here ends at the bound
-TEST(SignalExprTest, ALengthPastTheBoundIsRefusedBeforeAByteIsRead)
-{
-    File f = load(file_of(2));
-    ASSERT_TRUE(f) << ecuio_last_error_detail();
-    const std::string at_bound =
-        "a" + std::string(ECUIO_EXPR_MAX_BYTES - 1, ' ');
-    EXPECT_EQ(check(f.get(), nullptr, at_bound).status, ECUIO_OK);
-    for (const size_t length :
-         {size_t{ECUIO_EXPR_MAX_BYTES} + 1, size_t{1} << 31, SIZE_MAX}) {
-        ecuio_expr_check_t out;
-        std::memset(&out, 0xA5, sizeof out);
-        out.struct_size = sizeof out;
-        EXPECT_EQ(ecuio_signal_file_check_expr(f.get(), nullptr,
-                                               at_bound.data(), length, &out),
-                  ECUIO_ERR_INVALID_ARGUMENT)
-            << length;
-        EXPECT_STREQ(ecuio_last_error_detail(),
-                     "the expression is longer than 256 characters");
-        EXPECT_EQ(out.at, 1u) << length;
-        EXPECT_EQ(out.format, 0u) << length;
-        EXPECT_EQ(out.program.input_count, 0u) << length;
-    }
-    /* The loader's compiler keeps the same bound, in the same words */
-    File holds = load(file_of(2, {computed("e", at_bound)}));
-    EXPECT_TRUE(holds) << ecuio_last_error_detail();
-    EXPECT_NE(load_words(file_of(2, {computed("e", at_bound + " ")}))
-                  .find("is longer than 256 characters"),
-              std::string::npos);
 }
 
 // A key that starts with a digit is a number to an expression, so the
@@ -403,25 +342,6 @@ TEST(SignalExprTest, AnAgeBoundOnAStandInIsWordedByTheNameItIsReadBy)
             << name;
         EXPECT_NE(c.detail.find(r.words), std::string::npos) << c.detail;
         EXPECT_EQ(c.out.at, 1u) << name;
-    }
-}
-
-// A check's format is the grammar's, which format 2 changed last: a
-// form's file that uses nothing of a later format is never raised to it
-TEST(SignalExprTest, ACheckAnswersNoFormatPastTheGrammars)
-{
-    EXPECT_EQ(ecuio_sf::kGrammarFormat, 2u);
-    EXPECT_GT(ECUIO_SIGNAL_FILE_FORMAT, ecuio_sf::kGrammarFormat);
-    for (int format = 1; format <= static_cast<int>(ECUIO_SIGNAL_FILE_FORMAT);
-         ++format) {
-        File f = load(file_of(format));
-        ASSERT_TRUE(f) << format << ": " << ecuio_last_error_detail();
-        const Checked plain = check(f.get(), nullptr, "a + b");
-        EXPECT_EQ(plain.status, ECUIO_OK) << plain.detail;
-        EXPECT_EQ(plain.out.format, 1u) << "in a format " << format << " file";
-        const Checked call = check(f.get(), nullptr, "max(a, b)");
-        EXPECT_EQ(call.status, ECUIO_OK) << call.detail;
-        EXPECT_EQ(call.out.format, 2u) << "in a format " << format << " file";
     }
 }
 

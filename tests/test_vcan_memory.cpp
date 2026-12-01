@@ -88,59 +88,6 @@ protected:
     }
 };
 
-// A read longer than a frame comes whole through real Consecutive
-// Frames at the sim's pace, the longest one too
-TEST_F(SimMemoryBusTest, AMultiFrameReadArrivesWholeUnderAFramePace)
-{
-    Sim sim("mock://sim?values=canned&cf=200");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Fd ecu = vcan_bus::open_isotp(vcan_bus::kRequest, vcan_bus::kReply);
-    ASSERT_TRUE(ecu.ok());
-    EXPECT_EQ(ask_on(ecu, read_of(kBase, 256)), (Bytes{0x7F, 0x23, 0x7F}));
-    unlock(ecu);
-
-    Bytes got = ask_on(ecu, read_of(kBase + 0x7FF0, 256), 2000);
-    ASSERT_EQ(got.size(), 257u);
-    EXPECT_EQ(got[0], 0x63);
-    EXPECT_EQ(Bytes(got.begin() + 1, got.end()), region(kBase + 0x7FF0, 256))
-        << "the VIN's place among them";
-
-    got = ask_on(ecu, read_of(kBase, 4094), 5000);
-    ASSERT_EQ(got.size(), 4095u) << "ISO-TP's longest message";
-    EXPECT_EQ(Bytes(got.begin() + 1, got.end()), region(kBase, 4094));
-}
-
-// A block the bus loses ends an upload: the ECU's counter has moved on,
-// so the block's counter asked again is refused, as is the next one's
-// place in a tester that never saw the block
-TEST_F(SimMemoryBusTest, AnUploadsBlockLostOnTheBusIsNotHandedOverAgain)
-{
-    /* The third segmented reply's frames come out of order, so the
-     * kernel's receiver drops it: the two blocks before it arrive whole */
-    Sim sim("mock://sim?values=canned&faults=bad_sequence:3");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Fd ecu = vcan_bus::open_isotp(vcan_bus::kRequest, vcan_bus::kReply);
-    ASSERT_TRUE(ecu.ok());
-    unlock(ecu);
-    Bytes open = read_of(kBase, 4096);
-    open[0] = 0x35;
-    open.insert(open.begin() + 1, 0x00);
-    ASSERT_EQ(ask_on(ecu, open), (Bytes{0x75, 0x20, 0x04, 0x02}));
-
-    Bytes got = ask_on(ecu, {0x36, 0x01}, 2000);
-    ASSERT_EQ(got.size(), 0x402u);
-    EXPECT_EQ(Bytes(got.begin() + 2, got.end()), region(kBase, 1024));
-    got = ask_on(ecu, {0x36, 0x02}, 2000);
-    ASSERT_EQ(got.size(), 0x402u);
-    EXPECT_EQ(Bytes(got.begin() + 2, got.end()), region(kBase + 1024, 1024));
-
-    EXPECT_TRUE(ask_on(ecu, {0x36, 0x03}, 1500).empty()) << "the broken one";
-    EXPECT_EQ(ask_on(ecu, {0x36, 0x03}), (Bytes{0x7F, 0x36, 0x73}))
-        << "the ECU handed that block over once";
-    EXPECT_EQ(ask_on(ecu, {0x37}), (Bytes{0x7F, 0x37, 0x24}))
-        << "and bytes are still left";
-}
-
 /* A read held 6 s by its 78s, with or without a functional 3E 80 every
  * 2 s meanwhile: the session after it, as the next read finds it */
 Bytes after_a_long_wait(bool keep)

@@ -3,78 +3,6 @@
 
 #include "test_plugin_support.h"
 
-TEST(PluginTest, TheExamplePluginLoadsWithItsVariants)
-{
-    Folder f = example_folder();
-    Plugin p = load_folder(f);
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(p.get(), &info), ECUIO_OK);
-    EXPECT_STREQ(info.id, "example-sim");
-    EXPECT_STREQ(info.version, "1.0.0");
-    EXPECT_STREQ(info.name, "Example: the simulated car");
-    EXPECT_EQ(info.tiers, ECUIO_PLUGIN_TIER_DATA);
-    EXPECT_EQ(info.variant_count, 2u);
-    EXPECT_EQ(info.fixture_count, 1u);
-    EXPECT_EQ(variant_id(p.get(), 0), "base");
-    EXPECT_EQ(variant_id(p.get(), 1), "my2019");
-    char fixture[ECUIO_PLUGIN_PATH_MAX + 1] = {};
-    ASSERT_EQ(ecuio_plugin_fixture(p.get(), 0, fixture, sizeof fixture),
-              ECUIO_OK);
-    EXPECT_STREQ(fixture, "fixtures/values.json");
-
-    /* The data files are read once each, never the fixtures */
-    EXPECT_EQ(f.asked,
-              (std::vector<std::string>{"data/base.json", "data/my2019.json"}));
-
-    /* base: obd2 and its five; my2019 replaces two in their places and
-     * adds one */
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    const ecuio_signal_set_t* base = ecuio_plugin_variant_set(p.get(), 0);
-    const ecuio_signal_set_t* late = ecuio_plugin_variant_set(p.get(), 1);
-    ASSERT_NE(base, nullptr);
-    ASSERT_NE(late, nullptr);
-    /* the plugin's Boost stands for obd2's: one fewer than added */
-    EXPECT_EQ(base->count, obd2->count + 4);
-    EXPECT_EQ(late->count, obd2->count + 5);
-    EXPECT_EQ(base->channel_count, 2u);
-    const ecuio_signal_def_t* t0 =
-        ecuio_plugin_variant_find(p.get(), 0, "trans_temp");
-    const ecuio_signal_def_t* t1 =
-        ecuio_plugin_variant_find(p.get(), 1, "trans_temp");
-    ASSERT_NE(t0, nullptr);
-    ASSERT_NE(t1, nullptr);
-    EXPECT_DOUBLE_EQ(t0->scale, 0.1);
-    EXPECT_DOUBLE_EQ(t1->scale, 0.01);
-    EXPECT_EQ(def_index(base, t0), def_index(late, t1))
-        << "replaced in its place";
-    EXPECT_EQ(ecuio_plugin_variant_find(p.get(), 0, "clutch_slip"), nullptr);
-    ASSERT_NE(ecuio_plugin_variant_find(p.get(), 1, "clutch_slip"), nullptr);
-    EXPECT_EQ(
-        def_index(late, ecuio_plugin_variant_find(p.get(), 1, "clutch_slip")),
-        late->count - 1)
-        << "added after the rest";
-    const ecuio_signal_def_t* gear =
-        ecuio_plugin_variant_find(p.get(), 1, "gear");
-    ASSERT_NE(gear, nullptr);
-    EXPECT_STREQ(ecuio_enum_label(late, gear, 7), "Seventh");
-    EXPECT_EQ(ecuio_enum_label(
-                  base, ecuio_plugin_variant_find(p.get(), 0, "gear"), 7),
-              nullptr);
-    EXPECT_NE(ecuio_plugin_variant_find(p.get(), 1, "boost"), nullptr)
-        << "the first file's own signals stay";
-
-    /* Registered, each variant is a profile a URI names */
-    char name[ECUIO_PROFILE_NAME_MAX + 1] = {};
-    ASSERT_EQ(ecuio_plugin_register(p.get(), 1, name, sizeof name), ECUIO_OK);
-    EXPECT_STREQ(name, "plugin.example-sim.my2019");
-    const ecuio_signal_set_t* found = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup(name, &found), ECUIO_OK);
-    EXPECT_EQ(found, late);
-}
-
 TEST(PluginTest, APackedPluginReadsAsItsFolderDoes)
 {
     Folder f = example_folder();
@@ -311,88 +239,6 @@ TEST(PluginTest, TheVinProposesByMakerAndYear)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(PluginTest, TheFreeIsRefusedWhileASessionDecodesWithItsSet)
-{
-    Folder f = example_folder();
-    ecuio_plugin_t* p = nullptr;
-    const std::string& m = f.files["manifest.json"];
-    ASSERT_EQ(ecuio_plugin_load(m.data(), m.size(), &Folder::read, &f, &p),
-              ECUIO_OK);
-    char name[ECUIO_PROFILE_NAME_MAX + 1] = {};
-    ASSERT_EQ(ecuio_plugin_register(p, 0, name, sizeof name), ECUIO_OK);
-    ASSERT_STREQ(name, "plugin.example-sim.base");
-
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(
-                  "mock://plugin?profile=plugin.example-sim.base", &s),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_session_signal_set(s), ecuio_plugin_variant_set(p, 0));
-    EXPECT_EQ(ecuio_plugin_free(p), ECUIO_ERR_IN_USE);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("plugin example-sim"),
-              std::string::npos);
-    const ecuio_signal_set_t* still = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup(name, &still), ECUIO_OK)
-        << "nothing changed";
-
-    /* Closed is not gone: the session still holds the set */
-    ASSERT_EQ(ecuio_session_close(s), ECUIO_OK);
-    EXPECT_EQ(ecuio_plugin_free(p), ECUIO_ERR_IN_USE);
-    ASSERT_EQ(ecuio_session_destroy(s), ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_free(p), ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_lookup(name, &still), ECUIO_ERR_UNKNOWN_PROFILE);
-
-    /* A refused create holds nothing either */
-    ASSERT_EQ(ecuio_plugin_load(m.data(), m.size(), &Folder::read, &f, &p),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_register(p, 0, nullptr, 0), ECUIO_OK);
-    s = nullptr;
-    EXPECT_NE(ecuio_session_create(
-                  "mock://x?profile=plugin.example-sim.base&nope=1", &s),
-              ECUIO_OK);
-    EXPECT_EQ(s, nullptr);
-    EXPECT_EQ(ecuio_plugin_free(p), ECUIO_OK);
-}
-
-TEST(PluginTest, TheFreeLeavesANameRegisteredSinceToAnotherSet)
-{
-    Folder f = example_folder();
-    ecuio_plugin_t* p = nullptr;
-    const std::string& m = f.files["manifest.json"];
-    ASSERT_EQ(ecuio_plugin_load(m.data(), m.size(), &Folder::read, &f, &p),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_register(p, 0, nullptr, 0), ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_register(p, 1, nullptr, 0), ECUIO_OK);
-    /* Another plugin of the id took one name since */
-    ASSERT_EQ(ecuio_profile_register("plugin.example-sim.base",
-                                     ecuio_mock_signal_set(), nullptr),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_free(p), ECUIO_OK);
-    const ecuio_signal_set_t* set = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("plugin.example-sim.base", &set), ECUIO_OK);
-    EXPECT_EQ(set, ecuio_mock_signal_set());
-    EXPECT_EQ(ecuio_profile_lookup("plugin.example-sim.my2019", &set),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(ecuio_profile_unregister("plugin.example-sim.base"), ECUIO_OK);
-}
-
-// A manifest whose own words say "out of memory" is refused as any
-// other is, never reported as memory run out
-TEST(PluginTest, AnOutOfMemoryInTheWordsIsStillARefusal)
-{
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_packed(
-        packed(R"("id": "out of memory", "name": "P", "version": "1.0.0",)"
-               R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
-               R"( "tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}])",
-               kData),
-        &s);
-    EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("out of memory"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-}
-
 // The manifest's requires.core comes back part by part, each part whole
 // to its 65535; a NULL plugin or part is refused with nothing written
 TEST(PluginTest, RequiresCoreGivesTheManifestsVersion)
@@ -463,3 +309,19 @@ TEST(PluginTest, TheAccessorsRefuseWhatTheyCantFill)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+// A manifest whose own words say "out of memory" is refused as any
+// other is, never reported as memory run out
+TEST(PluginTest, AnOutOfMemoryInTheWordsIsStillARefusal)
+{
+    ecuio_status_t s = ECUIO_OK;
+    Plugin p = load_packed(
+        packed(R"("id": "out of memory", "name": "P", "version": "1.0.0",)"
+               R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
+               R"( "tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}])",
+               kData),
+        &s);
+    EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("out of memory"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+}

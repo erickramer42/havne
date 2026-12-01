@@ -234,6 +234,7 @@ inline ecuio_reply ecuio_engine_take_positive(ecuio_request_engine* e,
     if (out >= 0) {
         ecuio_engine_time_reply(e, c, static_cast<uint32_t>(out), true, false,
                                 now_us);
+        e->requests[out].recheck = ECUIO_RECHECK_ANSWERED;
     }
     if (learns) {
         ecuio_engine_row_frames(e->requests[out],
@@ -368,7 +369,8 @@ inline ecuio_reply ecuio_engine_take_negative(ecuio_request_engine* e,
         ecuio_engine_session_settle(e, c, ECUIO_DIAG_REFUSED, code, now_us);
         return ecuio_reply::negative;
     }
-    if (ch.in_step && ecuio_engine_session_reenter(e, c, out, code, now_us)) {
+    if (ch.in_step && (ecuio_engine_session_reenter(e, c, out, code, now_us) ||
+                       ecuio_engine_session_recheck(e, c, out, code))) {
         return ecuio_reply::negative;
     }
     ch.outstanding = ECUIO_ENGINE_NONE;

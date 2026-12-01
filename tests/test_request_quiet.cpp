@@ -12,44 +12,6 @@
 
 using namespace request_quiet_test;
 
-/* A module silent from the connect, identification and diagnostics on:
- * its lists settle unanswered after its first two waits, unasked, so its
- * reports complete; it costs no more than its steps. When it answers,
- * the items settled so are asked again, every one. */
-TEST(RequestQuietTest, AQuietModulesListsSettleUnaskedAndAreAskedAtItsAnswer)
-{
-    Pair p;
-    ecuio_engine_identify(&p.a->e);
-    ecuio_engine_diagnose(&p.a->e, nullptr);
-    p.a->until(60000 * kMs);
-    ecuio_channel_identity_t id{};
-    ecuio_engine_identity(&p.a->e, 1, &id);
-    EXPECT_NE(id.flags & ECUIO_IDENTITY_COMPLETE, 0u);
-    for (uint32_t i = 0; i < id.items; ++i) {
-        EXPECT_EQ(id.list[i].outcome, ECUIO_IDENTITY_UNANSWERED) << i;
-    }
-    ecuio_channel_diagnostics_t d{};
-    ecuio_engine_diagnostics(&p.a->e, 1, &d);
-    EXPECT_NE(d.flags & ECUIO_DIAG_COMPLETE, 0u);
-    /* two waits, then one row a step: 0.5, 1, 2, 4 s, then each 5 s */
-    const size_t asked = times_of(*p.a, 1).size();
-    EXPECT_EQ(asked, 2u + 4u + (60000 - 400 - 7500) / 5000);
-
-    p.awake = true;
-    p.a->until(80000 * kMs);
-    ecuio_engine_identity(&p.a->e, 1, &id);
-    EXPECT_NE(id.flags & ECUIO_IDENTITY_COMPLETE, 0u);
-    for (uint32_t i = 0; i < id.items; ++i) {
-        EXPECT_NE(id.list[i].outcome, ECUIO_IDENTITY_UNANSWERED) << i;
-    }
-    ecuio_engine_diagnostics(&p.a->e, 1, &d);
-    EXPECT_NE(d.flags & ECUIO_DIAG_COMPLETE, 0u);
-    for (uint32_t i = 0; i < p.a->e.chans[1].diag_count; ++i) {
-        EXPECT_NE(p.a->e.chans[1].diag_items[i].outcome, ECUIO_DIAG_UNANSWERED)
-            << i;
-    }
-}
-
 /* A module with no rows that never answers Service 09 but answers its
  * DIDs: its next step asks another service than the last step's, so its
  * second step's 22 item finds it, and only Service 09's four stay

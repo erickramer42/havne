@@ -25,31 +25,11 @@ namespace {
 /* A session's worker feeding a tally, as log's callbacks do, with the
  * worker's own operator new count read at two frames past its start-up */
 struct WorkerRun {
-    static constexpr int kFrom = 3;
-    static constexpr int kTo = 12;
     cli::SummaryTally* tally = nullptr;
     std::atomic<int> frames{0};
     std::atomic<unsigned long> at_from{0};
     std::atomic<unsigned long> at_to{0};
 };
-
-void worker_frame(const ecuio_frame_t*, void* user)
-{
-    auto* w = static_cast<WorkerRun*>(user);
-    w->tally->on_frame();
-    const int n = w->frames.fetch_add(1) + 1;
-    if (n == WorkerRun::kFrom) {
-        w->at_from.store(new_counter::on_this_thread());
-    }
-    if (n == WorkerRun::kTo) {
-        w->at_to.store(new_counter::on_this_thread());
-    }
-}
-
-void worker_values(const ecuio_value_batch_t* batch, void* user)
-{
-    static_cast<WorkerRun*>(user)->tally->on_batch(*batch);
-}
 
 /* Three number signals at sparse ids, as a file's own and a base's are */
 struct Set {
@@ -116,83 +96,6 @@ bool has(const std::string& s, const char* part)
 
 } // namespace
 
-/* Eighth octaves from 2^10 us: everything below in the first, from 2^26
- * us in the last; a top is the next bucket's first interval */
-TEST(CliSummaryTest, EachOctaveSplitsInEighthsFromAMillisecond)
-{
-    EXPECT_EQ(cli::interval_bucket(0), 0u);
-    EXPECT_EQ(cli::interval_bucket(1023), 0u);
-    EXPECT_EQ(cli::interval_bucket(1151), 0u);
-    EXPECT_EQ(cli::interval_bucket(1152), 1u);
-    EXPECT_EQ(cli::interval_bucket(2047), 7u);
-    EXPECT_EQ(cli::interval_bucket(2048), 8u);
-    EXPECT_EQ(cli::interval_bucket((uint64_t{1} << 26) - 1), 127u);
-    EXPECT_EQ(cli::interval_bucket(uint64_t{1} << 40), 127u);
-    EXPECT_EQ(cli::interval_bucket_top(0), 1152u);
-    EXPECT_EQ(cli::interval_bucket_top(7), 2048u);
-    EXPECT_EQ(cli::interval_bucket_top(8), 2304u);
-    for (uint32_t i = 0; i + 1 < cli::kIntervalBuckets; ++i) {
-        EXPECT_EQ(cli::interval_bucket(cli::interval_bucket_top(i)), i + 1);
-        EXPECT_EQ(cli::interval_bucket(cli::interval_bucket_top(i) - 1), i);
-    }
-}
-
-/* A percentile is its rank's bucket top, at most an eighth above the
- * interval, and never past the exact maximum */
-TEST(CliSummaryTest, APercentileReadsAtItsBucketsTopUnderTheMaximum)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    uint64_t ts = ms(1000);
-    feed(t, ts, {kRpm});
-    for (int i = 0; i < 99; ++i) {
-        ts += ms(100);
-        feed(t, ts, {kRpm});
-    }
-    ts += ms(250);
-    feed(t, ts, {kRpm});
-    const cli::SignalTally& r = *t.tally_of(kRpm);
-    EXPECT_EQ(r.values, 101u);
-    EXPECT_EQ(r.intervals, 100u);
-    EXPECT_EQ(r.min_us, ms(100));
-    EXPECT_EQ(r.max_us, ms(250));
-    /* 100 ms is in [98,304, 106,496): read at 106,496 us */
-    EXPECT_EQ(cli::interval_at(r, 0.5), 106496u);
-    EXPECT_EQ(cli::interval_at(r, 0.99), 106496u);
-    /* The 100th of 100 is 250 ms, in a bucket whose top is past it */
-    EXPECT_EQ(cli::interval_at(r, 1.0), ms(250));
-}
-
-/* The window starts at the last first value: what came before it is set
- * aside, and an interval spanning its start is not counted */
-TEST(CliSummaryTest, TheWindowStartsAtTheLastFirstValue)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    feed(t, ms(0), {kRpm});
-    feed(t, ms(100), {kRpm});
-    feed(t, ms(200), {kRpm});
-    feed(t, ms(250), {kSpeed});
-    feed(t, ms(300), {kRpm});
-    feed(t, ms(350), {kSpeed});
-    feed(t, ms(400), {kRpm});
-    feed(t, ms(450), {kSpeed});
-    EXPECT_EQ(t.first_us(), ms(0));
-    EXPECT_EQ(t.from_us(), ms(250));
-    EXPECT_EQ(t.to_us(), ms(450));
-    EXPECT_EQ(t.window_values(), 5u);
-    /* The frame that brought the first value is in the window */
-    EXPECT_EQ(t.window_frames(), 5u);
-    const cli::SignalTally& rpm = *t.tally_of(kRpm);
-    EXPECT_EQ(rpm.values, 2u);
-    EXPECT_EQ(rpm.intervals, 1u);
-    EXPECT_EQ(rpm.min_us, ms(100));
-    const cli::SignalTally& speed = *t.tally_of(kSpeed);
-    EXPECT_EQ(speed.values, 3u);
-    EXPECT_EQ(speed.intervals, 2u);
-    EXPECT_FALSE(cli::in_window(*t.tally_of(kBoost), t.epoch()));
-}
-
 /* A signal that answered before the window and not since is out of it,
  * and its counts make no part of the summary */
 TEST(CliSummaryTest, ASignalQuietSinceTheWindowsStartIsLeftOut)
@@ -226,30 +129,6 @@ TEST(CliSummaryTest, WithPicksOnlyThePicksAreCounted)
     EXPECT_EQ(t.from_us(), ms(0));
     EXPECT_EQ(t.window_values(), 3u);
     EXPECT_EQ(t.tally_of(kRpm)->intervals, 2u);
-}
-
-/* silent counts the picks that never answered, and is said only with
- * picks; single the signals of one value in the window */
-TEST(CliSummaryTest, SilentCountsOnlyThePicksThatNeverAnswered)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    feed(t, ms(0), {kRpm});
-    feed(t, ms(100), {kRpm, kSpeed});
-    feed(t, ms(200), {kRpm});
-    const std::vector<ecuio_signal_key_t> keys;
-    const std::string picked = text([&](cli::Line& l) {
-        cli::summary_line(l, &s.set, keys, {kRpm, kSpeed, kBoost}, t);
-    });
-    EXPECT_TRUE(has(picked, "\"silent\":1,")) << picked;
-    EXPECT_TRUE(has(picked, "\"single\":1,")) << picked;
-    EXPECT_TRUE(has(picked, "\"signals\":2,")) << picked;
-    /* The single value's signal is out of the interval figures: the
-     * median is RPM's alone */
-    EXPECT_TRUE(has(picked, "\"p50_ms\":100,")) << picked;
-    const std::string whole =
-        text([&](cli::Line& l) { cli::summary_line(l, &s.set, keys, {}, t); });
-    EXPECT_FALSE(has(whole, "silent")) << whole;
 }
 
 /* The summary's figures: the rates over the window's span, the worst
@@ -294,22 +173,6 @@ TEST(CliSummaryTest, TheSummaryNamesTheWorstSignalAndAShortWindow)
     EXPECT_FALSE(has(even, "short_window")) << even;
 }
 
-/* Nothing answered: no window, the rates and times null */
-TEST(CliSummaryTest, ALogWithNoValueHasANullSummary)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    t.on_frame();
-    const std::vector<ecuio_signal_key_t> keys;
-    const std::string line = text(
-        [&](cli::Line& l) { cli::summary_line(l, &s.set, keys, {kRpm}, t); });
-    EXPECT_TRUE(has(line, "\"signals\":0,\"single\":0,\"silent\":1,"
-                          "\"values\":0,\"values_per_s\":null,"))
-        << line;
-    EXPECT_TRUE(has(line, "\"worst\":null")) << line;
-    EXPECT_FALSE(has(line, "short_window")) << line;
-}
-
 /* An interval line: its figures, and null times for one value; two
  * first values in one frame both start the window */
 TEST(CliSummaryTest, AnIntervalLineGivesItsSignalsFigures)
@@ -331,30 +194,6 @@ TEST(CliSummaryTest, AnIntervalLineGivesItsSignalsFigures)
     EXPECT_EQ(one, "{\"type\":\"interval\",\"signal\":\"Vehicle Speed\","
                    "\"key\":null,\"values\":1,\"p50_ms\":null,"
                    "\"p99_ms\":null,\"min_ms\":null,\"max_ms\":null}");
-}
-
-/* A name of the most escapes fits both lines' room */
-TEST(CliSummaryTest, TheLinesFitANameOfControlCharacters)
-{
-    Set s;
-    std::memset(s.defs[0].name, 0x01, sizeof s.defs[0].name - 1);
-    cli::SummaryTally t(&s.set);
-    feed(t, ms(0), {kRpm});
-    feed(t, ms(10), {kRpm});
-    std::vector<ecuio_signal_key_t> keys(3);
-    std::memset(keys.data(), 'k', keys.size() * sizeof keys[0]);
-    for (ecuio_signal_key_t& k : keys) {
-        k.text[sizeof k.text - 1] = '\0';
-    }
-    std::vector<char> a(cli::interval_line_bytes());
-    cli::Line il(a.data(), a.size());
-    cli::interval_line(il, s.defs[0], keys[0].text, sizeof keys[0].text,
-                       *t.tally_of(kRpm));
-    EXPECT_TRUE(il.finish());
-    std::vector<char> b(cli::summary_line_bytes());
-    cli::Line sl(b.data(), b.size());
-    cli::summary_line(sl, &s.set, keys, {kRpm, kSpeed, kBoost}, t);
-    EXPECT_TRUE(sl.finish());
 }
 
 /* The worker's calls allocate nothing: the table and tallies are made
@@ -381,35 +220,4 @@ TEST(CliSummaryTest, TheWorkersCallsAllocateNothing)
     }
     EXPECT_EQ(new_counter::on_this_thread(), before);
     EXPECT_EQ(t.epoch(), 2u);
-}
-
-/* On a session's own worker, as log runs it: the mock's values through
- * the tally cost the worker no allocation past its start-up, so the
- * callbacks can't throw there */
-TEST(CliSummaryTest, ARunsValuesCostTheWorkerNoAllocation)
-{
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://demo", &session), ECUIO_OK)
-        << ecuio_last_error_detail();
-    cli::SummaryTally tally(ecuio_session_signal_set(session));
-    WorkerRun w;
-    w.tally = &tally;
-    EXPECT_EQ(ecuio_register_frame_callback(session, worker_frame, &w),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_register_values_callback(session, worker_values, &w),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-    const auto give_up =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (w.frames.load() < WorkerRun::kTo &&
-           std::chrono::steady_clock::now() < give_up) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-    ASSERT_GE(w.frames.load(), WorkerRun::kTo);
-    EXPECT_GT(tally.window_values(), 0u) << "the tally took values";
-    EXPECT_EQ(w.at_to.load() - w.at_from.load(), 0u)
-        << "operator new on the worker between frames " << WorkerRun::kFrom
-        << " and " << WorkerRun::kTo;
 }

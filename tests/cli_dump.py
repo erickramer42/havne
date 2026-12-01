@@ -2,6 +2,7 @@ import ctypes
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -413,6 +414,128 @@ def held_case(cli, long_read, bare, lib_path, d):
     return None
 
 
+def sim_code(n):
+    word = b"HAVNE"
+    out = bytearray(n)
+    for i in range(n):
+        a = 0x00080000 + i
+        x = (a * 0x9E3779B1) & 0xFFFFFFFF
+        out[i] = ((x >> 24) ^ (x >> 11) ^ word[a % 5]) & 0xFF
+    return bytes(out)
+
+
+def image_of(dump):
+    with open(dump["path"], "rb") as f:
+        return f.read()[128:128 + dump["bytes"]]
+
+
+def read_until(cli, args, env, wanted, lost=lambda rows: False):
+    p = subprocess.Popen([cli] + args, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         text=True, env=env)
+    err = []
+    drain = threading.Thread(target=lambda: err.append(p.stderr.read()))
+    drain.start()
+    rows, found, asked = [], None, False
+    timer = threading.Timer(30, p.kill)
+    timer.start()
+    for line in p.stdout:
+        rows.append(json.loads(line))
+        if found is None and wanted(rows):
+            found = rows[-1]
+        if not asked and (found is not None or lost(rows)):
+            asked = True
+            p.send_signal(signal.SIGINT)
+    timer.cancel()
+    code = p.wait(timeout=60)
+    drain.join()
+    return code, rows, "".join(err), found
+
+
+def gated_value(rows):
+    ids = {s["id"] for r in of_type(rows, "signals")
+           for s in r["signals"] if s["name"] == "Gated"}
+    return any(v.get("id") in ids and v.get("value") is not None
+               for v in rows[-1].get("values", []))
+
+
+def gated_refused(rows):
+    return any(s.get("reply") == "7F 22 31" and s.get("request") == "22 D2 10"
+               for s in rows[-1].get("signals", [])
+               if rows[-1].get("type") == "refused")
+
+
+def codes_on(cli, iface):
+    code, _, err, diag = read_until(
+        cli, ["stream", f"socketcan://{iface}?profile=obd2"], None,
+        lambda rows: rows[-1].get("type") == "diagnostics")
+    if code != 0 or diag is None:
+        return None, f"codes: exit {code} {err!r}"
+    return diag["readiness"].get("dtc_count"), None
+
+
+def chain_reads(cli, package, uri, store, security, env):
+    code, rows, err, gated = read_until(cli, [
+        "stream", uri, "--plugin", package, "--consent-store", store,
+        "--unlock", "pcm:01", "--security-store", security,
+        "--vehicle", "bench", "--values"], env, gated_value, gated_refused)
+    refused = [r for r in of_type(rows, "refused") if gated_refused([r])]
+    if refused:
+        return f"read: D210 dropped on its 31: {refused[-1]!r}"
+    session = (of_type(rows, "session") or [{}])[0]
+    talk = of_type(rows, "conversation")
+    if code != 0 or gated is None or not session.get("consent") \
+            or [w.get("outcome") for w in of_type(rows, "unlock")] != \
+            ["asked"] or not any(t.get("unlock") == "unlocked" for t in talk):
+        return f"read: exit {code} {session!r} {talk!r} {rows[-3:]!r} {err!r}"
+    return None
+
+
+def chain_case(cli, writer, lib_path, d):
+    iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
+    if not os.path.exists(f"/sys/class/net/{iface}"):
+        if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
+            return f"no {iface}"
+        print(f"skipped: no {iface}")
+        sys.exit(77)
+    package = os.path.join(d, "chain.json")
+    done = subprocess.run([writer, "--chain", package], capture_output=True)
+    if done.returncode != 0:
+        return f"the chain fixture: {done.stderr!r}"
+    store = os.path.join(d, "chain-consent.json")
+    security = os.path.join(d, "chain-security.json")
+    env = dict(os.environ, ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN="1")
+    own = f"socketcan://{iface}?profile=plugin.talker.base&diagnose=0"
+    dump = ["dump", own, "--plugin", package, "--consent-store", store,
+            "--security-store", security, "--vehicle", "bench", "--parked",
+            "--yes", "--out", os.path.join(d, "backups")]
+    code, out, err = run(cli, dump, env)
+    if code != 2 or out or "--consent" not in err:
+        return f"no consent: exit {code} {out!r} {err!r}"
+    consent(cli, package, store)
+    sim = BusSim(cli, "mock://sim?values=parked", iface)
+    try:
+        before, why = codes_on(cli, iface)
+        why = why or chain_reads(cli, package, own, store, security, env)
+        if why:
+            return why
+        code, text, err = run(cli, dump, env)
+        after, why = codes_on(cli, iface)
+        if why or not before or after != 0:
+            return why or f"codes before {before}, after {after}"
+    finally:
+        sim.end()
+    rows = rows_of(text)
+    dumps = of_type(rows, "dump")
+    lines = [r.get("line") for r in of_type(rows, "confirm")]
+    if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
+            or dumps[0].get("verified") is not True \
+            or "clear-modules" not in lines or "the closing" in err \
+            or image_of(dumps[0]) != sim_code(8192):
+        return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
+    return read_back(lib_path, dumps[0]["path"])
+
+
 def fixtures(writer, d, held=False):
     plain = os.path.join(d, "plain.json")
     kernel = os.path.join(d, "kernel.json")
@@ -428,13 +551,17 @@ def fixtures(writer, d, held=False):
 def main(argv):
     if len(argv) < 4:
         print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
-              "clear|kernel|held "
+              "clear|kernel|held|chain "
               "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
               "[<fake_j2534.dll>]")
         return 2
     case, cli, writer = argv[1], argv[2], argv[3]
     lib_path = argv[4] if len(argv) > 4 else "-"
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
+        if case == "chain":
+            why = chain_case(cli, writer, lib_path, d)
+            print(f"FAIL  {why}" if why else "ok    chain")
+            return 1 if why else 0
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:

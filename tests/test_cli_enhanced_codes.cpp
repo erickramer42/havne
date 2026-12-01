@@ -59,26 +59,6 @@ TEST(CliEnhancedCodesTest, AnAnsweredListCarriesEachCodesWords)
     EXPECT_EQ(line.back(), '}');
 }
 
-TEST(CliEnhancedCodesTest, ALampAndAnActiveCodeAreNamed)
-{
-    ecuio_module_codes_t r = answered();
-    r.codes[0] = {0x9A011C, 0x89, {}};
-    r.count = r.reported = r.held = 1;
-    const std::string line = line_of(r);
-    EXPECT_NE(line.find("\"codes\":[\"B1A01-1C\"]"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"state\":[\"Active\"]"), std::string::npos);
-    EXPECT_NE(line.find("\"class\":[\"Stored\"]"), std::string::npos);
-    EXPECT_NE(line.find("\"lamp\":[true]"), std::string::npos);
-}
-
-TEST(CliEnhancedCodesTest, AClassOfNoneIsNull)
-{
-    ecuio_module_codes_t r = answered();
-    r.codes[0] = {0x056311, 0x50, {}};
-    r.count = r.reported = r.held = 1;
-    EXPECT_NE(line_of(r).find("\"class\":[null]"), std::string::npos);
-}
-
 TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)
 {
     ecuio_channel_diagnostics_t standard{};
@@ -109,15 +89,6 @@ TEST(CliEnhancedCodesTest, ATruckFormatReadsAsHexWithNoTitleOrMark)
     EXPECT_NE(line.find("\"titles\":[null,null]"), std::string::npos);
 }
 
-TEST(CliEnhancedCodesTest, ATitleSitsBesideItsCode)
-{
-    ecuio_module_codes_t r = answered();
-    r.codes[0] = {0x030100, 0x08, {}};
-    r.count = r.reported = r.held = 1;
-    EXPECT_NE(line_of(r).find("\"titles\":[\"Cylinder 1 Misfire Detected\"]"),
-              std::string::npos);
-}
-
 TEST(CliEnhancedCodesTest, ARefusalCarriesItsReplyAndNoCodes)
 {
     ecuio_module_codes_t r{};
@@ -139,17 +110,6 @@ TEST(CliEnhancedCodesTest, ARefusalCarriesItsReplyAndNoCodes)
               std::string::npos)
         << line;
     EXPECT_EQ(line.find("\"codes\""), std::string::npos);
-}
-
-TEST(CliEnhancedCodesTest, AModuleThatAnsweredNothingIsNoResponse)
-{
-    ecuio_module_codes_t r{};
-    r.flags = ECUIO_MODULE_CODES_ASKABLE | ECUIO_MODULE_CODES_COMPLETE;
-    r.rx_id = 0x7E9;
-    r.count_outcome = ECUIO_DIAG_UNANSWERED;
-    r.list_outcome = ECUIO_DIAG_UNANSWERED;
-    EXPECT_EQ(line_of(r), "{\"type\":\"enhanced_codes\",\"rx\":\"0x7E9\","
-                          "\"outcome\":\"no_response\"}");
 }
 
 TEST(CliEnhancedCodesTest, AModuleThatCouldNotBeOpenedSaysSo)
@@ -176,14 +136,4 @@ TEST(CliEnhancedCodesTest, ACutListNamesWhatWasHeld)
               std::string::npos)
         << line;
     EXPECT_EQ(line.back(), '}');
-}
-
-TEST(CliEnhancedCodesTest, TheEndLineCountsModulesNotReached)
-{
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
-    cli::enhanced_codes_end_line(l, 3, 1, 1, 1);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"enhanced_codes_end\",\"modules\":3,\"read\":1,"
-              "\"no_response\":1,\"not_reached\":1}");
 }

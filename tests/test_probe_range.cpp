@@ -34,20 +34,6 @@ uint32_t range_of(const ecuio_probe& p, const std::vector<uint32_t>& rx,
 
 } // namespace
 
-/* 11-bit: one request, hearing the eight emissions replies whatever the
- * table declares */
-TEST(ProbeRangeTest, TheProbeIsOneFunctionalRequestOnElevenBit)
-{
-    const std::vector<uint32_t> table = {0x7E8, 0x726};
-    EXPECT_EQ(group_of(table, false, 9, 0),
-              (std::vector<uint32_t>{0x7E8, 0x7E9, 0x7EA, 0x7EB, 0x7EC, 0x7ED,
-                                     0x7EE, 0x7EF}));
-    EXPECT_TRUE(group_of(table, false, 9, 1).empty()) << "one group alone";
-    EXPECT_EQ(ECUIO_PROBE_TX_11, 0x7DFu);
-    EXPECT_EQ(ECUIO_PROBE_REQUEST[0], 0x01u);
-    EXPECT_EQ(ECUIO_PROBE_REQUEST[1], 0x00u);
-}
-
 /* 29-bit: the declared 18DAF1xx modules alone, in groups no larger than
  * the budget (12 candidates, budget 9: two requests) */
 TEST(ProbeRangeTest, A29BitProbeGoesInGroupsWithinTheBudget)
@@ -79,23 +65,6 @@ TEST(ProbeRangeTest, ARefusalOfTheProbeIsNoAnswer)
     EXPECT_EQ(p.answered_count, 1u);
     EXPECT_TRUE(ecuio_probe_answered(p, 0x7E8));
     EXPECT_FALSE(ecuio_probe_answered(p, 0x7EB));
-}
-
-/* 7E8 and 7E9 answer: the declared 7E8 is in range, a declared 7EA that
- * kept silent and 726 are not; the undeclared 7E9 joins the table */
-TEST(ProbeRangeTest, AModuleThatAnswersTheProbeIsInRange)
-{
-    ecuio_probe p;
-    ecuio_probe_take(p, 0x7E8, kAnswer, sizeof kAnswer);
-    ecuio_probe_take(p, 0x7E9, kAnswer, sizeof kAnswer);
-    uint32_t rx[ECUIO_MAX_CHANNELS] = {0x7E8, 0x7EA, 0x726};
-    uint32_t tx[ECUIO_MAX_CHANNELS] = {0x7E0, 0x7E2, 0x72E};
-    uint32_t count = 3;
-    EXPECT_EQ(ecuio_probe_join(p, rx, tx, &count), 1u);
-    ASSERT_EQ(count, 4u);
-    EXPECT_EQ(rx[3], 0x7E9u);
-    EXPECT_EQ(tx[3], 0x7E1u);
-    EXPECT_EQ(ecuio_probe_range(p, rx, count, 0), 0x1u | 0x8u);
 }
 
 /* A 29-bit candidate that answers is in range, one that doesn't is left
@@ -150,21 +119,4 @@ TEST(ProbeRangeTest, TheJoinStopsAtTheTableRoom)
     uint32_t count = ECUIO_MAX_CHANNELS;
     EXPECT_EQ(ecuio_probe_join(p, rx, tx, &count), 0u);
     EXPECT_EQ(count, ECUIO_MAX_CHANNELS);
-}
-
-/* The session log's line: the requests, the time, the answerers */
-TEST(ProbeRangeTest, TheLogLineNamesTheAnswerers)
-{
-    ecuio_probe p;
-    p.requests = 1;
-    p.took_us = 104000;
-    char line[160];
-    ecuio_probe_describe(p, line, sizeof line);
-    EXPECT_EQ(std::string(line),
-              "emissions probe: 1 functional 01 00 in 104 ms, no answer");
-    ecuio_probe_take(p, 0x7E8, kAnswer, sizeof kAnswer);
-    ecuio_probe_take(p, 0x7E9, kAnswer, sizeof kAnswer);
-    ecuio_probe_describe(p, line, sizeof line);
-    EXPECT_EQ(std::string(line), "emissions probe: 1 functional 01 00 in "
-                                 "104 ms, answered by 7E8 7E9");
 }

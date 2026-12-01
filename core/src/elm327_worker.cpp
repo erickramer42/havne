@@ -782,7 +782,7 @@ void elm327_worker(transport* t)
     ecuio_take_focus(t->session, &e, w.focus_seen);
     (void)ecuio_take_modules(t->session, &e, w.modules_seen, now_us(t));
     follow_modules(t, w);
-    ecuio_conversations_start(t->session, &e);
+    ecuio_conversations_start(t->session, &e, now_us(t));
 
     while (!t->stop_requested.load()) {
         const int64_t now = expire_waits(t, w);

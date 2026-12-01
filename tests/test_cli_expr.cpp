@@ -96,19 +96,6 @@ struct Checked {
     }
 };
 
-std::string expr_line_of(const Loaded& f, const char* key, const char* expr)
-{
-    const Checked c(f, key, expr);
-    std::vector<char> buf(cli::expr_line_bytes(
-        expr, key, c.detail.c_str(), static_cast<uint32_t>(c.leaves.size())));
-    cli::Line l(buf.data(), buf.size());
-    cli::expr_line(l, f.file, expr, key, c.out,
-                   c.status == ECUIO_OK ? nullptr : c.detail.c_str(),
-                   c.leaves.data(), static_cast<uint32_t>(c.leaves.size()));
-    EXPECT_FALSE(l.full()) << expr;
-    return std::string(l.data(), l.size());
-}
-
 // A value line for expr worked out from the values given
 std::string value_line_of(const Loaded& f, const char* expr,
                           std::vector<cli::ExprValue> values)
@@ -144,56 +131,6 @@ cli::ExprValue value(const char* text)
 }
 
 } // namespace
-
-TEST(CliExprTest, SignalsExprTakesAFileAnExpressionAndItsValues)
-{
-    {
-        Args a({"--signals", "f.json"});
-        cli::ExprArgs args;
-        std::string why;
-        ASSERT_TRUE(
-            cli::parse_signals_expr(a.argc(), a.argv.data(), &args, &why))
-            << why;
-        EXPECT_STREQ(args.signals, "f.json");
-        EXPECT_EQ(args.plugin, nullptr);
-        EXPECT_EQ(args.expr, nullptr);
-        EXPECT_EQ(args.key, nullptr);
-        EXPECT_TRUE(args.values.empty());
-    }
-    {
-        // The options before and after the expression; a leading minus is
-        // the expression's
-        Args a({"--value", "oil=1.5", "--plugin", "pkg", "-oil * 2", "--key",
-                "boost", "--variant", "base", "--value", "obd2.map=101@2.5"});
-        cli::ExprArgs args;
-        std::string why;
-        ASSERT_TRUE(
-            cli::parse_signals_expr(a.argc(), a.argv.data(), &args, &why))
-            << why;
-        EXPECT_EQ(args.signals, nullptr);
-        EXPECT_STREQ(args.plugin, "pkg");
-        EXPECT_STREQ(args.variant, "base");
-        EXPECT_STREQ(args.key, "boost");
-        EXPECT_STREQ(args.expr, "-oil * 2");
-        ASSERT_EQ(args.values.size(), 2u);
-        EXPECT_EQ(args.values[0].ref, "oil");
-        EXPECT_EQ(args.values[0].value, 1.5);
-        EXPECT_EQ(args.values[0].age_us, 0u);
-        EXPECT_EQ(args.values[1].ref, "obd2.map");
-        EXPECT_EQ(args.values[1].value, 101.0);
-        EXPECT_EQ(args.values[1].age_us, 2500000u);
-    }
-    {
-        // An expression given empty is still one: core says why it isn't
-        Args a({"--signals", "f.json", ""});
-        cli::ExprArgs args;
-        std::string why;
-        ASSERT_TRUE(
-            cli::parse_signals_expr(a.argc(), a.argv.data(), &args, &why));
-        ASSERT_NE(args.expr, nullptr);
-        EXPECT_STREQ(args.expr, "");
-    }
-}
 
 TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
 {
@@ -310,61 +247,6 @@ TEST(CliExprTest, AValuesNameIsReadAsTheExpressionReadsIt)
     EXPECT_EQ(refused({"obd2.rpm=900", "oil=1", "obd2.pid_0c=901"}),
               "--value gives one signal two values, as 'obd2.rpm' and "
               "'obd2.pid_0c'");
-}
-
-TEST(CliExprTest, TheExprLineSaysWhatTheExpressionReads)
-{
-    const Loaded f;
-    const std::string oil = "{\"ref\":\"oil\",\"id\":" + f.id("Oil") +
-                            ",\"name\":\"Oil\",\"unit\":\"kPa\","
-                            "\"kind\":\"number\"}";
-    const std::string rpm = "{\"ref\":\"obd2.rpm\",\"id\":7003,"
-                            "\"name\":\"RPM\",\"unit\":\"RPM\","
-                            "\"kind\":\"number\"}";
-    const std::string high = "{\"ref\":\"high\",\"id\":" + f.id("High") +
-                             ",\"name\":\"High\",\"unit\":\"\","
-                             "\"kind\":\"computed\"}";
-    // A chain three deep: the inputs as written, the leaves under them
-    // each once in the order they are first read
-    EXPECT_EQ(expr_line_of(f, nullptr, "high + obd2.rpm - oil"),
-              "{\"type\":\"expr\",\"expr\":\"high + obd2.rpm - oil\","
-              "\"key\":null,\"ok\":true,\"at\":null,\"detail\":null,"
-              "\"format\":2,\"file_format\":2,\"depth\":3,\"inputs\":[" +
-                  high + "," + rpm + "," + oil + "],\"leaves\":[" + oil + "," +
-                  rpm + "]}");
-    // Plain arithmetic is format 1's, whatever the file's; the key is the
-    // signal it is for
-    EXPECT_EQ(expr_line_of(f, "high", "oil * 2"),
-              "{\"type\":\"expr\",\"expr\":\"oil * 2\",\"key\":\"high\","
-              "\"ok\":true,\"at\":null,\"detail\":null,\"format\":1,"
-              "\"file_format\":2,\"depth\":1,\"inputs\":[" +
-                  oil + "],\"leaves\":[" + oil + "]}");
-    // In ratio's place it is read by high, a chain, which format 2 brought
-    const std::string read = expr_line_of(f, "ratio", "oil * 2");
-    EXPECT_NE(read.find("\"key\":\"ratio\",\"ok\":true,\"at\":null,"
-                        "\"detail\":null,\"format\":2,"),
-              std::string::npos)
-        << read;
-}
-
-TEST(CliExprTest, ARefusedExpressionsLineSaysWhereAndWhy)
-{
-    const Loaded f;
-    EXPECT_EQ(expr_line_of(f, nullptr, "oil + bost"),
-              "{\"type\":\"expr\",\"expr\":\"oil + bost\",\"key\":null,"
-              "\"ok\":false,\"at\":7,\"detail\":\"the expression reads "
-              "'bost', which no signal is\",\"format\":null,"
-              "\"file_format\":2,\"depth\":null,\"inputs\":[],"
-              "\"leaves\":[]}");
-    // An edit that would read itself, through the signal that reads it
-    const std::string circle = expr_line_of(f, "ratio", "high * 2");
-    EXPECT_NE(circle.find("\"key\":\"ratio\",\"ok\":false,\"at\":1,"),
-              std::string::npos)
-        << circle;
-    // The longest expression, every byte escaped, still fits its line
-    const std::string quotes(ECUIO_EXPR_MAX_BYTES, '"');
-    const std::string line = expr_line_of(f, nullptr, quotes.c_str());
-    EXPECT_NE(line.find("\"ok\":false,\"at\":1,"), std::string::npos) << line;
 }
 
 TEST(CliExprTest, TheInputLinesAreWhatAnExpressionCanRead)

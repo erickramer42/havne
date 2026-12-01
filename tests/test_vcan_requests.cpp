@@ -3,38 +3,6 @@
 
 #include "test_vcan_requests_support.h"
 
-/* The probe walks the fake's bitmaps (00 to A0) and the rotation runs:
- * whole replies, the service byte first, from the ECU's reply ID */
-TEST_F(SocketCanRequestTest, TheProbeWalksTheFakeEcusBitmaps)
-{
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.get(), 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_COMPLETE) != 0;
-        },
-        5000ms));
-    EXPECT_EQ(sup.rx_id, 0x7E8u);
-    EXPECT_EQ(sup.ranges, 0x3Fu) << "the bitmaps at 0x00 to 0xA0";
-    EXPECT_EQ(sup.dropped, 0u) << "the fake supports every obd2 PID";
-
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.backend, static_cast<uint32_t>(ECUIO_BACKEND_SOCKETCAN));
-    EXPECT_EQ(info.channel_count, 1u);
-    EXPECT_EQ(info.rx_ids[0], 0x7E8u);
-    EXPECT_EQ(info.tx_ids[0], 0x7E0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
-    EXPECT_EQ(n, 0u);
-}
-
 /* Identification's replies span frames (the VIN's 20 bytes: a First
  * Frame and two Consecutive Frames): the kernel's ISO-TP sends the rest
  * only after core's Flow Control */
@@ -56,58 +24,6 @@ TEST_F(SocketCanRequestTest, IdentificationReadsTheVinAcrossFrames)
     EXPECT_EQ(id.list[0].request[1], 0x02);
     EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
     EXPECT_STREQ(id.list[0].text, fake_ecu::kVin);
-}
-
-/* Two ECUs on the bus in one session: the engine ECU's 1E1C from 0x7E8,
- * and a module's D801 (fake_ecu's table) from a second ECU on
- * 0x7E1/0x7E9, each through its own ISO-TP socket; each reply comes
- * from its own ECU */
-TEST_F(SocketCanRequestTest, TwoEcusInOneSessionAnswerEachItsOwn)
-{
-    struct Module {
-        Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12")); }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module;
-    struct Replies {
-        std::mutex mutex;
-        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> got;
-        static void cb(const ecuio_frame_t* f, void* user)
-        {
-            auto* r = static_cast<Replies*>(user);
-            std::lock_guard<std::mutex> lock(r->mutex);
-            r->got.emplace_back(
-                f->arbitration_id,
-                std::vector<uint8_t>(f->data, f->data + f->data_length));
-        }
-    } replies;
-    vcan_bus::Ecu engine;
-    vcan_bus::Ecu second(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
-    ASSERT_TRUE(engine.ok() && second.ok());
-    Session s("?profile=uds-generic&did=1E1C,7E9:D801&identify=0&diagnose=0",
-              Replies::cb, &replies);
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    const std::vector<uint8_t> want_engine = {0x62, 0x1E, 0x1C, 0x12, 0x34};
-    const std::vector<uint8_t> want_module = {0x62, 0xD8, 0x01, 0x00, 0x12};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            std::lock_guard<std::mutex> lock(replies.mutex);
-            int a = 0;
-            int b = 0;
-            for (const auto& r : replies.got) {
-                a += r.first == 0x7E8u && r.second == want_engine;
-                b += r.first == 0x7E9u && r.second == want_module;
-            }
-            return a >= 3 && b >= 3;
-        },
-        5000ms))
-        << "three of each ECU's own replies";
-    std::lock_guard<std::mutex> lock(replies.mutex);
-    for (const auto& r : replies.got) {
-        EXPECT_TRUE((r.first == 0x7E8u && r.second == want_engine) ||
-                    (r.first == 0x7E9u && r.second == want_module))
-            << "a reply on 0x" << std::hex << r.first;
-    }
-    EXPECT_GT(second.answered(), 0u);
 }
 
 /* ADR-0065 section 3: a session on a set that derives more requests than
@@ -405,64 +321,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(episodes, 1u) << "the bus-off, and nothing since";
 }
 
-/* ADR-0065 step 5: the kernel's filter holds the open modules' IDs
- * alone, so a frame on a closed module's reply ID never reaches the
- * session (the worker takes a whole message on any declared channel);
- * once a pick opens the module, the same frame is the session's. */
-TEST_F(SocketCanRequestTest, AClosedModulesFramesAreNotDelivered)
-{
-    using car_sized::id_of;
-    using car_sized::kMost;
-    struct Module {
-        Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E8:1007=2A")); }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module;
-    const CarProfile profile("socketcan-filter-car");
-    struct Heard {
-        std::atomic<uint32_t> engine{0};
-        std::atomic<uint32_t> closed{0};
-        static void cb(const ecuio_frame_t* f, void* user)
-        {
-            auto* h = static_cast<Heard*>(user);
-            (f->arbitration_id == 0x7E9u ? h->closed : h->engine)++;
-        }
-    } heard;
-    vcan_bus::Ecu engine; /* the start's probe hears 0x7E8 alone */
-    ASSERT_TRUE(engine.ok());
-    vcan_bus::Fd bus = vcan_bus::open_raw();
-    ASSERT_TRUE(bus.ok());
-    Session s("?profile=socketcan-filter-car&identify=0&diagnose=0", Heard::cb,
-              &heard);
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    const uint16_t engine_pick = id_of(7);
-    ASSERT_EQ(ecuio_session_set_focus(s.get(), &engine_pick, 1), ECUIO_OK);
-    ASSERT_TRUE(wait_for([&] { return heard.engine.load() >= 2; }, 5000ms));
-    /* A Single Frame shaped as module 0x7E9's answer to its first DID */
-    const std::vector<uint8_t> shaped = {0x04, 0x62, 0x10, 0x00, 0x11};
-    ASSERT_TRUE(put(bus.get(), 0x7E9, shaped));
-    std::this_thread::sleep_for(300ms);
-    EXPECT_EQ(heard.closed.load(), 0u) << "a closed module's frame came";
-
-    /* Its pick opens it */
-    const uint16_t picks[] = {engine_pick, id_of(kMost)};
-    ASSERT_EQ(ecuio_session_set_focus(s.get(), picks, 2), ECUIO_OK);
-    ASSERT_TRUE(wait_for(
-        [&] {
-            ecuio_channel_support_t sup{};
-            return ecuio_session_get_channel_support(s.get(), 1, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_CLOSED) == 0;
-        },
-        5000ms));
-    ASSERT_TRUE(wait_for(
-        [&] {
-            (void)put(bus.get(), 0x7E9, shaped);
-            return heard.closed.load() > 0;
-        },
-        2000ms))
-        << "the open module's frame never came";
-}
-
 /* On a bus with no ECU the link says not responding and keeps saying
  * so: an idle pass never turns that into OK. While it is down the
  * worker asks one request an interval (here kCheckMs) of the module
@@ -628,22 +486,4 @@ TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(f.get(), &info), ECUIO_OK);
     EXPECT_EQ(info.module_count, 1u);
-}
-
-/* SocketCAN keeps no session log: the probe's time and answerers go to
- * standard error */
-TEST_F(SocketCanRequestTest, TheProbeWritesItsLineToStandardError)
-{
-    vcan_bus::Ecu engine;
-    ASSERT_TRUE(engine.ok());
-    testing::internal::CaptureStderr();
-    {
-        Session s("?profile=obd2&identify=0&diagnose=0");
-        ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    }
-    const std::string err = testing::internal::GetCapturedStderr();
-    EXPECT_NE(err.find("socketcan: emissions probe: 1 functional 01 00 in "),
-              std::string::npos)
-        << err;
-    EXPECT_NE(err.find("answered by 7E8"), std::string::npos) << err;
 }

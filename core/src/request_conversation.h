@@ -31,10 +31,9 @@
 #include <cstdint>
 #include <mutex>
 
-/* Once before the worker's loop: no built-in session step on a bound
- * channel (ADR-0060 section 4) */
+/* Each begin goes before the first request: no DID ahead of its 10 03 */
 inline void ecuio_conversations_start(ecuio_session_t* s,
-                                      ecuio_request_engine* e)
+                                      ecuio_request_engine* e, int64_t now_us)
 {
     for (uint32_t c = 0; c < e->chan_count && c < ECUIO_MAX_CHANNELS; ++c) {
         e->chans[c].part_written = ((s->part_written.load() >> c) & 1u) != 0;
@@ -52,6 +51,7 @@ inline void ecuio_conversations_start(ecuio_session_t* s,
             ecuio_engine_session_step(e->chans[c],
                                       ECUIO_SESSION_STATE_NOT_ASKED);
         }
+        ecuio_conversation_begin(&t->bound[k].conversation, e, now_us);
     }
 }
 
@@ -142,15 +142,12 @@ inline bool ecuio_conversation_same(const ecuio_conversation_report& a,
            a.requests == b.requests;
 }
 
-/* One bound channel's pass: begun once, the word taken, the step */
+/* One bound channel's pass: the word taken, the step */
 inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
                            ecuio_bound_channel& b, ecuio_request_engine* e,
                            int64_t now_us)
 {
     ecuio_conversation& v = b.conversation;
-    if (v.report.state == ecuio_conversation_state::unbegun) {
-        ecuio_conversation_begin(&v, e, now_us);
-    }
     b.functional.store(ecuio_engine_functional_session(e),
                        std::memory_order_relaxed);
     ecuio_conversation_restore(b, now_us);
@@ -209,10 +206,6 @@ inline int64_t ecuio_conversations_next_us(ecuio_session_t* s,
         const ecuio_bound_channel& b = t->bound[k];
         if (b.word_seq.load(std::memory_order_acquire) != b.word_seen) {
             return 0;
-        }
-        if (b.conversation.report.state ==
-            ecuio_conversation_state::unbegun) {
-            continue; /* begun at the next pass, whatever it waits for */
         }
         const int64_t at =
             ecuio_conversation_next_us(&b.conversation, e, now_us);

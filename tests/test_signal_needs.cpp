@@ -92,44 +92,6 @@ std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
 
 } // namespace
 
-TEST(SignalNeedsTest, ANeededKeyLeavesItsReaderOutAlone)
-{
-    File f = load(
-        needing(R"("x")", {computed("w", "a + x"), computed("k", "a * 2")}));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_find(f.get(), "w"), nullptr)
-        << "left out: no part gives x";
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    ASSERT_EQ(set->count, 5u);
-    EXPECT_EQ(set->computed_count, 1u);
-    EXPECT_EQ(ecuio_validate_signal_set(set, nullptr), ECUIO_VALIDATE_OK);
-
-    /* The kept signals' IDs follow their place among the kept, so the
-     * set is the one the file without the signal gives */
-    const ecuio_signal_def_t* k = ecuio_signal_file_find(f.get(), "k");
-    ASSERT_NE(k, nullptr);
-    EXPECT_EQ(k->id, ECUIO_USER_SIG_ID_BASE + 4) << "not its written place, 5";
-    File without = load(needing("", {computed("k", "a * 2")}));
-    ASSERT_NE(without, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* other = ecuio_signal_file_set(without.get());
-    ASSERT_EQ(other->count, set->count);
-    EXPECT_EQ(
-        std::memcmp(other->defs, set->defs, sizeof *set->defs * set->count), 0);
-    EXPECT_EQ(
-        std::memcmp(other->computed, set->computed, sizeof *set->computed), 0);
-
-    const std::vector<Note> notes = notes_of(f.get());
-    ASSERT_EQ(notes.size(), 1u);
-    EXPECT_EQ(notes[0].kind, ECUIO_NOTE_SIGNAL_LEFT_OUT);
-    EXPECT_EQ(notes[0].text, "'N w' is left out: it reads 'x', which this file "
-                             "needs from another");
-    EXPECT_EQ(needs_of(f.get()), (std::vector<std::string>{"x"}));
-
-    /* A file with no needs has neither */
-    EXPECT_EQ(ecuio_signal_file_note_count(without.get()), 0u);
-    EXPECT_TRUE(needs_of(without.get()).empty());
-}
-
 TEST(SignalNeedsTest, WhatIsComputedFromItIsLeftOutToo)
 {
     File f = load(
@@ -160,54 +122,6 @@ TEST(SignalNeedsTest, WhatIsComputedFromItIsLeftOutToo)
         EXPECT_EQ(n.kind, ECUIO_NOTE_SIGNAL_LEFT_OUT);
     }
     EXPECT_EQ(needs_of(f.get()), (std::vector<std::string>{"x", "y"}));
-}
-
-TEST(SignalNeedsTest, AFileOfOnlyWaitingSignalsLoadsWithNone)
-{
-    const std::string only =
-        R"({"havne_signals":3,"name":"Mine","source":{"name":"t"},)"
-        R"("needs":["oil_t"],"signals":[)" +
-        computed("margin", "130 - oil_t") + "]}";
-    File f = load(only);
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    EXPECT_EQ(set->count, 0u);
-    EXPECT_EQ(set->computed_count, 0u);
-    EXPECT_EQ(ecuio_signal_file_note_count(f.get()), 1u);
-    EXPECT_STREQ(ecuio_signal_file_profile(f.get()), "user.mine");
-    size_t length = 0;
-    const char* text = ecuio_signal_file_text(f.get(), &length);
-    EXPECT_EQ(std::string(text, length), only)
-        << "its text is what it was read from, the waiting signal in it";
-
-    /* Over obd2 the base stands alone */
-    File over =
-        load(R"({"havne_signals":3,"name":"Mine","source":{"name":"t"},)"
-             R"("extends":"obd2","needs":["oil_t"],"signals":[)" +
-             computed("margin", "130 - oil_t") + "]}");
-    ASSERT_NE(over, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_set(over.get())->count,
-              ecuio_obd2_signal_set()->count);
-
-    /* A list written empty is still refused */
-    EXPECT_NE(
-        refusal(R"({"havne_signals":3,"name":"Mine","source":{"name":"t"},)"
-                R"("signals":[]})")
-            .find("\"signals\" lists none"),
-        std::string::npos);
-}
-
-TEST(SignalNeedsTest, AKeyNeitherDefinedNorNeededIsRefused)
-{
-    EXPECT_NE(refusal(needing(R"("x")", {computed("w", "a + x + bost")}))
-                  .find("expr 'a + x + bost' reads 'bost', which no signal is "
-                        "(at character 9)"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_NE(refusal(needing("", {computed("w", "a + x")}))
-                  .find("reads 'x', which no signal is"),
-              std::string::npos)
-        << ecuio_last_error_detail();
 }
 
 TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)

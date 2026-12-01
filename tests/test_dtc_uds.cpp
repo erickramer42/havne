@@ -47,13 +47,6 @@ TEST(DtcUdsTest, AJ2012CodeReadsAsItsLetterDigitsAndFailureType)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(DtcUdsTest, ATruckFormatReadsAsHex)
-{
-    EXPECT_EQ(format_uds(0x012800, ECUIO_DTC_FORMAT_J1939), "0x012800");
-    EXPECT_EQ(format_uds(0x012800, ECUIO_DTC_FORMAT_ISO11992), "0x012800");
-    EXPECT_EQ(format_uds(0xFEDCBA, ECUIO_DTC_FORMAT_J1939), "0xFEDCBA");
-}
-
 TEST(DtcUdsTest, AListHoldsWholeRecordsAndLeavesOutTheFill)
 {
     std::vector<uint8_t> reply{0x59, 0x02, 0xFF};

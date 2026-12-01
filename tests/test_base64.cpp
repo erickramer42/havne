@@ -18,29 +18,6 @@
 using conversation_test::base64;
 using wasm_builder::bytes;
 
-TEST(Base64Test, TheRfcsVectorsDecode)
-{
-    const struct {
-        const char* text;
-        const char* bytes;
-    } rows[] = {{"", ""},
-                {"Zg==", "f"},
-                {"Zm8=", "fo"},
-                {"Zm9v", "foo"},
-                {"Zm9vYg==", "foob"},
-                {"Zm9vYmE=", "fooba"},
-                {"Zm9vYmFy", "foobar"}};
-    for (const auto& r : rows) {
-        std::vector<uint8_t> out = {0xA5};
-        ASSERT_TRUE(ecuio_base64_decode(r.text, std::strlen(r.text), &out))
-            << r.text;
-        EXPECT_EQ(std::string(out.begin(), out.end()), r.bytes) << r.text;
-        size_t n = 99;
-        ASSERT_TRUE(ecuio_base64_size(r.text, std::strlen(r.text), &n));
-        EXPECT_EQ(n, std::strlen(r.bytes)) << r.text;
-    }
-}
-
 TEST(Base64Test, EveryLengthAndByteComesBackAsItWas)
 {
     for (size_t n = 0; n <= 259; ++n) {

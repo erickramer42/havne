@@ -32,9 +32,11 @@ class Case:
         self.backups = os.path.join(d, "backups")
         self.raw = os.path.join(d, "image.bin")
         self.plans = os.path.join(d, "plans.json")
+        self.chain = os.path.join(d, "chain.json")
         os.makedirs(self.backups)
         done = subprocess.run([writer, self.plugin, self.backups, self.raw,
-                               self.plans], capture_output=True, text=True)
+                               self.plans, self.chain], capture_output=True,
+                              text=True)
         if done.returncode != 0:
             raise SystemExit(f"FAIL  the fixture writer: {done.stderr!r}")
         names = json.loads(done.stdout)
@@ -135,7 +137,61 @@ def differential_case(c):
     return None
 
 
+def surrogate_log(logs):
+    text = ""
+    for name in sorted(os.listdir(logs)):
+        if name.startswith("ecuio-surrogate"):
+            with open(os.path.join(logs, name), encoding="utf-8",
+                      errors="replace") as f:
+                text += f.read()
+    return text
+
+
+def image_of(path):
+    with open(path, "rb") as f:
+        return f.read()[128:128 + 8192]
+
+
+def chain_case(c):
+    c.consent(c.chain)
+    folder = os.path.join(c.d, "chain")
+    os.makedirs(folder)
+    dump = c.args("dump", ["--operation", "dump-code", "--out", folder],
+                  folder=False, plugin=c.chain)
+    dump.remove("--battery-support")
+    code, out, err = run(c.cli, dump, c.env())
+    dumps = of_type(rows_of(out), "dump")
+    if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
+            or dumps[0].get("verified") is not True):
+        return f"chain, dump: exit {code} {dumps!r} {err!r}"
+    if (image_of(dumps[0]["path"])
+            != image_of(os.path.join(c.backups, c.current))):
+        return "chain, dump: the copy isn't the module's code"
+    logs = os.path.join(c.d, "logs")
+    os.makedirs(logs)
+    code, rows, err = c.write(
+        "restore", [dumps[0]["name"], "--image", sha_of(dumps[0]["path"]),
+                    "--operation", "flash-code", "--folder", folder],
+        env_extra={"TMP": logs, "TEMP": logs}, folder=False, plugin=c.chain)
+    w = ended(rows)
+    checks = [r.get("check") for r in of_type(rows, "warning")]
+    lines = [r.get("line") for r in of_type(rows, "confirm")]
+    closing = [x for x in surrogate_log(logs).splitlines()
+               if "run closing" in x]
+    if (code != 0 or w.get("end") != "written" or w.get("kind") != "restore"
+            or w.get("sectors") != 2 or w.get("sectors_done") != 2
+            or w.get("recovery") != "none" or "copy_other_version" in checks
+            or "ident_matched" not in checks or "clear-module" not in lines
+            or len(closing) != 1 or "7E8  14 FF FF FF  answered" not in closing[0]):
+        return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
+                f"{closing!r} {err!r}")
+    return None
+
+
 def restore_case(c):
+    why = chain_case(c)
+    if why:
+        return why
     code, rows, err = c.write("restore", [c.copy, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.copy))])

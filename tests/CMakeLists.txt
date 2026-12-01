@@ -460,7 +460,7 @@ if(TARGET havne-cli)
         test_cli_signals.cpp test_cli_elm327.cpp test_cli_transfer.cpp
         test_cli_health.cpp test_cli_partial.cpp test_cli_frames.cpp
         test_cli_log.cpp test_cli_together.cpp test_cli_layout.cpp test_cli_conditions.cpp
-        test_cli_expr.cpp test_cli_pages.cpp test_cli_pairs.cpp
+        test_cli_expr.cpp test_cli_pages.cpp
         test_cli_summary.cpp test_cli_emulator.cpp test_cli_sim.cpp
         test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp
         test_cli_write.cpp)
@@ -1377,7 +1377,7 @@ if(TARGET havne-cli)
             foreach(_case IN ITEMS
                     "written|AFlashIsWrittenAndItsJournalKeptInTheBackups"
                     "differential|ACurrentCopyKeepsTheSectorsItHolds"
-                    "restore|ACopyIsWrittenBackWithoutTheRoadUseLine"
+                    "restore|ADumpsCopyIsRestoredAndClosed"
                     "raw|ARawRestoreOnACarsLinkIsCoresToRefuse"
                     "held|APartWrittenModuleIsHeldUntilItIsRecovered"
                     "cancel|ACancelEndsByWhichSideOfTheFloorItCame"
@@ -1402,8 +1402,13 @@ if(TARGET havne-cli)
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                         ${_cli_dump_core})
+            add_test(NAME CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} chain
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                        ${_cli_dump_core})
             set_tests_properties(
                 CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
+                CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly

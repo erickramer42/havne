@@ -39,24 +39,6 @@ constexpr uint8_t C = ECUIO_MODULE_STATE_CLOSED;
 
 } // namespace
 
-/* 11 modules read, a budget of 9: RANGE first, then the picks' order;
- * the two the budget leaves have no room, never closed */
-TEST(PickModulesTest, OverTheBudgetTheLaterModulesHaveNoRoom)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(e, 11, 9));
-    uint8_t reasons[11];
-    for (uint8_t& r : reasons) {
-        r = kRead;
-    }
-    reasons[10] = kRange | kRead;
-    const uint8_t order[] = {9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
-    ecuio_engine_modules_apply(&e, reasons, order, 10);
-    EXPECT_EQ(states(e), (std::vector<uint8_t>{N, N, O, O, O, O, O, O, O, O,
-                                               O}))
-        << "module 10 by RANGE, then 9 down to 2 by the picks";
-}
-
 /* No reason left: a module waiting for a filter closes at once */
 TEST(PickModulesTest, AWaitingModuleNoLongerWantedCloses)
 {

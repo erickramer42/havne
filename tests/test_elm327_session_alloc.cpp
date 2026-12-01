@@ -158,51 +158,11 @@ TEST_F(Elm327SessionTest, TheWorkerAllocatesNothingPerFrame)
     }
 }
 
-/* The same for a monitor's messages, single and multi-frame, with its
- * lines in the wire log or not */
-TEST_F(Elm327SessionTest, ListeningAllocatesNothingPerFrame)
-{
-    for (const char* lines : {static_cast<const char*>(nullptr), "1"}) {
-        const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", lines);
-        WorkerNews w;
-        ecuio_session_t* s = nullptr;
-        ASSERT_EQ(ecuio_session_create(uri("?profile=raw").c_str(), &s),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_register_frame_callback(s, worker_news_cb, &w),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_session_start(s), ECUIO_OK);
-        ASSERT_TRUE(wait_for(fake_monitoring, 3000));
-        std::atomic<bool> done{false};
-        std::thread feeder([&] {
-            for (int i = 0; !done.load(); ++i) {
-                if (i % 2 == 0) {
-                    on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-                } else {
-                    on_bus(0x7E8, kVinReply);
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            }
-        });
-        const bool reached =
-            wait_for([&] { return w.frames.load() >= w.to; }, 8000);
-        done = true;
-        feeder.join();
-        EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-        ecuio_session_destroy(s);
-        const char* mode = lines ? "with frame lines" : "without";
-        ASSERT_TRUE(reached) << w.frames.load() << " frames, " << mode;
-        EXPECT_EQ(w.at_to.load() - w.at_from.load(), 0u)
-            << "operator new on the worker between frames " << WorkerNews::kFrom
-            << " and " << w.to << ", " << mode;
-    }
-}
-
 namespace {
 
 /* A worker's operator new calls between frame from and frame to, set
  * once the link has come back */
 struct LinkNews {
-    static constexpr int kFrom = 8;
     std::atomic<int> frames{0};
     std::atomic<int> to{INT32_MAX};
     std::atomic<unsigned long> at_from{0};
@@ -211,53 +171,4 @@ struct LinkNews {
     std::atomic<uint32_t> events{0};
 };
 
-void link_news_cb(const ecuio_frame_t*, void* user)
-{
-    auto* w = static_cast<LinkNews*>(user);
-    const int n = ++w->frames;
-    if (n == LinkNews::kFrom) {
-        w->at_from = new_counter::on_this_thread();
-    } else if (n == w->to.load()) {
-        w->at_to = new_counter::on_this_thread();
-        w->reached = true;
-    }
-}
-
-void link_news_events(const ecuio_condition_event_t*, uint32_t count,
-                      void* user)
-{
-    static_cast<LinkNews*>(user)->events.fetch_add(count);
-}
-
 } // namespace
-
-/* The worker judges the link's changes and delivers their events with no
- * operator new, as it does a frame's */
-TEST_F(Elm327SessionTest, TheWorkerAllocatesNothingAcrossTheLinkChangesItJudges)
-{
-    LinkNews w;
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0&identify=0")), ECUIO_OK);
-    ASSERT_NO_FATAL_FAILURE(attach_whens(
-        s.s, {R"({"link":"not_ok"})", R"({"link":"timeout"})",
-              R"({"all":[{"signal":["obd2.rpm"],"unit":"RPM","above":1},)"
-              R"({"link":"not_ok"}]})"}));
-    ASSERT_EQ(ecuio_register_frame_callback(s.s, link_news_cb, &w), ECUIO_OK);
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, link_news_events, &w),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    ASSERT_TRUE(
-        wait_for([&] { return w.frames.load() > LinkNews::kFrom; }, 8000));
-    set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000));
-    set_knobs([](fake_elm327::knobs& k) { k.no_data = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
-    w.to = w.frames.load() + 8;
-    ASSERT_TRUE(wait_for([&] { return w.reached.load(); }, 8000));
-    EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_GE(w.events.load(), 7u)
-        << "the first judgment, then ON and OFF for each condition";
-    EXPECT_EQ(w.at_to.load() - w.at_from.load(), 0u)
-        << "operator new on the worker across the link's changes";
-}

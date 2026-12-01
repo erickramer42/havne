@@ -140,7 +140,7 @@ struct GatewayBench {
         const uint8_t read[3] = {0x22, 0xD1, 0x00};
         ASSERT_EQ(ecuio_engine_add(e.get(), module, read, 3),
                   ecuio_engine_add_result::added);
-        ecuio_conversations_start(s, e.get());
+        ecuio_conversations_start(s, e.get(), sim.now);
     }
 
     void ask(uint32_t c)
@@ -416,7 +416,7 @@ TEST(ConversationSessionTest, NoBuiltInSessionStepRunsOnABoundChannel)
         ecuio_engine_session(bench.e.get(), 0x03, ECUIO_ENGINE_KEEPALIVE_US));
     bench.s = b.session.get();
     bench.ecu.now = &bench.now;
-    ecuio_conversations_start(bench.s, bench.e.get());
+    ecuio_conversations_start(bench.s, bench.e.get(), bench.now);
     EXPECT_EQ(bench.e->chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
     bench.passes(6);
     EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);
@@ -444,6 +444,7 @@ TEST(ConversationSessionTest, TheMarkGoesBeforeTheSeedAndTheWriterSettles)
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
     bench.passes(8);
+    EXPECT_EQ(bench.sent.front(), engine_talk_test::kEnter);
     const uint32_t before = bench.report().words_ended;
     ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 0, 0x01,
                                            0x0123456789ABCDEFull, 1795132800),
