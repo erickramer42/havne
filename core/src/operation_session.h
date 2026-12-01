@@ -94,6 +94,7 @@ constexpr uint32_t kClosingCodesKept = 3;
 struct module_closing {
     closing_next at = closing_next::wake;
     bool ended = false;
+    bool begun = false;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
     uint8_t clean = 0;
@@ -168,6 +169,7 @@ struct session_run {
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;
+    int64_t closing_floor_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool got_read = false;

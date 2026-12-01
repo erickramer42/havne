@@ -405,6 +405,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_visit_until_us = 0;
     o.closing_left_us = 0;
     o.closing_keep_us = 0;
+    o.closing_floor_us = 0;
     o.ask = ecuio_operation::closing_ask::none;
     o.closing_woken = false;
     for (ecuio_operation::module_closing& m : o.mods) {

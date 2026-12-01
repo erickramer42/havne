@@ -156,11 +156,7 @@ inline bool closing_wakes(const session_run& o, uint32_t m)
     if (m != o.channel) {
         return o.p->helper.quiet_session != 0;
     }
-    if (o.own == own_step::none) {
-        return false;
-    }
-    return o.p->leave == ECUIO_OPERATION_LEAVE_RESET ||
-           o.own_end.end != ecuio_talk_end::answered;
+    return o.own != own_step::none;
 }
 
 enum class reach : uint8_t { offered, waiting, unopened, unsent };
@@ -344,6 +340,8 @@ inline bool closing_offer(session_run& o, ecuio_request_engine* e, uint32_t m,
               : closing_request(kClosingRead, 3, ecuio_talk_kind::plain);
     o.got_read = false;
     o.got_found = 0;
+    d.begun = true;
+    o.closing_module = m;
     const reach got = closing_reach(o, e, m, t, now_us);
     if (got == reach::waiting) {
         return true;
@@ -360,7 +358,6 @@ inline bool closing_offer(session_run& o, ecuio_request_engine* e, uint32_t m,
         return false;
     }
     o.ask = a;
-    o.closing_module = m + 1;
     return true;
 }
 
@@ -394,6 +391,9 @@ inline bool closing_sweep(ecuio_session_t* s, session_run& o,
         if (d.at == closing_next::unopened || d.at == closing_next::done) {
             closing_end_line(s, o, c, m);
             continue;
+        }
+        if (d.begun) {
+            return true;
         }
         left = true;
     }
@@ -448,6 +448,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         if (clears(c) && closing_wake(s, o, e, now_us)) {
             return true;
         }
+        if (now_us < o.closing_floor_us) {
+            return true;
+        }
         if (sweeps(c)) {
             if (closing_sweep(s, o, e, c, now_us)) {
                 return true;
@@ -473,6 +476,8 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             return true;
         }
         o.closing_aside = false;
+        o.closing_floor_us = c.bytes[0] == 0x04 ? now_us + kClosingAfterObdUs
+                                                : o.closing_floor_us;
         log_closing(s, o, "sent to every module");
         ++o.closing_at;
     }

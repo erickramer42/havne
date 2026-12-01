@@ -148,8 +148,14 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
     const int64_t obd = b.functional_at.back();
     const Bytes reset = {0x11, 0x01};
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), reset), 0);
-    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kWake), 1)
-        << "the run's own module left its session with its own 10 01";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kWake), 2)
+        << "the leave, then the poll back answered at once";
+    const auto own_clear = std::find(b.sent.begin(), b.sent.end(), kClear);
+    ASSERT_NE(own_clear, b.sent.end());
+    EXPECT_GE(b.sent_at[own_clear - b.sent.begin()], obd + 2000 * kMs);
+    const auto own_read = std::find(b.sent.rbegin(), b.sent.rend(), kRead);
+    ASSERT_NE(own_read, b.sent.rend());
+    int64_t before = b.sent_at[b.sent.rend() - own_read - 1];
     for (uint32_t i = 0; i < 16; ++i) {
         const Beside& m = b.beside[i];
         EXPECT_EQ(count_of(m, reset), 0u) << i;
@@ -157,6 +163,8 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         EXPECT_EQ(m.heard, (std::vector<Bytes>{kWake, kClear, kRead, kRead}))
             << i;
         EXPECT_LT(first_at(m, kWake), obd) << i;
+        EXPECT_GT(first_at(m, kClear), before) << "one module at a time " << i;
+        before = m.heard_at.empty() ? before : m.heard_at.back();
         EXPECT_EQ(line_of(lines, rx_text(i)), "clean after 1 clear") << i;
     }
 }
@@ -240,17 +248,23 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         const char* line;
         int64_t clear_from_ms, clear_before_ms;
         size_t wakes_least, wakes_most;
+        int64_t own_silent_ms;
     };
     const Row rows[] = {
-        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1},
-        {20000, 0, false, 0, "clean after 1 clear", 20000, 21000, 30, 41},
-        {20000, 16000, false, 0, "never answered", 16000, 17000, 25, 33},
-        {0, 0, true, 0, "clean after 1 clear", 0, 1000, 1, 1},
-        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5},
-        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7},
+        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0},
+        {20000, 0, false, 0, "clean after 1 clear", 22000, 23000, 30, 41, 0},
+        {20000, 16000, false, 0, "never answered", 18000, 19000, 25, 33, 0},
+        {0, 0, true, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0},
+        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0},
+        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0},
+        {0, 0, false, 0, "clean after 1 clear", 8000, 9500, 1, 1, 6000},
     };
     for (const Row& row : rows) {
         Bench b;
+        b.script = [&b, row](const Bytes& q, size_t, Answer*) {
+            return q == kWake && left_at(b) != 0 &&
+                   b.now - left_at(b) < row.own_silent_ms * kMs;
+        };
         b.node.s.kernel.on = true;
         b.beside.resize(1);
         b.beside[0].lost = true;
@@ -292,6 +306,12 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         const int64_t clear = first_at(m, kClear) - left_at(b);
         EXPECT_GE(clear, row.clear_from_ms * kMs) << row.settle_ms;
         EXPECT_LT(clear, row.clear_before_ms * kMs) << row.settle_ms;
+        size_t own_wakes = 0;
+        for (size_t i = 0; i < b.sent.size(); ++i) {
+            own_wakes += b.sent[i] == kWake && b.sent_at[i] >= left_at(b);
+        }
+        EXPECT_GE(own_wakes, static_cast<size_t>(row.own_silent_ms / 700 + 1))
+            << "the run's own module is polled back";
         EXPECT_EQ(m.lost, row.silent_ms != 0 && row.line[0] == 'n')
             << row.settle_ms;
     }

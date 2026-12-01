@@ -49,6 +49,7 @@ constexpr int64_t kClosingWaitDefaultUs = 30000000;
 constexpr int64_t kClosingS3FloorUs = 16000000;
 constexpr int64_t kClosingReadFloorUs = 1000000;
 constexpr int64_t kClosingAgainUs = 500000;
+constexpr int64_t kClosingAfterObdUs = 2000000;
 constexpr uint8_t kClosingClearsMost = 3;
 constexpr uint8_t kClosingCleanReads = 2;
 
