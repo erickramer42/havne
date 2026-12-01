@@ -96,18 +96,32 @@ using Strings = std::vector<std::string>;
 
 } // namespace
 
-TEST(CliPluginTest, AKeyNoVariantHasFailsThePage)
+// A key no variant has fails the page; a page of built-in signals alone
+// passes and says it reads none of the plugin's
+TEST(CliPluginTest, AKeyNoVariantHasFailsThePageAndBuiltInsAloneSaySo)
 {
-    const Plugin pl(
-        {{"p.json",
-          page("phone", "E", cell("\"key:egt\", \"key:oil\", \"key:egt\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_EQ(c.unknown_keys, Strings{"egt"}) << "each key once";
-    EXPECT_TRUE(c.variants.empty());
-    EXPECT_EQ(c.words,
-              "a cell reads key:egt, which no variant of the plugin has");
-    EXPECT_NE(line_of(c).find("\"ok\":false"), std::string::npos);
+    {
+        const Plugin pl(
+            {{"p.json", page("phone", "E",
+                             cell("\"key:egt\", \"key:oil\", \"key:egt\""))}});
+        ASSERT_NE(pl.p, nullptr);
+        const cli::PageCheck c = pl.checks().at(0);
+        EXPECT_EQ(c.unknown_keys, Strings{"egt"}) << "each key once";
+        EXPECT_TRUE(c.variants.empty());
+        EXPECT_EQ(c.words,
+                  "a cell reads key:egt, which no variant of the plugin has");
+        EXPECT_NE(line_of(c).find("\"ok\":false"), std::string::npos);
+    }
+    {
+        const Plugin pl(
+            {{"p.json", page("phone", "E", cell("\"id:2001\", \"id:7002\""))}});
+        ASSERT_NE(pl.p, nullptr);
+        const cli::PageCheck c = pl.checks().at(0);
+        EXPECT_TRUE(c.words.empty()) << c.words;
+        EXPECT_FALSE(c.reads_plugin);
+        EXPECT_EQ(c.variants, (Strings{"base", "turbo"}));
+        EXPECT_NE(line_of(c).find("\"reads_plugin\":false"), std::string::npos);
+    }
 }
 
 TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
@@ -121,20 +135,6 @@ TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
     const cli::PageCheck c = pl.checks().at(0);
     EXPECT_EQ(c.verdict.problem, "damaged");
     EXPECT_EQ(c.words, cli::layout::layout_words(c.verdict));
-}
-
-// A page of built-in signals alone passes and says it reads none of the
-// plugin's
-TEST(CliPluginTest, APageOfBuiltInSignalsAloneSaysSo)
-{
-    const Plugin pl(
-        {{"p.json", page("phone", "E", cell("\"id:2001\", \"id:7002\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_TRUE(c.words.empty()) << c.words;
-    EXPECT_FALSE(c.reads_plugin);
-    EXPECT_EQ(c.variants, (Strings{"base", "turbo"}));
-    EXPECT_NE(line_of(c).find("\"reads_plugin\":false"), std::string::npos);
 }
 
 TEST(CliPluginTest, PagesUnderAnOlderCoreAreWarned)
