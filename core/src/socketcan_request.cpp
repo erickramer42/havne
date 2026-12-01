@@ -468,7 +468,7 @@ void begin_worker(ecuio_socketcan_transport* t, worker_state& w)
     (void)ecuio_take_modules(s, &e, w.modules_seen, now_us(t));
     follow_modules(t, w);
     ecuio_take_test_talk(s, &e, now_us(t));
-    ecuio_conversations_start(s, &e);
+    ecuio_conversations_start(s, &e, now_us(t));
 }
 
 socket_step socket_pass(ecuio_socketcan_transport* t, worker_state& w)

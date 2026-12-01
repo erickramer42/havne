@@ -448,7 +448,7 @@ void begin_worker(ecuio_j2534_transport* t, worker_state& w)
         (void)ecuio_take_modules(t->session, &e, w.modules_seen,
                                  engine_now_us(t));
         (void)j2534_filters_follow(t, false);
-        ecuio_conversations_start(t->session, &e);
+        ecuio_conversations_start(t->session, &e, engine_now_us(t));
     }
 }
 

@@ -500,8 +500,7 @@ def chain_case(cli, writer, lib_path, d):
     sim = BusSim(cli, "mock://sim?values=parked", iface)
     try:
         before, why = codes_on(cli, iface)
-        why = why or chain_reads(cli, package, own + "&probe=0", store,
-                                 security, env)
+        why = why or chain_reads(cli, package, own, store, security, env)
         if why:
             return why
         code, text, err = run(cli, dump, env)

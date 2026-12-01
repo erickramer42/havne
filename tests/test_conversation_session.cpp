@@ -143,6 +143,7 @@ TEST(ConversationSessionTest, ABoundModuleUnlocksAndTheGatedReadRejoins)
     ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
     bench.passes(8);
     ASSERT_EQ(bench.e->chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
+    EXPECT_EQ(bench.sent.front(), engine_talk_test::kEnter);
     EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
     const int32_t gated = 1; /* the bench's second row */
     ASSERT_EQ(bench.e->requests[gated].dropped, ECUIO_DROP_ACCESS);
@@ -182,7 +183,7 @@ TEST(ConversationSessionTest, NoBuiltInSessionStepRunsOnABoundChannel)
         ecuio_engine_session(bench.e.get(), 0x03, ECUIO_ENGINE_KEEPALIVE_US));
     bench.s = b.session.get();
     bench.ecu.now = &bench.now;
-    ecuio_conversations_start(bench.s, bench.e.get());
+    ecuio_conversations_start(bench.s, bench.e.get(), bench.now);
     EXPECT_EQ(bench.e->chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
     bench.passes(6);
     EXPECT_EQ(bench.heard(engine_talk_test::kEnter), 0u);

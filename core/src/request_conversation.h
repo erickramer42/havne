@@ -60,10 +60,10 @@ inline void ecuio_engine_rejoin(ecuio_request_engine* e, uint32_t c,
     }
 }
 
-/* Once before the worker's loop: no built-in session step on a bound
- * channel (ADR-0060 section 4) */
+/* Each begin before the first request: a DID asked ahead of its 10 03
+ * is refused 31 and dropped for good */
 inline void ecuio_conversations_start(ecuio_session_t* s,
-                                      ecuio_request_engine* e)
+                                      ecuio_request_engine* e, int64_t now_us)
 {
     for (uint32_t c = 0; c < e->chan_count && c < ECUIO_MAX_CHANNELS; ++c) {
         e->chans[c].part_written = ((s->part_written.load() >> c) & 1u) != 0;
@@ -81,6 +81,7 @@ inline void ecuio_conversations_start(ecuio_session_t* s,
             ecuio_engine_session_step(e->chans[c],
                                       ECUIO_SESSION_STATE_NOT_ASKED);
         }
+        ecuio_conversation_begin(&t->bound[k].conversation, e, now_us);
     }
 }
 
