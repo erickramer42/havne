@@ -70,31 +70,25 @@ bool playUnder(SessionBridge& bridge, Played& played, const QString& profile,
 
 } // namespace
 
+/* A recording with no values says so on the replay's first line, never
+ * naming its folder; so does a signals.csv that is one long line, which
+ * the connect reads in bounded pieces, never taking the file's size. */
 TEST(BridgeTest, AReplaysFirstLineSaysWhenTheRecordingHoldsNoValues)
 {
-    SessionBridge bridge;
-    Played played;
-    ASSERT_TRUE(playUnder(bridge, played, QStringLiteral("obd2"), true))
-        << played.log.join(QLatin1Char('\n')).toStdString();
-    const QStringList made = played.log.filter(QStringLiteral("recorded under"));
-    ASSERT_EQ(made.size(), 1) << played.log.join(QLatin1Char('\n')).toStdString();
-    EXPECT_TRUE(made.first().contains(QStringLiteral("holds no signal values")))
-        << made.first().toStdString();
-    EXPECT_FALSE(made.first().contains(played.recorded.path()));
-}
-
-/* A signals.csv that is one long line holds no values: the connect reads
- * it in bounded pieces and says so, never taking the file's size. */
-TEST(BridgeTest, AReplayOfAOneLineSignalsCsvSaysItHoldsNoValues)
-{
-    SessionBridge bridge;
-    Played played;
-    ASSERT_TRUE(playUnder(bridge, played, QStringLiteral("obd2"), false, true))
-        << played.log.join(QLatin1Char('\n')).toStdString();
-    const QStringList made =
-        played.log.filter(QStringLiteral("recorded under"));
-    ASSERT_EQ(made.size(), 1)
-        << played.log.join(QLatin1Char('\n')).toStdString();
-    EXPECT_TRUE(made.first().contains(QStringLiteral("holds no signal values")))
-        << made.first().toStdString();
+    for (const bool oneLine : {false, true}) {
+        SCOPED_TRACE(oneLine ? "one long line" : "no values");
+        SessionBridge bridge;
+        Played played;
+        ASSERT_TRUE(playUnder(bridge, played, QStringLiteral("obd2"), !oneLine,
+                              oneLine))
+            << played.log.join(QLatin1Char('\n')).toStdString();
+        const QStringList made =
+            played.log.filter(QStringLiteral("recorded under"));
+        ASSERT_EQ(made.size(), 1)
+            << played.log.join(QLatin1Char('\n')).toStdString();
+        EXPECT_TRUE(
+            made.first().contains(QStringLiteral("holds no signal values")))
+            << made.first().toStdString();
+        EXPECT_FALSE(made.first().contains(played.recorded.path()));
+    }
 }
