@@ -4,6 +4,7 @@
 // Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
+#include "test_paths.h"
 
 /* ---------- The unbound sim (ADR-0055) ---------- */
 

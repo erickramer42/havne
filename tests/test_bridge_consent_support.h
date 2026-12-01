@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <string>
+#include "test_paths.h"
 
 // The bridge, its log, and the plugin imported into the case's store
 struct ConsentCase {

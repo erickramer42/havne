@@ -2,6 +2,7 @@
 // Testing: UNIT: RecorderTest (test_core)
 
 #include "test_recorder_support.h"
+#include "test_paths.h"
 
 /* The writer syncs its files to the storage every 2 s, so a power cut
  * loses at most that */
@@ -60,7 +61,10 @@ struct LoadedFile {
     }
 };
 
-const std::string kExtras = std::string(ECUIO_SIGNAL_FIXTURES) + "/extras.json";
+inline std::string extras()
+{
+    return ECUIO_SIGNAL_FIXTURES + "/extras.json";
+}
 
 /* A recorder opened under root and given file (ecuio_recorder_signal_file)
  * before the session on uri attaches; with no file, set alone, as a set
@@ -165,7 +169,7 @@ TEST(RecorderTest, ASessionNoFileDecodesNamesNone)
 TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
 {
     register_profile();
-    LoadedFile f(kExtras);
+    LoadedFile f(extras());
     ASSERT_NE(f.file, nullptr);
     Root root;
     {
@@ -215,7 +219,7 @@ TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
  * does */
 TEST(RecorderTest, ASignalFileThatCantBeWrittenFailsTheRecording)
 {
-    LoadedFile f(kExtras);
+    LoadedFile f(extras());
     ASSERT_NE(f.file, nullptr);
     Root root;
     ecuio_record_options_t o{};

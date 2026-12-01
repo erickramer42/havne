@@ -22,11 +22,7 @@
 #include <vector>
 
 #include "signal_file_build.h" /* core/src: a variant's bytes */
-
-#ifndef ECUIO_PLUGINS_DIR
-#error                                                                         \
-    "tests/CMakeLists.txt defines ECUIO_PLUGINS_DIR, the repository's plugins/"
-#endif
+#include "test_paths.h"
 
 namespace plugin_test {
 /* A folder package in memory: manifest.json and the files by path */

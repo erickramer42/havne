@@ -38,6 +38,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/recording.h"
 #include "recording_hour.h"
+#include "test_paths.h"
 
 namespace fs = std::filesystem;
 using recording_hour::Hour;
@@ -176,9 +177,9 @@ int usage()
 int main(int argc, char** argv)
 {
     std::string fixture;
-#ifdef ECUIO_REPLAY_FIXTURES
-    fixture = std::string(ECUIO_REPLAY_FIXTURES) + "/2026-10-25-engine-start";
-#endif
+    if (std::getenv("HAVNE_TEST_SOURCE_DIR") != nullptr) {
+        fixture = ECUIO_REPLAY_FIXTURES + "/2026-10-25-engine-start";
+    }
     fs::path scratch = default_scratch();
     std::string open;
     unsigned runs = 5;

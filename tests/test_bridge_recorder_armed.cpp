@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_recorder_support.h"
+#include "test_paths.h"
 
 /* Settings' recordings list: a recording replays under the profile it
  * was recorded with, so a tap leaves nothing to type */
@@ -200,7 +201,7 @@ TEST(BridgeTest, RecordingHoldsEveryValueCoreDecodes)
 {
     const QString uri =
         QStringLiteral("replay://%1/2026-10-25-engine-start?profile=obd2&speed=100")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     constexpr int kFrames = 7074;
 
     QTemporaryDir root;
@@ -516,7 +517,7 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
                         .connectSession(
                             QStringLiteral("replay://%1/2026-10-25-engine-start"
                                            "?profile=obd2&speed=100")
-                                .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES)))
+                                .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
                         .isEmpty());
         EXPECT_EQ(rig.bridge.armedWhy(),
                   QStringLiteral("a replay plays a recording already"));

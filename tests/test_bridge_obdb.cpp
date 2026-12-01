@@ -21,18 +21,19 @@
 #include "ecuio/internal.h" // core's recorder seams (a failed write)
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
+#include "test_paths.h"
 
 // ---- An OBDb set imported in the app (ADR-0051's appendix of 2026-11-06)
 namespace {
 
 QByteArray obdbFixture()
 {
-    return readFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+    return readFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 QUrl obdbUrl()
 {
-    return QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+    return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 } // namespace

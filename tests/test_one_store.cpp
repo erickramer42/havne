@@ -11,6 +11,7 @@
 // case has a settings folder of its own.
 
 #include "test_one_store_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -135,7 +136,7 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
             "Import refused: Not a signal file: only one takes a variant's "
             "place");
 
-        r = read("set.json", readBytes(QStringLiteral(ECUIO_OBDB_FIXTURE)));
+        r = read("set.json", readBytes(QString::fromStdString(ECUIO_OBDB_FIXTURE)));
         EXPECT_FALSE(ok(r));
         r = b.bridge.previewObdbImport(2019, QStringLiteral("Held"));
         EXPECT_FALSE(ok(r)) << "the set isn't held";
@@ -168,7 +169,7 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
 
         // An OBDb set is held, read once: its report converts the held
         // bytes, as often as it is asked, with the file gone
-        const QByteArray set = readBytes(QStringLiteral(ECUIO_OBDB_FIXTURE));
+        const QByteArray set = readBytes(QString::fromStdString(ECUIO_OBDB_FIXTURE));
         ASSERT_FALSE(set.isEmpty());
         r = b.bridge.previewObdbImport(2019, QStringLiteral("Early"));
         EXPECT_FALSE(ok(r)) << "nothing read yet";

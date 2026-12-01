@@ -2,6 +2,7 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "test_recording_view_support.h"
+#include "test_paths.h"
 
 TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
 {
@@ -61,7 +62,10 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
 
 namespace {
 
-const QString kReplayFixtures = QStringLiteral(ECUIO_REPLAY_FIXTURES);
+inline QString replayFixtures()
+{
+    return QString::fromStdString(ECUIO_REPLAY_FIXTURES);
+}
 
 void writeFile(const QString& path, const QByteArray& bytes)
 {
@@ -116,7 +120,7 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
     }
     {
         const QString folder =
-            kReplayFixtures + QStringLiteral("/2026-10-25-engine-start");
+            replayFixtures() + QStringLiteral("/2026-10-25-engine-start");
         RecordingView v;
         v.open(folder);
         EXPECT_EQ(v.state(), RecordingView::Failed)

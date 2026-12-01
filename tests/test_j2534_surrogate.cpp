@@ -10,6 +10,7 @@
 // an x64 test cannot reach into the x86 child's fake instance.
 
 #include "test_j2534_surrogate_support.h"
+#include "test_paths.h"
 
 #ifdef _WIN32
 

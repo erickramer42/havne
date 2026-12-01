@@ -24,6 +24,7 @@
 #include "ecuio/internal.h" // core's recorder seams (a failed write)
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
+#include "test_paths.h"
 
 // ---------------------------------------------------------------------------
 // ADR-0013: the bridge renders the SESSION's profile, not a hardcoded
@@ -430,7 +431,7 @@ TEST(BridgeTest, TheChartKeepsTheFixturesPeak)
 {
     const QString uri =
         QStringLiteral("replay://%1/2026-10-25-engine-start?profile=obd2&speed=100")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     SessionBridge bridge;
     ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
     SignalListModel* model = bridge.signalModel();

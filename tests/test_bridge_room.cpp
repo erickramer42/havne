@@ -1,4 +1,5 @@
 #include "test_bridge_fake_support.h"
+#include "test_paths.h"
 
 #ifdef _WIN32
 

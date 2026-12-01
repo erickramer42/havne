@@ -19,10 +19,7 @@
 #include "sha256.h"            /* core/src: a lineage's hash */
 #include "signal_file_build.h" /* core/src: a variant's bytes */
 #include "plugin_wrap_support.h"
-
-#ifndef ECUIO_TEST_FIXTURES
-#error "tests/CMakeLists.txt defines ECUIO_TEST_FIXTURES, tests/fixtures"
-#endif
+#include "test_paths.h"
 
 using namespace plugin_wrap_test;
 

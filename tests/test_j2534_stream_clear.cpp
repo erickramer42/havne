@@ -6,6 +6,7 @@
 #ifdef _WIN32
 
 #include "new_counter.h"   /* tests: operator new counted per thread */
+#include "test_paths.h"
 
 namespace {
 

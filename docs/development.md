@@ -395,6 +395,13 @@ ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534Adoption|
 matches `BridgeTest.SignalRoleNamesMatchQmlBindings`. The suites and what
 each one covers are listed in [testing.md](testing.md).
 
+A test finds its fixtures and fake binaries through environment variables
+that ctest sets (`HAVNE_TEST_SOURCE_DIR`, and where a case loads them
+`FAKE_J2534_DLL_PATH` and `HAVNE_CLI_PATH`), never through a path compiled
+in: the compiler cache would reuse the object in another tree. A test
+binary run by hand (`test_core.exe --gtest_filter=...`, the benches) needs
+the same variables exported, and aborts naming the one that is missing.
+
 **QML tests** (`test_qml`, Qt Quick Test) load the app's QML module,
 the `app_ui` library, against a real bridge. Each
 `tests/qml/tst_*.qml` file is one ctest case, `QmlTest.<name>`, in a

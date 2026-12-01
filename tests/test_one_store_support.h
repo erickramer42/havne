@@ -30,6 +30,7 @@
 #include <ecuio/obdb.h>
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>
+#include "test_paths.h"
 
 namespace {
 
@@ -196,7 +197,7 @@ inline QByteArray coreWrap(const QByteArray& file)
 
 inline QUrl obdbUrl()
 {
-    return QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+    return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 // The synthetic OBDb set converted for a year and kept for a vehicle

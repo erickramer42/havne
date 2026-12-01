@@ -38,10 +38,7 @@
 #include <ecuio/plugin.h>
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
-
-#ifndef ECUIO_VEHICLEBOOK_CORPUS
-#error "the test target defines ECUIO_VEHICLEBOOK_CORPUS"
-#endif
+#include "test_paths.h"
 
 namespace old_state {
 
@@ -307,7 +304,7 @@ inline QJsonObject factsOf(const QString& id)
 
 inline QString corpus(const QString& name)
 {
-    return QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS "/") + name;
+    return QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/") + name;
 }
 
 inline QString corpusText(const QString& name)

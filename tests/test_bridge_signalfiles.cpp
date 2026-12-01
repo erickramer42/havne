@@ -4,6 +4,7 @@
 // Cases for signal files, plugins, refs and ranges, layout files and the pickers.
 
 #include "test_bridge_signalfiles_support.h"
+#include "test_paths.h"
 
 // ---------------------------------------------------------------------------
 // The vehicles' signal files (ADR-0051), kept as plugins (ADR-0064): each
@@ -160,7 +161,7 @@ TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
     const QString obd2 =
         QStringLiteral(
             "replay://%1/2026-10-25-engine-start?profile=obd2&speed=max")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     ASSERT_TRUE(bridge.connectSession(obd2).isEmpty());
     const QVariantList obd2Rows = modelRows(bridge);
     EXPECT_TRUE(refsOf(obd2Rows).contains(QStringLiteral("id:7003")));
