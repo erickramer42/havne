@@ -187,23 +187,6 @@ TEST(SimAskTest, APendingReplyWaitsItsPendingMs)
     }
 }
 
-// A timing item aimed at a module the car hasn't is refused at create
-// as a fault's is, naming the modules it has
-TEST(SimTest, ATimingsAimNeedsItsModule)
-{
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound("mock://sim?cf=800@7E9", 0, &sim),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "cf: an item @7E9 aims at a module the simulated car "
-                 "hasn't; it answers on 7E8");
-    EXPECT_EQ(
-        ecuio_sim_create_unbound("mock://sim?modules=2&cf=800@7E9", 0, &sim),
-        ECUIO_OK);
-    ecuio_sim_destroy(sim);
-}
-
 // busy= and bus=: each module's way with a busy request, the bus's rate,
 // a frame's time on it, and a reply's frames after its first
 TEST(SimTimingTest, TheBusyAndBusKeys)
@@ -241,8 +224,10 @@ TEST(SimTimingTest, TheBusyAndBusKeys)
 }
 
 // An unbound sim has no bus to time: bus= is refused with the URI,
-// before its profile is looked up
-TEST(SimTest, ABusNeedsABus)
+// before its profile is looked up. A timing item aimed at a module the
+// car hasn't is refused at create as a fault's is, naming the modules it
+// has
+TEST(SimTest, ABusNeedsABusAndAnAimItsModule)
 {
     ecuio_sim_t* sim = nullptr;
     EXPECT_EQ(ecuio_sim_create_unbound("mock://sim?bus=500", 0, &sim),
@@ -254,6 +239,17 @@ TEST(SimTest, ABusNeedsABus)
     EXPECT_EQ(ecuio_sim_create_unbound(
                   "mock://sim?profile=sim-timing-none&bus=500", 0, &sim),
               ECUIO_ERR_BAD_URI);
+
+    EXPECT_EQ(ecuio_sim_create_unbound("mock://sim?cf=800@7E9", 0, &sim),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(sim, nullptr);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "cf: an item @7E9 aims at a module the simulated car "
+                 "hasn't; it answers on 7E8");
+    EXPECT_EQ(
+        ecuio_sim_create_unbound("mock://sim?modules=2&cf=800@7E9", 0, &sim),
+        ECUIO_OK);
+    ecuio_sim_destroy(sim);
 }
 
 // busy=: a request that comes before a module's last reply is over is
