@@ -2855,3 +2855,19 @@ block (154 ms against Havne's 151 ms).
   | `ecuio_operation_state_t`'s `bytes_total`, `bytes_done`, `pass` | Meaning | The image once, not twice; `pass` is 1 or 0 |
   | `ECUIO_OPERATION_PHASE_COMPARING`, `ECUIO_OPERATION_END_DIFFER`, `differ_offset` | Meaning | Never given; the values stay |
   | A copy's `"passes"` | Format | 1 written; 1 or 2 read |
+
+### Appendix: a module's begin before its first request (2026-11-30)
+
+Each worker sent its first request before its first pass stepped the
+bound modules, so a gated DID went out in the default session ahead of
+the begin's `10 03`. A module that serves the DID only in the extended
+session refuses it `7F 22 31`, and with the probe on that refusal drops
+the row for good: only a `33` rejoins, and only after an unlock.
+
+- **Each bound module is begun before the worker's loop**, beside the
+  undoing of a built-in session step on its channel. A begin answering
+  3 puts the channel's `10 03` ahead of every row; one answering 0
+  leaves the rows to the default session, as the module chose.
+- **No row waits on a timer.** The entry's answer releases the rows, as
+  it does for the URI's session; a refused or unanswered entry reads on
+  in default, as ADR-0060 says.
