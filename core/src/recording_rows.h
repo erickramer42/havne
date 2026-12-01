@@ -15,6 +15,8 @@
 #ifndef ECUIO_RECORDING_ROWS_H
 #define ECUIO_RECORDING_ROWS_H
 
+#include "civil_days.h"
+
 #include <clocale>
 #include <cmath>
 #include <cstddef>
@@ -617,18 +619,6 @@ inline bool parse_header_label(const char* text, size_t n, header_label& l,
     return true;
 }
 
-/* Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's
- * days_from_civil) */
-inline int64_t days_from_civil(int64_t y, unsigned m, unsigned d)
-{
-    y -= m <= 2 ? 1 : 0;
-    const int64_t era = (y >= 0 ? y : y - 399) / 400;
-    const auto yoe = static_cast<unsigned>(y - era * 400);
-    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + static_cast<int64_t>(doe) - 719468;
-}
-
 /* A copy's header line value, "<file>," and 64 lowercase hex digits (the
  * signal file's, the conditions'): the digits into hex */
 inline bool parse_named_file(const char* p, size_t n, const char* file,
@@ -786,9 +776,9 @@ inline bool parse_utc(const char* p, size_t n, uint64_t* out)
         s > 60) {
         return false;
     }
-    const int64_t days =
-        days_from_civil(static_cast<int64_t>(y), static_cast<unsigned>(mo),
-                        static_cast<unsigned>(d));
+    const int64_t days = ecuio_civil::days_from_civil(static_cast<int64_t>(y),
+                                                      static_cast<unsigned>(mo),
+                                                      static_cast<unsigned>(d));
     if (days < 0) {
         return false;
     }

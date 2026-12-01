@@ -5,6 +5,7 @@
 // The words the model holds, each ECU's facts, the key values, and the
 // number and time texts (health.h's fixed and utc_text).
 
+#include "civil_days.h"
 #include "health_model.h"
 
 #include "pid_support.h" /* ecuio_service01_keyed */
@@ -466,27 +467,18 @@ std::string utc_text(uint64_t utc_us)
        stamp (a header's garbage) reads as it */
     constexpr uint64_t kLastUs = 253402300799999999u;
     utc_us = (std::min)(utc_us, kLastUs);
-    /* Civil from days (Howard Hinnant's algorithm), no gmtime */
     const uint64_t secs = utc_us / 1000000u;
-    const int64_t days = static_cast<int64_t>(secs / 86400u);
     const uint64_t rem = secs % 86400u;
-    const int64_t z = days + 719468;
-    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
-    const auto doe = static_cast<uint64_t>(z - era * 146097);
-    const uint64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const int64_t y = static_cast<int64_t>(yoe) + era * 400;
-    const uint64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const uint64_t mp = (5 * doy + 2) / 153;
-    const uint64_t d = doy - (153 * mp + 2) / 5 + 1;
-    const uint64_t mo = mp < 10 ? mp + 3 : mp - 9;
+    int y = 1970;
+    unsigned mo = 1;
+    unsigned d = 1;
+    ecuio_civil::civil_from_days(static_cast<int64_t>(secs / 86400u), &y, &mo,
+                                 &d);
     /* Each field's remainder changes no value in range: it lets the
        compiler bound the widths (GCC's -Wformat-truncation) */
     char b[32];
     std::snprintf(b, sizeof b, "%04u-%02u-%02uT%02u:%02u:%02uZ",
-                  static_cast<unsigned>(
-                      static_cast<uint64_t>(y + (mo <= 2 ? 1 : 0)) % 10000u),
-                  static_cast<unsigned>(mo % 100),
-                  static_cast<unsigned>(d % 100),
+                  static_cast<unsigned>(y) % 10000u, mo % 100, d % 100,
                   static_cast<unsigned>(rem / 3600 % 100),
                   static_cast<unsigned>(rem % 3600 / 60),
                   static_cast<unsigned>(rem % 60));

@@ -19,6 +19,7 @@
 // partial goes the way every failure takes.
 
 #include "candump.h"
+#include "civil_days.h"
 #include "csv_guess.h"
 #include "csv_import.h"
 #include "error_detail.h"
@@ -153,21 +154,6 @@ std::string joined(const std::vector<std::string>& names)
     return out;
 }
 
-/* Days since 1970-01-01 to a civil date (Howard Hinnant's
- * days_from_civil, inverted), so no gmtime, which isn't thread-safe */
-void civil(int64_t days, int* y, unsigned* m, unsigned* d)
-{
-    days += 719468;
-    const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-    const auto doe = static_cast<unsigned>(days - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp = (5 * doy + 2) / 153;
-    *d = doy - (153 * mp + 2) / 5 + 1;
-    *m = mp < 10 ? mp + 3 : mp - 9;
-    *y = static_cast<int>(static_cast<int64_t>(yoe) + era * 400 + (*m <= 2));
-}
-
 /* A UTC time: "yyyy-MM-ddTHH:mm:ss.zzz" (date_t 'T') or with a space */
 std::string utc_text(uint64_t us, char between)
 {
@@ -175,7 +161,7 @@ std::string utc_text(uint64_t us, char between)
     int y = 0;
     unsigned mo = 0;
     unsigned d = 0;
-    civil(static_cast<int64_t>(s / 86400), &y, &mo, &d);
+    ecuio_civil::civil_from_days(static_cast<int64_t>(s / 86400), &y, &mo, &d);
     const uint64_t in_day = s % 86400;
     char buf[48];
     std::snprintf(buf, sizeof buf, "%04d-%02u-%02u%c%02u:%02u:%02u.%03u", y, mo,
