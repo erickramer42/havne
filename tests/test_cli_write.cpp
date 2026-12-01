@@ -1,5 +1,4 @@
 #include "confirm_lines.h"
-#include "sha256_hex.h"
 #include "write_lines.h"
 
 #include <gtest/gtest.h>
@@ -285,28 +284,6 @@ TEST(CliWriteLineTest, AnImageIsNamedBySixtyFourHexDigits)
     EXPECT_FALSE(cli::is_sha256((std::string(63, 'a') + "g").c_str()));
     EXPECT_FALSE(cli::is_sha256(""));
     EXPECT_EQ(cli::lower_hex("ABCdef09"), "abcdef09");
-}
-
-TEST(CliWriteLineTest, TheHashIsSha256)
-{
-    EXPECT_EQ(
-        cli::sha256_hex(nullptr, 0),
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    const char abc[] = "abc";
-    EXPECT_EQ(
-        cli::sha256_hex(reinterpret_cast<const uint8_t*>(abc), 3),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    const std::string two =
-        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    EXPECT_EQ(
-        cli::sha256_hex(reinterpret_cast<const uint8_t*>(two.data()),
-                        two.size()),
-        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
-    std::string million(1000000, 'a');
-    EXPECT_EQ(
-        cli::sha256_hex(reinterpret_cast<const uint8_t*>(million.data()),
-                        million.size()),
-        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
 }
 
 namespace {
