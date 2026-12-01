@@ -64,8 +64,7 @@ jobs:
           upload: never
           output: sarif-results
 
-      # paths-ignore skips only interpreted languages, so the compiled analysis
-      # reports the vendored runtime; third_party/wamr_port.c is Havne's own and stays
+      # paths-ignore skips only interpreted languages; wamr_port.c is Havne's own and stays
       - name: Drop third_party/wamr from the results
         env:
           SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
