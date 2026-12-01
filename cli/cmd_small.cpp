@@ -35,19 +35,51 @@ namespace {
 // outcome, the read after it
 constexpr auto kClearWait = std::chrono::seconds(30);
 
-int clear_ended(Output& out, ecuio_session_t* session,
-                const cli::ClearResult& r)
+void say_no_engine_speed(ecuio_session_t* session, bool uds)
 {
+    uint32_t engine = 0;
+    bool wide = false;
+    ecuio_channel_decl_t m{};
+    for (uint32_t c = 0; ecuio_session_get_module(session, c, &m) == ECUIO_OK;
+         ++c) {
+        wide = wide || m.rx_id > 0x7FFu;
+        const bool functional = m.tx_id == 0x7DFu || m.tx_id == 0x18DB33F1u;
+        if (engine == 0 && !functional &&
+            (m.rx_id == ECUIO_OBD2_ECU_ARB_ID ||
+             m.rx_id == ECUIO_OBD2_ECU_ARB_ID_29BIT)) {
+            engine = m.rx_id;
+        }
+    }
+    if (engine != 0) {
+        std::fprintf(stderr,
+                     "havne-cli: the engine ECU (0x%X) gave no engine speed, "
+                     "so nothing was sent: turn the ignition on and clear "
+                     "again, or pass --engine-running to clear without it\n",
+                     static_cast<unsigned>(engine));
+    } else if (uds) {
+        std::fprintf(stderr,
+                     "havne-cli: no engine speed came, so nothing was sent: "
+                     "turn the ignition on and add the engine ECU to the URI "
+                     "(did=%X:<DID>), or pass --engine-running to clear "
+                     "without it\n",
+                     static_cast<unsigned>(wide ? ECUIO_OBD2_ECU_ARB_ID_29BIT
+                                                : ECUIO_OBD2_ECU_ARB_ID));
+    } else {
+        std::fprintf(stderr, "havne-cli: no engine ECU answered, so nothing "
+                             "was sent: pass --engine-running to clear "
+                             "without an engine speed\n");
+    }
+}
+
+int clear_ended(Output& out, ecuio_session_t* session,
+                const cli::ClearResult& r, bool uds)
+{
+    if (r.no_engine_speed) {
+        say_no_engine_speed(session, uds);
+    }
     ecuio_session_destroy(session);
     if (out.failed) {
         return ended(out, kExitOk);
-    }
-    if (r.no_engine_speed) {
-        std::fprintf(stderr,
-                     "havne-cli: no engine speed came, so nothing was sent: "
-                     "turn the ignition on and add the engine module to the "
-                     "URI (did=7E8:<DID>), or pass --engine-running to clear "
-                     "without it\n");
     }
     char buf[256];
     cli::Line l(buf, sizeof buf);
@@ -100,7 +132,7 @@ int run_clear_command(const char* uri, uint32_t flags)
     io.stop = [] { return g_interrupted.load(); };
     const cli::ClearResult r =
         cli::run_clear(session, channels, flags, io, kClearWait);
-    return clear_ended(out, session, r);
+    return clear_ended(out, session, r, false);
 }
 
 namespace {
@@ -190,7 +222,7 @@ int run_module_clear_command(const ModuleClearArgs& args)
     };
     const cli::ClearResult r = cli::run_module_clear(
         session, channels, args.group, args.flags, io, kClearWait);
-    return clear_ended(out, session, r);
+    return clear_ended(out, session, r, true);
 }
 
 // A typed VIN's decode (ADR-0043), offline: spaces dropped and upper
