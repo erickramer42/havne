@@ -172,31 +172,38 @@ TEST_F(SimGatewayBusTest, ASixteenByteSeedsKeyOpensTheModule)
 }
 
 // sa_delay on the bus: the third wrong key locks it out, a 27 inside the
-// delay is 37 (counted too early), one after it is answered
+// delay is 37 (counted too early), one after it is answered; under never
+// the right key after the delay is one more wrong key, locking again
 TEST_F(SimGatewayBusTest, TheLockoutsDelayRunsOnTheBus)
 {
-    Sim sim(kBase + "&sa=key&sa_delay=200&route=reads:gated");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Fd gw = vcan_bus::open_isotp(kGw, kGwReply);
-    ASSERT_TRUE(gw.ok());
-    EXPECT_EQ(ask_on(gw, {0x10, 0x03}).at(0), 0x50);
-    for (int k = 0; k < 3; ++k) {
-        Bytes key = made_up_key(ask_on(gw, {0x27, 0x01}));
-        key.back() ^= 0x01;
-        EXPECT_EQ(ask_on(gw, key),
-                  (Bytes{0x7F, 0x27, static_cast<uint8_t>(k < 2 ? 0x35 : 0x36)}));
+    for (const bool never : {false, true}) {
+        SCOPED_TRACE(never);
+        Sim sim(kBase + (never ? "&sa=never:200" : "&sa=key&sa_delay=200") +
+                "&route=reads:gated");
+        ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
+        Fd gw = vcan_bus::open_isotp(kGw, kGwReply);
+        ASSERT_TRUE(gw.ok());
+        EXPECT_EQ(ask_on(gw, {0x10, 0x03}).at(0), 0x50);
+        for (int k = 0; k < 3; ++k) {
+            Bytes key = made_up_key(ask_on(gw, {0x27, 0x01}));
+            key.back() ^= 0x01;
+            EXPECT_EQ(
+                ask_on(gw, key),
+                (Bytes{0x7F, 0x27, static_cast<uint8_t>(k < 2 ? 0x35 : 0x36)}));
+        }
+        const auto locked = std::chrono::steady_clock::now();
+        EXPECT_EQ(ask_on(gw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}));
+        EXPECT_LT(std::chrono::steady_clock::now() - locked, 150ms)
+            << "the 37 must come inside the delay to judge it";
+        std::this_thread::sleep_until(locked + 300ms);
+        const Bytes seed = ask_on(gw, {0x27, 0x01});
+        ASSERT_EQ(seed.size(), 6u) << "answered after the delay";
+        EXPECT_EQ(ask_on(gw, made_up_key(seed)),
+                  never ? (Bytes{0x7F, 0x27, 0x36}) : (Bytes{0x67, 0x02}));
+        const ecuio_sim_gateway_t g = sim.gateway();
+        EXPECT_EQ(g.lockouts, never ? 2u : 1u);
+        EXPECT_EQ(g.too_early, 1u);
     }
-    const auto locked = std::chrono::steady_clock::now();
-    EXPECT_EQ(ask_on(gw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}));
-    EXPECT_LT(std::chrono::steady_clock::now() - locked, 150ms)
-        << "the 37 must come inside the delay to judge it";
-    std::this_thread::sleep_until(locked + 300ms);
-    const Bytes seed = ask_on(gw, {0x27, 0x01});
-    ASSERT_EQ(seed.size(), 6u) << "answered after the delay";
-    EXPECT_EQ(ask_on(gw, made_up_key(seed)), (Bytes{0x67, 0x02}));
-    const ecuio_sim_gateway_t g = sim.gateway();
-    EXPECT_EQ(g.lockouts, 1u);
-    EXPECT_EQ(g.too_early, 1u);
 }
 
 // A frame from another node on the gateway's reply ID silences the sim
