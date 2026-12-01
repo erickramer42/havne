@@ -151,7 +151,14 @@ builds in its arch's environment with `HAVNE_BUILD_JOBS` compilers
 setting, default 4: a `/Z7` link takes gigabytes), and before the build it makes sure the
 sccache server lists every worktree in `SCCACHE_BASEDIRS` (the server
 reads it only at start, and without it a file compiled in another
-checkout never hits). A Visual Studio tree builds as before.
+checkout never hits). A hit replays the `/showIncludes` lines of the checkout that
+compiled the entry first, and Ninja would record that checkout's headers as the
+object's dependencies, so a header edited here would not rebuild it: CMake puts
+`scripts/ninja_deps.py run` in front of sccache, which rewrites every checkout's
+root in the compiler's output to this tree's. `verify.sh` removes the objects of
+a tree that already recorded another checkout's headers before the build and
+fails when one is still recorded after it (`ninja_deps.py check <tree>` by hand).
+A Visual Studio tree builds as before.
 
 **Reproducible Release builds.** `HAVNE_REPRODUCIBLE` (on by default, MSVC
 Release) adds `-Brepro` and `-d1trimfile:` (the dash spelling, which sccache accepts; spell any new MSVC compile option so), and the link option `/Brepro`, so two builds of one commit
