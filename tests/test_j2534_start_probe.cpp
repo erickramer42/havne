@@ -46,10 +46,9 @@ protected:
 
 } // namespace
 
-/* The adapter's first write is the functional 01 00, at attach, before
- * the worker starts; the engine ECU's answer makes it RANGE */
 TEST_F(J2534ProbeTest, TheProbeIsOneFunctionalWriteAtTheStart)
 {
+    SessionLogDir logs;
     ASSERT_NO_FATAL_FAILURE(create("?identify=0&diagnose=0"));
     unsigned long writes = 0;
     get_write_count(&writes);
@@ -64,6 +63,14 @@ TEST_F(J2534ProbeTest, TheProbeIsOneFunctionalWriteAtTheStart)
     EXPECT_EQ(wbuf[4], 0x01u);
     EXPECT_EQ(wbuf[5], 0x00u);
     EXPECT_NE(reasons(0) & ECUIO_MODULE_REASON_RANGE, 0u);
+    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
+    ecuio_session_destroy(session);
+    session = nullptr;
+    const std::string log = logs.text();
+    EXPECT_NE(log.find("emissions probe: 1 functional 01 00 in "),
+              std::string::npos)
+        << log;
+    EXPECT_NE(log.find("answered by 7E8"), std::string::npos) << log;
 }
 
 /* A set that doesn't declare the engine ECU gains it as a module, its
@@ -87,22 +94,6 @@ TEST_F(J2534ProbeTest, AnUndeclaredAnswererJoinsTheTable)
     ASSERT_NO_FATAL_FAILURE(create("?filter=0x7B8&identify=0&diagnose=0"));
     ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
     EXPECT_EQ(info.module_count, 1u);
-}
-
-/* The probe's time and answerers go in the session log */
-TEST_F(J2534ProbeTest, TheProbeWritesItsLineInTheSessionLog)
-{
-    SessionLogDir logs;
-    create("?identify=0&diagnose=0");
-    ASSERT_NE(session, nullptr);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-    session = nullptr;
-    const std::string log = logs.text();
-    EXPECT_NE(log.find("emissions probe: 1 functional 01 00 in "),
-              std::string::npos)
-        << log;
-    EXPECT_NE(log.find("answered by 7E8"), std::string::npos) << log;
 }
 
 /* A probe no module answers (the engine ECU absent) leaves the engine

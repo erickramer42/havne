@@ -176,23 +176,14 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
 
 TEST(J2534StreamTest, DefaultProfileIsObd2)
 {
-    /* SLICE 2 FLIP: j2534:// with no override selects the obd2 set:
-     * decode + multi-PID scheduler. Create/destroy without start: the
-     * assertion is about selection, not streaming, so no filter
-     * coupling fires (coupling lives in session_start). */
     const std::string uri = std::string("j2534://") + FAKE_J2534_DLL_PATH;
     ecuio_session_t* session = nullptr;
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK);
     EXPECT_EQ(ecuio_session_signal_set(session), ecuio_obd2_signal_set());
     ecuio_session_destroy(session);
-}
 
-TEST(J2534StreamTest, UnknownProfileRejectedAtCreate)
-{
-    const std::string uri = std::string("j2534://") + FAKE_J2534_DLL_PATH
-                          + "?profile=bogus";
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create(uri.c_str(), &session),
+    session = nullptr;
+    EXPECT_EQ(ecuio_session_create((uri + "?profile=bogus").c_str(), &session),
               ECUIO_ERR_UNKNOWN_PROFILE);
     EXPECT_EQ(session, nullptr);
 }

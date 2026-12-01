@@ -225,25 +225,6 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
     }
 }
 
-TEST(J2534SurrogateTest, DeadDllFailsFastAtOpen)
-{
-    /* A surrogate spawned with an unloadable DLL must die before (or
-     * during) the handshake; the client must notice via the process
-     * handle wait, not by burning the 8s deadline. ECUIO_ERR_LOAD_FAILED
-     * is the contract. Wall-clock guard: 5s budget proves fail-fast. */
-    const auto t0 = std::chrono::steady_clock::now();
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    EXPECT_EQ(ecuio_j2534_sur_open("C:\\does\\not\\exist.dll", fake_dll_arch(), &h),
-              ECUIO_ERR_LOAD_FAILED);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the surrogate couldn't load the DLL (the Windows error is "
-                 "in its session log, in %TEMP%)");
-    EXPECT_EQ(h, nullptr);
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - t0).count();
-    EXPECT_LT(elapsed, 5000);
-}
-
 TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
 {
     {

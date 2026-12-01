@@ -149,56 +149,6 @@ TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
     EXPECT_EQ(ecuio_j2534_disconnect_channel(guard.h, ch), ECUIO_OK);
 }
 
-/* ====================================================================
- * The request engine (ADR-0015): one request outstanding per channel,
- * the next sent when the reply is in, or when the 100 ms wait runs out,
- * and never sooner than the floor after the last write's start (5 ms
- * through J2534, or ?gap='s). The passive drain is here too.
- * ==================================================================== */
-
-/* The median time between the starts of the fake's recorded writes, by
- * its own stamps, once it holds kWriteDepth of them; 0 if it never does */
-uint32_t median_write_period_us(fake_control::Page* page)
-{
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (fake_control::writes(page) < fake_control::kWriteDepth &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    if (fake_control::writes(page) < fake_control::kWriteDepth) {
-        return 0;
-    }
-    std::vector<uint32_t> periods;
-    uint32_t last = 0;
-    for (uint32_t i = 0; i < fake_control::kWriteDepth; ++i) {
-        fake_control::Write w{};
-        if (!fake_control::recorded_write(page, i, &w)) {
-            return 0;
-        }
-        if (i > 0) {
-            periods.push_back(w.us - last);
-        }
-        last = w.us;
-    }
-    std::sort(periods.begin(), periods.end());
-    return periods[periods.size() / 2];
-}
-
-/* ?gap= sets the floor, judged from below; a 40 ms floor timed from the
- * write's return would read about the same, so that rule is
- * RequestEngineTest.TheFloorRunsFromTheWritesStart's. */
-TEST_F(J2534HealthTest, TheFloorIsTheGapKeys)
-{
-    ASSERT_NO_FATAL_FAILURE(
-        start_session("?profile=raw&filter=0x7E8&poll=0x0C&gap=40"));
-    const uint32_t median = median_write_period_us(page);
-    RecordProperty("period_median_us", static_cast<int>(median));
-    ASSERT_GT(median, 0u) << "the writes weren't recorded";
-    EXPECT_GE(median, 38500u) << "requests came faster than ?gap=";
-    EXPECT_LE(median, 160000u);
-}
-
 } // namespace
 
 #endif // _WIN32

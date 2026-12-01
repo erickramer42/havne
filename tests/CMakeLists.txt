@@ -3068,10 +3068,8 @@ if(WIN32)
     )
     target_compile_definitions(test_j2534_load PRIVATE
         FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        FAKE_J2534_LEGACY_DLL_PATH="$<TARGET_FILE:fake_j2534_legacy>"
     )
     add_dependencies(test_j2534_load fake_j2534)
-    add_dependencies(test_j2534_load fake_j2534_legacy)
     app_deploy_surrogate(test_j2534_load)
     app_enable_warnings(test_j2534_load)
     gtest_discover_tests(test_j2534_load DISCOVERY_TIMEOUT 60

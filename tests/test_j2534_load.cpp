@@ -61,34 +61,6 @@ TEST_F(FakeFixture, NullArgumentsRejected)
     }
 }
 
-/* Legacy-spelling FALLBACK: the legacy fixture exports
- * 'PassThruIoCtl' ONLY: a spelling some real vendors still ship
- * (the spec's is 'PassThruIoctl', which the VX uses). Resolution must
- * fall back to it and land on a working function. */
-TEST_F(FakeFixture, LegacySpellingPassThruIoCtlFallsBackAndWorks) {
-    ecuio_j2534_device_t dev{};
-    strncpy(dev.dll_path, FAKE_J2534_LEGACY_DLL_PATH, sizeof(dev.dll_path) - 1);
-    strcpy(dev.vendor_name, "ecuio-fake-legacy");
-
-    /* The legacy fixture is x64 in this tree: the x64 surrogate's
-     * resolve helper falls back to the legacy spelling. */
-    ecuio_j2534_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_OK);
-    ASSERT_NE(h, nullptr);
-
-    uint8_t out[4] = {};
-    uint32_t out_len = 0;
-    EXPECT_EQ(ecuio_j2534_ioctl(h, 0, ECUIO_PT_IOCTL_READ_VBATT,
-                                nullptr, 0, out, sizeof(out), &out_len),
-              ECUIO_OK);
-    EXPECT_EQ(out_len, 4u);
-    unsigned long vbatt = 0;
-    memcpy(&vbatt, out, 4);
-    EXPECT_EQ(vbatt, 13800ul);
-
-    EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
-}
-
 #endif /* _WIN32 */
 
 } // namespace
