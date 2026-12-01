@@ -7,6 +7,8 @@
 
 #include "sha256.h"
 
+#include "ecuio/plugin.h"
+
 #include <gtest/gtest.h>
 
 #include <string>
@@ -43,6 +45,16 @@ TEST(Sha256Test, TheStandardsExamplesHashAsItSays)
     EXPECT_EQ(
         ecuio_sha256::hex_of(million.data(), million.size()),
         "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+    uint8_t d[32];
+    ASSERT_EQ(ecuio_sha256_digest(reinterpret_cast<const uint8_t*>(two.data()),
+                                  two.size(), d),
+              ECUIO_OK);
+    EXPECT_EQ(ecuio_sha256::hex(d),
+              ecuio_sha256::hex_of(two.data(), two.size()));
+    ASSERT_EQ(ecuio_sha256_digest(nullptr, 0, d), ECUIO_OK);
+    EXPECT_EQ(ecuio_sha256::hex(d), ecuio_sha256::hex_of("", 0));
+    EXPECT_EQ(ecuio_sha256_digest(nullptr, 1, d), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_sha256_digest(d, 1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 }
 
 TEST(Sha256Test, PiecesHashAsTheWhole)

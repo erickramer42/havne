@@ -1133,6 +1133,10 @@ ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
                                                 const uint8_t** bytes,
                                                 uint64_t* length);
 
+/* out: 32 bytes; NULL out, or NULL bytes with a length: NULL_ARGUMENT */
+ecuio_status_t ecuio_sha256_digest(const uint8_t* bytes, size_t length,
+                                   uint8_t* out);
+
 /*
  * Making and changing a packed plugin (ADR-0064): a signal file wrapped
  * into a plugin of one variant, and a packed plugin's text with a
