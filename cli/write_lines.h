@@ -5,8 +5,8 @@
 #include "jsonl.h"
 #include "operation_words.h"
 
+#include "ecuio/core.h"
 #include "ecuio/operation.h"
-#include "ecuio/plugin.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -122,7 +122,7 @@ inline bool is_sha256(const char* text)
 
 inline std::string sha256_hex(const uint8_t* p, size_t n)
 {
-    uint8_t d[32];
+    uint8_t d[32] = {};
     ecuio_sha256_digest(p, n, d);
     static const char digits[] = "0123456789abcdef";
     std::string out;
