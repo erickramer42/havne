@@ -15,8 +15,9 @@
 # classify prints plan=full|areas|qml|none, reason=, tidy=yes|no and tidy_why=,
 # and for plan=areas also regex= (the ctest -R that runs the areas' suites) and
 # cross=yes|no (whether the x86 steps apply). Areas are the table below: a
-# path in core/src, cli/, app/ or a test file maps to the groups of suites that
-# read its output; a path the table doesn't name takes the full run. plan=qml
+# path in core/src, cli/, app/, a test file or one of the public headers named
+# below maps to the groups of suites that read its output; a path the table
+# doesn't name, a header added later among them, takes the full run. plan=qml
 # also prints a regex= when every QML path is a tests/qml test file or kit:
 # the QmlTest of each file that is, or derives from, a changed one.
 # suite prints the regex, then one line per name: the name, a tab and that
@@ -62,9 +63,10 @@ def classify_path(path):
 # dot) matches names its group; a name matching none is "engine", so a new
 # suite is run by every area that runs the engine.
 GROUPS = [
-    ("pkg", r"(Python|Wheel|Example|Notices|Sbom|Docs|Tidy|VerifyScope|Golden|RecordingCompare"
-            r"|AbiReport|ApiCheck|PlainTextPin|VpicWmi|DtcTitles|Required|Exports|SchemaKeys"
-            r"|SchemaFixtures|ProbeNotes|CtestIncludeNames|DiscoveryTimeout)\w*|c_abi\w*"),
+    ("abi", r"(Python|Exports|SchemaKeys)\w*|c_abi\w*"),
+    ("pkg", r"(Wheel|Example|Notices|Sbom|Docs|Tidy|VerifyScope|Golden|RecordingCompare"
+            r"|AbiReport|ApiCheck|PlainTextPin|VpicWmi|DtcTitles|Required"
+            r"|SchemaFixtures|ProbeNotes|CtestIncludeNames|DiscoveryTimeout)\w*"),
     ("elm", r"(Elm327|SerialPorts|CliElm327)\w*"),
     ("j2534", r"(J2534\w*|FakeFixture)"),
     ("can", r"(SocketCan|IsoTp|Vcan|SimBus|SimCarBus|CliCan)\w*"),
@@ -77,8 +79,8 @@ GROUPS = [
               r"|FramesRead|Import\w*|Csv\w*|Candump|CheckRules|Health\w*)Test"),
     ("signals", r"(Signal\w*|Computed\w*|Condition\w*|Plugin\w*|Base64|Json)Test"),
 ]
-# every group but pkg: what a change to the engine can reach (pkg's suites read
-# the public ABI and the packages, which a public header or a build file changes)
+# every group but abi and pkg: what a change to the engine can reach (abi's
+# suites read the public headers, pkg's the packages)
 INNER = ["engine", "files", "signals", "elm", "j2534", "can", "bridge", "cli", "qml"]
 
 # (path pattern, areas) in order, first match wins; an area is (groups, qml)
@@ -100,7 +102,12 @@ AREA_TABLE = [
     (r"core/src/(request_|obd2|uds_|pid_support|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
      r"|security_|tier2|profile_|diagnostics|vin|health|host_clock|queue|pull_queue|precise_wait)",
      ENGINE_WIDE),
-    (r"core/include/ecuio/internal\.h", ENGINE_WIDE),
+    (r"core/include/ecuio/(internal|j2534)\.h$", area(INNER + ["abi"], "all", True)),
+    (r"core/include/ecuio/(j2534_surrogate|surrogate_protocol)\.h$",
+     area(["j2534", "bridge", "abi"], "j2534", True)),
+    (r"core/include/ecuio/stream\.h$", area(["elm", "bridge", "qml", "abi"], "all", True)),
+    (r"core/include/ecuio/serial\.h$", area(["elm", "bridge", "cli", "qml", "abi"], "all", True)),
+    (r"core/include/ecuio/socketcan\.h$", area(["can", "bridge", "cli", "qml", "abi"], "all", True)),
     (r"cli/[^/]*\.(cpp|h)$", area(["cli"], "none", False)),
     (r"app/[^/]*\.(cpp|h|mm)$", area(["bridge", "qml"], "all", False)),
     (r"tests/test_elm327", area(["elm"])),
@@ -408,7 +415,25 @@ def selftest():
           ["BridgeTest.x", "QmlTest.home", "Elm327SessionTest.x", "RequestEngineTest.x"]), True)
     check("the engine skips python and the sandbox", any(re.search(regex, n) for n in
           ["PythonTest.x", "SandboxTest.x", "c_abi"]), False)
-    check("a public header is full", areas("core/include/ecuio/core.h")[0], FULL)
+    mapped = {"internal.h", "j2534.h", "j2534_surrogate.h", "surrogate_protocol.h", "stream.h",
+              "serial.h", "socketcan.h"}
+    headers = sorted(os.listdir(os.path.join(root, "core", "include", "ecuio")))
+    for h in headers:
+        got = areas("core/include/ecuio/" + h)
+        check("header " + h, got[0], AREAS if h in mapped else FULL)
+        if h in mapped:
+            check("header " + h + " reaches the ABI suites",
+                  all(re.search(got[1], n) for n in ["c_abi", "ExportsTest.x", "PythonTest.x"]), True)
+            check("header " + h + " takes the cross-arch steps", got[2], True)
+    check("a header added later is full", areas("core/include/ecuio/new_thing.h")[0], FULL)
+    check("a name that only starts like a header is full", areas("core/include/ecuio/serial.hpp")[0], FULL)
+    check("a header beside a mapped path is full", areas("core/include/ecuio/serial.h", "core/include/ecuio/core.h")[0], FULL)
+    check("serial.h runs the elm, bridge and cli suites", all(re.search(areas("core/include/ecuio/serial.h")[1], n)
+          for n in ["Elm327SessionTest.x", "BridgeTest.x", "CliLogRunTest.x"]), True)
+    check("serial.h skips the J2534 suites", bool(re.search(areas("core/include/ecuio/serial.h")[1], "J2534HealthTest.x")), False)
+    check("a surrogate header runs the J2534 suites and skips the elm ones",
+          (bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "J2534HealthTest.x")),
+           bool(re.search(areas("core/include/ecuio/surrogate_protocol.h")[1], "Elm327SessionTest.x"))), (True, False))
     check("an unlisted core file is full", areas("core/src/core.cpp")[0], FULL)
     check("an unlisted test file is full", areas("tests/fake_ecu.h")[0], FULL)
     check("one unlisted path makes it full", areas("cli/cmd_log.cpp", "core/src/core.cpp")[0], FULL)

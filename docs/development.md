@@ -332,8 +332,8 @@ tree, untracked files included, with its merge-base with `origin/dev`
 |---|---|
 | Only `docs/` and markdown | Nothing |
 | Only `.qml` files in `app/qml/` and `tests/qml/`, with or without docs | `build`, then `QmlTest.*`; when every file is under `tests/qml`, only the `QmlTest` of each `tst_` file changed or derived from a changed kit |
-| A path in `core/src`, `cli/`, `app/`'s C++ or a test file | `build`, then the suites of the groups that read it |
-| Anything else, a build file among them, or a change it can't read | The full run |
+| A path in `core/src`, `cli/`, `app/`'s C++, a test file or one of the public headers `internal.h`, `j2534.h`, `j2534_surrogate.h`, `surrogate_protocol.h`, `stream.h`, `serial.h` and `socketcan.h` | `build`, then the suites of the groups that read it (a header adds the C ABI, exports and Python suites) |
+| Anything else (any other public header, `core.h` among them, and one added later), a build file among them, or a change it can't read | The full run |
 
 The table lives in `scripts/verify_scope.py`. A new suite needs no entry
 (a name no group matches is `engine`, run wherever the engine runs); a new
