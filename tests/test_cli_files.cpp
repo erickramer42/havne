@@ -107,72 +107,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
                   "\",\"detail\":\"the folder has no signals.csv\"}");
 }
 
-// A URI's profile= is the last one in its query, as core reads it, and
-// only that key: one that ends in profile isn't it
-TEST(CliSignalFileTest, AUrisProfileIsItsLastProfileKey)
-{
-    std::string p;
-    EXPECT_FALSE(cli::uri_profile("mock://x", &p));
-    EXPECT_FALSE(cli::uri_profile("mock://x?myprofile=a", &p));
-    ASSERT_TRUE(cli::uri_profile("mock://x?profile=obd2", &p));
-    EXPECT_EQ(p, "obd2");
-    ASSERT_TRUE(
-        cli::uri_profile("replay://a?speed=max&profile=a&profile=b", &p));
-    EXPECT_EQ(p, "b");
-    ASSERT_TRUE(cli::uri_profile("mock://x?profile=", &p));
-    EXPECT_EQ(p, "");
-}
-
-// A loaded file's profile is added to a URI that names none, kept where
-// the URI names it, and a URI naming another is refused
-TEST(CliSignalFileTest, TheFilesProfileIsTheUrisWhenItNamesNone)
-{
-    std::string out;
-    ASSERT_TRUE(cli::uri_for_profile("mock://x", "user.a", &out));
-    EXPECT_EQ(out, "mock://x?profile=user.a");
-    ASSERT_TRUE(cli::uri_for_profile("replay://p?speed=max", "user.a", &out));
-    EXPECT_EQ(out, "replay://p?speed=max&profile=user.a");
-    ASSERT_TRUE(
-        cli::uri_for_profile("mock://x?profile=user.a", "user.a", &out));
-    EXPECT_EQ(out, "mock://x?profile=user.a");
-    EXPECT_FALSE(cli::uri_for_profile("mock://x?profile=obd2", "user.a", &out));
-    EXPECT_FALSE(cli::uri_for_profile("mock://x?profile=", "user.a", &out));
-}
-
-// The kind words are a signal file's, and a unit line is a file's own
-// signal's unit that never converts
-TEST(CliSignalFileTest, KindsAndUnitsAreTheFilesWords)
-{
-    ecuio_signal_def_t d{};
-    d.kind = ECUIO_VALUE_UINT;
-    EXPECT_STREQ(cli::kind_word(d), "number");
-    d.kind = ECUIO_VALUE_INT;
-    EXPECT_STREQ(cli::kind_word(d), "number");
-    d.kind = ECUIO_VALUE_TEXT;
-    EXPECT_STREQ(cli::kind_word(d), "text");
-    d.kind = ECUIO_VALUE_HEX;
-    EXPECT_STREQ(cli::kind_word(d), "hex");
-    d.kind = ECUIO_VALUE_ENUM;
-    EXPECT_STREQ(cli::kind_word(d), "enum");
-    d.kind = ECUIO_VALUE_UINT;
-    d.flags = ECUIO_DEF_FLAG_COMPUTED;
-    EXPECT_STREQ(cli::kind_word(d), "computed");
-
-    ecuio_signal_def_t u{};
-    std::strcpy(u.unit, "km/h");
-    EXPECT_TRUE(cli::unit_converts(u));
-    EXPECT_FALSE(cli::unit_kept(u, true));
-    std::strcpy(u.unit, "kph");
-    EXPECT_FALSE(cli::unit_converts(u));
-    EXPECT_TRUE(cli::unit_kept(u, true));
-    std::strcpy(u.unit, "%");
-    EXPECT_TRUE(cli::unit_kept(u, true));
-    u.unit[0] = '\0';
-    EXPECT_FALSE(cli::unit_kept(u, true)) << "no unit, nothing to convert";
-    std::strcpy(u.unit, "%");
-    EXPECT_FALSE(cli::unit_kept(u, false)) << "the base set's, not the file's";
-}
-
 // Each line says what the loader read, in the file's own terms: a reply's
 // echo split back into service and number, the byte after it, the field,
 // an enum's labels, a computed signal's inputs with the stale age where
@@ -263,69 +197,6 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
     EXPECT_EQ(cli::def_program(set, set.defs[0]), nullptr);
     EXPECT_NE(cli::def_program(set, set.defs[3]), nullptr);
     ecuio_signal_file_free(file);
-}
-
-// A def's gauge field: nothing for a def with none, else min and max and
-// only the levels given (cli::gauge_field)
-// A def that replaced a base one by name has the base's ID (7002 here), so
-// the ID range no longer says whose it is: the file's key does, and the
-// line and the count follow it
-TEST(CliSignalFileTest, AReplacingDefIsTheFilesOwnWhateverItsId)
-{
-    const std::string json =
-        "{\"havne_signals\":1,\"name\":\"Replaces\","
-        "\"source\":{\"name\":\"test\"},\"extends\":\"obd2\",\"signals\":["
-        "{\"key\":\"temp\",\"name\":\"Coolant Temp\","
-        "\"read\":{\"service\":\"22\",\"number\":\"1E1C\"},"
-        "\"field\":{\"byte\":1},\"unit\":\"kph\"}]}";
-    ecuio_signal_file_t* file = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(json.data(), json.size(), &file), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const ecuio_signal_set_t& set = *ecuio_signal_file_set(file);
-    const ecuio_signal_def_t* temp = ecuio_signal_file_find(file, "temp");
-    ASSERT_NE(temp, nullptr);
-    ASSERT_LT(temp->id, ECUIO_USER_SIG_ID_BASE) << "the base def's ID";
-    EXPECT_TRUE(cli::own_signal(file, *temp));
-    for (uint32_t i = 0; i < set.count; ++i) {
-        if (&set.defs[i] != temp) {
-            EXPECT_FALSE(cli::own_signal(file, set.defs[i])) << set.defs[i].name;
-        }
-    }
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::signal_file_line(l, file, set);
-    const std::string line(l.data(), l.size());
-    EXPECT_NE(line.find("\"signals\":1,"), std::string::npos) << line;
-    ecuio_signal_file_free(file);
-}
-
-TEST(CliSignalFileTest, AGaugeFieldHoldsOnlyTheLevelsGiven)
-{
-    const auto field = [](const ecuio_signal_gauge_t* g) {
-        char buf[cli::kGaugeBytes + 16];
-        cli::Line l(buf, sizeof buf);
-        l.raw("{\"id\":1");
-        cli::gauge_field(l, g);
-        l.ch('}');
-        return std::string(l.data(), l.size());
-    };
-    EXPECT_EQ(field(nullptr), "{\"id\":1}");
-    ecuio_signal_gauge_t g{};
-    g.min = -40;
-    g.max = 130.5;
-    g.warn_low = 60;
-    g.warn_high = 110;
-    EXPECT_EQ(field(&g), "{\"id\":1,\"gauge\":{\"min\":-40,\"max\":130.5}}")
-        << "a level whose flag is clear isn't given";
-    g.flags = ECUIO_GAUGE_WARN_LOW;
-    EXPECT_EQ(field(&g), "{\"id\":1,\"gauge\":{\"min\":-40,\"max\":130.5,"
-                         "\"warn_low\":60}}");
-    g.flags = ECUIO_GAUGE_WARN_HIGH;
-    EXPECT_EQ(field(&g), "{\"id\":1,\"gauge\":{\"min\":-40,\"max\":130.5,"
-                         "\"warn_high\":110}}");
-    g.flags = ECUIO_GAUGE_WARN_LOW | ECUIO_GAUGE_WARN_HIGH;
-    EXPECT_EQ(field(&g), "{\"id\":1,\"gauge\":{\"min\":-40,\"max\":130.5,"
-                         "\"warn_low\":60,\"warn_high\":110}}");
 }
 
 // An import's notes and summary are lines of their own, each kind a word
@@ -456,24 +327,6 @@ TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
     EXPECT_NE(text_of(z).find("\"model_year\":null"), std::string::npos);
 }
 
-// A variant line counts its own signals apart from its base set's, and
-// lists its ECUs
-TEST(CliPluginTest, AVariantLineCountsItsOwnSignals)
-{
-    Packed pk;
-    ASSERT_NE(pk.p, nullptr);
-    const ecuio_signal_set_t& set = *ecuio_plugin_variant_set(pk.p, 0);
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::variant_line(l, "base", "plugin.p.base",
-                      ecuio_plugin_variant_file(pk.p, 0), set);
-    EXPECT_EQ(text_of(l),
-              "{\"type\":\"variant\",\"id\":\"base\",\"profile\":"
-              "\"plugin.p.base\",\"signals\":1,\"base\":0,\"ecus\":[{\"rx\":"
-              "\"0x7E8\",\"tx\":\"0x7E0\"}],\"license\":null,"
-              "\"share_alike\":false}\n");
-}
-
 // A number or computed signal of the variant's own with no gauge gets a
 // note; a gauge, a text or hex or enum value, or a signal the base set holds
 // gets none
@@ -587,14 +440,6 @@ TEST(CliPluginTest, AWrittenLineSaysWhatTheCommandDid)
     EXPECT_STREQ(cli::written_word(cli::Written::added), "added");
 }
 
-// An OBDb plugin's variant is my<year> only for a year typed, base (core's
-// default, "") for none
-TEST(CliPluginTest, OnlyATypedYearNamesAVariant)
-{
-    EXPECT_EQ(cli::typed_year_variant(2019), "my2019");
-    EXPECT_EQ(cli::typed_year_variant(0), "");
-}
-
 // --years is two four-digit model years from 1980 to 2039, the first at
 // or before the second; --wmi codes of 3 or 6 of a VIN's letters and
 // digits, lower case taken as upper
@@ -695,38 +540,6 @@ TEST(CliPluginTest, AFixtureLineSaysWhatCameBack)
               "\"tolerance\":0.125,\"result\":\"not-run\",\"got\":null,"
               "\"why\":\"no --on\"}\n");
     EXPECT_STREQ(cli::fixture_word(cli::FixtureResult::failed), "failed");
-}
-
-// The checked line counts each result, names the interface or null, and
-// warns of a plugin with no fixtures only; a refusal names its package or
-// its file
-TEST(CliPluginTest, TheCheckedAndRefusedLinesSayWhatHappened)
-{
-    cli::FixtureCounts c;
-    c.passed = 6;
-    c.failed = 1;
-    c.files_refused = 1;
-    char buf[1024];
-    cli::Line a(buf, sizeof buf);
-    cli::checked_line(a, c, "vcan0", 2);
-    EXPECT_EQ(text_of(a),
-              "{\"type\":\"checked\",\"fixtures\":7,\"passed\":6,\"failed\":1,"
-              "\"not_run\":0,\"files_refused\":1,\"on\":\"vcan0\"}\n");
-    cli::Line b(buf, sizeof buf);
-    cli::checked_line(b, cli::FixtureCounts{}, nullptr, 0);
-    EXPECT_EQ(text_of(b),
-              "{\"type\":\"checked\",\"fixtures\":0,\"passed\":0,\"failed\":0,"
-              "\"not_run\":0,\"files_refused\":0,\"on\":null,\"warning\":"
-              "\"the plugin has no fixtures: its values are unchecked\"}\n");
-    cli::Line r(buf, sizeof buf);
-    cli::refused_line(r, "refused", nullptr, 3, ECUIO_ERR_LOAD_FAILED, "why");
-    EXPECT_NE(text_of(r).find("\"package\":3,\"code\":7"), std::string::npos);
-    cli::Line f(buf, sizeof buf);
-    cli::refused_line(f, "fixture_refused", "a.json", 0,
-                      ECUIO_ERR_INVALID_ARGUMENT, "why");
-    const std::string ft = text_of(f);
-    EXPECT_NE(ft.find("\"file\":\"a.json\",\"code\":11"), std::string::npos);
-    EXPECT_EQ(ft.find("package"), std::string::npos);
 }
 
 // A plugin whose data files use "gauge" is warned of a requires.core

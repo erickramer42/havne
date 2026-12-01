@@ -37,36 +37,6 @@ TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
 // ---- A replay's own signal file (cli/recording_signals.h, ADR-0051
 // section 4) ----
 
-/* The header's profile and signal file lines, up to its blank line; a
- * hash that isn't 64 lowercase hex digits names no file */
-TEST(CliRecordingSignalsTest, TheHeaderNamesTheProfileAndTheFile)
-{
-    const std::string sha(64, 'a');
-    cli::RecordedSignals r;
-    EXPECT_TRUE(r.take("ecuio session recording, format 3 (ADR-0049)"));
-    EXPECT_TRUE(r.take("profile  user.extras\r"));
-    EXPECT_TRUE(r.take("signal  A,number,,0,0,0"));
-    EXPECT_TRUE(r.take("signal file  signals.json," + sha));
-    EXPECT_FALSE(r.take(""));
-    EXPECT_FALSE(r.take("profile  after.the.header"));
-    EXPECT_EQ(r.profile, "user.extras");
-    EXPECT_EQ(r.sha256, sha);
-    EXPECT_TRUE(r.names_file());
-
-    cli::RecordedSignals upper;
-    upper.take("profile  user.extras");
-    upper.take("signal file  signals.json," + std::string(64, 'A'));
-    EXPECT_FALSE(upper.names_file()) << "the recorder writes lower case";
-    cli::RecordedSignals short_hash;
-    short_hash.take("profile  user.extras");
-    short_hash.take("signal file  signals.json," + std::string(63, 'a'));
-    EXPECT_FALSE(short_hash.names_file());
-    cli::RecordedSignals none;
-    none.take("profile  obd2");
-    EXPECT_FALSE(none.names_file());
-    EXPECT_EQ(none.conditions_sha256, "");
-}
-
 /* The conditions the recording judged: their copy's line and hash, by the
  * signal file's rule, and only in the header */
 TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)

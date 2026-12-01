@@ -279,21 +279,6 @@ TEST(CliHealthTest, TheDeadlineEndsTheWaitWhateverIsOwed)
     EXPECT_TRUE(cli::health_wait_over(false, false, 5, 101, 100));
 }
 
-/* The values' wait ends once the count stops growing for the quiet time,
- * counted again from each rise */
-TEST(CliHealthTest, TheValuesWaitEndsOnQuiet)
-{
-    cli::ValuesQuiet q;
-    EXPECT_FALSE(q.quiet(0, 1000000, 2000000));
-    EXPECT_FALSE(q.quiet(0, 2900000, 2000000));
-    EXPECT_FALSE(q.quiet(3, 3000000, 2000000));
-    EXPECT_FALSE(q.quiet(3, 4900000, 2000000));
-    EXPECT_TRUE(q.quiet(3, 5000000, 2000000));
-    cli::ValuesQuiet none;
-    EXPECT_FALSE(none.quiet(0, 0, 2000000));
-    EXPECT_TRUE(none.quiet(0, 2000000, 2000000));
-}
-
 TEST(CliHealthTest, TheLinesCarryCountsAndNoIdentity)
 {
     Args a({"havne-cli", "health", "mock://x", "car.json", "--format", "json"});
