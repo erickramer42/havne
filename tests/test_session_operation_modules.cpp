@@ -138,6 +138,15 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         m.no_reads = true;
     }
     b.filters = 4;
+    bool busy = true;
+    b.beside[0].answer = [&busy](const Bytes& q, Answer* a) {
+        if (q != kClear || !busy) {
+            return false;
+        }
+        busy = false;
+        a->frames = {Bytes{0x7F, 0x14, 0x21}};
+        return true;
+    };
     b.script = [&b](const Bytes& q, size_t, Answer*) {
         return q == kWake && left_at(b) != 0 && b.now - left_at(b) < 6600 * kMs;
     };
@@ -166,12 +175,17 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         const Beside& m = b.beside[i];
         EXPECT_EQ(count_of(m, reset), 0u) << i;
         EXPECT_FALSE(m.lost) << i;
-        EXPECT_EQ(m.heard, (std::vector<Bytes>{kWake, kClear, kRead, kRead}))
-            << i;
+        std::vector<Bytes> heard = {kWake, kClear, kRead, kRead};
+        if (i == 0) {
+            heard.insert(heard.begin() + 1, kClear);
+        }
+        EXPECT_EQ(m.heard, heard) << i;
         EXPECT_LT(first_at(m, kWake), obd) << i;
         EXPECT_GT(first_at(m, kClear), cleared) << "the clears in turn " << i;
-        cleared = first_at(m, kClear);
-        EXPECT_EQ(line_of(lines, rx_text(i)), "clean after 1 clear") << i;
+        cleared = m.heard_at[i == 0 ? 2 : 1];
+        EXPECT_EQ(line_of(lines, rx_text(i)),
+                  i == 0 ? "clean after 2 clears" : "clean after 1 clear")
+            << i;
     }
     EXPECT_LT(cleared - left_at(b), 30000 * kMs)
         << "every clear in the ceiling";
@@ -268,17 +282,23 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         size_t wakes_least, wakes_most;
         int64_t own_silent_ms;
         uint32_t hold_ms;
+        uint8_t busy;
     };
     const Row rows[] = {
-        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0},
-        {20000, 0, false, 0, "clean after 1 clear", 20000, 21000, 30, 41, 0, 0},
-        {20000, 16000, false, 0, "never answered", 16000, 17000, 25, 33, 0, 0},
-        {0, 0, true, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0},
-        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0, 0},
-        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0,
+        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0, 0},
+        {20000, 0, false, 0, "clean after 1 clear", 20000, 21000, 30, 41, 0, 0,
          0},
-        {0, 0, false, 0, "clean after 1 clear", 6000, 7500, 1, 1, 6000, 0},
-        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 3000},
+        {20000, 16000, false, 0, "never answered", 16000, 17000, 25, 33, 0, 0,
+         0},
+        {0, 0, true, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0, 0},
+        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0, 3000,
+         0},
+        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0, 0,
+         0},
+        {0, 0, false, 0, "clean after 1 clear", 6000, 7500, 1, 1, 6000, 0, 0},
+        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 3000, 0},
+        {10000, 3000, false, 0, "clean after 2 clears", 15000, 17000, 4, 7, 0,
+         0, 0x21},
     };
     for (const Row& row : rows) {
         Bench b;
@@ -291,6 +311,11 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         b.beside[0].lost = true;
         b.beside[0].answer = [&b, row](const Bytes& q, Answer* a) {
             const int64_t left = left_at(b);
+            if (row.busy != 0 && q == kClear &&
+                first_at(b.beside[0], kClear) == b.now) {
+                a->frames = {Bytes{0x7F, 0x14, row.busy}};
+                return true;
+            }
             if (row.refuses_wake && q == kWake) {
                 a->frames = {Bytes{0x7F, 0x10, 0x22}};
                 return true;
@@ -334,16 +359,21 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         EXPECT_GE(own_wakes, static_cast<size_t>(row.own_silent_ms / 700 + 1))
             << "the run's own module is polled back";
         const int64_t held = b.s->operation->closing_hold_from_us;
+        const uint32_t hold = row.cancel_ms == 0 ? row.hold_ms : 0;
         size_t holds = 0;
         for (size_t i = 0; i < b.sent.size(); ++i) {
-            if (row.hold_ms != 0 && b.sent_at[i] > m.heard_at.back() &&
-                b.sent_at[i] < held + int64_t{row.hold_ms} * kMs) {
+            if (hold != 0 && b.sent_at[i] > m.heard_at.back() &&
+                b.sent_at[i] < held + int64_t{hold} * kMs) {
                 EXPECT_EQ(b.sent[i], kWake) << "nothing else under the hold";
                 ++holds;
             }
         }
-        EXPECT_GE(holds, size_t{row.hold_ms / 700});
-        EXPECT_LE(holds, size_t{row.hold_ms / 500 + 1});
+        EXPECT_GE(holds, size_t{hold / 700});
+        EXPECT_LE(holds, size_t{hold / 500 + 1});
+        EXPECT_EQ(joined(closing_lines(b.s)).find("7E8  10 01  held") !=
+                      std::string::npos,
+                  hold != 0)
+            << "no hold after a cancel";
         EXPECT_EQ(m.lost, row.silent_ms != 0 && row.line[0] == 'n')
             << row.settle_ms;
     }
@@ -360,7 +390,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         bool after_a_clean_read;
         uint8_t refusal;
         int refusals;
-        bool unsent_first;
+        int unsents;
         int silent_read;
         Bytes read_lost, read_clean;
         std::vector<Bytes> heard;
@@ -416,13 +446,24 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
          false,
          0,
          0,
-         true,
+         1,
          0,
          none,
          none,
          {kWake, kClear, kClear, kRead, kRead},
          "clean after 1 clear",
          ""},
+        {0,
+         false,
+         0,
+         0,
+         9,
+         0,
+         none,
+         none,
+         {kWake, kClear, kClear, kClear},
+         "never answered",
+         "the closing: never answered: 608"},
         {0, false, 0, 0, false, 0, none, stale, clean_once,
          "clean after 1 clear", ""},
         {0, false, 0, 0, false, 2, none, none, clean_once,
@@ -461,7 +502,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
             a->frames = {own};
             return true;
         };
-        int unsent = row.unsent_first ? 1 : 0;
+        int unsent = row.unsents;
         m.unsent = [&unsent](const Bytes& q) {
             return q == kClear && unsent-- > 0;
         };

@@ -16,8 +16,9 @@ inline void closing_cleared(module_closing& d, const ecuio_talk_result& r,
 {
     const bool answered = r.end == ecuio_talk_end::answered;
     const bool refused = r.end == ecuio_talk_end::refused;
-    d.clears = static_cast<uint8_t>(d.clears +
-                                    (r.end != ecuio_talk_end::unsent ? 1 : 0));
+    const bool unsent = r.end == ecuio_talk_end::unsent;
+    d.clears = static_cast<uint8_t>(d.clears + (unsent ? 0 : 1));
+    d.unsent = static_cast<uint8_t>(d.unsent + (unsent ? 1 : 0));
     d.again = !answered;
     if (answered || refused) {
         d.heard = true;
@@ -25,6 +26,7 @@ inline void closing_cleared(module_closing& d, const ecuio_talk_result& r,
         d.nrc = answered ? uint8_t{0} : r.nrc;
     }
     const bool busy = refused && (r.nrc == 0x21 || r.nrc == 0x22);
+    d.busy = busy;
     if ((answered || refused) && !(busy && d.clears < kClosingClearsMost)) {
         d.again = false;
         d.found = 0;
@@ -33,8 +35,9 @@ inline void closing_cleared(module_closing& d, const ecuio_talk_result& r,
         d.due_us = now_us + kClosingReadFloorUs;
         return;
     }
-    d.at = d.clears < kClosingClearsMost ? closing_next::clear
-                                         : closing_next::done;
+    d.at = d.clears < kClosingClearsMost && d.unsent < kClosingClearsMost
+               ? closing_next::clear
+               : closing_next::done;
     d.due_us = now_us + kClosingAgainUs;
 }
 
@@ -73,6 +76,10 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     } else if (a == closing_ask::read) {
         closing_read(o, d, r, now_us);
     } else {
+        const bool heard = r.end == ecuio_talk_end::answered ||
+                           r.end == ecuio_talk_end::refused;
+        o.closing_hold_answered =
+            static_cast<uint8_t>(o.closing_hold_answered + (heard ? 1 : 0));
         o.closing_hold_next_us = now_us + kClosingAgainUs;
     }
 }
@@ -324,7 +331,7 @@ inline void closing_end_line(ecuio_session_t* s, session_run& o,
 
 inline closing_next sweep_next(const module_closing& d, bool past)
 {
-    if (d.at == closing_next::clear && past && d.again) {
+    if (d.at == closing_next::clear && past && d.again && !d.busy) {
         return closing_next::done;
     }
     return d.at;
@@ -449,29 +456,54 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
     }
 }
 
+inline void closing_hold_line(ecuio_session_t* s, const session_run& o,
+                              int64_t now_us)
+{
+    if (o.closing_hold_from_us == 0) {
+        return;
+    }
+    closing_step c;
+    c.bytes[0] = ECUIO_SESSION_CONTROL;
+    c.bytes[1] = ECUIO_SESSION_DEFAULT;
+    c.len = 2;
+    char what[64];
+    std::snprintf(
+        what, sizeof what, "held %lld ms, %u of %u answered",
+        static_cast<long long>((now_us - o.closing_hold_from_us) / 1000),
+        static_cast<unsigned>(o.closing_hold_answered),
+        static_cast<unsigned>(o.closing_hold_asked));
+    log_closing_at(s, c, module_rx_of(s, o.channel), what);
+}
+
 /* true while the run's module is still asked 10 01 after the closing */
 inline bool closing_hold(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
 {
     const int64_t hold_us = int64_t{o.p->closing_hold_ms} * 1000;
-    if (o.closing_hold_done || hold_us == 0 || o.own == own_step::none ||
-        module_part_written(s, o, e, o.channel)) {
-        o.closing_hold_done = true;
+    if (o.closing_hold_done) {
         return false;
     }
-    if (o.closing_hold_from_us == 0) {
+    const bool stop = o.cancel.load(std::memory_order_relaxed) ||
+                      o.closing_stopped || hold_us == 0 ||
+                      o.own == own_step::none ||
+                      module_part_written(s, o, e, o.channel);
+    if (o.closing_hold_from_us == 0 && !stop) {
         o.closing_hold_from_us = now_us;
     }
-    if (now_us - o.closing_hold_from_us >= hold_us) {
+    if (stop || now_us - o.closing_hold_from_us >= hold_us) {
         o.closing_hold_done = true;
+        closing_hold_line(s, o, now_us);
         return false;
     }
-    if (now_us >= o.closing_hold_next_us &&
-        offer_talk_to(
-            o, e, o.channel,
-            closing_request(kClosingWake, 2, ecuio_talk_kind::session),
-            now_us) == ecuio_talk_offer::taken) {
-        o.ask = closing_ask::hold;
+    if (now_us >= o.closing_hold_next_us) {
+        o.closing_hold_next_us = now_us + kClosingAgainUs;
+        if (offer_talk_to(
+                o, e, o.channel,
+                closing_request(kClosingWake, 2, ecuio_talk_kind::session),
+                now_us) == ecuio_talk_offer::taken) {
+            o.ask = closing_ask::hold;
+            ++o.closing_hold_asked;
+        }
     }
     return true;
 }

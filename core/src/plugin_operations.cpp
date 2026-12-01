@@ -719,12 +719,18 @@ void read_closing(const Value& list, plan& out)
     }
     bool cleared = false;
     bool modules = false;
+    bool swept = false;
     for (const Value& v : list.items) {
         const ecuio_operation::closing_step c = read_closing_step(v, what);
         if (c.modules && modules) {
             refuse(v, what + " clears every module once");
         }
+        if (swept && c.functional && c.bytes[0] == 0x04) {
+            refuse(v, what + "'s functional 04 comes before each module's "
+                             "clear");
+        }
         modules = modules || c.modules;
+        swept = swept || ecuio_operation::sweeps(c);
         if (!ecuio_operation::clears(c) && cleared) {
             refuse(v, what + "'s routine comes before its clears: it goes "
                              "before the leave, they after");

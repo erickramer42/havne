@@ -103,6 +103,8 @@ struct module_closing {
     bool heard = false;
     bool cleared = false;
     bool again = false;
+    bool busy = false;
+    uint8_t unsent = 0;
     uint32_t codes[kClosingCodesKept] = {};
     int64_t due_us = 0;
 };
@@ -167,6 +169,8 @@ struct session_run {
     bool closing_held = false; /* a flash's end leaves the module held */
     bool closing_hold_done = false;
     bool closing_reading = false;
+    uint8_t closing_hold_asked = 0;
+    uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;

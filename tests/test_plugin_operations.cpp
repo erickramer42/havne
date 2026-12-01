@@ -800,6 +800,9 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
         {R"([{"request": "14 FF FF FF", "modules": "all"},)"
          R"( {"request": "14 FF FF FF", "modules": "all"}])",
          what + " clears every module once"},
+        {R"([{"request": "14 FF FF FF", "modules": "all"},)"
+         R"( {"request": "04", "functional": true}])",
+         what + "'s functional 04 comes before each module's clear"},
     };
     for (const auto& row : refused) {
         op.extra = std::string(R"(, "closing": )") + row.closing;
