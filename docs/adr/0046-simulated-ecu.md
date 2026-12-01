@@ -558,3 +558,11 @@ the simulated car.
 `SimGatewayBusTest` (on `vcan`) routes and unlocks through the kernel's
 ISO-TP; the ELM327 emulator's gateway (`cli_elm327.py gateway`) holds a
 module behind `route=reads:gated` until the host unlocks the gateway.
+
+**Note (2026-11-30): a session unlocks through the gateway.** After a
+module's unlock, core asks once more every channel's rows refused `33`
+([ADR-0066](0066-conversation-tier-and-write-gates.md)'s note of the same
+date), so a session bound to the gateway reads the modules behind it
+once it unlocks the gateway.
+`ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`
+steps a bound session's worker half against the unbound sim.
