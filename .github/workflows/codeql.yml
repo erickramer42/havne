@@ -50,12 +50,6 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # paths-ignore doesn't apply to a compiled analysis: the "Drop
-          # third_party/wamr" step filters its results out before the upload.
-          # third_party/wamr_port.c is Havne's own and stays
-          config: |
-            paths-ignore:
-              - third_party/wamr
 
       - name: Build core, the J2534 layer and the surrogate
         if: matrix.build-mode == 'manual'
@@ -70,6 +64,8 @@ jobs:
           upload: never
           output: sarif-results
 
+      # paths-ignore skips only interpreted languages, so the compiled analysis
+      # reports the vendored runtime; third_party/wamr_port.c is Havne's own and stays
       - name: Drop third_party/wamr from the results
         env:
           SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
