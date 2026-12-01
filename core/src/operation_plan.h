@@ -129,6 +129,7 @@ struct plan {
     uint32_t step_pause_ms = 0;
     uint32_t retry_ms = 0;
     uint32_t closing_settle_ms = 0;
+    uint32_t closing_hold_ms = 0;
     bool has_flash = false;
     flash writes;
     std::vector<closing_step> closing;

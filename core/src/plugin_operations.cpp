@@ -624,6 +624,15 @@ void read_pauses(const Value& op, plan& out)
         out.closing_settle_ms = ms_of(*settle, 0, kClosingSettleMaxMs,
                                       what + "'s closing_settle_ms");
     }
+    if (const Value* hold = op.find("closing_hold_ms")) {
+        if (op.find("closing") == nullptr ||
+            !ecuio_operation::programming_of(out)) {
+            refuse(*hold, what + "'s closing_hold_ms follows a programming "
+                                 "plan's closing: it has none");
+        }
+        out.closing_hold_ms =
+            ms_of(*hold, 0, kClosingSettleMaxMs, what + "'s closing_hold_ms");
+    }
     if (const Value* retry = op.find("retry_ms")) {
         out.retry_ms =
             ms_of(*retry, kEntryWaitMinMs, kRetryMaxMs, what + "'s retry_ms");
@@ -710,12 +719,18 @@ void read_closing(const Value& list, plan& out)
     }
     bool cleared = false;
     bool modules = false;
+    bool swept = false;
     for (const Value& v : list.items) {
         const ecuio_operation::closing_step c = read_closing_step(v, what);
         if (c.modules && modules) {
             refuse(v, what + " clears every module once");
         }
+        if (swept && c.functional && c.bytes[0] == 0x04) {
+            refuse(v, what + "'s functional 04 comes before each module's "
+                             "clear");
+        }
         modules = modules || c.modules;
+        swept = swept || ecuio_operation::sweeps(c);
         if (!ecuio_operation::clears(c) && cleared) {
             refuse(v, what + "'s routine comes before its clears: it goes "
                              "before the leave, they after");
@@ -732,7 +747,7 @@ plan read_operation(const Value& op, const conversation& c)
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
                "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
                "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing",
-               "closing_settle_ms"},
+               "closing_settle_ms", "closing_hold_ms"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");

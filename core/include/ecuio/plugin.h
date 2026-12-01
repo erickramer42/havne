@@ -901,7 +901,8 @@ typedef struct ecuio_plugin_operation_timing {
     uint32_t step_pause_ms;
     uint32_t retry_ms; /* 0: the module's P2* */
     uint32_t closing_settle_ms;
-    uint32_t reserved[4];
+    uint32_t closing_hold_ms;
+    uint32_t reserved[3];
 } ecuio_plugin_operation_timing_t;
 
 /* One step of a plan: a range of the module's memory. POD, 88 bytes. */
@@ -1002,6 +1003,8 @@ static_assert(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24,
 static_assert(offsetof(ecuio_plugin_operation_timing_t, closing_settle_ms) ==
                   28,
               "plugin operation timing closing_settle_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, closing_hold_ms) == 32,
+              "plugin operation timing closing_hold_ms offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
               "ecuio_plugin_operation_step_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_step_t, chunk) == 32,

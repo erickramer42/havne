@@ -600,12 +600,14 @@ TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
     ecuio_plugin_operation_timing_t t = timing(op);
     EXPECT_EQ(t.struct_size, sizeof t);
     EXPECT_EQ(t.entry_wait_ms + t.unlock_pause_ms + t.step_pause_ms +
-                  t.retry_ms + t.settle_ms,
+                  t.retry_ms + t.settle_ms + t.closing_hold_ms,
               0u)
         << "today's when unnamed";
     op.extra = R"(, "entry_wait_ms": 300, "unlock_pause_ms": 350, )"
-               R"("step_pause_ms": 340, "retry_ms": 3000)";
+               R"("step_pause_ms": 340, "retry_ms": 3000, )"
+               R"("closing_hold_ms": 4000, "closing": [{"request": "04"}])";
     t = timing(op);
+    EXPECT_EQ(t.closing_hold_ms, 4000u);
     EXPECT_EQ(t.entry_wait_ms, 300u);
     EXPECT_EQ(t.unlock_pause_ms, 350u);
     EXPECT_EQ(t.step_pause_ms, 340u);
@@ -616,6 +618,11 @@ TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
     extended.extra = R"(, "unlock_pause_ms": 350)";
     EXPECT_EQ(timing(extended).unlock_pause_ms, 350u)
         << "any plan pauses before its unlock";
+    extended.extra =
+        R"(, "closing_hold_ms": 1000, "closing": [{"request": "04"}])";
+    EXPECT_EQ(why(extended),
+              "operation 'dump-calibration''s closing_hold_ms "
+              "follows a programming plan's closing: it has none");
     ecuio_plugin_operation_timing_t small{};
     small.struct_size = sizeof small - 1;
     const Plugin p = load_packed(made(op).json());
@@ -629,7 +636,8 @@ TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
          {R"(, "entry_wait_ms": 24)", R"(, "entry_wait_ms": 10001)",
           R"(, "unlock_pause_ms": 10001)", R"(, "unlock_pause_ms": -1)",
           R"(, "step_pause_ms": 10001)", R"(, "retry_ms": 24)",
-          R"(, "retry_ms": 60001)"}) {
+          R"(, "retry_ms": 60001)",
+          R"(, "closing_hold_ms": 60001, "closing": [{"request": "04"}])"}) {
         op.extra = extra;
         EXPECT_NE(why(op).find("_ms"), std::string::npos) << extra;
     }
@@ -792,6 +800,9 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
         {R"([{"request": "14 FF FF FF", "modules": "all"},)"
          R"( {"request": "14 FF FF FF", "modules": "all"}])",
          what + " clears every module once"},
+        {R"([{"request": "14 FF FF FF", "modules": "all"},)"
+         R"( {"request": "04", "functional": true}])",
+         what + "'s functional 04 comes before each module's clear"},
     };
     for (const auto& row : refused) {
         op.extra = std::string(R"(, "closing": )") + row.closing;
