@@ -451,30 +451,6 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     EXPECT_EQ(names_in(over.f.str()), std::vector<std::string>{});
 }
 
-/* A name that is taken is never replaced: the seal fails and the file
- * that was there keeps its bytes */
-TEST(DumpWriterTest, ASealNeverReplacesAFile)
-{
-    Fed first;
-    ASSERT_EQ(first.open(), ECUIO_OK);
-    first.whole();
-    ASSERT_EQ(first.sealed(), sink_state::saved);
-    const std::string name = first.sink.name();
-    const std::string bytes = read_bytes(first.f.at(name));
-
-    Fed again;
-    again.f.put(name, "mine");
-    ASSERT_EQ(again.open(), ECUIO_OK);
-    again.whole();
-    EXPECT_EQ(again.sealed(), sink_state::failed);
-    const std::string words = again.sink.words();
-    EXPECT_EQ(words.rfind("the copy can't be put in place", 0), 0u) << words;
-    EXPECT_EQ(words.find(again.f.str()), std::string::npos) << "no path";
-    EXPECT_EQ(names_in(again.f.str()), std::vector<std::string>{name});
-    EXPECT_EQ(read_bytes(again.f.at(name)), "mine");
-    EXPECT_NE(bytes, "mine");
-}
-
 /* Two equal reads in one UTC second are one file: the second seal finds
  * its own bytes under its name and keeps that file */
 TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
@@ -499,9 +475,9 @@ TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
         << "a close keeps the file the seal found";
 }
 
-/* A file under the name that differs from the copy by a byte, or is its
- * bytes and one more, or but its last, is another file: the seal fails
- * and leaves it */
+/* A file under the name that is not the copy (another file, one that
+ * differs by a byte, its bytes and one more, or but its last) is never
+ * replaced: the seal fails in words naming no path and leaves it */
 TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
 {
     Fed first;
@@ -513,12 +489,17 @@ TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
     std::string changed = bytes;
     changed[changed.size() / 2] ^= 0x01;
     for (const std::string& there :
-         {changed, bytes + '\0', bytes.substr(0, bytes.size() - 1)}) {
+         {std::string("mine"), changed, bytes + '\0',
+          bytes.substr(0, bytes.size() - 1)}) {
         Fed again;
         again.f.put(name, there);
         ASSERT_EQ(again.open(), ECUIO_OK);
         again.whole();
         EXPECT_EQ(again.sealed(), sink_state::failed) << there.size();
+        const std::string words = again.sink.words();
+        EXPECT_EQ(words.rfind("the copy can't be put in place", 0), 0u)
+            << words;
+        EXPECT_EQ(words.find(again.f.str()), std::string::npos) << "no path";
         EXPECT_EQ(names_in(again.f.str()), std::vector<std::string>{name});
         EXPECT_EQ(read_bytes(again.f.at(name)), there);
     }

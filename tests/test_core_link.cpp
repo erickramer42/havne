@@ -336,10 +336,7 @@ TEST(VinTest, PositionSevenPlacesTheYearInItsCycle)
         vin[8] = '0';
         EXPECT_EQ(vin_decoded(vin).model_year, year) << vin;
     }
-}
-
-TEST(VinTest, ACodeThatIsNoYearHasNone)
-{
+    // A code that is no year has none
     for (char c : {'0', 'U', 'Z'}) {
         char vin[] = "1FAFAKE10M0000001";
         vin[9] = c;
