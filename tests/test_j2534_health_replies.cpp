@@ -39,38 +39,36 @@ uint32_t median_reply_latency_us(ecuio_session_t* session, uint64_t want)
     return (count == 1 && answered >= want) ? rows[0].latency_p50_us : 0;
 }
 
-/* A reply later than the 10 ms slice (15 ms, as the test car's took
- * through the VX): the first read ends with the TX indication alone,
- * and the read after it must wait at least 1 ms. A VX read asked to
- * wait 0 ms holds 50 ms, which put such a reply about 50 ms late */
-TEST_F(J2534HealthTest, VxAReplyPastTheSliceIsNotHeldByAZeroTimeoutRead)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "15"));
-    ASSERT_NO_FATAL_FAILURE(start_session(kPollRpm));
-    const uint32_t p50 = median_reply_latency_us(session, 50);
-    RecordProperty("reply_p50_us", static_cast<int>(p50));
-    ASSERT_GT(p50, 0u) << "replies timed";
-    EXPECT_GE(p50, 15000u - kWriteReturnUs) << "the fake's reply delay";
-    EXPECT_LT(p50, 25000u) << "a read waited 0 ms and the VX held it";
-}
-
-/* A read asks for one message, so the VX's read ends when the reply
- * arrives, 4 ms after its request, instead of holding the 10 ms slice
- * for a batch, and answers with it. Measured (the median is a
- * test property): 5.1 ms through either surrogate; held to
- * the slice, 11.3 ms (x64) and 13.3 ms (x86); with one more call for the
- * rest of a batch, which the fake holds 10 ms as the VX did, failing.
- * The 10 ms bound sits between */
+/* Each ceiling is under a held read: the VX holds its slice 10 ms, a 0 ms wait 50 ms */
 TEST_F(J2534HealthTest, VxAReplyEndsTheReadThatWaitsForIt)
 {
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-    ASSERT_NO_FATAL_FAILURE(start_session(kPollRpm));
-    const uint32_t p50 = median_reply_latency_us(session, 50);
-    RecordProperty("reply_p50_us", static_cast<int>(p50));
-    ASSERT_GT(p50, 0u) << "replies timed";
-    EXPECT_GE(p50, 4000u - kWriteReturnUs) << "the fake's reply delay";
-    EXPECT_LT(p50, 10000u) << "the read held its slice past the reply";
+    struct Row {
+        const char* reply_delay_ms;
+        uint32_t floor_us;
+        uint32_t ceiling_us;
+        const char* why;
+    };
+    const Row rows[] = {
+        {nullptr, 4000u, 10000u, "the read held its slice past the reply"},
+        {"15", 15000u, 25000u, "a read waited 0 ms and the VX held it"},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.floor_us);
+        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
+        if (r.reply_delay_ms != nullptr) {
+            ASSERT_NO_FATAL_FAILURE(
+                knob("ECUIO_FAKE_REPLY_DELAY_MS", r.reply_delay_ms));
+        }
+        ASSERT_NO_FATAL_FAILURE(start_session(kPollRpm));
+        const uint32_t p50 = median_reply_latency_us(session, 50);
+        RecordProperty("reply_p50_us_" + std::to_string(r.floor_us / 1000),
+                       static_cast<int>(p50));
+        ASSERT_GT(p50, 0u) << "replies timed";
+        EXPECT_GE(p50, r.floor_us - kWriteReturnUs) << "the fake's reply delay";
+        EXPECT_LT(p50, r.ceiling_us) << r.why;
+        TearDown();
+        SetUp();
+    }
 }
 
 /* Each reply 94 ms after its request, inside the 100 ms wait: the fake
