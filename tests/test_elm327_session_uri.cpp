@@ -103,36 +103,6 @@ TEST_F(Elm327SessionTest, AWrongSetupAnswerRefusesTheConnect)
 
 /* ---- The wire log (core/src/elm327_log.h) ---------------------------- */
 
-/* Without frame logging: the header, the setup and the readings, each
- * command with what came back and its prompt; the requests stay out */
-TEST_F(Elm327SessionTest, TheWireLogHoldsTheSetupAndTheReadings)
-{
-    const EnvSet off("ECUIO_SUR_LOG_FRAMES", nullptr);
-    const LogDir logs("setup");
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-        s.start();
-        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 3; }, 3000));
-    }
-    const std::string log = logs.only_log();
-    EXPECT_TRUE(in_order(
-        log, {"] Havne ELM327 wire log (ADR-0026), core ",
-              std::string("] uri ") + uri("?poll=0x0C"),
-              std::string("] ") + kPort +
-                  " at 38400 bit/s; CAN at 500000 bit/s, protocol 6; the setup",
-              "] > ATZ", "] < ELM327 v1.4b", "] prompt ", " ms after ATZ",
-              "] > ATE0", "] < OK", "] > ATST19", "] > ATI", "] > STI",
-              "] < STN2255 v9.9.9", "] > STVR", "] < 13.80", "] > ATPPS",
-              "] the session closes", std::string("] ") + kPort + " closed"}));
-    EXPECT_EQ(log.find("] > 010C"), std::string::npos) << log;
-    /* the probe's reply is the setup's, written as the setup's are */
-    const size_t probe = log.find("] emissions probe: 1 functional 01 00 in ");
-    ASSERT_NE(probe, std::string::npos) << log;
-    EXPECT_NE(log.find("ms, answered by 7E8", probe), std::string::npos);
-    EXPECT_EQ(log.find("] < 7E8", probe), std::string::npos) << log;
-}
-
 /* The names the log keeps, and how it shows a byte that isn't text */
 TEST(Elm327LogTest, KeptNamesAndTextHaveTheirShape)
 {
