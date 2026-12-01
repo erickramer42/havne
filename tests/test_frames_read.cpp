@@ -188,32 +188,33 @@ TEST(FramesReadTest, AFileThatIsntAFramesCsvIsRefusedWithoutItsPath)
 
 TEST(FramesReadTest, ABadRowIsRefusedWithItsByteAndWhy)
 {
-    Folder dir;
-    const std::string before = std::string(kHeader) + row(10) + row(20);
-    dir.write(before + "30,1030,7E8,0x0,41 0C\n" + row(40));
-    const Read r(dir.utf8(), 0, 0);
-    EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(r.detail, "frames.csv, the row at byte " +
-                            std::to_string(before.size()) +
-                            ": id isn't 0x-prefixed hex");
-    EXPECT_EQ(r.summary.rows, 2U);
-    EXPECT_EQ(r.detail.find(dir.utf8()), std::string::npos);
-}
-
-TEST(FramesReadTest, ARowLongerThanAFramesIsRefused)
-{
-    Folder dir;
-    std::string data = "00";
+    std::string long_data = "00";
     for (size_t i = 1; i < ECUIO_FRAME_DATA_MAX + 200; ++i) {
-        data += " 00";
+        long_data += " 00";
     }
-    const std::string before = std::string(kHeader) + row(10);
-    dir.write(before + row(20, 0x7E8, data.c_str()) + row(30));
-    const Read r(dir.utf8(), 0, 0);
-    EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(r.detail, "frames.csv, the row at byte " +
-                            std::to_string(before.size()) +
-                            ": the row is longer than a frame's");
+    const struct {
+        std::string before;
+        std::string bad;
+        std::string after;
+        const char* why;
+        uint64_t rows;
+    } cases[] = {
+        {std::string(kHeader) + row(10) + row(20), "30,1030,7E8,0x0,41 0C\n",
+         row(40), "id isn't 0x-prefixed hex", 2},
+        {std::string(kHeader) + row(10), row(20, 0x7E8, long_data.c_str()),
+         row(30), "the row is longer than a frame's", 1},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.why);
+        Folder dir;
+        dir.write(c.before + c.bad + c.after);
+        const Read r(dir.utf8(), 0, 0);
+        EXPECT_EQ(r.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(r.detail, "frames.csv, the row at byte " +
+                                std::to_string(c.before.size()) + ": " + c.why);
+        EXPECT_EQ(r.summary.rows, c.rows);
+        EXPECT_EQ(r.detail.find(dir.utf8()), std::string::npos);
+    }
 }
 
 TEST(FramesReadTest, ATornLastRowIsLeftOutAndCounted)

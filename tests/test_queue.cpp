@@ -466,58 +466,61 @@ TEST(QueueTest, AReplaysLastFrameEndsItsQueues)
     ecuio_session_destroy(s);
 }
 
-TEST(QueueTest, AReplayThatDropsFramesStillEnds)
+/* A replay whose faults drop frames still ends: the frames never sent
+ * don't hold the end back. A looping replay never ends: its queues end
+ * only at the close, as a live transport's do */
+TEST(QueueTest, AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose)
 {
-    const std::string uri = fixture_uri("&faults=drop:20&seed=7");
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Queue q;
-    ASSERT_EQ(
-        ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, ECUIO_QUEUE_MAX_FRAMES, &q.q),
-        ECUIO_OK);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    Frames r(256);
-    ecuio_status_t end = ECUIO_OK;
-    const uint64_t read = drain(r, q.q, &end);
-    EXPECT_EQ(end, ECUIO_ERR_STREAM_ENDED);
-    ecuio_replay_faults_t f{};
-    ASSERT_EQ(ecuio_session_get_replay_faults(s, &f), ECUIO_OK);
-    EXPECT_GT(f.dropped, 0u) << "the faults dropped frames";
-    EXPECT_EQ(read + r.dropped + f.dropped + f.overflowed, info.replay_frames)
-        << "the frames the faults never sent don't hold the end back";
-    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-    ecuio_session_destroy(s);
+    {
+        const std::string uri = fixture_uri("&faults=drop:20&seed=7");
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+            << ecuio_last_error_detail();
+        Queue q;
+        ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES,
+                                   ECUIO_QUEUE_MAX_FRAMES, &q.q),
+                  ECUIO_OK);
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        Frames r(256);
+        ecuio_status_t end = ECUIO_OK;
+        const uint64_t read = drain(r, q.q, &end);
+        EXPECT_EQ(end, ECUIO_ERR_STREAM_ENDED);
+        ecuio_replay_faults_t f{};
+        ASSERT_EQ(ecuio_session_get_replay_faults(s, &f), ECUIO_OK);
+        EXPECT_GT(f.dropped, 0u) << "the faults dropped frames";
+        EXPECT_EQ(read + r.dropped + f.dropped + f.overflowed,
+                  info.replay_frames)
+            << "the frames the faults never sent don't hold the end back";
+        EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
+        ecuio_session_destroy(s);
+    }
+    {
+        const std::string uri = fixture_uri("&loop=1");
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+            << ecuio_last_error_detail();
+        Queue q;
+        ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES,
+                                   ECUIO_QUEUE_MAX_FRAMES, &q.q),
+                  ECUIO_OK);
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        Frames r(256);
+        uint64_t seen = 0;
+        ecuio_status_t rc = ECUIO_OK;
+        while (seen < 3u * info.replay_frames &&
+               (rc = r.read(q.q, 10000)) == ECUIO_OK)
+            seen += r.count;
+        EXPECT_EQ(rc, ECUIO_OK) << "past the end of three passes, still going";
+        EXPECT_GE(seen + r.dropped, 3u * info.replay_frames);
+        EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
+        ecuio_status_t end = ECUIO_OK;
+        (void)drain(r, q.q, &end);
+        EXPECT_EQ(end, ECUIO_ERR_SESSION_CLOSED);
+        ecuio_session_destroy(s);
+    }
 }
 
-/* A looping replay never ends: its queues end only at the close, as a
- * live transport's do */
-TEST(QueueTest, ALoopingReplayEndsOnlyAtTheClose)
-{
-    const std::string uri = fixture_uri("&loop=1");
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Queue q;
-    ASSERT_EQ(
-        ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, ECUIO_QUEUE_MAX_FRAMES, &q.q),
-        ECUIO_OK);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    Frames r(256);
-    uint64_t seen = 0;
-    ecuio_status_t rc = ECUIO_OK;
-    while (seen < 3u * info.replay_frames &&
-           (rc = r.read(q.q, 10000)) == ECUIO_OK)
-        seen += r.count;
-    EXPECT_EQ(rc, ECUIO_OK) << "past the end of three passes, still going";
-    EXPECT_GE(seen + r.dropped, 3u * info.replay_frames);
-    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-    ecuio_status_t end = ECUIO_OK;
-    (void)drain(r, q.q, &end);
-    EXPECT_EQ(end, ECUIO_ERR_SESSION_CLOSED);
-    ecuio_session_destroy(s);
-}
