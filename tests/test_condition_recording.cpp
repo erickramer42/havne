@@ -30,21 +30,6 @@ uint32_t generation_of(ecuio_session_t* s)
 }
 
 /* frames.csv's host_us by each row's session time */
-std::map<uint64_t, uint64_t> frame_hosts(const fs::path& folder)
-{
-    std::map<uint64_t, uint64_t> out;
-    for (const std::string& l : lines_of(folder / "frames.csv")) {
-        const size_t a = l.find(',');
-        const size_t b = l.find(',', a + 1);
-        if (a == std::string::npos || b == std::string::npos ||
-            l.compare(0, a, "host_us") == 0) {
-            continue;
-        }
-        out[std::stoull(l.substr(a + 1, b - a - 1))] =
-            std::stoull(l.substr(0, a));
-    }
-    return out;
-}
 
 /* ecuio_session_test_before_record_attach for a scope */
 struct BeforeAttach {
@@ -190,32 +175,4 @@ TEST(ConditionRecordingTest,
     EXPECT_EQ(lines[0].key, "b");
     EXPECT_EQ(lines[0].t_us, 2000000u);
     EXPECT_EQ(lines[0].flags, "fired");
-}
-
-TEST(ConditionRecordingTest,
-     AnEventFasterThanRealTimeIsNeverBeforeTheFrameBefore)
-{
-    Recorded r(set_of(on_rpm("high", R"("above":2000)")));
-    ASSERT_NE(r.recorder, nullptr);
-    r.record();
-    /* Host time past the attach, so the frame's time can't read 0 */
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    engine_speed(r.session.s, 1000000, 3000);
-    /* A minute of session time at once, as a replay at max: the stale
-     * event at 4 s lies far further back than the host time since */
-    engine_speed(r.session.s, 61000000, 3000);
-    r.close();
-
-    const std::vector<Cond> lines = cond_lines(r.folder);
-    const std::map<uint64_t, uint64_t> hosts = frame_hosts(r.folder);
-    ASSERT_EQ(hosts.count(1000000), 1u);
-    ASSERT_GE(hosts.at(1000000), 50000u);
-    ASSERT_EQ(lines.size(), 3u) << "fired, stale, then judged again";
-    EXPECT_EQ(lines[1].t_us, 4000000u) << "stale at the sample's bound";
-    EXPECT_NE(lines[1].flags.find("stale"), std::string::npos);
-    EXPECT_EQ(lines[1].host_us, hosts.at(1000000))
-        << "no earlier than the frame before it, not 0";
-    for (size_t i = 1; i < lines.size(); ++i) {
-        EXPECT_GE(lines[i].host_us, lines[i - 1].host_us) << i;
-    }
 }

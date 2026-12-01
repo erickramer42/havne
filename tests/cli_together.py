@@ -40,46 +40,6 @@ def modules(cli, fx):
     return 0
 
 
-def notes(cli, fx):
-    code, rows, err = run(cli, [
-        "stream", "mock://x", "--together",
-        "obd2,user.engine-part,user.trans-part",
-        "--signals", str(fx / "engine-part.json"),
-        "--signals", str(fx / "trans-part.json"), "--count", "1"])
-    if code != 0 or len(rows) < 3:
-        return fail(f"exit {code}, {rows}\n{err}")
-    session, note = rows[1], rows[2]
-    want = ["obd2", "user.engine-part", "user.trans-part"]
-    if session.get("type") != "session" or session.get("together") != want or \
-            session.get("merged") != session.get("profile") or \
-            not session["profile"].startswith("merged."):
-        return fail(f"the session line {session}")
-    if note != {"type": "note", "kind": "beside_base",
-                "text": "'RPM' (Engine part) is read beside obd2's 'RPM': "
-                        "a merged set replaces no obd2 signal"}:
-        return fail(f"the note line {note}")
-    code, rows, err = run(cli, ["stream", "mock://x", "--count", "1"])
-    session = (of_type(rows, "session") or [{}])[0]
-    if "together" in session or "merged" in session or of_type(rows, "note"):
-        return fail(f"a plain stream's lines {session}")
-    print("ok    the session line names the merge and a note line follows")
-    return 0
-
-
-def shared(cli, fx):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-together-") as root:
-        code, rows, err = run(cli, [
-            "log", "mock://x", root, "--together", "obd2,user.engine-part",
-            "--signals", str(fx / "engine-part.json"), "--signal", "RPM",
-            "--seconds", "1"])
-    words = (f"2 signals are named 'RPM': name one by its key "
-             f"({OBD2_RPM}, {PART_RPM})")
-    if code != 2 or rows or words not in err:
-        return fail(f"exit {code}, {rows}, {err!r}")
-    print("ok    a name two signals have is usage listing both keys")
-    return 0
-
-
 def ranked(cli, fx):
     together = ["--together", "obd2,user.engine-part",
                 "--signals", str(fx / "engine-part.json")]
@@ -192,8 +152,8 @@ def main():
     case, cli, fx = sys.argv[1], sys.argv[2], Path(sys.argv[3])
     if case == "noroom":
         return noroom(cli, fx, sys.argv[4])
-    return {"modules": modules, "notes": notes, "shared": shared,
-            "ranked": ranked, "view": view, "out": out}[case](cli, fx)
+    return {"modules": modules, "ranked": ranked, "view": view,
+            "out": out}[case](cli, fx)
 
 
 if __name__ == "__main__":

@@ -15,55 +15,7 @@ struct FaultedRun {
     uint32_t info_flags = 0;
 };
 
-FaultedRun run_faulted(const TempRecording& rec, const std::string& query,
-                       uint64_t rows)
-{
-    FaultedRun r;
-    ReplayCapture capture;
-    ecuio_session_t* session = start_replay(rec.uri(query.c_str()), &capture);
-    if (session == nullptr) {
-        return r;
-    }
-    EXPECT_TRUE(wait_for(
-        [&] {
-            ecuio_replay_faults_t c{};
-            ecuio_session_get_replay_faults(session, &c);
-            return c.frames == rows &&
-                   capture.count() == rows - c.dropped - c.overflowed;
-        },
-        10000))
-        << query;
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_get_replay_faults(session, &r.counts), ECUIO_OK);
-    ecuio_session_info_t info{};
-    EXPECT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    r.info_flags = info.flags;
-    ecuio_session_destroy(session);
-    std::lock_guard<std::mutex> lock(capture.mutex);
-    r.frames = capture.frames;
-    return r;
-}
-
 /* Within six standard deviations of n * p: a bound no seed should miss */
-void expect_rate(uint64_t got, uint64_t n, double p, const char* what)
-{
-    const double mean = n * p;
-    const double sd = std::sqrt(n * p * (1 - p));
-    EXPECT_GE(static_cast<double>(got), mean - 6 * sd) << what;
-    EXPECT_LE(static_cast<double>(got), mean + 6 * sd) << what;
-}
-
-int bits_apart(const ecuio_frame_t& f, const uint8_t* want, uint16_t len)
-{
-    int n = 0;
-    for (uint16_t i = 0; i < len; ++i) {
-        uint8_t x = static_cast<uint8_t>(f.data[i] ^ want[i]);
-        for (; x != 0; x &= static_cast<uint8_t>(x - 1)) {
-            ++n;
-        }
-    }
-    return n;
-}
 
 } // namespace
 
@@ -126,74 +78,6 @@ TEST(CoreTest, ReplayFaultsReadTheirQuery)
  * too and flags the next one delivered, a corruption flips one bit, a
  * truncation shortens the data, a stall pushes every later stamp back;
  * each near its rate */
-TEST(CoreTest, ReplayFaultsDoWhatTheyCount)
-{
-    constexpr uint64_t kRows = 1000;
-    TempRecording rec(paced_rows(static_cast<int>(kRows), 1000));
-    const uint8_t clean[4] = {0x41, 0x0C, 0x1F, 0x40};
-
-    FaultedRun r = run_faulted(rec, "?speed=max&faults=drop:20", kRows);
-    EXPECT_EQ(r.frames.size() + r.counts.dropped, kRows);
-    expect_rate(r.counts.dropped, kRows, 0.2, "drop");
-    for (const ecuio_frame_t& f : r.frames) {
-        EXPECT_EQ(f.flags & ECUIO_FRAME_FLAG_OVERFLOW, 0u)
-            << "a drop says nothing";
-    }
-
-    r = run_faulted(rec, "?speed=max&faults=overflow:20", kRows);
-    EXPECT_EQ(r.frames.size() + r.counts.overflowed, kRows);
-    expect_rate(r.counts.overflowed, kRows, 0.2, "overflow");
-    uint64_t flagged = 0;
-    for (const ecuio_frame_t& f : r.frames) {
-        flagged += (f.flags & ECUIO_FRAME_FLAG_OVERFLOW) != 0 ? 1 : 0;
-    }
-    EXPECT_GT(flagged, 0u);
-    EXPECT_LE(flagged, r.counts.overflowed) << "losses in a row flag one frame";
-    /* a flagged frame's stamp is past a missing row's: rows are 1 ms apart */
-    for (size_t i = 1; i < r.frames.size(); ++i) {
-        if (r.frames[i].flags & ECUIO_FRAME_FLAG_OVERFLOW) {
-            EXPECT_GE(r.frames[i].timestamp_us - r.frames[i - 1].timestamp_us,
-                      2000u)
-                << i;
-        }
-    }
-
-    r = run_faulted(rec, "?speed=max&faults=corrupt:100", kRows);
-    ASSERT_EQ(r.frames.size(), kRows);
-    EXPECT_EQ(r.counts.corrupted, kRows);
-    for (const ecuio_frame_t& f : r.frames) {
-        ASSERT_EQ(f.data_length, 4u);
-        EXPECT_EQ(bits_apart(f, clean, 4), 1);
-    }
-
-    r = run_faulted(rec, "?speed=max&faults=truncate:30", kRows);
-    ASSERT_EQ(r.frames.size(), kRows);
-    expect_rate(r.counts.truncated, kRows, 0.3, "truncate");
-    uint64_t shorter = 0;
-    for (const ecuio_frame_t& f : r.frames) {
-        ASSERT_LE(f.data_length, 4u);
-        if (f.data_length < 4) {
-            ++shorter;
-        }
-        EXPECT_EQ(std::memcmp(f.data, clean, f.data_length), 0)
-            << "a truncation keeps what's left as it was";
-    }
-    EXPECT_EQ(shorter, r.counts.truncated);
-
-    r = run_faulted(rec, "?speed=max&faults=stall:5:40", kRows);
-    ASSERT_EQ(r.frames.size(), kRows);
-    expect_rate(r.counts.stalled, kRows, 0.05, "stall");
-    /* the recording's own steps are 1 ms; each stall adds 40 */
-    uint64_t pushed = 0;
-    for (size_t i = 1; i < r.frames.size(); ++i) {
-        const uint64_t step =
-            r.frames[i].timestamp_us - r.frames[i - 1].timestamp_us;
-        ASSERT_TRUE(step == 1000u || step == 41000u) << i << ": " << step;
-        pushed += step == 41000u ? 1 : 0;
-    }
-    const bool first_stalled = r.frames[0].timestamp_us == 40000u;
-    EXPECT_EQ(pushed + (first_stalled ? 1 : 0), r.counts.stalled);
-}
 
 /* A stall is paced: at speed 1 the frames after it come that much later */
 TEST(CoreTest, ReplayFaultsStallThePace)

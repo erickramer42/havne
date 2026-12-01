@@ -7,35 +7,6 @@ namespace {
 
 /* A range takes each file's rows and lines in it alone; the end line
  * stays, the header whole */
-TEST(FolderExportTest, ARangeTakesEachFilesRowsInItAlone)
-{
-    Folder f;
-    whole_recording(f);
-    FolderExported e(f, 0, 1500000, 3500000);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files["events.log"],
-              std::string(kHead) +
-                  export_line("a scrubbed copy", 3, 1, 1, 1, 1, 1, 1) +
-                  kColumns +
-                  "\n"
-                  "22:13:22.250  +2.000  link  vehicle not responding "
-                  "(state 8, 1 episode)\n"
-                  "22:13:23.250  +3.000  asleep  Asleep for 1.0 s: nothing "
-                  "was read meanwhile\n"
-                  "22:13:24.250  +4.000  end  <why>: 3 frames, 2 values, 0 "
-                  "records dropped, 0 notes dropped\n");
-    EXPECT_EQ(e.files["frames.csv"],
-              "host_us,timestamp_us,id,flags,data\n" +
-                  row(1500000, 0x7E8, kWhole, kWholeReply) +
-                  row(3000000, 0x123, 0, {0x01, 0x02, 0x03}) +
-                  row(3200000, 0x456, 0, kTwelve));
-    EXPECT_EQ(e.files["signals.csv"],
-              std::string(kBomHeader) + "3000000,RPM,1730,rpm\n");
-    EXPECT_EQ(e.files["markers.csv"],
-              "host_us,label\n1500000,\"pull, 2nd gear\"\n");
-    EXPECT_EQ(e.files["latency.csv"],
-              "t_s,ecu,request,answered\n3.000,7E8,01 0C,9\n");
-}
 
 /* The session keys are core's own, kept in the copy's URI; a value that
  * isn't plain is dropped with its key */

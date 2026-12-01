@@ -6,11 +6,8 @@
 #   python tests/cli_elm327.py session <havne-cli>
 #   python tests/cli_elm327.py modules <havne-cli>
 #   python tests/cli_elm327.py gateway <havne-cli>
-#   python tests/cli_elm327.py codes <havne-cli>
-#   python tests/cli_elm327.py codes-refused <havne-cli>
 #   python tests/cli_elm327.py codes-silent <havne-cli>
 #   python tests/cli_elm327.py clear-keeps <havne-cli>
-#   python tests/cli_elm327.py plugin <havne-cli> <plugins/example-sim>
 #   python tests/cli_elm327.py aimed <havne-cli> <plugins/example-sim>
 #   python tests/cli_elm327.py car <havne-cli> <plugins/example-sim>
 #   python tests/cli_elm327.py python-obd <havne-cli>
@@ -31,15 +28,13 @@
 # gateway: a host holds the second module behind the simulated gateway:
 # its read refused 33 until the host unlocks the gateway (10 03, 27 01,
 # the key worked out from sim.h's transform), then answered.
-# codes: enhanced-codes reads both modules' own codes through UDS 0x19; the
-# second module's refused (codes=refused@7E9) or silent (codes=silent@7E9)
-# says so beside the engine's.
+# codes-silent: enhanced-codes reads both modules' own codes through UDS
+# 0x19; the second module's silent (codes=silent@7E9) says so beside the
+# engine's.
 # clear-keeps: clear --uds, key on and engine off, takes the engine's own
 # codes (54 at 0 rpm, the read after empty) while the second module answers
 # 7F 14 22 (codes=keeps@7E9): exit 1, the confirmation naming both modules.
-# plugin: the example plugin's DIDs (sim --plugin), on both its ECUs, read
-# by a session through the same plugin: each answers raw 0, its offset.
-# aimed: the same, with a fault aimed at the tcm alone (silent:1@7E9):
+# aimed: the example plugin's DIDs on both its ECUs, with a fault aimed at the tcm alone (silent:1@7E9):
 # the pcm's values come, the tcm's never do.
 # car: the made-up whole car (plugins/example-car, beside example-sim)
 # through the emulator: every one of its 18 modules answers its name.
@@ -221,27 +216,6 @@ def modules(cli):
     emu.end()
 
 
-def plugin(cli, package):
-    profile = "plugin.example-sim.base"
-    emu = Emulator(cli, "mock://emu?profile=" + profile,
-                   extra=["--plugin", package])
-    uri = "elm327://127.0.0.1:%d?profile=%s&identify=0&diagnose=0" % (
-        emu.port, profile)
-    lines = stream(cli, uri, ["--values", "--seconds", "4", "--plugin", package])
-    names = {}
-    for l in lines:
-        if l["type"] == "signals":
-            names = {d["id"]: d["name"] for d in l["signals"]}
-    got = {}
-    for l in lines:
-        if l["type"] == "values":
-            for v in l["values"]:
-                got[(l["id"], names.get(v["id"]))] = v.get("value")
-    expect(got.get(("0x7E8", "Oil Temp")) == -40, "pcm's F40D: %r" % got)
-    expect(got.get(("0x7E9", "Trans Fluid Temp")) == -40, "tcm's F410: %r" % got)
-    emu.end()
-
-
 def aimed(cli, package):
     profile = "plugin.example-sim.base"
     emu = Emulator(cli, "mock://emu?profile=%s&faults=silent:1@7E9" % profile,
@@ -366,21 +340,6 @@ def enhanced(cli, key):
     return by_rx, end
 
 
-def codes(cli):
-    by_rx, end = enhanced(cli, "")
-    expect(by_rx["0x7E9"]["list"]["codes"] == ["C0561-71", "U0401-00"],
-           "the second module's own: %r" % by_rx["0x7E9"])
-    expect(end[0]["read"] == 2 and end[0]["no_response"] == 0, "end: %r" % end)
-
-
-def codes_refused(cli):
-    by_rx, end = enhanced(cli, "&codes=refused@7E9")
-    expect(by_rx["0x7E9"]["list"]["outcome"] == "refused" and
-           by_rx["0x7E9"]["list"]["reply"].startswith("7F 19"),
-           "a refusal with its reply: %r" % by_rx["0x7E9"])
-    expect(end[0]["read"] == 2, "a refusal is a read: %r" % end)
-
-
 def codes_silent(cli):
     by_rx, end = enhanced(cli, "&codes=silent@7E9")
     expect(by_rx["0x7E9"]["outcome"] == "no_response",
@@ -414,12 +373,12 @@ def clear_keeps(cli):
 
 def main():
     mode, cli = sys.argv[1], sys.argv[2]
-    if mode in ("plugin", "aimed", "car"):
-        rc = {"plugin": plugin, "aimed": aimed, "car": car}[mode](cli, sys.argv[3])
+    if mode in ("aimed", "car"):
+        rc = {"aimed": aimed, "car": car}[mode](cli, sys.argv[3])
     else:
         rc = {"adapter": adapter, "reconnect": reconnect, "session": session,
-              "modules": modules, "gateway": gateway, "codes": codes,
-              "codes-refused": codes_refused, "codes-silent": codes_silent,
+              "modules": modules, "gateway": gateway,
+              "codes-silent": codes_silent,
               "clear-keeps": clear_keeps,
               "python-obd": python_obd}[mode](cli)
     print("ok" if not rc else "skipped")

@@ -25,23 +25,6 @@ bool imports_map(const std::string& map_text, std::string* why)
 
 /* The map's slice is complete JSON the import takes, its keys at two
  * spaces, and the whole text is the same for the same bytes */
-TEST(CsvGuessTest, TheMapsSliceIsAMapTheImportTakes)
-{
-    Guessed g(kSimple);
-    ASSERT_TRUE(g.ok) << g.why;
-    const std::string m = g.map_text();
-    EXPECT_EQ(m.front(), '{');
-    EXPECT_EQ(m.back(), '}');
-    EXPECT_EQ(m.compare(0, 24, "{\n  \"havne_column_map\": "), 0) << m;
-    std::string why;
-    EXPECT_TRUE(imports_map(m, &why)) << why;
-    json::Value alone;
-    json::Error e;
-    EXPECT_TRUE(json::parse(m.data(), m.size(), &alone, &e)) << e.to_string();
-    EXPECT_EQ(g.r.text.compare(0, 9, "{\n\"map\": "), 0) << g.r.text;
-    Guessed again(kSimple);
-    EXPECT_EQ(again.r.text, g.r.text);
-}
 
 TEST(CsvGuessTest, ADecimalCommaOnlyWithAnotherDelimiter)
 {

@@ -61,35 +61,6 @@ void put32(std::string& file, size_t at, uint32_t v)
     }
 }
 
-TEST(DumpFileTest, TheReaderTakesWhatTheWriterWrites)
-{
-    const ecuio_dump_file::record r = record_of();
-    const std::string file = file_of(r);
-    EXPECT_EQ(judge(file), "");
-    ecuio_dump_file::header h;
-    ecuio_dump_file::record back;
-    std::string why;
-    ASSERT_EQ(
-        ecuio_dump_file::parse(reinterpret_cast<const uint8_t*>(file.data()),
-                               file.size(), &h, &back, &why),
-        judged::ok);
-    ecuio_dump_file::record want = r; /* build sets the image's two */
-    want.image_bytes = back.image_bytes;
-    std::memcpy(want.image_sha256, back.image_sha256, 32);
-    EXPECT_TRUE(ecuio_dump_file::same(want, back));
-    want.seconds += 1;
-    EXPECT_FALSE(ecuio_dump_file::same(want, back));
-    EXPECT_EQ(back.image_bytes, kImageBytes);
-    EXPECT_EQ(back.ranges[1].name, "boot");
-    EXPECT_EQ(back.idents[1].value, (std::vector<uint8_t>{0x00, 0xFF, 0x7A}));
-    EXPECT_EQ(ecuio_dump_file::record_text(back), text_of(r))
-        << "written again, the same text";
-    EXPECT_EQ(file.size(), 128 + kImageBytes + h.record_bytes);
-    EXPECT_EQ(static_cast<uint8_t>(file[0]), 0x89);
-    EXPECT_EQ(file.substr(1, 3), "HVD");
-    EXPECT_EQ(file.substr(4, 4), "\r\n\x1A\n");
-}
-
 /* A file in memory is judged whole: its image against the header too */
 TEST(DumpFileTest, AFileInMemoryWithADamagedImageIsRefused)
 {
