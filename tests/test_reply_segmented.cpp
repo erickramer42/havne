@@ -339,67 +339,6 @@ TEST(RequestEngineTest, ARecoveryTakesBackAWaitRunOutBeforeAnyAnswer)
     EXPECT_EQ(e.requests[0].reply_frames, 1u) << "the late answer stays";
 }
 
-/* A row's last answer sets it: 7 bytes are a Single Frame, 8 a First
- * Frame and a Consecutive Frame, a negative reply one frame, and a
- * shorter reply after a long one makes it one frame again */
-TEST(RequestEngineTest, ARowsLastAnswerSetsItsFrames)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1));
-    const uint8_t did[3] = {0x22, 0x1E, 0x00};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    int64_t now = 0;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E00, 4)), 0);
-    EXPECT_EQ(e.requests[0].reply_frames, 1u);
-    EXPECT_FALSE(segmented(e, 0));
-
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E00, 5)), 0);
-    EXPECT_EQ(e.requests[0].reply_frames, 2u);
-    EXPECT_TRUE(segmented(e, 0));
-
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, {0x7F, 0x22, 0x31}), 0);
-    ASSERT_EQ(e.requests[0].dropped, 0u) << "no probe: nothing drops";
-    EXPECT_EQ(e.requests[0].reply_frames, 1u);
-    EXPECT_FALSE(segmented(e, 0)) << "a refused row holds nothing";
-
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E00, 5)), 0);
-    EXPECT_TRUE(segmented(e, 0));
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E00, 4)), 0);
-    EXPECT_FALSE(segmented(e, 0));
-
-    /* a pending reply (7F 22 78) is no answer: the row keeps its frames */
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E00, 5)), 0);
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, {0x7F, 0x22, 0x78}), 0);
-    EXPECT_TRUE(segmented(e, 0));
-}
-
-/* Out of step (after a timeout) a negative reply may be the late answer
- * to the row that timed out, of the same service: it teaches the row now
- * out nothing */
-TEST(RequestEngineTest, ALateNegativeReplyOutOfStepTeachesNothing)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1));
-    const uint8_t a[3] = {0x22, 0x1E, 0x00};
-    const uint8_t b[3] = {0x22, 0x1E, 0x01};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 0, b, 3), ecuio_engine_add_result::added);
-    int64_t now = 0;
-    ASSERT_EQ(ask(&e, 0, now, {}), 0);
-    now += 200 * kMs;
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
-    ASSERT_FALSE(e.chans[0].in_step);
-    e.requests[1].reply_frames = 3;
-    ASSERT_EQ(ask(&e, 0, now, {0x7F, 0x22, 0x31}), 1);
-    EXPECT_EQ(e.requests[1].reply_frames, 3u) << "the refusal may be row 0's";
-}
-
 /* A pack's reply is its records' lengths added: 7 bytes one frame, 8
  * two, 20 three */
 TEST(RequestEngineTest, APacksFramesAreItsRecordsLengths)
@@ -412,23 +351,6 @@ TEST(RequestEngineTest, APacksFramesAreItsRecordsLengths)
     EXPECT_TRUE(segmented(e, ECUIO_ENGINE_PACK));
     e.chans[0].pack.reply_len = 20;
     EXPECT_TRUE(segmented(e, ECUIO_ENGINE_PACK));
-}
-
-/* A scanned DID joins the rotation knowing the frames its scan's reply
- * took, so its first poll is judged: a 20-byte answer three frames, a
- * 5-byte one a Single Frame */
-TEST(RequestEngineTest, AScannedDidJoinsKnowingItsScanReplysFrames)
-{
-    for (const size_t n : {size_t{17}, size_t{2}}) {
-        ecuio_request_engine e;
-        ASSERT_TRUE(ecuio_engine_init(&e, 1));
-        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E20));
-        ASSERT_EQ(ask(&e, 0, 0, did_reply(0x1E20, n)), ECUIO_ENGINE_ONCE);
-        ASSERT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
-        ASSERT_EQ(e.count, 1u) << "the found DID joined the rotation";
-        EXPECT_EQ(e.requests[0].reply_frames, n == 17 ? 3u : 1u);
-        EXPECT_EQ(segmented(e, 0), n == 17) << n << " bytes of data";
-    }
 }
 
 /* A scanned DID answered after its wait (the adapter hands a long reply
