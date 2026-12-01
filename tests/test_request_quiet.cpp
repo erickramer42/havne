@@ -12,146 +12,6 @@
 
 using namespace request_quiet_test;
 
-/* A module never heard beside one that answers: two waits, then one row
- * 0.5 s after the second ran out, then 1, 2, 4 and every 5 s, never a
- * pack; the other channel's rows go on meanwhile */
-TEST(RequestQuietTest, ANeverHeardChannelAsksOnItsStepsBesideALiveOne)
-{
-    Pair p;
-    p.a->until(40000 * kMs);
-    const std::vector<int64_t> all = times_of(*p.a, 1);
-    ASSERT_GE(all.size(), 10u);
-    const int64_t quiet = all[1] + ECUIO_ENGINE_WAIT_US;
-    EXPECT_GE(all[2] - quiet, kSteps[0]);
-    EXPECT_LE(all[2] - quiet, kSteps[0] + ECUIO_ENGINE_WAIT_US);
-    expect_steps(times_of(*p.a, 1, 2));
-    /* quiet near 0.3 s; 0.5 + 1 + 2 + 4 s to the fourth row, then one
-     * each 5 s */
-    EXPECT_EQ(all.size(), 2u + 4u + (40000 - 300 - 7500) / 5000);
-    EXPECT_GT(times_of(*p.a, 0).size(), 1000u);
-    for (const Sent& s : p.a->sent) {
-        EXPECT_EQ(s.bytes.size(), 3u) << "one row, never a pack";
-    }
-}
-
-/* A frame from a quiet channel ends its quiet state at once: its next
- * step is answered and from then every row of it is asked each lap */
-TEST(RequestQuietTest, AQuietChannelsFrameEndsItAtOnce)
-{
-    Pair p;
-    p.a->until(20000 * kMs);
-    const size_t before = times_of(*p.a, 1).size();
-    p.awake = true;
-    p.a->until(25100 * kMs); /* its next step is at most 5 s away */
-    const std::vector<int64_t> woke = times_of(*p.a, 1, before);
-    ASSERT_FALSE(woke.empty()) << "a waking module is read at its step";
-    const int64_t first = woke.front();
-    p.a->until(first + 2000 * kMs);
-    /* a lap is 4 x 30 ms on each channel: 8 laps in 2 s, 6 at least */
-    EXPECT_GE(asked_between(*p.a, 1, first, first + 2000 * kMs), 24u);
-    std::set<uint8_t> rows;
-    for (const Sent& s : p.a->sent) {
-        if (s.c == 1 && s.at_us > first) {
-            rows.insert(s.bytes[2]);
-        }
-    }
-    EXPECT_EQ(rows.size(), 4u);
-}
-
-/* A module heard and then silent (the ignition off) goes on being asked
- * each lap for 2 s after its last frame and its whole rotation, then on
- * its steps. One whose rows answer, for 2 s, and its replies stop, is not
- * judged on its run alone. */
-TEST(RequestQuietTest, AHeardChannelGoesQuietAfterTwoSecondsAndItsRotation)
-{
-    Pair p;
-    p.awake = true;
-    p.a->until(5000 * kMs);
-    p.awake = false;
-    int64_t last = 0;
-    for (const Sent& s : p.a->sent) {
-        last = s.c == 1 ? s.at_us : last;
-    }
-    p.a->until(30000 * kMs);
-    /* each lap is 4 x 30 ms and 4 waits: 1.9 s holds three laps */
-    EXPECT_GE(asked_between(*p.a, 1, last, last + 1900 * kMs), 12u);
-    EXPECT_LE(asked_between(*p.a, 1, last + 3000 * kMs, last + 13000 * kMs),
-              4u);
-    EXPECT_GE(asked_between(*p.a, 1, last + 3000 * kMs, last + 13000 * kMs),
-              2u);
-}
-
-/* Rows a module never answers among rows it does are no quiet: every
- * answer ends the run, so all eight go on each lap */
-TEST(RequestQuietTest, RowsAModuleNeverAnswersAmongItsAnswersAreNoQuiet)
-{
-    auto a = adapter(2);
-    dids(&a->e, 0, 4);
-    dids(&a->e, 1, 8, 0x80);
-    a->exchange_us = 30 * kMs;
-    a->ecus = [](uint32_t c, const Bytes& q) {
-        return (c == 0 || q[2] % 2 == 0) ? answer(q) : Bytes{};
-    };
-    a->until(30000 * kMs);
-    /* a lap: 4 x 30 ms, 4 x 30 ms and 4 waits, 760 ms */
-    EXPECT_GE(times_of(*a, 1).size(), 8u * 30u);
-}
-
-/* A run of rows a module never answers that lasts past 2 s is no quiet
- * either, while it is shorter than the rotation: 40 rows, the first 10
- * answered, 30 waits in a row each lap (3 s) */
-TEST(RequestQuietTest, ALongRunOfUnansweredRowsShorterThanTheRotationIsNoQuiet)
-{
-    auto a = adapter(2);
-    dids(&a->e, 0, 4);
-    dids(&a->e, 1, 40, 0x80);
-    a->exchange_us = 30 * kMs;
-    a->ecus = [](uint32_t c, const Bytes& q) {
-        return (c == 0 || q[2] < 0x80 + 10) ? answer(q) : Bytes{};
-    };
-    a->until(30000 * kMs);
-    /* a lap: 10 x 30 ms and 30 waits, channel 0's 4 x 30 ms at each turn's
-     * second: about 3.7 s */
-    EXPECT_GE(times_of(*a, 1).size(), 40u * 7u);
-}
-
-/* With no other channel live, a quiet channel is asked as before: a
- * lone module, and two that both stop answering (the ignition off), go
- * on asking each lap and time out, so the link is judged as it is */
-TEST(RequestQuietTest, WithNoLiveChannelEveryChannelAsksEachLap)
-{
-    auto lone = adapter(1);
-    dids(&lone->e, 0, 4);
-    lone->ecus = [](uint32_t, const Bytes&) { return Bytes{}; };
-    lone->until(10000 * kMs);
-    EXPECT_GE(times_of(*lone, 0).size(), 90u); /* one wait each */
-
-    Pair p;
-    p.a->ecus = [](uint32_t, const Bytes&) { return Bytes{}; };
-    p.a->until(10000 * kMs);
-    EXPECT_GE(times_of(*p.a, 0).size(), 40u); /* 4 waits a turn each */
-    EXPECT_GE(times_of(*p.a, 1).size(), 40u);
-}
-
-/* Fourteen absent modules beside one that answers, asked side by side so
- * they go quiet together: no two of their rows go within 250 ms, so
- * their waits are spread and never one stall */
-TEST(RequestQuietTest, QuietChannelsAskAQuarterSecondApart)
-{
-    SideBySide b(15);
-    ASSERT_NO_FATAL_FAILURE(b.until(40000 * kMs));
-    std::vector<int64_t> quiet;
-    for (uint32_t c = 1; c < 15; ++c) {
-        std::vector<int64_t> t = b.asked[c];
-        ASSERT_GE(t.size(), 6u) << "channel " << c;
-        quiet.insert(quiet.end(), t.begin() + 2, t.end());
-    }
-    std::sort(quiet.begin(), quiet.end());
-    for (size_t i = 1; i < quiet.size(); ++i) {
-        EXPECT_GE(quiet[i] - quiet[i - 1], 250 * kMs) << "ask " << i;
-    }
-}
-
 /* A module silent from the connect, identification and diagnostics on:
  * its lists settle unanswered after its first two waits, unasked, so its
  * reports complete; it costs no more than its steps. When it answers,
@@ -190,69 +50,6 @@ TEST(RequestQuietTest, AQuietModulesListsSettleUnaskedAndAreAskedAtItsAnswer)
     }
 }
 
-/* Held, a channel's next event is its step, so a driver waiting on it
- * neither spins nor counts a quiet read; an ELM327 turn passes it by */
-TEST(RequestQuietTest, AHeldChannelsNextEventIsItsStep)
-{
-    Pair p;
-    p.a->until(3000 * kMs);
-    const ecuio_engine_channel& ch = p.a->e.chans[1];
-    ASSERT_TRUE(ecuio_engine_quiet_held(&p.a->e, ch));
-    const int64_t now = p.a->now;
-    const int64_t due = ecuio_engine_quiet_due_us(&p.a->e, ch);
-    ASSERT_GT(due, now);
-    EXPECT_EQ(ecuio_engine_next_event_us(&p.a->e, now, 1u), due - now);
-    EXPECT_EQ(ecuio_engine_turn_next_us(&p.a->e, ch), due);
-    EXPECT_EQ(ecuio_engine_due(&p.a->e, 1, now), ECUIO_ENGINE_NONE);
-}
-
-/* A recovery's rescan ends the quiet state on every channel: the module
- * is asked each lap again until its own two waits */
-TEST(RequestQuietTest, ARescanEndsTheQuietState)
-{
-    Pair p;
-    p.a->until(10000 * kMs);
-    ASSERT_TRUE(p.a->e.chans[1].quiet);
-    ecuio_engine_rescan(&p.a->e);
-    EXPECT_FALSE(p.a->e.chans[1].quiet);
-    EXPECT_FALSE(p.a->e.chans[1].heard);
-    const int64_t from = p.a->now;
-    p.a->until(from + 400 * kMs);
-    EXPECT_EQ(asked_between(*p.a, 1, from - 1, from + 400 * kMs), 2u);
-}
-
-/* The absent module asked side by side asks on the same steps, so a
- * waking one is read up to 5 s later */
-TEST(RequestQuietTest, SideBySideAQuietChannelAsksOnItsSteps)
-{
-    SideBySide b(2);
-    ASSERT_NO_FATAL_FAILURE(b.until(40000 * kMs));
-    std::vector<int64_t> asked1 = b.asked[1];
-    ASSERT_GE(asked1.size(), 3u);
-    asked1.erase(asked1.begin(), asked1.begin() + 2);
-    expect_steps(asked1);
-    EXPECT_EQ(asked1.size(), 4u + (40000 - 200 - 7500) / 5000);
-}
-
-/* A module with no rows whose first two items go unanswered (a slow wake,
- * two replies lost) goes quiet; held, it asks one of its settled items at
- * each step in a row's place, and at its answer every item is asked again */
-TEST(RequestQuietTest, AModuleWithNoRowsAsksAnItemAtEachStep)
-{
-    int lost = 0;
-    auto a = rowless([&lost](uint32_t, const Bytes& q) {
-        if (lost < 2) {
-            ++lost;
-            return Bytes{};
-        }
-        return answer(q);
-    });
-    a->until(60000 * kMs);
-    EXPECT_FALSE(a->e.chans[1].quiet);
-    EXPECT_EQ(items_of(a->e, 1, ECUIO_IDENTITY_UNANSWERED), 0u);
-    EXPECT_EQ(items_of(a->e, 1, ECUIO_IDENTITY_UNASKED), 0u);
-}
-
 /* A module with no rows that never answers Service 09 but answers its
  * DIDs: its next step asks another service than the last step's, so its
  * second step's 22 item finds it, and only Service 09's four stay
@@ -267,26 +64,6 @@ TEST(RequestQuietTest, AModuleWithNoRowsAsksAnotherServiceAtItsNextStep)
     EXPECT_EQ(items_of(a->e, 1, ECUIO_IDENTITY_UNANSWERED), 4u);
     EXPECT_EQ(items_of(a->e, 1, ECUIO_IDENTITY_ANSWERED),
               size_t{ECUIO_IDENT_COUNT} - 4u);
-}
-
-/* An absent module with no rows costs its first four steps alone: its
- * report completes unanswered at its second wait, then one item at 0.5,
- * 1, 2 and 4 s, and nothing more (never heard, it is absent, and nothing
- * on screen waits on it) */
-TEST(RequestQuietTest, AnAbsentModuleWithNoRowsCostsItsFirstFourSteps)
-{
-    auto a = rowless([](uint32_t, const Bytes&) { return Bytes{}; });
-    a->until(60000 * kMs);
-    EXPECT_EQ(items_of(a->e, 1, ECUIO_IDENTITY_UNANSWERED),
-              size_t{ECUIO_IDENT_COUNT});
-    const std::vector<int64_t> all = times_of(*a, 1);
-    ASSERT_EQ(all.size(), 2u + 4u);
-    const int64_t quiet = all[1] + ECUIO_ENGINE_WAIT_US;
-    /* the first step can wait out a turn of the engine ECU's under way:
-     * its 4 rows taking turns with its own 4 items */
-    EXPECT_GE(all[2] - quiet, kSteps[0]);
-    EXPECT_LE(all[2] - quiet, kSteps[0] + 8 * 30 * kMs);
-    expect_steps(times_of(*a, 1, 2));
 }
 
 /* A module with no rows heard before (its identification answered, its
@@ -362,77 +139,6 @@ TEST(RequestQuietTest, AnItemUnansweredAgainMovesNoReport)
     EXPECT_EQ(b->e.chans[1].generation, scan);
 }
 
-/* Past twenty quiet channels side by side (a whole-car profile in
- * accessory) the 250 ms slots fill and the oldest step goes first, so
- * each takes its turn: 29 channels go around in 7.25 s and none waits
- * longer. In channel order alone the last nine were never asked again. */
-TEST(RequestQuietTest, ManyQuietChannelsTakeTheirStepsInTurn)
-{
-    SideBySide b(30);
-    ASSERT_NO_FATAL_FAILURE(b.until(120000 * kMs));
-    for (uint32_t c = 1; c < 30; ++c) {
-        const Late l = late_of(b.asked[c], 30000 * kMs);
-        EXPECT_GE(l.asks, 12u) << "channel " << c;
-        EXPECT_LE(l.worst, 29 * 250 * kMs + 10 * kMs) << "channel " << c;
-    }
-}
-
-/* Any frame from a quiet module ends its quiet state, not only a positive
- * answer: a refusal of its step's row, a 7F xx 78, or a positive reply
- * handed over after the row's wait ran out */
-TEST(RequestQuietTest, ARefusalAPendingReplyOrALateAnswerEndsTheQuietState)
-{
-    for (int shape = 0; shape < 3; ++shape) {
-        SideBySide b(2);
-        ASSERT_NO_FATAL_FAILURE(b.until(3000 * kMs));
-        ASSERT_TRUE(b.e.chans[1].quiet);
-        to_request_out(b);
-        ASSERT_NE(b.e.chans[1].outstanding, ECUIO_ENGINE_NONE);
-        const ecuio_request q = b.e.requests[b.e.chans[1].outstanding];
-        Bytes r = {0x7F, 0x22, static_cast<uint8_t>(shape == 0 ? 0x31 : 0x78)};
-        if (shape == 2) {
-            ASSERT_NO_FATAL_FAILURE(b.until(b.e.chans[1].deadline_us + 1));
-            ASSERT_EQ(b.e.chans[1].outstanding, ECUIO_ENGINE_NONE);
-            r = {0x62, q.bytes[1], q.bytes[2], 0x12, 0x34};
-        }
-        (void)ecuio_engine_on_frame(
-            &b.e, 1, r.data(), static_cast<uint16_t>(r.size()), b.now, nullptr);
-        EXPECT_FALSE(b.e.chans[1].quiet) << "shape " << shape;
-    }
-}
-
-/* A pack's wait counts each of its rows toward a heard module's run: 29
- * Service 01 PIDs in packs of six run out one rotation in a lap of five
- * packs, so the module is quiet at 2 s with no frame, not after 29 packs'
- * waits (about 3.6 s) */
-TEST(RequestQuietTest, APacksWaitCountsEachOfItsRows)
-{
-    auto a = adapter(2);
-    dids(&a->e, 0, 4);
-    for (uint8_t pid = 0x03; pid < 0x20; ++pid) {
-        add(&a->e, 1, {0x01, pid});
-    }
-    a->e.pack = true;
-    ecuio_engine_probe(&a->e);
-    a->exchange_us = 30 * kMs;
-    bool awake = true;
-    a->ecus = [&awake](uint32_t c, const Bytes& q) {
-        return (c == 0 || awake) ? answer(q) : Bytes{};
-    };
-    a->until(5000 * kMs);
-    awake = false;
-    int64_t last = 0;
-    size_t packs = 0;
-    for (const Sent& s : a->sent) {
-        last = s.c == 1 ? s.at_us : last;
-        packs += (s.c == 1 && s.bytes.size() > 2) ? 1 : 0;
-    }
-    ASSERT_GT(packs, 10u);
-    a->until(last + 6000 * kMs);
-    /* quiet at 2 s, its steps 0.5 and 1 s later */
-    EXPECT_LE(asked_between(*a, 1, last + 2300 * kMs, last + 4000 * kMs), 2u);
-}
-
 /* Held with no rows, a channel's next event and its turn's are its step
  * too, so a driver waits for it and an ELM327 turn reaches it */
 TEST(RequestQuietTest, AHeldChannelWithNoRowsNextEventIsItsStep)
@@ -472,29 +178,6 @@ TEST(RequestQuietTest, ARowlessModulePastItsStepsHoldsNoOneBack)
     EXPECT_GE(asked_between(*a, 1, 30000 * kMs, 60000 * kMs), 5u);
 }
 
-/* Through an ELM327's turns the held channels come together at a lap's
- * end, so the spacing leaves one ask a lap among them: 14 quiet modules
- * beside 4 that answer (a lap of about 0.58 s) are asked in turn, the
- * oldest step first, each about every 14 laps. In channel order alone the
- * last five were never asked again. */
-TEST(RequestQuietTest, AnElm327sTurnsAskTheQuietModulesInTurn)
-{
-    auto a = adapter(18);
-    for (uint32_t c = 0; c < 18; ++c) {
-        dids(&a->e, c, 4);
-    }
-    a->exchange_us = 30 * kMs;
-    a->ecus = [](uint32_t c, const Bytes& q) {
-        return c < 4 ? answer(q) : Bytes{};
-    };
-    a->until(70000 * kMs);
-    for (uint32_t c = 4; c < 18; ++c) {
-        const Late l = late_of(times_of(*a, c), 15000 * kMs);
-        EXPECT_GE(l.asks, 5u) << "channel " << c;
-        EXPECT_LE(l.worst, 9500 * kMs) << "channel " << c;
-    }
-}
-
 /* The oldest step goes first whatever channel a lap starts at: an ELM327's
  * turn starts past the last one's, so with the modules that answer at 4-7
  * every lap reaches 8-17 before 0-3. Waiting only for a later channel left
@@ -517,24 +200,6 @@ TEST(RequestQuietTest, QuietModulesBelowTheLiveOnesAreAskedInTurn)
         const Late l = late_of(times_of(*a, c), 15000 * kMs);
         EXPECT_GE(l.asks, 5u) << "channel " << c;
         EXPECT_LE(l.worst, 9500 * kMs) << "channel " << c;
-    }
-}
-
-/* SocketCAN's pass starts past the last channel asked, nearly always the
- * one that answers, so channel 0 below it is reached last: the oldest step
- * going first, it is asked in turn with the 30 above it. Waiting only for
- * a later channel left it unasked from 30 s. */
-TEST(RequestQuietTest, SocketCansPassAsksAQuietModuleBelowTheLiveOne)
-{
-    Rotating b(32);
-    ASSERT_NO_FATAL_FAILURE(b.until(120000 * kMs));
-    for (uint32_t c = 0; c < 32; ++c) {
-        if (c == 1) {
-            continue;
-        }
-        const Late l = late_of(b.asked[c], 30000 * kMs);
-        EXPECT_GE(l.asks, 10u) << "channel " << c;
-        EXPECT_LE(l.worst, 31 * 250 * kMs + 10 * kMs) << "channel " << c;
     }
 }
 

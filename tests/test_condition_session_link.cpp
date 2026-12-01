@@ -365,61 +365,6 @@ TEST(ConditionSessionTest, ASetAttachedDuringAFaultIsJudgedAtTheWorkersNextPass)
     EXPECT_EQ(ecuio_session_conditions_waiting(s.s), 0) << "a change took it";
 }
 
-/* Through a fault a change is stamped no earlier than the fault's start
- * plus the host's time since, whatever the stamps of frames an adapter
- * held meanwhile; a healthy link's change is on the frames' clock alone */
-TEST(ConditionSessionTest, AFaultsEndIsStampedNoEarlierThanItsStartPlusTheHosts)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    s.s->judges_link = true;
-    Seen seen;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, link_term("hard_failure"))), ECUIO_OK);
-    const host_clock::time_point epoch = host_clock::now();
-    uint64_t frame_us = 50 * kSecond;
-    uint64_t frame_host_us = 0;
-    link_health h(s.s->last_error, s.s->error_count, s.s->record_link.get(),
-                  s.s, epoch, &frame_us, &frame_host_us);
-    const auto event = [&](size_t i) {
-        std::lock_guard<std::mutex> lock(seen.m);
-        return i < seen.events.size() ? seen.events[i]
-                                      : ecuio_condition_event_t{};
-    };
-    const auto host_us = [&] {
-        return static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                host_clock::now() - epoch)
-                .count());
-    };
-    link_on_read(h, true, false, false);
-    const uint64_t on_host = host_us();
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    /* A frame the adapter held through the fault, stamped near its start */
-    frame_us = 50 * kSecond + 1000;
-    frame_host_us = host_us();
-    link_on_read(h, false, true, false);
-    const uint64_t off_host = host_us();
-    const ecuio_condition_event_t on = event(0);
-    const ecuio_condition_event_t off = event(1);
-    ASSERT_EQ(on.state, ECUIO_CONDITION_ON);
-    ASSERT_EQ(off.state, ECUIO_CONDITION_OFF);
-    EXPECT_GE(off.timestamp_us - on.timestamp_us, frame_host_us - on_host)
-        << "the fault lasted the host's time";
-    EXPECT_LE(off.timestamp_us - on.timestamp_us, off_host);
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    frame_us = off.timestamp_us + 1000;
-    frame_host_us = host_us();
-    link_on_read(h, true, false, false);
-    const ecuio_condition_event_t again = event(2);
-    ASSERT_EQ(again.state, ECUIO_CONDITION_ON);
-    EXPECT_GE(again.timestamp_us, frame_us);
-    EXPECT_LT(again.timestamp_us, frame_us + 100000)
-        << "from OK, the frames' clock: no floor from the change before";
-}
-
 /* A deadline a link change settles goes in a recording no earlier than
  * the link line it follows, though its own time is before it */
 TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)

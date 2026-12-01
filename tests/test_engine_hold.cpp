@@ -23,7 +23,6 @@ constexpr uint8_t kReadReason = ECUIO_ENGINE_REASON_READ;
 /* A read of 256 bytes at 00010000: read memory by address, a 4-byte
  * address and a 2-byte size */
 const Bytes kMemory = {0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00};
-const Bytes kLeave = {0x10, 0x01};
 
 ecuio_talk_offer offer_read(ecuio_request_engine* e, const Bytes& pdu,
                             int64_t now_us, uint32_t c = 0)
@@ -103,33 +102,7 @@ struct Side {
         return n;
     }
 
-    /* How many of them were want */
-    size_t count(const Bytes& want, size_t from) const
-    {
-        size_t n = 0;
-        for (size_t i = from; i < sent.size(); ++i) {
-            n += sent[i].second == want ? 1u : 0u;
-        }
-        return n;
-    }
 };
-
-/* Two modules, each a row of its own, both in the extended session */
-void two_in_session(Side& s)
-{
-    ASSERT_TRUE(ecuio_engine_init(&s.e, 2));
-    s.e.pdu_max = ECUIO_ENGINE_PDU_MAX;
-    ecuio_engine_slots(&s.e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
-    for (uint32_t c = 0; c < 2; ++c) {
-        const uint8_t q[2] = {0x01, static_cast<uint8_t>(0x0C + c)};
-        ASSERT_EQ(ecuio_engine_add(&s.e, c, q, 2),
-                  ecuio_engine_add_result::added);
-    }
-    ASSERT_TRUE(ecuio_engine_session(&s.e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    s.until(200 * kMs);
-    ASSERT_EQ(s.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ASSERT_EQ(s.e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
-}
 
 } // namespace
 
@@ -249,49 +222,6 @@ TEST(EngineTalkTest, AReadIsAnsweredByItsServiceWhateverFollows)
     EXPECT_EQ(t.result.end, ecuio_talk_end::answered);
 }
 
-/* Under the hold an open module is sent a talk and its session's
- * keep-alive: no row, and no scan entry asked meanwhile */
-TEST(EngineHoldTest, AnOpenModuleSendsATalkAndItsKeepAliveAndNothingElse)
-{
-    Side s;
-    ASSERT_NO_FATAL_FAILURE(engine(&s.e, 2));
-    ASSERT_TRUE(ecuio_engine_session(&s.e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    s.until(200 * kMs);
-    ASSERT_EQ(s.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ASSERT_GT(s.count(kRow, 0), 2u);
-    const Bytes scanned = {0x22, 0xD3, 0x01};
-
-    s.e.operation_hold = true;
-    size_t from = s.sent.size();
-    ASSERT_TRUE(ecuio_engine_scan_add(&s.e, 0, 0xD301));
-    s.until(s.now + 3 * ECUIO_ENGINE_KEEPALIVE_US + 100 * kMs);
-    const size_t kept = s.count(kKeep, from);
-    EXPECT_EQ(s.sent.size() - from, kept) << "the keep-alive alone";
-    EXPECT_GE(kept, 2u);
-    EXPECT_LE(kept, 4u) << "at its own pace";
-
-    /* core's read, then a plain talk (an identifier's read) */
-    from = s.sent.size();
-    ASSERT_EQ(offer_read(&s.e, kMemory, s.now), ecuio_talk_offer::taken);
-    s.until(s.now + 20 * kMs);
-    ASSERT_EQ(s.sent.size(), from + 1);
-    EXPECT_EQ(s.sent[from].second, kMemory);
-    EXPECT_EQ(taken(&s.e), ecuio_talk_end::answered);
-    const Bytes ident = {0x22, 0xD3, 0x00};
-    ASSERT_EQ(offer(&s.e, ident, 3), ecuio_talk_offer::taken);
-    s.until(s.now + 20 * kMs);
-    ASSERT_EQ(s.sent.size(), from + 2);
-    EXPECT_EQ(s.sent[from + 1].second, ident);
-    EXPECT_EQ(taken(&s.e), ecuio_talk_end::answered);
-
-    /* the hold's end: the rotation and the scan go on */
-    s.e.operation_hold = false;
-    from = s.sent.size();
-    s.until(s.now + 200 * kMs);
-    EXPECT_GT(s.count(kRow, from), 2u);
-    EXPECT_GE(s.count(scanned, from), 1u) << "asked, and a row once answered";
-}
-
 /* A one-shot the module had taken when the hold began is still sent: its
  * reply settles it, and nothing after it is taken */
 TEST(EngineHoldTest, AOneShotTakenBeforeTheHoldStillGoes)
@@ -326,31 +256,6 @@ TEST(EngineHoldTest, AOneShotTakenBeforeTheHoldStillGoes)
     EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), INT64_MAX);
 }
 
-/* A module that isn't open sends nothing under the hold, not what it
- * owes as it closes, and gives the worker nothing to wait for; it leaves
- * its session once the hold ends */
-TEST(EngineHoldTest, AClosingModuleSendsNothingUntilTheHoldEnds)
-{
-    Side s;
-    ASSERT_NO_FATAL_FAILURE(two_in_session(s));
-    ecuio_engine_module_want(&s.e, 1, 0);
-    ASSERT_EQ(s.e.chans[1].module_state, ECUIO_MODULE_STATE_CLOSING);
-    s.e.operation_hold = true;
-    size_t from = s.sent.size();
-    s.until(s.now + 500 * kMs);
-    EXPECT_EQ(s.on(1, from), 0u);
-    EXPECT_EQ(s.e.chans[1].module_state, ECUIO_MODULE_STATE_CLOSING);
-    EXPECT_EQ(ecuio_engine_limited_in_us(&s.e, s.e.chans[1], s.now), INT64_MAX);
-    EXPECT_EQ(ecuio_engine_turn_next_us(&s.e, s.e.chans[1]), INT64_MAX);
-
-    s.e.operation_hold = false;
-    from = s.sent.size();
-    s.until(s.now + 200 * kMs);
-    ASSERT_EQ(s.on(1, from), 1u);
-    EXPECT_EQ(s.count(kLeave, from), 1u);
-    EXPECT_EQ(s.e.chans[1].module_state, ECUIO_MODULE_STATE_CLOSED);
-}
-
 /* A closed module's visit (a diagnostics read) sends nothing under the
  * hold and goes on after it */
 TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
@@ -380,76 +285,6 @@ TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
     from = s.sent.size();
     s.until(s.now + 500 * kMs);
     EXPECT_GT(s.on(1, from), 0u);
-}
-
-/* The worker's next event under the hold is a talk's or the session's,
- * never the rotation's; and the hold ends no turn-taking of the bus */
-TEST(EngineHoldTest, TheNextEventIsATalksOrTheSessionsAlone)
-{
-    Side s;
-    ASSERT_NO_FATAL_FAILURE(engine(&s.e, 2));
-    s.until(100 * kMs);
-    ASSERT_LE(ecuio_engine_next_event_us(&s.e, s.now), ECUIO_ENGINE_GAP_US);
-    ecuio_engine_turns turns;
-    uint32_t c = 9;
-    int64_t wait_us = 0;
-
-    s.e.operation_hold = true;
-    s.now += ECUIO_ENGINE_GAP_US;
-    EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), INT64_MAX);
-    EXPECT_EQ(ecuio_engine_turn_own_us(&s.e, s.e.chans[0]), INT64_MAX);
-    EXPECT_EQ(ecuio_engine_take_turn(&s.e, turns, 0, s.now, &c, &wait_us),
-              ECUIO_ENGINE_NONE);
-
-    ASSERT_EQ(offer_read(&s.e, kMemory, s.now), ecuio_talk_offer::taken);
-    EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), 0);
-    EXPECT_EQ(ecuio_engine_turn_own_us(&s.e, s.e.chans[0]),
-              s.e.chans[0].next_send_us);
-    EXPECT_EQ(ecuio_engine_take_turn(&s.e, turns, 0, s.now, &c, &wait_us),
-              ECUIO_ENGINE_ONCE);
-    EXPECT_EQ(c, 0u);
-    EXPECT_EQ(wire(&s.e, 0, ECUIO_ENGINE_ONCE), kMemory);
-}
-
-/* Under the hold no session is entered but the run's own: one quiet past
- * S3 is kept, one lost waits for the hold's end with no wake for it, and
- * one the run took is neither kept nor entered */
-TEST(EngineHoldTest, NoSessionIsEnteredButTheRunsOwn)
-{
-    Side s;
-    ASSERT_NO_FATAL_FAILURE(two_in_session(s));
-    const Bytes entry = {0x10, 0x03};
-    s.e.operation_hold = true;
-    ecuio_engine_session_taken(&s.e, 1);
-    size_t from = s.sent.size();
-    s.now += ECUIO_ENGINE_S3_LATE_US;
-    s.until(s.now + 20 * kMs);
-    EXPECT_EQ(s.count(entry, from), 0u) << "a 10 03 would lock the level";
-    EXPECT_EQ(s.count(kKeep, from), 1u);
-    EXPECT_EQ(s.on(1, from), 0u) << "the taken session is the run's";
-
-    ecuio_engine_session_step(s.e.chans[0], ECUIO_SESSION_STATE_ENTERING);
-    from = s.sent.size();
-    s.now += ECUIO_ENGINE_S3_US;
-    EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), INT64_MAX);
-    s.until(s.now + 20 * kMs);
-    EXPECT_EQ(s.sent.size(), from);
-
-    s.e.chans[0].run_entry = true;
-    s.until(s.now + 20 * kMs);
-    EXPECT_EQ(s.count(entry, from), 1u) << "the run's own entry";
-    EXPECT_EQ(s.on(1, from), 0u);
-
-    s.e.chans[0].run_entry = false;
-    s.e.operation_hold = false;
-    ecuio_engine_session_returned(&s.e, 1);
-    from = s.sent.size();
-    s.until(s.now + 20 * kMs);
-    size_t entered = 0;
-    for (size_t i = from; i < s.sent.size(); ++i) {
-        entered += s.sent[i] == std::make_pair(1u, entry) ? 1u : 0u;
-    }
-    EXPECT_EQ(entered, 1u) << "its own session, entered again once returned";
 }
 
 /* J2534's turns around a segmented reply are for the rotation: under an

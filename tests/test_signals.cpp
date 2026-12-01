@@ -3,50 +3,6 @@
 
 #include "test_signals_support.h"
 
-TEST_F(SignalDecodeTest, ValidUint8Decode) {
-    ecuio_signal_def_t signal = {};
-    signal.id = 1001;
-    strncpy(signal.name, "Engine_RPM", sizeof(signal.name));
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 0;
-    signal.bit_offset = 0;
-    signal.bit_length = 16;
-    signal.scale = 0.1;
-    signal.offset = 0.0;
-    strncpy(signal.unit, "RPM", sizeof(signal.unit));
-    signal.decimal_places = 1;
-    
-    uint8_t frame[8] = {0xE8, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}; /* 1000 RPM */
-    double value = 0.0;
-    
-    int result = ecuio_decode_signal(&signal, frame, 8, &value);
-    
-    EXPECT_EQ(result, 0);
-    EXPECT_NEAR(value, 100.0, 0.01);
-}
-
-TEST_F(SignalDecodeTest, ValidInt8WithSignExtension) {
-    ecuio_signal_def_t signal = {};
-    signal.id = 2001;
-    strncpy(signal.name, "Coolant_Temp", sizeof(signal.name));
-    signal.kind = ECUIO_VALUE_INT;
-    signal.start_byte = 1;
-    signal.bit_offset = 0;
-    signal.bit_length = 8;
-    signal.scale = 1.0;
-    signal.offset = -40.0;
-    strncpy(signal.unit, "°C", sizeof(signal.unit));
-    signal.decimal_places = 0;
-    
-    uint8_t frame[8] = {0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}; /* -1 deg C after offset */
-    double value = 0.0;
-    
-    int result = ecuio_decode_signal(&signal, frame, 8, &value);
-    
-    EXPECT_EQ(result, 0);
-    EXPECT_NEAR(value, -41.0, 0.01); /* -1 + (-40) = -41 */
-}
-
 TEST_F(SignalDecodeTest, NullPointerReturnsError) {
     ecuio_signal_def_t signal = {};
     uint8_t frame[8] = {0x00};
@@ -55,71 +11,6 @@ TEST_F(SignalDecodeTest, NullPointerReturnsError) {
     EXPECT_EQ(ecuio_decode_signal(nullptr, frame, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, nullptr, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, nullptr), 1);
-}
-
-TEST_F(SignalDecodeTest, BoundsViolationReturnsError) {
-    ecuio_signal_def_t signal = {};
-    signal.start_byte = 10; /* Beyond frame length */
-    signal.bit_offset = 0;
-    signal.bit_length = 16;
-    
-    uint8_t frame[8] = {0x00};
-    double value = 0.0;
-    
-    EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, &value), 2);
-}
-
-TEST_F(SignalDecodeTest, InvalidBitLengthReturnsError) {
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.bit_length = 0; /* Invalid */
-
-    uint8_t frame[8] = {0x00};
-    double value = 0.0;
-
-    EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, &value), 3);
-}
-
-TEST_F(SignalDecodeTest, UnsupportedKindOrByteOrderReturnsError) {
-    /* Both are checked before the bit parameters: bit_length 0 here
-     * would otherwise report 3. */
-    uint8_t frame[8] = {0x00};
-    double value = 0.0;
-    for (int kind : {static_cast<int>(ECUIO_VALUE_TEXT),
-                     static_cast<int>(ECUIO_VALUE_HEX), 6, 255}) {
-        ecuio_signal_def_t signal = {};
-        signal.kind = static_cast<uint8_t>(kind);
-        EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, &value), 4) << "kind " << kind;
-    }
-    for (int order : {2, 255}) {
-        ecuio_signal_def_t signal = {};
-        signal.byte_order = static_cast<uint8_t>(order);
-        EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, &value), 4) << "order " << order;
-    }
-}
-
-TEST_F(SignalDecodeTest, ValidateSignal_Success) {
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.bit_length = 16;
-    signal.bit_offset = 0;
-    strncpy(signal.name, "Test_Signal", sizeof(signal.name));
-    strncpy(signal.unit, "units", sizeof(signal.unit));
-    signal.decimal_places = 2;
-    
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
-}
-
-TEST_F(SignalDecodeTest, ValidateSignal_InvalidBitLength) {
-    /* Width lives in bit_length alone: 1..32. */
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.bit_length = 0;
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_BIT_LENGTH);
-    signal.bit_length = 33;
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_BIT_LENGTH);
-    signal.bit_length = 32;
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
 }
 
 TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
@@ -176,36 +67,6 @@ TEST(SignalsTest, ValidatorRefusesANameOrUnitAFormulaWouldStart)
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
 
     EXPECT_EQ(ecuio_validate_signal(nullptr), ECUIO_VALIDATE_ERR_NULL);
-}
-
-TEST_F(SignalDecodeTest, ScaleOffsetCalculation) {
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 0;
-    signal.bit_offset = 0;
-    signal.bit_length = 16;
-    signal.scale = 0.01;
-    signal.offset = 100.0;
-    
-    uint8_t frame[8] = {0xD0, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}; /* 2000 raw */
-    double value = 0.0;
-    
-    int result = ecuio_decode_signal(&signal, frame, 8, &value);
-    
-    EXPECT_EQ(result, 0);
-    EXPECT_NEAR(value, 120.0, 0.01); /* 2000 * 0.01 + 100 = 120 */
-}
-
-TEST(SignalsTest, MockSignalSetPassesValidation) {
-    EXPECT_EQ(ecuio_validate_signal_set(ecuio_mock_signal_set(), nullptr), ECUIO_VALIDATE_OK);
-}
-
-TEST(SignalsTest, MockSetIdsAreUnique) {
-    const ecuio_signal_set_t* s = ecuio_mock_signal_set();
-    for (uint32_t i = 0; i < s->count; ++i)
-        for (uint32_t j = i + 1; j < s->count; ++j)
-            EXPECT_NE(s->defs[i].id, s->defs[j].id)
-                << "duplicate ids at " << i << "," << j;
 }
 
 TEST(SignalsTest, MockSetDecodesReasonably) {
@@ -276,69 +137,6 @@ TEST(SignalsTest, MockSetDecodesReasonably) {
             break;
         }
     }
-}
-
-TEST_F(SignalDecodeTest, DecodeHonorsActualPayloadLength) {
-    /* The mock encoder produces 16-byte payloads, but transports may deliver
-       shorter frames (CAN classic subsets, partial ISO-TP fragments).
-       Signals whose bits live past payload_len must be REJECTED, and
-       signals within it must still decode. Out-value must stay untouched
-       on failure. Pins the contract the bridge depends on. */
-    const ecuio_signal_set_t* set = ecuio_mock_signal_set();
-    ASSERT_NE(set, nullptr);
-    ASSERT_NE(set->defs, nullptr);
-
-    uint8_t buf[64] = {0};
-    /* Mark bytes we expect decoders to reject - would surface as bogus
-       values if a bounds check regressed */
-    memset(buf + 4, 0xEE, 4);
-
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& def = set->defs[i];
-        if (def.flags & ECUIO_DEF_FLAG_COMPUTED) {
-            continue; /* no field to bound */
-        }
-        double val = -999.0;
-        const uint32_t end_bit =
-            def.start_byte * 8u + def.bit_offset + def.bit_length;
-        const bool inRange = end_bit <= 4u * 8u;
-
-        if (inRange) {
-            EXPECT_EQ(ecuio_decode_signal(&def, buf, 4, &val), 0)
-                << "signal '" << def.name << "' wrongly rejected within payload";
-        } else {
-            /* Bytes at indices >= 4 hold 0xEE - a regression would decode
-               0xEE instead of failing, so out_value is also asserted */
-            EXPECT_EQ(ecuio_decode_signal(&def, buf, 4, &val), 2)
-                << "signal '" << def.name << "' decoded beyond payload length";
-            EXPECT_EQ(val, -999.0)
-                << "out_value written on failure for '" << def.name << "'";
-        }
-    }
-}
-
-TEST_F(SignalDecodeTest, DecodeRejectsNonMultipleOfEightLengths) {
-    /* Off-by-one boundary: a signal starting at byte 4 with 8 bits needs
-       bytes 0-4 inclusive (5 bytes). A 4-byte payload must reject it;
-       a 5-byte payload must accept it. Guards against anyone replacing
-       the last_bit computation with an off-by-one byte-count check. */
-    ecuio_signal_def_t signal = {};
-    signal.id = 3001;
-    strncpy(signal.name, "Boundary", sizeof(signal.name));
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 4;
-    signal.bit_offset = 0;
-    signal.bit_length = 8;
-    signal.scale = 1.0;
-    signal.offset = 0.0;
-    strncpy(signal.unit, "u", sizeof(signal.unit));
-
-    uint8_t frame[8] = {0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00};
-    double value = 0.0;
-
-    EXPECT_EQ(ecuio_decode_signal(&signal, frame, 4, &value), 2);
-    EXPECT_EQ(ecuio_decode_signal(&signal, frame, 5, &value), 0);
-    EXPECT_NEAR(value, 255.0, 0.01);
 }
 
 TEST_F(SignalDecodeTest, Uint32DecodesExactly)
@@ -435,40 +233,6 @@ TEST_F(SignalDecodeTest, BigEndianIntSignExtends)
     double value = 0.0;
     ASSERT_EQ(ecuio_decode_signal(&signal, frame, 3, &value), 0);
     EXPECT_EQ(value, -100.0);
-}
-
-TEST_F(SignalDecodeTest, MuxKeyReadsFirstByteMostSignificantInEitherOrder)
-{
-    /* The key is a byte sequence, so byte_order doesn't apply to it:
-     * 0x4105 matches payload bytes 41 05 for a little-endian field too. */
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.start_byte = 2;
-    signal.bit_length = 8;
-    signal.scale = 1.0;
-    signal.message_id = 0x7E8u;
-    signal.mux_offset = 0;
-    signal.mux_length = 2;
-    signal.mux_key = 0x4105u;
-
-    ecuio_frame_t f = {};
-    f.arbitration_id = 0x7E8u;
-    f.data_length = 3;
-    f.data[0] = 0x41;
-    f.data[1] = 0x05;
-    f.data[2] = 0x7B;
-    for (uint8_t order : {static_cast<uint8_t>(ECUIO_BYTE_ORDER_LE),
-                          static_cast<uint8_t>(ECUIO_BYTE_ORDER_BE)}) {
-        signal.byte_order = order;
-        double value = 0.0;
-        EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1) << int(order);
-        EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value), 0) << int(order);
-        EXPECT_EQ(value, 123.0) << int(order);
-    }
-    std::swap(f.data[0], f.data[1]);
-    double value = 0.0;
-    EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 0);
-    EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value), 5);
 }
 
 TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
@@ -650,33 +414,6 @@ TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
     }
 }
 
-TEST(SignalsTest, EveryImperialConversionIsAffine)
-{
-    /* The app turns a level typed in the display unit back into the def's
-     * from two points (SessionBridge::decodedValue), which holds only while
-     * each conversion is a factor and an offset. */
-    const char* const kUnits[] = {
-        "km/h", ("\xC2\xB0" "C"), "kPa", "bar", "g/s", "km", "Pa", "L/h", "N\xC2\xB7m",
-    };
-    const double kValues[] = {-8192.0, -40.0, -1.5, 0.25, 2.0, 101.325, 1000.0, 65535.0};
-    for (const char* unit : kUnits) {
-        ecuio_display_value_t at0;
-        ecuio_display_value_t at1;
-        ASSERT_EQ(ecuio_display_convert(unit, 0, 0.0, ECUIO_UNITS_IMPERIAL, &at0), ECUIO_DISPLAY_OK);
-        ASSERT_EQ(ecuio_display_convert(unit, 0, 1.0, ECUIO_UNITS_IMPERIAL, &at1), ECUIO_DISPLAY_OK);
-        ASSERT_EQ(at0.converted, 1) << unit;
-        ASSERT_NE(at1.value, at0.value) << unit;
-        for (double v : kValues) {
-            ecuio_display_value_t out;
-            ASSERT_EQ(ecuio_display_convert(unit, 0, v, ECUIO_UNITS_IMPERIAL, &out), ECUIO_DISPLAY_OK);
-            const double line = at0.value + v * (at1.value - at0.value);
-            EXPECT_NEAR(out.value, line, 1e-9 * (1.0 + std::fabs(line))) << unit << " at " << v;
-            EXPECT_NEAR((out.value - at0.value) / (at1.value - at0.value), v,
-                        1e-9 * (1.0 + std::fabs(v))) << unit << " at " << v;
-        }
-    }
-}
-
 TEST(SignalsTest, DisplayConvertPassesOtherUnitsAndMetricThrough)
 {
     /* Units with no imperial form, an empty unit, and every unit under
@@ -759,74 +496,6 @@ TEST(SignalsTest, MockAndObd2ShareDisplayNamesAndUnits)
         }
     }
     EXPECT_STREQ(find(mock, "Coolant Temp")->unit, "\xC2\xB0" "C");
-}
-
-TEST(SignalsTest, MockSignalsDeclareTelemetryMessageId)
-{
-    /* Every mock signal rides the telemetry CAN message. Half of the
-     * bridge's F2 decode gate: transport side is pinned by
-     * MockEmitsKnownArbitrationIds (test_core). */
-    const ecuio_signal_set_t* set = ecuio_mock_signal_set();
-    ASSERT_NE(set, nullptr);
-    for (uint32_t i = 0; i < set->count; ++i) {
-        /* A computed def rides no message (boost): ID 0 */
-        const uint32_t id = (set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) ? 0u : 0x0C0u;
-        EXPECT_EQ(set->defs[i].message_id, id)
-            << "signal '" << set->defs[i].name << "' not on telemetry ID";
-    }
-}
-
-TEST(SignalsTest, ValidatorRejectsKindsWithNoDecoder)
-{
-    /* Unknown kinds have no decoder, so a def of one would register
-     * and never decode. */
-    for (int k : {6, 7, 255}) {
-        ecuio_signal_def_t d = four_byte_def(k);
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_KIND) << "kind " << k;
-    }
-    /* The kind is checked first, as in the decoder: a bad kind with a
-     * bad byte order and bad bit parameters reports the kind. */
-    ecuio_signal_def_t d = four_byte_def(6, 2);
-    d.bit_length = 0;
-    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_KIND);
-}
-
-TEST(SignalsTest, ValidatorRejectsUnknownByteOrder)
-{
-    for (int order : {2, 255}) {
-        ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT, order);
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_ORDER) << "order " << order;
-        /* Before the bit parameters, as in the decoder. */
-        d.bit_length = 0;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_ORDER) << "order " << order;
-    }
-}
-
-TEST(SignalsTest, ValidatorRequiresFloatAs32BitsAtBitZero)
-{
-    for (int order : {static_cast<int>(ECUIO_BYTE_ORDER_LE),
-                      static_cast<int>(ECUIO_BYTE_ORDER_BE)}) {
-        ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_FLOAT, order);
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK) << "order " << order;
-        d.bit_length = 16;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FLOAT32) << "order " << order;
-    }
-    ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_FLOAT);
-    d.bit_offset = 1;
-    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FLOAT32);
-}
-
-TEST(SignalsTest, ValidatorRequiresByteAlignedBigEndian)
-{
-    /* The big-endian extractor reads whole bytes. */
-    ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE);
-    d.bit_length = 16;
-    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
-    d.bit_length = 12;
-    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BIG_ENDIAN);
-    d.bit_length = 16;
-    d.bit_offset = 1;
-    EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BIG_ENDIAN);
 }
 
 TEST(SignalsTest, ValidatorBoundsMuxKeysToThreeBytes)

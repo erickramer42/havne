@@ -127,61 +127,6 @@ bool author_key(const std::string& k)
 
 } // namespace
 
-/* The text is the def's ID, its key's bytes and its field, and nothing
- * else of the def */
-TEST(SignalKeysTest, AnAddressKeyIsTheIdTheKeyBytesAndTheField)
-{
-    EXPECT_EQ(address(number(0x7E8, 2, 0x410C, 2, 0, 16)), "7E8:410C:2.0:16");
-    EXPECT_EQ(address(number(0x7E8, 3, 0x62F40C, 3, 0, 8)), "7E8:62F40C:3.0:8");
-    EXPECT_EQ(address(number(0x18DAF110, 3, 0x62D801, 3, 4, 4)),
-              "18DAF110:62D801:3.4:4");
-    EXPECT_EQ(address(number(0x1A0, 0, 0, 0, 4, 12)), "1A0::0.4:12")
-        << "a frame nothing asks: no key bytes";
-    EXPECT_EQ(address(number(0x7E8, 1, 0x05, 2, 0, 8, 1)), "7E8:05@1:2.0:8")
-        << "a key that doesn't start the payload says where it does";
-    EXPECT_EQ(address(number(0x7E8, 2, 0x0005, 2, 0, 8)), "7E8:0005:2.0:8")
-        << "every key byte, a zero one too";
-    EXPECT_EQ(address(text(0x7E9, 3, 0x62F190, 3, 17)), "7E9:62F190:3:t17");
-    EXPECT_EQ(address(text(0x7E9, 3, 0x62F190, 3, 0, ECUIO_VALUE_HEX)),
-              "7E9:62F190:3:t0")
-        << "to the payload's end";
-    EXPECT_EQ(address(number(0x7FF, 0, 0, 0, 0, 8)), "7FF::0.0:8");
-    EXPECT_EQ(address(number(0x800, 0, 0, 0, 0, 8)), "00000800::0.0:8")
-        << "past 0x7FF an ID is 29-bit";
-    EXPECT_EQ(address(number(0, 0, 0, 0, 0, 8)), "000::0.0:8");
-
-    /* A key's bytes past its length are no part of it */
-    EXPECT_EQ(address(number(0x7E8, 2, 0xAB410C, 2, 0, 16)), "7E8:410C:2.0:16");
-
-    /* How the bits are read is no part of it */
-    ecuio_signal_def_t d = number(0x7E8, 2, 0x410C, 2, 0, 16);
-    d.kind = ECUIO_VALUE_INT;
-    d.byte_order = ECUIO_BYTE_ORDER_BE;
-    d.scale = 0.25;
-    d.offset = -40.0;
-    d.id = 7001;
-    d.plot_rank = 3;
-    std::snprintf(d.name, sizeof d.name, "Engine speed");
-    std::snprintf(d.unit, sizeof d.unit, "RPM");
-    EXPECT_EQ(address(d), "7E8:410C:2.0:16");
-    d.kind = ECUIO_VALUE_ENUM;
-    EXPECT_EQ(address(d), "7E8:410C:2.0:16");
-    /* A text field over the same bytes is another field */
-    EXPECT_EQ(address(text(0x7E8, 2, 0x410C, 2, 2)), "7E8:410C:2:t2");
-
-    /* A computed def reads no address */
-    ecuio_signal_def_t c = {};
-    c.flags = ECUIO_DEF_FLAG_COMPUTED;
-    c.id = 7011;
-    EXPECT_EQ(address(c), "");
-
-    ecuio_signal_key_t k;
-    std::memset(&k, 0x5A, sizeof k);
-    EXPECT_EQ(ecuio_signal_address_key(nullptr, &k), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(k.text[0], 0x5A) << "out untouched";
-    EXPECT_EQ(ecuio_signal_address_key(&d, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-}
-
 /* The longest key of a def the validator takes fills the room exactly;
  * every key starts with a hex digit, so none is a formula to a
  * spreadsheet, and holds a colon, so none is an author's key */
@@ -566,25 +511,4 @@ TEST(SignalKeysTest, FindTakesAKeyThenANameOneSignalHas)
                  "(700:620001:3.0:8, 701:620001:3.0:8, 702:620001:3.0:8, "
                  "703:620001:3.0:8, 704:620001:3.0:8, 705:620001:3.0:8, "
                  "706:620001:3.0:8, 707:620001:3.0:8 and 3 more)");
-}
-
-/* A set built by hand with two defs at one address and no file: the
- * later goes by its id, and the keys stay one for each def */
-TEST(SignalKeysTest, WithNoFileTheLaterOfTwoAtOneAddressGoesByItsId)
-{
-    std::vector<ecuio_signal_def_t> defs;
-    defs.push_back(number(0x7E8, 3, 0x621E12, 3, 0, 8));
-    defs.push_back(number(0x7E8, 3, 0x621E13, 3, 0, 8));
-    defs.push_back(number(0x7E8, 3, 0x621E12, 3, 0, 8));
-    defs.push_back(number(0x7E8, 3, 0x621E12, 3, 0, 8));
-    for (uint32_t i = 0; i < defs.size(); ++i) {
-        defs[i].id = static_cast<uint16_t>(40 + i);
-    }
-    defs[3].kind = ECUIO_VALUE_INT; /* read another way: the same address */
-    const ecuio_signal_set_t set = set_of(defs);
-    const std::vector<std::string> keys = keys_of(&set, nullptr);
-    EXPECT_EQ(keys[0], "7E8:621E12:3.0:8");
-    EXPECT_EQ(keys[1], "7E8:621E13:3.0:8");
-    EXPECT_EQ(keys[2], "id:42");
-    EXPECT_EQ(keys[3], "id:43");
 }

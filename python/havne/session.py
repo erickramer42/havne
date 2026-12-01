@@ -781,8 +781,9 @@ class Session(_Talk, _Run):
         IN_USE. confirm=True is the caller's word, as havne-cli clear
         --yes. Core's gate applies whatever is asked: each report read
         first must be complete and still the channel's, and 04 goes out
-        only with the engine stopped (0 rpm) and the car standing still,
-        unless engine_running or moving gives the caller's word for that
+        only with the engine stopped (0 rpm, asked of the module a signal
+        reads PID 0C from, else the one on 7E8 or 18DAF110) and the car
+        standing still, unless engine_running or moving gives the caller's word for that
         too. Returns at once with the generation each report was read
         at (one for a channel, a list for a list); each report's `clear`
         field says what became of it. In a list, a channel whose report
@@ -825,8 +826,8 @@ class Session(_Talk, _Run):
         havne-cli clear --uds --yes; each module's codes report must be read
         to its end, its 19 02 answered, and still the channel's; the engine
         and vehicle speed are judged once for them all (the engine's from
-        the module on 7E8 or 18DAF110 when no signal asks PID 0C), with
-        engine_running and moving as clear()'s. Returns at once with the
+        the module on 7E8 or 18DAF110 when no signal asks PID 0C, as
+        clear()'s are), with engine_running and moving as clear()'s. Returns at once with the
         generation each report was read at (one for a channel, a list for a
         list, None for a channel whose report moved before the request and
         was left out); each report's `clear` and `clear_nrc` say what became

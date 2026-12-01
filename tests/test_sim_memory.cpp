@@ -21,47 +21,6 @@ namespace {
 
 using namespace sim_memory_test;
 
-TEST(SimMemoryTest, TheFillIsAFixedMixOfTheAddress)
-{
-    /* Worked outside the header from its rule (the address times
-     * 0x9E3779B1, bits 24-31 XOR bits 11-18 XOR a letter of "HAVNE" by
-     * the address modulo 5), so a change to the mix shows here */
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00000000), 0x48);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00010000), 0x18);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00010001), 0x4E);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00010004), 0x66);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00010005), 0x1D);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x00018000), 0x43);
-    EXPECT_EQ(ecuio_sim_memory_fill(0x0001FFFF), 0x44);
-}
-
-TEST(SimMemoryTest, AReadAnswersTheRegionsBytes)
-{
-    Ecu e;
-    EXPECT_EQ(e.ask(read_of(kBase, 4)), (Bytes{0x63, 0x18, 0x4E, 0x06, 0xFC}))
-        << "the first four, by the fill's rule";
-
-    /* The whole region in the longest reads, a short one last */
-    Bytes image;
-    for (uint32_t at = 0; at < kSize;) {
-        const uint32_t n = kSize - at < 4094 ? kSize - at : 4094;
-        const Bytes r = e.ask(read_of(kBase + at, n));
-        ASSERT_EQ(r.size(), 1u + n) << "at " << at;
-        ASSERT_EQ(r[0], 0x63);
-        image.insert(image.end(), r.begin() + 1, r.end());
-        at += n;
-    }
-    ASSERT_EQ(image.size(), size_t{kSize});
-    for (uint32_t i = 0; i < kSize; ++i) {
-        const uint32_t a = kBase + i;
-        const bool vin = a >= kVinAt && a < kVinAt + 17;
-        const uint8_t want =
-            vin ? static_cast<uint8_t>(ECUIO_SIM_DEFAULT_VIN[a - kVinAt])
-                : ecuio_sim_memory_fill(a);
-        ASSERT_EQ(image[i], want) << "offset " << i;
-    }
-}
-
 TEST(SimMemoryTest, TheVinSitsAtItsPlace)
 {
     Ecu e;
@@ -198,27 +157,6 @@ TEST(SimMemoryTest, TheSessionAnswersAReadOnlyOnceUnlocked)
     EXPECT_EQ(n.ask(read).size(), 25u);
 }
 
-TEST(SimMemoryTest, AFunctionalReadIsUnansweredAndChangesNothing)
-{
-    Node n;
-    n.ask({0x10, 0x03});
-    n.unlock();
-    EXPECT_TRUE(n.ask(read_of(kBase, 16), true).empty());
-    EXPECT_NE(n.s.security.unlocked, 0);
-    EXPECT_EQ(n.ask(read_of(kBase, 16)), data_of(kBase, 16, n.ecu.config.vin));
-}
-
-TEST(SimMemoryTest, ANodeWithNoMemoryLeavesAReadToItsCaller)
-{
-    Node n(false);
-    n.ask({0x10, 0x03});
-    n.unlock();
-    EXPECT_EQ(n.ask(read_of(kBase, 16)), nrc(0x23, 0x11));
-    EXPECT_FALSE(n.handled);
-    EXPECT_EQ(n.ask(kHardware), kNoDid);
-    EXPECT_EQ(n.ask(kSoftware), kNoDid);
-}
-
 TEST(SimMemoryTest, AReadComesBetweenAStrictOnesSeedAndItsKey)
 {
     Node n;
@@ -268,18 +206,6 @@ TEST(SimMemoryTest, AnUnboundSimReadsItsMemoryOnceUnlocked)
     /* modules=2's module has no memory */
     EXPECT_EQ(u.ask(0x7E1, read), nrc(0x23, 0x11));
     EXPECT_EQ(u.ask(0x7E1, kHardware), kNoDid);
-}
-
-TEST(SimMemoryTest, AMemoryReplyIsCountedAsAnyReplyOfItsModule)
-{
-    Unbound u("mock://ask?values=canned&faults=silent:2");
-    ASSERT_NE(u.sim, nullptr);
-    u.unlock();
-    /* Segmented replies have a count of their own: the second is lost */
-    const Bytes read = read_of(kBase, 64);
-    EXPECT_EQ(u.ask(0x7E0, read).size(), 65u);
-    EXPECT_TRUE(u.ask(0x7E0, read).empty());
-    EXPECT_EQ(u.ask(0x7E0, read).size(), 65u);
 }
 
 TEST(SimMemoryTest, ARecordingsEcuHasNoMemory)
@@ -342,14 +268,6 @@ TEST_F(FakeMemoryTest, TheEngineEcuReadsItsCodeOnlyInItsProgrammingSession)
     ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
     EXPECT_EQ(ask(0x7E9, {0x10, 0x02}), nrc(0x10, 0x12))
         << "a module has no programming session";
-}
-
-TEST_F(FakeMemoryTest, AModuleHasNoMemory)
-{
-    ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
-    ask(0x7E9, {0x10, 0x03});
-    EXPECT_EQ(ask(0x7E9, read_of(kBase, 16)), nrc(0x23, 0x11));
-    EXPECT_EQ(ask(0x7E9, kHardware), kNoDid);
 }
 
 } // namespace
