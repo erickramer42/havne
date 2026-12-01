@@ -5,10 +5,7 @@
 foreach(_name
         AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds
         ANewerMeansAskReplacesAPassThatGaveWay
-        ANewerMeansAskTakenWithTheAskAPassGaveWayToReplacesIt
-        ANewerStretchesAskStalesTheOlderPass
-        AStretchesAskThatCantStartLeavesTheOlderPassAlone
-        ACloseEndsAMeansPassThatGaveWay
+        ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone
         ACloseStopsAStretchesPassUnderWay
         AStopInAPassesSecondCallEndsIt)
     set_tests_properties(RecordingViewTest.${_name} PROPERTIES PROCESSORS 2)
