@@ -7,6 +7,7 @@
 #ifndef ECUIO_CSV_MAP_H
 #define ECUIO_CSV_MAP_H
 
+#include "civil_days.h"
 #include "json.h"
 #include "recording_rows.h" /* parse_number, kNameMax, kUnitMax */
 
@@ -147,7 +148,7 @@ inline bool parse_date(const char* p, size_t n, int64_t* days)
     if (d > kDays[m - 1] + (m == 2 && leap ? 1u : 0u)) {
         return false;
     }
-    *days = ecuio_recording_rows::days_from_civil(y, m, d);
+    *days = ecuio_civil::days_from_civil(y, m, d);
     return true;
 }
 

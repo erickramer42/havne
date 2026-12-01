@@ -19,12 +19,13 @@
 // partial goes the way every failure takes.
 
 #include "candump.h"
+#include "civil_days.h"
 #include "csv_guess.h"
 #include "csv_import.h"
 #include "error_detail.h"
 #include "folder_files.h"
 #include "frames_csv.h"      /* kHeader */
-#include "recording_lines.h" /* csv_quoted, signal_line */
+#include "recording_lines.h" /* csv_quoted, signal_line, frame_row */
 #include "recording_rows.h"  /* kFormat2, kFormat3, append_value */
 
 #include "ecuio/core.h"
@@ -42,6 +43,7 @@
 namespace {
 
 namespace dump = ecuio_candump;
+using ecuio_recording_lines::append_u64;
 namespace files = ecuio_files;
 
 /* The test seam's hook (internal.h), NULL outside a test */
@@ -153,21 +155,6 @@ std::string joined(const std::vector<std::string>& names)
     return out;
 }
 
-/* Days since 1970-01-01 to a civil date (Howard Hinnant's
- * days_from_civil, inverted), so no gmtime, which isn't thread-safe */
-void civil(int64_t days, int* y, unsigned* m, unsigned* d)
-{
-    days += 719468;
-    const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-    const auto doe = static_cast<unsigned>(days - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp = (5 * doy + 2) / 153;
-    *d = doy - (153 * mp + 2) / 5 + 1;
-    *m = mp < 10 ? mp + 3 : mp - 9;
-    *y = static_cast<int>(static_cast<int64_t>(yoe) + era * 400 + (*m <= 2));
-}
-
 /* A UTC time: "yyyy-MM-ddTHH:mm:ss.zzz" (date_t 'T') or with a space */
 std::string utc_text(uint64_t us, char between)
 {
@@ -175,7 +162,7 @@ std::string utc_text(uint64_t us, char between)
     int y = 0;
     unsigned mo = 0;
     unsigned d = 0;
-    civil(static_cast<int64_t>(s / 86400), &y, &mo, &d);
+    ecuio_civil::civil_from_days(static_cast<int64_t>(s / 86400), &y, &mo, &d);
     const uint64_t in_day = s % 86400;
     char buf[48];
     std::snprintf(buf, sizeof buf, "%04d-%02u-%02u%c%02u:%02u:%02u.%03u", y, mo,
@@ -195,21 +182,6 @@ std::string line_stamp(uint64_t utc_us, uint64_t since_us)
                   static_cast<unsigned long long>(since_us / 1000000),
                   static_cast<unsigned long long>(since_us / 1000 % 1000));
     return buf;
-}
-
-void append_u64(std::string& out, uint64_t v)
-{
-    char buf[24];
-    const int n = std::snprintf(buf, sizeof buf, "%llu",
-                                static_cast<unsigned long long>(v));
-    out.append(buf, static_cast<size_t>(n));
-}
-
-void append_hex(std::string& out, uint32_t v)
-{
-    char buf[16];
-    const int n = std::snprintf(buf, sizeof buf, "0x%X", v);
-    out.append(buf, static_cast<size_t>(n));
 }
 
 /* What the first pass found */
@@ -333,25 +305,9 @@ bool write_frames(FILE* in, FILE* out, const survey& s,
         }
         prev = t;
         const uint64_t at = t - first;
-        append_u64(rows, at);
-        rows += ',';
-        append_u64(rows, at);
-        rows += ',';
-        append_hex(rows, l.id);
-        rows += ',';
-        append_hex(rows, l.flags);
-        rows += ',';
-        if ((l.flags & ECUIO_FRAME_FLAG_REMOTE) == 0) {
-            static const char kHex[] = "0123456789ABCDEF";
-            for (uint8_t i = 0; i < l.length; ++i) {
-                if (i > 0) {
-                    rows += ' ';
-                }
-                rows += kHex[l.data[i] >> 4];
-                rows += kHex[l.data[i] & 0x0F];
-            }
-        }
-        rows += '\n';
+        const bool remote = (l.flags & ECUIO_FRAME_FLAG_REMOTE) != 0;
+        ecuio_recording_lines::frame_row(rows, at, at, l.id, l.flags, l.data,
+                                         remote ? 0 : l.length, 0);
         ++r.frames;
         if ((l.flags & ECUIO_FRAME_FLAG_ERROR) != 0) {
             ++r.error_frames;
