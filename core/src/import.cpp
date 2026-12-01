@@ -25,7 +25,7 @@
 #include "error_detail.h"
 #include "folder_files.h"
 #include "frames_csv.h"      /* kHeader */
-#include "recording_lines.h" /* csv_quoted, signal_line */
+#include "recording_lines.h" /* csv_quoted, signal_line, frame_row */
 #include "recording_rows.h"  /* kFormat2, kFormat3, append_value */
 
 #include "ecuio/core.h"
@@ -43,6 +43,7 @@
 namespace {
 
 namespace dump = ecuio_candump;
+using ecuio_recording_lines::append_u64;
 namespace files = ecuio_files;
 
 /* The test seam's hook (internal.h), NULL outside a test */
@@ -183,21 +184,6 @@ std::string line_stamp(uint64_t utc_us, uint64_t since_us)
     return buf;
 }
 
-void append_u64(std::string& out, uint64_t v)
-{
-    char buf[24];
-    const int n = std::snprintf(buf, sizeof buf, "%llu",
-                                static_cast<unsigned long long>(v));
-    out.append(buf, static_cast<size_t>(n));
-}
-
-void append_hex(std::string& out, uint32_t v)
-{
-    char buf[16];
-    const int n = std::snprintf(buf, sizeof buf, "0x%X", v);
-    out.append(buf, static_cast<size_t>(n));
-}
-
 /* What the first pass found */
 struct survey {
     uint64_t lines = 0;
@@ -319,25 +305,9 @@ bool write_frames(FILE* in, FILE* out, const survey& s,
         }
         prev = t;
         const uint64_t at = t - first;
-        append_u64(rows, at);
-        rows += ',';
-        append_u64(rows, at);
-        rows += ',';
-        append_hex(rows, l.id);
-        rows += ',';
-        append_hex(rows, l.flags);
-        rows += ',';
-        if ((l.flags & ECUIO_FRAME_FLAG_REMOTE) == 0) {
-            static const char kHex[] = "0123456789ABCDEF";
-            for (uint8_t i = 0; i < l.length; ++i) {
-                if (i > 0) {
-                    rows += ' ';
-                }
-                rows += kHex[l.data[i] >> 4];
-                rows += kHex[l.data[i] & 0x0F];
-            }
-        }
-        rows += '\n';
+        const bool remote = (l.flags & ECUIO_FRAME_FLAG_REMOTE) != 0;
+        ecuio_recording_lines::frame_row(rows, at, at, l.id, l.flags, l.data,
+                                         remote ? 0 : l.length, 0);
         ++r.frames;
         if ((l.flags & ECUIO_FRAME_FLAG_ERROR) != 0) {
             ++r.error_frames;

@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 namespace ecuio_recording_lines {
@@ -68,6 +69,46 @@ keyed_signal_line(const char* key, const std::string& quoted_name,
            signal_line(quoted_name, kind_word, quoted_unit, decimals, rank,
                        group)
                .substr(8);
+}
+
+inline void append_u64(std::string& out, uint64_t v)
+{
+    char buf[24];
+    const int n = std::snprintf(buf, sizeof buf, "%llu",
+                                static_cast<unsigned long long>(v));
+    out.append(buf, static_cast<size_t>(n));
+}
+
+inline void append_hex(std::string& out, uint32_t v)
+{
+    char buf[16];
+    const int n = std::snprintf(buf, sizeof buf, "0x%X", v);
+    out.append(buf, static_cast<size_t>(n));
+}
+
+/* A frames.csv row; bytes past the first kept are zeroes (kept 0: whole) */
+inline void frame_row(std::string& out, uint64_t host_us, uint64_t stamp_us,
+                      uint32_t id, uint32_t flags, const uint8_t* p, size_t n,
+                      size_t kept)
+{
+    static const char kHex[] = "0123456789ABCDEF";
+    append_u64(out, host_us);
+    out += ',';
+    append_u64(out, stamp_us);
+    out += ',';
+    append_hex(out, id);
+    out += ',';
+    append_hex(out, flags);
+    out += ',';
+    for (size_t i = 0; i < n; ++i) {
+        if (i > 0) {
+            out += ' ';
+        }
+        const uint8_t b = kept != 0 && i >= kept ? 0 : p[i];
+        out += kHex[b >> 4];
+        out += kHex[b & 0x0F];
+    }
+    out += '\n';
 }
 
 } // namespace ecuio_recording_lines

@@ -28,34 +28,14 @@
 
 namespace ecuio_rec {
 
+using ecuio_recording_lines::append_hex;
+using ecuio_recording_lines::append_u64;
+
 constexpr auto kBusyWake = std::chrono::milliseconds(10);
 constexpr auto kIdleWake = std::chrono::milliseconds(100);
 constexpr auto kFlushEvery = std::chrono::milliseconds(100);
 constexpr auto kSyncEvery = std::chrono::seconds(2);
 constexpr uint64_t kSleepLineUs = 1000000;
-
-void append_u64(std::string& out, uint64_t v)
-{
-    char buf[24];
-    const int n = std::snprintf(buf, sizeof buf, "%llu",
-                                static_cast<unsigned long long>(v));
-    out.append(buf, static_cast<size_t>(n));
-}
-
-/* A frame's bytes as frames.csv holds them, "67 01 00 00": zeroes past
- * its first kept where the frame is cut (kept 0: whole) */
-void append_bytes(std::string& out, const uint8_t* p, uint16_t n, size_t kept)
-{
-    static const char kHex[] = "0123456789ABCDEF";
-    for (uint16_t i = 0; i < n; ++i) {
-        if (i > 0) {
-            out += ' ';
-        }
-        const uint8_t b = kept != 0 && i >= kept ? 0 : p[i];
-        out += kHex[b >> 4];
-        out += kHex[b & 0x0F];
-    }
-}
 
 std::string cut_text(uint32_t id, const uint8_t* p, uint16_t n, size_t kept)
 {
@@ -69,13 +49,6 @@ std::string cut_text(uint32_t id, const uint8_t* p, uint16_t n, size_t kept)
     ecuio_capture_cut_text(p, n, kept, text + at,
                            sizeof text - static_cast<size_t>(at));
     return text;
-}
-
-void append_hex(std::string& out, uint32_t v)
-{
-    char buf[16];
-    const int n = std::snprintf(buf, sizeof buf, "0x%X", v);
-    out.append(buf, static_cast<size_t>(n));
 }
 
 /* Seconds since the start to the millisecond, rounded, as "+1.234" */
@@ -481,19 +454,11 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
         return;
     }
     const uint64_t host_us = rel(fb.host_us);
-    append_u64(frame_out, host_us);
-    frame_out += ',';
-    append_u64(frame_out, fb.timestamp_us);
-    frame_out += ',';
-    append_hex(frame_out, fb.id);
-    frame_out += ',';
-    append_hex(frame_out, fb.flags);
-    frame_out += ',';
     const size_t kept = (fb.flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0
                             ? ecuio_capture_kept(body + at, fb.length)
                             : 0;
-    append_bytes(frame_out, body + at, fb.length, kept);
-    frame_out += '\n';
+    ecuio_recording_lines::frame_row(frame_out, host_us, fb.timestamp_us, fb.id,
+                                     fb.flags, body + at, fb.length, kept);
     if (kept != 0) {
         event_line(fb.host_us, "cut",
                    cut_text(fb.id, body + at, fb.length, kept));
