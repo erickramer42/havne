@@ -80,12 +80,10 @@ struct ecuio_bound_channel {
     /* The unlock caller's: the words given, and the store's key known */
     uint32_t words_given = 0;
     bool vehicle_known = false;
-    /* The worker's: the level of the word it last took, the 33 drops put
-     * back once, the box on the store, and at its close whether the
-     * module's end came while the channel's session stood (before the
-     * engine's 10 01) */
+    /* The worker's: the level of the word it last took, the box on the
+     * store, and at its close whether the module's end came while the
+     * channel's session stood (before the engine's 10 01) */
     uint8_t word_taken = 0;
-    bool rejoined = false;
     bool box_attached = false;
     bool ended_in_session = false;
 };

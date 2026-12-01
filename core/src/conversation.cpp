@@ -109,6 +109,9 @@ bool tell(ecuio_conversation* v, ecuio_request_engine* e, int32_t kind,
 void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
                 uint8_t result, uint8_t nrc)
 {
+    if (u == conv_unlock::unlocked) {
+        ecuio_engine_rejoin(e, ECUIO_NRC_SECURITY_ACCESS_DENIED);
+    }
     ecuio_conversation_report& r = v->report;
     r.level = v->access.levels[v->access.in_flight].level;
     r.unlock = u;
