@@ -200,7 +200,7 @@ TEST(BridgeTest, RecordingHoldsEveryValueCoreDecodes)
 {
     const QString uri =
         QStringLiteral("replay://%1/2026-10-25-engine-start?profile=obd2&speed=100")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     constexpr int kFrames = 7074;
 
     QTemporaryDir root;
@@ -516,7 +516,7 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
                         .connectSession(
                             QStringLiteral("replay://%1/2026-10-25-engine-start"
                                            "?profile=obd2&speed=100")
-                                .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES)))
+                                .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
                         .isEmpty());
         EXPECT_EQ(rig.bridge.armedWhy(),
                   QStringLiteral("a replay plays a recording already"));

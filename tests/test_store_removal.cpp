@@ -176,7 +176,7 @@ void runEveryStoreCall(SessionBridge& bridge, const QString& out,
         ok(bridge.importPlugin(url("mine.havne-plugin.json")))));
     ok(bridge.removePlugin(copied));
     ok(bridge.readImport(
-        QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE))));
+        QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE))));
     ok(bridge.previewObdbImport(2019, QStringLiteral("Car OBDb")));
     ok(bridge.keepObdbPlugin(QStringLiteral("v1"), true));
     ok(bridge.saveUnmigratedFile(big, url("big.json")));

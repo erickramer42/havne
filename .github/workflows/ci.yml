@@ -1228,6 +1228,8 @@ jobs:
       # broken invariant or a bound far below the dev machine's figures
       - name: Load test
         shell: bash
+        env:
+          HAVNE_TEST_SOURCE_DIR: ${{ github.workspace }}
         run: build/tests/bench_bridge.exe --load | tee -a "$GITHUB_STEP_SUMMARY"
 
   win-cross:
@@ -1927,6 +1929,8 @@ jobs:
       - name: Load test
         if: matrix.shard == 1
         shell: bash   # -o pipefail: tee must not hide the bench's exit status
+        env:
+          HAVNE_TEST_SOURCE_DIR: ${{ github.workspace }}
         run: build/tests/bench_bridge --load | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The Linux AppImage (packaging/linux/make-appimage.sh), on the oldest

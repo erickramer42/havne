@@ -7,7 +7,6 @@
 #include "worker_hold.h" // the worker parked in a frame
 
 #include <functional>
-
 #ifdef _WIN32
 
 // ---------------------------------------------------------------------------

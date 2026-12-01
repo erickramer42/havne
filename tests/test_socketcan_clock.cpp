@@ -2,6 +2,7 @@
 // Testing: UNIT: SocketCanTest, SimTest (test_socketcan)
 
 #include "test_socketcan_support.h"
+#include "test_paths.h"
 
 namespace {
 

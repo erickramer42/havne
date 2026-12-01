@@ -19,6 +19,7 @@
 #include "ecuio/signals.h"
 #include "bench_bridge_common.h"
 #include "bench_bridge_conditions.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -68,7 +69,7 @@ constexpr int kDecodePasses = 40; /* the fixture's frames, each pass later */
 std::vector<ecuio_frame_t> fixtureFrames()
 {
     std::vector<ecuio_frame_t> out;
-    QFile f(QStringLiteral(ECUIO_REPLAY_FIXTURES) +
+    QFile f(QString::fromStdString(ECUIO_REPLAY_FIXTURES) +
             QStringLiteral("/2026-10-25-engine-start/frames.csv"));
     if (!f.open(QIODevice::ReadOnly))
         return out;
@@ -233,7 +234,7 @@ bool decodeTest()
     const char* const names[] = {"no set", "a typical set", "the largest set"};
     std::vector<double> rates[3];
     const QByteArray replay =
-        (QStringLiteral("replay://") + QStringLiteral(ECUIO_REPLAY_FIXTURES) +
+        (QStringLiteral("replay://") + QString::fromStdString(ECUIO_REPLAY_FIXTURES) +
          QStringLiteral(
              "/2026-10-25-engine-start?profile=obd2&speed=max&loop=1"))
             .toUtf8();

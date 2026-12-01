@@ -23,6 +23,7 @@
 
 #include "fake_control.h"
 #include "non_ascii_copy.h"
+#include "test_paths.h"
 
 /* Env override for the cross-arch case: an x86 surrogate can't load
  * the x64 fake baked at generate time, so the Win32 tree's fake DLL

@@ -34,14 +34,18 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "test_paths.h"
 
 namespace {
 
-const QString kFixtures = QStringLiteral(ECUIO_RECORDING_FIXTURES);
+inline QString fixtures()
+{
+    return QString::fromStdString(ECUIO_RECORDING_FIXTURES);
+}
 
 inline QString fixture(const char* name)
 {
-    return kFixtures + QLatin1Char('/') + QLatin1String(name);
+    return fixtures() + QLatin1Char('/') + QLatin1String(name);
 }
 
 // Runs the GUI thread's events until done() or ms pass; done()'s answer
@@ -139,7 +143,7 @@ inline void writeRecording(const QString& folder,
 // or "" (the case failed) when the fixture or the import fails
 inline QString importedCsv(const QTemporaryDir& dir)
 {
-    const QString base = QStringLiteral(ECUIO_IMPORT_FIXTURES "/csv/logger-a");
+    const QString base = QString::fromStdString(ECUIO_IMPORT_FIXTURES + "/csv/logger-a");
     QFile mapFile(base + QStringLiteral("/map.json"));
     if (!mapFile.open(QIODevice::ReadOnly)) {
         ADD_FAILURE() << "no map.json";

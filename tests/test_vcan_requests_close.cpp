@@ -2,6 +2,7 @@
 // Testing: HARNESS: SocketCanFaultTest, SocketCanRequestTest (test_vcan)
 
 #include "test_vcan_requests_support.h"
+#include "test_paths.h"
 
 namespace {
 

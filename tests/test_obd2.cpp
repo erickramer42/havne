@@ -4,6 +4,7 @@
 // Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
+#include "test_paths.h"
 
 /* ---------- set integrity ---------- */
 
@@ -133,7 +134,7 @@ std::vector<PidRow> load_table(std::string* why)
     std::vector<PidRow> rows;
     std::ifstream in(ECUIO_OBD2_TABLE, std::ios::binary);
     if (!in) {
-        *why = "can't open " ECUIO_OBD2_TABLE;
+        *why = "can't open " + std::string(ECUIO_OBD2_TABLE);
         return {};
     }
     std::string text;

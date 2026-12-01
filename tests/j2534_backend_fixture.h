@@ -26,6 +26,7 @@
 #include <string>
 
 #include "fake_control.h"
+#include "test_paths.h"
 
 namespace j2534_backends {
 

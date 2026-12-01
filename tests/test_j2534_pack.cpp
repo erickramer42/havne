@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <mutex>
 #include <thread>
+#include "test_paths.h"
 
 namespace {
 

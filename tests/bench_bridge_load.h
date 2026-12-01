@@ -24,6 +24,7 @@
 #include "bench_load_judge.h"
 #include "bench_bridge_common.h"
 #include "bench_bridge_frame.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -113,7 +114,7 @@ void replayFixture(LoadRun& run)
 {
     const QString uri =
         QStringLiteral("replay://%1/2026-10-25-engine-start?profile=%2&%3")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES),
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES),
                  QString::fromLatin1(run.profile),
                  QString::fromLatin1(run.query));
     // The bridge's saved set (ConditionStore) in a scratch folder

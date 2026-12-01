@@ -110,7 +110,7 @@ TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
         QString folder;
         bool read;
     } cases[] = {
-        {QStringLiteral(ECUIO_RECORDING_FIXTURES "/findings"), true},
+        {QString::fromStdString(ECUIO_RECORDING_FIXTURES + "/findings"), true},
         {out.path() + QStringLiteral("/vanished-folder"), false},
         {QString(), false},
     };
@@ -270,7 +270,7 @@ TEST(BridgeTest, HealthReportCarriesLivesValuesInTheAppsUnits)
     const QString uri =
         QStringLiteral(
             "replay://%1/2026-10-25-engine-start?profile=obd2&speed=10")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     ASSERT_EQ(bridge.connectSession(uri), QString());
     ASSERT_TRUE(spinUntil(
         [&]() { return bridge.signalModel()->heldValues().size() >= 5; },

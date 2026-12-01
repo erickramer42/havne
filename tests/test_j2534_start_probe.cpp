@@ -6,6 +6,7 @@
 #include "test_j2534_stream_support.h"
 #include "start_probe_seam.h"
 #include "session_log_dir.h"
+#include "test_paths.h"
 
 #ifdef _WIN32
 

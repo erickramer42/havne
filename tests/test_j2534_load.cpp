@@ -15,6 +15,7 @@
 #endif
 
 #include <cstring>
+#include "test_paths.h"
 
 namespace {
 

@@ -430,7 +430,7 @@ TEST(BridgeTest, TheChartKeepsTheFixturesPeak)
 {
     const QString uri =
         QStringLiteral("replay://%1/2026-10-25-engine-start?profile=obd2&speed=100")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     SessionBridge bridge;
     ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
     SignalListModel* model = bridge.signalModel();

@@ -12,16 +12,13 @@
 #include <QByteArray>
 #include <QFile>
 #include <QString>
-
-#ifndef ECUIO_PLUGINS_DIR
-#error "the test target defines ECUIO_PLUGINS_DIR"
-#endif
+#include "test_paths.h"
 
 namespace packed_plugin {
 
 inline QByteArray readText(const QString& relative)
 {
-    QFile f(QStringLiteral(ECUIO_PLUGINS_DIR "/example-sim/") + relative);
+    QFile f(QString::fromStdString(ECUIO_PLUGINS_DIR + "/example-sim/") + relative);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 

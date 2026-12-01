@@ -23,6 +23,7 @@
 #include "ecuio/signals.h"
 #include "recordingexport.h"
 #include "urlwrite.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -38,7 +39,7 @@ inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)
 
 inline QString fixture(const char* name)
 {
-    return QStringLiteral(ECUIO_RECORDING_FIXTURES "/") + QLatin1String(name);
+    return QString::fromStdString(ECUIO_RECORDING_FIXTURES + "/") + QLatin1String(name);
 }
 
 inline QByteArray bytesOf(const QString& path)

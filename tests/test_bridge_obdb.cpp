@@ -27,12 +27,12 @@ namespace {
 
 QByteArray obdbFixture()
 {
-    return readFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+    return readFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 QUrl obdbUrl()
 {
-    return QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+    return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 } // namespace

@@ -23,6 +23,7 @@
 #include "ecuio/recording.h"
 #include "recording_check.h" /* core/src */
 #include "temp_name.h"
+#include "test_paths.h"
 
 /* test_core.cpp's: operator new calls on this thread (new_counter.h) */
 unsigned long news_on_this_thread();

@@ -255,7 +255,7 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
         SettingsDir dir;
         ASSERT_TRUE(dir.valid());
         const ObdbImport::Preview set =
-            ObdbImport::read(readBytes(QStringLiteral(ECUIO_OBDB_FIXTURE)),
+            ObdbImport::read(readBytes(QString::fromStdString(ECUIO_OBDB_FIXTURE)),
                              2019, QStringLiteral("Daily driver OBDb"));
         ASSERT_TRUE(set.ok) << set.words.toStdString();
         const QByteArray plain = signalFile(QStringLiteral("Plain"));

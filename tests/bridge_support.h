@@ -35,6 +35,8 @@
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "pid_support.h" // core/src: core's judgment, fed to the model
 
+#include "test_paths.h"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
