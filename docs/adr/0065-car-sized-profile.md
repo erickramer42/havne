@@ -1525,3 +1525,7 @@ base-modules flag and two calls; nothing else in the ABI moves.
   not obd2's every sweep unless a tick, a gauge, an alert, a computed
   signal or a log reads it. It changes the sweep only for an obd2 signal
   at another address than the part's.
+
+Note of 2026-12-01: `J2534HoldTest.RowsAModuleNeverAnswersHoldNoChosenRequest`
+and `.ARowThatStartsAnsweringIsReadByItsNextAskUnderTheHold` are the two
+parts of `.RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers`.
