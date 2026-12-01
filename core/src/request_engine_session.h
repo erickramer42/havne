@@ -380,6 +380,18 @@ inline bool ecuio_engine_same_request(const ecuio_request& a,
     return true;
 }
 
+inline void ecuio_engine_row_first(ecuio_request_engine* e, uint32_t c,
+                                   int32_t out)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    ecuio_request& row = e->requests[out];
+    (row.slow != 0 ? ch.slow_cursor : ch.cursor) = static_cast<uint32_t>(out);
+    if (row.swept != 0 && ch.sweep_asked > 0) {
+        row.swept = 0; /* counted at its ask after the entry instead */
+        --ch.sweep_asked;
+    }
+}
+
 /* A 7E or 7F reply on channel c in its session, to a request other than
  * the session's: the ECU has left the session (a reset, S3 run out on its
  * side), unless it was entered and has answered nothing else since, or
@@ -433,13 +445,7 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
     ecuio_engine_count16(ch.session_lost);
     ++ch.generation;
     if (out != ECUIO_ENGINE_ONCE) {
-        ecuio_request& row = e->requests[out];
-        (row.slow != 0 ? ch.slow_cursor : ch.cursor) =
-            static_cast<uint32_t>(out);
-        if (row.swept != 0 && ch.sweep_asked > 0) {
-            row.swept = 0; /* counted at its ask after the entry instead */
-            --ch.sweep_asked;
-        }
+        ecuio_engine_row_first(e, c, out);
         return true;
     }
     if (ch.scanning) {
@@ -453,6 +459,34 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
         ecuio_talk_settle(ch.talk, ch.key, ecuio_talk_end::refused, code,
                           now_us);
     }
+    return true;
+}
+
+/* A 31 may be a session lost unseen, or never entered: entered again once
+ * per row until it answers, so only a second 31 drops */
+inline bool ecuio_engine_session_recheck(ecuio_request_engine* e, uint32_t c,
+                                         int32_t out, uint8_t code)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (code != ECUIO_NRC_REQUEST_OUT_OF_RANGE || out < 0 ||
+        ch.session_source != ECUIO_SESSION_SOURCE_CONVERSATION || ch.handed ||
+        ch.sessioning || ch.clearing ||
+        (e->requests[out].recheck & ECUIO_RECHECK_ASKED) != 0) {
+        return false;
+    }
+    const bool lost = ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
+                      e->requests[out].recheck == ECUIO_RECHECK_ANSWERED;
+    if (!lost && ch.session_step != ECUIO_SESSION_STATE_UNANSWERED) {
+        return false;
+    }
+    e->requests[out].recheck |= ECUIO_RECHECK_ASKED;
+    if (lost) {
+        ecuio_engine_count16(ch.session_lost);
+    }
+    ch.outstanding = ECUIO_ENGINE_NONE;
+    ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERING);
+    ++ch.generation;
+    ecuio_engine_row_first(e, c, out);
     return true;
 }
 

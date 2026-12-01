@@ -121,6 +121,8 @@ constexpr uint32_t ECUIO_ENGINE_FAST_PER_SLOW = 2;
 constexpr int32_t ECUIO_ENGINE_NONE = -1;   /* nothing to send */
 constexpr int32_t ECUIO_ENGINE_ONCE = -2;   /* the channel's one-shot */
 constexpr int32_t ECUIO_ENGINE_PACK = -3;   /* the channel's packed request */
+constexpr uint8_t ECUIO_RECHECK_ANSWERED = 1;
+constexpr uint8_t ECUIO_RECHECK_ASKED = 2;
 
 /* Packing (ADR-0039 Appendix A): J1979's most PIDs in one request; the
  * failed packs in a row that end packing on a channel; a PID's length
@@ -222,6 +224,7 @@ struct ecuio_request {
     uint8_t long_defs;    /* 1: a def it was enrolled for reads past a
                              Single Frame (ecuio_engine_def_long) */
     uint8_t unlocks_at_send; /* the engine's unlocks when last sent */
+    uint8_t recheck; /* ECUIO_RECHECK_*: a 31's session re-entry, its row */
 };
 
 struct ecuio_scan_entry {

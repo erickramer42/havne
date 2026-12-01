@@ -429,20 +429,27 @@ def image_of(dump):
         return f.read()[128:128 + dump["bytes"]]
 
 
-def read_until(cli, args, env, wanted):
+def read_until(cli, args, env, wanted, lost=lambda rows: False):
     p = subprocess.Popen([cli] + args, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                          text=True, env=env)
-    rows, found = [], None
-    timer = threading.Timer(120, p.kill)
+    err = []
+    drain = threading.Thread(target=lambda: err.append(p.stderr.read()))
+    drain.start()
+    rows, found, asked = [], None, False
+    timer = threading.Timer(30, p.kill)
     timer.start()
     for line in p.stdout:
         rows.append(json.loads(line))
         if found is None and wanted(rows):
             found = rows[-1]
+        if not asked and (found is not None or lost(rows)):
+            asked = True
             p.send_signal(signal.SIGINT)
     timer.cancel()
-    return p.wait(timeout=60), rows, p.stderr.read(), found
+    code = p.wait(timeout=60)
+    drain.join()
+    return code, rows, "".join(err), found
 
 
 def gated_value(rows):
@@ -450,6 +457,12 @@ def gated_value(rows):
            for s in r["signals"] if s["name"] == "Gated"}
     return any(v.get("id") in ids and v.get("value") is not None
                for v in rows[-1].get("values", []))
+
+
+def gated_refused(rows):
+    return any(s.get("reply") == "7F 22 31" and s.get("request") == "22 D2 10"
+               for s in rows[-1].get("signals", [])
+               if rows[-1].get("type") == "refused")
 
 
 def codes_on(cli, iface):
@@ -465,7 +478,10 @@ def chain_reads(cli, package, uri, store, security, env):
     code, rows, err, gated = read_until(cli, [
         "stream", uri, "--plugin", package, "--consent-store", store,
         "--unlock", "pcm:01", "--security-store", security,
-        "--vehicle", "bench", "--values"], env, gated_value)
+        "--vehicle", "bench", "--values"], env, gated_value, gated_refused)
+    refused = [r for r in of_type(rows, "refused") if gated_refused([r])]
+    if refused:
+        return f"read: D210 dropped on its 31: {refused[-1]!r}"
     session = (of_type(rows, "session") or [{}])[0]
     talk = of_type(rows, "conversation")
     if code != 0 or gated is None or not session.get("consent") \
