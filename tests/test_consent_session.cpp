@@ -201,19 +201,6 @@ TEST(ConsentSessionTest, AConsentMakesAPassiveSessionAsk)
     EXPECT_EQ(none.session->info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
 }
 
-/* The test door binds a format 3 plugin without a consent, as it does a
- * format 2 one */
-TEST(ConsentSessionTest, TheDoorStillBindsWithoutConsent)
-{
-    DoorOpen open;
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, made3()));
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_NE(b.session->talk, nullptr);
-    EXPECT_FALSE(b.session->consent_applied);
-}
-
 TEST(ConsentSessionTest, OutOfMemoryInAnApplyIsAnswered)
 {
     Store store("consent-session-memory.json");

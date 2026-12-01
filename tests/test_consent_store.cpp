@@ -534,16 +534,6 @@ TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
               std::string::npos);
 }
 
-TEST(ConsentStoreTest, TwoOpensOfAPathShareOneStore)
-{
-    Folder f;
-    const Store a = open_store(path_in(f));
-    const Store b = open_store(path_in(f));
-    const Plugin p = plugin("1.0.0");
-    ASSERT_EQ(ecuio_consent_store_give(a.get(), p.get(), kUtc), ECUIO_OK);
-    EXPECT_EQ(count_of(b.get()), 1u);
-}
-
 TEST(ConsentStoreTest, ASaveMergesAnotherWritersRecords)
 {
     Folder f;

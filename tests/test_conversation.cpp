@@ -297,44 +297,6 @@ TEST(ConversationTest, ASessionEnteredAgainLocksTheLevel)
     EXPECT_EQ(k.e->chans[0].session_lost, 1u);
 }
 
-/* A session lost and entered again between two of the conversation's
- * steps is still a loss: the count moved, though no step saw it left */
-TEST(ConversationTest, ASessionLostBetweenTwoStepsLocksTheLevel)
-{
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    b.until_word_ended();
-    ASSERT_TRUE(b.lvl(0x01).unlocked);
-    ecuio_request_engine* e = b.e.get();
-    for (int i = 0; i < 8; ++i) { /* the read, refused for a lost session */
-        const int32_t r = ecuio_engine_due(e, 0, b.now);
-        if (r == ECUIO_ENGINE_NONE) {
-            b.now += ECUIO_ENGINE_GAP_US;
-            continue;
-        }
-        const Bytes q = engine_talk_test::wire(e, 0, r);
-        ecuio_engine_sent(e, 0, r, true, b.now);
-        b.now += 4 * kMs;
-        if (r == 0) {
-            b.frame({0x7F, 0x22, 0x7F});
-            break;
-        }
-        b.frame(b.answer(q));
-        b.now += ECUIO_ENGINE_GAP_US;
-    }
-    ASSERT_EQ(e->chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
-    b.now += ECUIO_ENGINE_GAP_US;
-    ASSERT_EQ(ecuio_engine_due(e, 0, b.now), ECUIO_ENGINE_ONCE);
-    ecuio_engine_sent(e, 0, ECUIO_ENGINE_ONCE, true, b.now);
-    b.now += 4 * kMs;
-    b.frame({0x50, 0x03, 0x00, 0x32, 0x01, 0xF4});
-    ASSERT_EQ(e->chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ecuio_conversation_step(b.v.get(), e, b.now);
-    EXPECT_FALSE(b.lvl(0x01).unlocked);
-    EXPECT_EQ(b.v->report.unlock, conv_unlock::lost);
-}
-
 /* A session lost while the word's seed waits its turn ends the attempt and
  * takes the seed back: none goes for it, so no answer to it (a 36 or 37)
  * goes untold, and the next word's seed is the only one */

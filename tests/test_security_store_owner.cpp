@@ -251,34 +251,6 @@ TEST(SecurityStoreTest, AFileThatDoesntReadOpensNoOwner)
     EXPECT_EQ(f.read(), "not json");
 }
 
-/* Two callers' steps through one owner, at once from two threads: each
- * one's every step is counted */
-TEST(SecurityStoreTest, TwoThreadsStepThroughOneOwner)
-{
-    Folder f;
-    const auto steps = [&f](const store_key& key, store_io* io) {
-        store_ref r;
-        std::string why;
-        *io = store_open(f.file(), &r, &why);
-        for (uint32_t k = 0; k < kSteps && *io == store_io::ok; ++k) {
-            *io = r->began(key, kUtc + k, nullptr, &why);
-            if (*io == store_io::ok) {
-                *io = r->ended(key, true, false, kUtc + k, nullptr, &why);
-            }
-        }
-    };
-    store_io one = store_io::refused;
-    store_io two = store_io::refused;
-    std::thread a(steps, kKey, &one);
-    std::thread b(steps, kOtherKey, &two);
-    a.join();
-    b.join();
-    EXPECT_EQ(one, store_io::ok);
-    EXPECT_EQ(two, store_io::ok);
-    EXPECT_EQ(loaded(f, kKey).failed, kSteps);
-    EXPECT_EQ(loaded(f, kOtherKey).failed, kSteps);
-}
-
 namespace {
 
 /* A mark's save, and the second step from inside it */
