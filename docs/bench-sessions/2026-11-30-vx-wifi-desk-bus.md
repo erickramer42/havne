@@ -4,7 +4,7 @@
 **Machines:** the dev machine (Windows), on Ethernet for its internet, its WiFi on the VX's network; the simulated ECU on the same machine in WSL
 **Havne build:** dev `e9e194c8`, `havne-cli` Release; the sim's `havne-cli` an 11-29 dev build
 **Bus:** a desk bus, no car: the VX's OBD side on the bench harness, an Innomaker USB2CAN as WSL's `can0` at 500 kbit/s, `havne-cli sim "mock://sim" --on can0 --desk-bus` answering on 0x7E8. CAN OBD-II, ISO 15765, 11-bit IDs.
-**Evidence:** the three recordings and their `info` output (kept local), and the run notes below.
+**Evidence:** the five recordings and their `info` output (kept local), and the run notes below.
 
 ## Purpose
 
@@ -20,7 +20,14 @@ BENCH prep #20's open half on a responding bus: whether the 8-signal stall over 
 | 4 | 3,268 (46.7 a second) | 12,940 | one rate drop of 1.0 s at 38.5 s; no gap |
 | 8 | 3,197 (45.7 a second) | 18,980 | one gap of 2.0 s at 31.0 s; no link alarm |
 
-At 8 signals the stall shows on Windows too, once in 70 s against the Linux car run's 10. No wired run on the desk bus yet: the car run's USB control at 8 signals had no gap.
+The wired control, the same signals over the VX's USB port (`elm327://COM4?profile=obd2`) on the same desk bus:
+
+| Signals | Frames in 70 s | Values | `info` |
+|---|---|---|---|
+| 8 | 3,346 (47.8 a second) | 19,874 | no finding |
+| 4 | 3,373 (48.2 a second) | 13,352 | no finding |
+
+At 8 signals the stall shows over WiFi on Windows too, once in 70 s against the Linux car run's 10, and not over USB: it is the VX's WiFi link's. WiFi also ran 2-5% fewer requests a second than USB.
 
 ## The reconnect after a close
 
