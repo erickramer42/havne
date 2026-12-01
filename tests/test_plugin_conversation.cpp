@@ -135,23 +135,18 @@ void expect_the_default(const ecuio_plugin_t* p, const bytes& module)
 
 } // namespace
 
-TEST(PluginConversationTest, APackedPluginsConversationReadsBack)
+TEST(PluginConversationTest, AConversationReadsBackPackedAndFromAFolder)
 {
     const Made m;
     ecuio_status_t s = ECUIO_OK;
     Plugin p = load_packed(m.json(), &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
     expect_the_default(p.get(), m.module);
-}
 
-TEST(PluginConversationTest, AFolderReadsItsModuleThroughTheCallback)
-{
-    const Made m;
     Folder f = folder_of(m);
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_folder(f, &s);
+    Plugin q = load_folder(f, &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(p.get(), m.module);
+    expect_the_default(q.get(), m.module);
     EXPECT_EQ(f.asked, (std::vector<std::string>{"a.json", "guest.wasm"}))
         << "each file asked once, the module after the variants' files";
 }
