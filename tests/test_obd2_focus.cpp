@@ -114,32 +114,45 @@ TEST(RequestEngineTest, AMinimumTimeCountsAPacksRowsAndEveryPickIsAsked)
 
 /* A pick refused and dropped after it was asked still leaves the sweep
  * to ask every pick left, and the next sweep counts from the first
- * request's time */
+ * request's time; one refused 33 and brought back by an unlock in the
+ * same sweep counts as asked once */
 TEST(RequestEngineTest, APickDroppedInASweepStillLeavesTheRestAsked)
 {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D, 0x0F}));
-    e.probe = true; /* an explicit refusal drops its request */
-    focus_all(&e, 500 * kMs);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 0), 0);
-    ecuio_engine_sent(&e, 0, 0, true, 0);
-    const uint8_t refused[3] = {0x7F, 0x01, 0x12};
-    (void)ecuio_engine_on_frame(&e, 0, refused, sizeof refused, 4 * kMs,
-                                nullptr);
-    ASSERT_NE(e.requests[0].dropped, 0) << "0C dropped";
-
-    int64_t now = 20 * kMs;
-    for (const int32_t row : {1, 2}) {
-        ASSERT_EQ(ecuio_engine_due(&e, 0, now), row)
-            << "row " << row << " in the sweep the drop happened in";
-        ecuio_engine_sent(&e, 0, row, true, now);
-        const uint8_t ok[4] = {0x41, e.requests[row].bytes[1], 0x12, 0x34};
-        (void)ecuio_engine_on_frame(&e, 0, ok, sizeof ok, now + 4 * kMs,
+    struct Row {
+        uint8_t code;
+        bool unlocked;
+        int32_t next_sweep_first;
+    };
+    for (const Row& row : {Row{0x12, false, 1}, Row{0x33, true, 0}}) {
+        SCOPED_TRACE(row.code);
+        ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D, 0x0F}));
+        e.probe = true; /* an explicit refusal drops its request */
+        focus_all(&e, 500 * kMs);
+        EXPECT_EQ(ecuio_engine_due(&e, 0, 0), 0);
+        ecuio_engine_sent(&e, 0, 0, true, 0);
+        const uint8_t refused[3] = {0x7F, 0x01, row.code};
+        (void)ecuio_engine_on_frame(&e, 0, refused, sizeof refused, 4 * kMs,
                                     nullptr);
-        now += ECUIO_ENGINE_GAP_US;
+        ASSERT_NE(e.requests[0].dropped, 0) << "0C dropped";
+        if (row.unlocked) {
+            ecuio_engine_unlocked(&e);
+            ASSERT_EQ(e.requests[0].dropped, 0) << "0C back";
+        }
+
+        int64_t now = 20 * kMs;
+        for (const int32_t r : {1, 2}) {
+            ASSERT_EQ(ecuio_engine_due(&e, 0, now), r)
+                << "row " << r << " in the sweep the drop happened in";
+            ecuio_engine_sent(&e, 0, r, true, now);
+            const uint8_t ok[4] = {0x41, e.requests[r].bytes[1], 0x12, 0x34};
+            (void)ecuio_engine_on_frame(&e, 0, ok, sizeof ok, now + 4 * kMs,
+                                        nullptr);
+            now += ECUIO_ENGINE_GAP_US;
+        }
+        EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 500 * kMs - now)
+            << "the next sweep is a minimum after the first request";
+        EXPECT_EQ(ecuio_engine_due(&e, 0, 500 * kMs), row.next_sweep_first);
     }
-    EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 500 * kMs - now)
-        << "the next sweep is a minimum after the first request";
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 500 * kMs), 1);
 }

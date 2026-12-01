@@ -221,6 +221,7 @@ struct ecuio_request {
                              back (ecuio_engine_forget_ran_out) */
     uint8_t long_defs;    /* 1: a def it was enrolled for reads past a
                              Single Frame (ecuio_engine_def_long) */
+    uint8_t unlocks_at_send; /* the engine's unlocks when last sent */
 };
 
 struct ecuio_scan_entry {
@@ -514,6 +515,7 @@ struct ecuio_request_engine {
     std::vector<ecuio_engine_channel> chans;
     uint32_t chan_count = 0;
     bool probe = false;         /* section 4 on: walks run, explicit answers drop */
+    uint8_t unlocks = 0;
     /* An operation's run holds the session (request_operation.h): each
      * open module sends a one-shot it had taken, a key, the run's own
      * entry, a talk and its keep-alive, and nothing else; a module that
