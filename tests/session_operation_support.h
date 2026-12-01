@@ -164,7 +164,7 @@ struct Bench {
         if (!worker) {
             return;
         }
-        ecuio_conversations_start(s, e.get());
+        ecuio_conversations_start(s, e.get(), now);
         passes(8);
     }
 

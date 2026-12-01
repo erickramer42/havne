@@ -238,7 +238,7 @@ struct Bench {
         e->probe = true;
         ecu.now = &now;
         ecu.security.strict = true;
-        ecuio_conversations_start(s, e.get());
+        ecuio_conversations_start(s, e.get(), now);
     }
 
     Bytes answer(const Bytes& q)
@@ -259,10 +259,9 @@ struct Bench {
                                   static_cast<uint32_t>(b.size()));
     }
 
-    /* One pass as a worker's: the step, channel 0's request answered */
+    /* One pass as a worker's: channel 0's request answered, then the step */
     void pass()
     {
-        ecuio_step_conversations(s, e.get(), now);
         const int32_t r = ecuio_engine_due(e.get(), 0, now);
         if (r != ECUIO_ENGINE_NONE) {
             const Bytes q = engine_talk_test::wire(e.get(), 0, r);
