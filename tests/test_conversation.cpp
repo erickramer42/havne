@@ -568,25 +568,30 @@ TEST(ConversationTest, AWordForNoLevelOrWithAFunctionalSessionSendsNothing)
     EXPECT_EQ(v->access.at, ecuio_security::phase::idle);
 }
 
-/* Two modules' conversations share nothing: one's unlock and failures
- * never reach the other's ECU, machine or code */
-TEST(ConversationTest, TwoModulesConversationsShareNothing)
+/* Two modules' conversations share only an unlock's rejoin: one's
+ * failures never reach the other's ECU, machine or code, and the other's
+ * unlock asks its rows refused 33 once more */
+TEST(ConversationTest, TwoModulesConversationsShareOnlyTheRejoin)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ASSERT_TRUE(ecuio_engine_init(e.get(), 2));
     e->pdu_max = ECUIO_ENGINE_PDU_MAX;
+    e->probe = true;
     for (uint32_t c = 0; c < 2; ++c) {
         const uint8_t did[3] = {0x22, 0x1E, static_cast<uint8_t>(0x1C + c)};
         ASSERT_EQ(ecuio_engine_add(e.get(), c, did, 3),
                   ecuio_engine_add_result::added);
     }
+    ASSERT_EQ(ecuio_engine_add(e.get(), 0, kGated.data(), 3),
+              ecuio_engine_add_result::added);
+    const ecuio_request& gated = e->requests[2];
     int64_t now = 0;
     Ecu ecus[2];
     Guest guests[2];
     std::unique_ptr<ecuio_conversation> v[2];
     const auto services = default_services();
     const std::vector<ecuio_plugin_security_level_t> levels = {
-        level(0x01, 4, kRx), level(0x01, 4, 0x7E9)};
+        level(0x01, 4, kRx), level(0x01, 4, 0x7E9), level(0x03, 16, 0x7E9)};
     guests[1].rx = 0x7E9;
     guests[1].tx = 0x7E1;
     for (uint32_t c = 0; c < 2; ++c) {
@@ -595,8 +600,8 @@ TEST(ConversationTest, TwoModulesConversationsShareNothing)
         v[c] = std::make_unique<ecuio_conversation>();
         ASSERT_TRUE(ecuio_conversation_init(
             v[c].get(), ops_of(&guests[c]), c, guests[c].rx, guests[c].tx,
-            services.data(), 4, levels.data(), 2));
-        EXPECT_EQ(v[c]->access.count, 1u);
+            services.data(), 4, levels.data(), 3));
+        EXPECT_EQ(v[c]->access.count, c + 1);
         ecuio_conversation_begin(v[c].get(), e.get(), now);
     }
     guests[0].wrong_key = true;
@@ -622,6 +627,9 @@ TEST(ConversationTest, TwoModulesConversationsShareNothing)
         pass(1);
     }
     ASSERT_EQ(e->chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
+    ASSERT_EQ(gated.dropped, ECUIO_DROP_ACCESS);
+    EXPECT_EQ(gated.nrc, 0x33);
+    const size_t asked = engine_talk_test::count_of(ecus[0].heard, kGated);
     ASSERT_TRUE(ecuio_conversation_unlock(v[0].get(), 0x01));
     for (int i = 0; i < 40; ++i) {
         pass(0);
@@ -637,4 +645,27 @@ TEST(ConversationTest, TwoModulesConversationsShareNothing)
     for (const Bytes& q : ecus[1].heard) {
         EXPECT_NE(q[0], 0x27);
     }
+    EXPECT_EQ(engine_talk_test::count_of(ecus[0].heard, kGated), asked)
+        << "a failure rejoins none";
+
+    ecuio_engine_drop(e.get(), 1, ECUIO_DROP_ACCESS, 0x7F);
+    ASSERT_TRUE(ecuio_conversation_unlock(v[1].get(), 0x01));
+    for (int i = 0; i < 40; ++i) {
+        pass(0);
+        pass(1);
+    }
+    EXPECT_EQ(v[1]->report.unlock, conv_unlock::unlocked);
+    EXPECT_EQ(engine_talk_test::count_of(ecus[0].heard, kGated), asked + 1);
+    EXPECT_EQ(gated.dropped, ECUIO_DROP_ACCESS) << "refused again, stays out";
+
+    ASSERT_TRUE(ecuio_conversation_unlock(v[1].get(), 0x03));
+    for (int i = 0; i < 40; ++i) {
+        pass(0);
+        pass(1);
+    }
+    EXPECT_EQ(v[1]->report.unlock, conv_unlock::unlocked);
+    EXPECT_EQ(v[1]->report.level, 0x03);
+    EXPECT_EQ(engine_talk_test::count_of(ecus[0].heard, kGated), asked + 1)
+        << "a second level of an open module brings nothing back";
+    EXPECT_EQ(e->requests[1].dropped, ECUIO_DROP_ACCESS) << "7F stays out";
 }

@@ -2049,6 +2049,20 @@ until the consent record answers `ecuio_plugin_code_may_run`.
   (cross-arch too), `fuzz_guest` (a module's bytes bound and stepped
   against the simulated ECU).
 
+**Note (2026-11-30): an unlock brings back every module's rows refused
+33.** When a bound module goes from no level open to one (a `67`, or a
+seed of zeroes), core puts every channel's rows refused `33` back in the
+rotation, and a `33` to a request sent before that unlock is asked once
+more in place of a drop. A row refused again after its next send drops
+until the next unlock, so the re-ask never loops; a failed attempt, and
+another level of a module already open, bring nothing back. A
+gateway's unlock opens the modules behind it, whose rows sit on
+channels of their own ([ADR-0046](0046-simulated-ecu.md)'s appendix of
+2026-11-27). A row brought back inside a focus's sweep counts as asked
+once. `ConversationTest.TwoModulesConversationsShareOnlyTheRejoin`,
+`ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`,
+`RequestEngineTest.APickDroppedInASweepStillLeavesTheRestAsked`.
+
 ### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
 
 This settles the first item of "What stays open" and sets what a plugin

@@ -12,7 +12,7 @@
 //                              module's begin decides
 //   ecuio_conversations_frame  after ecuio_engine_on_frame
 //   ecuio_step_conversations   once a pass: the caller's word, the step,
-//                              the settle, the rejoin, the publish
+//                              the settle, the publish
 //   ecuio_conversations_next_us   bounds the worker's wait
 //   ecuio_conversations_end    at the close, before the engine's 10 01
 //
@@ -30,35 +30,6 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
-
-/* The requests of channel c that a refusal of code nrc dropped, put back
- * in the rotation once each (ADR-0066 section 2.4: after an unlock, a
- * DID refused for security access may now answer). A row refused again
- * is dropped as any other. */
-inline void ecuio_engine_rejoin(ecuio_request_engine* e, uint32_t c,
-                                uint8_t nrc)
-{
-    if (c >= e->chan_count) {
-        return;
-    }
-    ecuio_engine_channel& ch = e->chans[c];
-    bool moved = false;
-    for (uint32_t i = 0; i < e->count; ++i) {
-        ecuio_request& r = e->requests[i];
-        if (r.channel != c || r.dropped != ECUIO_DROP_ACCESS || r.nrc != nrc) {
-            continue;
-        }
-        r.dropped = 0;
-        r.nrc = 0;
-        if (r.parked == 0) {
-            ++ch.requests;
-        }
-        moved = true;
-    }
-    if (moved) {
-        ++ch.generation;
-    }
-}
 
 /* Each begin before the first request: a DID asked ahead of its 10 03
  * is refused 31 and dropped for good */
@@ -204,10 +175,6 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
             b.settle_held = false;
             ecuio_conversation_settle(t, b);
         }
-    }
-    if (!b.rejoined && v.report.unlock == ecuio_unlock_state::unlocked) {
-        b.rejoined = true;
-        ecuio_engine_rejoin(e, v.channel, 0x33);
     }
     const bool moved = !ecuio_conversation_same(v.report, b.published);
     if (moved || ecuio_conversation_levels_moved(b)) {
