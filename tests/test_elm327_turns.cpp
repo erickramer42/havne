@@ -31,18 +31,6 @@ constexpr char kPort[] = "COM7";
 constexpr char kPort[] = "/dev/fake-elm327";
 #endif
 
-/* What the adapter was sent, in order (the fake's first records) */
-std::vector<std::string> typed()
-{
-    std::vector<std::string> out;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        for (uint32_t i = 0; i < a.commands && i < a.kRecordDepth; ++i) {
-            out.emplace_back(a.recorded[i]);
-        }
-    });
-    return out;
-}
-
 template <typename Done> bool wait_for(Done done, int ms)
 {
     const auto until =
