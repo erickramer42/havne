@@ -138,7 +138,10 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         m.no_reads = true;
     }
     b.filters = 4;
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(16, true, kEvery, 3000)));
+    b.script = [&b](const Bytes& q, size_t, Answer*) {
+        return q == kWake && left_at(b) != 0 && b.now - left_at(b) < 6600 * kMs;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(16, true, kEvery, 30000)));
     ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
@@ -152,14 +155,13 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
     const int64_t obd = b.functional_at.back();
     const Bytes reset = {0x11, 0x01};
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), reset), 0);
-    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kWake), 2)
-        << "the leave, then the poll back answered at once";
+    EXPECT_GE(std::count(b.sent.begin(), b.sent.end(), kWake), 1 + 6600 / 700)
+        << "the leave, then the poll back until it answers";
+    EXPECT_GE(obd - left_at(b), 6600 * kMs);
     const auto own_clear = std::find(b.sent.begin(), b.sent.end(), kClear);
     ASSERT_NE(own_clear, b.sent.end());
-    EXPECT_GE(b.sent_at[own_clear - b.sent.begin()], obd + 2000 * kMs);
-    const auto own_read = std::find(b.sent.rbegin(), b.sent.rend(), kRead);
-    ASSERT_NE(own_read, b.sent.rend());
-    int64_t before = b.sent_at[b.sent.rend() - own_read - 1];
+    int64_t cleared = b.sent_at[own_clear - b.sent.begin()];
+    EXPECT_GE(cleared, obd + 2000 * kMs);
     for (uint32_t i = 0; i < 16; ++i) {
         const Beside& m = b.beside[i];
         EXPECT_EQ(count_of(m, reset), 0u) << i;
@@ -167,9 +169,21 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         EXPECT_EQ(m.heard, (std::vector<Bytes>{kWake, kClear, kRead, kRead}))
             << i;
         EXPECT_LT(first_at(m, kWake), obd) << i;
-        EXPECT_GT(first_at(m, kClear), before) << "one module at a time " << i;
-        before = m.heard_at.empty() ? before : m.heard_at.back();
+        EXPECT_GT(first_at(m, kClear), cleared) << "the clears in turn " << i;
+        cleared = first_at(m, kClear);
         EXPECT_EQ(line_of(lines, rx_text(i)), "clean after 1 clear") << i;
+    }
+    EXPECT_LT(cleared - left_at(b), 30000 * kMs)
+        << "every clear in the ceiling";
+    const auto own_read = std::find(b.sent.begin(), b.sent.end(), kRead);
+    ASSERT_NE(own_read, b.sent.end());
+    EXPECT_GT(b.sent_at[own_read - b.sent.begin()], cleared);
+    const auto own_last = std::find(b.sent.rbegin(), b.sent.rend(), kRead);
+    int64_t before = b.sent_at[b.sent.rend() - own_last - 1];
+    for (uint32_t i = 0; i < 16; ++i) {
+        const Beside& m = b.beside[i];
+        EXPECT_GT(first_at(m, kRead), before) << "read back in turn " << i;
+        before = m.heard_at.back();
     }
 }
 
@@ -256,15 +270,15 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         uint32_t hold_ms;
     };
     const Row rows[] = {
-        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 0},
-        {20000, 0, false, 0, "clean after 1 clear", 22000, 23000, 30, 41, 0, 0},
-        {20000, 16000, false, 0, "never answered", 18000, 19000, 25, 33, 0, 0},
-        {0, 0, true, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 0},
+        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0},
+        {20000, 0, false, 0, "clean after 1 clear", 20000, 21000, 30, 41, 0, 0},
+        {20000, 16000, false, 0, "never answered", 16000, 17000, 25, 33, 0, 0},
+        {0, 0, true, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0},
         {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0, 0},
         {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0,
          0},
-        {0, 0, false, 0, "clean after 1 clear", 8000, 9500, 1, 1, 6000, 0},
-        {0, 0, false, 0, "clean after 1 clear", 2000, 3000, 1, 1, 0, 3000},
+        {0, 0, false, 0, "clean after 1 clear", 6000, 7500, 1, 1, 6000, 0},
+        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 3000},
     };
     for (const Row& row : rows) {
         Bench b;

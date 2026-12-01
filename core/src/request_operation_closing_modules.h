@@ -343,7 +343,6 @@ inline bool closing_offer(session_run& o, ecuio_request_engine* e, uint32_t m,
     o.got_read = false;
     o.got_found = 0;
     d.begun = true;
-    o.closing_module = m;
     const reach got = closing_reach(o, e, m, t, now_us);
     if (got == reach::waiting) {
         return true;
@@ -363,15 +362,30 @@ inline bool closing_offer(session_run& o, ecuio_request_engine* e, uint32_t m,
     return true;
 }
 
+/* true once no module's first clear is still to end */
+inline bool closing_reads_due(const ecuio_session_t* s, session_run& o,
+                              const ecuio_request_engine* e)
+{
+    for (uint32_t m = 0; m < e->chan_count && !o.closing_reading; ++m) {
+        const module_closing& d = o.mods[m];
+        if (closing_member(o, e, m) && !d.ended &&
+            !module_part_written(s, o, e, m) && d.at == closing_next::clear) {
+            return false;
+        }
+    }
+    o.closing_reading = true;
+    return true;
+}
+
 /* true while a module's clear or read-back is out or still due */
 inline bool closing_sweep(ecuio_session_t* s, session_run& o,
                           ecuio_request_engine* e, const closing_step& c,
                           int64_t now_us)
 {
     const bool past = closing_past(o, now_us);
+    const bool reading = closing_reads_due(s, o, e);
     bool left = false;
-    for (uint32_t k = 0; k < e->chan_count; ++k) {
-        const uint32_t m = (o.closing_module + k) % e->chan_count;
+    for (uint32_t m = 0; m < e->chan_count; ++m) {
         module_closing& d = o.mods[m];
         if (!closing_member(o, e, m) || d.ended) {
             continue;
@@ -387,6 +401,10 @@ inline bool closing_sweep(ecuio_session_t* s, session_run& o,
             closing_end_line(s, o, c, m);
             continue;
         }
+        if (!reading && want == closing_next::read) {
+            left = true;
+            continue;
+        }
         if (now_us >= d.due_us && closing_offer(o, e, m, c, want, now_us)) {
             return true;
         }
@@ -394,7 +412,7 @@ inline bool closing_sweep(ecuio_session_t* s, session_run& o,
             closing_end_line(s, o, c, m);
             continue;
         }
-        if (d.begun) {
+        if (reading || d.begun) {
             return true;
         }
         left = true;

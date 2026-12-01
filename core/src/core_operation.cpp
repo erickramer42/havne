@@ -401,7 +401,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_out = o.closing_aside = o.closing_stopped = false;
     o.closing_held = false;
     o.closing_told = true;
-    o.closing_module = 0;
+    o.closing_reading = false;
     o.closing_visit_until_us = 0;
     o.closing_left_us = 0;
     o.closing_keep_us = 0;

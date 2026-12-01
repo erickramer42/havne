@@ -166,7 +166,7 @@ struct session_run {
     bool closing_stopped = false;
     bool closing_held = false; /* a flash's end leaves the module held */
     bool closing_hold_done = false;
-    uint32_t closing_module = 0;
+    bool closing_reading = false;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;
