@@ -186,7 +186,7 @@ std::vector<std::string> declared_header(const char* query, bool allow)
                                      ecuio_signal_file_set(f), nullptr),
               ECUIO_OK);
     const std::string store_path =
-        testing::TempDir() + std::string("recorder-sessions-consent.json");
+        testing::TempDir() + temp_name("recorder-sessions-consent") + ".json";
     std::remove(store_path.c_str());
     ecuio_consent_store_t* store = nullptr;
     EXPECT_EQ(ecuio_consent_store_open(store_path.c_str(), &store), ECUIO_OK);

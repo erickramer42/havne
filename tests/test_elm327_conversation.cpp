@@ -100,7 +100,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     char name[64] = {};
     ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
               ECUIO_OK);
-    const std::string store = testing::TempDir() + "elm327_conversation.json";
+    const std::string store = testing::TempDir() + temp_name("elm327_conv");
     std::remove(store.c_str());
     const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
     const LogDir logs("elm327-conversation");

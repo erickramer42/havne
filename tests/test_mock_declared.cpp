@@ -50,7 +50,7 @@ void heard_cb(const ecuio_frame_t* f, void* user)
 struct Declared {
     ecuio_signal_file_t* file = nullptr;
     ecuio_consent_store_t* store = nullptr;
-    std::string path = testing::TempDir() + std::string("mock-declared.json");
+    std::string path = testing::TempDir() + temp_name("mock-declared") + ".json";
     ecuio_session_t* session = nullptr;
     Heard heard;
 
