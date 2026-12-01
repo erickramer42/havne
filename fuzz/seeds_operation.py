@@ -60,9 +60,9 @@ def operation_seeds():
         "read_pending_past_its_bound": read + right(2) + bytes([0, 4, 0x78, 250]),
         "read_short": read + right(3) + bytes([0, 6]),
         "read_long": read + right(3) + bytes([0, 0x86]),
-        # One bit wrong in the second pass's first chunk: the passes differ
-        "read_differs": read + right(6) + bytes([0, 5]),
-        "ident_changed": read + right(10) + bytes([0, 0x25]),
+        # One bit wrong in the last chunk: the one reading keeps it
+        "read_differs": read + right(5) + bytes([0, 5]),
+        "ident_changed": read + right(6) + bytes([0, 0x25]),
         "read_cancel": read + right(4) + bytes([0xFF]),
         "read_cancel_while_out": read + right(4) + bytes([0xFE, 0]),
         "sink_full": read + bytes([0x40, 0x40, 0, 0, 0x40, 0, 0]),

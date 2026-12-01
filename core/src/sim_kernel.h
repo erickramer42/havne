@@ -1,6 +1,7 @@
 #ifndef ECUIO_SIM_KERNEL_H
 #define ECUIO_SIM_KERNEL_H
 
+#include "sim_flash.h"
 #include "sim_memory.h"
 #include "sim_security.h"
 
@@ -27,6 +28,7 @@ struct ecuio_sim_kernel_faults {
     bool storm = false;  /* the start answers 7F 31 78 and nothing more */
     bool silent = false; /* once started, the module answers nothing */
     bool refuse = false; /* the start answers 7F 31 22 whatever it holds */
+    uint32_t life_ms = 0; /* from its start; then as silent */
 };
 
 struct ecuio_sim_kernel {
@@ -42,6 +44,7 @@ struct ecuio_sim_kernel {
     uint32_t sum = 0;
     bool loaded = false;
     bool running = false;
+    int64_t started_us = 0;
     uint32_t downloads = 0;
     uint32_t starts = 0;
 };
@@ -269,6 +272,15 @@ inline uint32_t ecuio_sim_kernel_answer(ecuio_sim_kernel& k,
     }
 }
 
+/* past its life the helper is gone, the module's own session still up */
+inline bool ecuio_sim_kernel_gone(const ecuio_sim_kernel& k, int64_t now_us,
+                                  uint8_t service)
+{
+    return k.running && k.faults.life_ms != 0 &&
+           now_us - k.started_us >= int64_t{k.faults.life_ms} * 1000 &&
+           service != 0x10 && service != 0x3E && service != 0x11;
+}
+
 inline void ecuio_sim_kernel_upload_done(ecuio_sim_kernel& k)
 {
     if (k.faults.once) {
@@ -276,8 +288,8 @@ inline void ecuio_sim_kernel_upload_done(ecuio_sim_kernel& k)
     }
 }
 
-/* kernel=: "1", or any of once, storm, silent and refuse, comma-separated;
- * false for any other word */
+/* kernel=: "1", or any of once, storm, silent, refuse and life:<ms>,
+ * comma-separated; false for any other word */
 inline bool ecuio_sim_parse_kernel(const char* text, size_t len, bool* on,
                                    ecuio_sim_kernel_faults* out)
 {
@@ -295,7 +307,9 @@ inline bool ecuio_sim_parse_kernel(const char* text, size_t len, bool* on,
         const bool storm = is("storm");
         const bool silent = is("silent");
         const bool refuse = is("refuse");
-        if (!is("1") && !once && !storm && !silent && !refuse) {
+        const bool life = ecuio_sim_flash_detail::number_after(
+            text + at, n, "life", 1, 3600000, &out->life_ms);
+        if (!is("1") && !once && !storm && !silent && !refuse && !life) {
             return false;
         }
         out->once = out->once || once;

@@ -3,7 +3,7 @@
 //
 // A dump's run as a machine (core/src/operation_run.h), stepped against
 // the simulated ECU's memory with no clock and no wire: the order of its
-// requests, each range twice, the identifiers before and after, and what
+// requests, each range once, the identifiers before and after, and what
 // each reply, silence, cancel and full sink does to it.
 
 #include "operation_run_support.h"
@@ -55,41 +55,33 @@ Drive::Script times(size_t nth, int asks, Bytes reply)
     };
 }
 
-TEST(OperationRunTest, AReadIsEachRangeTwiceBetweenTheIdentifiers)
+TEST(OperationRunTest, AReadIsEachRangeOnceBetweenTheIdentifiers)
 {
     Drive d(plan_of(
         {read_step(kBase, 1000, 256), read_step(kBase + 0x8000, 512, 512)}));
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.entered, std::vector<uint32_t>{ECUIO_STEP_SESSION_EXTENDED});
-    /* 2 identifiers, 4 chunks twice, 1 chunk twice, 2 identifiers */
-    ASSERT_EQ(d.sent.size(), 2u + 8u + 2u + 2u);
+    /* 2 identifiers, 4 chunks, 1 chunk, 2 identifiers */
+    ASSERT_EQ(d.sent.size(), 2u + 4u + 1u + 2u);
     EXPECT_EQ(d.sent[0], kHardware);
     EXPECT_EQ(d.sent[1], kSoftware);
-    for (const size_t pass : {size_t{0}, size_t{1}}) {
-        const size_t first = 2 + 4 * pass;
-        EXPECT_EQ(d.sent[first], read_of(kBase, 256));
-        EXPECT_EQ(d.sent[first + 1], read_of(kBase + 256, 256));
-        EXPECT_EQ(d.sent[first + 3], read_of(kBase + 768, 232))
-            << "the last chunk asks what is left";
-    }
-    EXPECT_EQ(d.sent[10], read_of(kBase + 0x8000, 512));
-    EXPECT_EQ(d.sent[11], read_of(kBase + 0x8000, 512));
-    EXPECT_EQ(d.sent[12], kHardware);
-    EXPECT_EQ(d.sent[13], kSoftware);
-    EXPECT_EQ(d.sink->got[0][0], region(kBase, 1000));
-    EXPECT_EQ(d.sink->got[1][0], region(kBase, 1000));
-    EXPECT_EQ(d.sink->got[0][1], region(kBase + 0x8000, 512));
-    EXPECT_EQ(d.sink->got[1][1], d.sink->got[0][1]);
+    EXPECT_EQ(d.sent[2], read_of(kBase, 256));
+    EXPECT_EQ(d.sent[3], read_of(kBase + 256, 256));
+    EXPECT_EQ(d.sent[5], read_of(kBase + 768, 232))
+        << "the last chunk asks what is left";
+    EXPECT_EQ(d.sent[6], read_of(kBase + 0x8000, 512));
+    EXPECT_EQ(d.sent[7], kHardware);
+    EXPECT_EQ(d.sent[8], kSoftware);
+    EXPECT_EQ(d.sink->got[0], region(kBase, 1000));
+    EXPECT_EQ(d.sink->got[1], region(kBase + 0x8000, 512));
     ASSERT_EQ(d.sink->idents.size(), 2u) << "the first reading alone";
     EXPECT_EQ(d.sink->idents[0],
               Bytes(ECUIO_SIM_HARDWARE_TEXT, ECUIO_SIM_HARDWARE_TEXT + 16));
-    EXPECT_EQ(d.r.handed, 2u * 1512u);
-    EXPECT_EQ(ecuio_operation::total_bytes(d.r), 2u * 1512u);
+    EXPECT_EQ(d.r.handed, 1512u);
 
     Drive bare(plan_of({read_step(kBase, 64, 64)}, false));
     EXPECT_EQ(bare.go(), run_end::complete);
-    EXPECT_EQ(bare.sent,
-              (std::vector<Bytes>{read_of(kBase, 64), read_of(kBase, 64)}));
+    EXPECT_EQ(bare.sent, (std::vector<Bytes>{read_of(kBase, 64)}));
 }
 
 /* A request's address and size take the bytes the step gives them, and
@@ -124,7 +116,6 @@ TEST(OperationRunTest, EveryRequestStaysInsideItsRange)
             for (int i = 0; i < shape.size_bytes; ++i) {
                 size = size << 8 | q[2 + shape.address_bytes + i];
             }
-            next = next == kBase + shape.bytes ? kBase : next; /* pass 2 */
             EXPECT_EQ(address, next);
             EXPECT_GE(size, 1u);
             EXPECT_LE(size, shape.chunk);
@@ -132,7 +123,7 @@ TEST(OperationRunTest, EveryRequestStaysInsideItsRange)
             ASSERT_LE(next, kBase + shape.bytes) << "past the range";
         }
         EXPECT_EQ(next, kBase + shape.bytes);
-        EXPECT_EQ(d.sink->got[1][0], region(kBase, shape.bytes));
+        EXPECT_EQ(d.sink->got[0], region(kBase, shape.bytes));
     }
 }
 
@@ -156,31 +147,28 @@ TEST(OperationRunTest, ARequestNeverPassesItsBuffer)
     }
 }
 
-TEST(OperationRunTest, AnUploadIsOpenedTwiceAndItsCounterWraps)
+TEST(OperationRunTest, AnUploadIsOpenedOnceAndItsCounterWraps)
 {
     Drive d(plan_of({upload_step(kBase, 4000)}));
     d.ecu.m.faults.block = 0x0A; /* 8 bytes of data in each 76 */
     EXPECT_EQ(d.go(), run_end::complete);
-    /* Each pass: a 35, 500 blocks, a 37 */
-    ASSERT_EQ(d.sent.size(), 2u + 2u * 502u + 2u);
-    for (const size_t first : {size_t{2}, size_t{2 + 502}}) {
-        EXPECT_EQ(d.sent[first], upload_of(kBase, 4000));
-        EXPECT_EQ(d.sent[first + 1], (Bytes{0x36, 0x01}));
-        EXPECT_EQ(d.sent[first + 255], (Bytes{0x36, 0xFF}));
-        EXPECT_EQ(d.sent[first + 256], (Bytes{0x36, 0x00}));
-        EXPECT_EQ(d.sent[first + 257], (Bytes{0x36, 0x01}));
-        EXPECT_EQ(d.sent[first + 500], (Bytes{0x36, 0xF4}));
-        EXPECT_EQ(d.sent[first + 501], (Bytes{0x37}));
-    }
-    EXPECT_EQ(d.sink->got[0][0], region(kBase, 4000));
-    EXPECT_EQ(d.sink->got[1][0], region(kBase, 4000));
+    /* A 35, 500 blocks, a 37 */
+    ASSERT_EQ(d.sent.size(), 2u + 502u + 2u);
+    EXPECT_EQ(d.sent[2], upload_of(kBase, 4000));
+    EXPECT_EQ(d.sent[3], (Bytes{0x36, 0x01}));
+    EXPECT_EQ(d.sent[257], (Bytes{0x36, 0xFF}));
+    EXPECT_EQ(d.sent[258], (Bytes{0x36, 0x00}));
+    EXPECT_EQ(d.sent[259], (Bytes{0x36, 0x01}));
+    EXPECT_EQ(d.sent[502], (Bytes{0x36, 0xF4}));
+    EXPECT_EQ(d.sent[503], (Bytes{0x37}));
+    EXPECT_EQ(d.sink->got[0], region(kBase, 4000));
 
     /* A last block shorter than the rest, and a read after an upload */
     Drive mixed(plan_of({upload_step(kBase, 2500), read_step(kBase, 64, 64)}));
     EXPECT_EQ(mixed.go(), run_end::complete);
-    EXPECT_EQ(mixed.count(0x36), 2u * 3u) << "1024, 1024 and 452 bytes";
-    EXPECT_EQ(mixed.sink->got[1][0], region(kBase, 2500));
-    EXPECT_EQ(mixed.sink->got[1][1], region(kBase, 64));
+    EXPECT_EQ(mixed.count(0x36), 3u) << "1024, 1024 and 452 bytes";
+    EXPECT_EQ(mixed.sink->got[0], region(kBase, 2500));
+    EXPECT_EQ(mixed.sink->got[1], region(kBase, 64));
 }
 
 /* A chunk or an identifier answered 21, or not at all, is asked again:
@@ -191,10 +179,10 @@ TEST(OperationRunTest, AChunkIsAskedThreeTimesAtMost)
         Drive twice(plan_of({read_step(kBase, 512, 256)}));
         twice.script = times(3, 2, bad); /* the second chunk */
         EXPECT_EQ(twice.go(), run_end::complete);
-        EXPECT_EQ(twice.count(0x23), 4u + 2u);
+        EXPECT_EQ(twice.count(0x23), 2u + 2u);
         EXPECT_EQ(twice.sent[3], twice.sent[4]);
         EXPECT_EQ(twice.sent[4], twice.sent[5]);
-        EXPECT_EQ(twice.sink->got[0][0], region(kBase, 512));
+        EXPECT_EQ(twice.sink->got[0], region(kBase, 512));
 
         Drive thrice(plan_of({read_step(kBase, 512, 256)}));
         thrice.script = times(3, 3, bad);
@@ -211,7 +199,7 @@ TEST(OperationRunTest, AChunkIsAskedThreeTimesAtMost)
         return ++asks % 3 != 0;
     };
     EXPECT_EQ(each.go(), run_end::complete);
-    EXPECT_EQ(each.sent.size(), 4u * 3u);
+    EXPECT_EQ(each.sent.size(), 2u * 3u);
 
     Drive ident(plan_of({read_step(kBase, 64, 64)}));
     ident.script = times(1, 2, nrc(0x22, 0x21));
@@ -263,9 +251,9 @@ TEST(OperationRunTest, APendingAnswerWaitsToItsBound)
     Drive waits(plan_of({read_step(kBase, 512, 256)}));
     waits.script = at(3, nrc(0x23, 0x78), 59999);
     EXPECT_EQ(waits.go(), run_end::complete);
-    EXPECT_EQ(waits.count(0x23), 4u) << "a wait is no second request";
+    EXPECT_EQ(waits.count(0x23), 2u) << "a wait is no second request";
     EXPECT_EQ(waits.waited_on, 1);
-    EXPECT_EQ(waits.sink->got[0][0], region(kBase, 512));
+    EXPECT_EQ(waits.sink->got[0], region(kBase, 512));
 
     Drive late(plan_of({read_step(kBase, 512, 256)}));
     late.script = at(3, nrc(0x23, 0x78), 60000);
@@ -286,7 +274,11 @@ TEST(OperationRunTest, AReplyOfAnotherLengthIsAFault)
     cut.ecu.m.faults.cut = 3; /* the third data reply is one byte short */
     EXPECT_EQ(cut.go(), run_end::bad_reply);
     EXPECT_EQ(cut.sent.size(), 3u);
-    EXPECT_EQ(cut.sink->got[0][0].size(), 512u) << "never padded";
+    EXPECT_EQ(cut.sink->got[0].size(), 512u) << "never padded";
+    EXPECT_EQ(cut.r.fault, ecuio_operation::block_fault::length);
+    EXPECT_EQ(cut.r.offset, 512u);
+    EXPECT_EQ(cut.r.fault_got, 255u);
+    EXPECT_EQ(cut.r.fault_want, 256u);
 
     Bytes longer = region(kBase + 256, 257);
     longer.insert(longer.begin(), 0x63);
@@ -298,7 +290,7 @@ TEST(OperationRunTest, AReplyOfAnotherLengthIsAFault)
         d.script = at(1, odd);
         EXPECT_EQ(d.go(), run_end::bad_reply) << odd.size();
         EXPECT_EQ(d.sent.size(), 2u);
-        EXPECT_EQ(d.sink->got[0][0].size(), 256u) << "never cut";
+        EXPECT_EQ(d.sink->got[0].size(), 256u) << "never cut";
     }
     /* An identifier: the DID echoed, 1 to 64 bytes of value */
     for (const Bytes& odd : {Bytes{0x62, 0xD2, 0x20},
@@ -329,16 +321,23 @@ TEST(OperationRunTest, AReplyOfAnotherLengthIsAFault)
  * judged, and the run ends */
 TEST(OperationRunTest, AnUploadsFaultSendsOneExitAndEnds)
 {
+    using ecuio_operation::block_fault;
     const struct {
         const char* what;
         Bytes reply;
         run_end end;
+        block_fault fault;
+        uint32_t got;
+        uint32_t want;
     } faults[] = {
-        {"no answer", {}, run_end::no_answer},
-        {"the wrong counter", {0x76, 0x09, 1, 2, 3}, run_end::bad_reply},
-        {"a short block", {0x76, 0x02, 1, 2, 3}, run_end::bad_reply},
-        {"a refusal", nrc(0x36, 0x73), run_end::refused},
-        {"busy", nrc(0x36, 0x21), run_end::refused},
+        {"no answer", {}, run_end::no_answer, block_fault::none, 0, 0},
+        {"the wrong counter", {0x76, 0x09, 1, 2, 3}, run_end::bad_reply,
+         block_fault::counter, 0x09, 0x02},
+        {"a short block", {0x76, 0x02, 1, 2, 3}, run_end::bad_reply,
+         block_fault::length, 3, 1024},
+        {"a refusal", nrc(0x36, 0x73), run_end::refused, block_fault::none, 0,
+         0},
+        {"busy", nrc(0x36, 0x21), run_end::refused, block_fault::none, 0, 0},
     };
     for (const auto& f : faults) {
         Drive d(plan_of({upload_step(kBase, 4096)}, false));
@@ -347,6 +346,10 @@ TEST(OperationRunTest, AnUploadsFaultSendsOneExitAndEnds)
         ASSERT_EQ(d.sent.size(), 4u) << f.what;
         EXPECT_EQ(d.sent[2], (Bytes{0x36, 0x02})) << "asked once";
         EXPECT_EQ(d.sent[3], (Bytes{0x37}));
+        EXPECT_EQ(d.r.fault, f.fault) << f.what;
+        EXPECT_EQ(d.r.fault_got, f.got) << f.what;
+        EXPECT_EQ(d.r.fault_want, f.want) << f.what;
+        EXPECT_EQ(d.r.offset, 1024u) << f.what;
     }
     /* The sim's own wrong counter, and its 37 refused or unanswered */
     for (const Bytes& exit : {nrc(0x37, 0x24), Bytes{}, Bytes{0x77}}) {
@@ -357,6 +360,7 @@ TEST(OperationRunTest, AnUploadsFaultSendsOneExitAndEnds)
             return q[0] == 0x37;
         };
         EXPECT_EQ(d.go(), run_end::bad_reply);
+        EXPECT_EQ(d.r.fault, block_fault::counter);
         EXPECT_EQ(d.count(0x37), 1u);
         EXPECT_EQ(d.sent.back(), (Bytes{0x37}));
     }
@@ -383,7 +387,7 @@ TEST(OperationRunTest, AnUploadsFaultSendsOneExitAndEnds)
     Drive big(plan_of({upload_step(kBase, 8192)}, false));
     big.ecu.m.faults.block = 0xFFF;
     EXPECT_EQ(big.go(), run_end::complete);
-    EXPECT_EQ(big.count(0x36), 2u * 3u) << "4093 bytes in each 76";
+    EXPECT_EQ(big.count(0x36), 3u) << "4093 bytes in each 76";
     Drive exit(plan_of({upload_step(kBase, 1024)}, false));
     exit.script = at(2, nrc(0x37, 0x24));
     EXPECT_EQ(exit.go(), run_end::refused);
@@ -394,57 +398,15 @@ TEST(OperationRunTest, AnUploadsFaultSendsOneExitAndEnds)
     EXPECT_EQ(other.sent.size(), 3u);
 }
 
-/* Where the second pass isn't the first, the sink stops the run: no
- * request follows, in an upload not even its 37 */
-TEST(OperationRunTest, ADifferenceSendsNothingMore)
-{
-    /* Every fifth data reply has a bit wrong, another bit on each pass:
-     * the twentieth is the second pass's fourth chunk */
-    Drive flip(plan_of({read_step(kBase, 4096, 256)}));
-    flip.ecu.m.faults.flip = 5;
-    EXPECT_EQ(flip.go(), run_end::differ);
-    EXPECT_EQ(flip.sent.size(), 2u + 20u);
-    EXPECT_EQ(flip.sink->differ_step, 0u);
-    EXPECT_EQ(flip.sink->differ_at / 256, 3u);
-
-    Drive moving(plan_of(
-        {read_step(kBase, 64, 64), read_step(kBase + 0x1000, 4096, 256)}));
-    moving.ecu.m.faults.moving = true;
-    moving.ecu.m.faults.moving_at = 0x1300;
-    EXPECT_EQ(moving.go(), run_end::differ);
-    EXPECT_EQ(moving.sink->differ_step, 1u);
-    EXPECT_EQ(moving.sink->differ_at, 0x300u);
-    EXPECT_EQ(moving.sent.size(), 2u + 2u + 16u + 4u);
-
-    /* The last chunk of all: the machine has every byte, and the sink's
-     * word still ends the run as a difference */
-    Drive last(plan_of({read_step(kBase, 256, 256)}, false));
-    last.ecu.m.faults.flip = 2;
-    EXPECT_EQ(last.go(), run_end::differ);
-    EXPECT_EQ(last.sent.size(), 2u);
-    Drive ahead(plan_of({read_step(kBase, 256, 256)}));
-    ahead.ecu.m.faults.flip = 2;
-    EXPECT_EQ(ahead.go(), run_end::differ);
-    EXPECT_EQ(ahead.sent.size(), 2u + 2u) << "no identifier is read after it";
-
-    Drive upload(plan_of({upload_step(kBase, 4096)}, false));
-    upload.ecu.m.faults.moving = true;
-    upload.ecu.m.faults.moving_at = 0x10;
-    EXPECT_EQ(upload.go(), run_end::differ);
-    EXPECT_EQ(upload.sent.size(), 6u + 2u);
-    EXPECT_EQ(upload.sent.back(), (Bytes{0x36, 0x01}));
-    EXPECT_EQ(upload.count(0x37), 1u) << "the first pass's own";
-}
-
 TEST(OperationRunTest, TheIdentifiersMustReadTheSameAfter)
 {
     /* From the second data reply the software DID answers another text */
     Drive d(plan_of({read_step(kBase, 512, 256)}));
     d.ecu.m.faults.ident = 2;
     EXPECT_EQ(d.go(), run_end::identity_changed);
-    ASSERT_EQ(d.sent.size(), 2u + 4u + 2u);
+    ASSERT_EQ(d.sent.size(), 2u + 2u + 2u);
     EXPECT_EQ(d.sent.back(), kSoftware) << "the hardware's held";
-    EXPECT_EQ(d.sink->got[1][0], region(kBase, 512));
+    EXPECT_EQ(d.sink->got[0], region(kBase, 512));
     EXPECT_EQ(d.sink->idents.size(), 2u);
 
     /* The same bytes and one fewer is another value too */
@@ -460,7 +422,7 @@ TEST(OperationRunTest, TheIdentifiersMustReadTheSameAfter)
         return true;
     };
     EXPECT_EQ(cut.go(), run_end::identity_changed);
-    EXPECT_EQ(cut.sent.size(), 2u + 4u + 1u);
+    EXPECT_EQ(cut.sent.size(), 2u + 2u + 1u);
 }
 
 /* A cancel sends nothing in a read; an upload that is open, or may be,
@@ -487,7 +449,7 @@ TEST(OperationRunTest, ACancelSendsNothingInAReadAndOneExitInAnUpload)
         }
         EXPECT_EQ(out.go(), run_end::canceled);
         EXPECT_EQ(out.sent.size(), 3u) << "not asked again, nothing after";
-        EXPECT_EQ(out.sink->got[0][0].size(), 512u) << "its answer dropped";
+        EXPECT_EQ(out.sink->got[0].size(), 512u) << "its answer dropped";
     }
     Drive pending(plan_of({read_step(kBase, 2048, 256)}, false));
     pending.while_out = cancel_at(2);
@@ -507,7 +469,7 @@ TEST(OperationRunTest, ACancelSendsNothingInAReadAndOneExitInAnUpload)
     EXPECT_EQ(block.go(), run_end::canceled);
     ASSERT_EQ(block.sent.size(), 4u);
     EXPECT_EQ(block.sent[3], (Bytes{0x37}));
-    EXPECT_EQ(block.sink->got[0][0].size(), 1024u);
+    EXPECT_EQ(block.sink->got[0].size(), 1024u);
 
     Drive opening(plan_of({upload_step(kBase, 4096)}, false));
     opening.while_out = cancel_at(1);
@@ -552,9 +514,9 @@ TEST(OperationRunTest, AFullSinkHoldsTheNextDataRequest)
     };
     d.script = times(3, 2, Bytes{}); /* the second chunk, twice unanswered */
     EXPECT_EQ(d.go(), run_end::complete);
-    EXPECT_EQ(d.holds, 4 + 2 + 4) << "each 23 and each 36, the two asked again";
-    EXPECT_EQ(d.sent.size(), 2u + 4u + 2u + 2u * 4u + 2u);
-    EXPECT_EQ(d.sink->got[1][1], region(kBase, 2048));
+    EXPECT_EQ(d.holds, 2 + 2 + 2) << "each 23 and each 36, the two asked again";
+    EXPECT_EQ(d.sent.size(), 2u + 2u + 2u + 4u + 2u);
+    EXPECT_EQ(d.sink->got[1], region(kBase, 2048));
 }
 
 /* A step naming another session than the one the run is in asks for it:
@@ -576,7 +538,7 @@ TEST(OperationRunTest, EachSessionEnteredIsOneUnlock)
     EXPECT_EQ(d.entered.size(), ecuio_operation::unlock_sessions(p));
     EXPECT_EQ(d.count(0x22), 4u) << "the identifiers once before, once after";
     EXPECT_EQ(d.sent[0], kHardware);
-    EXPECT_EQ(d.count(0x23), 8u);
+    EXPECT_EQ(d.count(0x23), 4u);
 
     Drive never(p);
     never.enter_fails = true;
@@ -590,7 +552,7 @@ TEST(OperationRunTest, EachSessionEnteredIsOneUnlock)
     };
     EXPECT_EQ(second.go(), run_end::unlock_refused);
     EXPECT_EQ(second.entered, (std::vector<uint32_t>{e, g}));
-    EXPECT_EQ(second.sent.size(), 2u + 2u) << "nothing after the refusal";
+    EXPECT_EQ(second.sent.size(), 2u + 1u) << "nothing after the refusal";
 }
 
 } // namespace

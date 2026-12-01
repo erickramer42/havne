@@ -114,16 +114,15 @@ void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
     w->phase = s.phase;
     w->step = s.step;
     w->pass = s.pass;
-    const bool ranged = s.phase == ECUIO_OPERATION_PHASE_READING ||
-                        s.phase == ECUIO_OPERATION_PHASE_COMPARING;
+    const bool ranged = s.phase == ECUIO_OPERATION_PHASE_READING;
     const std::string name = ranged ? step_name(w->index, s.step) : "";
     char buf[cli::kDumpLineBytes];
     cli::Line l(buf, sizeof buf);
     cli::phase_line(l, s, name.c_str());
     write_line(out, l);
     if (ranged) {
-        std::fprintf(stderr, "havne-cli: %s '%s', pass %u\n",
-                     cli::dump_phase_word(s.phase), name.c_str(), s.pass);
+        std::fprintf(stderr, "havne-cli: %s '%s'\n",
+                     cli::dump_phase_word(s.phase), name.c_str());
     } else if (s.phase != ECUIO_OPERATION_PHASE_DONE) {
         std::fprintf(stderr, "havne-cli: %s\n", cli::dump_phase_word(s.phase));
     }

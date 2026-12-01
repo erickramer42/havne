@@ -54,7 +54,7 @@
  *               "operation": "dump-calibration"},
  *    "transport": {"scheme": "j2534", "adapter": "<name>",
  *                  "firmware": "<version>"},
- *    "read": {"passes": 2, "seconds": 41, "volts_mv": 12450,
+ *    "read": {"passes": 1, "seconds": 41, "volts_mv": 12450,
  *             "volts_min_mv": 12310, "rpm": 0, "kmh": 0,
  *             "parked_tick": true, "unlocks": 1, "writes_before": 0}}
  *
@@ -70,13 +70,14 @@
  *   - "rx" and "tx" are the module's reply and request IDs in upper-case
  *     hex: 3 digits for an 11-bit ID, 8 for a 29-bit one.
  *   - "ident", at most ECUIO_DUMP_MAX_IDENTS, holds the identification
- *     DIDs the plan declared, read before the first pass and equal after
- *     the second: "did" 4 upper-case hex digits, "role" one of
+ *     DIDs the plan declared, read before the reading and equal after
+ *     it: "did" 4 upper-case hex digits, "role" one of
  *     "hardware", "software" and "base", "hex" its value, 1 to
  *     ECUIO_DUMP_IDENT_MAX bytes in upper-case hex.
  *   - "obd" is core's own identification read, where the module answers.
  *   - "transport" never holds a URI, a serial number or a path.
- *   - "read" holds how the copy was taken: "passes" is 2; "volts_mv" is
+ *   - "read" holds how the copy was taken: "passes" is 1 (2 in a copy
+ *     read twice); "volts_mv" is
  *     the battery before the read and "volts_min_mv" its lowest through
  *     it; "rpm" and "kmh" the speeds read before it; "parked_tick"
  *     whether the person confirmed the vehicle parked; "unlocks" the

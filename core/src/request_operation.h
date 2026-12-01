@@ -78,13 +78,12 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     closing_told(s, o, e, now_us);
     own_settle(o, e, now_us);
     busy_step(o, now_us);
-    /* The writer's word, over the machine's complete too: a difference
-     * or a file's failure ends the run before its next request */
+    /* over the machine's complete too */
     const sink_state w = o.sink->state();
     if (!o.closed_sink && w != sink_state::writing &&
         (r.at != run_stage::done || r.result == run_end::complete)) {
         o.orphan = o.out && !o.fed;
-        stop(r, w == sink_state::differ ? run_end::differ : run_end::file);
+        stop(r, run_end::file);
     }
     drop_check(o, e, now_us);
     battery_step(s, o, now_us);
@@ -327,9 +326,12 @@ inline int64_t wait_us(ecuio_session_t* s, const ecuio_request_engine* e,
                           : o->quiet_next_us > now_us
                               ? o->quiet_next_us - now_us
                               : 0;
-    const int64_t kept = o->keep_at_us == 0       ? INT64_MAX
-                         : o->keep_at_us > now_us ? o->keep_at_us - now_us
-                                                  : 0;
+    const int64_t keep_at =
+        o->keep_at_us +
+        (o->out ? int64_t{o->p->helper.keepalive_ms} * 1000 / 4 : 0);
+    const int64_t kept = o->keep_at_us == 0 ? INT64_MAX
+                         : keep_at > now_us ? keep_at - now_us
+                                            : 0;
     const int64_t keep = (std::min)((std::min)(pause, burst), kept);
     if (o->out) {
         return e->chans[o->talk_at].talk.result.end != ecuio_talk_end::none

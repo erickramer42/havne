@@ -292,9 +292,11 @@ inline taken take_kernel(const ecuio_uri::param& p, ecuio_sim_config* out,
                                &out->kernel_faults)) {
         return taken::ok;
     }
-    std::snprintf(why, why_cap,
-                  "kernel takes 1, or once, storm, silent and refuse, "
-                  "comma-separated");
+    std::snprintf(
+        why, why_cap,
+        "kernel takes 1, or once, storm, silent, refuse and life:<ms> "
+        "(1 to 3600000), "
+        "comma-separated");
     return taken::bad;
 }
 

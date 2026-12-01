@@ -2322,6 +2322,8 @@ a dump.
   names the step and the offset. There is no third reading and no resume.
 - **Each range is read twice back to back,** inside one unlock for each
   session the plan reads in, not the whole image twice.
+  *Note, 2026-11-30:* a dump reads each range once and checks every
+  block; see the appendix "A dump reads once" below.
 - **The plan names its read:** a `read` step is service 23 and an `upload`
   step is 35, 36 and 37. Core never tries one after the other is refused.
   A manifest's step names the `extended` session alone; `programming` is a
@@ -2794,3 +2796,72 @@ there; a `10 01` ends the session itself. So:
   | Change | ABI | Notes |
   |---|---|---|
   | `closing_settle_ms` | Meaning | One ceiling on the closing's waits, no longer a fixed wait; 0 is 30,000 ms |
+
+**Note (2026-11-30): a functional `14` is each module's clear.**
+A clear sent to a module still held in its session does nothing (the note
+above), and a functional `14 FF FF FF` reaches every module at once, with
+no wake and no read-back. A `14` therefore goes physical only:
+
+- **The step.** A closing step `{"request": "14 FF FF FF", "functional":
+  true}` runs as the modules clear: each module woken, cleared physically
+  and read back, with that note's lines and end words. It meets a
+  functional clear's gates first: the run's module held, any module
+  part-written, or a step before it unsent skips it whole, with its skip
+  line. Beside a modules step it adds nothing: each module is cleared
+  once.
+- **Its confirmation** is `ECUIO_CONFIRM_CLEAR_MODULES`, not
+  `_CLEAR_EVERY`, so an ELM327 run takes it and a part-written module
+  refuses no start (the run skips the step). A functional `04` keeps
+  `ECUIO_CONFIRM_CLEAR_EVERY` and its refusals.
+- **Its readback.** `ecuio_plugin_operation_closing` gives such a step
+  `ECUIO_OPERATION_CLOSING_FUNCTIONAL` and `_MODULES` both; `plugins
+  check` prints `"functional":true,"modules":true`.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | A functional `14 FF FF FF` closing step | Meaning | Each module's physical clear and read-back; its confirmation is `ECUIO_CONFIRM_CLEAR_MODULES` and its flags add `ECUIO_OPERATION_CLOSING_MODULES` |
+
+### Appendix: a dump reads once (2026-11-30)
+
+The second reading doubled the module's exposure to a long transfer and
+caught only what the transport already catches: a frame lost or cut. An
+error that repeats (a wrong address, another region) reads the same
+twice and passes it. A commercial datalogger, measured on the same car
+and adapter, reads once, at the same block length and the same pace per
+block (154 ms against Havne's 151 ms).
+
+- **One reading for each range.** The second reading and its compare go.
+  A copy still exists under its name only after three checks: every
+  block held to its request, the whole file read back and held to the
+  checksums of what was written, and the module's identification DIDs
+  read before the reading and after it. There is still no third reading
+  and no resume; a re-read against the module is a later, explicit
+  verify.
+- **Every block is held to its request.** A `76`'s counter is the `36`'s
+  (from 01, wrapping FF to 00), its data exactly the block the `75`
+  named (that length less the service and the counter; the last block
+  the range's remainder), a `63` exactly the chunk asked, the range's
+  total the plan's, and the `37` answered `77`. The block length is the
+  `75`'s, never a fixed one. The first miss ends the dump with nothing
+  kept, `BAD_REPLY`, and the words name the block's offset in its range,
+  the step and the check ("the block at offset 1024 of "high" came back
+  with counter 3, not 2").
+- **The functional keep-alive waits for a block's reply.** A `3E 80` due
+  while the run's request is out waits for its answer, a quarter of its
+  period at most, then goes ahead of the next request. On the test car
+  its gaps reached 4.1 s (31 over 2 s in one dump) while blocks streamed
+  in back to back, and the modules a burst holds keep their sessions by
+  it alone. Its period
+  stays its own (each one due a period after the last was due), and a
+  pending reply's wait still takes it.
+- **What a run shows.** `bytes_total` is the image's size and
+  `bytes_done` counts each byte once; `pass` is 1 while a range is read.
+  `ECUIO_OPERATION_PHASE_COMPARING` and `ECUIO_OPERATION_END_DIFFER` stay
+  defined and are never given. A copy's record says `"passes": 1`; a
+  copy read twice (`"passes": 2`) still reads.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_operation_state_t`'s `bytes_total`, `bytes_done`, `pass` | Meaning | The image once, not twice; `pass` is 1 or 0 |
+  | `ECUIO_OPERATION_PHASE_COMPARING`, `ECUIO_OPERATION_END_DIFFER`, `differ_offset` | Meaning | Never given; the values stay |
+  | A copy's `"passes"` | Format | 1 written; 1 or 2 read |

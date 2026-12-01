@@ -3,7 +3,7 @@
 // Testing: UNIT: OperationRunTest (test_obd2)
 //
 // What the dump machine's cases share (core/src/operation_run.h): a sink
-// that keeps what it is handed and compares the passes, and a driver that
+// that keeps what it is handed, and a driver that
 // steps a run against one simulated ECU's memory, a case's script
 // answering in its place where it says. Every address and identifier is
 // the simulated ECU's, made up.
@@ -34,36 +34,19 @@ using ecuio_operation::step;
 using sim_memory_test::Bytes;
 using sim_memory_test::kBase;
 
-/* What a run hands over, kept by step and pass, and where the second
- * pass first differs from the first */
+/* What a run hands over, kept by step */
 struct Sink {
     bool full = false;
-    std::vector<Bytes> got[2];
+    std::vector<Bytes> got;
     std::vector<Bytes> idents;
-    bool differ = false;
-    uint32_t differ_step = 0;
-    uint64_t differ_at = 0;
 
-    explicit Sink(size_t steps)
-    {
-        got[0].resize(steps);
-        got[1].resize(steps);
-    }
+    explicit Sink(size_t steps) { got.resize(steps); }
     bool room(size_t) const { return !full; }
-    void data(uint32_t step, uint32_t pass, uint64_t offset, const uint8_t* p,
-              size_t n)
+    void data(uint32_t step, uint64_t offset, const uint8_t* p, size_t n)
     {
-        Bytes& to = got[pass][step];
+        Bytes& to = got[step];
         EXPECT_EQ(offset, to.size()) << "each byte once, in order";
         to.insert(to.end(), p, p + n);
-        const Bytes& first = got[0][step];
-        for (size_t i = 0; pass == 1 && i < n && !differ; ++i) {
-            if (offset + i >= first.size() || first[offset + i] != p[i]) {
-                differ = true;
-                differ_step = step;
-                differ_at = offset + i;
-            }
-        }
     }
     void ident(uint32_t index, const uint8_t* p, size_t n)
     {
@@ -168,11 +151,6 @@ struct Drive {
             EXPECT_EQ(ecuio_operation::reply(r, answer.data(), answer.size(),
                                              waited + 10, *sink),
                       run_wait::go_on);
-        }
-        /* The sink's word, over the machine's complete too */
-        if (sink->differ &&
-            (r.at != run_stage::done || r.result == run_end::complete)) {
-            ecuio_operation::stop(r, run_end::differ);
         }
     }
 

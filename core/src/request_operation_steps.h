@@ -34,8 +34,6 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_NO_ANSWER;
     case run_end::bad_reply:
         return ECUIO_OPERATION_END_BAD_REPLY;
-    case run_end::differ:
-        return ECUIO_OPERATION_END_DIFFER;
     case run_end::identity_changed:
         return ECUIO_OPERATION_END_IDENTITY_CHANGED;
     case run_end::identity_unmatched:
@@ -74,8 +72,6 @@ inline const char* end_words(uint32_t end)
     case ECUIO_OPERATION_END_BAD_REPLY:
         return "the module's answer wasn't what its request asks for: "
                "nothing was kept";
-    case ECUIO_OPERATION_END_DIFFER:
-        return "the two readings differ: nothing was kept";
     case ECUIO_OPERATION_END_IDENTITY_CHANGED:
         return "the module's identification changed during the read: "
                "nothing was kept";
@@ -93,7 +89,18 @@ inline const char* end_words(uint32_t end)
 /* An end's words with what the checks read */
 inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
 {
-    if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+    const run& r = o.r;
+    if (end == ECUIO_OPERATION_END_BAD_REPLY &&
+        r.fault != block_fault::none) {
+        std::snprintf(out, cap,
+                      "the block at offset %llu of \"%.40s\" came back with "
+                      "%s %u, not %u: nothing was kept",
+                      static_cast<unsigned long long>(r.offset),
+                      o.p->steps[r.step].name.c_str(),
+                      r.fault == block_fault::counter ? "counter" : "length",
+                      static_cast<unsigned>(r.fault_got),
+                      static_cast<unsigned>(r.fault_want));
+    } else if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
         std::snprintf(out, cap, "%.130s: nothing was written",
                       o.identity_words);
     } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
@@ -159,8 +166,7 @@ inline uint32_t phase_of(const session_run& o)
     case run_stage::done:
         return ECUIO_OPERATION_PHASE_SAVING;
     default:
-        return o.r.pass == 0 ? ECUIO_OPERATION_PHASE_READING
-                             : ECUIO_OPERATION_PHASE_COMPARING;
+        return ECUIO_OPERATION_PHASE_READING;
     }
 }
 
@@ -218,11 +224,10 @@ inline uint32_t checks_of(const session_run& o)
 inline void publish(ecuio_session_t* s, session_run& o)
 {
     const uint32_t phase = o.p->has_flash ? flash_phase_of(o) : phase_of(o);
-    const bool reading = phase == ECUIO_OPERATION_PHASE_READING ||
-                         phase == ECUIO_OPERATION_PHASE_COMPARING;
+    const bool reading = phase == ECUIO_OPERATION_PHASE_READING;
     const uint64_t done = o.p->has_flash ? o.f.written : o.r.handed;
     const auto sectors_done = static_cast<uint16_t>(o.f.done_sectors);
-    const uint32_t pass = reading ? o.r.pass + 1 : 0;
+    const uint32_t pass = reading ? 1 : 0;
     const size_t steps = o.p->steps.size();
     const uint32_t step =
         o.r.step < steps ? o.r.step : static_cast<uint32_t>(steps - 1);
@@ -283,10 +288,6 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
                         end == ECUIO_OPERATION_END_RECOVERY_NEEDED
                     ? o.r.nrc
                     : uint8_t{0};
-        if (end == ECUIO_OPERATION_END_DIFFER) {
-            v.step = o.sink->differ_step();
-            v.differ_offset = o.sink->differ_offset();
-        }
         if (end == ECUIO_OPERATION_END_SAVED) {
             std::memcpy(v.name, o.sink->name(), sizeof v.name);
         }
@@ -872,9 +873,6 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     const sink_state w = o.sink->state();
     if (w == sink_state::saved) {
         end_run(s, o, ECUIO_OPERATION_END_SAVED, "");
-    } else if (w == sink_state::differ) {
-        end_run(s, o, ECUIO_OPERATION_END_DIFFER,
-                end_words(ECUIO_OPERATION_END_DIFFER));
     } else if (w != sink_state::writing) {
         end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words());
     }
@@ -903,10 +901,13 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.pause_until_us = settle_us != 0 ? now_us + settle_us : 0;
         o.keep_at_us = k.quiet_keepalive != 0 ? now_us + every_us : 0;
     }
+    /* a frame sent while a block's reply streams in can be lost */
+    const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
     if (o.r.at == run_stage::done || o.own == own_step::leaving ||
         o.own == own_step::left) {
         o.keep_at_us = 0;
-    } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !e->aside_due) {
+    } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
+               !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
         o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);

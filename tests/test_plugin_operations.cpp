@@ -710,7 +710,7 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
     op.extra = R"(, "closing_settle_ms": 16000,)"
                R"( "closing": [{"request": "31 01 FF 02"},)"
                R"( {"request": "04", "functional": true},)"
-               R"( {"request": "14 FF FF FF", "modules": "all"}])";
+               R"( {"request": "14 FF FF FF", "functional": true}])";
     ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
     const Plugin p = load_packed(made(op).json(), &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
@@ -723,9 +723,11 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
     const struct {
         std::vector<uint8_t> request;
         uint32_t flags;
-    } want[] = {{{0x31, 0x01, 0xFF, 0x02}, 0},
-                {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
-                {{0x14, 0xFF, 0xFF, 0xFF}, ECUIO_OPERATION_CLOSING_MODULES}};
+    } want[] = {
+        {{0x31, 0x01, 0xFF, 0x02}, 0},
+        {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
+        {{0x14, 0xFF, 0xFF, 0xFF},
+         ECUIO_OPERATION_CLOSING_FUNCTIONAL | ECUIO_OPERATION_CLOSING_MODULES}};
     for (uint32_t i = 0; i < 3; ++i) {
         ecuio_plugin_operation_closing_t c{};
         c.struct_size = sizeof c;
@@ -806,7 +808,7 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
          R"(true}])",
          ECUIO_CONFIRM_CLEAR_EVERY},
         {R"([{"request": "14 FF FF FF"}, {"request": "14 FF FF FF", )"
-         R"("modules": "all"}])",
+         R"("functional": true}])",
          ECUIO_CONFIRM_CLEAR_MODULES},
         {R"([{"request": "31 01 FF 02"}, {"request": "04", "functional": )"
          R"(true}, {"request": "14 FF FF FF", "modules": "all"}])",

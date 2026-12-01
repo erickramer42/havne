@@ -4,16 +4,13 @@
 //
 // Where a dump's run (operation_run.h) hands its bytes: a ring the worker
 // fills without waiting, allocating or touching a file, and a writer
-// thread that writes the first pass to a partial file, holds the second
-// to what the disk gives back, and seals the copy under its checksum's
-// name (ecuio/dump.h) once every byte was read twice and found equal.
+// thread that writes them to a partial file and seals the copy under its
+// checksum's name (ecuio/dump.h) once every byte was read.
 //
-// The order on the disk: 128 bytes kept for the header, then each range's
-// first pass, flushed to the disk when the range is whole. The second
-// pass is compared with the partial read back, never with memory, so one
-// compare holds the transfer and the write. The record and the header are
-// written only at the seal, after the last compare: until then the file
-// is a partial that no reader takes for a copy. The seal reads its record
+// The order on the disk: 128 bytes kept for the header, then each range,
+// flushed to the disk when the range is whole. The record and the header
+// are written only at the seal: until then the file is a partial that no
+// reader takes for a copy. The seal reads its record
 // as a reader would before writing it, so nothing is sealed that a reader
 // refuses; then it flushes, reads the whole file back against what it
 // wrote, names it by that reading's checksum, sets it read-only and
@@ -49,9 +46,6 @@ constexpr int kSinkFailWrite = 1;
 constexpr int kSinkFailFlush = 2;
 constexpr int kSinkFailReadBack = 3;
 constexpr int kSinkFailRename = 4;
-/* One byte of the partial changed on the disk between a range's flush
- * and its read back */
-constexpr int kSinkChangeByte = 5;
 /* One byte changed on the disk between the seal's flush and its read
  * back: the header's, the image's, the record's, or one added after */
 constexpr int kSinkChangeHeader = 6;
@@ -71,7 +65,6 @@ inline std::atomic<void (*)()> dump_test_before_take{nullptr};
 enum class sink_state : uint8_t {
     writing,
     saved,   /* name() is the copy's */
-    differ,  /* differ_step() and differ_offset() say where */
     failed,  /* words() says why */
     dropped, /* abandoned or closed before a seal: nothing is kept */
 };
@@ -120,8 +113,7 @@ public:
     /* The run's sink, the worker's calls: none waits, allocates or
      * touches a file. room(n) says whether data(.., n) fits now. */
     bool room(size_t n) const;
-    void data(uint32_t step, uint32_t pass, uint64_t offset, const uint8_t* d,
-              size_t n);
+    void data(uint32_t step, uint64_t offset, const uint8_t* d, size_t n);
     void ident(uint32_t index, const uint8_t* d, size_t n);
     /* The run ended complete: the copy is sealed once the writer has
      * taken everything before this */
@@ -131,9 +123,6 @@ public:
 
     /* The writer's word, for any thread */
     sink_state state() const { return state_.load(std::memory_order_acquire); }
-    /* Once state() says so; they stay put after it */
-    uint32_t differ_step() const { return differ_step_; }
-    uint64_t differ_offset() const { return differ_offset_; }
     const char* name() const { return name_; }
     const char* words() const { return words_; }
     /* Whether the writer has taken everything handed over so far */
@@ -149,8 +138,7 @@ private:
     bool pop(item* head);
     void run();
     void take(const item& head);
-    void first_pass(const item& head);
-    void second_pass(const item& head);
+    void write_data(const item& head);
     void finish(const read_facts& facts);
     void put_ranges(ecuio_dump_file::record& r) const;
     bool record_reads(std::string* why) const;
@@ -171,8 +159,7 @@ private:
     uint64_t total_ = 0;
     FILE* file_ = nullptr;  /* the partial, written */
     FILE* back_ = nullptr;  /* the same file, read back */
-    uint64_t written_ = 0;  /* image bytes of the first pass */
-    uint64_t compared_ = 0; /* image bytes of the second */
+    uint64_t written_ = 0;
     ecuio_sha256::hasher image_;
     std::vector<uint8_t> payload_; /* the record being taken */
     std::vector<uint8_t> read_;    /* what the disk gives back */
@@ -186,8 +173,6 @@ private:
     std::thread writer_;
 
     std::atomic<sink_state> state_{sink_state::writing};
-    uint32_t differ_step_ = 0;
-    uint64_t differ_offset_ = 0;
     char name_[ECUIO_DUMP_NAME_MAX] = {};
     char words_[160] = {};
 };

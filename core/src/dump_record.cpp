@@ -371,8 +371,8 @@ void read_read(const Value& v, record& r)
                "\"read\"");
     const Value& passes = needed(v, "passes", "\"read\"");
     r.passes = u32_of(passes, 2, "\"read\"'s passes");
-    if (r.passes != 2) {
-        refuse(passes, "\"read\"'s passes is 2: a copy is read twice");
+    if (r.passes == 0) {
+        refuse(passes, "\"read\"'s passes is 1 or 2");
     }
     r.seconds = u32_of(needed(v, "seconds", "\"read\""), UINT32_MAX,
                        "\"read\"'s seconds");

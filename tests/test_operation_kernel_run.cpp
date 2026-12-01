@@ -161,7 +161,7 @@ Drive::Script answer_to(uint8_t service, Bytes reply)
 
 } // namespace
 
-TEST(OperationRunTest, AKernelReadQuietsDownloadsStartsThenUploadsTwice)
+TEST(OperationRunTest, AKernelReadQuietsDownloadsStartsThenUploadsOnce)
 {
     KernelDrive d(kernel_plan());
     EXPECT_EQ(d.go(), run_end::complete);
@@ -181,17 +181,15 @@ TEST(OperationRunTest, AKernelReadQuietsDownloadsStartsThenUploadsTwice)
     const std::vector<uint8_t> pass = {0x35, 0x36, 0x36, 0x36, 0x37};
     std::vector<uint8_t> want = {0x10, 0x34, 0x36, 0x36, 0x37, 0x31};
     want.insert(want.end(), pass.begin(), pass.end());
-    want.insert(want.end(), pass.begin(), pass.end());
     want.push_back(0x10); /* the leave */
-    EXPECT_EQ(d.services(), want) << "both passes back to back, one helper";
+    EXPECT_EQ(d.services(), want) << "one reading, one helper";
     for (size_t i = 1; i < d.functional.size(); ++i) {
         EXPECT_FALSE(d.functional[i]) << i;
     }
     EXPECT_EQ(d.r.h.downloads, 1u);
     EXPECT_EQ(d.r.h.starts, 1u);
     EXPECT_EQ(d.n.s.kernel.starts, 1u);
-    ASSERT_EQ(d.sink.got[0][0].size(), 3000u);
-    EXPECT_EQ(d.sink.got[0][0], d.sink.got[1][0]);
+    ASSERT_EQ(d.sink.got[0].size(), 3000u);
 }
 
 TEST(OperationRunTest, AKernelsBlockIsTheLesserOfTheModulesAndTheTransports)
@@ -243,17 +241,23 @@ TEST(OperationRunTest, AKernelsDownloadCounterWrapsAndStartsAtOne)
     EXPECT_EQ(counters[256], 0x01);
 }
 
-TEST(OperationRunTest, AHelperThatEndsAtItsExitIsDownloadedForEachPass)
+TEST(OperationRunTest, AHelperThatEndsAtItsExitIsDownloadedForEachRange)
 {
     ecuio_sim_kernel_faults once;
     once.once = true;
-    KernelDrive d(kernel_plan(3000, false), once);
+    plan two = kernel_plan(1000, false);
+    two.steps.push_back(two.steps[0]);
+    two.steps[1].address = kCode + 0x4000;
+    KernelDrive d(two, once);
+    d.sink = Sink(2);
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.r.h.downloads, 2u);
     EXPECT_EQ(d.r.h.starts, 2u);
     EXPECT_EQ(d.n.s.kernel.downloads, 2u);
 
-    KernelDrive kept(kernel_plan(3000, true), once);
+    two.helper.stays = true;
+    KernelDrive kept(two, once);
+    kept.sink = Sink(2);
     EXPECT_EQ(kept.go(), run_end::refused) << "declared to stay, it didn't";
     EXPECT_EQ(kept.r.nrc, 0x7F);
     EXPECT_EQ(kept.r.h.downloads, 1u);
@@ -269,7 +273,7 @@ TEST(OperationRunTest, AHelperThatStaysIsDownloadedOnceForEveryRange)
     d.sink = Sink(2);
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.r.h.downloads, 1u);
-    EXPECT_EQ(d.sink.got[1][1].size(), 1000u);
+    EXPECT_EQ(d.sink.got[1].size(), 1000u);
 }
 
 TEST(OperationRunTest, AStartRefusedOrPendingForeverSendsNoUpload)
@@ -299,6 +303,21 @@ TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
     const std::vector<uint8_t> tail(all.end() - 2, all.end());
     EXPECT_EQ(tail, (std::vector<uint8_t>{0x35, 0x37}))
         << "the 35 is asked once and closed by one 37";
+
+    /* A helper that serves for 56 blocks' time: a read of 32 blocks is
+     * kept, one twice as long (two readings of it) stops near its end */
+    ecuio_sim_kernel_faults aging;
+    aging.life_ms = 56 * 100;
+    for (const uint32_t blocks : {32u, 64u}) {
+        KernelDrive t(kernel_plan(blocks * 1024u), aging);
+        t.while_out = [](KernelDrive& k) { k.n.now += 100000; };
+        EXPECT_EQ(t.go(),
+                  blocks == 32 ? run_end::complete : run_end::no_answer);
+        EXPECT_EQ(t.count_of(0x36), blocks == 32 ? 34u : 57u)
+            << "2 of them the helper's";
+        EXPECT_EQ(t.n.ask({0x10, 0x01}).at(0), 0x50)
+            << "its own stack takes the leave";
+    }
 }
 
 TEST(OperationRunTest, ADownloadsFaultIsClosedByOne37)
@@ -497,8 +516,7 @@ TEST(OperationRunTest, AHelpersDfiAndStartOptionGoOnTheWire)
     EXPECT_EQ(d.sent[5], start);
     EXPECT_TRUE(d.r.h.status_given);
     EXPECT_EQ(d.r.h.status, ECUIO_SIM_KERNEL_STATUS);
-    ASSERT_EQ(d.sink.got[0][0].size(), 3000u);
-    EXPECT_EQ(d.sink.got[0][0], d.sink.got[1][0]);
+    ASSERT_EQ(d.sink.got[0].size(), 3000u);
 
     plan plain = kernel_plan();
     plain.helper.dfi = ECUIO_SIM_KERNEL_DFI;

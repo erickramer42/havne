@@ -141,7 +141,7 @@ TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
             << ecuio_last_error_detail();
         const ecuio_operation_state_t v = session_operation::ended(s.get());
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_EQ(v.bytes_done, 2u * (kLowBytes + kHighBytes));
+        EXPECT_EQ(v.bytes_done, kLowBytes + kHighBytes);
         std::vector<uint8_t> want =
             session_operation::memory_of(kSimVin, kLowAt, kLowBytes);
         const std::vector<uint8_t> high =

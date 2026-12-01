@@ -83,7 +83,7 @@ struct record {
     std::string scheme;
     std::string adapter;
     std::string firmware;
-    uint32_t passes = 2;
+    uint32_t passes = 1;
     uint32_t seconds = 0;
     bool has_volts = false;
     bool has_volts_min = false;

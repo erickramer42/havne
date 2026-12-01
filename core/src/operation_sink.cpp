@@ -2,8 +2,7 @@
 //             platform
 // Testing: UNIT: DumpWriterTest (test_core)
 //
-// The dump's ring and its writer thread (operation_sink.h): the first
-// pass written, the second held to the disk, the copy sealed.
+// The dump's ring and its writer thread (operation_sink.h).
 
 #include "operation_sink.h"
 
@@ -51,7 +50,7 @@ void copy_words(char* out, size_t cap, const char* s)
 /* One record's head in the ring; its size bytes of payload follow */
 struct dump_sink::item {
     uint8_t kind = 0;
-    uint8_t pass = 0;
+    uint8_t zero0 = 0;
     uint16_t zero = 0;
     uint32_t step = 0; /* an identifier's index too */
     uint64_t offset = 0;
@@ -226,12 +225,11 @@ void dump_sink::push(const item& head, const uint8_t* d, size_t n)
     wake_.notify_one();
 }
 
-void dump_sink::data(uint32_t step, uint32_t pass, uint64_t offset,
-                     const uint8_t* d, size_t n)
+void dump_sink::data(uint32_t step, uint64_t offset, const uint8_t* d,
+                     size_t n)
 {
     item it;
     it.kind = kData;
-    it.pass = static_cast<uint8_t>(pass);
     it.step = step;
     it.offset = offset;
     push(it, d, n);
@@ -316,12 +314,10 @@ void dump_sink::take(const item& head)
 {
     switch (head.kind) {
     case kData:
-        if (head.step >= p_->steps.size() || head.pass > 1) {
+        if (head.step >= p_->steps.size()) {
             end(sink_state::failed, "the copy's bytes came out of order");
-        } else if (head.pass == 0) {
-            first_pass(head);
         } else {
-            second_pass(head);
+            write_data(head);
         }
         break;
     case kIdent:
@@ -346,9 +342,7 @@ void dump_sink::take(const item& head)
     }
 }
 
-/* A piece of a range's first pass: written where the one before ended,
- * and the range flushed to the disk when it is whole */
-void dump_sink::first_pass(const item& head)
+void dump_sink::write_data(const item& head)
 {
     const step& s = p_->steps[head.step];
     if (base_[head.step] + head.offset != written_ ||
@@ -389,37 +383,6 @@ void dump_sink::test_change(uint64_t at, bool add)
                      std::fflush(file_) == 0;
     (void)put;
     (void)ecuio_frames_csv::seek_to(file_, kHeaderBytes + written_);
-}
-
-/* A piece of a range's second pass, held to what the disk gives back
- * for the first */
-void dump_sink::second_pass(const item& head)
-{
-    const step& s = p_->steps[head.step];
-    const uint64_t at = base_[head.step] + head.offset;
-    if (at != compared_ || written_ < base_[head.step] + s.bytes ||
-        head.offset + head.size > s.bytes) {
-        end(sink_state::failed, "the copy's bytes came out of order");
-        return;
-    }
-    if (head.size > 0 && seam(kSinkChangeByte)) {
-        test_change(kHeaderBytes + at, false);
-    }
-    if (seam(kSinkFailReadBack) ||
-        !ecuio_frames_csv::seek_to(back_, kHeaderBytes + at) ||
-        std::fread(read_.data(), 1, head.size, back_) != head.size) {
-        end(sink_state::failed, "the copy can't be read back");
-        return;
-    }
-    for (uint32_t i = 0; i < head.size; ++i) {
-        if (read_[i] != payload_[i]) {
-            differ_step_ = head.step;
-            differ_offset_ = head.offset + i;
-            end(sink_state::differ, "");
-            return;
-        }
-    }
-    compared_ += head.size;
 }
 
 /* The record after the image and the header ahead of it, flushed */
@@ -492,18 +455,18 @@ bool dump_sink::read_back(const std::string& text, const uint8_t* head,
     return read && same;
 }
 
-/* The seal: only a copy whose every byte was written once and compared
- * once gets its record, its header and its name */
+/* The seal: only a copy whose every byte was written gets its record,
+ * its header and its name */
 void dump_sink::finish(const read_facts& facts)
 {
-    if (written_ != total_ || compared_ != total_) {
-        end(sink_state::failed, "not every byte was read twice");
+    if (written_ != total_) {
+        end(sink_state::failed, "not every byte was read");
         return;
     }
     record_.image_bytes = total_;
     image_.finish(record_.image_sha256);
     put_ranges(record_);
-    record_.passes = 2;
+    record_.passes = 1;
     record_.seconds = facts.seconds;
     record_.unlocks = facts.unlocks;
     record_.writes_before = facts.writes_before;
