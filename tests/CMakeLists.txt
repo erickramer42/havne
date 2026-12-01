@@ -1377,7 +1377,7 @@ if(TARGET havne-cli)
             foreach(_case IN ITEMS
                     "written|AFlashIsWrittenAndItsJournalKeptInTheBackups"
                     "differential|ACurrentCopyKeepsTheSectorsItHolds"
-                    "restore|ACopyIsWrittenBackWithoutTheRoadUseLine"
+                    "restore|ADumpsCopyIsRestoredAndClosed"
                     "raw|ARawRestoreOnACarsLinkIsCoresToRefuse"
                     "held|APartWrittenModuleIsHeldUntilItIsRecovered"
                     "cancel|ACancelEndsByWhichSideOfTheFloorItCame"
