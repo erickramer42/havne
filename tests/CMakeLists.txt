@@ -1402,8 +1402,13 @@ if(TARGET havne-cli)
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                         ${_cli_dump_core})
+            add_test(NAME CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} chain
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                        ${_cli_dump_core})
             set_tests_properties(
                 CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
+                CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly

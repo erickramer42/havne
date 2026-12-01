@@ -47,10 +47,30 @@ std::string kernel_package(const char* bytes = nullptr,
     return m.json();
 }
 
+std::string chain_package()
+{
+    conversation_test::Made m = session_operation::made();
+    m.ecus = R"([{"id": "pcm", "rx": "7E8", "session": "extended"}])";
+    m.data = R"({"havne_signals": 1, "signals": [{"key": "gated", )"
+             R"("name": "Gated", "ecu": "pcm", "read": {"service": "22", )"
+             R"("number": "D210"}, "field": {"byte": 0}}]})";
+    m.operations =
+        R"([{"id": "dump-code", "kind": "dump", "title": "The code", )"
+        R"("ecu": "pcm", "level": "01", "leave": "reset", "closing": )"
+        R"([{"request": "14 FF FF FF", "modules": "all"}], "steps": )"
+        R"([{"step": "upload", "name": "code", "session": "programming", )"
+        R"("address": "00080000", "bytes": 8192, "address_bytes": 4, )"
+        R"("size_bytes": 4, "dfi": "00"}]}])";
+    return m.json();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc == 3 && std::string(argv[1]) == "--chain") {
+        return write_text(argv[2], chain_package()) ? 0 : 1;
+    }
     if (argc == 3 && std::string(argv[1]) == "--flash") {
         return write_text(argv[2], flash_test::made(flash_test::Flash()).json())
                    ? 0
