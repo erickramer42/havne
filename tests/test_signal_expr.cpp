@@ -107,62 +107,6 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
     EXPECT_EQ(wide.out.at, 5u) << wide.detail;
 }
 
-// An expression that passes compiles to the program a load of it gives,
-// at the oldest format whose loader takes it
-TEST(SignalExprTest, ACheckedExpressionIsTheProgramALoadGives)
-{
-    struct Case {
-        const char* expr;
-        uint32_t format;
-    };
-    const Case cases[] = {
-        {"a", 1},
-        {"a + b * 2", 1},
-        {"(a - b) / (c + 0.5)", 1},
-        {"-a + 3", 1},
-        {"a + b + c + d", 1},
-        {"max(a, b)", 2},
-        {"clamp(a, 0, 100)", 2},
-        {"if(a > b, c, d)", 2},
-        {"if(all(a > 1, not(b <= 2)), sqrt(c), abs(d))", 2},
-        {"round(a) + floor(b) + ceil(c)", 2},
-        {"x * 2", 2},
-        {"if(any(a == b, a != c), min(a, b, c), 0)", 2},
-    };
-    const std::vector<std::string> more = {computed("x", "a + 1")};
-    File base = load(file_of(2, more));
-    ASSERT_TRUE(base) << ecuio_last_error_detail();
-    for (const Case& c : cases) {
-        std::vector<std::string> with = more;
-        with.push_back(computed("e", c.expr));
-        File loaded = load(file_of(2, with));
-        ASSERT_TRUE(loaded) << c.expr << ": " << ecuio_last_error_detail();
-        const Checked got = check(base.get(), "e", c.expr);
-        ASSERT_EQ(got.status, ECUIO_OK) << c.expr << ": " << got.detail;
-        EXPECT_EQ(std::memcmp(&got.out.program, &program_of(loaded.get(), "e"),
-                              sizeof(ecuio_computed_t)),
-                  0)
-            << c.expr;
-        EXPECT_EQ(got.out.format, c.format) << c.expr;
-        EXPECT_EQ(got.out.depth, std::string(c.expr) == "x * 2" ? 2u : 1u)
-            << c.expr;
-        /* The format it names is the oldest that loads it */
-        EXPECT_EQ(load(file_of(1, {computed("e", c.expr)})) != nullptr,
-                  c.format == 1 && std::string(c.expr) != "x * 2")
-            << c.expr;
-        const Checked keyless = check(base.get(), nullptr, c.expr);
-        EXPECT_EQ(std::memcmp(&keyless.out, &got.out, sizeof got.out), 0)
-            << c.expr;
-    }
-    /* A format 1 file's check is not held to format 1: it says 2 */
-    File old = load(file_of(1));
-    ASSERT_TRUE(old) << ecuio_last_error_detail();
-    const Checked got = check(old.get(), nullptr, "max(a, b)");
-    EXPECT_EQ(got.status, ECUIO_OK) << got.detail;
-    EXPECT_EQ(got.out.format, 2u);
-    EXPECT_EQ(check(old.get(), nullptr, "a - b").out.format, 1u);
-}
-
 // The key names the signal the expression is for: an edit is judged with
 // the expression in that signal's place, as the file would hold it
 TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)

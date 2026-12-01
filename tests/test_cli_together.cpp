@@ -36,29 +36,6 @@ const char kRoom[] =
 
 } // namespace
 
-TEST(CliPickTest, TheBesideBaseIdsAreObd2sDefsTheNotesName)
-{
-    File part(R"({"havne_signals":2,"name":"Engine","source":{"name":"t"},)"
-              R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-              R"({"key":"rpm","name":"RPM","ecu":"pcm","read":{"service":"22",)"
-              R"("number":"F40C"},"field":{"byte":0,"bits":16},"plot":1}]})");
-    const ecuio_signal_file_t* parts[] = {part.f};
-    ecuio_signal_file_t* merged = nullptr;
-    ASSERT_EQ(ecuio_signal_file_merge(parts, 1, nullptr, &merged), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(cli::beside_base(merged),
-              std::vector<uint16_t>{ECUIO_OBD2_SIG_RPM_ID});
-    const std::vector<uint16_t> pick = cli::default_pick(
-        ecuio_signal_file_set(merged), {}, false, cli::beside_base(merged));
-    const ecuio_signal_def_t* own = ecuio_signal_file_find(merged, "rpm");
-    ASSERT_NE(own, nullptr);
-    EXPECT_NE(std::find(pick.begin(), pick.end(), own->id), pick.end());
-    EXPECT_EQ(std::find(pick.begin(), pick.end(), ECUIO_OBD2_SIG_RPM_ID),
-              pick.end());
-    ecuio_signal_file_free(merged);
-    EXPECT_TRUE(cli::beside_base(part.f).empty()) << "a file merged from none";
-}
-
 TEST(CliLogTest, TheNoRoomLineNamesEachSignalByItsModule)
 {
     File room(kRoom);

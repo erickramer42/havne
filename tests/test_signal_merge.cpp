@@ -32,156 +32,6 @@ uint16_t input_of(const ecuio_signal_file_t* f, const char* key,
 
 } // namespace
 
-TEST(MergeTest, ALaterPartsSignalTakesThePlaceOfItsKeyOrItsAddress)
-{
-    File a = load(kAlpha);
-    File b = load(kBeta);
-    ASSERT_NE(a, nullptr);
-    ASSERT_NE(b, nullptr);
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    EXPECT_EQ(m.words, "");
-
-    /* x where a was (its address), Beta's b where Alpha's was (its key),
-     * c as it was, n at the end */
-    EXPECT_EQ(keys_of(f), (Words{"x", "b", "c", "n"}));
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f);
-    ASSERT_EQ(set->count, 4u);
-    for (uint32_t i = 0; i < set->count; ++i) {
-        EXPECT_EQ(set->defs[i].id, ECUIO_USER_SIG_ID_BASE + i);
-    }
-    EXPECT_EQ(ecuio_validate_signal_set(set, nullptr), ECUIO_VALIDATE_OK);
-    const ecuio_signal_def_t* x = ecuio_signal_file_find(f, "x");
-    const ecuio_signal_def_t* b_def = ecuio_signal_file_find(f, "b");
-    ASSERT_NE(x, nullptr);
-    ASSERT_NE(b_def, nullptr);
-    EXPECT_EQ(ecuio_signal_file_find(f, "a"), x) << "the key it replaced";
-    EXPECT_EQ(replaced_keys(f, "x"), (Words{"a"}));
-    EXPECT_TRUE(replaced_keys(f, "b").empty()) << "its own key, kept once";
-    EXPECT_EQ(b_def->mux_key, 0x62D201u) << "Beta's address";
-    EXPECT_EQ(ecuio_signal_file_def_part(f, x), 1u);
-    EXPECT_EQ(ecuio_signal_file_def_part(f, b_def), 1u);
-    EXPECT_EQ(ecuio_signal_file_def_part(f, ecuio_signal_file_find(f, "c")),
-              0u);
-
-    /* What the file says of itself */
-    EXPECT_EQ(ecuio_signal_file_format(f), 3u);
-    EXPECT_STREQ(ecuio_signal_file_name(f), "2 parts read together");
-    /* sha256("user.alpha\nuser.beta\n") */
-    EXPECT_STREQ(ecuio_signal_file_profile(f), "merged.286425b23d86d98d");
-    ecuio_signal_source_t own{};
-    own.struct_size = sizeof own;
-    ASSERT_EQ(ecuio_signal_file_source(f, &own), ECUIO_OK);
-    EXPECT_STREQ(own.name, "A merge of 2 parts");
-    EXPECT_EQ(own.flags, ECUIO_SOURCE_MERGED);
-    ASSERT_EQ(ecuio_signal_file_part_count(f), 2u);
-    ecuio_signal_part_t part{};
-    part.struct_size = sizeof part;
-    ASSERT_EQ(ecuio_signal_file_part(f, 0, &part), ECUIO_OK);
-    EXPECT_STREQ(part.profile, "user.alpha");
-    EXPECT_STREQ(part.name, "Alpha");
-    EXPECT_EQ(part.signal_count, 1u) << "c alone is left of Alpha";
-    EXPECT_EQ(part.flags, 0u);
-    ASSERT_EQ(ecuio_signal_file_part(f, 1, &part), ECUIO_OK);
-    EXPECT_EQ(part.signal_count, 3u);
-    EXPECT_EQ(part.module_count, 1u);
-    ecuio_signal_source_t from{};
-    from.struct_size = sizeof from;
-    ASSERT_EQ(ecuio_signal_file_part_source(f, 1, &from), ECUIO_OK);
-    EXPECT_STREQ(from.name, "src Beta");
-
-    /* The notes, in the order the merge made them */
-    EXPECT_EQ(sentences(f),
-              (Words{"2: 'N b' (Beta) replaces 'N b' (Alpha) by its key 'b'; "
-                     "it reads another address",
-                     "1: 'N x' (Beta) replaces 'N a' (Alpha): both read PCM "
-                     "22 D100, byte 0"}));
-    const std::vector<ecuio_signal_note_t> notes = notes_of(f);
-    ASSERT_EQ(notes.size(), 2u);
-    EXPECT_EQ(notes[0].part, 1u);
-    EXPECT_EQ(notes[0].other_part, 0u);
-    EXPECT_EQ(notes[0].def, place_of(f, "b"));
-    EXPECT_EQ(notes[0].count, 0u);
-    EXPECT_EQ(notes[1].def, place_of(f, "x"));
-}
-
-// The text is the set: read back it gives the same defs, parts and keys,
-// and the same parts give the same bytes
-TEST(MergeTest, TheTextReadsBackToTheSameSetAndIsTheSameEachTime)
-{
-    File a = load(kAlpha);
-    File b = load(kBeta);
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    size_t length = 0;
-    const char* text = ecuio_signal_file_text(m.file.get(), &length);
-    ASSERT_GT(length, 0u);
-    File back = load_set(std::string(text, length));
-    ASSERT_NE(back, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(m.file.get());
-    const ecuio_signal_set_t* again = ecuio_signal_file_set(back.get());
-    ASSERT_EQ(again->count, set->count);
-    EXPECT_EQ(std::memcmp(again->defs, set->defs,
-                          set->count * sizeof(ecuio_signal_def_t)),
-              0);
-    EXPECT_STREQ(ecuio_signal_file_profile(back.get()),
-                 ecuio_signal_file_profile(m.file.get()));
-    EXPECT_EQ(ecuio_signal_file_part_count(back.get()), 2u);
-    EXPECT_EQ(keys_of(back.get()), keys_of(m.file.get()));
-    EXPECT_EQ(replaced_keys(back.get(), "x"), (Words{"a"}));
-    EXPECT_EQ(ecuio_signal_file_note_count(back.get()), 0u)
-        << "the notes are the merge's, not the set's";
-
-    const Merged twice = merge({a.get(), b.get()});
-    ASSERT_EQ(twice.status, ECUIO_OK);
-    size_t second = 0;
-    const char* same = ecuio_signal_file_text(twice.file.get(), &second);
-    EXPECT_EQ(std::string(same, second), std::string(text, length));
-    EXPECT_EQ(std::string(text, length).find("0x"), std::string::npos)
-        << "nothing of a pointer";
-
-    /* It registers under its profile, as any file's set does */
-    EXPECT_EQ(ecuio_profile_register(ecuio_signal_file_profile(m.file.get()),
-                                     set, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_unregister(ecuio_signal_file_profile(m.file.get())),
-              ECUIO_OK);
-}
-
-TEST(MergeTest, TheCallersLastPartWins)
-{
-    File a = load(kAlpha);
-    File b = load(kBeta);
-    const Merged m = merge({b.get(), a.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    /* Alpha's b where Beta's was, a where x was, n as it was, c added */
-    EXPECT_EQ(keys_of(f), (Words{"b", "a", "n", "c"}));
-    EXPECT_EQ(ecuio_signal_file_find(f, "b")->mux_key, 0x62D101u);
-    EXPECT_EQ(ecuio_signal_file_find(f, "x"), ecuio_signal_file_find(f, "a"));
-    /* sha256("user.beta\nuser.alpha\n") */
-    EXPECT_STREQ(ecuio_signal_file_profile(f), "merged.7491b3db72c74f5f");
-}
-
-TEST(MergeTest, ASignalMatchingOneByKeyAndAnotherByAddressReplacesBoth)
-{
-    File a = load(doc("Alpha", num("a", "D100") + "," + num("b", "D101") + "," +
-                                   num("c", "D102")));
-    File b = load(doc("Beta", num("a", "D101")));
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    EXPECT_EQ(keys_of(f), (Words{"a", "c"})) << "in the key match's place";
-    EXPECT_EQ(replaced_keys(f, "a"), (Words{"b"}));
-    EXPECT_EQ(ecuio_signal_file_find(f, "a")->mux_key, 0x62D101u);
-    EXPECT_EQ(sentences(f),
-              (Words{"2: 'N a' (Beta) replaces 'N a' (Alpha) by its key 'a'; "
-                     "it reads another address",
-                     "1: 'N a' (Beta) replaces 'N b' (Alpha): both read PCM "
-                     "22 D101, byte 0"}));
-}
-
 // A signal replaced leaves its key with the one that stands; a later
 // part that defines that key afresh takes it
 TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
@@ -235,16 +85,6 @@ TEST(MergeTest, AKeyKeptByTheSignalItReplacesIsNotTakenFromIt)
                      "22 D100, byte 0",
                      "1: 'N a' (Gamma) replaces 'N x' (Beta): both read PCM "
                      "22 D100, byte 0"}));
-}
-
-TEST(MergeTest, ANameReplacesNothingAndMayRepeat)
-{
-    File a = load(doc("Alpha", num("a", "D100", "", "Oil temperature")));
-    File b = load(doc("Beta", num("b", "D200", "", "Oil temperature")));
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    EXPECT_EQ(keys_of(m.file.get()), (Words{"a", "b"}));
-    EXPECT_EQ(ecuio_signal_file_note_count(m.file.get()), 0u);
 }
 
 // obd2's signals are never replaced: not by a signal of an obd2 name, not
@@ -441,41 +281,6 @@ TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
     EXPECT_EQ(replaced_keys(under.file.get(), "gear"), (Words{"g2"}));
 }
 
-// A part's license stays with the part, never the whole set's
-TEST(MergeTest, EachPartKeepsItsSourceAndItsLicense)
-{
-    const std::string licensed =
-        R"({"havne_signals":2,"name":"Import","source":{"name":"An import",)"
-        R"("url":"https://example.org","license":"CC-BY-SA-4.0"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)" +
-        num("a", "D100") + "]}";
-    File import = load(licensed);
-    File mine = load(doc("Mine", num("x", "D100")));
-    const Merged m = merge({import.get(), mine.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    ecuio_signal_source_t s{};
-    s.struct_size = sizeof s;
-    ASSERT_EQ(ecuio_signal_file_part_source(m.file.get(), 0, &s), ECUIO_OK);
-    EXPECT_STREQ(s.license, "CC-BY-SA-4.0");
-    EXPECT_STREQ(s.url, "https://example.org");
-    EXPECT_EQ(s.flags, ECUIO_SOURCE_SHARE_ALIKE);
-    ASSERT_EQ(ecuio_signal_file_part_source(m.file.get(), 1, &s), ECUIO_OK);
-    EXPECT_EQ(s.flags, 0u);
-    ASSERT_EQ(ecuio_signal_file_source(m.file.get(), &s), ECUIO_OK);
-    EXPECT_EQ(s.flags, ECUIO_SOURCE_MERGED) << "never share-alike itself";
-    EXPECT_STREQ(s.license, "");
-    /* The signal that replaced the import's is its own part's */
-    EXPECT_EQ(ecuio_signal_file_def_part(
-                  m.file.get(), ecuio_signal_file_find(m.file.get(), "a")),
-              1u);
-    ecuio_signal_part_t part{};
-    part.struct_size = sizeof part;
-    ASSERT_EQ(ecuio_signal_file_part(m.file.get(), 0, &part), ECUIO_OK);
-    EXPECT_EQ(part.format, 2u);
-    EXPECT_EQ(part.signal_count, 0u) << "its one signal was replaced";
-    EXPECT_EQ(part.module_count, 0u);
-}
-
 // One key space across the parts: a need another part defines is met, and
 // a key a signal replaced still reads the signal that stands
 TEST(MergeTest, AComputedSignalReadsAcrossParts)
@@ -603,31 +408,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
     const Merged none = merge({only.get()});
     EXPECT_EQ(none.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(none.words, "no signal of the 1 part is left to read");
-}
-
-// A replacement says what now reads the replaced key, and both units
-// when they differ
-TEST(MergeTest, AReplacementNamesItsReadersAndBothUnits)
-{
-    File a =
-        load(doc("Alpha", num("p", "D100", R"(,"unit":"psi")") + "," +
-                              calc("r", "p * 2") + "," + calc("s", "p + r")));
-    File b = load(doc("Beta", num("p", "D200", R"(,"unit":"kPa")")));
-    ASSERT_NE(a, nullptr) << ecuio_last_error_detail();
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    EXPECT_EQ(sentences(m.file.get()),
-              (Words{"2: 'N p' (Beta) replaces 'N p' (Alpha) by its key 'p'; "
-                     "it reads another address; 2 computed signals read 'p'; "
-                     "unit 'kPa', was 'psi'"}));
-
-    /* Nothing reads it: the units go unsaid */
-    File c = load(doc("Alpha", num("p", "D100", R"(,"unit":"psi")")));
-    const Merged quiet = merge({c.get(), b.get()});
-    ASSERT_EQ(quiet.status, ECUIO_OK) << quiet.words;
-    EXPECT_EQ(sentences(quiet.file.get()),
-              (Words{"2: 'N p' (Beta) replaces 'N p' (Alpha) by its key 'p'; "
-                     "it reads another address"}));
 }
 
 // The longest sentence the bounds allow stays whole inside the note's

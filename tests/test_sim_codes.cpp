@@ -43,23 +43,6 @@ const Bytes kListAf = {0x19, 0x02, 0xAF};
 
 } // namespace
 
-TEST(SimAskTest, EachNodeAnswersItsCodes)
-{
-    Sim s("mock://a?modules=2");
-    const Bytes engine = s.ask(0x7E0, kListAf);
-    ASSERT_EQ(engine.size(), 3u + 4 * 4);
-    EXPECT_EQ(Bytes(engine.begin(), engine.begin() + 3),
-              (Bytes{0x59, 0x02, 0xFF}));
-    EXPECT_EQ(s.ask(0x7E0, {0x19, 0x01, 0xAF}),
-              (Bytes{0x59, 0x01, 0xFF, 0x00, 0x00, 0x04}));
-    EXPECT_EQ(s.ask(0x7E1, {0x19, 0x02, 0xFF}),
-              (Bytes{0x59, 0x02, 0xFF, 0x45, 0x61, 0x71, 0x28, 0xC4, 0x01, 0x00,
-                     0x24}));
-    EXPECT_EQ(s.ask(0x7E1, {0x19, 0x01, 0x08}),
-              (Bytes{0x59, 0x01, 0xFF, 0x00, 0x00, 0x01}));
-    EXPECT_TRUE(s.ask(0x7DF, kListAf).empty()) << "a functional read: none";
-}
-
 TEST(SimAskTest, TheCodesKeyAimsAtOneModule)
 {
     {

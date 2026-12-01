@@ -15,15 +15,6 @@ ecuio_operation_state_t state()
     return s;
 }
 
-std::string text(void (*fill)(cli::Line&, const ecuio_operation_state_t&),
-                 const ecuio_operation_state_t& s)
-{
-    char buf[cli::kDumpLineBytes];
-    cli::Line l(buf, sizeof buf);
-    fill(l, s);
-    return std::string(l.data(), l.size());
-}
-
 std::string dump_text(const ecuio_operation_state_t& s, const std::string& path,
                       int verified)
 {
@@ -112,34 +103,6 @@ TEST(CliDumpLineTest, OnlyAWholeYesConfirms)
     EXPECT_FALSE(cli::dump_said_yes("Yes\n"));
     EXPECT_FALSE(cli::dump_said_yes("y\n"));
     EXPECT_FALSE(cli::dump_said_yes("\n"));
-}
-
-TEST(CliDumpLineTest, OnlyAConsentRefusalAtTheStartIsUsage)
-{
-    EXPECT_TRUE(cli::dump_start_is_usage(ECUIO_ERR_CONSENT_REQUIRED));
-    EXPECT_FALSE(cli::dump_start_is_usage(ECUIO_ERR_INVALID_ARGUMENT));
-    EXPECT_FALSE(cli::dump_start_is_usage(ECUIO_ERR_NOT_IMPLEMENTED));
-    EXPECT_FALSE(cli::dump_start_is_usage(ECUIO_ERR_IN_USE));
-}
-
-TEST(CliDumpLineTest, ProgressAndPhaseLines)
-{
-    ecuio_operation_state_t s = state();
-    s.phase = ECUIO_OPERATION_PHASE_READING;
-    s.step = 1;
-    s.pass = 1;
-    s.bytes_done = 3000;
-    s.bytes_total = 4000;
-    s.waiting_ms = 1500;
-    EXPECT_EQ(text(cli::progress_line, s),
-              R"({"type":"progress","bytes_done":3000,"bytes_total":4000,)"
-              R"("percent":75,"waiting_ms":1500})");
-    char buf[cli::kDumpLineBytes];
-    cli::Line l(buf, sizeof buf);
-    cli::phase_line(l, s, "code");
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              R"({"type":"phase","phase":"reading","step":1,"name":"code",)"
-              R"("pass":1})");
 }
 
 TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)

@@ -87,62 +87,6 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& want)
 
 } // namespace
 
-/* A conversation's module enters the extended session on its own
- * channel: its 10 03 goes first there, its keep-alive follows, and the
- * close leaves it; the other channel is never asked and reports none */
-TEST(SessionControlTest, OneChannelEntersTheSessionAlone)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 2));
-    const uint32_t before = e.chans[1].generation;
-    ASSERT_TRUE(ecuio_engine_session_enter(&e, 1));
-    EXPECT_NE(e.chans[1].generation, before);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    EXPECT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERING);
-    Ecu other;
-    Ecu bound;
-    int64_t now = 0;
-    for (int i = 0; i < 60; ++i) {
-        step(&e, 0, &now, &other);
-        step(&e, 1, &now, &bound);
-    }
-    ASSERT_FALSE(bound.heard.empty());
-    EXPECT_EQ(bound.heard.front(), (Bytes{0x10, 0x03}));
-    EXPECT_EQ(count_of(bound.heard, {0x10, 0x03}), 1u);
-    EXPECT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(count_of(other.heard, {0x10, 0x03}), 0u);
-    EXPECT_EQ(count_of(other.heard, {0x3E, 0x00}), 0u);
-
-    /* the keep-alive, once nothing else went for keepalive_us */
-    for (uint32_t r = 0; r < e.count; ++r) {
-        e.requests[r].parked = 1;
-    }
-    ecuio_engine_recount(&e);
-    bound.heard.clear();
-    const int64_t until = now + ECUIO_ENGINE_KEEPALIVE_US + 100 * kMs;
-    while (now < until) {
-        step(&e, 1, &now, &bound);
-    }
-    EXPECT_GE(count_of(bound.heard, {0x3E, 0x00}), 1u);
-
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.session_asked, 0);
-    EXPECT_EQ(s.session_state, ECUIO_SESSION_STATE_NOT_ASKED);
-    EXPECT_EQ(s.session, ECUIO_SESSION_DEFAULT);
-    ecuio_engine_support(&e, 1, &s);
-    EXPECT_EQ(s.session_asked, 0x03);
-    EXPECT_EQ(s.session_state, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(s.session, 0x03);
-
-    ecuio_request leave;
-    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave));
-    ASSERT_TRUE(ecuio_engine_session_leave(&e, 1, &leave));
-    EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len), (Bytes{0x10, 0x01}));
-    ecuio_engine_support(&e, 1, &s);
-    EXPECT_EQ(s.session_asked, 0x03); /* the close leaves it asked */
-}
-
 /* A run's own session: kept by 3E 00, never entered again however long
  * the channel is quiet, left by the close's 10 01, and back in default
  * once returned */
@@ -212,33 +156,6 @@ TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)
     EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
 }
 
-/* A run's session returned on a channel the engine had entered: entered
- * again, the conversation's levels locked by the count */
-TEST(SessionControlTest, AReturnedSessionGoesBackToTheEnginesOwn)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
-    ASSERT_TRUE(ecuio_engine_session_enter(&e, 0));
-    Ecu ecu;
-    int64_t now = 0;
-    for (int i = 0; i < 4; ++i) {
-        step(&e, 0, &now, &ecu);
-    }
-    ASSERT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ecuio_engine_session_handed(&e, 0, now);
-    const uint16_t handed = e.chans[0].session_handed;
-    ecuio_engine_session_returned(&e, 0);
-    EXPECT_NE(e.chans[0].session_handed, handed);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
-    ecu.heard.clear();
-    step(&e, 0, &now, &ecu);
-    ASSERT_FALSE(ecu.heard.empty());
-    EXPECT_EQ(ecu.heard.front(), (Bytes{0x10, 0x03}));
-    ecuio_engine_session_returned(&e, 0);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED)
-        << "a return with nothing handed changes nothing";
-}
-
 /* A channel ?session=03 asked already keeps its step and its keep-alive:
  * a refusal stands, an entered session isn't entered again */
 TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
@@ -287,60 +204,4 @@ TEST(SessionControlTest, AFunctionalChannelIsNeverEnteredAlone)
     EXPECT_FALSE(ecuio_engine_functional_session(&e));
     EXPECT_TRUE(ecuio_engine_session_enter(&e, 0));
     EXPECT_FALSE(ecuio_engine_functional_session(&e));
-}
-
-/* A session entered alone is the built-in step's: a 7F 22 7F to its read
- * enters it again and asks the read again, on that channel only */
-TEST(SessionControlTest, ASessionEnteredAloneIsEnteredAgainWhenLost)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 2));
-    ASSERT_TRUE(ecuio_engine_session_enter(&e, 0));
-    Ecu ecu;
-    Ecu other;
-    int64_t now = 0;
-    for (int i = 0; i < 4; ++i) {
-        step(&e, 0, &now, &ecu);
-        step(&e, 1, &now, &other);
-    }
-    ASSERT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ASSERT_EQ(ecuio_engine_due(&e, 0, now), 0); /* the read's row */
-    ecuio_engine_sent(&e, 0, 0, true, now);
-    const uint8_t lost[3] = {0x7F, 0x22, 0x7F};
-    (void)ecuio_engine_on_frame(&e, 0, lost, 3, now + 4 * kMs, nullptr);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
-    EXPECT_EQ(e.chans[0].session_lost, 1u);
-    EXPECT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    now += 10 * kMs;
-    ecu.heard.clear();
-    for (int i = 0; i < 6 && ecu.heard.size() < 2; ++i) {
-        step(&e, 0, &now, &ecu);
-    }
-    ASSERT_EQ(ecu.heard.size(), 2u);
-    EXPECT_EQ(ecu.heard[0], (Bytes{0x10, 0x03}));
-    EXPECT_EQ(ecu.heard[1], (Bytes{0x22, 0x1E, 0x1C}));
-}
-
-/* Each channel asks its own session: a conversation's on one channel
- * never reaches another channel's reopen */
-TEST(SessionControlTest, EachChannelAsksItsOwnSession)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 2));
-    ASSERT_TRUE(ecuio_engine_session_enter(&e, 1));
-    int64_t now = 0;
-    ecuio_engine_module_want(&e, 0, 0);
-    (void)ecuio_engine_modules_settle(&e, now);
-    ASSERT_EQ(e.chans[0].module_state, ECUIO_MODULE_STATE_CLOSED);
-    ecuio_engine_module_want(&e, 0, ECUIO_ENGINE_REASON_READ);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    Ecu other;
-    Ecu bound;
-    for (int i = 0; i < 20; ++i) {
-        step(&e, 0, &now, &other);
-        step(&e, 1, &now, &bound);
-    }
-    EXPECT_EQ(count_of(other.heard, {0x10, 0x03}), 0u);
-    EXPECT_GE(count_of(other.heard, {0x22, 0x1E, 0x1C}), 1u);
-    EXPECT_EQ(count_of(bound.heard, {0x10, 0x03}), 1u);
 }

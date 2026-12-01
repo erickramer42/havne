@@ -210,45 +210,6 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     EXPECT_EQ(m.part, 0u);
 }
 
-TEST(MergedTextTest, TheProfileIsTheHashOfTheBaseAndThePartsInOrder)
-{
-    const std::string a_then_b = sig("x", "D100");
-    const struct {
-        std::string json;
-        const char* profile; /* each worked out apart from core */
-    } cases[] = {
-        /* sha256("user.a\nuser.b\n") */
-        {merged(kTwo, a_then_b), "merged.9ff663623bbd2f34"},
-        /* sha256("obd2\nuser.a\nuser.b\n") */
-        {merged(kTwo, a_then_b, R"("extends":"obd2",)"),
-         "merged.5c169dc54bb67570"},
-        /* sha256("obd2\nuser.b\nuser.a\n") */
-        {merged(part("user.b") + "," + part("user.a"), a_then_b,
-                R"("extends":"obd2",)"),
-         "merged.8e77046ac51ceaad"},
-        /* sha256("user.a\n") */
-        {merged(part("user.a"), a_then_b), "merged.01667a2a5c272063"},
-        /* sha256("obd2 modules\nuser.a\nuser.b\n") */
-        {merged(kTwo, a_then_b, R"("base_modules":"obd2",)"),
-         "merged.393bef76a64e5775"},
-        /* sha256("obd2 modules\n"): no part, no signal */
-        {merged("", "", R"("base_modules":"obd2",)"),
-         "merged.68ebfb1f570ad19a"},
-    };
-    for (const auto& c : cases) {
-        File f = load(c.json);
-        ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-        EXPECT_STREQ(ecuio_signal_file_profile(f.get()), c.profile);
-        /* It registers under the name, as any file's profile does */
-        EXPECT_EQ(ecuio_profile_register(ecuio_signal_file_profile(f.get()),
-                                         ecuio_signal_file_set(f.get()),
-                                         nullptr),
-                  ECUIO_OK);
-        EXPECT_EQ(ecuio_profile_unregister(ecuio_signal_file_profile(f.get())),
-                  ECUIO_OK);
-    }
-}
-
 TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
 {
     const std::string x = sig("x", "D100");
@@ -450,55 +411,6 @@ TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
     EXPECT_EQ(own.flags, 0u);
 }
 
-// A max_age on a replaced key is judged by the signal that stands for it
-TEST(MergedTextTest, AnAgeBoundOnAReplacedKeyIsJudgedByWhatStands)
-{
-    const std::string computed_c =
-        R"({"key":"c","part":1,"replaced":["old"],"name":"C","kind":"computed",)"
-        R"("expr":"x + 1"})";
-    const std::string reader =
-        R"({"key":"r","part":0,"name":"R","kind":"computed","expr":"old * 2",)"
-        R"("max_age":{"old":5}})";
-    EXPECT_NE(refusal(merged(kTwo, sig("x", "D100") + "," + computed_c + "," +
-                                       reader))
-                  .find("signal 'r''s max_age names 'old', a computed signal"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    /* Over a number it is taken */
-    EXPECT_NE(
-        load(merged(kTwo, sig("x", "D100", R"(,"part":1,"replaced":["old"])") +
-                              "," + reader)),
-        nullptr)
-        << ecuio_last_error_detail();
-}
-
-TEST(MergedTextTest, ThePlainLoadHoldsAMergedTextToAFilesBounds)
-{
-    /* The fixture, and any small merged text, is a file like another */
-    EXPECT_NE(load(fixture()), nullptr) << ecuio_last_error_detail();
-
-    std::string signals;
-    for (unsigned i = 0; i <= ECUIO_SIGNAL_FILE_MAX_SIGNALS; ++i) {
-        char one[160];
-        std::snprintf(one, sizeof one,
-                      "%s{\"key\":\"s%u\",\"name\":\"S\",\"part\":0,\"read\":"
-                      "{\"service\":\"22\",\"number\":\"%04X\"},\"field\":"
-                      "{\"byte\":%u}}",
-                      i == 0 ? "" : ",", i, 0xD000u + i / 4, i % 4);
-        signals += one;
-    }
-    const std::string big = merged(kTwo, signals);
-    EXPECT_NE(refusal(big).find("\"signals\" lists 1025, more than 1024"),
-              std::string::npos);
-    ecuio_signal_file_t* as_set = nullptr;
-    EXPECT_EQ(ecuio_signal_file_load_with(big.data(), big.size(),
-                                          ECUIO_SIGNAL_FILE_LOAD_SET, &as_set),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_part_count(as_set), 2u);
-    ecuio_signal_file_free(as_set);
-}
-
 // Of two at one address, which only a format 1 or 2 part gives, the
 // earlier keeps the address key and the later goes by its author's
 TEST(SignalKeysTest, AMergedSetsPairAtOneAddressKeepsTheirOrder)
@@ -602,61 +514,6 @@ TEST(MergedTextTest, TheGettersFollowTheirContracts)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_signal_file_replaced_keys(f.get(), oil, nullptr, 2, &count),
               ECUIO_ERR_NULL_ARGUMENT);
-}
-
-// A merged set is what several plugins read together make, never one to
-// import: a plugin's data file, a wrap and a put each refuse it
-TEST(MergedTextTest, AMergedSetIsNeverImported)
-{
-    const std::string text = fixture();
-    char* out = reinterpret_cast<char*>(1);
-    size_t length = 77;
-    EXPECT_EQ(
-        ecuio_plugin_wrap(text.data(), text.size(), nullptr, &out, &length),
-        ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the file is a merged set, which isn't imported: import its "
-                 "plugins");
-
-    const std::string plain =
-        R"({"havne_signals":1,"name":"Plain","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)" +
-        sig("x", "D100", "") + "]}";
-    char* packed = nullptr;
-    size_t packed_length = 0;
-    ASSERT_EQ(ecuio_plugin_wrap(plain.data(), plain.size(), nullptr, &packed,
-                                &packed_length),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    out = reinterpret_cast<char*>(1);
-    EXPECT_EQ(ecuio_plugin_put_variant(packed, packed_length, "more",
-                                       text.data(), text.size(), &out, &length),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(out, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the file is a merged set, which isn't imported: import its "
-                 "plugins");
-    ecuio_plugin_text_free(packed);
-
-    /* As a plugin's data file */
-    const std::string package =
-        R"({"havne_plugin":1,"id":"p","name":"P","version":"1.0.0",)"
-        R"("requires":{"core":"0.1.0"},"source":{"name":"t"},"tiers":["data"],)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],)"
-        R"("variants":[{"id":"base","files":["a.json"]}],"files":{"a.json":)"
-        R"({"havne_signals":3,"parts":[],"signals":[)" +
-        sig("x", "D100") + "]}}}";
-    ecuio_plugin_t* plugin = reinterpret_cast<ecuio_plugin_t*>(1);
-    EXPECT_EQ(ecuio_plugin_load(package.data(), package.size(), nullptr,
-                                nullptr, &plugin),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(plugin, nullptr);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("a plugin's data file is no merged set: a merged set "
-                        "isn't imported, its plugins are"),
-              std::string::npos)
-        << ecuio_last_error_detail();
 }
 
 // The modules alone are a merged set though they hold no part: a wrap

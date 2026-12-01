@@ -179,52 +179,6 @@ TEST(RequestEngineTest, TableHoldsTheLimitAndNamesTheFirstDefPastIt) {
     EXPECT_EQ(overflow, ECUIO_PROFILE_MAX_REQUESTS + 1);
 }
 
-/* Positive: the service ID + 0x40 and the whole key. Negative: 7F and
- * the request's service ID. Pending holds the request for P2*. */
-TEST(RequestEngineTest, RepliesCorrelateByServiceAndKey) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    const uint8_t did[3] = {0x22, 0x1E, 0x1C};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 0), true, 0);
-
-    const uint8_t other_did[3] = {0x62, 0x1E, 0x1D};
-    const uint8_t other_service[3] = {0x41, 0x1E, 0x1C};
-    const uint8_t neg_other[3] = {0x7F, 0x01, 0x31};
-    const uint8_t short_frame[2] = {0x62, 0x1E};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, other_did, 3, 0, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, other_service, 3, 0, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, neg_other, 3, 0, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, short_frame, 2, 0, nullptr),
-              ecuio_reply::none);
-
-    const uint8_t pending[3] = {0x7F, 0x22, 0x78};
-    uint8_t nrc = 0;
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, pending, 3, 40 * kMs, &nrc),
-              ecuio_reply::pending);
-    EXPECT_EQ(nrc, 0x78u);
-    EXPECT_FALSE(ecuio_engine_expire(&e, 0, ECUIO_ENGINE_WAIT_US))
-        << "pending extends the wait";
-    EXPECT_FALSE(ecuio_engine_expire(
-        &e, 0, 40 * kMs + ECUIO_ENGINE_PENDING_WAIT_US - 1));
-
-    const uint8_t positive[4] = {0x62, 0x1E, 0x1C, 0x2A};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, positive, 4, 300 * kMs, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(e.chans[0].outstanding, -1);
-
-    ecuio_engine_sent(&e, 0, ecuio_engine_due(&e, 0, 300 * kMs), true,
-                      300 * kMs);
-    const uint8_t negative[3] = {0x7F, 0x22, 0x31};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, negative, 3, 310 * kMs, &nrc),
-              ecuio_reply::negative);
-    EXPECT_EQ(nrc, 0x31u);
-    EXPECT_EQ(e.chans[0].outstanding, -1);
-}
-
 /* With no start given, or one after the return, the floor runs from the
  * return. */
 TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)

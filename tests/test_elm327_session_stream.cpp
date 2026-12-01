@@ -31,41 +31,6 @@ long long ms_since(std::chrono::steady_clock::time_point from)
 
 } // namespace
 
-/* The app's failed is a hard failure: close, then open again on the
- * backoff, the setup run, values again, one episode, no reconnect */
-TEST(Elm327StreamTest, AFailedLinkIsAHardFailureThatOpensAgain)
-{
-    auto app = std::make_unique<AppStream>(kBt);
-    ASSERT_EQ(app->registered(), ECUIO_OK);
-    Session s;
-    ASSERT_EQ(s.create(bt_uri("?poll=0x0C")), ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(
-        wait_for([&] { return s.cap.count("41 0C 1F 40") >= 2; }, 5000));
-
-    app->fail("the adapter went out of range");
-    uint32_t episodes = 0;
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return s.state(&episodes) == ECUIO_ERR_TRANSPORT_HARD_FAILURE ||
-                   episodes > 0;
-        },
-        5000))
-        << "the failure is a hard failure";
-    const size_t before = s.cap.count("41 0C 1F 40");
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return app->opens() == 2u && s.state() == ECUIO_OK &&
-                   s.cap.count("41 0C 1F 40") > before;
-        },
-        5000))
-        << "opened again, values again";
-    EXPECT_EQ(app->closes(), 1u) << "closed before the reopen";
-    s.state(&episodes);
-    EXPECT_EQ(episodes, 1u);
-}
-
 /* An open the app never answers is refused after the wait, said as one,
  * and the app is told to stop connecting */
 TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)

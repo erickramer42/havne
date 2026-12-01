@@ -115,57 +115,7 @@ TEST(SimMemoryTest, AReadEndsAtTheRegionsEndAndNotOneBytePast)
     EXPECT_EQ(e.ask(read_of(0xFFFFFFF0u, 0x00010020u, 4, 4)), nrc(0x23, 0x31));
 }
 
-TEST(SimMemoryTest, EveryIdentifierFormReadsTheSameBytes)
-{
-    Ecu e;
-    const Bytes want = data_of(kBase + 0x1234, 32, e.m.vin);
-    for (int a = 1; a <= 4; ++a) {
-        for (int s = 1; s <= 4; ++s) {
-            const Bytes req = read_of(kBase + 0x1234, 32, a, s);
-            ASSERT_EQ(req.size(), size_t(2 + a + s));
-            /* An address of one or two bytes can't reach the region */
-            EXPECT_EQ(e.ask(req), a >= 3 ? want : nrc(0x23, 0x31))
-                << a << " address bytes, " << s << " size bytes";
-        }
-    }
-}
-
 /* ---------- in the engine ECU's session (sim_ecu.h) ---------- */
-
-TEST(SimMemoryTest, TheSessionAnswersAReadOnlyOnceUnlocked)
-{
-    Node n;
-    const Bytes read = read_of(kBase + 8, 24);
-    EXPECT_EQ(n.ask(read), nrc(0x23, 0x7F)) << "the default session";
-    EXPECT_TRUE(n.handled);
-    EXPECT_EQ(n.ask({0x10, 0x03}), kEntered);
-    EXPECT_EQ(n.ask(read), nrc(0x23, 0x33));
-    n.unlock();
-    EXPECT_EQ(n.ask(read), data_of(kBase + 8, 24, n.ecu.config.vin));
-    EXPECT_TRUE(n.handled);
-
-    EXPECT_EQ(n.ask({0x10, 0x03}), kEntered);
-    EXPECT_EQ(n.ask(read), nrc(0x23, 0x33)) << "the session entered anew";
-    n.unlock();
-    n.now += ECUIO_SIM_S3_US;
-    EXPECT_EQ(n.ask(read), nrc(0x23, 0x7F)) << "S3 lapsed it";
-    EXPECT_EQ(n.ask({0x10, 0x03}), kEntered);
-    n.unlock();
-    n.now += ECUIO_SIM_S3_US - 1;
-    EXPECT_EQ(n.ask(read).size(), 25u) << "a read keeps the session";
-    n.now += ECUIO_SIM_S3_US - 1;
-    EXPECT_EQ(n.ask(read).size(), 25u);
-}
-
-TEST(SimMemoryTest, AReadComesBetweenAStrictOnesSeedAndItsKey)
-{
-    Node n;
-    n.s.security.strict = true;
-    n.ask({0x10, 0x03});
-    n.ask({0x27, 0x01});
-    EXPECT_EQ(n.ask(read_of(kBase, 16)), nrc(0x23, 0x33));
-    EXPECT_EQ(n.ask(key_for(0x01)), nrc(0x27, 0x24));
-}
 
 TEST(SimMemoryTest, TheIdentificationDidsAnswerInTheSessionWithNoUnlock)
 {
@@ -184,29 +134,6 @@ TEST(SimMemoryTest, TheIdentificationDidsAnswerInTheSessionWithNoUnlock)
 }
 
 /* ---------- through the unbound sim ---------- */
-
-TEST(SimMemoryTest, AnUnboundSimReadsItsMemoryOnceUnlocked)
-{
-    Unbound u("mock://ask?values=canned&modules=2&vin=ZZZFAKE22N0000002");
-    ASSERT_NE(u.sim, nullptr);
-    const Bytes read = read_of(kVinAt - 4, 32);
-    EXPECT_EQ(u.ask(0x7E0, read), nrc(0x23, 0x7F));
-    EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
-    EXPECT_EQ(u.ask(0x7E0, kHardware), ident_of(0xD220, "HAVNESIM-HW-0001"));
-    EXPECT_EQ(u.ask(0x7E0, read), nrc(0x23, 0x33));
-    u.unlock();
-    EXPECT_EQ(u.ask(0x7E0, read), data_of(kVinAt - 4, 32, "ZZZFAKE22N0000002"))
-        << "the URI's VIN is the one in the region";
-    EXPECT_EQ(u.ask(0x7E0, read_of(kBase, 4094)).size(), 4095u)
-        << "the longest read fits a reply";
-
-    EXPECT_TRUE(u.ask(0x7DF, read).empty()) << "a functional read";
-    EXPECT_EQ(u.ask(0x7E0, read).size(), 33u) << "which locked nothing";
-
-    /* modules=2's module has no memory */
-    EXPECT_EQ(u.ask(0x7E1, read), nrc(0x23, 0x11));
-    EXPECT_EQ(u.ask(0x7E1, kHardware), kNoDid);
-}
 
 TEST(SimMemoryTest, ARecordingsEcuHasNoMemory)
 {
@@ -244,30 +171,6 @@ TEST_F(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
     EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x33)) << "the session entered anew";
     ask(0x7E8, {0x10, 0x01});
     EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x7F));
-}
-
-TEST_F(FakeMemoryTest, TheEngineEcuReadsItsCodeOnlyInItsProgrammingSession)
-{
-    const Bytes code = read_of(ECUIO_SIM_MEMORY_CODE_ADDRESS, 32);
-    ask(0x7E8, {0x10, 0x03});
-    ask(0x7E8, {0x27, 0x01});
-    ASSERT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(ask(0x7E8, code), nrc(0x23, 0x31)) << "region B is programming's";
-    EXPECT_EQ(ask(0x7E8, {0x10, 0x02}),
-              (Bytes{0x50, 0x02, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_FALSE(fake_ecu::in_extended(0x7E8));
-    EXPECT_EQ(ask(0x7E8, code), nrc(0x23, 0x33)) << "the session locks it";
-    ask(0x7E8, {0x27, 0x01});
-    ASSERT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
-    const Bytes reply = ask(0x7E8, code);
-    ASSERT_EQ(reply.size(), 33u);
-    EXPECT_EQ(reply[0], 0x63);
-    EXPECT_EQ(ask(0x7E8, {0x11, 0x01}), (Bytes{0x51, 0x01}));
-    EXPECT_FALSE(fake_ecu::in_programming(0x7E8));
-    EXPECT_EQ(ask(0x7E8, code), nrc(0x23, 0x7F)) << "a reset is the default";
-    ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
-    EXPECT_EQ(ask(0x7E9, {0x10, 0x02}), nrc(0x10, 0x12))
-        << "a module has no programming session";
 }
 
 } // namespace

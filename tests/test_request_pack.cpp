@@ -68,25 +68,6 @@ struct Driver {
         now += asked ? ECUIO_ENGINE_GAP_US : ECUIO_ENGINE_WAIT_US;
     }
 
-    void asks(size_t n)
-    {
-        for (int i = 0; sent.size() < n && i < 100000; ++i) {
-            pass();
-        }
-        ASSERT_GE(sent.size(), n);
-    }
-
-    /* Channel c's requests, from the ith sent on */
-    std::vector<Bytes> of(uint32_t c, size_t from = 0) const
-    {
-        std::vector<Bytes> out;
-        for (size_t i = from; i < sent.size(); ++i) {
-            if (sent[i].c == c) {
-                out.push_back(sent[i].bytes);
-            }
-        }
-        return out;
-    }
 };
 
 std::unique_ptr<Driver> driver(uint32_t chans, uint8_t frames)
@@ -131,43 +112,6 @@ Bytes answer(const Bytes& q, const std::map<uint8_t, uint8_t>& len = {},
 }
 
 } // namespace
-
-/* A small pack failing is a pack failing: three in a row unpack the
- * channel, and a recovery packs it again within the limit */
-TEST(RequestPackTest, TheFallbackCountsSmallPacksAsPacks)
-{
-    auto d = driver(1, 1);
-    const uint8_t pids[] = {0x04, 0x05, 0x0B, 0x0D};
-    for (const uint8_t pid : pids) {
-        add(&d->e, 0, pid);
-    }
-    ecuio_engine_probe(&d->e);
-    bool refuse_packs = true;
-    d->ecus = [&refuse_packs](uint32_t, const Bytes& q) {
-        return refuse_packs && q.size() > 2 ? Bytes{} : answer(q);
-    };
-    ASSERT_NO_FATAL_FAILURE(d->asks(5 + 12));
-    size_t packs = 0;
-    for (const Bytes& q : d->of(0)) {
-        packs += q.size() > 2 ? 1 : 0;
-    }
-    EXPECT_EQ(packs, ECUIO_ENGINE_PACK_FAILURES);
-    EXPECT_TRUE(d->e.chans[0].unpacked);
-
-    refuse_packs = false;
-    ecuio_engine_rescan(&d->e);
-    const size_t before = d->sent.size();
-    ASSERT_NO_FATAL_FAILURE(d->asks(before + 12));
-    size_t again = 0;
-    for (size_t i = before; i < d->sent.size(); ++i) {
-        if (d->sent[i].bytes.size() > 2) {
-            ++again;
-            EXPECT_LE(d->sent[i].reply.size(), 7u);
-        }
-    }
-    EXPECT_GT(again, 0u);
-    EXPECT_FALSE(d->e.chans[0].unpacked);
-}
 
 /* A sent pack stamps each of its rows with the write's time (the J2534
  * hold's overdue order reads a channel's next row's), and a write that

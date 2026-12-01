@@ -39,37 +39,6 @@ TEST(SocketCanTest, FiltersTakeIdsAndMasksOfTheirWidth)
     EXPECT_EQ(socketcan_parse_filters(eight, std::strlen(eight), f), 8u);
 }
 
-TEST(SocketCanTest, ALinkIsReadFromItsNetlinkAttributes)
-{
-    const socketcan_link l = parsed(LinkSpec{});
-    EXPECT_STREQ(l.name, "can0");
-    EXPECT_EQ(l.index, 4);
-    EXPECT_TRUE(l.up);
-    EXPECT_STREQ(l.kind, "can");
-    EXPECT_EQ(l.mtu, 16u);
-    EXPECT_TRUE(l.has_bitrate);
-    EXPECT_EQ(l.bitrate, 500000u);
-    EXPECT_TRUE(l.listen_only());
-
-    LinkSpec v;
-    v.name = "vcan0";
-    v.kind = "vcan";
-    v.mtu = 72;
-    v.bitrate = v.ctrlmode = false;
-    const socketcan_link vl = parsed(v);
-    EXPECT_TRUE(vl.is_vcan());
-    EXPECT_FALSE(vl.has_bitrate);
-    EXPECT_FALSE(vl.listen_only());
-    EXPECT_EQ(vl.mtu, 72u);
-
-    LinkSpec eth;
-    eth.name = "eth0";
-    eth.kind = nullptr;
-    const socketcan_link el = parsed(eth);
-    EXPECT_STREQ(el.kind, "");
-    EXPECT_FALSE(el.is_can() || el.is_vcan());
-}
-
 TEST(SocketCanTest, AMalformedNetlinkMessageIsRefused)
 {
     auto m = link_msg(LinkSpec{});

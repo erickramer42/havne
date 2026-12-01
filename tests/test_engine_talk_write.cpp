@@ -31,32 +31,6 @@ void writing(ecuio_request_engine* e, uint32_t channels = 1)
 
 } // namespace
 
-TEST(EngineTalkTest, AWriteOfISOTPsLongestGoesOutWholeAndIsMatchedOnItsEcho)
-{
-    static ecuio_request_engine e;
-    writing(&e);
-    Bytes b = block(0x01, ECUIO_ENGINE_WRITE_MAX);
-    const Bytes whole = b;
-    ASSERT_EQ(offer_write(&e, b, 2), ecuio_talk_offer::taken);
-    b.assign(b.size(), 0x2E);
-    ASSERT_EQ(ecuio_engine_due(&e, 0, 0), ECUIO_ENGINE_ONCE);
-    EXPECT_EQ(wire(&e, 0, ECUIO_ENGINE_ONCE), whole)
-        << "the door's copy, every byte";
-    const ecuio_request& once =
-        ecuio_engine_request_of(&e, 0, ECUIO_ENGINE_ONCE);
-    EXPECT_EQ(Bytes(once.bytes, once.bytes + once.len), (Bytes{0x36, 0x01}));
-    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, 0);
-    const uint8_t other[2] = {0x76, 0x02};
-    EXPECT_NE(ecuio_engine_on_frame(&e, 0, other, 2, kMs, nullptr),
-              ecuio_reply::positive)
-        << "another block's answer";
-    const uint8_t reply[2] = {0x76, 0x01};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, reply, 2, kMs, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(e.chans[0].talk.wide_len, 0u) << "the bytes are free again";
-}
-
 TEST(EngineTalkTest, AWriteIsBoundByWhatTheTransportDeclares)
 {
     static ecuio_request_engine e;

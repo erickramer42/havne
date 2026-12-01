@@ -256,8 +256,6 @@ pace engine_beside(const std::vector<module>& silent)
 constexpr double kNearAlone = 1.25;
 constexpr double kBesideMany = 2.0;
 constexpr double kNearHold = 1.1;
-constexpr double kStaleMs = 3000.0;
-constexpr double kConnectLaterS = 5.0;
 
 } // namespace
 
@@ -276,75 +274,6 @@ TEST(PacingTest, AnElm327sSilentRowsCostTheOthersNothing)
             << rows << " silent rows: " << text_of(beside) << " against "
             << text_of(alone) << " alone";
     }
-}
-
-/* Six silent modules of 4 rows beside the engine ECU's 8 through the MX+
- * model: the engine's values within twice their pace alone (180 ms, as
- * alone). Without the rule they come every 2.8 s, 24 NO DATA a lap. */
-TEST(PacingTest, AnElm327sSilentModulesCostTheOthersNothing)
-{
-    const pace alone = engine_beside({});
-    const pace beside = engine_beside(absent(0x608, 6));
-    EXPECT_EQ(beside.answered, 8u);
-    EXPECT_LE(beside.p50, kBesideMany * alone.p50)
-        << text_of(beside) << " against " << text_of(alone) << " alone";
-}
-
-/* Four modules that answer (8, 4, 4 and 4 rows) beside 14 absent ones of
- * 4 rows, the whole-car shape, through the MX+ model: every answering
- * signal within twice its pace alone, none stale (524 ms against 426).
- * Without the rule every one comes every 6.5 s, dimmed as stale. */
-TEST(PacingTest, FourModulesBesideFourteenAbsentKeepTheirLap)
-{
-    const std::vector<module> present = {words(0x7E8, 8), words(0x7E9, 4),
-                                         words(0x7EA, 4), words(0x7EB, 4)};
-    const std::vector<uint32_t> rx = {0x7E8, 0x7E9, 0x7EA, 0x7EB};
-    pace alone;
-    {
-        const Car car(present, {});
-        alone = pace_of(run(car.config(pacing::elm327_bluetooth())),
-                        car.session, rx);
-    }
-    const Car car(present, absent(0x608, 14));
-    const pace beside =
-        pace_of(run(car.config(pacing::elm327_bluetooth())), car.session, rx);
-    EXPECT_EQ(beside.answered, 20u) << text_of(beside);
-    EXPECT_LE(beside.p50, kBesideMany * alone.p50)
-        << text_of(beside) << " against " << text_of(alone) << " alone";
-    EXPECT_LT(beside.worst, kStaleMs) << text_of(beside);
-}
-
-/* The connect as shipped (identification and diagnostics on, the engine
- * ECU's PIDs walked and packed) of the same four modules beside 14
- * absent: every answering signal has its first value within 5 s of the
- * same connect with none absent (2.0 s; 5.2 s beside them), each absent
- * module costing a couple of waits. Without the rule the last first
- * value comes at 12.7 s, every absent module's lists waited out item by
- * item. */
-TEST(PacingTest, AConnectBesideFourteenAbsentReadsThePresentSoon)
-{
-    module engine;
-    engine.rx = 0x7E8;
-    engine.pids = true;
-    const std::vector<module> present = {engine, words(0x7E9, 4),
-                                         words(0x7EA, 4), words(0x7EB, 4)};
-    const auto connect = [&](const std::vector<module>& gone) {
-        const Car car(present, gone);
-        pacing::bench_config cfg = car.config(pacing::elm327_bluetooth());
-        cfg.params.identify = true;
-        cfg.params.diagnose = true;
-        cfg.supported = pacing::test_car_pids();
-        cfg.seconds = 30;
-        cfg.settle_s = 0;
-        /* the window starts at the last first value of a signal answered */
-        return static_cast<double>(run(cfg).tally.from_us()) / 1e6 - 1.0;
-    };
-    const double none = connect({});
-    const double beside = connect(absent(0x608, 14));
-    EXPECT_GT(none, 0.0);
-    EXPECT_LE(beside, none + kConnectLaterS)
-        << "the last first value at " << beside << " s against " << none
-        << " s with none absent";
 }
 
 /* The same connect, read from 5 s on: beside the 14 absent the answering

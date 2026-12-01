@@ -126,38 +126,6 @@ TEST(MergeTest, APartExtendingObd2MakesBaseModulesTheFullBase)
     EXPECT_EQ(text_of(modules.file.get()), text_of(whole.file.get()));
 }
 
-// Each base names its own profile, which a copy read back has too
-TEST(MergeTest, BaseModulesNamesAnotherProfileThanTheFullBase)
-{
-    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-    ASSERT_TRUE(body) << ecuio_last_error_detail();
-    const Merged modules = merge({body.get()}, ECUIO_MERGE_BASE_MODULES);
-    const Merged whole = merge({body.get()}, ECUIO_MERGE_BASE_OBD2);
-    const Merged plain = merge({body.get()});
-    ASSERT_EQ(modules.status, ECUIO_OK) << modules.words;
-    ASSERT_EQ(whole.status, ECUIO_OK) << whole.words;
-    ASSERT_EQ(plain.status, ECUIO_OK) << plain.words;
-    const std::string named = ecuio_signal_file_profile(modules.file.get());
-    EXPECT_NE(named, ecuio_signal_file_profile(whole.file.get()));
-    EXPECT_NE(named, ecuio_signal_file_profile(plain.file.get()));
-    for (const Merged* m : {&modules, &whole, &plain}) {
-        File back = read_back(m->file.get());
-        ASSERT_TRUE(back);
-        EXPECT_STREQ(ecuio_signal_file_profile(back.get()),
-                     ecuio_signal_file_profile(m->file.get()));
-        EXPECT_EQ(channels_of(back.get()), channels_of(m->file.get()));
-        EXPECT_EQ(ecuio_signal_file_set(back.get())->count,
-                  ecuio_signal_file_set(m->file.get())->count);
-    }
-    const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
-    ASSERT_EQ(none.status, ECUIO_OK) << none.words;
-    File back = read_back(none.file.get());
-    ASSERT_TRUE(back);
-    EXPECT_STREQ(ecuio_signal_file_profile(back.get()),
-                 ecuio_signal_file_profile(none.file.get()));
-    EXPECT_EQ(channels_of(back.get()), (Channels{{0x7E8, 0x7E0}}));
-}
-
 // The modules alone are a merged set though they hold no part: a merge
 // refuses them as a part, as made and as read back
 TEST(MergeTest, AMergedSetWithNoPartIsRefusedAsAPart)

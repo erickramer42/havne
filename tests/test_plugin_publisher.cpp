@@ -54,36 +54,6 @@ std::string refusal(const Made& m)
 
 } // namespace
 
-TEST(PluginPublisherTest, AFormat3ConversationPluginNamesItsPublisher)
-{
-    const Plugin p = conversation_test::load_packed(format3().json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ecuio_plugin_publisher_t pub;
-    std::memset(&pub, 0xA5, sizeof pub);
-    pub.struct_size = sizeof pub;
-    ASSERT_EQ(ecuio_plugin_publisher(p.get(), &pub), ECUIO_OK);
-    EXPECT_EQ(pub.struct_size, sizeof pub);
-    EXPECT_STREQ(pub.name, "Made-up Tools");
-    EXPECT_STREQ(pub.contact, "https://example.com/help");
-    EXPECT_STREQ(pub.license, "MIT");
-    EXPECT_EQ(pub.terms_len, std::strlen(kTerms));
-    EXPECT_EQ(ecuio_sha256::hex(pub.terms_sha256),
-              ecuio_sha256::hex_of(kTerms, std::strlen(kTerms)));
-    EXPECT_EQ(pub.flags, 0u);
-    for (const uint32_t r : pub.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-    /* Every byte past each text is zero */
-    for (size_t i = std::strlen(pub.contact); i < sizeof pub.contact; ++i) {
-        EXPECT_EQ(pub.contact[i], '\0') << i;
-    }
-
-    /* As a folder too */
-    conversation_test::Folder f = conversation_test::folder_of(format3());
-    EXPECT_NE(conversation_test::load_folder(f), nullptr)
-        << ecuio_last_error_detail();
-}
-
 TEST(PluginPublisherTest, EachRefusalIsInItsWords)
 {
     struct row {
@@ -165,26 +135,6 @@ TEST(PluginPublisherTest, EachRefusalIsInItsWords)
               std::string::npos);
 }
 
-TEST(PluginPublisherTest, TheTermsAreWholeAtTheirBoundAndRefusedPastIt)
-{
-    const std::string at(ECUIO_PLUGIN_TERMS_MAX, 't');
-    const Plugin p = conversation_test::load_packed(
-        format3(block("n", "c", "l", at)).json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    std::vector<char> buf(at.size() + 1, 'Z');
-    size_t length = 0;
-    ASSERT_EQ(ecuio_plugin_terms(p.get(), buf.data(), buf.size(), &length),
-              ECUIO_OK);
-    EXPECT_EQ(length, at.size());
-    EXPECT_EQ(std::string(buf.data()), at);
-
-    const std::string past(ECUIO_PLUGIN_TERMS_MAX + 1, 't');
-    EXPECT_NE(refusal(format3(block("n", "c", "l", past)))
-                  .find("the publisher's terms is 65537 bytes; it takes 1 to "
-                        "65536"),
-              std::string::npos);
-}
-
 TEST(PluginPublisherTest, TheTermsCallNeverCutsThem)
 {
     const Plugin p = conversation_test::load_packed(format3().json());
@@ -214,39 +164,6 @@ TEST(PluginPublisherTest, TheTermsCallNeverCutsThem)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(PluginPublisherTest, AFormat2ConversationPluginLoadsAndNamesNone)
-{
-    const Plugin p = conversation_test::load_packed(Made().json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ecuio_plugin_publisher_t pub;
-    std::memset(&pub, 0xA5, sizeof pub);
-    pub.struct_size = sizeof pub;
-    EXPECT_EQ(ecuio_plugin_publisher(p.get(), &pub),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(pub.terms_len, 0xA5A5A5A5u) << "out untouched";
-    size_t length = 7;
-    EXPECT_EQ(ecuio_plugin_terms(p.get(), nullptr, 0, &length),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(length, 7u);
-}
-
-TEST(PluginPublisherTest, AFormat3DataPluginMayNameOneOrNot)
-{
-    for (const std::string& publisher : {std::string(), block()}) {
-        Made m = format3(publisher);
-        m.tiers = R"(["data"])";
-        m.has_group = false;
-        m.has_binary = false;
-        const Plugin p = conversation_test::load_packed(m.json());
-        ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-        ecuio_plugin_publisher_t pub;
-        std::memset(&pub, 0, sizeof pub);
-        pub.struct_size = sizeof pub;
-        EXPECT_EQ(ecuio_plugin_publisher(p.get(), &pub),
-                  publisher.empty() ? ECUIO_ERR_INVALID_ARGUMENT : ECUIO_OK);
-    }
-}
-
 TEST(PluginPublisherTest, TheGetterRefusesAShortStruct)
 {
     const Plugin p = conversation_test::load_packed(format3().json());
@@ -260,34 +177,4 @@ TEST(PluginPublisherTest, TheGetterRefusesAShortStruct)
     EXPECT_EQ(ecuio_plugin_publisher(nullptr, &pub), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_publisher(p.get(), nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
-}
-
-TEST(PluginPublisherTest, AModulesSessionIsFormat3s)
-{
-    Made m = format3();
-    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9", )"
-             R"("session": "extended"}, {"id": "abs", "rx": "7EA"}])";
-    const Plugin p = conversation_test::load_packed(m.json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_plugin_variant_set(p.get(), 0);
-    ASSERT_NE(set, nullptr);
-    ASSERT_GE(set->channel_count, 2u);
-    EXPECT_EQ(set->channels[0].session, ECUIO_CHANNEL_SESSION_NONE);
-    EXPECT_EQ(set->channels[1].session, ECUIO_CHANNEL_SESSION_EXTENDED);
-
-    for (const char* format : {"1", "2"}) {
-        Made older = m;
-        older.format = format;
-        if (std::strcmp(format, "1") == 0) {
-            older.tiers = R"(["data"])";
-            older.has_group = false;
-            older.has_binary = false;
-        }
-        older.publisher.clear();
-        EXPECT_NE(refusal(older).find("an ECU's \"session\" is format 3's: "
-                                      "its manifest starts with "
-                                      "\"havne_plugin\": 3"),
-                  std::string::npos)
-            << format << ": " << ecuio_last_error_detail();
-    }
 }

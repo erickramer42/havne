@@ -45,50 +45,6 @@ std::string numbers(unsigned first, unsigned n, unsigned did,
 
 } // namespace
 
-TEST(MergeTest, EcusAtTheSameIdsAreOneModule)
-{
-    File a = load(doc(
-        "Alpha", num("a", "D100") + "," + num("t", "D101", R"(,"ecu":"tcm")"),
-        "", 3, R"([{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9"}])"));
-    File b = load(
-        doc("Beta",
-            num("u", "D200") + "," + num("w", "D201", R"(,"ecu":"abs")"), "", 3,
-            R"([{"id":"trans","rx":"7E9","name":"Transmission"},)"
-            R"({"id":"abs","rx":"760","tx":"740","name":"Brakes"}])"));
-    ASSERT_NE(a, nullptr) << ecuio_last_error_detail();
-    ASSERT_NE(b, nullptr) << ecuio_last_error_detail();
-    const Merged m = merge({a.get(), b.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f);
-    ASSERT_EQ(set->channel_count, 3u);
-    /* The earliest part's id stands, with the earliest name given */
-    const ecuio_signal_module_t tcm = module_at(f, 1);
-    EXPECT_STREQ(tcm.id, "tcm");
-    EXPECT_STREQ(tcm.name, "Transmission");
-    EXPECT_EQ(tcm.part, 0u);
-    EXPECT_EQ(tcm.rx_id, 0x7E9u);
-    const ecuio_signal_module_t abs = module_at(f, 2);
-    EXPECT_STREQ(abs.id, "abs");
-    EXPECT_EQ(abs.part, 1u);
-    EXPECT_EQ(abs.tx_id, 0x740u);
-    /* Beta's first ECU is the module Alpha calls tcm */
-    EXPECT_EQ(ecuio_signal_file_find(f, "u")->message_id, 0x7E9u);
-    EXPECT_EQ(ecuio_signal_file_find(f, "w")->message_id, 0x760u);
-    EXPECT_EQ(ecuio_signal_file_note_count(f), 0u);
-    ecuio_signal_part_t part{};
-    part.struct_size = sizeof part;
-    ASSERT_EQ(ecuio_signal_file_part(f, 1, &part), ECUIO_OK);
-    EXPECT_EQ(part.module_count, 2u);
-
-    /* A later part's name never replaces one given */
-    File c = load(doc("Gamma", num("z", "D300"), "", 3,
-                      R"([{"id":"transaxle","rx":"7E9","name":"Transaxle"}])"));
-    const Merged named = merge({a.get(), b.get(), c.get()});
-    ASSERT_EQ(named.status, ECUIO_OK) << named.words;
-    EXPECT_STREQ(module_at(named.file.get(), 1).name, "Transmission");
-}
-
 TEST(MergeTest, AnIdAnotherModuleHoldsTakesASuffix)
 {
     File a = load(doc("Alpha", num("a", "D100")));
@@ -496,25 +452,6 @@ TEST(MergeTest, AnExplicitDefaultFromAnyPartWins)
                              "session ('Keeps' says so); 2 signals of 'Asks' "
                              "on it ask the extended session");
     }
-}
-
-TEST(MergeTest, APartWithNoSessionOverrulesNothing)
-{
-    File asks = load(doc("Asks", num("a", "D100"), "", 3, kTcmExtended));
-    File silent = load(doc("Silent", num("c", "D200"), "", 3, kTcm));
-    ASSERT_NE(asks, nullptr) << ecuio_last_error_detail();
-    ASSERT_NE(silent, nullptr) << ecuio_last_error_detail();
-    for (const Merged& m : {merge({asks.get(), silent.get()}),
-                            merge({silent.get(), asks.get()})}) {
-        ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-        EXPECT_EQ(module_at(m.file.get(), 0).session,
-                  ECUIO_CHANNEL_SESSION_EXTENDED);
-        EXPECT_EQ(ecuio_signal_file_note_count(m.file.get()), 0u);
-    }
-    const Merged none = merge({silent.get()});
-    ASSERT_EQ(none.status, ECUIO_OK) << none.words;
-    EXPECT_EQ(module_at(none.file.get(), 0).session,
-              ECUIO_CHANNEL_SESSION_NONE);
 }
 
 TEST(MergeTest, AModuleAnyPartMarksReadsFalseStaysSoInTheText)

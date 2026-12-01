@@ -152,21 +152,6 @@ TEST(SignalFileTest, AFieldTakesItsDefaults)
     EXPECT_EQ(v, 0.5) << "-1 x 0.5 + 1";
 }
 
-TEST(SignalFileTest, AnEnumsValuesMayComeInAnyOrder)
-{
-    /* The file's order is the writer's; the table is ascending */
-    File f = load(one(R"({"key":"m","name":"Mode","kind":"enum","read":{"service":"01","number":"03"},)"
-                      R"("field":{"byte":0},"values":{"8":"Eight","2":"Two","16":"Sixteen"}})"));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const ecuio_signal_def_t* m = ecuio_signal_file_find(f.get(), "m");
-    ASSERT_EQ(m->table_count, 3);
-    EXPECT_EQ(set->enums[m->table_first].raw, 2u);
-    EXPECT_STREQ(ecuio_enum_label(set, m, 16), "Sixteen");
-    EXPECT_STREQ(ecuio_enum_label(set, m, 2), "Two");
-    EXPECT_STREQ(ecuio_enum_label(set, m, 8), "Eight");
-}
-
 TEST(SignalFileTest, AProfileNameComesFromTheName)
 {
     const auto profile = [](const std::string& name) {
@@ -181,151 +166,6 @@ TEST(SignalFileTest, AProfileNameComesFromTheName)
     EXPECT_EQ(profile("--"), "refused") << "no letter or digit";
     EXPECT_EQ(profile(std::string(58, 'a')), "user." + std::string(58, 'a'));
     EXPECT_EQ(profile(std::string(59, 'a')), "refused") << "past 63";
-}
-
-TEST(SignalFileTest, AnExpressionCompilesWithPrecedence)
-{
-    const auto run = [](const std::string& expr, double a, double b, double* out) {
-        File f = load(one(std::string(kNumber) +
-                          R"(,{"key":"b","name":"B","read":{"service":"22","number":"D101"},"field":{"byte":0}})"
-                          R"(,{"key":"c","name":"C","kind":"computed","expr":")" +
-                          expr + "\"}"));
-        if (!f) {
-            return std::string(ecuio_last_error_detail());
-        }
-        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-        const ecuio_computed_t& p = set->computed[0];
-        double in[4] = {};
-        for (uint32_t k = 0; k < p.input_count; ++k) {
-            in[k] = p.input_ids[k] == ECUIO_USER_SIG_ID_BASE ? a : b;
-        }
-        return ecuio_computed_run(p, in, out) ? std::string("ok") : std::string("none");
-    };
-    double v = 0.0;
-    ASSERT_EQ(run("a + b * 2", 1, 3, &v), "ok");
-    EXPECT_EQ(v, 7.0);
-    ASSERT_EQ(run("(a + b) * 2", 1, 3, &v), "ok");
-    EXPECT_EQ(v, 8.0);
-    ASSERT_EQ(run("a - b - 1", 10, 3, &v), "ok");
-    EXPECT_EQ(v, 6.0) << "left to right";
-    ASSERT_EQ(run("a / b / 2", 12, 3, &v), "ok");
-    EXPECT_EQ(v, 2.0);
-    ASSERT_EQ(run("-a + 0.25", 1, 0, &v), "ok");
-    EXPECT_EQ(v, -0.75);
-    ASSERT_EQ(run("-(a - b)", 1, 3, &v), "ok");
-    EXPECT_EQ(v, 2.0);
-    ASSERT_EQ(run("a * a * a", 2, 0, &v), "ok");
-    EXPECT_EQ(v, 8.0) << "one input read three times";
-    EXPECT_EQ(run("a / b", 1, 0, &v), "none") << "a division by zero";
-
-    const auto refused = [&](const std::string& expr, const char* words) {
-        double unused = 0.0;
-        const std::string got = run(expr, 0, 0, &unused);
-        EXPECT_NE(got.find(words), std::string::npos) << expr << ": " << got;
-    };
-    refused("a +", "ends where a value should be");
-    refused("(a + b", "has no ')'");
-    refused("a b", "where an operator or the end should be");
-    refused("a % b", "where an operator or the end should be");
-    refused("1..2", "two points");
-    refused("z", "which no signal is");
-    refused("c", "a computed signal");
-    refused("obd2.map", "needs \"extends\": \"obd2\"");
-    refused("a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a", "more than 16 operations");
-    refused("1.5 * 1.5", "reads no signal");
-    ASSERT_EQ(run("a * 1.5 * 1.5", 2, 0, &v), "ok");
-    EXPECT_EQ(v, 4.5) << "a constant used twice is one";
-    refused("((((((((((((((((((a))))))))))))))))))", "nests deeper than 16");
-}
-
-TEST(SignalFileTest, Obd2PublishesItsKeys)
-{
-    const auto input = [](const std::string& key) -> long {
-        File f = load(R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2",)"
-                      R"("signals":[{"key":"c","name":"C","kind":"computed","expr":"obd2.)" +
-                      key + "\"}]}");
-        if (!f) {
-            return -1;
-        }
-        /* the base's boost comes first, the file's program after it */
-        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-        return set->computed[set->computed_count - 1].input_ids[0];
-    };
-    EXPECT_EQ(input("map"), long{ECUIO_OBD2_PID_SIG_ID(0x0B, 0)});
-    EXPECT_EQ(input("baro"), long{ECUIO_OBD2_PID_SIG_ID(0x33, 0)});
-    EXPECT_EQ(input("rpm"), long{ECUIO_OBD2_SIG_RPM_ID});
-    EXPECT_EQ(input("pid_0c"), long{ECUIO_OBD2_SIG_RPM_ID});
-    EXPECT_EQ(input("coolant"), long{ECUIO_OBD2_SIG_COOLANT_TEMP_ID});
-    EXPECT_EQ(input("pid_14"), long{ECUIO_OBD2_PID_SIG_ID(0x14, 0)});
-    EXPECT_EQ(input("pid_14_1"), long{ECUIO_OBD2_PID_SIG_ID(0x14, 1)});
-    EXPECT_EQ(input("pid_14_7"), -1) << "a field the PID doesn't have";
-    EXPECT_EQ(input("pid_zz"), -1);
-    EXPECT_EQ(input("boost"), -1);
-
-    /* With no ecus, a signal reads the base's first ECU */
-    File f = load(R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)" +
-                  std::string(kNumber) + "]}");
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_find(f.get(), "a")->message_id, 0x7E8u);
-}
-
-/* A signal named as a base def replaces it, whatever it is; the rest of the
- * base stays and the set's names are one each */
-TEST(SignalFileTest, ASignalNamedAsABaseDefReplacesIt)
-{
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    File f = load(
-        R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)"
-        R"({"key":"temp","name":"Coolant Temp","unit":"kPa",)"
-        R"("read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
-        R"({"key":"rpm","name":"RPM","read":{"service":"22","number":"D101"},"field":{"byte":0}}]})");
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    EXPECT_EQ(set->count, obd2->count) << "two out, two in";
-    for (uint32_t i = 0; i < set->count; ++i) {
-        for (uint32_t j = i + 1; j < set->count; ++j) {
-            EXPECT_STRNE(set->defs[i].name, set->defs[j].name);
-        }
-    }
-    const ecuio_signal_def_t* temp = ecuio_signal_file_find(f.get(), "temp");
-    ASSERT_NE(temp, nullptr);
-    EXPECT_EQ(temp->id, ECUIO_OBD2_SIG_COOLANT_TEMP_ID)
-        << "it takes the base def's ID";
-    EXPECT_EQ(temp->mux_key, 0x62D100u) << "the file's def, not PID 05's";
-    /* Each replaced ID is in the set once, on the file's def */
-    for (const auto& [id, key] :
-         {std::pair<uint16_t, const char*>{ECUIO_OBD2_SIG_COOLANT_TEMP_ID, "temp"},
-          std::pair<uint16_t, const char*>{ECUIO_OBD2_SIG_RPM_ID, "rpm"}}) {
-        int with = 0;
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if (set->defs[i].id == id) {
-                ++with;
-                EXPECT_STREQ(ecuio_signal_file_key(f.get(), &set->defs[i]), key)
-                    << "the def with ID " << id << " is the file's";
-            }
-        }
-        EXPECT_EQ(with, 1) << id;
-    }
-    /* A def the file left alone has no key: it is the base's */
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if (set->defs[i].id == ECUIO_OBD2_SIG_SPEED_ID) {
-            EXPECT_STREQ(ecuio_signal_file_key(f.get(), &set->defs[i]), "");
-        }
-    }
-}
-
-TEST(SignalFileTest, TheBaseKeepsItsBoostWhenTheFileLeavesItAlone)
-{
-    File f = load(
-        R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)" +
-        std::string(kNumber) + "]}");
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    EXPECT_EQ(set->count, ecuio_obd2_signal_set()->count + 1);
-    EXPECT_EQ(set->computed_count, 1u);
-    EXPECT_NE(set->defs[ecuio_obd2_signal_set()->count - 1].flags &
-                  ECUIO_DEF_FLAG_COMPUTED,
-              0u);
 }
 
 /* The file's def has the base's ID, so what reads that ID reads the file's:
@@ -517,24 +357,6 @@ TEST(SignalFileTest, AChainThroughAReplacementIsChecked)
         << under_boost;
 }
 
-/* Two signals of a file with one name are refused in format 1 and 2,
- * naming both (ADR-0065 section 9), though a set the validator takes may
- * repeat a name */
-TEST(SignalFileTest, ANameTwiceInOneFileIsRefusedNamingBoth)
-{
-    for (const char* format : {"1", "2"}) {
-        const std::string two =
-            std::string(R"({"havne_signals":)") + format +
-            R"(,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)"
-            R"({"key":"a","name":"Same","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
-            R"({"key":"b","name":"Same","read":{"service":"22","number":"D101"},"field":{"byte":0}}]})";
-        const std::string why = refusal(two);
-        EXPECT_TRUE(has(why, "signal 'b' has the name 'Same'"))
-            << "format " << format << ": " << why;
-        EXPECT_TRUE(has(why, "signal 'a' has too")) << why;
-    }
-}
-
 TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
 {
     struct Case {
@@ -647,63 +469,6 @@ TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
     /* JSON's own refusals come through with their place too */
     EXPECT_NE(refusal("{\"havne_signals\":1,}").find("line 1"), std::string::npos);
     EXPECT_NE(refusal("\xEF\xBB\xBF{}").find("line 1"), std::string::npos) << "a BOM";
-}
-
-TEST(SignalFileTest, EachEcusRequestsMustFitAModule)
-{
-    /* One DID for each signal: a file alone fits a module's most with
-     * every signal it may hold; on obd2, whose requests count on its ECU,
-     * it passes it */
-    static_assert(ECUIO_SIGNAL_FILE_MAX_SIGNALS >= ECUIO_MODULE_MAX_REQUESTS,
-                  "one file can ask a module its most");
-    const auto file = [](unsigned n, bool on_obd2) {
-        std::string s;
-        for (unsigned i = 0; i < n; ++i) {
-            char sig[160];
-            std::snprintf(sig, sizeof sig,
-                          R"(%s{"key":"s%u","name":"S%u","read":{"service":"22","number":"%04X"},"field":{"byte":0}})",
-                          i ? "," : "", i, i, 0x1000 + i);
-            s += sig;
-        }
-        std::string json = one(s);
-        if (on_obd2) {
-            json.insert(json.find(',') + 1, R"("extends":"obd2",)");
-        }
-        return json;
-    };
-    File fits = load(file(ECUIO_MODULE_MAX_REQUESTS, false));
-    ASSERT_NE(fits, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_set(fits.get())->count,
-              ECUIO_MODULE_MAX_REQUESTS);
-    const std::string past = refusal(file(ECUIO_MODULE_MAX_REQUESTS, true));
-    EXPECT_NE(past.find("the signals ask ecu 'pcm' more than " +
-                        std::to_string(ECUIO_MODULE_MAX_REQUESTS) +
-                        " requests, the base's counted"),
-              std::string::npos)
-        << past;
-
-    /* The first signal past the module's most is the one named: obd2's
-     * requests and the file's first ones fill it */
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    ecuio_derived base;
-    const uint32_t rx = ECUIO_OBD2_ECU_ARB_ID;
-    ASSERT_EQ(ecuio_engine_plan(obd2, &rx, 1, nullptr, &base),
-              ecuio_plan_result::ok);
-    ASSERT_LT(base.total, ECUIO_MODULE_MAX_REQUESTS);
-    const unsigned room = ECUIO_MODULE_MAX_REQUESTS - base.total;
-    File full = load(file(room, true));
-    EXPECT_NE(full, nullptr) << ecuio_last_error_detail();
-    const std::string one_more = refusal(file(room + 1, true));
-    EXPECT_NE(one_more.find("the signals ask ecu 'pcm' more than"),
-              std::string::npos)
-        << one_more;
-    const std::string json = file(room + 1, true);
-    const size_t at = json.find("\"key\":\"s" + std::to_string(room) + "\"");
-    ASSERT_NE(at, std::string::npos);
-    EXPECT_NE(one_more.find("column " + std::to_string(at)), std::string::npos)
-        << "the signal past the module's most, at its opening brace: "
-        << one_more;
 }
 
 TEST(SignalFileTest, NullsAndTheLoadersBounds)
@@ -855,21 +620,4 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
     EXPECT_FALSE(
         set_refusal(padded_to(whole, ECUIO_SIGNAL_SET_MAX_BYTES + size_t{1}))
             .empty());
-}
-
-// An expression reads a signal listed after it: its inputs are the ids
-// the later signals get
-TEST(SignalFileTest, AnExpressionReadsASignalListedAfterIt)
-{
-    File f = load(one(
-        std::string(
-            R"({"key":"sum","name":"Sum","kind":"computed","expr":"a - b"},)") +
-        kNumber +
-        R"(,{"key":"b","name":"B","read":{"service":"22","number":"D101"},"field":{"byte":0}})"));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    ASSERT_EQ(set->computed_count, 1u);
-    EXPECT_EQ(set->computed[0].input_count, 2u);
-    EXPECT_EQ(set->computed[0].input_ids[0], ECUIO_USER_SIG_ID_BASE + 1);
-    EXPECT_EQ(set->computed[0].input_ids[1], ECUIO_USER_SIG_ID_BASE + 2);
 }

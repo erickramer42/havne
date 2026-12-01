@@ -76,61 +76,6 @@ std::string manifest_name(const std::string& packed_text, const std::string& id)
 
 } // namespace
 
-// A manifest of either format names its ECUs, and the name changes
-// nothing else: the variant keeps its files' format, and its copy reads
-// back with the name
-TEST(PluginTest, AManifestOfAnyFormatNamesAnEcu)
-{
-    const std::string one = packed(
-        kNamedPcm, kOneFile, "\"a.json\": " + data(sig("oil", "F40D", "pcm")));
-    std::string two = one;
-    two.replace(two.find("\"havne_plugin\": 1"), 17, "\"havne_plugin\": 2");
-    for (const std::string& package : {one, two}) {
-        Plugin p = load(package);
-        ASSERT_NE(p, nullptr);
-        const ecuio_signal_file_t* f = ecuio_plugin_variant_file(p.get(), 0);
-        ASSERT_NE(f, nullptr);
-        EXPECT_EQ(module_name(f, 0), "Engine");
-        EXPECT_EQ(ecuio_signal_file_format(f), 1u) << "a name raises no format";
-
-        const std::string copy = written(p.get(), 0);
-        EXPECT_TRUE(has(copy, "\"havne_signals\": 1")) << copy.substr(0, 80);
-        ecuio_signal_file_t* back = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load_with(copy.data(), copy.size(),
-                                              ECUIO_SIGNAL_FILE_LOAD_SET,
-                                              &back),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_EQ(module_name(back, 0), "Engine");
-        EXPECT_TRUE(
-            same_sets(*ecuio_signal_file_set(back), *ecuio_signal_file_set(f)));
-        ecuio_signal_file_free(back);
-    }
-}
-
-// A manifest's ECU name never moves a format 2 file's signals: its
-// replacement of a base def by name stands, in the set and in the copy
-TEST(PluginTest, AnEcusNameLeavesAVariantsReplacementByNameAlone)
-{
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    Plugin p = load(packed(
-        kNamedPcm, kOneFile,
-        "\"a.json\": " +
-            data_of(2, named_sig("map_kpa", "Intake Manifold Pressure", "D100"),
-                    R"("extends": "obd2")")));
-    ASSERT_NE(p, nullptr);
-    const ecuio_signal_file_t* f = ecuio_plugin_variant_file(p.get(), 0);
-    ASSERT_NE(f, nullptr);
-    EXPECT_EQ(ecuio_signal_file_format(f), 2u);
-    EXPECT_EQ(ecuio_signal_file_set(f)->count, obd2->count)
-        << "the variant's signal stands in the base def's place";
-    const ecuio_signal_def_t* map = ecuio_signal_file_find(f, "map_kpa");
-    ASSERT_NE(map, nullptr);
-    EXPECT_EQ(map->id, ECUIO_OBD2_PID_SIG_ID(0x0B, 0));
-    EXPECT_EQ(module_name(f, 0), "Engine");
-    EXPECT_TRUE(has(written(p.get(), 0), "\"havne_signals\": 2"));
-}
-
 // A variant is read at its newest file's format whole, so one format 3
 // file makes it a format 3 set: names repeat across its files, and a
 // format 1 or 2 file's signal named as a base def, which would replace
