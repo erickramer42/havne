@@ -121,6 +121,19 @@ if(MSVC)
         set_property(GLOBAL APPEND PROPERTY JOB_POOLS app_link=${HAVNE_LINK_JOBS})
         set(CMAKE_JOB_POOL_LINK app_link)
     endif()
+    # sccache replays a hit's /showIncludes from the checkout that compiled it first
+    if(CMAKE_GENERATOR MATCHES "^Ninja" AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache")
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+        if(Python3_Interpreter_FOUND)
+            foreach(_lang C CXX)
+                if(CMAKE_${_lang}_COMPILER_LAUNCHER)
+                    set(CMAKE_${_lang}_COMPILER_LAUNCHER ${Python3_EXECUTABLE} -I
+                        ${CMAKE_SOURCE_DIR}/scripts/ninja_deps.py run ${CMAKE_SOURCE_DIR}
+                        ${CMAKE_${_lang}_COMPILER_LAUNCHER})
+                endif()
+            endforeach()
+        endif()
+    endif()
 endif()
 
 # Compiler warnings for every first-party target: core, the surrogate,
