@@ -2063,7 +2063,7 @@ jobs:
       matrix:
         include:
           - { arch: x86_64, debarch: amd64, runner: ubuntu-22.04 }
-          - { arch: aarch64, debarch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: aarch64, debarch: arm64, runner: ubuntu-22.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
@@ -2094,6 +2094,8 @@ jobs:
             "bash packaging/linux/make-core-packages.sh $VERSION-ci build-packages dist" 'dist/*'
 
       - name: Build, install and use
+        env:
+          GLIBC_MAX: '2.35'
         run: |
           bash packaging/linux/make-core-packages.sh "$VERSION" build-packages dist
           bash tests/package_check.sh dist "$VERSION"

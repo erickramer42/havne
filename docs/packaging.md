@@ -80,7 +80,10 @@ after it starts on the offscreen platform.
   glibc 2.38. One built on a newer distribution is for checking the
   packing. With `GLIBC_MAX` set (CI and the release: 2.35 for x86_64,
   2.39 for aarch64), the pack fails when any file in the AppDir needs a
-  later `GLIBC_` version (`objdump -T`), naming the file.
+  later `GLIBC_` version (`objdump -T`), naming the file. The Qt-free
+  files (the core packages and the wheel) need no Qt kit, so both
+  architectures build them on Ubuntu 22.04 (`ubuntu-22.04-arm` for
+  aarch64) and run on glibc 2.35 or later.
 - **Some libraries come from the system:** linuxdeploy's exclude list
   leaves out what every desktop has. Those are OpenGL (libGL, libGLX
   and libEGL, which belong to the machine's graphics driver),
@@ -123,7 +126,9 @@ headers stay out).
   does the same by hand (Ubuntu: `sudo apt install reprotest diffoscope`).
 - **The checks** in the script: the stripped `havne-cli` keeps its
   build ID and the three probes, has no debug info left and a debug link;
-  no internal header ships; no file names the build's folders.
+  no internal header ships; no file names the build's folders; with
+  `GLIBC_MAX` set (CI and the release: 2.35), no shipped binary needs a
+  later `GLIBC_` version, naming the file that does.
   `tests/package_check.sh <out dir> <version>` (needs `sudo`, `gdb` and
   `pkg-config`) installs both debs, runs `havne-cli`, builds
   `tests/package/consumer.c` through `find_package`, `pkg-config` and
@@ -161,15 +166,16 @@ A version tag publishes these downloads through
 - **Linux x86_64 and 64-bit ARM (aarch64),** for each the AppImage
   ([Linux: the AppImage](#linux-the-appimage)), and core alone as a deb
   and a tarball ([Linux: the core packages](#linux-the-core-packages)),
-  built on the oldest Ubuntu each architecture builds on: x86_64 on
-  22.04, so they run where glibc is 2.35 or later; aarch64 on 24.04,
-  where it is 2.39 or later (on a Raspberry Pi, the 64-bit Raspberry Pi
-  OS 13). The
+  built on the oldest Ubuntu each can build on: the core packages on
+  22.04 for both architectures, so they run where glibc is 2.35 or
+  later; the AppImage on 22.04 for x86_64 (2.35 or later) and on 24.04
+  for aarch64, where it is 2.39 or later (on a Raspberry Pi, the 64-bit
+  Raspberry Pi OS 13). The
   AppImage is `havne-<version>-<arch>.AppImage`, AppImage's
   Name-Version-arch convention.
 - **The Python wheel,** one for Windows x64
   (`havne-<version>-py3-none-win_amd64.whl`), Linux x86_64 and aarch64
-  (`manylinux_2_35` and `manylinux_2_39`: glibc 2.35 and 2.39 or later) and macOS arm64 (13.0 or
+  (`manylinux_2_35`: glibc 2.35 or later) and macOS arm64 (13.0 or
   later): the `havne` package with core's shared library, the Visual
   C++ runtime linked into it, and on Windows both J2534 surrogates
   ([ADR-0053](adr/0053-python-bindings.md)). An `-rcN` tag's wheel is
@@ -305,14 +311,16 @@ that each hold `build`, `build-win32` and `dist`.
   `HAVNE_CERT_SHA256` overrides the pin, so a throwaway key runs the
   same checks. A last step writes the APK's component list
   (`sbom.py apk`).
-- **`linux`: build and pack** (Ubuntu 22.04 on x86_64, 24.04 on
-  the ARM runner). Qt as `linux-appimage`, the app built and packed by
-  `make-appimage.sh`, dated by the commit, then
-  `make-core-packages.sh`: the same scripts and checks CI ran on the
-  commit.
-- **`windows`, `linux`, `macos`: the wheel.** `packaging/python/make_wheel.py`
+- **`linux`: build and pack the AppImage** (Ubuntu 22.04 on x86_64,
+  24.04 on the ARM runner). Qt as `linux-appimage`, the app built and
+  packed by `make-appimage.sh`, dated by the commit: the same script and
+  checks CI ran on the commit.
+- **`linux-core`: the packages and the wheel** (Ubuntu 22.04 on x86_64,
+  `ubuntu-22.04-arm` on aarch64, no Qt). `make-core-packages.sh` with
+  `GLIBC_MAX` 2.35, dated by the commit, as `linux-packages`.
+- **`windows`, `linux-core`, `macos`: the wheel.** `packaging/python/make_wheel.py`
   packs each platform's wheel under its tag (`win_amd64` with both
-  surrogates; `manylinux_2_35_x86_64` and `manylinux_2_39_aarch64`, the runner's glibc, from `make-core-packages.sh`'s
+  surrogates; `manylinux_2_35_x86_64` and `manylinux_2_35_aarch64`, the runner's glibc, from `make-core-packages.sh`'s
   tree, its debug info stripped; `macosx_13_0_arm64`) and refuses a
   library that doesn't fit it. `check_wheel.py` then installs it into a
   fresh venv and runs `read_pids.py mock://` through it, under
