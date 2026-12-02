@@ -6,11 +6,11 @@
 PR per release from `dev`, or a `hotfix/*` PR, and a push to its
 branch cancels the PR's run it supersedes. The push its merge makes to
 `main` runs again, and that run is the one the release job reads.
-Pushes to `dev` and feature branches get no run: a feature branch is
-checked locally (`scripts/verify.sh`, the cross-arch subset, WSL where
-it applies) and merged into `dev`, and a manual run on `dev` checks the
-platforms only CI has (macOS, iOS, Android, the sanitizers) between
-releases. `codeql.yml` follows the same PRs and pushes. `repro-windows.yml`
+Pushes to `dev` and feature branches get no run: a feature branch takes
+a manual run, which skips macOS, iOS, Android, the Linux packages, the
+sanitizers and fuzz unless
+`-f deep=true` (or `macos_repeat`) asks for them, and is merged into
+`dev`; the manual run on `dev` and the PR to `main` run every job. `codeql.yml` follows the same PRs and pushes. `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`; the zips are reported). It runs on a
