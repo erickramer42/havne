@@ -385,3 +385,10 @@ validator accepts that bit and refuses any other. `reserved[0]` stays
 earmarked for the unit's quantity, and `reserved[2..5]` stay free.
 
 Note of 2026-11-16: the set's layout is 5 ([ADR-0065](0065-car-sized-profile.md)): `ecuio_channel_decl_t` is 16 bytes, `flags` and `reserved` after the IDs, both zero.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`SignalsTest.ValidatorRefusesANameOrUnitAFormulaWouldStart` is part of
+`SignalsTest.ValidatorAcceptsExactlyWhatTheDecoderDecodes`;
+`SignalsTest.ValidatorRefusesEveryNonzeroReservedByte` is part of
+`SignalsTest.ValidatorAcceptsExactlyWhatTheDecoderDecodes`.

@@ -578,3 +578,18 @@ last at 0xE0, so a Service 01 signal read there is listed as not sent
 while the same PID on the engine ECU is sent; a channel with no Service
 01 signal isn't walked. The mock still sends PIDs on 0x7E8 alone, and
 reads diagnostics there alone. `CoreTest.TheMockDeclaresTheSetsOtherEcusWhichSupportNoPid`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`PidSupportTest.AChainEndedEarlyMarksEveryLaterPidUnsupported` is part
+of `PidSupportTest.TheBitmapsMarkTheirClearPidsUnsupported`;
+`Obd2TableTest.TheFakeEcuAnswersEachSupportedPidWithItsLength` is part
+of `Obd2TableTest.EveryObd2DefMatchesItsRow`;
+`Elm327SessionTest.PackingResumesAfterTheEcuWentQuiet` is part of
+`Elm327SessionTest.AnEcuAnsweringOnePidEndsPacking`;
+`CoreTest.TheMockDeclaresTheSetsOtherEcusWhichSupportNoPid` is part of
+`CoreTest.TheMockSendsTheDemoCarsPidsAndDisclaimsTheRest`;
+`CoreTest.TheDemoCarUnderObd2SendsItsValues` is part of
+`CoreTest.TheMockSendsTheDemoCarsPidsAndDisclaimsTheRest`;
+`PidSupportTest.AnUnfinishedWalkJudgesNoRangeItDidntAnswer` is part of
+`PidSupportTest.TheBitmapsMarkTheirClearPidsUnsupported`.

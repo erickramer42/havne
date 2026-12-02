@@ -3017,3 +3017,14 @@ and Python do, through the public dump calls alone.
   identical; 3 when any doesn't, with a stderr line naming it. No ABI
   change: everything it shows is in `ecuio_dump_info_t` and
   `ecuio_dump_range_t`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`WamrBuildTest.AStartFunctionRunsAtInstantiateBeforeAnyLimitIsSet` is
+part of `WamrBuildTest.TheLimitCountsEveryInstruction`;
+`WamrBuildTest.AModulesMemoryComesFromTheAllocatorAsGiven` is part of
+`WamrBuildTest.TheLimitCountsEveryInstruction`;
+`SandboxTest.NothingAModuleDoesPrints` is part of
+`SandboxTest.AnExportedMallocAndFreeAreNeverRun`;
+`SandboxTest.AnInstructionTheBudgetCantCountIsRefused` is part of
+`SandboxTest.ABranchToABlockAlreadyFoundCostsNothing`.

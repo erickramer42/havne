@@ -1338,3 +1338,12 @@ Note of 2026-12-01: cases are folded into tables.
 `.ANewerStretchesAskStalesTheOlderPass` and
 `.AStretchesAskThatCantStartLeavesTheOlderPassAlone`, each part with a
 view of its own over one dense recording.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CsvExportTest.WideASlowColumnsIntervalSetsItsSilence` is part of
+`CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`;
+`CsvExportTest.WideAFarSparserColumnPacesNoSweep` is part of
+`CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`;
+`CsvExportTest.WideTheSparseBoundIsSixteenTimesTheOthersInterval` is
+part of `CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`.
