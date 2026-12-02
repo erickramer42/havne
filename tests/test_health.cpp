@@ -247,7 +247,9 @@ CASE_ROW(identity_text, an_identity_text_in_the_report_fails_it, no_fixture)
               "the file exists already");
 }
 
-void a_name_taken_before_the_rename_leaves_the_others_file_and_no_partial()
+CASE_ROW(identity_text,
+         a_name_taken_before_the_rename_leaves_the_others_file_and_no_partial,
+         no_fixture)
 {
     static fs::path taken;
     Folder f;
