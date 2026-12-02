@@ -2481,7 +2481,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # real bridge. Each qml/tst_*.qml file is a ctest case of its own,
     # QmlTest.<name>, in its own process; offscreen and on the software
     # renderer, so no display or GPU is needed.
-    find_package(Qt6 6.12 COMPONENTS QuickTest REQUIRED)
+    find_package(Qt6 6.12 COMPONENTS QuickTest GuiPrivate REQUIRED)
 
     add_executable(test_qml test_qml.cpp)
     set_target_properties(test_qml PROPERTIES AUTOMOC ON
@@ -2490,7 +2490,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     target_link_libraries(test_qml PRIVATE
         app_ui
         app_uiplugin
-        Qt6::QuickTest
+        Qt6::QuickTest Qt6::GuiPrivate
     )
     # Settings keeps only a real adapter's connect, so its cases connect to
     # havne-cli's ELM327 emulator on every platform

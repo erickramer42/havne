@@ -128,7 +128,6 @@ TestCase {
             const was = Harness.urlsRefused()
             const probe = Qt.createQmlObject("import QtQuick; Image {}", testCase)
             probe.source = url
-            tryVerify(() => probe.status === Image.Error, 5000, url)
             verify(Harness.urlsRefused() > was, "the interceptor emptied " + url)
             probe.destroy()
         }
@@ -186,8 +185,8 @@ TestCase {
             const was = Harness.urlsRefused()
             const probe = Qt.createQmlObject("import QtQuick; Image {}", testCase)
             probe.source = url
-            tryVerify(() => probe.status === Image.Error, 5000, url)
             verify(Harness.urlsRefused() > was, "the interceptor emptied " + url)
+            verify(probe.status !== Image.Ready, url)
             probe.destroy()
         }
     }

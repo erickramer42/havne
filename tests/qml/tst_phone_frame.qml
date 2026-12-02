@@ -143,14 +143,11 @@ PhoneKit {
         find(live, "maximizeChart").clicked()
     }
 
-    // Harness.clickStamped's stamps start here (ms), past any of Qt Quick
-    // Test's own: a test's clicks are each its own window's first
+    // Harness.clickStamped's stamps start here (ms), past Qt Quick Test's own
     readonly property int kStampBase: 100000000
 
-    // A double tap on Live's chart allows a thumb's drift
-    // (DoubleTapHandler): two taps a little apart within the double-click
-    // interval toggle it, two far apart or past the interval don't; a
-    // mouse's two clicks the same way
+    // A double tap on Live's chart allows a thumb's drift: taps a little
+    // apart within the interval toggle it, far apart or past it don't
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift_data() {
         return [{ tag: "taps 30 px apart", gap: 30, late: false, mouse: false, toggles: true },
                 { tag: "taps 100 px apart", gap: 100, late: false, mouse: false, toggles: false },
@@ -173,20 +170,14 @@ PhoneKit {
         const before = live.chartMaximized
         const x = frame.width / 2 - data.gap / 2
         const y = frame.height / 2
-        // Clicks stamped 100 ms apart: Qt Quick Test's own add the
-        // double-click interval to their stamps after each release
-        const press = data.mouse ? ((px, i) => Harness.clickStamped(frame, px, y, kStampBase + 100 * i))
-                                 : ((px, i) => tap(frame, px, y))
-        press(x, 0)
-        if (data.late)
-            wait(Qt.styleHints.mouseDoubleClickInterval + 150)
-        press(x + data.gap, 1)
+        // An unstamped touch takes the wall clock, which a slow frame moves on
+        const later = data.late ? Qt.styleHints.mouseDoubleClickInterval + 150 : 100
+        Harness.clickStamped(frame, x, y, kStampBase, !data.mouse)
+        Harness.clickStamped(frame, x + data.gap, y, kStampBase + later, !data.mouse)
         compare(live.chartMaximized, data.toggles ? !before : before)
     }
 
-    // The viewer's chart and splitter, and Live's splitter, take the same
-    // double tap
-    function test_theViewersChartAndBothSplittersAllowAThumbsDrift() {
+    function openFindings() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
         main.width = 384
@@ -198,20 +189,30 @@ PhoneKit {
         const chart = find(page, "chartFrame")
         tryVerify(() => chart.visible && chart.width > 300, 10000, "the recording opens")
         verify(waitForPolish(main), "laid out")
+        return { main, page, chart }
+    }
+
+    function thumbsDouble(item) {
+        Harness.clickStamped(item, item.width / 2 - 15, item.height / 2, kStampBase, true)
+        Harness.clickStamped(item, item.width / 2 + 15, item.height / 2, kStampBase + 100, true)
+    }
+
+    // The viewer's chart and splitter, and Live's splitter, take the same
+    // double tap
+    function test_theViewersChartAndBothSplittersAllowAThumbsDrift() {
+        const { main, page, chart } = openFindings()
         const keptHeight = page.chartHeight
         page.chartHeight = 300
         const chartSplitter = find(page, "chartSplitter")
         tryVerify(() => chartSplitter.visible, 2000, "the viewer's splitter shows")
         verify(waitForPolish(main), "laid out")
-        tap(chartSplitter, chartSplitter.width / 2 - 15, chartSplitter.height / 2)
-        tap(chartSplitter, chartSplitter.width / 2 + 15, chartSplitter.height / 2)
+        thumbsDouble(chartSplitter)
         compare(page.chartHeight, -1, "the viewer's splitter: taps 30 px apart give the page its own height")
         page.chartHeight = keptHeight
         verify(waitForPolish(main), "laid out")
 
         const before = page.chartMaximized
-        tap(chart, chart.width / 2 - 15, chart.height / 2)
-        tap(chart, chart.width / 2 + 15, chart.height / 2)
+        thumbsDouble(chart)
         compare(page.chartMaximized, !before, "the viewer's chart: taps 30 px apart")
 
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
@@ -224,29 +225,15 @@ PhoneKit {
         const kept = live.listShare
         live.listShare = 0.1
         verify(waitForPolish(main), "laid out")
-        tap(splitter, splitter.width / 2 - 15, splitter.height / 2)
-        tap(splitter, splitter.width / 2 + 15, splitter.height / 2)
+        thumbsDouble(splitter)
         compare(live.listShare, -1, "Live's splitter: taps 30 px apart size the list to its rows")
         live.listShare = kept
     }
 
-    // The maximized viewer's chart is rasterized on the GUI thread (about
-    // 370 ms a paint on the test phone), so the second of two taps lifted
-    // 30 ms apart is handled a frame later. The gap is the events' own
-    // stamps: a real wait between two clicks stamped 30 ms apart stands in
-    // for that frame (the touch case past the interval, stamped as it
-    // happens, checks the other way)
+    // The gap is the events' own stamps: a real wait between two clicks
+    // stamped 30 ms apart stands in for the slow frame of a maximized chart
     function test_theViewersWayBackCountsTheTapsOwnTimes() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
-        const chart = find(page, "chartFrame")
-        tryVerify(() => chart.visible && chart.width > 300, 10000, "the recording opens")
+        const { main, page, chart } = openFindings()
         if (!page.chartMaximized)
             page.refreshPart.toggleMaximized()
         verify(page.chartMaximized, "the chart has the page")
