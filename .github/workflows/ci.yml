@@ -2580,3 +2580,25 @@ jobs:
           name: ios-simulator-smoke
           path: smoke/
           if-no-files-found: ignore
+
+  ci-result:
+    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+            win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
+            linux-build, linux-appimage, linux-packages, android-build, ios-build,
+            macos-app, macos-smoke, ios-simulator-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_result.py
+          sparse-checkout-cone-mode: false
+
+      - name: Judge every job, excusing a macOS or iOS job no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result
