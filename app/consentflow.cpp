@@ -229,8 +229,9 @@ QString outcomeWords(const ecuio_channel_conversation_t& r)
     case ECUIO_UNLOCK_LOST:
         return QStringLiteral("ECU %1: locked again, the session was lost")
             .arg(ecu);
+    default:
+        return {};
     }
-    return {};
 }
 
 } // namespace
