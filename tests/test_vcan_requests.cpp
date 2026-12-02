@@ -12,12 +12,9 @@ TEST_F(SocketCanRequestTest, IdentificationReadsTheVinAcrossFrames)
     Session s("?profile=obd2&probe=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
-                       ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_COMPLETE) != 0;
-        },
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_identity, s.get(), id,
+        [](const auto& x) { return (x.flags & ECUIO_IDENTITY_COMPLETE) != 0; },
         8000ms));
     ASSERT_GT(id.items, 0u);
     EXPECT_EQ(id.list[0].request[0], 0x09);
