@@ -227,6 +227,28 @@ jobs:
             exit "$status"
           fi
 
+  workflow-check:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the workflows' structure and the fuzzer lists
+        run: python3 -P scripts/workflow_check.py check
+
+      - name: Lint the workflows with actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/*.yml
+
+      - name: Fail once aqtinstall 3.4.0 is on PyPI
+        run: |
+          latest=$(curl -fsS https://pypi.org/pypi/aqtinstall/json | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["version"])')
+          echo "aqtinstall on PyPI: $latest"
+          python3 -c 'import sys; v=tuple(int(x) for x in sys.argv[1].split(".")[:3]); sys.exit(1 if v >= (3, 4, 0) else 0)' "$latest"             || { echo "::error::aqtinstall $latest is on PyPI: return the Windows Qt installs to it (docs/ci.md, Temporary workarounds)"; exit 1; }
+
   core-and-tests:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
@@ -2582,7 +2604,7 @@ jobs:
           if-no-files-found: ignore
 
   ci-result:
-    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, test-size, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke]

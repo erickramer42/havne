@@ -84,7 +84,7 @@ libFuzzer, Visual Studio 2022 17.0 or later; nothing else to install):
 
 ```sh
 cmake -B build-fuzz-msvc -A x64 -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF -DECUIO_BUILD_FUZZERS=ON
-cmake --build build-fuzz-msvc --config RelWithDebInfo --target fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp fuzz_vin fuzz_dtc fuzz_sim fuzz_recording fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
+cmake --build build-fuzz-msvc --config RelWithDebInfo --target fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp fuzz_vin fuzz_dtc fuzz_sim fuzz_elm327_emulator fuzz_recording fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
 build-fuzz-msvc/fuzz/RelWithDebInfo/fuzz_decode_signal.exe -max_total_time=60
 ```
 
@@ -98,7 +98,7 @@ runtimes are in `libclang-rt-<major>-dev` on Ubuntu):
 ```sh
 cmake -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHAVNE_BUILD_CORE_ONLY=ON \
   -DBUILD_TESTING=OFF -DECUIO_BUILD_FUZZERS=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
-cmake --build build-fuzz --target fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp fuzz_vin fuzz_dtc fuzz_sim fuzz_recording fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
+cmake --build build-fuzz --target fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp fuzz_vin fuzz_dtc fuzz_sim fuzz_elm327_emulator fuzz_recording fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
 ./build-fuzz/fuzz/fuzz_decode_signal -max_total_time=60
 ```
 
