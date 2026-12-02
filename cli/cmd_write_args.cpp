@@ -1,0 +1,473 @@
+#include "dump_lines.h"
+#include "operation_run.h"
+#include "settings_home.h"
+#include "write_lines.h"
+
+#include "commands.h"
+#include "profile_source.h"
+#include "session_lines.h"
+#include "common.h"
+
+#include "ecuio/core.h"
+#include "ecuio/operation.h"
+#include "ecuio/plugin.h"
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace cmd {
+
+namespace {
+
+enum class Option { other, taken, refused };
+
+struct WriteOption {
+    const char* name;
+    const char* words;
+    const char* WriteArgs::* field;
+};
+
+constexpr WriteOption kWriteOptions[] = {
+    {"--plugin", "--plugin takes one package", &WriteArgs::plugin},
+    {"--operation", "--operation takes one plan's id", &WriteArgs::operation},
+    {"--folder", "--folder takes one folder", &WriteArgs::folder},
+    {"--current", "--current takes one copy's name", &WriteArgs::current},
+    {"--raw", "--raw takes one file", &WriteArgs::raw},
+    {"--security-store", "--security-store takes one file",
+     &WriteArgs::security_store},
+    {"--vehicle", "--vehicle takes one label", &WriteArgs::vehicle},
+};
+
+constexpr size_t kImageFileMost = 64u * 1024u * 1024u;
+
+const char* command_word(cli::WriteKind k)
+{
+    return k == cli::WriteKind::recover ? "recover"
+           : k == cli::WriteKind::flash ? "flash"
+                                        : "restore";
+}
+
+Option value_option(int argc, char** argv, int* i, WriteArgs* a)
+{
+    for (const WriteOption& o : kWriteOptions) {
+        if (std::strcmp(argv[*i], o.name) != 0) {
+            continue;
+        }
+        const char*& to = a->*(o.field);
+        if (to != nullptr || *i + 1 >= argc || argv[*i + 1][0] == '\0') {
+            dump_usage(o.words);
+            return Option::refused;
+        }
+        to = argv[++*i];
+        return Option::taken;
+    }
+    return Option::other;
+}
+
+Option flag_option(const char* w, WriteArgs* a)
+{
+    bool* to = std::strcmp(w, "--parked") == 0            ? &a->parked
+               : std::strcmp(w, "--battery-support") == 0 ? &a->battery
+               : std::strcmp(w, "--yes") == 0             ? &a->yes
+                                                          : nullptr;
+    if (to == nullptr) {
+        return Option::other;
+    }
+    if (*to) {
+        std::fprintf(stderr, "havne-cli: %s is given once\n", w);
+        return Option::refused;
+    }
+    *to = true;
+    return Option::taken;
+}
+
+Option image_option(int argc, char** argv, int* i, WriteArgs* a)
+{
+    const char* w = argv[*i];
+    if (std::strcmp(w, "--own-restore") == 0) {
+        if (a->own) {
+            dump_usage("--own-restore is given once");
+            return Option::refused;
+        }
+        a->own = true;
+        const char* next = *i + 1 < argc ? argv[*i + 1] : nullptr;
+        if (next != nullptr && next[0] != '\0' &&
+            std::strncmp(next, "--", 2) != 0 &&
+            std::strstr(next, "://") == nullptr) {
+            a->own_file = argv[++*i];
+        }
+        return Option::taken;
+    }
+    if (std::strcmp(w, "--image") != 0) {
+        return Option::other;
+    }
+    if (a->kind == cli::WriteKind::recover) {
+        dump_usage("recover writes what the module's journal names, with "
+                   "no --image: a restore left part-written is recovered by "
+                   "that restore again");
+        return Option::refused;
+    }
+    if (*i + 1 >= argc || !cli::is_sha256(argv[*i + 1])) {
+        dump_usage("--image takes an image's SHA-256: 64 hex digits");
+        return Option::refused;
+    }
+    a->images.push_back(argv[++*i]);
+    return Option::taken;
+}
+
+int read_write(int argc, char** argv, WriteArgs* a)
+{
+    for (int i = 2; i < argc; ++i) {
+        Option o = flag_option(argv[i], a);
+        if (o == Option::other) {
+            o = value_option(argc, argv, &i, a);
+        }
+        if (o == Option::other) {
+            o = image_option(argc, argv, &i, a);
+        }
+        if (o == Option::refused) {
+            return kExitUsage;
+        }
+        if (o == Option::taken) {
+            continue;
+        }
+        const char* w = argv[i];
+        const bool second =
+            a->kind == cli::WriteKind::restore && a->uri != nullptr;
+        if (std::strncmp(w, "--", 2) == 0 ||
+            (a->uri != nullptr && (!second || a->copy != nullptr))) {
+            std::fprintf(stderr, "havne-cli: unexpected '%s'\n", w);
+            usage(stderr);
+            return kExitUsage;
+        }
+        (a->uri == nullptr ? a->uri : a->copy) = w;
+    }
+    return -1;
+}
+
+int check_images(const WriteArgs& a)
+{
+    std::vector<std::string> seen;
+    for (const char* i : a.images) {
+        const std::string h = cli::lower_hex(i);
+        if (std::find(seen.begin(), seen.end(), h) != seen.end()) {
+            return dump_usage("--image names each image once");
+        }
+        seen.push_back(h);
+    }
+    if (a.kind == cli::WriteKind::flash && a.images.empty()) {
+        return dump_usage("flash needs the images it writes, by their "
+                          "SHA-256: --image <sha256> for each (plugins "
+                          "check lists them)");
+    }
+    if (a.kind != cli::WriteKind::flash && a.kind != cli::WriteKind::recover &&
+        a.images.size() != 1) {
+        return dump_usage("restore needs the image's SHA-256, once: --image "
+                          "<sha256>");
+    }
+    return -1;
+}
+
+int check_write_args(WriteArgs* a)
+{
+    const char* cmd = command_word(a->kind);
+    if (a->uri == nullptr) {
+        std::fprintf(stderr, "havne-cli: %s needs a URI\n", cmd);
+        return kExitUsage;
+    }
+    if (a->plugin == nullptr) {
+        std::fprintf(stderr,
+                     "havne-cli: %s needs the plugin whose plan it runs: "
+                     "--plugin <pkg>\n",
+                     cmd);
+        return kExitUsage;
+    }
+    if (a->kind == cli::WriteKind::flash && a->raw != nullptr) {
+        return dump_usage("flash writes the plan's images: --raw is "
+                          "restore's");
+    }
+    if (a->own && a->kind != cli::WriteKind::flash) {
+        return dump_usage("--own-restore is flash's: your word that you "
+                          "hold a restore of the module");
+    }
+    if (a->kind == cli::WriteKind::recover &&
+        (a->current != nullptr || a->raw != nullptr)) {
+        return dump_usage("recover writes what the module's journal names: "
+                          "no --current or --raw");
+    }
+    if (a->kind == cli::WriteKind::restore) {
+        if ((a->copy == nullptr) == (a->raw == nullptr)) {
+            return dump_usage("restore needs one image: a copy's name in "
+                              "the folder, or --raw <file>");
+        }
+        if (a->raw != nullptr) {
+            a->kind = cli::WriteKind::restore_raw;
+        }
+    }
+    const int rc = check_images(*a);
+    if (rc >= 0 || a->kind != cli::WriteKind::flash ||
+        a->own != (a->current != nullptr)) {
+        return rc;
+    }
+    return dump_usage(
+        a->own ? "a flash runs on a copy or on your own restore, not both"
+               : "flash needs a copy of the module that covers it (--current "
+                 "<copy>), or your word that you hold your own restore "
+                 "(--own-restore [<file>])");
+}
+
+bool plan_fits(const WriteArgs& a, uint32_t index)
+{
+    ecuio_plugin_operation_t o;
+    ecuio_plugin_operation_flash_t f{};
+    f.struct_size = sizeof f;
+    if (!plan_at(index, &o) || o.kind != ECUIO_OPERATION_KIND_FLASH ||
+        ecuio_plugin_operation_flash(g_plugin, index, &f) != ECUIO_OK) {
+        return false;
+    }
+    if (a.kind == cli::WriteKind::flash || a.kind == cli::WriteKind::recover) {
+        return (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) == 0;
+    }
+    return (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0;
+}
+
+int pick_write_plan(WriteArgs* a)
+{
+    uint32_t count = 0;
+    if (!(plugin_info(g_plugin).tiers & ECUIO_PLUGIN_TIER_OPERATION) ||
+        ecuio_plugin_operation_count(g_plugin, &count) != ECUIO_OK) {
+        count = 0;
+    }
+    std::string ids;
+    uint32_t fits = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_plugin_operation_t o;
+        if (!plan_fits(*a, i) || !plan_at(i, &o)) {
+            continue;
+        }
+        ids += (ids.empty() ? "" : ", ") + std::string(o.id);
+        if (a->operation == nullptr ? fits == 0
+                                    : std::strcmp(a->operation, o.id) == 0) {
+            a->index = i;
+        }
+        fits += a->operation == nullptr || std::strcmp(a->operation, o.id) == 0
+                    ? 1u
+                    : 0u;
+    }
+    const char* cmd = command_word(a->kind);
+    if (fits == 1) {
+        return -1;
+    }
+    if (ids.empty()) {
+        std::fprintf(stderr,
+                     "havne-cli: the plugin declares no plan to %s (plugins "
+                     "check lists its plans)\n",
+                     cmd);
+    } else if (a->operation != nullptr) {
+        std::fprintf(stderr,
+                     "havne-cli: the plugin declares no plan '%s' to %s: %s\n",
+                     a->operation, cmd, ids.c_str());
+    } else {
+        std::fprintf(stderr,
+                     "havne-cli: the plugin declares %u plans to %s: name "
+                     "one with --operation (%s)\n",
+                     fits, cmd, ids.c_str());
+    }
+    return kExitUsage;
+}
+
+int pick_folder(WriteArgs* a)
+{
+    if (a->folder != nullptr) {
+        a->backups = a->folder;
+        return -1;
+    }
+    const std::string home = cli::settings_home();
+    if (home.empty()) {
+        return dump_usage("no settings folder is known: name the backups "
+                          "folder with --folder");
+    }
+    a->backups = home + "/backups";
+    return -1;
+}
+
+} // namespace
+
+bool file_sha256(const char* path, std::string* hex, std::string* why)
+{
+    std::string bytes;
+    if (!read_whole(path, kImageFileMost, "image", &bytes, why)) {
+        return false;
+    }
+    if (bytes.size() > kImageFileMost) {
+        *why = "the image is larger than any plan writes";
+        return false;
+    }
+    *hex = cli::sha256_hex(reinterpret_cast<const uint8_t*>(bytes.data()),
+                           bytes.size());
+    return true;
+}
+
+namespace {
+
+std::vector<std::string> plan_images(uint32_t index)
+{
+    std::vector<std::string> out;
+    ecuio_plugin_operation_t o;
+    if (!plan_at(index, &o)) {
+        return out;
+    }
+    for (uint32_t i = 0; i < o.step_count; ++i) {
+        const uint8_t* bytes = nullptr;
+        uint64_t n = 0;
+        if (ecuio_plugin_operation_step_blob(g_plugin, index, i, &bytes, &n) ==
+            ECUIO_OK) {
+            out.push_back(cli::sha256_hex(bytes, static_cast<size_t>(n)));
+        }
+    }
+    return out;
+}
+
+int bind_flash(const WriteArgs& a)
+{
+    std::vector<std::string> given;
+    given.reserve(a.images.size());
+    for (const char* i : a.images) {
+        given.push_back(cli::lower_hex(i));
+    }
+    const cli::ImageCheck c =
+        cli::check_plan_images(plan_images(a.index), given);
+    if (c.stray >= 0) {
+        std::fprintf(stderr,
+                     "havne-cli: --image %s isn't one of the plan's "
+                     "images (plugins check lists them): nothing was "
+                     "asked of the module\n",
+                     a.images[static_cast<size_t>(c.stray)]);
+        return kExitUsage;
+    }
+    if (c.distinct != given.size()) {
+        std::fprintf(stderr,
+                     "havne-cli: the plan writes %zu images and --image "
+                     "names %zu: name each once\n",
+                     c.distinct, given.size());
+        return kExitUsage;
+    }
+    return -1;
+}
+
+int copy_in_folder(WriteArgs* a)
+{
+    namespace fs = std::filesystem;
+    const fs::path given = fs::u8path(a->copy);
+    if (!given.has_parent_path()) {
+        return -1;
+    }
+    std::error_code ec;
+    if (!fs::equivalent(given.parent_path(), fs::u8path(a->backups), ec)) {
+        std::fprintf(stderr,
+                     "havne-cli: a restore takes a copy in the backups "
+                     "folder (%s): copy it there, or name its folder with "
+                     "--folder\n",
+                     a->backups.c_str());
+        return kExitUsage;
+    }
+    a->copy_name = given.filename().u8string();
+    a->copy = a->copy_name.c_str();
+    return -1;
+}
+
+int bind_file(WriteArgs* a)
+{
+    if (a->kind == cli::WriteKind::restore) {
+        const int rc = copy_in_folder(a);
+        if (rc >= 0) {
+            return rc;
+        }
+    }
+    const std::string path = a->kind == cli::WriteKind::restore
+                                 ? (std::filesystem::u8path(a->backups) /
+                                    std::filesystem::u8path(a->copy))
+                                       .u8string()
+                                 : std::string(a->raw);
+    std::string hex;
+    std::string why;
+    if (!file_sha256(path.c_str(), &hex, &why)) {
+        std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
+        return kExitUsage;
+    }
+    if (hex != cli::lower_hex(a->images[0])) {
+        std::fprintf(stderr,
+                     "havne-cli: --image isn't the SHA-256 of %s: nothing "
+                     "was asked of the module\n",
+                     path.c_str());
+        return kExitUsage;
+    }
+    return -1;
+}
+
+int bind_own(WriteArgs* a)
+{
+    std::string why;
+    if (a->own_file != nullptr &&
+        !file_sha256(a->own_file, &a->own_sha, &why)) {
+        std::fprintf(stderr, "havne-cli: your restore file: %s\n", why.c_str());
+        return kExitUsage;
+    }
+    return -1;
+}
+
+int bind_image(WriteArgs* a)
+{
+    switch (a->kind) {
+    case cli::WriteKind::flash: {
+        const int rc = bind_flash(*a);
+        return rc >= 0 ? rc : bind_own(a);
+    }
+    case cli::WriteKind::recover:
+        return -1;
+    default:
+        return bind_file(a);
+    }
+}
+
+int cmd_write(int argc, char** argv, cli::WriteKind kind)
+{
+    WriteArgs a;
+    a.kind = kind;
+    if (!take_consent_store(argc, argv, &a.consent_store)) {
+        usage(stderr);
+        return kExitUsage;
+    }
+    int rc = read_write(argc, argv, &a);
+    rc = rc >= 0 ? rc : check_write_args(&a);
+    rc = rc >= 0 ? rc : use_plugin(a.plugin, a.uri);
+    rc = rc >= 0 ? rc : pick_write_plan(&a);
+    rc = rc >= 0 ? rc : pick_folder(&a);
+    rc = rc >= 0 ? rc : bind_image(&a);
+    rc = rc >= 0 ? rc : need_consent(a.uri, a.plugin, a.consent_store);
+    rc = rc >= 0 ? rc : check_run_words(a, true);
+    return rc >= 0 ? rc : run_write(a);
+}
+
+} // namespace
+
+int cmd_flash(int argc, char** argv)
+{
+    return cmd_write(argc, argv, cli::WriteKind::flash);
+}
+
+int cmd_restore(int argc, char** argv)
+{
+    return cmd_write(argc, argv, cli::WriteKind::restore);
+}
+
+int cmd_recover(int argc, char** argv)
+{
+    return cmd_write(argc, argv, cli::WriteKind::recover);
+}
+
+} // namespace cmd

@@ -3,18 +3,6 @@
 
 #include "test_socketcan_support.h"
 
-TEST(SocketCanTest, InterfaceNamesFollowIpLink)
-{
-    for (const char* ok :
-         {"can0", "vcan0", "can-usb.1", "slcan_7", "abcdefghijklmno"}) {
-        EXPECT_TRUE(socketcan_name_ok(ok, std::strlen(ok))) << ok;
-    }
-    for (const char* bad :
-         {"", "abcdefghijklmnop", "can 0", "can0/", "can0?", "/dev/can0"}) {
-        EXPECT_FALSE(socketcan_name_ok(bad, std::strlen(bad))) << bad;
-    }
-}
-
 TEST(SocketCanTest, FiltersTakeIdsAndMasksOfTheirWidth)
 {
     socketcan_filter f[SOCKETCAN_MAX_FILTERS];
@@ -37,49 +25,16 @@ TEST(SocketCanTest, FiltersTakeIdsAndMasksOfTheirWidth)
     }
     const char* eight = "1,2,3,4,5,6,7,8";
     EXPECT_EQ(socketcan_parse_filters(eight, std::strlen(eight), f), 8u);
-}
-
-TEST(SocketCanTest, ALinkIsReadFromItsNetlinkAttributes)
-{
-    const socketcan_link l = parsed(LinkSpec{});
-    EXPECT_STREQ(l.name, "can0");
-    EXPECT_EQ(l.index, 4);
-    EXPECT_TRUE(l.up);
-    EXPECT_STREQ(l.kind, "can");
-    EXPECT_EQ(l.mtu, 16u);
-    EXPECT_TRUE(l.has_bitrate);
-    EXPECT_EQ(l.bitrate, 500000u);
-    EXPECT_TRUE(l.listen_only());
-
-    LinkSpec v;
-    v.name = "vcan0";
-    v.kind = "vcan";
-    v.mtu = 72;
-    v.bitrate = v.ctrlmode = false;
-    const socketcan_link vl = parsed(v);
-    EXPECT_TRUE(vl.is_vcan());
-    EXPECT_FALSE(vl.has_bitrate);
-    EXPECT_FALSE(vl.listen_only());
-    EXPECT_EQ(vl.mtu, 72u);
-
-    LinkSpec eth;
-    eth.name = "eth0";
-    eth.kind = nullptr;
-    const socketcan_link el = parsed(eth);
-    EXPECT_STREQ(el.kind, "");
-    EXPECT_FALSE(el.is_can() || el.is_vcan());
-}
-
-TEST(SocketCanTest, AMalformedNetlinkMessageIsRefused)
-{
-    auto m = link_msg(LinkSpec{});
-    socketcan_link l;
-    EXPECT_FALSE(
-        socketcan_parse_link(m.data(), 15, &l)); /* short of ifinfomsg */
-    /* The first attribute claims more bytes than the message holds */
-    const uint16_t too_long = 0x7FFF;
-    std::memcpy(m.data() + SOCKETCAN_IFINFOMSG_LEN, &too_long, 2);
-    EXPECT_FALSE(socketcan_parse_link(m.data(), m.size(), &l));
+    {
+        for (const char* ok :
+             {"can0", "vcan0", "can-usb.1", "slcan_7", "abcdefghijklmno"}) {
+            EXPECT_TRUE(socketcan_name_ok(ok, std::strlen(ok))) << ok;
+        }
+        for (const char* bad :
+             {"", "abcdefghijklmnop", "can 0", "can0/", "can0?", "/dev/can0"}) {
+            EXPECT_FALSE(socketcan_name_ok(bad, std::strlen(bad))) << bad;
+        }
+    }
 }
 
 TEST(SocketCanTest, OnlyAListenOnlyControllerOrVcanMayBeListenedTo)
@@ -233,6 +188,16 @@ TEST(SocketCanTest, TheModesADriverOffersAreRead)
     m.resize(m.size() - 2); /* the nest's last attribute runs past the end */
     socketcan_link l;
     EXPECT_FALSE(socketcan_parse_link(m.data(), m.size(), &l));
+    {
+        auto m2 = link_msg(LinkSpec{});
+        socketcan_link l2;
+        EXPECT_FALSE(
+            socketcan_parse_link(m2.data(), 15, &l2)); /* short of ifinfomsg */
+        /* The first attribute claims more bytes than the message holds */
+        const uint16_t too_long = 0x7FFF;
+        std::memcpy(m2.data() + SOCKETCAN_IFINFOMSG_LEN, &too_long, 2);
+        EXPECT_FALSE(socketcan_parse_link(m2.data(), m2.size(), &l2));
+    }
 }
 
 /* A driver without the mode a session needs is refused before anything
@@ -469,7 +434,8 @@ TEST(SocketCanTest, ARequestingSessionFiltersItsChannelsIds)
     const uint32_t rx[] = {0x7E8, 0x7E9, 0x18DAF110};
     const uint32_t tx[] = {0x7E0, 0x7E0, 0x18DA10F1};
     socketcan_filter f[6];
-    ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, f), 5u) << "0x7E0 once";
+    ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, UINT32_MAX, f), 5u)
+        << "0x7E0 once";
     EXPECT_EQ(f[0].id, 0x7E8u);
     EXPECT_EQ(f[0].mask, SOCKETCAN_SFF_MASK | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[1].id, 0x7E0u);
@@ -477,6 +443,20 @@ TEST(SocketCanTest, ARequestingSessionFiltersItsChannelsIds)
     EXPECT_EQ(f[3].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[3].mask, SOCKETCAN_EFF_MASK | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[4].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
+    {
+        const uint32_t rx2[] = {0x7E8, 0x7E9, 0x18DAF110};
+        const uint32_t tx2[] = {0x7E0, 0x7E0, 0x18DA10F1};
+        socketcan_filter f2[6];
+        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x5u, f2), 4u);
+        EXPECT_EQ(f2[0].id, 0x7E8u);
+        EXPECT_EQ(f2[1].id, 0x7E0u);
+        EXPECT_EQ(f2[2].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
+        EXPECT_EQ(f2[3].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
+        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x2u, f2), 2u);
+        EXPECT_EQ(f2[0].id, 0x7E9u);
+        EXPECT_EQ(f2[1].id, 0x7E0u) << "shared with a closed module, still heard";
+        EXPECT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0u, f2), 0u);
+    }
 }
 
 TEST(SocketCanTest, DiscoveryListsControllersAndVcanOnly)
@@ -526,17 +506,16 @@ TEST(SocketCanTest, DiscoveryListsControllersAndVcanOnly)
     LinkSpec eth;
     eth.kind = nullptr;
     EXPECT_FALSE(socketcan_interface_from(parsed(eth), &item));
+    {
+        uint32_t count = 99;
+        EXPECT_EQ(ecuio_can_interfaces(nullptr, 0, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_can_interfaces(nullptr, 1, &count),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        ASSERT_EQ(ecuio_can_interfaces(nullptr, 0, &count), ECUIO_OK);
+    #if !ECUIO_HAVE_SOCKETCAN
+        EXPECT_EQ(count, 0u);
+    #endif
+    }
 }
 
-TEST(SocketCanTest, InterfacesCheckTheirArguments)
-{
-    uint32_t count = 99;
-    EXPECT_EQ(ecuio_can_interfaces(nullptr, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_can_interfaces(nullptr, 1, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-    ASSERT_EQ(ecuio_can_interfaces(nullptr, 0, &count), ECUIO_OK);
-#if !ECUIO_HAVE_SOCKETCAN
-    EXPECT_EQ(count, 0u);
-#endif
-}

@@ -36,6 +36,7 @@
 #include "sha256.h"         /* core/src */
 #include "recording_hour.h"
 #include "temp_name.h"
+#include "test_paths.h"
 
 namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;

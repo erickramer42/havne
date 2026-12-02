@@ -14,6 +14,7 @@
 
 #include <string>
 
+#include "case_rows.h"
 #include "wasm_check.h" /* core/src: MODULE_MAX_BYTES */
 
 #include "plugin_conversation_support.h"
@@ -25,12 +26,16 @@ using conversation_test::Made;
 using conversation_test::packed_refusal;
 using conversation_test::sha_of;
 
-TEST(PluginConversationTest, TheTiersAndTheGroupsRulesRefuseInTheirWords)
+namespace {
+
+CASE_ROWS(module_lacking, case_rows::None);
+
+CASE_ROW(module_lacking, the_tiers_and_the_groups_rules_refuse_in_their_words,
+         no_fixture)
 {
     expect_refused({
-        /* the format, the tier and the key */
-        {"format 3", [](Made& m) { m.format = "3"; },
-         "\"havne_plugin\" is format 3, and this Havne reads formats 1 and 2"},
+        {"format 4", [](Made& m) { m.format = "4"; },
+         "\"havne_plugin\" is format 4, and this Havne reads formats 1 to 3"},
         {"the tier in format 1", [](Made& m) { m.format = "1"; },
          "tier \"conversation\" is format 2's: its manifest starts with "
          "\"havne_plugin\": 2"},
@@ -74,19 +79,17 @@ TEST(PluginConversationTest, TheTiersAndTheGroupsRulesRefuseInTheirWords)
          "tier 'write' isn't one format 1 takes: only \"data\""},
         {"a tier no Havne has",
          [](Made& m) { m.tiers = R"(["data", "write"])"; },
-         "tier 'write' isn't one this Havne runs: \"data\" and "
-         "\"conversation\""},
+         "tier 'write' isn't one this Havne runs: \"data\", "
+         "\"conversation\" and \"operation\""},
         {"a key the group doesn't take",
          [](Made& m) { m.group.extra = R"(, "writes": [])"; },
          "unknown key 'writes' in \"conversation\""},
-        /* the budget */
         {"a budget of 0", [](Made& m) { m.group.budget = "0"; },
          "the conversation's budget"},
         {"a budget past the most", [](Made& m) { m.group.budget = "1000001"; },
          "the conversation's budget"},
         {"a budget with a fraction", [](Made& m) { m.group.budget = "10.5"; },
          "the conversation's budget"},
-        /* the ECUs */
         {"no ecus", [](Made& m) { m.group.ecus.clear(); },
          "\"conversation\" needs \"ecus\""},
         {"an empty ecus", [](Made& m) { m.group.ecus = "[]"; },
@@ -106,8 +109,8 @@ TEST(PluginConversationTest, TheTiersAndTheGroupsRulesRefuseInTheirWords)
     });
 }
 
-/* What a module may cause to be sent is inside tier 2's ceiling */
-TEST(PluginConversationTest, EachServiceIsHeldToTheCeilingInItsWords)
+CASE_ROW(module_lacking, each_service_is_held_to_the_ceiling_in_its_words,
+         no_fixture)
 {
     expect_refused({
         {"no services", [](Made& m) { m.group.services.clear(); },
@@ -233,7 +236,8 @@ TEST(PluginConversationTest, EachServiceIsHeldToTheCeilingInItsWords)
     });
 }
 
-TEST(PluginConversationTest, EachSecurityLevelsRuleRefusesInItsWords)
+CASE_ROW(module_lacking, each_security_levels_rule_refuses_in_its_words,
+         no_fixture)
 {
     const std::string level =
         R"({"ecu": "pcm", "level": "01", "seed_bytes": 4, "key_bytes": 4)";
@@ -386,7 +390,6 @@ TEST(PluginConversationTest, EachSecurityLevelsRuleRefusesInItsWords)
          "security level 01 needs service 27 declared"},
     });
 
-    /* 33 levels: the list's own bound, before any level is read */
     Made many;
     std::string list = "[";
     for (int i = 0; i < 33; ++i) {
@@ -398,7 +401,7 @@ TEST(PluginConversationTest, EachSecurityLevelsRuleRefusesInItsWords)
               std::string::npos);
 }
 
-TEST(PluginConversationTest, TheCodeIsItsFilesBytesHashAndShape)
+CASE_ROW(module_lacking, the_code_is_its_files_bytes_hash_and_shape, no_fixture)
 {
     const std::string zeros(64, '0');
     expect_refused({
@@ -492,7 +495,6 @@ TEST(PluginConversationTest, TheCodeIsItsFilesBytesHashAndShape)
                  R"(, "spare.wasm": {"kind": "wasm", "base64": ""})";
          },
          "file 'spare.wasm' is a binary file nothing in the manifest names"},
-        /* the module's shape, by wasm_check.h */
         {"bytes that are no module",
          [](Made& m) { m.module = {0x00, 0x61, 0x73}; },
          "file 'guest.wasm' isn't a module this Havne runs: "},
@@ -536,8 +538,6 @@ TEST(PluginConversationTest, TheCodeIsItsFilesBytesHashAndShape)
          "file 'guest.wasm' isn't a module this Havne runs: "},
     });
 
-    /* The hash's refusal whole: the file, what it hashes to, what the
-     * manifest says, at the hash's place */
     Made other;
     other.sha = zeros;
     const std::string why = packed_refusal(other);
@@ -547,8 +547,8 @@ TEST(PluginConversationTest, TheCodeIsItsFilesBytesHashAndShape)
         << why;
 }
 
-/* Each export of the guest ABI is needed, at its type */
-TEST(PluginConversationTest, AModuleLackingAnExportOfTheGuestAbiIsRefused)
+CASE_ROW(module_lacking, a_module_lacking_an_export_of_the_guest_abi_is_refused,
+         no_fixture)
 {
     for (size_t gone = 0; gone < 6; ++gone) {
         wasm_builder::module g = guest();
@@ -563,7 +563,6 @@ TEST(PluginConversationTest, AModuleLackingAnExportOfTheGuestAbiIsRefused)
         EXPECT_NE(why.find(name), std::string::npos)
             << "the refusal names the export: " << why;
     }
-    /* begin at another type: one parameter */
     wasm_builder::module g = guest();
     g.funcs[2].params = {wasm_builder::I32};
     Made m;
@@ -572,4 +571,11 @@ TEST(PluginConversationTest, AModuleLackingAnExportOfTheGuestAbiIsRefused)
     EXPECT_NE(why.find("isn't a module this Havne runs: "), std::string::npos)
         << why;
     EXPECT_NE(why.find("begin"), std::string::npos) << why;
+}
+
+} // namespace
+
+TEST(PluginConversationTest, AModuleLackingAnExportOfTheGuestAbiIsRefused)
+{
+    CASE_ROWS_RUN(module_lacking);
 }

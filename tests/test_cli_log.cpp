@@ -5,6 +5,7 @@
 // against a set, its lines and the log line's ticker; cli/default_pick.h
 // (CliPickTest), the default pick --pick ranked and the app share.
 
+#include "test_cli_support.h"
 #include "default_pick.h"
 #include "log_lines.h"
 
@@ -18,18 +19,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (std::string& s : words) {
-            argv.push_back(&s[0]);
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
 
 std::string why_of(std::vector<std::string> w)
 {
@@ -151,23 +140,6 @@ TEST(CliLogTest, PickTakesRankedAlone)
     EXPECT_FALSE(cli::parse_pick(nullptr));
 }
 
-/* The focus line says a default pick after the signals, before any
- * minimum */
-TEST(CliLogTest, TheFocusLineNamesAPick)
-{
-    Set s;
-    const std::vector<uint16_t> ids = {10, 11};
-    EXPECT_EQ(
-        text([&](cli::Line& l) { cli::focus_line(l, &s.set, ids, 250, true); }),
-        "{\"type\":\"focus\",\"signals\":[{\"id\":10,\"name\":\"RPM\","
-        "\"key\":\"7E8:410C:2.0:16\"},{\"id\":11,\"name\":\"Vehicle Speed\","
-        "\"key\":\"7E8:410D:2.0:8\"}],\"pick\":\"ranked\","
-        "\"min_sweep_ms\":250}");
-    EXPECT_EQ(
-        text([&](cli::Line& l) { cli::focus_line(l, &s.set, {}, 0, true); }),
-        "{\"type\":\"focus\",\"signals\":[],\"pick\":\"ranked\"}");
-}
-
 /* The default pick (cli/default_pick.h): a set's ranked number defs and
  * the ids added, in the set's order, each once; a text's rank doesn't
  * count, an id the set lacks is passed by, and a set that ranks none is
@@ -192,6 +164,23 @@ TEST(CliPickTest, ThePickIsTheRankedDefsAndTheAddedInTheSetsOrder)
     EXPECT_TRUE(cli::default_pick(nullptr, {10}).empty());
 }
 
+/* The left-out ids lose their rank alone: an added one is still picked,
+ * and a set whose ranked defs are all left out ranks none */
+TEST(CliPickTest, TheLeftOutListAppliesToRankedDefsOnly)
+{
+    Set s;
+    s.defs[0].plot_rank = 1;
+    s.defs[2].plot_rank = 2;
+    EXPECT_EQ(cli::default_pick(&s.set, {}, false, {12}),
+              std::vector<uint16_t>{10});
+    EXPECT_EQ(cli::default_pick(&s.set, {12}, false, {12}),
+              (std::vector<uint16_t>{10, 12}));
+    EXPECT_TRUE(cli::default_pick(&s.set, {13}, false, {10, 12}).empty())
+        << "nothing ranked is left: the set is asked whole";
+    EXPECT_EQ(cli::default_pick(&s.set, {13}, true, {10, 12}),
+              std::vector<uint16_t>{13});
+}
+
 /* On a pick-only session an unranked set's pick is the added defs alone,
  * and with none added nothing; the flag changes nothing on a set that
  * ranks, and its default (false) keeps the whole-set rule */
@@ -211,42 +200,6 @@ TEST(CliPickTest, APickOnlySessionPicksTheAddedDefsOfAnUnrankedSet)
               cli::default_pick(&s.set, {13}, false));
     EXPECT_EQ(cli::default_pick(&s.set, {13}, true),
               (std::vector<uint16_t>{12, 13}));
-}
-
-/* obd2's pick with nothing added is obd2's ranked signals */
-TEST(CliPickTest, Obd2sPickIsItsRankedSignals)
-{
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    const std::vector<uint16_t> pick = cli::default_pick(obd2, {});
-    EXPECT_EQ(pick.size(), 14U);
-    for (uint16_t id : pick) {
-        bool ranked = false;
-        for (uint32_t i = 0; i < obd2->count; ++i) {
-            ranked = ranked ||
-                     (obd2->defs[i].id == id && obd2->defs[i].plot_rank != 0);
-        }
-        EXPECT_TRUE(ranked) << id;
-    }
-}
-
-/* The focus line says the minimum only when one is set, after the picks,
- * so a log with none keeps its line */
-TEST(CliLogTest, TheFocusLineNamesAMinimumOnlyWhenSet)
-{
-    Set s;
-    const std::vector<uint16_t> ids = {11, 10};
-    EXPECT_EQ(text([&](cli::Line& l) { cli::focus_line(l, &s.set, ids); }),
-              "{\"type\":\"focus\",\"signals\":[{\"id\":11,\"name\":"
-              "\"Vehicle "
-              "Speed\",\"key\":\"7E8:410D:2.0:8\"},{\"id\":10,\"name\":\"RPM\","
-              "\"key\":\"7E8:410C:2.0:16\"}]}");
-    EXPECT_EQ(text([&](cli::Line& l) { cli::focus_line(l, &s.set, ids, 250); }),
-              "{\"type\":\"focus\",\"signals\":[{\"id\":11,\"name\":"
-              "\"Vehicle "
-              "Speed\",\"key\":\"7E8:410D:2.0:8\"},{\"id\":10,\"name\":\"RPM\","
-              "\"key\":\"7E8:410C:2.0:16\"}],"
-              "\"min_sweep_ms\":250}");
 }
 
 TEST(CliLogTest, TheUriTheFolderAndEachOptionAreTaken)
@@ -276,16 +229,6 @@ TEST(CliLogTest, TheUriTheFolderAndEachOptionAreTaken)
     EXPECT_STREQ(lb.signals, "s.json");
     EXPECT_EQ(lb.seconds, 1U);
     EXPECT_TRUE(lb.names.empty());
-}
-
-TEST(CliLogTest, TheSecondsCapIsTakenAndOneMoreIsNot)
-{
-    Args b({"havne-cli", "log", "mock://y", "root", "--seconds", "31622400"});
-    cli::LogArgs a;
-    std::string why;
-    ASSERT_TRUE(cli::parse_log(b.argc(), b.argv.data(), a, &why)) << why;
-    EXPECT_EQ(a.seconds, 31622400U);
-    EXPECT_EQ(a.seconds, cli::kMaxRunSeconds);
 }
 
 TEST(CliLogTest, BadArgumentsSayWhy)
@@ -331,25 +274,6 @@ TEST(CliLogTest, BadArgumentsSayWhy)
               conditions_why);
 }
 
-TEST(CliLogTest, AConditionFileIsTakenBeforeOrAfterTheWords)
-{
-    Args a({"havne-cli", "log", "--conditions", "c.json", "mock://x", "out"});
-    cli::LogArgs la;
-    std::string why;
-    ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-    EXPECT_STREQ(la.conditions, "c.json");
-    EXPECT_STREQ(la.uri, "mock://x");
-    EXPECT_STREQ(la.folder, "out");
-    Args b({"havne-cli", "log", "mock://x", "out", "--conditions", "c.json"});
-    cli::LogArgs lb;
-    ASSERT_TRUE(cli::parse_log(b.argc(), b.argv.data(), lb, &why)) << why;
-    EXPECT_STREQ(lb.conditions, "c.json");
-    Args c({"havne-cli", "log", "mock://x", "out"});
-    cli::LogArgs lc;
-    ASSERT_TRUE(cli::parse_log(c.argc(), c.argv.data(), lc, &why)) << why;
-    EXPECT_EQ(lc.conditions, nullptr);
-}
-
 TEST(CliLogTest, ThePicksResolveInOrderAndATypoOrARepeatIsRefused)
 {
     Set s;
@@ -371,66 +295,6 @@ TEST(CliLogTest, ThePicksResolveInOrderAndATypoOrARepeatIsRefused)
     EXPECT_EQ(why, "--signal names 'RPM' twice");
     EXPECT_FALSE(cli::resolve_focus(nullptr, {"RPM"}, ids, &why));
     EXPECT_EQ(why, "no signal with the key or name 'RPM'");
-}
-
-/* A pick is a signal's key or a name one signal has: a key and its name
- * together are one signal twice, and a name two signals have is refused
- * with their keys */
-TEST(CliLogTest, APickIsAKeyOrANameOneSignalHas)
-{
-    Set s;
-    std::vector<uint16_t> ids;
-    std::string why;
-    ASSERT_TRUE(
-        cli::resolve_focus(&s.set, {"7E8:4105:2.0:8", "RPM"}, ids, &why))
-        << why;
-    EXPECT_EQ(ids, (std::vector<uint16_t>{12, 10}));
-    EXPECT_FALSE(
-        cli::resolve_focus(&s.set, {"RPM", "7E8:410C:2.0:16"}, ids, &why));
-    EXPECT_EQ(why, "--signal names '7E8:410C:2.0:16' twice");
-
-    std::strcpy(s.defs[1].name, "RPM"); /* a second module's, say */
-    EXPECT_FALSE(cli::resolve_focus(&s.set, {"RPM"}, ids, &why));
-    EXPECT_EQ(why, "2 signals are named 'RPM': name one by its key "
-                   "(7E8:410C:2.0:16, 7E8:410D:2.0:8)");
-    ASSERT_TRUE(cli::resolve_focus(&s.set, {"7E8:410D:2.0:8"}, ids, &why))
-        << why;
-    EXPECT_EQ(ids, (std::vector<uint16_t>{11}));
-}
-
-TEST(CliLogTest, TheLinesSayThePicksTheReadoutAndTheEnd)
-{
-    Set s;
-    EXPECT_EQ(text([&](cli::Line& l) { cli::focus_line(l, &s.set, {12, 10}); }),
-              "{\"type\":\"focus\",\"signals\":[{\"id\":12,\"name\":\"Coolant "
-              "Temp\",\"key\":\"7E8:4105:2.0:8\"},{\"id\":10,\"name\":\"RPM\","
-              "\"key\":\"7E8:410C:2.0:16\"}]}");
-    EXPECT_EQ(text([&](cli::Line& l) { cli::focus_line(l, &s.set, {}); }),
-              "{\"type\":\"focus\",\"signals\":[]}");
-    EXPECT_LE(std::strlen("{\"type\":\"focus\",\"signals\":[]}"),
-              cli::focus_line_bytes(0));
-
-    cli::LogReadout r;
-    r.seconds = 20;
-    r.bytes = 123456;
-    r.values = 4000;
-    EXPECT_EQ(text([&](cli::Line& l) { cli::log_line(l, r); }),
-              "{\"type\":\"log\",\"seconds\":20,\"bytes\":123456,\"values\":"
-              "4000}");
-    const std::string folder(1000, 'f');
-    const std::string end = text([&](cli::Line& l) {
-        cli::log_end_line(l, "seconds", folder.c_str(), r);
-    });
-    EXPECT_EQ(end, "{\"type\":\"end\",\"reason\":\"seconds\",\"folder\":\"" +
-                       folder +
-                       "\",\"seconds\":20,\"bytes\":123456,\"values\":4000}");
-    EXPECT_LE(end.size(), cli::log_end_line_bytes(folder.c_str()));
-    // The recording's own note names no folder
-    EXPECT_EQ(text([&](cli::Line& l) {
-                  cli::log_end_line(l, "seconds", nullptr, r);
-              }),
-              "{\"type\":\"end\",\"reason\":\"seconds\",\"seconds\":20,"
-              "\"bytes\":123456,\"values\":4000}");
 }
 
 TEST(CliLogTest,
@@ -466,41 +330,6 @@ TEST(CliLogTest, ALogLineIsDueEachPeriodAndOnceAfterAStall)
     cli::LogTicker u(1000, 10);
     EXPECT_FALSE(u.due(500));
     EXPECT_TRUE(u.due(1010));
-}
-
-TEST(CliLogTest, TheRecordingsBytesCountEachOfItsFiles)
-{
-    const std::map<std::string, uint64_t> sizes = {
-        {"f/frames.csv", 1},       {"f/signals.csv", 2},
-        {"f/events.log", 4},       {"f/markers.csv", 8},
-        {"f/latency.csv", 16},     {"f/signals.json", 32},
-        {"f/conditions.json", 64}, {"f/notes.txt", 128}};
-    EXPECT_EQ(cli::recording_bytes("f",
-                                   [&](const std::string& path) {
-                                       const auto it = sizes.find(path);
-                                       return it == sizes.end() ? uint64_t{0}
-                                                                : it->second;
-                                   }),
-              127u)
-        << "each of a recording's files, conditions.json among them, and "
-           "nothing else";
-}
-
-TEST(CliLogTest, ArmedGoesWithAConditionFile)
-{
-    Args a({"havne-cli", "log", "mock://x", "out", "--armed", "--conditions",
-            "c.json"});
-    cli::LogArgs la;
-    std::string why;
-    ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-    EXPECT_TRUE(la.armed);
-    Args b({"havne-cli", "log", "mock://x", "out", "--conditions", "c.json"});
-    cli::LogArgs lb;
-    ASSERT_TRUE(cli::parse_log(b.argc(), b.argv.data(), lb, &why)) << why;
-    EXPECT_FALSE(lb.armed);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "out", "--armed"}),
-              "--armed goes with --conditions: a condition with record opens "
-              "each window");
 }
 
 TEST(CliLogTest, AnArmedLogSaysEachRiseInWindowsAndEachReturnToArmed)

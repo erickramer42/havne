@@ -96,7 +96,9 @@ running (ranges across the runs; milliseconds as median / p99):
   the bench with itself: core's decode at 1,000 defs within 3x its
   cost at 9 (1.26 to 1.94x in four runs on the dev machine,
   2026-11-01), and the looping run under `obd2` at least 0.5 of the
-  same run under `raw`, which decodes nothing (0.69 to 0.76). With the
+  same run under `raw`, which decodes nothing (0.69 to 0.76), each
+  side's best of three passes, since one pass can land in a trough when
+  a shared runner's speed changes within the step. With the
   decode visiting every def instead of the ones the index finds, both
   failed (27x, 0.48), where the 10,000 frames a second floor still
   passed at 229,915.
@@ -110,7 +112,11 @@ running (ranges across the runs; milliseconds as median / p99):
   2026-11-19 to 2026-11-21, each the faster of two pairs, gave a lowest 0.69,
   a tenth percentile 0.76, a median 0.86 and a highest 0.97, and the third pair
   only raises a job's figure, so the floor sits looser than those runs say; the 100x one must write all 7,074 frames and
-  7,061 values with no record dropped. On a shared runner the share
+  7,061 values with no record dropped. When the first three pairs
+  miss the floor, three more run and the best of all six a side is
+  judged: a runner busy for one block doesn't fail it, and a regression,
+  which slows every pair, still does (the summary line says "best of 6"
+  when it happened). On a shared runner the share
   measures the runner as much as the recorder: the writer is a third
   busy thread on two cores, and the bridge's worker rate follows the
   GUI thread's through the in-flight gate (holding the worker to a core
@@ -429,11 +435,14 @@ from the test car's (request to first frame P50 3.46 ms, P99 10.93 ms;
 the replies share one 500 kbit/s bus, and the replies are counted by
 `log`'s own tally. A run gives the same figures on every machine.
 `PacingTest` (`test_pacing`) pins the engine's pacing against it in
-CI. The J2534 model (the OBDX Pro VX) and the MX+ model are fitted to
+CI. The J2534 model (the OBDX Pro VX) is fitted to the bus capture of
 the car's runs of
-[2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md); the VX
-in ELM mode and SocketCAN keep their earlier constants. `bench_pacing`
-prints the car's runs against the model after its main table.
+[2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md), whose
+pins draw that car's reply timing (P50 3.8 ms, P99 12.5 ms), and the MX+
+model to those runs' figures; the VX in ELM mode is fitted to firmware
+1.1.10.426 on the desk bus, and SocketCAN keeps its earlier constants.
+`bench_pacing` prints the car's runs against the model after its main
+table.
 
 ```sh
 build/tests/Release/bench_pacing.exe [seconds, default 70]
@@ -488,6 +497,77 @@ What the model doesn't cover:
   window's share of the period (about 5.5 of 27 ms). At the default
   floor each module asks as its reply lands, no phase forms, and the
   model matches D11.
+
+#### Fitted to the bus (2026-11-30)
+
+The 2026-11-18 bus capture times each exchange by the kernel's stamps.
+From a reply's last frame to the next request, the worker's turnaround,
+took P50 1.32 ms and mean 1.83 ms at `gap=0` (D15), where the model's
+1.5 ms write and 1 ms delivery took 2.74 ms with the request's frame;
+the ECU's reply after the request took P50 3.6-4.2 ms, slower than the
+2026-11-03 tap's. At the 5 ms floor the two errors canceled, so the
+model ran D15 at D12's pace (145.2 a second against the car's 160.1).
+The J2534 model's write takes 0.6 ms and its delivery is drawn, P50
+0.48 ms and P99 8 ms (the host's tail); the car pins draw the ECU's
+reply at P50 3.8 ms and P99 12.5 ms. Replies a second, 60 s each:
+
+| Run | Car | Model | Off by |
+|---|---|---|---|
+| D1, VX, obd2 packed | 58.7 | 58.3 | -0.7% |
+| D2, VX, `pack=0` | 140.8 | 148.2 | +5.3% |
+| D4, VX, `gap=0` | 52.7 | 58.3 | +10.6% |
+| D5, VX, `gap=20` | 48.2 | 49.1 | +1.9% |
+| D6, VX, `pack=0`, RPM | 140.3 | 148.2 | +5.6% |
+| D7, VX, `pack=0`, eight signals | 138.4 | 148.2 | +7.1% |
+| D9, VX, one DID, a Single Frame on 0x7E9 | 147 | 147.8 | +0.5% |
+| D10, VX, one DID, segmented, on 0x7E8 | 80 | 84.6 | +5.8% |
+| D12, VX, Single Frame DIDs on 0x7E8 | 140.5 | 148.3 | +5.5% |
+| D15, D12 at `gap=0` | 160.1 | 157.0 | -1.9% |
+| D3, MX+, obd2 | 40.9 | 40.1 | -1.9% |
+| D8, MX+, `gap=0` | 41.9 | 40.1 | -4.2% |
+
+`gap=0` gains 5.9% on D12's shape in the model against 14% on the car,
+whose ECU also answered faster in D15 (bus mean 4.40 against 4.74 ms):
+`PacingTest` holds D12 and D15 within 10% of the car and D15 at least 4%
+over D12, beside the runs above.
+
+The VX in ELM mode on firmware 1.1.10.426 against the simulated car on
+the desk bus (2026-11-29, no car), at `gap=0` and the 2026-11-03 tap's
+timing: one Single Frame DID at a median interval of 6.14 ms (the model
+6.32 ms) and a six-PID pack of three frames at 17.81 ms (the model
+17.12 ms). The next request followed each three-frame reply at the count
+digit's pace, with no late prompt; the late prompt of about 100 ms
+([ADR-0056](adr/0056-analysis-log.md)'s appendix of 2026-11-08) came on
+the firmware before it; T6 (below) is the first car run on 1.1.10.426
+in ELM mode. The model's link takes 0.5 ms each way, a character 10 us
+(a USB virtual COM port, no UART) and a command 0.6 ms; `PacingTest`
+holds both within 10%.
+
+#### The rate classes on the car (2026-11-30)
+
+The car's T6 run, `obd2` whole and packed through the VX in ELM mode,
+asked 46.9 requests a second; the fast class refreshed at a P50 of
+62-65 ms and the slowest signal, Coolant Temp, at 318 ms (311 ms through
+J2534 the same day). With two fast requests to each slow one, a slow lap
+is the slowest P50 times the requests a second: about 15 requests, five
+slow packs. The model's car PIDs stopped at the third bitmap, so it
+asked four (259 ms). The six bitmaps of
+[2026-10-25-vehicle](bench-sessions/2026-10-25-vehicle.md) add six slow
+PIDs (0x62, 0x63, 0x67, 0x68, 0x8E, 0xA6), the fifth pack:
+
+| T6 | Car | Model |
+|---|---|---|
+| VX ELM, requests a second | 46.9 | 47.9 |
+| VX ELM, slow lap in requests | 14.9 | 15.7 |
+| VX ELM, fast P50 | 62-65 ms | 57-66 ms |
+| VX J2534, requests a second | 48.2 | 57.1 |
+| VX J2534, slow lap in requests | 15.0 | 15.0 |
+
+The P50s read at a bucket's top (12.5% steps), so the model's laps are
+upper bounds. `PacingTest` holds T6's pace in ELM mode within 10% and
+both laps within 1.5 requests. The J2534 run's pace is the model's at a
+20 ms floor (48.8 at D5's shape), not at J2534's 5 ms; its cause isn't
+known.
 
 #### Two modules through the VX (Known Issue #42)
 
@@ -544,6 +624,69 @@ Modules that answer nothing beside modules that answer (the model, 2026-11-21; n
 
 `PluginTest.AVariantHoldsMoreSignalsThanOneFileMay` takes 0.43-0.45 s (desktop, Release), 1.46-1.81 s before the loader indexed a file's keys and first names. A reverse chain of 16,384 computed signals is refused in 31 ms, 1.22-1.30 s before the depths were settled over a queue of reads.
 
+### A car-sized set, no car
+
+Result: 4,000 signals over 18 modules hold 502 KB in a session beyond an empty one (125.5 bytes a signal), a pick of 20 is stepped in 241 ns and taken in 0.75 ms, a focus change is 0.79 ms at the median, and the loader takes 20 ms for 4,000 signals and 201 ms for 16,384.
+
+2026-11-22, Windows 11 desktop (x64), MSVC Release, the machine idle (no build, test or verify run in the three runs, whose medians agree within 7%). `build/tests/Release/bench_car.exe` (`tests/bench_car.cpp` and `tests/bench_car_set.h`; target `bench_car`, Qt-free, built with the tests, never run by ctest) with its defaults: 4,000 signals over 18 modules, 7 repetitions after a warm-up. The figures are the model's inputs, from a generated set (made-up DIDs, one signal in ten computed) on `mock://`: no car has measured them. Sizes and bytes are the same on every run; timings below are the middle run's. `bench_car` counts bytes with an `operator new` of its own, prints no timing from a build without NDEBUG unless `--allow-debug` is given, and exits 1 only on a wrong answer.
+
+**Sizes** (`sizeof`, x64; ADR-0065's "To measure", first line):
+
+| State | Bytes | Times 18 modules |
+|---|---|---|
+| Engine channel (`ecuio_engine_channel`) | 2,592 | 46,656 |
+| Support report (`ecuio_channel_support_t`) | 152 | 2,736 |
+| Identity report (`ecuio_channel_identity_t`) | 1,184 | 21,312 |
+| Diagnostics report (`ecuio_channel_diagnostics_t`) | 552 | 9,936 |
+| Health report's module (`ecuio_health::ecu`) | 592 | 10,656 |
+| ISO-TP receive slot (`isotp_rx_slot`) | 4,120 | 74,160 |
+| ISO-TP send state (`isotp_tx`) | 4,136 | 74,448 |
+
+A request row (`ecuio_request`) is 19 bytes; a table of 3,600 rows is 68,400. The J2534 and ELM327 workers' own state sits in their source files and isn't measured here.
+
+**A session's memory** (`ecuio_session_create` and the request build, no worker): an empty session (the default `mock://` profile, no set) holds 153,103 bytes live; the 4,000-signal set holds 655,168 (3,600 request rows over 18 modules), so the set adds 502,065 bytes: 27,893 a module, 125.5 a signal. The peak is 32 bytes above the live figure: the build holds no large temporary. The empty session leaves 160 bytes behind after its destroy.
+
+**Rotation and focus** (on the calling thread, no transport; the engine's work is the same on the worker, the hop is not). A set that derives more than 1,024 requests (this one, 3,600) is pick-only: no row is asked until a focus picks.
+
+| Measure | Result |
+|---|---|
+| A step with nothing picked (no row in the rotation, 3,600 rows passed) | 4,686 ns |
+| A step with a pick of 20 on one module (the 3,580 parked rows passed) | 241 ns |
+| A step over a set the rotation holds whole (1,100 signals, 990 rows, all asked) | 24 ns |
+| `ecuio_session_set_focus`, a pick of 20 | 49 us median, 227 us worst |
+| `ecuio_take_focus`, the pick, the maps refreshed | 754 us median, 1,105 us worst |
+| `ecuio_take_focus`, the pick, the maps current | 754 us median, 1,172 us worst |
+| `ecuio_take_focus`, its end | 398 us median, 721 us worst |
+| One focus change (a new pick of 20 over another, set and taken) | 787 us median, 1,240 us worst |
+
+The median and worst are over 200 calls each. The maps' refresh adds nothing measurable to a take (754 us either way).
+
+**The loader's build** (`ecuio_signal_file_load_with` at a set's bounds, the load alone, the text made first; median and worst of 7):
+
+| Signals | Text | Median | Worst |
+|---|---|---|---|
+| 1,000 | 142,849 bytes | 4.3 ms | 5.9 ms |
+| 4,000 | 575,077 bytes | 19.9 ms | 21.4 ms |
+| 16,384 | 2,366,247 bytes | 200.7 ms | 206.9 ms |
+
+Four times the signals takes 4.6 times as long between 1,000 and 4,000, and 4.1 times the signals takes 10 times as long from 4,000 to 16,384: past 4,000 the cost grows faster than the count. The merge half is not measured here.
+
+**The written copy** (a variant's file as `ecuio_signal_file_text` writes it, two spaces a level): the generated set at 1,000 signals writes 264,776 bytes, 264.8 a signal (about 15,800 signals in the 4 MiB bound at that rate); `example-car`'s `whole` variant writes 15,557 bytes for 171 signals, 91.0 a signal (about 46,100 in 4 MiB).
+
+### The merge of two parts
+
+Result: merging the example car's variant with a second file of a
+thousand signals takes 9.7 ms.
+
+2026-11-22, Windows 11 desktop, MSVC Release, the shared core called
+through ctypes (`ecuio_signal_file_merge`,
+[ADR-0065](adr/0065-car-sized-profile.md) section 9): `plugins/example-car`'s
+variant written as one file (9.9 KB) and a format 3 file of a thousand
+number signals on a module of its own (150 KB), with obd2 under them.
+The median of 30 merges is 9.7 ms (9.3 to 13.6), after 4.2 ms to load
+the two parts; the merged text is 278 KB, and the process's peak commit
+rose 4.5 MiB over the loaded parts.
+
 ### Connect cost: a surrogate per session
 
 Result: a create and close takes 18 to 28 ms against the x64 fake.
@@ -575,3 +718,19 @@ one `br_table` walking every cached record a module can hold under the 8
 MiB making bound: 0.52 ms at 180,000 records on x64, 0.63 ms at 220,000 on
 the x86 core. That is how far past its budget a call can run. The phone's
 figures are owed when a front end reaches the sandbox.
+
+### MSVC build time under sccache
+
+Result: `win-build`'s "Build full app" step takes about 3 minutes when the compiler cache holds the tree's own entry (99.6% hits) and 28 to 34 minutes when it holds little (23 to 28% hits); a dev seed alone gave 23 to 46%.
+
+2026-11-30, GitHub's `windows-latest` runner, MSVC 2022, Ninja under sccache, shard 1/4 of CI's `win-build` (every shard builds the whole app), step durations from the run logs:
+
+| Run | Cache tier at the start | Compile requests | Hits | "Build full app" |
+|---|---|---|---|---|
+| 46526789024 (branch) | own branch | 997 | 993 (99.6%) | 2 min 55 s |
+| 46523505562 (new branch) | dev seed | 997 | 456 (45.7%) | 12 min 28 s |
+| 45794739907 (branch) | own branch, stale | 974 | 275 (28.2%) | 28 min 12 s |
+| 46322191473 (dev) | dev seed | 1,058 | 247 (23.4%) | 31 min 48 s |
+| 46347955491 (branch) | dev seed | 1,059 | 244 (23.0%) | 34 min 25 s |
+
+The step's median over the 178 successful runs since 2026-11-25 is 9 min 29 s, its fastest 2 min 35 s and its slowest 34 min 25 s.

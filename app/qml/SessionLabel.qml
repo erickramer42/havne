@@ -1,5 +1,5 @@
 // File/layer: app/qml/SessionLabel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.sessionlabel (test_qml)
+// Testing: QML: QmlTest.components (test_qml)
 
 pragma Singleton
 import QtQuick

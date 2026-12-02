@@ -1,19 +1,23 @@
 // File/layer: core/src/elm327_worker.cpp | C++17, Qt-free, every
 //             platform (ADR-0026)
-// Testing: HARNESS: Elm327SessionTest, Elm327TalkTest, Elm327TurnsTest
-//          (test_elm327); BENCH
+// Testing: HARNESS: Elm327SessionTest, Elm327TalkTest, Elm327TurnsTest,
+//          Elm327ConversationTest (test_elm327); BENCH
 //
 // The worker and a request's exchange: the I/O under every command,
 // the header switch, a reply's lines into frames, a cut reply's hold.
 // The whole requesting path is in this file and the header.
 
+#include "bounded_text.h"
 #include "elm327_transport.h"
 
 #include "request_setup.h"
+#include "request_conversation.h"
 #include "request_turns.h"
 #include "precise_wait.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 
 namespace ecuio_elm327 {
@@ -70,15 +74,83 @@ bool logging(const transport* t)
     return elm327_log_is_open(t->log) && (!t->in_ask || t->log.requests);
 }
 
-/* A line read, as the log shows it: "<" for a command's, "unasked:"
- * when no command was out (sent nullptr), which always goes in */
+/* A hex digit's value, or -1 */
+int hex_value(char c)
+{
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* Whether sent's reply is cut from the log, and its own form there: a
+ * security access's "27NN" and its key's length and SHA-256; a memory
+ * read's (23, 36) whole, since only its reply holds the module's bytes */
+void cut_command(transport* t, const char* sent)
+{
+    const int s1 = hex_value(sent[0]);
+    const int s2 = s1 < 0 ? -1 : hex_value(sent[1]);
+    t->cut_memory =
+        s2 >= 0 && ecuio_memory_request(static_cast<uint8_t>(s1 << 4 | s2));
+    t->cutting = t->cut_memory || (sent[0] == '2' && sent[1] == '7');
+    if (t->cut_memory) {
+        std::snprintf(t->cut_sent, sizeof t->cut_sent, "%s", sent);
+    }
+    if (!t->cutting || t->cut_memory) {
+        return;
+    }
+    uint8_t pdu[ELM327_CMD_MAX / 2] = {};
+    size_t n = 0;
+    for (; n < sizeof pdu; ++n) {
+        const int hi = hex_value(sent[2 * n]);
+        const int lo = hi < 0 ? -1 : hex_value(sent[2 * n + 1]);
+        if (lo < 0) {
+            break;
+        }
+        pdu[n] = static_cast<uint8_t>(hi << 4 | lo);
+    }
+    const int k = std::snprintf(t->cut_sent, sizeof t->cut_sent, "%.4s", sent);
+    if (ecuio_access_cut(pdu, n)) {
+        std::snprintf(t->cut_sent + k, sizeof t->cut_sent - k, " (");
+        ecuio_access_cut_text(pdu, n, t->cut_sent + k + 2,
+                              sizeof t->cut_sent - k - 3);
+        const size_t end = strlen(t->cut_sent);
+        std::snprintf(t->cut_sent + end, sizeof t->cut_sent - end, ")");
+    }
+}
+
+/* A line with no command out (sent nullptr) always goes in */
 void log_line(transport* t, const char* sent, const elm327_reader& r)
 {
     if (!elm327_log_is_open(t->log) || (sent != nullptr && !logging(t))) {
         return;
     }
     char text[ELM327_LINE_MAX * 4 + 1];
-    elm327_log_text(r.line, r.len, text, sizeof(text));
+    if (t->cut_memory) {
+        /* no hash: a frame's few bytes could be searched for */
+        std::snprintf(text, sizeof text,
+                      "(a memory read's line, cut: %u characters)",
+                      static_cast<unsigned>(r.len));
+    } else if (t->cutting) {
+        ecuio_sha256::hasher h;
+        h.add(r.line, r.len);
+        uint8_t d[32];
+        h.finish(d);
+        size_t n = 0;
+        ecuio_append_text(
+            text, sizeof text, n,
+            "(a security access's line, cut: %u characters, SHA-256 ",
+            static_cast<unsigned>(r.len));
+        for (uint8_t b : d) {
+            ecuio_append_text(text, sizeof text, n, "%02x", b);
+        }
+        ecuio_append_text(text, sizeof text, n, ")");
+    } else {
+        elm327_log_text(r.line, r.len, text, sizeof(text));
+    }
     elm327_log_write(t->log, "%s %s%s", sent == nullptr ? "unasked:" : "<",
                      text,
                      r.overflow ? " (cut: longer than a line holds)" : "");
@@ -100,7 +172,7 @@ void log_prompt(transport* t, const char* sent)
             std::chrono::steady_clock::now() - t->sent_at)
             .count());
     elm327_log_write(t->log, "prompt %lld.%lld ms after %s", us / 1000,
-                     (us % 1000) / 100, sent);
+                     (us % 1000) / 100, t->cutting ? t->cut_sent : sent);
 }
 
 /* What arrived while no command was out: nothing should have, so a line
@@ -192,6 +264,7 @@ void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
         if (t->overflow_pending) {
             frame.flags |= ECUIO_FRAME_FLAG_OVERFLOW;
             t->overflow_pending = false;
+            ecuio_engine_overflowed(&t->engine);
         }
         frame.reserved = 0;
         /* ISO-TP's longest message, 4095 bytes, fits the frame whole */
@@ -205,6 +278,8 @@ void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
         if (to_engine) {
             (void)ecuio_engine_on_frame(&t->engine, c, frame.data,
                                         frame.data_length, at, nullptr);
+            ecuio_conversations_frame(t->session, &t->engine, c, frame.data,
+                                      frame.data_length);
         }
         seen.matched = true;
         return;
@@ -425,9 +500,11 @@ struct worker_state {
     uint32_t published[ECUIO_MAX_CHANNELS] = {};
     uint32_t published_identity[ECUIO_MAX_CHANNELS] = {};
     uint32_t published_diagnostics[ECUIO_MAX_CHANNELS] = {};
+    uint32_t published_codes[ECUIO_MAX_CHANNELS] = {};
     uint32_t diag_seen = 0;
-    uint32_t clear_seen[ECUIO_MAX_CHANNELS] = {};
+    uint32_t clear_seen = 0;     /* ecuio_take_clear_requests' count */
     ecuio_focus_seen focus_seen; /* what ecuio_take_focus took */
+    ecuio_modules_seen modules_seen; /* what ecuio_take_modules took */
     ecuio_engine_turns turns;    /* which channel asks next */
     const bool passive;
     /* A requesting worker's waits to the engine's next event end on
@@ -528,6 +605,8 @@ elm327_io idle_pass(transport* t, worker_state& w, int64_t now,
         /* what's due is a held channel's: until its hold ends */
         next_us = held_left;
     }
+    next_us =
+        (std::min)(next_us, ecuio_conversations_next_us(t->session, &e, now));
     const bool asking = next_us != INT64_MAX;
     uint32_t wait = ELM327_IDLE_READ_MS;
     if (asking) {
@@ -589,10 +668,59 @@ void judge_io(transport* t, worker_state& w, elm327_io io)
     }
 }
 
+/* The receive filter typed again when the hearing modules (open or
+ * closing) change; no command is out between passes. A refusal runs the
+ * setup again, which types the filter as it stands */
+void follow_modules(transport* t, const worker_state& w)
+{
+    if (w.passive) {
+        return;
+    }
+    uint32_t hearing = 0;
+    for (uint32_t c = 0; c < t->chan_count; ++c) {
+        if (ecuio_engine_module_hears(t->engine.chans[c])) {
+            hearing |= 1u << c;
+        }
+    }
+    if (hearing == t->hearing) {
+        return;
+    }
+    t->hearing = hearing;
+    if (t->configured && hearing_filter(t) != ECUIO_OK) {
+        elm327_log_write(
+            t->log, "the receive filter was refused: the setup runs again");
+        t->configured = false;
+    }
+}
+
+/* Typed between commands, as AT SH is; anything but a reading is none */
+void serve_battery(transport* t)
+{
+    ecuio_battery_slot& b = t->session->battery;
+    if (b.want == b.served) {
+        return;
+    }
+    uint32_t mv = 0;
+    b.got = t->configured && read_battery(t, &mv);
+    b.mv = b.got ? mv : 0;
+    b.served = b.want;
+}
+
+void serve_run_lines(transport* t)
+{
+    ecuio_run_lines& l = t->session->run_lines;
+    for (uint32_t i = 0; i < l.count; ++i) {
+        elm327_log_write(t->log, "%s", l.text[i]);
+    }
+    l.count = 0;
+}
+
 /* What the session asked for since the last pass, and what it's told */
 void serve_session(transport* t, worker_state& w)
 {
     ecuio_request_engine& e = t->engine;
+    serve_battery(t);
+    serve_run_lines(t);
     if (w.h.recovered) {
         w.h.recovered = false;
         if (t->probe) {
@@ -602,15 +730,21 @@ void serve_session(transport* t, worker_state& w)
         ecuio_engine_rescan(&e);
     }
     ecuio_take_diag_request(t->session, &e, w.diag_seen);
-    ecuio_take_clear_requests(t->session, &e, w.clear_seen);
+    ecuio_take_clear_requests(t->session, &e, &w.clear_seen);
+    ecuio_take_codes_requests(t->session, &e);
     ecuio_take_test_talk(t->session, &e, now_us(t));
     ecuio_take_focus(t->session, &e, w.focus_seen);
+    (void)ecuio_take_modules(t->session, &e, w.modules_seen, now_us(t));
+    follow_modules(t, w);
+    ecuio_step_conversations(t->session, &e, now_us(t));
     for (uint32_t c = 0; c < t->chan_count; ++c) {
         ecuio_publish_support(t->session, e, c, t->rx_ids[c], w.published[c]);
         ecuio_publish_identity(t->session, e, c, t->rx_ids[c],
                                w.published_identity[c]);
         ecuio_publish_diagnostics(t->session, e, c, t->rx_ids[c],
                                   w.published_diagnostics[c]);
+        ecuio_publish_module_codes(t->session, e, c, t->rx_ids[c],
+                                   w.published_codes[c]);
     }
     ecuio_publish_timing(t->session, e, &t->isotp, now_us(t), w.timing_at,
                          false);
@@ -648,6 +782,9 @@ void elm327_worker(transport* t)
     }
     /* A focus set before start applies from the first request */
     ecuio_take_focus(t->session, &e, w.focus_seen);
+    (void)ecuio_take_modules(t->session, &e, w.modules_seen, now_us(t));
+    follow_modules(t, w);
+    ecuio_conversations_start(t->session, &e, now_us(t));
 
     while (!t->stop_requested.load()) {
         const int64_t now = expire_waits(t, w);
@@ -670,6 +807,7 @@ void elm327_worker(transport* t)
             w.h.backoff_ms = link_backoff_next(w.h.backoff_ms);
         }
     }
+    ecuio_conversations_end(t->session, &e);
     leave_sessions(t);
     ecuio_publish_timing(t->session, e, &t->isotp, now_us(t), w.timing_at,
                          true);

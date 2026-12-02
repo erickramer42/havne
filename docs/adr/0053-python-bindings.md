@@ -784,3 +784,18 @@ when `variant` is None), and None for a signal that isn't computed or no
 such signal. A chain's values reach a script as any values do; Python
 builds no program and reads none. `PythonTest.test_signal_file` and
 `test_plugin`.
+
+## Note: the x86_64 wheel is manylinux_2_35 (2026-11-30)
+
+The Linux wheels build with the AppImage (ADR-0035's appendix of the
+same date): `manylinux_2_35_x86_64` on Ubuntu 22.04, and
+`manylinux_2_39_aarch64` on 24.04, as Qt's arm64 kit needs glibc 2.38.
+
+Note of 2026-12-01: `QueueTest.AReplayThatDropsFramesStillEnds` and
+`.ALoopingReplayEndsOnlyAtTheClose` are the two parts of
+`.AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CoreTest.WorkersAllocateNothingPerFrameIntoQueues` is part of
+`CoreTest.WorkersAllocateNothingPerFrame`.

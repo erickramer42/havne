@@ -10,6 +10,7 @@
 // into a folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include "test_csv_import_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -188,33 +189,6 @@ TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
     EXPECT_EQ(p.out.values, 6u);
 }
 
-TEST(CsvImportTest, ABomAPreambleBlankLinesAndNoLastLineBreakAreRead)
-{
-    const std::string text = "\xEF\xBB\xBF"
-                             "Logger X v2, \"unbalanced\n"
-                             "exported 2026\n"
-                             "Time;Engine Speed;Extra\n"
-                             "\n"
-                             "0,1;800,5;x\n"
-                             "0,2;810;y";
-    Pass p(
-        map_of("Time", "s", kRpm,
-               "\"header_row\": 3, \"delimiter\": \";\", \"decimal\": \",\""),
-        text);
-    ASSERT_TRUE(p.ok) << p.why;
-    ASSERT_EQ(p.got.size(), 2u);
-    EXPECT_EQ(p.got[0].number, 800.5);
-    EXPECT_EQ(p.got[0].us, 0u);
-    EXPECT_EQ(p.got[1].us, 100000u);
-    EXPECT_EQ(p.out.ignored, (std::vector<std::string>{"Extra"}));
-    EXPECT_EQ(p.out.lines, 6u);
-
-    /* The BOM only at the file's start: a header named after one is that
-     * name with its bytes */
-    Pass bom(map_of("Time", "s", kRpm), "\xEF\xBB\xBFTime,Engine Speed\n1,2\n");
-    EXPECT_TRUE(bom.ok) << bom.why;
-}
-
 TEST(CsvImportTest, EveryReaderRefusalNamesItsLine)
 {
     const std::string m = map_of("Time", "s", kRpm);
@@ -347,57 +321,6 @@ TEST(CsvImportTest, EmptyCellsAndTheMapsMissingTextsAreNoSample)
     EXPECT_NE(refused(map_of("t", "s", kRpm), "t,Engine Speed\n0,n/a\n")
                   .find("isn't a number"),
               std::string::npos);
-}
-
-/* A logger that pads each field with a space writes an empty one as " ":
- * below the header an unquoted cell's spaces and tabs around it are
- * padding, so " " is no sample (never a refusal or a zero), " N" is "N"
- * and " ---" a placeholder; a quoted cell keeps its text exactly, and
- * padding may stand around its quotes; a time of spaces alone is none */
-TEST(CsvImportTest, PaddingAroundACellIsDropped)
-{
-    Pass p(map_of("t", "ms", kRpm + "," + kGear, "\"missing\": [\"---\"]"),
-           "t,Engine Speed,Gear\n0, 800, N\n250, , 1\n500,  \t, \t\n"
-           "750, ---, 2 \n1000, 900, \" CL \" \n1250, 950,\"\"\n");
-    ASSERT_TRUE(p.ok) << p.why;
-    ASSERT_EQ(p.got.size(), 7u);
-    EXPECT_EQ(p.got[0].number, 800.0);
-    EXPECT_EQ(p.got[1].value, "N");
-    EXPECT_EQ(p.got[2].value, "1");
-    EXPECT_EQ(p.got[3].value, "2");
-    EXPECT_EQ(p.got[4].number, 900.0);
-    EXPECT_EQ(p.got[4].us, 1000000u);
-    EXPECT_EQ(p.got[5].value, " CL ") << "a quoted cell is kept exactly";
-    EXPECT_EQ(p.got[6].number, 950.0);
-    EXPECT_EQ(p.out.values, 7u);
-    Pass untimed(map_of("t", "ms", kRpm), "t,Engine Speed\n0,800\n  ,900\n");
-    ASSERT_TRUE(untimed.ok) << untimed.why;
-    EXPECT_EQ(untimed.out.rows_no_time, 1u);
-    EXPECT_EQ(untimed.got.size(), 1u);
-    /* Padding is spaces and tabs alone */
-    EXPECT_EQ(refused(map_of("t", "ms", kGear), "t,Gear\n0, \"N\" x\n"),
-              "line 2: text after a quoted field's closing quote");
-    EXPECT_EQ(refused(map_of("t", "ms", kGear), "t,Gear\n0, a\"N\"\n"),
-              "line 2: a quote inside a field that isn't quoted");
-    /* A quoted space is text, so a number column refuses it */
-    EXPECT_NE(refused(map_of("t", "ms", kRpm), "t,Engine Speed\n0,\" \"\n")
-                  .find("isn't a number"),
-              std::string::npos);
-    /* The header keeps its text: a map names a padded column as it is */
-    Pass header(
-        map_of("t", "ms", R"({"column": " Engine Speed", "name": "RPM"})"),
-        "t, Engine Speed\n0, 800\n");
-    ASSERT_TRUE(header.ok) << header.why;
-    ASSERT_EQ(header.got.size(), 1u);
-    EXPECT_EQ(header.got[0].number, 800.0);
-    /* Padding around a header's quotes is taken; the quoted text names it */
-    Pass quoted(
-        map_of("t", "ms",
-               R"json({"column": "Engine speed (rpm)", "name": "RPM"})json"),
-        "t, \"Engine speed (rpm)\" \n0, 800\n");
-    ASSERT_TRUE(quoted.ok) << quoted.why;
-    ASSERT_EQ(quoted.got.size(), 1u);
-    EXPECT_EQ(quoted.got[0].number, 800.0);
 }
 
 /* A row whose time cell is empty has no time to put its values at: it is

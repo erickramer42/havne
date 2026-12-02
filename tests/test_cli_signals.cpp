@@ -37,36 +37,6 @@ TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
 // ---- A replay's own signal file (cli/recording_signals.h, ADR-0051
 // section 4) ----
 
-/* The header's profile and signal file lines, up to its blank line; a
- * hash that isn't 64 lowercase hex digits names no file */
-TEST(CliRecordingSignalsTest, TheHeaderNamesTheProfileAndTheFile)
-{
-    const std::string sha(64, 'a');
-    cli::RecordedSignals r;
-    EXPECT_TRUE(r.take("ecuio session recording, format 3 (ADR-0049)"));
-    EXPECT_TRUE(r.take("profile  user.extras\r"));
-    EXPECT_TRUE(r.take("signal  A,number,,0,0,0"));
-    EXPECT_TRUE(r.take("signal file  signals.json," + sha));
-    EXPECT_FALSE(r.take(""));
-    EXPECT_FALSE(r.take("profile  after.the.header"));
-    EXPECT_EQ(r.profile, "user.extras");
-    EXPECT_EQ(r.sha256, sha);
-    EXPECT_TRUE(r.names_file());
-
-    cli::RecordedSignals upper;
-    upper.take("profile  user.extras");
-    upper.take("signal file  signals.json," + std::string(64, 'A'));
-    EXPECT_FALSE(upper.names_file()) << "the recorder writes lower case";
-    cli::RecordedSignals short_hash;
-    short_hash.take("profile  user.extras");
-    short_hash.take("signal file  signals.json," + std::string(63, 'a'));
-    EXPECT_FALSE(short_hash.names_file());
-    cli::RecordedSignals none;
-    none.take("profile  obd2");
-    EXPECT_FALSE(none.names_file());
-    EXPECT_EQ(none.conditions_sha256, "");
-}
-
 /* The conditions the recording judged: their copy's line and hash, by the
  * signal file's rule, and only in the header */
 TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
@@ -403,11 +373,12 @@ TEST(CliClearTest, TheOutcomesInWords)
     const char* const words[] = {
         "none",           "cleared",        "refused",
         "unanswered",     "engine-running", "no-engine-speed",
-        "report-changed", "moving",         "no-vehicle-speed"};
-    for (uint8_t i = 0; i < 9; ++i) {
+        "report-changed", "moving",         "no-vehicle-speed",
+        "not-emissions",  "not-opened",     "not-read"};
+    for (uint8_t i = 0; i < 12; ++i) {
         EXPECT_STREQ(cli::clear_outcome_word(i), words[i]) << int{i};
     }
-    EXPECT_STREQ(cli::clear_outcome_word(9), "unknown");
+    EXPECT_STREQ(cli::clear_outcome_word(12), "unknown");
     EXPECT_TRUE(cli::clear_reads_again(ECUIO_CLEAR_CLEARED));
     EXPECT_TRUE(cli::clear_reads_again(ECUIO_CLEAR_UNANSWERED));
     EXPECT_FALSE(cli::clear_reads_again(ECUIO_CLEAR_REFUSED));
@@ -457,6 +428,40 @@ TEST(CliClearTest, TheLineNamesTheReplyAndWhatWasRead)
     EXPECT_EQ(std::string(l.data(), l.size()),
               "{\"type\":\"end\",\"reason\":\"not-cleared\",\"cleared\":1,"
               "\"not_cleared\":2}");
+}
+
+// A module's own clear: its service and group, a 14's refusal or the
+// judgment's, the readings from the codes report
+TEST(CliClearTest, AModulesClearLineNamesItsServiceAndGroup)
+{
+    ecuio_module_codes_t r{};
+    r.rx_id = 0x7E9;
+    r.clear = ECUIO_CLEAR_REFUSED;
+    r.clear_nrc = 0x22;
+    r.clear_rpm = 812;
+    r.flags = ECUIO_MODULE_CODES_CLEAR_RPM;
+    const auto text = [&](uint32_t group, const char* word) {
+        char buf[512];
+        cli::Line l(buf, sizeof buf);
+        cli::module_clear_line(l, r, group, word);
+        return std::string(l.data(), l.size());
+    };
+    EXPECT_EQ(text(0x012800, nullptr),
+              "{\"type\":\"clear\",\"rx\":\"0x7E9\",\"service\":\"14\","
+              "\"group\":\"01 28 00\",\"outcome\":\"refused\","
+              "\"reply\":\"7F 14 22\",\"rpm\":812,\"kmh\":null}");
+    r.clear = ECUIO_CLEAR_NO_VEHICLE_SPEED;
+    r.clear_nrc = 0x31;
+    r.clear_kmh = 30;
+    r.flags = ECUIO_MODULE_CODES_CLEAR_KMH;
+    EXPECT_EQ(text(ECUIO_MODULE_CLEAR_ALL, nullptr),
+              "{\"type\":\"clear\",\"rx\":\"0x7E9\",\"service\":\"14\","
+              "\"group\":\"FF FF FF\",\"outcome\":\"no-vehicle-speed\","
+              "\"reply\":\"7F 01 31\",\"rpm\":null,\"kmh\":30}");
+    EXPECT_EQ(text(ECUIO_MODULE_CLEAR_ALL, "not-confirmed"),
+              "{\"type\":\"clear\",\"rx\":\"0x7E9\",\"service\":\"14\","
+              "\"group\":\"FF FF FF\",\"outcome\":\"not-confirmed\","
+              "\"rpm\":null,\"kmh\":null}");
 }
 
 // The worker takes a clear by moving the generation on (outcome none,

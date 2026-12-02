@@ -25,6 +25,7 @@
 
 #include "recordingimport.h"
 #include "sessionbridge.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -41,7 +42,7 @@ inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)
 
 inline QString fixture(const char* name)
 {
-    return QStringLiteral(ECUIO_IMPORT_FIXTURES "/csv/") + QLatin1String(name);
+    return QString::fromStdString(ECUIO_IMPORT_FIXTURES + "/csv/") + QLatin1String(name);
 }
 
 inline QUrl fileUrl(const QString& path)

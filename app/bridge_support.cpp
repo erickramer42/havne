@@ -104,7 +104,7 @@ QString SessionBridge::deliveryText(const DeliveryStats& s)
 // 640 messages, 40 segmented, none dropped, none unusable". Each
 // request's figures are in the recording's latency.csv.
 QString
-SessionBridge::timingText(const ecuio_session_timing_t& t,
+BridgeFormats::timingText(const ecuio_session_timing_t& t,
                           const std::vector<ecuio_request_timing_t>& rows)
 {
     uint32_t asked = 0;
@@ -203,6 +203,22 @@ void SessionBridge::pollChannelSupport()
     // Live says which signals their ECU refused, and with what (ADR-0051
     // section 3): the drops a negative reply made, by the defs they read
     if (changed) {
+        const bool nothing =
+            nothingLeftAfterRefusals(m_supportReports, m_channelCount);
+        if (nothing != m_nothingToAsk) {
+            m_nothingToAsk = nothing;
+            if (m_linkErrorCode == ECUIO_ERR_VEHICLE_TIMEOUT) {
+                logUnnoted(bridgetext::timeoutLine(nothing));
+                emit linkStateChanged();
+            }
+        }
+        std::vector<int> noRoom;
+        for (uint32_t c = 0; c < m_channelCount; ++c) {
+            if ((m_supportReports[c].flags & ECUIO_SUPPORT_NO_ROOM) != 0) {
+                noRoom.push_back(static_cast<int>(c));
+            }
+        }
+        m_signalModel->applyNoRoom(noRoom);
         std::vector<SignalListModel::Refusal> refused;
         for (const cli::RefusedSignal& r :
              cli::refused_signals(ecuio_session_signal_set(m_session),
@@ -294,7 +310,7 @@ void SessionBridge::setPickGauges(const QVariantList& cells)
     emit pickGaugesChanged();
 }
 
-std::vector<uint16_t> SessionBridge::gaugeIds(const ecuio_signal_set_t* set,
+std::vector<uint16_t> BridgeFormats::gaugeIds(const ecuio_signal_set_t* set,
                                               const ecuio_signal_file_t* file,
                                               const QVariantList& cells)
 {
@@ -389,7 +405,8 @@ bool SessionBridge::applyDefaultPick(ecuio_session_t* session, bool withTicks,
         added.insert(added.end(), ticked.begin(), ticked.end());
     }
     const bool pickOnly = (info.flags & ECUIO_SESSION_INFO_PICK_ONLY) != 0;
-    const std::vector<uint16_t> ids = cli::default_pick(set, added, pickOnly);
+    const std::vector<uint16_t> ids = cli::default_pick(
+        set, added, pickOnly, cli::beside_base(togetherFileOf(set)));
     if (m_pickSet && !again && ids == m_pickIds &&
         m_minSweepMs == m_pickMinSweepMs) {
         return true;
@@ -474,25 +491,47 @@ void SessionBridge::pollDefaultPick()
     }
 }
 
+bool BridgeFormats::nothingLeftAfterRefusals(
+    const ecuio_channel_support_t* reports, uint32_t count)
+{
+    constexpr uint16_t busy =
+        ECUIO_MODULE_REASON_CONVERSATION | ECUIO_MODULE_REASON_VISIT;
+    uint64_t requests = 0;
+    uint64_t dropped = 0;
+    bool refused = false;
+    for (uint32_t c = 0; c < count; ++c) {
+        const ecuio_channel_support_t& s = reports[c];
+        if ((s.flags & ECUIO_SUPPORT_CONVERSATION) != 0 ||
+            (s.open_reasons & busy) != 0) {
+            return false;
+        }
+        requests += s.requests;
+        dropped += s.dropped;
+        refused = refused ||
+                  (s.dropped > 0 && cli::refused_by_reply(s.dropped_list[0]));
+    }
+    return refused && requests != 0 && dropped >= requests;
+}
+
 /* One channel's "ECU 0x…:" line: what its supported-PID bitmaps list,
  * which requests left the rotation, and why, and whether its Service 01
  * requests carry several PIDs (ADR-0039 Appendix A): packing starting or
  * ending brings a new line, which must not read like the last. Static, like
  * sessionInfoText, so test_bridge pins the wording without an adapter. */
-QString SessionBridge::refusalCode(uint8_t service, uint8_t nrc)
+QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)
 {
     return QStringLiteral("7F %1 %2").arg(hexByte(service), hexByte(nrc));
 }
 
-QString SessionBridge::refusalText(uint8_t service, uint8_t nrc)
+QString BridgeFormats::refusalText(uint8_t service, uint8_t nrc)
 {
     const QString reply = refusalCode(service, nrc);
-    const QString name = QString::fromLatin1(cli::nrc_name(nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(nrc));
     return name.isEmpty() ? QStringLiteral("Refused: %1").arg(reply)
                           : QStringLiteral("Refused: %1 (%2)").arg(name, reply);
 }
 
-QString SessionBridge::refusedUnnamedText(
+QString BridgeFormats::refusedUnnamedText(
     const std::vector<std::pair<uint32_t, uint32_t>>& more)
 {
     QStringList parts;
@@ -505,10 +544,26 @@ QString SessionBridge::refusedUnnamedText(
     return parts.join(QStringLiteral("; "));
 }
 
-QString SessionBridge::channelSupportText(const ecuio_channel_support_t& s)
+namespace {
+
+QStringList moduleStateText(const ecuio_channel_support_t& s)
+{
+    if ((s.flags & ECUIO_SUPPORT_CLOSED) != 0) {
+        return {QStringLiteral("closed: nothing read on it")};
+    }
+    if ((s.flags & ECUIO_SUPPORT_NO_ROOM) != 0) {
+        return {QStringLiteral(
+            "no room: every module the adapter listens to is in use")};
+    }
+    return {};
+}
+
+} // namespace
+
+QString BridgeFormats::channelSupportText(const ecuio_channel_support_t& s)
 {
 
-    QStringList parts;
+    QStringList parts = moduleStateText(s);
     if ((s.flags & ECUIO_SUPPORT_PROBED) != 0) {
         // core's count of the data PIDs, and the last its bitmaps cover
         if ((s.flags & ECUIO_SUPPORT_COMPLETE) != 0) {
@@ -605,10 +660,10 @@ QString SessionBridge::channelSupportText(const ecuio_channel_support_t& s)
 /* A module's session change (ADR-0060), one line per state the CLI's
  * session line reports; the refusal's code by name, as Live's refusals
  * are. Static, so test_bridge pins every state's words. */
-QString SessionBridge::channelSessionText(const ecuio_channel_support_t& s)
+QString BridgeFormats::channelSessionText(const ecuio_channel_support_t& s)
 {
     const QString ecu = QStringLiteral("ECU %1: ").arg(hexId(s.rx_id));
-    const QString name = QString::fromLatin1(cli::nrc_name(s.session_nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(s.session_nrc));
     switch (s.session_asked != 0 ? s.session_state
                                  : ECUIO_SESSION_STATE_NOT_ASKED) {
     case ECUIO_SESSION_STATE_ENTERED:
@@ -651,7 +706,7 @@ QString SessionBridge::channelSessionText(const ecuio_channel_support_t& s)
     }
 }
 
-QString SessionBridge::sessionReturnedText(const ecuio_channel_support_t& s)
+QString BridgeFormats::sessionReturnedText(const ecuio_channel_support_t& s)
 {
     if (s.session_asked == 0 || s.session_entries == 0) {
         return QString();

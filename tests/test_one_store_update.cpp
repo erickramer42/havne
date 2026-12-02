@@ -290,149 +290,201 @@ TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
     }
 }
 
-/* A vehicle's picks are an ordered list: a pick goes last, one picked
- * again after it was taken out goes last too, 16 at most, and only a
- * variant a plugin here has. On an adapter the first pick that extends
- * obd2 stands in for Default. The vehicle's list offers every variant,
- * the VIN's matches and the plugins imported for it first */
-TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndTheFirstObd2OneStandsIn)
+TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
 {
-    SettingsDir dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    Logged b;
-    ASSERT_TRUE(ok(b.bridge.readImport(writeScratch(
-        from.path(), QStringLiteral("a.json"), packed_plugin::example()))));
-    const auto made = [&](const char* name, const char* did, bool obd2) {
-        const QVariantMap r = b.bridge.keepSignalText(
-            QString::fromUtf8(signalFile(QString::fromLatin1(name),
-                                         QString::fromLatin1(did), obd2)),
-            QString(), QString(), QString());
-        EXPECT_TRUE(ok(r)) << words(r);
-        return list(r, "profiles").value(0);
-    };
-    const QString plain = made("Plain", "D100", false);
-    const QString second = made("Second obd2", "D101", true);
-    const QString first = made("First obd2", "D102", true);
-    ASSERT_EQ(plain.toStdString(), "plugin.plain.base");
+    {
+        SettingsDir dir;
+        ASSERT_TRUE(dir.valid());
+        QTemporaryDir from;
+        Logged b;
+        ASSERT_TRUE(ok(b.bridge.readImport(writeScratch(
+            from.path(), QStringLiteral("a.json"), packed_plugin::example()))));
+        const auto made = [&](const char* name, const char* did, bool obd2) {
+            const QVariantMap r = b.bridge.keepSignalText(
+                QString::fromUtf8(signalFile(QString::fromLatin1(name),
+                                             QString::fromLatin1(did), obd2)),
+                QString(), QString(), QString());
+            EXPECT_TRUE(ok(r)) << words(r);
+            return list(r, "profiles").value(0);
+        };
+        const QString plain = made("Plain", "D100", false);
+        const QString second = made("Second obd2", "D101", true);
+        const QString first = made("First obd2", "D102", true);
+        ASSERT_EQ(plain.toStdString(), "plugin.plain.base");
 
-    QVariantMap p = b.bridge.pickVariant({}, plain);
-    ASSERT_TRUE(ok(p)) << words(p);
-    p = b.bridge.pickVariant(list(p, "picks"), second);
-    p = b.bridge.pickVariant(list(p, "picks"), first);
-    ASSERT_TRUE(ok(p)) << words(p);
-    const QStringList picks = list(p, "picks");
-    EXPECT_EQ(picks, (QStringList{plain, second, first}));
-    p = b.bridge.pickVariant(picks, second);
-    EXPECT_TRUE(ok(p));
-    EXPECT_EQ(list(p, "picks"), picks) << "picked already: as it was";
+        QVariantMap p = b.bridge.pickVariant({}, plain);
+        ASSERT_TRUE(ok(p)) << words(p);
+        p = b.bridge.pickVariant(list(p, "picks"), second);
+        p = b.bridge.pickVariant(list(p, "picks"), first);
+        ASSERT_TRUE(ok(p)) << words(p);
+        const QStringList picks = list(p, "picks");
+        EXPECT_EQ(picks, (QStringList{plain, second, first}));
+        p = b.bridge.pickVariant(picks, second);
+        EXPECT_TRUE(ok(p));
+        EXPECT_EQ(list(p, "picks"), picks) << "picked already: as it was";
 
-    p = b.bridge.pickVariant(picks, QStringLiteral("plugin.gone.base"));
-    EXPECT_FALSE(ok(p));
-    EXPECT_EQ(words(p), "No plugin here has that variant");
-    EXPECT_EQ(list(p, "picks"), picks);
+        p = b.bridge.pickVariant(picks, QStringLiteral("plugin.gone.base"));
+        EXPECT_FALSE(ok(p));
+        EXPECT_EQ(words(p), "No plugin here has that variant");
+        EXPECT_EQ(list(p, "picks"), picks);
 
-    const QStringList without = b.bridge.unpickVariant(picks, second);
-    EXPECT_EQ(without, (QStringList{plain, first}));
-    p = b.bridge.pickVariant(without, second);
-    EXPECT_EQ(list(p, "picks"), (QStringList{plain, first, second}))
-        << "picked again: last";
+        const QStringList without = b.bridge.unpickVariant(picks, second);
+        EXPECT_EQ(without, (QStringList{plain, first}));
+        p = b.bridge.pickVariant(without, second);
+        EXPECT_EQ(list(p, "picks"), (QStringList{plain, first, second}))
+            << "picked again: last";
 
-    QStringList full;
-    for (int i = 0; i < PluginStore::MaxPicks; ++i) {
-        full << QStringLiteral("plugin.gone.v%1").arg(i);
+        QStringList full;
+        for (int i = 0; i < PluginStore::MaxPicks; ++i) {
+            full << QStringLiteral("plugin.gone.v%1").arg(i);
+        }
+        p = b.bridge.pickVariant(full, plain);
+        EXPECT_FALSE(ok(p));
+        EXPECT_EQ(
+            words(p),
+            "A vehicle picks at most 16 plugin variants: unpick one first");
+        EXPECT_EQ(list(p, "picks"), full);
+        p = b.bridge.pickVariant(full.mid(1), plain);
+        EXPECT_TRUE(ok(p)) << words(p);
+        EXPECT_EQ(list(p, "picks").size(), PluginStore::MaxPicks);
+        EXPECT_EQ(list(p, "picks").last(), plain);
+
+        // The row: only the first obd2 pick stands in, and only on an adapter
+        const QStringList shown = {plain, second, first,
+                                   QStringLiteral("plugin.gone.base")};
+        QVariantList row = b.bridge.pickRow(shown, true);
+        EXPECT_EQ(column(row, "profile"), shown);
+        EXPECT_EQ(
+            column(row, "standIn"),
+            (QStringList{QStringLiteral("false"), QStringLiteral("true"),
+                         QStringLiteral("false"), QStringLiteral("false")}));
+        EXPECT_EQ(
+            column(row, "missing"),
+            (QStringList{QStringLiteral("false"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("true")}));
+        EXPECT_EQ(column(row, "extends"),
+                  (QStringList{QString(), QStringLiteral("obd2"),
+                               QStringLiteral("obd2"), QString()}));
+        EXPECT_EQ(
+            column(row, "name"),
+            (QStringList{QStringLiteral("Plain"), QStringLiteral("Second obd2"),
+                         QStringLiteral("First obd2"), QString()}));
+        EXPECT_EQ(column(row, "variant"),
+                  (QStringList{QStringLiteral("base"), QStringLiteral("base"),
+                               QStringLiteral("base"), QString()}));
+        row = b.bridge.pickRow(shown, false);
+        EXPECT_FALSE(column(row, "standIn").contains(QStringLiteral("true")))
+            << "off an adapter Default isn't obd2";
+        row = b.bridge.pickRow({first, second}, true);
+        EXPECT_EQ(
+            column(row, "standIn"),
+            (QStringList{QStringLiteral("true"), QStringLiteral("false")}))
+            << "the order picked decides";
+
+        // The vehicle's list
+        const QVariantMap obdb =
+            keepObdb(b.bridge, 2019, QStringLiteral("Daily driver OBDb"),
+                     QStringLiteral("v1"), true);
+        ASSERT_TRUE(ok(obdb)) << words(obdb);
+        const QString imported =
+            QStringLiteral("plugin.daily-driver-obdb.my2019");
+        const QString base = QStringLiteral("plugin.example-sim.base");
+        const QString my2019 = QStringLiteral("plugin.example-sim.my2019");
+        const QStringList byName = {imported, base,  my2019,
+                                    first,    plain, second};
+
+        QVariantList offered =
+            b.bridge.offeredVariants(QStringLiteral("v1"), QString(), {second});
+        EXPECT_EQ(column(offered, "profile"), byName);
+        EXPECT_EQ(
+            column(offered, "forThisCar"),
+            (QStringList{QStringLiteral("true"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("false")}));
+        EXPECT_EQ(
+            column(offered, "picked"),
+            (QStringList{QStringLiteral("false"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("true")}));
+        EXPECT_EQ(
+            column(offered, "mine"),
+            (QStringList{QStringLiteral("true"), QStringLiteral("false"),
+                         QStringLiteral("false"), QStringLiteral("true"),
+                         QStringLiteral("true"), QStringLiteral("true")}));
+        EXPECT_EQ(column(offered, "extends").value(4), QString());
+        EXPECT_EQ(column(offered, "extends").value(5).toStdString(), "obd2");
+        EXPECT_EQ(column(offered, "variant").value(0).toStdString(), "my2019");
+        EXPECT_EQ(column(offered, "name").value(1).toStdString(),
+                  "Example: the simulated car");
+
+        // The VIN's matches join the imported one, each group by name
+        offered = b.bridge.offeredVariants(
+            QStringLiteral("v2"), QStringLiteral("ZZZFAKE11M0000001"), {});
+        EXPECT_EQ(column(offered, "profile"),
+                  (QStringList{base, my2019, imported, first, plain, second}))
+            << "another vehicle: the import isn't its own";
+        EXPECT_EQ(column(offered, "forThisCar").mid(0, 3),
+                  (QStringList{QStringLiteral("true"), QStringLiteral("true"),
+                               QStringLiteral("false")}));
+        offered = b.bridge.offeredVariants(
+            QStringLiteral("v1"), QStringLiteral("ZZZFAKE11M0000001"), {});
+        EXPECT_EQ(column(offered, "profile"), byName);
+        EXPECT_EQ(
+            column(offered, "forThisCar").mid(0, 4),
+            (QStringList{QStringLiteral("true"), QStringLiteral("true"),
+                         QStringLiteral("true"), QStringLiteral("false")}));
+
+        // No vehicle: nothing is its own
+        offered = b.bridge.offeredVariants(QString(), QString(), {});
+        EXPECT_EQ(column(offered, "profile"), byName);
+        EXPECT_FALSE(
+            column(offered, "forThisCar").contains(QStringLiteral("true")));
     }
-    p = b.bridge.pickVariant(full, plain);
-    EXPECT_FALSE(ok(p));
-    EXPECT_EQ(words(p),
-              "A vehicle picks at most 16 variants: unpick one first");
-    EXPECT_EQ(list(p, "picks"), full);
-    p = b.bridge.pickVariant(full.mid(1), plain);
-    EXPECT_TRUE(ok(p)) << words(p);
-    EXPECT_EQ(list(p, "picks").size(), PluginStore::MaxPicks);
-    EXPECT_EQ(list(p, "picks").last(), plain);
+    {
+        SettingsDir dir;
+        ASSERT_TRUE(dir.valid());
+        QTemporaryDir from;
+        Logged b;
+        const QByteArray file = signalFile(QStringLiteral("Daily extras"));
+        QVariantMap r = b.bridge.keepSignalText(
+            QString::fromUtf8(file), QString(), QString(), QString());
+        ASSERT_TRUE(ok(r)) << words(r);
+        const QString extrasSha = str(r, "sha256");
+        const QString extras = list(r, "profiles").value(0);
+        r = b.bridge.readImport(writeScratch(from.path(),
+                                             QStringLiteral("a.json"),
+                                             packed_plugin::example()),
+                                QString());
+        ASSERT_TRUE(ok(r)) << words(r);
+        const QString simSha = str(r, "sha256");
+        const QString my2019 = QStringLiteral("plugin.example-sim.my2019");
 
-    // The row: only the first obd2 pick stands in, and only on an adapter
-    const QStringList shown = {plain, second, first,
-                               QStringLiteral("plugin.gone.base")};
-    QVariantList row = b.bridge.pickRow(shown, true);
-    EXPECT_EQ(column(row, "profile"), shown);
-    EXPECT_EQ(column(row, "standIn"),
-              (QStringList{QStringLiteral("false"), QStringLiteral("true"),
-                           QStringLiteral("false"), QStringLiteral("false")}));
-    EXPECT_EQ(column(row, "missing"),
-              (QStringList{QStringLiteral("false"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("true")}));
-    EXPECT_EQ(column(row, "extends"),
-              (QStringList{QString(), QStringLiteral("obd2"),
-                           QStringLiteral("obd2"), QString()}));
-    EXPECT_EQ(
-        column(row, "name"),
-        (QStringList{QStringLiteral("Plain"), QStringLiteral("Second obd2"),
-                     QStringLiteral("First obd2"), QString()}));
-    EXPECT_EQ(column(row, "variant"),
-              (QStringList{QStringLiteral("base"), QStringLiteral("base"),
-                           QStringLiteral("base"), QString()}));
-    row = b.bridge.pickRow(shown, false);
-    EXPECT_FALSE(column(row, "standIn").contains(QStringLiteral("true")))
-        << "off an adapter Default isn't obd2";
-    row = b.bridge.pickRow({first, second}, true);
-    EXPECT_EQ(column(row, "standIn"),
-              (QStringList{QStringLiteral("true"), QStringLiteral("false")}))
-        << "the order picked decides";
+        const QVariantList files = b.bridge.pickFiles(
+            {my2019, QStringLiteral("plugin.gone.base"), extras});
+        ASSERT_EQ(files.size(), 2) << "a pick no plugin has names no file";
+        const QVariantMap sim = files.at(0).toMap();
+        const QVariantMap own = files.at(1).toMap();
+        EXPECT_EQ(str(sim, "profile"), my2019) << "in the picks' order";
+        EXPECT_EQ(str(own, "profile"), extras);
+        EXPECT_EQ(str(sim, "name"), "Example: the simulated car: my2019")
+            << "one variant of several is named";
+        EXPECT_EQ(str(own, "name"), "Daily extras");
 
-    // The vehicle's list
-    const QVariantMap obdb =
-        keepObdb(b.bridge, 2019, QStringLiteral("Daily driver OBDb"),
-                 QStringLiteral("v1"), true);
-    ASSERT_TRUE(ok(obdb)) << words(obdb);
-    const QString imported = QStringLiteral("plugin.daily-driver-obdb.my2019");
-    const QString base = QStringLiteral("plugin.example-sim.base");
-    const QString my2019 = QStringLiteral("plugin.example-sim.my2019");
-    const QStringList byName = {imported, base, my2019, first, plain, second};
-
-    QVariantList offered =
-        b.bridge.offeredVariants(QStringLiteral("v1"), QString(), {second});
-    EXPECT_EQ(column(offered, "profile"), byName);
-    EXPECT_EQ(column(offered, "forThisCar"),
-              (QStringList{QStringLiteral("true"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("false")}));
-    EXPECT_EQ(column(offered, "picked"),
-              (QStringList{QStringLiteral("false"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("true")}));
-    EXPECT_EQ(column(offered, "mine"),
-              (QStringList{QStringLiteral("true"), QStringLiteral("false"),
-                           QStringLiteral("false"), QStringLiteral("true"),
-                           QStringLiteral("true"), QStringLiteral("true")}));
-    EXPECT_EQ(column(offered, "extends").value(4), QString());
-    EXPECT_EQ(column(offered, "extends").value(5).toStdString(), "obd2");
-    EXPECT_EQ(column(offered, "variant").value(0).toStdString(), "my2019");
-    EXPECT_EQ(column(offered, "name").value(1).toStdString(),
-              "Example: the simulated car");
-
-    // The VIN's matches join the imported one, each group by name
-    offered = b.bridge.offeredVariants(QStringLiteral("v2"),
-                                       QStringLiteral("ZZZFAKE11M0000001"), {});
-    EXPECT_EQ(column(offered, "profile"),
-              (QStringList{base, my2019, imported, first, plain, second}))
-        << "another vehicle: the import isn't its own";
-    EXPECT_EQ(column(offered, "forThisCar").mid(0, 3),
-              (QStringList{QStringLiteral("true"), QStringLiteral("true"),
-                           QStringLiteral("false")}));
-    offered = b.bridge.offeredVariants(QStringLiteral("v1"),
-                                       QStringLiteral("ZZZFAKE11M0000001"), {});
-    EXPECT_EQ(column(offered, "profile"), byName);
-    EXPECT_EQ(column(offered, "forThisCar").mid(0, 4),
-              (QStringList{QStringLiteral("true"), QStringLiteral("true"),
-                           QStringLiteral("true"), QStringLiteral("false")}));
-
-    // No vehicle: nothing is its own
-    offered = b.bridge.offeredVariants(QString(), QString(), {});
-    EXPECT_EQ(column(offered, "profile"), byName);
-    EXPECT_FALSE(
-        column(offered, "forThisCar").contains(QStringLiteral("true")));
+        const auto written = [&](const QString& sha, const char* variant) {
+            const QVariantMap t =
+                b.bridge.pluginVariantText(sha, QString::fromLatin1(variant));
+            EXPECT_TRUE(ok(t)) << words(t);
+            return sha256Of(str(t, "text").toUtf8());
+        };
+        EXPECT_EQ(str(own, "sha256"), written(extrasSha, "base"));
+        EXPECT_EQ(str(sim, "sha256"), written(simSha, "my2019"));
+        EXPECT_NE(str(sim, "sha256"), written(simSha, "base"));
+        EXPECT_EQ(list(own, "from"), QStringList{sha256Of(file)})
+            << "the signal file the plugin was made from";
+        EXPECT_TRUE(list(sim, "from").isEmpty())
+            << "a package came from no file";
+        EXPECT_TRUE(b.bridge.pickFiles({}).isEmpty());
+    }
 }
 
 // A save out of the store that is refused removes only the document its
@@ -505,52 +557,4 @@ TEST(BridgeTest, OneStoreARefusedSaveFollowsItsSavePicksVerdict)
         QFile::remove(replaced.toString());
         QFile::remove(full.toString());
     }
-}
-
-// What a layout file names of a vehicle's picks: each one's written file
-// by its hash, the file it was made from beside it, and no entry for a
-// pick no plugin has
-TEST(BridgeTest, OneStoreAPicksFileIsItsWrittenTextAndTheFileThatMadeIt)
-{
-    SettingsDir dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    Logged b;
-    const QByteArray file = signalFile(QStringLiteral("Daily extras"));
-    QVariantMap r = b.bridge.keepSignalText(QString::fromUtf8(file), QString(),
-                                            QString(), QString());
-    ASSERT_TRUE(ok(r)) << words(r);
-    const QString extrasSha = str(r, "sha256");
-    const QString extras = list(r, "profiles").value(0);
-    r = b.bridge.readImport(writeScratch(from.path(), QStringLiteral("a.json"),
-                                         packed_plugin::example()),
-                            QString());
-    ASSERT_TRUE(ok(r)) << words(r);
-    const QString simSha = str(r, "sha256");
-    const QString my2019 = QStringLiteral("plugin.example-sim.my2019");
-
-    const QVariantList files = b.bridge.pickFiles(
-        {my2019, QStringLiteral("plugin.gone.base"), extras});
-    ASSERT_EQ(files.size(), 2) << "a pick no plugin has names no file";
-    const QVariantMap sim = files.at(0).toMap();
-    const QVariantMap own = files.at(1).toMap();
-    EXPECT_EQ(str(sim, "profile"), my2019) << "in the picks' order";
-    EXPECT_EQ(str(own, "profile"), extras);
-    EXPECT_EQ(str(sim, "name"), "Example: the simulated car: my2019")
-        << "one variant of several is named";
-    EXPECT_EQ(str(own, "name"), "Daily extras");
-
-    const auto written = [&](const QString& sha, const char* variant) {
-        const QVariantMap t =
-            b.bridge.pluginVariantText(sha, QString::fromLatin1(variant));
-        EXPECT_TRUE(ok(t)) << words(t);
-        return sha256Of(str(t, "text").toUtf8());
-    };
-    EXPECT_EQ(str(own, "sha256"), written(extrasSha, "base"));
-    EXPECT_EQ(str(sim, "sha256"), written(simSha, "my2019"));
-    EXPECT_NE(str(sim, "sha256"), written(simSha, "base"));
-    EXPECT_EQ(list(own, "from"), QStringList{sha256Of(file)})
-        << "the signal file the plugin was made from";
-    EXPECT_TRUE(list(sim, "from").isEmpty()) << "a package came from no file";
-    EXPECT_TRUE(b.bridge.pickFiles({}).isEmpty());
 }

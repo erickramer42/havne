@@ -66,9 +66,15 @@ public:
     int64_t request_us[kRecordDepth] = {}; /* the first requests' steady_us */
     uint32_t commands = 0;
     uint32_t requests = 0;
+    uint32_t battery_reads = 0;
     uint32_t packs = 0;    /* Service 01 requests of two or more PIDs */
     uint32_t resets = 0;   /* AT Z */
     uint32_t bare_crs = 0; /* a CR alone, which repeats a command */
+    /* Past kRecordDepth too: commands starting 04, those exactly 04 (no
+     * count digit), and the 010C-prefixed ones before the first 04 */
+    uint32_t service04 = 0;
+    uint32_t exact04 = 0;
+    uint32_t speed_before_04 = 0;
     uint32_t stops = 0;    /* bytes that stopped a monitor */
     uint8_t last_stop = 0; /* the last of them */
     uint32_t interrupts = 0; /* replies a byte stopped (input_stops) */
@@ -86,6 +92,7 @@ public:
         head_ = tail_ = 0;
         in_len_ = 0;
         commands = requests = packs = resets = bare_crs = stops = 0;
+        service04 = exact04 = speed_before_04 = 0;
         last_stop = 0;
         interrupts = 0;
         monitor_us = stop_us = first_stop_us = monitor_after_stop_us = 0;
@@ -378,6 +385,17 @@ private:
 
     void prompt(int64_t at) { put(">", 1, at); }
 
+    /* A battery reading's answer: the knobs' over the fake's own */
+    const char* battery(const char* own)
+    {
+        ++battery_reads;
+        if (k.vbatt_sag != nullptr && k.vbatt_sag_at != 0 &&
+            battery_reads >= k.vbatt_sag_at) {
+            return k.vbatt_sag;
+        }
+        return k.vbatt != nullptr ? k.vbatt : own;
+    }
+
     /* A reply: its lines, then a blank line and the prompt. */
     void reply(const char* text, int64_t at)
     {
@@ -425,6 +443,12 @@ private:
 
     void record(const char* cmd)
     {
+        if (strncmp(cmd, "04", 2) == 0) {
+            ++service04;
+            exact04 += cmd[2] == '\0' ? 1 : 0;
+        } else if (service04 == 0 && strncmp(cmd, "010C", 4) == 0) {
+            ++speed_before_04;
+        }
         if (commands < kRecordDepth) {
             /* Cut to the slot: a longer command is kept by its start */
             char* out = recorded[commands];
@@ -517,7 +541,7 @@ private:
             char v[16];
             snprintf(v, sizeof(v), "%u.%uV", kVbattMv / 1000,
                      (kVbattMv % 1000) / 100);
-            reply(v, now);
+            reply(battery(v), now);
         } else if (is("PPS")) {
             char line[64];
             snprintf(line, sizeof(line),
@@ -581,7 +605,7 @@ private:
             char v[16];
             snprintf(v, sizeof(v), "%u.%02u", kVbattMv / 1000,
                      (kVbattMv % 1000) / 10);
-            reply(v, now);
+            reply(battery(v), now);
         } else {
             reply("?", now);
         }

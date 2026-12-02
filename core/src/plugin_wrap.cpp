@@ -10,8 +10,10 @@
 
 #include "ecuio/plugin.h"
 #include "ecuio/signal_sets.h"
+#include "ecu_join.h"
 #include "error_detail.h"
 #include "json.h"
+#include "json_build.h"
 #include "least_core.h"
 #include "plugin_rules.h"
 #include "sha256.h"
@@ -29,9 +31,17 @@
 
 namespace {
 
+using ecuio_ecus::address;
+using ecuio_ecus::ecu;
+using ecuio_ecus::ecus_of;
+using ecuio_ecus::fallback_of;
 using ecuio_json::Member;
 using ecuio_json::Type;
 using ecuio_json::Value;
+using ecuio_json::add;
+using ecuio_json::empty_of;
+using ecuio_json::text_value;
+using ecuio_json::whole_value;
 using ecuio_sf::q;
 
 /* A rule of the call refused, in words */
@@ -43,40 +53,6 @@ struct refusal {
 struct passed {
     ecuio_status_t status;
 };
-
-Value text_value(const std::string& s)
-{
-    Value v;
-    v.type = Type::string;
-    v.text = s;
-    return v;
-}
-
-Value whole_value(int64_t n)
-{
-    Value v;
-    v.type = Type::number;
-    v.integer = true;
-    v.in_int64 = true;
-    v.whole = n;
-    v.number = static_cast<double>(n);
-    return v;
-}
-
-Value empty_of(Type t)
-{
-    Value v;
-    v.type = t;
-    return v;
-}
-
-void add(Value& object, const std::string& key, Value value)
-{
-    Member m;
-    m.key = key;
-    m.value = std::move(value);
-    object.members.push_back(std::move(m));
-}
 
 Value* at(Value& object, const char* key)
 {
@@ -120,9 +96,31 @@ void check_signal_file(const char* file, size_t length)
 {
     ecuio_signal_file_t* f = nullptr;
     const ecuio_status_t s = ecuio_signal_file_load(file, length, &f);
+    const bool merged = f != nullptr && ecuio_sf::is_merged(*f);
+    std::string declared;
+    for (size_t c = 0; f != nullptr && c < f->channels.size(); ++c) {
+        const uint8_t session = f->channels[c].session;
+        if (session != ECUIO_CHANNEL_SESSION_NONE && declared.empty()) {
+            declared = "the file's ecu " + q(f->modules[c].id) +
+                       " declares the " +
+                       (session == ECUIO_CHANNEL_SESSION_EXTENDED ? "extended"
+                                                                  : "default") +
+                       " session, which only a format 3 plugin carries, "
+                       "beside its publisher block: give the session on the "
+                       "\"ecus\" entry of a manifest that starts with "
+                       "\"havne_plugin\": 3";
+        }
+    }
     ecuio_signal_file_free(f);
     if (s != ECUIO_OK) {
         throw passed{s};
+    }
+    if (merged) {
+        throw refusal{"the file is a merged set, which isn't imported: "
+                      "import its plugins"};
+    }
+    if (!declared.empty()) {
+        throw refusal{declared};
     }
 }
 
@@ -338,47 +336,6 @@ std::string wrapped(const char* file, size_t length,
     return ecuio_json::write(doc);
 }
 
-/* An ECU by its addresses: two ids at one rx and tx are one module */
-struct address {
-    uint32_t rx = 0;
-    uint32_t tx = 0;
-
-    bool operator==(const address& o) const { return rx == o.rx && tx == o.tx; }
-};
-
-struct ecu {
-    std::string id;
-    address addr;
-};
-
-std::vector<ecu> ecus_of(const Value* list)
-{
-    std::vector<ecu> out;
-    if (list != nullptr) {
-        for (const Value& e : list->items) {
-            ecu x;
-            x.id = e.find("id")->text;
-            ecuio_sf::ecu_addresses(e, &x.addr.rx, &x.addr.tx);
-            out.push_back(std::move(x));
-        }
-    }
-    return out;
-}
-
-/* What a signal naming no ECU reads: the manifest's first, or with none
- * the first that the set a file extends asks */
-address fallback_of(const std::vector<ecu>& ecus)
-{
-    if (!ecus.empty()) {
-        return ecus.front().addr;
-    }
-    const ecuio_channel_decl_t& c = ecuio_obd2_signal_set()->channels[0];
-    address a;
-    a.rx = c.rx_id;
-    a.tx = c.tx_id;
-    return a;
-}
-
 /* A signal that reads a reply and names no ECU */
 bool unnamed(const Value& signal)
 {
@@ -523,11 +480,12 @@ struct package {
 };
 
 /* A put's work on the manifest's ECUs and the signals that name them */
-class ecu_merge
+class ecu_merge : private ecuio_ecus::joined
 {
 public:
+    /* have_ is the manifest's ECUs, then those added */
     ecu_merge(package& p, Value& file)
-        : p_(p), file_(file), have_(ecus_of(at(p.doc, "ecus")))
+        : joined(ecus_of(at(p.doc, "ecus"))), p_(p), file_(file)
     {}
 
     void run()
@@ -542,6 +500,8 @@ public:
             const ecu* same = at_address(t.addr);
             if (same != nullptr) {
                 id_here[t.id] = same->id;
+                keep_name(own_list.items[i], same->id);
+                keep_no_reads(own_list.items[i], same->id);
                 if (same->id != t.id) {
                     notes_.push_back("the file's ecu " + q(t.id) +
                                      " is the plugin's " + q(same->id));
@@ -611,34 +571,35 @@ public:
     }
 
 private:
-    const ecu* at_address(const address& a) const
+    /* The file's name for a module the manifest's entry leaves unnamed */
+    void keep_name(const Value& theirs, const std::string& id)
     {
-        for (const ecu& e : have_) {
-            if (e.addr == a) {
-                return &e;
+        const Value* name = theirs.find("name");
+        Value* list = at(p_.doc, "ecus");
+        if (name == nullptr || list == nullptr) {
+            return;
+        }
+        for (Value& e : list->items) {
+            if (e.find("id")->text == id && e.find("name") == nullptr) {
+                add(e, "name", *name);
             }
         }
-        return nullptr;
     }
 
-    bool taken(const std::string& id) const
+    void keep_no_reads(const Value& theirs, const std::string& id)
     {
-        for (const ecu& e : have_) {
-            if (e.id == id) {
-                return true;
-            }
+        const Value* reads = theirs.find("reads");
+        Value* list = at(p_.doc, "ecus");
+        if (reads == nullptr || reads->boolean || list == nullptr) {
+            return;
         }
-        return false;
-    }
-
-    /* "<id>_2", "_3" and on, the id cut so an ECU id's 31 bytes hold it */
-    std::string free_id(const std::string& id) const
-    {
-        for (unsigned n = 2;; ++n) {
-            const std::string tail = "_" + std::to_string(n);
-            const std::string candidate = id.substr(0, 31 - tail.size()) + tail;
-            if (!taken(candidate)) {
-                return candidate;
+        for (Value& e : list->items) {
+            if (e.find("id")->text == id) {
+                if (Value* own = at(e, "reads")) {
+                    own->boolean = false;
+                } else {
+                    add(e, "reads", *reads);
+                }
             }
         }
     }
@@ -673,7 +634,6 @@ private:
 
     package& p_;
     Value& file_;
-    std::vector<ecu> have_;    /* the manifest's, then those added */
     std::vector<Value> added_; /* joined to the manifest at the end */
     std::vector<std::string> notes_;
 };

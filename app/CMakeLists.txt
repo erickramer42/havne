@@ -14,8 +14,45 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Quick QuickControls2 Network)
 
 qt_standard_project_setup(REQUIRES 6.12)
 
-# APP_BRIDGE_SOURCES: the bridge's own sources, which tests/ compiles too
 include(${CMAKE_CURRENT_SOURCE_DIR}/bridge_sources.cmake)
+
+qt_add_library(app_bridge OBJECT
+    ${APP_BRIDGE_SOURCES}
+    alerttone.cpp
+    alerttone.h
+    carryover.cpp
+    carryover.h
+    conditionmodel.cpp
+    conditionmodel.h
+    conditionstore.cpp
+    conditionstore.h
+    framefilter.cpp
+    framefilter.h
+    healthreport.cpp
+    healthreport.h
+    obdbimport.cpp
+    obdbimport.h
+    pluginstore.cpp
+    pluginstore_pages.cpp
+    pluginstore_import.cpp
+    pluginstore_picks.cpp
+    pluginstore.h
+    pluginstore_parts.h
+    readonce.cpp
+    readonce.h
+    recordingimport.cpp
+    recordingimport.h
+    signalfilter.cpp
+    signalfilter.h
+    storemigration.cpp
+    storemigration.h
+    variantshape.cpp
+    variantshape.h
+)
+target_include_directories(app_bridge PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(app_bridge PRIVATE ${CMAKE_SOURCE_DIR}/cli)
+target_link_libraries(app_bridge PUBLIC Qt6::Core ecuio-core)
+app_enable_warnings(app_bridge)
 
 # The App QML module and the bridge it binds live in a static library
 # of their own, so test_qml (tests/CMakeLists.txt) loads the same module
@@ -33,38 +70,10 @@ qt_add_library(app_ui STATIC
     bluetoothdevices.cpp
     bluetoothdevices.h
     bridgesingleton.h
-    carryover.cpp
-    carryover.h
     documentpicker.cpp
     documentpicker.h
-    framefilter.cpp
-    framefilter.h
-    healthreport.cpp
-    healthreport.h
-    obdbimport.cpp
-    obdbimport.h
-    readonce.cpp
-    readonce.h
     exprcheck.cpp
     exprcheck.h
-    variantshape.cpp
-    variantshape.h
-    pluginstore.cpp
-    pluginstore_pages.cpp
-    pluginstore_import.cpp
-    pluginstore_picks.cpp
-    pluginstore.h
-    pluginstore_parts.h
-    alerttone.cpp
-    alerttone.h
-    conditionmodel.cpp
-    conditionmodel.h
-    conditionstore.cpp
-    conditionstore.h
-    storemigration.cpp
-    storemigration.h
-    recordingimport.cpp
-    recordingimport.h
     recordingexport.cpp
     recordingexport.h
     recording_frameset.cpp
@@ -80,9 +89,6 @@ qt_add_library(app_ui STATIC
     recordingview_conditions.cpp
     recordingview_internal.h
     recordingview.h
-    ${APP_BRIDGE_SOURCES}
-    signalfilter.cpp
-    signalfilter.h
     latencystats.h
     urlwrite.h
     phonewindow.cpp
@@ -93,7 +99,7 @@ qt_add_library(app_ui STATIC
 
 set_source_files_properties(qml/Theme.qml qml/ChartLayout.qml qml/ChartViews.qml qml/ChartBands.qml qml/ComparePairs.qml qml/VehicleBook.qml
                             qml/DashboardBook.qml qml/DashboardEdit.qml qml/SignalForm.qml qml/Immersive.qml
-                            qml/ConditionBook.qml qml/SessionLabel.qml PROPERTIES
+                            qml/ConditionBook.qml qml/SessionLabel.qml qml/WriteGuard.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -205,6 +211,15 @@ qt_add_qml_module(app_ui
         qml/SettingsProfile.qml
         qml/SettingsRecording.qml
         qml/SettingsSignals.qml
+        qml/SettingsTogether.qml
+        qml/TogetherPartRow.qml
+        qml/SettingsConsents.qml
+        qml/ConsentBody.qml
+        qml/ConsentButtons.qml
+        qml/ConsentChanged.qml
+        qml/ConsentDialog.qml
+        qml/ConsentPage.qml
+        qml/UnlockDialog.qml
         qml/SettingsAlerts.qml
         qml/SettingsAlertEditor.qml
         qml/AlertSignalPicker.qml
@@ -213,8 +228,17 @@ qt_add_qml_module(app_ui
         qml/SettingsVinLookup.qml
         qml/NavButton.qml
         qml/Theme.qml
+        qml/LiveSignalRow.qml
         qml/LiveViewPage.qml
         qml/DiagnosticsPage.qml
+        qml/EcuCard.qml
+        qml/OperationPanel.qml
+        qml/HeldBand.qml
+        qml/WriteQuestion.qml
+        qml/WriteGuard.qml
+        qml/SettingsBackups.qml
+        qml/SectionLabel.qml
+        qml/EnhancedCodesSection.qml
         qml/ChartLayout.qml
         qml/ChartViews.qml
         qml/ChartBands.qml
@@ -260,7 +284,8 @@ qt_add_qml_module(app_ui
 
 target_include_directories(app_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # havne-cli's diagnostics line (cli/diagnostics_line.h, public headers
-# only), which a clear's saved report is written in (ADR-0038)
+# only), which a clear's saved report is written in, and its one clear
+# request over the ECUs (cli/clear_request.h; ADR-0038)
 target_include_directories(app_ui PRIVATE ${CMAKE_SOURCE_DIR}/cli)
 target_link_libraries(app_ui PUBLIC
     Qt6::Quick
@@ -268,6 +293,7 @@ target_link_libraries(app_ui PUBLIC
     Qt6::Network
     ecuio-core
 )
+target_link_libraries(app_ui PRIVATE app_bridge)
 app_enable_warnings(app_ui)
 # PhoneWindow's iOS half (UIKit), the one Objective-C++ source
 if(IOS)
@@ -333,6 +359,12 @@ if(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER io.github.erickramer42.havne
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${Havne_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${Havne_VERSION}")
+    # macOS: Qt's template plus the local network's prompt (iOS's
+    # plist is set below)
+    if(NOT IOS)
+        set_target_properties(havne PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in")
+    endif()
 endif()
 # The app icon (packaging/icons/make_icons.py writes both). Android: an
 # adaptive launcher icon, vector drawables in the package source's res/;
@@ -433,37 +465,17 @@ if(WIN32)
     endif()
 endif()
 
-# --- Deploy the J2534 surrogates next to the exe (Windows only) ---
-# Every vendor DLL loads in a surrogate of its own architecture
-# (ADR-0025): x64 ones in this tree's ecuio-j2534-surrogate-x64.exe,
-# copied first, and x86 ones in the build-win32 tree's
-# ecuio-j2534-surrogate.exe. The client picks each by name, so the two
-# can't be mixed up.
 if(WIN32 AND TARGET ecuio-j2534-surrogate)
-    add_dependencies(havne ecuio-j2534-surrogate)
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:ecuio-j2534-surrogate>
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying x64 J2534 surrogate next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne ecuio-j2534-surrogate)
 endif()
 
 # havne-cli ships beside havne.exe (ADR-0031 section 7), where it finds both
 # surrogates, and stage.ps1 packs the folder
 if(WIN32 AND TARGET havne-cli)
-    add_dependencies(havne havne-cli)
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:havne-cli>
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying havne-cli next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne havne-cli)
 endif()
 
-# The x86 one:
+# The Win32 tree's x86 surrogate:
 # Resolution order:
 #   1. HAVNE_SURROGATE_SOURCE cache variable (explicit override)
 #   2. Auto-detect: conventional sibling build-win32 tree
@@ -488,13 +500,7 @@ if(WIN32 AND NOT HAVNE_SURROGATE_SOURCE STREQUAL "")
         message(FATAL_ERROR "HAVNE_SURROGATE_SOURCE not found: ${HAVNE_SURROGATE_SOURCE}")
     endif()
     message(STATUS "Deploying Win32 J2534 surrogate: ${HAVNE_SURROGATE_SOURCE}")
-    add_custom_command(TARGET havne POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${HAVNE_SURROGATE_SOURCE}"
-                $<TARGET_FILE_DIR:havne>
-        COMMENT "Deploying Win32 J2534 surrogate next to havne.exe"
-        VERBATIM
-    )
+    app_copy_beside(havne "${HAVNE_SURROGATE_SOURCE}")
 elseif(WIN32)
     message(STATUS "No build-win32 surrogate found; build the Win32 tree per development.md and reconfigure, or set HAVNE_SURROGATE_SOURCE, or export ECUIO_SURROGATE_EXE at runtime")
 endif()

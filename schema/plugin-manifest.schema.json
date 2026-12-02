@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/erickramer42/havne/main/schema/plugin-manifest.schema.json",
   "title": "Havne plugin manifest",
-  "description": "A Havne plugin's manifest (formats 1 and 2, ADR-0052 and ADR-0066): a folder's manifest.json, or a packed plugin, one file holding the manifest and its files under \"files\". Format 2 adds the conversation tier: a WebAssembly module that asks an ECU within the services its manifest declares. A folder's data files take this schema's #/$defs/dataFile. Map this schema to your files in your editor's settings: the loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
-  "$comment": "The loader (core/src/plugin_manifest.cpp, core/src/plugin_conversation.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets, and the signals are signal-file.schema.json's. The loader alone checks: \"havne_plugin\" and a data file's \"havne_signals\" as the first key; the sizes (1 MiB a manifest or a data file, 16 MiB a package) and JSON's rules; lengths in UTF-8 bytes; whole numbers written with no fraction or exponent; which form a manifest is (\"files\" only in a packed plugin and required there, \"fixtures\" only in a folder's); every packed file in a variant, and every variant's file in \"files\" or in the folder; \"requires.core\" no later than the core reading it; a year range's first year no later than its last; variant ids given once each; the profile name made from \"name\" at most 63 characters; a data file's signals naming the manifest's ECUs, \"extends\" in a variant's first file only, a key once in each data file, a variant's merged signals passing every rule of a signal file (at most 1024, one signal file of at most 1 MiB written out); everything signal-file.schema.json leaves to its loader; the conversation's ECUs each one of \"ecus\"; a service given once; a security level's ECU one of the conversation's, a level once for an ECU, and service 27 declared with the level's sub-function and the next; the code's file a binary file in a packed plugin's \"files\" or a file in the folder, at most 1 MiB, its SHA-256 the one stated, and a module the sandbox takes (one memory of a fixed size up to 16 pages, no import, no start function, the guest ABI's six exports); every binary file named by the manifest; a page named once and by no variant, its file at most 82,400 bytes as read and as core writes it, a packed one a member of \"files\" (64 data and binary files beside the pages), and its page and cells the layout file's rules (havne-cli layout check, ADR-0057).",
+  "description": "A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's manifest.json, or a packed plugin, one file holding the manifest and its files under \"files\". Format 2 adds the conversation tier: a WebAssembly module that asks an ECU within the services its manifest declares. Format 3 adds the publisher, which a plugin with the conversation tier names. A folder's data files take this schema's #/$defs/dataFile. Map this schema to your files in your editor's settings: the loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
+  "$comment": "The loader (core/src/plugin_manifest.cpp, core/src/plugin_conversation.cpp, core/src/plugin_publisher.cpp, core/src/plugin_operations.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets, and the signals are signal-file.schema.json's. The loader alone checks: \"havne_plugin\" and a data file's \"havne_signals\" as the first key; the sizes (1 MiB a manifest or a data file, 16 MiB a package) and JSON's rules; lengths in UTF-8 bytes; whole numbers written with no fraction or exponent; which form a manifest is (\"files\" only in a packed plugin and required there, \"fixtures\" only in a folder's); every packed file in a variant, and every variant's file in \"files\" or in the folder; \"requires.core\" no later than the core reading it; a year range's first year no later than its last; variant ids given once each; the profile name made from \"name\" at most 63 characters; a data file's signals naming the manifest's ECUs, \"extends\" in a variant's first file only, a key once in each data file, a variant's merged signals passing every rule of a signal file (at most 1024, one signal file of at most 1 MiB written out); everything signal-file.schema.json leaves to its loader; the conversation's ECUs each one of \"ecus\"; a service given once; a security level's ECU one of the conversation's, a level once for an ECU, and service 27 declared with the level's sub-function and the next; the code's file a binary file in a packed plugin's \"files\" or a file in the folder, at most 1 MiB, its SHA-256 the one stated, and a module the sandbox takes (one memory of a fixed size up to 16 pages, no import, no start function, the guest ABI's six exports); every binary file named by the manifest; the publisher's texts with no control character (the terms keep line feeds and tabs) and no character that shows as nothing or moves the text around it; an operation's ECU one of the conversation's, its level one the conversation's security declares for that ECU, and service 22 declared for its identifiers; an operation's id, an identifier's DID and a step's name given once each; an operation's steps in one session, and \"leave\" only on a programming one; a step's address and its range's end within its address bytes and its size within its size bytes; no two steps sharing an address, and at most 64 MiB of memory in one operation; a flash's images sharing no address, its sectors covering each image whole in the order of their addresses, its erase and check two routines, and each image's file a binary file pinned by its SHA-256; a page named once and by no variant, its file at most 82,400 bytes as read and as core writes it, a packed one a member of \"files\" (64 data and binary files beside the pages), and its page and cells the layout file's rules (havne-cli layout check, ADR-0057).",
   "type": "object",
   "required": ["havne_plugin", "id", "name", "version", "requires", "source", "tiers", "variants"],
   "properties": {
     "havne_plugin": {
       "title": "Format",
-      "description": "The manifest format's version, and the manifest's first key. This Havne reads formats 1 and 2; the conversation tier and a binary file are format 2's, and a plugin of format 2 names a core that reads it (0.9.0 or later) in requires.core.",
-      "enum": [1, 2]
+      "description": "The manifest format's version, and the manifest's first key. This Havne reads formats 1 to 3; the conversation tier and a binary file are format 2's, the publisher format 3's, and a plugin names a core that reads its format in requires.core (format 2: 0.9.0 or later; format 3: 0.9.1 or later).",
+      "enum": [1, 2, 3]
     },
     "id": {
       "title": "Plugin id",
@@ -56,11 +56,11 @@
     "source": { "$ref": "signal-file.schema.json#/$defs/source" },
     "tiers": {
       "title": "Tiers",
-      "description": "What the plugin holds: \"data\" (signal files), which every plugin lists, and in format 2 \"conversation\" (a module that asks, described by \"conversation\"). A plugin naming another tier is refused.",
+      "description": "What the plugin holds: \"data\" (signal files), which every plugin lists, from format 2 \"conversation\" (a module that asks, described by \"conversation\"), and in format 3 \"operation\" (plans Havne runs against a module, listed by \"operations\"), which needs the conversation tier beside it. A plugin naming another tier is refused.",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": { "enum": ["data", "conversation"] },
+      "items": { "enum": ["data", "conversation", "operation"] },
       "contains": { "const": "data" }
     },
     "match": {
@@ -72,6 +72,7 @@
     },
     "ecus": {
       "$ref": "signal-file.schema.json#/$defs/ecus",
+      "items": { "properties": { "part": false } },
       "description": "The modules the data files' signals read, named by id; a data file declares none of its own. The base set's count toward 32 in all, of one ID width."
     },
     "variants": {
@@ -108,6 +109,15 @@
       "items": { "$ref": "#/$defs/path" }
     },
     "conversation": { "$ref": "#/$defs/conversation" },
+    "operations": {
+      "title": "Operations",
+      "description": "The operation tier's plans (format 3, ADR-0066), 1 to 8, each id once.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "publisher": { "$ref": "#/$defs/publisher" },
     "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
   },
   "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -118,16 +128,54 @@
   },
   "allOf": [
     {
-      "$comment": "The conversation tier and \"conversation\" come together, in format 2",
+      "$comment": "The conversation tier and \"conversation\" come together, in format 2 or 3",
       "if": {
         "properties": { "tiers": { "contains": { "const": "conversation" } } },
         "required": ["tiers"]
       },
       "then": {
-        "properties": { "havne_plugin": { "const": 2 } },
+        "properties": { "havne_plugin": { "enum": [2, 3] } },
         "required": ["conversation"]
       },
       "else": { "not": { "required": ["conversation"] } }
+    },
+    {
+      "$comment": "The operation tier and \"operations\" come together, in format 3, beside the conversation tier",
+      "if": {
+        "properties": { "tiers": { "contains": { "const": "operation" } } },
+        "required": ["tiers"]
+      },
+      "then": {
+        "properties": {
+          "havne_plugin": { "const": 3 },
+          "tiers": { "contains": { "const": "conversation" } }
+        },
+        "required": ["operations"]
+      },
+      "else": { "not": { "required": ["operations"] } }
+    },
+    {
+      "$comment": "The publisher is format 3's, and format 3 names it with the conversation tier",
+      "if": { "properties": { "havne_plugin": { "const": 3 } } },
+      "then": {
+        "if": {
+          "properties": { "tiers": { "contains": { "const": "conversation" } } },
+          "required": ["tiers"]
+        },
+        "then": { "required": ["publisher"] }
+      },
+      "else": { "not": { "required": ["publisher"] } }
+    },
+    {
+      "$comment": "Havne checks no signature: a publisher signs beside the plugin, and its user checks the signature with their own tool",
+      "not": { "required": ["signature"] }
+    },
+    {
+      "$comment": "A module's declared session is format 3's",
+      "if": { "properties": { "havne_plugin": { "enum": [1, 2] } } },
+      "then": {
+        "properties": { "ecus": { "items": { "properties": { "session": false } } } }
+      }
     },
     {
       "$comment": "A binary file is format 2's",
@@ -223,8 +271,8 @@
       "properties": {
         "havne_signals": {
           "title": "Format",
-          "description": "The signal-file format's version, and the file's first key. This Havne reads formats 1 and 2: a variant takes the newest of its files, and a plugin with a format 2 file names a core that reads it in requires.core.",
-          "enum": [1, 2]
+          "description": "The signal-file format's version, and the file's first key. This Havne reads formats 1 to 3: a variant is read at the newest of its files' formats whole, and a plugin with a format 2 or 3 file names a core that reads it in requires.core. A variant that holds a format 3 file is a format 3 set, so a format 1 or 2 file's signal named as one of the extended set's is refused there: give every file of the variant format 3.",
+          "enum": [1, 2, 3]
         },
         "name": {
           "title": "Name",
@@ -238,17 +286,29 @@
           "$ref": "signal-file.schema.json#/$defs/extends",
           "description": "A built-in set the variant adds to, only in a variant's first file: \"obd2\" in format 1."
         },
+        "needs": {
+          "$ref": "signal-file.schema.json#/$defs/needs",
+          "description": "Format 3: the keys this file's expressions read that another file provides. A key another file of the same variant defines is met there; what is left is the variant's need, met when the variant is read together with a plugin that provides it."
+        },
         "signals": {
           "title": "Signals",
           "description": "The file's signals, each key once. A variant's files' signals merged hold 1 to 1024.",
           "type": "array",
           "maxItems": 1024,
-          "items": { "$ref": "signal-file.schema.json#/$defs/signal" }
+          "items": {
+            "$ref": "signal-file.schema.json#/$defs/signal",
+            "properties": { "part": false, "replaced": false }
+          }
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": { "havne_signals": { "enum": [1, 2] } },
+        "required": ["havne_signals"]
+      },
+      "then": { "properties": { "needs": false } }
     },
     "packedFile": {
       "title": "Packed file",
@@ -273,6 +333,21 @@
         "pages": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "object" } }
       }
     },
+    "publisher": {
+      "title": "Publisher",
+      "description": "Format 3: who stands behind the plugin and on what terms, which a person reads before consenting to a plugin that talks to a module. Each text is UTF-8, its length in bytes.",
+      "type": "object",
+      "required": ["name", "contact", "license", "terms"],
+      "properties": {
+        "name": { "title": "Name", "description": "The publisher's name, 1 to 127 bytes.", "type": "string", "minLength": 1, "maxLength": 127 },
+        "contact": { "title": "Contact", "description": "How to reach the publisher (a web page or an address), 1 to 255 bytes.", "type": "string", "minLength": 1, "maxLength": 255 },
+        "license": { "title": "License", "description": "The plugin's license, 1 to 63 bytes, an SPDX identifier where there is one.", "type": "string", "minLength": 1, "maxLength": 63 },
+        "terms": { "title": "Terms", "description": "The terms a person reads whole before consenting, 1 byte to 64 KiB; line feeds and tabs are kept.", "type": "string", "minLength": 1, "maxLength": 65536 },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
     "binaryFile": {
       "title": "Binary file",
       "description": "A packed plugin's binary file (format 2): its bytes as RFC 4648 base64 with the standard alphabet, padded, with no white space and the padding's unused bits zero.",
@@ -281,8 +356,8 @@
       "properties": {
         "kind": {
           "title": "Kind",
-          "description": "What the bytes are: \"wasm\", a WebAssembly module.",
-          "const": "wasm"
+          "description": "What the bytes are: \"wasm\", a WebAssembly module, or \"bin\", a kernel read's helper.",
+          "enum": ["wasm", "bin"]
         },
         "base64": {
           "title": "Bytes",
@@ -301,6 +376,273 @@
       "description": "A byte as two hex digits, the letters in upper case.",
       "type": "string",
       "pattern": "^[0-9A-F]{2}$"
+    },
+    "operation": {
+      "title": "Operation",
+      "description": "A plan Havne runs against one module (format 3, ADR-0066): its steps in order. A plan is data: Havne derives its class (a read, when every step is a \"read\" or an \"upload\" and there is no helper), how many sessions it unlocks in and its image's size from the steps, and refuses by name a kind or a step it doesn't run.",
+      "type": "object",
+      "required": ["id", "kind", "title", "ecu", "level", "steps"],
+      "properties": {
+        "id": {
+          "title": "ID",
+          "description": "The plan's id, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the operations.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "kind": {
+          "title": "Kind",
+          "description": "What the plan does: \"dump\" copies a module's memory to a file; \"kernel_read\" does so through a helper it first downloads to the module's RAM and starts; \"flash\" erases the module's memory sector by sector and writes its images there.",
+          "enum": ["dump", "kernel_read", "flash"]
+        },
+        "title": {
+          "title": "Title",
+          "description": "The plan's name for a person, 1 to 63 bytes, with no control character.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "ecu": {
+          "title": "ECU",
+          "description": "The module, one of the conversation's \"ecus\".",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,31}$"
+        },
+        "level": {
+          "title": "Level",
+          "description": "The security-access level the plan reads under, two hex digits: one the conversation's \"security\" declares for the ECU.",
+          "$ref": "#/$defs/hexByte"
+        },
+        "ident": {
+          "title": "Identification",
+          "description": "The identifiers read before and after a copy and kept in its record, or read by a flash before its first erase, at most 8, each DID once; the conversation declares service 22 for them.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/operationIdent" }
+        },
+        "kernel": { "$ref": "#/$defs/operationKernel" },
+        "flash": { "$ref": "#/$defs/operationFlash" },
+        "steps": {
+          "title": "Steps",
+          "description": "The plan's steps in order, 1 to 64, each name once, no two sharing an address, 64 MiB of memory in all; a kernel read's first two are its helper's download and routine.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "leave": {
+          "title": "Leave",
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01). An extended plan takes none: its session stays after the run.",
+          "enum": ["default", "reset"]
+        },
+        "entry_wait_ms": {
+          "title": "Entry wait",
+          "description": "How long in milliseconds a programming plan sends its session's entry again, each time its answer's wait runs out, 25 to 10000; 0 or left out, it is sent once. An extended plan takes none: the engine enters its session.",
+          "type": "integer",
+          "anyOf": [{"const": 0}, {"minimum": 25, "maximum": 10000}]
+        },
+        "settle_ms": {
+          "title": "Settle",
+          "description": "At least this many milliseconds after the kernel's last \"10 82\" before the next request, 0 to 10000; only with a \"10 82\" among the kernel's functional requests.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "closing": {
+          "title": "Closing",
+          "description": "Sent once as the run ends, saved or not, its answers logged: routines (\"31 01\" and a routine's two bytes, with its option) to the plan's module before the leave, then the clears (\"04\", \"14 FF FF FF\") after it, each to every module when \"functional\". A clear needs the person's confirmation at the start.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {"$ref": "#/$defs/operationClosing"}
+        },
+        "closing_settle_ms": {
+          "title": "Closing ceiling",
+          "description": "The longest wait in milliseconds from the leave, 0 to 60000 (0: 30000), for every module's answer to its 10 01 and for a clear asked again; each module goes on at its own answer, and one that never answers is cleared no sooner than 16000 after the last keep-alive. Only with \"closing\".",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "closing_hold_ms": {
+          "title": "Closing hold",
+          "description": "How long in milliseconds, 0 to 60000 (0: none), the plan's module is still asked 10 01 every 500 ms after the closing, before the session's reads go on, so none restarts on a module still settling. Only on a programming plan with \"closing\".",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "retry_ms": {
+          "title": "Retry",
+          "description": "How long in milliseconds a request answered busy (21), or a seed answered with its delay (37), is sent again, 25 to 60000; left out, the module's P2*.",
+          "type": "integer",
+          "minimum": 25,
+          "maximum": 60000
+        },
+        "unlock_pause_ms": {
+          "title": "Unlock pause",
+          "description": "At least this many milliseconds between the session's entry and the unlock, 0 to 10000; left out, none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "step_pause_ms": {
+          "title": "Step pause",
+          "description": "At least this many milliseconds between the unlock and the first step, 0 to 10000; left out, none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "kernel_read" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["kernel"],
+            "properties": {
+              "steps": {
+                "minItems": 3,
+                "prefixItems": [
+                  { "$ref": "#/$defs/operationDownload" },
+                  { "$ref": "#/$defs/operationRoutine" }
+                ],
+                "items": { "$ref": "#/$defs/operationStep" }
+              }
+            }
+          },
+          "else": { "properties": { "kernel": false } }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "flash" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["flash"],
+            "properties": {
+              "leave": { "const": "reset" },
+              "steps": { "items": { "$ref": "#/$defs/operationImage" } }
+            }
+          },
+          "else": {
+            "properties": {
+              "flash": false,
+              "ident": { "items": { "properties": { "boot": false } } }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "dump" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": { "steps": { "items": { "$ref": "#/$defs/operationStep" } } }
+          }
+        }
+      ]
+    },
+    "operationIdent": {
+      "title": "Identification",
+      "description": "An identifier a plan reads with service 22, and what it tells of the module.",
+      "type": "object",
+      "required": ["did", "role"],
+      "properties": {
+        "did": {
+          "title": "DID",
+          "description": "The data identifier, four hex digits.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "role": {
+          "title": "Role",
+          "description": "What the identifier names: the module's hardware, its software or its base calibration.",
+          "enum": ["hardware", "software", "base"]
+        },
+        "boot": {
+          "title": "Answered by the bootloader",
+          "description": "A flash's: the module's bootloader answers this identifier too, so a recovery reads it.",
+          "type": "boolean"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationStep": {
+      "title": "Step",
+      "description": "One range of memory and how it is read: \"read\" asks it chunk by chunk (service 23), \"upload\" has the module send it block by block (services 35, 36 and 37). The loader also holds the address and the range's end to the address's bytes, and the size to the size's.",
+      "type": "object",
+      "required": ["step", "name", "session", "address", "bytes", "address_bytes", "size_bytes"],
+      "properties": {
+        "step": {
+          "title": "Step",
+          "description": "The step's kind.",
+          "enum": ["read", "upload"]
+        },
+        "name": {
+          "title": "Name",
+          "description": "The range's name in the copy's record, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the steps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "session": {
+          "title": "Session",
+          "description": "The diagnostic session the step runs in: every step of a plan names the same one. In \"programming\" the run enters the session itself and leaves it at its end, however it ends.",
+          "enum": ["extended", "programming"]
+        },
+        "address": {
+          "title": "Address",
+          "description": "The range's first address, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "The range's size in bytes, 1 to 67108864.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "address_bytes": {
+          "title": "Address bytes",
+          "description": "How many bytes the request's address takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "size_bytes": {
+          "title": "Size bytes",
+          "description": "How many bytes the request's size takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "chunk": {
+          "title": "Chunk",
+          "description": "A read's bytes for each request, 1 to 4094; an upload takes none (the module names its block).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4094
+        },
+        "dfi": {
+          "title": "Data format identifier",
+          "description": "An upload's data format, \"00\" (neither compressed nor encrypted) alone; a read takes none.",
+          "const": "00"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "step": { "const": "read" } } },
+          "then": { "required": ["chunk"], "properties": { "dfi": false } },
+          "else": { "properties": { "chunk": false } }
+        }
+      ]
     },
     "conversation": {
       "title": "Conversation",
@@ -463,6 +805,392 @@
           "type": "integer",
           "minimum": 50,
           "maximum": 4000
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationKernel": {
+      "title": "Kernel",
+      "description": "A kernel read's helper: the RAM it goes to, the routines that may start it, whether it serves a second upload, and the functional requests that quiet the bus around the read. Havne refuses a download past the window and a window that shares an address with a range.",
+      "type": "object",
+      "required": ["ram", "start", "stays"],
+      "properties": {
+        "ram": { "$ref": "#/$defs/operationRam" },
+        "start": {
+          "title": "Start routines",
+          "description": "The routines that may start the helper, 1 to 8; the plan's routine is one of them.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-F]{4}$"
+          }
+        },
+        "stays": {
+          "title": "Stays",
+          "description": "Whether the helper serves a second upload; if not, Havne downloads and starts it again.",
+          "type": "boolean"
+        },
+        "functional": {
+          "title": "Functional requests",
+          "description": "Requests to every module, each with its reply suppressed: \"10 82\" before the target's session, \"3E 80\" at its cadence through the read; nothing else.",
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/operationFunctional" }
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationRam": {
+      "title": "RAM window",
+      "description": "Where the helper may be downloaded.",
+      "type": "object",
+      "required": ["address", "bytes"],
+      "properties": {
+        "address": {
+          "title": "Address",
+          "description": "The window's first address, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "The window's size in bytes, at least 1.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationFunctional": {
+      "title": "Functional request",
+      "description": "A request to every module with its reply suppressed: \"10 82\" once, or repeated every every_ms for for_ms, or \"3E 80\" once with its every_ms.",
+      "type": "object",
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "title": "Request",
+          "description": "The request's bytes.",
+          "enum": ["10 82", "3E 80"]
+        },
+        "every_ms": {
+          "title": "Every",
+          "description": "The cadence in milliseconds: a 3E 80's 500 to 4500, a repeated 10 82's 1 to 1000.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4500
+        },
+        "for_ms": {
+          "title": "For",
+          "description": "How long a repeated 10 82 goes on from its first, in milliseconds, 1 to 30000; with its every_ms.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30000
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "request": { "const": "3E 80" } } },
+          "then": {
+            "required": ["every_ms"],
+            "properties": { "every_ms": { "minimum": 500 }, "for_ms": false }
+          },
+          "else": {
+            "properties": { "every_ms": { "maximum": 1000 } },
+            "dependentRequired": { "every_ms": ["for_ms"], "for_ms": ["every_ms"] }
+          }
+        }
+      ]
+    },
+    "operationFlash": {
+      "title": "Flash",
+      "description": "A flash's routines and its sectors: each sector is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors cover every image whole, none sharing an address, in the order of their addresses.",
+      "type": "object",
+      "required": ["erase", "check", "pass", "sectors"],
+      "properties": {
+        "erase": {
+          "title": "Erase",
+          "description": "The erase routine's id, four hex digits.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "check": {
+          "title": "Check",
+          "description": "The check routine's id, four hex digits, not the erase's.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "pass": {
+          "title": "Pass",
+          "description": "The bytes a passing check answers after 71 01 and its routine, 1 to 4 in hex pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "sectors": {
+          "title": "Sectors",
+          "description": "The module's sectors under the images, 1 to 64.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/operationSector" }
+        },
+        "overwrite_safe": {
+          "title": "Overwrite safe",
+          "description": "Whether a sector may be written again without its erase (false when left out).",
+          "type": "boolean"
+        },
+        "restore": {
+          "title": "Restore",
+          "description": "Whether the flash's steps also write back a copy the person names in place of its images (false when left out). With it, the downloads may name no file, each giving its bytes instead, and the plan then only restores.",
+          "type": "boolean"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationClosing": {
+      "title": "Closing step",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "description": "\"31 01\" and a routine's two bytes, never FF00 or FF01; \"04\"; or \"14 FF FF FF\".",
+          "type": "string",
+          "pattern": "^(31 01 [0-9A-F]{2} [0-9A-F]{2}|04|14 FF FF FF)$",
+          "not": {"enum": ["31 01 FF 00", "31 01 FF 01"]}
+        },
+        "functional": {
+          "description": "Sent to every module: a clear's alone.",
+          "type": "boolean"
+        },
+        "modules": {
+          "description": "Sent to each of the session's modules in turn, the plan's own included: a physical \"14 FF FF FF\" alone, at most one such step.",
+          "const": "all"
+        },
+        "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
+      },
+      "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
+      "allOf": [
+        {
+          "if": {"properties": {"request": {"pattern": "^31"}}},
+          "then": {"properties": {"functional": {"const": false}}}
+        },
+        {
+          "if": {"required": ["modules"]},
+          "then": {
+            "properties": {"request": {"const": "14 FF FF FF"}, "functional": {"const": false}}
+          }
+        }
+      ]
+    },
+    "operationSector": {
+      "title": "Sector",
+      "description": "A sector of a flash: erased and written whole.",
+      "type": "object",
+      "required": ["address", "bytes"],
+      "properties": {
+        "address": {
+          "title": "Address",
+          "description": "The sector's first address, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "The sector's length, 1 byte to 64 MiB.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationImage": {
+      "title": "Image",
+      "description": "A flash's image written to the module (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256, its length the file's; or, in a flash that only restores, no file and its length as bytes. The steps of one plan all name a file or none does.",
+      "type": "object",
+      "required": ["step", "name", "session", "address", "address_bytes", "size_bytes"],
+      "oneOf": [
+        { "required": ["file", "sha256"], "not": { "required": ["bytes"] } },
+        { "required": ["bytes"], "not": { "anyOf": [{ "required": ["file"] }, { "required": ["sha256"] }] } }
+      ],
+      "properties": {
+        "step": { "title": "Step", "description": "The step's kind.", "const": "download" },
+        "name": {
+          "title": "Name",
+          "description": "The step's name, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the steps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "session": {
+          "title": "Session",
+          "description": "The diagnostic session a flash runs in.",
+          "enum": ["programming"]
+        },
+        "address": {
+          "title": "Address",
+          "description": "Where the image goes, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "address_bytes": {
+          "title": "Address bytes",
+          "description": "How many bytes the request's address takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "size_bytes": {
+          "title": "Size bytes",
+          "description": "How many bytes the request's size takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "dfi": {
+          "title": "Data format",
+          "description": "The download's data format identifier, two hex digits (00, plain, when left out).",
+          "$ref": "#/$defs/hexByte"
+        },
+        "file": {
+          "title": "File",
+          "description": "The image's path in the package.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 127
+        },
+        "sha256": {
+          "title": "SHA-256",
+          "description": "The image's SHA-256, 64 lower-case hex digits.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "A restore's range length, 1 byte to 64 MiB, in place of a file.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationDownload": {
+      "title": "Download",
+      "description": "A kernel read's helper downloaded to RAM (services 34, 36 and 37): its bytes a binary file of the package, pinned by their SHA-256.",
+      "type": "object",
+      "required": ["step", "name", "session", "address", "address_bytes", "size_bytes", "file", "sha256"],
+      "properties": {
+        "step": {
+          "title": "Step",
+          "description": "The step's kind.",
+          "const": "download"
+        },
+        "name": {
+          "title": "Name",
+          "description": "The step's name, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the steps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "session": {
+          "title": "Session",
+          "description": "The diagnostic session the helper's steps run in.",
+          "enum": ["programming"]
+        },
+        "address": {
+          "title": "Address",
+          "description": "Where the helper goes, inside the RAM window, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "address_bytes": {
+          "title": "Address bytes",
+          "description": "How many bytes the request's address takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "size_bytes": {
+          "title": "Size bytes",
+          "description": "How many bytes the request's size takes, 1 to 4.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "file": {
+          "title": "File",
+          "description": "The helper's path in the package.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 127
+        },
+        "sha256": {
+          "title": "SHA-256",
+          "description": "The helper's SHA-256, 64 lower-case hex digits.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dfi": {
+          "title": "Data format identifier",
+          "description": "The helper's data format in the 34, two hex digits, \"00\" (plain) when not given. Any other is the plugin's claim: Havne sends it and can't check the helper's contents.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{2}$"
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationRoutine": {
+      "title": "Routine",
+      "description": "The routine that starts the helper (service 31 01): one of the kernel's start routines.",
+      "type": "object",
+      "required": ["step", "name", "session", "routine"],
+      "properties": {
+        "step": {
+          "title": "Step",
+          "description": "The step's kind.",
+          "const": "routine"
+        },
+        "name": {
+          "title": "Name",
+          "description": "The step's name, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the steps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "session": {
+          "title": "Session",
+          "description": "The diagnostic session the helper's steps run in.",
+          "enum": ["programming"]
+        },
+        "routine": {
+          "title": "Routine",
+          "description": "The routine's id, four hex digits.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "option": {
+          "title": "Option record",
+          "description": "The bytes after the routine's id in the 31 01, 1 to 16 of them in upper-case hex pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,16}$"
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },

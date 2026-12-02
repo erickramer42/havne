@@ -1,16 +1,3 @@
-# File/layer: python/tests/test_session.py | pytest
-# Testing: HARNESS, PythonTest.test_session: the package against the
-#          shared core on mock://, the simulated car, a replay folder,
-#          the ELM327 emulator (havne-cli sim --elm327)
-#
-# Sessions and streams: values with their names and units, frames whole,
-# a slow reader's drops counted and said once, a close from another
-# thread ending the iteration, core's refusals as havne.Error, the
-# caller's word passed to a clear, and a clear of the simulated car
-# through core's gate, and the unsupported and absent signals. A session,
-# sim or recording left unclosed is released when it's collected (a stream
-# a script keeps keeps its session).
-
 import contextlib
 import ctypes
 import gc
@@ -67,8 +54,10 @@ def test_frames_come_whole():
 def test_a_slow_reader_s_drops_are_counted_and_said_once_each(caplog):
     with havne.Session("mock://py") as s:
         frames = s.frames(capacity=2)
+        counter = s.frames()   # roomy: counts what the mock has sent
         s.start()
-        time.sleep(0.5)   # the mock sends a frame every 50 ms: the queue fills
+        # the mock sends a frame every 50 ms: past 2 unread, the queue drops
+        assert len(take(counter, 8, 30)) >= 8
         with caplog.at_level(logging.WARNING, logger="havne"):
             frames.read(0)
             first = frames.dropped
@@ -86,7 +75,7 @@ def test_a_close_from_another_thread_ends_the_iteration():
     seen = []
     reader = threading.Thread(target=lambda: seen.extend(v for v in values))
     reader.start()
-    time.sleep(0.4)
+    assert take_until(lambda: seen, 30), "a value reached the reader before the close"
     t = time.monotonic()
     s.close()
     reader.join(5)
@@ -209,29 +198,51 @@ def test_an_unclosed_sim_and_recording_collected_are_released(monkeypatch):
     assert (len(destroyed), len(closed)) == (2, 2), "a closed one isn't released twice"
 
 
-def test_core_s_refusals_are_errors_with_their_name_and_detail():
-    with pytest.raises(havne.Error) as e:
-        havne.Session("mock://py?flavor=red")
-    assert e.value.name == "BAD_URI"
-    assert e.value.status == c.ECUIO_ERR_BAD_URI
-    assert "flavor" in e.value.detail
-    with pytest.raises(havne.Error) as e:
-        havne.Session("mock://py?profile=no-such-profile")
-    assert e.value.name == "UNKNOWN_PROFILE"
-
-
-def test_a_stream_opens_only_before_the_start():
-    with havne.Session("mock://py") as s:
-        s.start()
+def test_a_mock_session_answers_its_plain_questions():
+    for uri, name, word in (("mock://py?flavor=red", "BAD_URI", "flavor"),
+                            ("mock://py?profile=no-such-profile", "UNKNOWN_PROFILE", "")):
         with pytest.raises(havne.Error) as e:
-            s.values()
-        assert e.value.name == "INVALID_ARGUMENT"
-
-
-def test_the_info_says_the_mock():
+            havne.Session(uri)
+        assert e.value.name == name and word in e.value.detail
+        assert e.value.status == getattr(c, "ECUIO_ERR_" + name)
     with havne.Session("mock://py") as s:
         assert s.info.backend == c.ECUIO_BACKEND_MOCK
         assert s.diagnostics(0).flags & c.ECUIO_DIAG_COMPLETE
+        assert s.unsupported_signals() == [] and s.absent_signals() == []
+        with pytest.raises(ValueError):
+            s.clear(0)
+        s.keep_awake(why="a desk")
+        assert s.awake is False
+        with pytest.raises(havne.Error) as e:
+            s.keep_awake(why="w" * c.ECUIO_AWAKE_WHY_MAX)
+        assert e.value.name == "INVALID_ARGUMENT"
+        assert lib.ecuio_session_keep_awake(s._handle(), 2, None) == c.ECUIO_ERR_INVALID_ARGUMENT
+        sid, (name, unit) = next(iter(s.signals.items()))
+        for ok in ([sid], [name], []):
+            s.set_focus(ok)
+        with pytest.raises(KeyError):
+            s.set_focus(["no such signal"])
+        with pytest.raises(havne.Error) as e:
+            s.set_focus([65000])
+        assert e.value.name == "INVALID_ARGUMENT" and "65000" in e.value.detail
+        for bad in (-1, 0x10000, 65536 + sid, True, 1.0, None):
+            with pytest.raises(ValueError):
+                s.set_focus([bad])
+        for ms in (250, 60000, 0):
+            s.set_focus([sid], min_sweep_ms=ms)
+        for bad in (-1, 1.5, True, None, 0x100000000):
+            with pytest.raises(ValueError):
+                s.set_focus([sid], min_sweep_ms=bad)
+        for args, ms, words in (([sid], 60001, "60000"), ([], 250, "focus")):
+            with pytest.raises(havne.Error) as e:
+                s.set_focus(args, min_sweep_ms=ms)
+            assert e.value.name == "INVALID_ARGUMENT" and words in e.value.detail
+        s.start()
+        s.set_focus([sid])
+        assert s.session_state(0) is None
+        with pytest.raises(havne.Error) as e:
+            s.values()
+        assert e.value.name == "INVALID_ARGUMENT"
 
 
 def test_a_session_lists_every_module_past_the_infos_four(monkeypatch):
@@ -288,25 +299,67 @@ def test_the_vin_waits_for_core_to_have_it_in(monkeypatch):
         assert s.vin(0) == "FAKEJ2534VIN00001"
 
 
-def test_a_clear_needs_the_caller_s_word():
-    with havne.Session("mock://py") as s:
-        with pytest.raises(ValueError):
-            s.clear(0)
-
-
 def test_a_clear_passes_the_caller_s_word_for_the_engine_and_the_speed(monkeypatch):
     # The flags alone, the call stood in for: core's gate itself is the
     # case below's and ClearTest's
     from havne import session as module
     calls = []
-    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_with",
-                        lambda handle, channel, generation, flags: calls.append(flags) or 0)
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set",
+                        lambda handle, targets, count, flags: calls.append(flags) or 0)
     with havne.Session("mock://py") as s:
         for running in (False, True):
             for moving in (False, True):
                 s.clear(0, confirm=True, engine_running=running, moving=moving)
     assert calls == [0, c.ECUIO_CLEAR_ALLOW_MOVING, c.ECUIO_CLEAR_ALLOW_RUNNING,
                      c.ECUIO_CLEAR_ALLOW_RUNNING | c.ECUIO_CLEAR_ALLOW_MOVING]
+
+
+def test_a_clear_of_several_channels_is_one_request(monkeypatch):
+    # One call for the list, each target at its report's generation, so
+    # the engine and vehicle speed are judged once for them all
+    from havne import session as module
+    calls = []
+
+    def take(handle, targets, count, flags):
+        calls.append([(targets[k].channel, targets[k].generation)
+                      for k in range(count)])
+        return 0
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set", take)
+    with havne.Session("mock://py") as s:
+        reports = {0: 5, 1: 9}
+
+        def diagnostics(channel=0):
+            d = c.ecuio_channel_diagnostics_t()
+            d.generation = reports[channel]
+            return d
+        monkeypatch.setattr(s, "diagnostics", diagnostics)
+        assert s.clear([0, 1], confirm=True) == [5, 9]
+        assert s.clear(1, confirm=True) == 9
+    assert calls == [[(0, 5), (1, 9)], [(1, 9)]]
+
+
+def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
+    # One moved report refuses the whole request: the moved channel is left
+    # out and the rest asked again, so each keeps its own outcome
+    from havne import session as module
+    calls = []
+    reports = {0: 5, 1: 9, 2: 7}
+
+    def take(handle, targets, count, flags):
+        asked = [(targets[k].channel, targets[k].generation) for k in range(count)]
+        calls.append(asked)
+        reports[1] = 10  # read again before the worker took the request
+        return c.ECUIO_ERR_REPORT_CHANGED if (1, 9) in asked else 0
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set", take)
+    with havne.Session("mock://py") as s:
+        def diagnostics(channel=0):
+            d = c.ecuio_channel_diagnostics_t()
+            d.generation = reports[channel]
+            d.flags = c.ECUIO_DIAG_COMPLETE
+            return d
+        monkeypatch.setattr(s, "diagnostics", diagnostics)
+        assert s.clear([0, 1, 2], confirm=True) == [5, None, 7]
+    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]
 
 
 def test_a_clear_of_the_simulated_car_goes_through_core_s_gate():
@@ -361,23 +414,6 @@ def test_a_recorder_opened_after_start_counts_from_then(tmp_path):
     assert timestamp_us - host_us >= 200_000, "the session was older than the recording"
 
 
-def test_a_focus_takes_ids_or_names_and_refuses_a_stranger():
-    with havne.Session("mock://py") as s:
-        sid, (name, unit) = next(iter(s.signals.items()))
-        s.set_focus([sid])
-        s.set_focus([name])
-        s.set_focus([])
-        with pytest.raises(KeyError):
-            s.set_focus(["no such signal"])
-        with pytest.raises(havne.Error) as e:
-            s.set_focus([65000])
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert "65000" in e.value.detail
-        s.start()
-        s.set_focus([sid])
-
-
-
 @contextlib.contextmanager
 def two_rpm_profile(name):
     """obd2's RPM on 7E8 and 7E9 under one name, a set registered through
@@ -425,25 +461,6 @@ def test_a_name_two_signals_have_is_refused_with_their_keys(tmp_path):
         assert sorted(k["value"] for k in body["key_values"]) == [800, 2000]
         with pytest.raises(KeyError):
             s.set_focus(["7EA:410C:2.0:16"])
-
-
-def test_a_focus_takes_a_minimum_time_between_sweeps():
-    with havne.Session("mock://py") as s:
-        sid = next(iter(s.signals))
-        s.set_focus([sid], min_sweep_ms=250)
-        s.set_focus([sid], min_sweep_ms=60000)
-        s.set_focus([sid], min_sweep_ms=0)
-        for bad in (-1, 1.5, True, None, 0x100000000):
-            with pytest.raises(ValueError):
-                s.set_focus([sid], min_sweep_ms=bad)
-        with pytest.raises(havne.Error) as e:
-            s.set_focus([sid], min_sweep_ms=60001)
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert "60000" in e.value.detail
-        with pytest.raises(havne.Error) as e:
-            s.set_focus([], min_sweep_ms=250)
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert "focus" in e.value.detail
 
 
 def test_a_default_pick_is_named_pick_in_a_recording(tmp_path):
@@ -562,15 +579,6 @@ def test_a_ranked_text_signal_is_not_counted_in_the_pick():
             assert [s.signals[i][0] for i in s.ranked_signals()] == ["Temp"]
 
 
-def test_a_focus_id_outside_a_uint16_or_not_an_int_is_a_value_error():
-    with havne.Session("mock://py") as s:
-        sid = next(iter(s.signals))
-        for bad in (-1, 0x10000, 65536 + sid, True, 1.0, None):
-            with pytest.raises(ValueError):
-                s.set_focus([bad])
-        s.set_focus([sid])
-
-
 def test_a_session_that_asks_nothing_leaves_nothing_unasked():
     with havne.Session("mock://py") as s:
         assert s.unasked_signals() == []
@@ -608,14 +616,6 @@ def test_the_unasked_signals_follow_the_focus_on_a_session_that_asks():
             assert wait_for(lambda got: got == []) == []
 
 
-def test_a_session_asks_no_extended_session_unless_the_uri_does():
-    """ADR-0060: no ?session=03, no session state, as havne-cli writes no
-    session line"""
-    with havne.Session("mock://demo") as s:
-        s.start()
-        assert s.session_state(0) is None
-
-
 def test_session_state_gives_a_refusal_its_code_and_nothing_else_does(monkeypatch):
     """A refused or abandoned session carries the module's NRC as two hex
     digits, as havne-cli's session line does; an entered one has none"""
@@ -638,12 +638,6 @@ def test_session_state_gives_a_refusal_its_code_and_nothing_else_does(monkeypatc
         report.session = 3
         entered = s.session_state(0)
         assert entered.state == "entered" and entered.session == "03" and entered.nrc is None
-
-
-def test_a_session_with_nothing_to_judge_lists_no_unsupported_or_absent_signal():
-    with havne.Session("mock://py") as s:
-        assert s.unsupported_signals() == []
-        assert s.absent_signals() == []
 
 
 def test_the_demo_car_under_obd2_lists_the_signals_it_lacks():
@@ -709,3 +703,18 @@ def test_a_list_that_grew_between_the_count_and_the_fill_is_read_again():
 
     assert havne.Session._listed(Stub(), getter, "stub") == [100, 101, 102, 103, 104]
     assert asks == [0, 3, 5]
+
+
+def test_a_live_session_holds_the_host_awake_until_released():
+    """Through the ELM327 emulator: the platform's own hold, released at
+    once by keep_awake(False); a platform with none is said, not held"""
+    with elm327_emulator() as address:
+        with havne.Session(address) as s:
+            try:
+                s.keep_awake(why="test_session")
+            except havne.Error as e:
+                assert e.name == "NOT_IMPLEMENTED"
+                pytest.skip("no hold on this host: " + e.detail)
+            assert s.awake is True
+            s.keep_awake(False)
+            assert s.awake is False

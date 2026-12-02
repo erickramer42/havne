@@ -151,6 +151,7 @@ Pane {
     // change. The earlier format's key, vehicles/document, is an older
     // Havne's to read and is never written
     property var vehicles: VehicleBook.empty()
+    property var carryGauges: null
     readonly property var pickedVehicle: VehicleBook.picked(vehicles)
     // A book a later Havne saved is left as it is: none shown, none saved
     readonly property bool bookLater: VehicleBook.isLater(vehicles)
@@ -254,6 +255,8 @@ Pane {
     // Back from Connection while Other address... sent the user here: the
     // page that sent them, as Android's Back goes
     signal leaveRequested()
+    // A plugin row's Review...: Main shows the plugin's consent screen
+    signal reviewRequested(string sha)
     // The newest session event, the Log row's summary: the Log's first line
     // until one comes. The display's inset lines are about the screen, not
     // the session, so they don't take it
@@ -418,6 +421,7 @@ Pane {
         property string uri: ""
         property string recentUris: "[]"
         property bool recording: false
+        property bool keepAwake: true
         property string adapterVersions: "{}"
     }
     Settings {
@@ -435,6 +439,15 @@ Pane {
             // a damaged store shows no versions until the next connect
         }
         vehicles = VehicleBook.parse(vehicleStore.book)
+        const migrated = VehicleBook.migrate(vehicles)
+        if (migrated.doc !== vehicles) {
+            saveVehicles(migrated.doc)
+            if (migrated.added > 0)
+                Bridge.logEvent(migrated.added === 1
+                    ? qsTr("Vehicles: obd2's standard signals added to the picks of 1 vehicle (once, at this version's first start)")
+                    : qsTr("Vehicles: obd2's standard signals added to the picks of %1 vehicles (once, at this version's first start)")
+                          .arg(migrated.added))
+        }
         Bridge.vehicleLabel = pickedVehicle !== null ? pickedVehicle.label : ""
         refreshDevices()
         Bluetooth.refresh(false)   // asked for when Connection first opens
@@ -449,6 +462,7 @@ Pane {
         if (JSON.stringify(connectFrom.recentUris) !== sessionSettings.recentUris)
             sessionSettings.recentUris = JSON.stringify(connectFrom.recentUris)
         Bridge.recording = sessionSettings.recording
+        Bridge.keepAwake = sessionSettings.keepAwake
     }
 
     Connections {
@@ -498,6 +512,10 @@ Pane {
 
         function onRecordingChanged() {
             sessionSettings.recording = Bridge.recording
+        }
+
+        function onKeepAwakeChanged() {
+            sessionSettings.keepAwake = Bridge.keepAwake
         }
 
     }
@@ -711,6 +729,10 @@ Pane {
 
                 SettingsAdvanced {
                     id: settingsAdvanced
+                    host: page
+                }
+
+                SettingsBackups {
                     host: page
                 }
             }

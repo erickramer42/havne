@@ -1,5 +1,5 @@
 // File/layer: app/qml/BarGauge.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.accessibility, QmlTest.dashboard{,_pages,_panel},
+// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel},
 //          QmlTest.dashedit
 
 import QtQuick
@@ -19,9 +19,7 @@ GaugeBase {
     property bool vertical: false
     property bool marks: true
 
-    // The bar's length along its own direction, and its thickness across
     readonly property real barLength: vertical ? bar.height : bar.width
-    readonly property real barThickness: vertical ? bar.width : bar.height
     // At least ten when ten fit; a short bar gets as many as fit (two at
     // least), never segments narrower than they are wide across
     readonly property int segments: Math.max(2, Math.floor((barLength + segmentGap)

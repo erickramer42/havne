@@ -2,7 +2,7 @@
 
 **Version:** v0.9.0 (2026-11-21). **Next:** v0.9.1, a vehicle's plugins read together and the conversation tier. [![CI](https://github.com/erickramer42/havne/actions/workflows/ci.yml/badge.svg)](https://github.com/erickramer42/havne/actions/workflows/ci.yml)
 
-Havne reads a car's ECUs through an OBD-II adapter and shows, records and exports what they say. It runs on Windows, Linux and Android, with `havne-cli` and a Python package over the same core. It reads only: nothing it sends changes a module's memory or settings, apart from clearing trouble codes when asked.
+Havne reads a car's ECUs through an OBD-II adapter and shows, records and exports what they say. It runs on Windows, Linux and Android, and builds for macOS and iPhone (launched in CI and on one iPhone), with `havne-cli` and a Python package over the same core. It reads only: nothing it sends changes a module's memory or settings, apart from clearing trouble codes when asked.
 
 This file is the present state: what works, how far it's verified, what's planned and what's known to be wrong. How it fits together: [docs/architecture.md](docs/architecture.md). Why: [docs/adr/](docs/adr/README.md). What each release changed: [CHANGELOG.md](CHANGELOG.md). Safety and legal caveats: [DISCLAIMER.md](DISCLAIMER.md).
 
@@ -17,7 +17,7 @@ This file is the present state: what works, how far it's verified, what's planne
 | Conditions and alerts | Condition files judged on the frames' own time; a banner, colored values and on Android a tone; armed recording that writes a window when a condition fires | [condition-files.md](docs/condition-files.md), [ADR-0063](docs/adr/0063-conditions.md) |
 | Recordings | Every frame and value, with the link's health and reply timing; a viewer with chart panes, cursors, statistics, pulls and cruises, and comparison; CSV, pcapng and folder exports, scrubbed for sharing; CSV and candump imports; a health report | [ADR-0049](docs/adr/0049-recordings-in-core.md), [ADR-0054](docs/adr/0054-exports-and-imports.md) |
 | `havne-cli` and Python | Every session, recording, export, condition and plugin command the app has, as JSON lines; Python's `havne` package over the same C ABI, as wheels for Windows, Linux and macOS | [ADR-0031](docs/adr/0031-command-line-client.md), [ADR-0053](docs/adr/0053-python-bindings.md) |
-| Platforms | Windows (zip), Linux (AppImage, `.deb` and tarball for x86_64 and 64-bit ARM), Android 12+ (APK); macOS builds in CI; iOS runs on the Simulator and has launched on one iPhone (sideloaded) | [linux.md](docs/linux.md), [docs/development.md](docs/development.md) |
+| Platforms | Windows (zip), Linux (AppImage, `.deb` and tarball for x86_64 and 64-bit ARM), Android 12+ (APK); macOS on Apple silicon (a zip; launched in CI, unvalidated on a person's Mac); iOS (an unsigned `.ipa` for sideloading; runs on the Simulator and has launched on one iPhone) | [linux.md](docs/linux.md), [macos.md](docs/macos.md), [ios.md](docs/ios.md), [docs/development.md](docs/development.md) |
 
 **Verified:** 3491 tests on Windows and the cross-arch subset (127) at v0.9.0, CI on Windows, macOS and Linux with sanitizers and fuzzing ([testing.md](docs/testing.md)). On hardware: three adapters (the VX over J2534 and as an ELM327, the MX+ over Bluetooth, a USB2CAN on SocketCAN) and one car; the phone app on one phone. Not yet: 29-bit addressing, a real 64-bit J2534 driver, other vendors and cars ([bench-prep.md](docs/bench-sessions/bench-prep.md)).
 
@@ -47,8 +47,10 @@ an issue is resolved it is removed, and its number is not reused.
    cross-builds an unsigned iOS arm64 device build and, on request,
    launches the app on the Simulator and screenshots it
    (`ios-simulator-smoke`); it has launched on one device (a tester's
-   iPhone, sideloaded; no adapter, so no session was tried). Each run's
-   `havne-ios-arm64-unsigned` artifact can be sideloaded with a
+   iPhone, sideloaded; no adapter, so no session was tried:
+   [2026-11-17-ios](docs/bench-sessions/2026-11-17-ios.md)). Each
+   release's `havne-X.Y.Z-ios-arm64-unsigned.ipa`, and each CI run's
+   `havne-ios-arm64-unsigned` artifact, can be sideloaded with a
    tester's own Apple ID ([docs/ios.md](docs/ios.md)). The Android app has run on one phone (Android 16) and one
    car, with the MX+ over classic Bluetooth, in the background and with
    the screen off ([2026-10-28-android-11](docs/bench-sessions/2026-10-28-android-11.md),
@@ -119,13 +121,19 @@ an issue is resolved it is removed, and its number is not reused.
     delivered 55% of the second module's replies (596 of 1,082 on the
     bus), against 76% on 2026-11-11
     ([2026-11-18-pacing-car](docs/bench-sessions/2026-11-18-pacing-car.md)).
-    **A hold is built, to confirm on the car:** with two or more modules
+    **The hold, confirmed on the car:** with two or more modules
     through the VX, no other module is asked while one module's reply
     comes in segments, and the modules waiting share the bus by signal
     (`?hold=0` switches it off,
     [ADR-0065](docs/adr/0065-car-sized-profile.md)'s appendix). The fake
-    DLL and the pacing model show it losing no reply; no car run has yet.
-    The issue closes after the car run.
+    DLL and the pacing model show it losing no reply, and on the car
+    with the hold on, 0 of 46,005 second-module replies were lost across
+    three modules in 5 minutes, against 29-33% with `?hold=0`
+    ([2026-11-22-car-gate](docs/bench-sessions/2026-11-22-car-gate.md),
+    BENCH prep #35). The VX's firmware 1.1.10.426 loses them too: on a
+    desk bus with the simulated car, 25-30% of the second module's
+    replies with `?hold=0` and none with the hold
+    ([2026-11-28-desk-sim-42](docs/bench-sessions/2026-11-28-desk-sim-42.md)).
 - **#43. On a phone with gesture navigation, leaving the drive view
     takes three back swipes.** The view hides Android's bars, and
     Android spends the first swipe from the edge showing them; the
@@ -134,6 +142,15 @@ an issue is resolved it is removed, and its number is not reused.
     With three-button navigation it takes two presses. A tap on the
     gauges, then **Exit drive**, leaves at once in either mode. Checked
     on the test phone (Android 16) with the mock.
+- **#50. The macOS app is unvalidated.** CI builds it, signs it ad hoc
+   and launches it on a runner (`macos-smoke`: still running after
+   30 s, `mock://demo` connected by a synthetic click, with
+   screenshots), and each release carries it as a zip
+   ([docs/macos.md](docs/macos.md)); no person has run it on a Mac.
+   It is not notarized, so the first open goes through Privacy &
+   Security > Open Anyway. Intel Macs are not built for. A USB serial
+   or WiFi ELM327 is untried on macOS
+   ([BENCH prep #41](docs/bench-sessions/bench-prep.md)).
 
 ## Roadmap
 
@@ -146,8 +163,8 @@ an issue is resolved it is removed, and its number is not reused.
 | v0.7.4 | Follow-ups on v0.7.3's theme: a Dashboard layout exported and loaded, more gauge colors, every plugin variant offered for a vehicle, the viewer's difference trace, the demo car under obd2, and Android's own document picker | Released |
 | v0.8.0 | Conditions: a condition file judged in a session, alerts in the app (banner, tone, colors, the Alerts page), armed recording, one plugin store for every import, a fuller grammar for computed signals, and a request budget of 1024 | Released |
 | v0.9.0 | The whole car's groundwork: a profile sized for every module (up to 32), keys for signals, computed signals, the viewer's and the Dashboard's work (a plugin's pages among it), a hold that stops the VX losing a second module's replies, the simulated ECU answering as a car of many modules, and the conversation tier's sandbox as built and inert | Released |
-| v0.9.1 | The whole car's read and the conversation tier: a vehicle's plugins read together in one session (a signal set of your own, an OBDb import and `obd2`), the modules opened by what is picked, sessions a plugin declares, the desktop staying awake while a session is up, and the fixes held over from v0.9.0; a plugin's own conversation with a module (security access to unlock reads among it), built behind safety gates before any write mechanics: gates for an original copy of the calibration, write-flow safety and a legal record; then the write mechanics behind those gates, proven on the simulated ECU, whether a public build carries them decided once the gates are built | Planned |
-| v0.9.2-v0.11.0 | v0.9.2, writes over more transports behind the same gates: a WiFi or Bluetooth network adapter, J2534 on Linux through a library named by path, and DoIP. v0.10.0, discovery: listening to the whole bus, and the rest of a plugin's conversation. v0.11.0, the scan tool, the last feature release | Planned |
+| v0.9.1 | The whole car's read and the conversation tier: a vehicle's plugins read together in one session (a signal set of your own, an OBDb import and `obd2`), the modules opened by what is picked, sessions a plugin declares, the desktop staying awake while a session is up, and the fixes held over from v0.9.0; a plugin's own conversation with a module (security access to unlock reads among it), built behind safety gates before any write mechanics: gates for an original copy of the calibration, write-flow safety and a legal record; then the write mechanics behind those gates as a declarative UDS plan, proven on the simulated ECU, whether a public build carries them decided once the gates are built | Planned |
+| v0.9.2-v0.11.0 | v0.9.2, writes over more transports behind the same gates: a WiFi or Bluetooth network adapter, J2534 on Linux through a library named by path, and DoIP. v0.10.0, discovery: listening to the whole bus, and the rest of a plugin's conversation, with the write sequence a plugin's sandboxed code supplies (ADR-0066 section 3) and a second simulated bootloader, a non-UDS protocol on CAN, to prove it. v0.11.0, the scan tool, the last feature release | Planned |
 | 1.0.0 | The finished reader: the features above frozen and hardened, full featured on Windows, Linux and Android | Planned |
 
 Versions follow semantic versioning
@@ -170,7 +187,7 @@ For people who want a log or a warning to start from the car's own state. A feat
   - signal files in format 2: functions, comparisons, `if`, `all`, `any` and chains of computed signals up to 8 deep ([ADR-0062](docs/adr/0062-computed-grammar.md));
   - a request budget of 1024 and a default pick of ranked signals, so an OBDb import of a whole car's set keeps its signals ([ADR-0051](docs/adr/0051-signal-files.md), [ADR-0056](docs/adr/0056-analysis-log.md)).
 - **Verified:** the Windows suite and the cross-arch subset on `dev`'s tip; the app on the test phone with the mock (the store's migration, the one list, the looks), not on a car. Conditions have run against the simulated car and recordings only.
-- **Left for a v0.9.x patch:** the live checks as terms and `ecuio_recording_evaluate` (ADR-0063).
+- **Left for v0.9.3:** the live checks as terms and `ecuio_recording_evaluate` (ADR-0063).
 
 ### v0.9.0: the whole car
 
@@ -185,27 +202,38 @@ A feature release: the C ABI grows, append-only except the recording format and 
   - a module that stops answering is asked one request on a backoff (0.5, 1, 2 and 4 s, then every 5 s) while another module answers, its lists settled unanswered until it answers: one rule for every requesting transport ([ADR-0065](docs/adr/0065-car-sized-profile.md)'s appendix of 2026-11-21);
   - the ELM327 wire log says when the machine slept with a request out, in place of the 5 s quiet line;
   - the simulated car: faults, a pace, a busy module and a shared bus for each module, and `example-car`, a made-up car of 18 modules.
-- **Verified:** the Windows suite and the cross-arch subset, and CI's other jobs, against the simulated ECU and the fakes. The pacing model matches the car's runs of 2026-11-18 within 10% (the MX+ within 5%). The release was tagged only once its release candidate had run in the car with every gauge updating at its rate: on the phone with the MX+ (the transmission gauge on the four-channel Dashboard) and on the laptop with the VX and the hold on, with the quiet-module checks (a module switched off beside the engine ECU's gauges: the others keep their pace, and switching it back on shows its values within about 5 s).
+- **Verified:** the Windows suite and the cross-arch subset, and CI's other jobs, against the simulated ECU and the fakes. The pacing model matches the car's runs of 2026-11-18 within 10% (the MX+ within 5%). The release was tagged only once its release candidate had run in the car with every gauge updating at its rate: on the phone with the MX+ (the transmission gauge on the four-channel Dashboard) and on the laptop with the VX and the hold on, with the quiet-module check (a module the car doesn't have, asked beside the engine ECU's signals, is asked after 0.6, 1, 2 and 4 s and then every 5 s, and the engine's signals keep their pace). A module switched off and on again during a session has not been tried on a car.
 - **Left:** Narrator's speech on Settings > Signals' variant button (its keys, Narrator's commands and scan mode pass); TalkBack's on the phone, for a mock-only run.
 
 ### v0.9.1: the whole car's read and the conversation tier
 
 The conversation tier is v0.9.1's; v0.9.0 ships what is built.
-- **Held over from v0.9.0:** `?session=03` over many modules, where keep-alives crowd out data; an export's vPIC make list, which lacks most non-US makers, so a refusal fails the whole export; keeping the machine awake while a desktop session runs ([ADR-0033](docs/adr/0033-session-time-counts-sleep.md)'s appendix first); under the J2534 hold, a module that answers some rows and never others, whose unanswered rows each still hold a chosen segmented request for 100 ms (the quiet-module rule leaves it unquiet, rightly: its good rows keep their pace); and two small ones on a quiet module, about one wait in a 5 s step: Read again skips it while its diagnostics item is in flight, and a clear asked then is refused as changed.
+- **Built:** `?session=03` over many modules without keep-alives crowding out data; an export's make check that no longer fails the whole export on a make missing from vPIC's list; keeping the machine awake while a desktop session runs ([ADR-0033](docs/adr/0033-session-time-counts-sleep.md)); under the J2534 hold, a module that answers some rows and never others no longer holding a chosen segmented request for 100 ms on each unanswered row; and on a quiet module, Read again and a clear asked during its 5 s wait.
 - **Planned:**
+  - reading each module's own codes through UDS 0x19 (built: core, `havne-cli enhanced-codes`, Python's `read_all_module_codes`, and the Codes page's Enhanced codes section; a clear reads its targets fresh after each 04, and the Codes page reads their enhanced codes again), and a general UDS 0x14 clear (built: core, the simulated ECU and `havne-cli clear --uds`, against the simulated ECU only; the Codes page's per-module Clear codes... and Python's `Session.clear_module_codes`; the confirmation's listing of the modules the clear leaves unread is v0.11.0's);
   - the whole car's read: a vehicle's plugins merged into one set, modules opened by what is picked, the bridge and the store for it, a faster default, sessions a plugin declares, and the simulated car's last step;
-  - the conversation tier after security access's attempts and their store: a conversation over the ops table, a plugin's module bound to its session, no module bound before the consent gate; the gate, the store showing the tier, the app's unlock dialog and Python's `unlock()`;
-  - the safety gates, then the flash mechanics, the multi-step plan and a second simulated bootloader, each step proven on the simulated ECU before a car (the owner's go at each).
-- **The release gate:** the consent gate is in; until then a conversation-tier plugin is data only, pinned by a test.
+  - the conversation tier after security access's attempts and their store: a conversation over the ops table, a plugin's module bound to its session, behind the consent gate (built: the fingerprint, the publisher block, the consent store, `havne-cli plugins consent` and `stream --unlock`, the app's consent screen and unlock dialog, Python's `ConsentStore` and `unlock()`);
+  - the safety gates (built: gate 1's dump and its file, read once with every block checked, and gate 2's light envelope for a dump), then the flash as the declarative UDS plan (built: sector by sector with a write-ahead journal, judged by a copy that covers its ranges or the person's own restore confirmed, against the simulated ECU only), recovery, restore, and the multi-step plan with its UDS kernel-loader bootloader (built on the simulated ECU: the bootloader's opening, its timings and a plan's closing steps), each step proven on the simulated ECU before a car (the owner's go at each). Front ends (built): `havne-cli dump`, `flash`, `restore` and `recover`; Python's `Session.dump`, `flash`, `restore` and `recover`; the app's Copy memory..., Flash..., Restore... and Recover... on a module's Diagnostics card, a held module's band on every page, a question before a disconnect or quit mid-write, and Settings, Advanced's Backups (verify, export, import and remove a copy). A cancel stops a write only before its first erase in each.
+- **The release gate:** the consent gate is in: a conversation-tier plugin is data only until a person has consented to its version, on an ELM327, J2534 or SocketCAN car link (a vcan link asks none), pinned by tests. The running app's consent-then-unlock flow over a plugin that unlocks has not been looked at.
 
-### Waiting on a tester: an iPhone download
+### The iPhone and Mac downloads
 
-No version until a tester has run CI's unsigned `.ipa` on an iPhone
-and the run is filed as a session sheet. Then the release workflow
-builds and publishes `havne-X.Y.Z-ios-arm64-unsigned.ipa` with the
-other downloads (provenance, the SBOM and the checksums), the release
-checks read its version and that it carries no signature, and the
-notes' Try it points at [docs/ios.md](docs/ios.md).
+Each release from v0.9.1 publishes `havne-X.Y.Z-ios-arm64-unsigned.ipa`
+and `havne-X.Y.Z-macos-arm64.zip` with the other downloads
+(provenance, the SBOM and the checksums), built by the workflows CI
+runs on every commit (`ios-ipa.yml`, `macos-app.yml`). The release
+checks read each bundle's version, that the `.ipa` carries no
+signature and no provisioning profile, and that the Mac app's
+signature is ad hoc with no Team ID and nothing in it links outside
+it. The notes' Try it points at [docs/ios.md](docs/ios.md) and
+[docs/macos.md](docs/macos.md). The gate for the `.ipa` was a tester's
+launch on an iPhone ([2026-11-17-ios](docs/bench-sessions/2026-11-17-ios.md)).
+The Mac app has no such run, and is published unvalidated so that
+people can file issues on either platform.
+- **Left:** a session on an iPhone (`mock://demo`, then a WiFi adapter,
+  [BENCH prep #40](docs/bench-sessions/bench-prep.md)) and the first
+  launch on a Mac (#41). No Apple Developer account stands behind
+  either download: no Developer ID, no notarization, no TestFlight.
 
 ### 1.0.0: the finished reader
 

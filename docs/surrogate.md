@@ -36,7 +36,7 @@ before the check is caught too. Either way the open fails with
   variable only relocates its surrogate: it must be an absolute path
   to an existing file of that exe's name, or the open fails with the
   reason in the session log
-  (`J2534SurrogateTest.SurrogateExeOverrideIsRestricted`). A missing
+  (`J2534SurrogateTest.TheSurrogateIsTheOneItWasBuiltAndNamedFor`). A missing
   exe fails the session ("no surrogate (<exe>): none next to the
   app"); nothing falls back to loading the DLL in the app.
   The spawn line names the exe and says when it came from the
@@ -63,12 +63,19 @@ the child's stdout/stderr and the client's own lines.
 - **Where:** `%TEMP%\ecuio-surrogate.log`. Each spawn takes that
   name and keeps the log it replaces as
   `ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log`, named after the old
-  log's last write (local time); the newest 50 are kept, and a suite
-  run spawns dozens. A session that starts while another holds that
-  file gets
-  `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of running without
-  a log. `ecuio_j2534_sur_log_path()` returns the session's path
-  (UTF-8), and the client's second line names it.
+  log's last write (local time, 1 ms later while that name is taken);
+  the newest 50 are kept, and a suite run spawns dozens. A session
+  that can't take the fixed name (another session, or a reader that
+  doesn't share delete access, holds the last log) gets
+  `%TEMP%\ecuio-surrogate-<pid>-<n>.log` instead of running without a
+  log. Both names are only ever created new, so a log that wasn't
+  kept is never overwritten. `ecuio_j2534_sur_log_path()` returns the
+  session's path (UTF-8), and the client's second line names it.
+- **Following the log live:** a reader that doesn't share delete
+  access (PowerShell's `Get-Content -Wait`, most .NET readers) keeps
+  the last log at the fixed name, so the next session writes to a
+  per-spawn name and the tail shows nothing new. Read the client's
+  `open: log` line for the path.
 - **Stamps:** both sides stamp local wall-clock time
   (`HH:MM:SS.mmm`), so the file reads as one timeline. Each side
   writes whole lines in one call, so lines never splice. Child lines
@@ -114,8 +121,14 @@ the child's stdout/stderr and the client's own lines.
   - a skewed reply (`num_frames` or ioctl `data_len` past the wire
     limit);
   - frames dropped with a late `OP_READ` reply (below).
-- **stderr:** the client also writes its lines to the app's stderr,
-  but a GUI launch needs no redirect to keep them.
+- **stderr:** the client never writes to the host's stderr. The
+  shared core links its own C runtime, which keeps the stderr handle it
+  found at load; a host that moves its stderr (`dup2`, as pytest's
+  capture does) closes that handle, and a later pipe or file reusing
+  the value would take the line: a log line in the child's request
+  stream desyncs the session.
+- **No log file:** a session whose TEMP and current folder take no
+  log file keeps no log, and its client lines are dropped.
 
 **Late replies.** When a transaction times out, the client remembers
 its request ID. Before the next request, it reads and discards that
@@ -213,7 +226,7 @@ names every missing export, so the log alone identifies the gap;
   The blocked-open test fails at its window instead of burning 8 s.
 - `ECUIO_SUR_TEST_FINGERPRINT`: replaces the child's build
   fingerprint, so it stands in for a child from another build and
-  refuses every `OP_OPEN`. `MismatchedFingerprintRefusesOpenBeforeVendor`
+  refuses every `OP_OPEN`. `TheSurrogateIsTheOneItWasBuiltAndNamedFor`
   uses it.
 - `ECUIO_SUR_TEST_REPLY_TWICE=<opcode>`: the child sends its first
   reply to that opcode twice (never `OP_READ`'s), putting the pipe one
@@ -226,6 +239,12 @@ names every missing export, so the log alone identifies the gap;
   opcode a frame on a reply that takes none (never `OP_OPEN` or
   `OP_SHUTDOWN`). The frames claimed are never sent. The three
   `J2534SurrogateTest` cases named for those replies use it.
+- `ECUIO_SUR_TEST_SPLIT_REQUEST=<n>`: the child reads the first
+  request (the `OP_OPEN`) in two pieces, `n` bytes then the rest, as
+  a byte-mode pipe may hand a request over; the child assembles whole
+  requests and ends only at a failed or zero-byte read.
+  `ASplitRequestIsAssembledNotTakenForAClosedPipe` uses it; `n` below
+  the request's size, 0 (the default) off.
 - `ECUIO_FAKE_CONTROL`: names the fake's control page
   (`tests/fake_control.h`), a named shared-memory page the test process
   creates. Whichever fake instance serves the session reads it on every
@@ -266,7 +285,7 @@ names every missing export, so the log alone identifies the gap;
   `AVendorDllThatCrashesEndsOnlyItsChild` sets it mid-session.
 - `ECUIO_FAKE_ZERO_IDS`: `1` makes `PassThruOpen` return device 0 and
   `PassThruConnect` channel 0, read at open.
-  `DeviceAndChannelIdZeroAreRealIds` uses it.
+  `OpenConnectFilterAndWriteRoundTrip` uses it.
 - `ECUIO_FAKE_READ_STATUS`: makes every fake `ReadMsgs` return the
   given vendor status with no messages (for example `0x09` for a
   quiet bus, `0x07` for a dead adapter). Re-read on every call, and
@@ -274,14 +293,12 @@ names every missing export, so the log alone identifies the gap;
 - `ECUIO_FAKE_UNTOUCHED_COUNT_STATUS`: makes every fake `ReadMsgs`
   return the given status with the caller's count and message buffer
   left as passed, emulating a vendor that doesn't write its outputs on
-  error. `UntouchedCountUnderHardErrorReportsUnhealthy` (both
-  backends) and `HardErrorUntouchedCountDeliversNoFrames` (surrogate)
-  use it.
+  error. `HardErrorUntouchedCountDeliversNoFrames` uses it.
 - `ECUIO_FAKE_WRITE_STATUS`: makes every fake `WriteMsgs` return
   the given status without recording the message or queuing a
   response, leaving the count as passed: the VX's no-ACK write
   failure. Re-read on every call. `WriteFailureLatchesRequestFailedAndClears`
-  and `HardReadFailureOutranksRequestFailed` use it.
+  uses it.
 - `ECUIO_FAKE_WRITE_ZERO_COUNT`: `1` makes every fake `WriteMsgs`
   return `STATUS_NOERROR` with a count of 0, recording and answering
   nothing: a vendor reporting success for a message it never sent.
@@ -356,7 +373,7 @@ next `read_msg` call, sending a new `OP_READ` only when the
 cache is empty; the transport makes each message a frame (`pump_one`),
 cut at `ECUIO_FRAME_DATA_MAX` and marked `ECUIO_FRAME_FLAG_TRUNCATED`
 when longer. Its transaction timeout is the read timeout plus 500 ms.
-The response struct is 1608 bytes; a tree built from other headers is
+The response struct is 328 bytes; a tree built from other headers is
 refused at `OP_OPEN` (the build fingerprint above), and a reply cut
 off part way, carrying frames on another opcode's reply, or answering
 another request, marks the child unresponsive.

@@ -6,6 +6,7 @@
 #include "ecuio/serial.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/socketcan.h"
+#include "signalmodules.h"
 
 #include <QMetaObject>
 #include <QByteArray>
@@ -112,6 +113,9 @@ SessionBridge::fileOfSet(const ecuio_signal_set_t* set) const
         return nullptr;
     }
     const ecuio_signal_file_t* file = m_pluginStore.fileFor(set);
+    if (file == nullptr) {
+        file = togetherFileOf(set);
+    }
     for (auto it = m_replayFiles.begin();
          file == nullptr && it != m_replayFiles.end(); ++it) {
         if (ecuio_signal_file_set(it->second.file) == set) {
@@ -129,61 +133,14 @@ SessionBridge::signalFileTextOfSet(const ecuio_signal_set_t* set) const
     return QByteArray(text, static_cast<qsizetype>(length));
 }
 
-QString SessionBridge::profileOfUri(const QString& uri)
+QString BridgeFormats::profileOfUri(const QString& uri)
 {
-    // Core's scheme routing and defaults (core.cpp, ecuio_session_create):
-    // case-sensitive prefixes; j2534:// on Windows alone, socketcan:// on
-    // Linux but not Android (internal.h's ECUIO_HAVE_SOCKETCAN); mock://
-    // decodes through mock, an adapter through obd2, a replay and a bus
-    // through raw. replayUriFor has its own rule for a recorded URI
-    static const struct {
-        const char* scheme;
-        const char* profile;
-    } kSchemes[] = {
-        {"mock://", "mock"},   // the mock's own set
-        {"replay://", "raw"},  // a recording's frames
-        {"elm327://", "obd2"}, // an adapter
-#ifdef _WIN32
-        {"j2534://", "obd2"}, // an adapter
-#endif
-#if defined(__linux__) && !defined(__ANDROID__)
-        {"socketcan://", "raw"}, // a bus
-#endif
-    };
-    const QByteArray u = uri.toUtf8();
-    QString profile;
-    for (const auto& s : kSchemes) {
-        if (u.startsWith(s.scheme)) {
-            profile = QString::fromLatin1(s.profile);
-            break;
-        }
-    }
-    if (profile.isEmpty()) {
+    char profile[ECUIO_PROFILE_NAME_MAX + 1];
+    if (ecuio_uri_profile(uri.toUtf8().constData(), 0, profile,
+                          sizeof profile) != ECUIO_OK) {
         return {};
     }
-    const qsizetype q = u.indexOf('?');
-    if (q < 0) {
-        return profile;
-    }
-    // The query's grammar (core/src/uri_query.h): key=value segments
-    // joined by '&', none empty, each with an '='; every profile= value
-    // 1 to ECUIO_PROFILE_NAME_MAX bytes, the last one winning. Other keys
-    // and the segment count are core's to judge at the connect
-    const QList<QByteArray> segments = u.mid(q + 1).split('&');
-    for (const QByteArray& segment : segments) {
-        const qsizetype eq = segment.indexOf('=');
-        if (eq < 0) {
-            return {};
-        }
-        if (segment.left(eq) == "profile") {
-            const QByteArray value = segment.mid(eq + 1);
-            if (value.isEmpty() || value.size() > ECUIO_PROFILE_NAME_MAX) {
-                return {};
-            }
-            profile = QString::fromUtf8(value);
-        }
-    }
-    return profile;
+    return QString::fromUtf8(profile);
 }
 
 QVariantList SessionBridge::profileSignals(const QString& uri) const
@@ -200,6 +157,11 @@ QVariantList SessionBridge::profileSignals(const QString& uri) const
     const uint32_t units = m_signalModel->unitSystem();
     QVariantList rows;
     rows.reserve(static_cast<qsizetype>(set->count));
+    std::vector<ecuio_signal_key_t> keys(set->count);
+    uint32_t keyCount = 0;
+    (void)ecuio_signal_set_keys(set, file, keys.data(), set->count, &keyCount);
+    const std::vector<signal_modules::Row> modules =
+        signal_modules::of(set, file, keys);
     for (uint32_t i = 0; i < set->count; ++i) {
         const ecuio_signal_def_t& def = set->defs[i];
         const SignalListModel::DefFacts f =
@@ -241,6 +203,9 @@ QVariantList SessionBridge::profileSignals(const QString& uri) const
             {QStringLiteral("decodedLow"), f.rangeLow},
             {QStringLiteral("decodedHigh"), f.rangeHigh},
             {QStringLiteral("gauge"), gauge},
+            {QStringLiteral("module"), modules[i].module},
+            {QStringLiteral("moduleName"), modules[i].moduleName},
+            {QStringLiteral("tag"), modules[i].tag},
         });
     }
     return rows;

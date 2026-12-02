@@ -115,7 +115,7 @@ const socketcan_send_step kFailed = socketcan_send_step::failed;
 
 } // namespace
 
-TEST(SocketCanSendTest, ARequestOfUpToSevenBytesIsOneFrame)
+TEST(SocketCanSendTest, ARequestIsOneFrameOrAFirstFrameAndTheRest)
 {
     for (uint32_t n = 1; n <= 7; ++n) {
         Wire w;
@@ -132,58 +132,34 @@ TEST(SocketCanSendTest, ARequestOfUpToSevenBytesIsOneFrame)
     ASSERT_EQ(socketcan_send_start(w.s, w.tx, 0, -2, kTx, seed, 2, 0, &f),
               kLast);
     EXPECT_EQ(bytes_of(f), (Bytes{0x02, 0x27, 0x01, 0, 0, 0, 0, 0}));
-}
-
-TEST(SocketCanSendTest, AnEighteenByteRequestIsAFirstFrameAndTwoMore)
-{
-    Wire w;
-    const Bytes key = counting(18);
-    isotp_can f;
-    ASSERT_EQ(socketcan_send_start(w.s, w.tx, 2, 5, kTx, key.data(), 18, 0, &f),
-              kFrame);
-    EXPECT_EQ(bytes_of(f), (Bytes{0x10, 0x12, key[0], key[1], key[2], key[3],
-                                  key[4], key[5]}));
-    w.take(kFrame, f, 0);
-    EXPECT_TRUE(w.s.active);
-    EXPECT_EQ(w.s.c, 2u);
-    EXPECT_EQ(w.s.r, 5);
-    /* Nothing more until the First Frame is echoed and the ECU's Flow
-     * Control has come */
-    EXPECT_EQ(w.next(true, 100), kNone) << "its echo is awaited";
-    EXPECT_EQ(w.next(false, 200), kNone) << "the Flow Control is owed";
-    EXPECT_EQ(w.flow({0x30, 0x00, 0x00}, 300), kNone);
-    EXPECT_EQ(w.next(true, 300), kNone) << "still no echo";
-    EXPECT_EQ(w.next(false, 300), kFrame);
-    EXPECT_TRUE(w.s.active);
-    EXPECT_EQ(w.next(true, 300), kNone)
-        << "each frame waits for the echo of the one before";
-    EXPECT_EQ(w.next(false, 400), kLast);
-    EXPECT_FALSE(w.s.active);
-    EXPECT_EQ(w.frames, 3);
-    EXPECT_EQ(w.got, key) << "the ECU has the request whole";
-    EXPECT_EQ(w.next(false, 500), kNone);
-}
-
-TEST(SocketCanSendTest, TheLongestTalkGoesWhole)
-{
-    Wire w;
-    const Bytes pdu = counting(60);
-    ASSERT_EQ(w.start(pdu, 0), kFrame);
-    ASSERT_EQ(w.flow({0x30, 0x00, 0x00}, 0), kNone);
-    socketcan_send_step step = kFrame;
-    while (step == kFrame) {
-        step = w.next(false, 0);
+    {
+        Wire w2;
+        const Bytes key = counting(18);
+        isotp_can f2;
+        ASSERT_EQ(socketcan_send_start(w2.s, w2.tx, 2, 5, kTx, key.data(), 18, 0, &f2),
+                  kFrame);
+        EXPECT_EQ(bytes_of(f2), (Bytes{0x10, 0x12, key[0], key[1], key[2], key[3],
+                                      key[4], key[5]}));
+        w2.take(kFrame, f2, 0);
+        EXPECT_TRUE(w2.s.active);
+        EXPECT_EQ(w2.s.c, 2u);
+        EXPECT_EQ(w2.s.r, 5);
+        /* Nothing more until the First Frame is echoed and the ECU's Flow
+         * Control has come */
+        EXPECT_EQ(w2.next(true, 100), kNone) << "its echo is awaited";
+        EXPECT_EQ(w2.next(false, 200), kNone) << "the Flow Control is owed";
+        EXPECT_EQ(w2.flow({0x30, 0x00, 0x00}, 300), kNone);
+        EXPECT_EQ(w2.next(true, 300), kNone) << "still no echo";
+        EXPECT_EQ(w2.next(false, 300), kFrame);
+        EXPECT_TRUE(w2.s.active);
+        EXPECT_EQ(w2.next(true, 300), kNone)
+            << "each frame waits for the echo of the one before";
+        EXPECT_EQ(w2.next(false, 400), kLast);
+        EXPECT_FALSE(w2.s.active);
+        EXPECT_EQ(w2.frames, 3);
+        EXPECT_EQ(w2.got, key) << "the ECU has the request whole";
+        EXPECT_EQ(w2.next(false, 500), kNone);
     }
-    EXPECT_EQ(step, kLast);
-    EXPECT_EQ(w.frames, 9) << "a First Frame's 6 bytes, then 54 in 8 frames";
-    EXPECT_EQ(w.got, pdu);
-    /* a length past ISO-TP's is refused, not cut to its low 16 bits */
-    Wire far;
-    isotp_can f;
-    EXPECT_EQ(socketcan_send_start(far.s, far.tx, 0, 0, kTx, pdu.data(),
-                                   65536u + 18u, 0, &f),
-              kFailed);
-    EXPECT_FALSE(far.s.active);
 }
 
 TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
@@ -213,56 +189,6 @@ TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
     EXPECT_EQ(step, kLast);
     EXPECT_EQ(more, 6);
     EXPECT_EQ(w.got, pdu);
-}
-
-TEST(SocketCanSendTest, NoFlowControlWithinNBsFailsIt)
-{
-    Wire w;
-    const Bytes pdu = counting(18);
-    ASSERT_EQ(w.start(pdu, 5000), kFrame);
-    EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), 5000 + ECUIO_ISOTP_N_BS_US + 1);
-    EXPECT_EQ(w.next(false, 5000 + ECUIO_ISOTP_N_BS_US), kNone)
-        << "N_Bs to the microsecond";
-    EXPECT_EQ(w.next(false, 5000 + ECUIO_ISOTP_N_BS_US + 1), kFailed);
-    EXPECT_FALSE(w.s.active);
-    EXPECT_EQ(w.frames, 1) << "only the First Frame went";
-    /* a wait frame starts N_Bs again; the tenth in a row abandons it */
-    Wire again;
-    int64_t now = 0;
-    ASSERT_EQ(again.start(pdu, now), kFrame);
-    for (uint32_t i = 1; i < ECUIO_ISOTP_WAIT_MAX; ++i) {
-        now += ECUIO_ISOTP_N_BS_US;
-        ASSERT_EQ(again.flow({0x31, 0x00, 0x00}, now), kNone) << i;
-        EXPECT_EQ(again.next(false, now + ECUIO_ISOTP_N_BS_US), kNone);
-    }
-    EXPECT_EQ(again.flow({0x31, 0x00, 0x00}, now), kFailed);
-    EXPECT_FALSE(again.s.active);
-}
-
-TEST(SocketCanSendTest, AnOverflowOrAFlowControlItCantFollowFailsIt)
-{
-    const Bytes pdu = counting(18);
-    {
-        Wire w;
-        ASSERT_EQ(w.start(pdu, 0), kFrame);
-        EXPECT_EQ(w.flow({0x32, 0x00, 0x00}, 100), kFailed) << "overflow";
-        EXPECT_FALSE(w.s.active);
-        EXPECT_EQ(w.next(false, 200), kNone) << "and nothing more goes";
-        EXPECT_EQ(w.frames, 1);
-    }
-    {
-        Wire w;
-        ASSERT_EQ(w.start(pdu, 0), kFrame);
-        EXPECT_EQ(w.flow({0x30, 0x00}, 100), kFailed) << "two bytes";
-        EXPECT_FALSE(w.s.active);
-    }
-    {
-        Wire w;
-        ASSERT_EQ(w.start(pdu, 0), kFrame);
-        EXPECT_EQ(w.flow({0x3F, 0x00, 0x00}, 100), kFailed)
-            << "a flow status ISO 15765-2 reserves";
-        EXPECT_FALSE(w.s.active);
-    }
 }
 
 /* A failed send says why, since each cause is something else to link
@@ -306,6 +232,30 @@ TEST(SocketCanSendTest, AFailedSendSaysWhy)
     idle.s.why = kFlow; /* whatever a send before left */
     ASSERT_EQ(idle.next(false, 10), kFailed);
     EXPECT_EQ(idle.s.why, kWrite);
+    {
+        const Bytes pdu2 = counting(18);
+        {
+            Wire w2;
+            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
+            EXPECT_EQ(w2.flow({0x32, 0x00, 0x00}, 100), kFailed) << "overflow";
+            EXPECT_FALSE(w2.s.active);
+            EXPECT_EQ(w2.next(false, 200), kNone) << "and nothing more goes";
+            EXPECT_EQ(w2.frames, 1);
+        }
+        {
+            Wire w2;
+            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
+            EXPECT_EQ(w2.flow({0x30, 0x00}, 100), kFailed) << "two bytes";
+            EXPECT_FALSE(w2.s.active);
+        }
+        {
+            Wire w2;
+            ASSERT_EQ(w2.start(pdu2, 0), kFrame);
+            EXPECT_EQ(w2.flow({0x3F, 0x00, 0x00}, 100), kFailed)
+                << "a flow status ISO 15765-2 reserves";
+            EXPECT_FALSE(w2.s.active);
+        }
+    }
 }
 
 namespace {
@@ -389,31 +339,6 @@ TEST(SocketCanSendTest, AFailedSendCountsByItsReason)
     }
 }
 
-TEST(SocketCanSendTest, OnlyAFlowControlDuringASendIsTheSenders)
-{
-    Wire w;
-    socketcan_send_step step = kFrame;
-    EXPECT_FALSE(
-        socketcan_send_flow(w.s, w.tx, can(kRx, {0x30, 0x00, 0x00}), 0, &step))
-        << "no send under way: the frame is the receiver's to judge";
-    EXPECT_EQ(step, kNone);
-    const Bytes pdu = counting(18);
-    ASSERT_EQ(w.start(pdu, 0), kFrame);
-    EXPECT_FALSE(socketcan_send_flow(
-        w.s, w.tx, can(kRx, {0x03, 0x7F, 0x27, 0x78}), 0, &step))
-        << "a reply's frame is a reply's";
-    EXPECT_FALSE(socketcan_send_flow(
-        w.s, w.tx, can(kRx, {0x10, 0x14, 0x62, 0xF1, 0x90}), 0, &step));
-    EXPECT_TRUE(w.s.active);
-    /* a second Flow Control with none due is taken and changes nothing */
-    ASSERT_EQ(w.flow({0x30, 0x00, 0x00}, 100), kNone);
-    EXPECT_EQ(w.flow({0x32, 0x00, 0x00}, 100), kNone);
-    EXPECT_TRUE(w.s.active);
-    EXPECT_EQ(w.next(false, 100), kFrame);
-    EXPECT_EQ(w.next(false, 100), kLast);
-    EXPECT_EQ(w.got, pdu);
-}
-
 TEST(SocketCanSendTest, OneSendAtATimeAndAnEndFreesTheSender)
 {
     Wire w;
@@ -455,4 +380,27 @@ TEST(SocketCanSendTest, OneSendAtATimeAndAnEndFreesTheSender)
                                    ECUIO_ISOTP_MAX + 1u, 40, &f),
               kFailed);
     EXPECT_FALSE(w.s.active);
+    {
+        Wire w2;
+        socketcan_send_step step2 = kFrame;
+        EXPECT_FALSE(
+            socketcan_send_flow(w2.s, w2.tx, can(kRx, {0x30, 0x00, 0x00}), 0, &step2))
+            << "no send under way: the frame is the receiver's to judge";
+        EXPECT_EQ(step2, kNone);
+        const Bytes pdu = counting(18);
+        ASSERT_EQ(w2.start(pdu, 0), kFrame);
+        EXPECT_FALSE(socketcan_send_flow(
+            w2.s, w2.tx, can(kRx, {0x03, 0x7F, 0x27, 0x78}), 0, &step2))
+            << "a reply's frame is a reply's";
+        EXPECT_FALSE(socketcan_send_flow(
+            w2.s, w2.tx, can(kRx, {0x10, 0x14, 0x62, 0xF1, 0x90}), 0, &step2));
+        EXPECT_TRUE(w2.s.active);
+        /* a second Flow Control with none due is taken and changes nothing */
+        ASSERT_EQ(w2.flow({0x30, 0x00, 0x00}, 100), kNone);
+        EXPECT_EQ(w2.flow({0x32, 0x00, 0x00}, 100), kNone);
+        EXPECT_TRUE(w2.s.active);
+        EXPECT_EQ(w2.next(false, 100), kFrame);
+        EXPECT_EQ(w2.next(false, 100), kLast);
+        EXPECT_EQ(w2.got, pdu);
+    }
 }

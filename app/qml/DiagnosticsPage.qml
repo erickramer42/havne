@@ -34,25 +34,37 @@ Page {
     readonly property string baselineFolder: pickedVehicle !== null ? pickedVehicle.baseline : ""
     // Read again needs a session and a read that has settled
     readonly property bool canReadAgain: Bridge.connected &&
-        ecus.some(e => e.asked && e.complete)
+        ecus.some(e => (e.asked && e.complete) || e.enhanced.asked)
 
     // The clear (ADR-0038): its confirmation open; the file the last one
     // saved the report to; a clear that sent nothing because the report
     // couldn't be saved
     property bool confirming: false
+    property int confirmingModule: -1
     // The confirmation opens at the top of the scrolling area
     onConfirmingChanged: if (confirming) flick.contentY = 0
     property string savedTo: ""
     property bool clearFailed: false
+    property string moduleNotSent: ""
     // The last Save report's outcome in words, "" before one
     property string reportNote: ""
     property bool reportFailed: false
-    readonly property bool clearing: ecus.some(e => e.clearing)
+    readonly property bool clearing: ecus.some(e => e.clearing || e.enhanced.clearing)
     // A clear needs a session, an ECU the bridge would clear, none under
     // way, and no moving vehicle's question open
     readonly property bool canClear: Bridge.connected &&
         Bridge.clearTargets.length > 0 && !clearing &&
         Bridge.clearMoving.length === 0
+    function canClearModule(e) {
+        return Bridge.connected && e.enhanced.clearable && !clearing &&
+               Bridge.clearMoving.length === 0 && !Bridge.operation.running
+    }
+    function moduleClearOpen(channel) {
+        confirmingModule = channel
+        confirming = true
+    }
+    readonly property var confirmingEcu: confirmingModule >= 0 && confirmingModule < ecus.length
+                                         ? ecus[confirmingModule] : null
 
     Connections {
         target: Bridge
@@ -64,17 +76,163 @@ Page {
         }
         function onConnectedChanged() {
             root.confirming = false
+            root.confirmingModule = -1
+            root.operating = null
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
+                root.moduleNotSent = ""
                 root.reportNote = ""
                 root.reportFailed = false
             }
         }
     }
 
+    // The modules a plugin talks to (ADR-0066): the bridge's entries copied
+    // once into plain JS, which each card reads (a test sets its own list)
+    property var conversations: JSON.parse(JSON.stringify(Bridge.consent.conversations))
+    // The unlock's question open on this channel (-1 for none), its word
+    // sent and not yet answered, and what each channel's last answer said
+    property int unlocking: -1
+    property bool unlockAsking: false
+    property string unlockNote: ""
+    property var unlockWords: ({})
+    property real nowMs: Theme.now().getTime()
+    readonly property var unlockEntry: conversations.find(c => c.channel === unlocking) ?? null
+    function conversationOf(e) {
+        const rx = parseInt(e.ecu, 16)
+        return conversations.find(c => c.rx === rx) ?? null
+    }
+    // The question's Unlock... shows for a module the plugin talks to that
+    // isn't unlocked and has no unlock under way
+    function canUnlock(c) {
+        return c !== null && c.state === "talking" && (c.levels ?? []).length > 0
+               && ["none", "failed", "delayed", "busy", "refused"].indexOf(c.unlock) >= 0
+    }
+    function delayLeftS(c) {
+        return Math.max(0, Math.ceil((c.delayEndsMs - nowMs) / 1000))
+    }
+    // The row's words on its unlock, "" while there is nothing to say
+    function unlockText(c) {
+        if (c === null)
+            return ""
+        switch (c.unlock) {
+        case "waiting":
+        case "seed":
+        case "key":
+            return qsTr("Unlocking...")
+        case "unlocked":
+        case "alreadyUnlocked":
+            return qsTr("Unlocked, level 0x%1").arg(c.level.toString(16).toUpperCase().padStart(2, "0"))
+        case "failed": {
+            const refusal = c.nrc === 0 ? qsTr("The module didn't take the key")
+                                        : qsTr("The module refused the key: %1").arg(c.nrcWords)
+            return delayLeftS(c) > 0 ? qsTr("%1. Try again in %2 s").arg(refusal).arg(delayLeftS(c))
+                                     : refusal
+        }
+        case "delayed":
+            return qsTr("The module asks for a wait: %1 s").arg(delayLeftS(c))
+        }
+        return unlockWords[String(c.channel)] ?? ""
+    }
+    function unlockOpen(c) {
+        unlocking = c.channel
+        unlockNote = ""
+        unlockAsking = false
+        flick.contentY = 0
+    }
+    function unlockClose() {
+        unlocking = -1
+        unlockAsking = false
+    }
+    // The user's word: the bridge refuses at once or asks core, and the
+    // answer comes by unlockAnswered
+    function unlockSend(level) {
+        const r = Bridge.consent.unlock(unlocking, level)
+        unlockNote = r.ok ? "" : r.words
+        unlockAsking = r.ok
+    }
+    // The question closes when its module stops talking or the session ends
+    readonly property bool unlockShown: unlocking >= 0 && unlockEntry !== null && unlockEntry.state === "talking"
+    // A handler runs before the bindings on its property: it reads the new list itself
+    onConversationsChanged: {
+        const e = conversations.find(c => c.channel === unlocking)
+        if (unlocking >= 0 && (e === undefined || e.state !== "talking"))
+            unlockClose()
+    }
+    Connections {
+        target: Bridge.consent
+        function onUnlockAnswered(channel, ok, words) {
+            const kept = Object.assign({}, root.unlockWords)
+            kept[String(channel)] = words
+            root.unlockWords = kept
+            if (channel === root.unlocking)
+                root.unlockClose()
+        }
+    }
+    // A running delay counts down on the rows that show it
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.conversations.some(c => c.delayEndsMs > root.nowMs)
+        onTriggered: root.nowMs = Theme.now().getTime()
+    }
+
+    property var plans: JSON.parse(JSON.stringify(Bridge.operation.plans))
+    property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
+    readonly property var copies: JSON.parse(JSON.stringify(Bridge.operation.copies))
+    readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
+    property var operating: null
+    property string operationNote: ""
+    function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
+    function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
+    function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
+    readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
+    function operationOpen(plan, kind) {
+        operating = { plan: plan, kind: kind,
+                      lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
+        operationNote = ""
+        if (kind !== "dump")
+            Bridge.operation.refreshCopies()
+        flick.contentY = 0
+    }
+    function recoverOpen(ecu) {
+        const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
+        if (plan !== undefined)
+            operationOpen(plan, "recover")
+    }
+    function operationStart(ask) {
+        const r = Bridge.operation.start(ask)
+        operationNote = r.ok ? "" : r.words
+    }
+    function operationCancel() {
+        const r = Bridge.operation.cancel()
+        operationNote = r.words
+    }
+    Connections {
+        target: Bridge.operation
+        function onStarted(ok, words) {
+            if (!ok)
+                root.operationNote = words
+        }
+        function onEnded(end, words) {
+            root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
+                                              : qsTr("Ended %1").arg(end)
+        }
+    }
+
     function clearCodes() {
+        const module = confirmingEcu
+        const channel = confirmingModule
         confirming = false
+        confirmingModule = -1
+        moduleNotSent = ""
+        clearFailed = false
+        if (module !== null) {
+            savedTo = Bridge.clearModuleCodes(channel)
+            moduleNotSent = savedTo === "" ? module.ecu : ""
+            return
+        }
         savedTo = Bridge.clearDiagnostics()
         clearFailed = savedTo === ""
     }
@@ -101,6 +259,8 @@ Page {
             return qsTr("Clearing: reading the engine and vehicle speeds, then clearing")
         if (clearFailed)
             return qsTr("Nothing was cleared: the report couldn't be saved first (the Activity page says why)")
+        if (moduleNotSent !== "")
+            return qsTr("Nothing was sent to ECU %1 (the Activity page says why)").arg(moduleNotSent)
         if (savedTo !== "")
             return qsTr("The report was saved before the clear: %1").arg(savedTo)
         return qsTr("Read at connect · Clear codes… asks first and saves the report")
@@ -110,6 +270,11 @@ Page {
         if (!e.asked) return qsTr("Not read: diagnose=0, poll= or a profile that asks nothing")
         if (e.clearing) return qsTr("Clearing…")
         if (!e.complete) return qsTr("Reading…")
+        const lists = e.lists || []
+        if (e.readiness === "unasked" && lists.every(l => l.outcome === "unasked"))
+            return e.notOpened ? qsTr("Not read: no room") : qsTr("Not read")
+        if (e.readiness === "unanswered" && lists.every(l => l.outcome === "unanswered"))
+            return qsTr("No response")
         return qsTr("Read")
     }
 
@@ -121,7 +286,7 @@ Page {
         case "refused":
             // J1979: an ECU that can't clear with the engine running
             // answers conditionsNotCorrect
-            if (e.clearRunning && e.clearNrc === "7F 04 22")
+            if (e.clearRunning && e.clearNrc.endsWith(" 22"))
                 return qsTr("This ECU won't clear with the engine running (%1): stop and turn it off, then try again. Nothing was erased").arg(e.clearNrc)
             return qsTr("The ECU refused the clear (%1): nothing was erased").arg(e.clearNrc)
         case "unanswered":
@@ -130,8 +295,8 @@ Page {
             return qsTr("Not sent: the engine is running (%1 rpm). Stop it, leave the ignition on, and clear again").arg(e.clearRpm)
         case "noEngineSpeed":
             return e.clearNrc !== ""
-                ? qsTr("Not sent: the ECU didn't give its engine speed (%1)").arg(e.clearNrc)
-                : qsTr("Not sent: the ECU didn't give its engine speed")
+                ? qsTr("Not sent: the engine ECU refused its engine speed (%1). Nothing was erased").arg(e.clearNrc)
+                : qsTr("Not sent: no engine speed came. Turn the ignition on and clear again; if this connection doesn't read the engine ECU, add it")
         case "reportChanged":
             return qsTr("Not sent: the report changed after it was saved. Clear again to save this one")
         case "moving":
@@ -140,6 +305,12 @@ Page {
             return e.clearNrc !== ""
                 ? qsTr("Not sent: the ECU didn't give the vehicle speed (%1)").arg(e.clearNrc)
                 : qsTr("Not sent: the ECU didn't give the vehicle speed")
+        case "notEmissions":
+            return qsTr("Not sent: this ECU gave no emissions answer (01 00 or 03), so it isn't cleared with them")
+        case "notOpened":
+            return qsTr("Not sent: no room to open this ECU for the clear: live data holds every filter the adapter has")
+        case "notRead":
+            return qsTr("Not sent: its codes weren't read. Read, then clear again")
         default:
             return ""
         }
@@ -153,7 +324,7 @@ Page {
                                     : qsTr("Check-engine light on · %1 confirmed codes").arg(e.dtcCount)
         case "refused":    return qsTr("Readiness refused (%1)").arg(e.readinessNrc)
         case "unanswered": return qsTr("Readiness: no answer")
-        default:           return qsTr("Reading…")
+        default:           return e.complete ? qsTr("Readiness: not asked") : qsTr("Reading…")
         }
     }
 
@@ -285,8 +456,8 @@ Page {
                     id: readAgain
                     objectName: "readAgain"
                     visible: Bridge.connected
-                    enabled: root.canReadAgain && !root.clearing && !root.confirming
-                    text: qsTr("Read again")
+                    enabled: root.canReadAgain && !root.clearing && !root.confirming && !Bridge.readingCodes
+                    text: qsTr("Read")
                     Layout.row: 0
                     Layout.column: actions.twoRows ? 0 : 1
                     Layout.fillWidth: actions.twoRows
@@ -395,8 +566,9 @@ Page {
                             objectName: "clearConfirmTitle"
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            // The bridge's list, the one clearDiagnostics sends to
-                            text: qsTr("Clear the trouble codes of ECU %1?").arg(Bridge.clearTargets.join(", "))
+                            text: root.confirmingEcu !== null
+                                  ? qsTr("Clear the module's own trouble codes of ECU %1?").arg(root.confirmingEcu.ecu)
+                                  : qsTr("Clear the trouble codes of ECU %1?").arg(Bridge.clearTargets.join(", "))
                             font.weight: Font.DemiBold
                             color: Theme.text
                         }
@@ -408,10 +580,12 @@ Page {
                             color: Theme.text
                             // J1979: "Other manufacturer specific
                             // clearing/resetting actions may also occur"
-                            text: (Bridge.clearFindsNothing
+                            text: (root.confirmingEcu !== null
+                                   ? qsTr("Clears the module's own trouble codes (UDS 14): its freeze frames and snapshots go and its readiness monitors start over. The read after shows what remains.")
+                                   : (Bridge.clearFindsNothing
                                    ? qsTr("No codes are stored and the check-engine light is off: a clear now only sets the readiness monitors back to incomplete and resets any values the manufacturer chose.") + "\n\n"
                                    : "") +
-                                  qsTr("Each ECU that obeys erases its stored and pending codes and its freeze frame, turns the check-engine light off, and sets its readiness monitors back to incomplete. Permanent codes stay: only the ECU clears them, once its monitor passes. Until the monitors complete again, which takes some driving, the car can fail an emissions inspection.") +
+                                  qsTr("Each ECU that obeys erases its stored and pending codes and its freeze frame, turns the check-engine light off, and sets its readiness monitors back to incomplete. Permanent codes stay: only the ECU clears them, once its monitor passes. Until the monitors complete again, which takes some driving, the car can fail an emissions inspection.")) +
                                   "\n\n" +
                                   qsTr("A clear works best with the engine off and the ignition on; some ECUs refuse it while the engine runs. Havne asks each ECU its engine and vehicle speeds first, and asks once more before clearing a moving vehicle. The report is saved to the recordings folder first; if it can't be saved, nothing is sent.")
                         }
@@ -426,13 +600,17 @@ Page {
                                 textColor: Theme.textOnDanger
                                 hoverColor: Qt.lighter(Theme.danger, 1.15)
                                 pressedColor: Qt.darker(Theme.danger, 1.2)
-                                enabled: root.canClear
+                                enabled: root.confirmingEcu !== null ? root.canClearModule(root.confirmingEcu)
+                                                                     : root.canClear
                                 onClicked: root.clearCodes()
                             }
                             ThemedButton {
                                 objectName: "clearCancel"
                                 text: qsTr("Cancel")
-                                onClicked: root.confirming = false
+                                onClicked: {
+                                    root.confirming = false
+                                    root.confirmingModule = -1
+                                }
                             }
                         }
                     }
@@ -502,6 +680,39 @@ Page {
                     }
                 }
 
+                OperationPanel {
+                    objectName: "operationPanel"
+                    visible: root.operating !== null && Bridge.connected
+                    Layout.fillWidth: true
+                    plan: root.operating !== null ? root.operating.plan : ({})
+                    kind: root.operating !== null ? root.operating.kind : ""
+                    lines: root.operating !== null ? root.operating.lines : []
+                    copies: root.copies
+                    runState: root.operationState
+                    running: Bridge.operation.running
+                    fileOffered: !Theme.mobile
+                    note: root.operationNote
+                    pickedFile: imageDialog.picked
+                    onStartChosen: ask => root.operationStart(ask)
+                    onCancelChosen: root.operationCancel()
+                    onCloseChosen: root.operating = null
+                    onFileWanted: imageDialog.open()
+                }
+
+                // The unlock's question, in place and scrolling with the
+                // cards: core's words in full, then the word itself
+                UnlockDialog {
+                    objectName: "unlockDialog"
+                    visible: root.unlockShown
+                    Layout.fillWidth: true
+                    conversation: root.unlockEntry ?? ({})
+                    lines: visible ? Bridge.consent.unlockLines() : []
+                    asking: root.unlockAsking
+                    note: root.unlockNote
+                    onUnlockChosen: level => root.unlockSend(level)
+                    onCancelChosen: root.unlockClose()
+                }
+
                 // The car's readiness by the federal inspection rule
                 // (ADR-0045), every ECU judged together, once read
                 Rectangle {
@@ -545,7 +756,7 @@ Page {
 
                 Repeater {
                     model: root.ecus
-                    delegate: EcuCard {}
+                    delegate: EcuCard { host: root }
                 }
 
                 // A typed code's title (ADR-0044): with or without a session
@@ -588,242 +799,10 @@ Page {
         }
     }
 
-    // One ECU's report
-    component EcuCard: Rectangle {
-        id: card
-        required property var modelData
-        readonly property var ecu: modelData
-
-        objectName: "ecu_" + ecu.ecu
-        Layout.fillWidth: true
-        implicitHeight: body.implicitHeight + 2 * Theme.pageMargin
-        radius: Theme.radius
-        color: Theme.surface
-
-        ColumnLayout {
-            id: body
-            anchors.fill: parent
-            anchors.margins: Theme.pageMargin
-            spacing: 10
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spacing
-                Label {
-                    textFormat: Text.PlainText
-                    text: qsTr("ECU %1").arg(card.ecu.ecu)
-                    font.pixelSize: Theme.fontEmphasis
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
-                Label {
-                    textFormat: Text.PlainText
-                    objectName: "ecuState"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.ecuState(card.ecu)
-                    color: Theme.textDim
-                }
-            }
-
-            // The last clear's outcome, above the read that followed it
-            Label {
-                textFormat: Text.PlainText
-                objectName: "clearState"
-                visible: text !== ""
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: root.clearText(card.ecu)
-                color: card.ecu.clear === "cleared" ? Theme.success : Theme.warning
-            }
-
-            ColumnLayout {
-                visible: card.ecu.asked
-                Layout.fillWidth: true
-                spacing: 10
-
-                // The check-engine light (the MIL), from readiness
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacing
-                    Rectangle {
-                        implicitWidth: 12
-                        implicitHeight: 12
-                        radius: 6
-                        color: root.milColor(card.ecu)
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        objectName: "milLabel"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: root.milText(card.ecu)
-                        color: Theme.text
-                    }
-                }
-
-                SectionLabel { text: qsTr("Trouble codes") }
-                Repeater {
-                    model: card.ecu.lists
-                    delegate: ColumnLayout {
-                        id: listRow
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label {
-                            textFormat: Text.PlainText
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.listTitle(listRow.modelData.key) + "  ·  " +
-                                  root.listHint(listRow.modelData.key)
-                            color: Theme.textDim
-                            font.pixelSize: Theme.fontCaption
-                        }
-                        Label {
-                            textFormat: Text.PlainText
-                            objectName: "codes_" + listRow.modelData.key
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.codesText(listRow.modelData)
-                            // An empty family is a bitmap face on Windows
-                            font.family: listRow.modelData.codes.length > 0 ? Theme.monoFamily
-                                                                            : root.font.family
-                            font.pixelSize: listRow.modelData.codes.length > 0 ? Theme.fontEmphasis : Theme.fontBody
-                            color: listRow.modelData.codes.length > 0 ? Theme.text : Theme.textDim
-                        }
-                        Label {
-                            textFormat: Text.PlainText
-                            objectName: "titles_" + listRow.modelData.key
-                            visible: text !== ""
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: root.titlesText(listRow.modelData)
-                            color: Theme.textDim
-                            font.pixelSize: Theme.fontCaption
-                        }
-                    }
-                }
-
-                SectionLabel {
-                    text: card.ecu.readiness === "answered"
-                          ? qsTr("Readiness monitors · %1").arg(root.readinessSummary(card.ecu))
-                          : qsTr("Readiness monitors")
-                }
-                Label {
-                    textFormat: Text.PlainText
-                    visible: card.ecu.readiness === "answered" && card.ecu.monitors.length === 0
-                    text: qsTr("The ECU reports none")
-                    color: Theme.textDim
-                }
-                // One row a monitor: its name, this drive cycle's state
-                // (PID 41, once answered: a column with its head) and
-                // its state since the last clear (PID 01). A grid, so
-                // the states line up under their heads; a hidden cell
-                // takes no place, so without PID 41 a row is two cells.
-                GridLayout {
-                    id: monitorGrid
-                    objectName: "monitors"
-                    readonly property bool cycleShown: card.ecu.cycle === "answered"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: root.rowsMaxWidth
-                    visible: card.ecu.monitors.length > 0
-                    columns: cycleShown ? 3 : 2
-                    columnSpacing: Theme.spacing
-                    rowSpacing: 2
-                    Item {
-                        visible: monitorGrid.cycleShown
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        visible: monitorGrid.cycleShown
-                        text: qsTr("This drive")
-                        color: Theme.textDim
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Label {
-                        textFormat: Text.PlainText
-                        visible: monitorGrid.cycleShown
-                        text: qsTr("Since clear")
-                        color: Theme.textDim
-                        font.pixelSize: Theme.fontCaption
-                    }
-                    Repeater {
-                        // three cells a monitor: name, this drive, since the clear
-                        model: card.ecu.monitors.length * 3
-                        delegate: Label {
-                            textFormat: Text.PlainText
-                            id: monitorCell
-                            required property int index
-                            readonly property var monitor: card.ecu.monitors[Math.floor(index / 3)]
-                            readonly property int column: index % 3
-                            objectName: column === 1 ? "monitorCycle"
-                                      : column === 2 ? "monitorState" : "monitorName"
-                            visible: column !== 1 || monitorGrid.cycleShown
-                            Layout.fillWidth: column === 0
-                            elide: column === 0 ? Text.ElideRight : Text.ElideNone
-                            text: column === 0 ? monitor.name
-                                  : column === 1 ? root.cycleText(monitor)
-                                  : monitor.complete ? qsTr("Complete") : qsTr("Incomplete")
-                            color: column === 0 ? Theme.text
-                                   : column === 1 ? (!monitor.cycleEnabled ? Theme.textDim
-                                                     : monitor.cycleComplete ? Theme.success
-                                                     : Theme.warning)
-                                   : monitor.complete ? Theme.success : Theme.warning
-                        }
-                    }
-                }
-
-                SectionLabel { text: qsTr("Freeze frame") }
-                Label {
-                    textFormat: Text.PlainText
-                    objectName: "freezeLabel"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: root.freezeText(card.ecu.freeze)
-                    color: card.ecu.freeze.stored ? Theme.text : Theme.textDim
-                }
-                ColumnLayout {
-                    objectName: "freezeValues"
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: root.rowsMaxWidth
-                    spacing: 2
-                    Repeater {
-                        model: card.ecu.freeze.values
-                        delegate: RowLayout {
-                            id: valueRow
-                            required property var modelData
-                            Layout.fillWidth: true
-                            spacing: Theme.spacing
-                            Label {
-                                textFormat: Text.PlainText
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: valueRow.modelData.name
-                                color: Theme.text
-                            }
-                            Label {
-                                textFormat: Text.PlainText
-                                objectName: "freezeValue"
-                                text: root.valueText(valueRow.modelData.value,
-                                                     valueRow.modelData.decimals,
-                                                     valueRow.modelData.unit)
-                                font.family: Theme.monoFamily
-                                color: Theme.text
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    component SectionLabel: Label {
-        textFormat: Text.PlainText
-        Layout.fillWidth: true
-        Layout.topMargin: 4
-        font.pixelSize: Theme.fontCaption
-        font.weight: Font.DemiBold
-        color: Theme.textDim
+    DocumentOpenDialog {
+        id: imageDialog
+        property string picked: ""
+        title: qsTr("Choose the image to write back")
+        onAccepted: picked = Bridge.operation.localPathOf(selectedFile)
     }
 }

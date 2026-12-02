@@ -111,6 +111,42 @@ inline void ecuio_engine_probe(ecuio_request_engine* e)
     }
 }
 
+/* The session asked of channel ch: none for one never asked (another
+ * channel's conversation entered alone); a close's 10 01 leaves it asked */
+inline uint8_t ecuio_engine_session_asked(const ecuio_request_engine*,
+                                          const ecuio_engine_channel& ch)
+{
+    const bool asked = ch.session_step != ECUIO_SESSION_STATE_NOT_ASKED ||
+                       ch.session_entries != 0;
+    return asked ? ecuio_engine_session_sub(ch) : uint8_t{0};
+}
+
+/* Channel c's scanned DIDs in its support report: the total, those
+ * settled, found and refused, the found ones' polls, and SCAN_COMPLETE */
+inline void ecuio_engine_support_scan(const ecuio_request_engine* e, uint32_t c,
+                                      ecuio_channel_support_t* out)
+{
+    for (uint32_t i = 0; i < e->scan_count; ++i) {
+        const ecuio_scan_entry& s = e->scan[i];
+        if (s.channel != c) {
+            continue;
+        }
+        ++out->scan_total;
+        if (s.outcome == ECUIO_SCAN_FOUND) {
+            ++out->scan_done;
+            ++out->scan_found;
+            out->scan_polled =
+                static_cast<uint16_t>(out->scan_polled + s.polled);
+        } else if (s.outcome == ECUIO_SCAN_REFUSED) {
+            ++out->scan_done;
+            ++out->scan_refused;
+        }
+    }
+    if (out->scan_total > 0 && out->scan_done == out->scan_total) {
+        out->flags |= ECUIO_SUPPORT_SCAN_COMPLETE;
+    }
+}
+
 /* What channel c has learned, for ecuio_session_get_channel_support;
  * the driver adds the channel's rx_id. */
 inline void ecuio_engine_support(const ecuio_request_engine* e, uint32_t c,
@@ -125,7 +161,14 @@ inline void ecuio_engine_support(const ecuio_request_engine* e, uint32_t c,
     out->flags = ((ch.probed && ended) ? ECUIO_SUPPORT_PROBED : 0u) |
                  (ch.walked ? ECUIO_SUPPORT_COMPLETE : 0u) |
                  (ch.packed ? ECUIO_SUPPORT_PACKED : 0u) |
-                 (ch.unpacked ? ECUIO_SUPPORT_UNPACKED : 0u);
+                 (ch.unpacked ? ECUIO_SUPPORT_UNPACKED : 0u) |
+                 (ch.module_state == ECUIO_MODULE_STATE_CLOSED
+                      ? ECUIO_SUPPORT_CLOSED
+                      : 0u) |
+                 (ch.module_state == ECUIO_MODULE_STATE_NO_ROOM
+                      ? ECUIO_SUPPORT_NO_ROOM
+                      : 0u);
+    out->open_reasons = ch.reasons;
     out->generation = ch.generation;
     out->ranges = ch.ranges;
     for (uint32_t b = 0; b < sizeof(out->pid_bitmap); ++b) {
@@ -162,33 +205,19 @@ inline void ecuio_engine_support(const ecuio_request_engine* e, uint32_t c,
             d.nrc = r.nrc;
         }
     }
-    for (uint32_t i = 0; i < e->scan_count; ++i) {
-        const ecuio_scan_entry& s = e->scan[i];
-        if (s.channel != c) {
-            continue;
-        }
-        ++out->scan_total;
-        if (s.outcome == ECUIO_SCAN_FOUND) {
-            ++out->scan_done;
-            ++out->scan_found;
-            out->scan_polled = static_cast<uint16_t>(out->scan_polled + s.polled);
-        } else if (s.outcome == ECUIO_SCAN_REFUSED) {
-            ++out->scan_done;
-            ++out->scan_refused;
-        }
-    }
-    if (out->scan_total > 0 && out->scan_done == out->scan_total) {
-        out->flags |= ECUIO_SUPPORT_SCAN_COMPLETE;
-    }
+    ecuio_engine_support_scan(e, c, out);
+    const uint8_t sub = ecuio_engine_session_sub(ch);
     const bool extended =
-        e->session != 0 && ch.session_step == ECUIO_SESSION_STATE_ENTERED;
-    out->session_asked = e->session;
-    out->session = extended ? e->session : ECUIO_SESSION_DEFAULT;
+        sub != 0 && ch.session_step == ECUIO_SESSION_STATE_ENTERED;
+    out->session_asked = ecuio_engine_session_asked(e, ch);
+    out->session = extended ? sub : ECUIO_SESSION_DEFAULT;
     out->session_state =
-        e->session != 0 ? ch.session_step : ECUIO_SESSION_STATE_NOT_ASKED;
+        sub != 0 ? ch.session_step : ECUIO_SESSION_STATE_NOT_ASKED;
     out->session_nrc = ch.session_nrc;
     out->session_entries = ch.session_entries;
     out->session_lost = ch.session_lost;
+    out->session_source = ch.session_source;
+    out->session_idle = ecuio_engine_session_idle(ch);
     if (extended) {
         out->flags |= ECUIO_SUPPORT_EXTENDED;
     }

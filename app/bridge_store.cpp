@@ -7,9 +7,9 @@
 #include "urlwrite.h"
 #include "ecuio/obdb.h"
 #include "ecuio/plugin.h"
+#include "ecuio/vin.h"
 
 #include <QByteArray>
-#include <QDate>
 #include <QFile>
 #include <QJsonDocument>
 #include <QStringList>
@@ -105,7 +105,7 @@ QVariantList SessionBridge::pluginMatches(const QString& typedVin) const
 {
     return m_pluginStore.matches(typedVin.trimmed().isEmpty() ? m_vin
                                                               : typedVin,
-                                 QDate::currentDate().year() + 1);
+                                 static_cast<int>(ecuio_latest_model_year()));
 }
 
 // The first key of a JSON object's text, "" when it doesn't start as one
@@ -547,7 +547,7 @@ QVariantList SessionBridge::offeredVariants(const QString& vehicle,
 {
     return m_pluginStore.offered(
         vehicle, typedVin.trimmed().isEmpty() ? m_vin : typedVin,
-        QDate::currentDate().year() + 1, picks);
+        static_cast<int>(ecuio_latest_model_year()), picks);
 }
 
 QVariantList SessionBridge::pickRow(const QStringList& picks, bool adapter)

@@ -26,39 +26,22 @@ inline void count_cb(const ecuio_frame_t* /*frame*/, void* user_data)
     static_cast<std::atomic<int>*>(user_data)->fetch_add(1);
 }
 
-/* What the session delivered: each frame's payload and ID, how many
- * writes the fake had taken when it arrived, and how many came after
- * the fake's next write. In a request mode where every write is
- * answered, frame k belongs while the fake has taken exactly k writes;
- * one that arrives later came back after the next request. Read the
- * payloads only after the session is closed. */
+/* Read the payloads only after the session is closed */
 struct Delivery {
-    fake_control::Page* page = nullptr;
     std::atomic<int> count{0};
-    std::atomic<int> after_next_write{0};
-    uint16_t lengths[16] = {};
     uint8_t payloads[16][8] = {};
     uint64_t stamps[16] = {};
-    uint32_t ids[16] = {};
     uint32_t flags[16] = {};
-    uint32_t writes_at[16] = {};
 };
 
 inline void delivery_cb(const ecuio_frame_t* frame, void* user_data)
 {
     auto* d = static_cast<Delivery*>(user_data);
     const int i = d->count.fetch_add(1);
-    const uint32_t writes = fake_control::writes(d->page);
-    if (writes > static_cast<uint32_t>(i + 1)) {
-        d->after_next_write.fetch_add(1);
-    }
     if (i < 16) {
-        d->lengths[i] = frame->data_length;
         memcpy(d->payloads[i], frame->data, sizeof(d->payloads[i]));
         d->stamps[i] = frame->timestamp_us;
-        d->ids[i] = frame->arbitration_id;
         d->flags[i] = frame->flags;
-        d->writes_at[i] = writes;
     }
 }
 
@@ -74,7 +57,6 @@ protected:
     void SetUp() override
     {
         ASSERT_NO_FATAL_FAILURE(BackendTest::SetUp());
-        delivered.page = page;
     }
 
     void TearDown() override

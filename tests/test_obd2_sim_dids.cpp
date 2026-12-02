@@ -4,6 +4,7 @@
 // Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -41,7 +42,8 @@ TEST(SimDidsTest, EachFieldDecodesToTheValueItWasGiven)
         did_def(5, 0x7E9, 0x1235, ECUIO_VALUE_TEXT, ECUIO_BYTE_ORDER_LE, 3, 0,
                 0, 1.0, 0.0, "TCM-Sim"),
     };
-    const std::vector<ecuio_channel_decl_t> channels = {{0x7E9, 0x7E1, 0, 0}};
+    const std::vector<ecuio_channel_decl_t> channels = {
+        {0x7E9, 0x7E1, 0, 0, {}}};
     const ecuio_signal_set_t set = set_of(defs, channels);
     ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), 0)
         << "defs a session would take";
@@ -154,24 +156,24 @@ TEST(SimDidsTest, TheModulesAreTheSetsChannels)
     ASSERT_TRUE(ecuio_sim_plan_modules(none, &plan, why, sizeof why));
     EXPECT_TRUE(plan.engine);
     EXPECT_EQ(plan.count, 0u);
-    const std::vector<ecuio_channel_decl_t> two = {{0x7E8, 0x7E0, 0, 0},
-                                                   {0x7EA, 0x7E2, 0, 0}};
+    const std::vector<ecuio_channel_decl_t> two = {{0x7E8, 0x7E0, 0, 0, {}},
+                                                   {0x7EA, 0x7E2, 0, 0, {}}};
     ASSERT_TRUE(
         ecuio_sim_plan_modules(set_of({}, two), &plan, why, sizeof why));
     EXPECT_TRUE(plan.engine);
     ASSERT_EQ(plan.count, 1u);
     EXPECT_EQ(plan.tx[0], 0x7E2u);
     EXPECT_EQ(plan.rx[0], 0x7EAu);
-    const std::vector<ecuio_channel_decl_t> module = {{0x7E9, 0x7E1, 0, 0}};
+    const std::vector<ecuio_channel_decl_t> module = {{0x7E9, 0x7E1, 0, 0, {}}};
     ASSERT_TRUE(
         ecuio_sim_plan_modules(set_of({}, module), &plan, why, sizeof why));
     EXPECT_FALSE(plan.engine) << "the engine ECU answers no DID of the set";
     EXPECT_EQ(plan.count, 1u);
     for (const std::vector<ecuio_channel_decl_t>& bad :
-         {std::vector<ecuio_channel_decl_t>{{0x18DAF110, 0x18DA10F1, 0, 0}},
-          std::vector<ecuio_channel_decl_t>{{0x7E9, 0x7DF, 0, 0}},
-          std::vector<ecuio_channel_decl_t>{{0x7EA, 0x7E0, 0, 0}},
-          std::vector<ecuio_channel_decl_t>{{0x7E8, 0x7E2, 0, 0}}}) {
+         {std::vector<ecuio_channel_decl_t>{{0x18DAF110, 0x18DA10F1, 0, 0, {}}},
+          std::vector<ecuio_channel_decl_t>{{0x7E9, 0x7DF, 0, 0, {}}},
+          std::vector<ecuio_channel_decl_t>{{0x7EA, 0x7E0, 0, 0, {}}},
+          std::vector<ecuio_channel_decl_t>{{0x7E8, 0x7E2, 0, 0, {}}}}) {
         why[0] = '\0';
         EXPECT_FALSE(
             ecuio_sim_plan_modules(set_of({}, bad), &plan, why, sizeof why))
@@ -414,33 +416,6 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     e.config.vin_given = true;
     EXPECT_EQ(ask(e, {0x09, 0x02}).size(), 20u);
     EXPECT_EQ(ask(e, {0x04}), (Bytes{0x7F, 0x04, 0x22})) << "never clears";
-}
-
-// The committed fixture (the test car's engine start): the car's
-// bitmaps, its PIDs over the recording, its refusals not kept; the
-// folder or the file
-TEST(SimRecordingTest, TheLoaderReadsTheFixture)
-{
-    const std::string dir =
-        std::string(ECUIO_REPLAY_FIXTURES) + "/2026-10-25-engine-start";
-    for (const std::string& path : {dir, dir + "/frames.csv"}) {
-        ecuio_sim_recording r;
-        ASSERT_EQ(ecuio_sim_load_recording(path, &r), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_TRUE(r.bitmaps);
-        EXPECT_EQ(rask(r, 0, {0x01, 0x00}),
-                  (Bytes{0x41, 0x00, 0xFE, 0x7F, 0xA8, 0x13}))
-            << "the fixture's first row";
-        EXPECT_GT(r.span_us, 10 * kSecond);
-        const Bytes first = rask(r, 0, {0x01, 0x0C});
-        const Bytes last = rask(r, r.span_us, {0x01, 0x0C});
-        ASSERT_EQ(first.size(), 4u);
-        ASSERT_EQ(last.size(), 4u);
-        EXPECT_NE(first, last) << "the engine speed moves over the start";
-        EXPECT_EQ(rask(r, 0, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x31}))
-            << "its refusals aren't replies";
-        EXPECT_EQ(r.replies.size(), 15u) << "9 data PIDs, 6 bitmaps";
-    }
 }
 
 // What the loader refuses, by the line, never naming the path

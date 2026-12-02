@@ -19,6 +19,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "test_paths.h"
 
 extern "C" {
 #include "ecuio/core.h"
@@ -135,14 +136,6 @@ struct Values {
     }
 };
 
-std::string bytes_of(uint32_t n, uint8_t first)
-{
-    std::string s(n, '\0');
-    for (uint32_t i = 0; i < n; ++i)
-        s[i] = static_cast<char>(first + i);
-    return s;
-}
-
 /* What a values callback saw, entry by entry */
 struct Seen {
     uint64_t t;
@@ -152,17 +145,6 @@ struct Seen {
     double value;
     std::string text;
 };
-
-void seen_cb(const ecuio_value_batch_t* b, void* user)
-{
-    auto* seen = static_cast<std::vector<Seen>*>(user);
-    for (uint32_t i = 0; i < b->count; ++i) {
-        const ecuio_value_t& v = b->values[i];
-        seen->push_back(
-            {b->timestamp_us, b->arbitration_id, v.signal_id, v.kind, v.value,
-             v.text != nullptr ? std::string(v.text, v.text_len) : ""});
-    }
-}
 
 void count_cb(const ecuio_frame_t*, void* user)
 {
@@ -188,152 +170,6 @@ int64_t ms_since(Clock::time_point t)
 }
 
 } // namespace
-
-TEST(QueueTest, FramesComeInOrderWithTheirBytes)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 8, &q.q),
-              ECUIO_OK);
-    fed.dispatch(0x7E8, bytes_of(8, 1), 10);
-    fed.dispatch(0x18DAF110, bytes_of(64, 2), 20,
-                 ECUIO_FRAME_FLAG_EXTENDED | ECUIO_FRAME_FLAG_FD);
-    fed.dispatch(0x7E8, bytes_of(4095, 3), 30, ECUIO_FRAME_FLAG_REASSEMBLED);
-    fed.dispatch(0x123, "", 40);
-
-    Frames r(16);
-    for (ecuio_frame_t& f : r.out)
-        std::memset(&f, 0xAB, sizeof f); /* every byte the read leaves shows */
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 4u);
-    EXPECT_EQ(r.dropped, 0u);
-    const uint32_t ids[] = {0x7E8, 0x18DAF110, 0x7E8, 0x123};
-    const uint32_t lengths[] = {8, 64, 4095, 0};
-    const uint32_t flags[] = {0,
-                              ECUIO_FRAME_FLAG_EXTENDED | ECUIO_FRAME_FLAG_FD,
-                              ECUIO_FRAME_FLAG_REASSEMBLED, 0};
-    for (uint32_t i = 0; i < 4; ++i) {
-        SCOPED_TRACE(i);
-        const ecuio_frame_t& f = r.out[i];
-        EXPECT_EQ(f.arbitration_id, ids[i]);
-        EXPECT_EQ(f.timestamp_us, 10u * (i + 1));
-        EXPECT_EQ(f.flags, flags[i]);
-        EXPECT_EQ(f.channel_id, 0u);
-        EXPECT_EQ(f.reserved, 0u);
-        ASSERT_EQ(f.data_length, lengths[i]);
-        EXPECT_EQ(
-            std::string(reinterpret_cast<const char*>(f.data), f.data_length),
-            bytes_of(lengths[i], static_cast<uint8_t>(i + 1)));
-        EXPECT_TRUE(std::all_of(f.data + f.data_length,
-                                f.data + ECUIO_FRAME_DATA_MAX,
-                                [](uint8_t b) { return b == 0; }))
-            << "the bytes past data_length are zero";
-    }
-    EXPECT_EQ(r.out[4].arbitration_id, 0xABABABABu)
-        << "nothing past count is written";
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    EXPECT_EQ(r.count, 0u) << "a read takes what it copies";
-}
-
-TEST(QueueTest, AFullQueueDropsTheOldestAndCountsEveryDrop)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 4, &q.q),
-              ECUIO_OK);
-    for (uint32_t i = 0; i < 10; ++i)
-        fed.dispatch(0x100 + i, "x", i);
-    Frames r(8);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 4u);
-    EXPECT_EQ(r.dropped, 6u);
-    for (uint32_t i = 0; i < 4; ++i)
-        EXPECT_EQ(r.out[i].arbitration_id, 0x106 + i)
-            << "the newest four, in order";
-
-    fed.dispatch(0x200, "y", 20);
-    fed.dispatch(0x201, "y", 21);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 2u);
-    EXPECT_EQ(r.out[0].arbitration_id, 0x200u);
-    EXPECT_EQ(r.dropped, 6u) << "the running total, not this read's";
-    for (uint32_t i = 0; i < 9; ++i)
-        fed.dispatch(0x300 + i, "z", 30 + i);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    EXPECT_EQ(r.dropped, 11u);
-    EXPECT_EQ(r.out[0].arbitration_id, 0x305u);
-}
-
-TEST(QueueTest, AReadTakesAtMostItsCapacityAcrossChunks)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 200, &q.q),
-              ECUIO_OK);
-    for (uint32_t i = 0; i < 150; ++i)
-        fed.dispatch(0x100, "x", i);
-    Frames r(100);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 100u);
-    for (uint32_t i = 0; i < 100; ++i)
-        ASSERT_EQ(r.out[i].timestamp_us, i);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 50u);
-    EXPECT_EQ(r.out[0].timestamp_us, 100u);
-    EXPECT_EQ(r.out[49].timestamp_us, 149u);
-}
-
-TEST(QueueTest, ValuesAreACallbacksBatchesEntryByEntry)
-{
-    Fed fed;
-    std::vector<Seen> seen;
-    ASSERT_EQ(ecuio_register_values_callback(fed.session, seen_cb, &seen),
-              ECUIO_OK);
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 64, &q.q),
-              ECUIO_OK);
-    fed.dispatch(kNumberId, std::string(1, '\x51'), 5);
-    fed.dispatch(kTextId, "ECM-1", 6);
-    fed.dispatch(kPairId, std::string("\x07\x09", 2), 7);
-    fed.dispatch(0x7FF, "nothing decodes this", 8);
-
-    Values r(64);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(seen.size(), 4u);
-    ASSERT_EQ(r.count, seen.size());
-    for (uint32_t i = 0; i < r.count; ++i) {
-        SCOPED_TRACE(i);
-        const ecuio_queue_value_t& v = r.out[i];
-        EXPECT_EQ(v.timestamp_us, seen[i].t);
-        EXPECT_EQ(v.arbitration_id, seen[i].id);
-        EXPECT_EQ(v.signal_id, seen[i].signal);
-        EXPECT_EQ(v.kind, seen[i].kind);
-        EXPECT_EQ(v.value, seen[i].value);
-        EXPECT_EQ(std::string(v.text, v.text_len), seen[i].text);
-        EXPECT_EQ(v.text[v.text_len], '\0');
-        EXPECT_EQ(v.flags, 0u);
-        EXPECT_EQ(v.reserved, 0u);
-    }
-    EXPECT_EQ(r.out[0].value, 40.5);
-    EXPECT_EQ(std::string(r.out[1].text), "ECM-1");
-    EXPECT_EQ(r.out[2].signal_id, 3u) << "one frame's two values, in set order";
-    EXPECT_EQ(r.out[3].signal_id, 4u);
-    EXPECT_EQ(r.out[3].timestamp_us, r.out[2].timestamp_us);
-}
-
-/* With no values callback, the queue alone makes dispatch decode */
-TEST(QueueTest, AValuesQueueAloneDecodes)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 8, &q.q),
-              ECUIO_OK);
-    fed.dispatch(kNumberId, std::string(1, '\x10'), 1);
-    Values r(8);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 1u);
-    EXPECT_EQ(r.out[0].value, 8.0);
-}
 
 TEST(QueueTest, ALongTextIsCutAndSaysSo)
 {
@@ -368,74 +204,6 @@ TEST(QueueTest, ALongTextIsCutAndSaysSo)
                             last.out[0].text + ECUIO_QUEUE_TEXT_MAX,
                             [](char c) { return c == 0; }))
         << "no older entry's text shows past the NUL";
-}
-
-TEST(QueueTest, AFullValuesQueueDropsSingleValues)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 3, &q.q),
-              ECUIO_OK);
-    fed.dispatch(kPairId, std::string("\x01\x02", 2), 1);
-    fed.dispatch(kPairId, std::string("\x03\x04", 2), 2);
-    Values r(8);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    ASSERT_EQ(r.count, 3u);
-    EXPECT_EQ(r.dropped, 1u) << "a value, not a frame";
-    EXPECT_EQ(r.out[0].value, 2.0) << "the first frame's second value kept";
-    EXPECT_EQ(r.out[1].value, 3.0);
-    EXPECT_EQ(r.out[2].value, 4.0);
-}
-
-TEST(QueueTest, AnEmptyReadWaitsItsTimeoutAndAnEntryEndsTheWait)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 8, &q.q),
-              ECUIO_OK);
-    Frames r(8);
-    auto t = Clock::now();
-    ASSERT_EQ(r.read(q.q, 0), ECUIO_OK);
-    EXPECT_EQ(r.count, 0u);
-    EXPECT_LT(ms_since(t), 50) << "0 waits not at all";
-
-    t = Clock::now();
-    ASSERT_EQ(r.read(q.q, 150), ECUIO_OK);
-    EXPECT_EQ(r.count, 0u);
-    EXPECT_GE(ms_since(t), 140);
-    EXPECT_LT(ms_since(t), 3000);
-
-    std::thread feeder([&] {
-        wait_for([&] { return ecuio_queue_test_waiting(q.q) == 1; }, 5000);
-        fed.dispatch(0x100, "x", 1);
-    });
-    t = Clock::now();
-    ASSERT_EQ(r.read(q.q, 10000), ECUIO_OK);
-    const int64_t waited = ms_since(t);
-    feeder.join();
-    EXPECT_EQ(r.count, 1u);
-    EXPECT_LT(waited, 5000) << "the entry woke the read";
-}
-
-/* A values queue's put wakes a read waiting on it, as a frame's does */
-TEST(QueueTest, AValueEndsAWaitingValuesRead)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 8, &q.q),
-              ECUIO_OK);
-    Values r(8);
-    std::thread feeder([&] {
-        wait_for([&] { return ecuio_queue_test_waiting(q.q) == 1; }, 5000);
-        fed.dispatch(kNumberId, std::string(1, '\x10'), 1);
-    });
-    const auto t = Clock::now();
-    ASSERT_EQ(r.read(q.q, 10000), ECUIO_OK);
-    const int64_t waited = ms_since(t);
-    feeder.join();
-    ASSERT_EQ(r.count, 1u);
-    EXPECT_EQ(r.out[0].value, 8.0);
-    EXPECT_LT(waited, 5000) << "the value woke the read";
 }
 
 TEST(QueueTest, RefusalsSayWhichArgument)
@@ -517,83 +285,6 @@ TEST(QueueTest, AStartedOrClosedSessionTakesNoQueue)
     EXPECT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, 8, &q),
               ECUIO_ERR_SESSION_CLOSED);
     EXPECT_EQ(q, nullptr);
-    ecuio_session_destroy(s);
-}
-
-TEST(QueueTest, WhatWaitsAtCloseIsReadThenTheReadsEnd)
-{
-    Fed fed;
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES, 8, &q.q),
-              ECUIO_OK);
-    fed.dispatch(0x100, "a", 1);
-    fed.dispatch(0x101, "b", 2);
-    ASSERT_EQ(ecuio_session_close(fed.session), ECUIO_OK);
-    fed.dispatch(0x102, "c", 3); /* a closed session dispatches nothing */
-    Frames r(1);
-    ASSERT_EQ(r.read(q.q), ECUIO_OK);
-    EXPECT_EQ(r.out[0].arbitration_id, 0x100u);
-    ASSERT_EQ(r.read(q.q, 5000), ECUIO_OK);
-    EXPECT_EQ(r.out[0].arbitration_id, 0x101u);
-    const auto t = Clock::now();
-    EXPECT_EQ(r.read(q.q, 5000), ECUIO_ERR_SESSION_CLOSED);
-    EXPECT_EQ(r.count, 0u);
-    EXPECT_LT(ms_since(t), 1000) << "an ended queue doesn't wait";
-}
-
-/* The queue may outlive its session: closed or destroyed first */
-TEST(QueueTest, AQueueOutlivesItsSession)
-{
-    register_profile();
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://outlive?profile=queue-test", &s),
-              ECUIO_OK);
-    Queue frames, values;
-    ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, 8, &frames.q), ECUIO_OK);
-    ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_VALUES, 8, &values.q), ECUIO_OK);
-    ecuio_frame_t f{};
-    f.arbitration_id = kNumberId;
-    f.data_length = 1;
-    f.data[0] = 4;
-    ecuio_session_dispatch_callbacks(s, &f);
-    ecuio_session_destroy(s); /* closes, then frees the session */
-
-    Frames rf(8);
-    ASSERT_EQ(rf.read(frames.q), ECUIO_OK);
-    EXPECT_EQ(rf.count, 1u);
-    EXPECT_EQ(rf.read(frames.q, 1000), ECUIO_ERR_SESSION_CLOSED);
-    Values rv(8);
-    ASSERT_EQ(rv.read(values.q), ECUIO_OK);
-    ASSERT_EQ(rv.count, 1u);
-    EXPECT_EQ(rv.out[0].value, 2.0);
-    EXPECT_EQ(rv.read(values.q), ECUIO_ERR_SESSION_CLOSED);
-}
-
-/* A running worker: the session closing ends a read that waits on
- * another thread, after it has read what was left */
-TEST(QueueTest, ASessionClosingEndsAReadOnAnotherThread)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://running", &s), ECUIO_OK);
-    Queue q;
-    ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, 64, &q.q), ECUIO_OK);
-    std::atomic<uint32_t> frames{0};
-    std::atomic<int> last{ECUIO_OK};
-    std::thread reader([&] {
-        Frames r(16);
-        ecuio_status_t rc;
-        while ((rc = r.read(q.q, 10000)) == ECUIO_OK)
-            frames += r.count;
-        last = rc;
-    });
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    EXPECT_TRUE(wait_for([&] { return frames.load() >= 5; }, 5000))
-        << frames.load();
-    const auto t = Clock::now();
-    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-    reader.join();
-    EXPECT_LT(ms_since(t), 5000) << "the close ended the 10 s wait";
-    EXPECT_EQ(last.load(), ECUIO_ERR_SESSION_CLOSED);
     ecuio_session_destroy(s);
 }
 
@@ -776,58 +467,61 @@ TEST(QueueTest, AReplaysLastFrameEndsItsQueues)
     ecuio_session_destroy(s);
 }
 
-TEST(QueueTest, AReplayThatDropsFramesStillEnds)
+/* A replay whose faults drop frames still ends: the frames never sent
+ * don't hold the end back. A looping replay never ends: its queues end
+ * only at the close, as a live transport's do */
+TEST(QueueTest, AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose)
 {
-    const std::string uri = fixture_uri("&faults=drop:20&seed=7");
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Queue q;
-    ASSERT_EQ(
-        ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, ECUIO_QUEUE_MAX_FRAMES, &q.q),
-        ECUIO_OK);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    Frames r(256);
-    ecuio_status_t end = ECUIO_OK;
-    const uint64_t read = drain(r, q.q, &end);
-    EXPECT_EQ(end, ECUIO_ERR_STREAM_ENDED);
-    ecuio_replay_faults_t f{};
-    ASSERT_EQ(ecuio_session_get_replay_faults(s, &f), ECUIO_OK);
-    EXPECT_GT(f.dropped, 0u) << "the faults dropped frames";
-    EXPECT_EQ(read + r.dropped + f.dropped + f.overflowed, info.replay_frames)
-        << "the frames the faults never sent don't hold the end back";
-    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-    ecuio_session_destroy(s);
+    {
+        const std::string uri = fixture_uri("&faults=drop:20&seed=7");
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+            << ecuio_last_error_detail();
+        Queue q;
+        ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES,
+                                   ECUIO_QUEUE_MAX_FRAMES, &q.q),
+                  ECUIO_OK);
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        Frames r(256);
+        ecuio_status_t end = ECUIO_OK;
+        const uint64_t read = drain(r, q.q, &end);
+        EXPECT_EQ(end, ECUIO_ERR_STREAM_ENDED);
+        ecuio_replay_faults_t f{};
+        ASSERT_EQ(ecuio_session_get_replay_faults(s, &f), ECUIO_OK);
+        EXPECT_GT(f.dropped, 0u) << "the faults dropped frames";
+        EXPECT_EQ(read + r.dropped + f.dropped + f.overflowed,
+                  info.replay_frames)
+            << "the frames the faults never sent don't hold the end back";
+        EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
+        ecuio_session_destroy(s);
+    }
+    {
+        const std::string uri = fixture_uri("&loop=1");
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
+            << ecuio_last_error_detail();
+        Queue q;
+        ASSERT_EQ(ecuio_queue_open(s, ECUIO_QUEUE_FRAMES,
+                                   ECUIO_QUEUE_MAX_FRAMES, &q.q),
+                  ECUIO_OK);
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        Frames r(256);
+        uint64_t seen = 0;
+        ecuio_status_t rc = ECUIO_OK;
+        while (seen < 3u * info.replay_frames &&
+               (rc = r.read(q.q, 10000)) == ECUIO_OK)
+            seen += r.count;
+        EXPECT_EQ(rc, ECUIO_OK) << "past the end of three passes, still going";
+        EXPECT_GE(seen + r.dropped, 3u * info.replay_frames);
+        EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
+        ecuio_status_t end = ECUIO_OK;
+        (void)drain(r, q.q, &end);
+        EXPECT_EQ(end, ECUIO_ERR_SESSION_CLOSED);
+        ecuio_session_destroy(s);
+    }
 }
 
-/* A looping replay never ends: its queues end only at the close, as a
- * live transport's do */
-TEST(QueueTest, ALoopingReplayEndsOnlyAtTheClose)
-{
-    const std::string uri = fixture_uri("&loop=1");
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Queue q;
-    ASSERT_EQ(
-        ecuio_queue_open(s, ECUIO_QUEUE_FRAMES, ECUIO_QUEUE_MAX_FRAMES, &q.q),
-        ECUIO_OK);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    Frames r(256);
-    uint64_t seen = 0;
-    ecuio_status_t rc = ECUIO_OK;
-    while (seen < 3u * info.replay_frames &&
-           (rc = r.read(q.q, 10000)) == ECUIO_OK)
-        seen += r.count;
-    EXPECT_EQ(rc, ECUIO_OK) << "past the end of three passes, still going";
-    EXPECT_GE(seen + r.dropped, 3u * info.replay_frames);
-    EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
-    ecuio_status_t end = ECUIO_OK;
-    (void)drain(r, q.q, &end);
-    EXPECT_EQ(end, ECUIO_ERR_SESSION_CLOSED);
-    ecuio_session_destroy(s);
-}

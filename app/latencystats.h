@@ -1,8 +1,3 @@
-// File/layer: app/latencystats.h | C++17, app layer, no Qt
-// Testing: UNIT (test_bridge): BridgeTest.LatencyStatsReadsQuantilesWithinABucket
-//          (bucketing and quantiles), .DeliveryText* and
-//          .DisconnectLogsTheDelivery (through the bridge)
-
 #pragma once
 
 #include <cstdint>

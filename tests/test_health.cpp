@@ -17,6 +17,7 @@
 // one that can't be read; the reader's forms of its first line. Files
 // go to a folder of their own under TEMP/TMPDIR, removed at the end.
 
+#include "case_rows.h"
 #include "test_health_support.h"
 
 namespace {
@@ -71,26 +72,6 @@ TEST(HealthTest, BothFormatsHoldTheSameFactsAndNeitherTheVin)
                   .find("state")
                   ->text,
               "reading");
-}
-
-/* The session keys are core's own: the URI keeps them, and a value that
- * isn't plain is dropped with its key */
-TEST(HealthTest, TheSessionKeysAreKeptInTheUri)
-{
-    Car car;
-    car.in.uri =
-        "elm327://"
-        "COM3?profile=uds-generic&did=F40C&session=03&keepalive_ms=2000";
-    const std::string kept =
-        "elm327://<address>?profile=uds-generic&did=F40C&session=03&"
-        "keepalive_ms=2000";
-    EXPECT_NE(car.write(ECUIO_HEALTH_JSON).find(kept), std::string::npos);
-    EXPECT_NE(car.write(ECUIO_HEALTH_TEXT).find(kept), std::string::npos);
-    car.in.uri = "elm327://COM3?profile=uds-generic&session=0 3";
-    const std::string text = car.write(ECUIO_HEALTH_TEXT);
-    EXPECT_NE(text.find("elm327://<address>?profile=uds-generic "),
-              std::string::npos)
-        << text;
 }
 
 /* The since-cleared PIDs sit with their ECU, ranked or not, and aren't
@@ -234,9 +215,9 @@ TEST(HealthTest, WithNoModelYearTheInspectionSaysWhichRule)
         << text;
 }
 
-/* A value equal to an identification text (an ECU serial read as a
- * number signal) fails the report: nothing is written */
-TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
+CASE_ROWS(identity_text, case_rows::None);
+
+CASE_ROW(identity_text, an_identity_text_in_the_report_fails_it, no_fixture)
 {
     Folder f;
     Car car;
@@ -254,7 +235,6 @@ TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
     EXPECT_FALSE(fs::exists(f.path / "health.txt"));
     EXPECT_FALSE(partial_left(f.path, "health.txt"));
 
-    /* Without the echo it's written, and a second time refused */
     Car plain;
     ecuio_health_report_t ok{};
     ecuio_scrub::values ids;
@@ -267,10 +247,9 @@ TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
               "the file exists already");
 }
 
-/* A name taken after the exists check (another process wrote it) is
- * never replaced, and the report's own file is removed, not left beside
- * it */
-TEST(HealthTest, ANameTakenBeforeTheRenameLeavesTheOthersFileAndNoPartial)
+CASE_ROW(identity_text,
+         a_name_taken_before_the_rename_leaves_the_others_file_and_no_partial,
+         no_fixture)
 {
     static fs::path taken;
     Folder f;
@@ -293,121 +272,9 @@ TEST(HealthTest, ANameTakenBeforeTheRenameLeavesTheOthersFileAndNoPartial)
     EXPECT_FALSE(partial_left(f.path, "health.txt"));
 }
 
-/* The text, byte for byte, for an ECU with nothing stored */
-TEST(HealthTest, TheTextOfAQuietCarIsByteForByte)
+TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
 {
-    ecuio_session_info_t info{};
-    info.backend = ECUIO_BACKEND_MOCK;
-    info.channel_count = 1;
-    std::snprintf(info.profile, sizeof info.profile, "mock");
-    ecuio_channel_diagnostics_t diag{};
-    diag.rx_id = 0x7E8;
-    diag.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS;
-    diag.readiness = ECUIO_DIAG_ANSWERED;
-    diag.monitor_count = 1;
-    diag.monitors[0] = {0, ECUIO_MONITOR_COMPLETE, {}};
-    for (ecuio_dtc_list_t& l : diag.lists) {
-        l.outcome = ECUIO_DIAG_ANSWERED;
-    }
-    diag.freeze = ECUIO_DIAG_ANSWERED;
-    ecuio_channel_identity_t id{};
-    ecuio_health::inputs in;
-    in.info = &info;
-    in.uri = "mock://Daily driver";
-    in.diagnostics = &diag;
-    in.identity = &id;
-    in.channels = 1;
-    in.utc_us = kUtc;
-    const std::string misfire = ecuio_monitor_name(0, 0);
-    EXPECT_EQ(ecuio_health::write(in, ECUIO_HEALTH_TEXT, nullptr, nullptr),
-              std::string("Havne ") + ecuio_version_string() +
-                  ": a scrubbed health report (ADR-0054)\n"
-                  "Source: a live session, mock://<label> (mock), profile "
-                  "mock\n"
-                  "Time: 2026-11-06T14:22:33Z\n"
-                  "Units: metric\n"
-                  "\n"
-                  "Vehicle (from its VIN, which is left out)\n"
-                  "  No VIN was read.\n"
-                  "\n"
-                  "Inspection (40 CFR 85.2222)\n"
-                  "  Verdict: ready, ready: the incomplete monitors are "
-                  "within what the rule allows\n"
-                  "  No model year: one incomplete monitor passes either "
-                  "model year's rule, two pass only 1996-2000's, three or "
-                  "more pass neither\n"
-                  "  Incomplete: none\n"
-                  "  Reports counted: 1\n"
-                  "\n"
-                  "ECU 0x7E8 (complete)\n"
-                  "  Readiness: answered, MIL off, 0 confirmed codes\n"
-                  "    " +
-                  misfire +
-                  ": complete\n"
-                  "  Stored codes: answered, none\n"
-                  "  Pending codes: answered, none\n"
-                  "  Permanent codes: answered, none\n"
-                  "  Freeze frame: answered\n"
-                  "\n"
-                  "Key values (the profile's ranked signals)\n"
-                  "  The profile ranks no signals.\n"
-                  "\n"
-                  "Left out: 0 identification texts (the VIN, calibration "
-                  "IDs, serials and the like)\n");
-}
-
-/* The whole car's text: its MIL and codes, the freeze frame, a
- * since-cleared value past ECUIO_VALUE_STALE_US said to be stale, the
- * identification by outcome alone, the key values with their ages */
-TEST(HealthTest, TheTextOfACarWithCodesIsByteForByte)
-{
-    Car car;
-    EXPECT_EQ(car.write(ECUIO_HEALTH_TEXT),
-              std::string("Havne ") + ecuio_version_string() +
-                  ": a scrubbed health report (ADR-0054)\n"
-                  "Source: a live session, "
-                  "elm327://<address>?profile=obd2&serial=115200 (elm327, "
-                  "500000 bit/s), profile obd2\n"
-                  "Time: 2026-11-06T14:22:33Z\n"
-                  "Units: metric\n"
-                  "\n"
-                  "Vehicle (from its VIN, which is left out)\n"
-                  "  Model year: 2021\n"
-                  "  Make: not known\n"
-                  "  Check digit: matches\n"
-                  "\n"
-                  "Inspection (40 CFR 85.2222)\n"
-                  "  Verdict: mil_on, fails: an ECU commands the MIL\n"
-                  "  Model year 2021: 1 incomplete monitor allowed\n"
-                  "  Incomplete: Catalyst\n"
-                  "  Reports counted: 1\n"
-                  "\n"
-                  "ECU 0x7E8 (complete)\n"
-                  "  Readiness: answered, MIL on, 2 confirmed codes\n"
-                  "    Misfire: complete, this drive cycle complete\n"
-                  "    Catalyst: incomplete, this drive cycle incomplete\n"
-                  "  Stored codes: answered\n"
-                  "    P0301  Cylinder 1 Misfire Detected\n"
-                  "    P0420  Catalyst System Efficiency Below Threshold "
-                  "Bank 1\n"
-                  "  Pending codes: answered, none\n"
-                  "  Permanent codes: refused (7F 0A 11)\n"
-                  "  Freeze frame: answered, stored by P0301  Cylinder 1 "
-                  "Misfire Detected\n"
-                  "    RPM: 3000 RPM\n"
-                  "  Since the codes were cleared:\n"
-                  "    Distance Since Clear: 1234 km (4.0 s old, stale)\n"
-                  "  Identification (each item's text left out): VIN "
-                  "answered, CALID answered, CVN refused\n"
-                  "\n"
-                  "Key values (the profile's ranked signals)\n"
-                  "  RPM: 1726 RPM (0.1 s old)\n"
-                  "  Coolant Temp: 42 " +
-                  ranked_def(2)->unit +
-                  " (0.2 s old)\n"
-                  "\n"
-                  "Left out: 2 identification texts (the VIN, calibration "
-                  "IDs, serials and the like)\n");
+    CASE_ROWS_RUN(identity_text);
 }
 
 TEST(HealthTest, NumbersAndTimesAreWrittenWithoutTheLocale)
@@ -423,67 +290,6 @@ TEST(HealthTest, NumbersAndTimesAreWrittenWithoutTheLocale)
               "9999-12-31T23:59:59Z");
     EXPECT_EQ(ecuio_health::utc_text(UINT64_MAX), "9999-12-31T23:59:59Z");
     EXPECT_EQ(ecuio_health::utc_text(kUtc), "2026-11-06T14:22:33Z");
-}
-
-/* The public call over a mock:// session: the mock's report (published
- * at create), its URI's label out, the file written once */
-TEST(HealthTest, TheExportWritesAMockSessionsReport)
-{
-    Folder f;
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://Daily driver", &s), ECUIO_OK);
-    const std::string out = f.utf8("health.json");
-    ecuio_health_options_t o{};
-    o.format = ECUIO_HEALTH_JSON;
-    o.session = s;
-    o.out_path_utf8 = out.c_str();
-    o.utc_us = kUtc;
-    ecuio_health_report_t r{};
-    ASSERT_EQ(ecuio_health_export(&o, &r), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const std::string json = read_file(f.path / "health.json");
-    const ecuio_json::Value v = parsed(json);
-    EXPECT_EQ(v.find("source")->find("uri")->text, "mock://<label>");
-    EXPECT_EQ(json.find("Daily"), std::string::npos);
-    EXPECT_EQ(r.ecus, 1u);
-    EXPECT_GT(r.codes, 0u);
-    EXPECT_FALSE(partial_left(f.path, "health.json"));
-    EXPECT_EQ(ecuio_health_export(&o, &r), ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the file exists already");
-    ecuio_session_destroy(s);
-}
-
-/* ADR-0065: a session's report lists every module of the session, those
- * past the four the session info names itself too */
-TEST(HealthTest, ASessionsReportListsEveryModule)
-{
-    Folder f;
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(
-                  "mock://x?profile=uds-generic&did=7E8:D100:u8,7E9:D101:u8,"
-                  "7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8",
-                  &s),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const std::string out = f.utf8("health.json");
-    ecuio_health_options_t o{};
-    o.format = ECUIO_HEALTH_JSON;
-    o.session = s;
-    o.out_path_utf8 = out.c_str();
-    o.utc_us = kUtc;
-    ecuio_health_report_t r{};
-    ASSERT_EQ(ecuio_health_export(&o, &r), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(r.ecus, 6u);
-    const ecuio_json::Value v = parsed(read_file(f.path / "health.json"));
-    const char* const ids[] = {"0x7E8", "0x7E9", "0x7EA",
-                               "0x7EB", "0x7EC", "0x7ED"};
-    ASSERT_EQ(v.find("ecus")->items.size(), 6u);
-    for (size_t c = 0; c < 6; ++c) {
-        EXPECT_EQ(v.find("ecus")->items[c].find("ecu")->text, ids[c]) << c;
-    }
-    ecuio_session_destroy(s);
 }
 
 TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)

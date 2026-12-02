@@ -58,6 +58,9 @@ constexpr uint32_t kRecordFrame = 1;
 constexpr uint32_t kRecordLink = 2;
 constexpr uint32_t kRecordTiming = 3;
 constexpr uint32_t kRecordConditions = 4;
+constexpr uint32_t kRecordModules = 5;
+constexpr uint32_t kRecordOperation = 6;
+constexpr uint32_t kRecordSessions = 7;
 
 struct link_body {
     uint64_t host_us;
@@ -65,6 +68,41 @@ struct link_body {
     uint32_t episodes;
     uint64_t t_us; /* its session time; 0 for none known */
 };
+
+/* The modules' states after a change, a bit each, and their reasons */
+struct modules_body {
+    uint64_t host_us;
+    uint32_t closed;
+    uint32_t no_room;
+    uint8_t reasons[ECUIO_MAX_CHANNELS];
+};
+
+struct sessions_body {
+    uint64_t host_us;
+    uint32_t changed;
+    uint32_t lost;
+    uint8_t state[ECUIO_MAX_CHANNELS];
+    uint8_t nrc[ECUIO_MAX_CHANNELS];
+};
+
+/* A run's start or end (ecuio/operation.h): its plan's id, its module's
+ * reply ID, the image's bytes and how it ended (NONE: it started); or,
+ * envelope set, what its checks read */
+struct operation_body {
+    uint64_t host_us;
+    uint64_t bytes;
+    uint32_t rx;
+    uint32_t end; /* ECUIO_OPERATION_END_* */
+    char id[32];  /* terminated */
+    uint32_t envelope;
+    uint32_t volts_mv; /* 0: none */
+    uint32_t checks;   /* ECUIO_OPERATION_CHECK_* */
+    int32_t rpm;       /* -1: none */
+    int32_t kmh;       /* -1: none */
+};
+
+/* An end, then the next run's start, envelope and end carried at once */
+constexpr uint32_t kCarryOperations = 4;
 
 struct timing_body {
     uint64_t host_us;
@@ -189,6 +227,12 @@ struct ecuio_recorder {
     uint64_t pending_dropped = 0;
     bool link_pending = false;
     link_body pending_link{};
+    bool modules_pending = false;
+    modules_body pending_modules{};
+    bool sessions_pending = false;
+    sessions_body pending_sessions{};
+    uint32_t operations_pending = 0;
+    operation_body pending_operations[kCarryOperations] = {};
     uint64_t timing_next_us = kTimingEveryUs;
 
     /* The recording's set of conditions (NULL: none) and its attach, fixed
@@ -214,7 +258,7 @@ struct ecuio_recorder {
     const ecuio_signal_set_t* signals_set = nullptr;
     std::string signals_json;
     std::string signals_sha;
-    std::string signals_plugin; /* "<id>,<version>,<variant>" or "" */
+    std::string signals_plugin; /* the header's plugin lines, or "" */
     /* The file's keys in its set's order (it names a computed signal),
      * empty with no file: the set's own keys then */
     std::vector<ecuio_signal_key_t> signal_keys;
@@ -226,6 +270,9 @@ struct ecuio_recorder {
     std::vector<def_entry> defs; /* sorted by id */
     std::vector<uint32_t> rx_ids; /* each module's reply ID */
     uint32_t channels = 0;
+    /* The modules' states the writer last wrote (the header's at attach) */
+    uint32_t written_closed = 0;
+    uint32_t written_no_room = 0;
     std::chrono::system_clock::time_point start_wall{};
     std::atomic<bool> attached{false};
     std::atomic<bool> detached{false};
@@ -376,6 +423,10 @@ struct ecuio_recorder {
     void take_conditions(const uint8_t* body, size_t size);
 
     void take_link(const uint8_t* body, size_t size);
+    void take_modules(const uint8_t* body, size_t size);
+    void take_sessions(const uint8_t* body, size_t size);
+    void take_operation(const uint8_t* body, size_t size);
+    void take_carried();
 
     void take_timing(const uint8_t* body, size_t size);
 

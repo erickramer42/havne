@@ -1,0 +1,368 @@
+// File/layer: core/src/request_operation.h | internal, C++17, Qt-free,
+//             every platform, header-only
+// Testing: UNIT: SessionOperationTest (test_core); HARNESS: the transports'
+//          operation cases
+//
+// A requesting worker's half of a run (operation_session.h): the calls
+// request_conversation.h makes for it on the worker's thread, beside a
+// bound module's conversation. No worker's source names a run.
+//
+//   ecuio_operation::on_frame  after the engine took a frame: the answer
+//                              that settled the run's talk goes to the
+//                              machine as it came, so a chunk is copied
+//                              once, into the sink's ring
+//   ecuio_operation::on_pass   once a pass: an armed run taken, the
+//                              cancel, the talk's settle, the sink's
+//                              verdict, the machine's next request
+//                              offered, the end
+//   ecuio_operation::wait_us   bounds the worker's wait
+//   ecuio_operation::on_close  at the worker's close
+//
+// What goes on the wire for a run:
+//   - Every request is the machine's (operation_run.h), offered as a
+//     talk: an identification read as a plain one, on the guest's own
+//     list; a memory read as kind `read`, which the door holds to tier
+//     3's read ceiling and which nothing else offers.
+//   - While a run is under way the engine holds everything else
+//     (ecuio_request_engine::operation_hold): each module's session and
+//     its keep-alive go on, and a key.
+//   - The session and the unlock are the conversation's: the entry is
+//     the engine's own step, and an owed word goes through
+//     ecuio_conversation_unlock, as an unlock call's does. A word owed
+//     and never given ends uncounted, so its mark is settled.
+//
+// The worker allocates nothing here and waits for nothing: the sink's
+// ring takes a chunk or the machine holds its next request.
+
+#ifndef ECUIO_REQUEST_OPERATION_H
+#define ECUIO_REQUEST_OPERATION_H
+
+#include "request_flash.h"
+
+namespace ecuio_operation {
+
+/* entering it again would lock the level */
+inline void session_kept(session_run& o, const ecuio_request_engine* e)
+{
+    const run& r = o.r;
+    const ecuio_engine_channel& ch = e->chans[o.channel];
+    if (!programming_of(*o.p) && r.session == ECUIO_STEP_SESSION_EXTENDED &&
+        r.at != run_stage::enter && r.at != run_stage::done && !o.out &&
+        ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
+        stop(o.r, run_end::session_lost);
+    }
+}
+
+inline void quiet_begin(ecuio_session_t* s, session_run& o,
+                        ecuio_request_engine* e, const run_request& q,
+                        int64_t now_us)
+{
+    aside(s, o, e, q.bytes[0], q.bytes[1]);
+    o.closing_burst = true;
+    o.quiet_out = true;
+    o.quiet_first_us = now_us;
+    o.quiet_next_us = o.p->helper.quiet_every_ms != 0
+                          ? now_us + int64_t{o.p->helper.quiet_every_ms} * 1000
+                          : 0;
+}
+
+/* One pass of a run that is the worker's */
+inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
+                  int64_t now_us)
+{
+    run& r = o.r;
+    ecuio_engine_talk_state& t = e->chans[o.channel].talk;
+    if (o.cancel.load(std::memory_order_relaxed)) {
+        cancel(r);
+    }
+    take_settled(o, e->chans[o.talk_at].talk);
+    closing_told(s, o, e, now_us);
+    own_settle(o, e, now_us);
+    busy_step(o, now_us);
+    /* over the machine's complete too */
+    const sink_state w = o.sink->state();
+    if (!o.closed_sink && w != sink_state::writing &&
+        (r.at != run_stage::done || r.result == run_end::complete)) {
+        o.orphan = o.out && !o.fed;
+        stop(r, run_end::file);
+    }
+    drop_check(o, e, now_us);
+    battery_step(s, o, now_us);
+    if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done) {
+        o.orphan = o.out && !o.fed;
+        stop(r, o.v.refused_high && !o.v.refused_low ? run_end::voltage_high
+                                                     : run_end::voltage_low);
+    }
+    if (o.checking && o.v.first && r.at != run_stage::done) {
+        check_step(s, o, e, now_us);
+    }
+    functional_step(s, o, e, now_us);
+    session_kept(o, e);
+    const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
+    if (!paused) {
+        o.pause_until_us = 0;
+    }
+    while (!paused && !o.checking && r.at != run_stage::done && !o.out &&
+           !o.quiet_out && !t.offered && !t.out &&
+           t.result.end == ecuio_talk_end::none) {
+        if (o.resend) {
+            resend(o, e, now_us);
+            continue;
+        }
+        run_request q;
+        const run_action a = next(r, q, *o.sink);
+        if (a == run_action::send && q.functional) {
+            quiet_begin(s, o, e, q, now_us);
+        } else if (a == run_action::send) {
+            o.last_q = q;
+            offer(o, e, q, now_us);
+        } else if (a == run_action::leave && own_leave(o, e, now_us)) {
+            left(r);
+        } else if (a == run_action::enter) {
+            enter(s, o, e, now_us);
+            if (r.at == run_stage::enter || o.pause_until_us > now_us) {
+                break;
+            }
+        } else {
+            break; /* the leave runs; hold: the ring's room first; done */
+        }
+    }
+    log_status(s, o);
+    if (r.at == run_stage::done) {
+        finish(s, o, e, now_us);
+    }
+}
+
+/* the 50 02's P2* is in 10 ms */
+inline void p2_star(session_run& o, const uint8_t* bytes, uint32_t len)
+{
+    if (o.own != own_step::entering || len < 6 || bytes[0] != 0x50 ||
+        bytes[1] != ECUIO_STEP_SESSION_PROGRAMMING) {
+        return;
+    }
+    const int64_t star_us =
+        int64_t{static_cast<uint32_t>(bytes[4] << 8 | bytes[5])} * 10000 +
+        kP2StarMarginUs;
+    o.pending_us = (std::min)(star_us, int64_t{kPendingMostMs} * 1000);
+}
+
+/* After the engine took a frame on channel c */
+inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
+                     uint32_t c, const uint8_t* bytes, uint32_t len)
+{
+    session_run* o = s->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr || c != o->talk_at || len == 0 ||
+        o->stage.load(std::memory_order_acquire) != kStageRunning || !o->out ||
+        o->fed || o->orphan) {
+        return;
+    }
+    if (o->own_out) {
+        p2_star(*o, bytes, len);
+        return;
+    }
+    if (o->closing_out) {
+        closing_frame(*o, bytes, len);
+        return;
+    }
+    const ecuio_engine_channel& ch = e->chans[c];
+    const ecuio_talk_end end = ch.talk.result.end;
+    if (o->checking) {
+        if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+            o->fed = true;
+            check_reply(o->k, bytes, len);
+        }
+        return;
+    }
+    const bool busy = end == ecuio_talk_end::refused && len == 3 &&
+                      bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST;
+    if (busy) {
+        o->fed = true;
+        o->busy = true;
+        return;
+    }
+    if (o->r.at == run_stage::flash) {
+        if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+            o->fed = true;
+            o->busy_since_us = 0;
+            (void)flash_reply(o->f, bytes, len);
+        } else if (ch.talk.out && len == 3 &&
+                   bytes[0] == ECUIO_NEGATIVE_RESPONSE && bytes[1] == o->sid &&
+                   bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
+            (void)flash_reply(o->f, bytes, len);
+        }
+        return;
+    }
+    if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+        o->fed = true;
+        o->busy_since_us = 0;
+        const bool left =
+            end == ecuio_talk_end::refused && len == 3 &&
+            (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
+             bytes[2] == ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION);
+        if (left && !may_go_unread(o->r)) {
+            stop(o->r, run_end::session_lost, bytes[2]);
+        } else {
+            feed(*o, bytes, len, 0);
+        }
+        return;
+    }
+    /* A pending answer keeps the talk out: the machine bounds the wait.
+     * The engine put the talk's deadline one pending wait after this
+     * frame, which is how the frame's time is known here. */
+    if (ch.talk.out && len == 3 && bytes[0] == ECUIO_NEGATIVE_RESPONSE &&
+        bytes[1] == o->sid && bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
+        const int64_t waited_us =
+            ch.deadline_us - ecuio_engine_pending_wait_us(ch, ch.outstanding) -
+            ch.sent_us;
+        const uint32_t waited_ms =
+            waited_us > 0 ? static_cast<uint32_t>(waited_us / 1000) : 0;
+        feed(*o, bytes, len, waited_ms);
+    }
+}
+
+/* before the conversations' step: none asks in the arming pass */
+inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
+                       int64_t now_us)
+{
+    session_run* o = s->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr ||
+        o->stage.load(std::memory_order_acquire) != kStageArmed) {
+        return;
+    }
+    begin(o->r, *o->p, e->write_max);
+    o->r.boot_only = o->recover;
+    if (o->recover) {
+        flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
+                         o->restore ? o->src.bytes.data() : nullptr);
+        e->chans[o->channel].part_written = false;
+    } else {
+        flash_begin(o->f, *o->p, e->write_max,
+                    o->current.empty() ? nullptr : o->current.data(),
+                    o->restore ? o->src.bytes.data() : nullptr);
+    }
+    o->pause_until_us = 0;
+    o->journal_closed = false;
+    check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
+    o->checking = true;
+    o->talk_at = o->channel;
+    o->own = own_step::none;
+    o->own_out = false;
+    o->own_end = ecuio_talk_result{};
+    o->v = volts{};
+    o->v.write = o->write;
+    o->v.ram_only = o->p->has_kernel;
+    o->volts_asked = 0;
+    o->volts_at_us = 0;
+    o->volts_step = 0;
+    o->quiet_out = false;
+    o->quiet_first_us = 0;
+    o->quiet_next_us = 0;
+    o->keep_at_us = 0;
+    o->pending_us = 0;
+    o->unlock_paused = false;
+    o->step_paused = false;
+    o->entry_first_us = 0;
+    o->busy_since_us = 0;
+    o->busy = false;
+    o->resend = false;
+    o->began_us = now_us;
+    e->operation_hold = true;
+    e->closing_quiet = false;
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        e->chans[c].closing_visit = false;
+        e->chans[c].closing_visited = false;
+        e->chans[c].closing_unopened = false;
+    }
+    ecuio_session_talk* t = s->talk.get();
+    for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {
+        ecuio_conversation_hold(&t->bound[k].conversation, e);
+    }
+    if (session_wanted(o->r) == ECUIO_STEP_SESSION_PROGRAMMING) {
+        ecuio_engine_session_taken(e, o->channel);
+    }
+    record_line(s, *o, ECUIO_OPERATION_END_NONE);
+    o->stage.store(kStageRunning, std::memory_order_release);
+}
+
+/* Once a pass, after the conversations' own step */
+inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
+{
+    session_run* o = s->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr ||
+        o->stage.load(std::memory_order_acquire) != kStageRunning) {
+        return;
+    }
+    if (o->p->has_flash) {
+        drive_flash(s, *o, e, now_us);
+    } else {
+        drive(s, *o, e, now_us);
+    }
+    if (o->stage.load(std::memory_order_relaxed) == kStageRunning) {
+        publish(s, *o);
+    }
+}
+
+/* The wait until a run next has a step to take, from now (INT64_MAX for
+ * none): now for an armed run and a settled talk, never while its talk
+ * is out, else the poll */
+inline int64_t wait_us(ecuio_session_t* s, const ecuio_request_engine* e,
+                       int64_t now_us)
+{
+    const session_run* o = s->operation_live.load(std::memory_order_acquire);
+    if (o == nullptr) {
+        return INT64_MAX;
+    }
+    const uint8_t stage = o->stage.load(std::memory_order_acquire);
+    if (stage == kStageArmed) {
+        return 0;
+    }
+    if (stage != kStageRunning) {
+        return INT64_MAX;
+    }
+    const int64_t pause = o->pause_until_us == 0 ? INT64_MAX
+                          : o->pause_until_us > now_us
+                              ? o->pause_until_us - now_us
+                              : 0;
+    const int64_t burst = o->quiet_next_us == 0 ? INT64_MAX
+                          : o->quiet_next_us > now_us
+                              ? o->quiet_next_us - now_us
+                              : 0;
+    const int64_t keep_at =
+        o->keep_at_us +
+        (o->out ? int64_t{o->p->helper.keepalive_ms} * 1000 / 4 : 0);
+    const int64_t kept = o->keep_at_us == 0 ? INT64_MAX
+                         : keep_at > now_us ? keep_at - now_us
+                                            : 0;
+    const int64_t keep = (std::min)((std::min)(pause, burst), kept);
+    if (o->out) {
+        return e->chans[o->talk_at].talk.result.end != ecuio_talk_end::none
+                   ? 0
+                   : keep;
+    }
+    return (std::min)(kPollUs, keep);
+}
+
+/* At the worker's close: a word owed and never given, an armed run's
+ * too, ends uncounted, so the conversations' end settles it. The run's
+ * own end is the close's (ecuio_operation_closed), once the worker has
+ * joined. */
+inline void on_close(ecuio_session_t* s, ecuio_request_engine* e)
+{
+    session_run* o = s->operation_live.load(std::memory_order_acquire);
+    const uint8_t stage =
+        o == nullptr ? kStageIdle : o->stage.load(std::memory_order_acquire);
+    if (stage != kStageArmed && stage != kStageRunning) {
+        return;
+    }
+    e->operation_hold = false;
+    e->closing_quiet = false;
+    e->chans[o->channel].run_entry = false;
+    ecuio_engine_session_returned(e, o->channel);
+    if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o->channel)) {
+        drop_word(*b, *o);
+    }
+}
+
+} // namespace ecuio_operation
+
+#endif /* ECUIO_REQUEST_OPERATION_H */

@@ -44,17 +44,6 @@ std::tm local_tm(std::time_t t)
     return tm;
 }
 
-std::tm utc_tm(std::time_t t)
-{
-    std::tm tm{};
-#ifdef _WIN32
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
-    return tm;
-}
-
 /* focus_parts_with over a recorder's defs, sorted by id: each pick's key */
 std::vector<std::string> focus_parts(const std::vector<def_entry>& defs,
                                      const std::vector<uint16_t>& ids,
@@ -408,6 +397,81 @@ std::string absolute(const std::string& path)
 #endif
 }
 
+/* An operation line's words: "dump,<plan's id>,0x7E8,<image bytes>,<end>",
+ * the end "started" for a run's start, else how it ended, in
+ * ECUIO_OPERATION_END_*'s order. This Havne's one kind of run is a dump. */
+std::string operation_text(const char* id, uint32_t rx, uint64_t bytes,
+                           uint32_t end)
+{
+    static const char* const kEnds[] = {
+        "started",          "saved",          "canceled",
+        "refused",          "no-answer",      "differ",
+        "identity-changed", "unlock-refused", "session-lost",
+        "link-lost",        "file",           "bad-reply",
+        "engine-running",   "moving",         "voltage-low",
+        "voltage-high",     "written",        "check-failed",
+        "recovery-needed",  "recovered",      "identity-unmatched"};
+    char text[64];
+    std::snprintf(text, sizeof text, ",0x%X,%llu,", rx,
+                  static_cast<unsigned long long>(bytes));
+    return "dump," + one_line(id) + text +
+           (end < sizeof kEnds / sizeof kEnds[0] ? kEnds[end] : "ended");
+}
+
+std::string envelope_text(uint32_t rx, uint32_t volts_mv, int32_t rpm,
+                          int32_t kmh, uint32_t checks)
+{
+    const auto value = [](long long v) {
+        return v < 0 ? std::string("-") : std::to_string(v);
+    };
+    char head[16];
+    char tail[16];
+    std::snprintf(head, sizeof head, "0x%X,", rx);
+    std::snprintf(tail, sizeof tail, ",0x%X", checks);
+    return head + value(volts_mv == 0 ? -1LL : volts_mv) + "," + value(rpm) +
+           "," + value(kmh) + tail;
+}
+
+/* A module's state in a module line's words: "0x7E9,closed", "0x7E9,no-room",
+ * or open with the reasons that want it, "0x7E9,open,range+read" */
+std::string module_text(uint32_t rx, bool closed, bool no_room, uint8_t reasons)
+{
+    char id[16];
+    std::snprintf(id, sizeof id, "0x%X,", rx);
+    std::string out = id;
+    if (closed || no_room) {
+        return out + (closed ? "closed" : "no-room");
+    }
+    out += "open";
+    /* the bits of ECUIO_MODULE_REASON_*, in their order */
+    static const char* const kReasons[] = {"range", "read", "conversation",
+                                           "visit"};
+    const char* sep = ",";
+    for (uint32_t k = 0; k < 4; ++k) {
+        if (((reasons >> k) & 1u) != 0) {
+            out += sep;
+            out += kReasons[k];
+            sep = "+";
+        }
+    }
+    return out;
+}
+
+std::string session_text(uint32_t rx, uint8_t state, uint8_t nrc, bool lost)
+{
+    static const char* const kWords[] = {"left",    "entering",   "entered",
+                                         "refused", "unanswered", "abandoned"};
+    char out[48];
+    const char* word = lost ? "lost" : state < 6 ? kWords[state] : "unknown";
+    if (!lost && (state == ECUIO_SESSION_STATE_REFUSED ||
+                  state == ECUIO_SESSION_STATE_ABANDONED)) {
+        std::snprintf(out, sizeof out, "0x%X,%s,%02X", rx, word, nrc);
+    } else {
+        std::snprintf(out, sizeof out, "0x%X,%s", rx, word);
+    }
+    return out;
+}
+
 /* A link state in the words the reader and a person both take:
  * "adapter fault (state 9, 3 episodes)" */
 std::string link_text(int32_t state, uint32_t episodes)
@@ -460,7 +524,6 @@ std::string started_lines(std::chrono::system_clock::time_point wall)
         ms += 1000;
     }
     const std::tm lt = local_tm(t);
-    const std::tm ut = utc_tm(t);
     char buf[96];
     std::string lines;
     std::snprintf(
@@ -469,11 +532,11 @@ std::string started_lines(std::chrono::system_clock::time_point wall)
         lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min,
         lt.tm_sec, ms);
     lines += buf;
-    std::snprintf(buf, sizeof buf,
-                  "utc  %04d-%02d-%02dT%02d:%02d:%02d.%03lldZ\n",
-                  ut.tm_year + 1900, ut.tm_mon + 1, ut.tm_mday, ut.tm_hour,
-                  ut.tm_min, ut.tm_sec, ms);
-    lines += buf;
+    lines += ecuio_recording_lines::utc_line(
+        static_cast<uint64_t>(std::max<long long>(
+            0, std::chrono::duration_cast<std::chrono::microseconds>(
+                   wall.time_since_epoch())
+                   .count())));
     return lines;
 }
 

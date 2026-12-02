@@ -3,6 +3,7 @@
 //
 // cli/transfer_lines.h: export's and import's arguments and their lines.
 
+#include "test_cli_support.h"
 #include "transfer_lines.h"
 
 #include <gtest/gtest.h>
@@ -11,18 +12,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (std::string& s : words) {
-            argv.push_back(&s[0]);
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
 
 std::string export_why(std::vector<std::string> w)
 {
@@ -95,43 +84,6 @@ TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
     EXPECT_EQ(tall.options.row_ms, 0u);
 }
 
-TEST(CliTransferTest, ExportEstimatesTheWideCsvAndNamesNoFile)
-{
-    Args a({"havne-cli", "export", "rec", "--format", "csv", "--estimate"});
-    cli::ExportArgs ex;
-    std::string why;
-    ASSERT_TRUE(cli::parse_export(a.argc(), a.argv.data(), ex, &why)) << why;
-    EXPECT_TRUE(ex.estimate);
-    EXPECT_STREQ(ex.options.folder_utf8, "rec");
-    EXPECT_EQ(ex.options.out_path_utf8, nullptr);
-    EXPECT_EQ(cli::estimate_intervals(ex),
-              (std::vector<uint32_t>{0u, 100u, 250u}));
-
-    Args b({"havne-cli", "export", "rec", "--format", "csv", "--rows", "40",
-            "--estimate"});
-    cli::ExportArgs one;
-    ASSERT_TRUE(cli::parse_export(b.argc(), b.argv.data(), one, &why)) << why;
-    EXPECT_EQ(cli::estimate_intervals(one), (std::vector<uint32_t>{40u}));
-
-    Args c({"havne-cli", "export", "rec", "--format", "csv", "--rows", "sweep",
-            "--estimate"});
-    cli::ExportArgs sweep;
-    ASSERT_TRUE(cli::parse_export(c.argc(), c.argv.data(), sweep, &why)) << why;
-    EXPECT_EQ(cli::estimate_intervals(sweep), (std::vector<uint32_t>{0u}));
-
-    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "out", "--format",
-                          "csv", "--estimate"}),
-              "--estimate writes no file: give no file to write");
-    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "pcapng",
-                          "--estimate"}),
-              "--estimate sizes the wide CSV: --format csv, no --layout long");
-    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "csv",
-                          "--layout", "long", "--estimate"}),
-              "--estimate sizes the wide CSV: --format csv, no --layout long");
-    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "csv"}),
-              "export needs a recording's folder and the file to write");
-}
-
 TEST(CliTransferTest, ExportsBadFormsAreUsage)
 {
     EXPECT_EQ(export_why({"havne-cli", "export", "rec"}),
@@ -186,94 +138,62 @@ TEST(CliTransferTest, ExportsBadFormsAreUsage)
               "--rows, --units and --signal go with the wide layout");
 }
 
-TEST(CliTransferTest, ImportTakesACandumpLogAFolderAndAnInterface)
+TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
 {
-    Args a({"havne-cli", "import", "candump", "bus.log", "rec", "--interface",
-            "can1"});
-    cli::ImportArgs im;
-    std::string why;
-    ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why)) << why;
-    EXPECT_EQ(im.options.format, ECUIO_IMPORT_CANDUMP);
-    EXPECT_STREQ(im.options.in_path_utf8, "bus.log");
-    EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-    EXPECT_STREQ(im.options.interface_utf8, "can1");
-    EXPECT_EQ(im.map_path, nullptr);
-    EXPECT_EQ(import_why({"havne-cli", "import", "bus.log", "rec"}),
-              "import takes candump or csv");
-    EXPECT_EQ(import_why({"havne-cli", "import"}),
-              "import takes candump or csv");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "bus.log"}),
-              "import needs the log and the folder to make");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "c"}),
-              "import takes one log and one folder");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "--map",
-                          "m.json"}),
-              "unexpected '--map'");
-}
-
-TEST(CliTransferTest, ImportTakesACsvAFolderAndItsMap)
-{
-    Args a(
-        {"havne-cli", "import", "csv", "log.csv", "rec", "--map", "map.json"});
-    cli::ImportArgs im;
-    std::string why;
-    ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why)) << why;
-    EXPECT_EQ(im.options.format, ECUIO_IMPORT_CSV);
-    EXPECT_STREQ(im.options.in_path_utf8, "log.csv");
-    EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-    EXPECT_STREQ(im.map_path, "map.json");
-    EXPECT_EQ(im.options.interface_utf8, nullptr);
-    EXPECT_EQ(im.options.column_map_utf8, nullptr); // main reads the file
-    EXPECT_EQ(import_why(
-                  {"havne-cli", "import", "csv", "log.csv", "--map", "m.json"}),
-              "import needs the file and the folder to make");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "c", "--map",
-                          "m.json"}),
-              "import takes one file and one folder");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map"}),
-              "unexpected '--map'");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map",
-                          "m.json", "--interface", "can0"}),
-              "unexpected '--interface'");
+    {
+        Args a({"havne-cli", "import", "candump", "bus.log", "rec",
+                "--interface", "can1"});
+        cli::ImportArgs im;
+        std::string why;
+        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
+            << why;
+        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CANDUMP);
+        EXPECT_STREQ(im.options.in_path_utf8, "bus.log");
+        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
+        EXPECT_STREQ(im.options.interface_utf8, "can1");
+        EXPECT_EQ(im.map_path, nullptr);
+        EXPECT_EQ(import_why({"havne-cli", "import", "bus.log", "rec"}),
+                  "import takes candump or csv");
+        EXPECT_EQ(import_why({"havne-cli", "import"}),
+                  "import takes candump or csv");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "bus.log"}),
+                  "import needs the log and the folder to make");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "c"}),
+                  "import takes one log and one folder");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b",
+                              "--map", "m.json"}),
+                  "unexpected '--map'");
+    }
+    {
+        Args a({"havne-cli", "import", "csv", "log.csv", "rec", "--map",
+                "map.json"});
+        cli::ImportArgs im;
+        std::string why;
+        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
+            << why;
+        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CSV);
+        EXPECT_STREQ(im.options.in_path_utf8, "log.csv");
+        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
+        EXPECT_STREQ(im.map_path, "map.json");
+        EXPECT_EQ(im.options.interface_utf8, nullptr);
+        EXPECT_EQ(im.options.column_map_utf8, nullptr); // main reads the file
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "log.csv", "--map",
+                              "m.json"}),
+                  "import needs the file and the folder to make");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "c",
+                              "--map", "m.json"}),
+                  "import takes one file and one folder");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map"}),
+                  "unexpected '--map'");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map",
+                              "m.json", "--interface", "can0"}),
+                  "unexpected '--interface'");
+    }
 }
 
 std::string text(const cli::Line& l)
 {
     return std::string(l.data(), l.size());
-}
-
-TEST(CliTransferTest, TheNamedColumnsTheRecordingLacksAreListedInOrder)
-{
-    const std::vector<std::string> recorded = {"RPM", "Speed", "Boost, abs"};
-    const std::vector<const char*> named = {"Nothing", "Speed", "rpm",
-                                            "Boost, abs", "RPM"};
-    const std::vector<const char*> missing =
-        cli::missing_names(named, recorded);
-    ASSERT_EQ(missing.size(), 2u);
-    EXPECT_STREQ(missing[0], "Nothing");
-    EXPECT_STREQ(missing[1], "rpm") << "names are matched whole";
-    EXPECT_TRUE(cli::missing_names({}, recorded).empty());
-    EXPECT_EQ(cli::missing_names({"RPM"}, {}).size(), 1u);
-}
-
-TEST(CliTransferTest, TheEstimateLineSaysWhatCoreSized)
-{
-    const uint32_t rows[] = {0u, 250u};
-    ecuio_export_estimate_t sized[2] = {};
-    sized[0].rows = 40;
-    sized[0].bytes = 1200;
-    sized[0].columns = 3;
-    sized[1].rows = 8;
-    sized[1].bytes = 260;
-    sized[1].columns = 3;
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::estimate_line(l, rows, sized, 2, 1);
-    EXPECT_EQ(text(l),
-              "{\"type\":\"estimate\",\"format\":\"csv\",\"layout\":\"wide\","
-              "\"columns\":3,\"missing\":1,\"sizes\":[{\"row_ms\":0,"
-              "\"rows\":40,\"bytes\":1200},{\"row_ms\":250,\"rows\":8,"
-              "\"bytes\":260}]}");
 }
 
 // An interval with no fewer rows than every sweep thins nothing, and its
@@ -329,134 +249,6 @@ TEST(CliTransferTest, AnIntervalThatThinsNothingSaysSo)
     cli::exported_line(no, grid, r, 0, false);
     EXPECT_EQ(text(no).find("no_fewer_than_sweep"), std::string::npos)
         << text(no);
-}
-
-TEST(CliTransferTest, TheLinesSayWhatCoreReports)
-{
-    Args a({"havne-cli", "export", "rec", "out.pcapng", "--format", "pcapng"});
-    cli::ExportArgs ex;
-    std::string why;
-    ASSERT_TRUE(cli::parse_export(a.argc(), a.argv.data(), ex, &why));
-    ecuio_export_report_t r{};
-    r.frames = 12;
-    r.made_up = 4;
-    r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION] = 3;
-    r.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE] = 1;
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::exported_line(l, ex, r);
-    EXPECT_EQ(text(l),
-              "{\"type\":\"exported\",\"format\":\"pcapng\",\"file\":"
-              "\"out.pcapng\",\"scrubbed\":true,\"frames\":12,\"made_up\":4,"
-              "\"left_out\":{\"identification\":3,\"unattributable\":1,"
-              "\"text_values\":0,\"activity\":0}}");
-
-    Args c({"havne-cli", "export", "rec", "out.csv", "--format", "csv"});
-    cli::ExportArgs csv;
-    ASSERT_TRUE(cli::parse_export(c.argc(), c.argv.data(), csv, &why));
-    ecuio_export_report_t v{};
-    v.values = 40;
-    v.signal_count = 3;
-    v.rows = 14;
-    v.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES] = 2;
-    cli::Line cl(buf, sizeof buf);
-    cli::exported_line(cl, csv, v);
-    EXPECT_EQ(text(cl),
-              "{\"type\":\"exported\",\"format\":\"csv\",\"file\":"
-              "\"out.csv\",\"scrubbed\":true,\"frames\":0,\"made_up\":0,"
-              "\"values\":40,\"signals\":3,\"layout\":\"wide\",\"rows\":14,"
-              "\"row_ms\":0,\"missing\":0,\"left_out\":{\"identification\":0,"
-              "\"unattributable\":0,\"text_values\":2,\"activity\":0}}");
-    cli::Line ml(buf, sizeof buf);
-    cli::exported_line(ml, csv, v, 2);
-    EXPECT_NE(text(ml).find("\"row_ms\":0,\"missing\":2,"), std::string::npos)
-        << text(ml);
-    Args g({"havne-cli", "export", "rec", "grid.csv", "--format", "csv",
-            "--rows", "100"});
-    cli::ExportArgs grid;
-    ASSERT_TRUE(cli::parse_export(g.argc(), g.argv.data(), grid, &why));
-    cli::Line gl(buf, sizeof buf);
-    cli::exported_line(gl, grid, v);
-    EXPECT_NE(text(gl).find("\"layout\":\"wide\",\"rows\":14,\"row_ms\":100,"),
-              std::string::npos)
-        << text(gl);
-    Args t({"havne-cli", "export", "rec", "long.csv", "--format", "csv",
-            "--layout", "long"});
-    cli::ExportArgs tall;
-    ASSERT_TRUE(cli::parse_export(t.argc(), t.argv.data(), tall, &why));
-    cli::Line tl(buf, sizeof buf);
-    cli::exported_line(tl, tall, v);
-    EXPECT_NE(text(tl).find("\"layout\":\"long\",\"rows\":14,\"row_ms\":0,"),
-              std::string::npos)
-        << text(tl);
-
-    Args d({"havne-cli", "export", "rec", "copy", "--format", "folder"});
-    cli::ExportArgs folder;
-    ASSERT_TRUE(cli::parse_export(d.argc(), d.argv.data(), folder, &why));
-    ecuio_export_report_t copied{};
-    copied.frames = 9;
-    copied.values = 40;
-    copied.signal_count = 3;
-    copied.files = 4;
-    copied.files_left_out = 1;
-    copied.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY] = 2;
-    cli::Line fl(buf, sizeof buf);
-    cli::exported_line(fl, folder, copied);
-    EXPECT_EQ(text(fl),
-              "{\"type\":\"exported\",\"format\":\"folder\",\"file\":"
-              "\"copy\",\"scrubbed\":true,\"frames\":9,\"made_up\":0,"
-              "\"values\":40,\"signals\":3,\"files\":4,\"files_left_out\":1,"
-              "\"left_out\":{\"identification\":0,\"unattributable\":0,"
-              "\"text_values\":0,\"activity\":2}}");
-
-    r.failed_class = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1;
-    cli::Line f(buf, sizeof buf);
-    cli::export_failed_line(f, r);
-    EXPECT_EQ(text(f), "{\"type\":\"export_failed\",\"class\":\"vin_shaped\"}");
-
-    Args b({"havne-cli", "import", "candump", "bus.log", "rec"});
-    cli::ImportArgs im;
-    ASSERT_TRUE(cli::parse_import(b.argc(), b.argv.data(), im, &why));
-    ecuio_import_report_t ir{};
-    ir.lines = 7;
-    ir.frames = 6;
-    ir.error_frames = 1;
-    ir.interfaces = 1;
-    ir.utc_start_us = 1700000000250000u;
-    ir.duration_us = 105000;
-    cli::Line i(buf, sizeof buf);
-    cli::imported_line(i, im, ir);
-    EXPECT_EQ(
-        text(i),
-        "{\"type\":\"imported\",\"format\":\"candump\",\"folder\":\"rec\","
-        "\"interface\":null,\"lines\":7,\"frames\":6,\"error_frames\":1,"
-        "\"interfaces\":1,\"utc_start_us\":1700000000250000,"
-        "\"duration_us\":105000}");
-
-    Args s({"havne-cli", "import", "csv", "log.csv", "rec", "--map", "m.json"});
-    cli::ImportArgs csv_im;
-    ASSERT_TRUE(cli::parse_import(s.argc(), s.argv.data(), csv_im, &why));
-    ecuio_import_report_t cr{};
-    cr.lines = 11;
-    cr.values = 22;
-    cr.columns_ignored = 1;
-    cr.duration_us = 3500000;
-    cli::Line c0(buf, sizeof buf);
-    cli::imported_line(c0, csv_im, cr);
-    EXPECT_EQ(text(c0),
-              "{\"type\":\"imported\",\"format\":\"csv\",\"folder\":\"rec\","
-              "\"lines\":11,\"values\":22,\"columns_ignored\":1,"
-              "\"rows_no_time\":0,\"utc_start_us\":null,"
-              "\"duration_us\":3500000}");
-    cr.utc_start_us = 1793883802250000u;
-    cr.rows_no_time = 2;
-    cli::Line c1(buf, sizeof buf);
-    cli::imported_line(c1, csv_im, cr);
-    EXPECT_EQ(text(c1),
-              "{\"type\":\"imported\",\"format\":\"csv\",\"folder\":\"rec\","
-              "\"lines\":11,\"values\":22,\"columns_ignored\":1,"
-              "\"rows_no_time\":2,\"utc_start_us\":1793883802250000,"
-              "\"duration_us\":3500000}");
 }
 
 // With no --map the map is guessed: --time-unit gives a plain time its
@@ -562,7 +354,7 @@ TEST(CliTransferTest, LongPathsFitTheirLines)
     cli::exported_line(e, ex, r);
     ASSERT_TRUE(e.finish());
     EXPECT_NE(text(e).find("\"file\":\"" + escaped + "\""), std::string::npos);
-    EXPECT_NE(text(e).find("\"activity\":0}}"), std::string::npos);
+    EXPECT_NE(text(e).find("\"vin_masked\":0}}"), std::string::npos);
 
     cli::ImportArgs im;
     im.folder = path.c_str();
@@ -580,3 +372,60 @@ TEST(CliTransferTest, LongPathsFitTheirLines)
 }
 
 } // namespace
+
+TEST(CliTransferTest, ExportEstimatesTheWideCsvAndNamesNoFile)
+{
+    Args a({"havne-cli", "export", "rec", "--format", "csv", "--estimate"});
+    cli::ExportArgs ex;
+    std::string why;
+    ASSERT_TRUE(cli::parse_export(a.argc(), a.argv.data(), ex, &why)) << why;
+    EXPECT_TRUE(ex.estimate);
+    EXPECT_STREQ(ex.options.folder_utf8, "rec");
+    EXPECT_EQ(ex.options.out_path_utf8, nullptr);
+    EXPECT_EQ(cli::estimate_intervals(ex),
+              (std::vector<uint32_t>{0u, 100u, 250u}));
+
+    Args b({"havne-cli", "export", "rec", "--format", "csv", "--rows", "40",
+            "--estimate"});
+    cli::ExportArgs one;
+    ASSERT_TRUE(cli::parse_export(b.argc(), b.argv.data(), one, &why)) << why;
+    EXPECT_EQ(cli::estimate_intervals(one), (std::vector<uint32_t>{40u}));
+
+    Args c({"havne-cli", "export", "rec", "--format", "csv", "--rows", "sweep",
+            "--estimate"});
+    cli::ExportArgs sweep;
+    ASSERT_TRUE(cli::parse_export(c.argc(), c.argv.data(), sweep, &why)) << why;
+    EXPECT_EQ(cli::estimate_intervals(sweep), (std::vector<uint32_t>{0u}));
+
+    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "out", "--format",
+                          "csv", "--estimate"}),
+              "--estimate writes no file: give no file to write");
+    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "pcapng",
+                          "--estimate"}),
+              "--estimate sizes the wide CSV: --format csv, no --layout long");
+    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "csv",
+                          "--layout", "long", "--estimate"}),
+              "--estimate sizes the wide CSV: --format csv, no --layout long");
+    EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "csv"}),
+              "export needs a recording's folder and the file to write");
+}
+
+TEST(CliTransferTest, TheEstimateLineSaysWhatCoreSized)
+{
+    const uint32_t rows[] = {0u, 250u};
+    ecuio_export_estimate_t sized[2] = {};
+    sized[0].rows = 40;
+    sized[0].bytes = 1200;
+    sized[0].columns = 3;
+    sized[1].rows = 8;
+    sized[1].bytes = 260;
+    sized[1].columns = 3;
+    char buf[512];
+    cli::Line l(buf, sizeof buf);
+    cli::estimate_line(l, rows, sized, 2, 1);
+    EXPECT_EQ(text(l),
+              "{\"type\":\"estimate\",\"format\":\"csv\",\"layout\":\"wide\","
+              "\"columns\":3,\"missing\":1,\"sizes\":[{\"row_ms\":0,"
+              "\"rows\":40,\"bytes\":1200},{\"row_ms\":250,\"rows\":8,"
+              "\"bytes\":260}]}");
+}

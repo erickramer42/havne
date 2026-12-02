@@ -1,7 +1,7 @@
 // File/layer: core/src/request_turns.h | internal, C++17, Qt-free, header-only;
 //             no platform headers
-// Testing: UNIT: RequestTurnsTest (test_obd2); HARNESS: Elm327TurnsTest
-//          (test_elm327)
+// Testing: UNIT: RequestTurnsTest, RequestSlotsTest (test_obd2); HARNESS:
+//          Elm327TurnsTest (test_elm327)
 //
 // Turns on an adapter that asks one channel at a time (ELM327: one command
 // for the whole adapter; ADR-0015's appendix of 2026-11-18). Each channel's
@@ -29,24 +29,35 @@
 //      large table, a long scan, can hold another channel's clear, talk or
 //      identification for that long at most. The engine's cursors stay
 //      where they stopped, so the next turn goes on from there;
-//   4. another channel's session entry or keep-alive is due (ADR-0060), so
-//      a lap never runs past S3;
+//   4. another channel's session is urgent (ADR-0060): its entry due, or
+//      its last request max(keepalive, S3 - ECUIO_ENGINE_S3_MARGIN_US)
+//      ago (ecuio_engine_session_urgent_us), so a lap never runs past S3.
+//      Before then any request of the channel's own keeps its session (a
+//      row stands in for the keep-alive), so the turns stay whole;
 //   5. another channel has a key offered in its window (request_talk.h):
 //      the window can be shorter than a turn, and a key that waits one
 //      out is never sent. One past its window is settled lapsed at the
 //      next pass, whoever holds the turn.
 // Then the next channel in order with something due takes it, starting
-// at a channel with a key offered, else at the first whose session
-// request is due, so a keep-alive waits on no channel between. A channel
+// at a channel with a key offered, else at the first whose session is
+// urgent, so an urgent keep-alive waits on no channel between. A channel
+// whose only request due is a keep-alive not yet urgent (bare: no rows,
+// a focus that leaves it out, a held quiet channel between its steps) is
+// passed over while any other channel has something due, so a picked
+// signal outranks an idle module's tester present; it takes the turn
+// when nothing else is due, or at its urgency. A channel
 // the driver holds (held, a bit for each channel) is passed over. The
 // walk keeps the turn until it ends or rule 4 or 5 takes it. Its budget
 // (each channel's own second) stands still from a turn's end to the
 // channel's next request, so it holds only the channel's own exchanges,
 // whoever asks in between.
 //
-// SocketCAN and J2534 don't use this: their channels' exchanges overlap
+// SocketCAN and J2534 don't take turns: their channels' exchanges overlap
 // (each channel's one outstanding request), so a busy channel's pace never
-// waits on another's.
+// waits on another's. They take free slots instead: at most the engine's
+// cap of requests out at once, a free slot going to the channel whose
+// next request has been due longest (ecuio_engine_next_slot, ADR-0065
+// section 11); SocketCAN through it, J2534's plain pass too.
 
 #ifndef ECUIO_REQUEST_TURNS_H
 #define ECUIO_REQUEST_TURNS_H
@@ -76,18 +87,24 @@ struct ecuio_engine_turns {
 inline bool ecuio_engine_turn_walking(const ecuio_engine_channel& ch)
 {
     return ch.walking && !ch.identifying && !ch.diagnosing && !ch.scanning &&
-           !ch.clearing && !ch.sessioning && !ch.talk.out;
+           !ch.clearing && !ch.codes.out && !ch.sessioning && !ch.talk.out;
 }
 
-/* When channel ch next has something to ask, by its floor, a focus's gap
- * between sweeps, a held quiet channel's step, its session and a key's
- * window that holds it (none holds a key offered); INT64_MAX while a
- * request is out or with nothing to ask */
-inline int64_t ecuio_engine_turn_next_us(const ecuio_request_engine* e,
-                                         const ecuio_engine_channel& ch)
+/* When channel ch next has something to ask but its keep-alive, by its
+ * floor, a focus's gap between sweeps and a held quiet channel's step
+ * (an entry due is a one-shot waiting); INT64_MAX while a request is out
+ * or with nothing else to ask */
+inline int64_t ecuio_engine_turn_own_us(const ecuio_request_engine* e,
+                                        const ecuio_engine_channel& ch)
 {
-    if (ch.outstanding != ECUIO_ENGINE_NONE) {
+    if (ch.outstanding != ECUIO_ENGINE_NONE || ch.part_written) {
         return INT64_MAX;
+    }
+    if (e->operation_hold) {
+        return ecuio_engine_hold_asks(ch) ? ch.next_send_us : INT64_MAX;
+    }
+    if (ecuio_engine_obd_holds(ch)) {
+        return ecuio_engine_obd_at_us(ch);
     }
     int64_t at = INT64_MAX;
     if (ch.check_due || ecuio_engine_once_waiting(ch)) {
@@ -104,6 +121,23 @@ inline int64_t ecuio_engine_turn_next_us(const ecuio_request_engine* e,
         const int64_t q = ecuio_engine_quiet_due_us(e, ch);
         at = q > ch.next_send_us ? q : ch.next_send_us;
     }
+    return at;
+}
+
+/* When channel ch next has something to ask: its own time, its session's
+ * and a key's window that holds it (none holds a key offered); INT64_MAX
+ * while a request is out or with nothing to ask. A module not open asks
+ * only what it owes as it closes. */
+inline int64_t ecuio_engine_turn_next_us(const ecuio_request_engine* e,
+                                         const ecuio_engine_channel& ch)
+{
+    if (ch.outstanding != ECUIO_ENGINE_NONE) {
+        return INT64_MAX;
+    }
+    if (!ecuio_engine_module_open(ch) || ch.visiting) {
+        return ecuio_engine_limited_next_us(e, ch);
+    }
+    int64_t at = ecuio_engine_turn_own_us(e, ch);
     const int64_t s = ecuio_engine_session_next_us(e, ch);
     at = s < at ? s : at;
     if (at != INT64_MAX && !ecuio_talk_key_waits(ch.talk)) {
@@ -161,8 +195,8 @@ inline uint32_t ecuio_engine_turn_key(const ecuio_request_engine* e,
     return e->chan_count;
 }
 
-/* The first channel not held, but for skip, whose session entry or
- * keep-alive is due at now_us (rule 4); the channel count for none */
+/* The first channel not held, but for skip, whose session is urgent at
+ * now_us (rule 4); the channel count for none */
 inline uint32_t ecuio_engine_turn_session(const ecuio_request_engine* e,
                                           uint32_t held, uint32_t skip,
                                           int64_t now_us)
@@ -171,11 +205,21 @@ inline uint32_t ecuio_engine_turn_session(const ecuio_request_engine* e,
         const ecuio_engine_channel& o = e->chans[k];
         if (k != skip && (held & (1u << k)) == 0 &&
             o.outstanding == ECUIO_ENGINE_NONE &&
-            ecuio_engine_session_next_us(e, o) <= now_us) {
+            ecuio_engine_session_urgent_us(e, o) <= now_us) {
             return k;
         }
     }
     return e->chan_count;
+}
+
+/* Whether channel ch is bare at now_us: nothing of its own due and its
+ * session not urgent, so all it could ask is a keep-alive that can wait */
+inline bool ecuio_engine_turn_bare(const ecuio_request_engine* e,
+                                   const ecuio_engine_channel& ch,
+                                   int64_t now_us)
+{
+    return ecuio_engine_turn_own_us(e, ch) > now_us &&
+           ecuio_engine_session_urgent_us(e, ch) > now_us;
 }
 
 /* Channel k's turn ended at now_us: a walk it was asking is away from
@@ -244,11 +288,43 @@ inline void ecuio_engine_turn_count(const ecuio_request_engine* e,
     }
 }
 
+/* The hand-over: the first channel from `from` on, not held and, unless
+ * bare_ok, not bare, with something due, which takes the turn; its
+ * request, NONE when none has one */
+inline int32_t ecuio_engine_turn_pick(ecuio_request_engine* e,
+                                      ecuio_engine_turns& t, uint32_t held,
+                                      uint32_t from, int64_t now_us,
+                                      bool bare_ok, uint32_t* c)
+{
+    const uint32_t n = e->chan_count;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t k = (from + i) % n;
+        if ((held & (1u << k)) != 0 ||
+            (!bare_ok && ecuio_engine_turn_bare(e, e->chans[k], now_us))) {
+            continue;
+        }
+        const uint32_t limit = e->chans[k].requests;
+        const int32_t r = ecuio_engine_turn_due(e, t, k, now_us);
+        if (r != ECUIO_ENGINE_NONE) {
+            t.chan = k;
+            t.on = true;
+            t.limit = limit;
+            t.asked = 0;
+            t.since_us = now_us;
+            ecuio_engine_turn_count(e, t, k, r);
+            *c = k;
+            return r;
+        }
+    }
+    return ECUIO_ENGINE_NONE;
+}
+
 /* What goes out next and on which channel (*c), at now_us: the turn's
  * channel's next request while its turn lasts, else the first of the
  * channels after it with something due, which takes the turn; a channel
- * with a key offered, then one with its session request due, is asked
- * ahead of that order. NONE when
+ * with a key offered, then one whose session is urgent, is asked ahead
+ * of that order, and a bare one only when no other has anything due.
+ * NONE when
  * nothing is due; *wait_us is then the time until the turn's channel's
  * floor passes when the turn waits it out (rule 2), else 0, and the driver
  * waits for the engine's next event. Like ecuio_engine_due, it moves the
@@ -287,21 +363,67 @@ inline int32_t ecuio_engine_take_turn(ecuio_request_engine* e,
     const uint32_t from = keyed < n       ? keyed
                           : sessioned < n ? sessioned
                                           : t.chan;
-    for (uint32_t i = 0; i < n; ++i) {
-        const uint32_t k = (from + i) % n;
-        if ((held & (1u << k)) != 0) {
+    const int32_t r =
+        ecuio_engine_turn_pick(e, t, held, from, now_us, false, c);
+    return r != ECUIO_ENGINE_NONE
+               ? r
+               : ecuio_engine_turn_pick(e, t, held, from, now_us, true, c);
+}
+
+/* The channel not in skip, with nothing out, whose next request has been
+ * due longest (the least ecuio_engine_turn_next_us at or before now),
+ * equal times from e->slot_from on; UINT32_MAX for none */
+inline uint32_t ecuio_engine_longest_due(const ecuio_request_engine* e,
+                                         int64_t now_us, uint32_t skip)
+{
+    uint32_t best = UINT32_MAX;
+    int64_t best_at = INT64_MAX;
+    for (uint32_t k = 0; k < e->chan_count; ++k) {
+        const uint32_t c = (e->slot_from + k) % e->chan_count;
+        const int64_t at = ecuio_engine_turn_next_us(e, e->chans[c]);
+        if (((skip >> c) & 1u) == 0 && at <= now_us && at < best_at) {
+            best = c;
+            best_at = at;
+        }
+    }
+    return best;
+}
+
+/* A free slot's request at now, its channel in *out_c, or NONE with every
+ * slot taken or nothing due (ADR-0065 section 11). The channel due
+ * longest goes first; one its time names but due passes by is skipped;
+ * then any other channel due gives, from slot_from on (an unpicked
+ * session's check, which no time names). A one-shot takes a slot as a
+ * row does. */
+inline int32_t ecuio_engine_next_slot(ecuio_request_engine* e, int64_t now_us,
+                                      uint32_t skip, uint32_t* out_c)
+{
+    if (e->chan_count == 0 || ecuio_engine_slots_full(e)) {
+        return ECUIO_ENGINE_NONE;
+    }
+    for (;;) {
+        const uint32_t c = ecuio_engine_longest_due(e, now_us, skip);
+        if (c == UINT32_MAX) {
+            break;
+        }
+        skip |= 1u << c;
+        const int32_t r = ecuio_engine_due(e, c, now_us);
+        if (r != ECUIO_ENGINE_NONE) {
+            e->slot_from = (c + 1) % e->chan_count;
+            *out_c = c;
+            return r;
+        }
+    }
+    for (uint32_t k = 0; k < e->chan_count; ++k) {
+        const uint32_t c = (e->slot_from + k) % e->chan_count;
+        if (((skip >> c) & 1u) != 0 ||
+            e->chans[c].outstanding != ECUIO_ENGINE_NONE) {
             continue;
         }
-        const uint32_t limit = e->chans[k].requests;
-        const int32_t r = ecuio_engine_turn_due(e, t, k, now_us);
+        const int32_t r = ecuio_engine_due(e, c, now_us);
         if (r != ECUIO_ENGINE_NONE) {
-            t.chan = k;
-            t.on = true;
-            t.limit = limit;
-            t.asked = 0;
-            t.since_us = now_us;
-            ecuio_engine_turn_count(e, t, k, r);
-            *c = k;
+            e->slot_from = (c + 1) % e->chan_count;
+            *out_c = c;
             return r;
         }
     }

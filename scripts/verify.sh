@@ -24,7 +24,8 @@
 #               the dev machine has a Pass-Thru driver installed;
 #               --no-devices for a machine without one
 #   cross-arch  J2534Routing, J2534Surrogate, J2534HealthTest,
-#               J2534ConnectTest, J2534TalkTest and J2534CarTest,
+#               J2534ConnectTest, J2534TalkTest, J2534CarTest,
+#               J2534ConversationTest and J2534OperationTest,
 #               against the x86 surrogate and fake
 #               (Windows, needs build-win32; skipped with -R). Its line
 #               names each case that skipped. Fails if the env-gated
@@ -43,6 +44,12 @@
 #               registers them; the line adds "x86 core N/M", M being
 #               ComputedTest's cases, plus 2 and those with the shared core.
 #
+# A Ninja Multi-Config tree builds in its arch's MSVC environment
+# (scripts/msvc_env.sh), HAVNE_BUILD_JOBS compilers at a time (Ninja's
+# default when unset), and through one sccache server for every worktree
+# when the tree's launcher is sccache (SCCACHE_DIR, default
+# ~/.cache/havne-sccache); its line adds the cache hits.
+#
 # --build-only runs win32 and build and stops: fresh binaries without the
 # suite, for a machine that only runs them (the laptop at the car).
 #
@@ -55,10 +62,16 @@
 # and c_abi, a single test. A name that matches no test fails.
 #
 # --changed [base] picks the steps from what changed since base (default
-# the merge-base with origin/dev), uncommitted and untracked files
+# the merge-base with origin/main), uncommitted and untracked files
 # included, by scripts/verify_scope.py's table: docs and markdown only run
-# nothing, QML only runs build and QmlTest.*, and anything else, or a
-# change it can't read, is the full run.
+# nothing, QML only runs build and QmlTest.* (only the files that read a
+# changed tests/qml file, when that is all that changed), a change the table
+# maps to areas (core/src's families, cli/, app/'s C++, a test file, seven public headers) runs the
+# suites that read those areas, and anything else, or a change it can't
+# read, is the full run. The x86 steps run when core or the surrogate changed.
+#
+# --changed with --build-only or --tests-only runs one half of its plan, the
+# two halves Testing/verify-turn.sh runs apart (the build outside its lock).
 #
 # Anything less than the full run prints what it skipped and ends with a
 # "not a full verify" line, and says whether clang-tidy applies. A full
@@ -111,9 +124,8 @@ fi
 if [ -n "$regex" ] && [ "$have_suite" = 1 ]; then
     usage_error "-R and --suite both pick the tests: use one"
 fi
-if [ "$changed" = 1 ] && { [ "$tests_only" = 1 ] || [ "$build_only" = 1 ] || [ "$cross" = 0 ] \
-        || [ -n "$regex" ] || [ "$have_suite" = 1 ]; }; then
-    usage_error "--changed picks the steps itself: it takes only a base, --no-devices and --dry-run"
+if [ "$changed" = 1 ] && { [ "$cross" = 0 ] || [ -n "$regex" ] || [ "$have_suite" = 1 ]; }; then
+    usage_error "--changed picks the steps itself: it takes only a base, --build-only, --tests-only, --no-devices and --dry-run"
 fi
 
 if [ "$cross_only" = 1 ] && { [ "$tests_only" = 1 ] || [ "$build_only" = 1 ] || [ "$cross" = 0 ] \
@@ -153,6 +165,8 @@ classify() {
             reason) plan_reason=$value ;;
             tidy) tidy=$value ;;
             tidy_why) tidy_why=$value ;;
+            regex) plan_regex=$value ;;
+            cross) plan_cross=$value ;;
         esac
     done <<< "$out"
     [ -n "$plan" ]
@@ -176,6 +190,8 @@ do_main=1
 scope=""
 plan=""
 plan_reason=""
+plan_regex=""
+plan_cross=""
 tidy=""
 tidy_why=""
 add_scope() { scope="${scope:+$scope, }$1"; }
@@ -185,11 +201,11 @@ if [ "$changed" = 1 ]; then
         git rev-parse -q --verify "$base^{commit}" > /dev/null \
             || usage_error "--changed: no commit named $base"
     else
-        base=$(git merge-base HEAD origin/dev 2> /dev/null)
+        base=$(git merge-base HEAD origin/main 2> /dev/null)
     fi
     if [ -z "$base" ] || ! classify "$base"; then
         plan=full
-        plan_reason="the changed files can't be read (no origin/dev, or no Python)"
+        plan_reason="the changed files can't be read (no origin/main, or no Python)"
     fi
     case "$plan" in
         none)
@@ -198,7 +214,12 @@ if [ "$changed" = 1 ]; then
             ;;
         qml)
             do_win32=0; do_cross=0
-            regex='^QmlTest\.'
+            regex=${plan_regex:-'^QmlTest\.'}
+            add_scope "$plan_reason"
+            ;;
+        areas)
+            regex=$plan_regex
+            if [ "$plan_cross" != yes ]; then do_win32=0; do_cross=0; fi
             add_scope "$plan_reason"
             ;;
     esac
@@ -234,8 +255,8 @@ note() { printf '%-11s %s\n' "$1" "$2"; }
 tidy_line() {
     if [ -z "$tidy" ]; then
         local b
-        b=$(git merge-base HEAD origin/dev 2> /dev/null)
-        [ -n "$b" ] && classify "$b" || { note tidy "unknown: no origin/dev to compare with"; return; }
+        b=$(git merge-base HEAD origin/main 2> /dev/null)
+        [ -n "$b" ] && classify "$b" || { note tidy "unknown: no origin/main to compare with"; return; }
     fi
     if [ "$tidy" = yes ]; then note tidy "applies: $tidy_why"
     else note tidy "doesn't apply: $tidy_why"; fi
@@ -243,6 +264,7 @@ tidy_line() {
 
 if [ "$changed" = 1 ]; then
     if [ "$plan" = full ]; then note scope "full run: $plan_reason"
+    elif [ "$plan" = areas ]; then note scope "areas: $plan_reason"
     else note scope "$plan: $plan_reason"; fi
 elif [ -n "$scope" ]; then
     note scope "$scope"
@@ -252,7 +274,7 @@ if [ "$dry" = 1 ]; then
     run_or_skip() { if [ "$2" = 1 ]; then note "$1" "run${3:+: $3}"; else note "$1" skip; fi; }
     [ "$have_win32" = 1 ] && run_or_skip win32 "$do_win32"
     run_or_skip build "$do_build"
-    run_or_skip ctest "$do_main" "${regex:-the whole suite}"
+    run_or_skip ctest "$((do_main * do_tests))" "${regex:-the whole suite}"
     [ "$have_win32" = 1 ] && run_or_skip cross-arch "$do_cross"
     { [ -n "$scope" ] || [ "$changed" = 1 ]; } && tidy_line
     [ -n "$scope" ] && note skipped "${skipped:-nothing}"
@@ -331,35 +353,96 @@ ctest_failed() {
     exit 1
 }
 
+cache_value() { sed -n "s/^$2:[A-Z]*=//p" "$1/CMakeCache.txt" | tr -d '\r'; }
+
+# One server for every worktree; it reads SCCACHE_BASEDIRS only when it starts
+sccache_server() {
+    local sc=$1 roots root stats missing=0
+    export SCCACHE_DIR=${SCCACHE_DIR:-$HOME/.cache/havne-sccache}
+    export SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-30G}
+    roots=$(git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r root; do cygpath -m "$root"; done)
+    SCCACHE_BASEDIRS=$(printf '%s\n' "$roots" | paste -sd';' -)
+    export SCCACHE_BASEDIRS
+    stats=$("$sc" --show-stats 2>/dev/null | tr 'A-Z\\' 'a-z/')
+    while read -r root; do
+        grep -qF "$(printf '%s/' "$root" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
+    done <<< "$roots"
+    grep -qF "$(cygpath -m "$SCCACHE_DIR" | tr 'A-Z' 'a-z')" <<< "$stats" || missing=1
+    # a running cl is another tree's build, whose compiles a restart would fail
+    if [ "$missing" = 1 ] && ! tasklist //FI "IMAGENAME eq cl.exe" //NH 2>/dev/null | grep -qi '^cl\.exe'; then
+        "$sc" --stop-server > /dev/null 2>&1
+        "$sc" --start-server || return 1
+    fi
+    "$sc" --zero-stats > /dev/null
+}
+
+# A Ninja tree on Windows builds in its arch's MSVC environment, through
+# sccache when it is the tree's launcher; _CL_'s /MP cap means nothing there
+build_tree() {
+    local tree=$1 arch=$2 sc py; shift 2
+    case "$(cache_value "$tree" CMAKE_GENERATOR)" in
+        Ninja*) ;;
+        *) cmake --build "$tree" --config Release --parallel "$@"; return ;;
+    esac
+    (
+        if [ "$windows" = 1 ]; then
+            envf=$tree/msvc-env.sh
+            tools=$(cache_value "$tree" CMAKE_CXX_COMPILER | sed -n 's|.*/MSVC/\([^/]*\)/.*|\1|p')
+            if ! grep -qF "MSVC/$tools/" "$envf" 2>/dev/null; then
+                scripts/msvc_env.sh "$arch" > "$envf.tmp" && mv "$envf.tmp" "$envf" || exit 1
+            fi
+            . "$envf"
+            unset _CL_ CL
+        fi
+        sc=$(cache_value "$tree" CMAKE_CXX_COMPILER_LAUNCHER)
+        case "$sc" in *sccache*) sccache_server "$sc" || exit 1 ;; *) sc="" ;; esac
+        py=$(python_cmd) || py=""
+        [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py purge "$tree"
+        # shellcheck disable=SC2086
+        cmake --build "$tree" --config Release --parallel ${HAVNE_BUILD_JOBS:-} "$@" || exit 1
+        [ -z "$sc" ] || [ -z "$py" ] || "$py" -I scripts/ninja_deps.py check "$tree" || exit 1
+        [ -z "$sc" ] || "$sc" --show-stats | sed -nE 's/^Cache (hits|misses) +([0-9]+)$/sccache \1 \2/p'
+    )
+}
+
+# "<hits>/<hits + misses> cached" from a Ninja tree's log, else nothing
+cached() {
+    local hits misses
+    hits=$(sed -n 's/^sccache hits //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
+    misses=$(sed -n 's/^sccache misses //p' "$LOGDIR/$1.log" | awk '{s += $1} END {print s + 0}')
+    grep -q '^sccache hits ' "$LOGDIR/$1.log" && echo ", $hits/$((hits + misses)) cached"
+}
+
 if [ "$do_build" = 1 ]; then
     if [ "$do_win32" = 1 ] && [ "$have_win32" = 1 ]; then
         # test_signals and test_sandbox build here for the cross-arch step's
         # x86 core checks (ComputedTest and test_sandbox's suites).
-        # The x86 shared core and havne-cli (whose ELM327 emulator
-        # PythonTest.test_read_pids runs) join the one build call when the
+        # The x86 shared core, havne-cli (whose ELM327 emulator
+        # PythonTest.test_read_pids runs) and the CLI fixtures the PythonTest
+        # cases write their plugins with join the one build call when the
         # cache has the option; an older tree's cache gets it from the
         # first call's configure, so those targets follow in a second
         win32_targets="ecuio-j2534-surrogate fake_j2534 fake_j2534_legacy test_signals test_sandbox"
         shared_listed=0
         if grep -q '^HAVNE_SHARED_CORE:BOOL=ON' build-win32/CMakeCache.txt; then
-            win32_targets="$win32_targets ecuio test_c_abi_shared havne-cli"
+            win32_targets="$win32_targets ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture"
             shared_listed=1
         fi
         # shellcheck disable=SC2086
-        run win32 cmake --build build-win32 --config Release --parallel             --target $win32_targets
+        run win32 build_tree build-win32 x86 --target $win32_targets
         [ "$rc" = 0 ] || build_failed win32
         if [ "$shared_listed" = 0 ] && grep -q '^HAVNE_SHARED_CORE:BOOL=ON' build-win32/CMakeCache.txt; then
             win32_dur=$dur
-            run win32-shared cmake --build build-win32 --config Release --parallel                 --target ecuio test_c_abi_shared havne-cli
+            run win32-shared build_tree build-win32 x86 --target ecuio test_c_abi_shared havne-cli cli_unlock_fixture cli_dump_fixture cli_write_fixture
             [ "$rc" = 0 ] || build_failed win32-shared
             cat "$LOGDIR/win32-shared.log" >> "$LOGDIR/win32.log"
             dur=$((win32_dur + dur))
         fi
-        line win32 ok "$dur" "$(warnings win32) warnings"
+        line win32 ok "$dur" "$(warnings win32) warnings$(cached win32)"
     fi
-    run build cmake --build build --config Release --parallel
+    run build build_tree build x64
     [ "$rc" = 0 ] || build_failed build
-    line build ok "$dur" "$(warnings build) warnings"
+    line build ok "$dur" "$(warnings build) warnings$(cached build)"
 fi
 [ "$do_tests" = 0 ] && exit 0
 
@@ -388,7 +471,7 @@ if [ "$do_cross" = 1 ] && [ "$have_win32" = 1 ]; then
     ECUIO_FAKE_DLL="$(cygpath -m "$PWD")/build-win32/tests/Release/fake_j2534.dll"
     export ECUIO_SURROGATE_EXE ECUIO_FAKE_DLL
     run cross-arch ctest --test-dir build -C Release -j "$jobs" --output-on-failure \
-        --no-tests=error -R "J2534Routing|J2534Surrogate|J2534(Health|Connect|Talk|Car)Test\."
+        --no-tests=error -R "J2534Routing|J2534Surrogate|J2534(Health|Connect|Talk|Car|Conversation|Modules|Operation)Test\."
     [ "$rc" = 0 ] || ctest_failed cross-arch
     summary=$(ctest_summary "$LOGDIR/cross-arch.log")
     skips=$(skipped_cases "$LOGDIR/cross-arch.log" | paste -sd ',' - | sed 's/,/, /g')

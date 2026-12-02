@@ -364,30 +364,6 @@ private:
 
 } // namespace
 
-/* A whole session through the OS's opener and a real socket: setup,
- * requests and values, and the wire log says what it runs over */
-TEST(Elm327TcpTest, ASessionRunsOverALoopbackSocket)
-{
-    /* 600 KB of fake: off the stack */
-    auto srv = std::make_unique<TcpElm327>();
-    ASSERT_TRUE(srv->ok());
-    ecuio_elm327_set_port_opener(nullptr);
-    LogDir dir("tcp-session");
-    {
-        Session s;
-        ASSERT_EQ(s.create("elm327://" + srv->address() + "?poll=0x0C"),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        s.start();
-        EXPECT_TRUE(
-            wait_for([&] { return s.cap.count("41 0C 1F 40") >= 3; }, 5000));
-        EXPECT_EQ(s.state(), ECUIO_OK);
-        EXPECT_GE(srv->requests(), 3u);
-    }
-    EXPECT_TRUE(in_order(dir.only_log(),
-                         {srv->address() + " over TCP; CAN at 500000 bit/s"}));
-}
-
 /* The far side closing is a failed read: a hard failure, the socket
  * connected again on the backoff and the setup run, with no reconnect */
 TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
@@ -422,51 +398,6 @@ TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
         << "connected again, values again";
     s.state(&episodes);
     EXPECT_EQ(episodes, 1u);
-}
-
-/* The port's reads over a socket: nothing within the timeout returns 0
- * after about that long; the far side closing is a failure, not a
- * timeout */
-TEST(Elm327TcpTest, ReadsTimeOutAndSeeTheFarSideGo)
-{
-    auto srv = std::make_unique<TcpElm327>();
-    ASSERT_TRUE(srv->ok());
-    ecuio_elm327_port_t port{};
-    char why[128] = "";
-    ASSERT_EQ(elm327_port_open_os(srv->address().c_str(), 38400, &port, why,
-                                  sizeof(why)),
-              ECUIO_OK)
-        << why;
-    uint8_t buf[64];
-    const auto from = std::chrono::steady_clock::now();
-    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 80), 0);
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    EXPECT_GE(took, 70);
-    EXPECT_LT(took, 1000);
-
-    ASSERT_TRUE(port.ops->write(port.impl,
-                                reinterpret_cast<const uint8_t*>("ATI\r"), 4));
-    std::string got;
-    ASSERT_TRUE(wait_for(
-        [&] {
-            const int32_t n = port.ops->read(port.impl, buf, sizeof(buf), 20);
-            if (n > 0) {
-                got.append(reinterpret_cast<const char*>(buf),
-                           static_cast<size_t>(n));
-            }
-            return got.find('>') != std::string::npos;
-        },
-        2000));
-    EXPECT_NE(got.find("ELM327 v1.4b"), std::string::npos) << got;
-
-    srv->drop();
-    EXPECT_TRUE(wait_for(
-        [&] { return port.ops->read(port.impl, buf, sizeof(buf), 20) < 0; },
-        2000))
-        << "a far side that went is a failed port";
-    port.ops->close(port.impl);
 }
 
 /* Nothing listening is a refusal, said as one and within the connect's

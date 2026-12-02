@@ -15,6 +15,8 @@
 #ifndef ECUIO_RECORDING_ROWS_H
 #define ECUIO_RECORDING_ROWS_H
 
+#include "civil_days.h"
+
 #include <clocale>
 #include <cmath>
 #include <cstddef>
@@ -60,8 +62,25 @@ constexpr const char* kSignalFileName = "signals.json";
 constexpr size_t kSha256Hex = 64;
 /* "plugin  <id>,<version>,<variant>" after it (ADR-0052 section 4): the
  * plugin variant that decoded the recording, whose merged set the
- * signal file is */
+ * signal file is; one line for each part of a merged set that is a
+ * plugin's variant, in merge order (ADR-0065 section 9) */
 constexpr const char* kPluginKey = "plugin  ";
+/* "conversation  <id>,<version>,<SHA-256>,<rx> <rx> ..." after them
+ * (ADR-0066 section 2.4): the plugin part whose code talked to the
+ * session's modules, its module's hash, and the response IDs of the
+ * channels it was bound to, in channel order */
+constexpr const char* kConversationKey = "conversation  ";
+/* "consent  <fingerprint>,<UTC second>" after it (ADR-0066's appendix of
+ * 2026-11-23): the plugin's fingerprint, 64 hex digits, and the second
+ * its consent was given; only for a part that talks with a consent
+ * applied, never behind the test door or on a bus no car is on */
+constexpr const char* kConsentKey = "consent  ";
+/* "module  <rx>,<state>" (ADR-0065 step 5): a module not open when the
+ * recording began, closed or no-room; the timed `module` lines say each
+ * change after it */
+constexpr const char* kModuleKey = "module  ";
+/* "session  <rx>,03": a module whose extended session may be asked */
+constexpr const char* kSessionKey = "session  ";
 /* "conditions  conditions.json,<SHA-256>" after it (ADR-0063 section 8):
  * the set of conditions the session judged, copied beside it */
 constexpr const char* kConditionsKey = "conditions  ";
@@ -600,18 +619,6 @@ inline bool parse_header_label(const char* text, size_t n, header_label& l,
     return true;
 }
 
-/* Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's
- * days_from_civil) */
-inline int64_t days_from_civil(int64_t y, unsigned m, unsigned d)
-{
-    y -= m <= 2 ? 1 : 0;
-    const int64_t era = (y >= 0 ? y : y - 399) / 400;
-    const auto yoe = static_cast<unsigned>(y - era * 400);
-    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + static_cast<int64_t>(doe) - 719468;
-}
-
 /* A copy's header line value, "<file>," and 64 lowercase hex digits (the
  * signal file's, the conditions'): the digits into hex */
 inline bool parse_named_file(const char* p, size_t n, const char* file,
@@ -769,9 +776,9 @@ inline bool parse_utc(const char* p, size_t n, uint64_t* out)
         s > 60) {
         return false;
     }
-    const int64_t days =
-        days_from_civil(static_cast<int64_t>(y), static_cast<unsigned>(mo),
-                        static_cast<unsigned>(d));
+    const int64_t days = ecuio_civil::days_from_civil(static_cast<int64_t>(y),
+                                                      static_cast<unsigned>(mo),
+                                                      static_cast<unsigned>(d));
     if (days < 0) {
         return false;
     }

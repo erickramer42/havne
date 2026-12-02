@@ -6,8 +6,10 @@ name: Release
 # arm64-v8a APK signed with the release key (ADR-0030), a Linux AppImage,
 # and core alone for Linux as a deb and a tarball (ADR-0035), each Linux
 # file for x86_64 and for aarch64 (arm64); the Python package as a wheel
-# for Windows x64, Linux x86_64 and aarch64 (manylinux_2_39) and macOS
-# arm64 (13.0 and later), each holding the shared core (ADR-0053);
+# for Windows x64, Linux x86_64 and aarch64 (manylinux_2_35) and macOS
+# arm64 (13.0 and later), each holding the shared core (ADR-0053); an
+# unsigned iOS arm64 .ipa for sideloading (docs/ios.md) and a macOS
+# arm64 app, ad hoc signed and not notarized (docs/macos.md);
 # beside them the Windows executables' PDBs in a zip of their own
 # (ADR-0034) and havne-cli's Linux debug info as a -dbgsym deb and a
 # -debug tarball. Each comes with its SHA-256, and one signed build
@@ -25,9 +27,9 @@ name: Release
 # A manual run rebuilds an existing tag and replaces the release's files:
 #   gh workflow run release.yml -f tag=v0.3.1
 #
-# Jobs: gate (the tag and CI) -> windows, android, linux, macos and repro
-# (the reproducible Windows build), side by side -> publish (the SBOM,
-# checksums, provenance, the release). Each
+# Jobs: gate (the tag and CI) -> windows, android, linux, linux-core, macos, ios,
+# macos-app and repro (the reproducible Windows build), side by side ->
+# publish (the SBOM, checksums, provenance, the release). Each
 # build job writes a <download>.components.json beside its download for
 # the SBOM (packaging/sbom.py); those lists are job artifacts only, never
 # release files. Each wheel is installed into a fresh venv and
@@ -390,10 +392,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # On 24.04, the oldest distribution supported: a binary runs where glibc
-  # is at least its build machine's. The same builds as ci.yml's
-  # linux-appimage and linux-packages, which ran on the tagged commit,
-  # one per architecture: x86_64, and aarch64 on GitHub's ARM runner.
+  # The AppImage, on the oldest Ubuntu each architecture's Qt kit runs on:
+  # a binary runs where glibc is at least its build machine's. x86_64 on
+  # 22.04, aarch64 on 24.04, since Qt's arm64 kit needs glibc 2.38. The
+  # same build as ci.yml's linux-appimage, which ran on the tagged commit.
   linux:
     needs: gate
     name: linux (${{ matrix.arch }})
@@ -401,8 +403,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-24.04, qt_host: linux, qt_arch: linux_gcc_64 }
-          - { arch: aarch64, runner: ubuntu-24.04-arm, qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
+          - { arch: x86_64, runner: ubuntu-22.04, glibc: '2.35', qt_host: linux, qt_arch: linux_gcc_64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, glibc: '2.39', qt_host: linux_arm64, qt_arch: linux_gcc_arm64 }
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -455,16 +457,16 @@ jobs:
           echo "$kit/bin" >> "$GITHUB_PATH"
 
       # The xcb platform plugin's libraries, which linuxdeploy bundles;
-      # the probes' header; the packages' tools
+      # the probes' header
       - name: Install the build's packages
         run: |
           sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libopengl0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 \
-            systemtap-sdt-dev ninja-build dpkg-dev
+            systemtap-sdt-dev
 
-      # rcc's embedded files, the squashfs and the core packages take the
-      # commit's time, so a rebuild of the tag matches (ADR-0035 section 4)
+      # rcc's embedded files and the squashfs take the commit's time, so
+      # a rebuild of the tag matches (ADR-0035 section 4)
       - name: Date the build by the commit
         run: |
           t=$(git log -1 --format=%ct)
@@ -483,39 +485,87 @@ jobs:
       - name: Build and pack the AppImage
         env:
           GH_TOKEN: ${{ github.token }}
+          GLIBC_MAX: ${{ matrix.glibc }}
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
           cmake --build build
           QMAKE="$QT_ROOT_DIR/bin/qmake" bash packaging/linux/make-appimage.sh "$VERSION" build dist
 
+      - name: Upload the AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/havne-${{ env.VERSION }}-${{ matrix.arch }}.AppImage*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Core's packages and the wheel need no Qt, so both architectures build
+  # them on 22.04 (glibc 2.35), as ci.yml's linux-packages
+  linux-core:
+    needs: gate
+    name: linux-core (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, glibc: '2.35' }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, glibc: '2.35' }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash   # -eo pipefail
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install the build's packages
+        run: sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev ninja-build dpkg-dev
+
+      # The commit's time, so a rebuild of the tag matches (ADR-0035 section 4)
+      - name: Date the build by the commit
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
       - name: Build the core packages
+        env:
+          GLIBC_MAX: ${{ matrix.glibc }}
         run: bash packaging/linux/make-core-packages.sh "$VERSION" build-packages dist
+
+      - id: py
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          update-environment: false
 
       # The packages' tree built the shared core too, reproducibly and
       # with -g: the wheel takes it with its debug info stripped (the
-      # build ID stays). manylinux_2_39 is this runner's glibc, 24.04's;
+      # build ID stays). The manylinux tag is this runner's glibc;
       # make_wheel.py refuses a library that needs a later one or links
       # a library manylinux leaves out
       - name: The wheel
         env:
           ECUIO_PYTEST_REQUIRED: '1'   # check_wheel.py fails, never skips
+          PY: ${{ steps.py.outputs.python-path }}
+          GLIBC: ${{ matrix.glibc }}
         run: |
-          python3 -c 'import sys; assert sys.version_info >= (3, 11), sys.version'
+          tag="manylinux_${GLIBC//./_}_$(uname -m)"
           lib="$RUNNER_TEMP/$(basename "$(readlink -f build-packages/core/libecuio.so)")"
           cp "$(readlink -f build-packages/core/libecuio.so)" "$lib"
           strip --strip-debug "$lib"
-          python3 packaging/python/make_wheel.py build --version "$VERSION" --library "$lib" \
-            --platform-tag "manylinux_2_39_$(uname -m)" --out dist
-          python3 packaging/python/check_wheel.py dist/havne-*-py3-none-manylinux_2_39_"$(uname -m)".whl
+          "$PY" packaging/python/make_wheel.py build --version "$VERSION" --library "$lib" \
+            --platform-tag "$tag" --out dist
+          "$PY" packaging/python/check_wheel.py dist/havne-*-py3-none-"$tag".whl
 
       - name: Upload the Linux files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-${{ matrix.arch }}
+          name: linux-core-${{ matrix.arch }}
           path: |
-            dist/havne-${{ env.VERSION }}-linux-${{ matrix.arch }}.AppImage*
             dist/havne-core*
-            dist/havne-*-py3-none-manylinux_2_39_${{ matrix.arch }}.whl*
+            dist/havne-*-py3-none-manylinux_*_${{ matrix.arch }}.whl*
           if-no-files-found: error
           retention-days: 1
 
@@ -564,6 +614,31 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The unsigned iOS .ipa and the macOS app: the workflows ci.yml's
+  # ios-build and macos-app call, so the release ships what CI built and
+  # checked. Neither reads a secret or saves a cache.
+  ios:
+    needs: gate
+    uses: ./.github/workflows/ios-ipa.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+      version: ${{ needs.gate.outputs.version }}
+      file: havne-${{ needs.gate.outputs.version }}-ios-arm64-unsigned.ipa
+      artifact: ios
+      retention_days: 1
+      components: true
+
+  macos-app:
+    needs: gate
+    uses: ./.github/workflows/macos-app.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+      version: ${{ needs.gate.outputs.version }}
+      file: havne-${{ needs.gate.outputs.version }}-macos-arm64.zip
+      artifact: macos-app
+      retention_days: 1
+      components: true
+
   # The Windows build twice from the tag, byte for byte (ADR-0035)
   repro:
     needs: gate
@@ -572,7 +647,7 @@ jobs:
       ref: ${{ inputs.tag || github.ref_name }}
 
   publish:
-    needs: [gate, windows, android, linux, macos, repro]
+    needs: [gate, windows, android, linux, linux-core, macos, ios, macos-app, repro]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -607,12 +682,12 @@ jobs:
             echo "ZIP=dist/havne-$VERSION-windows-x64.zip"
             echo "SYMBOLS=dist/havne-$VERSION-windows-x64-symbols.zip"
             echo "APK=dist/havne-$VERSION-android-arm64-v8a.apk"
-            echo "APPIMAGE=dist/havne-$VERSION-linux-x86_64.AppImage"
+            echo "APPIMAGE=dist/havne-$VERSION-x86_64.AppImage"
             echo "DEB=dist/havne-core_${VERSION}_amd64.deb"
             echo "DBGSYM=dist/havne-core-dbgsym_${VERSION}_amd64.deb"
             echo "TARBALL=dist/havne-core-$VERSION-linux-x86_64.tar.gz"
             echo "DEBUG_TARBALL=dist/havne-core-$VERSION-linux-x86_64-debug.tar.gz"
-            echo "APPIMAGE_ARM=dist/havne-$VERSION-linux-aarch64.AppImage"
+            echo "APPIMAGE_ARM=dist/havne-$VERSION-aarch64.AppImage"
             echo "DEB_ARM=dist/havne-core_${VERSION}_arm64.deb"
             echo "DBGSYM_ARM=dist/havne-core-dbgsym_${VERSION}_arm64.deb"
             echo "TARBALL_ARM=dist/havne-core-$VERSION-linux-aarch64.tar.gz"
@@ -624,9 +699,11 @@ jobs:
             # the wheels carry the version as PEP 440 spells it: 0.6.0rc1
             wheel="dist/havne-${VERSION/-rc/rc}-py3-none"
             echo "WHEEL_WIN=$wheel-win_amd64.whl"
-            echo "WHEEL_LINUX=$wheel-manylinux_2_39_x86_64.whl"
-            echo "WHEEL_LINUX_ARM=$wheel-manylinux_2_39_aarch64.whl"
+            echo "WHEEL_LINUX=$wheel-manylinux_2_35_x86_64.whl"
+            echo "WHEEL_LINUX_ARM=$wheel-manylinux_2_35_aarch64.whl"
             echo "WHEEL_MACOS=$wheel-macosx_13_0_arm64.whl"
+            echo "IPA=dist/havne-$VERSION-ios-arm64-unsigned.ipa"
+            echo "MACOS_APP=dist/havne-$VERSION-macos-arm64.zip"
           } >> "$GITHUB_ENV"
 
       # The AppImage runtime links libfuse statically: LGPL-2.1 section 6
@@ -645,7 +722,8 @@ jobs:
         run: |
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 packaging/sbom.py build \
             --version "$VERSION" --tag "$TAG" --out "$SBOM" "$ZIP" "$APK" "$APPIMAGE" "$DEB" "$TARBALL" \
-            "$APPIMAGE_ARM" "$DEB_ARM" "$TARBALL_ARM" "$WHEEL_WIN" "$WHEEL_LINUX" "$WHEEL_LINUX_ARM" "$WHEEL_MACOS"
+            "$APPIMAGE_ARM" "$DEB_ARM" "$TARBALL_ARM" "$WHEEL_WIN" "$WHEEL_LINUX" "$WHEEL_LINUX_ARM" "$WHEEL_MACOS" \
+            "$IPA" "$MACOS_APP"
           python3 -m venv "$RUNNER_TEMP/spdx"
           "$RUNNER_TEMP/spdx/bin/pip" install --require-hashes -r .github/spdx-requirements.txt
           "$RUNNER_TEMP/spdx/bin/pyspdxtools" -i "$SBOM"
@@ -656,7 +734,8 @@ jobs:
             "${DEB#dist/}" "${DBGSYM#dist/}" "${TARBALL#dist/}" "${DEBUG_TARBALL#dist/}" \
             "${APPIMAGE_ARM#dist/}" "${DEB_ARM#dist/}" "${DBGSYM_ARM#dist/}" "${TARBALL_ARM#dist/}" \
             "${DEBUG_TARBALL_ARM#dist/}" "${WHEEL_WIN#dist/}" "${WHEEL_LINUX#dist/}" \
-            "${WHEEL_LINUX_ARM#dist/}" "${WHEEL_MACOS#dist/}" "${SBOM#dist/}" \
+            "${WHEEL_LINUX_ARM#dist/}" "${WHEEL_MACOS#dist/}" "${IPA#dist/}" "${MACOS_APP#dist/}" \
+            "${SBOM#dist/}" \
             "${FUSE_SOURCE#dist/}" "${RUNTIME_SOURCE#dist/}" \
             > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
@@ -684,6 +763,8 @@ jobs:
             ${{ env.WHEEL_LINUX }}
             ${{ env.WHEEL_LINUX_ARM }}
             ${{ env.WHEEL_MACOS }}
+            ${{ env.IPA }}
+            ${{ env.MACOS_APP }}
             ${{ env.FUSE_SOURCE }}
             ${{ env.RUNTIME_SOURCE }}
 
@@ -706,6 +787,8 @@ jobs:
             ${{ env.WHEEL_LINUX }}
             ${{ env.WHEEL_LINUX_ARM }}
             ${{ env.WHEEL_MACOS }}
+            ${{ env.IPA }}
+            ${{ env.MACOS_APP }}
 
       # The same signed provenance (a Sigstore bundle) as one release
       # file. OpenSSF Scorecard's Signed-Releases check reads release
@@ -722,6 +805,7 @@ jobs:
           files=("$ZIP" "$SYMBOLS" "$APK" "$APPIMAGE" "$DEB" "$DBGSYM" "$TARBALL" "$DEBUG_TARBALL"
             "$APPIMAGE_ARM" "$DEB_ARM" "$DBGSYM_ARM" "$TARBALL_ARM" "$DEBUG_TARBALL_ARM"
             "$WHEEL_WIN" "$WHEEL_LINUX" "$WHEEL_LINUX_ARM" "$WHEEL_MACOS"
+            "$IPA" "$MACOS_APP"
             "$SBOM" "$FUSE_SOURCE" "$RUNTIME_SOURCE" dist/SHA256SUMS.txt "dist/havne-$VERSION.intoto.jsonl")
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber

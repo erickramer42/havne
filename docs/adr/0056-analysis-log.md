@@ -1323,3 +1323,31 @@ focus is linear in the defs.
 - **Times** are the batches' `timestamp_us`, the clock `frames.csv`'s `timestamp_us` gives (each channel's monotonic; the first value's time is the least over channels).
 - **Percentiles** read at a bucket's top: eighth octaves from 2^10 us (1 ms) to 2^26 us (67 s), so at most 12.5% above the true interval and never above the signal's maximum; the minimum and maximum are exact. The same bound as the reply timing report's (ADR-0042).
 - **The lines:** `{"type":"interval", signal, key, values, p50_ms, p99_ms, min_ms, max_ms}` (the times null for a signal with one value in the window); `{"type":"summary", from_s, span_s, from_us, to_us, short_window, signals, single, silent, values, values_per_s, sweeps_per_s, frames_per_s, p50_ms, worst_p50_ms, worst: {signal, key}, worst_p99_ms}`. `from_s` is seconds after the first value; `from_us` and `to_us` are on `frames.csv`'s clock, so a reader can line the window up with the recording or a bus capture. `signals` answered in the window, `single` of them with one value (left out of the interval figures), `silent` (with picks only) the picks that never answered. `sweeps_per_s` is `values_per_s` over `signals`; `p50_ms` the median of the signals' P50s (the lower of two middles). Rates and seconds to a thousandth; a rate is null for a window of no time.
+
+Note of 2026-12-01: cases are folded into tables.
+`CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule` holds
+`.WideColumnsSparseAlikeAllKeepTheRule`,
+`.WideTwoSparseColumnsBesideOneLeaveTheRuleBoth`,
+`.WideAOneSampleColumnHoldsNoRowUp`,
+`.WideAOneSampleColumnLeavesTheBoundAsItIs` and
+`.WideASparseColumnMakesTheRowsOnceTheRestStop` as its rows.
+`RecordingViewTest.ANewerMeansAskReplacesAPassThatGaveWay` holds
+`.ANewerMeansAskTakenWithTheAskAPassGaveWayToReplacesIt` and
+`.ACloseEndsAMeansPassThatGaveWay` as its later parts, and
+`.ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone` holds
+`.ANewerStretchesAskStalesTheOlderPass` and
+`.AStretchesAskThatCantStartLeavesTheOlderPassAlone`, each part with a
+view of its own over one dense recording.
+
+Note of 2026-12-01 (second): the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ExportEstimateSizesTheWideCsv` is the `export-estimate.jsonl` row of `CliGoldenTest.FramesReadsAStretchAsRecorded`.
+
+Note of 2026-12-01 (third): `CliTransferRunTest.csv` and `.csv-guess` are modes `csv` of `CliTransferRunTest.exports` and `csv-guess` of `CliTransferRunTest.imports`; see ADR-0054's note of the same date.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CsvExportTest.WideASlowColumnsIntervalSetsItsSilence` is part of
+`CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`;
+`CsvExportTest.WideAFarSparserColumnPacesNoSweep` is part of
+`CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`;
+`CsvExportTest.WideTheSparseBoundIsSixteenTimesTheOthersInterval` is
+part of `CsvExportTest.WideSparseColumnsKeepOrLeaveTheRule`.

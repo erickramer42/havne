@@ -1,0 +1,210 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+pragma ComponentBehavior: Bound
+
+Rectangle {
+    id: root
+    property var plan: ({})
+    property string kind: ""
+    property var lines: []
+    property var copies: []
+    property var runState: ({})
+    property bool running: false
+    property bool fileOffered: true
+    property string note: ""
+    property string pickedFile: ""
+    signal startChosen(var ask)
+    signal cancelChosen()
+    signal closeChosen()
+    signal fileWanted()
+
+    readonly property var sources: {
+        const out = []
+        for (const c of copies) {
+            if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
+                out.push({ key: "copy", name: c.name, label: c.name })
+        }
+        if (kind === "flash")
+            out.push({ key: "own", name: "", label: qsTr("No copy: I keep my own restore, so every sector is written") })
+        if (kind === "restore" && fileOffered)
+            out.push({ key: "file", name: "", label: qsTr("A file...") })
+        return out
+    }
+    readonly property bool needsSource: kind === "flash" || kind === "restore"
+    readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
+                                  ? sources[sourceBox.currentIndex] : null
+    readonly property bool sourceReady: !needsSource || (source !== null
+                                        && (source.key !== "file" || pickedFile !== ""))
+
+    function primaryWords() {
+        switch (kind) {
+        case "dump": return qsTr("Copy this module's memory")
+        case "flash": return qsTr("Flash this module")
+        case "restore": return qsTr("Restore this module")
+        default: return qsTr("Recover this module")
+        }
+    }
+    function titleWords() {
+        const name = plan.title !== undefined && plan.title !== "" ? plan.title : (plan.id ?? "")
+        switch (kind) {
+        case "dump": return qsTr("Copy the memory of ECU %1: %2").arg(plan.ecu ?? "").arg(name)
+        case "flash": return qsTr("Flash ECU %1: %2").arg(plan.ecu ?? "").arg(name)
+        case "restore": return qsTr("Restore ECU %1: %2").arg(plan.ecu ?? "").arg(name)
+        default: return qsTr("Recover ECU %1: %2").arg(plan.ecu ?? "").arg(name)
+        }
+    }
+    function ask() {
+        const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
+                    battery: batteryBox.checked, confirmed: true }
+        if (kind === "flash") {
+            a.own = source.key === "own"
+            if (source.key === "copy")
+                a.copy = source.name
+        } else if (kind === "restore") {
+            if (source.key === "file") {
+                a.kind = "restore_file"
+                a.image = pickedFile
+            } else {
+                a.image = source.name
+            }
+        }
+        return a
+    }
+    function progressText() {
+        const s = runState
+        if (s.phase === undefined || s.phase === "")
+            return ""
+        const sectors = s.sectors > 0 ? qsTr(" · sector %1 of %2").arg(s.sectorsDone).arg(s.sectors) : ""
+        return qsTr("%1 · %2 %").arg(s.phase).arg(s.percent ?? 0) + sectors
+    }
+
+    implicitHeight: body.implicitHeight + 2 * Theme.pageMargin
+    radius: Theme.radius
+    color: Theme.surface
+    border.width: 1
+    border.color: kind === "dump" ? Theme.outline : Theme.warning
+
+    ColumnLayout {
+        id: body
+        anchors.fill: parent
+        anchors.margins: Theme.pageMargin
+        spacing: 10
+
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationTitle"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.titleWords()
+            font.weight: Font.DemiBold
+            color: Theme.text
+        }
+        Repeater {
+            model: root.lines
+            Label {
+                id: line
+                required property var modelData
+                textFormat: Text.PlainText
+                objectName: "operationLine_" + modelData.key
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: modelData.words
+                color: modelData.action ? Theme.warning : Theme.text
+            }
+        }
+        ColumnLayout {
+            visible: root.needsSource && !root.running
+            Layout.fillWidth: true
+            spacing: 4
+            Label {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.kind === "flash" ? qsTr("The module's current copy, from Backups") : qsTr("What to write back")
+                color: Theme.textDim
+                font.pixelSize: Theme.fontCaption
+            }
+            PlainComboBox {
+                id: sourceBox
+                objectName: "operationSource"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                model: root.sources.map(s => s.label)
+                onActivated: {
+                    if (root.sources[currentIndex].key === "file")
+                        root.fileWanted()
+                }
+            }
+            Label {
+                textFormat: Text.PlainText
+                objectName: "operationFile"
+                visible: root.source !== null && root.source.key === "file"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideMiddle
+                text: root.pickedFile !== "" ? root.pickedFile : qsTr("No file chosen")
+                color: Theme.textDim
+            }
+        }
+        ThemedCheckBox {
+            id: parkedBox
+            objectName: "operationParked"
+            visible: !root.running
+            Layout.fillWidth: true
+            text: qsTr("The vehicle is parked, its engine off and the ignition on")
+        }
+        ThemedCheckBox {
+            id: batteryBox
+            objectName: "operationBattery"
+            visible: !root.running && root.kind !== "dump"
+            Layout.fillWidth: true
+            text: qsTr("A battery support unit holds the voltage")
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationProgress"
+            visible: text !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.running ? root.progressText() : ""
+            color: Theme.text
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationNote"
+            visible: text !== ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.Wrap
+            text: root.note
+            color: Theme.warning
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.spacing
+            ThemedButton {
+                objectName: "operationStart"
+                visible: !root.running
+                highlighted: true
+                text: root.primaryWords()
+                enabled: parkedBox.checked && root.sourceReady
+                onClicked: root.startChosen(root.ask())
+            }
+            ThemedButton {
+                objectName: "operationCancel"
+                visible: root.running
+                text: qsTr("Cancel")
+                onClicked: root.cancelChosen()
+            }
+            ThemedButton {
+                objectName: "operationClose"
+                visible: !root.running
+                text: qsTr("Close")
+                onClicked: root.closeChosen()
+            }
+        }
+    }
+}

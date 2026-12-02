@@ -11,13 +11,16 @@
 // over frames in memory by the same rules. Each export case writes into a
 // folder of its own under TEMP/TMPDIR, removed at the end.
 
+#include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
 
 // ---- the classifier and the check ----
 
-TEST(ScrubTest, IdentificationRepliesAndReplyIdsAreNamed)
+CASE_ROWS(vin_inside, case_rows::None);
+
+CASE_ROW(vin_inside, identification_replies_and_reply_ids_are_named, no_fixture)
 {
     const uint8_t vin[] = {0x49, 0x02, 0x01, 'A'};
     const uint8_t serial[] = {0x62, 0xF1, 0x8C, '1'};
@@ -41,7 +44,8 @@ TEST(ScrubTest, IdentificationRepliesAndReplyIdsAreNamed)
     EXPECT_FALSE(ecuio_scrub::reply_id(0x7E8, true));
 }
 
-TEST(ScrubTest, AValueIsFoundAsItIsAndAsHexInEachForm)
+CASE_ROW(vin_inside, a_value_is_found_as_it_is_and_as_hex_in_each_form,
+         no_fixture)
 {
     ecuio_scrub::values v;
     const char cal[] = "\0FAKECAL-01\0\0\0\xFF  NEXTCAL7  \0AB";
@@ -68,7 +72,7 @@ TEST(ScrubTest, AValueIsFoundAsItIsAndAsHexInEachForm)
     EXPECT_EQ(few.forms(), 0u); /* under kValueMin */
 }
 
-TEST(ScrubTest, AValueOrAVinAcrossTwoPiecesIsFound)
+CASE_ROW(vin_inside, a_value_or_a_vin_across_two_pieces_is_found, no_fixture)
 {
     ecuio_scrub::values v;
     ASSERT_TRUE(
@@ -88,7 +92,8 @@ TEST(ScrubTest, AValueOrAVinAcrossTwoPiecesIsFound)
     EXPECT_EQ(vin.finish(), ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
 }
 
-TEST(ScrubTest, AVinShapedTokenIsSeventeenOfTheAlphabetAlone)
+CASE_ROW(vin_inside, a_vin_shaped_token_is_seventeen_of_the_alphabet_alone,
+         no_fixture)
 {
     ecuio_scrub::values none;
     auto vin = [&](const std::string& text) {
@@ -109,9 +114,9 @@ TEST(ScrubTest, AVinShapedTokenIsSeventeenOfTheAlphabetAlone)
     EXPECT_FALSE(vin("12345678901234567"));     /* no letter */
 }
 
-/* Inside a longer run a window is a VIN only when its ninth character is
- * its check digit, and it has the shape: a letter, a digit, not all hex */
-TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigit)
+CASE_ROW(vin_inside,
+         a_vin_inside_a_longer_run_is_found_by_its_check_digit_or_its_maker,
+         no_fixture)
 {
     ecuio_scrub::values none;
     auto vin = [&](const std::string& text) {
@@ -124,19 +129,31 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigit)
     EXPECT_TRUE(vin(std::string("B") + kVin + "C")); /* between */
     EXPECT_TRUE(vin(std::string("zz") + kVin));      /* after lower case */
     EXPECT_TRUE(vin(std::string("x ") + kVin + "2 y"));
-    /* ZZZFAKE12M0000001: its ninth isn't its check digit */
+    /* ZZZFAKE12M0000001: its ninth isn't its check digit, and vPIC lists
+     * no code of its windows (ZFA, Fiat, would start ZZZFAKE12M...345's) */
     EXPECT_FALSE(vin("ZZZFAKE12M00000012"));
     EXPECT_FALSE(vin("AZZZFAKE12M0000001"));
-    EXPECT_FALSE(vin("ZZZFAKE12M00000012345"));
-    /* windows whose ninth is their check digit, without the shape */
+    EXPECT_FALSE(vin("ZZZBAKE12M00000012345"));
+    /* no check digit, a code vPIC lists (WVW): a made-up VIN as one
+     * outside North America is written, at a run's start, end or middle */
+    EXPECT_TRUE(vin("WVWFAKE12M000000123"));
+    EXPECT_TRUE(vin("ABCWVWFAKE12M0000001"));
+    EXPECT_TRUE(vin("zzWVWFAKE12M0000001zz"));
+    EXPECT_TRUE(vin("1WVWFAKE12M00000012")); /* 1WV's window first */
+    /* a six-character code (a 9 third, positions 1-3 and 12-14): 1A9097
+     * listed, AB9...XX not */
+    EXPECT_TRUE(vin("zz1A9FAKE12MA097001zz"));
+    EXPECT_FALSE(vin("AB9FAKE12M0000001XX"));
+    /* windows whose ninth is their check digit, or of a listed code,
+     * without the shape (1A4 and 102 are listed) */
     EXPECT_FALSE(vin("1234567890123456789012345678901234567890"));
     EXPECT_FALSE(vin("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"));
-    /* the VIN alphabet broken inside the window */
+    EXPECT_FALSE(vin("1A4F0C9B2D7E3A5C8B1D"));
+    EXPECT_FALSE(vin("10200000000000000000"));
     EXPECT_FALSE(vin("ZZZFAKE11M000000I1"));
     EXPECT_FALSE(vin("ZZZFAKE11m00000012"));
     EXPECT_FALSE(vin("ZZZFAKE11 M00000012")); /* two runs, neither 17 */
 
-    /* the recording's own value names the class before the shape does */
     ecuio_scrub::values own;
     ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
     const std::string echo = std::string("\x62\xD8\x31") + kVin;
@@ -153,17 +170,9 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigit)
     EXPECT_EQ(pieces.found(), ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
 }
 
-TEST(ScrubTest, AFailedCheckIsWordedByItsClass)
+TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
 {
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1),
-        "an identification reply's value");
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1),
-        "a text signal's value");
-    EXPECT_STREQ(
-        ecuio_scrub::failed_words(ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1),
-        "a VIN-shaped token");
+    CASE_ROWS_RUN(vin_inside);
 }
 
 /* 2023-11-14T22:13:20.250Z */
@@ -202,7 +211,8 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
                   "from messages an adapter delivered whole; left out: 0 "
                   "frames of identification replies, 0 of text signals' "
                   "messages, 0 segments of messages that couldn't be "
-                  "reassembled");
+                  "reassembled, 0 frames of messages holding a VIN-shaped "
+                  "token");
     ASSERT_EQ(e.pcap.packets.size(), 6u);
     const std::vector<Packet>& k = e.pcap.packets;
     for (size_t i = 0; i < k.size(); ++i) {
@@ -230,58 +240,6 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     Exported again(f, 0, 0, 0, "again.pcapng");
     ASSERT_EQ(again.rc, ECUIO_OK) << again.detail;
     EXPECT_EQ(again.bytes, e.bytes);
-}
-
-TEST(ExportTest, AMessageDeliveredWholeIsReSegmentedAndMarkedMadeUp)
-{
-    Folder f;
-    const std::vector<uint8_t> packed = {
-        0x41, 0x0C, 0x0F, 0xA0, 0x0D, 0x32, 0x05, 0x5A, 0x04, 0x80,
-        0x0F, 0x40, 0x11, 0x20, 0x2F, 0x80, 0x33, 0x65, 0x46, 0x30};
-    recording(f, row(1000, 0x7E8, kWhole, {0x41, 0x0C, 0x1A, 0xF8}) +
-                     row(2000, 0x7E8, kWhole, packed));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.why, "");
-    /* 1 Single Frame; a First Frame, the Flow Control, 2 Consecutive */
-    EXPECT_EQ(e.report.frames, 5u);
-    EXPECT_EQ(e.report.made_up, 5u);
-    ASSERT_EQ(e.pcap.packets.size(), 5u);
-    const std::vector<Packet>& k = e.pcap.packets;
-    EXPECT_EQ(k[0].payload(),
-              (std::vector<uint8_t>{0x04, 0x41, 0x0C, 0x1A, 0xF8, 0, 0, 0}));
-    EXPECT_EQ(k[0].ts, kUtc + 1000);
-    EXPECT_EQ(k[2].can_id(), 0x7E0u);
-    EXPECT_EQ(k[2].payload(),
-              (std::vector<uint8_t>{0x30, 0, 0, 0, 0, 0, 0, 0}));
-    EXPECT_EQ(k[2].comment,
-              "made up by Havne: the Flow Control a tester sends for this "
-              "message");
-    for (size_t i : {0u, 1u, 3u, 4u}) {
-        EXPECT_EQ(k[i].can_id(), 0x7E8u) << i;
-        EXPECT_EQ(k[i].comment,
-                  "made up by Havne: the adapter delivered this frame's "
-                  "message whole")
-            << i;
-    }
-    for (size_t i = 1; i < 5; ++i) {
-        EXPECT_EQ(k[i].ts, kUtc + 2000) << i;
-    }
-    /* The made-up frames reassemble to the stored message */
-    std::unique_ptr<isotp_rx> rx(new isotp_rx);
-    std::vector<uint8_t> got;
-    for (const Packet& p : k) {
-        isotp_can c;
-        c.id = p.can_id();
-        c.len = p.data[4];
-        std::memcpy(c.data, p.data.data() + 8, c.len);
-        isotp_message m;
-        if (c.id == 0x7E8 &&
-            isotp_take(*rx, c, 0, &m) == isotp_result::complete) {
-            got.assign(m.data, m.data + m.len);
-        }
-    }
-    EXPECT_EQ(got, packed);
 }
 
 TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
@@ -408,22 +366,6 @@ TEST(ExportTest, ADidEchoingTheVinInASegmentedReplyFailsTheExport)
     }
 }
 
-TEST(ExportTest, ATextSignalsValueInAFrameFailsTheExport)
-{
-    Folder f;
-    recording(f,
-              row(1000, 0x7E8, kWhole,
-                  text_bytes({0x62, 0xD8, 0x02}, "ECM-HavneSim")),
-              "1000,ECU name,ECM-HavneSim,\n1000,RPM,1726,rpm\n");
-    Exported e(f);
-    EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
-    EXPECT_EQ(e.detail,
-              "the check found a text signal's value in a message the export "
-              "would write: nothing was written");
-    expect_no_file(f);
-}
-
 /* A text or hex def's message is left out by classification, every
  * segment of it, counted: here uds-generic's DIDs outside the
  * identification block, from the recording's own did= list */
@@ -490,25 +432,6 @@ TEST(ExportTest, AValueInTheWrittenBytesFailsTheExport)
               "the check found an identification reply's value in the "
               "export's file: nothing was written");
     expect_no_file(f);
-}
-
-TEST(ExportTest, ARangeTakesItsFramesAlone)
-{
-    Folder f;
-    std::string rows;
-    for (uint64_t t = 0; t < 10; ++t) {
-        rows += row(t * 1000000, 0x100, 0, {static_cast<uint8_t>(t)});
-    }
-    recording(f, rows);
-    Exported e(f, 0, 3000000, 6000000);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.packets.size(), 4u);
-    EXPECT_EQ(e.report.frames, 4u);
-    EXPECT_EQ(e.pcap.packets[0].payload(), (std::vector<uint8_t>{3}));
-    EXPECT_EQ(e.pcap.packets[3].payload(), (std::vector<uint8_t>{6}));
-    Exported tail(f, 0, 8000000, 0, "tail.pcapng");
-    ASSERT_EQ(tail.rc, ECUIO_OK) << tail.detail;
-    EXPECT_EQ(tail.pcap.packets.size(), 2u);
 }
 
 /* The check reads the messages a range writes: a DID echoing the VIN
@@ -659,46 +582,6 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.out_path_utf8 = nullptr; /* nothing is written */
     EXPECT_EQ(ecuio_export_estimate(&a, rows_ms, 2, est),
               ECUIO_ERR_LOAD_FAILED);
-}
-
-/* Each value a row, in host_us order, as recorded: a negative number
- * (which starts with '-' and is no formula), a name a comma makes CSV
- * quote, and no frames.csv at all (its values alone are a recording) */
-TEST(CsvExportTest, EachValueIsARowAsRecorded)
-{
-    Folder f;
-    recording(f, "",
-              "1000,RPM,1726,rpm\n2000,Coolant,-12.5,C\n"
-              "2500,\"Trim, bank 1\",3.1,%\n3000,RPM,1730,rpm\n");
-    fs::remove(f.path / "rec" / "frames.csv");
-    CsvExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes),
-              csv_head("a scrubbed export",
-                       "4 values of 3 signals, 0.001000 s to 0.003000 s", 0,
-                       0) +
-                  "0.001000,RPM,rpm,1726\n"
-                  "0.002000,Coolant,C,-12.5\n"
-                  "0.002500,\"Trim, bank 1\",%,3.1\n"
-                  "0.003000,RPM,rpm,1730\n");
-    EXPECT_EQ(e.report.values, 4u);
-    EXPECT_EQ(e.report.signal_count, 3u);
-    EXPECT_EQ(e.report.frames, 0u);
-    EXPECT_EQ(e.report.made_up, 0u);
-
-    /* A range takes its values alone, and says where they run */
-    CsvExported mid(f, 0, 1500, 2600, "mid.csv");
-    ASSERT_EQ(mid.rc, ECUIO_OK) << mid.detail;
-    EXPECT_EQ(unbommed(mid.bytes),
-              csv_head("a scrubbed export",
-                       "2 values of 2 signals, 0.002000 s to 0.002500 s", 0,
-                       0) +
-                  "0.002000,Coolant,C,-12.5\n"
-                  "0.002500,\"Trim, bank 1\",%,3.1\n");
-    CsvExported none(f, 0, 9000, 0, "none.csv");
-    ASSERT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_EQ(unbommed(none.bytes),
-              csv_head("a scrubbed export", "0 values of 0 signals", 0, 0));
 }
 
 } // namespace

@@ -8,7 +8,116 @@
 
 namespace cmd {
 
-void usage(FILE* to)
+namespace {
+
+// stream's paragraph, after the synopsis
+void usage_stream(FILE* to)
+{
+    std::fprintf(
+        to,
+        "stream   opens the session <uri> names (mock://, replay://, "
+        "elm327://,\n"
+        "         j2534:// on Windows, socketcan:// on Linux) and writes its\n"
+        "         frames as JSON lines;\n"
+        "         --values adds the values its profile decodes. Ends at "
+        "Ctrl+C,\n"
+        "         after N frames, after S seconds, or at a replay's last "
+        "frame;\n"
+        "         --until-scanned also once uds-generic's did= ranges are "
+        "asked.\n"
+        "         --record writes the session to a folder of its own in "
+        "<folder>\n"
+        "         (frames.csv, signals.csv, events.log), named for when it\n"
+        "         started and the --label; each line typed meanwhile marks "
+        "it.\n"
+        "         --signals loads a signal file (stream and sim alike): its\n"
+        "         profile, user.<name>, is the URI's when it names none.\n"
+        "         A replay:// with neither reads with its recording's own\n"
+        "         signals.json when its hash still matches and the URI\n"
+        "         selects the recorded profile or none.\n"
+        "         --conditions attaches a condition file: a conditions\n"
+        "         line says which of its conditions the session can judge,\n"
+        "         and a condition line follows each change, at its own time;\n"
+        "         the end line's conditions_dropped counts the changes whose\n"
+        "         line was dropped, with its frame or alone. The conditions\n"
+        "         line comes again when a condition's signal turns out not\n"
+        "         received, or arrives after all. A replay:// with no\n"
+        "         --conditions judges by its recording's own conditions.json\n"
+        "         when its hash still matches (the line's source says\n"
+        "         recording).\n"
+        "         --plugin loads a plugin (a folder or a packed file) and\n"
+        "         registers its variants as plugin.<id>.<variant>; the URI's\n"
+        "         profile= names the one to read. A plugin that talks to\n"
+        "         a car (elm327://, j2534://) runs only with your consent\n"
+        "         in the store (--consent-store names another than the\n"
+        "         app's), and the session line says it. Without one a\n"
+        "         terminal shows the terms and asks, recording your yes;\n"
+        "         a script gives --consent <fingerprint> (the 64 digits,\n"
+        "         or 8 or more of its first) or runs plugins consent\n"
+        "         first. log, dump, flash, restore and recover take it\n"
+        "         the same way.\n"
+        "         --together reads profiles as one set, merged in the\n"
+        "         order named: obd2 (its signals) or obd2-modules (its\n"
+        "         modules alone, so the emissions codes are still read),\n"
+        "         a --plugin's variants and --signals files' profiles;\n"
+        "         --plugin and --signals may then each be given more than\n"
+        "         once. The session line names them and the merged set, a\n"
+        "         note line follows for each thing the merge did, and no\n"
+        "         plugin's code runs. log, sim and view --frames take it\n"
+        "         the same way.\n"
+        "         --unlock asks one security access level of one module the\n"
+        "         plugin's code talks to (its ECU id and the level in hex,\n"
+        "         one the plugin declares for it): once, when the code\n"
+        "         talks, never again in the run. An unlock line says how\n"
+        "         core took it, and a conversation line follows each change\n"
+        "         of a module's report (state, level, outcome, failed\n"
+        "         attempts, delay left). The attempts are counted in the\n"
+        "         app's security.json, or the --security-store named, by\n"
+        "         the module's serial, else the car's VIN, else --vehicle.\n"
+        "         --pick ranked asks only the profile's ranked signals (the\n"
+        "         ones a UI plots first: the app's default pick without its\n"
+        "         gauges and ticks), and a focus line names them; a profile\n"
+        "         that ranks none, a session that asks nothing (the mock, a\n"
+        "         replay) and a pick core refuses leave the whole set asked,\n"
+        "         said on standard error; a profile asked only what is\n"
+        "         picked (a car-sized set) asks none then.\n"
+        "         An adapter or a CAN interface holds the computer from\n"
+        "         sleeping on its idle timer until the end, and the session\n"
+        "         line says so (awake); --allow-sleep lets it sleep. A closed\n"
+        "         lid still sleeps it. log holds it the same way.\n");
+}
+
+// log's paragraph, after stream's
+void usage_log(FILE* to)
+{
+    std::fprintf(
+        to,
+        "log      records the session <uri> names to a folder of its own in\n"
+        "         <folder>, as stream --record does, asking only the signals\n"
+        "         --signal names (every one with none) so each is read as\n"
+        "         often as the bus allows; export then takes those columns\n"
+        "         by itself. --pick ranked adds the profile's ranked signals\n"
+        "         to them, the recording naming them a pick, not a log's\n"
+        "         focus; on a profile that ranks none or a session that asks\n"
+        "         nothing it adds none (no names: the whole set, but a\n"
+        "         profile asked only what is picked needs --signal or\n"
+        "         --conditions). Writes a\n"
+        "         log line every 10 s with the recording's size, no frames\n"
+        "         or values. Runs until Ctrl+C, S seconds, a failed recording\n"
+        "         or a replay's last frame; a lost link is logged and waited\n"
+        "         out. --signals, --plugin and --conditions as stream's: the\n"
+        "         recording holds the conditions' copy and each change, and\n"
+        "         no condition line is written; a replay's own copy is\n"
+        "         stream's alone. --armed writes only around the conditions\n"
+        "         with record: a folder per window, from the condition's\n"
+        "         before ahead of it to its after past the end, a recording\n"
+        "         line as each opens (its folder) and as the log is armed\n"
+        "         again; a file with no enabled condition that records is\n"
+        "         refused at the start.\n");
+}
+
+// stream's and log's lines of the synopsis, its first
+void usage_stream_log_synopsis(FILE* to)
 {
     std::fprintf(
         to,
@@ -16,22 +125,203 @@ void usage(FILE* to)
         "                         [--until-scanned] [--record <folder> "
         "[--label <name>]]\n"
         "                         [--signals <file> | --plugin <pkg>]\n"
+        "                         [--together <profiles> [--plugin <pkg>]...\n"
+        "                         [--signals <file>]...]\n"
         "                         [--conditions <file>] [--pick ranked]\n"
+        "                         [--allow-sleep] [--consent-store <path>]\n"
+        "                         [--consent <fingerprint>]\n"
+        "                         [--unlock <ecu>:<level> [--security-store "
+        "<path>]\n"
+        "                         [--vehicle <label>]]\n"
         "       havne-cli log <uri> <folder> [--signal <name>]... "
         "[--pick ranked]\n"
         "                      [--min-sweep <ms>] [--label <name>] "
         "[--seconds S]\n"
         "                      [--signals <file> | --plugin <pkg>] "
         "[--conditions <file>\n"
-        "                      [--armed]]\n"
+        "                      [--armed]] [--allow-sleep] "
+        "[--consent-store <path>]\n"
+        "                      [--consent <fingerprint>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]\n");
+}
+
+// plugins' lines of the synopsis
+void usage_plugins_synopsis(FILE* to)
+{
+    std::fprintf(
+        to,
+        "       havne-cli plugins list <pkg>...\n"
+        "       havne-cli plugins check <pkg> [--on <vcan>]\n"
+        "       havne-cli plugins match <pkg> --vin <VIN>\n"
+        "       havne-cli plugins wrap <signal-file> --out <pkg> [--id <id>]\n"
+        "                      [--variant <id>]\n"
+        "       havne-cli plugins put <pkg> <signal-file> [--variant <id>]\n"
+        "                      --out <pkg>\n"
+        "       havne-cli plugins drop <pkg> --variant <id> --out <pkg>\n"
+        "       havne-cli plugins terms <pkg> [--json]\n"
+        "       havne-cli plugins consent <pkg> --give <fingerprint>\n"
+        "                      [--consent-store <path>]\n"
+        "       havne-cli plugins consent --list [--consent-store <path>]\n"
+        "       havne-cli plugins consent --withdraw <id> [<fingerprint>]\n"
+        "                      [--consent-store <path>]\n"
+        "       havne-cli plugins consent --withdraw-file <fingerprint>\n"
+        "                      [--consent-store <path>]\n"
+        "       havne-cli plugins together --together <profiles> "
+        "[--plugin <pkg>]...\n"
+        "                      [--signals <file>]... [--out <file>]\n");
+}
+
+// plugins' help
+void usage_plugins(FILE* to)
+{
+    std::fprintf(
+        to,
+        "plugins  list says what each package holds, or why it's refused.\n"
+        "         check reads one as a session would, then its value\n"
+        "         fixtures: with --on (Linux), each answered by the\n"
+        "         simulated ECU on that interface and decoded back.\n"
+        "         match lists the variants a VIN's manufacturer code and\n"
+        "         model year fall in: the choice stays yours. check also\n"
+        "         names each variant's license, and says when it's\n"
+        "         share-alike. wrap makes a signal file a plugin of one\n"
+        "         variant; put adds a signal file as a variant, or puts it\n"
+        "         in the place of the one of that id; drop takes a variant\n"
+        "         out. Each writes a new packed plugin to --out and raises\n"
+        "         its version; havne-cli keeps no store of plugins.\n"
+        "         terms prints what a plugin that talks to a car asks you\n"
+        "         to allow: Havne's lines, the publisher, the terms and the\n"
+        "         plugin's full fingerprint. consent --give records that\n"
+        "         you allow this version (the fingerprint terms printed),\n"
+        "         after printing the terms again; --list, --withdraw and\n"
+        "         --withdraw-file (a file's record) read and change the\n"
+        "         record. The store is the app's\n"
+        "         consent.json unless --consent-store names one. Havne\n"
+        "         checks no signature: check a publisher's with your own\n"
+        "         tool before you allow it.\n"
+        "         together merges the profiles --together names, as\n"
+        "         stream's --together reads them, and says what came of\n"
+        "         it: a part line for each file, a module line for each\n"
+        "         module, a totals line and a note line for each thing the\n"
+        "         merge did; --out writes the merged set's text.\n");
+}
+
+// health's paragraph
+void usage_health(FILE* to)
+{
+    std::fprintf(
+        to,
+        "health   writes a car's health as one scrubbed file, JSON or a\n"
+        "         text for a person: the vehicle from its VIN (model year,\n"
+        "         make, check digit; never the VIN), the inspection's\n"
+        "         verdict, each ECU's readiness, trouble codes with their\n"
+        "         titles, freeze frame, values since the codes were "
+        "cleared\n"
+        "         and identification by name only, then the profile's\n"
+        "         ranked values. From a session it reads only (Services 01,\n"
+        "         02, 03, 07, 09 and 0A, never a clear), parked or driving,\n"
+        "         until every report it asks is in and the values have\n"
+        "         come, or --seconds (30); from a recording, its replies\n"
+        "         and values from --from to --to seconds. --baseline names\n"
+        "         the vehicle's baseline recording, by its start and length,\n"
+        "         never its folder. The file is checked for the car's\n"
+        "         identity before it's written.\n");
+}
+
+void usage_operations_synopsis(FILE* to)
+{
+    std::fprintf(
+        to,
+        "       havne-cli dump <uri> --plugin <pkg> --out <folder> "
+        "[--operation <id>]\n"
+        "                      [--parked] [--yes] [--consent <fingerprint>]\n"
+        "                      [--consent-store <path>]\n"
+        "                      [--security-store <path>] [--vehicle <label>]\n"
+        "       havne-cli dumps verify <file> [<file>...]\n"
+        "       havne-cli flash <uri> --plugin <pkg> --image <sha256>...\n"
+        "                      (--current <copy> | --own-restore [<file>])\n"
+        "                      [<write options>]\n"
+        "       havne-cli restore <uri> --plugin <pkg> (<copy> | --raw "
+        "<file>)\n"
+        "                      --image <sha256> [--current <copy>]\n"
+        "                      [<write options>]\n"
+        "       havne-cli recover <uri> --plugin <pkg> [<write options>]\n"
+        "         write options: [--folder <folder>] [--operation <id>]\n"
+        "                      [--parked] [--battery-support] [--yes]\n"
+        "                      [--consent <fingerprint>] "
+        "[--consent-store <path>]\n"
+        "                      [--security-store <path>] [--vehicle "
+        "<label>]\n");
+}
+
+void usage_operations(FILE* to)
+{
+    std::fprintf(
+        to,
+        "dump     copies a module's memory by a plugin's plan (--operation\n"
+        "         names it among several): read once, each block checked,\n"
+        "         sealed as a .havnedump in --out and read back. Once the\n"
+        "         module talks, the run shows its confirmation lines (a\n"
+        "         clear of trouble codes the plan ends with among them) and\n"
+        "         a terminal asks once; a script's word is --parked (the\n"
+        "         vehicle is parked) and --yes (the lines). Low voltage\n"
+        "         warns and the read goes on; Ctrl+C stops it after the\n"
+        "         module's session is left, keeping nothing. Exit 4: it\n"
+        "         ended without a copy.\n"
+        "dumps    verify reads each copy whole and checks its checksums and\n"
+        "         its name, one copy line each: the module, the ranges and\n"
+        "         the image's SHA-256. Given two or more, a compare line\n"
+        "         says whether they hold the same image from the same\n"
+        "         addresses. Exit 3: a copy didn't verify.\n"
+        "flash    writes a plugin's images into a module, sector by sector:\n"
+        "         --image names each image by its SHA-256 (plugins check\n"
+        "         lists them), and a mismatch asks nothing of the module.\n"
+        "         --current names a copy of what the module holds, so only\n"
+        "         the sectors that differ are written; with no copy,\n"
+        "         --own-restore is your word that you hold a restore of\n"
+        "         the module, and every sector is written; it takes the\n"
+        "         next word as the restore's file unless that word starts\n"
+        "         with -- or holds ://. Ctrl+C stops a flash only before\n"
+        "         its first erase. The one question also covers a charger\n"
+        "         holding the power: a script adds --battery-support.\n"
+        "         The journal, and the copies restore takes, are in the\n"
+        "         backups folder (the app's, or --folder).\n"
+        "restore  writes a copy in the backups folder back, or with --raw a\n"
+        "         file of the plan's ranges end to end; --image is its\n"
+        "         SHA-256. A restore left part-written is recovered by the\n"
+        "         same restore again.\n"
+        "recover  writes again what a module left part-written needs, as\n"
+        "         its journal in the backups folder names. Exit 4: a write\n"
+        "         ended with nothing written; 5: the module was left\n"
+        "         part-written: recover it before the vehicle is driven.\n");
+}
+
+} // namespace
+
+void usage(FILE* to)
+{
+    usage_stream_log_synopsis(to);
+    std::fprintf(
+        to,
         "       havne-cli play <uri> --to <vcan> [--count N] [--seconds S]\n"
         "       havne-cli clear <uri> --yes [--engine-running [--moving]]\n"
+        "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
+        "                      [--yes] [--engine-running [--moving]]\n"
+        "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
+        "                      [--timeout <s>]\n");
+    usage_operations_synopsis(to);
+    std::fprintf(
+        to,
         "       havne-cli sim <uri> --on <vcan> [--desk-bus] "
         "[--seconds S]\n"
         "                      [--signals <file> | --plugin <pkg>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]\n"
         "       havne-cli sim <uri> --elm327 tcp:[<address>:]<port> "
         "[--seconds S]\n"
         "                      [--signals <file> | --plugin <pkg>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]\n"
         "       havne-cli view <recording>... [--signal <name>]... [--from S]\n"
         "                      [--to S] [--columns N] [--at S]\n"
         "                      [--span A:B]... [--align-on <what>]\n"
@@ -42,7 +332,9 @@ void usage(FILE* to)
         "                      [--pull-end lift|top-speed]\n"
         "                      [--units metric|imperial]]\n"
         "                      [--frames [--profile <name>]\n"
-        "                      [--signals <file> | --plugin <pkg>]]\n"
+        "                      [--signals <file> | --plugin <pkg>]\n"
+        "                      [--together <profiles> [--plugin <pkg>]...\n"
+        "                      [--signals <file>]...]]\n"
         "       havne-cli info <recording> [--gap S] [--rate-drop X] "
         "[--settle S]\n"
         "       havne-cli frames <recording> [--from S] [--to S]\n"
@@ -76,82 +368,17 @@ void usage(FILE* to)
         "                      [--value <name>=<n>[@<age s>]]...]\n"
         "       havne-cli conditions check <file> [--signals <file> |\n"
         "                      --profile <name> | --plugin <pkg> "
-        "[--variant <id>]]\n"
-        "       havne-cli plugins list <pkg>...\n"
-        "       havne-cli plugins check <pkg> [--on <vcan>]\n"
-        "       havne-cli plugins match <pkg> --vin <VIN>\n"
-        "       havne-cli plugins wrap <signal-file> --out <pkg> [--id <id>]\n"
-        "                      [--variant <id>]\n"
-        "       havne-cli plugins put <pkg> <signal-file> [--variant <id>]\n"
-        "                      --out <pkg>\n"
-        "       havne-cli plugins drop <pkg> --variant <id> --out <pkg>\n"
-        "       havne-cli devices\n"
-        "       havne-cli vin <VIN>\n"
-        "       havne-cli dtc <code>\n"
-        "       havne-cli --version | --help\n"
-        "\n"
-        "stream   opens the session <uri> names (mock://, replay://, "
-        "elm327://,\n"
-        "         j2534:// on Windows, socketcan:// on Linux) and writes its\n"
-        "         frames as JSON lines;\n"
-        "         --values adds the values its profile decodes. Ends at "
-        "Ctrl+C,\n"
-        "         after N frames, after S seconds, or at a replay's last "
-        "frame;\n"
-        "         --until-scanned also once uds-generic's did= ranges are "
-        "asked.\n"
-        "         --record writes the session to a folder of its own in "
-        "<folder>\n"
-        "         (frames.csv, signals.csv, events.log), named for when it\n"
-        "         started and the --label; each line typed meanwhile marks "
-        "it.\n"
-        "         --signals loads a signal file (stream and sim alike): its\n"
-        "         profile, user.<name>, is the URI's when it names none.\n"
-        "         A replay:// with neither reads with its recording's own\n"
-        "         signals.json when its hash still matches and the URI\n"
-        "         selects the recorded profile or none.\n"
-        "         --conditions attaches a condition file: a conditions\n"
-        "         line says which of its conditions the session can judge,\n"
-        "         and a condition line follows each change, at its own time;\n"
-        "         the end line's conditions_dropped counts the changes whose\n"
-        "         line was dropped, with its frame or alone. The conditions\n"
-        "         line comes again when a condition's signal turns out not\n"
-        "         received, or arrives after all. A replay:// with no\n"
-        "         --conditions judges by its recording's own conditions.json\n"
-        "         when its hash still matches (the line's source says\n"
-        "         recording).\n"
-        "         --plugin loads a plugin (a folder or a packed file) and\n"
-        "         registers its variants as plugin.<id>.<variant>; the URI's\n"
-        "         profile= names the one to read.\n"
-        "         --pick ranked asks only the profile's ranked signals (the\n"
-        "         ones a UI plots first: the app's default pick without its\n"
-        "         gauges and ticks), and a focus line names them; a profile\n"
-        "         that ranks none, a session that asks nothing (the mock, a\n"
-        "         replay) and a pick core refuses leave the whole set asked,\n"
-        "         said on standard error; a profile asked only what is\n"
-        "         picked (a car-sized set) asks none then.\n"
-        "log      records the session <uri> names to a folder of its own in\n"
-        "         <folder>, as stream --record does, asking only the signals\n"
-        "         --signal names (every one with none) so each is read as\n"
-        "         often as the bus allows; export then takes those columns\n"
-        "         by itself. --pick ranked adds the profile's ranked signals\n"
-        "         to them, the recording naming them a pick, not a log's\n"
-        "         focus; on a profile that ranks none or a session that asks\n"
-        "         nothing it adds none (no names: the whole set, but a\n"
-        "         profile asked only what is picked needs --signal or\n"
-        "         --conditions). Writes a\n"
-        "         log line every 10 s with the recording's size, no frames\n"
-        "         or values. Runs until Ctrl+C, S seconds, a failed recording\n"
-        "         or a replay's last frame; a lost link is logged and waited\n"
-        "         out. --signals, --plugin and --conditions as stream's: the\n"
-        "         recording holds the conditions' copy and each change, and\n"
-        "         no condition line is written; a replay's own copy is\n"
-        "         stream's alone. --armed writes only around the conditions\n"
-        "         with record: a folder per window, from the condition's\n"
-        "         before ahead of it to its after past the end, a recording\n"
-        "         line as each opens (its folder) and as the log is armed\n"
-        "         again; a file with no enabled condition that records is\n"
-        "         refused at the start.\n"
+        "[--variant <id>]]\n");
+    usage_plugins_synopsis(to);
+    std::fprintf(to, "       havne-cli devices\n"
+                     "       havne-cli vin <VIN>\n"
+                     "       havne-cli dtc <code>\n"
+                     "       havne-cli --version | --help\n"
+                     "\n");
+    usage_stream(to);
+    usage_log(to);
+    std::fprintf(
+        to,
         "play     (Linux) writes a session's frames to a virtual CAN "
         "interface\n"
         "         as they arrive: mock://demo drives the simulated car on it.\n"
@@ -184,6 +411,26 @@ void usage(FILE* to)
         "         ID, only at 0 rpm unless --engine-running gives your word\n"
         "         (then only at 0 km/h unless --moving does too), and read\n"
         "         again. --yes is your word that the codes may go.\n"
+        "         --uds clears each module's own codes by UDS 14 instead,\n"
+        "         every module read unless --ecu names some, every code\n"
+        "         unless --group names a group or one code: its freeze\n"
+        "         frames and snapshots go and its readiness monitors\n"
+        "         start over. Each module's enhanced_codes line comes\n"
+        "         first, then the confirmation on stderr, which asks yes\n"
+        "         on a terminal and needs --yes elsewhere.\n"
+        "enhanced-codes\n"
+        "         reads each module's own trouble codes through UDS service\n"
+        "         0x19 (19 01, then 19 02 under --mask, 0xAF unless given),\n"
+        "         one line a module as its read ends: the code, its title\n"
+        "         where the generic table has one, its state (active or not\n"
+        "         now), its class (stored, pending, history), the warning\n"
+        "         lamp and the emissions lists that hold the same code. A\n"
+        "         module that answered nothing says no_response. --ecu\n"
+        "         names one module by its reply ID; --timeout is seconds a\n"
+        "         module. Exit 1 when a module was not reached.\n");
+    usage_operations(to);
+    std::fprintf(
+        to,
         "view     reads recordings offline (the folders stream --record and\n"
         "         the app write): what each holds, then each signal's lowest,\n"
         "         highest, mean and count in N columns (100) from --from to\n"
@@ -254,22 +501,10 @@ void usage(FILE* to)
         "         interval that gives no fewer rows than every sweep (the\n"
         "         recording is slower than it) says so with\n"
         "         no_fewer_than_sweep, and export on stderr too; export's\n"
-        "         --rows <ms> sizes the sweep first for it, a pass more.\n"
-        "health   writes a car's health as one scrubbed file, JSON or a\n"
-        "         text for a person: the vehicle from its VIN (model year,\n"
-        "         make, check digit; never the VIN), the inspection's\n"
-        "         verdict, each ECU's readiness, trouble codes with their\n"
-        "         titles, freeze frame, values since the codes were "
-        "cleared\n"
-        "         and identification by name only, then the profile's\n"
-        "         ranked values. From a session it reads only (Services 01,\n"
-        "         02, 03, 07, 09 and 0A, never a clear), parked or driving,\n"
-        "         until every report it asks is in and the values have\n"
-        "         come, or --seconds (30); from a recording, its replies\n"
-        "         and values from --from to --to seconds. --baseline names\n"
-        "         the vehicle's baseline recording, by its start and length,\n"
-        "         never its folder. The file is checked for the car's\n"
-        "         identity before it's written.\n"
+        "         --rows <ms> sizes the sweep first for it, a pass more.\n");
+    usage_health(to);
+    std::fprintf(
+        to,
         "import   reads a candump -L log (one bus: --interface names it\n"
         "         when the log has several) into a recording's folder that\n"
         "         view --frames, info and replay:// read. import csv reads\n"
@@ -309,19 +544,10 @@ void usage(FILE* to)
         "         signal each term reads in that signal file's, profile's\n"
         "         or plugin variant's set (--variant names one of\n"
         "         several), and which conditions can't be judged there and\n"
-        "         why.\n"
-        "plugins  list says what each package holds, or why it's refused.\n"
-        "         check reads one as a session would, then its value\n"
-        "         fixtures: with --on (Linux), each answered by the\n"
-        "         simulated ECU on that interface and decoded back.\n"
-        "         match lists the variants a VIN's manufacturer code and\n"
-        "         model year fall in: the choice stays yours. check also\n"
-        "         names each variant's license, and says when it's\n"
-        "         share-alike. wrap makes a signal file a plugin of one\n"
-        "         variant; put adds a signal file as a variant, or puts it\n"
-        "         in the place of the one of that id; drop takes a variant\n"
-        "         out. Each writes a new packed plugin to --out and raises\n"
-        "         its version; havne-cli keeps no store of plugins.\n"
+        "         why.\n");
+    usage_plugins(to);
+    std::fprintf(
+        to,
         "devices  lists the serial ports, J2534 adapters and CAN interfaces a\n"
         "         URI can name.\n"
         "vin      decodes a VIN on this machine: its model year, make and\n"

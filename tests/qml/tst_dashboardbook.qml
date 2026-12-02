@@ -216,62 +216,40 @@ DashboardBookKit {
                     before + " columns to " + after)
             compare(is.map(b => b.w), was.map(b => b.w * 3), before + " columns' widths")
         }
-    }
 
-    function test_aFormat1DesktopDocumentKeepsItsSpans() {
-        const r = DashboardBook.parse(format1Text(sampleCells()), "desktop")
-        compare(r.problem, "")
-        compare(r.doc.format, 2)
-        compare(spans(r.doc), [[12, 1], [2, 8], [1, 4]])
-    }
+        const desktop = DashboardBook.parse(format1Text(sampleCells()), "desktop")
+        compare(desktop.problem, "")
+        compare(desktop.doc.format, 2)
+        compare(spans(desktop.doc), [[12, 1], [2, 8], [1, 4]])
 
-    // The clamp changes nothing on screen: past 4 of 4 is the whole row
-    // on 12, and h takes its whole range
-    function test_theUpgradesClampAndItsLargestH() {
-        const r = DashboardBook.parse(format1Text([cell("Wide", { w: 5, h: 16 })]), "phone")
-        compare(r.problem, "")
-        compare(spans(r.doc), [[12, 48]])
-        compare(spots(DashboardBook.place(r.doc.pages[0].cells, 12)), [[0, 0, 12, 48]])
+        const clamped = DashboardBook.parse(format1Text([cell("Wide", { w: 5, h: 16 })]), "phone")
+        compare(clamped.problem, "")
+        compare(spans(clamped.doc), [[12, 48]])
+        compare(spots(DashboardBook.place(clamped.doc.pages[0].cells, 12)), [[0, 0, 12, 48]])
         compare(spans(DashboardBook.parse(format1Text([cell("Most", { w: 4 })]), "phone").doc),
                 [[12, 12]])
-    }
 
-    // Format 2 is never multiplied; a format 1 text reads the same twice
-    function test_theUpgradeRunsOnceAndOnlyOnFormat1() {
         const two = JSON.stringify({ format: 2, pages: [{ name: "P", cells: sampleCells() }] })
-        const r = DashboardBook.parse(two, "phone")
-        compare(r.problem, "")
-        compare(spans(r.doc), [[12, 1], [2, 8], [1, 4]])
+        const once = DashboardBook.parse(two, "phone")
+        compare(once.problem, "")
+        compare(spans(once.doc), [[12, 1], [2, 8], [1, 4]])
         const text = format1Text(sampleCells())
         compare(DashboardBook.parse(text, "phone").doc, DashboardBook.parse(text, "phone").doc)
-    }
 
-    // What's stored after the first edit is format 2 and reads back as is
-    function test_theFirstWriteIsFormat2AndRoundTrips() {
-        const r = DashboardBook.parse(format1Text(sampleCells()), "phone")
-        const text = DashboardBook.serialize(r.doc)
-        compare(JSON.parse(text).format, 2)
-        compare(JSON.parse(text).pages[0].cells[1].h, 24)
-        const again = DashboardBook.parse(text, "phone")
+        const written = DashboardBook.serialize(r.doc)
+        compare(JSON.parse(written).format, 2)
+        compare(JSON.parse(written).pages[0].cells[1].h, 24)
+        const again = DashboardBook.parse(written, "phone")
         compare(again.problem, "")
         compare(again.doc, r.doc)
-    }
 
-    // What this version doesn't know is kept, and an unknown kind scales
-    function test_anUnknownCellAndKeysScale() {
         const later = cell("Later", { kind: "hologram", w: 2, h: 3, depth: 9 })
         later.options = { glow: true }
-        const r = DashboardBook.parse(format1Text([later], { theme: "x" }), "phone")
-        compare(r.problem, "")
-        const c = r.doc.pages[0].cells[0]
+        const unknown = DashboardBook.parse(format1Text([later], { theme: "x" }), "phone")
+        compare(unknown.problem, "")
+        const c = unknown.doc.pages[0].cells[0]
         compare([c.kind, c.w, c.h, c.depth, c.options.glow], ["hologram", 6, 9, 9, true])
-        compare(r.doc.theme, "x")
-    }
-
-    function test_aFormat3TextIsNewer() {
-        const r = DashboardBook.parse(JSON.stringify({ format: 3, pages: book().pages }), "phone")
-        compare(r.problem, "newer")
-        compare(r.doc, DashboardBook.builtIn("phone"))
+        compare(unknown.doc.theme, "x")
     }
 
     // Format 1's bounds are checked before the upgrade, on either form
@@ -290,16 +268,6 @@ DashboardBookKit {
         const edge = DashboardBook.parse(format1Text([cell("Edge", { w: 1, h: 16 })]), data.form)
         compare(edge.problem, "")
         compare(edge.doc.pages[0].cells[0].h, 16 * scale)
-    }
-
-    function test_format2sBoundOnH() {
-        const of = h => DashboardBook.parse(JSON.stringify(
-            { format: 2, pages: [{ name: "P", cells: [cell("A", { h: h })] }] }), "desktop")
-        compare(of(48).problem, "")
-        compare(of(48).doc.pages[0].cells[0].h, 48)
-        compare(of(17).problem, "")
-        compare(of(49).problem, "dropped")
-        compare(of(49).dropped, { pages: 0, cells: 1 })
     }
 
     // The fullest format 1 document that grows: ten pages of 24 cells,
@@ -351,12 +319,6 @@ DashboardBookKit {
 
     // ---- Reading
 
-    function test_aStoredDocumentReadsBack() {
-        const r = read(book())
-        compare(r.problem, "")
-        compare(r.doc, book())
-    }
-
     // A later version's kinds, ref forms, accents and keys read in this one
     // as they were written, and go back out with the next save
     function test_whatThisVersionDoesntKnowIsKept() {
@@ -397,15 +359,6 @@ DashboardBookKit {
         compare(DashboardBook.optionsOf(cell("IAT")), { from: 0, to: 120 })
     }
 
-    function test_noStoredTextIsTheBuiltInLayout() {
-        for (const t of ["", undefined, null]) {
-            const r = DashboardBook.parse(t, "phone")
-            compare(r.problem, "none")
-            compare(r.doc, DashboardBook.builtIn("phone"))
-        }
-        compare(DashboardBook.parse("", "desktop").doc, DashboardBook.builtIn("desktop"))
-    }
-
     function test_unreadableTextIsDamaged() {
         const pages = book().pages
         const texts = [
@@ -436,6 +389,28 @@ DashboardBookKit {
             compare(r.problem, "newer", JSON.stringify(d))
             compare(r.doc, DashboardBook.builtIn("desktop"))
         }
+        const newer = DashboardBook.parse(JSON.stringify({ format: 3, pages: book().pages }), "phone")
+        compare(newer.problem, "newer")
+        compare(newer.doc, DashboardBook.builtIn("phone"))
+
+        const stored = read(book())
+        compare(stored.problem, "")
+        compare(stored.doc, book())
+
+        for (const t of ["", undefined, null]) {
+            const none = DashboardBook.parse(t, "phone")
+            compare(none.problem, "none")
+            compare(none.doc, DashboardBook.builtIn("phone"))
+        }
+        compare(DashboardBook.parse("", "desktop").doc, DashboardBook.builtIn("desktop"))
+
+        const of = h => DashboardBook.parse(JSON.stringify(
+            { format: 2, pages: [{ name: "P", cells: [cell("A", { h: h })] }] }), "desktop")
+        compare(of(48).problem, "")
+        compare(of(48).doc.pages[0].cells[0].h, 48)
+        compare(of(17).problem, "")
+        compare(of(49).problem, "dropped")
+        compare(of(49).dropped, { pages: 0, cells: 1 })
     }
 
     // One bad field costs its cell; the page and the other cell read
@@ -631,5 +606,39 @@ DashboardBookKit {
         }
         // A setting never written may read as undefined: nothing to keep
         compare(DashboardBook.saveTexts("none", undefined, doc).unread, "")
+    }
+
+    readonly property var beside: [{ baseDef: 7, baseRef: "id:23", baseTick: "7E8:4133:2.0:8", standing: 40, standingKey: "boost", name: "Boost", part: "Example import" }]
+    function carryDoc(refsList) {
+        return { format: 2, pages: [{ name: "One", cells: refsList.map(
+            refs => DashboardBook.gaugeCell("digital", 3, 3, "", refs, "", {})) }] }
+    }
+
+    // The first ref the set has wins: a set lacking the first passes to the next
+    function test_carryOverPutsTheKeyFirst() {
+        const has = r => r !== "key:other"
+        const doc = carryDoc([["id:23"], ["key:other", "id:23"], ["id:12"]])
+        const r = DashboardBook.carryOver(doc, beside, has)
+        compare(r.count, 2)
+        compare(r.doc.pages[0].cells.map(c => c.refs), [["key:boost", "id:23"], ["key:boost", "key:other", "id:23"], ["id:12"]])
+        compare(doc.pages[0].cells[0].refs, ["id:23"], "the argument is unchanged")
+        compare(DashboardBook.carryOver(doc, beside, r => false).count, 0, "a set that has none")
+    }
+
+    function test_carryOverLeavesAListAlreadyOnTheStandingSignal() {
+        const doc = carryDoc([["key:boost", "id:23"]])
+        const r = DashboardBook.carryOver(doc, beside, r => true)
+        compare(r.count, 0)
+        verify(r.doc === doc)
+    }
+
+    function test_carryOverDropsTheLastRefAtTheCap() {
+        const full = ["id:23"].concat(["a", "b", "c", "d", "e", "f", "g"].map(k => "key:" + k))
+        compare(full.length, DashboardBook.maxRefs)
+        const r = DashboardBook.carryOver(carryDoc([full]), beside, r => true)
+        const refs = r.doc.pages[0].cells[0].refs
+        compare(refs.length, DashboardBook.maxRefs)
+        compare(refs[0], "key:boost")
+        compare(refs[refs.length - 1], "key:f", "the last one goes")
     }
 }

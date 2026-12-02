@@ -80,10 +80,16 @@ SettingsKit {
         verify(find(page, "profile_default").checked)
     }
 
-    // A DID edit changes did= only; keys typed by hand stay where they were
-    function test_didEditsKeepTheOtherKeys() {
+    // diagnose= (ADR-0037) is a key the mock takes too: it survives the
+    // move from an adapter to the simulated car
+    function test_diagnoseOffCrossesToTheMock() {
         const page = createPage()
         const uri = find(page, "uriField")
+        type(uri, "j2534://V?identify=0&diagnose=0")
+        press(page, "preset_mock")
+        compare(uri.text, "mock://demo?diagnose=0")
+
+        // A DID edit changes did= only; keys typed by hand stay where they were
         const did = find(page, "didField")
         type(uri, "j2534://V?identify=0&profile=uds-generic&did=1E1C")
         compare(did.text, "1E1C")
@@ -94,16 +100,6 @@ SettingsKit {
         press(page, "preset_mock")
         compare(uri.text, "mock://demo?profile=uds-generic",
                 "a new scheme keeps the keys it takes: the mock takes no identify=")
-    }
-
-    // diagnose= (ADR-0037) is a key the mock takes too: it survives the
-    // move from an adapter to the simulated car
-    function test_diagnoseOffCrossesToTheMock() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-        type(uri, "j2534://V?identify=0&diagnose=0")
-        press(page, "preset_mock")
-        compare(uri.text, "mock://demo?diagnose=0")
     }
 
     // The vehicle run sheet's URIs, typed, pass through untouched
@@ -207,19 +203,35 @@ SettingsKit {
 
     // A restart gets back the Record switch. Recording is switched on only
     // after any connect, so no session here records
-    function test_theRecordSwitchComesBack() {
+    // Keep-awake: on by default; switched off it sets the bridge at once
+    // and comes back off; the desktop's words name the computer and the lid
+    // (the phone's are Theme.mobile's, which only a phone build reads)
+    function test_theKeepAwakeSwitchComesBack() {
         let page = createPage()
         Bridge.recording = true
         verify(find(page, "recordBox").checked)
+        let box = find(page, "keepAwakeBox")
+        verify(Bridge.keepAwake, "on by default")
+        verify(box.checked)
+        compare(box.text, "Keep the computer awake while connected")
+        compare(find(page, "keepAwakeNote").text,
+                "For an adapter. A closed lid still sleeps it.")
+        box.toggle()
+        box.toggled()
+        verify(!Bridge.keepAwake, "the bridge follows the switch")
 
-        // The page's store writes when the page goes, as at a quit
         page.destroy()
         wait(10)
+        Bridge.keepAwake = true   // a fresh bridge starts with it on
         Bridge.recording = false   // a fresh bridge starts with it off
 
         page = createPage()
         verify(Bridge.recording, "the Record switch comes back")
         verify(find(page, "recordBox").checked)
+        verify(!Bridge.keepAwake, "the switch comes back off")
+        verify(!find(page, "keepAwakeBox").checked)
+        Bridge.keepAwake = true
+        verify(find(page, "keepAwakeBox").checked, "bound to the bridge")
     }
 
     // An adapter's URI on every platform: havne-cli's ELM327 emulator on
@@ -297,13 +309,12 @@ SettingsKit {
         sameList(page.connectFromPart.parseRecentUris('["a",3,"",null]', ""), ["a"], "strings only")
         sameList(page.connectFromPart.parseRecentUris('["a","b","c","d","e","f"]', ""), ["a", "b", "c", "d", "e"],
                  "at most five")
-    }
-
-    function test_aFirstRunWithAnOlderUriSeedsTheList() {
+        // A first run with an older URI is seeded from what session/uri holds
+        page.destroy()
+        wait(10)
         stored.setValue("uri", "elm327://COM1?profile=obd2")
         stored.sync()
-        const page = createPage()
-        sameList(page.connectFromPart.recentUris, ["elm327://COM1?profile=obd2"], "what session/uri holds")
+        sameList(createPage().connectFromPart.recentUris, ["elm327://COM1?profile=obd2"], "what session/uri holds")
     }
 
     // Only a connect that succeeded is written, the newest first, and the
@@ -642,17 +653,11 @@ SettingsKit {
         tryVerify(() => { uiStore.sync(); return uiStore.value("driveOrientation", "") === "upright" }, 3000, "and the orientation")
     }
 
-    function test_theDriveViewsSettingsStartAtFourSecondsAndFollow() {
-        const page = createPage()
-        page.open("display")
-        const stored = find(page, "driveSettings")
-        compare(stored.driveHideMs, 4000)
-        compare(stored.driveOrientation, "follow")
-    }
-
     function test_theDriveSettingsAreAPhonesAndTheLockWhereThereIsOne() {
         const page = createPage()
         page.open("display")
+        compare(find(page, "driveSettings").driveHideMs, 4000, "the Drive view's hide starts at four seconds")
+        compare(find(page, "driveSettings").driveOrientation, "follow")
         const row = find(page, "driveHideRow")
         const display = row.parent
         const lock = find(page, "driveOrientationRow")
@@ -700,22 +705,24 @@ SettingsKit {
     }
 
     // With Default chosen and no URI typed (as after a restart) the list
-    // falls back to the picked vehicle's first pick; the picks and the
-    // profiles' names reach the Dashboard
-    function test_theOfflineUriFallsBackToTheVehiclesFirstPick() {
+    // falls back to the picked vehicle's set; the picks and the profiles'
+    // names reach the Dashboard
+    function test_theOfflineUriFallsBackToTheVehiclesSet() {
         const page = createPage()
         page.connectPart.uriField.text = ""
         press(page, "vehicleNew")
         page.open("signals")
+        compare(page.uriPart.offlineUri, "mock://?profile=obd2", "obd2 alone")
         verify(importFile(page, "fallback.json", "Fallback"))
         page.uriPart.chooseProfile("default")
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.fallback.base", "the vehicle's pick")
-        compare(Bridge.profileSignals(page.uriPart.offlineUri).map(r => r.name), ["A"])
+        const set = page.picksPart.together.profile
+        compare(page.uriPart.offlineUri, "mock://?profile=" + set, "the vehicle's set")
+        verify(Bridge.profileSignals(page.uriPart.offlineUri).some(r => r.name === "A"))
 
         verify(importExample(page))
         pressRow(page, "plugin.example-sim.my2019")
         page.uriPart.chooseProfile("default")
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.fallback.base", "the first pick, in the picks' order")
+        compare(page.uriPart.offlineUri, "mock://?profile=" + page.picksPart.together.profile, "the set of now")
         compare(JSON.stringify(page.uriPart.pickedSets),
                 JSON.stringify([{ profile: "plugin.fallback.base", name: "Fallback", variant: "base" },
                                 { profile: "plugin.example-sim.my2019",
@@ -723,6 +730,7 @@ SettingsKit {
         compare(page.uriPart.profileNames["plugin.example-sim.base"], "Example: the simulated car",
                 "every variant of a loaded plugin by its name")
         compare(page.uriPart.profileNames["plugin.fallback.base"], "Fallback")
+        compare(page.uriPart.profileNames[page.picksPart.together.profile], "Vehicle 1", "the set by its vehicle")
 
         page.connectPart.uriField.text = "mock://demo"
         compare(page.uriPart.offlineUri, "mock://demo", "a typed URI still wins")
@@ -733,27 +741,28 @@ SettingsKit {
     }
 
     // An adapter's address under Default (the vehicle's saved one, restored
-    // at a restart) lists the vehicle's first pick that reads all of obd2,
-    // which stands in for Default there; a typed profile= or the Profile
-    // row's choice still wins, and a plugin removed after its pick leaves
-    // the address as it is
-    function test_anAdaptersAddressListsTheVehiclesObd2StandIn() {
+    // at a restart) lists the vehicle's set; a typed profile= or the
+    // Profile row's choice still wins
+    function test_anAdaptersAddressListsTheVehiclesSet() {
         const page = createPage()
         press(page, "vehicleNew")
         page.open("signals")
+        page.connectPart.uriField.text = "elm327://COM3"
+        compare(page.uriPart.offlineUri, "elm327://COM3", "obd2 alone is Default there")
         verify(importFile(page, "standin.json", "Standin"))
         page.connectPart.uriField.text = "elm327://COM3"
         compare(page.uriPart.profileChoice, "default")
-        compare(page.uriPart.offlineUri, "elm327://COM3", "a pick that doesn't read obd2 stands in for nothing")
+        compare(page.uriPart.offlineUri, "mock://?profile=" + page.picksPart.together.profile)
 
         verify(importExample(page))
         pressRow(page, "plugin.example-sim.my2019")
         page.connectPart.uriField.text = "elm327://COM3"
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.example-sim.my2019", "the pick that extends obd2")
+        const set = page.picksPart.together.profile
+        compare(page.uriPart.offlineUri, "mock://?profile=" + set)
         verify(Bridge.profileSignals(page.uriPart.offlineUri).some(r => r.ref === "key:clutch_slip"),
                "the plugin's own signals are listed")
         page.connectPart.uriField.text = "j2534://Some Adapter"
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.example-sim.my2019", "on any adapter")
+        compare(page.uriPart.offlineUri, "mock://?profile=" + set, "on any adapter")
         page.connectPart.uriField.text = "mock://demo"
         compare(page.uriPart.offlineUri, "mock://demo", "not on the demo, whose Default isn't obd2")
 
@@ -767,9 +776,9 @@ SettingsKit {
         page.uriPart.chooseProfile("default")
         compare(page.connectPart.uriField.text, "elm327://COM3")
         verify(page.rowActionsPart.removePlugin(page.picksPart.pluginList.find(p => p.id === "example-sim").sha256))
-        compare(page.picksPart.picks, ["plugin.standin.base"], "the pick goes with the plugin")
-        compare(page.uriPart.offlineUri, "elm327://COM3", "and the address is listed as it is")
+        compare(page.picksPart.picks, ["obd2", "plugin.standin.base"], "the pick goes with the plugin")
         page.connectPart.uriField.text = ""
-        compare(page.uriPart.offlineUri, "mock://?profile=plugin.standin.base", "the vehicle's pick, with no address")
+        compare(page.uriPart.offlineUri, "mock://?profile=" + page.picksPart.together.profile,
+                "the vehicle's set, with no address")
     }
 }

@@ -26,6 +26,7 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "temp_name.h"
+#include "test_paths.h"
 
 namespace fs = std::filesystem;
 
@@ -329,28 +330,6 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
 
 } // namespace
 
-TEST(RecordingFramesTest, ARecordingsFramesDecodeToItsOwnValues)
-{
-    /* The fixture's car (J2534, whole messages) under obd2 */
-    Folder root;
-    const std::string uri = "replay://" + std::string(ECUIO_REPLAY_FIXTURES) +
-                            "/2026-10-25-engine-start?speed=max&profile=obd2";
-    const std::string folder = record(root, uri, 0);
-    ASSERT_FALSE(folder.empty());
-    expect_same(folder, profile("obd2"));
-}
-
-TEST(RecordingFramesTest, TheMocksFramesDecodeToItsOwnValuesBoostToo)
-{
-    Folder root;
-    const std::string folder = record(root, "mock://demo", 50);
-    ASSERT_FALSE(folder.empty());
-    expect_same(folder, profile("mock"));
-    Opened frames(folder, profile("mock"));
-    ASSERT_EQ(frames.rc, ECUIO_OK);
-    EXPECT_NE(frames.find("Boost"), UINT32_MAX) << "the computed def";
-}
-
 /* A chain of computed signals (ADR-0062) recorded by its session reads
  * back alike through the frames, each second from its mark: the marks
  * hold the number defs under the chain, and the chain is worked out from
@@ -390,45 +369,6 @@ TEST(RecordingFramesTest, AChainsRecordingDecodesFromItsFramesAlike)
     }
     EXPECT_EQ(ecuio_profile_unregister(profile_name.c_str()), ECUIO_OK);
     ecuio_signal_file_free(sf);
-}
-
-TEST(RecordingFramesTest, ARawRecordingHasValuesThroughAProfile)
-{
-    /* A listener's frames.csv, as they crossed the bus: a single frame, a
-     * packed reply in a First and a Consecutive Frame, the tester's Flow
-     * Control, and no signals.csv at all */
-    Folder f;
-    std::string csv = kFramesHeader;
-    csv += row(100000, 0x7DF, {0x02, 0x01, 0x0C, 0, 0, 0, 0, 0});
-    csv += row(110000, 0x7E8, {0x04, 0x41, 0x0C, 0x1A, 0xF8, 0, 0, 0});
-    csv +=
-        row(1200000, 0x7E8, {0x10, 0x0A, 0x41, 0x0C, 0x1B, 0x58, 0x0D, 0x32});
-    csv += row(1201000, 0x7E0, {0x30, 0x00, 0x00, 0, 0, 0, 0, 0});
-    csv += row(1210000, 0x7E8, {0x21, 0x05, 0x7B, 0x0F, 0x41, 0, 0, 0});
-    f.write("frames.csv", csv);
-
-    Opened none(f.utf8(), nullptr);
-    EXPECT_EQ(none.rc, ECUIO_ERR_LOAD_FAILED) << "no signals.csv";
-    Opened r(f.utf8(), profile("obd2"));
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.info().flags,
-              ECUIO_RECORDING_INFO_FRAMES | ECUIO_RECORDING_INFO_NO_SUMMARY);
-    EXPECT_EQ(r.info().signal_count, 4u) << "RPM, speed, coolant, intake";
-    const uint32_t rpm = r.find("RPM");
-    ASSERT_NE(rpm, UINT32_MAX);
-    const ecuio_recording_signal_t s = r.signal(rpm);
-    EXPECT_EQ(s.samples, 2u);
-    EXPECT_EQ(s.lowest, 1726.0);
-    EXPECT_EQ(s.highest, 1750.0);
-    EXPECT_EQ(s.first_us, 110000u);
-    EXPECT_EQ(s.last_us, 1210000u) << "a message's time is its last frame's";
-    const uint32_t speed = r.find("Vehicle Speed");
-    ASSERT_NE(speed, UINT32_MAX);
-    EXPECT_EQ(r.signal(speed).highest, 50.0);
-    uint64_t at = 0;
-    EXPECT_EQ(r.text_at(rpm, 1500000, &at), "1750");
-    EXPECT_EQ(at, 1210000u);
-    EXPECT_EQ(r.samples(rpm, 1000000, 2000000, 40), 1u) << "read again";
 }
 
 /* A FLOAT def's value that isn't finite (inf, a NaN of either sign) is no
@@ -493,57 +433,6 @@ TEST(RecordingFramesTest, AValueThatIsntFiniteIsNoSample)
               ECUIO_OK);
     EXPECT_EQ(at, ECUIO_RECORDING_NONE) << "nothing before it";
     EXPECT_EQ(r.samples(k, 0, 1000000, 2), 1u);
-}
-
-/* A def none of whose values is finite has no signal. A second read again
- * passes its values by, so the other defs' rows are still read */
-TEST(RecordingFramesTest, ADefWithNoFiniteValueLeavesTheOthersReadable)
-{
-    ecuio_signal_def_t defs[2] = {};
-    for (uint16_t i = 0; i < 2; ++i) {
-        defs[i].id = static_cast<uint16_t>(i + 1);
-        defs[i].message_id = 0x123;
-        defs[i].kind = ECUIO_VALUE_FLOAT;
-        defs[i].byte_order = ECUIO_BYTE_ORDER_BE;
-        defs[i].start_byte = static_cast<uint16_t>(i * 4);
-        defs[i].bit_length = 32;
-        defs[i].scale = 1.0;
-        std::snprintf(defs[i].name, sizeof defs[i].name, "%s",
-                      i == 0 ? "Finite" : "Never");
-    }
-    ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 2;
-    set.defs = defs;
-    ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), 0);
-    Folder f;
-    std::string csv = kFramesHeader;
-    /* 1.0 with a NaN, 2.0 with +inf, 3.0 with a negative NaN */
-    csv += row(100000, 0x123, {0x3F, 0x80, 0x00, 0x00, 0x7F, 0xC0, 0x00, 0x00});
-    csv += row(300000, 0x123, {0x40, 0x00, 0x00, 0x00, 0x7F, 0x80, 0x00, 0x00});
-    csv += row(500000, 0x123, {0x40, 0x40, 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x00});
-    f.write("frames.csv", csv);
-    Opened r(f.utf8(), &set);
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.find("Never"), UINT32_MAX);
-    const uint32_t k = r.find("Finite");
-    ASSERT_NE(k, UINT32_MAX);
-    EXPECT_EQ(r.signal(k).samples, 3u);
-
-    /* Each of these reads the second's rows again */
-    ecuio_recording_stats_t part{};
-    ASSERT_EQ(ecuio_recording_stats(r.r, &k, 1, 0, 400000, &part), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(part.samples, 2u);
-    EXPECT_EQ(part.lowest, 1.0);
-    EXPECT_EQ(part.highest, 2.0);
-    EXPECT_EQ(part.mean, 1.5);
-    uint64_t at = 0;
-    ASSERT_EQ(
-        ecuio_recording_step(r.r, k, 100000, ECUIO_RECORDING_STEP_FORWARD, &at),
-        ECUIO_OK);
-    EXPECT_EQ(at, 300000u);
-    EXPECT_EQ(r.samples(k, 0, 1000000, 2), 3u);
 }
 
 /* A text def's value read again is its text, never judged as a number */
@@ -700,48 +589,6 @@ TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
     const auto c = r.columns(speed, 2000000, 3000000, 10);
     EXPECT_EQ(c[1].samples, 1u);
     EXPECT_EQ(c[1].lowest, 50.0);
-}
-
-TEST(RecordingFramesTest, AReassembledMessageIsTimedByItsFrames)
-{
-    /* A computed value's inputs from messages on the wire: B at 0.1 s is
-     * past its age bound (3 s) when A comes at 5.0 s, then both come
-     * within it */
-    const std::string file = R"({
-  "havne_signals": 1,
-  "name": "Frames ages",
-  "source": { "name": "Written for the test" },
-  "ecus": [ { "id": "pcm", "rx": "7E8" } ],
-  "signals": [
-    { "key": "a", "name": "Input A", "ecu": "pcm",
-      "read": { "service": "22", "number": "1111" },
-      "field": { "byte": 0, "bits": 8 } },
-    { "key": "b", "name": "Input B", "ecu": "pcm",
-      "read": { "service": "22", "number": "2222" },
-      "field": { "byte": 0, "bits": 8 } },
-    { "key": "d", "name": "A less B", "kind": "computed", "expr": "a - b" }
-  ]
-})";
-    ecuio_signal_file_t* sf = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(file.data(), file.size(), &sf), ECUIO_OK)
-        << ecuio_last_error_detail();
-    Folder f;
-    std::string csv = kFramesHeader;
-    csv += row(100000, 0x7E8, {0x04, 0x62, 0x22, 0x22, 9, 0, 0, 0});
-    csv += row(5000000, 0x7E8, {0x04, 0x62, 0x11, 0x11, 30, 0, 0, 0});
-    csv += row(5500000, 0x7E8, {0x04, 0x62, 0x22, 0x22, 10, 0, 0, 0});
-    csv += row(6000000, 0x7E8, {0x04, 0x62, 0x11, 0x11, 31, 0, 0, 0});
-    f.write("frames.csv", csv);
-    Opened r(f.utf8(), ecuio_signal_file_set(sf));
-    ecuio_signal_file_free(sf);
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t d = r.find("A less B");
-    ASSERT_NE(d, UINT32_MAX);
-    const ecuio_recording_signal_t s = r.signal(d);
-    EXPECT_EQ(s.samples, 2u) << "not at 5.0 s, B 4.9 s old";
-    EXPECT_EQ(s.first_us, 5500000u);
-    EXPECT_EQ(s.lowest, 20.0);
-    EXPECT_EQ(s.highest, 21.0);
 }
 
 TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)

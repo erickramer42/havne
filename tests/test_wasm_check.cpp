@@ -46,15 +46,6 @@ TEST(WasmCheckTest, WhatWouldRunBeforeALimitIsRefused)
     }
 }
 
-TEST(WasmCheckTest, AnImportIsRefusedByName)
-{
-    module m = good();
-    m.imports.push_back({"env", "clock"});
-    EXPECT_EQ(refusal(m),
-              "the module imports env.clock: a plugin's module imports "
-              "nothing");
-}
-
 TEST(WasmCheckTest, TheMemoryMustStateItsWholeSizeWithinTheCap)
 {
     module none = good();

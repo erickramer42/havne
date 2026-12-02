@@ -26,6 +26,27 @@ ApplicationWindow {
     title: qsTr("Havne")
     color: Theme.bg
 
+    property string writeAsked: ""
+    property bool quitAnyway: false
+    onClosing: close => {
+        if (WriteGuard.writing && !quitAnyway) {
+            close.accepted = false
+            writeAsked = "quit"
+        }
+    }
+    Connections {
+        target: WriteGuard
+        function onAsked(quitting) { root.writeAsked = quitting ? "quit" : "disconnect" }
+        function onWritingChanged() {
+            if (!WriteGuard.writing)
+                root.writeAsked = ""
+        }
+    }
+    function openRecover(ecu) {
+        gotoPage(diagnosticsPage)
+        diagnosticsView.recoverOpen(ecu)
+    }
+
     // Every role the Basic style reads, so stock controls (CheckBox,
     // TextField, ScrollBar) draw from Theme whatever the OS color
     // scheme is
@@ -106,6 +127,7 @@ ApplicationWindow {
     readonly property int homePage: 0
     readonly property int dashboardPage: 1
     readonly property int livePage: 2
+    readonly property int diagnosticsPage: 3
     readonly property int logPage: 4
     readonly property int recordingsPage: 5
     readonly property int settingsPage: 6
@@ -156,9 +178,53 @@ ApplicationWindow {
         if (to >= 0)
             gotoPage(to)
     }
+    // The consent screen (ADR-0066): a connect waiting for the user's word,
+    // else a plugin Settings' Review... asked for. The bridge's map is copied
+    // once into plain JS, so the screen's bindings don't read it again
+    property var reviewScreen: ({})
+    property string reviewSha: ""
+    readonly property var consentScreen: Bridge.consent.waiting
+        ? JSON.parse(JSON.stringify(Bridge.consent.ask)) : reviewScreen
+    readonly property bool consentOpen: consentScreen.id !== undefined
+    function reviewConsent(sha) {
+        const screen = Bridge.consent.screenFor(sha)
+        if (screen.id === undefined)
+            return
+        reviewSha = sha
+        reviewScreen = Object.assign(JSON.parse(JSON.stringify(screen)), {
+            review: true,
+            reading: Bridge.consent.records.some(r => r.fingerprint === screen.fingerprint) })
+    }
+    // Allow or Decline (also Back and Escape). A review's Decline only
+    // closes it; a connect's gives the bridge the answer
+    function consentAnswer(allow) {
+        if (Bridge.consent.waiting) {
+            Bridge.consent.answer(allow)
+            return
+        }
+        if (allow)
+            Bridge.consent.give(reviewSha)
+        reviewScreen = ({})
+        reviewSha = ""
+    }
+    // A connect that asks takes the screen from a review
+    Connections {
+        target: Bridge.consent
+        function onAskChanged() {
+            if (Bridge.consent.waiting) {
+                root.reviewScreen = ({})
+                root.reviewSha = ""
+            }
+        }
+    }
+
     // Android's Back: true when it did something here. False leaves it to the
     // system, which goes to the launcher and keeps the session
     function goBack() {
+        if (consentOpen) {
+            consentAnswer(false)
+            return true
+        }
         if (currentPage === dashboardPage)
             return dashboardView.drivePart.goBack()
         if (currentPage === settingsPage) {
@@ -416,6 +482,8 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
+            // The consent screen holds the focus and the presses
+            enabled: !root.consentOpen
 
             // The bar's place in the column: the drive view gives it to the
             // page and never shows the bar (its controls rise from the
@@ -440,6 +508,37 @@ ApplicationWindow {
                 Layout.rightMargin: Theme.barGap
                 Layout.topMargin: Theme.barGap
                 visible: shown && !root.driving
+            }
+
+            HeldBand {
+                objectName: "heldBand"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.barGap
+                Layout.rightMargin: Theme.barGap
+                Layout.topMargin: Theme.barGap
+                visible: shown && !root.driving
+                onRecoverRequested: ecu => root.openRecover(ecu)
+            }
+
+            WriteQuestion {
+                objectName: "writeQuestion"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.barGap
+                Layout.rightMargin: Theme.barGap
+                Layout.topMargin: Theme.barGap
+                visible: root.writeAsked !== ""
+                quitting: root.writeAsked === "quit"
+                onKeepChosen: root.writeAsked = ""
+                onLeaveChosen: {
+                    const quit = root.writeAsked === "quit"
+                    root.writeAsked = ""
+                    if (quit) {
+                        root.quitAnyway = true
+                        root.close()
+                    } else {
+                        Bridge.disconnectSession()
+                    }
+                }
             }
 
             RowLayout {
@@ -559,9 +658,11 @@ ApplicationWindow {
                     }
                     LiveViewPage {
                         objectName: "livePage"
+                        roomPages: dashboardView.roomPages
                         onConnectRequested: root.openConnect()
                     }
                     DiagnosticsPage {
+                        id: diagnosticsView
                         objectName: "diagnosticsPage"
                         // The report names the picked vehicle's baseline
                         vehicles: settingsView.vehicles
@@ -585,8 +686,10 @@ ApplicationWindow {
                     SettingsPage {
                         id: settingsView
                         objectName: "settingsPage"
+                        carryGauges: (beside, has) => dashboardView.carryOver(beside, has)
                         onLogRequested: root.openLog()
                         onLeaveRequested: root.leaveSettings()
+                        onReviewRequested: sha => root.reviewConsent(sha)
                     }
                 }
             }
@@ -606,6 +709,28 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: zoomRoot.insetBottom
             }
+        }
+
+        // A card over a wide window, a page over a phone's
+        ConsentDialog {
+            objectName: "consentDialog"
+            anchors.fill: parent
+            z: 20
+            shown: root.consentOpen && !root.isCompact
+            screen: root.consentScreen
+            onAllowed: root.consentAnswer(true)
+            onDeclined: root.consentAnswer(false)
+        }
+        ConsentPage {
+            objectName: "consentPageView"
+            anchors.fill: parent
+            anchors.topMargin: zoomRoot.insetTop
+            anchors.bottomMargin: zoomRoot.insetBottom
+            z: 20
+            shown: root.consentOpen && root.isCompact
+            screen: root.consentScreen
+            onAllowed: root.consentAnswer(true)
+            onDeclined: root.consentAnswer(false)
         }
     }
 

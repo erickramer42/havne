@@ -7,6 +7,9 @@
   the key's window, the attempts' machine and its store: the appendices
   below), with no module bound. The rest is v0.9.1's (the note of
   2026-11-19 under Notes); nothing past step 1 is built.
+  The appendix of 2026-11-23 settles the public build, consent and a
+  plugin's publisher; the appendix of 2026-11-24 records the consent
+  gate as built, and no signature is read.
 - **Date:** 2026-11-16.
 - **Builds on:** [ADR-0001](0001-qt-free-core-c-abi.md) (the Qt-free
   core, the C ABI as the boundary);
@@ -1333,6 +1336,15 @@ taken only when the user runs them. This record does not build them.
   bootloader and the car's unlock and flash tests are v0.9.1's. Where this
   record says v0.9.0 carries them or checks that the consent gate is in,
   read v0.9.1.
+- **2026-11-28, the sandboxed-code sequence moves to v0.10.0.** The
+  write path's sandboxed-code sequence (section 3, option 4's second
+  case) and the second, non-UDS simulated bootloader that proves it
+  (section 3.3) are v0.10.0's, with the rest of a plugin's conversation.
+  v0.9.1 carries the declarative UDS plan (section 3.4) behind gates 1 to
+  3, with its multi-step form and the UDS kernel-loader bootloader that
+  proves it (the appendix of 2026-11-18, items 1 to 3). Where this record
+  places the sandboxed-code sequence or section 3.3's bootloader in
+  v0.9.1, read v0.10.0.
 
 ### Step 1 as built: the runtime and the sandbox (2026-11-17)
 
@@ -1371,6 +1383,17 @@ don't say:
    the thread manager off, nothing upstream tests two threads calling
    instances of one module). Sharing a module later is internal: no ABI
    and no plugin changes.
+
+   > **Amended 2026-11-22:** a module is loaded once for a session's
+   > plugin and each ECU is an instance of it (`load_module`, then
+   > `make_instance` for each). The instances share the loaded code and
+   > nothing else: each has its own memory, globals, table and stacks
+   > (`SandboxTest.TwoInstancesOfOneModuleShareNoMemoryOrGlobal`). One
+   > module's instances are called from one thread between them (the
+   > session's worker), and none is made or freed while another of its
+   > module is being called. Instances of two modules may be called from
+   > two threads at once.
+
 6. **No `memory` export is required, and exported `malloc` and `free` are
    not refused.** The host reads the memory through the instance. WAMR
    runs a module's exported `malloc` and `free` (with no limit) only when
@@ -1395,6 +1418,25 @@ don't say:
    module of about 55,000 functions on a 64-bit build and about 80,000 on
    a 32-bit one: what a making costs differs by pointer width. A session's
    32 ECUs of 16 pages each fit the 64 MiB.
+
+   > **Amended 2026-11-22:** the bound is split, so that a module and an
+   > instance for each of a session's 32 ECUs fit the 64 MiB with 4 MiB
+   > left (`wasm_sandbox.cpp` asserts it): loading a module may take 4
+   > MiB (`MODULE_BYTES_MAX`) and making one instance of it 1.75 MiB
+   > (`INSTANCE_BYTES_MAX`). Measured 2026-11-22, MSVC Release: a load
+   > costs about 101 bytes for each function on x64 and 73 on x86; an
+   > instance about 48 and 28 more beside its pages, its stack and the
+   > runtime's share (135,000 bytes in all at one page on x64, 1,118,040
+   > at 16). The most functions a module may hold are 35,416 at one page
+   > and 14,936 at 16 on x64, 57,440 and 25,669 on x86
+   > (`SandboxTest.ThirtyTwoInstancesOfTheModuleWithTheMostFunctionsAnswer`
+   > finds them by bisection): an instance's bound, not the load's, caps
+   > a module of many pages. A module past them is OUT_OF_MEMORY at its
+   > load or at its first instance. A table's elements cost each
+   > instance too. The 64 MiB is the process's, not a session's: a
+   > second session's plugin past what is left is OUT_OF_MEMORY at its
+   > attach.
+
 9. **Nothing a module does prints.** WAMR writes its warnings to standard
    output whatever `WASM_ENABLE_LOG` says (to the system log on Android),
    so core sets its log level to fatal at the runtime's start, and the
@@ -1608,6 +1650,11 @@ don't say:
     (250,000 is out of memory), 0.63 ms. Under a millisecond, so the check
     takes no cap on them. The phone's figure is owed when a front end reaches the sandbox.
 
+    > **Amended 2026-11-22:** the records are the loaded module's, so a
+    > module's load bound caps them (4 MiB, item 8's note), not an
+    > instance's making. The figures above were measured under the
+    > single 8 MiB bound, which held more: they stand as an upper bound.
+
 24. **`git apply` inside a work tree skips paths outside it, with exit
     0.** `scripts/vendor_wamr.sh` clones into a temp folder; with `TMPDIR`
     under a checkout, the apply took the patch as that repository's,
@@ -1668,6 +1715,13 @@ don't say:
     an ELM327 sends a single frame, so there a talk is 7 bytes at most and
     a longer one is refused as too long before anything is typed. Until
     the conversation tier exists the only caller is a test seam.
+
+    > **Amended 2026-11-22:** the door holds a plain talk to the guest's
+    > own list (`19`, `22` and `2C` inside the ceiling), so a plain
+    > `10 03`, `3E 00` or `2A` is refused: the session and its
+    > keep-alive are core's own step. A seed or a key is judged by the
+    > whole ceiling, then by its kind (`ecuio_talk_inside_ceiling`,
+    > `request_talk.h`).
 
 28. **Format 2 and the conversation tier at load as built** (section 2.8,
     `plugin.h`; `core/src/plugin_conversation.cpp`, `core/src/base64.h`,
@@ -1932,3 +1986,1105 @@ list of steps, which the declarative plan can carry.
    functional `10 81` (no reboot), the cluster watched and the fault
    codes read after; (d) the same closed with `11 81`, to see what the
    reboot leaves. Only then any write, following the captured sequence.
+
+### Step 1, the conversation bound to a session as built (2026-11-22)
+
+A plugin's module now talks to a session's modules, behind the test
+door (`ecuio_test_conversation_binding`, `core/src/consent_gate.h`)
+until the consent record answers `ecuio_plugin_code_may_run`.
+
+- **The part travels with its set.** Register keeps a plugin's
+  conversation part under its signal set (`core/src/conversation_registry.h`)
+  and free forgets it; create takes its set's part, and the consent it
+  finds then: consent is a create-time fact. A session created without
+  it is the plugin's data tier alone, its worker unchanged.
+- **The bind is at start** (`core/src/conversation_bind.{h,cpp}`): one
+  loaded module for each session, one instance for each channel whose
+  request and response IDs are one of the part's ECUs, on a requesting
+  transport (never `mock://` or `replay://`). Each instance's ABI and
+  exchange buffer are judged; a failure refuses the start in words
+  (LOAD_FAILED) or as OUT_OF_MEMORY, and gives the named store back for
+  the next start. Item 8 of the appendix of 2026-11-17 says a second
+  session's plugin past what is left is refused at its attach: it is
+  refused at its start, where the bind is.
+- **The worker drives it** (`core/src/request_conversation.h`, the same
+  calls in the ELM327, J2534 and SocketCAN workers): each frame on a
+  bound channel goes to its module after the engine takes it, each pass
+  steps every module (begin, the caller's word, its request, the settle,
+  the report), the next event counts a word waiting, and a bound module
+  makes the session one that asks. A bound channel takes no built-in
+  session step: the module's begin names its session. At close each
+  module's end comes while its session stands, before the engine's
+  `10 01`.
+- **The store is written off the worker.** The worker posts a settle to
+  a box of its own; the store owner's thread (`core/src/security_store_owner.h`)
+  saves it within 50 ms. The caller's unlock saves the pending mark
+  before the word reaches the worker. A close after the seed was asked
+  and before the key's answer leaves the mark: the next load counts it
+  as one failed attempt, the safe direction.
+- **The public calls** (`core.h`): `ecuio_session_get_channel_conversation`,
+  `ecuio_session_security_store` (before start; the module's key is its
+  serial, `22 F18C`, else the car's VIN, else the host's label) and
+  `ecuio_session_security_unlock`, each under one mutex for the whole
+  call, refused SESSION_CLOSED after close. ECUIO_ERR_TOO_SOON has two
+  causes, told apart by the time left: a delay after a refused key (a
+  seed's `7F 27 36` or `37` starts one too) reports its time left above
+  0; the module's identity still being read reports 0.
+- **A recording says which module talked:** the header's
+  `conversation  <id>,<version>,<module SHA-256>,<response IDs bound>`
+  line, the reader's `ECUIO_RECORDING_INFO_CONVERSATION`, kept by the
+  folder export.
+- **Seeds and keys stay out of every capture** (`core/src/access_cut.h`),
+  as section 5's request log has them: a `27` or `67` on a bound channel
+  is recorded with its bytes after the sub-function zeroed
+  (`ECUIO_FRAME_FLAG_ACCESS_CUT`) and an events.log `cut` line with their
+  length and SHA-256; the ELM327 wire log writes a `27` command's key and
+  every line of its reply as their length and SHA-256; the J2534
+  surrogate's session log zeroes them by service in the messages it
+  sees whole, with the same words. A seed of 4 bytes can be found again
+  from its SHA-256 by trying every value: the hash ties a capture to the
+  request log, it doesn't hide a short seed.
+- `ConversationSessionTest`, `CoreConversationTest`, `AccessCutTest`
+  (test_core), `Elm327ConversationTest`, `J2534ConversationTest`
+  (cross-arch too), `fuzz_guest` (a module's bytes bound and stepped
+  against the simulated ECU).
+
+**Note (2026-11-30): an unlock brings back every module's rows refused
+33.** When a bound module goes from no level open to one (a `67`, or a
+seed of zeroes), core puts every channel's rows refused `33` back in the
+rotation, and a `33` to a request sent before that unlock is asked once
+more in place of a drop. A row refused again after its next send drops
+until the next unlock, so the re-ask never loops; a failed attempt, and
+another level of a module already open, bring nothing back. A
+gateway's unlock opens the modules behind it, whose rows sit on
+channels of their own ([ADR-0046](0046-simulated-ecu.md)'s appendix of
+2026-11-27). A row brought back inside a focus's sweep counts as asked
+once. `ConversationTest.TwoModulesConversationsShareOnlyTheRejoin`,
+`ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`,
+`RequestEngineTest.APickDroppedInASweepStillLeavesTheRestAsked`.
+
+### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
+
+This settles the first item of "What stays open" and sets what a plugin
+that writes must say about itself. Like section 3, it is engineering
+considerations, not legal advice. Where sections 3, 3.4 and 4.5, "What
+stays open" and the Consequences leave the compile-out open, and where
+section 2.4 drops a signature altogether, read this appendix.
+
+1. **A public build carries the write and flash services, behind
+   consent.** Option 3 (section 3.2) is not taken: a release build holds
+   tier 3's operations, the dump, the flash and the restore, with the
+   gates of sections 4 to 6, and no release compiles them out. Core ships
+   mechanics and no vehicle knowledge: no write plan, image or key of its
+   own. So nothing writes to a car unless the user installs a plugin that
+   carries the plan and gives it consent (item 3). Section 4.5's "It
+   survives option 3" describes a build that is not made.
+2. **A plugin's manifest names its publisher.** A plugin that declares a
+   session, the conversation tier or an operation names its publisher, a
+   contact, its license and its own terms, in manifest format 3. Core shows them word for word: at
+   consent, and in each write's confirmation beside the write's exposure
+   lines (section 6's per-feature rule). Havne's own lines come first and
+   are the same for every plugin; the plugin's terms follow them and
+   change none of them.
+   - **Word for word** means the text the manifest holds, shown whole, as
+     plain text: never markup, never a link followed or an image fetched
+     (ADR-0052 section 10), never shortened. A name is at most 127 bytes,
+     a contact 255, a license 63 and the terms 64 KiB, all UTF-8.
+   - **What a plugin declares is its publisher's claim**, shown as
+     theirs: its plan, its image, its key computation, its declared
+     ranges, recovery and point of no return. What core enforces
+     regardless is section 3.3's list. Havne is provided as is: the user
+     decides whether to write and is responsible for the result.
+3. **Consent is given to one version of a plugin, by its fingerprint, and
+   asked again when the plugin changes.** The fingerprint is a
+   SHA-256 over the plugin's contents (the manifest without its
+   signature, then each file's path and SHA-256 in path order, so a
+   folder and its packed file agree) and the signing key's fingerprint,
+   where there is one. A changed byte anywhere (the manifest, the terms,
+   a module, a plan, an image), or a different key, is a new plugin to
+   consent to, whatever its `version` says.
+   - **What core enforces:** no conversation module binds to a session and
+     no tier-3 operation starts until the front end's call names the
+     fingerprint of the plugin the session holds, and core refuses a
+     fingerprint that isn't that plugin's. As for a clear (ADR-0038
+     section 2), core cannot see the user's confirmation; it enforces
+     that nothing binds or starts without the call. The in-process
+     simulator, `mock://` and a virtual CAN interface need no consent
+    .
+   - **Where the record lives:** a consent store core reads and writes, at
+     a path the host gives, holding for each consent the plugin's id and
+     version, its contents' hash and its key's fingerprint apart, the
+     publisher's name, the terms' SHA-256 and the UTC second it was given
+    . It holds nothing about a vehicle. The app and `havne-cli` use
+     one store by default, so one consent covers both.
+   - **Only a person gives consent**: in the app's dialog, or with
+     `havne-cli plugins consent --give <fingerprint>` after
+     `plugins terms` has printed the terms. Every other run (a stream, a
+     log, a session, the dump, the flash, the restore) only reads the
+     store and refuses without a record; no option on a run gives
+     consent, and no per-run flag names a fingerprint. This is Havne's
+     policy for its own front ends, not something core proves: core cannot
+     see who called the store's public `give`. Python's store gives
+     consent only as the same named act, with the terms shown first, never
+     silently.
+   - **Consent has three classes**, set by the most a plugin
+     declares: a session declaration (lighter, asked when the plugin is
+     picked), the conversation tier, and operations (a read class and a
+     write class, derived by core from the plan's steps). One consent
+     covers the plugin's version for every class it declares; the words
+     shown differ by class.
+   - **Consent is not a write's confirmation.** It is asked once for each
+     version of the plugin; section 2.3's first `27` to a module and each
+     write's confirmation (section 5's preview, gate 3's lines) are still
+     asked at the point of action, and a write's confirmation binds the
+     fingerprint. Consent does not lapse when Havne's own words change:
+     those are shown in full at every write.
+   - **Without consent** the plugin's data tier loads and decodes as any
+     data plugin's does. A session declaration is inert, and the
+     conversation and operation tiers stay data only.
+   - **The record of a write says what consented to it**: the
+     journal and the request log of a write session, and a recording's
+     header when a module was bound, carry one line,
+     `consent  <fingerprint>,<UTC second>`, in the same form in each, as
+     ADR-0013 has a recording say what decoded it.
+4. **A publisher may sign a plugin; the signature is provenance, never a
+   condition to run.** Section 2.4's trust model stands: the sandbox, the
+   ceilings and the gates are the protection, and an unsigned plugin runs
+   as a signed one does. Section 2.4's "Ed25519 is not adopted" is
+   amended: a signature is allowed, for provenance only, as section 2.4
+   allowed.
+   - **What consent shows:** "not signed", or the signing key's
+     fingerprint, and on a later version whether the same key signed the
+     version consented to before, including "same contents, now signed by
+     a different key". There is no trust store, no list of known
+     publishers and no network lookup: a signature proves the package is
+     unchanged since someone holding that key signed it, not who that is.
+   - **A signature that does not verify refuses the package whole**, as a
+     module whose SHA-256 differs from its manifest's is refused (section
+     2.8).
+   - **Core gains one dependency for it:** an Ed25519 verification,
+     Qt-free and vendored at a pinned tag, with its SBOM and
+     `THIRD_PARTY_NOTICES.txt` entries; section 2.6's license note gains
+     its license. Core verifies and never signs; signing is the
+     publisher's, with tools of their own.
+5. **DISCLAIMER.md states the user's part:** Havne ships the
+   mechanics and no vehicle knowledge, the project distributes no plugin
+   that writes to a vehicle, Havne is provided as is, and the user
+   decides whether to write and is responsible for the result. The
+   repository's example write operation (section 8 item 6) writes only
+   the simulated ECU, and its plan declares the simulated ECU's made-up
+   identifiers as a precondition, so on a real module it stops at core's
+   identification read before its first write.
+
+### Appendix: the consent gate as built (2026-11-24)
+
+The appendix of 2026-11-23 says what consent is. This one records what
+core, `havne-cli`, the app and Python do, and amends that appendix in one
+place: **no signature is read** (item 4 of it, and the key in item 3's
+fingerprint, are not built).
+
+- **No signature, for want of a dependency worth its protection.** Checking
+  an Ed25519 signature needs a library in core, and the sandbox, the
+  ceilings and the gates (section 2.4) are the protection whether a plugin
+  is signed or not. A manifest with a `signature` key is refused in words:
+  "Havne doesn't check signatures: check the publisher's signature
+  yourself, then remove the key". A publisher who signs publishes a
+  detached signature over the package file or its fingerprint with a tool
+  of their own, and the user checks it before consenting. `plugins check`
+  and `plugins terms` print the whole fingerprint for it. A consent record
+  holds no key, and the version-change screen has no key line.
+- **The fingerprint's form.** `SHA-256("havne-plugin-fingerprint 1\n"` then
+  the manifest without its `files` and `fixtures` keys, as core writes it
+  back, then each file in byte order of its path: the path, a line feed and
+  the SHA-256 of its bytes). `fixtures` is left out beside `files` because
+  a packed file can't carry it, so a folder and its packed file have one
+  fingerprint. White space inside a JSON file doesn't change it; every
+  value and every byte of a module does. `ecuio_plugin_fingerprint` gives
+  it, 32 bytes.
+- **The publisher block** (manifest format 3, `ECUIO_PLUGIN_FORMAT_MAX` 3):
+  required with the conversation tier, refused in formats 1 and 2, optional
+  on a format 3 data plugin. A name is 1 to 127 bytes, a contact 1 to 255,
+  a license 1 to 63 and the terms 1 byte to 64 KiB, UTF-8 with no control
+  character (the terms keep line feeds and tabs) and no character that
+  shows as nothing or moves the text around it. `ecuio_plugin_publisher`
+  gives the three short texts and the terms' SHA-256; `ecuio_plugin_terms`
+  gives the terms whole or not at all, never cut. A format 2 plugin with the
+  tier still loads and reads as data; it names no publisher, so no consent
+  can be given to it and its module binds only behind the test door.
+- **The store** (`ecuio_consent_store_*`, in `plugin.h` beside the plugin
+  calls it takes): a JSON file the host names, written as the security
+  store is (a file beside it, flushed, then put over it, under a lock, one
+  owner for a path in a process). One record per fingerprint: the plugin's
+  id and version, the fingerprint, the terms' SHA-256, the publisher's name
+  and the UTC second, up to 256 records and 192 KiB. `give` makes the record
+  from the plugin and keeps the first second of a fingerprint given twice;
+  a file another program changed is read again before each call and merged
+  at a save. Only "no such file" is an empty store: a file that doesn't read
+  is `ECUIO_ERR_LOAD_FAILED` in words that name no path. `latest` gives the
+  newest record of a plugin id, for a version change's screen.
+- **The call.** `ecuio_session_apply_consent(session, store, fingerprint)`,
+  between create and start: core checks the fingerprint is the session's
+  plugin's and that the store holds its record, keeps the fingerprint and
+  the record's second, and sets the session's requests flag where the part
+  would talk. It refuses a plugin with no publisher (`ECUIO_ERR_CONSENT_REQUIRED`,
+  new, 23), another plugin's fingerprint, a started session and a recorder
+  attached. It proves nothing about who gave the record: `give` is public.
+  A consent lives in the session and never outlives it in core; the store
+  is the front ends' memory.
+- **What binds, and where.** A module binds when a consent is applied, on a
+  SocketCAN link whose driver is `vcan`, or behind the test door. `mock://`
+  and `replay://` bind no module. ELM327 over TCP to `havne-cli sim` and the
+  fake J2534 driver need a record, as an adapter does. The unlock on a
+  channel that would talk with no consent answers `ECUIO_ERR_CONSENT_REQUIRED`
+  in words; on a format 2 part it keeps its refusal. An ELM327 session whose
+  setup was passive sets the adapter up again at start when the consent
+  made it ask.
+- **The lines.** One table in core, `ecuio_consent_line(set, index, &line)`,
+  by class: the conversation set (Havne's five lines, "not a confirmation",
+  engine state, lockout) and the read set, which holds the conversation set's
+  and adds emissions, warranty, copying data and copyright. The write
+  class is refused until the write path adds its lines. A line holds
+  pointers to static text, the one public struct whose size follows the
+  pointer width.
+- **What a record leaves behind.** A recording's header carries one line,
+  `consent  <64 hex>,<UTC second>`, after the `conversation` line, only
+  with a consent applied and a part that talks. The ELM327 wire log and the
+  J2534 session log say `consent applied  <id> <version>  <16 hex>` at
+  start, or `consent withheld  <id> <version>` where a part did not bind for
+  want of one.
+- **`havne-cli`.** `plugins terms` prints the whole fingerprint and the
+  terms; `plugins consent` gives (`--give <fingerprint>`, after the terms),
+  lists and withdraws, in `--consent-store` (default the app's `consent.json`,
+  `HAVNE_SETTINGS_DIR` first). `stream` and `log` only read the store: with
+  no record the run refuses in words on standard error (the first 16 digits
+  of the fingerprint), exit 2, nothing on standard output and no connection;
+  a store that doesn't read is exit 3. The store is asked for `elm327://` and
+  `j2534://` only: no public call tells vcan from a car's CAN link before
+  create, so a SocketCAN session opens none and core judges the link at
+  attach. `stream --unlock <ecu>:<level>` (optionally with `--security-store` and
+  `--vehicle`) gives the word once, when the module's conversation is
+  talking, and never again; the `conversation` and `unlock` lines say how
+  core took it.
+- **The app.** `ConsentFlow` (`Bridge.consent`) asks between connect and
+  start, on `elm327://` and `j2534://`: a card on a wide window, a page on a
+  narrow one (a phone's), both showing core's lines, the publisher block, the
+  terms in a plain focusable area and the first 16 digits of the fingerprint
+  (all 64 on request). Neither button is the primary one. Decline, Escape or
+  the page's back arrow, or 120 s of no answer
+  starts the session as data only and is remembered for the run; Allow gives
+  from the store's copy on the worker thread and applies. Settings'
+  Signals page lists each plugin's state and the records, with Withdraw. The
+  Diagnostics page's Unlock... gives the word the row's report showed.
+- **Python.** `ConsentStore`, `consent_lines`, `Plugin.fingerprint`,
+  `.publisher` and `.terms`, and a session's `security_store`,
+  `apply_consent`, `conversation` and `unlock`. `give` takes the terms the
+  person was shown and refuses any other text, so a script gives consent as
+  a named act. An unlock refused for time is `TooSoon`, with the wait.
+
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_fingerprint`, `ecuio_plugin_publisher`, `ecuio_plugin_terms`, the consent store's calls, `ecuio_consent_line`, `ecuio_session_apply_consent` and their structs | Additive | New names only; each struct takes the caller's `struct_size` and keeps `reserved` room; `ecuio_consent_line_t` holds pointers to static text |
+  | `ECUIO_ERR_CONSENT_REQUIRED` (23) | Additive | Appended to the status codes |
+  | `ECUIO_PLUGIN_FORMAT_MAX` 2 to 3 | Constant change | The newest manifest format this core reads; one line in `abi/api_changes.txt` |
+
+### Gate 1 as built: the dump and its file (2026-11-26)
+
+What step 2 built of section 4, and where it departs from sections 2.8
+and 4. Built: a copy's file and the calls that read, check, list, export,
+bring back and remove one (`ecuio/dump.h`); the manifest's operation tier
+(`ecuio/plugin.h`); the run of a dump in a session (`ecuio/operation.h`);
+and the simulated ECU's memory. Not built here: gate 2's checks before a
+run, a read in the programming session, and any front end's way to start
+a dump.
+
+- **No start outside the tests' door.** `ecuio_session_operation_start`
+  answers `ECUIO_ERR_NOT_IMPLEMENTED` ("a run needs the write flow's checks
+  before it, which this Havne has not got") unless the conversation tier's
+  test door is open. Every dump waits for gate 2's light envelope (the
+  engine off, the speeds read before the step, the parked confirmation,
+  the battery's floor read through the run), because entering a session
+  can stop a module's work. A copy's record has room for those readings
+  (`volts_mv`, `volts_min_mv`, `rpm`, `kmh`, `parked_tick`), which a run
+  leaves out until the checks exist. So `havne-cli` and the app have no
+  dump command.
+  *Note, 2026-11-27:* gate 2's light envelope is built and the door is
+  gone; see the appendix "Gate 2's light envelope as built" below.
+- **A copy's name holds the SHA-256 of the whole file,** not of the image
+  alone as section 4.2 says: `<yyyymmdd>-<tx>-<64 hex>.havnedump`, with no
+  VIN and no vehicle name. The hash seals the record beside the bytes, and
+  `sha256sum` checks a copy with no Havne. The header holds the image's and
+  the record's SHA-256, so a file under another name still verifies. The
+  format is specified in `core/include/ecuio/dump.h`'s opening comment.
+- **A file exists under its name only after four compares:** the second
+  reading against the first, byte for byte; that compare made against the
+  bytes read back from the flushed file, not against memory; the whole
+  file read back and held to the checksums of what was written; and the
+  module's identification DIDs before the first reading and after the
+  second. A difference ends the dump with nothing kept, and the state
+  names the step and the offset. There is no third reading and no resume.
+- **Each range is read twice back to back,** inside one unlock for each
+  session the plan reads in, not the whole image twice.
+  *Note, 2026-11-30:* a dump reads each range once and checks every
+  block; see the appendix "A dump reads once" below.
+- **The plan names its read:** a `read` step is service 23 and an `upload`
+  step is 35, 36 and 37. Core never tries one after the other is refused.
+  A manifest's step names the `extended` session alone; `programming` is a
+  later step's. A plugin's own block read waits for the plugin-supplied
+  sequence (section 3.4).
+- **The manifest's tier word is `operation`,** not `write` as section 2.8
+  says, and core derives a plan's class from its steps: only `read` and
+  `upload` steps make it read-class. A manifest can't call a write a read,
+  and consent shows a plan's own exposure.
+- **The requests are core's own, inside a read ceiling.** Tier 3's read
+  ceiling (`core/src/tier3_ceiling.h`) is services 23, 35, 36 and 37 and
+  nothing of tier 2's. The engine's talk door takes one only as a talk of
+  kind `read`, which only a run offers; a plugin's code asking for one of
+  those services is a fault, as before.
+- **A run holds the session.** While one is under way an open module is
+  sent the run's requests and its session's keep-alive, a module closing
+  or visiting nothing, and the plugin's code is asked for no request. The
+  readings, the scan, identification and a clear go on once the run's last
+  request has gone. One run for a session at a time (`ECUIO_ERR_IN_USE`).
+- **A dump may carry its unlock:** the start's `ECUIO_OPERATION_MAY_UNLOCK`
+  is the front end's word that the user confirmed, with the count of
+  attempts (`unlock_sessions`, one for each session the plan reads in) and
+  the lockout risk in the one confirmation. Core saves the attempt's mark
+  in the store before the run is handed to the worker, makes the attempt
+  under section 2.3's rules once the session is entered, and never
+  retries a refused key. A level found open costs no attempt.
+- **The copy is written off the worker.** The worker hands each chunk to a
+  ring and a writer thread; it reads the writer's word before each
+  request, so a difference or a failed write ends the run at the next
+  request, not at the byte. An end is told only once the unfinished file
+  is gone, a cancel and a close included; a close joins the writer before
+  it tells the end, so a seal under way runs to its end and the end told
+  is what the folder holds.
+- **A dump's bytes are kept out of every capture as it is written:** a
+  `63`'s data after its service and a `76`'s after its block counter are
+  zeroes in a recording's frames (flagged `ECUIO_FRAME_FLAG_ACCESS_CUT`)
+  and in the J2534 session log, with their length in the text; the ELM327
+  wire log writes each line of a 23's or a 36's reply as its length. None
+  names a SHA-256, as a seed's and a key's lines do: a chunk of a few
+  bytes is found from its hash by trying every value, and a run of such
+  chunks is the image. A recording takes an
+  `operation` line when a run starts and when it ends
+  (`dump,<plan's id>,<reply ID>,<image bytes>,<end>`), never the copy's
+  name: the name is a fingerprint of the module's contents, and recordings
+  get shared. Lines that find the recorder's ring full are carried in
+  their order, a start ahead of its end, and written at the close if they
+  never fit.
+- **An export has two forms:** the file itself (the only one that is still
+  a copy), and the raw image as one `.bin` for each range, its start
+  address in the name. A file brought back is filed under the name core
+  makes from its record and checksum. A copy stays until the user removes
+  it, by the one call that deletes.
+- **The simulated memory** is one pure header (`core/src/sim_memory.h`)
+  that the simulated ECU and the fakes' ECU both answer from
+  ([ADR-0046](0046-simulated-ecu.md)'s appendix of 2026-11-26).
+
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio/dump.h`: `ecuio_dump_open`, `_close`, `_get_info`, `_get_range`, `_get_ident`, `_get_calibration`, `_read`, `_verify`, `_list`, `_export`, `_import`, `_remove` and their structs | Additive | A new header; each struct takes the caller's `struct_size` and keeps `reserved` room |
+  | `ecuio/plugin.h`: `ECUIO_PLUGIN_TIER_OPERATION`, `ecuio_plugin_operation_count`, `ecuio_plugin_operation`, `ecuio_plugin_operation_step` and their structs | Additive | New names only |
+  | `ecuio/operation.h`: `ecuio_session_operation_start`, `_cancel`, `ecuio_session_get_operation`, `ecuio_operation_request_t`, `ecuio_operation_state_t` | Additive | A new header; the copy's folder is the start's argument, so neither struct holds a pointer |
+  | `ECUIO_FRAME_FLAG_ACCESS_CUT` also on a memory read's `63` and `76` | Additive | The value and its meaning for a security access stand |
+
+### Appendix: one consent model across transports (2026-11-26)
+
+This amends the appendix of 2026-11-24 in two bullets: the store is
+asked on SocketCAN too, and a SocketCAN car link refuses in words as
+ELM327 and J2534 do.
+
+- **The getter.** `ecuio_session_wants_consent(session, &out)` (`plugin.h`)
+  sets `out` to 1 while a module of the session's plugin would bind but
+  for a consent, else 0, judged at the call on any transport: a part with
+  a publisher, no consent applied, no `vcan` link and no test door, on a
+  module the session's tables hold. `mock://` and `replay://` answer 0. A
+  closed session is `ECUIO_ERR_SESSION_CLOSED`. Python's
+  `Session.wants_consent` reads it.
+- **SocketCAN.** Only core tells a `vcan` link from a car's `can` link,
+  at attach, so both front ends ask the getter after create. `havne-cli`
+  arms the check before create on `socketcan://` and opens no store;
+  after create, when the getter says 1, it finds and applies a record, or
+  refuses in words on standard error with nothing on standard output
+  (exit 2; a store that doesn't read exit 3). The app's `needFor` counts
+  `socketcan://` with `elm327://` and `j2534://`, and the connect thread's
+  `applyFound` opens the store and shows the consent screen only when the
+  getter says 1, on every transport. A `vcan` link reads no store and
+  shows no screen.
+- **The trade-off.** ELM327 and J2534 refuse before create, so a refused
+  run takes no connection. A SocketCAN refusal comes after create: the
+  socket is open and attach's own functional `01 00` probe has gone out on
+  the bus. The plugin's code never runs, since nothing binds before start.
+  Judging the link before create would need a second public call for the
+  link's driver, which a front end would then have to keep in step with
+  core's judgment; one getter after create keeps the judgment in core.
+- **The tests' car link.** `vcan0` stands in for a car's link two ways:
+  `ecuio_socketcan_test_vcan_as_can` (`internal.h`) for core's and the
+  app's cases, and `ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN=1`, read at attach,
+  for a `havne-cli` child. Either can only make a `vcan` link ask consent,
+  never skip one.
+
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_session_wants_consent` | Additive | A new name; `out` is a `uint32_t` |
+
+### Gate 2's light envelope as built (2026-11-27)
+
+What step 3 built of section 5 for a dump, and where it departs from
+sections 4 and 5. Built: the checks before a run, the battery read through
+it, a programming plan's session, and the run's lines in the recording and
+the transports' logs. The write's rules are in core and are reached only
+by a test-only seam until a write step exists.
+
+- **A dump stops on five things:** the engine running, the vehicle moving,
+  the module not answering, no consent and no parked confirmation
+  (`ECUIO_OPERATION_PARKED`, which every run needs). In its first phase
+  (`ECUIO_OPERATION_PHASE_PRECONDITIONS`, the default session) the run asks
+  `01 0C` and `01 0D` of the engine module, then of the target, and nothing
+  else is sent when one ends it (`ECUIO_OPERATION_END_ENGINE_RUNNING`,
+  `_MOVING`); a speed left unanswered goes on under the parked
+  confirmation. The start's checks need no test door: `judge_gates`
+  holds the envelope, and the door that kept every front end from starting
+  a run is gone. A front end that offers a dump still has to ask for the
+  parked confirmation as the person's word.
+- **Low voltage never stops a dump or a kernel read.** Section 5's light
+  read said it honors the floor; as built it warns. A start under
+  11.8 V (`kDumpWarnLowMv`) raises `ECUIO_OPERATION_CHECK_VOLTS_LOW`; a
+  reading under 11.0 V (`kDumpSagMv`) during the run raises
+  `ECUIO_OPERATION_CHECK_VOLTS_SAG` once ("the car may not start") and the
+  read goes on. Over 15.0 V (`kVoltsWarnHighMv`) warns; a kernel read is
+  never refused for a high supply either.
+- **The battery is read between requests,** every 2 s while the run goes
+  on (`kVoltsEveryUs`): `READ_VBATT` on J2534, `ATRV` or `STVR` on ELM327,
+  else the engine module's `01 42` when it lists it supported
+  (`ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU`); with none the run goes on.
+  The state holds `volts_mv`, `volts_min_mv`, `rpm` and `kmh`, and a copy's
+  record holds them (`volts_mv`, `volts_min_mv`, `rpm`, `kmh`, `parked_tick`
+  in `ecuio/dump.h`).
+- **A write is judged once, at its start** (reached only by a test-only
+  seam, as no write step exists): refused under 11.5 V
+  (`kWriteStartFloorMv`, `ECUIO_OPERATION_END_VOLTAGE_LOW`, also for no
+  reading) or over 16.0 V (`kWriteRefuseHighMv`, `_VOLTAGE_HIGH`), warned
+  from 11.5 to 12.0 V (`kWriteWarnMv`), and refused without
+  `ECUIO_OPERATION_BATTERY_SUPPORT`. The host's battery stops a write only
+  under 10%; it warns a dump (`ECUIO_OPERATION_CHECK_ON_BATTERY`,
+  `_NOT_HELD_AWAKE`).
+- **A plan's steps may name `programming`** (section 4's "later step",
+  `ECUIO_STEP_SESSION_PROGRAMMING`). One session for a plan; a plan that
+  mixes `extended` and `programming` is refused at the manifest. Core
+  enters `10 02` as a talk of kind `session` (the services check allows
+  `10 02`, `10 01` and `11 01` for a run's own session and nothing else),
+  unlocks in it, reads, and leaves however the run ends: the manifest's
+  `leave` is `default` (`10 01`) or `reset` (`11 01`), and an extended
+  plan stays as it was (`ecuio_plugin_operation_t.leave`, 0). No `10 03`
+  goes before the `10 02`, so a module that enters programming only from
+  extended refuses it. A programming entry refused ends the run with
+  nothing read; a module answering that it left the session ends it too.
+- **The simulated ECU** reads its code region only in its programming
+  session ([ADR-0046](0046-simulated-ecu.md)), so a plan that skips the
+  entry is refused as a real module would.
+- **The run's lines.** A recording's `events.log` takes an `envelope` line
+  at the checks' end (`<reply ID>,<mV>,<rpm>,<km/h>,<checks>`, `-` for
+  what was not read), which a scrubbed copy keeps. The surrogate's session
+  log and the ELM327 wire log say `run envelope` at the same point and
+  `run battery` once, at the first reading under 11.0 V. A kernel read's
+  sag warns as a dump's.
+- **`havne-cli plugins check`** gives an operation line a `leave` key
+  (`default`, `reset` or null) and lists services `10` for a plan read in
+  the programming session and `11` for one that leaves by a reset.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100) | Additive | A new bit in the state's `checks` |
+  | `ECUIO_OPERATION_PARKED`, `_BATTERY_SUPPORT`, the state's `volts_mv`, `volts_min_mv`, `checks`, `waiting_ms`, `rpm`, `kmh`, and the ends `ECUIO_OPERATION_END_ENGINE_RUNNING`, `_MOVING`, `_VOLTAGE_LOW`, `_VOLTAGE_HIGH` | Additive | Names and fields of the checks, in `operation.h`; the state's size stands and `reserved` shrinks |
+  | `ECUIO_OPERATION_LEAVE_DEFAULT` (1), `_LEAVE_RESET` (2) and `ecuio_plugin_operation_t.leave` | Additive | `plugin.h`; `leave` takes a word of `reserved`, the struct's size stands |
+  | `ECUIO_OPERATION_END_VOLTAGE_LOW`'s meaning | Meaning change | A write's battery under 11.5 V at its start, or no reading, not "fell under the run's floor"; the value stands and no #define changes, so no line in `abi/api_changes.txt` |
+
+### The write's lines as built (2026-11-28)
+
+Gate 3's lines for the write class, in the one table the appendix of
+2026-11-24 put in core, and the lines each confirmation shows.
+
+- **Consent.** `ecuio_consent_line` answers `ECUIO_CONSENT_SET_WRITE`:
+  Havne's lines and "not a confirmation", the write class's exposure lines in
+  full (`emissions`, `stability`, `restraints`, `bricked`, `warranty`),
+  `engine-state`, `lockout`, `copyright` and `own-risk`, which ends the list
+  before the publisher block. A set of several classes shows each line once,
+  in the table's order. `ecuio_plugin_consent_set` gives a plugin's set:
+  the conversation class with the tier, the read and write classes by its
+  plans', so every front end asks one rule.
+- **The `emissions` line names no law.** It says a change can take the
+  vehicle outside the emissions rules it was approved under, that Havne
+  can't tell whether it does, and that the legal consequences of changing a
+  vehicle's software are the user's. Gate 3's draft named statutes and an
+  agency; the committed text names none.
+- **Each confirmation's lines** come from `ecuio_confirm_line(confirm,
+  index, &line)`, from a second table in core: an unlock, a dump, a flash, a
+  restore of the module's own copy, a restore of another image and a
+  recovery. A line with `ECUIO_CONSENT_LINE_ACTION` is shown in full, any
+  other by its heading. The action lines come first (`engine-state`,
+  `lockout`, `lockout-count` with the run's attempts and the module's
+  failures filled in, then the power, point-of-no-return, simulator and
+  restore limits, `recovery` at a recovery and `monitors` last), then the
+  exposure headings, then `own-risk`, which a front end shows with the
+  terms. `road-use` is left out of a restore of the module's own copy and
+  `copyright` out of every confirmation (it shows at consent and at an
+  export or share). `ECUIO_CONFIRM_REPEAT`, with a flash only, gives the
+  action lines alone, for the same image again in the same run.
+- **The lines state what core does.** `power` says a reading too low, too
+  high or missing stops the start, without the thresholds, and
+  `dry-run-limits` says what a run on the simulated ECU proves, since no dry
+  run is required yet.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_confirm_line`, `ECUIO_CONFIRM_*` and `ecuio_plugin_consent_set` | Additive | New names; the line is `ecuio_consent_line_t` |
+  | `ECUIO_CONSENT_SET_WRITE` answered | Additive | A set the call refused now gives lines |
+  | `ECUIO_CONSENT_TEXT_VERSION` 1 to 2 | Additive | The text changed; the name is new since v0.9.0, so no line in `abi/api_changes.txt` |
+
+### A consent's record of its words as built (2026-11-28)
+
+A record says which words it was given to, so new words or a plugin that
+now writes ask the person again.
+
+- **The record.** A give keeps `ECUIO_CONSENT_TEXT_VERSION` and the plugin's
+  set (`ecuio_plugin_consent_set`) in the record's `text_version` and `set`,
+  and the store's entry carries both keys or neither: a record an earlier
+  core wrote still reads, with `text_version` 0. An own file's record keeps
+  the conversation class.
+- **Asking again.** `ecuio_consent_again(record, set, &why)` answers 0 when
+  the record covers the set at this core's words, else the line saying why:
+  `again-text` for a record made before the fields or given to older words,
+  `again-writes`, `again-reads` or `again-talks` for a set narrower than
+  the plugin's plans now need (a set's reason before the words'). Apply
+  refuses such a record with `ECUIO_ERR_CONSENT_REQUIRED` and that line in
+  its words; a declaring part's record is judged by its words alone. A
+  give over a record that asks again replaces it, its second the new one;
+  a current record keeps its first second. A save's merge takes the file's
+  copy of a record both hold unless this store gave it again.
+- **The front ends say why.** `stream` and `log` stop with exit 2 and the
+  line on stderr, the app's consent screen shows it above Havne's lines,
+  and Python's `ConsentStore.asks_again(plugin)` gives it.
+- **The words come from core.** The consent's title and its Allow line
+  (`ecuio_consent_title`, by the set's widest class), the placeholders'
+  fill (`ecuio_consent_fill`: `{name}`, `{version}`, `[K]`, `[N]`) and a
+  line by its id (`ecuio_consent_line_of`) are core's, so the three front
+  ends show one text. A SHA-256 of every line pins the words beside
+  `ECUIO_CONSENT_TEXT_VERSION`'s value.
+- **A set core can't word is refused.** `ecuio_plugin_consent_set` refuses a
+  plan of a class it has no lines for, and the app refuses the connect, as
+  the CLI does, rather than show the conversation lines alone.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_consent_record_t`'s `text_version` and `set` | Additive | Two of its reserved words; the size stays 416 |
+  | `ecuio_consent_again`, `ecuio_consent_line_of`, `ecuio_consent_title`, `ecuio_consent_fill`, `ECUIO_CONSENT_PART_*` | Additive | New names |
+  | `ECUIO_CONSENT_LINE_TITLE_*`, `_ALLOW_*`, `_AGAIN_*` (29 to 38) | Additive | Lines in no set |
+  | `ecuio_plugin_consent_set` refuses a plan of an unknown class | Behavior | Two classes exist, so no plugin today is refused |
+
+### A programming plan's opening as built (2026-11-29)
+
+A module's bootloader takes the programming session on its own terms: a
+sustained functional `10 82`, a switch during which it hears nothing, a
+delay before its first seed, and busy answers while it works. The plan
+names the timings; each is a floor or a ceiling, and the module's answers
+drive the run within them.
+
+- **The session is the run's from its start.** A plan whose first session
+  is programming takes the target's session at the arm: the engine neither
+  keeps nor enters it until the run's `10 02` is answered, and under the
+  hold no session is entered but the run's own. A conversation's request
+  offered and not yet out is withdrawn when the hold starts.
+- **The burst and the floors.** The kernel's `10 82` takes `every_ms` with
+  `for_ms`. The plan's `settle_ms` follows the last `10 82`,
+  `unlock_pause_ms` precedes the seed and `step_pause_ms` follows the
+  unlock's answer.
+- **The entry.** The `10 02` is sent again each time its wait runs out
+  unanswered, until its answer, a refusal or `entry_wait_ms`; with none
+  named it is sent once. A `50 02`'s P2* sets the run's later pending
+  waits. An entry refused or unanswered ends the run (`refused`,
+  `no_answer`) and the plan's leave still goes: a `27` never goes into a
+  session the module has not confirmed.
+- **The ceiling.** `retry_ms`, else the `50 02`'s P2*, else the engine's
+  pending wait, bounds two retries counted from the first busy answer. A
+  run request answered `7F xx 21` (a `36` too: 21 means the module did not
+  process it) is sent again as it was after a gap, a flash's block with
+  its counter unchanged, and each busy episode has a ceiling of its own.
+  A seed answered `7F 27 37` or `7F 27 21` counts nothing, so the word is
+  given again: after a 21 once the gap has passed, after a 37 once the
+  level's delay ends, or after P2* where it runs none. A key answered 21
+  is a failed attempt and is never sent again. A cancel stops the run
+  inside a floor: the leave goes at once.
+- **One mark covers a seed's retries.** The store's mark is saved before
+  the first seed, and the worker cannot write the store. While the run's
+  word is out the channel's settle is held, so a seed's uncounted end
+  reaches the store once, with the word's last end; a crash in the retries
+  counts one attempt. A run that ends with its word out lets the hold go,
+  so the attempt's own end settles the mark.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_timing_t` and `ecuio_plugin_operation_timing` | Additive | A sized struct of its own, 48 bytes, `struct_size` first, growing into its `reserved` words |
+  | `ecuio_plugin_operation_kernel_t`'s `quiet_every_ms` and `quiet_for_ms` | Additive | Two of its reserved words; the size stays the same |
+  | The manifest's `entry_wait_ms`, `settle_ms`, `unlock_pause_ms`, `step_pause_ms`, `retry_ms` and the `10 82`'s `every_ms`/`for_ms` | Additive | A manifest without them reads as before |
+
+### Appendix: a plan's closing steps (2026-11-29)
+
+A module's own tools end a programming read by finishing it: a routine
+the bootloader runs before the session is left, then a clear of the codes
+the other modules logged while it was silent. A plan may declare those
+steps; core sends them, and nothing a plugin's code asks for.
+
+- **The ceiling.** A plan may declare closing steps, sent once when its
+  run ends, saved or not, inside its gates. A closing step is one of
+  three: `31 01` and a routine's two bytes with no option record, never
+  `FF00` or `FF01` (the erase and the check a flash declares), physical,
+  in the run's session, before its leave; `04` and `14 FF FF FF`
+  (functional or physical, after the leave). A read plan thus never sends
+  an erase under a dump's confirmation. Every step fits one frame
+  (`ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, 4 bytes), an ELM327's too. None
+  goes to a module held part-written, a recovery's that ended held
+  included, and none past a request that could not be sent; answers are
+  logged, never judged, so a closing step answered `7F xx 7E` loses no
+  session and no saved copy. The operation's hold stands until the last
+  step has gone, so nothing else takes the channel between them, and each
+  run starts its steps from the first. A clear sent to every module is
+  refused at the start while any module of the session is part-written.
+  `ecuio_tier3_closing_allowed` holds it, with its `static_assert`, and is
+  judged again at the functional request: it shares nothing with tier 2
+  or the read ceiling.
+- **The order.** At most `ECUIO_PLUGIN_MAX_CLOSING_STEPS` steps, the routines
+  before the clears. A routine goes only from the session the run entered
+  (a programming run's answered `10 02`, an extended run's entered
+  session); a run that never entered it skips the routine and still sends
+  its clears after the leave. Each step writes a `run closing` line to the
+  transport's log: its bytes and its answer, or why it was skipped.
+- **The clear's confirmation.** A plan with a `04` or a `14` refuses its
+  start without `ECUIO_OPERATION_MAY_CLEAR`, whatever its kind. Its
+  confirmation shows `ECUIO_CONFIRM_CLEAR` (the module) or
+  `ECUIO_CONFIRM_CLEAR_EVERY` (a functional clear, which wins when both are
+  declared) as one action line. A plan with a routine adds
+  `ECUIO_CONFIRM_ROUTINE`'s line: a front end names the routine's number
+  from `ecuio_plugin_operation_closing`, since a line's text is fixed.
+  The consent text's version follows only the lines a consent shows: a
+  confirmation's own lines ask nobody again.
+  A functional clear needs an adapter that sends one: an ELM327 run
+  refuses it at the start.
+- **The ABI.**
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_t`'s `closing_count` | Additive | One of its reserved words; the size stays 160 |
+  | `ecuio_plugin_operation_closing_t` and `ecuio_plugin_operation_closing` | Additive | 40 bytes, `struct_size` first, a getter by index |
+  | `ECUIO_PLUGIN_MAX_CLOSING_STEPS`, `ECUIO_PLUGIN_CLOSING_REQUEST_MAX`, `ECUIO_OPERATION_CLOSING_FUNCTIONAL`, `ECUIO_OPERATION_MAY_CLEAR` | Additive | New names |
+  | `ECUIO_CONFIRM_CLEAR`, `_CLEAR_EVERY`, `_ROUTINE`, `ECUIO_CONSENT_LINE_CLEAR_MODULE`, `_CLEAR_EVERY`, `_CLOSING_ROUTINE` | Additive | Confirmation flags and lines in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+
+**Note (2026-11-29): each module's clear, the settle and modules never read.**
+A programming burst leaves the modules beside the target with their own
+lost-communication codes, and a functional `04` doesn't reach a module that
+answers only UDS. A car's own tools close by clearing each module
+physically, one after another, in the default session. So:
+
+- **Each module's clear.** A closing step `{"request": "14 FF FF FF",
+  "modules": "all"}` (physical only, at most one in a plan) goes to every
+  module the session holds (`ecuio_session_get_module`'s list, the
+  variant's `ecus` and any emissions module the attach probe found),
+  functional channels left out, the plan's own module in its place, one at
+  a time. A module not open is opened by a visit held for the clear alone
+  (no identification, no read), which closes after it; with no filter free
+  in `kClosingVisitUs` (2 s) it is logged "skipped: no filter was free to
+  open it". A `7F 14 78` is waited out under the run's pending ceiling.
+  Each module writes `run closing  <rx>  14 FF FF FF  <answer>`; a
+  refusal, a silence or an unsent clear stops none of the others, and a
+  part-written module is skipped alone. Every end runs it, as the other
+  clears.
+- **The settle.** A plan's `closing_settle_ms` (0 to 60,000, only with
+  `closing`) holds the clears until that long after the run's last
+  functional `3E` (or its leave, with none). From the leave to the last
+  closing step the engine sends nothing but the closing's own requests:
+  no keep-alive, no entry, no talk, on any module (`closing_quiet`); a
+  session that lapses meanwhile is entered again after it. A cancel in the
+  settle still clears.
+- **Modules never read.** An ECU's `"reads": false` (`ECUIO_CHANNEL_NO_READS`,
+  `ECUIO_MODULE_NO_READS`) keeps it out of the reads: no RANGE, no READ, no
+  identification, no diagnostics; a signal reading it is refused at the
+  load. Such a module hears only a functional request until a visit or the
+  closing opens it, so a plan can list a car's modules for the closing
+  alone.
+- **Its confirmation.** `ECUIO_CONFIRM_CLEAR_MODULES` (0x1000) and its line
+  `ECUIO_CONSENT_LINE_CLEAR_MODULES` (42), shown after the functional
+  clear's, in no set; it covers the module's own clear, whose line it
+  replaces. `ECUIO_OPERATION_MAY_CLEAR` confirms it.
+  `ecuio_plugin_operation_confirm` gives a plan's closing bits (the
+  routine's and the clears'), the one rule `judge_closing` holds.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_CLOSING_MODULES` | Additive | A closing step's flag |
+  | `ecuio_plugin_operation_timing_t`'s `closing_settle_ms` | Additive | One of its reserved words, at 28; the size stays 48 |
+  | `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` | Additive | A confirmation flag and a line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+  | `ECUIO_CHANNEL_NO_READS`, `ECUIO_MODULE_NO_READS` | Additive | A channel's and a module's flag; a channel's other bits stay refused |
+  | `ecuio_plugin_operation_confirm` | Additive | The `ECUIO_CONFIRM_*` bits a plan's closing adds to its run's confirmation, so a front end lists its lines with `ecuio_confirm_line` and no table of its own |
+
+**Note (2026-11-30): the closing advances on each module's answers.**
+The settle copied one tool's observed gap between its last `3E 80` and
+its first clear. What it covers: the modules a burst's `10 82` holds in a
+session return to the default session as their S3 runs out once the
+functional `3E 80` stops, restart, and their traffic resumes. On the test
+car a clear sent to a module still held in its session did nothing, and a
+recovery there waited 16.0 s from its last `3E 80` before it cleared each
+of the 15 modules its burst reached. A module slower than the settle was
+cleared too early, and a code set again after its clear stayed. A probe
+(`3E`, `22`) to a module still in its session restarts its S3 and keeps it
+there; a `10 01` ends the session itself. So:
+
+- **The wake.** The functional `3E 80` stops at the leave. Each module of
+  the closing (every module for a modules clear, else the run's own) that
+  a burst may hold in a session (the modules beside the run's after a
+  plan's `10 82`; the run's own after a reset leave or a leave unanswered)
+  is asked a physical `10 01`, again every 0.5 s while it goes unanswered
+  or unsent. Any answer (`50 01`, or a refusal other than `78`) shows the
+  module out of its session and running: it is cleared with no S3 wait.
+  The clears start once every module answered, at the ceiling, or at a
+  cancel.
+- **A module that never answered** is cleared no sooner than 16 s after
+  the last functional `3E 80` (or the leave, with none), the S3 the test
+  car showed, whatever the ceiling.
+- **The clears and the read-backs.** A modules clear clears each module
+  (`14 FF FF FF`, a `78` waited out), then reads it back with `19 02 AF`
+  at least 1 s after its clear's answer, and again at least 1 s after
+  that: two read-backs in a row with no code end it clean, since a
+  lost-communication code can set seconds after the bus resumes. A code
+  back is cleared again. A clear refused busy (`7F 14 21`, `22`) is asked
+  again 0.5 s later; one unanswered or unsent too, an unsent one counting
+  no clear. At most three clears are sent. A read-back refused or
+  unanswered, or a module no filter opens for it, ends the module "not
+  read back", never the run. `"reads": false` keeps a module out of the
+  session's reads, not out of the closing's read-back. Modules take
+  turns, one request at a time, each at its own floor.
+- **The ceiling.** `closing_settle_ms` keeps its name, offset and range
+  and is one ceiling from the leave (0 is 30,000 ms, where it was no
+  settle): past it nothing more is waited for (no `10 01`, no clear asked
+  again after a silence, an unsent send or a busy refusal), and each
+  module still takes its one clear and the read-backs and clears its
+  answers call for, within three clears and two clean reads 1 s apart. A
+  closing lasts at most the longer of the ceiling and the 16 s floor,
+  plus about 3 s for each module. One module that never answers holds
+  the wake to the ceiling; the others are cleared and read back after it.
+- **The report.** Each module writes one line, `run closing  <rx>  14 FF
+  FF FF  <end>`: `clean after N clears`, `no codes read back, clear
+  refused XX`, `codes left: U0121-87 ...`, `never answered`, `cleared,
+  not read back` or `refused XX, not read back`; a part-written module
+  and one no filter opens for its clear keep their skip lines. The run's
+  end words add "the closing: codes left on <rx>, ...; never answered:
+  <rx>, ...; not read back: <rx>, ..." for the modules so ended; the
+  run's end is unchanged. The app's end note and `havne-cli`'s `dump`
+  line carry the words, and `havne-cli` writes them to standard error
+  after a kept copy or a whole write.
+- **Unchanged.** From the leave to the closing's end nothing else goes to
+  any module (`closing_quiet`); the closing sends no `10 03`, `22`,
+  `11 01` or `3E`; every end runs it; the confirmation and its lines stay
+  (`10 01` and `19 02` write nothing).
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `closing_settle_ms` | Meaning | One ceiling on the closing's waits, no longer a fixed wait; 0 is 30,000 ms |
+
+**Note (2026-11-30): a functional `14` is each module's clear.**
+A clear sent to a module still held in its session does nothing (the note
+above), and a functional `14 FF FF FF` reaches every module at once, with
+no wake and no read-back. A `14` therefore goes physical only:
+
+- **The step.** A closing step `{"request": "14 FF FF FF", "functional":
+  true}` runs as the modules clear: each module woken, cleared physically
+  and read back, with that note's lines and end words. It meets a
+  functional clear's gates first: the run's module held, any module
+  part-written, or a step before it unsent skips it whole, with its skip
+  line. Beside a modules step it adds nothing: each module is cleared
+  once.
+- **Its confirmation** is `ECUIO_CONFIRM_CLEAR_MODULES`, not
+  `_CLEAR_EVERY`, so an ELM327 run takes it and a part-written module
+  refuses no start (the run skips the step). A functional `04` keeps
+  `ECUIO_CONFIRM_CLEAR_EVERY` and its refusals.
+- **Its readback.** `ecuio_plugin_operation_closing` gives such a step
+  `ECUIO_OPERATION_CLOSING_FUNCTIONAL` and `_MODULES` both; `plugins
+  check` prints `"functional":true,"modules":true`.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | A functional `14 FF FF FF` closing step | Meaning | Each module's physical clear and read-back; its confirmation is `ECUIO_CONFIRM_CLEAR_MODULES` and its flags add `ECUIO_OPERATION_CLOSING_MODULES` |
+
+**Note (2026-11-30): the closing paced by answers.**
+A dump on the test car ended with codes left on one module and four
+modules that never answered the closing, and modules logged their codes
+again after it. A commercial datalogger's read close of the same car,
+seen in a passive capture, ends clean: after the routine it asks the
+read module `10 01` every 0.5 s until `50 01` (the module was silent
+about 6.6 s), sends the functional `04`, waits about 2 s, then clears
+one module at a time, each `14` only after the previous module's `54`,
+a `7F 14 78` waited out. So:
+
+- **The run's own module is polled back** with `10 01` every 0.5 s until
+  it answers, whatever its leave: an answered `10 01` leave no longer
+  counts as its wake, since a routine can restart the module after it.
+  The modules beside it are woken as before.
+- **A floor of 2 s after a functional `04`** before the first `14`, so
+  the modules' traffic resumes before their codes are cleared.
+- **The clears first, one module at a time.** Each module's `14` goes
+  only once the module before it ended its clear: answered, refused, its
+  `78` waited out, or unanswered. A busy refusal, a silence or an unsent
+  send is asked again 0.5 s later before the next module's; at most three
+  clears and three unsent sends. A module not yet begun waits its own
+  floor (a silent module's 16 s) without holding the others. Past the
+  ceiling a busy module is still asked again (it answers); a silent or
+  unsent one is not.
+- **Then the read-backs, in module order.** Once every module's first
+  clear has ended (a silent module's late clear too), each module is read
+  back in turn, twice at least 1 s apart; a code back is cleared again and
+  read before the next module. With no read-back between the clears,
+  16 modules' clears take a few seconds and fit the ceiling after a 6.6 s
+  wake and the 2 s floor.
+- **The order.** A plan lists a functional `04` before each module's
+  clear; the manifest refuses it after (the floor follows the `04`).
+- **The hold after the closing** (`closing_hold_ms`, 0 to 60,000, 0 by
+  default, a programming plan with a closing only): the run's module is
+  asked `10 01` every 0.5 s for that long after the closing's last step,
+  before the session's reads go on, so no poll restarts on a module still
+  settling. It is outside the ceiling, ends at a cancel or after an
+  unsent closing step, and writes one line, `run closing  <rx>  10 01
+  held N ms, A of B answered`.
+- **Unchanged.** `closing_settle_ms` is still the one ceiling from the
+  leave (0 is 30,000 ms); the wake, the floor and the clears sit inside
+  it. The 16 s floor, the part-written and unsent gates and the closing's
+  lines stay. A modules clear takes the wake, the 2 s floor, the clears
+  one after another, then about 1 s of read-backs for each module.
+- **Proposed, not built:** a physical `04` before a module's `14`, gated
+  on its `44`, as the capture shows for the transmission module alone.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_operation_timing_t`'s `closing_hold_ms` | Additive | One of its reserved words, at 32; the size stays 48 |
+  | The closing's order | Meaning | The run's own module polled back before any clear, 2 s after a functional `04`, every module's clear in turn, then the read-backs |
+  | A functional `04` after a modules clear | Meaning | A manifest listing it is refused at the load |
+
+**Note (2026-12-01): the modules beside the run's are left to S3, and read before the clear.**
+Two dumps on a vehicle ended with chassis codes that no clear in the
+closing took (an ABS code still failing 38 s after its clear) and an
+engine code that took an engine-running clear. Both closings asked every
+module beside the run's a physical `10 01` within half a second of the
+routine, while the run's module restarted out of its bootloader for about
+6.6 s: the chassis was back in its default session, monitoring a silent
+powertrain. A passive capture of a commercial datalogger's close of the
+same vehicle asks those modules nothing: they leave the burst's session
+by S3, after the run's module is back. So:
+
+- **The modules beside the run's go passive.** A module a burst's `10 82`
+  may hold gets no `10 01`; it returns by S3 after the last functional
+  `3E 80` (`kClosingS3FloorUs`, 16 s, that vehicle's).
+- **The run's module is polled to the floor.** Its `10 01` goes every
+  0.5 s until it answers and the floor has passed, so a restart after an
+  early `50 01` is seen; the ceiling (`closing_settle_ms`) ends the poll,
+  and a cancel ends it once the module has answered.
+- **A run's module that never came back stops the closing.** If its last
+  `10 01` is unanswered at the ceiling, no read and no clear goes to any
+  module: one line, `run closing  <rx>  10 01  never came back: nothing
+  read or cleared: <rx> ...`, names the modules left as they were, and
+  the run's end words say "the closing: <rx> never came back, so no module
+  was read or cleared: turn the ignition off and on, then clear the
+  codes".
+- **No clear before the floor.** With a burst in the plan the first clear
+  step (a functional `04` or a `14`) waits for the later of the run's
+  module's answer and the floor, a cancel included; each `14` then goes
+  after the previous module's `54`, as before.
+- **Read before the clear.** Once the wake ends, every module the closing
+  clears (every module for a modules step or a functional clear, else the
+  run's own) is asked `19 02 AF` once, in module order, before any clear;
+  each writes `run closing  <rx>  19 02 AF  before the clear:
+  <codes>|no codes|refused XX|unanswered|unsent|not opened|skipped`. An
+  unsent read goes again 0.5 s later, three at most. A cancel, a ceiling
+  that passes during the reads, or 10 s of reads (`kClosingLookBudgetUs`)
+  skips the rest, never the clears; a ceiling already past when the reads
+  begin (one under the 16 s floor) doesn't. A car run thus says which
+  codes were there before the closing touched them. Nothing is judged on
+  it.
+- **SocketCAN** writes the run's lines to standard error (`socketcan: run
+  closing ...`), as it does the probe's: it keeps no session log.
+- **The transport's run lines** hold `2 * ECUIO_MAX_CHANNELS + 8`, room
+  for the read and the clear of every module.
+- **The bench** (`tests/session_operation_support.h`) holds each module
+  beside in the burst's session until its S3 (16 s) or a `10 01`;
+  `restart_ms` keeps the run's module silent from the leave, and
+  `beside_live_in_silence` is the fault: a module back in default while
+  the run's module is silent. The old order (a `10 01` beside at once)
+  trips it; the passive close doesn't, unless the restart outlasts the
+  S3, which no tester request can prevent.
+- **Not proven by the sim:** that the codes go. Only real modules show
+  it; the next vehicle run's `19 02`s before the clear say whether a code
+  predates the closing.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
+  | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
+
+### Appendix: a dump reads once (2026-11-30)
+
+The second reading doubled the module's exposure to a long transfer and
+caught only what the transport already catches: a frame lost or cut. An
+error that repeats (a wrong address, another region) reads the same
+twice and passes it. A commercial datalogger, measured on the same car
+and adapter, reads once, at the same block length and the same pace per
+block (154 ms against Havne's 151 ms).
+
+- **One reading for each range.** The second reading and its compare go.
+  A copy still exists under its name only after three checks: every
+  block held to its request, the whole file read back and held to the
+  checksums of what was written, and the module's identification DIDs
+  read before the reading and after it. There is still no third reading
+  and no resume; a re-read against the module is a later, explicit
+  verify.
+- **Every block is held to its request.** A `76`'s counter is the `36`'s
+  (from 01, wrapping FF to 00), its data exactly the block the `75`
+  named (that length less the service and the counter; the last block
+  the range's remainder), a `63` exactly the chunk asked, the range's
+  total the plan's, and the `37` answered `77`. The block length is the
+  `75`'s, never a fixed one. The first miss ends the dump with nothing
+  kept, `BAD_REPLY`, and the words name the block's offset in its range,
+  the step and the check ("the block at offset 1024 of "high" came back
+  with counter 3, not 2").
+- **The functional keep-alive waits for a block's reply.** A `3E 80` due
+  while the run's request is out waits for its answer, a quarter of its
+  period at most, then goes ahead of the next request. On the test car
+  its gaps reached 4.1 s (31 over 2 s in one dump) while blocks streamed
+  in back to back, and the modules a burst holds keep their sessions by
+  it alone. Its period
+  stays its own (each one due a period after the last was due), and a
+  pending reply's wait still takes it.
+- **What a run shows.** `bytes_total` is the image's size and
+  `bytes_done` counts each byte once; `pass` is 1 while a range is read.
+  `ECUIO_OPERATION_PHASE_COMPARING` and `ECUIO_OPERATION_END_DIFFER` stay
+  defined and are never given. A copy's record says `"passes": 1`; a
+  copy read twice (`"passes": 2`) still reads.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_operation_state_t`'s `bytes_total`, `bytes_done`, `pass` | Meaning | The image once, not twice; `pass` is 1 or 0 |
+  | `ECUIO_OPERATION_PHASE_COMPARING`, `ECUIO_OPERATION_END_DIFFER`, `differ_offset` | Meaning | Never given; the values stay |
+  | A copy's `"passes"` | Format | 1 written; 1 or 2 read |
+
+### Appendix: a module's begin before its first request (2026-11-30)
+
+Each worker sent its first request before its first pass stepped the
+bound modules, so a gated DID went out in the default session ahead of
+the begin's `10 03`. A module that serves the DID only in the extended
+session refuses it `7F 22 31`, and with the probe on that refusal drops
+the row for good: only a `33` rejoins, and only after an unlock.
+
+- **Each bound module is begun before the worker's loop**, beside the
+  undoing of a built-in session step on its channel. A begin answering
+  3 puts the channel's `10 03` ahead of every row; one answering 0
+  leaves the rows to the default session, as the module chose.
+- **No row waits on a timer.** The entry's answer releases the rows, as
+  it does for the URI's session; a refused entry reads on in default, as
+  ADR-0060 says.
+- **A `31` is asked again once.** A module that left its session
+  unnoticed (S3 run out on its side, a reset), or whose first `10 03`
+  went unanswered, refuses a session-gated DID `31`, where a `7E` or
+  `7F` would have said the session. So on a conversation's channel a
+  row that has answered before and is refused `31` in its session, or
+  any row refused `31` after an unanswered entry, sends the `10 03`
+  again and the row after it; only a second `31` drops the row. A row
+  that never answered in the session may simply lack the DID, and
+  entering again would lock a level opened meanwhile, so its `31` drops
+  it as before. The row asks so once until it answers, so it never
+  loops, and no such entry counts toward ADR-0060's abandon.
+
+### Appendix: a merged set carries its plugin's conversation (2026-11-30)
+
+A whole-car read is a read together (ADR-0065 step 7) with session-gated
+DIDs behind an unlock. Core kept a plugin's conversation part only under
+the sets `ecuio_plugin_register` registers, so a merged set registered
+under its own name had none: its session bound no module's code and an
+unlock had nothing to ask through.
+
+- **`ecuio_plugin_register_merged(plugin, merged, name)`** registers a
+  merged set as `ecuio_profile_register` does and keeps the plugin's part
+  under its set, the part the plugin's own variants share. Refused with
+  INVALID_ARGUMENT: a file that isn't a merged set (a plugin's own variant
+  registers through `ecuio_plugin_register`), and a merged set that holds
+  none of the plugin's variants (a part naming its id, version and
+  variant, and its fingerprint when the part carries one). Refused with
+  IN_USE: a set that carries another plugin's part already, so one set
+  never changes whose code it runs. Binding is unchanged: a module
+  channel binds when the part names an ECU by both of its IDs.
+- **One lock.** The name is judged first; the part is kept and the name
+  registered under the registry's lock, and an unregister judges whether
+  another name still holds the set under that lock too, so a register
+  racing an unregister never leaves a name without its part.
+- **The part is forgotten** when no name holds the set any longer (an
+  unregister, or a name registered again to another set) and when the
+  merged file is freed, besides the plugin's free. A session holds its
+  own copy from create, and the merged set's part outlives the plugin's
+  free.
+- **`havne-cli stream --together ... --plugin <pkg> --unlock <ecu>:<level>`**
+  registers the merge through it with the `--plugin` whose code talks to
+  that ECU, and that plugin's consent is judged as for `--plugin` alone,
+  before any connection. Two such plugins are usage naming both packages,
+  and so is a `--together` list that names none of that plugin's
+  variants (`obd2` alone among them).
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ecuio_plugin_register_merged` | Additive | A new name |
+  | `ecuio_profile_register`, `ecuio_profile_unregister`, `ecuio_signal_file_free` | Meaning | Each forgets a conversation part kept under a set no name holds any longer |
+
+### Appendix: a copy checked by havne-cli (2026-12-01)
+
+Gate 1 compares clean car dumps with a reference copy, and the laptop
+runs the CLI, so `havne-cli` checks a sealed copy as the app's Backups
+and Python do, through the public dump calls alone.
+
+- **`havne-cli dumps verify <file> [<file>...]`** opens each file
+  (`ecuio_dump_open`), reads its info and ranges, and verifies it
+  (`ecuio_dump_verify`, Ctrl+C asked between pieces). One `copy` line a
+  file: `path`, `ok`, `words` (core's, null when it verifies), `name`
+  (the name core gives it, also for a sound file under another name),
+  `sha256` (that name's whole-file hash), and for a file that opens
+  `rx`, `tx`, `utc`, `bytes`, `image_sha256`, `ranges` (`name`,
+  `address`, `bytes`), `plugin` and `operation`.
+- **Two or more files** add a `compare` line: `files`, `verified`,
+  `distinct` (the different files among the verified copies, by the
+  whole file's SHA-256), `contents` (the different contents among them)
+  and `identical`, true only when every copy verifies and all hold one
+  image SHA-256 read from the same module (`rx`, `tx`) and addresses;
+  the plugin and its plan may differ. Two copies of one read differ in
+  their record (the time, the battery), so the whole file's hash can't
+  judge them; the image's can. A file given twice, or a byte copy of
+  one, is one read: `distinct` counts it once and a stderr line says
+  so, since gate 1 needs reads made apart.
+- **Exit 0** when every copy verifies, whether or not they are
+  identical; 3 when any doesn't, with a stderr line naming it. No ABI
+  change: everything it shows is in `ecuio_dump_info_t` and
+  `ecuio_dump_range_t`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`WamrBuildTest.AStartFunctionRunsAtInstantiateBeforeAnyLimitIsSet` is
+part of `WamrBuildTest.TheLimitCountsEveryInstruction`;
+`WamrBuildTest.AModulesMemoryComesFromTheAllocatorAsGiven` is part of
+`WamrBuildTest.TheLimitCountsEveryInstruction`;
+`SandboxTest.NothingAModuleDoesPrints` is part of
+`SandboxTest.AnExportedMallocAndFreeAreNeverRun`;
+`SandboxTest.AnInstructionTheBudgetCantCountIsRefused` is part of
+`SandboxTest.ABranchToABlockAlreadyFoundCostsNothing`.

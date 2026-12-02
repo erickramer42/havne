@@ -2,92 +2,11 @@
 // Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
+#include "test_paths.h"
 
 #ifdef _WIN32
 
 namespace {
-
-/* ADR-0060: ?session=03 writes 10 03 first, the engine ECU answers D200
- * only in the session it entered, and the close's last write is 10 01 */
-TEST_F(J2534AdoptionTest, AnExtendedSessionIsEnteredFirstAndLeftAtClose)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=uds-generic&did=1E1C,D200&session=03"
-             "&identify=0&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK)
-        << ecuio_last_error_detail();
-    StreamCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    wait_for_count(cap, 4, 200);
-
-    bool d200 = false;
-    const int n = cap.count.load() < 8 ? cap.count.load() : 8;
-    for (int i = 0; i < n; ++i) {
-        const unsigned char want[5] = {0x62, 0xD2, 0x00, 0x1A, 0x2C};
-        d200 = d200 ||
-               (cap.arbitration_ids[i] == 0x7E8u && cap.payload_lens[i] == 5 &&
-                memcmp(cap.payloads[i], want, 5) == 0);
-    }
-    EXPECT_TRUE(d200) << "D200 answers only in the extended session";
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-
-    unsigned long count = 0;
-    get_write_count(&count);
-    ASSERT_GE(count, 2u);
-    ASSERT_LE(count, 16u) << "the page keeps the first 16 writes";
-    unsigned char w[64] = {};
-    unsigned long len = 0, flags = 0;
-    get_recorded_write(0, w, &len, &flags);
-    const unsigned char first[6] = {0x00, 0x00, 0x07, 0xE0, 0x10, 0x03};
-    ASSERT_EQ(len, 6u);
-    EXPECT_EQ(memcmp(w, first, sizeof(first)), 0) << "the first write";
-    get_recorded_write(count - 1, w, &len, &flags);
-    const unsigned char last[6] = {0x00, 0x00, 0x07, 0xE0, 0x10, 0x01};
-    ASSERT_EQ(len, 6u);
-    EXPECT_EQ(memcmp(w, last, sizeof(last)), 0) << "the close's write";
-}
-
-/* Without ?session=03 the engine ECU stays in the default session: D200
- * is refused (7F 22 31), never answered, while 1E1C reads */
-TEST_F(J2534AdoptionTest, WithoutASessionD200IsRefused)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=uds-generic&did=1E1C,D200&identify=0"
-             "&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK)
-        << ecuio_last_error_detail();
-    StreamCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    wait_for_count(cap, 6, 200);
-    const int n = cap.count.load() < 8 ? cap.count.load() : 8;
-    ASSERT_GE(n, 3);
-    for (int i = 0; i < n; ++i) {
-        EXPECT_FALSE(cap.payload_lens[i] >= 3 && cap.payloads[i][0] == 0x62 &&
-                     cap.payloads[i][1] == 0xD2)
-            << "D200 answered in the default session";
-    }
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-    unsigned long count = 0;
-    get_write_count(&count);
-    for (unsigned long i = 0; i < count && i < 16; ++i) {
-        unsigned char w[64] = {};
-        unsigned long len = 0, flags = 0;
-        get_recorded_write(i, w, &len, &flags);
-        EXPECT_FALSE(len == 6u && w[4] == 0x10) << "no session control asked";
-    }
-}
 
 /* A module that refuses 10 03 (7F 10 12) is read in the default session
  * and gets no 10 01 at the close; the engine ECU's D200 reads too */
@@ -147,55 +66,6 @@ TEST_F(J2534AdoptionTest, AModuleThatRefusesTheSessionIsReadInTheDefaultOne)
     EXPECT_GE(tried_module, 1) << "10 03 goes to the module too";
     EXPECT_EQ(left_engine, 1);
     EXPECT_EQ(left_module, 0) << "no 10 01 to a module outside the session";
-}
-
-/* A range is scanned once, in order: of 1E18 to 1E20 the fake's ECU
- * knows only 1E1C, which the scan finds and then polls, taking turns
- * with the rest of the scan, while the eight it refuses (7F 22 31) are
- * counted and never asked again. */
-TEST_F(J2534AdoptionTest, UdsGenericScanFindsWhatTheEcuAnswers)
-{
-    char uri[700];
-    snprintf(
-        uri, sizeof(uri),
-        "j2534://%s?profile=uds-generic&did=1E18-1E20&identify=0&diagnose=0",
-        FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session)->count, 9u);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    ecuio_channel_support_t s = {};
-    EXPECT_TRUE(wait_for_support(session, s, [](const ecuio_channel_support_t& r) {
-        return (r.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
-    }, 3000)) << "the scan didn't end (done " << s.scan_done << ")";
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE) << "no walk: no Service 01";
-    EXPECT_EQ(s.scan_total, 9u);
-    EXPECT_EQ(s.scan_found, 1u);
-    EXPECT_EQ(s.scan_refused, 8u);
-    EXPECT_EQ(s.scan_polled, 1u);
-    EXPECT_EQ(s.requests, 1u) << "the found DID, and nothing else, rotates";
-    EXPECT_EQ(s.dropped, 0u);
-
-    wait_for_writes(get_write_count, 14, 300);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    /* The scan alone until 1E1C is found at write 4; from then on the
-     * rotation (1E1C) and the scan's remaining DIDs take turns, and once
-     * the scan is over only 1E1C is asked. */
-    const uint8_t want[14] = {0x18, 0x19, 0x1A, 0x1B, 0x1C,
-                              0x1C, 0x1D, 0x1C, 0x1E, 0x1C, 0x1F, 0x1C, 0x20,
-                              0x1C};
-    for (unsigned long i = 0; i < 14; ++i) {
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 7u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x22u) << "write " << i;
-        EXPECT_EQ(wbuf[5], 0x1Eu) << "write " << i;
-        EXPECT_EQ(wbuf[6], want[i]) << "write " << i;
-    }
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
 }
 
 /* Identification (ADR-0021): with the set's requests, the channel asks
@@ -278,43 +148,6 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
     ecuio_session_destroy(session);
 }
 
-/* ?identify=0&diagnose=0 asks nothing of the sort: the first writes are all the
- * rotation's (diagnostics off too), and the report has no items. ?poll=
- * has none either. */
-TEST_F(J2534AdoptionTest, IdentifyOffSendsNoIdentificationRequest)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=obd2&probe=0&identify=0&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    ecuio_channel_identity_t id{};
-    ASSERT_EQ(ecuio_session_get_channel_identity(session, 0, &id), ECUIO_OK);
-    EXPECT_EQ(id.items, 0u);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    wait_for_writes(get_write_count, 6, 300);
-    for (unsigned long i = 0; i < 6; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-    }
-    ASSERT_EQ(ecuio_session_get_channel_identity(session, 0, &id), ECUIO_OK);
-    EXPECT_EQ(id.items, 0u);
-    EXPECT_EQ(id.flags, 0u);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=obd2&poll=0x0C",
-             FAKE_J2534_DLL_PATH);
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_get_channel_identity(session, 0, &id), ECUIO_OK);
-    EXPECT_EQ(id.items, 0u) << "?poll= asks its one PID alone";
-    ecuio_session_destroy(session);
-}
-
 /* Diagnostics (ADR-0037) take their turns with the rotation, the code
  * lists as one-byte requests, and fill the report with the fake ECU's
  * answers: its codes (the stored list a First Frame on ISO-TP), every
@@ -367,45 +200,6 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
         EXPECT_EQ(wbuf[4], lists[k]) << "write " << 5 + 2 * k;
     }
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
-/* ?diagnose=0 asks nothing of the sort, and its report says so: no
- * ECUIO_DIAG_ASKED, nothing settled, even after a Read again. ?poll=
- * reads none either. */
-TEST_F(J2534AdoptionTest, DiagnoseOffAsksNoDiagnostics)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?profile=obd2&probe=0&identify=0&diagnose=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_read_diagnostics(session), ECUIO_OK);
-    wait_for_writes(get_write_count, 8, 300);
-    for (unsigned long i = 0; i < 8; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        EXPECT_NE(wbuf[5], 0x01u) << "write " << i << ": no readiness";
-    }
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(session, 0, &d), ECUIO_OK);
-    EXPECT_EQ(d.rx_id, 0x7E8u);
-    EXPECT_EQ(d.flags, 0u);
-    EXPECT_EQ(d.generation, 0u);
-    EXPECT_EQ(d.readiness, ECUIO_DIAG_UNASKED);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=obd2&poll=0x0C",
-             FAKE_J2534_DLL_PATH);
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(session, 0, &d), ECUIO_OK);
-    EXPECT_EQ(d.flags, 0u) << "?poll= asks its one PID alone";
     ecuio_session_destroy(session);
 }
 

@@ -50,7 +50,7 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
     }
 
     unsigned long n = pMsg->DataSize;
-    if (n > ECUIO_PT_WRITE_MAX) {
+    if (n > ECUIO_PT_WRITE_LONG_MAX) {
         return STATUS_FAILED;   /* beyond the transport's write limit */
     }
 
@@ -83,6 +83,10 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             fake_j2534::read_knob("ECUIO_FAKE_CLEAR_NRC", nb, sizeof(nb))
                 ? static_cast<int>(strtol(nb, nullptr, 0))
                 : 0;
+        fake_ecu::module_codes_mode() = static_cast<int>(
+            fake_j2534::read_knob("ECUIO_FAKE_MODULE_CODES", nb, sizeof(nb))
+                ? fake_ecu::codes_mode_of(nb)
+                : fake_ecu::CodesMode::normal);
         /* PID 0C at 0 rpm: the engine stopped, as a clear needs */
         fake_ecu::diagnostics().engine_off =
             fake_j2534::read_knob("ECUIO_FAKE_ENGINE_OFF", nb, sizeof(nb)) &&
@@ -149,6 +153,24 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
         /* Security access that wants its key straight after its seed */
         fake_ecu::security_strict() =
             fake_j2534::knob_on("ECUIO_FAKE_SECURITY_STRICT");
+        /* The memory's faults, in the simulated ECU's mem= words */
+        char mem[128];
+        (void)fake_ecu::set_memory_faults(
+            fake_j2534::read_knob("ECUIO_FAKE_MEM", mem, sizeof(mem))
+                ? mem
+                : nullptr);
+        /* The helper region B wants, in the simulated ECU's kernel= words */
+        char kernel[64];
+        (void)fake_ecu::set_kernel(
+            fake_j2534::read_knob("ECUIO_FAKE_KERNEL", kernel, sizeof(kernel))
+                ? kernel
+                : nullptr);
+        /* The code region writable, in the simulated ECU's flash= words */
+        char flash[64];
+        (void)fake_ecu::set_flash(
+            fake_j2534::read_knob("ECUIO_FAKE_FLASH", flash, sizeof(flash))
+                ? flash
+                : nullptr);
     }
 
     std::unique_lock<std::mutex> lk(fake_j2534::g_lock);
@@ -189,10 +211,11 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
 
     /* RESPONSE GENERATION.
      * A request: Service 01 or 09, EXACTLY 6 bytes with req[4] 0x01 or
-     * 0x09 (or 0x10 and 0x3E, the session's, ADR-0060); Service 0x22 or
+     * 0x09 (or 0x10, 0x11 and 0x3E, the session's, ADR-0060); Service 0x22 or
      * 02, 7 bytes; Service 03, 04, 07 or 0x0A, 5
      * bytes; Service 0x27 of any length (the engine ECU's security
-     * access): the adapter-framed logical message. With
+     * access) and 0x23, 0x35, 0x36 or 0x37 (its memory): the
+     * adapter-framed logical message. With
      * an active filter the ECU it's addressed to answers; without one an
      * ISO 15765 channel receives nothing, so the legacy echo applies.
      * Everything else keeps the deterministic echo semantics. */
@@ -204,13 +227,15 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
         const bool has_filter = (fake_j2534::g_last_filter.filter_id != 0)
                                  && (n >= 4);
         const bool request =
-            has_filter && ((n == 6 && (req[4] == 0x01 || req[4] == 0x09 ||
-                                       req[4] == 0x10 || req[4] == 0x3E)) ||
-                           (n >= 7 && n <= 11 && req[4] == 0x01) ||
-                           (n == 7 && (req[4] == 0x22 || req[4] == 0x02)) ||
-                           (n >= 5 && req[4] == 0x27) ||
-                           (n == 5 && (req[4] == 0x03 || req[4] == 0x04 ||
-                                       req[4] == 0x07 || req[4] == 0x0A)));
+            has_filter &&
+            ((n == 6 && (req[4] == 0x01 || req[4] == 0x09 || req[4] == 0x10 ||
+                         req[4] == 0x11 || req[4] == 0x3E)) ||
+             (n >= 7 && n <= 11 && req[4] == 0x01) ||
+             (n == 7 && (req[4] == 0x22 || req[4] == 0x02 || req[4] == 0x19)) ||
+             (n >= 5 && (req[4] == 0x27 || req[4] == 0x23 || req[4] == 0x31 ||
+                         (req[4] >= 0x34 && req[4] <= 0x37))) ||
+             (n == 5 && (req[4] == 0x03 || req[4] == 0x04 || req[4] == 0x07 ||
+                         req[4] == 0x0A)));
 
         if (request && req[4] == held_service) {
             unsigned char pending[7];

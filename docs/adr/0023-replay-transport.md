@@ -392,3 +392,18 @@ key), `.ReplayStretchStartsAtOnceAndLoopsItself`,
 reaches the loader); `CliGoldenTest.ReplayPlaysAStretch` (two seconds of
 the engine start); `QmlTest.recordings`'
 `test_replayViewHandsOnTheStretchInView`.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ReplayPlaysAStretch` is the `replay-stretch.jsonl` row of `CliGoldenTest.ReplayThroughObd2`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CoreTest.ReplayOfARecordingWithOtherRowsPlaysAttachsAtMost` is part of
+`CoreTest.ReplayStopsAtARowThatTurnedBadAfterAttach`;
+`CoreTest.ReplayRefusesToLoopARecordingWithNoSpan` is part of
+`CoreTest.ReplaySendsTheRecordedFramesAtTheirRebasedTimes`;
+`CoreTest.ReplayStretchPlaysItsRowsAlone` is part of
+`CoreTest.ReplayStretchStartsAtOnceAndLoopsItself`;
+`CoreTest.ReplayOfARecordingThatWentAwaySaysSo` is part of
+`CoreTest.ReplayStopsAtARowThatTurnedBadAfterAttach`;
+`CoreTest.ReplayStretchRefusals` is part of
+`CoreTest.ReplayStretchStartsAtOnceAndLoopsItself`.

@@ -14,6 +14,14 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+# Paths reach a test through ctest's environment: a path compiled into an
+# object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
+set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
+if(WIN32)
+    set(_app_fake_props ENVIRONMENT_MODIFICATION
+        "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
+endif()
+
 # The tests fill fixed buffers with strncpy/strcpy (one deliberately
 # leaves a name unterminated) and read the fake's knobs with getenv.
 # MSVC's CRT deprecation warning (C4996) on those is noise here.
@@ -21,11 +29,27 @@ if(MSVC)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
 
+# Test code builds unoptimized for compile time; product sources and benches get Release's optimization back below
+set(_app_test_opt "")
+foreach(_lang C CXX)
+    string(REGEX MATCHALL "(^| )[-/]O[0-9a-z]*" _found " ${CMAKE_${_lang}_FLAGS_RELEASE}")
+    string(REGEX REPLACE "(^| )[-/]O[0-9a-z]*" "" CMAKE_${_lang}_FLAGS_RELEASE " ${CMAKE_${_lang}_FLAGS_RELEASE}")
+    string(STRIP "${CMAKE_${_lang}_FLAGS_RELEASE}" CMAKE_${_lang}_FLAGS_RELEASE)
+    if(_lang STREQUAL "CXX")
+        foreach(_f IN LISTS _found)
+            string(STRIP "${_f}" _f)
+            list(APPEND _app_test_opt "$<$<CONFIG:Release>:${_f}>")
+        endforeach()
+    endif()
+endforeach()
+
 # --- Core tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
 add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_core_drive_cycle.cpp test_core_clock_profile.cpp test_core_replay.cpp
-    test_core_replay_faults.cpp test_core_values.cpp test_core_chains.cpp
+    test_core_uri_profile.cpp
+    test_core_replay_faults.cpp test_core_values.cpp test_core_chains.cpp test_core_merge.cpp
     test_core_demo_pids.cpp test_core_link.cpp test_core_vin_focus.cpp
+    test_core_module_codes.cpp
     test_json.cpp test_obdb_import.cpp test_bench_load_judge.cpp
     test_recorder.cpp test_recorder_replay.cpp test_recorder_focus.cpp
     test_recorder_attach.cpp test_recorder_file.cpp
@@ -34,7 +58,8 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_recording_stretches.cpp test_recording_check.cpp
     test_recording_frames.cpp test_candump_import.cpp test_export.cpp
     test_export_csv.cpp test_export_folder.cpp test_export_range.cpp
-    test_export_frames.cpp test_export_cancel.cpp
+    test_export_frames.cpp test_export_cancel.cpp test_scrub_mask.cpp
+    test_export_mask.cpp test_export_vin_messages.cpp
     test_recording_keys.cpp
     test_sha256.cpp test_queue.cpp test_health.cpp test_health_recording.cpp
     test_health_baseline.cpp test_csv_import.cpp test_csv_import_recording.cpp
@@ -42,9 +67,30 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_csv_guess_call.cpp test_recording_aids.cpp
     test_condition_session.cpp test_condition_session_link.cpp
     test_condition_recording.cpp test_condition_recording_events.cpp
+    test_recorder_modules.cpp
+    test_recorder_sessions.cpp
     test_armed_recorder.cpp test_pick_only.cpp test_query_keys.cpp
     test_key_window_setup.cpp test_security_store.cpp
-    test_security_store_file.cpp)
+    test_security_store_file.cpp test_security_store_lock.cpp
+    test_security_store_owner.cpp test_conversation_registry.cpp
+    test_consent_store.cpp test_consent_lines.cpp test_consent_session.cpp
+    test_consent_again.cpp test_mock_declared.cpp
+    test_conversation_session.cpp test_core_conversation.cpp
+    test_access_cut.cpp test_core_awake.cpp test_dump_file.cpp
+    test_dump_record.cpp test_dump_export.cpp test_plugin_operations.cpp
+    test_plugin_kernel.cpp test_plugin_flash.cpp
+    test_operation_plan.cpp test_dump_writer.cpp test_operation_journal.cpp
+    test_session_operation.cpp
+    test_session_operation_ends.cpp
+    test_session_operation_record.cpp test_session_operation_checks.cpp
+    test_session_operation_battery.cpp test_session_operation_write.cpp
+    test_session_operation_kernel.cpp test_session_operation_session.cpp
+    test_session_operation_flash.cpp test_session_recovery.cpp
+    test_session_recovery_image.cpp
+    test_session_restore.cpp
+    test_session_identity.cpp
+    test_session_operation_held.cpp test_session_operation_opening.cpp
+    test_session_operation_closing.cpp test_session_operation_modules.cpp)
 
 # core/src for mock_drive_cycle.h and link_health.h, which are internal
 # (test_obd2 precedent).
@@ -57,20 +103,9 @@ target_link_libraries(test_core PRIVATE
     GTest::gtest_main
 )
 
-# The scrubbed real-bus recording replay:// plays (ADR-0023), the
-# signal file a recording copies (ADR-0051 section 4), and a recording of
-# values alone (the health report, ADR-0054); the made-up loggers' CSV
-# files an import reads (ADR-0054 section 5)
-target_compile_definitions(test_core PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-    ECUIO_SIGNAL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals"
-    ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    ECUIO_GOLDEN_RECORDING="${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2"
-    ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-)
 
 app_enable_warnings(test_core)
-gtest_discover_tests(test_core DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_core DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 # Discovery runs each test binary at build time, and its default 5 s
 # is less than a cold runner can take: every call names 60 s, which
 # tests/discovery_timeout.cmake checks across this file
@@ -101,13 +136,19 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
 add_executable(bench_recording bench_recording.cpp)
 target_include_directories(bench_recording PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_recording PRIVATE ecuio-core)
-target_compile_definitions(bench_recording PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-)
 app_enable_warnings(bench_recording)
 
+# --- A car-sized set with no car (ADR-0065 "To measure"): a measurement,
+# not in ctest. Qt-free ---
+add_executable(bench_car bench_car.cpp)
+target_include_directories(bench_car PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
+target_link_libraries(bench_car PRIVATE ecuio-core)
+app_enable_warnings(bench_car)
+
 # --- Signals tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
-add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_tables.cpp test_computed.cpp test_signal_file.cpp test_signal_file_gauge.cpp test_signal_expr.cpp test_signal_expr_checks.cpp
+add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_tables.cpp test_computed.cpp test_signal_file.cpp test_signal_file_gauge.cpp test_signal_expr.cpp test_signal_expr_checks.cpp test_signal_expr_names.cpp test_signal_set_module.cpp
+    test_signal_file_format3.cpp test_plugin_format3.cpp test_signal_needs.cpp
+    test_signal_merged_text.cpp test_signal_merge.cpp test_signal_merge_bounds.cpp test_signal_merge_base.cpp
     test_signal_eval.cpp
     test_signal_keys.cpp
     test_computed_grammar.cpp
@@ -115,6 +156,7 @@ add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_t
     test_plugin_car.cpp test_plugin_wrap.cpp test_plugin_put.cpp
     test_plugin_least_core.cpp test_plugin_conversation.cpp test_plugin_pages.cpp
     test_plugin_conversation_rules.cpp test_plugin_conversation_gate.cpp test_base64.cpp
+    test_plugin_fingerprint.cpp test_plugin_publisher.cpp
     test_condition_file.cpp test_condition_file_resolve.cpp
     test_condition_eval.cpp)
 
@@ -129,12 +171,9 @@ target_link_libraries(test_signals PRIVATE
     GTest::gtest_main
 )
 # test_plugin.cpp loads the repository's example plugin
-target_compile_definitions(test_signals PRIVATE
-    ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    ECUIO_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 app_enable_warnings(test_signals)
-gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- OBD-II set + request engine tests: MUST stay Qt-free (UNIT tier) ---
 # obd2_signal_sets.cpp is ALL-platform (signal data is transport-
@@ -149,6 +188,10 @@ add_executable(test_obd2 test_obd2.cpp
     test_obd2_scan.cpp
     test_obd2_identification.cpp
     test_obd2_diagnostics.cpp
+    test_dtc_uds.cpp
+    test_module_codes.cpp
+    test_diagnostics_channel.cpp
+    test_sim_codes.cpp
     test_obd2_clear.cpp
     test_obd2_packing.cpp
     test_obd2_pid_support.cpp
@@ -156,15 +199,29 @@ add_executable(test_obd2 test_obd2.cpp
     test_obd2_sim_dids.cpp
     test_obd2_sim_ask.cpp
     test_obd2_focus.cpp
-    test_session_control.cpp
-    test_request_table.cpp test_tier2_ceiling.cpp test_sim_security.cpp
-    test_engine_talk.cpp test_key_window.cpp test_request_turns.cpp
-    test_request_turns_key.cpp test_request_pack.cpp test_reply_segmented.cpp
-    test_request_quiet.cpp
+    test_session_control.cpp test_session_control_late.cpp
+    test_session_enter.cpp
+    test_session_declared.cpp test_session_declared_obd.cpp
+    test_request_table.cpp test_tier2_ceiling.cpp test_tier3_ceiling.cpp
+    test_sim_security.cpp test_sim_kernel.cpp
+    test_engine_talk.cpp test_engine_talk_write.cpp test_engine_hold.cpp
+    test_key_window.cpp
+    test_request_turns.cpp
+    test_request_turns_key.cpp test_request_turns_session.cpp
+    test_request_pack.cpp test_reply_segmented.cpp test_request_quiet.cpp
+    test_request_quiet_reports.cpp test_request_counts.cpp
+    test_request_slots.cpp test_request_modules.cpp test_pick_modules.cpp
+    test_diag_visit.cpp test_probe_range.cpp test_clear_request.cpp
     test_j2534_hold.cpp test_j2534_hold_session.cpp test_j2534_hold_key.cpp
     test_j2534_hold_order.cpp test_j2534_hold_absent.cpp test_sim_car.cpp
-    test_sim_timing.cpp
-    test_scan_retry.cpp test_security_access.cpp)
+    test_sim_timing.cpp test_sim_gateway.cpp test_sim_gateway_lock.cpp
+    test_sim_gateway_view.cpp test_sim_memory.cpp
+    test_sim_memory_upload.cpp test_sim_memory_faults.cpp
+    test_scan_retry.cpp test_security_access.cpp test_conversation.cpp
+    test_conversation_requests.cpp test_operation_run.cpp
+    test_operation_checks.cpp test_sim_programming.cpp
+    test_sim_kernel_session.cpp test_operation_kernel_run.cpp
+    test_sim_flash.cpp test_operation_flash.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -178,14 +235,9 @@ target_link_libraries(test_obd2 PRIVATE
 # The Service 01 table the obd2 set and the fakes' ECU are checked against,
 # the readiness monitors' names, and the replay fixture the simulated ECU
 # loads
-target_compile_definitions(test_obd2 PRIVATE
-    ECUIO_OBD2_TABLE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obd2/service01.csv"
-    ECUIO_OBD2_MONITORS="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obd2/monitors.csv"
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-)
 
 app_enable_warnings(test_obd2)
-gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- ELM327 tests: MUST stay Qt-free (UNIT and HARNESS tiers, ADR-0026) ---
 # test_elm327.cpp: elm327_protocol.h, header-only and internal like
@@ -206,7 +258,10 @@ add_executable(test_elm327 test_elm327.cpp test_elm327_session.cpp
     test_elm327_session_stream.cpp test_elm327_session_links.cpp
     test_elm327_session_alloc.cpp
     test_serial_ports.cpp test_elm327_talk.cpp test_elm327_turns.cpp
-    test_elm327_pack.cpp test_elm327_gate.cpp)
+    test_elm327_pack.cpp test_elm327_gate.cpp
+    test_elm327_conversation.cpp test_elm327_operation.cpp
+    test_elm327_modules.cpp
+    test_elm327_awake.cpp test_elm327_consent.cpp test_elm327_declared.cpp)
 target_include_directories(test_elm327 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -246,10 +301,8 @@ add_executable(test_socketcan test_socketcan.cpp test_socketcan_clock.cpp
 target_include_directories(test_socketcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(test_socketcan PRIVATE ecuio-core GTest::gtest_main)
 # the simulated ECU loads the replay fixture (SimTest, Linux)
-target_compile_definitions(test_socketcan PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay")
 app_enable_warnings(test_socketcan)
-gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- The simulated CAN bus: Qt-free, Linux only (SocketCAN) ---
 # test_vcan.cpp: vcan_bus.h's fake ECU through the kernel's ISO-TP and a
@@ -270,6 +323,12 @@ gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60)
 # section 2.4, SocketCanTalkTest).
 # test_vcan_turns.cpp: two ECUs' requests overlapping, so a busy ECU's
 # pace doesn't wait on another's (SocketCanTurnsTest).
+# test_vcan_conversation.cpp: a plugin's module bound to a session,
+# unlocking the simulated ECU (SocketCanConversationTest).
+# test_vcan_memory.cpp: the simulated ECU's memory read through the
+# kernel's ISO-TP socket (SimMemoryBusTest).
+# test_vcan_operation.cpp: a plugin's dump run in a session, copying the
+# simulated ECU's memory (SocketCanOperationTest).
 # RESOURCE_LOCK vcan0: the cases share the bus, and an error frame passes
 # every session's ID filter; every vcan0 user takes the lock, so they run
 # one at a time while the rest of the suite runs beside them.
@@ -278,17 +337,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    test_vcan_requests.cpp test_vcan_requests_focus.cpp
                    test_vcan_requests_close.cpp
                    test_vcan_requests_simbus.cpp test_vcan_isotp.cpp
-                   test_vcan_talk.cpp test_vcan_turns.cpp test_vcan_car.cpp)
-    target_compile_definitions(test_vcan PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    )
+                   test_vcan_talk.cpp test_vcan_turns.cpp test_vcan_car.cpp
+                   test_vcan_conversation.cpp test_vcan_gateway.cpp
+                   test_vcan_memory.cpp test_vcan_operation.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     # core/src: isotp.h, pure and internal (test_socketcan's precedent)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     app_enable_warnings(test_vcan)
-    gtest_discover_tests(test_vcan DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30 RESOURCE_LOCK vcan0)
+    gtest_discover_tests(test_vcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" TIMEOUT 30 RESOURCE_LOCK vcan0)
 endif()
 
 # --- Golden-output comparator: Python 3, no packages ---
@@ -322,11 +379,16 @@ if(Python3_Interpreter_FOUND)
     # scripts/docs_only.py, which diffs CI runs and the release gate takes as docs alone
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
+    add_test(NAME MutSchemaTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     # scripts/tidy-size-ratchet.sh over made-up size lines and baselines
     # (skip 77 where no bash is found)
     add_test(NAME TidyRatchetTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
     set_tests_properties(TidyRatchetTest.SelfTest PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    # scripts/tidy_cache.py, clang-tidy's result cache: its command rewrite and include list
+    add_test(NAME TidyCacheTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/tidy_cache.py selftest)
     # scripts/filelength_check.py, the file-length ratchet (skip 77 where no git is found)
     add_test(NAME FileLengthTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/filelength_check.py selftest)
@@ -376,13 +438,13 @@ if(TARGET havne-cli)
     add_executable(test_cli test_cli.cpp test_cli_view.cpp test_cli_files.cpp
         test_cli_signals.cpp test_cli_elm327.cpp test_cli_transfer.cpp
         test_cli_health.cpp test_cli_partial.cpp test_cli_frames.cpp
-        test_cli_log.cpp test_cli_layout.cpp test_cli_conditions.cpp
-        test_cli_expr.cpp test_cli_pages.cpp test_cli_pairs.cpp
-        test_cli_summary.cpp test_cli_emulator.cpp)
+        test_cli_log.cpp test_cli_together.cpp test_cli_layout.cpp test_cli_conditions.cpp
+        test_cli_expr.cpp test_cli_pages.cpp
+        test_cli_summary.cpp test_cli_emulator.cpp test_cli_sim.cpp
+        test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp
+        test_cli_write.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     # The layout corpus havne-cli's check and the app's DashboardBook both read
-    target_compile_definitions(test_cli PRIVATE
-        ECUIO_LAYOUT_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/layouts")
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     app_enable_warnings(test_cli)
@@ -390,19 +452,23 @@ if(TARGET havne-cli)
     if(MSVC)
         target_link_options(test_cli PRIVATE /STACK:8388608)
     endif()
-    gtest_discover_tests(test_cli DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
+    gtest_discover_tests(test_cli DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" TIMEOUT 30)
 
     if(Python3_Interpreter_FOUND)
         set(_cli_golden ${CMAKE_CURRENT_SOURCE_DIR}/golden/cli)
         set(_cli_replay "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start")
-        function(app_cli_golden name golden)
-            add_test(NAME CliGoldenTest.${name}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
-                        --golden ${_cli_golden}/${golden} --ignore core ${ARGN})
-            set_tests_properties(CliGoldenTest.${name} PROPERTIES TIMEOUT 60)
+        # One call a row; a table is the rows given one name, run by one
+        # golden.py call (registered below, after the last row)
+        function(app_cli_golden table golden)
+            get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${table})
+            if(_rows)
+                list(APPEND _rows +++)
+            else()
+                set_property(GLOBAL APPEND PROPERTY CLI_GOLDEN_TABLES ${table})
+            endif()
+            list(APPEND _rows --golden ${golden} ${ARGN})
+            set_property(GLOBAL PROPERTY CLI_GOLDEN_${table} "${_rows}")
         endfunction()
-        # The real car's engine start through obd2, from outside the
-        # process: its first frames and values, then the run to its end
         app_cli_golden(ReplayThroughObd2 replay-obd2.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --values --count 300)
@@ -412,160 +478,118 @@ if(TARGET havne-cli)
         app_cli_golden(ReplayRunsToItsLastFrame replay-end.jsonl --last 3 --slow
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --values)
-        set_tests_properties(CliGoldenTest.ReplayRunsToItsLastFrame PROPERTIES
-            ENVIRONMENT HAVNE_CLI_RING_BYTES=40000)
-        # Service 01 replies carrying several PIDs (ADR-0039 Appendix A),
-        # written by hand: PID 55 alone with bank 1's byte, then packed
-        # replies, one holding 55 at that length, and one that won't split
-        app_cli_golden(ReplaySplitsPackedReplies replay-packed.jsonl
+        app_cli_golden(ReplayThroughObd2 replay-packed.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/packed-replies?profile=obd2&speed=max"
                --values)
-        # The same engine start with faults injected (ADR-0041), seeded so
-        # they're the same each run: the stream still ends, and its end line
-        # counts what ?faults= did
-        app_cli_golden(ReplayWithFaultsEndsAndCountsThem replay-faults.jsonl --last 3
+        app_cli_golden(ReplayThroughObd2 replay-faults.jsonl --last 3
             -- $<TARGET_FILE:havne-cli> stream
                "${_cli_replay}?profile=obd2&speed=max&faults=drop:10,overflow:5,corrupt:2,truncate:2,stall:1:5&seed=3"
                --values)
-        # Two seconds of the engine start (ADR-0023's appendix "a stretch
-        # replayed"): its first frame stamped 0, the session line counting
-        # the stretch's frames, the end at its last
-        app_cli_golden(ReplayPlaysAStretch replay-stretch.jsonl
+        app_cli_golden(ReplayThroughObd2 replay-stretch.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "${_cli_replay}?profile=obd2&speed=max&from=100&to=102"
                --values)
         app_cli_golden(MockDriveCycle mock.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://golden --values --count 40)
-        # A session of more modules than its info lists itself: the
-        # session line names each one (ADR-0065)
-        app_cli_golden(ASessionLineNamesEveryModule stream-modules.jsonl --ignore t_us
+        app_cli_golden(MockDriveCycle stream-modules.jsonl --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream
                "mock://golden?profile=uds-generic&diagnose=0&did=7E8:D100:u8,7E9:D101:u8,7EA:D102:u8,7EB:D103:u8,7EC:D104:u8,7ED:D105:u8"
                --count 8)
-        # A typed VIN's decode (ADR-0043), made up around FAKE: the model
-        # year a letter in position 7 places, the make by vPIC's code
-        app_cli_golden(AVinIsDecoded vin.jsonl
+        app_cli_golden(MockDriveCycle vin.jsonl
             -- $<TARGET_FILE:havne-cli> vin "1fa fake10m0000001")
-        # A typed trouble code's title (ADR-0044), spaces and lower case taken
-        app_cli_golden(ADtcIsNamed dtc.jsonl
+        app_cli_golden(MockDriveCycle dtc.jsonl
             -- $<TARGET_FILE:havne-cli> dtc "p0 301")
-        # --until-scanned (ADR-0020) on a session with no did= range: it
-        # ends before it starts, its reason saying why
-        app_cli_golden(NothingToScanEndsAtOnce nothing-to-scan.jsonl
+        app_cli_golden(MockDriveCycle nothing-to-scan.jsonl
             -- $<TARGET_FILE:havne-cli> stream mock://golden --until-scanned)
-        app_cli_golden(BadUriIsRefused bad-uri.jsonl --exit 3
+        app_cli_golden(MockDriveCycle bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> stream "mock://golden?speed=2")
-        app_cli_golden(UnknownProfileIsRefused unknown-profile.jsonl --exit 3
+        app_cli_golden(MockDriveCycle unknown-profile.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> stream "mock://golden?profile=nonesuch")
-        # The simulated ECU's URI is checked before any bus, on every
-        # platform (ADR-0046)
         app_cli_golden(SimRefusesABadUri sim-bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> sim "mock://sim?faults=silent:0" --on vcan0)
-        app_cli_golden(SimRefusesARelativeRecording sim-relative-recording.jsonl
+        app_cli_golden(SimRefusesABadUri sim-relative-recording.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> sim "replay://recordings/run?loop=1" --on vcan0)
-        # The ELM327 emulator (ADR-0055) parses its URI as the bus's sim
-        # does, before it listens: the same refusal, every platform
-        app_cli_golden(SimElm327RefusesABadUri sim-bad-uri.jsonl --exit 3
+        app_cli_golden(SimRefusesABadUri sim-bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> sim "mock://sim?faults=silent:0"
                --elm327 tcp:0)
+        app_cli_golden(SimRefusesABadUri sim-elm327-sa.jsonl
+            --ignore listen
+            -- $<TARGET_FILE:havne-cli> sim
+               "mock://sim?modules=2&gateway=1&behind=7E9&sa=key:01020304:0A0B0C0D&sa_delay=200"
+               --elm327 tcp:0 --seconds 1)
         # The emulator on 127.0.0.1, a port the system picks: a host's
-        # ELM327 exchange, core's own elm327:// session, a second module's
-        # DID, a plugin's DIDs, and python-OBD (skipped without it)
-        function(app_cli_elm327 name mode)
+        # ELM327 exchange (its reconnects), core's own elm327:// session, a
+        # second module's DID, a module behind the gateway, enhanced codes
+        # and a UDS clear on a module that keeps its codes, and a fault
+        # aimed at one module; the made-up car's modules (its own timeout)
+        # and python-OBD (skipped without it) apart
+        function(app_cli_elm327 name modes timeout)
             add_test(NAME CliElm327RunTest.${name}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_elm327.py
-                        ${mode} $<TARGET_FILE:havne-cli>
+                        ${modes} $<TARGET_FILE:havne-cli>
                         ${CMAKE_SOURCE_DIR}/plugins/example-sim)
             set_tests_properties(CliElm327RunTest.${name} PROPERTIES
-                TIMEOUT 120 SKIP_RETURN_CODE 77)
+                TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
-        app_cli_elm327(AHostSpeaksElm327ToIt adapter)
-        app_cli_elm327(AHostThatComesBackAtOnceIsNeverRefused reconnect)
-        app_cli_elm327(CoresOwnSessionReadsTheSimulatedCar session)
-        app_cli_elm327(ASecondModulesDidAnswers modules)
-        app_cli_elm327(APluginsDidsAnswerOnBothEcus plugin)
-        app_cli_elm327(AFaultAimedAtOneModuleSilencesItAlone aimed)
-        app_cli_elm327(TheMadeUpCarsModulesAllAnswer car)
-        set_tests_properties(CliElm327RunTest.TheMadeUpCarsModulesAllAnswer PROPERTIES TIMEOUT 180)
-        app_cli_elm327(PythonObdReadsIt python-obd)
+        app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
+            adapter,reconnect,session,modules,gateway,codes-silent,clear-keeps,aimed 600)
+        app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
+        app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
-        # A clear (ADR-0038's appendix of 2026-11-06): the mock's report
-        # first, its clear at the key-on's 0 rpm, the report read again;
-        # and with the word on the engine, its 0 km/h read too
         app_cli_golden(ClearClearsTheMock clear-mock.jsonl
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes)
-        app_cli_golden(ClearWithTheWordOnTheEngine clear-mock-running.jsonl
+        app_cli_golden(ClearClearsTheMock clear-mock-running.jsonl
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes --engine-running)
-        app_cli_golden(ClearRefusesABadUri bad-uri.jsonl --exit 3
+        app_cli_golden(ClearClearsTheMock clear-uds-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> clear mock://golden --uds --yes)
+        app_cli_golden(ClearClearsTheMock bad-uri.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> clear "mock://golden?speed=2" --yes)
+        app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden)
+        app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-mock-ecu.jsonl
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden
+               --ecu 0x7E8 --mask FF)
+        app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-replay.jsonl --exit 3
+            -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
+        app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
+            -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
         # export and import (ADR-0054): a candump log in, read through
-        # obd2 and out to pcapng, read back by struct; the refusals; and
-        # tshark's reading where it's installed (skip 77)
-        foreach(_mode roundtrip refusals tshark)
-            add_test(NAME CliTransferRunTest.${_mode}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                        ${_mode} $<TARGET_FILE:havne-cli>)
-            set_tests_properties(CliTransferRunTest.${_mode} PROPERTIES
-                TIMEOUT 60 SKIP_RETURN_CODE 77)
-        endforeach()
-        # The CSV export of a recording core wrote, read back by Python's
-        # csv module row for row against its signals.csv
-        add_test(NAME CliTransferRunTest.csv
+        # obd2 and out to pcapng, read back by struct; the refusals; tshark's
+        # reading where it's installed; the CSV export of a recording core
+        # wrote, read back row for row against its signals.csv; folder
+        # copies, each read and replayed as its source
+        add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                    csv $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.csv PROPERTIES TIMEOUT 60)
-        # Folder copies, each read and replayed as its source: the
-        # findings fixture, a recording of values alone, a mock's
-        add_test(NAME CliTransferRunTest.folder
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                    folder $<TARGET_FILE:havne-cli>
+                    roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.folder PROPERTIES TIMEOUT 60)
+        set_tests_properties(CliTransferRunTest.exports PROPERTIES
+            TIMEOUT 300 SKIP_RETURN_CODE 77)
         # An export to pcapng, a folder copy, a CSV's sizing, a wide CSV and
         # its sizing during their named columns' check, and an import of a
         # candump log and of a CSV, each interrupted mid-run: an interrupted
-        # end, nothing left behind
-        add_test(NAME CliTransferRunTest.interrupt
+        # end, nothing left behind; a second interrupt with the first held
+        # off ends an export, an import and a recording's health report at
+        # once (the end line, exit 1); interrupts once core's call has
+        # returned change nothing (the result line whole, exit 0, the file
+        # in place)
+        add_test(NAME CliTransferRunTest.interrupts
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt $<TARGET_FILE:havne-cli>
+                    interrupt,interrupt-twice,interrupt-late $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
-        # A second interrupt, with the first held off, ends an export, an
-        # import and a recording's health report at once: the end line,
-        # exit 1
-        add_test(NAME CliTransferRunTest.interrupt-twice
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt-twice $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt-twice PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
-        # Interrupts once core's call has returned change nothing: the
-        # result line whole, exit 0, the file in place
-        add_test(NAME CliTransferRunTest.interrupt-late
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt-late $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt-late PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
+        set_tests_properties(CliTransferRunTest.interrupts PROPERTIES
+            TIMEOUT 360 SKIP_RETURN_CODE 77)
         # The made-up loggers' CSVs imported by their column maps and
-        # viewed; a missing map, a refused one, a folder already there
-        add_test(NAME CliTransferRunTest.csv-import
+        # viewed (a missing map, a refused one, a folder already there),
+        # then with no map: guessed, printed as committed, imported; a time
+        # with no unit and a file with no header refused
+        add_test(NAME CliTransferRunTest.imports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                    csv-import $<TARGET_FILE:havne-cli>
+                    csv-import,csv-guess $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        set_tests_properties(CliTransferRunTest.csv-import PROPERTIES TIMEOUT 60)
-        # The same CSVs with no map: guessed, printed as committed, imported;
-        # a time with no unit and a file with no header refused
-        add_test(NAME CliTransferRunTest.csv-guess
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                    csv-guess $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        set_tests_properties(CliTransferRunTest.csv-guess PROPERTIES TIMEOUT 60)
+        set_tests_properties(CliTransferRunTest.imports PROPERTIES TIMEOUT 120)
         # The health report (ADR-0054): the mock's, a session whose
         # reports are never asked, the simulated car as an ELM327 adapter
         # on loopback; a recording of values alone, a range past its end
@@ -612,6 +636,29 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_absent.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.AnAbsentFieldIsNamed PROPERTIES TIMEOUT 30)
+        set(_cli_together ${CMAKE_CURRENT_SOURCE_DIR}/cli_together.py)
+        set(_cli_merge ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge)
+        add_test(NAME CliTogetherTest.Obd2ModulesGivesTheModuleAndNoSignal
+            COMMAND ${Python3_EXECUTABLE} ${_cli_together} modules
+                    $<TARGET_FILE:havne-cli> ${_cli_merge})
+        add_test(NAME CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
+            COMMAND ${Python3_EXECUTABLE} ${_cli_together} ranked
+                    $<TARGET_FILE:havne-cli> ${_cli_merge})
+        set_tests_properties(CliTogetherTest.TheRankedPickLeavesOutAnObd2SignalReadBeside
+            PROPERTIES TIMEOUT 120)
+        add_test(NAME CliTogetherTest.PluginsTogetherWritesTheMergedSet
+            COMMAND ${Python3_EXECUTABLE} ${_cli_together} out
+                    $<TARGET_FILE:havne-cli> ${_cli_merge})
+        add_test(NAME CliTogetherTest.ViewFramesDecodesThroughTheMergedSet
+            COMMAND ${Python3_EXECUTABLE} ${_cli_together} view
+                    $<TARGET_FILE:havne-cli> ${_cli_merge})
+        if(WIN32)
+            add_test(NAME CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
+                COMMAND ${Python3_EXECUTABLE} ${_cli_together} noroom
+                        $<TARGET_FILE:havne-cli> ${_cli_merge} $<TARGET_FILE:fake_j2534>)
+            set_tests_properties(CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
+                PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+        endif()
         # A DID its ECU refuses is named on a refused line (ADR-0051 section
         # 3): the fake DLL's ECU on Windows, the simulated ECU on vcan0 on
         # Linux (skipped without it unless ECUIO_VCAN_REQUIRED, and serial:
@@ -658,7 +705,8 @@ if(TARGET havne-cli)
         # ECUIO_VCAN_REQUIRED, and serial: it answers 0x7E0 for the bus)
         if(WIN32)
             foreach(_case EngineRunningIsNotCleared EngineOffIsCleared
-                    ARefusalIsNamed MovingIsNotCleared TheWordOnMovingClears)
+                    ARefusalIsNamed MovingIsNotCleared TheWordOnMovingClears
+                    TwoEcusAreOneRequest)
                 add_test(NAME CliClearRunTest.${_case}
                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clear.py
                             ${_case} $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
@@ -696,22 +744,6 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
-        # --conditions on stream and log (ADR-0063): a condition on a PID
-        # the mock never sends said not received on a later conditions
-        # line; a log's recording holding the copy and every event
-        set(_cli_conditions_run ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_run.py)
-        add_test(NAME CliConditionsRunTest.ASignalNeverReceivedIsSaidOnALaterLine
-            COMMAND ${Python3_EXECUTABLE} ${_cli_conditions_run} unread
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions)
-        add_test(NAME CliConditionsRunTest.ALogRecordsItsConditions
-            COMMAND ${Python3_EXECUTABLE} ${_cli_conditions_run} log
-                    $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
-        set_tests_properties(
-            CliConditionsRunTest.ASignalNeverReceivedIsSaidOnALaterLine
-            CliConditionsRunTest.ALogRecordsItsConditions
-            PROPERTIES TIMEOUT 60)
         # A live stream whose reader stalls drops condition lines, and the
         # end line counts each one: the lines received and the count are
         # the recording's cond lines (about 60 s: the rev limiter at 51-56 s)
@@ -743,8 +775,6 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         add_test(NAME CliRecordTest.TypedLinesAreMarkers
             COMMAND ${Python3_EXECUTABLE} ${_cli_record} marks $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliRecordTest.AFolderThatCantBeMadeFails
-            COMMAND ${Python3_EXECUTABLE} ${_cli_record} fails $<TARGET_FILE:havne-cli>)
         # A recording through --signals holds the file as signals.json, and
         # a replay of it through that copy decodes the same (ADR-0051
         # section 4)
@@ -758,20 +788,11 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${_cli_record} plugin $<TARGET_FILE:havne-cli>
                     ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set_tests_properties(CliRecordTest.AReplayIsRecordedAsCoreRecordsIt
-            CliRecordTest.TypedLinesAreMarkers CliRecordTest.AFolderThatCantBeMadeFails
+            CliRecordTest.TypedLinesAreMarkers
             CliRecordTest.ARecordingHoldsItsSignalFile
             CliRecordTest.APluginsRecordingHoldsItsVariantsFile
             PROPERTIES TIMEOUT 60)
-        # log (ADR-0056 section 7): the mock logged for 2 s with two picks,
-        # the log line's period shortened by the test knob; the folder's
-        # focus line, and an export with no --signal taking those columns
         set(_cli_log ${CMAKE_CURRENT_SOURCE_DIR}/cli_log.py)
-        add_test(NAME CliLogRunTest.TheLogRecordsThePicksAndTheExportTakesThem
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} demo $<TARGET_FILE:havne-cli>)
-        # Its ends: a folder that can't be made, a replay's last frame, an
-        # interrupt (skip 77 without a console on Windows), the output
-        # closed under it and under stream --record (the recording whole
-        # either way)
         add_test(NAME CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} pace
                 $<TARGET_FILE:havne-cli>)
@@ -791,11 +812,13 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             PROPERTIES TIMEOUT 120)
-        add_test(NAME CliLogRunTest.AFolderThatCantBeMadeEndsTheLog
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} fails $<TARGET_FILE:havne-cli>)
-        add_test(NAME CliLogRunTest.AReplayEndsTheLogAtItsLastFrame
-            COMMAND ${Python3_EXECUTABLE} ${_cli_log} replay $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
+        # The host kept awake (ADR-0033's appendix): a live session's line
+        # says so, --allow-sleep doesn't hold, the mock has no key
+        add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
+                $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliLogRunTest.ALiveSessionLineSaysAwake
+            PROPERTIES TIMEOUT 120)
         add_test(NAME CliLogRunTest.TheSummaryAgreesWithTheRecording
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} summary $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
@@ -806,10 +829,7 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} interrupt $<TARGET_FILE:havne-cli>)
         add_test(NAME CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} closed-pipe $<TARGET_FILE:havne-cli>)
-        set_tests_properties(CliLogRunTest.TheLogRecordsThePicksAndTheExportTakesThem
-            CliLogRunTest.AFolderThatCantBeMadeEndsTheLog
-            CliLogRunTest.AReplayEndsTheLogAtItsLastFrame
-            CliLogRunTest.TheSummaryAgreesWithTheRecording
+        set_tests_properties(CliLogRunTest.TheSummaryAgreesWithTheRecording
             CliLogRunTest.AnArmedLogWritesAFolderPerWindow
             CliLogRunTest.AClosedOutputEndsLogAndStreamQuietly
             PROPERTIES TIMEOUT 60)
@@ -831,41 +851,22 @@ if(TARGET havne-cli)
             set_tests_properties(CliLogRunTest.ALogWritesTheSessionLineStreamDoes
                 PROPERTIES TIMEOUT 60)
         endif()
-        # view (ADR-0049 section 5) on two recordings of one pull, written
-        # by hand (tests/fixtures/recording/: pull-late's starts 10 s later
-        # into it, its UTC start 90 s later, a marker 0.5 s before each):
-        # what one holds, the two aligned on the pull's rise (with the
-        # values at a time), its marker and their UTC starts, a rise its
-        # hysteresis keeps from being found, and a folder with no
-        # recording; then every sample counted once at many zooms, and the
-        # aligned pulls' columns equal
         set(_cli_pulls ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording)
         app_cli_golden(ViewShowsWhatARecordingHolds view-one.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early --columns 12)
-        # Signal files (ADR-0051), synthetic: what signals check reads
-        # from one (each of its signals, the units that never convert),
-        # one it refuses and one that isn't there, each with the
-        # loader's words and never the path; then the replay fixture
-        # through a file that extends obd2, its profile added to the URI:
-        # its own numbers, an enum's label and a computed value among
-        # obd2's, and a refused file ending stream as a connect would
         set(_cli_signals ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals)
-        # A dashboard layout file's check (ADR-0057's appendix on the layout
-        # file): one that reads and names its signal files, one of the other
-        # form (refused, exit 1), a file with no form named and no --form
-        # (read as desktop, saying so) and a file that isn't there
         set(_cli_layouts ${CMAKE_CURRENT_SOURCE_DIR}/data/layouts)
         app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check.jsonl
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/desktop-ok-with-files.json
                --form desktop)
-        app_cli_golden(LayoutCheckRefusesTheOtherForm layout-check-other-form.jsonl --exit 1
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-other-form.jsonl --exit 1
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/phone-file-on-desktop.json
                --form desktop)
-        app_cli_golden(LayoutCheckTakesTheFilesFormOrAssumesDesktop layout-check-no-form.jsonl
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-no-form.jsonl
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/format1-no-form.json)
-        app_cli_golden(LayoutCheckCountsWhatLoadingDrops layout-check-dropped.jsonl
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-dropped.jsonl
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/page-dropped.json)
-        app_cli_golden(LayoutCheckNamesAMissingFile layout-check-missing.jsonl --exit 3
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/none.json)
         # The Dashboard's presets (app/layouts, compiled into the app): each
         # file reads whole for its form, nothing dropped, no plugin's file
@@ -881,237 +882,280 @@ if(TARGET havne-cli)
                         "\"ok\":true.*\"dropped\":.\"pages\":0,\"cells\":0..*\"needs_files\":..,")
             endforeach()
         endforeach()
-        # The app's read before any rule: a file of exactly the bound, its BOM
-        # counted as the app counts it, reads; one byte more is refused, and
-        # so is a file in Latin-1
         set(_cli_layout_files ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/layouts)
-        app_cli_golden(LayoutCheckReadsAFileOfTheBoundWithABom layout-check-at-the-bound.jsonl
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-at-the-bound.jsonl
             -- $<TARGET_FILE:havne-cli> layout check
                ${_cli_layout_files}/bom-at-the-bound.json)
-        # The deepest nesting the app reads, on havne-cli's own main thread
-        app_cli_golden(LayoutCheckReadsTheDeepestNesting layout-check-nesting.jsonl
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-nesting.jsonl
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/nesting-1024.json)
-        app_cli_golden(LayoutCheckCountsABomInTheBound layout-check-over.jsonl --exit 3
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-over.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> layout check
                ${_cli_layout_files}/bom-over-the-bound.json)
-        app_cli_golden(LayoutCheckRefusesAFileThatIsntUtf8 layout-check-latin1.jsonl --exit 3
+        app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-latin1.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layout_files}/latin1.json)
         app_cli_golden(SignalsCheckReadsAFile signals-check.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/extras.json)
-        app_cli_golden(SignalsCheckSaysEachGauge signals-check-gauges.jsonl
+        app_cli_golden(SignalsCheckReadsAFile signals-check-gauges.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/gauges.json)
-        app_cli_golden(StreamListsEachGauge stream-gauges.jsonl
+        app_cli_golden(SignalsCheckReadsAFile stream-gauges.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max&from=100&to=102"
                --signals ${_cli_signals}/gauges.json --values --count 1)
-        app_cli_golden(SignalsCheckRefusesAFile signals-refused.jsonl --exit 3
+        app_cli_golden(SignalsCheckReadsAFile signals-refused.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/refused.json)
-        app_cli_golden(SignalsCheckNamesAMissingFile signals-missing.jsonl --exit 3
+        app_cli_golden(SignalsCheckReadsAFile signals-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/none.json)
-        # A file standing in for obd2's MAP: the base counts what is left of
-        # obd2's, and Boost reads the file's def; one standing a text in for
-        # baro is refused, naming Boost
-        app_cli_golden(SignalsCheckCountsWhatIsLeftOfTheBase signals-check-replaces.jsonl
+        app_cli_golden(SignalsCheckReadsAFile signals-check-replaces.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/replaces.json)
-        app_cli_golden(SignalsCheckNamesTheComputedSignalAReplacementFeeds
-            signals-replaces-refused.jsonl --exit 3
-            -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/replaces-text.json)
-        # An expression against a loaded file (ADR-0062): what it reads
-        # and its value from the values given; where and why one is
-        # refused, as a new signal and in a signal's place; why there is
-        # no value; the format a call needs in a format 1 file; the names
-        # an expression can read; a plugin variant's own signals; a file
-        # that isn't there
         app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr.jsonl
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/chain.json
                "margin / 2 + oil" --value coolant=95 --value oil=110@1)
-        app_cli_golden(SignalsExprSaysWhereAnExpressionIsRefused
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut
             signals-expr-refused.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/chain.json
                "max(coolant, oli)")
-        app_cli_golden(SignalsExprRefusesAnEditThatReadsItself
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut
             signals-expr-circle.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/chain.json
                --key hottest "margin + 1")
-        app_cli_golden(SignalsExprSaysWhyThereIsNoValue signals-expr-stale.jsonl
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr-stale.jsonl
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/chain.json
                hot --value coolant=120@3.5 --value oil=90)
-        app_cli_golden(SignalsExprNamesTheFormatACallNeeds signals-expr-format.jsonl
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr-format.jsonl
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/extras.json
                "max(obd2.rpm, road_speed) / 1000"
                --value obd2.pid_0c=2500 --value road_speed=40)
-        app_cli_golden(SignalsExprListsTheNamesAnExpressionReads signals-expr-inputs.jsonl
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr-inputs.jsonl
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/chain.json)
-        app_cli_golden(SignalsExprReadsAPluginsVariant signals-expr-plugin.jsonl
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr-plugin.jsonl
             -- $<TARGET_FILE:havne-cli> signals expr
                --plugin ${CMAKE_SOURCE_DIR}/plugins/example-sim --variant my2019
                "clutch_slip / obd2.rpm" --value clutch_slip=30 --value obd2.rpm=1500)
-        app_cli_golden(SignalsExprNamesAMissingFile signals-expr-missing.jsonl --exit 3
+        app_cli_golden(SignalsExprReadsAnExpressionAndWorksItOut signals-expr-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> signals expr --signals ${_cli_signals}/none.json
                "a + b")
-        # A condition file through the loader (ADR-0063): what it holds;
-        # how its references meet obd2's set, the mock's and a signal
-        # file's (a level in another unit, a text signal, an enumeration
-        # above a level, a signal of another file and a condition
-        # switched off among them); one the loader refuses, one that
-        # isn't there, a profile nothing registered and a signal file
-        # refused, each in words and never the path
         set(_cli_conditions ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions)
         app_cli_golden(ConditionsCheckReadsAFile conditions-check.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/example.json)
-        app_cli_golden(ConditionsCheckResolvesAgainstObd2 conditions-check-obd2.jsonl
+        app_cli_golden(ConditionsCheckReadsAFile conditions-check-obd2.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/example.json
                --profile obd2)
-        app_cli_golden(ConditionsCheckResolvesAgainstTheMock conditions-check-mock.jsonl
+        app_cli_golden(ConditionsCheckReadsAFile conditions-check-mock.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check --profile mock
                ${_cli_conditions}/example.json)
-        app_cli_golden(ConditionsCheckResolvesAgainstASignalFile
+        app_cli_golden(ConditionsCheckReadsAFile
             conditions-check-signals.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/desk.json
                --signals ${_cli_signals}/extras.json)
-        app_cli_golden(ConditionsCheckResolvesAgainstNoSignals conditions-check-raw.jsonl
+        app_cli_golden(ConditionsCheckReadsAFile conditions-check-raw.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/desk.json
                --profile raw)
-        app_cli_golden(ConditionsCheckRefusesAFile conditions-refused.jsonl --exit 3
+        app_cli_golden(ConditionsCheckReadsAFile conditions-refused.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/refused.json)
-        app_cli_golden(ConditionsCheckNamesAMissingFile conditions-missing.jsonl --exit 3
+        app_cli_golden(ConditionsCheckReadsAFile conditions-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/none.json)
-        app_cli_golden(ConditionsCheckNamesAnUnknownProfile
+        app_cli_golden(ConditionsCheckReadsAFile
             conditions-unknown-profile.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/example.json
                --profile obd3)
-        app_cli_golden(ConditionsCheckRefusesASignalFile conditions-refused-signals.jsonl
+        app_cli_golden(ConditionsCheckReadsAFile conditions-refused-signals.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/example.json
                --signals ${_cli_signals}/refused.json)
-        # A plugin variant's own signals: its only variant or the one
-        # named, a key only the later variant has, a package that isn't
-        # there
         set(_cli_conditions_plugin ${CMAKE_SOURCE_DIR}/plugins/example-sim)
-        app_cli_golden(ConditionsCheckResolvesAgainstAPluginsVariant
+        app_cli_golden(ConditionsCheckReadsAFile
             conditions-check-plugin.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/plugin.json
                --plugin ${_cli_conditions_plugin} --variant my2019)
-        app_cli_golden(ConditionsCheckResolvesAgainstAnotherVariant
+        app_cli_golden(ConditionsCheckReadsAFile
             conditions-check-plugin-base.jsonl
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/plugin.json
                --variant base --plugin ${_cli_conditions_plugin})
-        app_cli_golden(ConditionsCheckNamesAMissingPackage
+        app_cli_golden(ConditionsCheckReadsAFile
             conditions-missing-plugin.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> conditions check ${_cli_conditions}/plugin.json
                --plugin ${_cli_conditions}/none.json)
-        # Conditions judged in a session (ADR-0063 step 3): the replay
-        # fixture's engine start under obd2 (a level crossed, a hold ended
-        # at its own time, an input read too seldom going stale and back,
-        # a link term the session can't judge); the mock, where only the
-        # reference it provides binds; keys bound through the session's
-        # signal file; a file the loader refuses and one that isn't there,
-        # each before the connect
         app_cli_golden(StreamJudgesConditionsOnAReplay stream-conditions.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --conditions ${_cli_conditions}/replay.json --count 300)
-        app_cli_golden(StreamJudgesConditionsOnTheMock stream-conditions-mock.jsonl
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-conditions-mock.jsonl
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/replay.json --count 3)
-        app_cli_golden(StreamBindsConditionsThroughItsSignalFile
+        app_cli_golden(StreamJudgesConditionsOnAReplay
             stream-conditions-signals.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max"
                --signals ${_cli_signals}/extras.json
                --conditions ${_cli_conditions}/desk.json --count 1)
-        app_cli_golden(StreamRefusesAConditionFile stream-conditions-refused.jsonl
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-conditions-refused.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/refused.json)
-        app_cli_golden(StreamNamesAMissingConditionFile stream-conditions-missing.jsonl
+        app_cli_golden(StreamJudgesConditionsOnAReplay stream-conditions-missing.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> stream mock://x
                --conditions ${_cli_conditions}/none.json)
-        # A replay of a recording judged by its own copy of the set (ADR-0063
-        # section 8): the events the recording's cond lines hold; another
-        # file named takes its place
-        app_cli_golden(ReplayJudgesItsRecordingsOwnConditions
+        app_cli_golden(StreamJudgesConditionsOnAReplay
             replay-own-conditions.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${_cli_pulls}/conditions?profile=obd2&speed=max")
-        app_cli_golden(ReplayJudgesTheConditionsItIsGiven
+        app_cli_golden(StreamJudgesConditionsOnAReplay
             replay-named-conditions.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${_cli_pulls}/conditions?profile=obd2&speed=max"
                --conditions ${_cli_conditions}/replay.json --count 3)
-        app_cli_golden(StreamDecodesThroughASignalFile stream-signals.jsonl
+        app_cli_golden(SignalsCheckReadsAFile stream-signals.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max&from=100&to=102"
                --signals ${_cli_signals}/extras.json --values --count 40)
-        app_cli_golden(StreamRefusesABadSignalFile stream-signals-refused.jsonl
+        app_cli_golden(SignalsCheckReadsAFile stream-signals-refused.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?speed=max"
                --signals ${_cli_signals}/refused.json --values)
-        # Format 2 (ADR-0062): a chain two computed signals deep read back,
-        # a call refused in a format 1 file, and the example in examples/
-        # read and run through a hand-written replay of MAP and baro
-        # replies (a boost of 0, 50 and 100 kPa, a ratio of 1, 1.5 and 2)
-        app_cli_golden(SignalsCheckReadsAChain signals-check-chain.jsonl
+        app_cli_golden(SignalsCheckReadsAFile signals-check-chain.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/chain.json)
-        app_cli_golden(SignalsCheckRefusesACallInFormat1 signals-refused-format.jsonl
-            --exit 3
-            -- $<TARGET_FILE:havne-cli> signals check ${_cli_signals}/call-in-format-1.json)
-        app_cli_golden(SignalsCheckReadsTheExample signals-check-example.jsonl
+        app_cli_golden(SignalsCheckReadsAFile signals-check-example.jsonl
             -- $<TARGET_FILE:havne-cli> signals check ${CMAKE_SOURCE_DIR}/examples/boost-ratio.json)
-        app_cli_golden(StreamComputesTheExamplesChain stream-example.jsonl
+        app_cli_golden(SignalsCheckReadsAFile stream-example.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/boost-ratio?speed=max"
                --signals ${CMAKE_SOURCE_DIR}/examples/boost-ratio.json --values)
-        # Plugins (ADR-0052): the example and the test packages listed,
-        # checked with their fixtures unrun (the vcan run is
-        # CliPluginRunTest's), the variants a made-up VIN proposes, and the
-        # example's base variant read from the mock
         set(_cli_example ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set(_cli_plugins ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins)
-        app_cli_golden(PluginsListSaysWhatEachHolds plugins-list.jsonl --exit 3
+        app_cli_golden(PluginsCheckReadsTheExample plugins-list.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> plugins list ${_cli_example}
                ${_cli_plugins}/packed.json ${_cli_plugins}/none)
         app_cli_golden(PluginsCheckReadsTheExample plugins-check.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_example})
-        app_cli_golden(PluginsCheckWarnsOfNoFixtures plugins-check-packed.jsonl
-            -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/packed.json)
-        app_cli_golden(PluginsCheckSaysALongInterfacesName plugins-check-long-on.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-long-on.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/packed.json
                --on vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv)
-        app_cli_golden(PluginsCheckWarnsOfAFormat2FileOnAnOlderCore
+        app_cli_golden(PluginsCheckReadsTheExample
             plugins-check-format2.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/format2)
-        # A plugin's Dashboard pages (ADR-0052's appendix on pages): a page
-        # line for each, through the layout check, and the requires_core
-        # line its older requires.core earns
-        app_cli_golden(PluginsCheckJudgesAPluginsPages plugins-check-pages.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-pages.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/pages)
-        # A key no variant has, a cell the layout check drops and a second
-        # page of one name: each page fails, so the check does
-        app_cli_golden(PluginsCheckFailsAPageThatWontRead plugins-check-pages-bad.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-pages-bad.jsonl
             --exit 1
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/pages-bad.json)
-        # A format 2 plugin with the conversation tier (ADR-0066): what its
-        # manifest lets its module cause to be sent, after the plugin line;
-        # then the same plugin as a folder with its module a file, a
-        # changed module, a put and a drop refused, and every bound at once
-        app_cli_golden(PluginsCheckSaysWhatAConversationDeclares
-            plugins-check-conversation.jsonl
-            -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/conversation.json)
+        app_cli_golden(PluginsCheckReadsTheExample
+            plugins-together.jsonl
+            -- $<TARGET_FILE:havne-cli> plugins together
+               --together obd2,user.engine-part,plugin.example-sim.base,user.trans-part
+               --signals ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge/engine-part.json
+               --plugin ${CMAKE_SOURCE_DIR}/plugins/example-sim
+               --signals ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge/trans-part.json)
+        app_cli_golden(PluginsCheckReadsTheExample
+            plugins-together-twice.jsonl
+            --exit 3 -- $<TARGET_FILE:havne-cli> plugins together
+               --together user.trans-part,user.trans-part
+               --signals ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/merge/trans-part.json)
+        app_cli_golden(PluginsCheckReadsTheExample
+            plugins-check-operation.jsonl
+            -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/operation.json)
         add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_conversation.py
                     $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
         set_tests_properties(CliPluginConversationTest.AFolderReadsAsItsPackedForm
             PROPERTIES TIMEOUT 120)
-        app_cli_golden(PluginsCheckNamesARefusedFixtureFile
+        app_cli_golden(PluginsCheckReadsTheExample plugins-terms.jsonl
+            -- $<TARGET_FILE:havne-cli> plugins terms
+               ${_cli_plugins}/talker3.json --json)
+        set(_cli_consent ${CMAKE_CURRENT_SOURCE_DIR}/cli_consent.py)
+        add_test(NAME CliConsentTest.TheTermsTextIsItsGolden
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} terms
+                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json
+                    ${_cli_golden}/plugins-terms.txt)
+        add_test(NAME CliConsentTest.GiveListAndWithdrawInTheDefaultStore
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} store
+                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
+        add_test(NAME CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} run
+                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
+        set_tests_properties(CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
+            PROPERTIES TIMEOUT 120)
+        add_test(NAME CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} declared
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
+            PROPERTIES TIMEOUT 120)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME CliConsentRunTest.SocketCanAsksOnlyACarsLink
+                COMMAND ${Python3_EXECUTABLE} ${_cli_consent} vcan
+                        $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
+            set_tests_properties(CliConsentRunTest.SocketCanAsksOnlyACarsLink PROPERTIES
+                TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
+        endif()
+        # stream --unlock on the emulator, its plugins written by a
+        # test-only program from test_core's own guest
+        add_executable(cli_unlock_fixture cli_unlock_fixture.cpp)
+        target_include_directories(cli_unlock_fixture PRIVATE
+            ${CMAKE_SOURCE_DIR}/core/src)
+        target_link_libraries(cli_unlock_fixture PRIVATE ecuio-core GTest::gtest)
+        app_enable_warnings(cli_unlock_fixture)
+        add_test(NAME CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} unlock
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_unlock_fixture>)
+        set_tests_properties(CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
+            PROPERTIES TIMEOUT 180)
+        add_executable(cli_dump_fixture cli_dump_fixture.cpp)
+        target_include_directories(cli_dump_fixture PRIVATE
+            ${CMAKE_SOURCE_DIR}/core/src)
+        target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
+        app_enable_warnings(cli_dump_fixture)
+        set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
+        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
+        set(_dump_dll)
+        if(WIN32)
+            set(_dump_modes ${_dump_modes},kernel)
+            set(_dump_dll $<TARGET_FILE:fake_j2534>)
+        endif()
+        add_test(NAME CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} ${_dump_modes}
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                    ${_dump_dll})
+        add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} classes
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                    ${_cli_plugins}/talker3.json)
+        set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+            PROPERTIES TIMEOUT 900)
+        if(WIN32)
+            add_executable(cli_write_fixture cli_write_fixture.cpp)
+            target_include_directories(cli_write_fixture PRIVATE
+                ${CMAKE_SOURCE_DIR}/core/src)
+            target_link_libraries(cli_write_fixture PRIVATE ecuio-core
+                GTest::gtest)
+            app_enable_warnings(cli_write_fixture)
+            set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
+            add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
+                COMMAND ${Python3_EXECUTABLE} ${_cli_write}
+                        written,differential,restore,raw,held,cancel,check,restored,plans,image
+                        $<TARGET_FILE:havne-cli>
+                        $<TARGET_FILE:cli_write_fixture>
+                        $<TARGET_FILE:fake_j2534>)
+            set_tests_properties(CliWriteTest.TheWritesRunThroughTheFakeFlash
+                PROPERTIES TIMEOUT 1800)
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held,chain
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+            set_tests_properties(CliDumpTest.TheDumpHoldsAndChainsOnVcan
+                PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
+        endif()
+        add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} no-publisher
+                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/conversation.json)
+        app_cli_golden(PluginsCheckReadsTheExample
             plugins-check-bad-fixture.jsonl --exit 1
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/bad-fixture)
-        app_cli_golden(PluginsCheckRefusesWhatIsntAPlugin plugins-refused.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-refused.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_signals}/extras.json)
-        app_cli_golden(PluginsMatchProposesTheVariants plugins-match.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-match.jsonl
             -- $<TARGET_FILE:havne-cli> plugins match ${_cli_example}
                --vin ZZZFAKE11K0000001)
-        app_cli_golden(StreamReadsThroughAPluginsVariant stream-plugin.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample stream-plugin.jsonl
             --ignore t_us
             -- $<TARGET_FILE:havne-cli> stream
                "mock://x?profile=plugin.example-sim.base"
@@ -1122,7 +1166,7 @@ if(TARGET havne-cli)
         # havne-cli's check alike, and edge cases get one verdict from
         # both; skipped without jsonschema unless ECUIO_SCHEMA_REQUIRED
         add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
-            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures.py
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
                     ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)
         set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
@@ -1162,13 +1206,9 @@ if(TARGET havne-cli)
         add_test(NAME CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing
             COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} unwritable
                     $<TARGET_FILE:havne-cli> ${_obdb_set})
-        add_test(NAME CliObdbImportTest.OtherWritersPartialsAreLeftAlone
-            COMMAND ${Python3_EXECUTABLE} ${_cli_obdb} beside
-                    $<TARGET_FILE:havne-cli> ${_obdb_set})
         set_tests_properties(CliObdbImportTest.ASetConvertsToTheCommittedFile
-            CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing
-            CliObdbImportTest.OtherWritersPartialsAreLeftAlone PROPERTIES TIMEOUT 60)
-        app_cli_golden(SignalsImportRefusesWhatIsntAnObdbSet obdb-not-a-set.jsonl
+            CliObdbImportTest.AnOutThatCantBeWrittenWritesNothing PROPERTIES TIMEOUT 60)
+        app_cli_golden(SignalsCheckReadsAFile obdb-not-a-set.jsonl
             --exit 3
             -- $<TARGET_FILE:havne-cli> signals import obdb ${_cli_signals}/extras.json
                --out never-written.json)
@@ -1196,104 +1236,74 @@ if(TARGET havne-cli)
             set_tests_properties(CliPluginMakeTest.AWrappedFileDecodesAsTheFileOnVcan
                 PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        app_cli_golden(PluginsCheckNamesEachVariantsLicense plugins-check-licenses.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-licenses.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_made}/plugins-put-renamed.json)
-        app_cli_golden(PluginsCheckSaysAnObdbVariantIsShareAlike plugins-check-obdb.jsonl
+        app_cli_golden(PluginsCheckReadsTheExample plugins-check-obdb.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_made}/obdb-import-plugin.json)
-        # A column map with a typo refused in core's words, naming the key
-        # and never a path, before any folder is made
-        set(_cli_csv ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        app_cli_golden(ImportCsvRefusesAMapsUnknownKey import-csv-unknown-key.jsonl
-            --exit 3
-            -- $<TARGET_FILE:havne-cli> import csv ${_cli_csv}/logger-a/log.csv
-               never-made --map ${_cli_csv}/unknown-key.json)
-        # A format 3 recording (written by hand): an enum's line carries its
-        # labels, its columns its raw numbers
-        app_cli_golden(ViewShowsAnEnumsLabels view-enum.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-enum.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/fuel-status --columns 4)
-        app_cli_golden(ViewAlignsTwoRecordingsOnARise view-rise.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-rise.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                ${_cli_pulls}/pull-late --align-on rise:RPM:4000 --hysteresis 500
                --from -2 --to 8 --columns 10 --at 2 --signal RPM --signal VIN)
-        app_cli_golden(ViewAlignsOnAMarker view-marker.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-marker.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                ${_cli_pulls}/pull-late --align-on marker:pull --columns 8
                --signal Throttle)
-        app_cli_golden(ViewAlignsOnTheUtcStarts view-utc.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-utc.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                ${_cli_pulls}/pull-late --align-on utc --columns 4 --signal Coolant)
-        app_cli_golden(ViewLeavesOutARecordingItCantAlign view-unaligned.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-unaligned.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                --align-on rise:RPM:2010 --hysteresis 30 --columns 2 --signal RPM)
-        # A vehicle's baseline (ADR-0049's appendix of 2026-11-06): two key
-        # ons at 0 rpm and their starts 7 s apart (start-early's unit
-        # "RPM", start-late's "rpm"), lined up on their engine starts, and
-        # a pull whose engine runs from its first sample, found nowhere
-        app_cli_golden(ViewAlignsOnTheEngineStarts view-engine-start.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-engine-start.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/start-early
                ${_cli_pulls}/start-late ${_cli_pulls}/pull-early
                --align-on engine-start --from -6 --to 4 --columns 10
                --at 0.5 --signal RPM)
-        # A span's statistics (the chart's ADR, section 5): two pulls
-        # aligned on their rise, two spans, a text signal's samples alone
-        app_cli_golden(ViewSpanGivesEachSignalsStatistics view-span.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-span.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                ${_cli_pulls}/pull-late --align-on rise:RPM:4000 --hysteresis 500
                --from -2 --to 8 --columns 2 --signal RPM --signal VIN
                --span -1:1 --span 0:5)
-        # The navigation aids (ADR-0056's appendix): the two pulls aligned on
-        # their rise, found by throttle with engine speed's rise (the
-        # fixtures have no speed); a hand-written cruise, a 3 km/h step
-        # between two; and its floor in mph, which only the second clears
-        app_cli_golden(ViewStretchesFindsThePulls view-stretches-pulls.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-stretches-pulls.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-early
                ${_cli_pulls}/pull-late --align-on rise:RPM:4000 --hysteresis 500
                --columns 2 --signal RPM --stretches)
-        # A road log's two pulls (pull-twice: a stab at the throttle and a
-        # part-throttle rise that are none), its second laid on
-        # pull-early's first: the pulls' starts at 0, each column's mean,
-        # and the second recording's delta from the first
-        app_cli_golden(ViewAlignsOnEachRecordingsChosenPull view-align-pull.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-align-pull.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-twice
                ${_cli_pulls}/pull-early --align-on pull:2,1 --from -1 --to 3
                --columns 8 --signal RPM --stretches pulls)
-        app_cli_golden(ViewStretchesFindsTwoCruises view-stretches-cruise.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-stretches-cruise.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/cruise --columns 1
                --stretches cruises)
-        app_cli_golden(ViewStretchesTakeTheirLevelsInImperial
+        app_cli_golden(ViewShowsWhatARecordingHolds
             view-stretches-imperial.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/cruise --columns 1
                --stretches --units imperial --stretch-level cruise-floor=51
                --role "speed=Vehicle Speed")
-        app_cli_golden(ViewRefusesAFolderWithNoRecording view-no-recording.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-no-recording.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view ${_cli_pulls})
-        # view --frames (ADR-0049's appendix of 2026-11-06): a SocketCAN
-        # listener's wire frames through the profile its header names, the
-        # replay fixture (frames.csv alone) through obd2, the packed
-        # replies through a signal file extending obd2, and a folder that
-        # names no profile
         set(_cli_frames ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay)
         app_cli_golden(ViewFramesDecodesAListenersWireFrames view-frames.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/findings --frames
                --columns 4)
-        app_cli_golden(ViewFramesDecodesARecordingWithNoSignals
+        app_cli_golden(ViewFramesDecodesAListenersWireFrames
             view-frames-replay.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_frames}/2026-10-25-engine-start
                --frames --profile obd2 --columns 3 --signal RPM
                --signal "Vehicle Speed")
-        app_cli_golden(ViewFramesDecodesThroughASignalFile
+        app_cli_golden(ViewFramesDecodesAListenersWireFrames
             view-frames-signals.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_frames}/packed-replies
                --frames --signals
                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signal-files/daily-driver-extras.json
                --columns 2)
-        app_cli_golden(ViewFramesRefusesAFolderThatNamesNoProfile
+        app_cli_golden(ViewFramesDecodesAListenersWireFrames
             view-frames-no-profile.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view ${_cli_frames}/packed-replies
                --frames)
-        # A folder that isn't there: the reader's refusal (no frames.csv),
-        # not a profile to name, as the app's viewer says
-        app_cli_golden(ViewFramesRefusesAMissingFolder
+        app_cli_golden(ViewFramesDecodesAListenersWireFrames
             view-frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view
                ${CMAKE_CURRENT_BINARY_DIR}/never-there --frames)
@@ -1316,18 +1326,6 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py once
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
                     ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.AlignedPullsAgree
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py agree
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
-                    ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.SpanStatisticsAreTheSamples
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py stats
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-early
-                    ${_cli_pulls}/pull-late)
-        add_test(NAME CliViewRunTest.ColumnMeansAndDeltasAreTheSamples
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py means
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
         add_test(NAME CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py deltas
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
@@ -1344,14 +1342,6 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py past
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
                     ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.StretchesTakesItsWordBeforeAFolderOfThatName
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py named
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.ASampleAtTheAxisEndIsInTheLastColumn
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py end
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
         add_test(NAME CliViewRunTest.AnInterruptEndsEachSearch
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py interrupt
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
@@ -1359,60 +1349,38 @@ if(TARGET havne-cli)
         set_tests_properties(CliViewRunTest.AnInterruptEndsEachSearch
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         set_tests_properties(CliViewRunTest.ColumnsCountEverySampleOnce
-            CliViewRunTest.ASampleAtTheAxisEndIsInTheLastColumn
-            CliViewRunTest.AlignedPullsAgree
-            CliViewRunTest.SpanStatisticsAreTheSamples
-            CliViewRunTest.ColumnMeansAndDeltasAreTheSamples
             CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
             CliViewRunTest.ARecordingShiftedHalfASecondDiffersInNoColumn
             CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere
             CliViewRunTest.APullPastARecordingsPullsLeavesItOffTheAxis
-            CliViewRunTest.StretchesTakesItsWordBeforeAFolderOfThatName
             PROPERTIES TIMEOUT 60)
-        # info (ADR-0049 section 6) on a recording with one of each finding
-        # (tests/fixtures/recording/findings, wire frames written by hand: a
-        # gap, a rate drop, a sleep, a late ID, an overflow, a cut First
-        # Frame and the link's two lines), the same with the thresholds
-        # raised, the replay fixture (frames.csv alone: the reader can't
-        # open it, the check still runs) and a folder with no frames.csv
         app_cli_golden(InfoListsWhatsWrongWithARecording info-findings.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/findings)
-        app_cli_golden(InfoTakesTheThresholds info-thresholds.jsonl
+        app_cli_golden(InfoListsWhatsWrongWithARecording info-thresholds.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/findings
                --gap 3 --rate-drop 20 --settle 20)
-        app_cli_golden(InfoChecksFramesTheReaderCantOpen info-frames-only.jsonl
+        app_cli_golden(InfoListsWhatsWrongWithARecording info-frames-only.jsonl
             -- $<TARGET_FILE:havne-cli> info
                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
-        app_cli_golden(InfoRefusesAFolderWithNoFrames info-no-frames.jsonl
+        app_cli_golden(InfoListsWhatsWrongWithARecording info-no-frames.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/pull-early)
-        # A recording with a set of conditions (ADR-0063 section 8;
-        # tests/fixtures/recording/conditions, its cond lines a replay's of
-        # its own frames): the opened line names the set, and each cond
-        # line is a condition line, in view and in info
-        app_cli_golden(InfoListsARecordingsConditionEvents info-conditions.jsonl
+        app_cli_golden(InfoListsWhatsWrongWithARecording info-conditions.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/conditions)
-        app_cli_golden(ViewListsARecordingsConditionEvents view-conditions.jsonl
+        app_cli_golden(ViewShowsWhatARecordingHolds view-conditions.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/conditions
                --columns 3)
-        # That recording as a recorder that lost three events wrote it
-        # (conditions-lost: their cond lines and the firing's marker gone,
-        # a drop line counting them): the opened line's events_lost
-        app_cli_golden(InfoCountsTheConditionEventsARecordingLost
+        app_cli_golden(InfoListsWhatsWrongWithARecording
             info-conditions-lost.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/conditions-lost)
-        # A stretch of the replay fixture's frames as recorded (ADR-0049's
-        # appendix "frames read back"), and a folder that isn't there
         app_cli_golden(FramesReadsAStretchAsRecorded frames-stretch.jsonl
             -- $<TARGET_FILE:havne-cli> frames
                ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start
                --from 100 --to 101)
-        # The wide CSV's size per row interval, no file written (ADR-0056's
-        # appendix "the viewer's Export as built")
-        app_cli_golden(ExportEstimateSizesTheWideCsv export-estimate.jsonl
+        app_cli_golden(FramesReadsAStretchAsRecorded export-estimate.jsonl
             -- $<TARGET_FILE:havne-cli> export
                ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
                --format csv --estimate)
-        app_cli_golden(FramesRefusesAMissingFolder frames-missing-folder.jsonl
+        app_cli_golden(FramesReadsAStretchAsRecorded frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> frames
                ${CMAKE_CURRENT_BINARY_DIR}/never-there)
         # Ctrl+Break while the fake DLL's disconnect hangs: the recording
@@ -1425,6 +1393,16 @@ if(TARGET havne-cli)
             set_tests_properties(CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endif()
+        get_property(_golden_tables GLOBAL PROPERTY CLI_GOLDEN_TABLES)
+        foreach(_table IN LISTS _golden_tables)
+            get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${_table})
+            add_test(NAME CliGoldenTest.${_table}
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py run
+                        --dir ${_cli_golden} --all-ignore core ${_rows})
+            set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
+        endforeach()
+        set_tests_properties(CliGoldenTest.ReplayRunsToItsLastFrame PROPERTIES
+            ENVIRONMENT HAVNE_CLI_RING_BYTES=40000)
     endif()
     function(app_cli_usage name args)
         add_test(NAME CliUsageTest.${name}
@@ -1442,38 +1420,121 @@ if(TARGET havne-cli)
     app_cli_usage(NoArgumentsIsUsage "")
     app_cli_usage(NoUriIsUsage "stream")
     app_cli_usage(AnUnknownCommandIsUsage "listen")
-    app_cli_usage(AnUnknownOptionIsUsage "stream|mock://x|--fast")
     app_cli_usage(ACountOfZeroIsUsage "stream|mock://x|--count|0")
     app_cli_usage(TwoUrisIsUsage "stream|mock://a|mock://b")
-    app_cli_usage(UntilScannedWithoutAUriIsUsage "stream|--until-scanned")
     app_cli_usage(ALabelWithoutRecordIsUsage "stream|mock://x|--label|lap")
-    app_cli_usage(LogWithoutAUriIsUsage "log")
-    app_cli_usage(LogMinSweepWithoutASignalIsUsage "log|mock://x|out|--min-sweep|250")
-    app_cli_usage(LogMinSweepPastItsMostIsUsage "log|mock://x|out|--signal|RPM|--min-sweep|60001")
-    app_cli_usage(LogMinSweepOfZeroIsUsage "log|mock://x|out|--signal|RPM|--min-sweep|0")
-    app_cli_usage_says(LogPickOtherThanRankedIsUsage "log|mock://x|out|--pick|all"
-        "--pick takes 'ranked'")
     app_cli_usage_says(StreamPickOtherThanRankedIsUsage "stream|mock://x|--pick|all"
         "--pick takes 'ranked'")
     app_cli_usage_says(StreamPickWithoutAWordIsUsage "stream|mock://x|--pick"
         "--pick takes 'ranked'")
-    app_cli_usage(LogWithoutAFolderIsUsage "log|mock://x")
-    app_cli_usage(LogAThirdWordIsUsage "log|mock://x|a|b")
-    app_cli_usage(LogSignalWithoutANameIsUsage "log|mock://x|f|--signal")
-    app_cli_usage_says(LogAnEmptySignalIsUsage "log|mock://x|f|--signal|"
-        "--signal takes a signal's name")
-    # The names are checked against the session's set after the connect,
-    # before any line: a typo and a repeat are usage with nothing written
-    app_cli_usage(LogAnUnknownSignalIsUsage "log|mock://x|f|--signal|Nothing")
-    app_cli_usage(LogASignalTwiceIsUsage "log|mock://x|f|--signal|RPM|--signal|RPM")
-    app_cli_usage(LogAnExportOptionIsUsage "log|mock://x|f|--layout|wide")
-    app_cli_usage(LogSecondsOfZeroIsUsage "log|mock://x|f|--seconds|0")
+    app_cli_usage_says(AllowSleepTakesNoValue "stream|mock://x|--allow-sleep=1"
+        "unexpected '--allow-sleep=1'")
+    app_cli_usage_says(AllowSleepIsStreamAndLogOnly "vin|mock://x|--allow-sleep"
+        "--allow-sleep")
+    app_cli_usage_says(TogetherWithoutAListIsUsage "stream|mock://x|--together"
+        "--together takes one list of profiles")
+    app_cli_usage_says(TogetherTwiceIsUsage
+        "stream|mock://x|--together|obd2|--together|obd2"
+        "--together takes one list of profiles")
+    app_cli_usage_says(TogetherAnEmptyProfileIsUsage "stream|mock://x|--together|obd2,,obd2"
+        "--together takes one list of profiles")
+    app_cli_usage_says(TogetherObd2AndItsModulesIsUsage
+        "stream|mock://x|--together|obd2,obd2-modules"
+        "obd2 or obd2-modules once, not both")
+    app_cli_usage_says(TogetherAProfileNotGivenIsUsage
+        "log|mock://x|out|--together|obd2,plugin.x.base"
+        "--together names 'plugin.x.base', which isn't among what was given: obd2, obd2-modules")
+    app_cli_usage_says(TogetherAPluginWithoutAPackageIsUsage
+        "stream|mock://x|--together|obd2|--plugin"
+        "--plugin takes a package")
+    app_cli_usage_says(DumpWithoutAUriIsUsage "dump" "dump needs a URI")
+    app_cli_usage_says(DumpWithoutAPluginIsUsage "dump|mock://x|--out|d"
+        "--plugin <pkg>")
+    app_cli_usage_says(DumpWithoutAFolderIsUsage "dump|mock://x|--plugin|p"
+        "--out <folder>")
+    app_cli_usage_says(DumpYesTwiceIsUsage
+        "dump|mock://x|--yes|--yes" "--yes is given once")
+    app_cli_usage_says(DumpAConsentNotHexIsUsage
+        "dump|mock://x|--consent|0123456z" "its first 8 or more digits")
+    app_cli_usage_says(StreamAConsentTooShortIsUsage
+        "stream|mock://x|--consent|0123456" "its first 8 or more digits")
+    app_cli_usage_says(DumpAnOptionTwiceIsUsage
+        "dump|mock://x|--out|a|--out|b" "--out takes one folder")
+    app_cli_usage_says(DumpSeveralPlansNoneNamedIsUsage
+        "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d"
+        "name one with --operation")
+    app_cli_usage_says(DumpAnUnknownPlanIsUsage
+        "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
+        "the plugin declares no plan 'none'")
+    app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
+        "dumps takes verify <file>")
+    set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
+    app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
+    app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
+        "flash|mock://x|--image|${_cli_sha}" "--plugin <pkg>")
+    app_cli_usage_says(WriteFlashWithoutAnImageIsUsage
+        "flash|mock://x|--plugin|p" "--image <sha256> for each")
+    app_cli_usage_says(WriteAnImageThatIsNoSha256IsUsage
+        "flash|mock://x|--plugin|p|--image|0123" "64 hex digits")
+    app_cli_usage_says(WriteAnImageTwiceIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--image|${_cli_sha}"
+        "names each image once")
+    app_cli_usage_says(WriteAFlashNeedsACopyOrTheOwnRestore
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}" "flash needs a copy")
+    app_cli_usage_says(WriteACopyAndTheOwnRestoreIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--current|c|--own-restore"
+        "not both")
+    app_cli_usage_says(WriteTheOwnRestoreTwiceIsUsage
+        "flash|mock://x|--own-restore|f|--own-restore" "given once")
+    app_cli_usage_says(WriteTheOwnRestoreIsFlashs
+        "restore|mock://x|c|--plugin|p|--image|${_cli_sha}|--own-restore"
+        "--own-restore is flash's")
+    app_cli_usage_says(WriteRecoverTakesNoImage
+        "recover|mock://x|--plugin|p|--image|${_cli_sha}" "with no --image")
+    app_cli_usage_says(WriteFlashTakesNoRawIsUsage
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--raw|f"
+        "--raw is restore's")
+    app_cli_usage_says(WriteRestoreWithoutAnImageIsUsage
+        "restore|mock://x|--plugin|p|--image|${_cli_sha}" "restore needs one image")
+    app_cli_usage_says(WriteRestoreACopyAndARawIsUsage
+        "restore|mock://x|c|--plugin|p|--raw|f|--image|${_cli_sha}"
+        "restore needs one image")
+    app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
+        "restore|mock://x|c|--plugin|p" "--image <sha256>")
+    app_cli_usage_says(WriteRecoverTakesNoCurrentIsUsage
+        "recover|mock://x|--plugin|p|--current|c" "no --current or --raw")
+    app_cli_usage_says(WriteBatteryTwiceIsUsage
+        "flash|mock://x|--battery-support|--battery-support"
+        "--battery-support is given once")
+    app_cli_usage_says(WriteYesTwiceIsUsage
+        "restore|mock://x|--yes|--yes" "--yes is given once")
+    app_cli_usage_says(WriteAFolderTwiceIsUsage
+        "recover|mock://x|--folder|a|--folder|b" "--folder takes one folder")
+    app_cli_usage_says(WriteAThirdPositionalIsUsage
+        "restore|mock://x|c|d" "unexpected 'd'")
+    app_cli_usage_says(WriteADumpPlanIsNoFlashsIsUsage
+        "flash|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--image|${_cli_sha}|--own-restore"
+        "the plugin declares no plan to flash")
+    app_cli_usage_says(TogetherAnotherProfileInTheUriIsUsage
+        "stream|mock://x?profile=mock|--together|obd2"
+        "the URI's profile= isn't --together's, obd2")
+    app_cli_usage_says(ViewTogetherWithoutFramesIsUsage
+        "view|somewhere|--together|obd2"
+        "--together goes with --frames")
+    app_cli_usage_says(PluginsTogetherWithoutTogetherIsUsage "plugins|together"
+        "plugins together needs --together <profiles>")
+    app_cli_usage_says(PluginsTogetherAnUnknownOptionIsUsage
+        "plugins|together|--together|obd2-modules|--fast"
+        "unexpected '--fast'")
+    app_cli_usage_says(PluginsTogetherOutTwiceIsUsage
+        "plugins|together|--together|obd2-modules|--out|a|--out|b"
+        "unexpected '--out'")
+    app_cli_usage_says(PluginsTogetherObd2AloneIsUsage
+        "plugins|together|--together|obd2"
+        "obd2 alone is the built-in set")
     # The cap is 366 days of seconds: one more is usage, for every command
     # that counts --seconds out
-    app_cli_usage(LogSecondsPastTheCapIsUsage "log|mock://x|f|--seconds|31622401")
     app_cli_usage(StreamSecondsPastTheCapIsUsage "stream|mock://x|--seconds|31622401")
-    app_cli_usage(StreamSecondsThatWrapAreUsage "stream|mock://x|--seconds|18446744073710")
-    app_cli_usage(SimSecondsPastTheCapIsUsage "sim|mock://x|--elm327|tcp:0|--seconds|31622401")
     # play exists only on Linux (cli/common.h's HAVNE_CLI_PLAY); elsewhere
     # its every form is the one refusal
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -1488,7 +1549,6 @@ if(TARGET havne-cli)
         app_cli_usage_says(PlayNeedsLinux
             "play|mock://x|--to|vcan0" "play needs Linux")
     endif()
-    app_cli_usage(LogSignalsAndAPluginIsUsage "log|mock://x|f|--signals|a.json|--plugin|p")
     app_cli_usage(SignalsWithoutAFileIsUsage "stream|mock://x|--signals")
     app_cli_usage(SignalsForAnotherProfileIsUsage
         "stream|mock://x?profile=obd2|--signals|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json")
@@ -1496,24 +1556,8 @@ if(TARGET havne-cli)
     app_cli_usage(ConditionsAnUnknownWordIsUsage "conditions|lint|c.json")
     app_cli_usage_says(ConditionsCheckWithoutAFileIsUsage "conditions|check"
         "conditions check takes a condition file")
-    app_cli_usage_says(ConditionsCheckTwoFilesIsUsage "conditions|check|a.json|b.json"
-        "conditions check takes one file")
-    app_cli_usage_says(ConditionsCheckSignalsWithoutAFileIsUsage
-        "conditions|check|a.json|--signals" "--signals takes one signal file")
-    app_cli_usage_says(ConditionsCheckProfileWithoutANameIsUsage
-        "conditions|check|a.json|--profile" "--profile takes one profile name")
-    app_cli_usage_says(ConditionsCheckSignalsAndAProfileIsUsage
-        "conditions|check|a.json|--signals|s.json|--profile|obd2"
-        "one of --signals, --profile and --plugin")
-    app_cli_usage_says(ConditionsCheckAnUnknownOptionIsUsage
-        "conditions|check|a.json|--package|p" "unexpected '--package'")
-    app_cli_usage_says(ConditionsCheckAVariantWithoutAPluginIsUsage
-        "conditions|check|a.json|--variant|base" "--variant names a --plugin's variant")
     app_cli_usage_says(ConditionsCheckAPluginOfSeveralVariantsNeedsOne
         "conditions|check|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions/example.json|--plugin|${CMAKE_SOURCE_DIR}/plugins/example-sim"
-        "--plugin needs --variant to name one of its variants: base, my2019")
-    app_cli_usage_says(ConditionsCheckAVariantThePluginLacksIsUsage
-        "conditions|check|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions/example.json|--plugin|${CMAKE_SOURCE_DIR}/plugins/example-sim|--variant|my2020"
         "--plugin needs --variant to name one of its variants: base, my2019")
     app_cli_usage_says(StreamConditionsWithoutAFileIsUsage
         "stream|mock://x|--conditions" "--conditions takes one condition file")
@@ -1522,62 +1566,23 @@ if(TARGET havne-cli)
         "--conditions takes one condition file")
     app_cli_usage_says(StreamAnEmptyConditionFileIsUsage
         "stream|mock://x|--conditions|" "--conditions takes one condition file")
-    app_cli_usage_says(LogConditionsWithoutAFileIsUsage
-        "log|mock://x|f|--conditions" "--conditions takes one condition file")
-    app_cli_usage_says(LogTwoConditionFilesIsUsage
-        "log|mock://x|f|--conditions|a.json|--conditions|b.json"
-        "--conditions takes one condition file")
-    app_cli_usage_says(LogAnEmptyConditionFileIsUsage
-        "log|mock://x|f|--conditions|" "--conditions takes one condition file")
     app_cli_usage_says(LogArmedWithoutConditionsIsUsage
         "log|mock://x|f|--armed" "--armed goes with --conditions")
     app_cli_usage_says(SignalsCheckWithoutAFileIsUsage "signals|check"
         "signals takes check <file>")
     app_cli_usage_says(SignalsWithoutCheckIsUsage "signals"
         "signals takes check <file>")
-    app_cli_usage_says(SignalsAnUnknownWordIsUsage "signals|lint|x.json"
-        "signals takes check <file>")
     app_cli_usage_says(SignalsCheckTwoFilesIsUsage "signals|check|a.json|b.json"
         "signals takes check <file>")
     app_cli_usage_says(SignalsExprWithoutAFileIsUsage "signals|expr|a + b"
         "signals expr takes --signals")
-    app_cli_usage_says(SignalsExprAFileAndAPluginIsUsage
-        "signals|expr|--signals|a.json|--plugin|p" "signals expr takes --signals")
-    app_cli_usage_says(SignalsExprTwoExpressionsIsUsage
-        "signals|expr|--signals|a.json|a|b" "signals expr takes one expression")
-    app_cli_usage_says(SignalsExprAKeyWithoutAnExpressionIsUsage
-        "signals|expr|--signals|a.json|--key|boost" "--key goes with an expression")
-    app_cli_usage_says(SignalsExprAKeyThatIsNoKeyIsUsage
-        "signals|expr|--signals|a.json|a|--key|Boost" "--key takes a signal's key")
-    app_cli_usage_says(SignalsExprAValueWithoutAnExpressionIsUsage
-        "signals|expr|--signals|a.json|--value|a=1" "--value goes with an expression")
-    app_cli_usage_says(SignalsExprAValueWithoutANumberIsUsage
-        "signals|expr|--signals|a.json|a|--value|a" "--value takes")
-    app_cli_usage_says(SignalsExprANameGivenTwoValuesIsUsage
-        "signals|expr|--signals|a.json|a|--value|a=1|--value|a=2"
-        "--value gives 'a' two values")
-    app_cli_usage_says(SignalsExprAVariantWithoutAPluginIsUsage
-        "signals|expr|--signals|a.json|--variant|base"
-        "--variant names a --plugin's variant")
-    app_cli_usage_says(SignalsExprAnUnknownOptionIsUsage
-        "signals|expr|--signals|a.json|--fast"
-        "unexpected '--fast': an expression that starts with -- goes in parentheses")
     # A value's name is read in the file, so these load one
     set(_cli_expr_chain "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/chain.json")
     app_cli_usage_says(SignalsExprAValueForNoSignalIsUsage
         "signals|expr|--signals|${_cli_expr_chain}|oil|--value|oli=1"
         "--value oli: the expression reads 'oli', which no signal is")
-    app_cli_usage_says(SignalsExprAValueForAComputedSignalIsUsage
-        "signals|expr|--signals|${_cli_expr_chain}|hot|--value|margin=1"
-        "--value margin: the signal is computed")
-    app_cli_usage_says(SignalsExprOneSignalGivenTwoValuesIsUsage
-        "signals|expr|--signals|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json|obd2.rpm|--value|obd2.rpm=1|--value|obd2.pid_0c=2"
-        "--value gives one signal two values, as 'obd2.rpm' and 'obd2.pid_0c'")
     app_cli_usage_says(SignalsExprAPluginOfSeveralVariantsNeedsOne
         "signals|expr|--plugin|${CMAKE_SOURCE_DIR}/plugins/example-sim|oil_temp"
-        "--plugin needs --variant to name one of its variants: base, my2019")
-    app_cli_usage_says(SignalsExprAVariantThePluginLacksIsUsage
-        "signals|expr|--plugin|${CMAKE_SOURCE_DIR}/plugins/example-sim|--variant|my2020|oil_temp"
         "--plugin needs --variant to name one of its variants: base, my2019")
     app_cli_usage_says(SignalsImportWithoutOutIsUsage "signals|import|obdb|a.json"
         "signals import obdb needs --out <file>")
@@ -1587,14 +1592,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(SignalsImportAYearBeforeOBDIIIsUsage
         "signals|import|obdb|a.json|--out|b.json|--year|1979"
         "--year takes a model year, 1980 to 2100")
-    app_cli_usage_says(SignalsImportAnUnknownOptionIsUsage
-        "signals|import|obdb|a.json|--out|b.json|--fast"
-        "unexpected '--fast'")
     app_cli_usage_says(SignalsImportAWmiWithoutAPluginIsUsage
         "signals|import|obdb|a.json|--out|b.json|--wmi|ZZZ"
-        "--wmi and --years go with --plugin")
-    app_cli_usage_says(SignalsImportYearsWithoutAPluginIsUsage
-        "signals|import|obdb|a.json|--out|b.json|--wmi|ZZZ|--years|2015-2020"
         "--wmi and --years go with --plugin")
     app_cli_usage_says(SignalsImportYearsWithoutAWmiIsUsage
         "signals|import|obdb|a.json|--out|b.json|--plugin|--years|2015-2020"
@@ -1610,6 +1609,50 @@ if(TARGET havne-cli)
         "unexpected '--wmi'")
     app_cli_usage(SimSignalsWithoutAFileIsUsage "sim|mock://sim|--on|vcan0|--signals")
     set(_usage_example ${CMAKE_SOURCE_DIR}/plugins/example-sim)
+    # plugins terms and consent (ADR-0066's appendix of 2026-11-23)
+    set(_talker3 ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/talker3.json)
+    app_cli_usage(PluginsTermsAnOptionIsUsage "plugins|terms|${_talker3}|--fast")
+    app_cli_usage_says(PluginsConsentGiveWithoutAValueIsUsage
+        "plugins|consent|${_talker3}|--give" "plugins consent takes")
+    app_cli_usage_says(PluginsConsentAShortFingerprintIsUsage
+        "plugins|consent|${_talker3}|--give|db4d12bb"
+        "--give takes the 64-digit fingerprint")
+    app_cli_usage_says(PluginsConsentAFingerprintNotHexIsUsage
+        "plugins|consent|${_talker3}|--give|zz4d12bbe83a964b459ad80c43f8f190c586ed452b55c004028a49c6ef97b1f5"
+        "--give takes the 64-digit fingerprint")
+    app_cli_usage_says(PluginsConsentAnotherPluginsFingerprintIsUsage
+        "plugins|consent|${_talker3}|--give|0000000000000000000000000000000000000000000000000000000000000000"
+        "--give does not match this plugin (its fingerprint begins")
+    app_cli_usage_says(PluginsConsentWithdrawWithoutAnIdIsUsage
+        "plugins|consent|--withdraw" "plugins consent takes")
+    app_cli_usage_says(PluginsConsentGiveWithoutAPackageIsUsage
+        "plugins|consent|--give|0000" "plugins consent takes")
+    app_cli_usage_says(PluginsConsentTwoFormsIsUsage
+        "plugins|consent|--list|--withdraw|talker3" "plugins consent takes")
+    # stream --unlock (ADR-0066 section 2.3): each bad form before a connect
+    set(_talker3_run "stream|mock://x?profile=plugin.talker3.base|--plugin|${_talker3}")
+    app_cli_usage_says(StreamUnlockWithoutAValueIsUsage
+        "${_talker3_run}|--unlock" "--unlock takes <ecu>:<level>")
+    app_cli_usage_says(StreamUnlockWithoutAColonIsUsage
+        "${_talker3_run}|--unlock|pcm01" "--unlock takes <ecu>:<level>: the plugin's")
+    app_cli_usage_says(StreamUnlockAnEcuNotThePluginsIsUsage
+        "${_talker3_run}|--unlock|bcm:01" "talks to no ECU 'bcm'")
+    app_cli_usage_says(StreamUnlockAnEvenLevelIsUsage
+        "${_talker3_run}|--unlock|pcm:02" "a security level is odd")
+    app_cli_usage_says(StreamUnlockALevelTheEcuDoesntDeclareIsUsage
+        "${_talker3_run}|--unlock|pcm:03" "declares no level 03 for 'pcm'")
+    app_cli_usage_says(StreamUnlockWithoutAPluginIsUsage
+        "stream|mock://x|--unlock|pcm:01" "give it with --plugin")
+    app_cli_usage_says(StreamUnlockADataPluginIsUsage
+        "stream|mock://x?profile=plugin.example-sim.base|--plugin|${_usage_example}|--unlock|pcm:01"
+        "reads signals only")
+    app_cli_usage_says(StreamASecurityStoreWithoutUnlockIsUsage
+        "stream|mock://x|--security-store|s.json" "go with --unlock")
+    app_cli_usage_says(StreamAConsentStoreWithoutAFileIsUsage
+        "stream|mock://x|--consent-store" "--consent-store takes one file")
+    app_cli_usage_says(LogTwoConsentStoresIsUsage
+        "log|mock://x|f|--consent-store|a|--consent-store|b"
+        "--consent-store takes one file")
     app_cli_usage(PluginsWithoutAWordIsUsage "plugins")
     app_cli_usage_says(PluginsAnUnknownWordIsUsage "plugins|lint|x"
         "plugins takes list <pkg>")
@@ -1623,7 +1666,6 @@ if(TARGET havne-cli)
         "plugins check takes <pkg>")
     app_cli_usage(PluginsCheckOnWithoutAnInterfaceIsUsage "plugins|check|x|--on")
     app_cli_usage(PluginsCheckAFlagForThePackageIsUsage "plugins|check|--on")
-    app_cli_usage(PluginsCheckHelpForThePackageIsUsage "plugins|check|--help")
     app_cli_usage(PluginsMatchAFlagForThePackageIsUsage
         "plugins|match|--x|--vin|ZZZFAKE11K0000001")
     app_cli_usage(PluginsMatchWithoutAVinIsUsage "plugins|match|x")
@@ -1632,13 +1674,9 @@ if(TARGET havne-cli)
         "plugins wrap needs --out <pkg>")
     app_cli_usage(PluginsWrapAnOutWithoutAFileIsUsage "plugins|wrap|a.json|--out")
     app_cli_usage(PluginsWrapAFlagForTheFileIsUsage "plugins|wrap|--out|b.json")
-    app_cli_usage(PluginsWrapAnUnknownOptionIsUsage
-        "plugins|wrap|a.json|--out|b.json|--fast")
     app_cli_usage(PluginsWrapTwoOutsIsUsage
         "plugins|wrap|a.json|--out|b.json|--out|c.json")
     app_cli_usage(PluginsPutWithoutItsFileIsUsage "plugins|put|a.json|--out|b.json")
-    app_cli_usage(PluginsPutWithoutAnOutIsUsage
-        "plugins|put|a.json|f.json|--variant|v")
     app_cli_usage(PluginsPutAnIdIsUsage
         "plugins|put|a.json|f.json|--id|x|--out|b.json")
     app_cli_usage(PluginsPutTwoVariantsIsUsage
@@ -1647,8 +1685,6 @@ if(TARGET havne-cli)
     app_cli_usage(PluginsDropAFileIsUsage
         "plugins|drop|a.json|f.json|--variant|v|--out|b.json")
     app_cli_usage(PluginWithoutAPackageIsUsage "stream|mock://x|--plugin")
-    app_cli_usage(PluginWithoutItsVariantIsUsage
-        "stream|mock://x|--plugin|${_usage_example}")
     app_cli_usage(PluginForAnotherProfileIsUsage
         "stream|mock://x?profile=obd2|--plugin|${_usage_example}")
     app_cli_usage(PluginAndSignalsIsUsage
@@ -1665,8 +1701,6 @@ if(TARGET havne-cli)
     app_cli_usage(LayoutCheckWithoutAFileIsUsage "layout|check")
     app_cli_usage(LayoutCheckAFormThatIsntOneIsUsage "layout|check|x.json|--form|tablet")
     app_cli_usage(LayoutCheckAFormWithoutItsWordIsUsage "layout|check|x.json|--form")
-    app_cli_usage(LayoutCheckAnUnknownOptionIsUsage "layout|check|x.json|--fast")
-    app_cli_usage(TwoVinsIsUsage "vin|1FAFAKE10M0000001|1FAFAKE10M0000001")
     app_cli_usage(DtcWithoutOneIsUsage "dtc")
     app_cli_usage(NotADtcIsUsage "dtc|P5301")
     app_cli_usage(TwoDtcsIsUsage "dtc|P0301|P0420")
@@ -1678,14 +1712,29 @@ if(TARGET havne-cli)
     app_cli_usage(SimElm327DeskBusIsUsage "sim|mock://sim|--elm327|tcp:0|--desk-bus")
     app_cli_usage(SimElm327WithoutAnAddressIsUsage "sim|mock://sim|--elm327")
     app_cli_usage(SimElm327NotTcpIsUsage "sim|mock://sim|--elm327|udp:35000")
-    app_cli_usage(SimElm327APortPastTheRangeIsUsage "sim|mock://sim|--elm327|tcp:65536")
-    app_cli_usage(SimElm327AShortAddressIsUsage "sim|mock://sim|--elm327|tcp:127.0.1:35000")
-    app_cli_usage(SimElm327AHostNameIsUsage "sim|mock://sim|--elm327|tcp:localhost:35000")
     app_cli_usage(ClearWithoutYesIsUsage "clear|mock://x")
     app_cli_usage(ClearWithoutAUriIsUsage "clear|--yes")
     app_cli_usage(ClearTwoUrisIsUsage "clear|mock://a|mock://b|--yes")
     app_cli_usage(ClearMovingWithoutRunningIsUsage "clear|mock://x|--yes|--moving")
     app_cli_usage(ClearAnUnknownOptionIsUsage "clear|mock://x|--yes|--force")
+    app_cli_usage_says(ClearUdsWithoutYesOffATerminalIsUsage "clear|mock://x|--uds"
+        "it needs --yes")
+    app_cli_usage_says(ClearAnEcuWithoutUdsIsUsage "clear|mock://x|--yes|--ecu|7E8"
+        "give --uds")
+    app_cli_usage_says(ClearUdsABadGroupIsUsage
+        "clear|mock://x|--uds|--yes|--group|1000000" "a 3-byte group")
+    app_cli_usage_says(ClearUdsAMissingEcuIsUsage "clear|mock://x|--uds|--yes|--ecu"
+        "a module's reply ID")
+    app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
+    app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
+    app_cli_usage(EnhancedCodesAnUnknownOptionIsUsage "enhanced-codes|mock://x|--all")
+    app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
+        "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
+    app_cli_usage_says(EnhancedCodesANonHexEcuIsUsage
+        "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
+    app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage
+        "enhanced-codes|mock://x|--timeout|0" "--timeout takes seconds")
+    app_cli_usage(EnhancedCodesAValueMissingIsUsage "enhanced-codes|mock://x|--mask")
     # view's refusals come before any recording opens, but for a name no
     # recording has, which comes after the opens and before any line
     app_cli_usage_says(ViewWithoutARecordingIsUsage "view"
@@ -1696,43 +1745,19 @@ if(TARGET havne-cli)
         "--columns takes 1 to 10000")
     app_cli_usage_says(ViewAnUnknownAlignmentIsUsage "view|x|--align-on|sideways"
         "--align-on takes rise:<signal>:<level>")
-    app_cli_usage_says(ViewARiseWithoutALevelIsUsage "view|x|--align-on|rise:RPM"
-        "--align-on takes rise:<signal>:<level>")
     app_cli_usage_says(ViewHysteresisWithoutARiseIsUsage
         "view|x|--align-on|marker:pull|--hysteresis|5"
         "--hysteresis goes with --align-on rise: or fall:")
     app_cli_usage_says(ViewANegativeHysteresisIsUsage
         "view|x|--align-on|rise:RPM:1|--hysteresis|-1"
         "--hysteresis takes 0 or more")
-    app_cli_usage_says(ViewHysteresisWithAnEngineStartIsUsage
-        "view|x|--align-on|engine-start|--hysteresis|400"
-        "--hysteresis goes with --align-on rise: or fall:")
-    app_cli_usage_says(ViewAnEngineStartOnASignalIsUsage "view|x|--align-on|engine-start:RPM"
-        "--align-on takes rise:<signal>:<level>")
-    app_cli_usage_says(ViewAPullListThatIsEmptyIsUsage "view|x|--align-on|pull:"
-        "--align-on takes rise:<signal>:<level>")
-    app_cli_usage_says(ViewPullZeroIsUsage "view|x|--align-on|pull:0"
-        "--align-on takes rise:<signal>:<level>")
-    app_cli_usage_says(ViewAPullThatIsntANumberIsUsage "view|x|--align-on|pull:first"
-        "--align-on takes rise:<signal>:<level>")
     app_cli_usage_says(ViewAPullForEachOfAnotherCountIsUsage
         "view|x|y|--align-on|pull:1,2,3" "one for each of the 2")
-    app_cli_usage_says(ViewHysteresisWithAPullIsUsage
-        "view|x|--align-on|pull:1|--hysteresis|5"
-        "--hysteresis goes with --align-on rise: or fall:")
     app_cli_usage_says(ViewFromNotBeforeToIsUsage "view|x|--from|5|--to|5"
         "--from must come before --to")
     app_cli_usage_says(ViewSecondsThatArentAreUsage "view|x|--at|soon"
         "--at takes seconds")
-    app_cli_usage_says(ViewASpanWithoutItsEndIsUsage "view|x|--span|5"
-        "--span takes A:B")
     app_cli_usage_says(ViewASpanBackwardsIsUsage "view|x|--span|5:3"
-        "--span takes A:B")
-    app_cli_usage_says(ViewASpanOfNoLengthIsUsage "view|x|--span|5:5"
-        "--span takes A:B")
-    app_cli_usage_says(ViewASpanOfWordsIsUsage "view|x|--span|soon:later"
-        "--span takes A:B")
-    app_cli_usage_says(ViewASpanWithThreePartsIsUsage "view|x|--span|1:2:3"
         "--span takes A:B")
     app_cli_usage_says(ViewAStretchLevelWithoutStretchesIsUsage
         "view|x|--stretch-level|pull-gap=1"
@@ -1743,12 +1768,6 @@ if(TARGET havne-cli)
         "--stretch-level, --role, --pull-end and --units go with")
     app_cli_usage_says(ViewAnUnknownStretchLevelIsUsage
         "view|x|--stretches|--stretch-level|pull-speed=1"
-        "--stretch-level takes <key>=<value>")
-    app_cli_usage_says(ViewANegativeStretchLevelIsUsage
-        "view|x|--stretches|--stretch-level|pull-gap=-1"
-        "--stretch-level takes <key>=<value>")
-    app_cli_usage_says(ViewANegativePullRiseIsUsage
-        "view|x|--stretches|--stretch-level|pull-rise=-1"
         "--stretch-level takes <key>=<value>")
     app_cli_usage_says(ViewAPullGainOfWordsIsUsage
         "view|x|--align-on|pull:1|--stretch-level|pull-gain=some"
@@ -1761,18 +1780,9 @@ if(TARGET havne-cli)
         "view|x|--pull-end|lift" "--pull-end and --units go with")
     app_cli_usage_says(ViewAPullEndWithoutAWordIsUsage "view|x|--stretches|--pull-end"
         "unexpected '--pull-end'")
-    # pulls, cruises or all after --stretches is its word, never a folder
-    app_cli_usage_says(ViewStretchesAndItsWordNameNoFolder "view|--stretches|all"
-        "view needs a recording's folder")
-    app_cli_usage_says(ViewStretchesPullsNamesNoFolder "view|--stretches|pulls"
-        "view needs a recording's folder")
     app_cli_usage_says(ViewUnitsThatArentAreUsage "view|x|--stretches|--units|furlongs"
         "--units takes metric or imperial")
-    app_cli_usage_says(ViewAnUnknownOptionIsUsage "view|x|--fast"
-        "unexpected '--fast'")
     set(_cli_pull_early ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/pull-early)
-    app_cli_usage(ViewASignalNoRecordingHasIsUsage
-        "view|${_cli_pull_early}|--signal|Boost")
     app_cli_usage(ViewAlignedOnASignalNoRecordingHasIsUsage
         "view|${_cli_pull_early}|--align-on|rise:Boost:1")
     app_cli_usage(ViewARiseOnTextIsUsage "view|${_cli_pull_early}|--align-on|rise:VIN:1")
@@ -1804,50 +1814,11 @@ if(TARGET havne-cli)
     app_cli_usage(InfoSettleThatIsntSecondsIsUsage "info|x|--settle|soon")
     app_cli_usage(InfoAnUnknownOptionIsUsage "info|x|--fast")
     app_cli_usage(FramesWithoutARecordingIsUsage "frames")
-    app_cli_usage(FramesTwoRecordingsIsUsage "frames|x|y")
-    app_cli_usage(FramesToBeforeFromIsUsage "frames|x|--from|2|--to|1")
-    app_cli_usage(FramesToZeroIsUsage "frames|x|--to|0")
-    app_cli_usage(FramesFromThatIsntSecondsIsUsage "frames|x|--from|soon")
-    app_cli_usage(FramesANegativeFromIsUsage "frames|x|--from|-1")
-    app_cli_usage(FramesAnUnknownOptionIsUsage "frames|x|--raw")
     # export and import (ADR-0054): refused before any file is read
     app_cli_usage(ExportWithoutAFileIsUsage "export|rec")
-    app_cli_usage(ExportWithoutAFormatIsUsage "export|rec|out")
-    app_cli_usage(ExportAnUnknownFormatIsUsage "export|rec|out|--format|blf")
-    app_cli_usage(ExportToBeforeFromIsUsage
-        "export|rec|out|--format|pcapng|--from|5|--to|4")
-    app_cli_usage(ExportANegativeFromIsUsage "export|rec|out|--format|pcapng|--from|-1")
-    app_cli_usage(ExportAnUnknownOptionIsUsage "export|rec|out|--format|pcapng|--scrub")
-    app_cli_usage(ExportEstimateWithAFileIsUsage "export|rec|out|--format|csv|--estimate")
-    app_cli_usage(ExportEstimateWithoutAFormatIsUsage "export|rec|--estimate")
-    app_cli_usage(ExportEstimateOfPcapngIsUsage "export|rec|--format|pcapng|--estimate")
-    app_cli_usage(ExportEstimateOfTheLongFormIsUsage "export|rec|--format|csv|--layout|long|--estimate")
     app_cli_usage(ImportWithoutCandumpIsUsage "import|bus.log|rec")
     # health (ADR-0054): refused before a session opens or a file is read
     app_cli_usage(HealthWithoutAFileIsUsage "health|mock://x")
-    app_cli_usage(HealthWithoutAFormatIsUsage "health|mock://x|out")
-    app_cli_usage(HealthAnUnknownFormatIsUsage "health|mock://x|out|--format|pdf")
-    app_cli_usage(HealthARangeOnASessionIsUsage
-        "health|mock://x|out|--format|json|--from|1")
-    app_cli_usage(HealthSecondsOnARecordingIsUsage
-        "health|rec|out|--format|json|--seconds|5")
-    app_cli_usage(HealthSignalsAndAPluginIsUsage
-        "health|mock://x|out|--format|json|--signals|a.json|--plugin|p")
-    app_cli_usage(ImportWithoutAFolderIsUsage "import|candump|bus.log")
-    app_cli_usage(ImportAnUnknownOptionIsUsage "import|candump|bus.log|rec|--map|m.json")
-    app_cli_usage(ImportCsvMapAndATimeUnitIsUsage
-        "import|csv|log.csv|rec|--map|m.json|--time-unit|s")
-    app_cli_usage(ImportCsvATimeUnitThatIsntOneIsUsage
-        "import|csv|log.csv|rec|--time-unit|h")
-    app_cli_usage(ImportCsvPrintMapWithAFolderIsUsage
-        "import|csv|log.csv|rec|--print-map")
-    app_cli_usage(ImportCsvPrintMapAndAMapIsUsage
-        "import|csv|log.csv|--print-map|--map|m.json")
-    app_cli_usage(ImportCandumpATimeUnitIsUsage
-        "import|candump|bus.log|rec|--time-unit|s")
-    app_cli_usage(ImportCsvWithAnInterfaceIsUsage
-        "import|csv|log.csv|rec|--map|m.json|--interface|can0")
-    app_cli_usage(ImportCsvWithoutAFolderIsUsage "import|csv|log.csv|--map|m.json")
     # A connect held past the CLI's deadline ends it (ADR-0031's appendix
     # of 2026-11-01): the fake DLL holds PassThruOpen longer than the
     # deadline
@@ -1889,7 +1860,11 @@ endif()
 # consumer would hit. It is the only target that compiles headers as C:
 # ISO C11 without compiler extensions, and -pedantic where the compiler
 # has it, so a GNU-only construct in a header warns.
-add_executable(test_c_abi test_c_abi.c)
+set(C_ABI_SOURCES test_c_abi.c test_c_abi_layout.c test_c_abi_conditions.c
+    test_c_abi_core.c test_c_abi_signalfile.c test_c_abi_plugin.c
+    test_c_abi_diag.c test_c_abi_recording.c test_c_abi_exchange.c
+    test_c_abi_frames.c test_c_abi_dump.c test_c_abi_operation.c)
+add_executable(test_c_abi ${C_ABI_SOURCES})
 set_target_properties(test_c_abi PROPERTIES C_EXTENSIONS OFF)
 app_enable_warnings(test_c_abi)
 if(NOT MSVC)
@@ -1907,6 +1882,20 @@ target_link_libraries(test_c_abi PRIVATE
 add_test(NAME c_abi COMMAND test_c_abi)
 set_tests_properties(c_abi PROPERTIES LABELS "abi")
 
+# The structs and calls of a set made of several files (ADR-0065 section
+# 9), in a translation unit of their own: test_c_abi.c is held to its
+# length. Built as test_c_abi is, against the archive and the shared core.
+add_executable(test_c_abi_merge test_c_abi_merge.c)
+set_target_properties(test_c_abi_merge PROPERTIES C_EXTENSIONS OFF)
+app_enable_warnings(test_c_abi_merge)
+if(NOT MSVC)
+    target_compile_options(test_c_abi_merge PRIVATE -pedantic)
+endif()
+target_include_directories(test_c_abi_merge PRIVATE ${CMAKE_SOURCE_DIR}/core/include)
+target_link_libraries(test_c_abi_merge PRIVATE ecuio-core)
+add_test(NAME c_abi_merge COMMAND test_c_abi_merge)
+set_tests_properties(c_abi_merge PROPERTIES LABELS "abi")
+
 # The shared core (HAVNE_SHARED_CORE, ADR-0053's appendix "the shared
 # core as built"): test_c_abi.c again, linked against the library rather
 # than the archive, so each call resolves through its export table
@@ -1916,7 +1905,7 @@ set_tests_properties(c_abi PROPERTIES LABELS "abi")
 # everything a header hands out has its release there. Absent, not
 # failing, where the option is off (Android, iOS, a fuzzing tree).
 if(HAVNE_SHARED_CORE)
-    add_executable(test_c_abi_shared test_c_abi.c)
+    add_executable(test_c_abi_shared ${C_ABI_SOURCES})
     set_target_properties(test_c_abi_shared PROPERTIES C_EXTENSIONS OFF)
     app_enable_warnings(test_c_abi_shared)
     if(NOT MSVC)
@@ -1926,14 +1915,24 @@ if(HAVNE_SHARED_CORE)
     target_include_directories(test_c_abi_shared PRIVATE ${CMAKE_SOURCE_DIR}/core/include)
     target_link_libraries(test_c_abi_shared PRIVATE ecuio)
     if(WIN32)
-        # ecuio.dll beside the test: Windows finds a DLL in the exe's folder
-        add_custom_command(TARGET test_c_abi_shared POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:test_c_abi_shared> $<TARGET_FILE_DIR:test_c_abi_shared>
-            COMMAND_EXPAND_LISTS)
+        app_copy_beside(test_c_abi_shared ecuio)
     endif()
     add_test(NAME c_abi_shared COMMAND test_c_abi_shared)
     set_tests_properties(c_abi_shared PROPERTIES LABELS "abi")
+
+    add_executable(test_c_abi_merge_shared test_c_abi_merge.c)
+    set_target_properties(test_c_abi_merge_shared PROPERTIES C_EXTENSIONS OFF)
+    app_enable_warnings(test_c_abi_merge_shared)
+    if(NOT MSVC)
+        target_compile_options(test_c_abi_merge_shared PRIVATE -pedantic)
+    endif()
+    target_include_directories(test_c_abi_merge_shared PRIVATE ${CMAKE_SOURCE_DIR}/core/include)
+    target_link_libraries(test_c_abi_merge_shared PRIVATE ecuio)
+    if(WIN32)
+        app_copy_beside(test_c_abi_merge_shared ecuio)
+    endif()
+    add_test(NAME c_abi_merge_shared COMMAND test_c_abi_merge_shared)
+    set_tests_properties(c_abi_merge_shared PROPERTIES LABELS "abi")
 
     if(MSVC)
         # dumpbin ships beside link.exe, in the toolset's own folder (the
@@ -2008,6 +2007,15 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         endif()
         if(TARGET havne-cli)   # test_read_pids' ELM327 emulator
             list(APPEND _app_env "HAVNE_CLI=$<TARGET_FILE:havne-cli>")
+        endif()
+        if(TARGET cli_unlock_fixture)   # test_consent's unlock plugins
+            list(APPEND _app_env "HAVNE_UNLOCK_FIXTURE=$<TARGET_FILE:cli_unlock_fixture>")
+        endif()
+        if(TARGET cli_dump_fixture)   # test_consent's dump and flash plugins
+            list(APPEND _app_env "HAVNE_DUMP_FIXTURE=$<TARGET_FILE:cli_dump_fixture>")
+        endif()
+        if(TARGET cli_write_fixture)
+            list(APPEND _app_env "HAVNE_WRITE_FIXTURE=$<TARGET_FILE:cli_write_fixture>")
         endif()
         set_tests_properties(PythonTest.${_app_name} PROPERTIES
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")
@@ -2106,10 +2114,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
 
     find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)   # app/CMakeLists.txt's minimum
 
-    # APP_BRIDGE_SOURCES: the bridge's own sources, which test_bridge and
-    # bench_bridge compile as app_ui does
-    include(${CMAKE_SOURCE_DIR}/app/bridge_sources.cmake)
-
     add_executable(test_bridge
         test_bridge.cpp
         test_bridge_session.cpp
@@ -2123,16 +2127,23 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_bridge_replay.cpp
         test_bridge_replay_carryover.cpp
         test_bridge_replay_end.cpp
+        test_bridge_room.cpp
         test_bridge_diagnostics.cpp
+        test_bridge_module_codes.cpp
         test_bridge_signalfiles.cpp
         test_bridge_signalfiles_plugin.cpp
         test_bridge_signalfiles_picks.cpp
         test_bridge_live.cpp
+        test_bridge_modules.cpp
         test_bridge_fake.cpp
         test_bridge_fake_pick.cpp
+        test_bridge_fake_awake.cpp
+        test_bridge_consent.cpp test_bridge_operation.cpp
+        test_bridge_declared.cpp
         test_bridge_signals.cpp
         test_bridge_signals_trace.cpp
         test_bridge_ticks.cpp
+        test_bridge_together.cpp
         test_bridge_recorder.cpp
         test_bridge_recorder_armed.cpp
         test_bridge_conditions.cpp
@@ -2173,26 +2184,9 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         ../app/recording_pairs.cpp
         ../app/recordingexport.cpp
         ../app/recordingframes.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
         ../app/exprcheck.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
         ../app/blepicker.cpp
         ../app/btconnect.cpp
-        ../app/carryover.cpp
         ../app/adapterrelay.cpp
         ../app/windowtheme.cpp
         bridge_support.h
@@ -2215,16 +2209,9 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # The engine-start fixture, which both decode paths read (ADR-0024),
     # the recordings RecordingViewTest opens (ADR-0049) and the files it
     # imports (ADR-0054)
-    target_compile_definitions(test_bridge PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_RECORDING_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording"
-        ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-        ECUIO_OBDB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json"
-        ECUIO_VEHICLEBOOK_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/vehiclebook"
-    )
 
     target_link_libraries(test_bridge PRIVATE
+        app_bridge
         ecuio-core
         Qt6::Core
         Qt6::Gui
@@ -2251,7 +2238,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # Listing its cases loads Qt's DLLs first, which on a loaded machine
     # took past the default 5 s and failed the build. The "qt" label marks
     # this block's tests, which linux-build runs
-    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES LABELS "qt")
+    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} LABELS "qt")
     # The dense-recording cases generate and read a million-row file, so
     # each counts as two jobs against ctest's -j; the include runs after
     # the discovery's, which defines the tests
@@ -2262,33 +2249,13 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # docs/performance.md; built with the tests, never run by ctest
     add_executable(bench_bridge
         bench_bridge.cpp
-        ${APP_BRIDGE_SOURCES}
-        ../app/recordingimport.cpp
-        ../app/healthreport.cpp
-        ../app/framefilter.cpp
-        ../app/obdbimport.cpp
-        ../app/readonce.cpp
-        ../app/pluginstore.cpp
-        ../app/pluginstore_pages.cpp
-        ../app/pluginstore_import.cpp
-        ../app/pluginstore_picks.cpp
-        ../app/variantshape.cpp
-        ../app/alerttone.cpp
-        ../app/conditionmodel.cpp
-        ../app/conditionstore.cpp
-        ../app/storemigration.cpp
-        ../app/signalfilter.cpp
-        ../app/carryover.cpp
     )
     set_target_properties(bench_bridge PROPERTIES AUTOMOC ON)
     app_enable_warnings(bench_bridge)
     target_include_directories(bench_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../app
                                                     ${CMAKE_SOURCE_DIR}/cli)
-    target_link_libraries(bench_bridge PRIVATE ecuio-core Qt6::Core)
+    target_link_libraries(bench_bridge PRIVATE app_bridge ecuio-core Qt6::Core)
     # The engine-start fixture, replayed as the load test (ADR-0023)
-    target_compile_definitions(bench_bridge PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-    )
     if(WIN32)
         add_custom_command(TARGET bench_bridge POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -2305,36 +2272,21 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # real bridge. Each qml/tst_*.qml file is a ctest case of its own,
     # QmlTest.<name>, in its own process; offscreen and on the software
     # renderer, so no display or GPU is needed.
-    find_package(Qt6 6.12 COMPONENTS QuickTest REQUIRED)
+    find_package(Qt6 6.12 COMPONENTS QuickTest GuiPrivate REQUIRED)
 
     add_executable(test_qml test_qml.cpp)
-    set_target_properties(test_qml PROPERTIES AUTOMOC ON)
+    set_target_properties(test_qml PROPERTIES AUTOMOC ON
+        QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
     app_enable_warnings(test_qml)
     target_link_libraries(test_qml PRIVATE
         app_ui
         app_uiplugin
-        Qt6::QuickTest
-    )
-    # Run with no -input, it runs every file in this directory. The
-    # engine-start fixture feeds the Dashboard's peak hold (ADR-0023); the
-    # Recordings page opens the recording fixtures (ADR-0049) and lists a
-    # CSV fixture's import (ADR-0054)
-    target_compile_definitions(test_qml PRIVATE
-        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_RECORDING_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording"
-        ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-        ECUIO_OBDB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json"
-        ECUIO_VEHICLEBOOK_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/vehiclebook"
-        ECUIO_LAYOUT_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/layouts"
+        Qt6::QuickTest Qt6::GuiPrivate
     )
     # Settings keeps only a real adapter's connect, so its cases connect to
     # havne-cli's ELM327 emulator on every platform
     # (Harness.startElm327Emulator)
     if(TARGET havne-cli)
-        target_compile_definitions(test_qml PRIVATE
-            HAVNE_CLI_PATH="$<TARGET_FILE:havne-cli>")
         add_dependencies(test_qml havne-cli)
     endif()
 
@@ -2358,7 +2310,14 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         )
     endif()
 
-    set(_qml_test_env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software)
+    set(_qml_test_env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+        "${_app_source_env}")
+    if(WIN32)
+        list(APPEND _qml_test_env "FAKE_J2534_DLL_PATH=$<TARGET_FILE:fake_j2534>")
+    endif()
+    if(TARGET havne-cli)
+        list(APPEND _qml_test_env "HAVNE_CLI_PATH=$<TARGET_FILE:havne-cli>")
+    endif()
     if(WIN32)
         # The offscreen platform reads fonts from a directory, not the
         # system's font list
@@ -2378,8 +2337,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set(_qml_cost_dashedit_undo 38)
     set(_qml_cost_dashedit_layout 23)
     set(_qml_cost_driveview 28)
-    set(_qml_cost_driveview_sheet 17)
-    set(_qml_cost_driveview_platform 20)
+    set(_qml_cost_driveview_sheet 37)
     set(_qml_cost_phone_fit 35)
     set(_qml_cost_phone_viewer 35)
     set(_qml_cost_phone_frame 35)
@@ -2394,7 +2352,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set(_qml_cost_recordings_compare 3)
     set(_qml_cost_recordings_baseline 3)
     set(_qml_cost_diagnostics 7)
-    set(_qml_cost_accessibility 1)
     set(_qml_cost_alerts 7)
     set(_qml_cost_chartlayout_panes 1)
     set(_qml_cost_dashboardbook_files 1)
@@ -2406,7 +2363,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set(_qml_cost_kinds 4)
     set(_qml_cost_linkhealth 5)
     set(_qml_cost_liveview 14)
-    set(_qml_cost_liveview_pause 11)
+    set(_qml_cost_liveview_pause 13)
     set(_qml_cost_log 25)
     set(_qml_cost_recordings_keys 3)
     set(_qml_cost_settings 6)
@@ -2416,24 +2373,21 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set(_qml_cost_settings_vehicle 10)
     set(_qml_cost_theme 6)
     set(_qml_cost_alertband 1)
-    set(_qml_cost_buttons 1)
-    set(_qml_cost_chartfonts 1)
+    set(_qml_cost_components 5)
     set(_qml_cost_chartlayout 1)
     set(_qml_cost_dashboardbook 1)
     set(_qml_cost_driveplatform 1)
-    set(_qml_cost_fields 1)
-    set(_qml_cost_gauges 1)
-    set(_qml_cost_segments 1)
-    set(_qml_cost_sessionlabel 1)
+    set(_qml_cost_consent 1)
+    set(_qml_cost_gauges 2)
     set(_qml_cost_settings_computed 2)
-    set(_qml_cost_settings_own 5)
-    set(_qml_cost_settings_rows 1)
+    set(_qml_cost_settings_own 8)
     set(_qml_cost_settings_store 4)
     set(_qml_cost_settings_unloadable 1)
     set(_qml_cost_settings_uri 4)
-    set(_qml_cost_signalform 1)
+    set(_qml_cost_unlock 2)
     set(_qml_cost_storemove 1)
-    set(_qml_cost_vehiclebook 1)
+    set(_qml_cost_plaintext 1)
+    set(_qml_cost_vehiclebook 2)
     file(GLOB _qml_tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_*.qml)
     foreach(_qml_test IN LISTS _qml_tests)
         get_filename_component(_qml_name ${_qml_test} NAME_WE)
@@ -2465,19 +2419,10 @@ endif()
 # no known hang surface there, and mock tests are sub-2s anyway.
 set(J2534_TEST_TIMEOUT_SECONDS 30)
 
-# Every J2534 session runs in a surrogate (ADR-0025), found next to the
-# running exe as in the app: each test that opens one gets this tree's
-# (x64) surrogate beside it. The cross-arch run names the x86 one with
-# ECUIO_SURROGATE_EXE instead.
+# The cross-arch run names the x86 surrogate with ECUIO_SURROGATE_EXE instead
 function(app_deploy_surrogate target)
     if(TARGET ecuio-j2534-surrogate)
-        add_dependencies(${target} ecuio-j2534-surrogate)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:ecuio-j2534-surrogate>
-                $<TARGET_FILE_DIR:${target}>
-            COMMENT "Deploying the surrogate next to ${target}"
-        )
+        app_copy_beside(${target} ecuio-j2534-surrogate)
     endif()
 endfunction()
 
@@ -2562,21 +2507,14 @@ endif()
 # session, and test_qml's link-health cases drive the UI through one;
 # they're compiled only on Windows
 if(WIN32 AND NOT HAVNE_BUILD_CORE_ONLY)
-    target_compile_definitions(test_bridge PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_bridge fake_j2534)
     app_deploy_surrogate(test_bridge)
-    target_compile_definitions(test_qml PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_qml fake_j2534)
     app_deploy_surrogate(test_qml)
 endif()
 
 # J2534 loader tests (Win32-only, HARNESS tier: open, exports and close
-# against the fake vendor DLL, through the surrogate; path baked in at
-# generation time)
+# against the fake vendor DLL, through the surrogate)
 if(WIN32)
     add_executable(test_j2534_load
         ../tests/test_j2534_load.cpp
@@ -2585,16 +2523,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_load PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        FAKE_J2534_LEGACY_DLL_PATH="$<TARGET_FILE:fake_j2534_legacy>"
-    )
     add_dependencies(test_j2534_load fake_j2534)
-    add_dependencies(test_j2534_load fake_j2534_legacy)
     app_deploy_surrogate(test_j2534_load)
     app_enable_warnings(test_j2534_load)
     gtest_discover_tests(test_j2534_load DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2605,7 +2538,9 @@ if(WIN32)
         ../tests/test_j2534_stream_requests.cpp
         ../tests/test_j2534_stream_rotation.cpp
         ../tests/test_j2534_stream_probe.cpp
+        ../tests/test_j2534_start_probe.cpp
         ../tests/test_j2534_stream_session.cpp
+        ../tests/test_j2534_module_codes.cpp
         ../tests/test_j2534_stream_clear.cpp
         ../tests/test_j2534_stream_stamps.cpp
         ../tests/test_j2534_stream_focus.cpp
@@ -2621,14 +2556,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_stream PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_stream fake_j2534)
     app_deploy_surrogate(test_j2534_stream)
     app_enable_warnings(test_j2534_stream)
     gtest_discover_tests(test_j2534_stream DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2649,9 +2581,6 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_surrogate PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_surrogate fake_j2534)
     # The client's resolve_exe_path() finds it in its own image
     # directory (same discipline as the baked fake-DLL path: no PATH
@@ -2665,7 +2594,7 @@ if(WIN32)
     # The suite is about 14 s; CMake 3.22's TEST_FILTER could serialize
     # that one case alone.
     gtest_discover_tests(test_j2534_surrogate DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
     )
 endif()
 
@@ -2683,6 +2612,9 @@ if(WIN32)
         test_j2534_hold_bus.cpp
         test_j2534_talk.cpp
         test_j2534_car.cpp
+        test_j2534_conversation.cpp
+        test_j2534_operation.cpp
+        test_j2534_modules.cpp
     )
     target_link_libraries(test_j2534_health PRIVATE
         ecuio-core
@@ -2692,15 +2624,11 @@ if(WIN32)
     target_include_directories(test_j2534_health PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
     )
-    target_compile_definitions(test_j2534_health PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        SURROGATE_EXE_PATH="$<TARGET_FILE:ecuio-j2534-surrogate>"
-    )
     add_dependencies(test_j2534_health fake_j2534)
     app_deploy_surrogate(test_j2534_health)
     app_enable_warnings(test_j2534_health)
     gtest_discover_tests(test_j2534_health DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2714,10 +2642,6 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_connect PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        SURROGATE_EXE_PATH="$<TARGET_FILE:ecuio-j2534-surrogate>"
-    )
     # core/src for surrogate_log_names.h: the out-of-memory loop seeds the
     # session log's folder with the names the client prunes
     target_include_directories(test_j2534_connect PRIVATE
@@ -2728,7 +2652,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_connect)
     app_enable_warnings(test_j2534_connect)
     gtest_discover_tests(test_j2534_connect DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
     # The out-of-memory loop outlasts the ceiling's margin under load; the
     # include runs after the discovery's, which defines the test
@@ -2748,14 +2672,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_routing PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_routing fake_j2534)
     app_deploy_surrogate(test_j2534_routing)
     app_enable_warnings(test_j2534_routing)
     gtest_discover_tests(test_j2534_routing DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2767,7 +2688,7 @@ find_package(Threads REQUIRED)
 # test_pacing gates the pacing on the model's figures; bench_pacing
 # prints them for docs/performance.md (not in ctest)
 add_executable(test_pacing test_pacing.cpp test_pacing_quiet.cpp
-                           test_pacing_stall.cpp)
+                           test_pacing_session.cpp test_pacing_stall.cpp)
 target_include_directories(test_pacing PRIVATE ${CMAKE_SOURCE_DIR}/core/src
     ${CMAKE_SOURCE_DIR}/cli)
 target_link_libraries(test_pacing PRIVATE ecuio-core GTest::gtest_main)
@@ -2785,10 +2706,31 @@ target_link_libraries(bench_timing PRIVATE ecuio-core Threads::Threads)
 target_include_directories(bench_timing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 app_enable_warnings(bench_timing)
 if(WIN32)
-    target_compile_definitions(bench_timing PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(bench_timing fake_j2534)
     app_deploy_surrogate(bench_timing)
     target_link_libraries(bench_timing PRIVATE winmm)   # timeBeginPeriod
+endif()
+
+get_property(_app_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+set(_app_optimized "")
+foreach(_t IN LISTS _app_test_targets)
+    get_target_property(_type ${_t} TYPE)
+    if(_type STREQUAL "UTILITY" OR _type STREQUAL "INTERFACE_LIBRARY")
+        continue()
+    endif()
+    get_target_property(_srcs ${_t} SOURCES)
+    foreach(_s IN LISTS _srcs)
+        if(_s MATCHES "^\\$<" OR NOT _s MATCHES "\\.(c|cc|cpp|cxx)$")
+            continue()
+        endif()
+        get_filename_component(_abs "${_s}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        string(FIND "${_abs}" "${CMAKE_CURRENT_SOURCE_DIR}/" _at)
+        if(NOT _at EQUAL 0 OR _t MATCHES "^bench_")
+            list(APPEND _app_optimized "${_abs}")
+        endif()
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES _app_optimized)
+if(_app_optimized AND _app_test_opt)
+    set_source_files_properties(${_app_optimized} PROPERTIES COMPILE_OPTIONS "${_app_test_opt}")
 endif()

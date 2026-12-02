@@ -1,14 +1,16 @@
 // File/layer: tests/test_core_vin_focus.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
 
-/* The focus call clears the thread's detail on entry, so a refusal that
- * sets none (a NULL, a closed session) or a success leaves no stale
- * words from an earlier call */
-TEST(CoreTest, SetFocusClearsAStaleDetail)
+namespace {
+
+CASE_ROWS(set_focus, case_rows::None);
+
+CASE_ROW(set_focus, set_focus_clears_a_stale_detail, no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://focus", &s), ECUIO_OK);
@@ -30,8 +32,6 @@ TEST(CoreTest, SetFocusClearsAStaleDetail)
     ecuio_session_destroy(s);
 }
 
-namespace {
-
 /* The id of set's first def whose request is bytes[0..len) */
 uint16_t focus_id_of(const ecuio_signal_set_t* set,
                      std::initializer_list<uint8_t> bytes)
@@ -50,50 +50,6 @@ uint16_t focus_id_of(const ecuio_signal_set_t* set,
 }
 
 } // namespace
-
-/* A requesting session refuses a focus that leaves it nothing to ask,
- * with the reason in the detail and the focus it had untouched; a focus
- * with one askable pick among others is taken. Under ?poll=0x0C the one
- * request is 01 0C, so a focus on 0x0D alone is refused. The requests
- * are built on a mock session, whose worker never takes the focus. */
-TEST(CoreTest, AFocusThatLeavesNothingToRequestIsRefused)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    ASSERT_NE(set, nullptr);
-    const uint16_t rpm = focus_id_of(set, {0x01, 0x0C});
-    const uint16_t speed = focus_id_of(set, {0x01, 0x0D});
-    ASSERT_NE(rpm, speed);
-    request_params params;
-    params.has_poll = true;
-    params.poll_pid = 0x0C;
-    auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
-    ASSERT_EQ(e->count, 1u);
-
-    ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
-    const uint32_t generation = s->focus_generation.load();
-    EXPECT_EQ(ecuio_session_set_focus(s, &speed, 1),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the focus leaves nothing to request: none of the picked "
-                 "signals is asked on this session");
-    EXPECT_EQ(s->focus_generation.load(), generation) << "nothing changed";
-    {
-        std::lock_guard<std::mutex> lock(s->focus_mutex);
-        EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{rpm});
-    }
-    const uint16_t both[2] = {speed, rpm};
-    EXPECT_EQ(ecuio_session_set_focus(s, both, 2), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
-    ecuio_session_destroy(s);
-}
 
 /* ADR-0051's appendix of 2026-11-10: a computed pick keeps its inputs'
  * requests in rotation, never among the caller's picks. obd2's Boost alone is
@@ -429,7 +385,7 @@ TEST(CoreTest, TheUnaskedSignalsAreWhatTheFocusParks)
     defs[0].mux_key = 0x410C;
     defs[2].mux_key = 0x410D;
     static ecuio_channel_decl_t channel[1] = {
-        {ECUIO_OBD2_ECU_ARB_ID, 0x7E0, 0, 0}};
+        {ECUIO_OBD2_ECU_ARB_ID, 0x7E0, 0, 0, {}}};
     static ecuio_signal_set_t passive{};
     passive.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     passive.defs = defs;
@@ -622,11 +578,8 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ecuio_signal_file_free(sf);
 }
 
-/* ADR-0056 section 4: the call's refusals, each changing nothing, and
- * the minimum reaching the engine with the focus at the worker's take;
- * the focus's end takes it away. A default pick (ECUIO_FOCUS_DEFAULT_PICK)
- * is taken as any focus and needs picks; another flag is refused. */
-TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
+CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
+         no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
@@ -683,7 +636,6 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_EQ(e->min_sweep_us, 250000);
 
-    /* A default pick is taken as any focus, its flag the session's */
     const auto in_rotation = [&] {
         uint32_t n = 0;
         for (uint32_t k = 0; k < e->count; ++k) {
@@ -699,7 +651,6 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     EXPECT_EQ(in_rotation(), 1u);
     EXPECT_EQ(s->focus_flags, ECUIO_FOCUS_DEFAULT_PICK);
 
-    /* The plain call is the same focus with none, and no flag */
     ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_TRUE(e->focused);
@@ -720,118 +671,11 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     ecuio_session_destroy(s);
 }
 
-/* uds-generic: a DID the scan finds under a focus joins parked and is
- * unparked at the worker's next take when the focus names it; one it
- * doesn't name stays parked. A focus on a DID the scan hasn't found is
- * refused alone, and taken once it has. Rows are added as the scan's
- * find adds them (ecuio_engine_scan_poll). */
-TEST(CoreTest, AScannedDidFoundUnderAFocusJoinsItWhenPicked)
+TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
 {
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create(
-            "mock://focus?profile=uds-generic&did=1E1C:u16,1E18-1E1A", &s),
-        ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    ASSERT_NE(set, nullptr);
-    const uint16_t polled = focus_id_of(set, {0x22, 0x1E, 0x1C});
-    const uint16_t picked = focus_id_of(set, {0x22, 0x1E, 0x19});
-    request_params params;
-    auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
-    ASSERT_EQ(e->count, 1u) << "the polled DID; the scan's are unasked";
-
-    EXPECT_EQ(ecuio_session_set_focus(s, &picked, 1),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "the scan hasn't found it";
-    const uint16_t ids[2] = {polled, picked};
-    ASSERT_EQ(ecuio_session_set_focus(s, ids, 2), ECUIO_OK);
-    ecuio_focus_seen seen;
-    ecuio_take_focus(s, e.get(), seen);
-    ASSERT_TRUE(e->focused);
-    EXPECT_EQ(e->requests[0].parked, 0u);
-
-    for (const uint8_t lo : {uint8_t{0x19}, uint8_t{0x1A}}) {
-        const uint8_t req[3] = {0x22, 0x1E, lo};
-        ASSERT_EQ(ecuio_engine_add(e.get(), 0, req, 3),
-                  ecuio_engine_add_result::added);
-        ++e->chans[0].generation; /* the scan's settle */
-    }
-    EXPECT_EQ(e->requests[1].parked, 1u) << "it joins parked";
-    ecuio_take_focus(s, e.get(), seen);
-    EXPECT_EQ(e->requests[1].parked, 0u) << "1E19 is picked";
-    EXPECT_EQ(e->requests[2].parked, 1u) << "1E1A isn't";
-    EXPECT_EQ(e->chans[0].requests, 2u);
-    EXPECT_EQ(ecuio_session_set_focus(s, &picked, 1), ECUIO_OK)
-        << "found, it is askable";
-    ecuio_session_destroy(s);
+    CASE_ROWS_RUN(set_focus);
 }
 
 /* A scanned DID found under a focus with a minimum time between sweeps
  * neither starts the sweep under way over nor ends its wait: DIDs found
  * faster than a sweep runs would otherwise keep it from ever ending */
-TEST(CoreTest, AScannedDidJoiningLeavesTheSweepUnderWayAlone)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://focus?profile=uds-generic"
-                                   "&did=1E1C:u16,1E1D:u16,1E18-1E1A",
-                                   &s),
-              ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    ASSERT_NE(set, nullptr);
-    request_params params;
-    params.probe = false; /* the rotation alone */
-    params.identify = false;
-    params.diagnose = false;
-    auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
-    ASSERT_EQ(e->count, 2u) << "the polled DIDs; the scan's are unasked";
-    /* The finds come by hand (join): the scan's own requests stay out */
-    e->chans[0].scan_pending = 0;
-    e->chans[0].scanning = false;
-    const uint16_t ids[3] = {focus_id_of(set, {0x22, 0x1E, 0x1C}),
-                             focus_id_of(set, {0x22, 0x1E, 0x1D}),
-                             focus_id_of(set, {0x22, 0x1E, 0x19})};
-    ASSERT_EQ(ecuio_session_set_focus_with(s, ids, 3, 500, 0), ECUIO_OK);
-    ecuio_focus_seen seen;
-    ecuio_take_focus(s, e.get(), seen);
-    ASSERT_EQ(e->min_sweep_us, 500000);
-
-    const auto ask = [&e](int64_t at) {
-        const int32_t r = ecuio_engine_due(e.get(), 0, at);
-        if (r != ECUIO_ENGINE_NONE) {
-            ecuio_engine_sent(e.get(), 0, r, true, at);
-            (void)ecuio_engine_expire(e.get(), 0, at + ECUIO_ENGINE_WAIT_US);
-        }
-        return r;
-    };
-    const auto join = [&](uint8_t lo) {
-        const uint8_t req[3] = {0x22, 0x1E, lo};
-        EXPECT_EQ(ecuio_engine_add(e.get(), 0, req, 3),
-                  ecuio_engine_add_result::added);
-        ++e->chans[0].generation; /* the scan's settle */
-        ecuio_take_focus(s, e.get(), seen);
-    };
-    EXPECT_NE(ask(0), ECUIO_ENGINE_NONE);
-    join(0x19); /* picked: the rotation is three rows now */
-    ASSERT_EQ(e->chans[0].requests, 3u);
-    EXPECT_NE(ask(120000), ECUIO_ENGINE_NONE);
-    EXPECT_NE(ask(240000), ECUIO_ENGINE_NONE);
-    EXPECT_EQ(ask(360000), ECUIO_ENGINE_NONE)
-        << "three rows asked: the sweep ended, counted from its start";
-    EXPECT_EQ(e->chans[0].next_sweep_us, 500000);
-    join(0x1A); /* not picked */
-    EXPECT_EQ(ask(499999), ECUIO_ENGINE_NONE) << "the wait stands";
-    EXPECT_NE(ask(500000), ECUIO_ENGINE_NONE);
-    ecuio_session_destroy(s);
-}

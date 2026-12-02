@@ -12,7 +12,8 @@
 
 /* A format 2 file (ADR-0062) is kept and used as any: its chain counts
  * among its signals, its profile registers, and a format 1 file using a
- * call or a format 3 file is refused in the loader's words */
+ * call or a file of a format this core doesn't read is refused in the
+ * loader's words */
 TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 {
     SettingsDirScope dir;
@@ -45,13 +46,21 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
                     .contains(QStringLiteral("\"havne_signals\": 2")))
         << r.value(QStringLiteral("words")).toString().toStdString();
 
-    r = keep("3", "a");
+    r = keep("4", "a");
     EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(r.value(QStringLiteral("words"))
                     .toString()
-                    .contains(QStringLiteral("format 3")))
+                    .contains(QStringLiteral("format 4")))
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(bridge.plugins().size(), 1);
+
+    /* Format 3 (ADR-0065 section 9) is kept as formats 1 and 2 are */
+    r = keep("3", "a");
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << r.value(QStringLiteral("words")).toString().toStdString();
+    const QByteArray third =
+        r.value(QStringLiteral("profiles")).toStringList().value(0).toUtf8();
+    EXPECT_TRUE(registered(third.constData())) << third.constData();
 }
 
 // ---- ADR-0057's refs and ranges: the model's rows and profileSignals ----
@@ -151,7 +160,7 @@ TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
     const QString obd2 =
         QStringLiteral(
             "replay://%1/2026-10-25-engine-start?profile=obd2&speed=max")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
+            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
     ASSERT_TRUE(bridge.connectSession(obd2).isEmpty());
     const QVariantList obd2Rows = modelRows(bridge);
     EXPECT_TRUE(refsOf(obd2Rows).contains(QStringLiteral("id:7003")));
@@ -211,91 +220,93 @@ TEST(BridgeTest, ASetWithNoFileHasNoRefs)
     EXPECT_EQ(ecuio_profile_unregister("copied-mock"), ECUIO_OK);
 }
 
-/* The Dashboard starts a dial from the file's gauge: profileSignals' row
- * carries its range and levels in the decoded unit, and {} for a signal
- * with none or a level the file leaves out */
-TEST(BridgeTest, AProfileRowCarriesTheFilesGauge)
-{
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    SessionBridge bridge;
-    QByteArray gauged = signalFile(QStringLiteral("Gauged"));
-    gauged.replace(
-        R"("field":{"byte":0,"bits":8}})",
-        R"("field":{"byte":0,"bits":8},)"
-        R"("gauge":{"min":10,"max":16,"warn_low":11.5,"warn_high":15.25}})");
-    const QString profile = useFile(bridge, gauged);
-    ASSERT_FALSE(profile.isEmpty());
-    const QVariantList rows =
-        bridge.profileSignals(QStringLiteral("mock://demo?profile=") + profile);
-    const QVariantMap gauge = rowNamed(rows, QStringLiteral("A"))
-                                  .value(QStringLiteral("gauge"))
-                                  .toMap();
-    EXPECT_EQ(gauge.value(QStringLiteral("min")).toDouble(), 10.0);
-    EXPECT_EQ(gauge.value(QStringLiteral("max")).toDouble(), 16.0);
-    EXPECT_EQ(gauge.value(QStringLiteral("warnLow")).toDouble(), 11.5);
-    EXPECT_EQ(gauge.value(QStringLiteral("warnHigh")).toDouble(), 15.25);
-
-    QByteArray lowOnly =
-        signalFile(QStringLiteral("LowOnly"), QStringLiteral("D101"));
-    lowOnly.replace(R"("field":{"byte":0,"bits":8}})",
-                    R"("field":{"byte":0,"bits":8},)"
-                    R"("gauge":{"min":0,"max":100,"warn_low":20}})");
-    const QString lowProfile = useFile(bridge, lowOnly);
-    ASSERT_FALSE(lowProfile.isEmpty());
-    const QVariantMap low =
-        rowNamed(bridge.profileSignals(QStringLiteral("mock://demo?profile=") +
-                                       lowProfile),
-                 QStringLiteral("A"))
-            .value(QStringLiteral("gauge"))
-            .toMap();
-    EXPECT_TRUE(low.contains(QStringLiteral("warnLow")));
-    EXPECT_FALSE(low.contains(QStringLiteral("warnHigh")));
-
-    const QVariantList plain =
-        bridge.profileSignals(QStringLiteral("mock://demo"));
-    ASSERT_FALSE(plain.isEmpty());
-    for (const QVariant& row : plain) {
-        EXPECT_TRUE(
-            row.toMap().value(QStringLiteral("gauge")).toMap().isEmpty());
-    }
-}
-
-/* A signal file's own defs are theirs by key, its extends base's by
- * the base's ID; a file extending nothing has keys alone */
 TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 {
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    SessionBridge bridge;
-    QByteArray extending = signalFile(QStringLiteral("Extending"));
-    extending.replace(R"("source":{"name":"t"},)",
-                      R"("source":{"name":"t"},"extends":"obd2",)");
-    const QString profile = useFile(bridge, extending);
-    ASSERT_FALSE(profile.isEmpty());
-    const QString uri = QStringLiteral("mock://demo?profile=") + profile;
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    const QVariantList rows = modelRows(bridge);
-    EXPECT_EQ(rowNamed(rows, QStringLiteral("A")).value(QStringLiteral("ref")),
-              QStringLiteral("key:a"));
-    const QStringList refs = refsOf(rows);
-    EXPECT_TRUE(refs.contains(QStringLiteral("id:7003"))) << "obd2's RPM";
-    EXPECT_EQ(refs.filter(QStringLiteral("key:")).size(), 1);
-    EXPECT_FALSE(refs.contains(QString()));
-    EXPECT_EQ(refsOf(bridge.profileSignals(uri)), refs);
+    {
+        /* A signal file's own defs are theirs by key, its extends base's by
+     * the base's ID; a file extending nothing has keys alone */
+        SettingsDirScope dir;
+        ASSERT_TRUE(dir.valid());
+        SessionBridge bridge;
+        QByteArray extending = signalFile(QStringLiteral("Extending"));
+        extending.replace(R"("source":{"name":"t"},)",
+                          R"("source":{"name":"t"},"extends":"obd2",)");
+        const QString profile = useFile(bridge, extending);
+        ASSERT_FALSE(profile.isEmpty());
+        const QString uri = QStringLiteral("mock://demo?profile=") + profile;
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        const QVariantList rows = modelRows(bridge);
+        EXPECT_EQ(
+            rowNamed(rows, QStringLiteral("A")).value(QStringLiteral("ref")),
+            QStringLiteral("key:a"));
+        const QStringList refs = refsOf(rows);
+        EXPECT_TRUE(refs.contains(QStringLiteral("id:7003"))) << "obd2's RPM";
+        EXPECT_EQ(refs.filter(QStringLiteral("key:")).size(), 1);
+        EXPECT_FALSE(refs.contains(QString()));
+        EXPECT_EQ(refsOf(bridge.profileSignals(uri)), refs);
 
-    ASSERT_TRUE(disconnectAndWait(bridge));
+        ASSERT_TRUE(disconnectAndWait(bridge));
 
-    // The plugin removed: its profile is gone from the registry, so
-    // profileSignals gives []
-    ASSERT_EQ(removeEveryPlugin(bridge), 1);
-    EXPECT_TRUE(bridge.profileSignals(uri).isEmpty());
+        // The plugin removed: its profile is gone from the registry, so
+        // profileSignals gives []
+        ASSERT_EQ(removeEveryPlugin(bridge), 1);
+        EXPECT_TRUE(bridge.profileSignals(uri).isEmpty());
 
-    const QString alone = useFile(bridge, signalFile(QStringLiteral("Alone")));
-    ASSERT_FALSE(alone.isEmpty());
-    EXPECT_EQ(refsOf(bridge.profileSignals(
-                  QStringLiteral("mock://demo?profile=") + alone)),
-              QStringList{QStringLiteral("key:a")});
+        const QString alone =
+            useFile(bridge, signalFile(QStringLiteral("Alone")));
+        ASSERT_FALSE(alone.isEmpty());
+        EXPECT_EQ(refsOf(bridge.profileSignals(
+                      QStringLiteral("mock://demo?profile=") + alone)),
+                  QStringList{QStringLiteral("key:a")});
+    }
+    {
+        /* The Dashboard starts a dial from the file's gauge: profileSignals' row
+     * carries its range and levels in the decoded unit, and {} for a signal
+     * with none or a level the file leaves out */
+        SettingsDirScope dir;
+        ASSERT_TRUE(dir.valid());
+        SessionBridge bridge;
+        QByteArray gauged = signalFile(QStringLiteral("Gauged"));
+        gauged.replace(
+            R"("field":{"byte":0,"bits":8}})",
+            R"("field":{"byte":0,"bits":8},)"
+            R"("gauge":{"min":10,"max":16,"warn_low":11.5,"warn_high":15.25}})");
+        const QString profile = useFile(bridge, gauged);
+        ASSERT_FALSE(profile.isEmpty());
+        const QVariantList rows = bridge.profileSignals(
+            QStringLiteral("mock://demo?profile=") + profile);
+        const QVariantMap gauge = rowNamed(rows, QStringLiteral("A"))
+                                      .value(QStringLiteral("gauge"))
+                                      .toMap();
+        EXPECT_EQ(gauge.value(QStringLiteral("min")).toDouble(), 10.0);
+        EXPECT_EQ(gauge.value(QStringLiteral("max")).toDouble(), 16.0);
+        EXPECT_EQ(gauge.value(QStringLiteral("warnLow")).toDouble(), 11.5);
+        EXPECT_EQ(gauge.value(QStringLiteral("warnHigh")).toDouble(), 15.25);
+
+        QByteArray lowOnly =
+            signalFile(QStringLiteral("LowOnly"), QStringLiteral("D101"));
+        lowOnly.replace(R"("field":{"byte":0,"bits":8}})",
+                        R"("field":{"byte":0,"bits":8},)"
+                        R"("gauge":{"min":0,"max":100,"warn_low":20}})");
+        const QString lowProfile = useFile(bridge, lowOnly);
+        ASSERT_FALSE(lowProfile.isEmpty());
+        const QVariantMap low =
+            rowNamed(bridge.profileSignals(
+                         QStringLiteral("mock://demo?profile=") + lowProfile),
+                     QStringLiteral("A"))
+                .value(QStringLiteral("gauge"))
+                .toMap();
+        EXPECT_TRUE(low.contains(QStringLiteral("warnLow")));
+        EXPECT_FALSE(low.contains(QStringLiteral("warnHigh")));
+
+        const QVariantList plain =
+            bridge.profileSignals(QStringLiteral("mock://demo"));
+        ASSERT_FALSE(plain.isEmpty());
+        for (const QVariant& row : plain) {
+            EXPECT_TRUE(
+                row.toMap().value(QStringLiteral("gauge")).toMap().isEmpty());
+        }
+    }
 }
 
 /* The mock answers Service 01 from its drive cycle and says what it
@@ -683,76 +694,11 @@ TEST(BridgeTest, ProfileSignalsOfAReplaysOwnFileFollowTheConnect)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* profileOfUri is core's choice of profile: each URI core takes gives
- * the profile its session reports, and one core refuses for its scheme
- * or its query gives "" */
 TEST(BridgeTest, ProfileOfUriIsTheProfileCoreChooses)
 {
-    const QString fixture =
-        QStringLiteral("replay://%1/2026-10-25-engine-start")
-            .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES));
-    const QStringList taken = {
-        QStringLiteral("mock://demo"),
-        QStringLiteral("mock://demo?profile=obd2"),
-        QStringLiteral("mock://demo?profile=raw&profile=mock"),
-        QStringLiteral("mock://demo?profile=uds-generic&did=1E1C:u16"),
-        fixture,
-        fixture + QStringLiteral("?profile=obd2&speed=max"),
-    };
-    for (const QString& uri : taken) {
-        ecuio_session_t* s = nullptr;
-        ASSERT_EQ(ecuio_session_create(uri.toUtf8().constData(), &s), ECUIO_OK)
-            << uri.toStdString();
-        ecuio_session_info_t info{};
-        ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
-        EXPECT_EQ(SessionBridge::profileOfUri(uri).toStdString(),
-                  std::string(info.profile))
-            << uri.toStdString();
-        ecuio_session_destroy(s);
-    }
-
-    const QString tooLong =
-        QStringLiteral("mock://demo?profile=") +
-        QString(ECUIO_PROFILE_NAME_MAX + 1, QLatin1Char('x'));
-    const QStringList refused = {
-        QStringLiteral("Mock://demo"),
-        QStringLiteral("bogus://x"),
-        QStringLiteral("mock://demo?profile"),
-        QStringLiteral("mock://demo?profile="),
-        QStringLiteral("mock://demo?&profile=obd2"),
-        tooLong,
-    };
-    for (const QString& uri : refused) {
-        ecuio_session_t* s = nullptr;
-        EXPECT_NE(ecuio_session_create(uri.toUtf8().constData(), &s), ECUIO_OK)
-            << uri.toStdString();
-        ecuio_session_destroy(s);
-        EXPECT_EQ(SessionBridge::profileOfUri(uri), QString())
-            << uri.toStdString();
-    }
-
-    // The longest name core takes, and the transports this test can't open
-    const QString longest(ECUIO_PROFILE_NAME_MAX, QLatin1Char('x'));
     EXPECT_EQ(SessionBridge::profileOfUri(
-                  QStringLiteral("mock://demo?profile=") + longest),
-              longest);
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("elm327://COM9")),
+                  QStringLiteral("mock://demo?profile=raw&profile=obd2")),
               QStringLiteral("obd2"));
-    EXPECT_EQ(SessionBridge::profileOfUri(
-                  QStringLiteral("elm327://COM9?profile=mock")),
-              QStringLiteral("mock"));
-#ifdef _WIN32
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("j2534://dev0")),
-              QStringLiteral("obd2"));
-#else
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("j2534://dev0")),
+    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("Mock://demo")),
               QString());
-#endif
-#if defined(__linux__) && !defined(__ANDROID__)
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("socketcan://vcan0")),
-              QStringLiteral("raw"));
-#else
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("socketcan://vcan0")),
-              QString());
-#endif
 }

@@ -276,11 +276,14 @@ inline std::string dtc(uint8_t a, uint8_t b)
 
 using Bytes = std::vector<uint8_t>;
 
+struct DiagnosticsFx {
+    DiagnosticsFx() { fake_ecu::reset_diagnostics(); }
+    ~DiagnosticsFx() { fake_ecu::reset_diagnostics(); }
+};
+
 class DiagnosticsTest : public ::testing::Test
 {
-protected:
-    void SetUp() override { fake_ecu::reset_diagnostics(); }
-    void TearDown() override { fake_ecu::reset_diagnostics(); }
+    DiagnosticsFx fx_;
 };
 
 /* One request the engine sent, and whether it went through the
@@ -314,7 +317,8 @@ inline std::vector<SentRequest> drive(ecuio_request_engine* e, int64_t* now,
     const ecuio_engine_channel& ch = e->chans[0];
     for (int step = 0; step < 1000; ++step) {
         if (!ch.walking && ch.ident_pending == 0 && ch.diag_pending == 0 &&
-            ch.scan_pending == 0 && ch.clear_step == ECUIO_CLEAR_STEP_NONE &&
+            ch.scan_pending == 0 && !ecuio_engine_clear_on(ch) &&
+            !ecuio_engine_codes_asks(ch) &&
             ch.outstanding == ECUIO_ENGINE_NONE) {
             return sent;
         }

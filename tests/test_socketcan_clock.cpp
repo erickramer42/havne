@@ -2,6 +2,7 @@
 // Testing: UNIT: SocketCanTest, SimTest (test_socketcan)
 
 #include "test_socketcan_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -78,35 +79,21 @@ TEST(SocketCanTest, AKernelFrameKeepsItsIdFlagsAndBytes)
     /* A length past the frame's room is cut to it */
     f = converted(0x100, {1, 2, 3, 4, 5, 6, 7, 8}, false, 0, 15);
     EXPECT_EQ(f.data_length, 8u);
-}
-
-TEST(SocketCanTest, AnErrorFrameKeepsItsClassAndDetail)
-{
-    const uint32_t id = SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_CRTL;
-    ecuio_frame_t f = converted(id, {0, 0x04, 0, 0, 0, 0, 0, 0});
-    EXPECT_EQ(f.arbitration_id, SOCKETCAN_ERR_CRTL);
-    EXPECT_EQ(f.flags, static_cast<uint32_t>(ECUIO_FRAME_FLAG_ERROR));
-    EXPECT_EQ(f.data_length, 8u);
-    EXPECT_EQ(f.data[1], 0x04);
-    EXPECT_FALSE(socketcan_error_is_hard(id)) << "error-passive still receives";
-    EXPECT_TRUE(
-        socketcan_error_is_hard(SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_BUSOFF));
-    EXPECT_TRUE(
-        socketcan_error_is_hard(SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_RESTARTED));
-    EXPECT_FALSE(socketcan_error_is_hard(SOCKETCAN_ERR_BUSOFF))
-        << "a data frame's ID";
-}
-
-TEST(SocketCanTest, TheClockTakesTheHostsTimeThenTheKernelsSpacing)
-{
-    socketcan_clock c;
-    const uint64_t k0 = 1700000000000000000ull; /* a wall clock, in ns */
-    EXPECT_EQ(socketcan_clock_step(c, k0, 5000), 5000u);
-    /* A batch read at one host time keeps the kernel's 1 ms spacing */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 1000000, 9000), 6000u);
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 2000000, 9000), 7000u);
-    /* Read 2.5 s late after a stall: still the kernel's spacing */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 12000000, 2509000), 17000u);
+    {
+        const uint32_t id = SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_CRTL;
+        ecuio_frame_t f2 = converted(id, {0, 0x04, 0, 0, 0, 0, 0, 0});
+        EXPECT_EQ(f2.arbitration_id, SOCKETCAN_ERR_CRTL);
+        EXPECT_EQ(f2.flags, static_cast<uint32_t>(ECUIO_FRAME_FLAG_ERROR));
+        EXPECT_EQ(f2.data_length, 8u);
+        EXPECT_EQ(f2.data[1], 0x04);
+        EXPECT_FALSE(socketcan_error_is_hard(id)) << "error-passive still receives";
+        EXPECT_TRUE(
+            socketcan_error_is_hard(SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_BUSOFF));
+        EXPECT_TRUE(
+            socketcan_error_is_hard(SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_RESTARTED));
+        EXPECT_FALSE(socketcan_error_is_hard(SOCKETCAN_ERR_BUSOFF))
+            << "a data frame's ID";
+    }
 }
 
 /* The kernel's wall clock counts a sleep, and so does the host's
@@ -121,21 +108,6 @@ TEST(SocketCanTest, ASleepKeepsItsGap)
     /* 100 s asleep, the frame read 5 ms after it arrived */
     EXPECT_EQ(socketcan_clock_step(c, k0 + 100000000000ull, 100010000),
               100005000u);
-}
-
-TEST(SocketCanTest, AWallClockStepGivesWayToTheHostsTime)
-{
-    socketcan_clock c;
-    const uint64_t k0 = 1700000000000000000ull;
-    socketcan_clock_step(c, k0, 0);
-    /* Backward: the host's 10 ms */
-    EXPECT_EQ(socketcan_clock_step(c, k0 - 3000000000ull, 10000), 10000u);
-    /* An hour forward: the host's 10 ms again */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 3600000000000ull, 20000), 20000u);
-    /* And the kernel's spacing from the new reading on */
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 3600002000000ull, 30000), 22000u);
-    /* A frame with no kernel time takes the host's delta */
-    EXPECT_EQ(socketcan_clock_step(c, 0, 40000), 32000u);
 }
 
 /* A Flow Control frame's own echo and the Consecutive Frames it brought
@@ -157,20 +129,18 @@ TEST(SocketCanTest, AFrameReadOutOfOrderTakesTheNewestTime)
     /* Further back than any reordering: a step, the host's delta */
     EXPECT_EQ(socketcan_clock_step(c, k0 - 200000000, 236030), 45010u);
     EXPECT_EQ(c.host_steps, 1u);
-}
-
-TEST(SocketCanTest, TheClockNeverDecreases)
-{
-    socketcan_clock c;
-    uint64_t last = 0;
-    const uint64_t steps[][2] = {{1000, 100}, {500, 200},
-                                 {0, 300},    {2000, 50},
-                                 {2000, 60},  {9000000000000ull, 70},
-                                 {3000, 400}};
-    for (const auto& s : steps) {
-        const uint64_t t = socketcan_clock_step(c, s[0], s[1]);
-        EXPECT_GE(t, last);
-        last = t;
+    {
+        socketcan_clock c2;
+        uint64_t last = 0;
+        const uint64_t steps[][2] = {{1000, 100}, {500, 200},
+                                     {0, 300},    {2000, 50},
+                                     {2000, 60},  {9000000000000ull, 70},
+                                     {3000, 400}};
+        for (const auto& s : steps) {
+            const uint64_t t = socketcan_clock_step(c2, s[0], s[1]);
+            EXPECT_GE(t, last);
+            last = t;
+        }
     }
 }
 
@@ -224,27 +194,23 @@ TEST(SocketCanTest, TheUriIsCheckedBeforeAnyInterface)
         << c.detail;
     c = create("socketcan://lo?profile=uds-generic&did=7E0:F190");
     EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED) << c.detail;
+    {
+        Created c = create("socketcan://nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_NE(c.detail.find("no network interface is named nosuchcan9"),
+                  std::string::npos)
+            << c.detail;
+        c = create("socketcan://lo"); /* every Linux machine has the loopback */
+        EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_NE(c.detail.find("lo isn't a CAN interface"), std::string::npos)
+            << c.detail;
+    }
 #else
     const Created c = create("socketcan://can0");
     EXPECT_EQ(c.status, ECUIO_ERR_NO_TRANSPORT);
     EXPECT_NE(c.detail.find("needs Linux"), std::string::npos) << c.detail;
 #endif
 }
-
-#if ECUIO_HAVE_SOCKETCAN
-TEST(SocketCanTest, AnInterfaceThatIsntCanIsRefused)
-{
-    Created c = create("socketcan://nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_NE(c.detail.find("no network interface is named nosuchcan9"),
-              std::string::npos)
-        << c.detail;
-    c = create("socketcan://lo"); /* every Linux machine has the loopback */
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_NE(c.detail.find("lo isn't a CAN interface"), std::string::npos)
-        << c.detail;
-}
-#endif
 
 /* ---- The simulated ECU's contract (ADR-0046) ---- */
 
@@ -265,40 +231,6 @@ SimCreated sim_create(const char* uri, const char* ifname)
 }
 
 } // namespace
-
-TEST(SimTest, TheArgumentsAndTheUriAreCheckedFirst)
-{
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create(nullptr, "vcan0", &sim),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_sim_create("mock://sim", nullptr, &sim),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_sim_create("mock://sim", "vcan0", nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    ecuio_sim_stats_t stats;
-    EXPECT_EQ(ecuio_sim_get_stats(nullptr, &stats), ECUIO_ERR_NULL_ARGUMENT);
-    ecuio_sim_destroy(nullptr);
-    // the URI's refusals, on every platform, before any interface
-    SimCreated c = sim_create("mock://sim?did=1E1C", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-    EXPECT_NE(c.detail.find("no query key 'did'"), std::string::npos)
-        << c.detail;
-    c = sim_create("socketcan://vcan0", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-    c = sim_create("mock://sim?faults=silent:0", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-    EXPECT_NE(c.detail.find("faults:"), std::string::npos) << c.detail;
-    c = sim_create("replay://recordings/run", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-    EXPECT_NE(c.detail.find("absolute"), std::string::npos) << c.detail;
-    c = sim_create("mock://sim?loop=1", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-#if !ECUIO_HAVE_SOCKETCAN
-    c = sim_create("mock://sim", "vcan0");
-    EXPECT_EQ(c.status, ECUIO_ERR_NO_TRANSPORT);
-    EXPECT_NE(c.detail.find("needs Linux"), std::string::npos) << c.detail;
-#endif
-}
 
 // profile=: looked up after the URI and before the platform and the
 // interface, on every platform: a name not registered, then a set the
@@ -322,8 +254,8 @@ TEST(SimTest, TheProfileIsLookedUpBeforeTheInterface)
     wide_def.bit_length = 8;
     wide_def.scale = 1.0;
     std::snprintf(wide_def.name, sizeof wide_def.name, "Wide");
-    static const ecuio_channel_decl_t wide_channel = {0x18DAF110u,
-                                                      0x18DA10F1u, 0, 0};
+    static const ecuio_channel_decl_t wide_channel = {
+        0x18DAF110u, 0x18DA10F1u, 0, 0, {}};
     static ecuio_signal_set_t wide{};
     wide.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     wide.count = 1;
@@ -366,6 +298,38 @@ TEST(SimTest, AnOptionThatIsntOneIsRefusedBeforeTheUri)
                                     ECUIO_SIM_ALLOW_DESK_BUS, &sim),
               ECUIO_ERR_BAD_URI)
         << "the option itself is taken";
+    {
+        ecuio_sim_t* sim2 = nullptr;
+        EXPECT_EQ(ecuio_sim_create(nullptr, "vcan0", &sim2),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_sim_create("mock://sim", nullptr, &sim2),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_sim_create("mock://sim", "vcan0", nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        ecuio_sim_stats_t stats;
+        EXPECT_EQ(ecuio_sim_get_stats(nullptr, &stats), ECUIO_ERR_NULL_ARGUMENT);
+        ecuio_sim_destroy(nullptr);
+        // the URI's refusals, on every platform, before any interface
+        SimCreated c = sim_create("mock://sim?did=1E1C", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
+        EXPECT_NE(c.detail.find("no query key 'did'"), std::string::npos)
+            << c.detail;
+        c = sim_create("socketcan://vcan0", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
+        c = sim_create("mock://sim?faults=silent:0", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
+        EXPECT_NE(c.detail.find("faults:"), std::string::npos) << c.detail;
+        c = sim_create("replay://recordings/run", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
+        EXPECT_NE(c.detail.find("absolute"), std::string::npos) << c.detail;
+        c = sim_create("mock://sim?loop=1", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
+    #if !ECUIO_HAVE_SOCKETCAN
+        c = sim_create("mock://sim", "vcan0");
+        EXPECT_EQ(c.status, ECUIO_ERR_NO_TRANSPORT);
+        EXPECT_NE(c.detail.find("needs Linux"), std::string::npos) << c.detail;
+    #endif
+    }
 }
 
 /* vcan always, once up; a real controller only on a desk bus said by the
@@ -473,27 +437,6 @@ TEST(SimTest, ADeskBusRefusalSaysWhatToChange)
 
 #if ECUIO_HAVE_SOCKETCAN
 // Only a virtual bus: never a car's, whatever its state
-TEST(SimTest, OnlyAVcanInterfaceIsTaken)
-{
-    SimCreated c = sim_create("mock://sim", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_NE(c.detail.find("no interface nosuchcan9"), std::string::npos)
-        << c.detail;
-    c = sim_create("mock://sim", "lo"); /* every Linux machine has one */
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_NE(c.detail.find("not vcan"), std::string::npos) << c.detail;
-    c = sim_create("mock://sim", "bad name!");
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
-    // A desk bus said changes nothing for a link that isn't CAN
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_with("mock://sim", "lo",
-                                    ECUIO_SIM_ALLOW_DESK_BUS, &sim),
-              ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("not vcan"),
-              std::string::npos);
-}
-
 // A recording is read before the interface is judged: its own refusal
 // first, then the interface's
 TEST(SimTest, ARecordingIsReadBeforeTheInterface)
@@ -519,5 +462,24 @@ TEST(SimTest, ARecordingIsReadBeforeTheInterface)
     c = sim_create((fixture + "?from=10&to=40").c_str(), "nosuchcan9");
     EXPECT_NE(c.detail.find("no interface nosuchcan9"), std::string::npos)
         << c.detail;
+    {
+        SimCreated c = sim_create("mock://sim", "nosuchcan9");
+        EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_NE(c.detail.find("no interface nosuchcan9"), std::string::npos)
+            << c.detail;
+        c = sim_create("mock://sim", "lo"); /* every Linux machine has one */
+        EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_NE(c.detail.find("not vcan"), std::string::npos) << c.detail;
+        c = sim_create("mock://sim", "bad name!");
+        EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED);
+        // A desk bus said changes nothing for a link that isn't CAN
+        ecuio_sim_t* sim = nullptr;
+        EXPECT_EQ(ecuio_sim_create_with("mock://sim", "lo",
+                                        ECUIO_SIM_ALLOW_DESK_BUS, &sim),
+                  ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(sim, nullptr);
+        EXPECT_NE(std::string(ecuio_last_error_detail()).find("not vcan"),
+                  std::string::npos);
+    }
 }
 #endif

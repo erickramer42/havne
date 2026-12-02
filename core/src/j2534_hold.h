@@ -37,11 +37,17 @@
 //
 // What holds no one: a silent channel, whose requests neither hold the
 // others nor keep their chosen requests waiting, or an absent module
-// would cost them its whole wait on every lap; and a request in a pending
+// would cost them its whole wait on every lap; a request in a pending
 // wait (7F xx 78, up to 5 s a time), or the others' data and sessions
-// would stop for it. A channel is silent from its second wait in a row
-// that runs out (j2534_hold_answered and j2534_hold_recovered end the
-// run), so one lost reply leaves it protected; and the request after
+// would stop for it; and a row never answered from its second wait run
+// out (ran_out), but on every eighth, which keeps no chosen request
+// waiting, or a module that leaves some rows unanswered would cost the
+// long rows beside it a wait on every lap. A reply lost once leaves its
+// row protected, and a row a module begins to answer can lose its replies
+// under a chosen segmented reply until its next ask under the hold. A
+// channel is silent from its second wait in a row that runs out
+// (j2534_hold_answered and j2534_hold_recovered end the run), so one lost
+// reply leaves it protected; and the request after
 // every eighth is asked under the hold all the same, so a module that
 // answers late, inside another's segmented reply, is found again. That
 // probe counts as one frame whatever its defs read, and so does every
@@ -86,6 +92,7 @@
 #define ECUIO_J2534_HOLD_H
 
 #include "request_engine.h"
+#include "request_turns.h"
 
 #include <cstdint>
 
@@ -126,11 +133,16 @@ static_assert(ECUIO_ENGINE_S3_US - J2534_HOLD_S3_MARGIN_US >
 static_assert(ECUIO_KEY_WINDOW_SESSION_US <=
                   ECUIO_ENGINE_S3_US - J2534_HOLD_S3_MARGIN_US,
               "a key's window is over before the session gate opens");
+static_assert(ECUIO_ENGINE_S3_US - J2534_HOLD_S3_MARGIN_US <
+                  ECUIO_ENGINE_S3_LATE_US,
+              "the session gate opens while a keep-alive still keeps it");
 
 inline bool j2534_hold_applies(const j2534_hold& h,
                                const ecuio_request_engine* e)
 {
-    return h.on && e->chan_count > 1;
+    /* an operation's hold leaves each channel a talk and its session
+     * alone: nothing to take turns over */
+    return h.on && e->chan_count > 1 && !e->operation_hold;
 }
 
 /* Whether channel k has a request out that isn't in a pending wait */
@@ -173,15 +185,34 @@ inline bool j2534_hold_long(const j2534_hold& h, const ecuio_request_engine* e,
            ecuio_engine_reply_segmented(e, k, r);
 }
 
-/* Whether a channel but c, not silent, has a request on the bus, or
- * (segmented) one whose reply is expected segmented */
+/* Whether channel k, answering (no run of waits run out: a silent one is
+ * j2534_hold_silent's), has a table row out never answered whose wait has
+ * run out J2534_HOLD_SILENT_MISSES times in a row or more, but for every
+ * J2534_HOLD_PROBE_EVERY-th (asked under the hold) */
+inline bool j2534_hold_ran_out(const j2534_hold& h,
+                               const ecuio_request_engine* e, uint32_t k)
+{
+    const int32_t r = e->chans[k].outstanding;
+    if (r < 0 || h.misses[k] >= J2534_HOLD_SILENT_MISSES) {
+        return false;
+    }
+    const uint32_t n = e->requests[r].ran_out;
+    return n >= J2534_HOLD_SILENT_MISSES && n % J2534_HOLD_PROBE_EVERY != 0;
+}
+static_assert(128 % J2534_HOLD_PROBE_EVERY == 0,
+              "a row's count past 255 keeps the probe's rhythm");
+
+/* Whether a channel but c, not silent, has a request on the bus that its
+ * module has answered before, or (segmented) one whose reply is expected
+ * segmented */
 inline bool j2534_hold_other_out(const j2534_hold& h,
                                  const ecuio_request_engine* e, uint32_t c,
                                  bool segmented)
 {
     for (uint32_t k = 0; k < e->chan_count; ++k) {
         if (k != c && !j2534_hold_silent(h, e, k) && j2534_hold_on_bus(e, k) &&
-            (!segmented || j2534_hold_long(h, e, k, e->chans[k].outstanding))) {
+            (segmented ? j2534_hold_long(h, e, k, e->chans[k].outstanding)
+                       : !j2534_hold_ran_out(h, e, k))) {
             return true;
         }
     }
@@ -296,12 +327,32 @@ inline bool j2534_hold_extra_turn(const j2534_hold& h,
     return true;
 }
 
+/* Whether the channels outside seg with something due at now outnumber
+ * the free slots (ADR-0065 section 11) */
+inline bool j2534_hold_slots_bind(const ecuio_request_engine* e, uint32_t seg,
+                                  int64_t now_us)
+{
+    const uint32_t out = ecuio_engine_out_count(e);
+    const uint32_t most = ecuio_engine_slots_most(e);
+    const uint32_t free_slots = out < most ? most - out : 0u;
+    uint32_t due = 0;
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        due += ((seg >> c) & 1u) == 0 &&
+                       ecuio_engine_turn_next_us(e, e->chans[c]) <= now_us
+                   ? 1u
+                   : 0u;
+    }
+    return due > free_slots;
+}
+
 /* The pass's order at now into order[] (e->chan_count entries): the
  * channels whose last write was a Single Frame and with no chosen row, in
- * channel order, then the rest (a segmented last write or a chosen row),
- * the oldest age first, equal ages from h.from on around the channels. A
- * chosen row so goes ahead of another only as the older. With no
- * segmented write it is channel order. */
+ * channel order (or, when they outnumber the free slots, the one due
+ * longest first, equal times from e->slot_from on), then the rest (a
+ * segmented last write or a chosen row), the oldest age first, equal ages
+ * from h.from on around the channels. A chosen row so goes ahead of
+ * another only as the older. With no segmented write it is channel
+ * order. */
 inline void j2534_hold_order(const j2534_hold& h, const ecuio_request_engine* e,
                              int64_t now_us, uint32_t* order)
 {
@@ -310,11 +361,24 @@ inline void j2534_hold_order(const j2534_hold& h, const ecuio_request_engine* e,
         const bool chosen = h.chosen[c] != ECUIO_ENGINE_NONE;
         seg |= ((h.segmented >> c) & 1u) != 0 || chosen ? 1u << c : 0u;
     }
+    const bool binds = j2534_hold_slots_bind(e, seg, now_us);
+    const uint32_t from = binds ? e->slot_from : 0u;
+    int64_t due[ECUIO_MAX_CHANNELS] = {};
     uint32_t n = 0;
-    for (uint32_t c = 0; c < e->chan_count; ++c) {
-        if (((seg >> c) & 1u) == 0) {
-            order[n++] = c;
+    for (uint32_t i = 0; i < e->chan_count; ++i) {
+        const uint32_t c = (from + i) % e->chan_count;
+        if (((seg >> c) & 1u) != 0) {
+            continue;
         }
+        const int64_t at =
+            binds ? ecuio_engine_turn_next_us(e, e->chans[c]) : 0;
+        uint32_t k = n++;
+        for (; k > 0 && due[k - 1] > at; --k) {
+            order[k] = order[k - 1];
+            due[k] = due[k - 1];
+        }
+        order[k] = c;
+        due[k] = at;
     }
     const uint32_t first = n;
     int64_t age[ECUIO_MAX_CHANNELS] = {};
@@ -352,7 +416,7 @@ inline bool j2534_hold_session_due(const ecuio_request_engine* e, uint32_t c,
         return true;
     }
     if (ch.identifying || ch.diagnosing || ch.scanning || ch.clearing ||
-        ch.talk.out) {
+        ch.codes.out || ch.talk.out) {
         return false;
     }
     return ecuio_engine_session_next_us(e, ch) <= now_us;
@@ -411,7 +475,7 @@ inline int32_t j2534_hold_next(j2534_hold& h, ecuio_request_engine* e,
         }
     }
     if (j2534_hold_session_due(e, c, now_us)) {
-        return ecuio_engine_due(e, c, now_us);
+        return ecuio_engine_due_session(e, c, now_us);
     }
     if (j2534_hold_other_out(h, e, c, true) ||
         (!j2534_hold_key_waits(e, c, now_us) &&
@@ -464,22 +528,37 @@ inline void j2534_hold_recovered(j2534_hold& h)
 
 /* The worker's pass at now: timed_out(c) for each channel whose wait ran
  * out, write(c, r) for each request to write. Held, every wait is ended
- * first, then each channel in j2534_hold_order through j2534_hold_next;
- * otherwise each channel's wait is ended and its due request written in
- * turn, so a write's failure is seen by the next channel's timeout. */
+ * first, then each channel in j2534_hold_order goes through
+ * j2534_hold_next until every slot is taken (a chosen row past them
+ * stays chosen). Otherwise, with no more channels than slots, each
+ * channel's wait is ended and its due request written in turn, so a
+ * write's failure is seen by the next channel's timeout; with more,
+ * every wait is ended first, then each free slot's request written
+ * (ecuio_engine_next_slot). */
 template <typename TimedOut, typename Write>
 inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
                             int64_t now_us, TimedOut&& timed_out, Write&& write)
 {
     if (!j2534_hold_applies(h, e)) {
+        const bool fits = e->chan_count <= ecuio_engine_slots_most(e);
         for (uint32_t c = 0; c < e->chan_count; ++c) {
             if (ecuio_engine_expire(e, c, now_us)) {
                 timed_out(c);
             }
-            const int32_t r = ecuio_engine_due(e, c, now_us);
+            const int32_t r =
+                fits ? ecuio_engine_due(e, c, now_us) : ECUIO_ENGINE_NONE;
             if (r != ECUIO_ENGINE_NONE) {
                 write(c, r);
             }
+        }
+        uint32_t written = 0; /* once a pass, a failed write's too */
+        uint32_t c = 0;
+        for (int32_t r = fits ? ECUIO_ENGINE_NONE
+                              : ecuio_engine_next_slot(e, now_us, written, &c);
+             r != ECUIO_ENGINE_NONE;
+             r = ecuio_engine_next_slot(e, now_us, written, &c)) {
+            written |= 1u << c;
+            write(c, r);
         }
         return;
     }
@@ -493,7 +572,8 @@ inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
     j2534_hold_order(h, e, now_us, order);
     uint32_t held_now = 0;
     bool ahead = false; /* a write went ahead of a chosen row */
-    for (uint32_t k = 0; k < e->chan_count; ++k) {
+    for (uint32_t k = 0; k < e->chan_count && !ecuio_engine_slots_full(e);
+         ++k) {
         const uint32_t c = order[k];
         const int32_t r = j2534_hold_next(h, e, c, now_us, &held_now);
         if (r == ECUIO_ENGINE_NONE) {
@@ -501,6 +581,7 @@ inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
         }
         const bool segmented = j2534_hold_long(h, e, c, r);
         ahead = ahead || (!segmented && j2534_hold_other_row(h, e, c));
+        e->slot_from = (c + 1) % e->chan_count;
         write(c, r);
         h.segmented = segmented ? h.segmented | 1u << c
                                 : h.segmented & ~(1u << c);

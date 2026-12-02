@@ -2,7 +2,7 @@
 //             recorder: its open and the session's record call (ADR-0049
 //             section 3, armed too: ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
-//          ArmedRecorderTest (test_core);
+//          ArmedRecorderTest, CoreConversationTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
 //          HARNESS: Elm327SessionTest (test_elm327)
 //
@@ -15,6 +15,8 @@
 #include "recorder.h"
 
 #include "condition_eval.h"
+#include "consent_gate.h"
+#include "conversation_bind.h" /* the channels a part talks on */
 #include "error_detail.h"
 #include "folder_files.h"
 #include "recorder_impl.h"
@@ -65,6 +67,8 @@ struct attach_build {
     size_t conditions_at = 0;
     int32_t link_state = ECUIO_OK;
     uint32_t link_episodes = 0;
+    uint32_t modules_closed = 0; /* the modules' states the header names */
+    uint32_t modules_no_room = 0;
     /* An armed recorder's: a window's header lines from core to frame
      * flags (the conditions line's place in them) and the signal lines,
      * and room for a state per condition */
@@ -122,6 +126,41 @@ void attach_defs(const ecuio_signal_set_t* set,
         [](const def_entry& a, const def_entry& b) { return a.id < b.id; });
 }
 
+/* The conversation line, or "" where no plugin's code talks */
+std::string conversation_line(const ecuio_session_t* s)
+{
+    if (!ecuio_session_may_talk(s)) {
+        return {};
+    }
+    const ecuio_conversation_part& p = *s->conversation;
+    std::string line = std::string(ecuio_recording_rows::kConversationKey) +
+                       one_line(p.plugin_id.c_str()) + "," +
+                       one_line(p.plugin_version.c_str()) + "," +
+                       ecuio_sha256::hex(p.sha256) + ",";
+    const char* sep = "";
+    for (uint32_t c = 0; c < s->module_rx.size(); ++c) {
+        if (ecuio_session_talks_on(s, c)) {
+            char id[16];
+            std::snprintf(id, sizeof id, "%s0x%X", sep, s->module_rx[c]);
+            line += id;
+            sep = " ";
+        }
+    }
+    return line + "\n";
+}
+
+/* The consent line, or "" where the part talks with no consent applied
+ * or doesn't talk */
+std::string consent_line(const ecuio_session_t* s)
+{
+    if (!s->consent_applied || !ecuio_session_may_talk(s)) {
+        return {};
+    }
+    return std::string(ecuio_recording_rows::kConsentKey) +
+           ecuio_sha256::hex(s->consent_fingerprint) + "," +
+           std::to_string(s->consent_given_utc) + "\n";
+}
+
 /* The header's lines from the start to frame flags, and an armed
  * recorder's copy of those from core on */
 void header_top(const ecuio_session_t* session,
@@ -138,10 +177,9 @@ void header_top(const ecuio_session_t* session,
                   ecuio_recording_rows::kSignalFileName + "," +
                   recorder->signals_sha + "\n";
     }
-    if (!recorder->signals_plugin.empty()) {
-        header += std::string(ecuio_recording_rows::kPluginKey) +
-                  recorder->signals_plugin + "\n";
-    }
+    header += recorder->signals_plugin;
+    header += conversation_line(session);
+    header += consent_line(session);
     /* The conditions line goes here once the set is read under the
      * locks, into room kept now */
     b.conditions_at = header.size();
@@ -184,6 +222,45 @@ void header_focus_link(ecuio_session_t* session,
     if (session->started) {
         ecuio_session_get_error_state(session, &b.link_state, &b.link_episodes);
         b.header += header_link(b.link_state, b.link_episodes);
+    }
+    /* A line for each module not open now; the timed lines say each
+     * change after it */
+    b.modules_closed = session->modules_closed.load();
+    b.modules_no_room = session->modules_no_room.load();
+    for (uint32_t c = 0; c < b.rx_ids.size() && c < ECUIO_MAX_CHANNELS; ++c) {
+        const uint32_t bit = 1u << c;
+        if (((b.modules_closed | b.modules_no_room) & bit) != 0) {
+            b.header += std::string(ecuio_recording_rows::kModuleKey) +
+                        module_text(b.rx_ids[c], (b.modules_closed & bit) != 0,
+                                    (b.modules_no_room & bit) != 0, 0) +
+                        "\n";
+        }
+    }
+}
+
+void header_sessions(ecuio_session_t* session, attach_build& b)
+{
+    const ecuio_signal_set_t* set = session->active_signal_set;
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    for (uint32_t c = 0; c < b.rx_ids.size() && c < session->support.size();
+         ++c) {
+        const ecuio_channel_support_t& s = session->support[c];
+        bool declared = false;
+        for (uint32_t k = 0; set != nullptr && k < set->channel_count; ++k) {
+            declared = declared || (set->channels[k].rx_id == b.rx_ids[c] &&
+                                    set->channels[k].session ==
+                                        ECUIO_CHANNEL_SESSION_EXTENDED);
+        }
+        const bool idle = s.session_idle == ECUIO_SESSION_IDLE_DEFAULT ||
+                          s.session_idle == ECUIO_SESSION_IDLE_STANDARD ||
+                          s.session_idle == ECUIO_SESSION_IDLE_OFF;
+        if (s.session_asked == ECUIO_SESSION_EXTENDED ||
+            s.session_source != ECUIO_SESSION_SOURCE_NONE ||
+            (declared && !idle && ecuio_declared_session_allowed(session, c))) {
+            char line[32];
+            std::snprintf(line, sizeof line, "0x%X,03\n", b.rx_ids[c]);
+            b.header += std::string(ecuio_recording_rows::kSessionKey) + line;
+        }
     }
 }
 
@@ -244,6 +321,7 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
 
         header_top(session, recorder, b);
         header_focus_link(session, recorder, b);
+        header_sessions(session, b);
         header_signals(set, keys, recorder, b);
     } catch (...) {
         return ECUIO_ERR_OUT_OF_MEMORY;
@@ -343,6 +421,8 @@ void attach_commit(ecuio_recorder_t* recorder, attach_build& b,
     recorder->defs = std::move(b.defs);
     recorder->rx_ids.swap(b.rx_ids);
     recorder->channels = static_cast<uint32_t>(recorder->rx_ids.size());
+    recorder->written_closed = b.modules_closed;
+    recorder->written_no_room = b.modules_no_room;
     recorder->link = link;
     recorder->zero_us = b.zero_us;
     recorder->slept_at_attach = b.slept_at_attach;
@@ -538,9 +618,23 @@ ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
     if (s != ECUIO_OK) {
         return s;
     }
+    /* A merged set names each part that is a plugin's variant, in merge
+     * order (ADR-0065 section 9); a variant's file names its own */
+    std::string plugins;
+    try {
+        plugins = file->plugin;
+        for (const ecuio_signal_file::part& p : file->parts) {
+            if (p.has_plugin) {
+                plugins += (plugins.empty() ? "" : "\n") + p.plugin_id + "," +
+                           p.plugin_version + "," + p.plugin_variant;
+            }
+        }
+    } catch (...) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
     const std::string& bytes = ecuio_sf::bytes_of(*file);
     s = ecuio_recorder_take_signals(recorder, &file->set, bytes.data(),
-                                    bytes.size(), file->plugin.c_str());
+                                    bytes.size(), plugins.c_str());
     if (s == ECUIO_OK) {
         recorder->signal_keys = std::move(keys);
     }

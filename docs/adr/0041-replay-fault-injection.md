@@ -193,3 +193,5 @@ ISO 15765-4's; the link stays healthy.
     C ABI for what's otherwise a testing tool.
   - Rates are per frame, not per message or per second; a burst of
     losses is a high rate, not a pattern of its own.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ReplayWithFaultsEndsAndCountsThem` is the `replay-faults.jsonl` row of `CliGoldenTest.ReplayThroughObd2`.

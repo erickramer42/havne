@@ -13,6 +13,7 @@ on:
     branches: [main]
   schedule:
     - cron: '30 2 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -49,12 +50,6 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # third_party/wamr is built into core but is another project's
-          # code: its alerts are that project's to triage, not listed as
-          # Havne's. third_party/wamr_port.c is Havne's own and is analyzed
-          config: |
-            paths-ignore:
-              - third_party/wamr
 
       - name: Build core, the J2534 layer and the surrogate
         if: matrix.build-mode == 'manual'
@@ -63,5 +58,40 @@ jobs:
           cmake --build build-core --config Release
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        id: analyze
         with:
+          category: /language:${{ matrix.language }}
+          upload: never
+          output: sarif-results
+
+      # paths-ignore skips only interpreted languages; wamr_port.c is Havne's own and stays
+      - name: Drop third_party/wamr from the results
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob, json, os
+          for path in glob.glob(os.path.join(os.environ["SARIF_DIR"], "*.sarif")):
+              with open(path, encoding="utf-8") as f:
+                  doc = json.load(f)
+              for run in doc.get("runs", []):
+                  def vendored(r):
+                      return any(
+                          loc.get("physicalLocation", {})
+                          .get("artifactLocation", {})
+                          .get("uri", "")
+                          .startswith("third_party/wamr/")
+                          for loc in r.get("locations", [])
+                      )
+                  kept = [r for r in run.get("results", []) if not vendored(r)]
+                  print(f"{path}: kept {len(kept)} of {len(run.get('results', []))}")
+                  run["results"] = kept
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(doc, f)
+          PY
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ steps.analyze.outputs.sarif-output }}
           category: /language:${{ matrix.language }}

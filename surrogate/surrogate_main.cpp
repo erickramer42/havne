@@ -10,6 +10,7 @@
 #include "ecuio/j2534_ptypes.h"
 #include "ecuio/surrogate_protocol.h"
 #include "ecuio/sur_fingerprint.h"
+#include "../core/src/access_cut.h" /* what the log keeps out */
 
 #include <chrono>
 #include <cstdio>
@@ -101,6 +102,9 @@ static uint32_t g_reply_twice = 0;
  * default) is off. */
 static uint32_t g_skew = 0;
 
+/* ECUIO_SUR_TEST_SPLIT_REQUEST=<n>: the first request is read n bytes, then the rest */
+static bool g_split_read = false;
+
 static void stage(const char* fmt, ...)
 {
     /* Local wall-clock time, the same stamp the client puts on its
@@ -132,21 +136,29 @@ static void stage(const char* fmt, ...)
                     static_cast<DWORD>(len), &written, nullptr);
 }
 
-/* "41 0C 1F 40" for the first ECUIO_SUR_MSG_MAX bytes, then " +N" for
- * the rest, so a long message can't overrun stage()'s line. */
+/* " +N" past ECUIO_SUR_MSG_MAX bytes keeps a message inside stage()'s line */
 static void format_hex(char* out, size_t cap, const unsigned char* data,
                        unsigned long size)
 {
+    const size_t kept = size > 4 ? ecuio_capture_kept(data + 4, size - 4) : 0;
+    const bool cut = kept != 0;
     const unsigned long shown = (size < ECUIO_SUR_MSG_MAX)
                                 ? size : ECUIO_SUR_MSG_MAX;
     size_t pos = 0;
     out[0] = '\0';
     for (unsigned long i = 0; i < shown && pos + 4 < cap; ++i) {
+        const unsigned char b = cut && i >= 4 + kept ? 0 : data[i];
         pos += static_cast<size_t>(snprintf(out + pos, cap - pos,
-                                            i ? " %02X" : "%02X", data[i]));
+                                            i ? " %02X" : "%02X", b));
     }
     if (size > shown && pos < cap) {
-        (void)snprintf(out + pos, cap - pos, " +%lu", size - shown);
+        pos += static_cast<size_t>(
+            snprintf(out + pos, cap - pos, " +%lu", size - shown));
+    }
+    if (cut && pos + 3 < cap) {
+        char text[ECUIO_ACCESS_CUT_TEXT];
+        ecuio_capture_cut_text(data + 4, size - 4, kept, text, sizeof text);
+        (void)snprintf(out + pos, cap - pos, " (%s)", text);
     }
 }
 
@@ -324,7 +336,7 @@ static int handle_op_read(unsigned long channel, uint32_t timeout_ms,
             const PASSTHRU_MSG& m = s_read_batch[i];
             const bool indication = ecuio_pt_is_indication(m.RxStatus) != 0;
             if (g_log_frames) {
-                char hex[3 * ECUIO_SUR_MSG_MAX + 16];
+                char hex[3 * ECUIO_SUR_MSG_MAX + 16 + ECUIO_ACCESS_CUT_TEXT];
                 format_hex(hex, sizeof(hex), m.Data, m.DataSize);
                 stage("OP_READ frame: status %ld, rx 0x%08lX, ts %lu, len %lu: "
                       "%s%s",
@@ -418,7 +430,7 @@ static int handle_op_write(unsigned long channel, const uint8_t* data,
     if (out_num != nullptr) *out_num = static_cast<uint32_t>(num);
 
     if (g_log_frames) {
-        char hex[3 * ECUIO_SUR_MSG_MAX + 16];
+        char hex[3 * ECUIO_SUR_MSG_MAX + 16 + ECUIO_ACCESS_CUT_TEXT];
         format_hex(hex, sizeof(hex), msg.Data, msg.DataSize);
         stage("OP_WRITE frame: status %ld, tx 0x%08lX, len %lu: %s",
               rc, msg.TxFlags, msg.DataSize, hex);
@@ -551,6 +563,85 @@ static int handle_op_stop_filter(unsigned long channel_id, unsigned long filter_
     return static_cast<int>(rc);
 }
 
+/* A byte-mode pipe may split a request; a failed or zero-byte read is the client gone */
+static bool read_request(ecuio_sur_request_t* req)
+{
+    DWORD want = sizeof(*req);
+    char split[16] = {};
+    if (!g_split_read && GetEnvironmentVariableA("ECUIO_SUR_TEST_SPLIT_REQUEST",
+                                                 split, sizeof(split)) > 0) {
+        const DWORD n = static_cast<DWORD>(strtoul(split, nullptr, 0));
+        if (n > 0 && n < want) {
+            want = n;
+            stage("the first request is read in two pieces, %lu bytes then the "
+                  "rest (ECUIO_SUR_TEST_SPLIT_REQUEST)",
+                  want);
+        }
+    }
+    g_split_read = true;
+    DWORD have = 0;
+    while (have < sizeof(*req)) {
+        DWORD rd = 0;
+        if (!ReadFile(g_pipe, reinterpret_cast<char*>(req) + have, want - have,
+                      &rd, nullptr) ||
+            rd == 0) {
+            return false;
+        }
+        have += rd;
+        want = sizeof(*req);
+    }
+    return true;
+}
+
+static uint8_t g_long[ECUIO_SUR_LONG_MSG_MAX];
+
+/* A length past the wire leaves the pipe unreadable: a broken pipe */
+static bool read_long_data(const ecuio_sur_request_t& req)
+{
+    const uint32_t n = req.u.write_long.data_len;
+    if (n == 0 || n > ECUIO_SUR_LONG_MSG_MAX) {
+        stage("OP_WRITE_LONG: data_len %lu past the wire: the pipe is lost",
+              static_cast<unsigned long>(n));
+        return false;
+    }
+    DWORD have = 0;
+    while (have < n) {
+        DWORD rd = 0;
+        if (!ReadFile(g_pipe, g_long + have, n - have, &rd, nullptr) ||
+            rd == 0) {
+            return false;
+        }
+        have += rd;
+    }
+    return true;
+}
+
+/* A request and, for OP_WRITE_LONG, the bytes after it */
+static bool read_whole_request(ecuio_sur_request_t* req)
+{
+    return read_request(req) && (req->opcode != ECUIO_SUR_OP_WRITE_LONG ||
+                                 read_long_data(*req));
+}
+
+/* OP_WRITE's length is judged before handle_op_write's copy */
+static int op_write(const ecuio_sur_request_t& req, uint32_t* aux)
+{
+    const bool wide = req.opcode == ECUIO_SUR_OP_WRITE_LONG;
+    if ((!wide && req.u.write.data_len > ECUIO_SUR_MSG_MAX) ||
+        refuse_before_open(wide ? "OP_WRITE_LONG" : "OP_WRITE", true)) {
+        return ECUIO_PT_STATUS_FAILED;
+    }
+    if (wide) {
+        return handle_op_write(req.u.write_long.channel_id, g_long,
+                               req.u.write_long.data_len,
+                               req.u.write_long.tx_flags,
+                               req.u.write_long.timeout_ms, aux);
+    }
+    return handle_op_write(req.u.write.channel_id, req.u.write.data,
+                           req.u.write.data_len, req.u.write.tx_flags,
+                           req.u.write.timeout_ms, aux);
+}
+
 /* Wide entry point: the client passes the DLL path as UTF-16, so a
  * non-ASCII path survives (an ANSI argv would mangle it). */
 int wmain(int argc, wchar_t* argv[])
@@ -677,9 +768,9 @@ int wmain(int argc, wchar_t* argv[])
 
     while (true) {
         ecuio_sur_request_t req = {};
-        DWORD rd = 0;
-        if (!ReadFile(g_pipe, &req, sizeof(req), &rd, nullptr) ||
-            rd != sizeof(req)) break;
+        if (!read_whole_request(&req)) {
+            break;
+        }
 
         ecuio_sur_response_t resp = {};
         resp.request_id = req.request_id;
@@ -720,18 +811,8 @@ int wmain(int argc, wchar_t* argv[])
                                          &resp);
             break;
         case ECUIO_SUR_OP_WRITE:
-            /* Trust boundary: validate length before memcpy */
-            if (req.u.write.data_len > ECUIO_SUR_MSG_MAX ||
-                refuse_before_open("OP_WRITE", true)) {
-                resp.status = ECUIO_PT_STATUS_FAILED;
-                break;
-            }
-            resp.status = handle_op_write(req.u.write.channel_id,
-                                          req.u.write.data,
-                                          req.u.write.data_len,
-                                          req.u.write.tx_flags,
-                                          req.u.write.timeout_ms,
-                                          &resp.aux);
+        case ECUIO_SUR_OP_WRITE_LONG:
+            resp.status = op_write(req, &resp.aux);
             break;
         case ECUIO_SUR_OP_IOCTL:
             /* Trust boundary: validate input length. READ_VBATT is

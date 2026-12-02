@@ -7,6 +7,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "page_lines.h"
+#include "operation_lines.h"
 #include "plugin_lines.h"
 #include "signal_file_lines.h"
 
@@ -26,7 +27,8 @@ namespace cmd {
 
 namespace {
 
-// The conversation line of a plugin with the tier, after its plugin line
+// The conversation line of a plugin with the tier, after its plugin line,
+// then its operations' lines
 void write_conversation(Output& out, uint32_t package, const ecuio_plugin_t* p)
 {
     ecuio_plugin_conversation_t c{};
@@ -37,12 +39,26 @@ void write_conversation(Output& out, uint32_t package, const ecuio_plugin_t* p)
     BigLine b(cli::kConversationLineBytes);
     cli::conversation_line(b.line, package, p, c);
     write_line(out, b.line);
+
+    // An operation line for each plan of a plugin with that tier too
+    uint32_t plans = 0;
+    ecuio_plugin_operation_count(p, &plans);
+    for (uint32_t i = 0; i < plans; ++i) {
+        ecuio_plugin_operation_t o{};
+        o.struct_size = sizeof o;
+        if (ecuio_plugin_operation(p, i, &o) == ECUIO_OK) {
+            BigLine line(cli::kOperationLineBytes);
+            cli::operation_line(line.line, package, p, i, o, c.ecu_count);
+            write_line(out, line.line);
+        }
+    }
 }
 
 } // namespace
 
 // plugins list <pkg>... (ADR-0052): start, then a plugin line for each
-// package (and a conversation line for one with the tier), or a refused
+// package (and a conversation line and its operations' lines for one
+// with those tiers), or a refused
 // line saying why and going on; exit 3 when any was refused. No end line
 // (a list)
 int run_plugins_list(const std::vector<const char*>& paths)
@@ -55,7 +71,7 @@ int run_plugins_list(const std::vector<const char*>& paths)
         ecuio_plugin_t* p = nullptr;
         const ecuio_status_t st = load_package(paths[i], &p, &why);
         const auto index = static_cast<uint32_t>(i);
-        BigLine b(4096 + why.size() * 6);
+        BigLine b(4096 + cli::kPluginLinePublisherBytes + why.size() * 6);
         if (st != ECUIO_OK) {
             refused = true;
             cli::refused_line(b.line, "refused", nullptr, index, st,
@@ -90,7 +106,7 @@ int run_plugins_match(const char* path, const char* typed)
         }
     }
     ecuio_vin_info_t decoded{};
-    if (ecuio_vin_decode(vin.c_str(), latest_model_year(), &decoded) !=
+    if (ecuio_vin_decode(vin.c_str(), ecuio_latest_model_year(), &decoded) !=
         ECUIO_OK) {
         std::fprintf(stderr,
                      "havne-cli: not a VIN: 49 CFR 565 takes 17 digits and "
@@ -111,7 +127,7 @@ int run_plugins_match(const char* path, const char* typed)
     uint32_t count = 0;
     ecuio_plugin_match(p, &decoded, indices, ECUIO_PLUGIN_MAX_VARIANTS, &count);
     {
-        BigLine b(4096);
+        BigLine b(4096 + cli::kPluginLinePublisherBytes);
         cli::plugin_line(b.line, 0, p, info);
         write_line(out, b.line);
     }
@@ -508,7 +524,8 @@ void write_requires_core_lines(Output& out, const ecuio_plugin_t* p,
 
 // plugins check <pkg> [--on <vcan>] (ADR-0052 section 8): loads the
 // package as a session would, then reads its value fixtures. start,
-// plugin, a conversation line for a plugin with the tier, for each
+// plugin, a conversation line for a plugin with the tier and an operation
+// line for each of its plans, for each
 // variant a variant line (its source's license), a
 // share_alike line when that license is share-alike, and its own signals'
 // signal_def lines, then a no_gauge note for each of its own number or
@@ -532,7 +549,7 @@ int run_plugins_check(const char* path, const char* on)
     }
     const ecuio_plugin_info_t info = plugin_info(p);
     {
-        BigLine b(4096);
+        BigLine b(4096 + cli::kPluginLinePublisherBytes);
         cli::plugin_line(b.line, 0, p, info);
         write_line(out, b.line);
     }
@@ -603,7 +620,7 @@ void write_made_lines(Output& out, const MadeText& m, cli::Written action,
     }
     const ecuio_plugin_info_t info = plugin_info(p);
     {
-        BigLine b(4096);
+        BigLine b(4096 + cli::kPluginLinePublisherBytes);
         cli::plugin_line(b.line, 0, p, info);
         write_line(out, b.line);
     }
@@ -858,6 +875,15 @@ int cmd_plugins(int argc, char** argv)
     if (word == "check" && package && (argc == 4 || argc == 6)) {
         return plugins_check(argc, argv);
     }
+    if (word == "terms" && package) {
+        return plugins_terms(argc, argv);
+    }
+    if (word == "consent") {
+        return plugins_consent(argc, argv);
+    }
+    if (word == "together") {
+        return plugins_together(argc, argv);
+    }
     if (word == "match" && package && argc == 6 &&
         std::string(argv[4]) == "--vin") {
         return run_plugins_match(argv[3], argv[5]);
@@ -871,8 +897,9 @@ int cmd_plugins(int argc, char** argv)
     std::fprintf(stderr, "havne-cli: plugins takes list <pkg>..., check <pkg> "
                          "[--on <vcan>], match <pkg> --vin <VIN>, wrap "
                          "<signal-file> --out <pkg>, put <pkg> <signal-file> "
-                         "--out <pkg>, or drop <pkg> --variant <id> --out "
-                         "<pkg>\n");
+                         "--out <pkg>, drop <pkg> --variant <id> --out <pkg>, "
+                         "terms <pkg>, consent <pkg> --give <fingerprint>, "
+                         "or together --together <profiles>\n");
     usage(stderr);
     return kExitUsage;
 }

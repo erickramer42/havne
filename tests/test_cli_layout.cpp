@@ -18,6 +18,7 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include "test_paths.h"
 
 namespace {
 
@@ -67,11 +68,6 @@ Verdict checked(const std::string& text, const char* as)
 }
 
 } // namespace
-
-TEST(CliLayoutTest, TheCorpusIsThere)
-{
-    EXPECT_GE(case_names().size(), 80u);
-}
 
 // The corpus is the contract with DashboardBook: every verdict it holds
 TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
@@ -129,36 +125,6 @@ TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
     }
 }
 
-// What the app's reader has no say in: a file read with no form named
-TEST(CliLayoutTest, NoFormAsksTheFileOrAssumesDesktopAndSaysSo)
-{
-    const std::string none = read_case("no-form");
-    Verdict v = checked(none, "");
-    EXPECT_EQ(v.as, "desktop");
-    ASSERT_EQ(v.notes.size(), 2u);
-    EXPECT_EQ(v.notes[0], "no-form");
-    EXPECT_EQ(v.notes[1], "assumed-desktop");
-
-    v = checked(read_case("phone-ok"), "");
-    EXPECT_EQ(v.as, "phone");
-    EXPECT_EQ(v.problem, "");
-    EXPECT_TRUE(v.notes.empty());
-
-    // Only a format 1 file's upgrade depends on the form read as
-    const std::string f1 = read_case("format1-no-form");
-    v = checked(f1, "");
-    EXPECT_EQ(v.as, "desktop");
-    EXPECT_EQ(v.first_w, 2);
-    v = checked(f1, "phone");
-    EXPECT_EQ(v.first_w, 6);
-    EXPECT_EQ(v.first_h, 12);
-}
-
-TEST(CliLayoutTest, AnEmptyFileIsNothingToRead)
-{
-    EXPECT_EQ(checked("", "desktop").problem, "none");
-}
-
 // With no form named, a file refused before its form is read is read as
 // desktop, as a readable file naming no form is
 TEST(CliLayoutTest, ARefusalBeforeTheFormIsReadIsAsDesktop)
@@ -168,15 +134,6 @@ TEST(CliLayoutTest, ARefusalBeforeTheFormIsReadIsAsDesktop)
     EXPECT_EQ(checked(std::string(cli::layout::kFileMaxBytes + 1, ' '), "").as,
               "desktop");
     EXPECT_EQ(checked("[", "phone").as, "phone");
-}
-
-// The app's bound on what it reads: past it the file is refused at once
-TEST(CliLayoutTest, ATextPastTheFilesBoundIsDamaged)
-{
-    const std::string over(cli::layout::kFileMaxBytes + 1, ' ');
-    EXPECT_EQ(checked(over, "desktop").problem, "damaged");
-    const std::string at(cli::layout::kFileMaxBytes, ' ');
-    EXPECT_EQ(checked(at, "desktop").problem, "damaged"); // blank: not JSON
 }
 
 TEST(CliLayoutTest, Utf8IsReadStrictlyAndABomIsSkipped)

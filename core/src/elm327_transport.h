@@ -12,11 +12,13 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "access_cut.h"
 #include "session.h"
 #include "elm327_log.h"
 #include "elm327_port.h"
 #include "elm327_protocol.h"
 #include "request_engine.h"
+#include "request_probe.h"
 #include "link_health.h"
 #include "host_clock.h"
 
@@ -110,11 +112,19 @@ struct ecuio_elm327_transport {
     /* The setup has run since the port opened and the adapter last
      * reset; the transmit ID AT SH last set. */
     bool configured = false;
+    bool set_up_passive = false; /* that setup's flow control was off */
+    bool stn = false;            /* STI answered: STVR reads the battery */
     bool header_set = false;
     uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t chan_count = 0;
+    /* The channels that answered the start's emissions probe, a bit each
+     * (the session's module_range); every one when no probe ran */
+    uint32_t range = UINT32_MAX;
+    /* The modules the receive filter passes (open or closing), a bit
+     * each: every one until the worker's first take */
+    uint32_t hearing = UINT32_MAX;
     /* The requests and their pacing (request_engine.h), built at attach,
      * the worker's alone after; probe and identify as for J2534. */
     ecuio_request_engine engine;
@@ -169,6 +179,12 @@ struct ecuio_elm327_transport {
     /* A request's exchange, or a monitor, is under way: the wire log
      * takes its lines only with frame logging */
     bool in_ask = false;
+    /* The command out is a security access's: its key and every line of
+     * its reply are cut from the wire log (access_cut.h); or a memory
+     * read's (cut_memory): its reply's lines are */
+    bool cutting = false;
+    bool cut_memory = false;
+    char cut_sent[ELM327_CMD_MAX + ECUIO_ACCESS_CUT_TEXT + 4] = {};
     /* BUFFER FULL came: the next frame dispatched carries
      * ECUIO_FRAME_FLAG_OVERFLOW */
     bool overflow_pending = false;
@@ -196,6 +212,7 @@ void copy_text(char* dst, size_t cap, const char* src);
 bool logging(const transport* t);
 void log_line(transport* t, const char* sent, const elm327_reader& r);
 void log_prompt(transport* t, const char* sent);
+void cut_command(transport* t, const char* sent);
 elm327_io drain(transport* t, uint32_t timeout_ms);
 
 /* Feeds what has been read to the reader, calling on_line for each line
@@ -320,8 +337,9 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     }
     char sent[ELM327_CMD_MAX];
     bare_command(cmd, sent);
+    cut_command(t, sent);
     if (logging(t)) {
-        elm327_log_write(t->log, "> %s", sent);
+        elm327_log_write(t->log, "> %s", t->cutting ? t->cut_sent : sent);
     }
     t->sent_at = std::chrono::steady_clock::now();
     t->slept_at = slept_us();
@@ -374,8 +392,13 @@ struct monitor_end {
 setup_answer contract(transport* t, const char* cmd);
 bool asks_nothing(const transport* t);
 ecuio_status_t run_setup(transport* t, char* version, size_t version_cap);
+ecuio_status_t receive_filter(transport* t, const uint32_t* rx_ids,
+                              uint32_t count);
+ecuio_status_t hearing_filter(transport* t);
+ecuio_status_t run_probe(transport* t, ecuio_probe* p);
 void describe_session(transport* t, const char* reset_version,
                       ecuio_session_info_t* info);
+bool read_battery(transport* t, uint32_t* mv);
 
 /* elm327_worker.cpp */
 setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd);

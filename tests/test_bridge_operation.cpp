@@ -1,0 +1,278 @@
+#ifdef _WIN32
+#include "session_flash_support.h"
+#include "test_bridge_consent_support.h"
+#endif
+
+#include <gtest/gtest.h>
+
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QThread>
+
+#include "sessionbridge.h"
+#include "bridge_support.h"
+
+#ifdef _WIN32
+
+namespace {
+
+std::string flashPackage()
+{
+    flash_test::Flash f = session_flash::restoring_flash();
+    f.op_extra = R"(, "leave": "reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+    return session_flash::flash_made(f).json();
+}
+
+struct Running {
+    ConsentCase k;
+    SessionBridge bridge;
+
+    bool up(const std::string& package)
+    {
+        if (!k.setUp(bridge, package)) {
+            return false;
+        }
+        bridge.setVehicleLabel(QStringLiteral("bench"));
+        bridge.connectSessionAsync(k.uri());
+        if (!waitsForConsent(bridge)) {
+            ADD_FAILURE() << "no consent asked\n"
+                          << k.log.join(QLatin1Char('\n')).toStdString();
+            return false;
+        }
+        bridge.consent()->answer(true);
+        if (!connects(bridge) || !talks(bridge, 10000)) {
+            ADD_FAILURE() << k.log.join('\n').toStdString();
+            return false;
+        }
+        return true;
+    }
+
+    OperationFlow* op()
+    {
+        return bridge.property("operation").value<OperationFlow*>();
+    }
+
+    QVariantMap ask(const QString& kind, int index = 0) const
+    {
+        return {{QStringLiteral("kind"), kind},
+                {QStringLiteral("index"), index},
+                {QStringLiteral("own"), true},
+                {QStringLiteral("parked"), true},
+                {QStringLiteral("battery"), true},
+                {QStringLiteral("confirmed"), true}};
+    }
+
+    QString endOf(const QVariantMap& ask, int ms = 30000)
+    {
+        QString end;
+        const QMetaObject::Connection ended = QObject::connect(
+            op(), &OperationFlow::ended,
+            [&end](const QString& e, const QString&) { end = e; });
+        const QMetaObject::Connection refused = QObject::connect(
+            op(), &OperationFlow::started, [&end](bool ok, const QString& w) {
+                if (!ok) {
+                    end = QStringLiteral("not started: ") + w;
+                }
+            });
+        const QVariantMap r = op()->start(ask);
+        const bool came = r.value(QStringLiteral("ok")).toBool() &&
+                          spinUntil([&]() { return !end.isEmpty(); }, ms, 20);
+        QObject::disconnect(ended);
+        QObject::disconnect(refused);
+        if (!r.value(QStringLiteral("ok")).toBool()) {
+            return QStringLiteral("refused: ") +
+                   r.value(QStringLiteral("words")).toString();
+        }
+        return came
+                   ? end
+                   : QStringLiteral("no end: ") + k.log.join(QLatin1Char('\n'));
+    }
+
+    ~Running() { EXPECT_TRUE(disconnectAndWait(bridge)); }
+};
+
+QStringList keysOf(const QVariantList& lines)
+{
+    QStringList keys;
+    for (const QVariant& l : lines) {
+        keys << l.toMap().value(QStringLiteral("key")).toString();
+    }
+    return keys;
+}
+
+struct CopyAnswer {
+    bool ok = false;
+    QString name;
+    QString words;
+};
+
+template <typename Act> CopyAnswer copyAnswerOf(OperationFlow* op, Act act)
+{
+    CopyAnswer a;
+    bool came = false;
+    QObject scope;
+    QObject::connect(op, &OperationFlow::copyAnswered, &scope,
+                     [&](const QString&, const QString& name, bool ok,
+                         const QString& words) {
+                         a = {ok, name, words};
+                         came = true;
+                     });
+    act();
+    EXPECT_TRUE(spinUntil([&]() { return came; }, 10000, 20));
+    return a;
+}
+
+QStringList copyNames(OperationFlow* op)
+{
+    QStringList names;
+    for (const QVariant& c : op->copies()) {
+        names << c.toMap().value(QStringLiteral("name")).toString();
+    }
+    return names;
+}
+
+} // namespace
+
+TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
+{
+    const struct {
+        std::string package;
+        const char* kind;
+        const char* end;
+        const char* line;
+    } rows[] = {
+        {session_operation::made().json(), "dump", "saved", "power-read"},
+        {flashPackage(), "flash", "written", "road-use"},
+    };
+    for (const auto& row : rows) {
+        Running r;
+        ASSERT_TRUE(r.up(row.package));
+        FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+        FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+        const QString kind = QString::fromLatin1(row.kind);
+        ASSERT_EQ(r.op()->plans().size(), 1);
+        EXPECT_EQ(r.op()->plans().first().toMap().value("kind").toString(),
+                  kind);
+        EXPECT_TRUE(keysOf(r.op()->confirmFor(0, kind))
+                        .contains(QString::fromLatin1(row.line)))
+            << row.kind;
+        QVariantMap unconfirmed = r.ask(kind);
+        unconfirmed.remove(QStringLiteral("confirmed"));
+        EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());
+        EXPECT_FALSE(r.op()->running());
+        EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
+        EXPECT_NE(r.op()->startThreadForTesting(), nullptr);
+        EXPECT_NE(r.op()->startThreadForTesting(), QThread::currentThreadId());
+        EXPECT_FALSE(r.op()->running());
+        EXPECT_TRUE(r.op()->held().isEmpty());
+        const QStringList files =
+            QDir(OperationFlow::folder()).entryList(QDir::Files);
+        EXPECT_FALSE(files
+                         .filter(kind == QLatin1String("dump")
+                                     ? QStringLiteral(".havnedump")
+                                     : QStringLiteral(".havnejournal"))
+                         .isEmpty())
+            << files.join(' ').toStdString();
+    }
+}
+
+TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    bool askedWriting = false;
+    QObject scope;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        // ERASING shows before the first erase closes core's clean-cancel gate
+        if (!askedWriting && r.op()->state().value("phase").toString() ==
+                                 QLatin1String("writing")) {
+            askedWriting = true;
+            EXPECT_TRUE(r.op()->writing());
+            const QVariantMap c = r.op()->cancel();
+            EXPECT_FALSE(c.value("ok").toBool());
+            EXPECT_TRUE(c.value("words").toString().startsWith(
+                QStringLiteral("past the point of no return")));
+        }
+    });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "recovery_needed");
+    EXPECT_TRUE(askedWriting);
+    ASSERT_EQ(r.op()->held().size(), 1);
+    EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),
+              QStringLiteral("needed"));
+    silent.reset();
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    EXPECT_EQ(r.op()->held().size(), 1) << "the journal holds it at connect";
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
+              "recovered");
+    EXPECT_TRUE(r.op()->held().isEmpty());
+    EXPECT_FALSE(r.op()->writing());
+}
+
+TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
+{
+    Running r;
+    ASSERT_TRUE(r.up(session_operation::made().json()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "100");
+    QObject scope;
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (ok) {
+                             EXPECT_TRUE(r.op()->cancel().value("ok").toBool());
+                         }
+                     });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "canceled");
+    EXPECT_FALSE(r.op()->cancel().value("ok").toBool()) << "nothing runs";
+}
+
+TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
+{
+    Running r;
+    ASSERT_TRUE(r.up(session_operation::made().json()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    ASSERT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "saved");
+    ASSERT_TRUE(
+        spinUntil([&]() { return r.op()->copies().size() == 1; }, 10000, 20));
+    const QString name = copyNames(r.op()).first();
+    OperationFlow* op = r.op();
+
+    CopyAnswer a = copyAnswerOf(op, [&]() { op->verifyCopy(name); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+
+    QTemporaryDir out;
+    const QUrl to = QUrl::fromLocalFile(out.filePath(QStringLiteral("kept")));
+    a = copyAnswerOf(op, [&]() { op->exportCopy(name, to); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_EQ(a.name, name);
+
+    a = copyAnswerOf(op, [&]() { op->removeCopy(name); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_TRUE(spinUntil([&]() { return op->copies().isEmpty(); }, 10000, 20));
+
+    a = copyAnswerOf(op, [&]() { op->importCopy(to); });
+    EXPECT_TRUE(a.ok) << a.words.toStdString();
+    EXPECT_EQ(a.name, name);
+    EXPECT_TRUE(spinUntil([&]() { return copyNames(op) == QStringList{name}; },
+                          10000, 20));
+
+    QFile junk(out.filePath(QStringLiteral("junk")));
+    ASSERT_TRUE(junk.open(QIODevice::WriteOnly));
+    junk.write("not a copy");
+    junk.close();
+    a = copyAnswerOf(
+        op, [&]() { op->importCopy(QUrl::fromLocalFile(junk.fileName())); });
+    EXPECT_FALSE(a.ok);
+    EXPECT_FALSE(a.words.isEmpty());
+    a = copyAnswerOf(op, [&]() { op->removeCopy(QStringLiteral("../x")); });
+    EXPECT_FALSE(a.ok);
+}
+
+#endif // _WIN32

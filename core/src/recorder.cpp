@@ -194,7 +194,196 @@ uint64_t host_us_now(const ecuio_record_link& link)
     return now > zero ? now - zero : 0;
 }
 
+/* The worker's: carried module states into the ring after a carried link
+ * transition; false while they still don't fit */
+bool put_pending_modules(ecuio_recorder_t* r)
+{
+    if (!r->modules_pending) {
+        return true;
+    }
+    const uint64_t size = sizeof(record_head) + sizeof(modules_body);
+    if (!ring_has_room(r, size)) {
+        return false;
+    }
+    const uint64_t h = r->head.load(std::memory_order_relaxed);
+    const record_head rh{static_cast<uint32_t>(size), kRecordModules, 0};
+    r->copy_in(h, &rh, sizeof rh);
+    r->copy_in(h + sizeof rh, &r->pending_modules, sizeof r->pending_modules);
+    r->head.store(h + size, std::memory_order_release);
+    r->modules_pending = false;
+    r->put_host_us = (std::max)(r->put_host_us, r->pending_modules.host_us);
+    return true;
+}
+
+bool put_pending_sessions(ecuio_recorder_t* r)
+{
+    if (!r->sessions_pending) {
+        return true;
+    }
+    const uint64_t size = sizeof(record_head) + sizeof(sessions_body);
+    if (!ring_has_room(r, size)) {
+        return false;
+    }
+    const uint64_t h = r->head.load(std::memory_order_relaxed);
+    const record_head rh{static_cast<uint32_t>(size), kRecordSessions, 0};
+    r->copy_in(h, &rh, sizeof rh);
+    r->copy_in(h + sizeof rh, &r->pending_sessions, sizeof r->pending_sessions);
+    r->head.store(h + size, std::memory_order_release);
+    r->sessions_pending = false;
+    r->put_host_us = (std::max)(r->put_host_us, r->pending_sessions.host_us);
+    return true;
+}
+
+/* All or none, so no line waits behind one already put */
+bool put_pending_operations(ecuio_recorder_t* r)
+{
+    const uint64_t size = sizeof(record_head) + sizeof(operation_body);
+    if (r->operations_pending == 0) {
+        return true;
+    }
+    if (!ring_has_room(r, size * r->operations_pending)) {
+        return false;
+    }
+    for (uint32_t i = 0; i < r->operations_pending; ++i) {
+        const operation_body& ob = r->pending_operations[i];
+        const uint64_t h = r->head.load(std::memory_order_relaxed);
+        const record_head rh{static_cast<uint32_t>(size), kRecordOperation, 0};
+        r->copy_in(h, &rh, sizeof rh);
+        r->copy_in(h + sizeof rh, &ob, sizeof ob);
+        r->head.store(h + size, std::memory_order_release);
+        r->put_host_us = (std::max)(r->put_host_us, ob.host_us);
+    }
+    r->operations_pending = 0;
+    return true;
+}
+
+/* The worker's: everything carried into the ring, in its order; false
+ * while some of it still waits */
+event_body event_of(const ecuio_recorder_t* r, uint32_t k, uint32_t held,
+                    uint64_t held_us, const ecuio_condition_event_t* events)
+{
+    event_body e{};
+    if (k < held) {
+        e = r->held[k];
+        e.t_us = held_us;
+        return e;
+    }
+    const ecuio_condition_event_t& c = events[k - held];
+    e.t_us = c.timestamp_us;
+    e.value = c.value;
+    e.condition = c.condition;
+    e.term = c.term;
+    e.state = static_cast<uint8_t>(c.state);
+    e.flags = static_cast<uint8_t>(c.flags);
+    return e;
+}
+
+bool put_pending(ecuio_recorder_t* r)
+{
+    return put_pending_conditions(r) && put_pending_link(r) &&
+           put_pending_modules(r) && put_pending_sessions(r) &&
+           put_pending_operations(r);
+}
+
 } // namespace
+
+namespace {
+
+/* Carried in order, so a start still waiting goes in before its end */
+void carry_operation(ecuio_record_link* link, const operation_body& body)
+{
+    if (link == nullptr) {
+        return;
+    }
+    ecuio_recorder_t* r = ecuio_record_pin(*link);
+    if (r == nullptr) {
+        return;
+    }
+    const uint32_t at = (std::min)(r->operations_pending, kCarryOperations - 1);
+    r->pending_operations[at] = body;
+    r->pending_operations[at].host_us = host_us_now(*link);
+    r->operations_pending = at + 1;
+    (void)put_pending(r);
+    ecuio_record_unpin(*link);
+}
+
+} // namespace
+
+void ecuio_record_operation(ecuio_record_link* link, const char* id,
+                            uint32_t rx, uint64_t bytes, uint32_t end)
+{
+    operation_body ob{};
+    ob.bytes = bytes;
+    ob.rx = rx;
+    ob.end = end;
+    std::snprintf(ob.id, sizeof ob.id, "%s", id);
+    carry_operation(link, ob);
+}
+
+void ecuio_record_envelope(ecuio_record_link* link, uint32_t rx,
+                           uint32_t volts_mv, int32_t rpm, int32_t kmh,
+                           uint32_t checks)
+{
+    operation_body ob{};
+    ob.rx = rx;
+    ob.envelope = 1;
+    ob.volts_mv = volts_mv;
+    ob.rpm = rpm;
+    ob.kmh = kmh;
+    ob.checks = checks;
+    carry_operation(link, ob);
+}
+
+void ecuio_record_modules(ecuio_record_link* link, uint32_t closed,
+                          uint32_t no_room, const uint8_t* reasons,
+                          uint32_t count)
+{
+    if (link == nullptr) {
+        return;
+    }
+    ecuio_recorder_t* r = ecuio_record_pin(*link);
+    if (r == nullptr) {
+        return;
+    }
+    /* States still carried give way to these: the latest are a reader's */
+    modules_body& mb = r->pending_modules;
+    mb = modules_body{host_us_now(*link), closed, no_room, {}};
+    std::memcpy(mb.reasons, reasons,
+                (std::min)(count, uint32_t{ECUIO_MAX_CHANNELS}));
+    r->modules_pending = true;
+    if (put_pending_conditions(r) && put_pending_link(r)) {
+        put_pending_modules(r);
+    }
+    ecuio_record_unpin(*link);
+}
+
+void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
+                          uint8_t state, uint8_t nrc, bool lost)
+{
+    if (link == nullptr || channel >= ECUIO_MAX_CHANNELS) {
+        return;
+    }
+    ecuio_recorder_t* r = ecuio_record_pin(*link);
+    if (r == nullptr) {
+        return;
+    }
+    sessions_body& sb = r->pending_sessions;
+    if (!r->sessions_pending) {
+        sb = sessions_body{};
+    }
+    const uint32_t bit = 1u << channel;
+    sb.host_us = host_us_now(*link);
+    sb.changed |= bit;
+    sb.lost |= lost ? bit : 0u;
+    sb.state[channel] = state;
+    sb.nrc[channel] = nrc;
+    r->sessions_pending = true;
+    if (put_pending_conditions(r) && put_pending_link(r) &&
+        put_pending_modules(r)) {
+        put_pending_sessions(r);
+    }
+    ecuio_record_unpin(*link);
+}
 
 void ecuio_record_link_state(ecuio_record_link* link, int32_t state,
                              uint32_t episodes, uint64_t t_us)
@@ -245,8 +434,7 @@ void ecuio_record_timing(ecuio_record_link* link,
             at = host_us_now(*link);
             stamped = true;
         }
-        if (put_pending_conditions(r) && put_pending_link(r) &&
-            ring_has_room(r, size)) {
+        if (put_pending(r) && ring_has_room(r, size)) {
             const uint64_t h = r->head.load(std::memory_order_relaxed);
             const record_head rh{static_cast<uint32_t>(size), kRecordTiming,
                                  r->pending_dropped};
@@ -308,7 +496,8 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
                               const ecuio_frame_t* frame,
                               const ecuio_value_t* values, uint32_t count,
                               const ecuio_condition_event_t* events,
-                              uint32_t event_count, uint32_t generation)
+                              uint32_t event_count, uint32_t generation,
+                              bool access_cut)
 {
     const uint16_t length = frame->data_length <= ECUIO_FRAME_DATA_MAX
                                 ? frame->data_length
@@ -340,19 +529,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
         return back < host_us - floor_us ? host_us - back : floor_us;
     };
     const auto event_at = [&](uint32_t k) {
-        event_body e{};
-        if (k < held) {
-            e = r->held[k];
-            e.t_us = held_us;
-        } else {
-            const ecuio_condition_event_t& c = events[k - held];
-            e.t_us = c.timestamp_us;
-            e.value = c.value;
-            e.condition = c.condition;
-            e.term = c.term;
-            e.state = static_cast<uint8_t>(c.state);
-            e.flags = static_cast<uint8_t>(c.flags);
-        }
+        event_body e = event_of(r, k, held, held_us, events);
         e.host_us = host_of(e.t_us);
         return e;
     };
@@ -366,8 +543,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
     }
     /* What was carried goes first, or the frame waits behind it, dropped;
      * its events are carried, never dropped with it */
-    if (!put_pending_conditions(r) || !put_pending_link(r) ||
-        !ring_has_room(r, size)) {
+    if (!put_pending(r) || !ring_has_room(r, size)) {
         ++r->pending_dropped;
         r->records_dropped.fetch_add(1, std::memory_order_relaxed);
         for (uint32_t k = 0; k < nevents; ++k) {
@@ -382,7 +558,7 @@ void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
     frame_body fb{host_us,
                   frame->timestamp_us,
                   frame->arbitration_id,
-                  frame->flags,
+                  frame->flags | (access_cut ? ECUIO_FRAME_FLAG_ACCESS_CUT : 0u),
                   length,
                   nvalues,
                   nevents};
@@ -437,21 +613,9 @@ void ecuio_recorder_put_events(ecuio_recorder_t* r, uint64_t host_us,
      * time_us, never before the record put before it */
     const uint64_t floor_us = (std::min)(r->put_host_us, host_us);
     /* What was carried, and the link line before these, go in first */
-    const bool behind = !put_pending_conditions(r) || !put_pending_link(r);
+    const bool behind = !put_pending(r);
     for (uint32_t k = 0; k < held + settled; ++k) {
-        event_body e{};
-        if (k < held) {
-            e = r->held[k];
-            e.t_us = held_us;
-        } else {
-            const ecuio_condition_event_t& c = events[k - held];
-            e.t_us = c.timestamp_us;
-            e.value = c.value;
-            e.condition = c.condition;
-            e.term = c.term;
-            e.state = static_cast<uint8_t>(c.state);
-            e.flags = static_cast<uint8_t>(c.flags);
-        }
+        event_body e = event_of(r, k, held, held_us, events);
         const uint64_t back = time_us - (std::min)(e.t_us, time_us);
         e.host_us = back < host_us - floor_us ? host_us - back : floor_us;
         carry_event(r, e);
@@ -480,7 +644,18 @@ ecuio_status_t ecuio_recorder_take_signals(ecuio_recorder_t* recorder,
     try {
         std::string json(bytes != nullptr ? bytes : "", length);
         recorder->signals_sha = ecuio_sha256::hex_of(json.data(), json.size());
-        recorder->signals_plugin = one_line(plugin);
+        /* One header line for each line of plugin */
+        std::string lines;
+        for (const char* at = plugin; *at != '\0';) {
+            const char* end = strchr(at, '\n');
+            const std::string one(at, end != nullptr ? end : at + strlen(at));
+            if (!one.empty()) {
+                lines += ecuio_recording_rows::kPluginKey +
+                         one_line(one.c_str()) + "\n";
+            }
+            at += one.size() + (end != nullptr ? 1 : 0);
+        }
+        recorder->signals_plugin = std::move(lines);
         recorder->signals_json = std::move(json);
     } catch (...) {
         recorder->signals_sha.clear();

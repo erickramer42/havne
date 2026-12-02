@@ -10,6 +10,8 @@
 // and the row helpers it alone calls, kept in its unit so a frame's
 // row inlines them.
 
+#include "bounded_text.h"
+#include "access_cut.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
 #include "recording_rows.h"
@@ -27,25 +29,26 @@
 
 namespace ecuio_rec {
 
+using ecuio_recording_lines::append_hex;
+using ecuio_recording_lines::append_u64;
+
 constexpr auto kBusyWake = std::chrono::milliseconds(10);
 constexpr auto kIdleWake = std::chrono::milliseconds(100);
 constexpr auto kFlushEvery = std::chrono::milliseconds(100);
 constexpr auto kSyncEvery = std::chrono::seconds(2);
 constexpr uint64_t kSleepLineUs = 1000000;
 
-void append_u64(std::string& out, uint64_t v)
+std::string cut_text(uint32_t id, const uint8_t* p, uint16_t n, size_t kept)
 {
-    char buf[24];
-    const int n = std::snprintf(buf, sizeof buf, "%llu",
-                                static_cast<unsigned long long>(v));
-    out.append(buf, static_cast<size_t>(n));
-}
-
-void append_hex(std::string& out, uint32_t v)
-{
-    char buf[16];
-    const int n = std::snprintf(buf, sizeof buf, "0x%X", v);
-    out.append(buf, static_cast<size_t>(n));
+    char text[ECUIO_ACCESS_CUT_TEXT + 32];
+    size_t at = 0;
+    ecuio_append_text(text, sizeof text, at, "0x%X", id);
+    for (size_t i = 0; i < kept; ++i) {
+        ecuio_append_text(text, sizeof text, at, " %02X", p[i]);
+    }
+    ecuio_append_text(text, sizeof text, at, ": ");
+    ecuio_capture_cut_text(p, n, kept, text + at, sizeof text - at);
+    return text;
 }
 
 /* Seconds since the start to the millisecond, rounded, as "+1.234" */
@@ -270,6 +273,87 @@ void ecuio_recorder::take_link(const uint8_t* body, size_t size)
     event_line(lb.host_us, "link", link_text(lb.state, lb.episodes));
 }
 
+/* A line for each module whose state moved since the last written, in
+ * channel order */
+void ecuio_recorder::take_modules(const uint8_t* body, size_t size)
+{
+    if (size < sizeof(modules_body)) {
+        return;
+    }
+    modules_body mb;
+    std::memcpy(&mb, body, sizeof mb);
+    const uint32_t moved =
+        (mb.closed ^ written_closed) | (mb.no_room ^ written_no_room);
+    for (uint32_t c = 0; c < channels && c < ECUIO_MAX_CHANNELS; ++c) {
+        const uint32_t bit = 1u << c;
+        if ((moved & bit) != 0) {
+            event_line(mb.host_us, "module",
+                       module_text(rx_ids[c], (mb.closed & bit) != 0,
+                                   (mb.no_room & bit) != 0, mb.reasons[c]));
+        }
+    }
+    written_closed = mb.closed;
+    written_no_room = mb.no_room;
+}
+
+void ecuio_recorder::take_sessions(const uint8_t* body, size_t size)
+{
+    if (size < sizeof(sessions_body)) {
+        return;
+    }
+    sessions_body sb;
+    std::memcpy(&sb, body, sizeof sb);
+    for (uint32_t c = 0; c < channels && c < ECUIO_MAX_CHANNELS; ++c) {
+        const uint32_t bit = 1u << c;
+        if ((sb.lost & bit) != 0) {
+            event_line(sb.host_us, "session",
+                       session_text(rx_ids[c], 0, 0, true));
+        }
+        if ((sb.changed & bit) != 0) {
+            event_line(sb.host_us, "session",
+                       session_text(rx_ids[c], sb.state[c], sb.nrc[c], false));
+        }
+    }
+}
+
+void ecuio_recorder::take_operation(const uint8_t* body, size_t size)
+{
+    if (size < sizeof(operation_body)) {
+        return;
+    }
+    operation_body ob;
+    std::memcpy(&ob, body, sizeof ob);
+    ob.id[sizeof ob.id - 1] = '\0';
+    if (ob.envelope != 0) {
+        event_line(
+            ob.host_us, "envelope",
+            envelope_text(ob.rx, ob.volts_mv, ob.rpm, ob.kmh, ob.checks));
+        return;
+    }
+    event_line(ob.host_us, "operation",
+               operation_text(ob.id, ob.rx, ob.bytes, ob.end));
+}
+
+void ecuio_recorder::take_carried()
+{
+    if (link_pending) {
+        event_line(pending_link.host_us, "link",
+                   link_text(pending_link.state, pending_link.episodes));
+    }
+    if (modules_pending) {
+        take_modules(reinterpret_cast<const uint8_t*>(&pending_modules),
+                     sizeof pending_modules);
+    }
+    if (sessions_pending) {
+        take_sessions(reinterpret_cast<const uint8_t*>(&pending_sessions),
+                      sizeof pending_sessions);
+    }
+    for (uint32_t i = 0; i < operations_pending; ++i) {
+        take_operation(reinterpret_cast<const uint8_t*>(&pending_operations[i]),
+                       sizeof pending_operations[i]);
+    }
+}
+
 /* latency.csv's rows whose counts changed since their last row
  * (ADR-0017's appendix of 2026-10-31), the file made with the first */
 void ecuio_recorder::take_timing(const uint8_t* body, size_t size)
@@ -370,24 +454,15 @@ void ecuio_recorder::take_frame(const uint8_t* body, size_t size)
         return;
     }
     const uint64_t host_us = rel(fb.host_us);
-    append_u64(frame_out, host_us);
-    frame_out += ',';
-    append_u64(frame_out, fb.timestamp_us);
-    frame_out += ',';
-    append_hex(frame_out, fb.id);
-    frame_out += ',';
-    append_hex(frame_out, fb.flags);
-    frame_out += ',';
-    static const char kHex[] = "0123456789ABCDEF";
-    for (uint16_t i = 0; i < fb.length; ++i) {
-        if (i > 0) {
-            frame_out += ' ';
-        }
-        const uint8_t b = body[at + i];
-        frame_out += kHex[b >> 4];
-        frame_out += kHex[b & 0x0F];
+    const size_t kept = (fb.flags & ECUIO_FRAME_FLAG_ACCESS_CUT) != 0
+                            ? ecuio_capture_kept(body + at, fb.length)
+                            : 0;
+    ecuio_recording_lines::frame_row(frame_out, host_us, fb.timestamp_us, fb.id,
+                                     fb.flags, body + at, fb.length, kept);
+    if (kept != 0) {
+        event_line(fb.host_us, "cut",
+                   cut_text(fb.id, body + at, fb.length, kept));
     }
-    frame_out += '\n';
     at += fb.length;
     frame_rows.fetch_add(1, std::memory_order_relaxed);
 
@@ -469,6 +544,15 @@ bool ecuio_recorder::drain_ring()
             break;
         case kRecordConditions:
             take_conditions(scratch.data(), body);
+            break;
+        case kRecordModules:
+            take_modules(scratch.data(), body);
+            break;
+        case kRecordOperation:
+            take_operation(scratch.data(), body);
+            break;
+        case kRecordSessions:
+            take_sessions(scratch.data(), body);
             break;
         default:
             break;

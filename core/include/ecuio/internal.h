@@ -204,6 +204,13 @@ void ecuio_elm327_test_add_slept(uint64_t us);
  * at once. */
 void ecuio_set_unpicked_check_ms(uint32_t ms);
 
+/* TEST-ONLY: on (the default, nonzero) or off (0) for the start's
+ * emissions probe at a requesting attach (request_probe.h). Off, a session
+ * is attached as one the probe heard no answer on: the declared modules in
+ * the emissions range are RANGE. For the suites that pin a fake's first
+ * writes, filters or commands; an attach reads it once. */
+void ecuio_set_start_probe(int on);
+
 /* TEST-ONLY: how far a J2534 vendor clock may fall behind the host's
  * before core stops trusting it (us; j2534_clock.h's J2534_CLOCK_LAG_US);
  * 0 restores 10 s. A worker reads it on every frame. */
@@ -245,6 +252,12 @@ int ecuio_session_test_talk_result(ecuio_session_t* session, int* offer,
 struct ecuio_sim;
 void ecuio_sim_test_set_strict(struct ecuio_sim* sim, int on);
 
+/* TEST-ONLY: opens (on non-zero) or shuts the door behind which a
+ * session started over a conversation plugin's set binds the plugin's
+ * module (core/src/consent_gate.h), process-wide. Shut by default: the
+ * session is then data only and no byte of the module's code runs. */
+void ecuio_test_conversation_binding(int on);
+
 /* TEST-ONLY, Linux only (ECUIO_HAVE_SOCKETCAN): requesting sessions on
  * vcan created after this call start with the rate unproven, as on a
  * real controller, and an error frame within quiet_us of the first echo
@@ -252,6 +265,11 @@ void ecuio_sim_test_set_strict(struct ecuio_sim* sim, int on);
  * 2026-11-02); 0 restores vcan's proven start. HARNESS use: vcan has no
  * rate, so the proof is otherwise reached only through a controller. */
 void ecuio_socketcan_set_vcan_unproven(int64_t quiet_us);
+
+/* TEST-ONLY, Linux only (ECUIO_HAVE_SOCKETCAN): sessions created after
+ * this call judge a vcan link as a car's for the consent gate
+ * (consent_gate.h), as a can link is; 0 restores vcan's "no car". */
+void ecuio_socketcan_test_vcan_as_can(int on);
 
 /* TEST-ONLY: the directory (UTF-8) the wire logs of ELM327 sessions
  * created after this call go to; NULL restores the temporary directory.
@@ -351,8 +369,8 @@ ecuio_status_t ecuio_j2534_read_msg(ecuio_j2534_handle_t* handle,
  * mapping into link health (read_msg, above).
  */
 
-/* Single-message PassThruWriteMsgs relay. data_len <= ECUIO_PT_WRITE_MAX
- * (a write's own cap, the CAN ID included). tx_flags carries J2534 TxFlags verbatim (bit 8 =
+/* Single-message PassThruWriteMsgs relay. data_len <= ECUIO_PT_WRITE_LONG_MAX
+ * (the CAN ID included). tx_flags carries J2534 TxFlags verbatim (bit 8 =
  * CAN_29BIT_ID for 29-bit targets). timeout_ms passes through to the
  * vendor unchanged; 0 = non-blocking. out_num_written may be NULL;
  * *out_num_written < 1 after ECUIO_OK means the vendor reported
@@ -409,6 +427,9 @@ ecuio_status_t ecuio_j2534_start_msg_filter(ecuio_j2534_handle_t* handle,
 ecuio_status_t ecuio_j2534_stop_msg_filter(ecuio_j2534_handle_t* handle,
                                            unsigned long channel,
                                            unsigned long filter_id);
+
+/* A line of core's own in the session's log; a NULL handle drops it */
+void ecuio_j2534_log_line(ecuio_j2534_handle_t* handle, const char* line);
 
 /* PassThruReadVersion relay: the adapter's firmware, its DLL and the
  * J2534 API versions into three buffers of ECUIO_SESSION_INFO_TEXT_LEN
@@ -501,6 +522,32 @@ void ecuio_session_test_before_record_attach(void (*hook)(void* user),
  * takes it away. One for the process. */
 void ecuio_session_test_after_dispatch_takes(void (*hook)(void* user),
                                              void* user);
+
+/* Test-only (ADR-0033's appendix "the host kept awake while a session
+ * reads"): take and release stand in for the platform's hold
+ * (core/src/host_awake.h), so a test counts them. take gets the level (0
+ * idle, 1 sleep) and the reason; it returns ECUIO_OK with *out_handle
+ * set, or a refusal with *out_detail the words core puts in the detail.
+ * A hold keeps the release it was taken under; NULL for both restores the
+ * platform's. One for the process. */
+typedef ecuio_status_t (*ecuio_test_awake_take_t)(uint32_t level,
+                                                  const char* why,
+                                                  void** out_handle,
+                                                  const char** out_detail);
+typedef void (*ecuio_test_awake_release_t)(void* handle);
+void ecuio_test_set_awake_platform(ecuio_test_awake_take_t take,
+                                   ecuio_test_awake_release_t release);
+
+/* Test-only: read stands in for the host's power (core/src/host_power.h):
+ * -1 unknown, 0 on its battery, 1 on mains, *percent the battery's (-1
+ * none). NULL restores the platform's. One for the process. */
+typedef int (*ecuio_test_host_power_t)(int* percent);
+void ecuio_test_set_host_power(ecuio_test_host_power_t read);
+
+/* Test-only: every run's start judges its plan write-class (1) or by its
+ * steps (0), so the write envelope is reached before a write step exists.
+ * One for the process. */
+void ecuio_test_operation_write_class(int on);
 
 #ifdef __cplusplus
 }

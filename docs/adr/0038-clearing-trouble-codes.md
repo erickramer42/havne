@@ -304,3 +304,103 @@ Built in `cli/clear_run.h` (public headers only); tested against the
 mock (`CliGoldenTest.ClearClearsTheMock`, `.ClearWithTheWordOnTheEngine`),
 the fake DLL's ECU on Windows and the simulated ECU on vcan0 on Linux
 (`CliClearRunTest`), and `CliClearTest`. Not run on a car.
+
+## Appendix: a module's own codes through UDS 14 (2026-11-29)
+
+J1979's `04` reaches the emissions responders alone, and what it does to
+a manufacturer's own codes is the module's choice. A module's own clear
+is ISO 14229-1's ClearDiagnosticInformation (`14` and a 3-byte group):
+`ecuio_session_clear_module_codes(session, targets, count, flags)`, each
+target an `ecuio_module_clear_t` (channel, the generation of the codes
+report the caller saved, the group, `ECUIO_MODULE_CLEAR_ALL` for
+`FF FF FF`).
+
+**The gate is section 2's, on the module's codes report.** The report
+read to its end at the generation given (a read under way, or one
+asked again, is no end) and no clear running, else `ECUIO_ERR_REPORT_CHANGED` at the call or
+`ECUIO_CLEAR_REPORT_CHANGED` on the worker; its `19 02` answered, else
+`ECUIO_CLEAR_NOT_READ`, nothing sent: a module whose codes nobody saw is
+never cleared. The engine and vehicle speed are judged once for every
+target, as for `04`, under the same flags. A part-written module, a run
+under way and a clear already running are `ECUIO_ERR_IN_USE`.
+
+**Physical only.** A functional channel is `ECUIO_ERR_INVALID_ARGUMENT`:
+a functional `14` reaches modules nobody read (section 3). A plan's
+closing keeps its functional clear (ADR-0066's appendix of 2026-11-29).
+
+**One path sends 14.** The clear state builds `14` and the group alone;
+`14` never joins the table or a list (`static_assert` beside section 1's).
+The `54` is matched by service. A `14` is no OBD service: it goes
+inside a module's declared session (ADR-0067), while the judgment's
+`01 0C` and `01 0D`, and the J1979 read after, leave it as before.
+
+**The outcome and the read after.** The codes report grows into its
+reserved room: `clear`, `clear_nrc`, `clear_rpm`, `clear_kmh`,
+`clear_group`, and `ECUIO_MODULE_CODES_CLEARING`, `_CLEAR_RPM`,
+`_CLEAR_KMH`. After a `54` or no answer the module's codes are read
+again (the report reads as reading from the settle), and its J1979
+report too when it reads one (`FF FF FF` takes the emissions codes as
+well); a refusal reads nothing. The outcome stays across reads until the
+next clear.
+
+**The words** a front end shows: "Clears the module's own trouble codes
+(UDS 14): its freeze frames and snapshots go and its readiness monitors
+start over. The read after shows what remains." A group names itself in
+place of "the module's own trouble codes". No battery line: the `04`
+clear has none, and a `14` leaves no half-written flash.
+
+**`havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>] [--yes]
+[--engine-running [--moving]]`.** Each module's `enhanced_codes` line
+goes out and is flushed first; the confirmation on standard error names
+each module and the group, asks `yes` on a terminal and needs `--yes`
+elsewhere (exit 2, nothing sent); then a `clear` line per module
+(`service` `"14"`, `group`, the outcome words of section 7's appendix
+plus `not-read` and `not-confirmed`), the read after, and the `end`
+line, exit 0 only when every module named answered `54`.
+
+**The simulated modules.** `mock://`'s engine ECU and each sim node take
+a `14`: `FF FF FF` takes every code (the engine ECU's J1979 codes and a
+bootloader's lost-communication code too), a code's own value takes that
+code, any other group is `7F 14 31`; `codes=` refuses it as it refuses
+`19`, and its form `keeps` answers `7F 14 22`.
+
+The app's Codes page and Python take the call in their own lanes. Not
+run on a car.
+
+*Note (2026-11-29, after review):* the outcome stays on the report
+until a read it doesn't owe starts, in place of "until the next clear"
+above. A `54` or no answer owes the read after; a gate's
+`REPORT_CHANGED` or `NOT_READ` owes the read already asked again, and a
+read under way carries it on its own report; a refusal owes none. A
+part-written or functional module, a group past 24 bits and a read
+asked again, found on the worker, end `ECUIO_CLEAR_REPORT_CHANGED`. The
+call judges in this order under the clear's lock: a run under way
+(`ECUIO_ERR_IN_USE`), the report (`ECUIO_ERR_REPORT_CHANGED`), then a
+clear still counted running (`ECUIO_ERR_IN_USE`), so a stale
+generation reads as stale whatever the worker's timing. A run's start
+holds the clears off from its module checks to its arm and is refused
+while a clear runs; the `04` takes the same lock. A session that sends
+no requests refuses the call. The simulated modules answer a `14` after
+their boot, session and security handling, so a `14` between a strict
+module's seed and its key spends the seed.
+
+*Note (2026-11-30):* the engine module the judgment asks `01 0C` of is
+the channel a row asks PID 0C of, else the session's channel on
+J1979's engine reply ID (`0x7E8`, `0x18DAF110`), so a `uds-generic`
+session that names the engine ECU among the modules it reads judges
+the engine off without `--engine-running`. With neither the outcome
+stays `ECUIO_CLEAR_NO_ENGINE_SPEED`, nothing sent, and each front end's
+words name the engine ECU to add or the word to clear without it. A
+functional `01 0C` is not asked: its answer would come on an ID the
+session doesn't filter.
+
+*Note (2026-11-30, after review):* the fallback is the judgment's, so a
+`04` clear takes it too, not only a module's `14`: `ecuio_engine_clear_judge`
+asks one module for both. A functional channel (tx `0x7DF`) is never
+the engine module, and the first channel on the reply ID wins; a row
+asking PID 0C outranks both. `havne-cli`'s words say the engine ECU
+gave no speed when its channel is on the URI, and name the ID to add
+(`0x18DAF110` on a 29-bit session) only for `--uds`, where a `did=` can
+add it; the Codes page says a refused speed apart from none.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ClearWithTheWordOnTheEngine` is the `clear-mock-running.jsonl` row of `CliGoldenTest.ClearClearsTheMock`.

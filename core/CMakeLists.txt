@@ -1,10 +1,12 @@
 # core/CMakeLists.txt
 add_library(ecuio-core STATIC
     src/core.cpp
+    src/core_awake.cpp
     src/core_detail.cpp
     src/core_getters.cpp
     src/core_dispatch.cpp
     src/core_pick.cpp
+    src/uri_profile.cpp
     src/frame_decoder.cpp
     src/dtc_titles.cpp
     src/export.cpp
@@ -16,6 +18,8 @@ add_library(ecuio-core STATIC
     src/health.cpp
     src/health_build.cpp
     src/health_write.cpp
+    src/host_awake.cpp
+    src/host_power.cpp
     src/host_clock.cpp
     src/frames_read.cpp
     src/import.cpp
@@ -38,6 +42,7 @@ add_library(ecuio-core STATIC
     src/recording_reader_search.cpp
     src/scrub.cpp
     src/scrub_frames.cpp
+    src/sha256.cpp
     src/mock_transport.cpp
     src/replay_transport.cpp
     src/j2534_loader.cpp
@@ -64,19 +69,50 @@ add_library(ecuio-core STATIC
     src/signal_file_parts.cpp
     src/signal_file_rules.cpp
     src/signal_file_source.cpp
+    src/signal_file_format3.cpp
+    src/signal_file_merged.cpp
+    src/signal_file_merge.cpp
+    src/signal_file_merge_notes.cpp
+    src/signal_file_merge_signals.cpp
+    src/signal_file_readers.cpp
     src/signal_expr.cpp
     src/signal_file_expr.cpp
     src/signal_keys.cpp
+    src/signal_set_module.cpp
     src/recording_keys.cpp
     src/condition_file.cpp
     src/condition_eval.cpp
     src/plugin.cpp
     src/plugin_manifest.cpp
+    src/plugin_operations.cpp
+    src/plugin_operation_getters.cpp
     src/plugin_conversation.cpp
+    src/plugin_fingerprint.cpp
+    src/plugin_publisher.cpp
     src/plugin_merge.cpp
     src/plugin_pages.cpp
     src/plugin_wrap.cpp
     src/security_store.cpp
+    src/store_file.cpp
+    src/consent_store.cpp
+    src/consent_store_api.cpp
+    src/consent_lines.cpp
+    src/dump_export.cpp
+    src/dump_file.cpp
+    src/dump_record.cpp
+    src/operation_sink.cpp
+    src/operation_journal.cpp
+    src/core_operation.cpp
+    src/core_operation_flash.cpp
+    src/operation_identity.cpp
+    src/operation_restore.cpp
+    src/core_recovery.cpp
+    src/core_consent.cpp
+    src/security_store_owner.cpp
+    src/conversation.cpp
+    src/conversation_registry.cpp
+    src/conversation_bind.cpp
+    src/core_conversation.cpp
     src/signal_sets.cpp
     src/obd2_signal_sets.cpp
     src/uds_generic.cpp
@@ -109,8 +145,10 @@ endif()
 set(ECUIO_PUBLIC_HEADERS
     include/ecuio/conditions.h
     include/ecuio/core.h
+    include/ecuio/dump.h
     include/ecuio/j2534.h
     include/ecuio/obdb.h
+    include/ecuio/operation.h
     include/ecuio/plugin.h
     include/ecuio/profile.h
     include/ecuio/queue.h
@@ -145,6 +183,17 @@ if(WIN32)
     # Windows only: elsewhere it compiles to nothing, which Apple's ranlib
     # reports. Added before ecuio-core-mt reads the sources (below).
     target_sources(ecuio-core PRIVATE src/j2534_surrogate_log.cpp)
+endif()
+
+# The host held awake (core/src/host_awake*.cpp, ADR-0033's appendix "the
+# host kept awake while a session reads"): Linux loads libsystemd at run
+# time (dlopen), so it needs only the dl library; macOS its power
+# assertions. Neither is Qt.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    target_sources(ecuio-core PRIVATE src/host_awake_linux.cpp)
+    target_link_libraries(ecuio-core PRIVATE ${CMAKE_DL_LIBS})
+elseif(APPLE AND NOT IOS)
+    target_link_libraries(ecuio-core PRIVATE "-framework IOKit" "-framework CoreFoundation")
 endif()
 
 # USDT probes (ADR-0034 section 4, core/src/probes.h): systemtap's header-only

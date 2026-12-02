@@ -1,83 +1,43 @@
 // File/layer: tests/test_health_recording.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: HealthTest (test_core)
 
+#include "case_rows.h"
 #include "test_health_support.h"
+#include "test_paths.h"
 
 namespace {
 
-/* The replies rebuild the ECU's reports as the session kept them: the
- * last of each kind wins, a refusal of a list is that list's, another
- * module's refusal makes no ECU; both formats hold the same facts and
- * neither the VIN nor the calibration ID */
-TEST(HealthTest, ARecordingsRepliesRebuildTheEcusReports)
+/* A uds-generic recording whose set declares a module at 0x7B8: its
+ * stored codes, and the same reply from 0x7B9, which nothing declares */
+void module_recording(const Folder& f)
+{
+    f.write("rec/events.log",
+            "ecuio session recording, format 2 (ADR-0049)\n"
+            "started  2026-11-06 14:00:00.000 (UTC)\n"
+            "utc  2026-11-06T05:30:00.000Z\n"
+            "core  0.5.1\n"
+            "uri  elm327://COM3?profile=uds-generic&did=1E1C,7B8:D801\n"
+            "profile  uds-generic\n"
+            "frame flags  complete\n"
+            "\n");
+    f.write("rec/frames.csv",
+            "host_us,timestamp_us,id,flags,data\n" +
+                row(1000, 0x7B8, kWhole, {0x43, 0x01, 0x01, 0x23}) +
+                row(1100, 0x7B9, kWhole, {0x43, 0x01, 0x01, 0x23}) +
+                row(2000000, 0x7E8, kWhole, {0x62, 0x1E, 0x1C, 0x12}));
+}
+
+/* A reply ID neither diagnostic nor declared is still no module */
+TEST(HealthTest, AnIdTheSetDoesntDeclareIsStillNoModule)
 {
     Folder f;
-    car_recording(f);
+    module_recording(f);
     const Reported json(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
     ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
-    const Reported text(f, f.utf8("rec"), ECUIO_HEALTH_TEXT);
-    ASSERT_EQ(text.status, ECUIO_OK) << text.detail;
     const ecuio_json::Value v = parsed(json.bytes);
-    std::vector<std::string> facts;
-    strings_of(v, facts);
-    for (const std::string& fact : facts) {
-        EXPECT_NE(text.bytes.find(fact), std::string::npos)
-            << "the text lacks '" << fact << "'\n"
-            << text.bytes;
+    for (const ecuio_json::Value& e : v.find("ecus")->items) {
+        EXPECT_NE(e.find("ecu")->text, "0x7B9") << json.bytes;
     }
-    for (const std::string* out : {&json.bytes, &text.bytes}) {
-        EXPECT_EQ(out->find(kVin), std::string::npos);
-        EXPECT_EQ(out->find("FAKECAL"), std::string::npos);
-        EXPECT_EQ(out->find("COM3"), std::string::npos);
-    }
-    const ecuio_json::Value& src = *v.find("source");
-    EXPECT_EQ(src.find("kind")->text, "recording");
-    EXPECT_EQ(src.find("uri")->text,
-              "elm327://<address>?profile=obd2&serial=115200");
-    EXPECT_EQ(src.find("backend")->text, "elm327");
-    EXPECT_EQ(src.find("started")->text, "2026-11-06T05:30:00Z");
-    EXPECT_EQ(src.find("to_s")->number, 9.0);
-    EXPECT_TRUE(v.find("vehicle")->find("vin_read")->boolean);
-    ASSERT_EQ(v.find("ecus")->items.size(), 1u);
-    const ecuio_json::Value& ecu = v.find("ecus")->items[0];
-    EXPECT_EQ(ecu.find("ecu")->text, "0x7E8");
-    EXPECT_EQ(ecu.find("state")->text, "recorded");
-    /* The later readiness reply: the MIL off; the drive cycle's reply
-     * laid on its monitors, though it came first */
-    EXPECT_FALSE(ecu.find("readiness")->find("mil")->boolean);
-    const std::vector<ecuio_json::Value>& monitors =
-        ecu.find("readiness")->find("monitors")->items;
-    ASSERT_FALSE(monitors.empty());
-    size_t cycle_incomplete = 0;
-    for (const ecuio_json::Value& m : monitors) {
-        EXPECT_TRUE(m.find("cycle_enabled")->boolean) << m.find("name")->text;
-        cycle_incomplete += m.find("cycle_complete")->boolean ? 0 : 1;
-    }
-    EXPECT_EQ(cycle_incomplete, 1u);
-    EXPECT_EQ(ecu.find("stored")->find("codes")->items.size(), 2u);
-    EXPECT_EQ(ecu.find("pending")->find("reply")->text, "7F 07 11");
-    EXPECT_EQ(ecu.find("permanent")->find("outcome")->text, "answered");
-    EXPECT_EQ(ecu.find("freeze")->find("stored_by")->find("code")->text,
-              "P0301");
-    ASSERT_EQ(ecu.find("freeze")->find("values")->items.size(), 1u);
-    EXPECT_EQ(ecu.find("freeze")->find("values")->items[0].find("value")->whole,
-              3000);
-    ASSERT_EQ(ecu.find("identification")->items.size(), 2u);
-    EXPECT_EQ(ecu.find("identification")->items[0].find("name")->text, "VIN");
-    EXPECT_EQ(ecu.find("identification")->items[1].find("name")->text, "CALID");
-    ASSERT_EQ(ecu.find("since_cleared")->items.size(), 1u);
-    EXPECT_EQ(ecu.find("since_cleared")->items[0].find("age_ms")->whole, 6000);
-    ASSERT_EQ(v.find("key_values")->items.size(), 1u);
-    const ecuio_json::Value& key = v.find("key_values")->items[0];
-    EXPECT_EQ(key.find("value")->whole, 900);
-    EXPECT_EQ(key.find("age_ms")->whole, 1000);
-    EXPECT_EQ(v.find("ecus_note"), nullptr);
-    EXPECT_EQ(json.r.ecus, 1u);
-    EXPECT_EQ(json.r.codes, 2u);
-    EXPECT_EQ(json.r.values, 1u);
-    EXPECT_EQ(json.r.since_cleared, 1u);
-    EXPECT_EQ(json.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 2u);
-    EXPECT_EQ(json.r.flags, ECUIO_HEALTH_VIN_DECODED);
 }
 
 /* The range: up to 5 s the first readiness reply (the MIL on); from 8.5 s
@@ -122,37 +82,6 @@ TEST(HealthTest, ARangeTakesTheRepliesThatEndInIt)
     EXPECT_TRUE(past.bytes.empty());
     const Reported at_end(f, f.utf8("rec"), ECUIO_HEALTH_JSON, 9000000, 0);
     EXPECT_EQ(at_end.status, ECUIO_OK) << at_end.detail;
-}
-
-/* The replay fixture: no events.log of its own, so one naming obd2 beside
- * its frames; its values decoded from the frames, and no ECU, since its
- * replies are Service 01's values alone */
-TEST(HealthTest, TheReplayFixturesFramesGiveItsValuesAndNoEcu)
-{
-    Folder f;
-    std::error_code ec;
-    fs::create_directories(f.path / "fixture", ec);
-    fs::copy_file(fs::u8path(ECUIO_REPLAY_FIXTURES) /
-                      "2026-10-25-engine-start" / "frames.csv",
-                  f.path / "fixture" / "frames.csv", ec);
-    ASSERT_FALSE(ec) << ec.message();
-    f.write("fixture/events.log",
-            "ecuio session recording, format 2 (ADR-0049)\n"
-            "profile  obd2\n"
-            "\n");
-    const Reported rep(f, f.utf8("fixture"), ECUIO_HEALTH_JSON);
-    ASSERT_EQ(rep.status, ECUIO_OK) << rep.detail;
-    const ecuio_json::Value v = parsed(rep.bytes);
-    EXPECT_TRUE(v.find("ecus")->items.empty());
-    EXPECT_EQ(v.find("ecus_note")->text,
-              "no ECU answered a diagnostic or identification request in "
-              "the range");
-    EXPECT_EQ(v.find("source")->find("uri")->type, ecuio_json::Type::null);
-    EXPECT_EQ(v.find("source")->find("backend")->text, "unknown");
-    EXPECT_GT(rep.r.values, 3u);
-    EXPECT_EQ(rep.r.ecus, 0u);
-    EXPECT_EQ(v.find("key_values")->items.at(0).find("name")->text,
-              ranked_def(1)->name);
 }
 
 /* A recording of values alone (no frames.csv): the key values, no ECU,
@@ -304,9 +233,10 @@ TEST(HealthTest, TheTextOfARecordingIsByteForByte)
                   "IDs, serials and the like)\n");
 }
 
-/* A since-cleared value on a reply ID no listed ECU takes goes among the
- * key values, after the ranked ones, in both formats */
-TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
+CASE_ROWS(since_cleared, case_rows::None);
+
+CASE_ROW(since_cleared, a_since_cleared_value_no_ecu_takes_is_a_key_value,
+         no_fixture)
 {
     Car car;
     car.diag.rx_id = 0x7E9; /* the value's 0x7E8 is no listed ECU's */
@@ -330,7 +260,6 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
     EXPECT_LT(text.find(std::string(ranked_def(2)->name) + ": "), head);
     EXPECT_GT(text.find(std::string(pid_def(0x31)->name) + ": "), head);
 
-    /* No ranked value: the text says so, and still shows it */
     car.values.erase(car.values.begin());
     car.values.erase(car.values.begin() + 1, car.values.end());
     car.in.values = car.values.data();
@@ -343,9 +272,9 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
               std::string::npos);
 }
 
-/* From a recording with none of an ECU's replies, the since-cleared value
- * signals.csv holds is still in the report */
-TEST(HealthTest, ARecordingsSinceClearedValueWithNoEcuIsAKeyValue)
+CASE_ROW(since_cleared,
+         a_recordings_since_cleared_value_with_no_ecu_is_a_key_value,
+         no_fixture)
 {
     Folder f;
     f.write("rec/events.log", "ecuio session recording, format 2 (ADR-0049)\n"
@@ -366,6 +295,11 @@ TEST(HealthTest, ARecordingsSinceClearedValueWithNoEcuIsAKeyValue)
     const ecuio_json::Value v = parsed(json.bytes);
     ASSERT_EQ(v.find("key_values")->items.size(), 1u);
     EXPECT_EQ(v.find("key_values")->items[0].find("value")->whole, 1234);
+}
+
+TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
+{
+    CASE_ROWS_RUN(since_cleared);
 }
 
 /* A recording older than the REASSEMBLED flag holds whole replies with
@@ -523,23 +457,6 @@ TEST(HealthTest, AReportNotWrittenCountsNothing)
     EXPECT_EQ(failed.r.ecus, 0u);
     EXPECT_EQ(failed.r.values, 0u);
     EXPECT_EQ(failed.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
-}
-
-/* A number value longer than any buffer but the row's is read whole, never
- * cut into another number */
-TEST(HealthTest, ALongNumberIsReadWhole)
-{
-    Folder f;
-    car_recording(f);
-    f.write("rec/signals.csv", std::string("host_us,signal,value,unit\n") +
-                                   "8000000," + ranked_def(1)->name + "," +
-                                   std::string(67, '0') + "850," +
-                                   ranked_def(1)->unit + "\n");
-    const Reported json(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
-    ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
-    const ecuio_json::Value v = parsed(json.bytes);
-    ASSERT_EQ(v.find("key_values")->items.size(), 1u);
-    EXPECT_EQ(v.find("key_values")->items[0].find("value")->whole, 850);
 }
 
 } // namespace

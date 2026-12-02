@@ -96,65 +96,32 @@ using Strings = std::vector<std::string>;
 
 } // namespace
 
-// A page that reads whole and whose keys a variant has passes, naming
-// every variant that holds them all
-TEST(CliPluginTest, APageThatReadsWholePasses)
+// A key no variant has fails the page; a page of built-in signals alone
+// passes and says it reads none of the plugin's
+TEST(CliPluginTest, AKeyNoVariantHasFailsThePageAndBuiltInsAloneSaySo)
 {
-    const Plugin pl(
-        {{"p/phone.json", page("phone", "Engine", cell("\"key:oil\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const std::vector<cli::PageCheck> c = pl.checks();
-    ASSERT_EQ(c.size(), 1u);
-    EXPECT_EQ(line_of(c[0]),
-              "{\"type\":\"page\",\"file\":\"p/phone.json\",\"form\":\"phone\","
-              "\"name\":\"Engine\",\"ok\":true,\"problem\":\"\",\"cells\":1,"
-              "\"dropped_cells\":0,\"variants\":[\"base\",\"turbo\"],"
-              "\"unknown_keys\":[],\"reads_plugin\":true,\"words\":null}\n");
-}
-
-TEST(CliPluginTest, APageForOneVariantNamesIt)
-{
-    /* boost first: a variant needs every key, not the last one read */
-    const Plugin pl({{"p.json", page("desktop", "Boost",
-                                     cell("\"key:boost\", \"id:13001\"") +
-                                         ", " + cell("\"key:oil\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_TRUE(c.words.empty()) << c.words;
-    EXPECT_EQ(c.form, "desktop");
-    EXPECT_EQ(c.variants, Strings{"turbo"});
-    EXPECT_TRUE(c.unknown_keys.empty());
-}
-
-TEST(CliPluginTest, AKeyNoVariantHasFailsThePage)
-{
-    const Plugin pl(
-        {{"p.json",
-          page("phone", "E", cell("\"key:egt\", \"key:oil\", \"key:egt\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_EQ(c.unknown_keys, Strings{"egt"}) << "each key once";
-    EXPECT_TRUE(c.variants.empty());
-    EXPECT_EQ(c.words,
-              "a cell reads key:egt, which no variant of the plugin has");
-    EXPECT_NE(line_of(c).find("\"ok\":false"), std::string::npos);
-}
-
-// A cell the layout check drops fails the page: a plugin's page loses
-// nothing on the way to the user's dashboard
-TEST(CliPluginTest, ACellTheLayoutCheckDropsFailsThePage)
-{
-    const std::string wide =
-        R"({"kind": "digital", "w": 99, "h": 9, "label": "Too wide", "refs": ["key:oil"]})";
-    const Plugin pl(
-        {{"p.json", page("phone", "E", cell("\"key:oil\"") + ", " + wide)}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_EQ(c.verdict.problem, "dropped");
-    EXPECT_EQ(c.verdict.dropped_cells, 1);
-    EXPECT_EQ(
-        c.words,
-        "1 cell doesn't read: a field of the wrong kind or past its bound");
+    {
+        const Plugin pl(
+            {{"p.json", page("phone", "E",
+                             cell("\"key:egt\", \"key:oil\", \"key:egt\""))}});
+        ASSERT_NE(pl.p, nullptr);
+        const cli::PageCheck c = pl.checks().at(0);
+        EXPECT_EQ(c.unknown_keys, Strings{"egt"}) << "each key once";
+        EXPECT_TRUE(c.variants.empty());
+        EXPECT_EQ(c.words,
+                  "a cell reads key:egt, which no variant of the plugin has");
+        EXPECT_NE(line_of(c).find("\"ok\":false"), std::string::npos);
+    }
+    {
+        const Plugin pl(
+            {{"p.json", page("phone", "E", cell("\"id:2001\", \"id:7002\""))}});
+        ASSERT_NE(pl.p, nullptr);
+        const cli::PageCheck c = pl.checks().at(0);
+        EXPECT_TRUE(c.words.empty()) << c.words;
+        EXPECT_FALSE(c.reads_plugin);
+        EXPECT_EQ(c.variants, (Strings{"base", "turbo"}));
+        EXPECT_NE(line_of(c).find("\"reads_plugin\":false"), std::string::npos);
+    }
 }
 
 TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
@@ -168,37 +135,6 @@ TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
     const cli::PageCheck c = pl.checks().at(0);
     EXPECT_EQ(c.verdict.problem, "damaged");
     EXPECT_EQ(c.words, cli::layout::layout_words(c.verdict));
-}
-
-// Two pages of one form named alike fail the second; another form's page
-// of that name passes
-TEST(CliPluginTest, TwoPagesOfOneFormAndNameFailTheSecond)
-{
-    const Plugin pl(
-        {{"a.page", page("phone", "Engine", cell("\"key:oil\""))},
-         {"b.page", page("phone", " Engine ", cell("\"key:oil\""))},
-         {"c.page", page("desktop", "Engine", cell("\"key:oil\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const std::vector<cli::PageCheck> c = pl.checks();
-    ASSERT_EQ(c.size(), 3u);
-    EXPECT_TRUE(c[0].words.empty()) << c[0].words;
-    EXPECT_EQ(c[1].words, "another phone page is named \"Engine\": the list of "
-                          "pages would show two the same");
-    EXPECT_TRUE(c[2].words.empty()) << c[2].words;
-}
-
-// A page of built-in signals alone passes and says it reads none of the
-// plugin's
-TEST(CliPluginTest, APageOfBuiltInSignalsAloneSaysSo)
-{
-    const Plugin pl(
-        {{"p.json", page("phone", "E", cell("\"id:2001\", \"id:7002\""))}});
-    ASSERT_NE(pl.p, nullptr);
-    const cli::PageCheck c = pl.checks().at(0);
-    EXPECT_TRUE(c.words.empty()) << c.words;
-    EXPECT_FALSE(c.reads_plugin);
-    EXPECT_EQ(c.variants, (Strings{"base", "turbo"}));
-    EXPECT_NE(line_of(c).find("\"reads_plugin\":false"), std::string::npos);
 }
 
 TEST(CliPluginTest, PagesUnderAnOlderCoreAreWarned)

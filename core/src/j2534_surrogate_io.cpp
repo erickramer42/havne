@@ -247,11 +247,12 @@ void log_refused_reply(const ecuio_j2534_sur_handle_t* h,
 
 namespace ecuio_sur_client {
 
-/* Client trace line to stderr and the session log (a GUI launch has no
- * stderr), local-time stamped like the child's. One WriteFile per line so
- * the two sides never splice mid-line. h may be null. */
+/* One WriteFile per line; never stderr, whose handle a host's dup2 can free for a pipe to reuse */
 void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
 {
+    if (h == nullptr || h->log == INVALID_HANDLE_VALUE) {
+        return;
+    }
     SYSTEMTIME t;
     GetLocalTime(&t);
     char line[512];
@@ -268,14 +269,10 @@ void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
     va_end(ap);
     size_t len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) --len;
-    line[len] = '\0';
-    fprintf(stderr, "%s\n", line);
-    if (h != nullptr && h->log != INVALID_HANDLE_VALUE) {
-        line[len++] = '\r';
-        line[len++] = '\n';
-        DWORD written = 0;
-        (void)WriteFile(h->log, line, static_cast<DWORD>(len), &written, nullptr);
-    }
+    line[len++] = '\r';
+    line[len++] = '\n';
+    DWORD written = 0;
+    (void)WriteFile(h->log, line, static_cast<DWORD>(len), &written, nullptr);
 }
 
 /* One request and its reply. frames receives a READ's messages (room for
@@ -285,7 +282,7 @@ void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
  * out is drained by the next transaction. */
 bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
               ecuio_sur_response_t* out_resp, DWORD timeout_ms,
-              ecuio_pt_rx_t* frames)
+              ecuio_pt_rx_t* frames, const uint8_t* tail, uint32_t tail_len)
 {
     if (h->unresponsive) {
         return false;
@@ -296,9 +293,13 @@ bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
         }
         h->pending_response_id = 0;
     }
-    if (!ov_write(h->pipe, h->io_event, &req, sizeof(req), timeout_ms)) {
+    if (!ov_write(h->pipe, h->io_event, &req, sizeof(req), timeout_ms) ||
+        (tail_len > 0 &&
+         !ov_write(h->pipe, h->io_event, tail, tail_len, timeout_ms))) {
         SUR_LOG(h, "transact: ov_write failed (req_id=%u op=%u err=%lu)\n",
                 req.request_id, req.opcode, GetLastError());
+        /* A canceled write can leave part of the request in the pipe */
+        h->unresponsive = true;
         return false;
     }
     pipe_read read{h, timeout_ms};

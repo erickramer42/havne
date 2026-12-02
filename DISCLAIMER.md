@@ -47,11 +47,13 @@ stopped and with it running; erasing a stored code has run only
 against Havne's fakes and its simulated vehicle.**
 
 Only when a session's address asks for it (`?session=03`, with the
-`uds-generic` profile), Havne first asks each ECU it reads to enter the
-extended diagnostic session (UDS `10 03`), keeps it there with tester
-present (`3E 00`) while it reads, and returns it to the default session
-(`10 01`) when the session closes
-([ADR-0060](docs/adr/0060-extended-session-reads.md)). It sends no
+`uds-generic` profile), or on a module whose plugin declares it and
+that you allowed in the consent store, while a signal on it is read,
+Havne first asks the ECU to enter the extended diagnostic session (UDS
+`10 03`), keeps it there with tester present (`3E 00`) while it reads,
+and returns it to the default session (`10 01`) when the reading or the
+session ends ([ADR-0060](docs/adr/0060-extended-session-reads.md),
+[ADR-0067](docs/adr/0067-declared-sessions.md)). It sends no
 write, routine or security-access request in that session. An ECU may
 refuse the session (Havne then reads it in the default one), and some
 behave differently while a tester holds them in it, so run it parked.
@@ -74,6 +76,31 @@ beyond that: other vehicles, other adapters, Bluetooth LE adapters,
 on a device are all untested. [STATUS.md](STATUS.md) tracks what is
 and isn't verified. Do not rely on its readings for safety-related
 decisions.
+
+## Plugins
+
+Anything Havne may write to a vehicle comes from a plugin: a file you
+import yourself. Havne ships the mechanics (the transport, the session,
+the safety gates, the confirmations) and no vehicle's knowledge: no write
+sequence, image or security-access key of any vehicle. **The project
+distributes no plugin that writes to a vehicle.** The only one in its
+source tree writes to Havne's simulated ECU, which is made up.
+
+A plugin holds what Havne sends for it: its signals, its key
+computation, its write plan and its firmware image. A plugin that talks
+to a module, declares a session or writes names its publisher, a
+contact, its license and its own terms, and Havne shows them word for
+word before you consent to that version of the plugin, and again with
+each write's warnings. Consent covers one version: a plugin that changes
+in any way asks again. Only you give consent, in the app's dialog,
+with `havne-cli plugins consent` or with Python's `ConsentStore.give`; no option on a run does it for you.
+Havne doesn't check a plugin's signature: a publisher may sign, and you
+check it with your own tool before you consent; a signature is not a
+sign that a plugin is safe or correct. Havne's own
+warnings and the terms in [Warranty and liability](#warranty-and-liability)
+apply whatever a plugin's terms say. Havne is provided as is: you decide
+whether to use a plugin and to write, and you are responsible for the
+result.
 
 ## Using it on a vehicle
 

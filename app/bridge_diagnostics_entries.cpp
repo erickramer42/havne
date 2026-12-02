@@ -2,10 +2,10 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "ecuio/vin.h"
 #include "bridgetext.h"
 
 #include <QByteArray>
-#include <QDate>
 #include <QStringList>
 
 #include <algorithm>
@@ -19,16 +19,15 @@ QVariantMap SessionBridge::inspection() const
     ecuio_vin_info_t v{};
     const QByteArray vin = m_vin.toLatin1();
     if (!m_vin.isEmpty() &&
-        ecuio_vin_decode(vin.constData(),
-                         static_cast<uint32_t>(QDate::currentDate().year() + 1),
-                         &v) == ECUIO_OK) {
+        ecuio_vin_decode(vin.constData(), ecuio_latest_model_year(), &v) ==
+            ECUIO_OK) {
         year = v.model_year;
     }
     return inspectionEntry(m_diagnosticsShown, m_diagnosticsShownCount, year);
 }
 
 QVariantMap
-SessionBridge::inspectionEntry(const ecuio_channel_diagnostics_t* reports,
+BridgeFormats::inspectionEntry(const ecuio_channel_diagnostics_t* reports,
                                uint32_t count, uint32_t modelYear)
 {
     QVariantMap m;
@@ -118,7 +117,7 @@ SessionBridge::inspectionEntry(const ecuio_channel_diagnostics_t* reports,
 }
 
 QVariantMap
-SessionBridge::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
+BridgeFormats::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
                                 uint32_t units)
 {
     const auto outcome = [](uint8_t o) {
@@ -151,6 +150,7 @@ SessionBridge::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
     m[QStringLiteral("ecu")] = hexId(s.rx_id);
     m[QStringLiteral("asked")] = (s.flags & ECUIO_DIAG_ASKED) != 0;
     m[QStringLiteral("complete")] = (s.flags & ECUIO_DIAG_COMPLETE) != 0;
+    m[QStringLiteral("notOpened")] = (s.flags & ECUIO_DIAG_NOT_OPENED) != 0;
     m[QStringLiteral("readiness")] = outcome(s.readiness);
     m[QStringLiteral("readinessNrc")] = nrc(s.readiness, 0x01, s.readiness_nrc);
     m[QStringLiteral("mil")] = (s.flags & ECUIO_DIAG_MIL_ON) != 0;
@@ -247,44 +247,8 @@ SessionBridge::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
 
     /* The last clear (ADR-0038) and whether one runs */
     m[QStringLiteral("clearing")] = (s.flags & ECUIO_DIAG_CLEARING) != 0;
-    QString clear;
     QString clearNrc;
-    switch (s.clear) {
-    case ECUIO_CLEAR_CLEARED:
-        clear = QStringLiteral("cleared");
-        break;
-    case ECUIO_CLEAR_REFUSED:
-        clear = QStringLiteral("refused");
-        clearNrc = QStringLiteral("7F 04 %1").arg(hexByte(s.clear_nrc));
-        break;
-    case ECUIO_CLEAR_UNANSWERED:
-        clear = QStringLiteral("unanswered");
-        break;
-    case ECUIO_CLEAR_ENGINE_RUNNING:
-        clear = QStringLiteral("engineRunning");
-        break;
-    case ECUIO_CLEAR_NO_ENGINE_SPEED:
-        clear = QStringLiteral("noEngineSpeed");
-        if (s.clear_nrc != 0) {
-            clearNrc = QStringLiteral("7F 01 %1").arg(hexByte(s.clear_nrc));
-        }
-        break;
-    case ECUIO_CLEAR_REPORT_CHANGED:
-        clear = QStringLiteral("reportChanged");
-        break;
-    case ECUIO_CLEAR_MOVING:
-        clear = QStringLiteral("moving");
-        break;
-    case ECUIO_CLEAR_NO_VEHICLE_SPEED:
-        clear = QStringLiteral("noVehicleSpeed");
-        if (s.clear_nrc != 0) {
-            clearNrc = QStringLiteral("7F 01 %1").arg(hexByte(s.clear_nrc));
-        }
-        break;
-    default:
-        clear = QStringLiteral("none");
-        break;
-    }
+    const QString clear = clearOutcome(s.clear, s.clear_nrc, 0x04, &clearNrc);
     m[QStringLiteral("clear")] = clear;
     m[QStringLiteral("clearNrc")] = clearNrc;
     m[QStringLiteral("clearRpm")] = static_cast<int>(s.clear_rpm);

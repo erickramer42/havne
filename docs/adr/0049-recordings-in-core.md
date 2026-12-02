@@ -1670,3 +1670,11 @@ section 9 (and in ADR-0031's schema for `havne-cli`), not here; this
 record's formats end at 3 above. The reader gives it as
 `ECUIO_RECORDING_FORMAT_KEYS` and still reads formats 1 to 3 as before.
 
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`RecorderTest.AClosedRecorderNeverDetachesItsSuccessor` is part of
+`RecorderTest.RecordersComeAndGoWhileTheSessionStreams`;
+`RecorderTest.ARecordingBegunMidSessionOpensInTheReader` is part of
+`RecorderTest.RecordersComeAndGoWhileTheSessionStreams`;
+`RecorderTest.TheFinalTimingWaitsASecondForRoom` is part of
+`RecorderTest.ReplyTimingGoesToLatencyCsvEveryTenSeconds`.

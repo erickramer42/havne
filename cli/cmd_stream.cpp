@@ -1,7 +1,7 @@
 // File/layer: cli/cmd_stream.cpp | havne-cli, stream (ADR-0031)
 // Testing: UNIT: CliGoldenTest, CliReplayTest, CliRecordTest,
 //          CliSignalTest, CliConditionsRunTest, CliExitTest,
-//          CliUsageTest (ctest);
+//          CliUsageTest, CliConsentRunTest (ctest);
 //          CliMarkLinesTest (test_cli); BENCH
 //
 // Public headers only: what any program linking core can do.
@@ -16,6 +16,7 @@
 #include "refused_signals.h"
 #include "scan_line.h"
 #include "sleep_watch.h"
+#include "together.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -258,78 +259,15 @@ void write_faults(cli::Line& l, const ecuio_session_t* session)
     l.ch('}');
 }
 
-} // namespace
-
-int run_stream(const StreamArgs& args)
+// --pick ranked before a recording attaches, so its header names the
+// pick; as in the app, a refused pick leaves the whole set asked
+void pick_for_stream(Output& out, ecuio_session_t* session, bool ranked)
 {
-    Output out;
-    auto stream = std::unique_ptr<Stream>(new (std::nothrow) Stream);
-    if (!stream || !stream->ring.init(ring_bytes())) {
-        std::fprintf(stderr, "havne-cli: out of memory for the output ring\n");
-        return kExitFailed;
-    }
-    std::vector<char> drained;
-    try {
-        drained.resize(stream->ring.capacity());
-    } catch (const std::bad_alloc&) {
-        std::fprintf(stderr, "havne-cli: out of memory for the output ring\n");
-        return kExitFailed;
-    }
-    stream->limit = args.count;
-
-    write_start(out);
-    // --conditions, else a replay's own copy
-    ecuio_condition_set_t* conditions = nullptr;
-    if (args.conditions != nullptr) {
-        std::string why;
-        ecuio_status_t loaded = ECUIO_OK;
-        conditions = load_conditions_file(args.conditions, &loaded, &why);
-        if (conditions == nullptr) {
-            write_error(out, loaded, why.c_str());
-            return ended(out, kExitConnect);
-        }
-    } else {
-        conditions = recording_conditions(args.uri);
-    }
-    const char* conditions_source =
-        args.conditions != nullptr ? "file" : "recording";
-    const bool judging = conditions != nullptr;
-    ecuio_session_t* session = nullptr;
-    std::string detail;
-    ecuio_status_t st = create_within(out, args.uri, &session, &detail);
-    if (st != ECUIO_OK) {
-        write_error(out, st, detail.c_str());
-        ecuio_condition_set_free(conditions);
-        return ended(out, kExitConnect);
-    }
-    ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
-    ecuio_session_get_info(session, &info);
-    const bool replay = info.backend == ECUIO_BACKEND_REPLAY;
-    stream->wait = replay;
-    const bool replay_ends =
-        replay && !(info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP);
-    write_session(out, session, info);
-    ShownConditions shown;
-    if (conditions != nullptr) {
-        if (!attach_conditions(out, session, conditions, conditions_source,
-                               &shown)) {
-            out.flush();
-            ecuio_session_destroy(session);
-            return ended(out, kExitConnect);
-        }
-        conditions = nullptr;
-        stream->condition_keys = shown.keys;
-        stream->condition_link_terms = shown.link_terms;
-        ecuio_register_conditions_callback(session, on_conditions,
-                                           stream.get());
-    }
-    // --pick ranked before a recording attaches, so its header names the
-    // pick; as in the app, a refused pick leaves the whole set asked
-    if (args.pick_ranked) {
+    if (ranked) {
         const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
         const bool pick_only = session_pick_only(session);
-        const std::vector<uint16_t> ids = cli::default_pick(set, {}, pick_only);
+        const std::vector<uint16_t> ids =
+            cli::default_pick(set, {}, pick_only, together_left_out());
         if (!session_asks(session)) {
             std::fprintf(stderr, "havne-cli: the session asks no signal: "
                                  "--pick ranked picks none\n");
@@ -355,6 +293,88 @@ int run_stream(const StreamArgs& args)
                              "picked: nothing is asked (--pick ranked, or log "
                              "--signal)\n");
     }
+}
+
+} // namespace
+
+int run_stream(const StreamArgs& args)
+{
+    Output out;
+    auto stream = std::unique_ptr<Stream>(new (std::nothrow) Stream);
+    if (!stream || !stream->ring.init(ring_bytes())) {
+        std::fprintf(stderr, "havne-cli: out of memory for the output ring\n");
+        return kExitFailed;
+    }
+    std::vector<char> drained;
+    try {
+        drained.resize(stream->ring.capacity());
+    } catch (const std::bad_alloc&) {
+        std::fprintf(stderr, "havne-cli: out of memory for the output ring\n");
+        return kExitFailed;
+    }
+    stream->limit = args.count;
+
+    // --conditions, else a replay's own copy
+    ecuio_condition_set_t* conditions = nullptr;
+    if (args.conditions != nullptr) {
+        std::string why;
+        ecuio_status_t loaded = ECUIO_OK;
+        conditions = load_conditions_file(args.conditions, &loaded, &why);
+        if (conditions == nullptr) {
+            write_start(out);
+            write_error(out, loaded, why.c_str());
+            return ended(out, kExitConnect);
+        }
+    } else {
+        conditions = recording_conditions(args.uri);
+    }
+    const char* conditions_source =
+        args.conditions != nullptr ? "file" : "recording";
+    const bool judging = conditions != nullptr;
+    ecuio_session_t* session = nullptr;
+    std::string detail;
+    ecuio_status_t st = create_consented(out, args.uri, &session, &detail,
+                                         /*start_first=*/true);
+    if (st != ECUIO_OK && consent_refused_exit() >= 0) {
+        ecuio_condition_set_free(conditions);
+        return consent_refused_exit();
+    }
+    write_start(out);
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        ecuio_condition_set_free(conditions);
+        return ended(out, kExitConnect);
+    }
+    ecuio_session_info_t info;
+    std::memset(&info, 0, sizeof info);
+    ecuio_session_get_info(session, &info);
+    const bool replay = info.backend == ECUIO_BACKEND_REPLAY;
+    stream->wait = replay;
+    const bool replay_ends =
+        replay && !(info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP);
+    write_held_session(out, session, info, args.allow_sleep);
+    UnlockRun unlock;
+    if (!arm_unlock(out, session, args, module_count(info), &unlock)) {
+        out.flush();
+        ecuio_session_destroy(session);
+        ecuio_condition_set_free(conditions);
+        return ended(out, kExitConnect);
+    }
+    ShownConditions shown;
+    if (conditions != nullptr) {
+        if (!attach_conditions(out, session, conditions, conditions_source,
+                               &shown)) {
+            out.flush();
+            ecuio_session_destroy(session);
+            return ended(out, kExitConnect);
+        }
+        conditions = nullptr;
+        stream->condition_keys = shown.keys;
+        stream->condition_link_terms = shown.link_terms;
+        ecuio_register_conditions_callback(session, on_conditions,
+                                           stream.get());
+    }
+    pick_for_stream(out, session, args.pick_ranked);
     ecuio_recorder_t* recorder = nullptr;
     bool recording_failed = false;
     if (args.record != nullptr &&
@@ -471,6 +491,7 @@ int run_stream(const StreamArgs& args)
         poll_timing(out, session, timing_snaps, timing_rows, false);
         poll_recording(out, recorder, marks.get(), &recording_failed);
         poll_conditions(out, session, &shown);
+        poll_conversation(out, session, channels, &unlock);
 
         poll_health(out, session, &last_error, &episodes);
         // A replay whose file changed has stopped, short of its last
@@ -525,6 +546,7 @@ int run_stream(const StreamArgs& args)
         poll_scan(out, session, channels, scan_seen, session_seen, scan_reports,
                   true);
         poll_timing(out, session, timing_snaps, timing_rows, true);
+        poll_conversation(out, session, channels, &unlock);
         uint64_t covered = stream->covered.load();
         if (args.count && covered > args.count) {
             covered = args.count;
@@ -594,18 +616,32 @@ int check_stream_args(const StreamArgs& args)
     return -1;
 }
 
-} // namespace
-
-// stream's arguments and its profile, then run_stream
-int cmd_stream(int argc, char** argv)
+// The checks that need the profile read (--unlock's, then the consent's):
+// -1 to go on, else the exit code
+int check_profile_run(StreamArgs& args)
 {
-    StreamArgs args;
+    if (args.together.given) {
+        args.plugin = g_together_plugin;
+    }
+    const int unlock = check_unlock(args);
+    if (unlock >= 0) {
+        return unlock;
+    }
+    return need_consent(args.uri, args.plugin, args.consent_store);
+}
+
+// stream's arguments but those taken out already (args), its profile,
+// then run_stream
+int read_stream(int argc, char** argv, StreamArgs args)
+{
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--values") {
             args.values = true;
         } else if (a == "--until-scanned") {
             args.until_scanned = true;
+        } else if (a == "--allow-sleep") {
+            args.allow_sleep = true;
         } else if (a == "--count" && i + 1 < argc) {
             if (!parse_count(argv[++i], args.count)) {
                 std::fprintf(
@@ -656,12 +692,32 @@ int cmd_stream(int argc, char** argv)
         return checked;
     }
     std::string opened;
-    const int rc =
-        take_profile_source(args.signals, args.plugin, &args.uri, &opened);
+    const int rc = take_source(args.together, args.signals, args.plugin,
+                               &args.uri, &opened);
     if (rc >= 0) {
         return rc;
     }
+    const int checked_run = check_profile_run(args);
+    if (checked_run >= 0) {
+        return checked_run;
+    }
     return run_stream(args);
+}
+
+} // namespace
+
+// stream's --consent-store and unlock options taken out, then the rest read
+int cmd_stream(int argc, char** argv)
+{
+    StreamArgs args;
+    if (!take_consent_store(argc, argv, &args.consent_store) ||
+        !take_unlock_options(argc, argv, &args) ||
+        !take_together(argc, argv, 2, &args.together)) {
+        usage(stderr);
+        return kExitUsage;
+    }
+    args.together.unlock = args.unlock;
+    return read_stream(argc, argv, args);
 }
 
 } // namespace cmd

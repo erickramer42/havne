@@ -2,6 +2,7 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "recordingview.h"
+#include "ecuio/vin.h"
 #include "recordingview_internal.h"
 
 #include "recording_frameset.h"
@@ -388,7 +389,7 @@ bool RecordingView::saveHealthReport(const QUrl& url, int filterIndex,
     ecuio_health_options_t o{};
     o.format = healthFormatFor(url, filterIndex);
     o.units = m_units;
-    o.latest_model_year = healthLatestModelYear();
+    o.latest_model_year = ecuio_latest_model_year();
     o.utc_us = healthUtcNow();
     const quint64 generation = m_generation;
     const QByteArray folder = m_folder.toUtf8();

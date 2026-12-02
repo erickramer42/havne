@@ -29,6 +29,14 @@ pacing::sim_timing car_idle()
     return t;
 }
 
+pacing::sim_timing car_1118()
+{
+    pacing::sim_timing t = car_idle();
+    t.p50_us = 3800; /* the 2026-11-18 car's 0x22 replies on the bus */
+    t.p99_us = 12500;
+    return t;
+}
+
 uint16_t id_of(const char* name)
 {
     const ecuio_signal_set_t* set = nullptr;
@@ -120,7 +128,7 @@ public:
         const uint16_t text[4] = {0, 10, 16, 0};
         for (uint32_t m = 0; m < 4; ++m) {
             const uint32_t rx = 0x7E8 + m;
-            m_channels[m] = ecuio_channel_decl_t{rx, rx - 8, 0, 0};
+            m_channels[m] = ecuio_channel_decl_t{rx, rx - 8, 0, 0, {}};
             for (uint32_t k = 0; k < rows[m]; ++k) {
                 const bool word = text[m] == 0 || (mixed && m == 1 && k < 10);
                 m_defs.push_back(did_def(rx, k, word ? 0 : text[m], m == 3));
@@ -211,15 +219,19 @@ struct car_row {
 
 void print_car(const car_row& c)
 {
-    pacing::bench b(config_of(c.shape, 60));
+    pacing::bench_config cfg = config_of(c.shape, 60);
+    cfg.timing = car_1118();
+    pacing::bench b(cfg);
     std::string why;
     if (!b.open(&why)) {
         std::printf("%-32s refused: %s\n", c.shape.label, why.c_str());
         return;
     }
-    const double model = b.run().requests_per_s();
-    std::printf("%-32s %8.1f %8.1f %+7.1f%%\n", c.shape.label, model, c.car,
-                100.0 * (model - c.car) / c.car);
+    const pacing::bench_result res = b.run();
+    const double model = res.requests_per_s();
+    std::printf("%-32s %8.1f %8.1f %+7.1f%% %9.1f\n", c.shape.label, model,
+                c.car, 100.0 * (model - c.car) / c.car,
+                cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0);
 }
 
 } // namespace
@@ -287,9 +299,12 @@ int main(int argc, char** argv)
          138.4},
         {{"D3 MX+, obd2", mx, -1, true, {}, 0, car}, 40.9},
         {{"D8 MX+, obd2, gap=0", mx, 0, true, {}, 0, car}, 41.9},
+        {{"T6 VX ELM, obd2 (worst 318)", elm, -1, true, {}, 0, car}, 46.9},
+        {{"T6 VX J2534, obd2 (worst 311)", vx_j2534(), -1, true, {}, 0, car},
+         48.2},
     };
-    std::printf("\n%-32s %8s %8s %8s\n", "the car's run", "model", "car",
-                "off");
+    std::printf("\n%-32s %8s %8s %8s %9s\n", "the car's run", "model", "car",
+                "off", "worst ms");
     for (const car_row& c : cars) {
         print_car(c);
     }

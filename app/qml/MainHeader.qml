@@ -310,7 +310,7 @@ ToolBar {
             text: Bridge.connected ? qsTr("Disconnect")
                 : Bridge.disconnecting ? qsTr("Disconnecting…")
                 : qsTr("Connect…")
-            onClicked: Bridge.connected ? Bridge.disconnectSession()
+            onClicked: Bridge.connected ? WriteGuard.disconnect()
                                         : headerBar.host.openConnect()
         }
     }

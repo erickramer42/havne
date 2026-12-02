@@ -10,6 +10,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 
+#include <QDir>
 #include <QMetaObject>
 #include <QStringList>
 
@@ -52,6 +53,8 @@ QString SessionBridge::connectCoreOnly(const QString& uri,
         return QString::fromUtf8(ecuio_status_string(rc));
     }
 
+    // Here, off the GUI thread: on Linux a take can wait for the buses
+    holdAwake(session);
     *out_session = session;
     return {};
 }
@@ -76,6 +79,21 @@ bool namesPoll(const QString& uri)
     return std::any_of(segments.begin(), segments.end(), [](const QString& s) {
         return s.startsWith(QLatin1String("poll="));
     });
+}
+
+QString nameJournalFolder(ecuio_session_t* session, const QString& uri)
+{
+    const bool live = uri.startsWith(QLatin1String("j2534://")) ||
+                      uri.startsWith(QLatin1String("elm327://")) ||
+                      uri.startsWith(QLatin1String("socketcan://"));
+    const QString folder = OperationFlow::folder();
+    if (!live || !QDir().mkpath(folder)) {
+        return live ? QStringLiteral("the backups folder can't be made")
+                    : QString();
+    }
+    const ecuio_status_t rc =
+        ecuio_session_journal_folder(session, folder.toUtf8().constData());
+    return rc == ECUIO_OK ? QString() : detailOr(rc);
 }
 
 } // namespace
@@ -110,6 +128,10 @@ QString SessionBridge::startSession(ecuio_session_t* session,
     // (ECUIO_ERR_IN_USE after), and before the start, so the first frame
     // is judged
     attachSessionConditions(session, uri);
+    const QString journal = nameJournalFolder(session, uri);
+    if (!journal.isEmpty()) {
+        emit logMessage(QStringLiteral("Backups: %1").arg(journal));
+    }
     // Attached before the worker starts, so the recording holds every frame
     startRecording(session, uri);
     m_accepting.store(true, std::memory_order_release);
@@ -198,6 +220,7 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     for (ecuio_channel_support_t& s : m_supportReports) {
         s = ecuio_channel_support_t{};
     }
+    m_nothingToAsk = false;
     for (SessionWritten& w : m_sessionWritten) {
         w = SessionWritten{};
     }
@@ -211,12 +234,11 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     m_absentIds.clear();
     m_unaskedRead.assign(m_absentRead.size(), 0);
     m_unaskedIds.clear();
-    for (uint32_t& g : m_identityGeneration) {
-        g = 0;
-    }
-    for (uint32_t& g : m_diagnosticsGeneration) {
-        g = 0;
-    }
+    std::fill(std::begin(m_identityGeneration), std::end(m_identityGeneration),
+              0u);
+    std::fill(std::begin(m_diagnosticsGeneration),
+              std::end(m_diagnosticsGeneration), 0u);
+    resetModuleCodes();
     for (bool& asked : m_clearAsked) {
         asked = false;
     }
@@ -255,16 +277,40 @@ QString SessionBridge::connectSession(const QString& typed)
         return err;
     }
     applyFrameLoggingEnv();
+    const ConsentNeed need = m_consent->needFor(uri, m_vehicleLabel);
+    if (!need.refused.isEmpty()) {
+        emit logMessage(
+            QStringLiteral("Connect failed: %1 (%2)").arg(uri, need.refused));
+        return need.refused;
+    }
+    holdUriSet(uri);
     ecuio_session_t* session = nullptr;
     err = connectCoreOnly(uri, &session);
     if (err.isEmpty()) {
+        m_heldSet = ecuio_session_signal_set(session);
+        // Nothing waits for an answer here: with no record it reads only
+        for (const QString& line : ConsentFlow::applyFound(session, need).lines) {
+            emit logMessage(line);
+        }
         err = startSession(session, uri);
     }
     if (!err.isEmpty()) {
+        m_heldSet = nullptr;
+        releaseTogether(false);
         emit logMessage(QStringLiteral("Connect failed: %1 (%2)").arg(uri, err));
         return err;
     }
+    // Before the apply's emits, so a handler's disconnect ends it
+    m_consent->begin(session, need);
     applyConnectedState(session, uri);
+    applyAwake(session);
+    if (m_session == session) {
+        QString sha;
+        m_operation->begin(
+            session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
+            m_channelCount);
+    }
+    releaseTogether(false);
     return {};
 }
 
@@ -295,48 +341,84 @@ void SessionBridge::connectSessionAsync(const QString& typed)
         return;
     }
     m_connecting = true;
+    holdUriSet(uri);
     emit connectingChanged();
     emit logMessage(QStringLiteral("Connecting: %1").arg(uri));
     applyFrameLoggingEnv();   // before the connect thread spawns any surrogate
+    const ConsentNeed need = m_consent->needFor(uri, m_vehicleLabel);
+    if (!need.refused.isEmpty()) {
+        finishConnect(uri, need.refused, need);
+        return;
+    }
 
-    m_connectThread = std::thread([this, uri]() {
+    m_connectThread = std::thread([this, uri, need]() {
         ecuio_session_t* session = nullptr;
         const QString core_err = connectCoreOnly(uri, &session);
+        const ConsentFound found = core_err.isEmpty()
+                                       ? ConsentFlow::applyFound(session, need)
+                                       : ConsentFound{};
         // Handed over through the member, not the lambda: a completion
         // dropped with `this` would leak a lambda capture, while the
         // destructor can always find the member.
         m_pendingSession.store(session);
 
-        QMetaObject::invokeMethod(this, [this, uri, core_err]() {
-            // Join first, then clear the flag, then emit: assigning to a
-            // joinable std::thread terminates the process, and a QML
-            // handler can run synchronously inside connectingChanged.
-            // connecting clears only once the session is applied, so a
-            // handler always sees connecting or connected: a connect it
-            // starts is refused, never a second session over this one.
+        QMetaObject::invokeMethod(this, [this, uri, core_err, need, found]() {
+            // Join first: assigning to a joinable std::thread terminates
             if (m_connectThread.joinable()) {
                 m_connectThread.join();
             }
-            ecuio_session_t* session = m_pendingSession.exchange(nullptr);
-            QString err = core_err;
-            if (err.isEmpty()) {
-                err = startSession(session, uri);
+            for (const QString& line : found.lines) {
+                emit logMessage(line);
             }
-            if (err.isEmpty()) {
-                applyConnectedState(session, uri);
+            if (core_err.isEmpty() && found.waits) {
+                // Unstarted until the answer, still connecting
+                m_consent->wait(m_pendingSession.load(), need, found,
+                                [this, uri, need]() {
+                                    finishConnect(uri, {}, need);
+                                });
+                return;
             }
-            m_connecting = false;
-            emit connectingChanged();
-
-            if (err.isEmpty()) {
-                emit connectResult(uri, {});
-            } else {
-                emit logMessage(QStringLiteral("Connect failed: %1 (%2)")
-                                    .arg(uri, err));
-                emit connectResult(uri, err);
-            }
+            finishConnect(uri, core_err, need);
         }, Qt::QueuedConnection);
     });
+}
+
+void SessionBridge::finishConnect(const QString& uri, QString err,
+                                  const ConsentNeed& need)
+{
+    // Clear the flag, then emit: a QML handler can run synchronously
+    // inside connectingChanged. connecting clears only once the session
+    // is applied, so a handler always sees connecting or connected: a
+    // connect it starts is refused, never a second session over this one.
+    ecuio_session_t* session = m_pendingSession.exchange(nullptr);
+    if (err.isEmpty()) {
+        m_heldSet = ecuio_session_signal_set(session);
+        err = startSession(session, uri);
+    }
+    if (err.isEmpty()) {
+        // Before the apply's emits, so a handler's disconnect ends it
+        m_consent->begin(session, need);
+        applyConnectedState(session, uri);
+        applyAwake(session);
+        if (m_session == session) {
+            QString sha;
+            m_operation->begin(
+                session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
+                m_channelCount);
+        }
+    } else {
+        m_heldSet = nullptr;
+    }
+    m_connecting = false;
+    releaseTogether(false);
+    emit connectingChanged();
+
+    if (err.isEmpty()) {
+        emit connectResult(uri, {});
+    } else {
+        emit logMessage(QStringLiteral("Connect failed: %1 (%2)").arg(uri, err));
+        emit connectResult(uri, err);
+    }
 }
 
 void SessionBridge::disconnectSession()
@@ -353,15 +435,13 @@ void SessionBridge::disconnectSession()
         }
     }
 
-    // Every flag before any emit: a QML handler can run synchronously
-    // inside one, and must already see disconnecting with connected
-    // false, never a moment where Connect looks available. From here
-    // onFrame and handleFrameInternal drop everything, and the GUI
-    // thread never touches the session again.
+    // Every flag before any emit: a handler must see disconnecting already
     ecuio_session_t* session = std::exchange(m_session, nullptr);
     m_accepting.store(false, std::memory_order_release);
     m_connected.store(false, std::memory_order_release);
     m_disconnecting = true;
+    m_consent->end();
+    m_operation->end();
     m_coalesceTimer->stop();
     notifyFrameCounts();   // the last tick's worth
     flushValues();         // and its values
@@ -390,12 +470,11 @@ void SessionBridge::disconnectSession()
     emit linkStateChanged();          // "fault"/"quiet" -> "disconnected"
     setLogPaused(false);
 
-    // The teardown thread is the session's one caller from here: the
-    // session API is single-caller by contract.
+    // From here the teardown thread is the session's one caller (contract)
     m_disconnectThread = std::thread([this, session, uri]() {
+        m_consent->drain(); // an unlock posted before the end uses session
         // Close joins the worker, whose last act publishes reply timing's
-        // final rows (ADR-0042); they're read here because destroy frees
-        // them
+        // final rows (ADR-0042), read here since destroy frees them
         ecuio_session_close(session);
         ecuio_session_timing_t timing{};
         std::vector<ecuio_request_timing_t> rows;
@@ -432,7 +511,7 @@ void SessionBridge::disconnectSession()
                 // no reason, the recording's end note keeps it
                 stopRecording(QStringLiteral("disconnected"), false,
                               QStringLiteral("Log ended"));
-                m_disconnecting = false;
+                endTeardown();
                 emit disconnectingChanged();
             },
             Qt::QueuedConnection);

@@ -1,0 +1,371 @@
+// File/layer: core/src/operation_plan.h | internal, C++17, Qt-free, header-only;
+//             no platform headers
+// Testing: UNIT: PluginOperationTest (test_core)
+//
+// An operation's plan (ADR-0066 section 4), as a plugin's manifest
+// declares it: an ordered list of steps on one module, and the rules a
+// plan is judged by that need no manifest to state: what each step may
+// ask, what core derives from the steps (the class, the unlock attempts,
+// the image's size), and which ranges share an address. The manifest's
+// reader (plugin_operations.cpp) and the run (operation_run.h) both read
+// these.
+
+#ifndef ECUIO_OPERATION_PLAN_H
+#define ECUIO_OPERATION_PLAN_H
+
+#include "ecuio/dump.h"
+#include "ecuio/plugin.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ecuio_operation {
+
+/* A 23's data fits one ISO-TP message with its 63: 4095 less one */
+constexpr uint32_t kChunkMax = 4094;
+
+/* A plan's steps are a copy's ranges, one for one, with the same words */
+static_assert(ECUIO_PLUGIN_MAX_STEPS == ECUIO_DUMP_MAX_RANGES,
+              "a copy holds a range for each step a plan may have");
+static_assert(ECUIO_PLUGIN_MAX_IDENTS == ECUIO_DUMP_MAX_IDENTS,
+              "a copy holds each identifier a plan may name");
+static_assert(ECUIO_STEP_READ == ECUIO_DUMP_STEP_READ,
+              "a read step is a copy's read range");
+static_assert(ECUIO_STEP_UPLOAD == ECUIO_DUMP_STEP_UPLOAD,
+              "an upload step is a copy's upload range");
+static_assert(ECUIO_STEP_SESSION_EXTENDED == ECUIO_DUMP_SESSION_EXTENDED,
+              "a step's extended session is a range's");
+static_assert(ECUIO_STEP_SESSION_PROGRAMMING == ECUIO_DUMP_SESSION_PROGRAMMING,
+              "a step's programming session is a range's");
+
+/* One step: a range of the module's memory and how it is asked */
+struct step {
+    uint32_t kind = ECUIO_STEP_READ;
+    uint32_t session = ECUIO_STEP_SESSION_EXTENDED;
+    uint64_t address = 0;
+    uint64_t bytes = 0;
+    uint32_t chunk = 0;        /* a read's bytes for each request; 0 for an
+                                  upload, whose block the module names */
+    uint8_t address_bytes = 4; /* the request's address, 1 to 4 bytes */
+    uint8_t size_bytes = 2;    /* its size, 1 to 4 bytes */
+    uint8_t dfi = 0;           /* an upload's data format: 00 alone */
+    std::string name;
+    std::string file; /* a flash download's image */
+    uint8_t sha256[32] = {};
+    std::vector<uint8_t> blob;
+};
+
+/* An identification DID read before the first byte and after the last */
+struct ident {
+    uint32_t did = 0;
+    uint32_t role = ECUIO_DUMP_ROLE_HARDWARE;
+    bool boot = false;
+};
+
+/* A kernel read's helper and how it is downloaded and started */
+struct kernel {
+    uint64_t ram_address = 0;
+    uint64_t ram_bytes = 0;
+    std::vector<uint16_t> starts;
+    bool stays = true;
+    uint8_t quiet_session = 0;   /* 0x82 or 0 */
+    uint8_t quiet_keepalive = 0; /* 0x80 or 0 */
+    uint32_t keepalive_ms = 0;
+    uint32_t quiet_every_ms = 0;
+    uint32_t quiet_for_ms = 0;
+    std::string download_name;
+    std::string routine_name;
+    std::string file;
+    uint64_t address = 0;
+    uint8_t address_bytes = 4;
+    uint8_t size_bytes = 4;
+    uint16_t routine = 0;
+    uint8_t dfi = 0;
+    uint8_t option[ECUIO_PLUGIN_MAX_OPTION] = {};
+    uint8_t option_len = 0;
+    std::vector<uint8_t> blob;
+    uint8_t sha256[32] = {};
+};
+
+struct sector {
+    uint64_t address = 0;
+    uint64_t bytes = 0;
+};
+
+struct flash {
+    uint16_t erase = 0;
+    uint16_t check = 0;
+    std::vector<uint8_t> pass;
+    std::vector<sector> sectors;
+    bool overwrite_safe = false;
+    bool restore = false;
+};
+
+struct closing_step {
+    uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
+    uint8_t len = 0;
+    bool functional = false;
+    bool modules = false;
+};
+
+struct plan {
+    std::string id;
+    std::string title;
+    uint32_t kind = ECUIO_OPERATION_KIND_DUMP;
+    uint32_t ecu = 0; /* its place in the conversation's ecus */
+    uint32_t rx_id = 0;
+    uint32_t tx_id = 0;
+    uint8_t level = 0; /* the security level its reads need */
+    std::vector<ident> idents;
+    std::vector<step> steps;
+    bool has_kernel = false;
+    kernel helper;
+    uint32_t leave = 0; /* a programming plan's ECUIO_OPERATION_LEAVE_* */
+    uint32_t entry_wait_ms = 0;
+    uint32_t settle_ms = 0;
+    uint32_t unlock_pause_ms = 0;
+    uint32_t step_pause_ms = 0;
+    uint32_t retry_ms = 0;
+    uint32_t closing_settle_ms = 0;
+    uint32_t closing_hold_ms = 0;
+    bool has_flash = false;
+    flash writes;
+    std::vector<closing_step> closing;
+};
+
+inline bool clears(const closing_step& c)
+{
+    return c.bytes[0] == 0x04 || c.bytes[0] == 0x14;
+}
+
+/* 0x14 is physical only: a functional one runs as the modules sweep */
+inline bool sweeps(const closing_step& c)
+{
+    return c.modules || (c.functional && c.bytes[0] == 0x14);
+}
+
+/* 31 01 and a routine's two bytes, not the standard erase or check */
+inline bool routine_fits(const closing_step& c)
+{
+    return c.len == 4 && c.bytes[0] == 0x31 && c.bytes[1] == 0x01 &&
+           !(c.bytes[2] == 0xFF && (c.bytes[3] == 0x00 || c.bytes[3] == 0x01));
+}
+
+inline uint32_t clear_confirm_of(const plan& p)
+{
+    uint32_t c = 0;
+    uint32_t modules = 0;
+    for (const closing_step& s : p.closing) {
+        if (sweeps(s)) {
+            modules = ECUIO_CONFIRM_CLEAR_MODULES;
+        } else if (clears(s)) {
+            c = s.functional ? ECUIO_CONFIRM_CLEAR_EVERY
+                : c == 0     ? ECUIO_CONFIRM_CLEAR
+                             : c;
+        }
+    }
+    return (modules != 0 && c == ECUIO_CONFIRM_CLEAR ? 0u : c) | modules;
+}
+
+
+/* The most an unsigned value of n bytes (1 to 4) holds */
+constexpr uint64_t most_of(unsigned n)
+{
+    return (uint64_t{1} << (8 * n)) - 1;
+}
+
+/* Why a step can't be asked as it is declared, or nullptr. The rules are
+ * the request's own: each number fits the bytes that carry it. */
+inline const char* step_fault(const step& s)
+{
+    if (s.kind != ECUIO_STEP_READ && s.kind != ECUIO_STEP_UPLOAD) {
+        return "its kind isn't one this Havne runs";
+    }
+    if (s.session != ECUIO_STEP_SESSION_EXTENDED &&
+        s.session != ECUIO_STEP_SESSION_PROGRAMMING) {
+        return "its session isn't one this Havne reads in";
+    }
+    if (s.address_bytes < 1 || s.address_bytes > 4) {
+        return "its address_bytes is 1 to 4";
+    }
+    if (s.size_bytes < 1 || s.size_bytes > 4) {
+        return "its size_bytes is 1 to 4";
+    }
+    if (s.bytes < 1 || s.bytes > ECUIO_DUMP_IMAGE_MAX) {
+        return "its bytes is 1 to the image's bound";
+    }
+    if (s.address + s.bytes - 1 > most_of(s.address_bytes)) {
+        return "its last address doesn't fit its address_bytes";
+    }
+    if (s.kind == ECUIO_STEP_READ) {
+        if (s.chunk < 1 || s.chunk > kChunkMax) {
+            return "a read's chunk is 1 to 4094";
+        }
+        if (s.chunk > most_of(s.size_bytes)) {
+            return "its chunk doesn't fit its size_bytes";
+        }
+        return s.dfi == 0 ? nullptr : "a read takes no dfi";
+    }
+    if (s.chunk != 0) {
+        return "an upload takes no chunk: the module names its block";
+    }
+    if (s.bytes > most_of(s.size_bytes)) {
+        return "its bytes doesn't fit its size_bytes";
+    }
+    return s.dfi == 0 ? nullptr : "an upload's dfi is 00";
+}
+
+/* Whether two steps' ranges share an address */
+inline bool overlap(const step& a, const step& b)
+{
+    return a.address < b.address + b.bytes && b.address < a.address + a.bytes;
+}
+
+/* The class core derives from the steps, never a manifest's word: a plan
+ * of reads and uploads alone is read-class */
+inline uint32_t class_of(const plan& p)
+{
+    if (p.has_kernel) {
+        return ECUIO_OPERATION_CLASS_WRITE;
+    }
+    for (const step& s : p.steps) {
+        if (s.kind != ECUIO_STEP_READ && s.kind != ECUIO_STEP_UPLOAD) {
+            return ECUIO_OPERATION_CLASS_WRITE;
+        }
+    }
+    return ECUIO_OPERATION_CLASS_READ;
+}
+
+/* The unlock attempts a run makes: one for each session it enters, a
+ * session change locking the module again. Each range is read twice
+ * inside its session, so a second read costs none. */
+inline uint32_t unlock_sessions(const plan& p)
+{
+    uint32_t n = 0;
+    for (size_t i = 0; i < p.steps.size(); ++i) {
+        n += i == 0 || p.steps[i].session != p.steps[i - 1].session ? 1u : 0u;
+    }
+    return n;
+}
+
+/* Whether the plan's steps are read in the programming session, which
+ * the run enters and leaves itself: a plan's steps share one session */
+inline bool programming_of(const plan& p)
+{
+    return !p.steps.empty() &&
+           p.steps.front().session == ECUIO_STEP_SESSION_PROGRAMMING;
+}
+
+/* A plan that writes back a copy alone: it carries no image of its own */
+inline bool restore_only(const plan& p)
+{
+    return p.has_flash && !p.steps.empty() && p.steps[0].file.empty();
+}
+
+/* The image's bytes: the steps' added, each range once */
+inline uint64_t image_bytes(const plan& p)
+{
+    uint64_t n = 0;
+    for (const step& s : p.steps) {
+        n += s.bytes;
+    }
+    return n;
+}
+
+/* Why a kernel read's helper can't run as declared, or nullptr: core
+ * can't tell RAM from flash on the wire, so the plan's word is held to
+ * what core can check */
+inline const char* kernel_fault(const plan& p)
+{
+    const kernel& k = p.helper;
+    if (k.ram_bytes == 0 || k.ram_address + k.ram_bytes - 1 > most_of(4)) {
+        return "its RAM window is 1 byte or more inside 4 address bytes";
+    }
+    const uint64_t n = k.blob.size();
+    if (n == 0 || k.address < k.ram_address || n > k.ram_bytes ||
+        k.address - k.ram_address > k.ram_bytes - n) {
+        return "its download's address and length fall outside its RAM "
+               "window";
+    }
+    if (k.address + n - 1 > most_of(k.address_bytes) ||
+        n > most_of(k.size_bytes)) {
+        return "its download doesn't fit its address_bytes and size_bytes";
+    }
+    for (const step& s : p.steps) {
+        if (s.address < k.ram_address + k.ram_bytes &&
+            k.ram_address < s.address + s.bytes) {
+            return "its RAM window shares an address with a range it reads";
+        }
+    }
+    bool listed = false;
+    for (const uint16_t id : k.starts) {
+        listed = listed || id == k.routine;
+    }
+    if (!listed) {
+        return "its routine isn't one its start lists";
+    }
+    if ((k.keepalive_ms != 0) != (k.quiet_keepalive != 0)) {
+        return "a keep-alive's every_ms goes with a functional 3E 80";
+    }
+    return nullptr;
+}
+
+/* Why a flash can't run as declared, or nullptr, once its images are read */
+inline const char* flash_fault(const plan& p)
+{
+    const flash& f = p.writes;
+    if (f.erase == f.check) {
+        return "its erase and its check are one routine";
+    }
+    for (size_t i = 0; i < p.steps.size(); ++i) {
+        const step& s = p.steps[i];
+        if (s.bytes < 1 || s.bytes > ECUIO_DUMP_IMAGE_MAX) {
+            return "an image is 1 byte to the image's bound";
+        }
+        if (s.address + s.bytes - 1 > most_of(s.address_bytes) ||
+            s.bytes > most_of(s.size_bytes)) {
+            return "an image doesn't fit its address_bytes and size_bytes";
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (overlap(p.steps[j], s)) {
+                return "two of its downloads share an address";
+            }
+        }
+    }
+    if (image_bytes(p) > ECUIO_DUMP_IMAGE_MAX) {
+        return "its images add to more than a copy holds";
+    }
+    for (size_t i = 1; i < f.sectors.size(); ++i) {
+        const sector& a = f.sectors[i - 1];
+        if (a.address + a.bytes > f.sectors[i].address) {
+            return "its sectors are in the order of their addresses, none "
+                   "sharing one";
+        }
+    }
+    for (const step& s : p.steps) {
+        uint64_t covered = 0;
+        for (const sector& c : f.sectors) {
+            const bool inside =
+                c.address >= s.address && c.address - s.address < s.bytes;
+            if (inside && c.bytes > s.bytes - (c.address - s.address)) {
+                return "a sector runs past the end of its download";
+            }
+            covered += inside ? c.bytes : 0;
+        }
+        if (covered != s.bytes) {
+            return "its sectors don't cover each download whole";
+        }
+    }
+    uint64_t sectors = 0;
+    for (const sector& c : f.sectors) {
+        sectors += c.bytes;
+    }
+    return sectors == image_bytes(p) ? nullptr
+                                     : "a sector lies outside every download";
+}
+
+} // namespace ecuio_operation
+
+#endif /* ECUIO_OPERATION_PLAN_H */

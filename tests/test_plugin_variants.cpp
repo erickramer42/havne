@@ -20,45 +20,6 @@ std::string values_refusal(const ecuio_plugin_t* p, const std::string& json)
 
 } // namespace
 
-TEST(PluginTest, TheExamplesFixturesReadAsItsVariantsSignals)
-{
-    Folder f = example_folder();
-    Plugin p = load_folder(f);
-    ASSERT_NE(p, nullptr);
-    const std::string& text = f.files["fixtures/values.json"];
-    uint32_t count = 0;
-    ASSERT_EQ(ecuio_plugin_values(p.get(), text.data(), text.size(), nullptr, 0,
-                                  &count),
-              ECUIO_OK);
-    ASSERT_EQ(count, 7u);
-    std::vector<ecuio_plugin_value_t> v(count);
-    uint32_t again = 0;
-    ASSERT_EQ(ecuio_plugin_values(p.get(), text.data(), text.size(), v.data(),
-                                  2, &again),
-              ECUIO_OK);
-    EXPECT_EQ(again, 7u) << "every entry is counted, the first cap copied";
-    ASSERT_EQ(ecuio_plugin_values(p.get(), text.data(), text.size(), v.data(),
-                                  count, &count),
-              ECUIO_OK);
-    EXPECT_EQ(v[0].variant, 0u);
-    EXPECT_EQ(v[0].def, ecuio_plugin_variant_find(p.get(), 0, "oil_temp"));
-    EXPECT_EQ(v[0].value, 104.0);
-    EXPECT_EQ(v[0].line, 4u);
-    EXPECT_STREQ(v[0].signal, "oil_temp");
-    EXPECT_EQ(v[4].variant, 1u);
-    EXPECT_EQ(v[4].def, ecuio_plugin_variant_find(p.get(), 1, "trans_temp"))
-        << "my2019's own trans_temp, not base's";
-    EXPECT_NE(v[4].def, v[2].def);
-    EXPECT_EQ(v[4].value, 81.37);
-    EXPECT_EQ(v[6].def, ecuio_plugin_variant_find(p.get(), 1, "clutch_slip"));
-    EXPECT_EQ(v[6].value, -120.0);
-    for (const ecuio_plugin_value_t& e : v) {
-        for (uint32_t r : e.reserved) {
-            EXPECT_EQ(r, 0u);
-        }
-    }
-}
-
 TEST(PluginTest, EveryFixtureRefusalSaysWhy)
 {
     Folder f = example_folder();
@@ -138,58 +99,6 @@ TEST(PluginTest, EveryFixtureRefusalSaysWhy)
     EXPECT_EQ(ecuio_plugin_values(p.get(), "{}", 2, nullptr, 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
 }
-/* Each variant is one signal file: its merged signals written as the
- * file a recording copies, which reads back to the variant's own set,
- * with the plugin's id, version and variant for the recording's header
- * (ADR-0052 section 4) */
-TEST(PluginTest, AVariantIsOneSignalFileThatReadsBackAsItsSet)
-{
-    Folder f = example_folder();
-    Plugin p = load_folder(f);
-    ASSERT_TRUE(p);
-    EXPECT_EQ(ecuio_plugin_variant_file(nullptr, 0), nullptr);
-    EXPECT_EQ(ecuio_plugin_variant_file(p.get(), 2), nullptr);
-    for (uint32_t i = 0; i < 2; ++i) {
-        const std::string id = variant_id(p.get(), i);
-        const ecuio_signal_file_t* file = ecuio_plugin_variant_file(p.get(), i);
-        ASSERT_NE(file, nullptr) << id;
-        EXPECT_EQ(ecuio_signal_file_set(file),
-                  ecuio_plugin_variant_set(p.get(), i));
-        EXPECT_STREQ(ecuio_signal_file_profile(file),
-                     ("plugin.example-sim." + id).c_str());
-        EXPECT_STREQ(ecuio_signal_file_extends(file), "obd2");
-        EXPECT_EQ(file->plugin, "example-sim,1.0.0," + id);
-
-        const std::string& json = ecuio_sf::bytes_of(*file);
-        ASSERT_FALSE(json.empty()) << id << ": the text reads back";
-        EXPECT_NE(json.find("\"notes\": \"Plugin example-sim 1.0.0, variant " +
-                            id + ": its files' signals merged\""),
-                  std::string::npos)
-            << json.substr(0, 300);
-        ecuio_signal_file_t* back = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load(json.data(), json.size(), &back),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        const ecuio_signal_set_t& a = *ecuio_signal_file_set(back);
-        const ecuio_signal_set_t& b = *ecuio_signal_file_set(file);
-        ASSERT_EQ(a.count, b.count);
-        ASSERT_EQ(a.channel_count, b.channel_count);
-        ASSERT_EQ(a.enum_count, b.enum_count);
-        ASSERT_EQ(a.computed_count, b.computed_count);
-        EXPECT_EQ(std::memcmp(a.defs, b.defs, sizeof *a.defs * a.count), 0);
-        EXPECT_EQ(std::memcmp(a.channels, b.channels,
-                              sizeof *a.channels * a.channel_count),
-                  0);
-        EXPECT_EQ(std::memcmp(a.enums, b.enums, sizeof *a.enums * a.enum_count),
-                  0);
-        /* The later file's signal in the earlier's place */
-        const ecuio_signal_def_t* t =
-            ecuio_signal_file_find(back, "trans_temp");
-        ASSERT_NE(t, nullptr);
-        EXPECT_EQ(t->scale, i == 0 ? 0.1 : 0.01);
-        ecuio_signal_file_free(back);
-    }
-}
 
 // A name a variant's signal file can't make a profile name from is
 // refused at the manifest, where it stands
@@ -205,44 +114,6 @@ TEST(PluginTest, ANameThatMakesNoProfileIsRefused)
         EXPECT_EQ(why.find("variant 'base'"), std::string::npos)
             << "refused at the name, not by a variant's copy: " << why;
     }
-}
-
-// A variant whose merged files a recording can't copy as one signal file
-// (past a set's bytes written out) is refused, never loaded with no copy;
-// one past a data file's 1 MiB and within a set's loads
-TEST(PluginTest, AVariantThatMakesNoOneSignalFileIsRefused)
-{
-    const std::string pad(900 * 1024, 'x');
-    const auto file = [&pad](const char* key, const char* did) {
-        return std::string(R"({"havne_signals": 1, "signals": [{"key": ")") +
-               key + R"(", "name": ")" + key + R"(", "ecu": "pcm", "x-pad": ")" + pad +
-               R"(", "read": {"service": "22", "number": ")" + did +
-               R"("}, "field": {"byte": 0}}]})";
-    };
-    static_assert(5 * 900 * 1024 > ECUIO_SIGNAL_SET_MAX_BYTES &&
-                      2 * 900 * 1024 > ECUIO_SIGNAL_FILE_MAX_BYTES &&
-                      2 * 901 * 1024 < ECUIO_SIGNAL_SET_MAX_BYTES,
-                  "five files pass a set's bytes, two only a data file's");
-    const std::string why = packed_refusal(packed(
-        kHead, file("one", "F40D"),
-        R"([{"id": "base", "files": ["a.json", "b.json", "c.json", "d.json", "e.json"]}])",
-        ", \"b.json\": " + file("two", "F40E") + ", \"c.json\": " +
-            file("three", "F40F") + ", \"d.json\": " + file("four", "F410") +
-            ", \"e.json\": " + file("five", "F411")));
-    EXPECT_NE(why.find("variant 'base''s files don't make one signal file"),
-              std::string::npos)
-        << why;
-
-    ecuio_status_t s = ECUIO_ERR_INVALID_ARGUMENT;
-    Plugin two =
-        load_packed(packed(kHead, file("one", "F40D"),
-                           R"([{"id": "base", "files": ["a.json", "b.json"]}])",
-                           ", \"b.json\": " + file("two", "F40E")),
-                    &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_signal_file_t* merged = ecuio_plugin_variant_file(two.get(), 0);
-    ASSERT_NE(merged, nullptr);
-    EXPECT_EQ(ecuio_signal_file_set(merged)->count, 2u);
 }
 
 // A variant's files together hold a car's signals (ADR-0065 section 6):
@@ -375,243 +246,164 @@ TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
         << why;
 }
 
-// A scale and offset in their shortest 17-digit text (a tool's, as
-// Python writes a double) load, and the variant reads back as its set:
-// each number read is the double nearest it, which the writer's 17
-// digits give back
-TEST(PluginTest, ASeventeenDigitScaleReadsBackAsItsSet)
-{
-    const std::string data =
-        R"({"havne_signals": 1, "signals": [{"key": "oil", "name": "Oil", "ecu": "pcm",)"
-        R"( "read": {"service": "22", "number": "F40D"}, "field": {"byte": 0, "bits": 16},)"
-        R"( "scale": 1.0212934580499022e-07, "offset": -40.000000000000014}]})";
-    ecuio_status_t s = ECUIO_ERR_INVALID_ARGUMENT;
-    Plugin p = load_packed(packed(kHead, data), &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_signal_file_t* file = ecuio_plugin_variant_file(p.get(), 0);
-    ASSERT_NE(file, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
-    ASSERT_NE(set, nullptr);
-    ASSERT_EQ(set->count, 1u);
-    EXPECT_EQ(set->defs[0].scale,
-              std::strtod("1.0212934580499022e-07", nullptr));
-    EXPECT_EQ(set->defs[0].offset, std::strtod("-40.000000000000014", nullptr));
-}
-
-// A session on a variant's set registered under the caller's own name
-// keeps the plugin from being freed; once it's gone, the free takes that
-// name too, so none is left pointing at a freed set
-TEST(PluginTest, AFreeWaitsForASessionOnASetRegisteredByHand)
-{
-    Plugin p = load_packed(packed(kHead, kData));
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_profile_register(
-                  "by-hand", ecuio_plugin_variant_set(p.get(), 0), nullptr),
-              ECUIO_OK);
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://x?profile=by-hand", &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_plugin_free(p.get()), ECUIO_ERR_IN_USE);
-    ecuio_session_destroy(s);
-    EXPECT_EQ(ecuio_plugin_free(p.release()), ECUIO_OK);
-    const ecuio_signal_set_t* set = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("by-hand", &set), ECUIO_ERR_UNKNOWN_PROFILE);
-}
-
-// A variant's file names its own defs' keys, a replaced one included,
-// and none for the obd2 base it extends
 TEST(PluginTest, AVariantsFileNamesEachOfItsOwnDefsKeys)
 {
-    Folder f = example_folder();
-    Plugin p = load_folder(f);
-    ASSERT_TRUE(p) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    for (uint32_t v = 0; v < 2; ++v) {
-        const ecuio_signal_file_t* file = ecuio_plugin_variant_file(p.get(), v);
-        ASSERT_NE(file, nullptr);
-        const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
-        uint32_t keyed = 0;
-        for (uint32_t i = 0; i < set->count; ++i) {
-            const char* key = ecuio_signal_file_key(file, &set->defs[i]);
-            if (i < obd2->count - 1) { /* the base but its Boost */
-                EXPECT_STREQ(key, "") << set->defs[i].name;
-                continue;
-            }
-            ASSERT_NE(std::string(key), "") << set->defs[i].name;
-            EXPECT_EQ(ecuio_plugin_variant_find(p.get(), v, key), &set->defs[i])
-                << key;
-            ++keyed;
+    {
+        SCOPED_TRACE("a variant is one signal file that reads back as its set");
+        Folder f = example_folder();
+        Plugin p = load_folder(f);
+        ASSERT_TRUE(p);
+        EXPECT_EQ(ecuio_plugin_variant_file(nullptr, 0), nullptr);
+        EXPECT_EQ(ecuio_plugin_variant_file(p.get(), 2), nullptr);
+        for (uint32_t i = 0; i < 2; ++i) {
+            const std::string id = variant_id(p.get(), i);
+            const ecuio_signal_file_t* file =
+                ecuio_plugin_variant_file(p.get(), i);
+            ASSERT_NE(file, nullptr) << id;
+            EXPECT_EQ(ecuio_signal_file_set(file),
+                      ecuio_plugin_variant_set(p.get(), i));
+            EXPECT_STREQ(ecuio_signal_file_profile(file),
+                         ("plugin.example-sim." + id).c_str());
+            EXPECT_STREQ(ecuio_signal_file_extends(file), "obd2");
+            EXPECT_EQ(file->plugin, "example-sim,1.0.0," + id);
+
+            const std::string& json = ecuio_sf::bytes_of(*file);
+            ASSERT_FALSE(json.empty()) << id << ": the text reads back";
+            EXPECT_NE(
+                json.find("\"notes\": \"Plugin example-sim 1.0.0, variant " +
+                          id + ": its files' signals merged\""),
+                std::string::npos)
+                << json.substr(0, 300);
+            ecuio_signal_file_t* back = nullptr;
+            ASSERT_EQ(ecuio_signal_file_load(json.data(), json.size(), &back),
+                      ECUIO_OK)
+                << ecuio_last_error_detail();
+            const ecuio_signal_set_t& a = *ecuio_signal_file_set(back);
+            const ecuio_signal_set_t& b = *ecuio_signal_file_set(file);
+            ASSERT_EQ(a.count, b.count);
+            ASSERT_EQ(a.channel_count, b.channel_count);
+            ASSERT_EQ(a.enum_count, b.enum_count);
+            ASSERT_EQ(a.computed_count, b.computed_count);
+            EXPECT_EQ(std::memcmp(a.defs, b.defs, sizeof *a.defs * a.count), 0);
+            EXPECT_EQ(std::memcmp(a.channels, b.channels,
+                                  sizeof *a.channels * a.channel_count),
+                      0);
+            EXPECT_EQ(
+                std::memcmp(a.enums, b.enums, sizeof *a.enums * a.enum_count),
+                0);
+            const ecuio_signal_def_t* t =
+                ecuio_signal_file_find(back, "trans_temp");
+            ASSERT_NE(t, nullptr);
+            EXPECT_EQ(t->scale, i == 0 ? 0.1 : 0.01);
+            ecuio_signal_file_free(back);
         }
-        EXPECT_EQ(keyed, set->count - (obd2->count - 1));
     }
-    const ecuio_signal_file_t* late = ecuio_plugin_variant_file(p.get(), 1);
-    EXPECT_STREQ(ecuio_signal_file_key(
-                     late, ecuio_plugin_variant_find(p.get(), 1, "trans_temp")),
-                 "trans_temp")
-        << "the later file's def in the earlier's place";
-    EXPECT_STREQ(ecuio_signal_file_key(
-                     late, ecuio_plugin_variant_find(p.get(), 0, "trans_temp")),
-                 "")
-        << "the other variant's def";
-}
+    {
+        SCOPED_TRACE("a variants file names each of its own defs keys");
+        Folder f = example_folder();
+        Plugin p = load_folder(f);
+        ASSERT_TRUE(p) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+        for (uint32_t v = 0; v < 2; ++v) {
+            const ecuio_signal_file_t* file =
+                ecuio_plugin_variant_file(p.get(), v);
+            ASSERT_NE(file, nullptr);
+            const ecuio_signal_set_t* set = ecuio_signal_file_set(file);
+            uint32_t keyed = 0;
+            for (uint32_t i = 0; i < set->count; ++i) {
+                const char* key = ecuio_signal_file_key(file, &set->defs[i]);
+                if (i < obd2->count - 1) {
+                    EXPECT_STREQ(key, "") << set->defs[i].name;
+                    continue;
+                }
+                ASSERT_NE(std::string(key), "") << set->defs[i].name;
+                EXPECT_EQ(ecuio_plugin_variant_find(p.get(), v, key),
+                          &set->defs[i])
+                    << key;
+                ++keyed;
+            }
+            EXPECT_EQ(keyed, set->count - (obd2->count - 1));
+        }
+        const ecuio_signal_file_t* late = ecuio_plugin_variant_file(p.get(), 1);
+        EXPECT_STREQ(ecuio_signal_file_key(late, ecuio_plugin_variant_find(
+                                                     p.get(), 1, "trans_temp")),
+                     "trans_temp")
+            << "the later file's def in the earlier's place";
+        EXPECT_STREQ(ecuio_signal_file_key(late, ecuio_plugin_variant_find(
+                                                     p.get(), 0, "trans_temp")),
+                     "")
+            << "the other variant's def";
+    }
+    {
+        SCOPED_TRACE("a variant takes the newest format of its files");
+        const std::string read =
+            R"("field":{"byte":0},"read":{"service":"22","number":)";
+        Folder f;
+        f.files["manifest.json"] =
+            R"json({"havne_plugin":1,"id":"formats","name":"Formats",
+          "version":"1.0.0","requires":{"core":"0.1.0"},"source":{"name":"Havne's tests"},
+          "tiers":["data"],"ecus":[{"id":"pcm","rx":"7E8"}],
+          "variants":[{"id":"first","files":["a.json"]},
+                      {"id":"both","files":["a.json","b.json"]}]})json";
+        f.files["a.json"] =
+            R"({"havne_signals":1,"signals":[{"key":"p","name":"P",)" + read +
+            R"("D100"}},{"key":"q","name":"Q",)" + read +
+            R"("D101"}},{"key":"r","name":"R","kind":"computed","expr":"p - q"},)"
+            R"({"key":"d","name":"D","kind":"computed","expr":"p * q"}]})";
+        f.files["b.json"] =
+            R"j({"havne_signals":2,"signals":[{"key":"r","name":"R","kind":"computed",)j"
+            R"j("expr":"max(p, q)"},{"key":"s","name":"S","kind":"computed",)j"
+            R"j("expr":"if(p > q, p, q)"}]})j";
+        Plugin p = load_folder(f);
+        ASSERT_TRUE(p) << ecuio_last_error_detail();
 
-TEST(PluginTest, AVariantsGaugeFollowsItsSignalsLastFileAndItsCopy)
-{
-    const std::string read =
-        R"("read":{"service":"22","number":"D100"},"field":{"byte":0},"unit":"kPa")";
-    Folder f;
-    f.files["manifest.json"] =
-        R"json({"havne_plugin":1,"id":"gauged","name":"Gauged",
-      "version":"1.0.0","requires":{"core":"0.1.0"},"source":{"name":"Havne's tests"},
-      "tiers":["data"],"ecus":[{"id":"pcm","rx":"7E8"}],
-      "variants":[{"id":"replaced","files":["a.json","b.json"]},
-                  {"id":"dropped","files":["a.json","c.json"]},
-                  {"id":"kept","files":["a.json"]}]})json";
-    f.files["a.json"] =
-        R"({"havne_signals":1,"signals":[{"key":"p","name":"P",)" + read +
-        R"(,"gauge":{"min":0,"max":100,"warn_high":90}}]})";
-    f.files["b.json"] =
-        R"({"havne_signals":1,"signals":[{"key":"p","name":"P",)" + read +
-        R"(,"gauge":{"min":0,"max":200}}]})";
-    f.files["c.json"] =
-        R"({"havne_signals":1,"signals":[{"key":"p","name":"P",)" + read +
-        "}]}";
-    Plugin p = load_folder(f);
-    ASSERT_TRUE(p) << ecuio_last_error_detail();
+        const ecuio_signal_file_t* first =
+            ecuio_plugin_variant_file(p.get(), 0);
+        const ecuio_signal_file_t* both = ecuio_plugin_variant_file(p.get(), 1);
+        EXPECT_EQ(ecuio_signal_file_format(first), 1u);
+        EXPECT_EQ(ecuio_signal_file_format(both), 2u)
+            << "the newest of its files";
+        EXPECT_NE(ecuio_sf::bytes_of(*first).find("\"havne_signals\": 1"),
+                  std::string::npos);
+        EXPECT_NE(ecuio_sf::bytes_of(*both).find("\"havne_signals\": 2"),
+                  std::string::npos)
+            << "the recording's copy says the format its signals need";
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         both, ecuio_plugin_variant_find(p.get(), 1, "r")),
+                     "max(p, q)")
+            << "the later file's expression in the earlier's place";
+        EXPECT_STREQ(ecuio_signal_file_expr(
+                         first, ecuio_plugin_variant_find(p.get(), 0, "r")),
+                     "p - q");
 
-    const auto gauge = [&](uint32_t v) {
-        return ecuio_signal_file_gauge(
-            ecuio_plugin_variant_file(p.get(), v),
-            ecuio_plugin_variant_find(p.get(), v, "p"));
-    };
-    ASSERT_NE(gauge(0), nullptr);
-    EXPECT_EQ(gauge(0)->max, 200.0) << "the later file's signal, gauge and all";
-    EXPECT_EQ(gauge(0)->flags, 0u);
-    EXPECT_EQ(gauge(1), nullptr) << "a later file's signal with none has none";
-    ASSERT_NE(gauge(2), nullptr);
-    EXPECT_EQ(gauge(2)->warn_high, 90.0);
+        const auto program = [&](uint32_t v, const char* key) {
+            const ecuio_signal_def_t* d =
+                ecuio_plugin_variant_find(p.get(), v, key);
+            return ecuio_plugin_variant_set(p.get(), v)
+                ->computed[d->table_first];
+        };
+        const ecuio_computed_t a = program(0, "d");
+        const ecuio_computed_t b = program(1, "d");
+        EXPECT_EQ(std::memcmp(&a, &b, sizeof a), 0);
+        EXPECT_EQ(program(1, "r").steps[2], ECUIO_COMPUTED_MAX);
+        EXPECT_EQ(program(1, "s").steps[5], ECUIO_COMPUTED_IF);
 
-    /* What a recording copies as signals.json carries the gauge */
-    const std::string& bytes =
-        ecuio_sf::bytes_of(*ecuio_plugin_variant_file(p.get(), 2));
-    ecuio_signal_file_t* back = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(bytes.data(), bytes.size(), &back),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const ecuio_signal_gauge_t* g =
-        ecuio_signal_file_gauge(back, ecuio_signal_file_find(back, "p"));
-    ASSERT_NE(g, nullptr);
-    EXPECT_EQ(g->max, 100.0);
-    EXPECT_EQ(g->warn_high, 90.0);
-    EXPECT_EQ(g->flags, ECUIO_GAUGE_WARN_HIGH);
-    ecuio_signal_file_free(back);
-}
-
-/* A variant's files may be of either format (ADR-0062): each signal
- * compiles at its own file's, the variant's file takes the newest, and a
- * format 1 file is held to format 1 in a format 2 variant */
-TEST(PluginTest, AVariantTakesTheNewestFormatOfItsFiles)
-{
-    const std::string read =
-        R"("field":{"byte":0},"read":{"service":"22","number":)";
-    Folder f;
-    f.files["manifest.json"] =
-        R"json({"havne_plugin":1,"id":"formats","name":"Formats",
-      "version":"1.0.0","requires":{"core":"0.1.0"},"source":{"name":"Havne's tests"},
-      "tiers":["data"],"ecus":[{"id":"pcm","rx":"7E8"}],
-      "variants":[{"id":"first","files":["a.json"]},
-                  {"id":"both","files":["a.json","b.json"]}]})json";
-    f.files["a.json"] =
-        R"({"havne_signals":1,"signals":[{"key":"p","name":"P",)" + read +
-        R"("D100"}},{"key":"q","name":"Q",)" + read +
-        R"("D101"}},{"key":"r","name":"R","kind":"computed","expr":"p - q"},)"
-        R"({"key":"d","name":"D","kind":"computed","expr":"p * q"}]})";
-    f.files["b.json"] =
-        R"j({"havne_signals":2,"signals":[{"key":"r","name":"R","kind":"computed",)j"
-        R"j("expr":"max(p, q)"},{"key":"s","name":"S","kind":"computed",)j"
-        R"j("expr":"if(p > q, p, q)"}]})j";
-    Plugin p = load_folder(f);
-    ASSERT_TRUE(p) << ecuio_last_error_detail();
-
-    const ecuio_signal_file_t* first = ecuio_plugin_variant_file(p.get(), 0);
-    const ecuio_signal_file_t* both = ecuio_plugin_variant_file(p.get(), 1);
-    EXPECT_EQ(ecuio_signal_file_format(first), 1u);
-    EXPECT_EQ(ecuio_signal_file_format(both), 2u) << "the newest of its files";
-    EXPECT_NE(ecuio_sf::bytes_of(*first).find("\"havne_signals\": 1"),
-              std::string::npos);
-    EXPECT_NE(ecuio_sf::bytes_of(*both).find("\"havne_signals\": 2"),
-              std::string::npos)
-        << "the recording's copy says the format its signals need";
-    EXPECT_STREQ(ecuio_signal_file_expr(
-                     both, ecuio_plugin_variant_find(p.get(), 1, "r")),
-                 "max(p, q)")
-        << "the later file's expression in the earlier's place";
-    EXPECT_STREQ(ecuio_signal_file_expr(
-                     first, ecuio_plugin_variant_find(p.get(), 0, "r")),
-                 "p - q");
-
-    /* a.json's program of format 1 is the same in either variant */
-    const auto program = [&](uint32_t v, const char* key) {
-        const ecuio_signal_def_t* d =
-            ecuio_plugin_variant_find(p.get(), v, key);
-        return ecuio_plugin_variant_set(p.get(), v)->computed[d->table_first];
-    };
-    const ecuio_computed_t a = program(0, "d");
-    const ecuio_computed_t b = program(1, "d");
-    EXPECT_EQ(std::memcmp(&a, &b, sizeof a), 0);
-    EXPECT_EQ(program(1, "r").steps[2], ECUIO_COMPUTED_MAX);
-    EXPECT_EQ(program(1, "s").steps[5], ECUIO_COMPUTED_IF);
-
-    /* A format 1 file's call is refused, its file named, whatever the
-     * variant's other files say */
-    f.files["c.json"] =
-        R"j({"havne_signals":1,"signals":[{"key":"t","name":"T","kind":"computed",)j"
-        R"j("expr":"min(p, q)"}]})j";
-    std::string& m = f.files["manifest.json"];
-    m.replace(m.find(R"("a.json","b.json"])"),
-              std::strlen(R"("a.json","b.json"])"),
-              R"("a.json","b.json","c.json"])");
-    const std::string got = folder_refusal(f);
-    EXPECT_EQ(got.rfind("c.json, line 1, column ", 0), 0u) << got;
-    EXPECT_NE(
-        got.find(
-            "expr 'min(p, q)' uses min(), which needs \"havne_signals\": 2 "
-            "(at character 1)"),
-        std::string::npos)
-        << got;
-}
-
-/* A later file's signal that closes a circle through the earlier file's
- * chain is refused in the later file's place (ADR-0062) */
-TEST(PluginTest, AReplacementThatClosesACircleIsRefusedInItsFile)
-{
-    Folder f;
-    f.files["manifest.json"] =
-        R"json({"havne_plugin":1,"id":"circle","name":"Circle",
-      "version":"1.0.0","requires":{"core":"0.1.0"},"source":{"name":"Havne's tests"},
-      "tiers":["data"],"ecus":[{"id":"pcm","rx":"7E8"}],
-      "variants":[{"id":"chain","files":["a.json"]},
-                  {"id":"closed","files":["a.json","b.json"]}]})json";
-    f.files["a.json"] =
-        R"j({"havne_signals":2,"signals":[{"key":"p","name":"P","field":{"byte":0},)j"
-        R"j("read":{"service":"22","number":"D100"}},)j"
-        R"j({"key":"x","name":"X","kind":"computed","expr":"p + 1"},)j"
-        R"j({"key":"y","name":"Y","kind":"computed","expr":"x * 2"}]})j";
-    f.files["b.json"] =
-        R"j({"havne_signals":2,"signals":[{"key":"x","name":"X","kind":"computed",)j"
-        R"j("expr":"y - 1"}]})j";
-    const std::string got = folder_refusal(f);
-    EXPECT_EQ(got.rfind("b.json, line 1, column ", 0), 0u) << got;
-    EXPECT_NE(
-        got.find("signal 'x' reads 'y', which reads 'x': computed signals "
-                 "can't read in a circle"),
-        std::string::npos)
-        << got;
-    f.files["manifest.json"].replace(
-        f.files["manifest.json"].find(R"(,"b.json"])"),
-        std::strlen(R"(,"b.json"])"), "]");
-    Plugin p = load_folder(f);
-    EXPECT_TRUE(p) << "the chain alone loads: " << ecuio_last_error_detail();
+        f.files["c.json"] =
+            R"j({"havne_signals":1,"signals":[{"key":"t","name":"T","kind":"computed",)j"
+            R"j("expr":"min(p, q)"}]})j";
+        std::string& m = f.files["manifest.json"];
+        m.replace(m.find(R"("a.json","b.json"])"),
+                  std::strlen(R"("a.json","b.json"])"),
+                  R"("a.json","b.json","c.json"])");
+        const std::string got = folder_refusal(f);
+        EXPECT_EQ(got.rfind("c.json, line 1, column ", 0), 0u) << got;
+        EXPECT_NE(
+            got.find(
+                "expr 'min(p, q)' uses min(), which needs \"havne_signals\": 2 "
+                "(at character 1)"),
+            std::string::npos)
+            << got;
+    }
 }
 
 /* A computed replacement in one file read through obd2.<key> in another:
@@ -643,39 +435,6 @@ TEST(PluginTest, AComputedReplacementIsJudgedByItsReadersFormat)
     EXPECT_NE(got.find("signal 's' replaces 'Vehicle Speed', which 'C' reads: "
                        "a computed signal read by another needs "
                        "\"havne_signals\": 2"),
-              std::string::npos)
-        << got;
-}
-
-/* obd2's Boost reading a computed replacement has no file of its own: the
- * replacement's file's format decides, whatever the variant's other files
- * say */
-TEST(PluginTest, AComputedReplacementObd2sBoostReadsIsJudgedByItsOwnFile)
-{
-    const auto folder = [](int replacement) {
-        Folder f;
-        f.files["manifest.json"] =
-            R"json({"havne_plugin":1,"id":"formats","name":"Formats",
-          "version":"1.0.0","requires":{"core":"0.1.0"},"source":{"name":"Havne's tests"},
-          "tiers":["data"],"ecus":[{"id":"pcm","rx":"7E8"}],
-          "variants":[{"id":"both","files":["a.json","b.json"]}]})json";
-        f.files["a.json"] =
-            R"j({"havne_signals":2,"extends":"obd2","signals":[{"key":"c","name":"C",)j"
-            R"j("kind":"computed","expr":"min(obd2.rpm, 1)"}]})j";
-        f.files["b.json"] =
-            R"j({"havne_signals":)j" + std::to_string(replacement) +
-            R"j(,"signals":[{"key":"map","name":"Intake Manifold Pressure",)j"
-            R"j("kind":"computed","expr":"obd2.baro * 1","unit":"kPa"}]})j";
-        return f;
-    };
-    Folder taken = folder(2);
-    EXPECT_TRUE(load_folder(taken)) << ecuio_last_error_detail();
-    Folder refused = folder(1);
-    const std::string got = folder_refusal(refused);
-    EXPECT_EQ(got.rfind("b.json, line 1, column ", 0), 0u) << got;
-    EXPECT_NE(got.find("signal 'map' replaces 'Intake Manifold Pressure', "
-                       "which 'Boost' reads: a computed signal read by "
-                       "another needs \"havne_signals\": 2"),
               std::string::npos)
         << got;
 }

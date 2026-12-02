@@ -1,6 +1,7 @@
 // File/layer: fuzz/fuzz_sim.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: fuzz_sim
 
+#include "fuzz_sim_gateway.h"
 #include "sim_ecu.h"
 
 #include <stddef.h>
@@ -55,6 +56,13 @@ void check_timing(const ecuio_sim_timing::timings& t)
     }
 }
 
+/* The extended or the programming session: where security and memory
+ * answer */
+bool in_session(const ecuio_sim_session& s)
+{
+    return s.extended || s.programming;
+}
+
 /* What the node's session and security access must hold after a reply
  * to req: a key is accepted only when it is its level's own, in the
  * extended session, and the gated DID answers only while unlocked */
@@ -65,7 +73,7 @@ void check_security(const ecuio_sim_session& s, const uint8_t* req, size_t len,
         const ecuio_sim_security_level* l =
             ecuio_sim_security_find(static_cast<uint8_t>(reply[1] - 1));
         uint8_t want[sizeof l->seed];
-        if (l == nullptr || !s.extended || len != 2u + l->bytes) {
+        if (l == nullptr || !in_session(s) || len != 2u + l->bytes) {
             abort();
         }
         ecuio_sim_security_key(l->seed, l->bytes, want);
@@ -75,10 +83,118 @@ void check_security(const ecuio_sim_session& s, const uint8_t* req, size_t len,
         }
     }
     if (n >= 3 && reply[0] == 0x62 && reply[1] == 0xD2 && reply[2] == 0x10 &&
-        (!s.extended || s.security.unlocked == 0)) {
+        (!in_session(s) || s.security.unlocked == 0)) {
         abort();
     }
-    if (s.security.unlocked != 0 && !s.extended) {
+    if (s.extended && s.programming) {
+        abort();
+    }
+    if (s.security.unlocked != 0 && !in_session(s)) {
+        abort();
+    }
+}
+
+/* What an upload's replies must hold, was the memory's state before the
+ * request: a 75 opens one only while none is open, a 76 hands over the
+ * open one's next bytes under its counter and never past what was
+ * asked, and a 77 ends one with nothing left */
+void check_upload(const ecuio_sim_session& s, const ecuio_sim_memory& was,
+                  const uint8_t* reply, uint32_t n)
+{
+    const bool open = in_session(s) && s.security.unlocked != 0;
+    if (n >= 1 && reply[0] == 0x75 &&
+        (!open || was.uploading || n != 4 || !s.memory.uploading ||
+         s.memory.left == 0)) {
+        abort();
+    }
+    if (n >= 1 && reply[0] == 0x76) {
+        if (!open || !was.uploading || n < 3 || n > was.faults.block ||
+            n - 2 > was.left || reply[1] != was.counter ||
+            s.memory.left != was.left - (n - 2)) {
+            abort();
+        }
+        for (uint32_t i = 0; i + 2 < n; ++i) {
+            if (reply[2 + i] != ecuio_sim_memory_byte(s.memory, was.next + i)) {
+                abort();
+            }
+        }
+    }
+    if (n >= 1 && reply[0] == 0x77 &&
+        (!in_session(s) || !was.uploading || was.left != 0 || n != 1)) {
+        abort();
+    }
+    if (s.memory.uploading && !in_session(s)) {
+        abort();
+    }
+}
+
+/* What the node's memory must hold after a reply to req: a region's
+ * bytes are answered only in the extended session while unlocked, to a
+ * read inside the region, and are the region's own at that address; an
+ * identification DID answers only in the session */
+void check_memory(const ecuio_sim_session& s, const uint8_t* req, size_t len,
+                  const uint8_t* reply, uint32_t n)
+{
+    if (n >= 1 && reply[0] == 0x63) {
+        if (!in_session(s) || s.security.unlocked == 0 || len < 4 ||
+            req[0] != 0x23) {
+            abort();
+        }
+        const size_t a = req[1] & 0x0F;
+        const size_t z = req[1] >> 4;
+        if (a < 1 || a > 4 || z < 1 || z > 4 || len != 2 + a + z) {
+            abort();
+        }
+        uint64_t address = 0;
+        uint64_t size = 0;
+        for (size_t i = 0; i < a; ++i) {
+            address = (address << 8) | req[2 + i];
+        }
+        for (size_t i = 0; i < z; ++i) {
+            size = (size << 8) | req[2 + a + i];
+        }
+        const auto inside = [&](uint64_t from, uint64_t bytes) {
+            return address >= from && address + size <= from + bytes;
+        };
+        const bool code = s.programming && inside(ECUIO_SIM_MEMORY_CODE_ADDRESS,
+                                                  ECUIO_SIM_MEMORY_CODE_BYTES);
+        if (size == 0 || n != 1 + size ||
+            (!inside(ECUIO_SIM_MEMORY_ADDRESS, ECUIO_SIM_MEMORY_BYTES) &&
+             !code)) {
+            abort();
+        }
+        for (uint64_t i = 0; i < size; ++i) {
+            if (reply[1 + i] !=
+                ecuio_sim_memory_byte(s.memory,
+                                      static_cast<uint32_t>(address + i))) {
+                abort();
+            }
+        }
+    }
+    if (n >= 3 && reply[0] == 0x62 && reply[1] == 0xD2 &&
+        (reply[2] == 0x20 || reply[2] == 0x21) && !in_session(s)) {
+        abort();
+    }
+}
+
+void check_kernel(const ecuio_sim_session& s, bool was_running,
+                  const uint8_t* req, size_t len, const uint8_t* reply,
+                  uint32_t n)
+{
+    const ecuio_sim_kernel& k = s.kernel;
+    if (!k.on) {
+        if (k.running || k.downloading || (n >= 1 && reply[0] == 0x74)) {
+            abort();
+        }
+        return;
+    }
+    if (n >= 1 && reply[0] == 0x71 &&
+        (!k.running || k.faults.storm || k.faults.refuse)) {
+        abort();
+    }
+    if (n >= 1 && (reply[0] == 0x63 || reply[0] == 0x75) && s.programming &&
+        ecuio_sim_memory_asks_code(req, static_cast<uint32_t>(len)) &&
+        !was_running) {
         abort();
     }
 }
@@ -86,9 +202,9 @@ void check_security(const ecuio_sim_session& s, const uint8_t* req, size_t len,
 /* The ECU answering the requests in data as a node on a bus does: each
  * a length byte (bits 0-3, and bit 5 for 16 more) then that many bytes,
  * a tick of the car after each; with no recording the node has a
- * session and its security access (sim.cpp's order: the session's
- * services, then the ECU's). Its replies' bytes, run together, into
- * out. */
+ * session, its security access and its memory (sim.cpp's order: the
+ * session's services, then the ECU's); a functional request changes
+ * none of them. Its replies' bytes, run together, into out. */
 void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
          const uint8_t* data, size_t size, std::string* out)
 {
@@ -96,6 +212,9 @@ void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
     e.config = config;
     e.recording = rec;
     ecuio_sim_session session;
+    session.memory.vin = rec == nullptr ? e.config.vin : nullptr;
+    session.kernel.on = config.kernel;
+    session.kernel.faults = config.kernel_faults;
     ecuio_sim_counts counts;
     size_t at = 0;
     while (at < size) {
@@ -109,10 +228,18 @@ void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
         memset(reply, 0xEE, sizeof reply);
         uint32_t n = 0;
         bool handled = false;
+        const uint8_t unlocked = session.security.unlocked;
+        const uint8_t seed_out = session.security.seed_out;
+        const bool extended = session.extended;
+        const bool programming = session.programming;
+        const ecuio_sim_memory was = session.memory;
+        const bool running = session.kernel.running;
+        const bool to_kernel =
+            len > 0 && ecuio_sim_kernel_service(session.kernel, data + at);
         if (!functional && rec == nullptr) {
-            n = ecuio_sim_session_answer(session, true, e.time_us, data + at,
-                                         static_cast<uint32_t>(len), reply,
-                                         &handled);
+            n = ecuio_sim_session_answer(session, true, true, e.time_us,
+                                         data + at, static_cast<uint32_t>(len),
+                                         reply, &handled);
         }
         if (!handled) {
             n = ecuio_sim_answer(e, session, data + at,
@@ -123,6 +250,21 @@ void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
         }
         if (rec == nullptr) {
             check_security(session, data + at, len, reply, n);
+            check_memory(session, data + at, len, reply, n);
+            if (!to_kernel) {
+                check_upload(session, was, reply, n);
+            }
+            check_kernel(session, running, data + at, len, reply, n);
+        }
+        if (functional && (session.security.unlocked != unlocked ||
+                           session.security.seed_out != seed_out ||
+                           session.extended != extended ||
+                           session.programming != programming ||
+                           session.memory.uploading != was.uploading ||
+                           session.memory.left != was.left ||
+                           (n > 0 && (reply[0] == 0x63 || reply[0] == 0x75 ||
+                                      reply[0] == 0x76 || reply[0] == 0x77)))) {
+            abort();
         }
         if (n > 0) {
             const bool negative = reply[0] == 0x7F;
@@ -177,7 +319,21 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             abort();
         }
         if (r == ecuio_sim_uri_result::ok) {
+            fuzz_sim_gateway::check_config(config);
             check_timing(config.timing);
+            const ecuio_sim_memory_faults& m = config.memory;
+            const uint32_t periods[] = {m.cut, m.flip,   m.relock,
+                                        m.seq, m.refuse, m.ident};
+            for (const uint32_t every : periods) {
+                if (every > ECUIO_SIM_MEMORY_FAULT_MAX) {
+                    abort();
+                }
+            }
+            if (m.block == 0 || m.block > ECUIO_SIM_MEMORY_BLOCK_MAX ||
+                m.moving_at >= ECUIO_SIM_MEMORY_BYTES ||
+                (m.moving_at != 0 && !m.moving)) {
+                abort();
+            }
         }
         /* Each aim one 11-bit module's, its period as a fault's */
         for (uint32_t i = 0;
@@ -201,6 +357,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     config.faults.stalled = (data[0] >> 7) & 1;
     ++data;
     --size;
+    if (size > 0 && data[0] == 'G') {
+        fuzz_sim_gateway::fuzz(data, size);
+        return 0;
+    }
+    if (size > 1 && data[0] == 'K') {
+        config.kernel = true;
+        config.kernel_faults.once = (data[1] & 1) != 0;
+        config.kernel_faults.storm = (data[1] & 2) != 0;
+        config.kernel_faults.silent = (data[1] & 4) != 0;
+        config.kernel_faults.refuse = (data[1] & 8) != 0;
+        data += 2;
+        size -= 2;
+    }
     /* 'R' next: a recording first, then the requests. Its frames: a
      * count byte, then each a length byte (0-15), a flags byte (bit 0 an
      * ID other than the engine ECU's, the rest the frame's flags' low

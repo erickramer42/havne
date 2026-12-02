@@ -7,6 +7,7 @@
 // Public headers only: what any program linking core can do.
 
 #include "condition_lines.h"
+#include "consent_lines.h"
 #include "diagnostics_line.h"
 #include "timing_line.h"
 #include "view_lines.h"
@@ -15,6 +16,7 @@
 #include "refused_signals.h"
 #include "scan_line.h"
 #include "signal_file_lines.h"
+#include "together.h"
 
 #include "partial_file.h"
 #include "profile_source.h"
@@ -117,13 +119,101 @@ const char* backend_name(uint32_t backend)
     }
 }
 
+// The session info's flags a reader can't tell from the rest
+void flag_keys(cli::Line& l, const ecuio_session_info_t& info)
+{
+    if (info.flags & ECUIO_SESSION_INFO_PENDING_OFF) {
+        l.key("pending_off");
+        l.raw("true");
+    }
+    if (info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY) {
+        l.key("listen_only");
+        l.raw("true");
+    }
+    if (info.flags & ECUIO_SESSION_INFO_PICK_ONLY) {
+        l.key("pick_only");
+        l.raw("true");
+    }
+}
+
+// A live session says whether the host is held awake for it
+void awake_key(cli::Line& l, const ecuio_session_t* session,
+               const ecuio_session_info_t& info)
+{
+    if (session_live(info)) {
+        uint32_t awake = 0;
+        (void)ecuio_session_get_awake(session, &awake);
+        l.key("awake");
+        l.raw(awake != 0 ? "true" : "false");
+    }
+}
+
 } // namespace
+
+bool session_live(const ecuio_session_info_t& info)
+{
+    return info.backend == ECUIO_BACKEND_ELM327 ||
+           info.backend == ECUIO_BACKEND_J2534_SURROGATE ||
+           info.backend == ECUIO_BACKEND_SOCKETCAN;
+}
+
+namespace {
+
+// stream's and log's hold on the host's idle sleep: a refusal is one
+// standard-error line and the run goes on
+void keep_host_awake(ecuio_session_t* session,
+                     const ecuio_session_info_t& info, bool allow_sleep)
+{
+    if (allow_sleep || !session_live(info)) {
+        return;
+    }
+    const ecuio_status_t st = ecuio_session_keep_awake(
+        session, ECUIO_AWAKE_SYSTEM, "havne-cli: reading a vehicle");
+    if (st != ECUIO_OK) {
+        const char* detail = ecuio_last_error_detail();
+        std::fprintf(stderr, "havne-cli: couldn't keep the host awake: %s\n",
+                     *detail != '\0' ? detail : ecuio_status_string(st));
+    }
+}
+
+} // namespace
+
+void write_held_session(Output& out, ecuio_session_t* session,
+                        const ecuio_session_info_t& info, bool allow_sleep)
+{
+    keep_host_awake(session, info, allow_sleep);
+    write_session(out, session, info);
+}
+
+bool open_started(Output& out, const char* uri, ecuio_session_t** session,
+                  ecuio_session_info_t* info)
+{
+    std::string detail;
+    ecuio_status_t st = create_within(out, uri, session, &detail);
+    if (st != ECUIO_OK) {
+        write_error(out, st, detail.c_str());
+        return false;
+    }
+    std::memset(info, 0, sizeof *info);
+    ecuio_session_get_info(*session, info);
+    write_session(out, *session, *info);
+    out.flush();
+    install_handlers();
+    st = ecuio_session_start(*session);
+    if (st != ECUIO_OK) {
+        write_error(out, st);
+        ecuio_session_destroy(*session);
+        *session = nullptr;
+        return false;
+    }
+    return true;
+}
 
 void write_session(Output& out, const ecuio_session_t* session,
                    const ecuio_session_info_t& info)
 {
-    char buf[4096];
-    cli::Line l(buf, sizeof buf);
+    BigLine b(4096 + together_keys_bytes());
+    cli::Line& l = b.line;
     l.raw("{\"type\":\"session\"");
     l.key("backend");
     l.string(backend_name(info.backend), SIZE_MAX);
@@ -162,17 +252,13 @@ void write_session(Output& out, const ecuio_session_t* session,
         l.key("api_version");
         l.string(info.api_version, sizeof info.api_version);
     }
-    if (info.flags & ECUIO_SESSION_INFO_PENDING_OFF) {
-        l.key("pending_off");
-        l.raw("true");
-    }
-    if (info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY) {
-        l.key("listen_only");
-        l.raw("true");
-    }
-    if (info.flags & ECUIO_SESSION_INFO_PICK_ONLY) {
-        l.key("pick_only");
-        l.raw("true");
+    flag_keys(l, info);
+    awake_key(l, session, info);
+    together_keys(l);
+    if (g_session_consent.applied) {
+        l.key("consent");
+        cli::session_consent(l, g_session_consent.fingerprint,
+                             g_session_consent.given_utc);
     }
     if (info.backend == ECUIO_BACKEND_REPLAY) {
         l.key("replay");
@@ -197,6 +283,7 @@ void write_session(Output& out, const ecuio_session_t* session,
     }
     l.ch('}');
     write_line(out, l);
+    write_together_notes(out);
 }
 
 namespace {
@@ -211,24 +298,6 @@ void write_diagnostics(Output& out, const ecuio_channel_diagnostics_t& d)
 }
 
 } // namespace
-
-// The latest model year a VIN can carry (ADR-0043): this year plus one,
-// the bridge's bound too
-uint32_t latest_model_year()
-{
-    const std::time_t now = std::time(nullptr);
-    std::tm utc{};
-#ifdef _WIN32
-    if (gmtime_s(&utc, &now) != 0) {
-        return 0;
-    }
-#else
-    if (gmtime_r(&now, &utc) == nullptr) {
-        return 0;
-    }
-#endif
-    return static_cast<uint32_t>(utc.tm_year + 1900 + 1);
-}
 
 // A line for each ECU whose identity has settled since the last call
 // (vin_line.h): generations holds each channel's last written. Ahead of
@@ -245,7 +314,7 @@ void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
         if (c == 0 && cli::vehicle_due(id, vehicle)) {
             char buf[512];
             cli::Line l(buf, sizeof buf);
-            cli::vehicle_line(l, id, latest_model_year());
+            cli::vehicle_line(l, id, ecuio_latest_model_year());
             write_line(out, l);
         }
         if ((id.flags & ECUIO_IDENTITY_COMPLETE) &&
@@ -253,7 +322,7 @@ void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
             generations[c] = id.generation;
             char buf[4096];
             cli::Line l(buf, sizeof buf);
-            cli::identity_line(l, id, latest_model_year());
+            cli::identity_line(l, id, ecuio_latest_model_year());
             write_line(out, l);
         }
     }
@@ -320,7 +389,7 @@ uint32_t session_model_year(const ecuio_session_t* session)
     if (ecuio_session_get_channel_identity(session, 0, &id) != ECUIO_OK ||
         ecuio_identity_vin(&id, vin, sizeof vin) != ECUIO_OK ||
         vin[0] == '\0' ||
-        ecuio_vin_decode(vin, latest_model_year(), &v) != ECUIO_OK) {
+        ecuio_vin_decode(vin, ecuio_latest_model_year(), &v) != ECUIO_OK) {
         return 0;
     }
     return v.model_year;

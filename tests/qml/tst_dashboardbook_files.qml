@@ -49,12 +49,9 @@ DashboardBookKit {
         compare(r.problem, "otherform")
         compare(r.form, "phone")
         compare(r.doc, DashboardBook.builtIn("desktop"), "the built-in layout stands in")
-    }
-
-    function test_anExportOfADocumentThatDoesNotReadBackIsRefused() {
-        const doc = book()
-        doc.pages[0].cells[0].w = 0
-        compare(DashboardBook.exportText(doc, "desktop", []), "")
+        const unreadable = book()
+        unreadable.pages[0].cells[0].w = 0
+        compare(DashboardBook.exportText(unreadable, "desktop", []), "")
         compare(DashboardBook.exportText(book(), "tablet", []), "")
         compare(DashboardBook.exportText(book(), "desktop", "x"), "")
         compare(DashboardBook.exportText(book(), "desktop", [{ name: "a", sha256: "short" }]), "")
@@ -170,9 +167,6 @@ DashboardBookKit {
         verify(files.every(DashboardBook.fileFits))
         compare(DashboardBook.exportText(book(), "desktop", files), "")
         verify(DashboardBook.exportText(book(), "desktop", files.slice(0, 4)) !== "", "a few of them fit")
-    }
-
-    function test_aTextPastTheFilesBoundIsDamaged() {
         const text = DashboardBook.exportText(book(), "desktop", [])
         const padded = text.slice(0, -1) + ',"pad":"' + "x".repeat(DashboardBook.maxBytes
                                                                  + DashboardBook.fileKeysBytes) + '"}'
@@ -267,25 +261,16 @@ DashboardBookKit {
                     verify(c.refs.every(r => /^id:[0-9]+$/.test(r)), p.key + ": " + c.refs)
             }
         }
-    }
-
-    function test_theTemperaturesPresetHasOutsideAirAndCatalyst() {
         for (const form of ["phone", "desktop"]) {
             const labels = DashboardBook.presetPage("temperatures", form).cells.map(c => c.label)
             verify(labels.indexOf("Outside air") >= 0 && labels.indexOf("Catalyst") >= 0, form)
         }
-    }
-
-    function test_theShowcaseShowsEveryDrawingOnce() {
         for (const form of ["phone", "desktop"]) {
             const kinds = DashboardBook.presetPage("showcase", form).cells.map(c => c.kind)
             for (const k of ["shift-light", "analog", "ring", "bar", "segments", "sparkline",
                              "seven-segment", "digital"])
                 verify(kinds.indexOf(k) >= 0, form + " has " + k)
         }
-    }
-
-    function test_aPresetThatIsntOneReadsNull() {
         compare(DashboardBook.presetText("nope", "phone"), "")
         compare(DashboardBook.presetText("standard", "tablet"), "")
         compare(DashboardBook.presetPage("../standard", "phone"), null)
@@ -298,19 +283,16 @@ DashboardBookKit {
         compare(DashboardBook.insertPages(d, 1, [page]).pages.map(p => p.name), ["Engine", "Track", "New"])
         compare(DashboardBook.insertPages(d, -1, [page]).pages.map(p => p.name), ["New", "Engine", "Track"])
         compare(d.pages.length, 2, "the argument is untouched")
-    }
-
-    function test_insertPagesIsRefusedWholeOrNotAtAll() {
-        const d = book()
-        const page = { name: "New", cells: [] }
-        compare(DashboardBook.insertPages(d, 2, [page]), d, "no such place")
-        compare(DashboardBook.insertPages(d, 0, []), d, "no pages")
-        compare(DashboardBook.insertPages(d, 0, [{ name: "", cells: [] }]), d, "a page that doesn't read back")
-        let full = d
+        const whole = book()
+        const empty = { name: "New", cells: [] }
+        compare(DashboardBook.insertPages(whole, 2, [empty]), whole, "no such place")
+        compare(DashboardBook.insertPages(whole, 0, []), whole, "no pages")
+        compare(DashboardBook.insertPages(whole, 0, [{ name: "", cells: [] }]), whole, "a page that doesn't read back")
+        let full = whole
         while (full.pages.length < DashboardBook.maxPages)
             full = DashboardEdit.addPage(full, "P" + full.pages.length)
-        compare(DashboardBook.insertPages(full, 0, [page]), full, "past the form's pages")
-        compare(DashboardBook.insertPages(d, 0, [page, page]).pages.length, 4, "several at once")
+        compare(DashboardBook.insertPages(full, 0, [empty]), full, "past the form's pages")
+        compare(DashboardBook.insertPages(whole, 0, [empty, empty]).pages.length, 4, "several at once")
     }
 
     function test_replacePageKeepsItsNameAndTakesTheCells() {
@@ -336,9 +318,6 @@ DashboardBookKit {
             verify(!DashboardBook.matchesPreset({ name: "x", cells: [] }, form))
             verify(!DashboardBook.matchesPreset(null, form))
         }
-    }
-
-    function test_aPresetOfTheOtherFormIsNotThisFormsPage() {
         verify(!DashboardBook.matchesPreset(DashboardBook.presetPage("standard", "phone"), "desktop"))
     }
 

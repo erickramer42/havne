@@ -2,6 +2,7 @@
 // Testing: HARNESS: IsoTpConformanceTest (test_vcan)
 
 #include "isotp.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -192,21 +193,8 @@ bool send_to_kernel(int raw, const std::vector<uint8_t>& msg,
     return true;
 }
 
-class IsoTpConformanceTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class IsoTpConformanceTest : public vcan_bus::RequireBus
+{};
 
 /* Too big for a stack (isotp.h): kept off it */
 isotp_rx& fresh_rx()
@@ -238,6 +226,20 @@ TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
         EXPECT_EQ(receive_from_kernel(raw.get(), rx, t0), msg) << n << " bytes";
         EXPECT_EQ(rx.dropped, 0u) << n;
         EXPECT_EQ(rx.malformed, 0u) << n;
+    }
+    {
+        /* slower than N_Cr (150 ms): dropped */
+        vcan_bus::Fd k = peer(0, 0, 200u * 1000u * 1000u);
+        vcan_bus::Fd raw = tester();
+        ASSERT_TRUE(k.ok() && raw.ok());
+        isotp_rx& rx = fresh_rx();
+        const std::vector<uint8_t> msg = counting(20);
+        const steady::time_point t0 = steady::now();
+        ASSERT_EQ(::write(k.get(), msg.data(), msg.size()),
+                  static_cast<ssize_t>(msg.size()));
+        EXPECT_TRUE(receive_from_kernel(raw.get(), rx, t0).empty());
+        EXPECT_EQ(rx.dropped, 1u);
+        EXPECT_EQ(rx.completed, 0u);
     }
 }
 
@@ -281,21 +283,4 @@ TEST_F(IsoTpConformanceTest, CoresSenderKeepsTheKernelsBlockSizeAndStmin)
         EXPECT_EQ(blocks, c.bs == 0 ? 1u : (cfs + c.bs - 1) / c.bs)
             << "bs " << int(c.bs);
     }
-}
-
-/* A sender slower than N_Cr (150 ms between Consecutive Frames, ISO
- * 15765-4): core's timed receiver drops the message */
-TEST_F(IsoTpConformanceTest, ASenderSlowerThanNcrIsDropped)
-{
-    vcan_bus::Fd k = peer(0, 0, 200u * 1000u * 1000u);
-    vcan_bus::Fd raw = tester();
-    ASSERT_TRUE(k.ok() && raw.ok());
-    isotp_rx& rx = fresh_rx();
-    const std::vector<uint8_t> msg = counting(20);
-    const steady::time_point t0 = steady::now();
-    ASSERT_EQ(::write(k.get(), msg.data(), msg.size()),
-              static_cast<ssize_t>(msg.size()));
-    EXPECT_TRUE(receive_from_kernel(raw.get(), rx, t0).empty());
-    EXPECT_EQ(rx.dropped, 1u);
-    EXPECT_EQ(rx.completed, 0u);
 }

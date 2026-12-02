@@ -8,9 +8,13 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "ecuio/operation.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
+#include "conversation_registry.h"
+#include "security_store_owner.h"
 #include "frame_decoder.h"
+#include "host_awake.h"
 #include "profile_hold.h"
 #include "pull_queue.h"
 #include "recorder.h"
@@ -47,15 +51,86 @@ struct ecuio_test_talk_slot {
     ecuio_talk_result result;
 };
 
+/* The worker's alone: a run asks (want moves on), the transport serves
+ * between requests (served catches up). source: attach found a way. */
+struct ecuio_battery_slot {
+    uint32_t want = 0;
+    uint32_t served = 0;
+    uint32_t mv = 0;
+    bool source = false;
+    bool got = false;
+};
+
+/* The worker's alone: a run adds, the transport writes between requests */
+struct ecuio_run_lines {
+    static constexpr uint32_t kMost = 2 * ECUIO_MAX_CHANNELS + 8;
+    uint32_t count = 0;
+    char text[kMost][127] = {};
+};
+
+struct ecuio_session_talk; /* conversation_bind.h */
+void ecuio_session_talk_free(ecuio_session_talk* t) noexcept;
+
+namespace ecuio_operation {
+struct session_run; /* operation_session.h */
+}
+void ecuio_operation_free(ecuio_operation::session_run* o) noexcept;
+
+/* reports under support_mutex, asked, taken and mask under mutex;
+ * askable is attach's */
+struct ecuio_session_codes {
+    std::vector<ecuio_module_codes_t> reports;
+    std::mutex mutex;
+    uint32_t asked[ECUIO_MAX_CHANNELS] = {};
+    uint32_t taken[ECUIO_MAX_CHANNELS] = {};
+    uint8_t mask[ECUIO_MAX_CHANNELS] = {};
+    std::atomic<uint32_t> diag_channels{0}; /* bit c: channel c's re-read */
+    bool askable = false;
+};
+
 struct ecuio_session {
     /* The registry's set, held from create (profile_hold.h); first, so
      * it's released after every member that reads the set */
     ecuio_profile_hold profile_hold;
+    /* The set's plugin's conversation part (conversation_registry.h),
+     * taken with the hold; NULL for none */
+    ecuio_conversation_part_ref conversation;
+    /* The part bound at start (conversation_bind.h): its instances freed
+     * at close once the worker joined, its reports at destroy; NULL when
+     * nothing is bound */
+    std::unique_ptr<ecuio_session_talk, void (*)(ecuio_session_talk*)> talk{
+        nullptr, ecuio_session_talk_free};
+    /* A run of one of the plugin's operations (operation_session.h): made
+     * at the first start under conversation_mutex and kept until destroy.
+     * operation_live is the same object for the worker, set once. */
+    std::unique_ptr<ecuio_operation::session_run,
+                    void (*)(ecuio_operation::session_run*)>
+        operation{nullptr, ecuio_operation_free};
+    std::atomic<ecuio_operation::session_run*> operation_live{nullptr};
+    /* Held across each conversation call (the unlock, the getters, the
+     * bind's hand-over and close's release); never by a worker */
+    mutable std::mutex conversation_mutex;
+    /* The security store a bind hands the conversations, set before
+     * start; empty for none */
+    ecuio_security::store_ref conversation_store;
+    /* The store's fallback name for the car (ecuio_session_security_store),
+     * used when the module gives no serial and the car no VIN */
+    std::string security_label;
+    /* A consent applied before start (ecuio_session_apply_consent): the
+     * record's fingerprint and second, the caller's alone until start */
+    uint8_t consent_fingerprint[32] = {};
+    uint64_t consent_given_utc = 0;
     std::atomic<bool> closed{false};
     /* The worker was started: a start after it is the transport's no-op,
      * and the session_start probe marks the first only (ADR-0034 section 4).
      * The session's one caller alone reads and writes it. */
     bool started = false;
+    /* The consent create found (consent_gate.h), or apply's; read at the
+     * bind */
+    bool conversation_consent = false;
+    bool consent_applied = false; /* the fingerprint and second above hold */
+    /* The link is one no car is on (SocketCAN's vcan), set by attach */
+    bool no_car_bus = false;
     /* started's copy for any thread: the conditions' states judge what the
      * session gets only once it runs */
     std::atomic<bool> ran{false};
@@ -94,6 +169,9 @@ struct ecuio_session {
     mutable std::mutex condition_states_mutex;
     std::vector<ecuio_condition_state_t> condition_states;
     uint32_t condition_states_generation = 0;
+    /* A bit for each channel whose declared session a consent allows
+     * (apply's, before start) */
+    uint32_t declared_allowed = 0;
     /* Set with the states: each condition's signal terms' def ids and its
      * join, for the getter's ECUIO_CONDITION_WHY_NOT_RECEIVED (count 0 for
      * one the bind left unavailable), and its terms sampled since the
@@ -151,6 +229,12 @@ struct ecuio_session {
      * afterwards (ecuio_session_get_module) */
     std::vector<uint32_t> module_rx;
     std::vector<uint32_t> module_tx;
+    /* Each declared module's parts a consent can name, create's */
+    struct declared_print {
+        uint32_t rx = 0;
+        uint8_t fingerprint[32] = {};
+    };
+    std::vector<declared_print> declared_prints;
     /* Each module's support, identity (ADR-0021) and diagnostics
      * (ADR-0037), sized with the modules: the count and rx_ids set by
      * attach, the rest by the worker, all under the mutex
@@ -164,13 +248,22 @@ struct ecuio_session {
      * that reads diagnostics asks again when it moves
      * (ecuio_take_diag_request) */
     std::atomic<uint32_t> diag_requests{0};
-    /* ecuio_session_clear_diagnostics's requests, per channel, from any
-     * thread: the generation the caller saved, then the count moved on;
-     * a worker that reads diagnostics takes each new one
-     * (ecuio_take_clear_requests) */
-    std::unique_ptr<std::atomic<uint32_t>[]> clear_generation;
-    std::unique_ptr<std::atomic<uint32_t>[]> clear_flags;
-    std::unique_ptr<std::atomic<uint32_t>[]> clear_requests;
+    ecuio_session_codes codes;
+    /* ecuio_session_clear_diagnostics_set's request, from any thread,
+     * under clear_mutex: its targets and flags, the requests made, and
+     * the last one the worker has seen to its end
+     * (ecuio_take_clear_requests); a request runs while the two differ */
+    std::mutex clear_mutex;
+    ecuio_clear_target_t clear_targets[ECUIO_MAX_CHANNELS] = {};
+    uint32_t clear_count = 0;
+    uint32_t clear_flags = 0;
+    uint8_t clear_service = 0x04; /* 14: ecuio_session_clear_module_codes */
+    bool operation_starting = false; /* ecuio_clear_hold */
+    uint32_t clear_groups[ECUIO_MAX_CHANNELS] = {};
+    uint32_t clear_requests = 0;
+    uint32_t clear_ended = 0;
+    ecuio_battery_slot battery;
+    ecuio_run_lines run_lines;
     /* ecuio_session_set_focus's picks (ADR-0056 section 2): the ids in the
      * caller's order and one byte per def (1 picked), under the mutex;
      * focus_generation moves with each call and a requesting worker takes
@@ -204,6 +297,33 @@ struct ecuio_session {
     /* One byte per def, sized with focus_askable: 1 for a def the focus the
      * worker took leaves unasked (ecuio_focus_unasked), under the mutex */
     std::vector<uint8_t> focus_unasked;
+    /* The modules the picks and the attached conditions read (ADR-0065
+     * step 5's READ, ecuio_modules_wanted), worked out with them under
+     * the mutex before focus_generation moves: one bit per module, and
+     * those modules in the order of their first pick */
+    uint32_t focus_modules = 0;
+    uint8_t focus_module_order[ECUIO_MAX_CHANNELS] = {};
+    uint32_t focus_module_count = 0;
+    /* The modules that answered the start's emissions probe (RANGE,
+     * request_probe.h), a bit each; every module when no probe ran (the
+     * mock, ?poll=). Set by attach, read-only afterwards. */
+    uint32_t module_range = UINT32_MAX;
+    /* The modules closed and those with no room, a bit each, as the
+     * requesting worker's last take left them (ecuio_take_modules); a
+     * recording's attach reads them for its header. None for a transport
+     * that sends no request. */
+    std::atomic<uint32_t> modules_closed{0};
+    std::atomic<uint32_t> modules_no_room{0};
+    /* The publishing worker's alone: each module's session as last recorded */
+    uint8_t session_said[ECUIO_MAX_CHANNELS] = {};
+    uint16_t session_lost_said[ECUIO_MAX_CHANNELS] = {};
+    /* a flash's modules left part-written, or held by a journal at start;
+     * a recovery clears its own */
+    std::atomic<uint32_t> part_written{0};
+    /* ecuio_session_journal_folder's, set before start */
+    std::string journal_folder;
+    /* each module's, under support_mutex */
+    ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
     /* The URI create was given, for a recording's header */
     std::string uri;
     /* A replay's: its source's frame flags line (ADR-0049 section 2),
@@ -224,6 +344,9 @@ struct ecuio_session {
     uint32_t queue_count = 0;
     uint32_t value_queues = 0;
     ecuio_test_talk_slot test_talk;
+    /* The host held awake (host_awake.h): the caller's claim and core's
+     * own, released at close after the detach */
+    ecuio_awake_state awake;
 };
 
 #endif /* ECUIO_SESSION_H */

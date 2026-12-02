@@ -58,8 +58,9 @@ enum class adapter { j2534, socketcan, elm327 };
 // the rest are the 2026-11-09 baseline's and the 2026-11-03 tap's
 struct adapter_model {
     adapter kind = adapter::j2534;
-    int64_t write_us = 1500;   /* J2534: a write through the surrogate */
-    int64_t deliver_us = 1000; /* J2534: the last frame to the engine */
+    int64_t write_us = 600;        /* J2534: a write through the surrogate */
+    int64_t deliver_us = 480;      /* J2534: the last frame to the engine, */
+    int64_t deliver_p99_us = 8000; /* drawn: its P50 and P99 */
     bool hold = true;         /* J2534: ?hold= (j2534_hold.h) */
     /* J2534: Known Issue #42 through the VX, a Single Frame reply ending
      * while another module's segmented reply is on the bus (its First
@@ -76,15 +77,16 @@ struct adapter_model {
     int64_t command_us = 500;
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
-    /* The VX in ELM mode: a multi-frame reply's prompt this long after its
-     * last frame, the count digit or not (ADR-0056's appendix of
-     * 2026-11-08); 0 for an adapter that keeps the digit */
+    /* The VX in ELM mode before firmware 1.1.10.426: a multi-frame reply's
+     * prompt this long after its last frame, the count digit or not
+     * (ADR-0056's appendix of 2026-11-08); 0 for an adapter that keeps the
+     * digit */
     int64_t late_prompt_us = 0;
 };
 
 // The MX+ over Bluetooth, fitted to the car (docs/bench-sessions/
-// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB at 115,200
-// baud (10 bits a character), uncalibrated
+// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB on firmware
+// 1.1.10.426, fitted to the simulated car on the desk bus (2026-11-29)
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
@@ -99,8 +101,8 @@ inline adapter_model vx_elm_mode()
     adapter_model m;
     m.kind = adapter::elm327;
     m.link_us = 500;
-    m.char_us = 87;
-    m.late_prompt_us = 100000;
+    m.char_us = 10;
+    m.command_us = 600;
     return m;
 }
 
@@ -134,6 +136,10 @@ struct bench_result {
     cli::SummaryTally tally{nullptr};
     std::vector<int64_t> sent_us;
     std::vector<uint32_t> sent_chan; /* each request's channel */
+    std::vector<uint8_t> sent_sid;   /* and its service */
+    /* each channel's report at the run's end, as its worker publishes it
+     * (the session, ADR-0060's state and counts among the rest) */
+    std::vector<ecuio_channel_support_t> support;
     uint64_t timeouts = 0;
     uint64_t cuts = 0;    /* ELM327: replies the prompt ended early */
     uint64_t headers = 0; /* ELM327: AT SH switches */
@@ -188,15 +194,16 @@ inline void filter_bitmap(uint8_t* data, uint32_t len,
     std::memcpy(data + 2, bits, 4);
 }
 
-// The test car's engine ECU: the Service 01 PIDs its bitmaps list to 0x60
-// (docs/bench-sessions/2026-10-22-vehicle.md), 0x60 the last read
+// The test car's engine ECU: the Service 01 PIDs its six bitmaps list
+// (docs/bench-sessions/2026-10-25-vehicle.md)
 inline std::vector<uint8_t> test_car_pids()
 {
     std::vector<uint8_t> pids;
-    const uint8_t bitmaps[3][4] = {{0xFE, 0x7F, 0xA8, 0x13},
-                                   {0xA0, 0x17, 0xF0, 0x11},
-                                   {0xFE, 0xD0, 0x8C, 0x81}};
-    for (uint32_t b = 0; b < 3; ++b) {
+    const uint8_t bitmaps[6][4] = {
+        {0xFE, 0x7F, 0xA8, 0x13}, {0xA0, 0x17, 0xF0, 0x11},
+        {0xFE, 0xD0, 0x8C, 0x81}, {0x63, 0x08, 0x00, 0x01},
+        {0x00, 0x04, 0x00, 0x0D}, {0x04, 0x00, 0x00, 0x00}};
+    for (uint32_t b = 0; b < 6; ++b) {
         for (uint32_t k = 0; k < 32; ++k) {
             if (bitmaps[b][k / 8] & (0x80u >> (k % 8))) {
                 pids.push_back(static_cast<uint8_t>(b * 0x20 + k + 1));
@@ -285,6 +292,17 @@ private:
         uint32_t frames_left = 0; /* its Consecutive Frames still to come */
     };
 
+    int64_t deliver_delay()
+    {
+        const adapter_model& m = m_cfg.model;
+        if (m.deliver_p99_us <= m.deliver_us) {
+            return m.deliver_us;
+        }
+        sim_timing t;
+        t.p50_us = m.deliver_us;
+        t.p99_us = m.deliver_p99_us;
+        return sim_timing_draw(t, m_host_rng);
+    }
     void at(int64_t t, kind what, uint32_t slot = 0)
     {
         m_events.push(event{t, m_seq++, what, slot});
@@ -338,6 +356,7 @@ private:
     j2534_hold m_hold; /* J2534: the worker's hold, holding no row before
                         * the first look */
     std::vector<std::mt19937_64> m_rng; /* one for each channel's module */
+    std::mt19937_64 m_host_rng;
     std::priority_queue<event, std::vector<event>, std::greater<event>>
         m_events;
     std::vector<flight> m_flights;
@@ -412,6 +431,7 @@ inline bool bench::open(std::string* why)
     for (uint32_t c = 0; c < m_engine->chan_count; ++c) {
         m_rng.push_back(sim_timing_rng(m_cfg.timing.seed, m_rx[c]));
     }
+    m_host_rng = sim_timing_rng(m_cfg.timing.seed, 0);
     m_result.tally = cli::SummaryTally(set, m_cfg.picks);
     m_result.asked.assign(m_engine->chan_count, 0);
     m_result.answered.assign(m_engine->chan_count, 0);
@@ -462,6 +482,13 @@ inline bench_result bench::run()
             on_deliver(ev);
             break;
         }
+    }
+    for (uint32_t c = 0; c < m_engine->chan_count; ++c) {
+        uint32_t published = m_engine->chans[c].generation + 1;
+        ecuio_publish_support(m_session, *m_engine, c, m_rx[c], published);
+        ecuio_channel_support_t s{};
+        (void)ecuio_session_get_channel_support(m_session, c, &s);
+        m_result.support.push_back(s);
     }
     return std::move(m_result);
 }
@@ -533,6 +560,7 @@ inline void bench::send(uint32_t c, int32_t r, int64_t now)
     m_flights.push_back(std::move(f));
     m_result.sent_us.push_back(now);
     m_result.sent_chan.push_back(c);
+    m_result.sent_sid.push_back(len > 0 ? pdu[0] : 0);
     ++m_result.asked[c];
     at(now, request, static_cast<uint32_t>(m_flights.size() - 1));
 }
@@ -616,7 +644,7 @@ inline void bench::on_reply_frame(const event& ev)
             ++m_result.lost; /* never delivered: the engine's wait runs out */
             return;
         }
-        at(end + m_cfg.model.deliver_us, deliver, ev.slot);
+        at(end + deliver_delay(), deliver, ev.slot);
     } else if (!f.cut) {
         at(f.line_at, deliver, ev.slot); /* read as its last line arrives */
     }

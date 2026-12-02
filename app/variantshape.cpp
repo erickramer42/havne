@@ -1,5 +1,5 @@
 // File/layer: app/variantshape.cpp | Qt6 Core, app layer, C++17
-// Testing: BRIDGE: BridgeTest.VariantShape* (test_bridge, tests/test_bridge_variantshape.cpp); QML: QmlTest.settings_rows
+// Testing: BRIDGE: BridgeTest.VariantShape* (test_bridge, tests/test_bridge_variantshape.cpp); QML: QmlTest.components
 
 #include "variantshape.h"
 

@@ -2,6 +2,7 @@
 // Testing: HARNESS: SocketCanFaultTest, SocketCanRequestTest (test_vcan)
 
 #include "test_vcan_requests_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -156,37 +157,17 @@ protected:
 
 } // namespace
 
-/* The test car's own replies: the probe walks its bitmaps, its PIDs
- * pack into segmented replies through core's ISO-TP, and every reply
- * reaches the session as the car sent it */
-TEST_F(SocketCanFaultTest, TheTestCarsRepliesAnswerARequestingSession)
-{
-    FaultRun r;
-    ASSERT_NO_FATAL_FAILURE(run({}, &r));
-    expect_in_step(r);
-    EXPECT_EQ(r.silent + r.late + r.bad_sequence + r.stalled, 0u);
-}
-
-/* A Consecutive Frame out of sequence, and one later than N_Cr: the
- * message is never delivered, its pack fails and the next is asked;
- * the frames after it start nothing */
-TEST_F(SocketCanFaultTest, ABrokenSegmentedReplyIsNeverDelivered)
-{
-    vcan_bus::RecordingEcu::Faults f;
-    f.bad_sequence_every = 4;
-    f.stalled_every = 7;
-    FaultRun r;
-    ASSERT_NO_FATAL_FAILURE(run(f, &r));
-    expect_in_step(r);
-    EXPECT_GE(r.bad_sequence, kSegmented / 4);
-    EXPECT_GE(r.stalled, kSegmented / 8);
-}
-
 /* No reply, and a reply after the engine's wait: the request times out
  * and the next goes out; the late reply is delivered but answers
  * nothing, so a late refusal drops no PID */
 TEST_F(SocketCanFaultTest, SilenceAndLateRepliesLeaveTheSessionInStep)
 {
+    FaultRun clean;
+    ASSERT_NO_FATAL_FAILURE(run({}, &clean));
+    expect_in_step(clean);
+    EXPECT_EQ(clean.silent + clean.late + clean.bad_sequence + clean.stalled,
+              0u)
+        << "the test car's own replies break nothing";
     vcan_bus::RecordingEcu::Faults f;
     f.silent_every = 5;
     f.late_every = 7;

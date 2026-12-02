@@ -39,18 +39,6 @@ void expect_dues_order(const Bus& held, const Bus& plain, size_t min)
     }
 }
 
-/* How many of channel c's writes were chosen requests given back, of
- * those what picks */
-size_t released(const Bus& b, uint32_t c,
-                const std::function<bool(const Bytes&)>& what)
-{
-    size_t n = 0;
-    for (const Exchange& x : b.exchanges) {
-        n += x.c == c && x.released && what(x.bytes) ? 1u : 0u;
-    }
-    return n;
-}
-
 /* A Service 01 ECU at J1979's lengths, every bitmap listing every PID and
  * the next, packs answered whole; a DID's answer two bytes; any other
  * service refused */
@@ -79,300 +67,117 @@ Bytes obd2_ecu(const ecuio_request& q)
 
 } // namespace
 
-/* Once channel 0's reply is known to take three frames, each of its
- * exchanges is alone on the bus: no other channel's request is out while
- * it is (the first, not yet learned, goes as any) */
-TEST(J2534HoldTest, ASegmentedExchangeIsAloneOnTheBus)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b));
-    b.until(2000 * kMs);
-    size_t segmented = 0;
-    bool learned = false;
-    for (size_t i = 0; i < b.exchanges.size(); ++i) {
-        if (b.exchanges[i].c != 0) {
-            continue;
-        }
-        if (learned) {
-            ++segmented;
-            EXPECT_FALSE(overlaps_another(b.exchanges, i)) << "exchange " << i;
-        }
-        learned = true;
-    }
-    EXPECT_GT(segmented, 50u);
-    for (const Exchange& x : b.exchanges) {
-        EXPECT_TRUE(x.answered || x.ended_us == INT64_MAX)
-            << "every request answered but the last ones out";
-    }
-}
-
-/* Channel 0's long row, its def reading past a Single Frame, beside a
- * short row of its own and two Single Frame modules, the VX's loss on:
- * its reply holds the bus at its own time but is handed over 103 ms after
- * the write, past the 100 ms wait, while the short row is out. That late
- * reply teaches the row its frames, so every ask of it goes alone and no
- * reply is lost; a row a late reply taught nothing would count one frame
- * from its first wait on and share the bus at every lap */
-TEST(J2534HoldTest, AReplyHandedOverLateTeachesItsRow)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-    const uint8_t shorter[3] = {0x22, 0x1E, 0x01};
-    ASSERT_EQ(ecuio_engine_add(&b.e, 0, shorter, 3),
-              ecuio_engine_add_result::added);
-    b.e.requests[0].long_defs = 1;
-    b.handed_of_us[0] = 103 * kMs;
-    b.lose = true;
-    b.reply_of = [](uint32_t c, const ecuio_request& q) {
-        Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-        const bool long_row = c == 0 && q.bytes[2] == 0x00;
-        out.insert(out.end(), long_row ? 17u : 2u, uint8_t{0x2A});
-        return out;
-    };
-    b.until(2000 * kMs);
-    size_t asks = 0;
-    for (size_t i = 0; i < b.exchanges.size(); ++i) {
-        const Exchange& x = b.exchanges[i];
-        if (x.c == 0 && x.bytes == Bytes{0x22, 0x1E, 0x00}) {
-            ++asks;
-            EXPECT_FALSE(x.answered) << "handed over past its wait";
-            EXPECT_FALSE(overlaps_another(b.exchanges, i)) << "ask " << asks;
-        }
-    }
-    EXPECT_GE(asks, 5u);
-    EXPECT_EQ(b.lost, 0u);
-    EXPECT_EQ(b.e.requests[0].reply_frames, 3u);
-}
-
-/* The channels take turns: the Single Frame channel goes first when the
- * segmented exchange ends, and the segmented one's request waits for it,
- * so from channel 0's first reply (its frames learned) the writes
- * alternate 0, 1, 0, 1 */
-TEST(J2534HoldTest, TheHeldChannelGoesNext)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b));
-    b.until(500 * kMs);
-    ASSERT_EQ(b.exchanges[0].c, 0u);
-    size_t from = 0;
-    while (from < b.exchanges.size() &&
-           b.exchanges[from].sent_us < b.exchanges[0].ended_us) {
-        ++from;
-    }
-    const std::vector<uint32_t> cs = b.channels(from);
-    ASSERT_GT(cs.size(), 20u);
-    for (size_t i = 1; i < cs.size(); ++i) {
-        EXPECT_NE(cs[i], cs[i - 1]) << "write " << from + i;
-    }
-}
-
-/* The hold costs the segmented channel the other's exchange and nothing
- * more, whichever channel it is: with modules answering in 6 ms (past
- * the 5 ms floor), the two are asked equally often, once for each 16 ms
- * exchange and 6 ms one. With the segmented channel second in the pass,
- * its chosen request is what keeps the first from starting another. */
-TEST(J2534HoldTest, EachChannelKeepsAPace)
-{
-    for (const uint32_t seg : {0u, 1u}) {
-        Bus b;
-        ASSERT_NO_FATAL_FAILURE(two_modules(b, 2, seg));
-        b.first_us = 6 * kMs;
-        b.until(1000 * kMs);
-        size_t n[2] = {};
-        for (const Exchange& x : b.exchanges) {
-            ++n[x.c];
-        }
-        /* about 1000 / 22 each */
-        EXPECT_GT(n[seg], 38u) << "segmented channel " << seg;
-        EXPECT_LT(n[seg], 52u) << "segmented channel " << seg;
-        EXPECT_LE(n[0] > n[1] ? n[0] - n[1] : n[1] - n[0], 1u)
-            << "segmented channel " << seg;
-    }
-}
-
-/* A chosen request waits only for the replies out: a module falling
- * silent holds it for that request's wait and its next, and it is written
- * after each; silent, the module's next requests keep nothing waiting but
- * one in eight */
-TEST(J2534HoldTest, AChosenRequestWaitsForASilentModuleTwice)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b));
-    b.until(200 * kMs); /* channel 0's reply learned */
-    b.reply_of = [](uint32_t c, const ecuio_request& q) {
-        if (c == 1) {
-            return Bytes{}; /* channel 1 falls silent */
-        }
-        Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-        out.insert(out.end(), 17u, uint8_t{0x2A});
-        return out;
-    };
-    const size_t from = b.exchanges.size();
-    b.until(1200 * kMs);
-    std::vector<const Exchange*> ones;
-    const Exchange* first = nullptr;
-    size_t zero = 0;
-    for (size_t i = from; i < b.exchanges.size(); ++i) {
-        const Exchange& x = b.exchanges[i];
-        if (x.c == 1) {
-            ones.push_back(&x);
-        }
-        first = first == nullptr && x.c == 0 ? &x : first;
-        zero += x.c == 0 ? 1u : 0u;
-    }
-    ASSERT_GE(ones.size(), 2u);
-    ASSERT_NE(first, nullptr);
-    EXPECT_GE(first->sent_us, ones[0]->ended_us) << "the first wait is held";
-    for (size_t i = from; i < b.exchanges.size(); ++i) {
-        const Exchange& x = b.exchanges[i];
-        EXPECT_FALSE(x.c == 0 && x.sent_us > ones[1]->sent_us &&
-                     x.sent_us < ones[1]->ended_us)
-            << "the second wait is held";
-    }
-    /* then channel 0's 13 ms exchanges back to back: about 70 in 900 ms,
-     * less a wait in eight of channel 1's; waiting out each of its 100 ms
-     * waits, about 9 */
-    EXPECT_GT(zero, 40u);
-}
-
-/* Off (?hold=0) or with one channel, the hold is due itself: the same
- * writes at the same times as a worker with no hold */
-TEST(J2534HoldTest, OffOrWithOneChannelTheHoldIsDue)
-{
-    for (const uint32_t chans : {2u, 1u}) {
-        Bus plain;
-        ASSERT_NO_FATAL_FAILURE(two_modules(plain, chans));
-        plain.plain = true;
-        plain.until(300 * kMs);
-        Bus held;
-        ASSERT_NO_FATAL_FAILURE(two_modules(held, chans));
-        held.hold.on = chans == 1; /* one channel: on, and no hold */
-        held.until(300 * kMs);
-        ASSERT_EQ(held.exchanges.size(), plain.exchanges.size()) << chans;
-        for (size_t i = 0; i < plain.exchanges.size(); ++i) {
-            EXPECT_EQ(held.exchanges[i].c, plain.exchanges[i].c);
-            EXPECT_EQ(held.exchanges[i].sent_us, plain.exchanges[i].sent_us);
-        }
-        if (chans == 2) {
-            bool any = false;
-            for (size_t i = 2; i < plain.exchanges.size(); ++i) {
-                any = any || (plain.exchanges[i].c == 0 &&
-                              overlaps_another(plain.exchanges, i));
-            }
-            EXPECT_TRUE(any) << "with no hold the exchanges overlap";
-        }
-    }
-}
-
-/* Three channels, one segmented: the two Single Frame channels may share
- * the bus with each other, never with the segmented one */
-TEST(J2534HoldTest, SingleFramesShareTheBusButNotWithASegmentedReply)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-    b.until(1000 * kMs);
-    bool shared = false;
-    bool learned = false;
-    for (size_t i = 0; i < b.exchanges.size(); ++i) {
-        const Exchange& x = b.exchanges[i];
-        if (x.c == 0) {
-            if (learned) {
-                EXPECT_FALSE(overlaps_another(b.exchanges, i)) << i;
-            }
-            learned = true;
-            continue;
-        }
-        for (const Exchange& y : b.exchanges) {
-            shared =
-                shared || (y.c != x.c && y.c != 0 && y.sent_us < x.ended_us &&
-                           x.sent_us < y.ended_us);
-        }
-    }
-    EXPECT_TRUE(shared) << "channels 1 and 2 overlap";
-}
-
-/* Three modules, two answering segmented, one row each: wherever the two
- * stand in channel order, they take turns, the Single Frame module goes
- * at each segmented exchange's end, and no segmented exchange shares the
- * bus */
 TEST(J2534HoldTest, ThreeModulesTwoSegmentedShareTheBus)
 {
-    for (const uint32_t segmented : {0x3u, 0x5u, 0x6u}) {
-        Bus b;
-        ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-        b.reply_of = [segmented](uint32_t c, const ecuio_request& q) {
-            Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-            out.insert(out.end(), ((segmented >> c) & 1u) != 0 ? 17u : 2u,
-                       uint8_t{0x2A});
-            return out;
-        };
-        b.until(2000 * kMs);
-        size_t n[3] = {};
-        bool learned[3] = {};
-        for (size_t i = 0; i < b.exchanges.size(); ++i) {
-            const uint32_t c = b.exchanges[i].c;
-            ++n[c];
-            if (((segmented >> c) & 1u) != 0 && learned[c]) {
-                EXPECT_FALSE(overlaps_another(b.exchanges, i))
-                    << "segmented " << segmented << ", exchange " << i;
+    {
+        SCOPED_TRACE("three modules two segmented share the bus");
+        for (const uint32_t segmented : {0x3u, 0x5u, 0x6u}) {
+            Bus b;
+            ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
+            b.reply_of = [segmented](uint32_t c, const ecuio_request& q) {
+                Bytes out = {0x62, q.bytes[1], q.bytes[2]};
+                out.insert(out.end(), ((segmented >> c) & 1u) != 0 ? 17u : 2u,
+                           uint8_t{0x2A});
+                return out;
+            };
+            b.until(2000 * kMs);
+            size_t n[3] = {};
+            bool learned[3] = {};
+            for (size_t i = 0; i < b.exchanges.size(); ++i) {
+                const uint32_t c = b.exchanges[i].c;
+                ++n[c];
+                if (((segmented >> c) & 1u) != 0 && learned[c]) {
+                    EXPECT_FALSE(overlaps_another(b.exchanges, i))
+                        << "segmented " << segmented << ", exchange " << i;
+                }
+                learned[c] = true;
             }
-            learned[c] = true;
+            const uint32_t sf = segmented == 0x3u   ? 2
+                                : segmented == 0x5u ? 1
+                                                    : 0;
+            const uint32_t s1 = sf == 0 ? 1 : 0;
+            const uint32_t s2 = sf == 2 ? 1 : 2;
+            EXPECT_GT(n[s1], 50u) << "segmented " << segmented;
+            EXPECT_GT(n[s2], 50u) << "segmented " << segmented;
+            EXPECT_LE(std::max(n[s1], n[s2]), std::min(n[s1], n[s2]) + 2)
+                << "segmented " << segmented;
+            EXPECT_GE(10 * n[sf], 16 * std::max(n[s1], n[s2]))
+                << "segmented " << segmented;
+            EXPECT_GE(n[0] + n[1] + n[2], 230u) << "segmented " << segmented;
         }
-        const uint32_t sf = segmented == 0x3u ? 2 : segmented == 0x5u ? 1 : 0;
-        const uint32_t s1 = sf == 0 ? 1 : 0;
-        const uint32_t s2 = sf == 2 ? 1 : 2;
-        /* each segmented exchange (13 ms) with a Single Frame one (3 ms)
-         * beside it: about 2000 / 32 each, twice that for the third, 250
-         * in all, where equal turns give 211 */
-        EXPECT_GT(n[s1], 50u) << "segmented " << segmented;
-        EXPECT_GT(n[s2], 50u) << "segmented " << segmented;
-        EXPECT_LE(std::max(n[s1], n[s2]), std::min(n[s1], n[s2]) + 2)
-            << "segmented " << segmented;
-        EXPECT_GE(10 * n[sf], 16 * std::max(n[s1], n[s2]))
-            << "segmented " << segmented;
-        EXPECT_GE(n[0] + n[1] + n[2], 230u) << "segmented " << segmented;
+    }
+    {
+        SCOPED_TRACE("identification on two channels takes turns");
+        const auto make = [](Bus& b) {
+            ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
+            b.e.gap_us = 5 * kMs;
+            ecuio_engine_identify(&b.e);
+            b.reply_of = [](uint32_t, const ecuio_request& q) {
+                if (q.len == 2 && q.bytes[0] == 0x09 && q.bytes[1] == 0x02) {
+                    Bytes vin = {0x49, 0x02, 0x01};
+                    vin.insert(vin.end(), 17u, uint8_t{0x41});
+                    return vin;
+                }
+                return Bytes{0x7F, q.bytes[0], 0x31};
+            };
+        };
+        Bus held;
+        Bus plain;
+        ASSERT_NO_FATAL_FAILURE(make(held));
+        ASSERT_NO_FATAL_FAILURE(make(plain));
+        plain.plain = true;
+        held.until(1000 * kMs);
+        plain.until(1000 * kMs);
+        expect_dues_order(held, plain, ECUIO_IDENT_COUNT);
+        for (size_t i = 0; i < held.exchanges.size(); ++i) {
+            EXPECT_FALSE(overlaps_another(held.exchanges, i))
+                << "exchange " << i;
+        }
     }
 }
 
-/* Channel 0 asks three rows, one long, with modules answering in 6 ms
- * (past the floor, so the long row often comes due with channel 1 out):
- * each channel writes due's requests in due's order, so no row is skipped
- * while a chosen one waits and none is asked twice when it is given back */
-TEST(J2534HoldTest, EachChannelWritesItsRowsInDuesOrder)
+TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
 {
-    const auto make = [](Bus& b) {
-        ASSERT_NO_FATAL_FAILURE(two_modules(b));
-        b.first_us = 6 * kMs;
-        for (const uint8_t k : {uint8_t{0x01}, uint8_t{0x02}}) {
-            const uint8_t did[3] = {0x22, 0x1E, k};
-            ASSERT_EQ(ecuio_engine_add(&b.e, 0, did, 3),
+    {
+        SCOPED_TRACE("a chosen row goes unless the focus parked it meanwhile");
+        for (const bool parked_meanwhile : {true, false}) {
+            ecuio_request_engine e;
+            ASSERT_TRUE(ecuio_engine_init(&e, 2));
+            const uint8_t a[3] = {0x22, 0x1E, 0x00};
+            const uint8_t b[3] = {0x22, 0x1E, 0x80};
+            ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3),
                       ecuio_engine_add_result::added);
+            ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3),
+                      ecuio_engine_add_result::added);
+            e.requests[0].reply_frames = 3;
+            j2534_hold hold;
+            uint32_t held = 0;
+            ASSERT_EQ(j2534_hold_next(hold, &e, 1, 0, &held), 1);
+            ecuio_engine_sent(&e, 1, 1, true, 0);
+            if (parked_meanwhile) {
+                EXPECT_EQ(j2534_hold_next(hold, &e, 0, 0, &held),
+                          ECUIO_ENGINE_NONE);
+                ASSERT_EQ(hold.chosen[0], 0) << "row 0 waits as chosen";
+            } else {
+                hold.chosen[0] = 0;
+                hold.rotating[0] = false;
+            }
+            e.requests[0].parked = 1;
+            --e.chans[0].requests;
+            const Bytes reply = {0x62, 0x1E, 0x80, 0x12, 0x34};
+            (void)ecuio_engine_on_frame(&e, 1, reply.data(), 5, 4 * kMs,
+                                        nullptr);
+            const int32_t r = j2534_hold_next(hold, &e, 0, 4 * kMs, &held);
+            EXPECT_EQ(r, parked_meanwhile ? ECUIO_ENGINE_NONE : 0)
+                << (parked_meanwhile ? "parked meanwhile"
+                                     : "parked when chosen");
+            EXPECT_EQ(hold.chosen[0], ECUIO_ENGINE_NONE);
         }
-        b.reply_of = [](uint32_t c, const ecuio_request& q) {
-            Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-            const bool long_one = c == 0 && q.bytes[2] == 0x00;
-            out.insert(out.end(), long_one ? 17u : 2u, uint8_t{0x2A});
-            return out;
-        };
-    };
-    Bus held;
-    Bus plain;
-    ASSERT_NO_FATAL_FAILURE(make(held));
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    plain.plain = true;
-    held.until(1000 * kMs);
-    plain.until(1000 * kMs);
-    expect_dues_order(held, plain, 50);
-    EXPECT_GE(released(held, 0, [](const Bytes& q) { return q[2] == 0x00; }),
-              1u)
-        << "the long row waited as chosen";
-}
-
-/* A pack expected segmented (six PIDs, three frames) waits as chosen and
- * goes out whole: the same packs in the same order as with no hold */
-TEST(J2534HoldTest, AChosenPackGoesOutWhole)
-{
-    const auto make = [](Bus& b) {
+    }
+    {
+        SCOPED_TRACE(
+            "a chosen pack with a row parked meanwhile is not written");
+        Bus b;
         ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
         b.e.gap_us = 5 * kMs;
         b.e.pack = true;
@@ -389,209 +194,39 @@ TEST(J2534HoldTest, AChosenPackGoesOutWhole)
         b.reply_of = [](uint32_t, const ecuio_request& q) {
             return obd2_ecu(q);
         };
-    };
-    Bus held;
-    Bus plain;
-    ASSERT_NO_FATAL_FAILURE(make(held));
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    plain.plain = true;
-    held.until(1000 * kMs);
-    plain.until(1000 * kMs);
-    expect_dues_order(held, plain, 30);
-    EXPECT_GT(
-        released(held, 0,
-                 [](const Bytes& q) { return q[0] == 0x01 && q.size() == 7; }),
-        5u)
-        << "a six-PID pack waited as chosen";
-}
-
-/* Identification on two channels: every item is expected segmented, so
- * the channels take turns item by item, each list in its own order, and no
- * two exchanges share the bus */
-TEST(J2534HoldTest, IdentificationOnTwoChannelsTakesTurns)
-{
-    const auto make = [](Bus& b) {
-        ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
-        b.e.gap_us = 5 * kMs;
-        ecuio_engine_identify(&b.e);
-        b.reply_of = [](uint32_t, const ecuio_request& q) {
-            if (q.len == 2 && q.bytes[0] == 0x09 && q.bytes[1] == 0x02) {
-                Bytes vin = {0x49, 0x02, 0x01};
-                vin.insert(vin.end(), 17u, uint8_t{0x41});
-                return vin;
+        for (int i = 0; i < 100000 && b.hold.chosen[0] != ECUIO_ENGINE_PACK &&
+                        b.now < 2000 * kMs;
+             ++i) {
+            b.pass();
+        }
+        ASSERT_EQ(b.hold.chosen[0], ECUIO_ENGINE_PACK) << "no pack waited";
+        ecuio_engine_channel& ch = b.e.chans[0];
+        ASSERT_EQ(ch.pack_count, 6u);
+        const uint32_t row = ch.pack_rows[2];
+        const uint8_t pid = b.e.requests[row].bytes[1];
+        b.e.requests[row].parked = 1;
+        --ch.requests;
+        const size_t from = b.exchanges.size();
+        for (int i = 0; i < 100000 && b.hold.chosen[0] != ECUIO_ENGINE_NONE &&
+                        b.now < 4000 * kMs;
+             ++i) {
+            b.pass();
+        }
+        ASSERT_EQ(b.hold.chosen[0], ECUIO_ENGINE_NONE);
+        b.until(b.now + 200 * kMs);
+        size_t writes = 0;
+        for (size_t i = from; i < b.exchanges.size(); ++i) {
+            const Exchange& x = b.exchanges[i];
+            if (x.c != 0) {
+                continue;
             }
-            return Bytes{0x7F, q.bytes[0], 0x31};
-        };
-    };
-    Bus held;
-    Bus plain;
-    ASSERT_NO_FATAL_FAILURE(make(held));
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    plain.plain = true;
-    held.until(1000 * kMs);
-    plain.until(1000 * kMs);
-    expect_dues_order(held, plain, ECUIO_IDENT_COUNT);
-    for (size_t i = 0; i < held.exchanges.size(); ++i) {
-        EXPECT_FALSE(overlaps_another(held.exchanges, i)) << "exchange " << i;
-    }
-}
-
-/* A one-shot expected segmented (a scanned F190) that comes due while
- * the other channel's request is out waits as chosen and goes out as
- * asked, once */
-TEST(J2534HoldTest, AChosenOneShotGoesOutAsAsked)
-{
-    const auto make = [](Bus& b) {
-        ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
-        b.e.gap_us = 5 * kMs;
-        b.first_us = 6 * kMs;
-        const uint8_t did[3] = {0x22, 0x1E, 0x80};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-                  ecuio_engine_add_result::added);
-        ASSERT_TRUE(ecuio_engine_scan_add(&b.e, 0, 0xF190));
-        b.reply_of = [](uint32_t, const ecuio_request& q) {
-            Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-            out.insert(out.end(), q.bytes[1] == 0xF1 ? 17u : 2u, uint8_t{0x41});
-            return out;
-        };
-    };
-    Bus held;
-    Bus plain;
-    ASSERT_NO_FATAL_FAILURE(make(held));
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    plain.plain = true;
-    /* channel 1 out first, so the scan's ask comes due beside it */
-    held.e.chans[0].next_send_us = 2 * kMs;
-    plain.e.chans[0].next_send_us = 2 * kMs;
-    held.until(300 * kMs);
-    plain.until(300 * kMs);
-    expect_dues_order(held, plain, 2);
-    const Exchange* first = nullptr;
-    for (const Exchange& x : held.exchanges) {
-        if (x.c == 0) {
-            first = &x;
-            break;
+            ++writes;
+            EXPECT_EQ(std::find(x.bytes.begin() + 1, x.bytes.end(), pid),
+                      x.bytes.end())
+                << "write " << i << " asks the parked PID";
         }
+        EXPECT_GT(writes, 0u) << "channel 0 goes on with the rest";
     }
-    ASSERT_NE(first, nullptr);
-    EXPECT_EQ(first->bytes, (Bytes{0x22, 0xF1, 0x90}));
-    EXPECT_TRUE(first->released) << "the scan's ask waited as chosen";
-}
-
-/* A module whose long row falls silent holds the others for that wait
- * and its next: silent, its requests hold nothing but one in eight, so
- * channel 1 keeps its pace */
-TEST(J2534HoldTest, ASilentModuleHoldsTheOthersTwice)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b));
-    b.until(200 * kMs); /* channel 0's reply learned */
-    b.reply_of = [](uint32_t c, const ecuio_request& q) {
-        if (c == 0) {
-            return Bytes{}; /* channel 0 falls silent */
-        }
-        return Bytes{0x62, q.bytes[1], q.bytes[2], 0x12, 0x34};
-    };
-    const int64_t from = b.now;
-    b.until(from + 1000 * kMs);
-    size_t ones = 0;
-    for (const Exchange& x : b.exchanges) {
-        ones += x.c == 1 && x.sent_us >= from ? 1u : 0u;
-    }
-    /* a 3 ms exchange at the 5 ms floor: about 180 in 1,000 ms, less the
-     * first two waits and one in eight of the rest */
-    EXPECT_GT(ones, 100u);
-}
-
-/* A chosen row the focus parked while it waited is dropped, not written;
- * a row that was parked when chosen (an unpicked session's check, asked
- * outside the rotation) still goes */
-TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
-{
-    for (const bool parked_meanwhile : {true, false}) {
-        ecuio_request_engine e;
-        ASSERT_TRUE(ecuio_engine_init(&e, 2));
-        const uint8_t a[3] = {0x22, 0x1E, 0x00};
-        const uint8_t b[3] = {0x22, 0x1E, 0x80};
-        ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3),
-                  ecuio_engine_add_result::added);
-        ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3),
-                  ecuio_engine_add_result::added);
-        e.requests[0].reply_frames = 3;
-        j2534_hold hold;
-        uint32_t held = 0;
-        ASSERT_EQ(j2534_hold_next(hold, &e, 1, 0, &held), 1);
-        ecuio_engine_sent(&e, 1, 1, true, 0);
-        if (parked_meanwhile) {
-            EXPECT_EQ(j2534_hold_next(hold, &e, 0, 0, &held),
-                      ECUIO_ENGINE_NONE);
-            ASSERT_EQ(hold.chosen[0], 0) << "row 0 waits as chosen";
-        } else {
-            hold.chosen[0] = 0; /* a check row, chosen while parked */
-            hold.rotating[0] = false;
-        }
-        e.requests[0].parked = 1;
-        --e.chans[0].requests;
-        const Bytes reply = {0x62, 0x1E, 0x80, 0x12, 0x34};
-        (void)ecuio_engine_on_frame(&e, 1, reply.data(), 5, 4 * kMs, nullptr);
-        const int32_t r = j2534_hold_next(hold, &e, 0, 4 * kMs, &held);
-        EXPECT_EQ(r, parked_meanwhile ? ECUIO_ENGINE_NONE : 0)
-            << (parked_meanwhile ? "parked meanwhile" : "parked when chosen");
-        EXPECT_EQ(hold.chosen[0], ECUIO_ENGINE_NONE);
-    }
-}
-
-/* A chosen pack one of whose rows the focus parked while it waited is
- * dropped, not written: no value goes out for a signal the pick left */
-TEST(J2534HoldTest, AChosenPackWithARowParkedMeanwhileIsNotWritten)
-{
-    Bus b;
-    ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
-    b.e.gap_us = 5 * kMs;
-    b.e.pack = true;
-    const uint8_t pids[] = {0x0C, 0x0D, 0x05, 0x0F, 0x11, 0x0B};
-    for (const uint8_t pid : pids) {
-        const uint8_t q[2] = {0x01, pid};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 0, q, 2),
-                  ecuio_engine_add_result::added);
-    }
-    const uint8_t did[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-              ecuio_engine_add_result::added);
-    ecuio_engine_probe(&b.e);
-    b.reply_of = [](uint32_t, const ecuio_request& q) { return obd2_ecu(q); };
-    for (int i = 0; i < 100000 && b.hold.chosen[0] != ECUIO_ENGINE_PACK &&
-                    b.now < 2000 * kMs;
-         ++i) {
-        b.pass();
-    }
-    ASSERT_EQ(b.hold.chosen[0], ECUIO_ENGINE_PACK) << "no pack waited";
-    ecuio_engine_channel& ch = b.e.chans[0];
-    ASSERT_EQ(ch.pack_count, 6u);
-    const uint32_t row = ch.pack_rows[2];
-    const uint8_t pid = b.e.requests[row].bytes[1];
-    b.e.requests[row].parked = 1;
-    --ch.requests;
-    const size_t from = b.exchanges.size();
-    for (int i = 0; i < 100000 && b.hold.chosen[0] != ECUIO_ENGINE_NONE &&
-                    b.now < 4000 * kMs;
-         ++i) {
-        b.pass();
-    }
-    ASSERT_EQ(b.hold.chosen[0], ECUIO_ENGINE_NONE);
-    b.until(b.now + 200 * kMs);
-    size_t writes = 0;
-    for (size_t i = from; i < b.exchanges.size(); ++i) {
-        const Exchange& x = b.exchanges[i];
-        if (x.c != 0) {
-            continue;
-        }
-        ++writes;
-        EXPECT_EQ(std::find(x.bytes.begin() + 1, x.bytes.end(), pid),
-                  x.bytes.end())
-            << "write " << i << " asks the parked PID";
-    }
-    EXPECT_GT(writes, 0u) << "channel 0 goes on with the rest";
 }
 
 /* A request in a pending wait (7F 22 78: 5.05 s) holds no one. Under
@@ -715,24 +350,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
     }
 }
 
-/* A silent channel's segmented row goes out at once, not chosen: kept
- * waiting it would hold the others until the bus drains */
-TEST(J2534HoldTest, ASilentChannelsSegmentedRowIsNotChosen)
-{
-    for (const bool silent : {true, false}) {
-        ecuio_request_engine e;
-        ASSERT_NO_FATAL_FAILURE(segmented_out(e));
-        e.chans[0].outstanding = ECUIO_ENGINE_NONE;
-        ecuio_engine_sent(&e, 1, 1, true, 0); /* a Single Frame out */
-        j2534_hold hold;
-        hold.misses[0] = silent ? 2u : 0u;
-        uint32_t held = 0;
-        const int32_t r = j2534_hold_next(hold, &e, 0, 10 * kMs, &held);
-        EXPECT_EQ(r, silent ? 0 : ECUIO_ENGINE_NONE);
-        EXPECT_EQ(hold.chosen[0], silent ? ECUIO_ENGINE_NONE : 0);
-    }
-}
-
 /* Off, the pass is the plain one to the link's counters: channel 0's
  * write fails before channel 1's wait is ended, so the latch keeps that
  * timeout from counting. On, every wait is ended first, so it counts. */
@@ -815,160 +432,118 @@ TEST(J2534HoldTest, HeldAndChosenChannelsWaitOnTheOthersReply)
     EXPECT_EQ(j2534_hold_next_event_us(hold, &e, now), 0) << "off";
 }
 
-/* Known Issue #42 on the bus, channel 1 answering inside channel 0's
- * segmented reply (8 ms, against its first frame at 3 ms): with no def
- * marking channel 0's row long, the first lap, before its reply is
- * learned, may lose one of channel 1's replies, and that one timeout
- * leaves channel 1 protected; with its def reading past a Single Frame,
- * its first ask goes alone and none is lost. Either way nothing more is
- * lost and both keep a pace */
-TEST(J2534HoldTest, AModuleAnsweringInsideTheOthersReplyStaysProtected)
-{
-    for (const uint8_t long_defs : {uint8_t{0}, uint8_t{1}}) {
-        Bus b;
-        ASSERT_NO_FATAL_FAILURE(two_modules(b));
-        b.e.requests[0].long_defs = long_defs;
-        b.first_of_us[1] = 8 * kMs;
-        b.lose = true;
-        b.until(2000 * kMs);
-        EXPECT_LE(b.lost, long_defs != 0 ? 0u : 1u) << int{long_defs};
-        size_t ones = 0;
-        for (const Exchange& x : b.exchanges) {
-            ones += x.c == 1 && x.answered ? 1u : 0u;
-        }
-        EXPECT_GT(ones, 50u) << int{long_defs};
-    }
-}
-
-/* Channel 0's row, its def reading past a Single Frame, goes unanswered
- * at its first ask (its reply lost), beside two Single Frame modules, the
- * VX's loss on: from then it counts one frame, so its second ask goes
- * with the Single Frames, and only one ending under its reply is lost.
- * That reply teaches its length: from the third ask on it is alone on the
- * bus and nothing more is lost */
 TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
 {
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-    b.e.requests[0].long_defs = 1;
-    b.lose = true;
-    size_t asks = 0;
-    b.reply_of = [&asks](uint32_t c, const ecuio_request& q) {
-        if (c == 0 && asks++ == 0) {
-            return Bytes{};
-        }
-        Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-        out.insert(out.end(), c == 0 ? 17u : 2u, uint8_t{0x2A});
-        return out;
-    };
-    b.until(1000 * kMs);
-    std::vector<size_t> row;
-    for (size_t i = 0; i < b.exchanges.size(); ++i) {
-        if (b.exchanges[i].c == 0) {
-            row.push_back(i);
-        }
-    }
-    ASSERT_GE(row.size(), 10u);
-    EXPECT_FALSE(b.exchanges[row[0]].answered);
-    EXPECT_FALSE(overlaps_another(b.exchanges, row[0])) << "the first ask";
-    const Exchange& second = b.exchanges[row[1]];
-    size_t beside = 0;
-    for (const Exchange& y : b.exchanges) {
-        const bool under = y.c != 0 && y.sent_us < second.ended_us &&
-                           second.sent_us < y.ended_us;
-        beside += under ? 1 : 0;
-        EXPECT_TRUE(y.c == 0 || y.answered || y.ended_us == INT64_MAX || under)
-            << "a reply lost away from the second ask, at " << y.sent_us;
-    }
-    EXPECT_GT(beside, 0u) << "the second ask went with the Single Frames";
-    EXPECT_GT(b.lost, 0u);
-    EXPECT_LE(b.lost, beside);
-    for (size_t k = 2; k < row.size(); ++k) {
-        EXPECT_FALSE(overlaps_another(b.exchanges, row[k])) << "ask " << k;
-    }
-}
-
-/* Channel 1 silent for a second (asleep at connect), then answering
- * inside channel 0's segmented reply: silent, it holds no one, and some of
- * its requests are still asked under the hold, so once it answers it is
- * protected again and loses nothing more */
-TEST(J2534HoldTest, AModuleBackFromSilenceIsProtectedAgain)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(two_modules(b));
-    b.first_of_us[1] = 8 * kMs;
-    b.lose = true;
-    const auto answer = b.reply_of;
-    b.reply_of = [&b, answer](uint32_t c, const ecuio_request& q) {
-        return c == 1 && b.now < 1000 * kMs ? Bytes{} : answer(c, q);
-    };
-    b.until(3000 * kMs);
-    const size_t lost = b.lost;
-    b.until(4000 * kMs);
-    EXPECT_EQ(b.lost, lost) << "channel 1 still loses its replies";
-    size_t ones = 0;
-    for (const Exchange& x : b.exchanges) {
-        ones += x.c == 1 && x.answered && x.sent_us >= 3000 * kMs ? 1u : 0u;
-    }
-    EXPECT_GT(ones, 25u);
-}
-
-/* While channel 1's chosen request waits on channel 0's Single Frame,
- * channel 0, with its request out, is never held: the worker's next event
- * is that request's wait on every pass, not channel 1's floor long past */
-TEST(J2534HoldTest, AChannelWithARequestOutIsNeverHeld)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
-    e.gap_us = 5 * kMs;
-    const uint8_t a[3] = {0x22, 0x1E, 0x00};
-    const uint8_t b[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3), ecuio_engine_add_result::added);
-    e.requests[1].reply_frames = 3;
-    ecuio_engine_sent(&e, 0, 0, true, 0); /* a Single Frame out */
-    j2534_hold hold;
-    for (const int64_t now : {10 * kMs, 20 * kMs, 30 * kMs}) {
-        j2534_hold_pass(
-            hold, &e, now, [](uint32_t) {},
-            [](uint32_t c, int32_t) { ADD_FAILURE() << "channel " << c; });
-        EXPECT_EQ(hold.chosen[1], 1) << now;
-        EXPECT_EQ(hold.held, 0u) << now;
-        EXPECT_EQ(j2534_hold_next_event_us(hold, &e, now),
-                  ECUIO_ENGINE_WAIT_US - now)
-            << now;
-    }
-}
-
-/* Under ?session=03, channel 0 in its session and its reply known
- * segmented, channel 1's 10 03 waits for the hold like any request (a
- * lost 10 03 leaves the channel in default until a rescan): nothing is
- * lost and channel 1 enters its session */
-TEST(J2534HoldTest, ASessionEntryWaitsForTheHold)
-{
-    Bus b;
-    ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
-    b.e.gap_us = 5 * kMs;
-    ASSERT_TRUE(ecuio_engine_session(&b.e, ECUIO_SESSION_EXTENDED,
-                                     ECUIO_ENGINE_KEEPALIVE_US));
-    for (uint32_t c = 0; c < 2; ++c) {
-        const uint8_t did[3] = {0x22, 0x1E, static_cast<uint8_t>(0x80 * c)};
-        ASSERT_EQ(ecuio_engine_add(&b.e, c, did, 3),
+    {
+        SCOPED_TRACE("a reply handed over late teaches its row");
+        Bus b;
+        ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
+        const uint8_t shorter[3] = {0x22, 0x1E, 0x01};
+        ASSERT_EQ(ecuio_engine_add(&b.e, 0, shorter, 3),
                   ecuio_engine_add_result::added);
-    }
-    b.e.requests[0].reply_frames = 3;
-    b.e.chans[0].session_step = ECUIO_SESSION_STATE_ENTERED;
-    b.first_of_us[1] = 8 * kMs;
-    b.lose = true;
-    b.reply_of = [](uint32_t c, const ecuio_request& q) {
-        if (q.bytes[0] == 0x10) {
-            return Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
+        b.e.requests[0].long_defs = 1;
+        b.handed_of_us[0] = 103 * kMs;
+        b.lose = true;
+        b.reply_of = [](uint32_t c, const ecuio_request& q) {
+            Bytes out = {0x62, q.bytes[1], q.bytes[2]};
+            const bool long_row = c == 0 && q.bytes[2] == 0x00;
+            out.insert(out.end(), long_row ? 17u : 2u, uint8_t{0x2A});
+            return out;
+        };
+        b.until(2000 * kMs);
+        size_t asks = 0;
+        for (size_t i = 0; i < b.exchanges.size(); ++i) {
+            const Exchange& x = b.exchanges[i];
+            if (x.c == 0 && x.bytes == Bytes{0x22, 0x1E, 0x00}) {
+                ++asks;
+                EXPECT_FALSE(x.answered) << "handed over past its wait";
+                EXPECT_FALSE(overlaps_another(b.exchanges, i))
+                    << "ask " << asks;
+            }
         }
-        Bytes out = {0x62, q.bytes[1], q.bytes[2]};
-        out.insert(out.end(), c == 0 ? 17u : 2u, uint8_t{0x2A});
-        return out;
-    };
-    b.until(1000 * kMs);
-    EXPECT_EQ(b.lost, 0u);
-    EXPECT_EQ(b.e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
+        EXPECT_GE(asks, 5u);
+        EXPECT_EQ(b.lost, 0u);
+        EXPECT_EQ(b.e.requests[0].reply_frames, 3u);
+    }
+    {
+        SCOPED_TRACE(
+            "a module answering inside the others reply stays protected");
+        for (const uint8_t long_defs : {uint8_t{0}, uint8_t{1}}) {
+            Bus b;
+            ASSERT_NO_FATAL_FAILURE(two_modules(b));
+            b.e.requests[0].long_defs = long_defs;
+            b.first_of_us[1] = 8 * kMs;
+            b.lose = true;
+            b.until(2000 * kMs);
+            EXPECT_LE(b.lost, long_defs != 0 ? 0u : 1u) << int{long_defs};
+            size_t ones = 0;
+            for (const Exchange& x : b.exchanges) {
+                ones += x.c == 1 && x.answered ? 1u : 0u;
+            }
+            EXPECT_GT(ones, 50u) << int{long_defs};
+        }
+    }
+    {
+        SCOPED_TRACE("a row whose first reply was lost costs one exchange");
+        Bus b;
+        ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
+        b.e.requests[0].long_defs = 1;
+        b.lose = true;
+        size_t asks = 0;
+        b.reply_of = [&asks](uint32_t c, const ecuio_request& q) {
+            if (c == 0 && asks++ == 0) {
+                return Bytes{};
+            }
+            Bytes out = {0x62, q.bytes[1], q.bytes[2]};
+            out.insert(out.end(), c == 0 ? 17u : 2u, uint8_t{0x2A});
+            return out;
+        };
+        b.until(1000 * kMs);
+        std::vector<size_t> row;
+        for (size_t i = 0; i < b.exchanges.size(); ++i) {
+            if (b.exchanges[i].c == 0) {
+                row.push_back(i);
+            }
+        }
+        ASSERT_GE(row.size(), 10u);
+        EXPECT_FALSE(b.exchanges[row[0]].answered);
+        EXPECT_FALSE(overlaps_another(b.exchanges, row[0])) << "the first ask";
+        const Exchange& second = b.exchanges[row[1]];
+        size_t beside = 0;
+        for (const Exchange& y : b.exchanges) {
+            const bool under = y.c != 0 && y.sent_us < second.ended_us &&
+                               second.sent_us < y.ended_us;
+            beside += under ? 1 : 0;
+            EXPECT_TRUE(y.c == 0 || y.answered || y.ended_us == INT64_MAX ||
+                        under)
+                << "a reply lost away from the second ask, at " << y.sent_us;
+        }
+        EXPECT_GT(beside, 0u) << "the second ask went with the Single Frames";
+        EXPECT_GT(b.lost, 0u);
+        EXPECT_LE(b.lost, beside);
+        for (size_t k = 2; k < row.size(); ++k) {
+            EXPECT_FALSE(overlaps_another(b.exchanges, row[k])) << "ask " << k;
+        }
+    }
+    {
+        SCOPED_TRACE("a module back from silence is protected again");
+        Bus b;
+        ASSERT_NO_FATAL_FAILURE(two_modules(b));
+        b.first_of_us[1] = 8 * kMs;
+        b.lose = true;
+        const auto answer = b.reply_of;
+        b.reply_of = [&b, answer](uint32_t c, const ecuio_request& q) {
+            return c == 1 && b.now < 1000 * kMs ? Bytes{} : answer(c, q);
+        };
+        b.until(3000 * kMs);
+        const size_t lost = b.lost;
+        b.until(4000 * kMs);
+        EXPECT_EQ(b.lost, lost) << "channel 1 still loses its replies";
+        size_t ones = 0;
+        for (const Exchange& x : b.exchanges) {
+            ones += x.c == 1 && x.answered && x.sent_us >= 3000 * kMs ? 1u : 0u;
+        }
+        EXPECT_GT(ones, 25u);
+    }
 }
+

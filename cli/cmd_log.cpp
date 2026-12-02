@@ -6,10 +6,12 @@
 
 #include "default_pick.h"
 #include "log_lines.h"
+#include "no_room.h"
 #include "jsonl.h"
 #include "scan_line.h"
 #include "sleep_watch.h"
 #include "summary_lines.h"
+#include "together.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -198,6 +200,7 @@ struct LogRun {
     cli::SummaryTally tally{nullptr}; /* made for the focus before start */
     uint64_t started = 0;
     const char* reason = nullptr;
+    std::vector<std::string> no_room_said;
 };
 
 // A phase's answer: kGoOn, or the command's exit code
@@ -221,8 +224,12 @@ int log_connect(Output& out, const cli::LogArgs& args, LogRun& r)
         }
     }
     std::string detail;
-    ecuio_status_t st =
-        create_within(out, args.uri, &session, &detail, /*start_first=*/true);
+    ecuio_status_t st = create_consented(out, args.uri, &session, &detail,
+                                         /*start_first=*/true);
+    if (st != ECUIO_OK && consent_refused_exit() >= 0) {
+        ecuio_condition_set_free(conditions);
+        return consent_refused_exit();
+    }
     if (st != ECUIO_OK) {
         ecuio_condition_set_free(conditions);
         write_start(out);
@@ -243,7 +250,7 @@ int log_connect(Output& out, const cli::LogArgs& args, LogRun& r)
 }
 
 // The start and session lines, and the conditions attached
-int log_session_lines(Output& out, const cli::LogArgs&, LogRun& r)
+int log_session_lines(Output& out, const cli::LogArgs& args, LogRun& r)
 {
     ecuio_session_t* session = r.session;
     ecuio_condition_set_t* conditions = r.conditions;
@@ -253,7 +260,7 @@ int log_session_lines(Output& out, const cli::LogArgs&, LogRun& r)
     ecuio_session_get_info(session, &info);
     r.replay_ends = info.backend == ECUIO_BACKEND_REPLAY &&
                     !(info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP);
-    write_session(out, session, info);
+    write_held_session(out, session, info, args.allow_sleep);
     r.channels = module_count(info);
     ShownConditions& shown = r.shown;
     if (conditions != nullptr &&
@@ -280,7 +287,7 @@ int log_focus(Output& out, const cli::LogArgs& args, LogRun& r)
     const bool pick_only = session_pick_only(session);
     if (args.pick_ranked) {
         const std::vector<uint16_t> picked =
-            cli::default_pick(set, ids, pick_only);
+            cli::default_pick(set, ids, pick_only, together_left_out());
         if (!session_asks(session)) {
             std::fprintf(stderr, "havne-cli: the session asks no signal: "
                                  "--pick ranked adds none\n");
@@ -409,6 +416,21 @@ int log_start(Output& out, const cli::LogArgs&, LogRun& r)
     return kGoOn;
 }
 
+void poll_no_room(LogRun& r)
+{
+    ecuio_channel_support_t reports[ECUIO_MAX_CHANNELS] = {};
+    for (uint32_t c = 0; c < r.channels; ++c) {
+        (void)ecuio_session_get_channel_support(r.session, c, &reports[c]);
+    }
+    std::vector<std::string> names = cli::no_room_names(
+        r.set, session_signal_file(), r.ids, reports, r.channels);
+    if (!names.empty() && names != r.no_room_said) {
+        std::fprintf(stderr, "havne-cli: %s\n",
+                     cli::no_room_text(names).c_str());
+        r.no_room_said = std::move(names);
+    }
+}
+
 // The loop until its end's reason: the lines each poll writes
 void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
 {
@@ -450,6 +472,7 @@ void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
         }
         poll_health(out, session, &last_error, &episodes);
         poll_sessions(out, session, channels, session_seen);
+        poll_no_room(r);
         poll_conditions(out, session, &shown);
         reason = cli::log_end_reason(
             g_interrupted.load(), recording_failed,
@@ -599,16 +622,27 @@ int run_log(const cli::LogArgs& args)
 int cmd_log(int argc, char** argv)
 {
     cli::LogArgs la;
+    Together together;
     std::string why;
+    if (!take_consent_store(argc, argv, &la.consent_store) ||
+        !take_together(argc, argv, 2, &together)) {
+        usage(stderr);
+        return kExitUsage;
+    }
     if (!cli::parse_log(argc, argv, la, &why)) {
         std::fprintf(stderr, "havne-cli: %s\n", why.c_str());
         usage(stderr);
         return kExitUsage;
     }
     std::string opened;
-    const int rc = take_profile_source(la.signals, la.plugin, &la.uri, &opened);
+    const int rc =
+        take_source(together, la.signals, la.plugin, &la.uri, &opened);
     if (rc >= 0) {
         return rc;
+    }
+    const int consent = need_consent(la.uri, la.plugin, la.consent_store);
+    if (consent >= 0) {
+        return consent;
     }
     return run_log(la);
 }

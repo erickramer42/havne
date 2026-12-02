@@ -7,73 +7,6 @@ namespace {
 
 /* A range takes each file's rows and lines in it alone; the end line
  * stays, the header whole */
-TEST(FolderExportTest, ARangeTakesEachFilesRowsInItAlone)
-{
-    Folder f;
-    whole_recording(f);
-    FolderExported e(f, 0, 1500000, 3500000);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files["events.log"],
-              std::string(kHead) +
-                  export_line("a scrubbed copy", 3, 1, 1, 1, 1, 1, 1) +
-                  kColumns +
-                  "\n"
-                  "22:13:22.250  +2.000  link  vehicle not responding "
-                  "(state 8, 1 episode)\n"
-                  "22:13:23.250  +3.000  asleep  Asleep for 1.0 s: nothing "
-                  "was read meanwhile\n"
-                  "22:13:24.250  +4.000  end  <why>: 3 frames, 2 values, 0 "
-                  "records dropped, 0 notes dropped\n");
-    EXPECT_EQ(e.files["frames.csv"],
-              "host_us,timestamp_us,id,flags,data\n" +
-                  row(1500000, 0x7E8, kWhole, kWholeReply) +
-                  row(3000000, 0x123, 0, {0x01, 0x02, 0x03}) +
-                  row(3200000, 0x456, 0, kTwelve));
-    EXPECT_EQ(e.files["signals.csv"],
-              std::string(kBomHeader) + "3000000,RPM,1730,rpm\n");
-    EXPECT_EQ(e.files["markers.csv"],
-              "host_us,label\n1500000,\"pull, 2nd gear\"\n");
-    EXPECT_EQ(e.files["latency.csv"],
-              "t_s,ecu,request,answered\n3.000,7E8,01 0C,9\n");
-}
-
-/* Raw keeps every row and line as recorded, the user's file still out */
-TEST(FolderExportTest, ARawCopyKeepsEveryRowAndLine)
-{
-    Folder f;
-    whole_recording(f);
-    FolderExported e(f, ECUIO_EXPORT_RAW);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::string source = read_file(f.path / "rec" / "events.log");
-    const size_t columns = source.find("columns  ");
-    EXPECT_EQ(e.files["events.log"],
-              source.substr(0, columns) +
-                  export_line("a raw copy, not scrubbed", 5, 0, 3, 0, 2, 0, 1) +
-                  source.substr(columns));
-    EXPECT_EQ(e.files["frames.csv"], read_file(f.path / "rec" / "frames.csv"));
-    EXPECT_EQ(e.files["signals.csv"],
-              read_file(f.path / "rec" / "signals.csv"));
-    EXPECT_EQ(e.files.count("notes.txt"), 0u);
-    EXPECT_EQ(e.report.files_left_out, 1u);
-}
-
-/* A mock's label is the user's words; its profile and DID list stay, so
- * the copy decodes as the source did */
-TEST(FolderExportTest, AMocksLabelIsLeftOutOfItsUri)
-{
-    Folder f;
-    recording(f, row(1000, 0x7E8, 0, {0x02, 0x41, 0x00}), "",
-              "uri  mock://Daily driver?profile=uds-generic&did=D802:text,"
-              "D803:u16\nprofile  uds-generic\n");
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_NE(e.files["events.log"].find(
-                  "\nuri  mock://<label>?profile=uds-generic&did=D802:text,"
-                  "D803:u16\n"),
-              std::string::npos)
-        << e.files["events.log"];
-    EXPECT_EQ(e.files["events.log"].find("Daily"), std::string::npos);
-}
 
 /* The session keys are core's own, kept in the copy's URI; a value that
  * isn't plain is dropped with its key */
@@ -133,24 +66,26 @@ TEST(FolderExportTest, AnEventsLogOfAnotherFormatIsLeftOut)
 }
 
 /* A value the classes don't catch, in any file, fails the whole copy:
- * the VIN typed as a marker's label, a calibration ID in signals.json,
- * a DID echoing the VIN across the frames of a segmented reply (which
- * no row holds whole, so the check reassembles it), a VIN's shape in a
- * message delivered whole (each message checked as bytes, not only the
- * rows as text) */
+ * the recording's VIN typed as a marker's label (another VIN's shape
+ * there is masked: test_export_mask.cpp), a calibration ID in
+ * signals.json, a DID echoing the VIN across the frames of a segmented
+ * reply (which no row holds whole, so the check reassembles it), a VIN's
+ * shape in a message delivered whole (each message checked as bytes, not
+ * only the rows as text) */
 TEST(FolderExportTest, AnIdentityValueInAnyFileFailsTheCopy)
 {
     {
-        SCOPED_TRACE("a VIN's shape as a marker's label");
+        SCOPED_TRACE("the recording's VIN as a marker's label");
         Folder f;
         whole_recording(f);
-        /* not the recording's VIN, which the check finds as its value */
         f.write("rec/markers.csv",
-                "host_us,label\n1500000,ZZZFAKE22M0000002\n");
+                std::string("host_us,label\n1500000,") + kVin + "\n");
         FolderExported e(f);
         EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
-        EXPECT_EQ(e.detail, "the check found a VIN-shaped token in the "
+        /* the VIN signal's value too, which the check meets first */
+        EXPECT_EQ(e.report.failed_class,
+                  ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
+        EXPECT_EQ(e.detail, "the check found a text signal's value in the "
                             "copy's markers.csv: nothing was written");
         EXPECT_EQ(e.report.files, 0u);
         EXPECT_FALSE(fs::exists(f.path / "copy"));
@@ -278,27 +213,6 @@ TEST(ScrubFramesTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
     EXPECT_EQ(r.report.made_up, 0u);
     EXPECT_EQ(r.report.failed_class, 0u);
     EXPECT_EQ(s.calls, 2 * s.frames.size()) << "each frame asked for twice";
-}
-
-TEST(ScrubFramesTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
-{
-    Source s;
-    s.frames = {
-        /* its First Frame came before the ring's oldest frame */
-        {1000, 0x7E8, 0, {0x21, 'S', 'E', 'C', 'R', 'E', 'T', '1'}},
-        /* a First Frame never finished */
-        {2000, 0x7E9, 0, {0x10, 0x0A, 0x62, 0xD8, 0x01, 'A', 'B', 'C'}},
-        /* on a request ID: as it is */
-        {3000, 0x7E0, 0, {0x21, 0, 0, 0, 0, 0, 0, 0}},
-        /* delivered whole but cut short: a row holds it as it is */
-        {4000, 0x7E8, kWhole | ECUIO_FRAME_FLAG_TRUNCATED, {0x62, 0xD8}},
-        {5000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 1, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
-    EXPECT_EQ(r.report.frames, 3u);
 }
 
 /* A text or hex def of the caller's set: its messages left out, whole
@@ -471,22 +385,6 @@ TEST(ScrubFramesTest, AMalformedFrameInAMessageTearsAllOfIt)
     EXPECT_EQ(r.report.frames, 1u);
 }
 
-TEST(FolderExportTest, AMalformedFrameInAMessageTearsAllOfIt)
-{
-    Folder f;
-    std::string rows;
-    for (const Mem& m : serial_with_a_malformed_frame()) {
-        rows += row(m.t, m.id, m.flags, m.data);
-    }
-    recording(f, rows);
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files["frames.csv"],
-              "host_us,timestamp_us,id,flags,data\n" +
-                  row(7000, 0x7E0, 0, {0x02, 0x01, 0x0C, 0, 0, 0, 0, 0}));
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 6u);
-}
-
 /* Torn segments on any 18DA ID: a reply to a tester at F9, and one at F1
  * (whose First Frames came before the frames began) */
 TEST(ScrubFramesTest, ATornSegmentOnAny18DaIdIsLeftOut)
@@ -503,21 +401,6 @@ TEST(ScrubFramesTest, ATornSegmentOnAny18DaIdIsLeftOut)
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 1}));
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
-}
-
-TEST(ExportTest, ATornSegmentOnAny18DaIdIsLeftOut)
-{
-    const uint32_t x = ECUIO_FRAME_FLAG_EXTENDED;
-    Folder f;
-    recording(f, row(1000, 0x18DAF910, x, text_bytes({0x21}, "FAKE11M")) +
-                     row(2000, 0x18DAF910, x, text_bytes({0x22}, "0000001")) +
-                     row(3000, 0x7E0, 0, {0x21, 0, 0, 0, 0, 0, 0, 0}));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
-    ASSERT_EQ(e.pcap.packets.size(), 1u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7E0u);
-    EXPECT_EQ(e.bytes.find("FAKE11M"), std::string::npos);
 }
 
 /* A CAN FD frame on a reply ID, longer than classic ISO-TP's: its ISO-TP

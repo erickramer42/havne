@@ -311,21 +311,11 @@ DashboardKit {
         mouseClick(findChild(page, "dashProblemDismiss"))
         verify(!line.visible, "dismissed")
         compare(stored.value("desktop"), data.text, "the stored text is kept")
-    }
-
-    // Dismissing hides the line for that text; a different stored text
-    // is a different problem and shows it again
-    function test_aChangedStoredTextShowsItsProblemAgain() {
-        const stored = createTemporaryObject(storeComponent, testCase)
-        stored.setValue("desktop", "{")
-        const page = pageOf({}, null, true)
-        const line = findChild(page, "dashProblem")
-        verify(line.visible, "the line shows")
-        mouseClick(findChild(page, "dashProblemDismiss"))
-        verify(!line.visible, "dismissed")
-        findChild(page, "dashStore").desktop = "["
-        compare(page.problem, "damaged")
-        verify(line.visible, "another damaged text shows the line again")
+        if (data.tag === "damaged") {
+            findChild(page, "dashStore").desktop = "["
+            compare(page.problem, "damaged")
+            verify(line.visible, "another damaged text shows the line again")
+        }
     }
 
     // A kind this version doesn't draw is an empty card saying so,
@@ -403,14 +393,16 @@ DashboardKit {
         verify(a && b, "both load (the neighbor loads at once)")
         verify(a.traceSource === Bridge.signalModel && a.signalId >= 0, "it reads the model's row")
         tryVerify(() => a.samples.length > 6, 5000, "the shown page reads")
-        wait(300)
+        const shownHad = a.samples.length
+        tryVerify(() => a.samples.length >= shownHad + 4, 5000, "two more samples on the shown page")
         compare(b.samples.length, 0, "the other page reads nothing")
         page.goTo(1)
         tryVerify(() => b.samples.length > 6, 5000, "the page reached reads, its history whole")
         const kept = a.samples.length
         const leftAt = a.samples[kept - 2]
         verify(kept > 6, "the page left keeps its trace")
-        wait(600)
+        const reachedHad = b.samples.length
+        tryVerify(() => b.samples.length >= reachedHad + 4, 5000, "two more samples on the page reached")
         compare(a.samples.length, kept, "and reads nothing meanwhile")
         page.goTo(0)
         tryVerify(() => {
@@ -504,6 +496,8 @@ DashboardKit {
         compare(g.unit, "RPM")
         tryVerify(() => g.hasValue, 3000, "the value shows")
         compare(g.note, "")
+        compare(hub.lookup(["constructor"]), null, "a ref that names an inherited key is no signal")
+        compare(hub.lookup(["toString", "__proto__"]), null)
     }
 
     // An enumeration's row shows its label on a digital gauge
@@ -535,7 +529,7 @@ DashboardKit {
         const page = createTemporaryObject(pageComponent, testCase)
         const tach = gauges(page)["Engine speed"]
         connect("replay://" + Harness.replayFixtures
-                + "/2026-10-25-engine-start?profile=obd2&speed=100")
+                + "/2026-10-25-engine-start?profile=obd2&speed=max")
         tryVerify(() => tach.hasValue, 5000, "the tach reads")
         tryVerify(() => tach.stale, 20000, "the replay's end leaves it stale")
         Bridge.disconnectSession()
@@ -700,12 +694,5 @@ DashboardKit {
                    name + ": " + tach.accent + ", expected " + Theme.gaugeValue)
         }
         usePalette("dark")
-    }
-
-    // A ref that names an inherited object key is no signal
-    function test_hubIgnoresInheritedKeys() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        compare(hub.lookup(["constructor"]), null)
-        compare(hub.lookup(["toString", "__proto__"]), null)
     }
 }

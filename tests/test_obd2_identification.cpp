@@ -3,6 +3,7 @@
 //             transport)
 // Testing: UNIT (test_obd2): this file's suites
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 /* ---------- identification (ADR-0021) ---------- */
@@ -223,12 +224,12 @@ TEST(RequestEngineTest, IdentificationAloneRunsEveryTurnAndThenRests) {
     ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 1, 0, now));
 }
 
-/* ADR-0027 section 3: the report flags the VIN as soon as it is in,
- * long before the list is complete: 09 02's answer at once; F190's only
- * once 09 02 has an outcome, since an unasked 09 02 could still answer a
- * VIN of its own. A rescan that asks 09 02 again takes the flag back
- * until it settles. */
-TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
+namespace {
+
+CASE_ROWS(vin_flagged, case_rows::None);
+
+CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
+         no_fixture)
 {
     const char vin[] = "FAKEJ2534VIN00001";
     const char other[] = "1FAFAKE10M0000001";
@@ -303,8 +304,6 @@ TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
     }
 }
 
-namespace {
-
 ecuio_identity_item_t vin_item(uint8_t service, uint8_t key_hi, uint8_t key_lo,
                                uint8_t outcome, const char* text)
 {
@@ -320,13 +319,8 @@ ecuio_identity_item_t vin_item(uint8_t service, uint8_t key_hi, uint8_t key_lo,
     return it;
 }
 
-} // namespace
-
-/* The pick behind the flag and ecuio_identity_vin: an item's text kept to
- * its letters and digits, upper-cased, a VIN only at exactly 17; 09 02's
- * before F190's; F190's in only beside a 09 02 with an outcome, or none
- * in the list. */
-TEST(RequestEngineTest, AReportsVinIsNineOhTwosThenF190sOnceItIsIn)
+CASE_ROW(vin_flagged, a_reports_vin_is_nine_oh_twos_then_f190s_once_it_is_in,
+         no_fixture)
 {
     const auto pick = [](std::initializer_list<ecuio_identity_item_t> items) {
         ecuio_channel_identity_t id{};
@@ -376,6 +370,13 @@ TEST(RequestEngineTest, AReportsVinIsNineOhTwosThenF190sOnceItIsIn)
     EXPECT_TRUE(v.in) << "09 02's needs nothing of F190";
 }
 
+} // namespace
+
+TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
+{
+    CASE_ROWS_RUN(vin_flagged);
+}
+
 namespace {
 
 /* A connect whose walk and first rotation request went unanswered, and
@@ -398,13 +399,10 @@ void identify_after_a_silent_walk(ecuio_request_engine* e, int64_t* now)
 
 const char kVin[] = "FAKEJ2534VIN00001";
 
-} // namespace
+CASE_ROWS(recovery_walk, case_rows::None);
 
-/* A recovery restarts the walk while an identification item is out: the
- * item keeps the one-shot, its reply settles it, and the walk follows.
- * The recovery's rescan has already run, so an item lost here would stay
- * unanswered until the next one. */
-TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut) {
+CASE_ROW(recovery_walk, recovery_walk_waits_for_the_item_out, no_fixture)
+{
     ecuio_request_engine e;
     int64_t now = 0;
     ASSERT_NO_FATAL_FAILURE(identify_after_a_silent_walk(&e, &now));
@@ -427,10 +425,8 @@ TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut) {
     EXPECT_EQ(e.chans[0].requests, 1u) << "0x0C is supported";
 }
 
-/* A recovery restarts the walk while an identification item waits in
- * the one-shot unsent (its write failed): the item goes out first, so the
- * walk's bitmap reply can never be taken for the item's answer. */
-TEST(RequestEngineTest, RecoveryWalkWaitsForAnUnsentItem) {
+CASE_ROW(recovery_walk, recovery_walk_waits_for_an_unsent_item, no_fixture)
+{
     ecuio_request_engine e;
     int64_t now = 0;
     ASSERT_NO_FATAL_FAILURE(identify_after_a_silent_walk(&e, &now));
@@ -452,6 +448,13 @@ TEST(RequestEngineTest, RecoveryWalkWaitsForAnUnsentItem) {
               ecuio_reply::positive);
     EXPECT_STREQ(e.chans[0].ident[0].text, kVin) << "the bitmap isn't the VIN";
     EXPECT_TRUE(e.chans[0].walked);
+}
+
+} // namespace
+
+TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut)
+{
+    CASE_ROWS_RUN(recovery_walk);
 }
 
 /* The report's text: ASCII when the bytes are printable or padding, the

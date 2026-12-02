@@ -162,77 +162,69 @@ int fewest(uint32_t n)
     return high;
 }
 
-TEST_F(WamrBuildTest, AModuleLoadsAndItsFunctionRuns)
-{
-    wasm_builder::module m;
-    m.funcs.push_back(wasm_builder::add_func("add"));
-    Instance i(m);
-    ASSERT_NE(i.env, nullptr) << i.why;
-    uint32_t args[2] = {40, 2};
-    ASSERT_TRUE(i.call("add", 1000, args, 2)) << i.why;
-    EXPECT_EQ(args[0], 42u);
-}
-
-TEST_F(WamrBuildTest, AnEndlessLoopStopsAtTheInstructionLimit)
-{
-    wasm_builder::module m;
-    m.funcs.push_back(wasm_builder::spin_func("spin"));
-    Instance i(m);
-    ASSERT_NE(i.env, nullptr) << i.why;
-    EXPECT_FALSE(i.call("spin", 100000, nullptr, 0));
-    EXPECT_NE(std::string(i.why).find("instruction limit exceeded"),
-              std::string::npos)
-        << i.why;
-}
-
-/* Ten more turns of the loop cost exactly ten turns' instructions, so
- * every instruction counts one: a dispatch that skipped the check (the
- * fast interpreter's switch at this tag) or counted by blocks fails it */
 TEST_F(WamrBuildTest, TheLimitCountsEveryInstruction)
 {
-    const int ten = fewest(10);
-    const int twenty = fewest(20);
-    EXPECT_EQ(twenty - ten,
-              static_cast<int>(10 * wasm_builder::COUNTDOWN_TURN));
-    EXPECT_FALSE(counts_down(20, twenty - 1));
-}
-
-/* WAMR runs a start function inside instantiate, on an exec env of its
- * own that no limit can be set on. Core's check before load refuses a
- * module with one; this pins the behavior that check exists for. */
-TEST_F(WamrBuildTest, AStartFunctionRunsAtInstantiateBeforeAnyLimitIsSet)
-{
-    wasm_builder::module m;
-    m.funcs.push_back(wasm_builder::store_func("", 7));
-    m.start = 0;
-    Instance i(m);
-    ASSERT_NE(i.env, nullptr) << i.why;
-    uint8_t first = 0;
-    const uint8_t* memory =
-        static_cast<const uint8_t*>(wasm_runtime_addr_app_to_native(i.inst, 0));
-    ASSERT_NE(memory, nullptr);
-    first = memory[0];
-    EXPECT_EQ(first, 7);
-}
-
-/* Core's caps count what its allocator hands out, so a module's memory
- * must be asked of it (WAMR maps pages of its own otherwise), and core
- * zeroes that memory because WAMR leaves it as the allocator gave it */
-TEST_F(WamrBuildTest, AModulesMemoryComesFromTheAllocatorAsGiven)
-{
-    wasm_builder::module m;
-    m.memory_min = 3;
-    m.memory_max = 3;
-    m.funcs.push_back(wasm_builder::add_func("add"));
-    Instance i(m);
-    ASSERT_NE(i.env, nullptr) << i.why;
-    ASSERT_EQ(memories().size(), 1u);
-    EXPECT_EQ(memories()[0], 3u * 65536u);
-    const uint8_t* memory =
-        static_cast<const uint8_t*>(wasm_runtime_addr_app_to_native(i.inst, 0));
-    ASSERT_NE(memory, nullptr);
-    EXPECT_EQ(memory[0], kFill);
-    EXPECT_EQ(memory[3 * 65536 - 1], kFill);
+    {
+        SCOPED_TRACE("a function runs and an endless loop stops at the "
+                     "instruction limit");
+        wasm_builder::module m;
+        m.funcs.push_back(wasm_builder::add_func("add"));
+        m.funcs.push_back(wasm_builder::spin_func("spin"));
+        Instance i(m);
+        ASSERT_NE(i.env, nullptr) << i.why;
+        uint32_t args[2] = {40, 2};
+        ASSERT_TRUE(i.call("add", 1000, args, 2)) << i.why;
+        EXPECT_EQ(args[0], 42u);
+        EXPECT_FALSE(i.call("spin", 100000, nullptr, 0));
+        EXPECT_NE(std::string(i.why).find("instruction limit exceeded"),
+                  std::string::npos)
+            << i.why;
+    }
+    TearDown();
+    SetUp();
+    {
+        SCOPED_TRACE("the limit counts every instruction");
+        const int ten = fewest(10);
+        const int twenty = fewest(20);
+        EXPECT_EQ(twenty - ten,
+                  static_cast<int>(10 * wasm_builder::COUNTDOWN_TURN));
+        EXPECT_FALSE(counts_down(20, twenty - 1));
+    }
+    TearDown();
+    SetUp();
+    {
+        SCOPED_TRACE(
+            "a start function runs at instantiate before any limit is set");
+        wasm_builder::module m;
+        m.funcs.push_back(wasm_builder::store_func("", 7));
+        m.start = 0;
+        Instance i(m);
+        ASSERT_NE(i.env, nullptr) << i.why;
+        uint8_t first = 0;
+        const uint8_t* memory = static_cast<const uint8_t*>(
+            wasm_runtime_addr_app_to_native(i.inst, 0));
+        ASSERT_NE(memory, nullptr);
+        first = memory[0];
+        EXPECT_EQ(first, 7);
+    }
+    TearDown();
+    SetUp();
+    {
+        SCOPED_TRACE("a modules memory comes from the allocator as given");
+        wasm_builder::module m;
+        m.memory_min = 3;
+        m.memory_max = 3;
+        m.funcs.push_back(wasm_builder::add_func("add"));
+        Instance i(m);
+        ASSERT_NE(i.env, nullptr) << i.why;
+        ASSERT_EQ(memories().size(), 1u);
+        EXPECT_EQ(memories()[0], 3u * 65536u);
+        const uint8_t* memory = static_cast<const uint8_t*>(
+            wasm_runtime_addr_app_to_native(i.inst, 0));
+        ASSERT_NE(memory, nullptr);
+        EXPECT_EQ(memory[0], kFill);
+        EXPECT_EQ(memory[3 * 65536 - 1], kFill);
+    }
 }
 
 } // namespace

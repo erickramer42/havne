@@ -125,6 +125,14 @@ DashEditKit {
         openList(turbo)
         click(turbo, "plugpage_0_1")
         compare(turbo.layoutFilePart.layoutNote, "Added the page Engine from the plugin Paged")
+        // Several gauges without their signal are counted
+        const boosty = importPlugin("boosty", "Boosty", { desktop: pageJson("desktop", "Engine", ["key:boost", "key:boost"]) })
+        const counted = pageWithPicks({}, [boosty.profiles[0]])
+        openList(counted)
+        click(counted, "plugpage_0_1")
+        compare(counted.layoutFilePart.layoutNote,
+                "Added the page Engine from the plugin Boosty. 2 gauges read signals none of the vehicle's "
+                + "picked plugins has: pick the plugin's variant under Signals")
     }
 
     function test_aPluginTheVehicleDoesntPickIsListedAfterThePickedOnes() {
@@ -151,7 +159,9 @@ DashEditKit {
         verify(page.layoutFilePart.layoutNoteBad)
     }
 
-    function test_aPageThatCantBeReadAddsNothing() {
+    // Core refuses a page file of two pages at the import, so the text is
+    // handed over directly: one page is added, two (or none) are not
+    function test_aTextOfTwoPagesAddsNothing() {
         const page = pageWithPicks({}, [])
         page.startEditing()
         verify(!page.editsPart.addPluginPage("nobody", 0))
@@ -159,13 +169,6 @@ DashEditKit {
         verify(page.layoutFilePart.layoutNoteBad)
         verify(!page.historyPart.canUndo)
         compare(page.doc.pages.length, 1)
-    }
-
-    // Core refuses a page file of two pages at the import, so the text is
-    // handed over directly: one page is added, two (or none) are not
-    function test_aTextOfTwoPagesAddsNothing() {
-        const page = pageWithPicks({}, [])
-        page.startEditing()
         const one = pageJson("desktop", "Engine", ["key:oil"])
         const two = pageJson("desktop", "Engine", ["key:oil"])
         two.pages.push(pageJson("desktop", "Second", ["key:oil"]).pages[0])
@@ -267,14 +270,4 @@ DashEditKit {
                page.layoutFilePart.layoutNote)
     }
 
-    function test_severalGaugesWithoutTheirSignalAreCounted() {
-        const text = pageJson("desktop", "Engine", ["key:boost", "key:boost"])
-        const p = importPlugin("boosty", "Boosty", { desktop: text })
-        const page = pageWithPicks({}, [p.profiles[0]])
-        openList(page)
-        click(page, "plugpage_0_1")
-        compare(page.layoutFilePart.layoutNote,
-                "Added the page Engine from the plugin Boosty. 2 gauges read signals none of the vehicle's "
-                + "picked plugins has: pick the plugin's variant under Signals")
-    }
 }

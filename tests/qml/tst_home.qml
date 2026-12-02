@@ -129,19 +129,16 @@ TestCase {
     }
 
     // The session card names a plugin's profile by the plugin's name
-    function test_theSessionsProfileIsAPluginsName() {
+    function test_theSessionDetailNamesTheVehicleAndPlugin() {
         const page = createPage(1280, 720)
         page.profileNames = { "plugin.daily-extras.base": "Daily driver extras" }
         compare(page.profileOf("elm327://COM3?profile=plugin.daily-extras.base"), "Daily driver extras")
         compare(page.profileOf("elm327://COM3?poll=0C&profile=raw"), "raw", "any other by its own")
         compare(page.profileOf("elm327://COM3?profile=plugin.gone.base"), "plugin.gone.base")
         compare(page.profileOf("mock://demo"), "default")
-    }
 
-    // A plugin's session reads as the vehicle then the plugin; any other
-    // keeps "Profile X" and the vehicle after it
-    function test_theSessionDetailNamesTheVehicleAndPlugin() {
-        const page = createPage(1280, 720)
+        // A plugin's session reads as the vehicle then the plugin; any other
+        // keeps "Profile X" and the vehicle after it
         const card = find(page, "homeSession")
         const detail = find(card, "homeSessionDetail")
         page.profileNames = { "mock": "Daily driver extras" }
@@ -222,10 +219,12 @@ TestCase {
         const page = stillPage()
         const logo = find(page, "homeLogo")
         compare(logo.rpm, logo.idle, "held still at idle")
+        let peak = 0
+        logo.rpmChanged.connect(() => { peak = Math.max(peak, logo.rpm) })
         page.animated = true
         verify(logo.sweeping, "the sweep starts")
-        tryVerify(() => logo.rpm >= logo.redline - 1, 1000, "up to the redline")
-        tryVerify(() => !logo.sweeping, 1500, "the sweep ends")
+        tryVerify(() => !logo.sweeping, 5000, "the sweep ends")
+        verify(peak >= logo.redline - 1, "up to the redline")
         verify(Math.abs(logo.rpm - logo.idle) < 1, "back at idle")
         page.visible = false
         page.visible = true
@@ -262,9 +261,11 @@ TestCase {
         page.animated = true
         tryVerify(() => logo.swept && !logo.sweeping, 3000, "the sweep ends")
         tryVerify(() => Math.abs(logo.rpm - logo.idle) < 1, 1500, "at idle")
-        const start = logo.target
-        wait(1500)   // two ticks of the old hunt; the first blip is 3.5 s out
-        compare(logo.target, start, "the target hasn't moved")
+        const blip = find(logo, "logoBlip")
+        compare(blip.interval, 3500, "the first blip is 3.5 s out")
+        compare(logo.data.filter(o => o !== blip && o.running === true).map(String), [],
+                "nothing but the blip moves the needle")
+        compare(logo.target, logo.idle, "the target is idle")
         compare(logo.rpm, logo.idle, "still at idle")
     }
 

@@ -1,18 +1,3 @@
-# File/layer: python/tests/test_signal_file.py | pytest
-# Testing: HARNESS, PythonTest.test_signal_file: a script's own signals,
-#          as a signal file (ADR-0053 section 5), through the package
-#
-# tests/fixtures/signals/extras.json (extends obd2, a computed RPM in
-# thousands) decoding the replay fixture, from its path and from its text;
-# a refused file's line and column; a recording opened through the file
-# it's given; the file recorded with its session; each signal's gauge as
-# havne.Gauge, a level not given None, and None for a signal with no
-# gauge or no such signal; the file's format and each computed signal's
-# expression as written (a chain in a format 2 file, None for a number
-# signal or no such signal); a file past a written file's signals read
-# only as a recording's copy; the key each signal is kept under
-# (ADR-0065 section 9), and a signal named by its key or its name.
-
 import json
 import os
 
@@ -38,19 +23,25 @@ def test_a_signal_file_decodes_a_session():
     road = [v for v in got if v.name == "Road Speed"]
     assert road and road[0].unit == "km/h"
     assert len(rpm) > 0
-
-
-def test_a_signal_file_from_its_text():
     with open(os.path.join(SIGNALS, "extras.json"), encoding="utf-8") as f:
-        extras = havne.SignalFile(f.read())
-    assert extras.name == "Desk extras"
+        assert havne.SignalFile(f.read()).name == "Desk extras"
 
 
-def test_a_refused_file_says_where():
+def test_a_refused_file_says_where_and_what_to_fix():
     with pytest.raises(havne.Error) as e:
         havne.SignalFile('{"havne_signals": 1,\n "name": 7}')
     assert e.value.name == "INVALID_ARGUMENT"
     assert "line 2" in e.value.detail
+    with open(os.path.join(SIGNALS, "call-in-format-1.json"), encoding="utf-8") as f:
+        text = f.read()
+    with pytest.raises(havne.Error, match='needs "havne_signals": 2'):
+        havne.SignalFile(text)
+    havne.SignalFile(text.replace('"havne_signals": 1', '"havne_signals": 2'))
+    with open(os.path.join(SIGNALS, "gauges.json"), encoding="utf-8") as f:
+        text = f.read().replace('"min": 40, "max": 130, "warn_high": 110',
+                                '"min": 300, "max": 400')
+    with pytest.raises(havne.Error, match="another unit"):
+        havne.SignalFile(text)
 
 
 def test_a_recordings_copy_holds_more_signals_than_a_written_file():
@@ -150,19 +141,3 @@ def test_a_signal_file_says_the_key_each_signal_is_kept_under():
     assert extras.key_of("Road Speed") == "road_speed"
     with pytest.raises(havne.Error, match="no signal with the key or name 'Nothing'"):
         extras.key_of("Nothing")
-
-
-def test_a_call_in_a_format_1_file_is_refused_naming_the_fix():
-    with open(os.path.join(SIGNALS, "call-in-format-1.json"), encoding="utf-8") as f:
-        text = f.read()
-    with pytest.raises(havne.Error, match='needs "havne_signals": 2'):
-        havne.SignalFile(text)
-    havne.SignalFile(text.replace('"havne_signals": 1', '"havne_signals": 2'))
-
-
-def test_a_gauge_the_field_cannot_reach_is_refused_naming_the_unit():
-    with open(os.path.join(SIGNALS, "gauges.json"), encoding="utf-8") as f:
-        text = f.read().replace('"min": 40, "max": 130, "warn_high": 110',
-                                '"min": 300, "max": 400')
-    with pytest.raises(havne.Error, match="another unit"):
-        havne.SignalFile(text)

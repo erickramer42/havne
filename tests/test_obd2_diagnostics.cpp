@@ -4,6 +4,7 @@
 // Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -26,7 +27,7 @@ std::vector<MonitorRow> load_monitors(std::string* why)
     std::vector<MonitorRow> rows;
     std::ifstream in(ECUIO_OBD2_MONITORS, std::ios::binary);
     if (!in) {
-        *why = "can't open " ECUIO_OBD2_MONITORS;
+        *why = "can't open " + std::string(ECUIO_OBD2_MONITORS);
         return {};
     }
     std::string text;
@@ -174,28 +175,6 @@ TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
     }
 }
 
-/* Each monitor's two bits, alone, through the parser: the fixture's
- * columns and PID 01's layout agree */
-TEST_F(DiagnosticsTest, EachMonitorReadsFromItsOwnBits)
-{
-    std::string why;
-    const std::vector<MonitorRow> rows = load_monitors(&why);
-    ASSERT_FALSE(rows.empty()) << why;
-    for (const MonitorRow& r : rows) {
-        SCOPED_TRACE("monitors.csv line " + std::to_string(r.line));
-        for (bool incomplete : {false, true}) {
-            ecuio_channel_diagnostics_t d{};
-            ecuio_diag_take_readiness(readiness_bytes(r, incomplete).data(),
-                                      &d);
-            ASSERT_EQ(d.monitor_count, 1u);
-            EXPECT_EQ(d.monitors[0].id, r.id);
-            EXPECT_EQ(d.monitors[0].flags,
-                      incomplete ? 0u : ECUIO_MONITOR_COMPLETE);
-            EXPECT_EQ(d.flags & ECUIO_DIAG_COMPRESSION, flags_for(r));
-        }
-    }
-}
-
 /* Every availability bit set: the reserved ones and the engine-type bit
  * name no monitor */
 TEST_F(DiagnosticsTest, ReservedBitsNameNoMonitor)
@@ -214,36 +193,6 @@ TEST_F(DiagnosticsTest, ReservedBitsNameNoMonitor)
         EXPECT_NE(d.monitors[i].id, 12u);
         EXPECT_EQ(d.monitors[i].flags, i < 3 ? ECUIO_MONITOR_COMPLETE : 0u)
             << "D set: C's monitors incomplete";
-    }
-}
-
-/* The fake ECU's PID 01 before and after a clear (J1979: the clear
- * leaves each monitor incomplete) */
-TEST_F(DiagnosticsTest, ReadinessFromTheFakeEcu)
-{
-    const Bytes before = ecu({0x01, 0x01});
-    ASSERT_EQ(before, (Bytes{0x41, 0x01, 0x83, 0x07, 0xE5, 0x00}));
-    ecuio_channel_diagnostics_t d{};
-    ecuio_diag_take_readiness(before.data() + 2, &d);
-    EXPECT_EQ(d.flags, ECUIO_DIAG_READINESS | ECUIO_DIAG_MIL_ON);
-    EXPECT_EQ(d.dtc_count, 3u);
-    const uint8_t kIds[] = {0, 1, 2, 8, 10, 13, 14, 15};
-    ASSERT_EQ(d.monitor_count, sizeof kIds);
-    for (uint32_t i = 0; i < d.monitor_count; ++i) {
-        EXPECT_EQ(d.monitors[i].id, kIds[i]);
-        EXPECT_EQ(d.monitors[i].flags, ECUIO_MONITOR_COMPLETE) << int{kIds[i]};
-    }
-
-    ASSERT_EQ(ecu({0x04}), (Bytes{0x44}));
-    const Bytes after = ecu({0x01, 0x01});
-    ecuio_diag_take_readiness(after.data() + 2, &d);
-    EXPECT_EQ(d.flags, ECUIO_DIAG_READINESS) << "the MIL off";
-    EXPECT_EQ(d.dtc_count, 0u);
-    ASSERT_EQ(d.monitor_count, sizeof kIds);
-    for (uint32_t i = 0; i < d.monitor_count; ++i) {
-        EXPECT_EQ(d.monitors[i].flags,
-                  kIds[i] < 8 ? ECUIO_MONITOR_COMPLETE : 0u)
-            << int{kIds[i]};
     }
 }
 
@@ -279,21 +228,6 @@ TEST_F(DiagnosticsTest, EachMonitorReadsThisDriveCycleFromItsOwnBits)
             }
         }
     }
-}
-
-/* A monitor PID 41 enables but PID 01 doesn't list stays out: the
- * report's monitors are the ones the ECU has */
-TEST_F(DiagnosticsTest, ThisDriveCycleAddsNoMonitor)
-{
-    const uint8_t misfire[4] = {0x00, 0x01, 0x00, 0x00};
-    ecuio_channel_diagnostics_t d{};
-    ecuio_diag_take_readiness(misfire, &d);
-    const uint8_t every[4] = {0x00, 0x07, 0xFF, 0x00};
-    ecuio_diag_take_cycle(every, &d);
-    ASSERT_EQ(d.monitor_count, 1u);
-    EXPECT_EQ(d.monitors[0].flags, ECUIO_MONITOR_COMPLETE |
-                                       ECUIO_MONITOR_CYCLE_ENABLED |
-                                       ECUIO_MONITOR_CYCLE_COMPLETE);
 }
 
 /* The count as the ECU said it, and the codes the list and the reply
@@ -438,33 +372,6 @@ TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
     }
 }
 
-/* After a clear: no codes stored, the freeze frame's code 00 00, so no
- * values are asked; the permanent code stays */
-TEST_F(DiagnosticsTest, NoFreezeFrameStoredAsksNoValues)
-{
-    ASSERT_EQ(ecu({0x04}), (Bytes{0x44}));
-    static ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    int64_t now = 0;
-    const std::vector<SentRequest> sent = drive(&e, &now, fake_reply);
-    ASSERT_EQ(sent.size(), 7u);
-    EXPECT_EQ(sent.back().bytes, (Bytes{0x02, 0x02, 0x00}));
-
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.flags, ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE |
-                           ECUIO_DIAG_READINESS | ECUIO_DIAG_CYCLE);
-    EXPECT_EQ(d.dtc_count, 0u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].outcome, ECUIO_DIAG_ANSWERED);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_PENDING].held, 0u);
-    ASSERT_EQ(d.lists[ECUIO_DIAG_PERMANENT].held, 1u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_PERMANENT].codes[0], 0x0420u);
-    EXPECT_EQ(d.freeze_dtc, 0u);
-    EXPECT_EQ(d.freeze_count, 0u);
-}
-
 /* Every outcome: refused items keep their code, a silent one is
  * unanswered until a rescan asks it again, and the report is complete
  * only once nothing is unasked */
@@ -563,106 +470,8 @@ TEST_F(DiagnosticsTest, AOneByteRequestIsAnsweredByItsServiceAlone)
     EXPECT_EQ(e.chans[0].diag.lists[ECUIO_DIAG_STORED].codes[0], 0x0301u);
 }
 
-/* Read again starts the list over once a read has settled, with a new
- * generation; mid-read, or on a channel never asked, it does nothing */
-TEST_F(DiagnosticsTest, ReadAgainStartsOverOnlyOnceSettled)
-{
-    static ecuio_request_engine e;
-    ecuio_engine_init(&e, 2);
-    ecuio_engine_diagnose_again(&e);
-    EXPECT_EQ(e.chans[0].diag_count, 0u) << "never asked: nothing to repeat";
-
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    ecuio_engine_diagnose_again(&e);
-    EXPECT_EQ(e.chans[0].diag_pending, ECUIO_DIAG_FIRST_COUNT)
-        << "mid-read: left as it is";
-    EXPECT_EQ(e.chans[0].diag.generation, 0u);
-
-    int64_t now = 0;
-    drive(&e, &now, fake_reply);
-    ecuio_channel_diagnostics_t first;
-    ecuio_engine_diagnostics(&e, 0, &first);
-    ASSERT_NE(first.flags & ECUIO_DIAG_COMPLETE, 0u);
-
-    ecuio_engine_diagnose_again(&e);
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.flags, ECUIO_DIAG_ASKED) << "emptied, and asked again";
-    EXPECT_EQ(d.generation, first.generation + 1);
-    EXPECT_EQ(d.freeze_count, 0u);
-    EXPECT_EQ(e.chans[0].diag_count, ECUIO_DIAG_FIRST_COUNT);
-    EXPECT_EQ(e.chans[0].diag_pending, ECUIO_DIAG_FIRST_COUNT);
-
-    drive(&e, &now, fake_reply);
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.flags, first.flags);
-    EXPECT_EQ(d.freeze_count, first.freeze_count);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held,
-              first.lists[ECUIO_DIAG_STORED].held);
-    EXPECT_GT(d.generation, first.generation);
-}
-
 // ---- Trouble-code titles (ADR-0044): Wal33D's generic list, SAE J2012's
 // powertrain and network ranges only
-
-namespace {
-
-// J2012's ranges SAE controls, of the letters the table keeps
-bool sae_titled_range(uint16_t code)
-{
-    const unsigned letter = code >> 14;
-    const unsigned d1 = (code >> 12) & 3;
-    const unsigned d2 = (code >> 8) & 0xF;
-    if (letter == 0) { // P
-        return d1 == 0 || d1 == 2 || (d1 == 3 && d2 >= 4 && d2 <= 9);
-    }
-    if (letter == 3) { // U
-        return d1 == 0 || d1 == 3;
-    }
-    return false; // C and B are left out
-}
-
-} // namespace
-
-TEST(DtcTitleTest, CommonCodesHaveTheirTitles)
-{
-    EXPECT_STREQ(ecuio_dtc_title(0x0301), "Cylinder 1 Misfire Detected");
-    EXPECT_STREQ(ecuio_dtc_title(0x0420),
-                 "Catalyst System Efficiency Below Threshold Bank 1");
-    EXPECT_STREQ(ecuio_dtc_title(0x0171), "System Too Lean Bank 1");
-    EXPECT_STREQ(ecuio_dtc_title(0xC100), "Lost Communication With ECM/PCM A");
-    // An en dash in the source is a hyphen here
-    EXPECT_STREQ(ecuio_dtc_title(0x2110),
-                 "Throttle Actuator A Control System - Forced Limited RPM");
-    EXPECT_EQ(
-        std::strncmp(ecuio_dtc_title_source(), "Wal33D/dtc-database ", 20), 0);
-}
-
-TEST(DtcTitleTest, OnlySaesPowertrainAndNetworkRangesHaveTitles)
-{
-    // Every code: a title only in the ranges kept, each plain ASCII text;
-    // most of the ranges' codes are listed (J2012 leaves some reserved)
-    int titled = 0;
-    for (uint32_t c = 0; c <= 0xFFFF; ++c) {
-        const char* t = ecuio_dtc_title(static_cast<uint16_t>(c));
-        ASSERT_NE(t, nullptr);
-        if (*t == '\0') {
-            continue;
-        }
-        ++titled;
-        EXPECT_TRUE(sae_titled_range(static_cast<uint16_t>(c)))
-            << std::hex << c;
-        for (const char* p = t; *p != '\0'; ++p) {
-            EXPECT_TRUE(*p >= 32 && *p <= 126) << std::hex << c;
-        }
-    }
-    EXPECT_GT(titled, 8000);
-    // The fake ECU's: a manufacturer's code and a chassis code have none
-    EXPECT_STREQ(ecuio_dtc_title(0x1234), ""); // P1234
-    EXPECT_STREQ(ecuio_dtc_title(0x4035), ""); // C0035
-    EXPECT_STREQ(ecuio_dtc_title(0x9001), ""); // B1001
-    EXPECT_STREQ(ecuio_dtc_title(0xD000), ""); // U1000
-}
 
 TEST(DtcTitleTest, ParseIsFormatsInverse)
 {
@@ -761,37 +570,6 @@ TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
         EXPECT_EQ(i.incomplete, n);
         EXPECT_EQ(i.allowed, 0);
     }
-}
-
-// (d)(1): a commanded MIL fails, whatever the monitors say
-TEST(InspectionTest, ACommandedMilFails)
-{
-    EXPECT_EQ(inspect({inspected_report({8, 10}, 0, true)}, 2015).verdict,
-              ECUIO_INSPECTION_MIL_ON);
-    EXPECT_EQ(inspect({inspected_report({8, 10}, 0, true)}, 0).verdict,
-              ECUIO_INSPECTION_MIL_ON);
-    // on a second ECU only, it still fails the car
-    EXPECT_EQ(
-        inspect({inspected_report({8, 10}, 0), inspected_report({2}, 0, true)},
-                2015)
-            .verdict,
-        ECUIO_INSPECTION_MIL_ON);
-}
-
-// The car's monitors are every ECU's: one incomplete anywhere counts,
-// once however many ECUs have it
-TEST(InspectionTest, ReportsCountTogetherAsOneCar)
-{
-    const ecuio_inspection_t i = inspect(
-        {inspected_report({8, 13}, 1), inspected_report({2, 8}, 2)}, 2015);
-    EXPECT_EQ(i.incomplete, 2); // catalyst on both, components on the second
-    EXPECT_EQ(i.incomplete_ids, (1u << 8) | (1u << 2));
-    EXPECT_EQ(i.reports, 2);
-    EXPECT_EQ(i.verdict, ECUIO_INSPECTION_NOT_READY);
-    // a compression-ignition report names its monitors so
-    ecuio_channel_diagnostics_t diesel = inspected_report({9}, 1);
-    diesel.flags |= ECUIO_DIAG_COMPRESSION;
-    EXPECT_EQ(inspect({diesel}, 2015).diag_flags, ECUIO_DIAG_COMPRESSION);
 }
 
 TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)

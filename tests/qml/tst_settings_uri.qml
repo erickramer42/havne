@@ -11,7 +11,10 @@ SettingsKit {
     id: testCase
     name: "SettingsUri"
 
-    function test_j2534IsOfferedOnlyWhereTheresAJ2534Driver() {
+    // J2534 only where there's a driver; the WiFi presets name the adapter
+    // and show the address smaller; WiFi adapters aren't discovered: the two
+    // common addresses are presets, and the field's query stays
+    function test_thePresetsOfferJ2534OnlyWhereThereIsADriverAndFillWifiAddresses() {
         const page = createPage()
         const adapter = find(page, "adapterSection")
         compare(adapter.j2534Offered, Qt.platform.os === "windows",
@@ -21,16 +24,16 @@ SettingsKit {
         verify(!find(page, "preset_j2534").visible, "no J2534 drivers here")
         adapter.j2534Offered = true
         verify(find(page, "preset_j2534").visible, "Windows offers it")
-    }
-
-    // The WiFi presets name the adapter and show the address smaller
-    function test_theWifiPresetsNameTheAdapterAndShowTheAddress() {
-        const page = createPage()
-        find(page, "adapterSection").presetsOpen = true
         compare(find(page, "preset_wifi_obdx").text, "WiFi: OBDX")
         compare(find(page, "preset_wifi_obdx").Accessible.name, "WiFi: OBDX 192.168.4.1:23")
         compare(find(page, "preset_wifi_elm").text, "WiFi: other adapters")
         compare(find(page, "preset_elm327").text, "elm327:// (type an address)")
+        const uri = find(page, "uriField")
+        press(page, "preset_wifi_obdx")
+        compare(uri.text, "elm327://192.168.4.1:23")
+        press(page, "profile_raw")
+        press(page, "preset_wifi_elm")
+        compare(uri.text, "elm327://192.168.0.10:35000?profile=raw")
     }
 
     // Open settings is the way to Android's Nearby devices switch: a
@@ -44,21 +47,12 @@ SettingsKit {
         verify(!find(page, "bluetoothSettingsButton").visible)
     }
 
-    // WiFi adapters aren't discovered: the two common addresses are
-    // presets, and the field's query stays
-    function test_wifiPresetsFillTheirAddress() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23")
-        press(page, "profile_raw")
-        press(page, "preset_wifi_elm")
-        compare(uri.text, "elm327://192.168.0.10:35000?profile=raw")
-    }
-
-    // The Display page's Night buttons set Theme.night at once and the
-    // chosen one is chosen (Theme.qml stores it: tst_theme's case)
-    function test_theNightButtonsSetNight() {
+    // The Display page's Night, Look and Style buttons set Theme at once and
+    // the chosen one is chosen (Theme.qml stores it: tst_theme's case); the
+    // style is chosen with Night off too; Night still wins over the look; a
+    // stored value outside the lists reads as the default, and the buttons
+    // agree
+    function test_theDisplayButtonsSetNightLookAndStyle() {
         const page = createPage()
         page.open("display")
         for (const name of ["on", "schedule", "off"]) {
@@ -73,33 +67,7 @@ SettingsKit {
         compare(find(page, "night_off").text, "Off")
         compare(find(page, "night_on").text, "On")
         compare(find(page, "night_schedule").text, "Scheduled")
-    }
 
-    // The style is chosen with Night off too, and shows when Night is on
-    function test_theNightStyleButtonsSetTheStyle() {
-        const page = createPage()
-        page.open("display")
-        compare(Theme.night, "off")
-        for (const name of ["red", "amber"]) {
-            const b = find(page, "nightStyle_" + name)
-            verify(b.visible && b.enabled, name + " is offered")
-            b.clicked()
-            compare(Theme.nightStyle, name)
-            verify(b.selected, name + " is chosen")
-            verify(!find(page, "nightStyle_" + (name === "red" ? "amber" : "red")).selected)
-        }
-        compare(find(page, "nightStyle_amber").text, "Amber")
-        compare(find(page, "nightStyle_red").text, "Red")
-        find(page, "night_on").clicked()
-        find(page, "nightStyle_red").clicked()
-        compare(Theme.active, "nightRed")
-    }
-
-    // The Display page's Look buttons set Theme.look at once, the chosen
-    // one is chosen, and Night still wins over the look
-    function test_theLookButtonsSetTheLook() {
-        const page = createPage()
-        page.open("display")
         for (const name of ["daylight", "dark"]) {
             const b = find(page, "look_" + name)
             verify(b.visible, name + " is offered")
@@ -116,13 +84,22 @@ SettingsKit {
         compare(Theme.active, "nightAmber", "Night over Light")
         find(page, "night_off").clicked()
         compare(Theme.active, "daylight")
-    }
 
-    // A stored mode, style or look outside the lists reads as the default,
-    // and the buttons agree
-    function test_anUnknownNightValueHighlightsTheDefault() {
-        const page = createPage()
-        page.open("display")
+        compare(Theme.night, "off")
+        for (const name of ["red", "amber"]) {
+            const b = find(page, "nightStyle_" + name)
+            verify(b.visible && b.enabled, name + " is offered")
+            b.clicked()
+            compare(Theme.nightStyle, name)
+            verify(b.selected, name + " is chosen")
+            verify(!find(page, "nightStyle_" + (name === "red" ? "amber" : "red")).selected)
+        }
+        compare(find(page, "nightStyle_amber").text, "Amber")
+        compare(find(page, "nightStyle_red").text, "Red")
+        find(page, "night_on").clicked()
+        find(page, "nightStyle_red").clicked()
+        compare(Theme.active, "nightRed")
+
         Theme.night = "nonsense"
         Theme.nightStyle = "nonsense"
         Theme.look = "nonsense"
@@ -379,7 +356,9 @@ SettingsKit {
 
     // The phone's words and list (Theme.mobile is the platform's, so the
     // section's own `mobile` stands in): the count names Bluetooth alone,
-    // and the list takes all its rows where the desktop's stops at its cap
+    // and the list takes all its rows where the desktop's stops at its cap;
+    // a phone with only a headset paired has no adapter to connect to: the
+    // count and the Connection row say so, as the connect list does
     function test_theMobileFormsConnectionWords_data() {
         return [{ tag: "phone", mobile: true }, { tag: "desktop", mobile: false }]
     }
@@ -415,21 +394,7 @@ SettingsKit {
             tryVerify(() => list.contentHeight > 0 && list.height < list.contentHeight,
                       3000, "the desktop's list stops at its cap")
         }
-    }
 
-    // A phone with only a headset paired has no adapter to connect to: the
-    // count and the Connection row say so, as the connect list does
-    function test_aFoldedHeadsetAloneIsNoAdapterFound_data() {
-        return [{ tag: "phone", mobile: true }, { tag: "desktop", mobile: false }]
-    }
-
-    function test_aFoldedHeadsetAloneIsNoAdapterFound(data) {
-        const page = createPage()
-        const section = find(page, "adapterSection")
-        const count = find(page, "deviceCount")
-        section.mobile = data.mobile
-        page.j2534Devices = []
-        page.canInterfaces = []
         page.serialPorts = []
         page.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
         verify(count.text.indexOf("None found") === 0, count.text)
@@ -671,7 +636,7 @@ SettingsKit {
         press(page, "profile_raw")
         compare(uri.text, "j2534://Vendor?profile=raw", "and dropped again under Raw")
 
-        // core refuses session= on mock:// and replay://: no box, no key
+        // core takes only session=01 on mock:// and none on replay://: no box, no 03
         press(page, "profile_uds-generic")
         verify(box.visible, "an adapter takes it")
         press(page, "preset_mock")

@@ -7,7 +7,7 @@ becomes a release. The desktop builds and tests are in
 ## Linux: the AppImage
 
 `packaging/linux/make-appimage.sh <version> [build dir] [out dir]`
-packs a Release tree into `dist/havne-<version>-linux-<arch>.AppImage`,
+packs a Release tree into `dist/havne-<version>-<arch>.AppImage`,
 `<arch>` the build machine's (`x86_64` or `aarch64`, from `uname -m`):
 linuxdeploy and its Qt plugin, pinned releases for each architecture
 checked against their SHA-256 and kept in `~/.cache/havne-linuxdeploy`,
@@ -73,9 +73,17 @@ after it starts on the offscreen platform.
   missing. CI and the release set both:
   `export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) QT_RCC_SOURCE_DATE_OVERRIDE=$SOURCE_DATE_EPOCH`.
 - **glibc:** an AppImage runs only where glibc is at least its build
-  machine's, so the one to hand out is CI's (`linux-appimage`, Ubuntu
-  24.04, glibc 2.39, on x86_64 and on the ARM runner). One built on a
-  newer distribution is for checking the packing.
+  machine's, so the one to hand out is CI's (`linux-appimage`): x86_64
+  on Ubuntu 22.04 (glibc 2.35), the oldest Ubuntu LTS in standard
+  support, which AppImageHub's catalog tests on; aarch64 on 24.04
+  (glibc 2.39) on the ARM runner, as Qt's `linux_gcc_arm64` kit needs
+  glibc 2.38. One built on a newer distribution is for checking the
+  packing. With `GLIBC_MAX` set (CI and the release: 2.35 for x86_64,
+  2.39 for aarch64), the pack fails when any file in the AppDir needs a
+  later `GLIBC_` version (`objdump -T`), naming the file. The Qt-free
+  files (the core packages and the wheel) need no Qt kit, so both
+  architectures build them on Ubuntu 22.04 (`ubuntu-22.04-arm` for
+  aarch64) and run on glibc 2.35 or later.
 - **Some libraries come from the system:** linuxdeploy's exclude list
   leaves out what every desktop has. Those are OpenGL (libGL, libGLX
   and libEGL, which belong to the machine's graphics driver),
@@ -118,7 +126,9 @@ headers stay out).
   does the same by hand (Ubuntu: `sudo apt install reprotest diffoscope`).
 - **The checks** in the script: the stripped `havne-cli` keeps its
   build ID and the three probes, has no debug info left and a debug link;
-  no internal header ships; no file names the build's folders.
+  no internal header ships; no file names the build's folders; with
+  `GLIBC_MAX` set (CI and the release: 2.35), no shipped binary needs a
+  later `GLIBC_` version, naming the file that does.
   `tests/package_check.sh <out dir> <version>` (needs `sudo`, `gdb` and
   `pkg-config`) installs both debs, runs `havne-cli`, builds
   `tests/package/consumer.c` through `find_package`, `pkg-config` and
@@ -156,15 +166,29 @@ A version tag publishes these downloads through
 - **Linux x86_64 and 64-bit ARM (aarch64),** for each the AppImage
   ([Linux: the AppImage](#linux-the-appimage)), and core alone as a deb
   and a tarball ([Linux: the core packages](#linux-the-core-packages)),
-  built on Ubuntu 24.04, so they run where glibc is 2.39 or later
-  (on a Raspberry Pi, the 64-bit Raspberry Pi OS 13).
+  built on the oldest Ubuntu each can build on: the core packages on
+  22.04 for both architectures, so they run where glibc is 2.35 or
+  later; the AppImage on 22.04 for x86_64 (2.35 or later) and on 24.04
+  for aarch64, where it is 2.39 or later (on a Raspberry Pi, the 64-bit
+  Raspberry Pi OS 13). The
+  AppImage is `havne-<version>-<arch>.AppImage`, AppImage's
+  Name-Version-arch convention.
 - **The Python wheel,** one for Windows x64
   (`havne-<version>-py3-none-win_amd64.whl`), Linux x86_64 and aarch64
-  (`manylinux_2_39`: glibc 2.39 or later) and macOS arm64 (13.0 or
+  (`manylinux_2_35`: glibc 2.35 or later) and macOS arm64 (13.0 or
   later): the `havne` package with core's shared library, the Visual
   C++ runtime linked into it, and on Windows both J2534 surrogates
   ([ADR-0053](adr/0053-python-bindings.md)). An `-rcN` tag's wheel is
   `<version>rcN` (PEP 440).
+
+- **iOS arm64,** an unsigned `.ipa` for sideloading with the tester's
+  own Apple ID ([ios.md](ios.md)). It holds no signature and no
+  device's ID, so it is never replaced by a signed copy.
+- **macOS arm64,** a zip of `Havne.app` for Apple silicon, macOS 14.4 or
+  later ([macos.md](macos.md)). Ad hoc signed and not notarized, since
+  no Apple Developer account stands behind it, so the first open goes
+  through System Settings > Privacy & Security. Intel Macs are not
+  supported.
 
 Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an
 SPDX SBOM of every download, `SHA256SUMS.txt`, and one build
@@ -187,21 +211,21 @@ provenance over every file.
    phone and run, the AppImage on the distributions) as steps the final
    tag waits on, so no line needs a second commit once the dry run has
    run; its result goes in the release page's text.
-2. Make that commit on `dev`, after the review's fixes and the docs,
-   and push it; open the PR from `dev` to `main` (or push to the open
-   one). Once the PR's CI run passes, merge it with a merge commit, and
-   wait for the merge's CI run on `main` to pass: the release job
+2. Make that commit on a topic branch, after the review's fixes and the
+   docs, and push it; open its PR to `main` (or push to the open
+   one). Once the PR's CI run passes, squash-merge it, and
+   wait for the squash's CI run on `main` to pass: the release job
    refuses a commit whose CI hasn't. A tag pushed first fails the job
    at its CI gate; once CI on the commit passes, rerun the failed job
    (`gh run rerun <run id>`), which keeps the tag's ref and so the
    provenance's signer.
    A correction to the notes (or to any docs) after that merge is a
-   commit of docs alone: it goes through a `hotfix/*` PR whose CI run
+   commit of docs alone: it goes through a topic PR whose CI run
    is the `scope` job's link check, and the release job's gate takes
    it ([The release job's CI gate](#the-release-jobs-ci-gate)). The
    release page's own text is `gh release edit <tag> --notes-file
-   docs/releases/<tag>.md`; the repo's copy reaches `main` with the
-   next release's PR.
+   docs/releases/<tag>.md`; the repo's copy reaches `main` through the
+   correction's own PR.
    For a dry run, tag that commit `vX.Y.Z-rc1` and push the tag. The
    workflow publishes a pre-release. Download its zip, run it on a PC
    without Visual Studio if one is available, install its APK on a
@@ -221,7 +245,7 @@ provenance over every file.
   same notes.
 - **`gate`: CI.** ci.yml never runs on tags, so the job reads the newest
   `push` run of ci.yml on the tagged commit (`gh run list --commit`),
-  the merge's run on `main`, and fails unless it has completed with
+  the squash's run on `main`, and fails unless it has completed with
   `success` and its `core-and-tests` job passed: a tag pushed before CI
   finished, or on a commit whose CI failed, publishes nothing. A run
   that skipped the tests (a docs-only change) doesn't count as testing
@@ -287,14 +311,16 @@ that each hold `build`, `build-win32` and `dist`.
   `HAVNE_CERT_SHA256` overrides the pin, so a throwaway key runs the
   same checks. A last step writes the APK's component list
   (`sbom.py apk`).
-- **`linux`: build and pack** (Ubuntu 24.04, once on x86_64 and once on
-  the ARM runner). Qt as `linux-appimage`, the app built and packed by
-  `make-appimage.sh`, dated by the commit, then
-  `make-core-packages.sh`: the same scripts and checks CI ran on the
-  commit.
-- **`windows`, `linux`, `macos`: the wheel.** `packaging/python/make_wheel.py`
+- **`linux`: build and pack the AppImage** (Ubuntu 22.04 on x86_64,
+  24.04 on the ARM runner). Qt as `linux-appimage`, the app built and
+  packed by `make-appimage.sh`, dated by the commit: the same script and
+  checks CI ran on the commit.
+- **`linux-core`: the packages and the wheel** (Ubuntu 22.04 on x86_64,
+  `ubuntu-22.04-arm` on aarch64, no Qt). `make-core-packages.sh` with
+  `GLIBC_MAX` 2.35, dated by the commit, as `linux-packages`.
+- **`windows`, `linux-core`, `macos`: the wheel.** `packaging/python/make_wheel.py`
   packs each platform's wheel under its tag (`win_amd64` with both
-  surrogates; `manylinux_2_39_<arch>` from `make-core-packages.sh`'s
+  surrogates; `manylinux_2_35_x86_64` and `manylinux_2_35_aarch64`, the runner's glibc, from `make-core-packages.sh`'s
   tree, its debug info stripped; `macosx_13_0_arm64`) and refuses a
   library that doesn't fit it. `check_wheel.py` then installs it into a
   fresh venv and runs `read_pids.py mock://` through it, under
@@ -305,8 +331,31 @@ that each hold `build`, `build-win32` and `dist`.
   `CMAKE_OSX_DEPLOYMENT_TARGET=13.0` (Qt 6.12 needs 14.4, core no more
   than 13.0); the only build at 13.0, so a release candidate is its
   first run.
+- **`ios`: the unsigned `.ipa`.** `ios-ipa.yml`, the workflow `ci.yml`'s
+  `ios-build` calls too, so the release ships what CI built: Qt's iOS
+  kit, the Xcode generator, no code signing. It fails unless the bundle's
+  `CFBundleShortVersionString` and `CFBundleVersion` are the tag's
+  version (without `-rcN`), `Info.plist` has the keys of
+  `app/ios/Info.plist.in`, and the bundle holds neither a
+  `_CodeSignature` nor an `embedded.mobileprovision` (a profile lists
+  device IDs). Its component list is a job artifact for the SBOM.
+- **`macos-app`: the macOS app.** `macos-app.yml`, the workflow `ci.yml`'s
+  `macos-app` calls too (and `macos-smoke` launches). A Release build at
+  Qt's own minimum macOS, arm64, then `macdeployqt` with the app's QML
+  folder, no `qmltooling` plugins, every Mach-O file thinned to arm64
+  and stripped of absolute rpaths, then one ad hoc signature
+  (`codesign --force --deep --sign -`: Apple silicon won't run an
+  unsigned arm64 binary, and `macdeployqt` breaks the linker's own).
+  It fails unless the bundle's versions are the tag's, `Info.plist` has
+  `NSLocalNetworkUsageDescription` and `LSMinimumSystemVersion`,
+  `codesign -dv` says `Signature=adhoc` with no Team ID, the signature
+  verifies (also on a copy unzipped from the finished file), and no
+  library links outside the bundle and the system (`otool -L`: nothing
+  into the runner's Qt kit). The zip is `ditto -c -k --keepParent`,
+  which keeps the bundle's links and signature.
 - **`publish`: the SBOM.** `sbom.py build` over the zip, the APK,
-  each architecture's AppImage, deb and tarball, and the four wheels (the symbols and debug files carry
+  each architecture's AppImage, deb and tarball, the four wheels, the
+  `.ipa` and the macOS zip (the symbols and debug files carry
   no component of their own), dated by the commit, then validated by
   `pyspdxtools` before anything is published.
 - **`publish`: checksums and provenance.** `SHA256SUMS.txt` lists every

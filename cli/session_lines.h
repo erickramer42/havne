@@ -29,6 +29,25 @@ constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false);
+bool open_started(Output& out, const char* uri, ecuio_session_t** session,
+                  ecuio_session_info_t* info);
+// create_within, then the record need_consent found applied between create
+// and start (cmd_consent.cpp; none: as create_within); a refused apply
+// destroys the session, *detail its words
+ecuio_status_t create_consented(Output& out, const char* uri,
+                                ecuio_session_t** session, std::string* detail,
+                                bool start_first = false);
+// -1, or the exit code of a refusal create_consented wrote on stderr
+int consent_refused_exit();
+// The consent a run applied (create_consented): the session line's
+// "consent" key, absent when none was
+struct SessionConsent {
+    bool applied = false;
+    uint8_t fingerprint[32] = {};
+    uint64_t given_utc = 0;
+};
+extern SessionConsent g_session_consent;
+
 void write_session(Output& out, const ecuio_session_t* session,
                    const ecuio_session_info_t& info);
 /* The session's modules, every one: what the per-channel arrays
@@ -38,7 +57,6 @@ inline uint32_t module_count(const ecuio_session_info_t& info)
     return info.module_count < ECUIO_MAX_CHANNELS ? info.module_count
                                                   : ECUIO_MAX_CHANNELS;
 }
-uint32_t latest_model_year();
 void poll_identity(Output& out, ecuio_session_t* session, uint32_t channels,
                    uint32_t* generations, char (&vehicle)[ECUIO_VIN_TEXT_LEN]);
 void poll_scan(Output& out, ecuio_session_t* session, uint32_t channels,
@@ -84,6 +102,16 @@ bool session_asks(ecuio_session_t* session);
 
 // Whether a session is asked only what is picked: no focus asks nothing
 bool session_pick_only(ecuio_session_t* session);
+
+// Whether a session reads a vehicle (an adapter or a CAN interface): only
+// such a session holds the host awake, and only its session line says so
+bool session_live(const ecuio_session_info_t& info);
+
+// stream's and log's session line, after their hold on the host's idle
+// sleep (ADR-0033's appendix "the host kept awake while a session
+// reads"): a live session holds unless --allow-sleep
+void write_held_session(Output& out, ecuio_session_t* session,
+                        const ecuio_session_info_t& info, bool allow_sleep);
 bool replay_done(const ecuio_session_t* session,
                  const ecuio_session_info_t& info, uint64_t covered);
 

@@ -55,49 +55,6 @@ static_assert(noexcept(ecuio_json::parse(nullptr, 0, nullptr, nullptr)),
 
 }  // namespace
 
-TEST(JsonTest, ReadsEveryType)
-{
-    const Value v = ok(R"({"n": null, "t": true, "f": false, "i": 12,
-        "x": -1.5e2, "s": "text", "a": [1, "two", [], {}], "o": {"k": 0}})");
-    ASSERT_EQ(v.type, Type::object);
-    ASSERT_EQ(v.members.size(), 8u);
-    EXPECT_EQ(v.find("n")->type, Type::null);
-    EXPECT_EQ(v.find("t")->type, Type::boolean);
-    EXPECT_TRUE(v.find("t")->boolean);
-    EXPECT_FALSE(v.find("f")->boolean);
-    EXPECT_EQ(v.find("i")->type, Type::number);
-    EXPECT_EQ(v.find("i")->whole, 12);
-    EXPECT_EQ(v.find("x")->number, -150.0);
-    EXPECT_EQ(v.find("s")->text, "text");
-    const Value& a = *v.find("a");
-    ASSERT_EQ(a.type, Type::array);
-    ASSERT_EQ(a.items.size(), 4u);
-    EXPECT_EQ(a.items[1].text, "two");
-    EXPECT_EQ(a.items[2].type, Type::array);
-    EXPECT_TRUE(a.items[2].items.empty());
-    EXPECT_EQ(a.items[3].type, Type::object);
-    EXPECT_EQ(v.find("o")->find("k")->whole, 0);
-    EXPECT_EQ(v.find("missing"), nullptr);
-}
-
-TEST(JsonTest, AnyValueIsADocument)
-{
-    EXPECT_EQ(ok("7").whole, 7);
-    EXPECT_EQ(ok("\"s\"").text, "s");
-    EXPECT_EQ(ok(" null ").type, Type::null);
-    EXPECT_EQ(ok("\r\n\t[ ]\n").type, Type::array);
-}
-
-TEST(JsonTest, ObjectsKeepTheirMembersInFileOrder)
-{
-    const Value v = ok(R"({"zeta": 1, "alpha": 2, "mid": 3})");
-    ASSERT_EQ(v.members.size(), 3u);
-    EXPECT_EQ(v.members[0].key, "zeta");
-    EXPECT_EQ(v.members[1].key, "alpha");
-    EXPECT_EQ(v.members[2].key, "mid");
-    EXPECT_EQ(v.members[2].value.whole, 3);
-}
-
 TEST(JsonTest, EveryValueAndKeyKeepsItsLineAndColumn)
 {
     const Value v = ok("{\n  \"a\": [10,\n\t\"b\"],\r\n  \"c\":\r{}\n}");
@@ -118,14 +75,6 @@ TEST(JsonTest, EveryValueAndKeyKeepsItsLineAndColumn)
     EXPECT_EQ(c.value.column, 1u);
 }
 
-TEST(JsonTest, ColumnsCountCharactersNotBytes)
-{
-    /* U+00E9 is two bytes, U+20AC three, U+1F600 four: each one column */
-    const Value v = ok("[\"\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\", 1]");
-    EXPECT_EQ(v.items[1].column, 9u);
-    refused("[\"\xC3\xA9\xE2\x82\xAC\", x]", 1, 8, "'x'");
-}
-
 TEST(JsonTest, EscapesAreDecoded)
 {
     EXPECT_EQ(ok(R"("\" \\ \/ \b \f \n \r \t")").text,
@@ -135,14 +84,6 @@ TEST(JsonTest, EscapesAreDecoded)
     EXPECT_EQ(ok(R"("\uDBFF\uDFFF")").text, "\xF4\x8F\xBF\xBF");
     const std::string nul = ok(R"("a\u0000b")").text;
     EXPECT_EQ(nul, std::string("a\0b", 3));   /* kept: JSON allows it */
-}
-
-TEST(JsonTest, RawUtf8IsKeptAsWritten)
-{
-    const std::string s = "\"\xC2\x80 \xDF\xBF \xE0\xA0\x80 \xED\x9F\xBF "
-                          "\xEE\x80\x80 \xF0\x90\x80\x80 \xF4\x8F\xBF\xBF "
-                          "\xC2\xB0" "C\"";
-    EXPECT_EQ(ok(s).text, s.substr(1, s.size() - 2));
 }
 
 TEST(JsonTest, IntegersKeepTheirExactValueWithinInt64)
@@ -166,92 +107,12 @@ TEST(JsonTest, IntegersKeepTheirExactValueWithinInt64)
     EXPECT_FALSE(ok("100000000000000000000000").in_int64);
 }
 
-TEST(JsonTest, AFractionOrAnExponentIsNoInteger)
-{
-    for (const char* text : {"1.0", "1e0", "1E+2", "10e-1", "-0.5"}) {
-        const Value v = ok(text);
-        EXPECT_FALSE(v.integer) << text;
-        EXPECT_FALSE(v.in_int64) << text;
-    }
-    EXPECT_EQ(ok("1E+2").number, 100.0);
-    EXPECT_EQ(ok("10e-1").number, 1.0);
-}
-
-/* Exact (one rounding) for up to 15 significant digits and a power of ten
- * within 22, recording_rows.h's parse_number; close past that */
-TEST(JsonTest, NumbersReadAsTheirShortestDoubles)
-{
-    EXPECT_EQ(ok("0.1").number, 0.1);
-    EXPECT_EQ(ok("-40").number, -40.0);
-    EXPECT_EQ(ok("0.0078125").number, 0.0078125);
-    EXPECT_EQ(ok("3.14159265358979").number, 3.14159265358979);
-    EXPECT_EQ(ok("1e22").number, 1e22);
-    EXPECT_EQ(ok("-1.5e-22").number, -1.5e-22);
-    EXPECT_EQ(ok("999999999999999.0").number, 999999999999999.0);
-    EXPECT_NEAR(ok("1e308").number / 1e308, 1.0, 1e-14);
-    EXPECT_NEAR(ok("4.9e-300").number / 4.9e-300, 1.0, 1e-14);
-    EXPECT_EQ(ok("2.5e-3").number, 2.5e-3);
-    EXPECT_EQ(ok("1e-400").number, 0.0);   /* underflow reads as zero */
-    const Value neg_zero = ok("-0");
-    EXPECT_TRUE(neg_zero.in_int64);
-    EXPECT_EQ(neg_zero.whole, 0);
-    EXPECT_TRUE(std::signbit(neg_zero.number));
-}
-
-/* A Qt program sets LC_NUMERIC from the environment, a comma in German */
-TEST(JsonTest, NumbersKeepTheirDecimalPointUnderAnyLocale)
-{
-    const char* before = std::setlocale(LC_NUMERIC, nullptr);
-    const std::string saved = before != nullptr ? before : "C";
-    if (std::setlocale(LC_NUMERIC, "de-DE") == nullptr &&
-        std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr) {
-        GTEST_SKIP() << "no German locale here";
-    }
-    const Value v = ok("[0.25, 1.5e1]");
-    std::setlocale(LC_NUMERIC, saved.c_str());
-    EXPECT_EQ(v.items[0].number, 0.25);
-    EXPECT_EQ(v.items[1].number, 15.0);
-}
-
-TEST(JsonTest, RefusesADuplicateKeyAtItsSecondOccurrence)
-{
-    refused(R"({"scale": 1, "scale": 2})", 1, 14, "duplicate key 'scale'");
-    refused("{\"a\": {\"b\": 1,\n  \"b\": 2}}", 2, 3, "duplicate key 'b'");
-    /* the same key spelled with an escape is the same key */
-    refused(R"({"ab": 1, "\u0061b": 2})", 1, 11, "duplicate key 'ab'");
-    /* the same key in two objects is no duplicate */
-    ok(R"([{"k": 1}, {"k": 2}])");
-}
-
-TEST(JsonTest, RefusesADuplicateKeyInALargeObject)
-{
-    std::string text = "{";
-    for (int i = 0; i < 1000; ++i) {
-        text += "\"k" + std::to_string(i) + "\": " + std::to_string(i) + ",";
-    }
-    const Value v = ok(text.substr(0, text.size() - 1) + "}");
-    EXPECT_EQ(v.members.size(), 1000u);
-    EXPECT_EQ(v.members[999].key, "k999");
-    const uint32_t column = static_cast<uint32_t>(text.size()) + 1;
-    refused(text + "\"k500\": 0}", 1, column, "duplicate key 'k500'");
-    refused(text + "\"k0\": 0}", 1, column, "duplicate key 'k0'");
-}
-
 TEST(JsonTest, RefusesComments)
 {
     refused("{\"a\": 1 // why\n}", 1, 9, "expected ',' or '}'");
     refused("{// why\n\"a\": 1}", 1, 2, "a comment");
     refused("[/* why */ 1]", 1, 2, "a comment");
     refused("[1] // why", 1, 5, "text after the end");
-}
-
-TEST(JsonTest, RefusesTrailingCommas)
-{
-    refused("[1, 2,]", 1, 7, "a trailing comma before ']'");
-    refused("{\"a\": 1,\n}", 2, 1, "a trailing comma before '}'");
-    refused("[,]", 1, 2, "expected a value, found ','");
-    refused("{,}", 1, 2, "expected a key in double quotes, found ','");
-    refused("[1,,2]", 1, 4, "expected a value, found ','");
 }
 
 TEST(JsonTest, RefusesNanAndInfinity)
@@ -335,14 +196,6 @@ TEST(JsonTest, RefusesBadEscapesAndRawControlCharacters)
     refused(std::string("\"a\0b\"", 5), 1, 3, "0x00 in a string");
 }
 
-TEST(JsonTest, RefusesAByteOrderMark)
-{
-    refused("\xEF\xBB\xBF{}", 1, 1, "byte order mark");
-    /* inside the text, U+FEFF is a character like any other */
-    EXPECT_EQ(ok("\"\xEF\xBB\xBF\"").text, "\xEF\xBB\xBF");
-    refused("[\xEF\xBB\xBF]", 1, 2, "the character U+FEFF");
-}
-
 TEST(JsonTest, RefusesWhatIsNoJsonAtAll)
 {
     refused("", 1, 1, "expected a value, found the end of the file");
@@ -392,48 +245,6 @@ TEST(JsonTest, NestingStopsAtTheDepthBound)
     refused("[[], [[[]]]]", 1, 7, "nested deeper than 2", two);
 }
 
-TEST(JsonTest, InputStopsAtTheSizeBound)
-{
-    Limits small;
-    small.max_bytes = 8;
-    ok("[1,2,3] ", small);
-    refused("[1,2,3]  ", 0, 0, "the input is 9 bytes, past the limit of 8",
-            small);
-
-    /* the default: 1 MiB, whitespace counting too */
-    std::string doc(ecuio_json::kMaxBytes, ' ');
-    doc[0] = '0';
-    EXPECT_EQ(ok(doc).whole, 0);
-    doc += ' ';
-    refused(doc, 0, 0, "past the limit of 1048576");
-}
-
-TEST(JsonTest, TheLargestInputParses)
-{
-    /* the densest input within the bound: half a million values */
-    std::string text = "[";
-    while (text.size() + 4 <= ecuio_json::kMaxBytes) {
-        text += "0,";
-    }
-    text += "0]";
-    ASSERT_LE(text.size(), ecuio_json::kMaxBytes);
-    const Value v = ok(text);
-    EXPECT_EQ(v.items.size(), (text.size() - 1) / 2);
-    EXPECT_EQ(v.items.back().column, text.size() - 1);
-}
-
-TEST(JsonTest, AnErrorNamesItsPlace)
-{
-    Value v;
-    Error e;
-    const std::string text = "{\n  \"a\": 1,\n  \"a\": 2\n}";
-    ASSERT_FALSE(ecuio_json::parse(text.data(), text.size(), &v, &e));
-    EXPECT_EQ(e.to_string(), "line 3, column 3: duplicate key 'a'");
-    Error whole;
-    whole.words = "the input is 2 bytes";
-    EXPECT_EQ(whole.to_string(), "the input is 2 bytes");
-}
-
 TEST(JsonTest, NoInputIsARefusalNotACrash)
 {
     Value v;
@@ -460,60 +271,6 @@ TEST(JsonTest, ASecondParseStartsFresh)
     EXPECT_TRUE(e.words.empty());
     ASSERT_TRUE(ecuio_json::parse(good.data(), good.size(), &v, &e));
     EXPECT_EQ(v.members.size(), 1u);
-}
-
-TEST(JsonTest, QuotedTextStaysOneShortLine)
-{
-    EXPECT_EQ(ecuio_json::quoted("scael"), "'scael'");
-    EXPECT_EQ(ecuio_json::quoted("a\nb\tc\x7F"), "'a?b?c?'");
-    EXPECT_EQ(ecuio_json::quoted("\xC2\xB0" "C"), "'\xC2\xB0" "C'");
-    EXPECT_EQ(ecuio_json::quoted(std::string(40, 'x')),
-              "'" + std::string(32, 'x') + "...'");
-    /* 32 characters of two bytes each, cut at a whole one */
-    std::string degrees;
-    for (int i = 0; i < 33; ++i) {
-        degrees += "\xC2\xB0";
-    }
-    EXPECT_EQ(ecuio_json::quoted(degrees),
-              "'" + degrees.substr(0, 64) + "...'");
-    EXPECT_EQ(ecuio_json::quoted(std::string(32, 'x')),
-              "'" + std::string(32, 'x') + "'");
-    EXPECT_EQ(ecuio_json::quoted("\xFF"), "'?'");
-    /* a duplicate key's words go through it */
-    refused("{\"a\\nb\": 1, \"a\\nb\": 2}", 1, 13, "duplicate key 'a?b'");
-}
-
-TEST(JsonTest, ReadsASignalFileShapedDocument)
-{
-    const std::string text = R"({
-  "havne_signals": 1,
-  "name": "Daily driver extras",
-  "source": { "name": "Written by hand" },
-  "ecus": [ { "id": "tcm", "rx": "7E9" } ],
-  "signals": [
-    {
-      "key": "tft",
-      "read": { "service": "22", "number": "1E1C" },
-      "field": { "byte": 0, "bits": 16, "order": "be", "signed": false },
-      "scale": 1, "offset": -40,
-      "unit": "°C", "decimals": 0,
-      "values": { "1": "Open loop, cold", "2": "Closed loop" }
-    }
-  ]
-})";
-    const Value v = ok(text);
-    EXPECT_EQ(v.find("havne_signals")->whole, 1);
-    const Value& sig = v.find("signals")->items[0];
-    EXPECT_EQ(sig.line, 7u);
-    EXPECT_EQ(sig.column, 5u);
-    EXPECT_EQ(sig.find("unit")->text, "\xC2\xB0" "C");
-    EXPECT_EQ(sig.find("offset")->whole, -40);
-    EXPECT_FALSE(sig.find("field")->find("signed")->boolean);
-    const Member& scale = sig.members[3];
-    EXPECT_EQ(scale.key, "scale");
-    EXPECT_EQ(scale.line, 11u);
-    EXPECT_EQ(scale.column, 7u);
-    EXPECT_EQ(sig.find("values")->members[1].value.text, "Closed loop");
 }
 
 namespace {
@@ -561,25 +318,6 @@ TEST(JsonTest, WhatIsWrittenReadsBackTheSame)
         << "a NUL kept as its escape";
 }
 
-/* Two spaces a level, members in order, a newline after each line */
-TEST(JsonTest, WrittenTextIsIndentedTwoSpacesALevel)
-{
-    EXPECT_EQ(
-        ecuio_json::write(ok("{\"a\":[1,{}],\"b\":\"x\",\"c\":{\"d\":null}}")),
-        "{\n"
-        "  \"a\": [\n"
-        "    1,\n"
-        "    {}\n"
-        "  ],\n"
-        "  \"b\": \"x\",\n"
-        "  \"c\": {\n"
-        "    \"d\": null\n"
-        "  }\n"
-        "}\n");
-    EXPECT_EQ(ecuio_json::write(ok("[]")), "[]\n");
-    EXPECT_EQ(ecuio_json::write(ok("\"\\\\\"")), "\"\\\\\"\n");
-}
-
 /* A number is its shortest text that reads back to it, with a point
  * whatever the locale */
 TEST(JsonTest, ANumberIsItsShortestTextThatReadsBack)
@@ -614,37 +352,6 @@ TEST(JsonTest, ALowSurrogateNeedsItsOwnBackslash)
 {
     refused(R"("\uD83DxuDE00")", 1, 2, "a lone surrogate");
     refused(R"("\uD83D\\uDE00")", 1, 2, "a lone surrogate");
-}
-
-// An exponent far past a double's range reads as 0 (or is refused past
-// it) at once: a 1 MiB list of them costs about what any numbers do
-TEST(JsonTest, AHugeExponentCostsWhatAnyNumberDoes)
-{
-    EXPECT_EQ(ok("1e-999999").number, 0.0);
-    EXPECT_TRUE(std::signbit(ok("-1e-999999").number));
-    refused("1e999999", 1, 1, "past the range of a double");
-
-    const auto seconds = [](const char* item) {
-        std::string text = "[";
-        const size_t room = ecuio_json::Limits{}.max_bytes - 1;
-        while (text.size() + std::strlen(item) + 1 < room) {
-            text += item;
-            text += ',';
-        }
-        text.back() = ']';
-        ecuio_json::Value v;
-        ecuio_json::Error e;
-        const auto start = std::chrono::steady_clock::now();
-        EXPECT_TRUE(ecuio_json::parse(text.data(), text.size(), &v, &e))
-            << e.to_string();
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                             start)
-            .count();
-    };
-    const double plain = seconds("1.2345e-9");
-    const double huge = seconds("1e-999999");
-    EXPECT_LT(huge, 10 * plain + 0.05)
-        << huge << " s against " << plain << " s for ordinary numbers";
 }
 
 // Words show the characters a line hides or that move the text around

@@ -39,10 +39,6 @@
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 
-#ifndef ECUIO_VEHICLEBOOK_CORPUS
-#error "the test target defines ECUIO_VEHICLEBOOK_CORPUS"
-#endif
-
 namespace old_state {
 
 using Report = StoreMigration::Report;
@@ -101,25 +97,6 @@ inline QByteArray signalFile(const QString& name,
                R"("field":{"byte":0,"bits":8}}]})")
         .arg(name, did,
              obd2 ? QStringLiteral(R"("extends":"obd2",)") : QString())
-        .toUtf8();
-}
-
-// A file the loader takes and a wrap refuses: written out two spaces a
-// level, its one signal is past a set's bytes
-inline QByteArray heavyFile(const QString& name)
-{
-    QByteArray padding = "[[[[[[[[[[[[[[[[[[[[[1";
-    for (int i = 1; i < 150000; ++i) {
-        padding += ",1";
-    }
-    padding += "]]]]]]]]]]]]]]]]]]]]]";
-    return QStringLiteral(
-               R"({"havne_signals":1,"name":"%1","source":{"name":"t"},)"
-               R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-               R"({"key":"a","name":"A","x-pad":%2,)"
-               R"("read":{"service":"22","number":"D100"},)"
-               R"("field":{"byte":0,"bits":8}}]})")
-        .arg(name, QString::fromLatin1(padding))
         .toUtf8();
 }
 
@@ -261,21 +238,6 @@ public:
         QSettings prefs(prefsPath(), QSettings::IniFormat);
         return prefs.contains(key);
     }
-    // Every preference but the ones the move may write
-    QMap<QString, QVariant> otherPrefs() const
-    {
-        QSettings prefs(prefsPath(), QSettings::IniFormat);
-        QMap<QString, QVariant> out;
-        for (const QString& key : prefs.allKeys()) {
-            // The move's own keys: the book, and the mark that says every
-            // copy no vehicle names has its record
-            if (key != kBook && key != kUri && key != kRecentUris &&
-                key != QStringLiteral("vehicles/unnamedRecorded")) {
-                out.insert(key, prefs.value(key));
-            }
-        }
-        return out;
-    }
     QJsonObject book() const
     {
         return QJsonDocument::fromJson(text(kBook).toUtf8()).object();
@@ -341,7 +303,7 @@ inline QJsonObject factsOf(const QString& id)
 
 inline QString corpus(const QString& name)
 {
-    return QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS "/") + name;
+    return QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/") + name;
 }
 
 inline QString corpusText(const QString& name)

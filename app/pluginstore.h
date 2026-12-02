@@ -47,10 +47,14 @@ class PluginStore
 public:
     // The most variants one vehicle picks, so the profile row stays a row
     static constexpr int MaxPicks = 16;
+    // Never a merge's part: it asks the merge for obd2 as the base
+    static constexpr const char* Obd2Pick = "obd2";
 
     // <HAVNE_SETTINGS_DIR>/plugins when the variable is set (the tests),
     // else <AppDataLocation>/plugins
     static QString root();
+    // A kept copy's file, by its SHA-256
+    static QString pathOf(const QString& sha);
 
     PluginStore() = default;
     ~PluginStore();
@@ -72,9 +76,13 @@ public:
     // ("obd2" or ""), its set's signals, the signals it adds to the base's
     // and the names of the base's it replaces (variantshape.h; a replaced
     // name is in neither the count's base part nor owns). obdb: the plugin is a
-    // converted OBDb set. A copy that no longer loads is { sha256, ok
-    // false, words }
+    // converted OBDb set. conversation, publisher and fingerprint are what
+    // a consent asks of it (ADR-0066). A copy that no longer loads is
+    // { sha256, ok false, words }
     QVariantList all();
+    // The loaded plugin a profile (plugin.<id>.<variant>) is a variant of,
+    // and its copy's SHA-256 into *sha; nullptr for none
+    const ecuio_plugin_t* pluginOfProfile(const QString& profile, QString* sha);
 
     // A package's bytes into the store: the entry above, plus kept (a
     // copy of these bytes was there), replaced (the version it took the
@@ -201,15 +209,27 @@ public:
 
     // A vehicle's picks as the profile row shows them, in their order:
     // { profile, sha256, id, name, version, variant, extends, missing,
-    // standIn }. missing: no plugin loaded has the variant. standIn, on
-    // an adapter only: the first pick that extends obd2, which takes
-    // Default's place
+    // standIn, builtIn }. missing: no plugin loaded has the variant.
+    // standIn, on an adapter only: the first pick that extends obd2,
+    // which takes Default's place
     QVariantList pickRow(const QStringList& picks, bool adapter);
 
     // picks with profile added last: { ok, words, picks }. Refused, the
     // list as it was, for a variant no plugin loaded has and past
     // MaxPicks; a profile picked already changes nothing
     QVariantMap pick(const QStringList& picks, const QString& profile);
+
+    // Borrowed files: they live while their plugins stay loaded
+    struct Parts {
+        std::vector<const ecuio_signal_file_t*> files;
+        QStringList profiles;
+        QStringList hashes;
+        QStringList missing;
+        bool obd2 = false;
+    };
+    Parts partFiles(const QStringList& picks, const QString& own);
+    // The merge copies its parts, so core's in-use check never sees them
+    void setBusy(const ecuio_signal_file_t* merged);
     static QStringList unpick(const QStringList& picks, const QString& profile);
 
     // A vehicle's picks the store has, as a layout file names what it
@@ -270,7 +290,6 @@ private:
     };
     using HeldMap = std::map<QString, Held>;
 
-    static QString pathOf(const QString& sha);
     static QString indexPath();
     QVariantMap entryOf(const QString& sha, const Held& h) const;
     // The plugin's pages, in the manifest's order: { index, form, path }
@@ -341,4 +360,5 @@ private:
     // plugin for nullptr
     QVariantMap forgetImports(const QString* vehicle);
     std::function<void(const QString&)> m_log;
+    QStringList m_busy;
 };

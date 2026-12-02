@@ -66,6 +66,19 @@ inline void ecuio_engine_row_frames(ecuio_request& q, uint8_t frames)
     q.ran_out = 0;
 }
 
+/* A table row's wait ran out: before any answer it counts one frame and
+ * one more wait run out; past 255 the count goes on from 128, so a
+ * reader's period dividing 128 keeps its rhythm */
+inline void ecuio_engine_row_ran_out(ecuio_request& q)
+{
+    if (q.reply_frames != 0 && q.ran_out == 0) {
+        return;
+    }
+    q.reply_frames = 1;
+    q.ran_out = q.ran_out == UINT8_MAX ? uint8_t{128}
+                                       : static_cast<uint8_t>(q.ran_out + 1);
+}
+
 /* Channel c's rows whose wait ran out before any answer go back to no
  * answer, so their defs judge them again: the module was asleep, not
  * leaving them unanswered */
@@ -221,8 +234,7 @@ inline void ecuio_engine_ask_again(ecuio_request_engine* e, uint32_t c)
             ++ch.ident_pending;
         }
     }
-    for (uint32_t i = 0;
-         i < ch.diag_count && ch.clear_step == ECUIO_CLEAR_STEP_NONE; ++i) {
+    for (uint32_t i = 0; i < ch.diag_count && !ecuio_engine_clear_on(ch); ++i) {
         if (ch.diag_items[i].outcome == ECUIO_DIAG_UNANSWERED) {
             ch.diag_items[i].outcome = ECUIO_DIAG_UNASKED;
             ++ch.diag_pending;
@@ -260,7 +272,7 @@ inline void ecuio_engine_rescan(ecuio_request_engine* e)
         }
         /* ADR-0060: a link that went quiet may have outlasted S3, and an
          * unanswered 10 03 is asked again; a refusal stands */
-        if (e->session != 0 &&
+        if (ch.session_asked != 0 &&
             (ch.session_step == ECUIO_SESSION_STATE_ENTERED ||
              ch.session_step == ECUIO_SESSION_STATE_UNANSWERED)) {
             if (ch.session_step == ECUIO_SESSION_STATE_ENTERED) {

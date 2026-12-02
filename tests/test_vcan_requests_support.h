@@ -12,7 +12,8 @@
 #include "car_sized_set.h"
 #include "fake_diagnostics.h"
 #include "fake_ecus.h"
-#include "vcan_bus.h"
+#include "test_vcan_fixture_support.h"
+#include "vcan_sim.h"
 #include "vcan_recording_ecu.h"
 
 #include <gtest/gtest.h>
@@ -86,34 +87,24 @@ private:
 
 namespace {
 
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
+using vcan_bus::wait_for;
+
+template <class Get, class T, class Done>
+bool wait_report(Get get, ecuio_session_t* s, T& out, Done done,
+                 std::chrono::milliseconds ms)
 {
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return true;
+    return wait_for([&] { return get(s, 0, &out) == ECUIO_OK && done(out); },
+                    ms);
 }
 
 } // namespace
 
-class SocketCanRequestTest : public ::testing::Test
+class SocketCanRequestTest : public vcan_bus::RequireBus
 {
 protected:
     void SetUp() override
     {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
+        RequireBus::SetUp();
         fake_ecu::reset_diagnostics();
     }
     void TearDown() override { fake_ecu::reset_diagnostics(); }

@@ -36,9 +36,10 @@ extern "C" {
  */
 
 #define ECUIO_PLUGIN_FORMAT            1 /* "havne_plugin" a wrap writes */
-#define ECUIO_PLUGIN_FORMAT_MAX        2 /* the newest read; 1 is too */
+#define ECUIO_PLUGIN_FORMAT_MAX        3 /* the newest read; 1 and 2 too */
 #define ECUIO_PLUGIN_TIER_DATA    0x1u      /* signal files only */
 #define ECUIO_PLUGIN_TIER_CONVERSATION 0x2u /* a module that asks (below) */
+#define ECUIO_PLUGIN_TIER_OPERATION    0x4u /* plans core runs (below) */
 #define ECUIO_PLUGIN_MANIFEST_MAX 1048576u  /* a folder's manifest.json */
 #define ECUIO_PLUGIN_PACKAGE_MAX  16777216u /* everything read, packed or not */
 #define ECUIO_PLUGIN_MAX_FILES    64u
@@ -117,6 +118,362 @@ ecuio_status_t ecuio_plugin_requires_core(const ecuio_plugin_t* plugin,
  * its NUL. */
 ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
                                     size_t cap);
+
+/*
+ * A plugin's fingerprint (ADR-0066's appendix of 2026-11-23): the SHA-256
+ * that names its contents, and what a consent names. A folder and its
+ * packed file have one fingerprint: it is the SHA-256 of the line
+ * "havne-plugin-fingerprint 1", the manifest without "files" and
+ * "fixtures" as core writes JSON, then for each file (each data file a
+ * variant reads, each page, the conversation's module) in byte order of
+ * its path: the path, a line feed and the SHA-256 of its bytes, a JSON
+ * file's as core writes it. Whitespace inside a JSON file changes nothing;
+ * every value and every module byte does. Every loaded plugin has one.
+ */
+typedef struct ecuio_plugin_fingerprint {
+    uint32_t struct_size; /* the caller's sizeof, at least this one's */
+    uint32_t flags;       /* zero */
+    uint8_t fingerprint[32];
+    uint32_t reserved[8]; /* zero; ABI growth space */
+} ecuio_plugin_fingerprint_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_plugin_fingerprint_t) == 72,
+              "ecuio_plugin_fingerprint_t size is ABI");
+static_assert(offsetof(ecuio_plugin_fingerprint_t, fingerprint) == 8,
+              "plugin fingerprint offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_plugin_fingerprint_t) == 72,
+               "ecuio_plugin_fingerprint_t size is ABI");
+#endif
+
+/* ECUIO_ERR_NULL_ARGUMENT for a NULL plugin or out;
+ * ECUIO_ERR_INVALID_ARGUMENT for a struct_size smaller than the struct,
+ * nothing written; this core's struct_size is written back */
+ecuio_status_t ecuio_plugin_fingerprint(const ecuio_plugin_t* plugin,
+                                        ecuio_plugin_fingerprint_t* out);
+
+/*
+ * The publisher (format 3, ADR-0066's appendix of 2026-11-23): who stands
+ * behind a plugin, how to reach them, the license and the terms a person
+ * reads before consenting. Required with the conversation tier in format
+ * 3; a format 1 or 2 plugin names none. Each text is UTF-8 with no
+ * control character (the terms keep line feeds and tabs) and no
+ * character that shows as nothing or moves the text around it.
+ */
+#define ECUIO_PLUGIN_PUBLISHER_NAME_MAX    127u /* bytes */
+#define ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX 255u
+#define ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX 63u
+#define ECUIO_PLUGIN_TERMS_MAX             65536u
+
+typedef struct ecuio_plugin_publisher {
+    uint32_t struct_size; /* the caller's sizeof, at least this one's */
+    uint32_t terms_len;   /* bytes, 1 to ECUIO_PLUGIN_TERMS_MAX */
+    char name[128];
+    char contact[256];
+    char license[64];
+    uint8_t terms_sha256[32]; /* what a consent record keeps */
+    uint32_t flags;           /* zero */
+    uint32_t reserved[7];     /* zero; ABI growth space */
+} ecuio_plugin_publisher_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_plugin_publisher_t) == 520,
+              "ecuio_plugin_publisher_t size is ABI");
+static_assert(offsetof(ecuio_plugin_publisher_t, terms_sha256) == 456,
+              "plugin publisher terms_sha256 offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_plugin_publisher_t) == 520,
+               "ecuio_plugin_publisher_t size is ABI");
+#endif
+
+/* ECUIO_ERR_NULL_ARGUMENT for a NULL plugin or out;
+ * ECUIO_ERR_INVALID_ARGUMENT, nothing written, for a struct_size smaller
+ * than the struct or a plugin that names no publisher */
+ecuio_status_t ecuio_plugin_publisher(const ecuio_plugin_t* plugin,
+                                      ecuio_plugin_publisher_t* out);
+
+/* The terms whole into buf with a NUL after them, *length their length
+ * without it. buf NULL with cap 0 asks the length; a cap short of the
+ * length and its NUL is ECUIO_ERR_INVALID_ARGUMENT with *length set and
+ * nothing written: the terms are never cut. ECUIO_ERR_NULL_ARGUMENT for a
+ * NULL plugin or length, or a NULL buf with a cap;
+ * ECUIO_ERR_INVALID_ARGUMENT, *length untouched, for a plugin that names
+ * no publisher. */
+ecuio_status_t ecuio_plugin_terms(const ecuio_plugin_t* plugin, char* buf,
+                                  size_t cap, size_t* length);
+
+/*
+ * The consent store (ADR-0066's appendix of 2026-11-23): a file the host
+ * names that keeps one record for each plugin fingerprint a person
+ * consented to. A record is made from the plugin itself at give, never
+ * from fields a caller names; it says what was consented to and when,
+ * and proves nothing about who: anyone who can call give can make one.
+ * Every run only reads the store; a give or a withdraw is on the disk
+ * before it returns, written as the security store is (a file beside it,
+ * flushed, then put over it, under <store>.lock), and merged with what
+ * another program wrote meanwhile. A file that isn't there is an empty
+ * store; one that doesn't read is refused, never taken as empty. Words
+ * name no path. One open store per path in a process: a second open of
+ * the path shares it. Any thread; each call holds the store's lock.
+ */
+typedef struct ecuio_consent_store ecuio_consent_store_t; /* opaque */
+
+#define ECUIO_CONSENT_RECORD_FILE 0x1u /* an own file's: name, fingerprint */
+
+typedef struct ecuio_consent_record {
+    uint32_t struct_size;     /* the caller's sizeof, at least this one's */
+    uint32_t flags;           /* ECUIO_CONSENT_RECORD_* */
+    uint64_t given_utc;       /* the second consent was given */
+    char id[32];              /* the plugin's id */
+    char version[16];         /* its X.Y.Z */
+    uint8_t fingerprint[32];  /* a plugin's, or an own file's SHA-256 */
+    uint8_t terms_sha256[32]; /* the terms consented to */
+    char publisher[128];      /* the publisher's name */
+    char name[128];           /* the own file's */
+    uint32_t text_version;    /* ECUIO_CONSENT_TEXT_VERSION at give, 0 before */
+    uint32_t set;             /* the ECUIO_CONSENT_SET_* lines shown */
+    uint32_t reserved[6];     /* zero; ABI growth space */
+} ecuio_consent_record_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_consent_record_t) == 416,
+              "ecuio_consent_record_t size is ABI");
+static_assert(offsetof(ecuio_consent_record_t, given_utc) == 8,
+              "consent record given_utc offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, fingerprint) == 64,
+              "consent record fingerprint offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
+              "consent record publisher offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, name) == 256,
+              "consent record name offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, text_version) == 384,
+              "consent record text_version offset is ABI");
+static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+              "consent record set offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_consent_record_t) == 416,
+               "ecuio_consent_record_t size is ABI");
+_Static_assert(offsetof(ecuio_consent_record_t, publisher) == 128,
+               "consent record publisher offset is ABI");
+_Static_assert(offsetof(ecuio_consent_record_t, name) == 256,
+               "consent record name offset is ABI");
+_Static_assert(offsetof(ecuio_consent_record_t, set) == 388,
+               "consent record set offset is ABI");
+#endif
+
+/* The store at path (UTF-8), read here. ECUIO_ERR_NULL_ARGUMENT for a
+ * NULL path or out; ECUIO_ERR_LOAD_FAILED, with words, for a file that
+ * can't be read or doesn't read as a store; ECUIO_ERR_OUT_OF_MEMORY.
+ * *out is NULL on any failure. */
+ecuio_status_t ecuio_consent_store_open(const char* path,
+                                        ecuio_consent_store_t** out);
+ecuio_status_t ecuio_consent_store_close(ecuio_consent_store_t* store);
+
+/* Each call below first reads the file again when another program has
+ * changed it since this process last read or wrote it (a file removed
+ * holds none); a file that then doesn't read is find's, give's and
+ * withdraw's ECUIO_ERR_LOAD_FAILED with words, and the other getters
+ * answer from what was read before. */
+
+/* The record of fingerprint (32 bytes): ECUIO_ERR_CONSENT_REQUIRED for
+ * none. The
+ * record getters take a struct_size of at least this core's
+ * (ECUIO_ERR_INVALID_ARGUMENT otherwise, out untouched) and write this
+ * core's back. */
+ecuio_status_t ecuio_consent_store_find(const ecuio_consent_store_t* store,
+                                        const uint8_t* fingerprint,
+                                        ecuio_consent_record_t* out);
+/* The newest plugin record of id: ECUIO_ERR_CONSENT_REQUIRED for none */
+ecuio_status_t ecuio_consent_store_latest(const ecuio_consent_store_t* store,
+                                          const char* id,
+                                          ecuio_consent_record_t* out);
+/* The records, newest first: a getter by index */
+ecuio_status_t ecuio_consent_store_count(const ecuio_consent_store_t* store,
+                                         uint32_t* out);
+ecuio_status_t ecuio_consent_store_get(const ecuio_consent_store_t* store,
+                                       uint32_t index,
+                                       ecuio_consent_record_t* out);
+
+/* Saved before it returns; a stale record is given anew, else kept */
+ecuio_status_t ecuio_consent_store_give(ecuio_consent_store_t* store,
+                                        const ecuio_plugin_t* plugin,
+                                        uint64_t utc);
+/* Keyed by the SHA-256 of bytes: an own file only, declaring a session */
+ecuio_status_t ecuio_consent_store_give_file(ecuio_consent_store_t* store,
+                                             const char* bytes, size_t length,
+                                             const char* name, uint64_t utc);
+/* fingerprint NULL: every record of id; id NULL: fingerprint's, any kind */
+ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
+                                            const char* id,
+                                            const uint8_t* fingerprint);
+
+#define ECUIO_CONSENT_TEXT_VERSION              2u
+#define ECUIO_CONSENT_SET_CONVERSATION          0x1u
+#define ECUIO_CONSENT_SET_READ                  0x2u
+#define ECUIO_CONSENT_SET_WRITE                 0x4u
+#define ECUIO_CONSENT_LINE_ACTION               0x1u /* in full at writes too */
+#define ECUIO_CONSENT_LINE_HAVNE_1              1u
+#define ECUIO_CONSENT_LINE_HAVNE_2              2u
+#define ECUIO_CONSENT_LINE_HAVNE_3              3u
+#define ECUIO_CONSENT_LINE_HAVNE_4              4u
+#define ECUIO_CONSENT_LINE_HAVNE_5              5u
+#define ECUIO_CONSENT_LINE_WRITE_ON_ASK         6u
+#define ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION   7u
+#define ECUIO_CONSENT_LINE_EMISSIONS            8u
+#define ECUIO_CONSENT_LINE_EMISSIONS_READ       9u
+#define ECUIO_CONSENT_LINE_MONITORS             10u
+#define ECUIO_CONSENT_LINE_STABILITY            11u
+#define ECUIO_CONSENT_LINE_RESTRAINTS           12u
+#define ECUIO_CONSENT_LINE_BRICKED              13u
+#define ECUIO_CONSENT_LINE_NO_UNDO              14u
+#define ECUIO_CONSENT_LINE_POWER                15u
+#define ECUIO_CONSENT_LINE_POWER_READ           16u
+#define ECUIO_CONSENT_LINE_WARRANTY             17u
+#define ECUIO_CONSENT_LINE_WARRANTY_READ        18u
+#define ECUIO_CONSENT_LINE_ENGINE_STATE         19u
+#define ECUIO_CONSENT_LINE_LOCKOUT              20u
+#define ECUIO_CONSENT_LINE_RESTORE_LIMITS       21u
+#define ECUIO_CONSENT_LINE_COPY_DATA            22u
+#define ECUIO_CONSENT_LINE_COPYRIGHT            23u
+#define ECUIO_CONSENT_LINE_ROAD_USE             24u
+#define ECUIO_CONSENT_LINE_DRY_RUN_LIMITS       25u
+#define ECUIO_CONSENT_LINE_OWN_RISK             26u
+#define ECUIO_CONSENT_LINE_LOCKOUT_COUNT        27u
+#define ECUIO_CONSENT_LINE_RECOVERY             28u
+#define ECUIO_CONSENT_LINE_TITLE_CONVERSATION   29u
+#define ECUIO_CONSENT_LINE_TITLE_READ           30u
+#define ECUIO_CONSENT_LINE_TITLE_WRITE          31u
+#define ECUIO_CONSENT_LINE_ALLOW_CONVERSATION   32u
+#define ECUIO_CONSENT_LINE_ALLOW_READ           33u
+#define ECUIO_CONSENT_LINE_ALLOW_WRITE          34u
+#define ECUIO_CONSENT_LINE_AGAIN_TEXT           35u
+#define ECUIO_CONSENT_LINE_AGAIN_TALKS          36u
+#define ECUIO_CONSENT_LINE_AGAIN_READS          37u
+#define ECUIO_CONSENT_LINE_AGAIN_WRITES         38u
+#define ECUIO_CONSENT_LINE_CLEAR_MODULE         39u
+#define ECUIO_CONSENT_LINE_CLEAR_EVERY          40u
+#define ECUIO_CONSENT_LINE_CLOSING_ROUTINE      41u
+#define ECUIO_CONSENT_LINE_CLEAR_MODULES        42u
+
+/* The one public struct holding pointers: each is to static text in core
+ * (never freed, never sent over the surrogate's pipe), so its size
+ * follows the pointer width; test_c_abi checks it for each width. */
+typedef struct ecuio_consent_line {
+    uint32_t struct_size; /* the caller's sizeof, at least this one's */
+    uint32_t id;          /* ECUIO_CONSENT_LINE_* */
+    uint32_t flags;       /* ECUIO_CONSENT_LINE_ACTION */
+    uint32_t reserved0;   /* zero */
+    const char* key;      /* "lockout": the line's name in records */
+    const char* text;
+    const char* heading;  /* its one-line heading, "" for none */
+    uint32_t reserved[4]; /* zero; ABI growth space */
+} ecuio_consent_line_t;
+
+#if defined(__cplusplus)
+static_assert(offsetof(ecuio_consent_line_t, id) == 4,
+              "consent line id offset is ABI");
+static_assert(offsetof(ecuio_consent_line_t, key) == 16,
+              "consent line key offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(offsetof(ecuio_consent_line_t, key) == 16,
+               "consent line key offset is ABI");
+#endif
+
+/* ECUIO_ERR_INVALID_ARGUMENT, out untouched, past the last line, for a
+ * set of no class or an unknown bit, or a short struct_size */
+ecuio_status_t ecuio_consent_line(uint32_t set, uint32_t index,
+                                  ecuio_consent_line_t* out);
+
+/* The line of id; INVALID_ARGUMENT, out untouched, for an unknown one */
+ecuio_status_t ecuio_consent_line_of(uint32_t id, ecuio_consent_line_t* out);
+
+/* *out 0, or the ECUIO_CONSENT_LINE_AGAIN_* why record no longer covers set */
+ecuio_status_t ecuio_consent_again(const ecuio_consent_record_t* record,
+                                   uint32_t set, uint32_t* out);
+
+#define ECUIO_CONSENT_PART_TITLE 1u
+#define ECUIO_CONSENT_PART_ALLOW 2u
+/* Worded by set's widest class; refusals as ecuio_consent_line's */
+ecuio_status_t ecuio_consent_title(uint32_t set, uint32_t part,
+                                   ecuio_consent_line_t* out);
+
+/* 0 for a plugin that talks to nothing; a plan of an unknown class refused */
+ecuio_status_t ecuio_plugin_consent_set(const ecuio_plugin_t* plugin,
+                                        uint32_t* out);
+
+/* {name}, {version}, [K] and [N] filled; sizes as ecuio_plugin_terms' */
+ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
+                                  const char* version, uint32_t attempts,
+                                  uint32_t failed, char* buf, size_t cap,
+                                  size_t* length);
+
+#define ECUIO_CONFIRM_UNLOCK       1u
+#define ECUIO_CONFIRM_DUMP         2u
+#define ECUIO_CONFIRM_FLASH        3u
+#define ECUIO_CONFIRM_RESTORE_COPY 4u /* the module's own saved copy */
+#define ECUIO_CONFIRM_RESTORE_FILE 5u /* any other image */
+#define ECUIO_CONFIRM_RECOVERY     6u
+/* FLASH only: the same image again in a run, its action lines alone */
+#define ECUIO_CONFIRM_REPEAT 0x100u
+/* Not UNLOCK: the plan clears codes on its module, or (EVERY) on all */
+#define ECUIO_CONFIRM_CLEAR       0x200u
+#define ECUIO_CONFIRM_CLEAR_EVERY 0x400u
+/* Not UNLOCK: the plan ends with a routine on its module */
+#define ECUIO_CONFIRM_ROUTINE 0x800u
+#define ECUIO_CONFIRM_CLEAR_MODULES 0x1000u
+
+/* Action lines in full, others by heading; refusals as ecuio_consent_line's */
+ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
+                                  ecuio_consent_line_t* out);
+
+/* Applies a person's consent to the session's plugin, between create and
+ * start: a plugin's module binds at start only with one (but on a bus no
+ * car is on, SocketCAN's vcan). Core checks that the session's set
+ * carries a plugin part that asks consent, that the plugin names a
+ * publisher, that fingerprint (32 bytes) is that plugin's, and that store
+ * holds a record of it; it keeps the fingerprint and the record's second
+ * for the session's records. It proves nothing about who gave the record.
+ * ECUIO_ERR_NULL_ARGUMENT for a NULL argument; ECUIO_ERR_INVALID_ARGUMENT
+ * with words after start, while a recorder is attached (its header is
+ * written), for a set with no plugin part, or a fingerprint not the
+ * plugin's; ECUIO_ERR_CONSENT_REQUIRED with words for a plugin that
+ * names no publisher (format 1 or 2) or no record in store;
+ * ECUIO_ERR_LOAD_FAILED with words for a store whose file doesn't read. A
+ * session that asked nothing asks from start once its module binds. */
+ecuio_status_t ecuio_session_apply_consent(ecuio_session_t* session,
+                                           const ecuio_consent_store_t* store,
+                                           const uint8_t* fingerprint);
+
+typedef struct ecuio_declared_print {
+    uint32_t rx_id;
+    uint32_t flags; /* zero */
+    uint8_t fingerprint[32];
+    uint32_t reserved[4];
+} ecuio_declared_print_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_declared_print_t) == 56,
+              "ecuio_declared_print_t size is ABI");
+static_assert(offsetof(ecuio_declared_print_t, fingerprint) == 8,
+              "declared print fingerprint offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_declared_print_t) == 56,
+               "ecuio_declared_print_t size is ABI");
+_Static_assert(offsetof(ecuio_declared_print_t, fingerprint) == 8,
+               "declared print fingerprint offset is ABI");
+#endif
+
+/* apply_consent's prints for declared sessions; the serial ports' contract */
+ecuio_status_t ecuio_session_declared_prints(const ecuio_session_t* session,
+                                             ecuio_declared_print_t* out,
+                                             uint32_t capacity,
+                                             uint32_t* count);
+
+/* *out 1 while a module of the session's plugin would bind but for a
+ * consent, else 0 */
+ecuio_status_t ecuio_session_wants_consent(const ecuio_session_t* session,
+                                           uint32_t* out);
 
 /* Variant index's id, or fixture index's path, into a buffer of cap
  * bytes; ECUIO_ERR_INVALID_ARGUMENT for an index past the count or a
@@ -261,6 +618,11 @@ ecuio_status_t ecuio_plugin_match(const ecuio_plugin_t* plugin,
 ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
                                      char* name, size_t cap);
 
+/* A merged set registered as name with plugin's conversation part */
+ecuio_status_t ecuio_plugin_register_merged(ecuio_plugin_t* plugin,
+                                            const ecuio_signal_file_t* merged,
+                                            const char* name);
+
 /*
  * The conversation tier (ADR-0066; "havne_plugin" 2): a plugin that
  * also carries a WebAssembly module and declares, in its manifest, which
@@ -401,6 +763,375 @@ ecuio_status_t ecuio_plugin_service(const ecuio_plugin_t* plugin,
 ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
                                            uint32_t index,
                                            ecuio_plugin_security_level_t* out);
+
+/*
+ * The operation tier (ADR-0066 section 4; "havne_plugin" 3, beside the
+ * conversation tier, which it needs): plans core itself runs on one of
+ * the conversation's ECUs. A manifest whose "tiers" lists "operation"
+ * has "operations", 1 to ECUIO_PLUGIN_MAX_OPERATIONS:
+ *
+ *   "operations": [{
+ *     "id": "dump-calibration", "kind": "dump", "title": "Calibration",
+ *     "ecu": "engine", "level": "01",
+ *     "ident": [{"did": "D220", "role": "hardware"}],
+ *     "steps": [{"step": "read", "name": "calibration",
+ *                "session": "extended", "address": "00010000",
+ *                "bytes": 65536, "address_bytes": 4, "size_bytes": 2,
+ *                "chunk": 1024}]
+ *   }]
+ *
+ *   - "id" and a step's "name": a-z, 0-9 and -, 1 to 31, each once.
+ *   - "kind" is "dump": a copy of the module's memory (ecuio/dump.h).
+ *   - "ecu" is one of the conversation's, and "level" a security level
+ *     its "security" declares for that ECU: a dump needs its unlock.
+ *   - "ident", at most ECUIO_PLUGIN_MAX_IDENTS: the DIDs that identify
+ *     what was read, each with a role of "hardware", "software" or
+ *     "base"; service 22 is then among the conversation's services. A
+ *     flash reads them in the extended session before its first erase;
+ *     its "boot": true marks one its bootloader answers.
+ *   - "steps", 1 to ECUIO_PLUGIN_MAX_STEPS, in the order they are read:
+ *     "step" is "read" (service 23, "chunk" bytes for each request, 1
+ *     to 4094) or "upload" (services 35, 36 and 37; no "chunk", the
+ *     module names its block; "dfi" may be given and is "00").
+ *     "address" is whole bytes of upper-case hex; "address_bytes" and
+ *     "size_bytes" (1 to 4 each) are how the request carries the
+ *     address and the size, and each number fits its bytes. "session"
+ *     is "extended". No two steps of a plan share an address, and
+ *     their bytes add to at most ECUIO_DUMP_IMAGE_MAX.
+ *   - "kind" "kernel_read" is a dump through a helper: "kernel" declares
+ *     its RAM window, its start routines, whether it "stays" for a second
+ *     upload and the "functional" requests (10 82, 3E 80 with "every_ms"),
+ *     and its first two steps are "download" (the helper, a "bin" file
+ *     pinned by its "sha256", into the window; "dfi", one hex byte, "00"
+ *     unless given, is the plugin's claim, which core can't check) and
+ *     "routine" (one of the start routines; "option", 1 to
+ *     ECUIO_PLUGIN_MAX_OPTION bytes of hex, follows its id in the 31 01),
+ *     both "programming". The window shares no address with a range.
+ *   - "closing", at most ECUIO_PLUGIN_MAX_CLOSING_STEPS, sent once as
+ *     the run ends, saved or not, its answers logged: "31 01" with a
+ *     routine's two bytes and no option, never FF00 or FF01 (the module's,
+ *     before the leave), then "04" or "14 FF FF FF", "functional": true
+ *     for every module, after it.
+ *
+ * A step kind or a session this Havne doesn't run is refused by its
+ * name, so a later Havne's plan never half-loads. Core derives three
+ * things and a manifest states none: a plan's class (read-class when
+ * every step only reads), the unlock attempts a run makes (one for each
+ * session it enters) and the image's size. A plan is data: a load sends
+ * nothing and runs nothing.
+ */
+#define ECUIO_PLUGIN_MAX_OPERATIONS 8u
+#define ECUIO_PLUGIN_MAX_STEPS      64u
+#define ECUIO_PLUGIN_MAX_IDENTS     8u
+#define ECUIO_PLUGIN_MAX_CLOSING_STEPS     4u
+#define ECUIO_PLUGIN_CLOSING_REQUEST_MAX   4u
+#define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
+#define ECUIO_OPERATION_CLOSING_MODULES    0x2u
+
+/* ecuio_plugin_operation_t.kind, append-only */
+#define ECUIO_OPERATION_KIND_DUMP 1u
+/* a dump through a helper the plan downloads to RAM and starts */
+#define ECUIO_OPERATION_KIND_KERNEL_READ 2u
+/* the module's memory erased and written, sector by sector */
+#define ECUIO_OPERATION_KIND_FLASH 3u
+
+/* ecuio_plugin_operation_t.op_class: derived by core, never declared */
+#define ECUIO_OPERATION_CLASS_READ  1u /* every step only reads */
+#define ECUIO_OPERATION_CLASS_WRITE 2u
+
+/* ecuio_plugin_operation_step_t.kind, append-only */
+#define ECUIO_STEP_READ   1u /* service 23 */
+#define ECUIO_STEP_UPLOAD 2u /* services 35, 36 and 37 */
+#define ECUIO_STEP_DOWNLOAD 3u /* services 34, 36 and 37: the helper */
+#define ECUIO_STEP_ROUTINE  4u /* service 31 01: the helper started */
+
+/* A kernel read's start routines, at most */
+#define ECUIO_PLUGIN_MAX_STARTS 8u
+/* A start routine's option record's bytes, at most */
+#define ECUIO_PLUGIN_MAX_OPTION 16u
+
+/* A flash's sectors and its check's pass bytes, at most */
+#define ECUIO_PLUGIN_MAX_SECTORS 64u
+#define ECUIO_PLUGIN_PASS_MAX    4u
+
+/* ecuio_plugin_operation_flash_t.flags */
+#define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
+#define ECUIO_OPERATION_FLASH_RESTORE        0x2u
+/* derived: the plan carries no image, so it runs only as a restore */
+#define ECUIO_OPERATION_FLASH_RESTORE_ONLY 0x4u
+
+/* ecuio_plugin_operation_step_t.session: the session's own byte */
+#define ECUIO_STEP_SESSION_PROGRAMMING 2u
+#define ECUIO_STEP_SESSION_EXTENDED    3u
+
+/* ecuio_plugin_operation_t.leave: how a programming plan's run leaves its
+ * session, append-only; 0 for an extended one's, which stays */
+#define ECUIO_OPERATION_LEAVE_DEFAULT 1u /* 10 01 */
+#define ECUIO_OPERATION_LEAVE_RESET   2u /* 11 01 */
+
+/* One plan. POD, 160 bytes. */
+typedef struct ecuio_plugin_operation {
+    uint32_t struct_size; /* the caller's sizeof, at least this one's */
+    uint32_t flags;       /* zero */
+    uint32_t kind;        /* ECUIO_OPERATION_KIND_* */
+    uint32_t op_class;    /* ECUIO_OPERATION_CLASS_* */
+    uint32_t rx_id;       /* its ECU's response ID */
+    uint32_t tx_id;       /* and request ID */
+    uint32_t level;       /* the security level its steps need */
+    uint32_t step_count;
+    uint32_t ident_count;
+    uint32_t unlock_sessions; /* the unlock attempts a run makes */
+    uint64_t image_bytes;     /* the steps' bytes, added */
+    char id[32];
+    char title[64];
+    uint32_t leave;       /* ECUIO_OPERATION_LEAVE_* */
+    uint32_t closing_count;
+    uint32_t reserved[2]; /* zero; ABI growth space */
+} ecuio_plugin_operation_t;
+
+typedef struct ecuio_plugin_operation_closing {
+    uint32_t struct_size;
+    uint32_t flags; /* ECUIO_OPERATION_CLOSING_FUNCTIONAL */
+    uint32_t length;
+    uint8_t request[16];
+    uint32_t reserved[3];
+} ecuio_plugin_operation_closing_t;
+
+typedef struct ecuio_plugin_operation_timing {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t entry_wait_ms;
+    uint32_t settle_ms;
+    uint32_t unlock_pause_ms;
+    uint32_t step_pause_ms;
+    uint32_t retry_ms; /* 0: the module's P2* */
+    uint32_t closing_settle_ms;
+    uint32_t closing_hold_ms;
+    uint32_t reserved[3];
+} ecuio_plugin_operation_timing_t;
+
+/* One step of a plan: a range of the module's memory. POD, 88 bytes. */
+typedef struct ecuio_plugin_operation_step {
+    uint32_t struct_size;
+    uint32_t flags;   /* zero */
+    uint32_t kind;    /* ECUIO_STEP_* */
+    uint32_t session; /* ECUIO_STEP_SESSION_* */
+    uint64_t address;
+    uint64_t bytes;
+    uint32_t chunk;        /* a read's bytes for each request; 0 for an
+                              upload */
+    uint8_t address_bytes; /* the request's address, 1 to 4 bytes */
+    uint8_t size_bytes;    /* its size, 1 to 4 bytes */
+    uint8_t dfi;           /* a download's data format; an upload's 00 */
+    uint8_t reserved0;     /* zero */
+    char name[32];
+    uint32_t routine_id;  /* a routine's; 0 for any other step */
+    uint32_t option_len;  /* a routine's option record's bytes, 0 for none
+                             (ecuio_plugin_operation_step_option) */
+    uint32_t reserved[2]; /* zero; ABI growth space */
+} ecuio_plugin_operation_step_t;
+
+/* A kernel read's helper: the RAM it is downloaded to, the routines that
+ * may start it, whether it outlives an upload, and the functional
+ * requests that quiet the bus around the read. POD, 72 bytes. */
+typedef struct ecuio_plugin_operation_kernel {
+    uint32_t struct_size;
+    uint32_t flags; /* zero */
+    uint64_t ram_address;
+    uint64_t ram_bytes;
+    uint32_t start_count;
+    uint16_t start[ECUIO_PLUGIN_MAX_STARTS];
+    uint8_t quiet_session;   /* 0x82: a functional 10 82 first; 0 none */
+    uint8_t quiet_keepalive; /* 0x80: a functional 3E 80; 0 none */
+    uint16_t reserved0;      /* zero */
+    uint32_t keepalive_ms;   /* the 3E 80's cadence; 0 with none */
+    uint32_t stays;          /* 1: the helper serves a second upload */
+    uint32_t quiet_every_ms;
+    uint32_t quiet_for_ms;
+    uint32_t reserved[2]; /* zero; ABI growth space */
+} ecuio_plugin_operation_kernel_t;
+
+/* A flash: its erase and check routines, the bytes a passing check
+ * answers after 71 01 <routine>, and its sectors. POD, 56 bytes. */
+typedef struct ecuio_plugin_operation_flash {
+    uint32_t struct_size;
+    uint32_t flags; /* ECUIO_OPERATION_FLASH_* */
+    uint16_t erase_routine;
+    uint16_t check_routine;
+    uint8_t pass_len;
+    uint8_t pass[ECUIO_PLUGIN_PASS_MAX];
+    uint8_t reserved0[3]; /* zero */
+    uint32_t sector_count;
+    uint32_t reserved[8]; /* zero; ABI growth space */
+} ecuio_plugin_operation_flash_t;
+
+/* One sector of a flash: erased and written whole. POD, 40 bytes. */
+typedef struct ecuio_plugin_operation_sector {
+    uint32_t struct_size;
+    uint32_t flags; /* zero */
+    uint64_t address;
+    uint64_t bytes;
+    uint32_t reserved[4]; /* zero; ABI growth space */
+} ecuio_plugin_operation_sector_t;
+
+/* ecuio_plugin_operation_ident_t.flags */
+#define ECUIO_PLUGIN_IDENT_BOOT 0x1u /* a flash's: its bootloader answers it */
+
+/* One identification DID of a plan. POD, 32 bytes. */
+typedef struct ecuio_plugin_operation_ident {
+    uint32_t struct_size;
+    uint32_t flags; /* ECUIO_PLUGIN_IDENT_* */
+    uint32_t did;
+    uint32_t role;        /* ecuio/dump.h's ECUIO_DUMP_ROLE_* */
+    uint32_t reserved[4]; /* zero; ABI growth space */
+} ecuio_plugin_operation_ident_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_plugin_operation_t) == 160,
+              "ecuio_plugin_operation_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, image_bytes) == 40,
+              "plugin operation image_bytes offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, title) == 80,
+              "plugin operation title offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, leave) == 144,
+              "plugin operation leave offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, closing_count) == 148,
+              "plugin operation closing_count offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_closing_t) == 40,
+              "ecuio_plugin_operation_closing_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_closing_t, request) == 12,
+              "plugin operation closing request offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
+              "ecuio_plugin_operation_timing_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24,
+              "plugin operation timing retry_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, closing_settle_ms) ==
+                  28,
+              "plugin operation timing closing_settle_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_timing_t, closing_hold_ms) == 32,
+              "plugin operation timing closing_hold_ms offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
+              "ecuio_plugin_operation_step_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_step_t, chunk) == 32,
+              "plugin operation step chunk offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_step_t, name) == 40,
+              "plugin operation step name offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_ident_t) == 32,
+              "ecuio_plugin_operation_ident_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_step_t, routine_id) == 72,
+              "plugin operation step routine_id offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_step_t, option_len) == 76,
+              "plugin operation step option_len offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_kernel_t) == 72,
+              "ecuio_plugin_operation_kernel_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, start) == 28,
+              "plugin operation kernel start offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, keepalive_ms) == 48,
+              "plugin operation kernel keepalive_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, quiet_every_ms) == 56,
+              "plugin operation kernel quiet_every_ms offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_kernel_t, quiet_for_ms) == 60,
+              "plugin operation kernel quiet_for_ms offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
+              "ecuio_plugin_operation_flash_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_flash_t, pass) == 13,
+              "plugin operation flash pass offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_flash_t, sector_count) == 20,
+              "plugin operation flash sector_count offset is ABI");
+static_assert(sizeof(ecuio_plugin_operation_sector_t) == 40,
+              "ecuio_plugin_operation_sector_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_sector_t, bytes) == 16,
+              "plugin operation sector bytes offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_plugin_operation_t) == 160,
+               "ecuio_plugin_operation_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_step_t) == 88,
+               "ecuio_plugin_operation_step_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_ident_t) == 32,
+               "ecuio_plugin_operation_ident_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_timing_t) == 48,
+               "ecuio_plugin_operation_timing_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_closing_t) == 40,
+               "ecuio_plugin_operation_closing_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_kernel_t) == 72,
+               "ecuio_plugin_operation_kernel_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
+               "ecuio_plugin_operation_flash_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_operation_sector_t) == 40,
+               "ecuio_plugin_operation_sector_t size is ABI");
+#endif
+
+/* How many plans plugin has: 0 without the tier. ECUIO_ERR_NULL_ARGUMENT
+ * for a NULL. */
+ecuio_status_t ecuio_plugin_operation_count(const ecuio_plugin_t* plugin,
+                                            uint32_t* count);
+
+/* The index-th plan, in the manifest's order; then a plan's index-th
+ * step and identification DID. Each a getter by index:
+ * ECUIO_ERR_INVALID_ARGUMENT at or past its count (so for a plugin
+ * without the tier) and for a struct_size smaller than the struct, out
+ * untouched; ECUIO_ERR_NULL_ARGUMENT for a NULL. */
+ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
+                                      uint32_t index,
+                                      ecuio_plugin_operation_t* out);
+ecuio_status_t ecuio_plugin_operation_step(const ecuio_plugin_t* plugin,
+                                           uint32_t operation, uint32_t index,
+                                           ecuio_plugin_operation_step_t* out);
+ecuio_status_t
+ecuio_plugin_operation_ident(const ecuio_plugin_t* plugin, uint32_t operation,
+                             uint32_t index,
+                             ecuio_plugin_operation_ident_t* out);
+
+/* A plan's index-th step's option record, by the serial ports' contract:
+ * *count is its bytes (0 for a step without one), the first capacity
+ * copied. ECUIO_ERR_INVALID_ARGUMENT past either count, *count untouched;
+ * ECUIO_ERR_NULL_ARGUMENT for a NULL plugin or count, or a NULL out with
+ * a capacity. */
+ecuio_status_t ecuio_plugin_operation_step_option(const ecuio_plugin_t* plugin,
+                                                  uint32_t operation,
+                                                  uint32_t index, uint8_t* out,
+                                                  size_t capacity,
+                                                  size_t* count);
+
+/* A kernel read's helper and its bytes, which stay the plugin's (valid
+ * until ecuio_plugin_free). ECUIO_ERR_INVALID_ARGUMENT for a plan with no
+ * helper or past the count, and for a struct_size smaller than the
+ * struct, out untouched; ECUIO_ERR_NULL_ARGUMENT for a NULL. */
+ecuio_status_t
+ecuio_plugin_operation_kernel(const ecuio_plugin_t* plugin, uint32_t operation,
+                              ecuio_plugin_operation_kernel_t* out);
+ecuio_status_t
+ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
+                              ecuio_plugin_operation_timing_t* out);
+ecuio_status_t
+ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
+                               uint32_t index,
+                               ecuio_plugin_operation_closing_t* out);
+ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
+                                              uint32_t operation,
+                                              uint32_t* out);
+ecuio_status_t ecuio_plugin_operation_blob(const ecuio_plugin_t* plugin,
+                                           uint32_t operation,
+                                           const uint8_t** bytes,
+                                           uint64_t* length);
+
+/* A flash's routines and its index-th sector, as the getters above;
+ * ECUIO_ERR_INVALID_ARGUMENT for a plan that is no flash */
+ecuio_status_t
+ecuio_plugin_operation_flash(const ecuio_plugin_t* plugin, uint32_t operation,
+                             ecuio_plugin_operation_flash_t* out);
+ecuio_status_t
+ecuio_plugin_operation_sector(const ecuio_plugin_t* plugin, uint32_t operation,
+                              uint32_t index,
+                              ecuio_plugin_operation_sector_t* out);
+
+/* A flash download step's image; INVALID_ARGUMENT for any other step, and
+ * with words for a plan that only restores a copy */
+ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
+                                                uint32_t operation,
+                                                uint32_t index,
+                                                const uint8_t** bytes,
+                                                uint64_t* length);
 
 /*
  * Making and changing a packed plugin (ADR-0064): a signal file wrapped

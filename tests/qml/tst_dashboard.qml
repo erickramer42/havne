@@ -31,6 +31,16 @@ DashboardKit {
         compare(hub.lookup(["1001", 1001]), null, "only a ref matches")
         compare(hub.lookup([]), null)
         compare(hub.lookup(undefined), null)
+
+        cleanup()
+        connect("mock://demo?profile=raw")
+        compare(hub.count, 0, "raw decodes nothing")
+        compare(Object.keys(hub.byRef).length, 0)
+        compare(hub.lookup(rpm), null)
+
+        cleanup()
+        connect("mock://demo")
+        verify(hub.lookup(rpm), "RPM is back with the mock set")
     }
 
     // An entry carries the row's facts: the def's range (as displayed,
@@ -38,6 +48,9 @@ DashboardKit {
     function test_hubEntryCarriesTheRowsFacts() {
         const hub = createTemporaryObject(hubComponent, testCase)
         connect("mock://demo")
+        const rpm = hub.lookup(refsOf("Engine speed"))
+        compare(rpm.hasValue, false, "no value before the first batch")
+        compare(rpm.ageMs, -1)
         const speed = hub.lookup(refsOf("Vehicle speed"))
         verify(isFinite(speed.rangeLow) && isFinite(speed.rangeHigh))
         verify(speed.rangeLow < speed.rangeHigh)
@@ -51,14 +64,6 @@ DashboardKit {
         Bridge.unitSystem = 1
         compare(speed.unit, "mph")
         fuzzyCompare(speed.rangeHigh, kmh / 1.609344, 1e-3, "the range follows")
-    }
-
-    function test_hubEntryFollowsTheModel() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo")
-        const rpm = hub.lookup(refsOf("Engine speed"))
-        compare(rpm.hasValue, false, "no value before the first batch")
-        compare(rpm.ageMs, -1)
         tryVerify(() => rpm.hasValue, 3000, "a value arrives")
         verify(isFinite(rpm.value))
         verify(rpm.ageMs >= 0)
@@ -90,41 +95,17 @@ DashboardKit {
         fuzzyCompare(temp.rangeHigh, 215, 1e-9)
     }
 
-    // A profile switch resets the model; the hub drops the old entries
-    // and picks up the new set's
-    function test_hubFollowsAProfileSwitch() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo")
-        const rpm = refsOf("Engine speed")
-        verify(hub.lookup(rpm))
-
-        cleanup()
-        connect("mock://demo?profile=raw")
-        compare(hub.count, 0, "raw decodes nothing")
-        compare(Object.keys(hub.byRef).length, 0)
-        compare(hub.lookup(rpm), null)
-
-        cleanup()
-        connect("mock://demo")
-        verify(hub.lookup(rpm), "RPM is back with the mock set")
-    }
-
-    function test_gaugesSayThereIsNoSession() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const all = gauges(page)
-        for (const label in gaugeSignals) {
-            compare(all[label].note, "no session", label)
-            compare(all[label].hasValue, false, label)
-            compare(all[label].valueText, "—", label)
-        }
-    }
-
     // Each gauge waits for its signal's first value, then shows it at the
     // signal's own decimal places, in its unit
     function test_gaugesShowTheirSignals() {
         const page = createTemporaryObject(pageComponent, testCase)
         const hub = createTemporaryObject(hubComponent, testCase)
         const all = gauges(page)
+        for (const label in gaugeSignals) {
+            compare(all[label].note, "no session", label)
+            compare(all[label].hasValue, false, label)
+            compare(all[label].valueText, "—", label)
+        }
         connect("mock://demo")
         // connectSession returns before the first 100 ms batch is applied
         for (const label in gaugeSignals) {
@@ -145,6 +126,59 @@ DashboardKit {
                     Number(entry.value).toLocaleString(Qt.locale(), 'f', entry.decimals),
                     label + " readout")
         }
+
+        const first = Object.keys(gaugeSignals)[0]
+        const name = hub.lookup(refsOf(first)).name
+        Harness.markUnasked([name])
+        tryCompare(all[first], "note", "not asked", 1000, first)
+        compare(all[first].hasValue, false, first)
+        Harness.markUnasked([])
+        tryVerify(() => all[first].hasValue, 1000, first + " shows its value again")
+        compare(all[first].note, "", first)
+
+        const speedo = all["Vehicle speed"]
+        const coolant = all["Coolant"]
+        compare(speedo.unit, "km/h")
+        compare(speedo.to, 260)
+        compare(coolant.to, 130)
+        tryVerify(() => !isNaN(speedo.peakValue), 3000, "the speedo holds a peak")
+
+        Bridge.unitSystem = 1
+        compare(speedo.unit, "mph")
+        compare(speedo.to, 160)
+        verify(isNaN(speedo.peakValue), "the old units' peak is cleared")
+        compare(coolant.unit, "°F")
+        fuzzyCompare(coolant.from, 32, 1e-9)
+        fuzzyCompare(coolant.to, 266, 1e-9)
+        fuzzyCompare(coolant.dangerFrom, 239, 1e-9)
+        compare(all["MAF"].unit, "lb/min")
+        fuzzyCompare(all["MAF"].to, 500 * 0.132277357312033, 1e-9)
+        compare(all["Engine speed"].unit, "RPM", "a unit with no imperial form stays")
+        compare(all["Battery"].unit, "V")
+        compare(all["Lambda"].unit, "\u03BB")
+        compare(all["Boost"].unit, "psi")
+        // -14.5 and 29 psi, the dial's ends snapped to its tick step
+        compare(all["Boost"].from, -15)
+        compare(all["Boost"].to, 30)
+
+        Bridge.unitSystem = 0
+        compare(speedo.unit, "km/h")
+        compare(coolant.to, 130)
+
+        cleanup()
+        connect("mock://demo?profile=raw")
+        wait(300)   // past a batch or two
+        for (const label in gaugeSignals) {
+            compare(all[label].note, "not in raw", label)
+            compare(all[label].hasValue, false, label)
+            compare(all[label].valueText, "—", label)
+        }
+
+        // Back to a profile that has them: the same gauges read again
+        cleanup()
+        connect("mock://demo")
+        tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
+                  3000, "the same gauges read again")
     }
 
     // The demo car answers Service 01 from its drive cycle: under obd2
@@ -153,11 +187,22 @@ DashboardKit {
     function test_theDemoCarsGaugesGetValuesUnderObd2() {
         const page = createTemporaryObject(pageComponent, testCase)
         const all = gauges(page)
+        const hub = createTemporaryObject(hubComponent, testCase)
         connect("mock://demo?profile=obd2")
         for (const label in gaugeSignals) {
             tryVerify(() => all[label].hasValue, 3000, label + " gets a value")
             compare(all[label].note, "", label)
         }
+        const battery = hub.lookup(refsOf("Battery"))
+        verify(battery, "obd2 has the battery voltage")
+        compare(battery.ref, "id:7008")
+        const lambda = hub.lookup(refsOf("Lambda"))
+        verify(lambda, "obd2 has the commanded lambda")
+        compare(lambda.ref, "id:11544")
+        compare(lambda.name, "Commanded Lambda")
+        const boost = hub.lookup(refsOf("Boost"))
+        verify(boost, "obd2 has the computed boost")
+        compare(boost.ref, "id:7011")
     }
 
     // The refs the default pick takes from the page (pickRefs): one list
@@ -172,26 +217,6 @@ DashboardKit {
             verify(page.pickRefs[0].indexOf(ref) >= 0, ref + " among " + page.pickRefs[0])
         compare(page.pickRefs[0][0], "id:7003", "the cell's own ref first")
         compare(page.pickRefs[1].length, 0, "a blank cell picks nothing")
-    }
-
-    // A gauge whose signal the session's focus leaves unasked (a log that
-    // didn't tick it) says "not asked" in place of a last value that would
-    // read as no new data; asked again, it shows its value. The mock asks
-    // nothing, so the case marks the row as the bridge would.
-    function test_aGaugeWhoseSignalIsntAskedSaysSo() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const hub = createTemporaryObject(hubComponent, testCase)
-        const all = gauges(page)
-        connect("mock://demo")
-        const label = Object.keys(gaugeSignals)[0]
-        tryVerify(() => all[label].hasValue, 3000, label + " gets a value")
-        const name = hub.lookup(refsOf(label)).name
-        Harness.markUnasked([name])
-        tryCompare(all[label], "note", "not asked", 1000, label)
-        compare(all[label].hasValue, false, label)
-        Harness.markUnasked([])
-        tryVerify(() => all[label].hasValue, 1000, label + " shows its value again")
-        compare(all[label].note, "", label)
     }
 
     // A set registered with no signal file (the mock's, copied and
@@ -216,24 +241,6 @@ DashboardKit {
             compare(all[label].note, "not in " + profile, label)
             compare(all[label].hasValue, false, label)
         }
-    }
-
-    // Under obd2 the built-in Battery and Lambda gauges read obd2's own
-    // defs (voltage and PID 0x44's commanded ratio), by ID; Boost, which
-    // obd2 has no signal for, reads nothing there
-    function test_theBuiltInBatteryAndLambdaPairWithObd2() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo?profile=obd2")
-        const battery = hub.lookup(refsOf("Battery"))
-        verify(battery, "obd2 has the battery voltage")
-        compare(battery.ref, "id:7008")
-        const lambda = hub.lookup(refsOf("Lambda"))
-        verify(lambda, "obd2 has the commanded lambda")
-        compare(lambda.ref, "id:11544")
-        compare(lambda.name, "Commanded Lambda")
-        const boost = hub.lookup(refsOf("Boost"))
-        verify(boost, "obd2 has the computed boost")
-        compare(boost.ref, "id:7011")
     }
 
     // A gauge binds by ref, never by name: under a signal file extending
@@ -291,45 +298,6 @@ DashboardKit {
         compare(hub.lookup(["id:7003"]).name, "RPM")
     }
 
-    // Imperial: the gauges read mph and degrees F, their scales and zones
-    // follow (written in decoded units, converted through core), and a
-    // change of units clears the held peaks
-    function test_imperialConvertsTheGaugesAndTheirScales() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const all = gauges(page)
-        connect("mock://demo")
-        tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
-                  3000, "every gauge gets a value")
-        const speedo = all["Vehicle speed"]
-        const coolant = all["Coolant"]
-        compare(speedo.unit, "km/h")
-        compare(speedo.to, 260)
-        compare(coolant.to, 130)
-        tryVerify(() => !isNaN(speedo.peakValue), 3000, "the speedo holds a peak")
-
-        Bridge.unitSystem = 1
-        compare(speedo.unit, "mph")
-        compare(speedo.to, 160)
-        verify(isNaN(speedo.peakValue), "the old units' peak is cleared")
-        compare(coolant.unit, "°F")
-        fuzzyCompare(coolant.from, 32, 1e-9)
-        fuzzyCompare(coolant.to, 266, 1e-9)
-        fuzzyCompare(coolant.dangerFrom, 239, 1e-9)
-        compare(all["MAF"].unit, "lb/min")
-        fuzzyCompare(all["MAF"].to, 500 * 0.132277357312033, 1e-9)
-        compare(all["Engine speed"].unit, "RPM", "a unit with no imperial form stays")
-        compare(all["Battery"].unit, "V")
-        compare(all["Lambda"].unit, "\u03BB")
-        compare(all["Boost"].unit, "psi")
-        // -14.5 and 29 psi, the dial's ends snapped to its tick step
-        compare(all["Boost"].from, -15)
-        compare(all["Boost"].to, 30)
-
-        Bridge.unitSystem = 0
-        compare(speedo.unit, "km/h")
-        compare(coolant.to, 130)
-    }
-
     // The engine start replayed at 100x, so each 100 ms window covers
     // 10 s of the recording: the tach holds the recording's peak, the
     // bench sheet's 1,261, though its window doesn't end on it
@@ -343,31 +311,6 @@ DashboardKit {
         wait(500)   // through the replay's end
         fuzzyCompare(tach.peakValue, 1261.25, 0.01, "nothing past the peak")
         verify(tach.lowValue < tach.peakValue)
-    }
-
-    // From a session that fed every gauge to one whose profile has none
-    // of their signals: each gauge lets go of its old signal
-    function test_gaugesSayTheProfileLacksTheirSignal() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const all = gauges(page)
-        connect("mock://demo")
-        tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
-                  3000, "every gauge gets a value")
-
-        cleanup()
-        connect("mock://demo?profile=raw")
-        wait(300)   // past a batch or two
-        for (const label in gaugeSignals) {
-            compare(all[label].note, "not in raw", label)
-            compare(all[label].hasValue, false, label)
-            compare(all[label].valueText, "—", label)
-        }
-
-        // Back to a profile that has them: the same gauges read again
-        cleanup()
-        connect("mock://demo")
-        tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
-                  3000, "the same gauges read again")
     }
 
     // A gauge without its signal names the vehicle's set that has it while

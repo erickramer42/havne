@@ -51,6 +51,22 @@ TestCase {
         return page
     }
 
+    // 200 frames a second for 20 s
+    function connectFrames() {
+        const folder = Harness.writeFramesRecording("log-frames", 4000, 50000)
+        compare(Bridge.connectSession("replay://" + folder + "?profile=raw&speed=10"), "")
+    }
+
+    function framesTable() {
+        Theme.developerMode = true
+        const page = create(logComponent)
+        find(page, "view_frames").clicked()
+        const list = find(page, "frameList")
+        connectFrames()
+        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
+        return { page: page, list: list }
+    }
+
     // Export CSV through the save picker: a CSV's type, and a picker with
     // no document says so in the export's words
     function test_theFrameExportsPickerSaysWhyNothingWasSaved() {
@@ -76,6 +92,11 @@ TestCase {
         verify(/\d\d:\d\d:\d\d\.\d\d\d  Connected: mock:\/\/demo/.test(log.text),
                "stamped like the surrogate's log: " + log.text)
         verify(log.text.includes("Session: mock transport; profile mock"))
+        for (let i = 0; i < page.maxLogLines + 50; ++i)
+            page.appendLog("line " + i)
+        verify(log.lineCount <= page.maxLogLines, "bounded: " + log.lineCount)
+        verify(log.text.includes("line " + (page.maxLogLines + 49)), "the newest is kept")
+        verify(!log.text.includes("Ready."), "the oldest went first")
     }
 
     // Show log lands on the newest activity line, whichever view was up and
@@ -98,16 +119,6 @@ TestCase {
         verify(view.visible, "visible")
         tryVerify(() => flick.atYEnd, 2000, "scrolled to its end")
         verify(flick.contentY > 0, "not left at the top")
-    }
-
-    function test_theActivityLogKeepsItsNewestLines() {
-        const page = create(logComponent)
-        const log = find(page, "activityLog")
-        for (let i = 0; i < page.maxLogLines + 50; ++i)
-            page.appendLog("line " + i)
-        verify(log.lineCount <= page.maxLogLines, "bounded: " + log.lineCount)
-        verify(log.text.includes("line " + (page.maxLogLines + 49)), "the newest is kept")
-        verify(!log.text.includes("Ready."), "the oldest went first")
     }
 
     // The Activity | Frames switch is every user's; developer mode adds
@@ -158,12 +169,7 @@ TestCase {
     // A hidden table keeps its place: paused and scrolled, it shows the same
     // first row when shown again, and doesn't follow
     function test_aHiddenTableKeepsItsPlace() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
+        const { page, list } = framesTable()
         Bridge.logPaused = true
         list.follow = false
         list.positionViewAtIndex(20, ListView.Beginning)
@@ -181,12 +187,7 @@ TestCase {
     // the same index is another frame. Shown again, the same frame leads the
     // view
     function test_aHiddenTableKeepsItsPlaceByArrivalWhileFramesArrive() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
+        const { page, list } = framesTable()
         Bridge.logPaused = true
         list.follow = false
         list.positionViewAtIndex(20, ListView.Beginning)
@@ -209,12 +210,7 @@ TestCase {
     // A place whose row the filter leaves out comes back at the next row in
     // the view's order, not at its old index
     function test_aHiddenTablesPlaceWithItsRowFilteredOutFallsToTheNext() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
+        const { page, list } = framesTable()
         Bridge.logPaused = true
         Bridge.model.newestFirst = false
         list.follow = false
@@ -237,12 +233,7 @@ TestCase {
     // Clear forgets the place a hidden table keeps: scrolled up, cleared,
     // with rows again, the table comes back following, not at the old row
     function test_clearForgetsAHiddenTablesPlace() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
+        const { page, list } = framesTable()
         Bridge.logPaused = true
         list.follow = false
         list.positionViewAtIndex(20, ListView.Beginning)
@@ -348,7 +339,7 @@ TestCase {
         const list = find(page, "frameList")
         const latest = find(page, "latestButton")
         tryVerify(() => list.height > 200, 2000, "the table is laid out")
-        compare(Bridge.connectSession("mock://demo"), "")
+        connectFrames()
         tryVerify(() => list.contentHeight > 3 * list.height, 15000, "enough rows to scroll")
 
         const order = find(page, "orderToggle")
@@ -559,39 +550,6 @@ TestCase {
         verify(!status.visible)
     }
 
-    // By ID: one row per ID over what the filter shows; a tap on one reads
-    // its frames in the table
-    function test_byIdListsEachIdAndATapReadsIts() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        heldFrames(page)
-        find(page, "table_byId").clicked()
-        const ids = find(page, "idList")
-        verify(ids.visible)
-        verify(!find(page, "frameList").visible)
-        // Shown only now, the list is laid out a frame later: a tap before
-        // that lands on a row with no size
-        tryVerify(() => ids.count >= 2 && ids.itemAtIndex(0) !== null && ids.height > 0
-                  && ids.itemAtIndex(0).width > 0, 3000, "the IDs show, laid out")
-        let total = 0
-        for (let i = 0; i < ids.count; ++i)
-            total += Bridge.frameIds.data(Bridge.frameIds.index(i, 0), 259)   // CountRole
-        compare(total, Bridge.model.heldCount, "every frame held, counted once")
-
-        const first = Bridge.frameIds.data(Bridge.frameIds.index(0, 0), 257)   // ArbIdRole
-        const row = ids.itemAtIndex(0)
-        mouseClick(row, row.width / 2, row.height / 2)
-        verify(!page.byId, "back to the frames")
-        verify(find(page, "filterPanel").visible)
-        compare(find(page, "filterIds").text, first.toString(16).toUpperCase())
-        verify(Bridge.model.count > 0)
-        for (let i = 0; i < Math.min(Bridge.model.count, 5); ++i)
-            compare(Bridge.model.data(Bridge.model.index(i, 0), 261), first)
-        compare(page.rateText(0), "-")
-        compare(page.rateText(2.25), "2.3/s")
-        compare(page.rateText(20.4), "20/s")
-    }
-
     // By ID is one named list; its rows' Texts are ignored, since the rows
     // refresh twice a second and a new ID adds one (355)
     function test_byIdsRowsAreNotAccessibleNodes() {
@@ -614,6 +572,35 @@ TestCase {
         }
         walk(ids.itemAtIndex(0))
         compare(texts, 4, "the four columns were walked")
+
+        // One row per ID over what the filter shows; a tap on one reads its frames in the table
+        verify(!find(page, "frameList").visible)
+        // Shown only now, the list is laid out a frame later: a tap before
+        // that lands on a row with no size
+        tryVerify(() => ids.height > 0 && ids.itemAtIndex(0).width > 0, 3000, "the IDs laid out")
+        let total = 0
+        for (let i = 0; i < ids.count; ++i)
+            total += Bridge.frameIds.data(Bridge.frameIds.index(i, 0), 259)   // CountRole
+        compare(total, Bridge.model.heldCount, "every frame held, counted once")
+
+        const first = Bridge.frameIds.data(Bridge.frameIds.index(0, 0), 257)   // ArbIdRole
+        const row = ids.itemAtIndex(0)
+        mouseClick(row, row.width / 2, row.height / 2)
+        verify(!page.byId, "back to the frames")
+        verify(find(page, "filterPanel").visible)
+        compare(find(page, "filterIds").text, first.toString(16).toUpperCase())
+        verify(Bridge.model.count > 0)
+        for (let i = 0; i < Math.min(Bridge.model.count, 5); ++i)
+            compare(Bridge.model.data(Bridge.model.index(i, 0), 261), first)
+        compare(page.rateText(0), "-")
+        compare(page.rateText(2.25), "2.3/s")
+        compare(page.rateText(20.4), "20/s")
+    }
+
+    function replayCsv(name, rows) {
+        const url = Harness.writeScratchFile(name, rows).toString()
+        const path = decodeURIComponent(url.replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1")
+        compare(Bridge.connectSession("replay://" + path + "?speed=max"), "")
     }
 
     // One number as a standard and as an extended ID: each By ID row's
@@ -629,9 +616,7 @@ TestCase {
             if (i < 4)
                 rows += (t + 50000) + "," + (t + 50000) + ",0x7E8,0x1,04 62 F1 90 01\n"
         }
-        const url = Harness.writeScratchFile("two-widths.csv", rows).toString()
-        const path = decodeURIComponent(url.replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1")
-        compare(Bridge.connectSession("replay://" + path + "?speed=max"), "")
+        replayCsv("two-widths.csv", rows)
         tryVerify(() => Bridge.model.heldCount === 10, 5000, "the ten frames arrive")
 
         for (const extended of [false, true]) {
@@ -670,9 +655,7 @@ TestCase {
             const t = 1000 + i * 1000000
             rows += t + "," + t + ",0x7E8,0x0," + (i % 2 === 0 ? "04 41 0C 1A F8" : "02 41 0C") + "\n"
         }
-        const url = Harness.writeScratchFile("lengths-and-times.csv", rows).toString()
-        const path = decodeURIComponent(url.replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1")
-        compare(Bridge.connectSession("replay://" + path + "?speed=max"), "")
+        replayCsv("lengths-and-times.csv", rows)
         tryVerify(() => Bridge.model.heldCount === 6, 5000, "the six frames arrive")
 
         // The newest, 02 41 0C, after 04 41 0C 1A F8: its first byte marked
@@ -809,7 +792,7 @@ TestCase {
                       "ECU 0x7E8: reading in the extended session (50 03)"),
                   5000, "the engine ECU's session line")
         tryVerify(() => log.text.includes(
-                      "ECU 0x7E9: refused the extended session (subFunctionNotSupported, "
+                      "ECU 0x7E9: refused the extended session (sub function not supported, "
                       + "7F 10 12): reading in the default session"),
                   5000, "the module's refusal")
     }

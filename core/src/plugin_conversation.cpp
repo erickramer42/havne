@@ -16,6 +16,7 @@
 
 #include "base64.h"
 #include "guest_abi.h"
+#include "request_talk.h" /* the door's window bounds */
 #include "sha256.h"
 #include "tier2_ceiling.h"
 #include "wasm_check.h"
@@ -39,6 +40,9 @@ constexpr int64_t kKeyWindowMsMin = 50;
  * after its seed request would find the session gone */
 constexpr int64_t kKeyWindowMsMax = 4000;
 constexpr uint32_t kKeyWindowMsDefault = 1000;
+static_assert(kKeyWindowMsMin * 1000 == ECUIO_KEY_WINDOW_MIN_US &&
+                  kKeyWindowMsMax * 1000 == ECUIO_KEY_WINDOW_MAX_US,
+              "a window the loader takes is one the door takes");
 constexpr uint8_t kSecurityAccess = 0x27;
 /* The longest text MODULE_MAX_BYTES take as base64 */
 constexpr size_t kBase64Max = (ecuio_wasm::MODULE_MAX_BYTES + 2) / 3 * 4;
@@ -329,12 +333,61 @@ void loader::read_conversation(const Value& root, ecuio_plugin& p)
                   *c);
         p.conversation = std::move(c);
     }
+}
+
+void loader::check_binaries() const
+{
     for (const binary_file& b : binaries_) {
         if (!b.read) {
             refuse(*b.root, "file " + q(b.path) +
                                 " is a binary file nothing in the manifest "
                                 "names");
         }
+    }
+}
+
+constexpr const char* kBinaryKinds[] = {"wasm", "bin"};
+
+/* A packed package's binary file of kind at path, its base64 decoded */
+void loader::packed_binary(const Value& file, const std::string& path,
+                           const char* kind, std::vector<uint8_t>* out)
+{
+    const std::string name = "file " + q(path);
+    binary_file* found = nullptr;
+    for (binary_file& b : binaries_) {
+        if (b.path == path) {
+            found = &b;
+        }
+    }
+    if (found == nullptr) {
+        refuse(file, name + " isn't a binary file in \"files\"");
+    }
+    found->read = true;
+    const Value& entry = *found->root;
+    only_keys(entry, {"kind", "base64"}, "a binary file");
+    const Value& k = *entry.find("kind");
+    expect(k, Type::string, "a binary file's kind");
+    bool known = false;
+    for (const char* word : kBinaryKinds) {
+        known = known || k.text == word;
+    }
+    if (!known) {
+        refuse(k, "a binary file's kind " + q(k.text) +
+                      " isn't one this Havne reads: \"wasm\" and \"bin\"");
+    }
+    if (k.text != kind) {
+        refuse(k, name + "'s kind is " + q(k.text) + ": its step reads \"" +
+                      kind + "\"");
+    }
+    const Value& text =
+        needed(entry, "base64", "a binary file needs \"base64\": its bytes");
+    expect(text, Type::string, "a binary file's base64");
+    if (text.text.size() > kBase64Max) {
+        refuse(text, name + " is over 1 MiB");
+    }
+    if (!ecuio_base64_decode(text.text.data(), text.text.size(), out)) {
+        refuse(text, name + "'s base64 isn't RFC 4648's: A-Z, a-z, 0-9, "
+                            "+ and /, padded with =, nothing else");
     }
 }
 

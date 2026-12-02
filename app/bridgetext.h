@@ -5,6 +5,7 @@
 
 #include <QString>
 #include <QDir>
+#include <QLocale>
 #include <QStandardPaths>
 #include <QtGlobal>
 
@@ -43,6 +44,25 @@ inline QString failureText(ecuio_status_t rc)
     return status + QStringLiteral(": ") + QString::fromUtf8(detail);
 }
 
+inline QString nrcWords(const char* name)
+{
+    QString out;
+    for (const QChar c : QString::fromLatin1(name)) {
+        if (c.isUpper()) {
+            out += QLatin1Char(' ');
+        }
+        out += c.toLower();
+    }
+    return out;
+}
+
+inline QString timeoutLine(bool refused)
+{
+    return refused ? QStringLiteral("Link: nothing left to read, the vehicle "
+                                    "refused every request")
+                   : QStringLiteral("Link: vehicle not responding");
+}
+
 // The activity log's numbers: an ID or count as 0x7E8, a byte as 0C.
 inline QString hexId(uint32_t v)
 {
@@ -71,8 +91,56 @@ inline QString detailOr(ecuio_status_t rc)
                : QString::fromUtf8(ecuio_status_string(rc));
 }
 
+// As the QML's valueText: Qt.locale() is QLocale()'s default
+inline QString valueText(double value, int decimals, const QString& unit)
+{
+    const QString number = QLocale().toString(value, 'f', decimals);
+    return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
+}
+
 // A clear's vehicle speed in the unit system, converted by core
 // (ADR-0022): "48 km/h", "30 mph"; "" if core can't convert it.
+// QML's key for a clear's outcome, its NRC as "7F xx yy" where one came
+inline QString clearOutcome(uint8_t clear, uint8_t nrc, uint8_t service,
+                            QString* nrcText)
+{
+    const auto refusal = [&](uint8_t by, bool always) {
+        if (always || nrc != 0) {
+            *nrcText =
+                QStringLiteral("7F %1 %2").arg(hexByte(by), hexByte(nrc));
+        }
+    };
+    switch (clear) {
+    case ECUIO_CLEAR_CLEARED:
+        return QStringLiteral("cleared");
+    case ECUIO_CLEAR_REFUSED:
+        refusal(service, true);
+        return QStringLiteral("refused");
+    case ECUIO_CLEAR_UNANSWERED:
+        return QStringLiteral("unanswered");
+    case ECUIO_CLEAR_ENGINE_RUNNING:
+        return QStringLiteral("engineRunning");
+    case ECUIO_CLEAR_NO_ENGINE_SPEED:
+        refusal(0x01, false);
+        return QStringLiteral("noEngineSpeed");
+    case ECUIO_CLEAR_REPORT_CHANGED:
+        return QStringLiteral("reportChanged");
+    case ECUIO_CLEAR_MOVING:
+        return QStringLiteral("moving");
+    case ECUIO_CLEAR_NO_VEHICLE_SPEED:
+        refusal(0x01, false);
+        return QStringLiteral("noVehicleSpeed");
+    case ECUIO_CLEAR_NOT_EMISSIONS:
+        return QStringLiteral("notEmissions");
+    case ECUIO_CLEAR_NOT_OPENED:
+        return QStringLiteral("notOpened");
+    case ECUIO_CLEAR_NOT_READ:
+        return QStringLiteral("notRead");
+    default:
+        return QStringLiteral("none");
+    }
+}
+
 inline QString clearSpeedText(uint32_t kmh, uint32_t units)
 {
     ecuio_display_value_t out{};

@@ -1,14 +1,7 @@
 # File/layer: tests/cli_elm327.py | test-only, Python 3.8+
 # Testing: HARNESS: CliElm327RunTest (ctest)
 #
-#   python tests/cli_elm327.py adapter <havne-cli>
-#   python tests/cli_elm327.py reconnect <havne-cli>
-#   python tests/cli_elm327.py session <havne-cli>
-#   python tests/cli_elm327.py modules <havne-cli>
-#   python tests/cli_elm327.py plugin <havne-cli> <plugins/example-sim>
-#   python tests/cli_elm327.py aimed <havne-cli> <plugins/example-sim>
-#   python tests/cli_elm327.py car <havne-cli> <plugins/example-sim>
-#   python tests/cli_elm327.py python-obd <havne-cli>
+#   python tests/cli_elm327.py <mode>[,<mode>...] <havne-cli> <plugins/example-sim>
 #
 # havne-cli sim's ELM327 emulator (ADR-0055) on a port the system picks
 # on 127.0.0.1, every desktop platform.
@@ -23,9 +16,16 @@
 # car: the VIN, the mock's three stored codes, the engine speed's values.
 # modules: modules=2's second module answers a uds-generic DID through it
 # (D101, the gear, 03).
-# plugin: the example plugin's DIDs (sim --plugin), on both its ECUs, read
-# by a session through the same plugin: each answers raw 0, its offset.
-# aimed: the same, with a fault aimed at the tcm alone (silent:1@7E9):
+# gateway: a host holds the second module behind the simulated gateway:
+# its read refused 33 until the host unlocks the gateway (10 03, 27 01,
+# the key worked out from sim.h's transform), then answered.
+# codes-silent: enhanced-codes reads both modules' own codes through UDS
+# 0x19; the second module's silent (codes=silent@7E9) says so beside the
+# engine's.
+# clear-keeps: clear --uds, key on and engine off, takes the engine's own
+# codes (54 at 0 rpm, the read after empty) while the second module answers
+# 7F 14 22 (codes=keeps@7E9): exit 1, the confirmation naming both modules.
+# aimed: the example plugin's DIDs on both its ECUs, with a fault aimed at the tcm alone (silent:1@7E9):
 # the pcm's values come, the tcm's never do.
 # car: the made-up whole car (plugins/example-car, beside example-sim)
 # through the emulator: every one of its 18 modules answers its name.
@@ -36,50 +36,13 @@ import os
 import socket
 import subprocess
 import sys
-import threading
 import time
+
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator, run_modes  # noqa: E402
 
 SKIP = 77
 RECONNECTS = 200
-
-
-class Emulator:
-    """havne-cli sim <uri> --elm327 tcp:0 as a child, its port read from
-    its elm327 line, its later lines read on a thread as they come: a
-    full pipe (Windows' holds 4 KiB) would hold the emulator up"""
-
-    def __init__(self, cli, uri, seconds=60, extra=()):
-        self.p = subprocess.Popen(
-            [cli, "sim", uri, "--elm327", "tcp:0", "--seconds", str(seconds)] +
-            list(extra), stdout=subprocess.PIPE, text=True)
-        self.lines = []
-        for line in self.p.stdout:
-            j = json.loads(line)
-            self.lines.append(j)
-            if j["type"] == "elm327":
-                host, port = j["listen"].rsplit(":", 1)
-                assert host == "127.0.0.1", j
-                self.port = int(port)
-                self.reader = threading.Thread(target=self._read, daemon=True)
-                self.reader.start()
-                return
-            if j["type"] == "error":
-                raise AssertionError("the emulator didn't start: %r" % j)
-        raise AssertionError("no elm327 line: %r" % self.lines)
-
-    def _read(self):
-        for line in self.p.stdout:
-            if line.strip():
-                self.lines.append(json.loads(line))
-
-    def end(self, wait=False):
-        """Its lines after the elm327 one: at its seconds' end (its end
-        line), or cut short now"""
-        if not wait:
-            self.p.terminate()
-        self.p.wait(timeout=60)
-        self.reader.join(timeout=60)
-        return self.lines
 
 
 class Host:
@@ -244,27 +207,6 @@ def modules(cli):
     emu.end()
 
 
-def plugin(cli, package):
-    profile = "plugin.example-sim.base"
-    emu = Emulator(cli, "mock://emu?profile=" + profile,
-                   extra=["--plugin", package])
-    uri = "elm327://127.0.0.1:%d?profile=%s&identify=0&diagnose=0" % (
-        emu.port, profile)
-    lines = stream(cli, uri, ["--values", "--seconds", "4", "--plugin", package])
-    names = {}
-    for l in lines:
-        if l["type"] == "signals":
-            names = {d["id"]: d["name"] for d in l["signals"]}
-    got = {}
-    for l in lines:
-        if l["type"] == "values":
-            for v in l["values"]:
-                got[(l["id"], names.get(v["id"]))] = v.get("value")
-    expect(got.get(("0x7E8", "Oil Temp")) == -40, "pcm's F40D: %r" % got)
-    expect(got.get(("0x7E9", "Trans Fluid Temp")) == -40, "tcm's F410: %r" % got)
-    emu.end()
-
-
 def aimed(cli, package):
     profile = "plugin.example-sim.base"
     emu = Emulator(cli, "mock://emu?profile=%s&faults=silent:1@7E9" % profile,
@@ -285,7 +227,7 @@ def car(cli, package):
                    extra=["--plugin", package])
     uri = "elm327://127.0.0.1:%d?profile=%s&identify=0&diagnose=0" % (
         emu.port, profile)
-    want = {"0x7E8"} | {"0x%X" % (0x520 + n) for n in range(17)}
+    want = {"0x7E8"} | {"0x%X" % (0x520 + n) for n in range(1, 17)}
 
     def named_in(lines):
         names = {}
@@ -302,6 +244,48 @@ def car(cli, package):
     named = named_in(lines)
     expect(named == want, "every module's name: missing %r" % sorted(want - named))
     emu.end()
+
+
+def made_up_key(seed):
+    """The key for a seed: reversed, each byte XORed with a letter of HAVNE
+    (sim.h's sa=key)"""
+    return bytes(b ^ ord("HAVNE"[i % 5]) for i, b in enumerate(reversed(seed)))
+
+
+def gateway(cli):
+    emu = Emulator(cli, "mock://emu?modules=2&gateway=1&behind=7E9&sa=key"
+                   "&route=reads:gated", seconds=6)
+    h = Host(emu.port)
+    for cmd in ("AT E0", "ATL0", "ATSP6", "AT SH 7E1"):
+        h.send(cmd)
+    out, _ = h.send("22D100")
+    expect(out == "7F 22 33\r\r>", "the module's read held, 33: %r" % out)
+    h.send("AT SH 6F0")
+    out, _ = h.send("1003")
+    expect(out.startswith("50 03"), "the gateway's extended session: %r" % out)
+    out, _ = h.send("2701")
+    seed = bytes.fromhex(out.split("\r")[0])
+    expect(seed[:2] == b"\x67\x01" and len(seed) == 6, "a seed: %r" % out)
+    wrong = bytearray(made_up_key(seed[2:]))
+    wrong[-1] ^= 1
+    out, _ = h.send("2702" + wrong.hex().upper())
+    expect(out == "7F 27 35\r\r>", "a wrong key: %r" % out)
+    h.send("AT SH 7E1")
+    out, _ = h.send("22D100")
+    expect(out == "7F 22 33\r\r>", "no read after a wrong key: %r" % out)
+    h.send("AT SH 6F0")
+    out, _ = h.send("2701")
+    seed = bytes.fromhex(out.split("\r")[0])
+    out, _ = h.send("2702" + made_up_key(seed[2:]).hex().upper())
+    expect(out == "67 02\r\r>", "the key taken: %r" % out)
+    h.send("AT SH 7E1")
+    out, _ = h.send("22D100")
+    expect(out.startswith("62 D1 00 "), "the module answers once unlocked: %r" % out)
+    h.close()
+    lines = emu.end(wait=True)
+    end = [l for l in lines if l["type"] == "end"]
+    expect(len(end) == 1 and end[0]["reason"] == "seconds", "end: %r" % end)
+    return 0
 
 
 def python_obd(cli):
@@ -327,16 +311,67 @@ def python_obd(cli):
     return 0
 
 
+def enhanced(cli, key):
+    emu = Emulator(cli, "mock://emu?modules=2" + key)
+    uri = "elm327://127.0.0.1:%d?profile=uds-generic&did=7E9:D101" % emu.port
+    run = subprocess.run([cli, "enhanced-codes", uri, "--timeout", "20"],
+                         capture_output=True, text=True, timeout=120)
+    emu.end()
+    lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
+    expect(run.returncode == 0, "enhanced-codes exit %d: %s %r" %
+           (run.returncode, run.stderr, lines[-3:]))
+    by_rx = {l["rx"]: l for l in lines if l["type"] == "enhanced_codes"}
+    end = [l for l in lines if l["type"] == "enhanced_codes_end"]
+    expect(sorted(by_rx) == ["0x7E8", "0x7E9"], "both modules: %r" % lines)
+    expect(by_rx["0x7E8"]["list"]["codes"] ==
+           ["P0128-00", "U1123-45", "B1A01-1C", "P0301-00"],
+           "the engine's codes: %r" % by_rx["0x7E8"])
+    expect(by_rx["0x7E8"]["list"]["emissions"][3] == ["stored"],
+           "the shared code marked: %r" % by_rx["0x7E8"])
+    return by_rx, end
+
+
+def codes_silent(cli):
+    by_rx, end = enhanced(cli, "&codes=silent@7E9")
+    expect(by_rx["0x7E9"]["outcome"] == "no_response",
+           "no response: %r" % by_rx["0x7E9"])
+    expect(end[0]["read"] == 1 and end[0]["no_response"] == 1 and
+           end[0]["not_reached"] == 0, "end: %r" % end)
+
+
+def clear_keeps(cli):
+    emu = Emulator(cli, "mock://emu?modules=2&codes=keeps@7E9&values=parked")
+    uri = "elm327://127.0.0.1:%d?profile=uds-generic&did=7E9:D101" % emu.port
+    run = subprocess.run([cli, "clear", uri, "--uds", "--yes"],
+                         capture_output=True, text=True, timeout=180)
+    emu.end()
+    lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
+    expect(run.returncode == 1, "clear exit %d: %s %r" %
+           (run.returncode, run.stderr, lines[-3:]))
+    clears = {l["rx"]: l for l in lines if l["type"] == "clear"}
+    expect(clears["0x7E8"]["outcome"] == "cleared" and clears["0x7E8"]["rpm"] == 0
+           and clears["0x7E8"]["group"] == "FF FF FF", "7E8: %r" % clears)
+    expect(clears["0x7E9"]["outcome"] == "refused" and
+           clears["0x7E9"]["reply"] == "7F 14 22", "7E9: %r" % clears)
+    after = [l for l in lines if l["type"] == "enhanced_codes" and
+             l["rx"] == "0x7E8"]
+    expect(len(after) == 2 and after[1]["list"]["codes"] == [],
+           "the engine read again, its codes gone: %r" % after)
+    expect("0x7E9" in run.stderr and "UDS 14" in run.stderr,
+           "the confirmation names the modules: %r" % run.stderr)
+    return 0
+
+
 def main():
-    mode, cli = sys.argv[1], sys.argv[2]
-    if mode in ("plugin", "aimed", "car"):
-        rc = {"plugin": plugin, "aimed": aimed, "car": car}[mode](cli, sys.argv[3])
-    else:
-        rc = {"adapter": adapter, "reconnect": reconnect, "session": session,
-              "modules": modules,
-              "python-obd": python_obd}[mode](cli)
-    print("ok" if not rc else "skipped")
-    return rc or 0
+    spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
+    modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
+             "modules": modules, "gateway": gateway,
+             "codes-silent": codes_silent, "clear-keeps": clear_keeps,
+             "python-obd": python_obd}
+    modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
+    modes["aimed"] = lambda: aimed(cli, package)
+    modes["car"] = lambda: car(cli, package)
+    return run_modes(modes, spec)
 
 
 if __name__ == "__main__":

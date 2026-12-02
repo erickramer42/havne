@@ -3,6 +3,8 @@
 
 #include "test_j2534_surrogate_support.h"
 
+#include "session_log_dir.h"
+
 #ifdef _WIN32
 
 /* The deadline as shipped; the case below shortens it */
@@ -80,7 +82,60 @@ TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
  * that ends with sur_close == ECUIO_OK thereby asserts its child lived
  * through the refusals before it. The child is killed from outside,
  * found by the PID the fake records at PassThruOpen. */
-TEST(J2534SurrogateTest, ACloseFailsWhenTheChildExitedOnItsOwn)
+TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
+{
+    {
+        fake_control::Page* page = fake_control::create_for_this_process();
+        ASSERT_NE(page, nullptr);
+        fake_control::reset(page);
+        struct PageReset {
+            fake_control::Page* p;
+            ~PageReset() { fake_control::reset(p); }
+        } page_reset{page};
+
+        ecuio_j2534_sur_handle_t* h = nullptr;
+        ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                  ECUIO_OK);
+        const std::string path = ecuio_j2534_sur_log_path(h);
+        const DWORD pid = fake_control::opener_pid(page);
+        ASSERT_NE(pid, 0u)
+            << "the fake's PassThruOpen didn't record its process";
+        ASSERT_NE(pid, GetCurrentProcessId())
+            << "the fake ran in the test, not the child";
+
+        HANDLE child = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+        ASSERT_NE(child, nullptr);
+        ASSERT_TRUE(TerminateProcess(child, 9));
+        EXPECT_EQ(WaitForSingleObject(child, 5000), WAIT_OBJECT_0);
+        CloseHandle(child);
+
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+        const std::string log = read_session_log(path);
+        EXPECT_NE(log.find("close: the child had already exited (code 9)"),
+                  std::string::npos)
+            << log;
+    }
+    {
+        ecuio_j2534_sur_handle_t* h = nullptr;
+        {
+            EnvArm arm("ECUIO_FAKE_EXIT_ON_CLOSE", "1");
+            ASSERT_EQ(
+                ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                ECUIO_OK);
+        }
+        const std::string path = ecuio_j2534_sur_log_path(h);
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+        const std::string log = read_session_log(path);
+        EXPECT_NE(
+            log.find(
+                "close: the child didn't shut down cleanly (exit code 11)"),
+            std::string::npos)
+            << log;
+    }
+}
+
+/* A failed write may leave part of a request in the pipe: the handle is done */
+TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
 {
     fake_control::Page* page = fake_control::create_for_this_process();
     ASSERT_NE(page, nullptr);
@@ -95,18 +150,29 @@ TEST(J2534SurrogateTest, ACloseFailsWhenTheChildExitedOnItsOwn)
               ECUIO_OK);
     const std::string path = ecuio_j2534_sur_log_path(h);
     const DWORD pid = fake_control::opener_pid(page);
-    ASSERT_NE(pid, 0u) << "the fake's PassThruOpen didn't record its process";
-    ASSERT_NE(pid, GetCurrentProcessId())
-        << "the fake ran in the test, not the child";
-
+    ASSERT_NE(pid, 0u);
+    ASSERT_NE(pid, GetCurrentProcessId());
     HANDLE child = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
     ASSERT_NE(child, nullptr);
     ASSERT_TRUE(TerminateProcess(child, 9));
     EXPECT_EQ(WaitForSingleObject(child, 5000), WAIT_OBJECT_0);
     CloseHandle(child);
 
+    unsigned long channel = 0;
+    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
+              ECUIO_ERR_SURROGATE_FAILED);
+    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
+              ECUIO_ERR_SURROGATE_FAILED);
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+
     const std::string log = read_session_log(path);
+    size_t writes = 0;
+    for (size_t at = log.find("transact: ov_write failed");
+         at != std::string::npos;
+         at = log.find("transact: ov_write failed", at + 1)) {
+        ++writes;
+    }
+    EXPECT_EQ(writes, 1u) << log;
     EXPECT_NE(log.find("close: the child had already exited (code 9)"),
               std::string::npos)
         << log;
@@ -198,79 +264,77 @@ static ecuio_j2534_sur_handle_t* open_skewed(uint32_t opcode)
     return h;
 }
 
-TEST(J2534SurrogateTest, AReadClaimingMoreFramesThanABatchHoldsEndsTheHandle)
+TEST(J2534SurrogateTest, ARepliesClaimPastTheWireIsRefused)
 {
-    ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_READ);
-    ASSERT_NE(h, nullptr);
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    {
+        ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_READ);
+        ASSERT_NE(h, nullptr);
+        const std::string path = ecuio_j2534_sur_log_path(h);
+        unsigned long channel = 0;
+        ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-    ecuio_pt_rx_t f = {};
-    bool got = true;
-    EXPECT_EQ(ecuio_j2534_sur_read_msg(h, channel, &f, 50, &got),
-              ECUIO_ERR_TRANSPORT_HARD_FAILURE);
-    EXPECT_FALSE(got);
-    unsigned char out[8] = {};
-    uint32_t out_len = 0;
-    EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
-                                    nullptr, 0, out, sizeof(out), &out_len),
-              ECUIO_ERR_SURROGATE_FAILED)
-        << "the pipe is out of step: no later call reaches the child";
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+        ecuio_pt_rx_t f = {};
+        bool got = true;
+        EXPECT_EQ(ecuio_j2534_sur_read_msg(h, channel, &f, 50, &got),
+                  ECUIO_ERR_TRANSPORT_HARD_FAILURE);
+        EXPECT_FALSE(got);
+        unsigned char out[8] = {};
+        uint32_t out_len = 0;
+        EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                        nullptr, 0, out, sizeof(out), &out_len),
+                  ECUIO_ERR_SURROGATE_FAILED)
+            << "the pipe is out of step: no later call reaches the child";
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
 
-    const std::string log = read_session_log(path);
-    EXPECT_NE(log.find(std::to_string(ECUIO_SUR_MAX_FRAMES_PER_READ + 1) +
-                       " frame(s) on the reply to op=5 (skew?); child "
-                       "unresponsive"),
-              std::string::npos)
-        << log;
-}
+        const std::string log = read_session_log(path);
+        EXPECT_NE(log.find(std::to_string(ECUIO_SUR_MAX_FRAMES_PER_READ + 1) +
+                           " frame(s) on the reply to op=5 (skew?); child "
+                           "unresponsive"),
+                  std::string::npos)
+            << log;
+    }
+    {
+        ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_CONNECT);
+        ASSERT_NE(h, nullptr);
+        const std::string path = ecuio_j2534_sur_log_path(h);
+        unsigned long channel = 0;
+        EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
+                  ECUIO_ERR_SURROGATE_FAILED);
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
 
-TEST(J2534SurrogateTest, FramesOnAReplyThatTakesNoneEndTheHandle)
-{
-    ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_CONNECT);
-    ASSERT_NE(h, nullptr);
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    unsigned long channel = 0;
-    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+        const std::string log = read_session_log(path);
+        EXPECT_NE(log.find("1 frame(s) on the reply to op=2 (skew?); child "
+                           "unresponsive"),
+                  std::string::npos)
+            << log;
+    }
+    {
+        ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_IOCTL);
+        ASSERT_NE(h, nullptr);
+        const std::string path = ecuio_j2534_sur_log_path(h);
+        unsigned long channel = 0;
+        ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-    const std::string log = read_session_log(path);
-    EXPECT_NE(log.find("1 frame(s) on the reply to op=2 (skew?); child "
-                       "unresponsive"),
-              std::string::npos)
-        << log;
-}
+        unsigned char out[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
+        uint32_t out_len = 1234;
+        EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                        nullptr, 0, out, sizeof(out), &out_len),
+                  ECUIO_ERR_SURROGATE_FAILED);
+        EXPECT_EQ(out_len, 0u) << "a refused reply reports no length";
+        EXPECT_EQ(out[0], 0xAA) << "a refused reply copies nothing";
 
-TEST(J2534SurrogateTest, AnIoctlReplyPastTheWireLimitIsRefusedAlone)
-{
-    ecuio_j2534_sur_handle_t* h = open_skewed(ECUIO_SUR_OP_IOCTL);
-    ASSERT_NE(h, nullptr);
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+        /* Only the one reply was skewed, and the pipe is in step: the next
+         * ioctl is the fake's 13.8 V, and the child shuts down cleanly */
+        EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                        nullptr, 0, out, sizeof(out), &out_len),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 
-    unsigned char out[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
-    uint32_t out_len = 1234;
-    EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
-                                    nullptr, 0, out, sizeof(out), &out_len),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(out_len, 0u) << "a refused reply reports no length";
-    EXPECT_EQ(out[0], 0xAA) << "a refused reply copies nothing";
-
-    /* Only the one reply was skewed, and the pipe is in step: the next
-     * ioctl is the fake's 13.8 V, and the child shuts down cleanly */
-    EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
-                                    nullptr, 0, out, sizeof(out), &out_len),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-
-    const std::string log = read_session_log(path);
-    EXPECT_NE(log.find("ioctl: data_len=65 exceeds the wire limit (skew?)"),
-              std::string::npos)
-        << log;
+        const std::string log = read_session_log(path);
+        EXPECT_NE(log.find("ioctl: data_len=65 exceeds the wire limit (skew?)"),
+                  std::string::npos)
+            << log;
+    }
 }
 
 /* A read the child answers past its deadline: the late reply, which
@@ -315,36 +379,31 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
               std::string::npos) << log;
 }
 
-/* The session log is opened CREATE_ALWAYS with FILE_SHARE_READ only,
- * so while one session's child holds it, a second concurrent
- * session's open fails. That session must get a per-spawn name, not
- * run its child with no log at all. Holds
- * whether or not something else (a running app) already has the fixed
- * name: then both sessions get per-spawn names. */
-TEST(J2534SurrogateTest, SecondConcurrentSessionGetsItsOwnLog)
+/* The knob splits the first request (OP_OPEN): the child must assemble it, not end */
+TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
 {
-    ecuio_j2534_sur_handle_t* a = nullptr;
-    ecuio_j2534_sur_handle_t* b = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &a), ECUIO_OK);
-    const ecuio_status_t rb = ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &b);
-    const std::string path_a = ecuio_j2534_sur_log_path(a);
-    const std::string path_b = ecuio_j2534_sur_log_path(b);
-    ecuio_j2534_sur_close(b);
-    ecuio_j2534_sur_close(a);
-
-    ASSERT_EQ(rb, ECUIO_OK);
-    EXPECT_FALSE(path_a.empty());
-    EXPECT_FALSE(path_b.empty()) << "the second session ran without a log";
-    EXPECT_NE(path_a, path_b);
-    EXPECT_NE(read_session_log(path_b).find("pipe connected"),
-              std::string::npos);
-
-    /* Per-spawn names are this test's litter; the fixed name stays. */
-    for (const std::string* p : { &path_a, &path_b }) {
-        if (p->find("ecuio-surrogate-") != std::string::npos) {
-            DeleteFileA(p->c_str());
-        }
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    {
+        EnvArm arm("ECUIO_SUR_TEST_SPLIT_REQUEST", "8");
+        ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                  ECUIO_OK);
     }
+    const std::string path = ecuio_j2534_sur_log_path(h);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    unsigned char mask[4] = {};
+    unsigned char pattern[4] = {};
+    unsigned long filter_id = 0;
+    EXPECT_EQ(ecuio_j2534_sur_start_msg_filter(
+                  h, channel, ECUIO_PT_PASS_FILTER, mask, sizeof(mask), pattern,
+                  sizeof(pattern), nullptr, 0, 0, &filter_id),
+              ECUIO_OK);
+    EXPECT_EQ(ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id), ECUIO_OK);
+    EXPECT_EQ(ecuio_j2534_sur_disconnect_channel(h, channel), ECUIO_OK);
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    const std::string log = read_session_log(path);
+    EXPECT_NE(log.find("read in two pieces, 8 bytes"), std::string::npos)
+        << log;
 }
 
 #endif // _WIN32

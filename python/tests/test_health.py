@@ -1,18 +1,3 @@
-# File/layer: python/tests/test_health.py | pytest
-# Testing: HARNESS, PythonTest.test_health: havne.health_report and
-#          Session.health_report against havne-cli health's own file
-#
-# A recording's report written through the package and through havne-cli
-# health (HAVNE_CLI) over the same folder, with the package's time and model
-# year the ones the CLI's file shows: the same bytes in both formats, the
-# counts of the CLI's health line, a baseline read, unread and none, the
-# same bytes twice for one time. A connected session's report (a replay of
-# the fixture under obd2, never a bus): no key values until a stream has
-# read some, the newest of each after, aged from its read, replaced by
-# values=, settled as reports_settled() says, no range and no cancel. The
-# arguments refused before core is called, a failed check as CheckFailed,
-# and the cancel of a recording's report as the exports'.
-
 import datetime
 import json
 import os
@@ -61,7 +46,7 @@ def same_counts(got, line):
     assert (got.ecus, got.codes, got.values, got.since_cleared) == \
         (line["ecus"], line["codes"], line["values"], line["since_cleared"])
     assert got.left_out.identification == line["left_out"]["identification"]
-    assert got.left_out[1:] == (0, 0, 0)
+    assert got.left_out[1:] == (0,) * 5
     assert got.vin_decoded == line["vin_decoded"]
     assert {None: "none", True: "read", False: "unread"}[got.baseline_read] == line["baseline"]
     assert got.settled is None
@@ -77,11 +62,7 @@ def test_a_recordings_report_is_the_clis_in_both_formats(tmp_path, health_car, f
     assert got.path == str(tmp_path / f"py.{fmt}") and got.settled is None
     assert got.ecus == 1 and got.codes == 1 and got.vin_decoded and got.values >= 1
     assert got.left_out.identification >= 1
-
-
-def test_the_vin_and_the_folder_are_in_neither_the_file_nor_the_result(tmp_path, health_car):
-    got = havne.health_report(health_car, tmp_path / "r.json", "json")
-    body = (tmp_path / "r.json").read_text(encoding="utf-8")
+    body = (tmp_path / f"py.{fmt}").read_text(encoding="utf-8")
     for leak in ("ZZZFAKE", health_car, os.path.basename(health_car), "Daily driver"):
         assert leak not in body and leak not in repr(got)
 
@@ -219,18 +200,13 @@ def run(health_car):
     return lambda tmp_path, name, cancel: run_report(tmp_path, name, cancel, health_car)
 
 
-def test_a_cancel_that_never_stops_gives_the_same_report(tmp_path, run):
-    asks = Asks()
-    with_cancel = run(tmp_path, "with.json", asks)
-    without = run(tmp_path, "without.json", None)
-    assert asks.asked >= 2
-    assert with_cancel._replace(path="") == without._replace(path="")
-    assert (tmp_path / "with.json").read_bytes() == (tmp_path / "without.json").read_bytes()
-
-
-def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
+def test_a_cancel_that_never_stops_gives_the_same_report_and_a_stop_at_each_ask_leaves_nothing(tmp_path, run):
     whole = Asks()
-    run(tmp_path, "whole.json", whole)
+    with_cancel = run(tmp_path, "whole.json", whole)
+    without = run(tmp_path, "without.json", None)
+    assert whole.asked >= 2
+    assert with_cancel._replace(path="") == without._replace(path="")
+    assert (tmp_path / "whole.json").read_bytes() == (tmp_path / "without.json").read_bytes()
     for at in range(1, whole.asked + 1):
         asks = Asks(at)
         with pytest.raises(havne.Error) as e:
@@ -291,32 +267,22 @@ def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_pa
         none = s.health_report(tmp_path / "none.json", "json", utc_us=1)
         assert none.values == 0 and none.source == "session" and none.settled is True
         assert none.baseline_read is None
-        drained(values)
+        seen = {}
+        for v in values:
+            if v.kind not in (havne.c.ECUIO_VALUE_TEXT, havne.c.ECUIO_VALUE_HEX):
+                seen[v.name] = v.value
         some = s.health_report(tmp_path / "some.json", "json", utc_us=1)
         assert some.values > 0
         body = json.loads((tmp_path / "some.json").read_text(encoding="utf-8"))
         assert len(body["key_values"]) == some.values
+        shown = {k["name"]: k["value"] for k in body["key_values"]}
+        assert all(abs(shown[n] - seen[n]) <= 0.5 for n in shown), "the newest of each, to half a unit"
         assert {k["name"] for k in body["key_values"]} <= {n for n, _ in s.signals.values()}
         text = s.health_report(tmp_path / "some.txt", "text", utc_us=1)
         assert text.values == some.values
     with replayed() as s:
         s.start()   # no values stream at all
         assert s.health_report(tmp_path / "nostream.json", "json", utc_us=1).values == 0
-
-
-def test_a_sessions_report_holds_the_newest_value_of_each_signal(tmp_path):
-    with replayed() as s:
-        values = s.values(capacity=65536)
-        s.start()
-        seen = {}
-        for v in values:
-            if v.kind not in (havne.c.ECUIO_VALUE_TEXT, havne.c.ECUIO_VALUE_HEX):
-                seen[v.name] = v.value
-        s.health_report(tmp_path / "n.json", "json", utc_us=1)
-        shown = {k["name"]: k["value"] for k in json.loads(
-            (tmp_path / "n.json").read_text(encoding="utf-8"))["key_values"]}
-        # The report rounds to the signal's decimals: the last value read, to half a unit
-        assert shown and all(abs(shown[n] - seen[n]) <= 0.5 for n in shown)
 
 
 def test_the_values_are_aged_from_their_read(tmp_path, monkeypatch):
@@ -417,18 +383,6 @@ def test_values_replace_the_held_ones(tmp_path):
         assert nothing_made(tmp_path, "bad.json")
 
 
-def test_a_sessions_report_has_no_range_and_no_cancel(tmp_path):
-    with replayed() as s:
-        for kw in (dict(from_us=0), dict(to_us=5), dict(cancel=lambda: False)):
-            with pytest.raises(TypeError):
-                s.health_report(tmp_path / "x.json", "json", **kw)
-        with pytest.raises(TypeError):
-            s.health_report(tmp_path / "x.json")
-        with pytest.raises(ValueError):
-            s.health_report(tmp_path / "x.json", "xml")
-        assert nothing_made(tmp_path, "x.json")
-
-
 def test_a_mock_sessions_report_names_neither_its_label_nor_a_path(tmp_path):
     with havne.Session("mock://Weekend car?profile=obd2") as s:
         got = s.health_report(tmp_path / "m.json", "json")
@@ -439,6 +393,14 @@ def test_a_mock_sessions_report_names_neither_its_label_nor_a_path(tmp_path):
         with pytest.raises(havne.Error) as e:
             s.health_report(tmp_path / "m.json", "json")
         assert e.value.call == "ecuio_health_export"
+        for kw in (dict(from_us=0), dict(to_us=5), dict(cancel=lambda: False)):
+            with pytest.raises(TypeError):
+                s.health_report(tmp_path / "x.json", "json", **kw)
+        with pytest.raises(TypeError):
+            s.health_report(tmp_path / "x.json")
+        with pytest.raises(ValueError):
+            s.health_report(tmp_path / "x.json", "xml")
+        assert nothing_made(tmp_path, "x.json")
     with pytest.raises(ValueError):
         s.health_report(tmp_path / "closed.json", "json")
 

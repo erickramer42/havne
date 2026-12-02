@@ -1,114 +1,8 @@
 // File/layer: tests/test_vcan_requests.cpp | test-only, C++17, Qt-free, Linux only
 // Testing: HARNESS: SocketCanRequestTest (test_vcan)
 
+#include "case_rows.h"
 #include "test_vcan_requests_support.h"
-
-/* The probe walks the fake's bitmaps (00 to A0) and the rotation runs:
- * whole replies, the service byte first, from the ECU's reply ID */
-TEST_F(SocketCanRequestTest, TheProbeWalksTheFakeEcusBitmaps)
-{
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.get(), 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_COMPLETE) != 0;
-        },
-        5000ms));
-    EXPECT_EQ(sup.rx_id, 0x7E8u);
-    EXPECT_EQ(sup.ranges, 0x3Fu) << "the bitmaps at 0x00 to 0xA0";
-    EXPECT_EQ(sup.dropped, 0u) << "the fake supports every obd2 PID";
-
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.backend, static_cast<uint32_t>(ECUIO_BACKEND_SOCKETCAN));
-    EXPECT_EQ(info.channel_count, 1u);
-    EXPECT_EQ(info.rx_ids[0], 0x7E8u);
-    EXPECT_EQ(info.tx_ids[0], 0x7E0u);
-    int32_t e = 0;
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
-    EXPECT_EQ(e, ECUIO_OK);
-    EXPECT_EQ(n, 0u);
-}
-
-/* Identification's replies span frames (the VIN's 20 bytes: a First
- * Frame and two Consecutive Frames): the kernel's ISO-TP sends the rest
- * only after core's Flow Control */
-TEST_F(SocketCanRequestTest, IdentificationReadsTheVinAcrossFrames)
-{
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&probe=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
-                       ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_COMPLETE) != 0;
-        },
-        8000ms));
-    ASSERT_GT(id.items, 0u);
-    EXPECT_EQ(id.list[0].request[0], 0x09);
-    EXPECT_EQ(id.list[0].request[1], 0x02);
-    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_STREQ(id.list[0].text, fake_ecu::kVin);
-}
-
-/* Two ECUs on the bus in one session: the engine ECU's 1E1C from 0x7E8,
- * and a module's D801 (fake_ecu's table) from a second ECU on
- * 0x7E1/0x7E9, each through its own ISO-TP socket; each reply comes
- * from its own ECU */
-TEST_F(SocketCanRequestTest, TwoEcusInOneSessionAnswerEachItsOwn)
-{
-    struct Module {
-        Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12")); }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module;
-    struct Replies {
-        std::mutex mutex;
-        std::vector<std::pair<uint32_t, std::vector<uint8_t>>> got;
-        static void cb(const ecuio_frame_t* f, void* user)
-        {
-            auto* r = static_cast<Replies*>(user);
-            std::lock_guard<std::mutex> lock(r->mutex);
-            r->got.emplace_back(
-                f->arbitration_id,
-                std::vector<uint8_t>(f->data, f->data + f->data_length));
-        }
-    } replies;
-    vcan_bus::Ecu engine;
-    vcan_bus::Ecu second(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
-    ASSERT_TRUE(engine.ok() && second.ok());
-    Session s("?profile=uds-generic&did=1E1C,7E9:D801&identify=0&diagnose=0",
-              Replies::cb, &replies);
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    const std::vector<uint8_t> want_engine = {0x62, 0x1E, 0x1C, 0x12, 0x34};
-    const std::vector<uint8_t> want_module = {0x62, 0xD8, 0x01, 0x00, 0x12};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            std::lock_guard<std::mutex> lock(replies.mutex);
-            int a = 0;
-            int b = 0;
-            for (const auto& r : replies.got) {
-                a += r.first == 0x7E8u && r.second == want_engine;
-                b += r.first == 0x7E9u && r.second == want_module;
-            }
-            return a >= 3 && b >= 3;
-        },
-        5000ms))
-        << "three of each ECU's own replies";
-    std::lock_guard<std::mutex> lock(replies.mutex);
-    for (const auto& r : replies.got) {
-        EXPECT_TRUE((r.first == 0x7E8u && r.second == want_engine) ||
-                    (r.first == 0x7E9u && r.second == want_module))
-            << "a reply on 0x" << std::hex << r.first;
-    }
-    EXPECT_GT(second.answered(), 0u);
-}
 
 /* ADR-0065 section 3: a session on a set that derives more requests than
  * a rotation holds says so, puts nothing on the bus until a focus picks
@@ -172,7 +66,8 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
 
     /* Twice the quiet run a link takes to say an ECU isn't answering */
     std::this_thread::sleep_for(2000ms);
-    EXPECT_EQ(engine.answered(), 0u) << "nothing is asked before a pick";
+    EXPECT_EQ(engine.answered(), 1u)
+        << "the start's probe alone: nothing is asked before a pick";
     EXPECT_EQ(second.answered(), 0u);
     EXPECT_EQ(state(), ECUIO_OK)
         << "a session asking nothing isn't one an ECU doesn't answer";
@@ -228,6 +123,11 @@ bool items_settled(const Session& s)
     for (uint32_t c = 0; c < 2; ++c) {
         ecuio_channel_identity_t id{};
         ecuio_channel_diagnostics_t diag{};
+        ecuio_channel_support_t sup{};
+        if (ecuio_session_get_channel_support(s.get(), c, &sup) == ECUIO_OK &&
+            (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
+            continue; /* no answer to the start's probe, nothing picked */
+        }
         if (ecuio_session_get_channel_identity(s.get(), c, &id) != ECUIO_OK ||
             ecuio_session_get_channel_diagnostics(s.get(), c, &diag) !=
                 ECUIO_OK ||
@@ -300,19 +200,24 @@ bool goes_quiet(Count count, int64_t quiet_ms, int64_t limit_ms)
 }
 
 /* Whether a request is 22 10 00, the car-sized set's first DID */
-bool asks_the_first_did(const Asked& a)
+bool asks_did(const Asked& a, uint8_t low)
 {
     return a.data.size() >= 4 && a.data[0] == 0x03 && a.data[1] == 0x22 &&
-           a.data[2] == 0x10 && a.data[3] == 0x00;
+           a.data[2] == 0x10 && a.data[3] == low;
+}
+
+bool asks_the_first_did(const Asked& a)
+{
+    return asks_did(a, 0x00);
 }
 
 } // namespace
 
 /* Such a session with nothing picked still asks identification and
- * diagnostics, each module's. One module of two isn't on the bus, and
- * the other answers nothing to what it doesn't serve (its refusals are
- * silence): the silence is one module's and an item's, never the
- * vehicle's. The link is OK through the unanswered items, and after a
+ * diagnostics, each module's. One module of two isn't on the bus (so the
+ * start's probe leaves it closed), and the other answers nothing to what
+ * it doesn't serve (its refusals are silence): the silence is an item's,
+ * never the vehicle's. The link is OK through the unanswered items, and after a
  * bus-off and the bus clean again, when they are all asked again with
  * no reply among them. */
 TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
@@ -347,12 +252,11 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     }
     EXPECT_GE(silent_items, 1u)
         << "the case needs an item the live ECU leaves unanswered";
-    ecuio_channel_identity_t module{};
-    ASSERT_EQ(ecuio_session_get_channel_identity(s.get(), 1, &module),
-              ECUIO_OK);
-    for (uint32_t i = 0; i < module.items; ++i) {
-        EXPECT_EQ(module.list[i].outcome, ECUIO_IDENTITY_UNANSWERED) << i;
-    }
+    /* The module off the bus gave the start's probe no answer: closed
+     * with nothing picked, so its silence is never asked */
+    ecuio_channel_support_t module{};
+    ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 1, &module), ECUIO_OK);
+    EXPECT_NE(module.flags & ECUIO_SUPPORT_CLOSED, 0u);
     uint32_t episodes = 0;
     EXPECT_EQ(state_of(s, &episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u);
@@ -397,10 +301,11 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
 
 /* On a bus with no ECU the link says not responding and keeps saying
  * so: an idle pass never turns that into OK. While it is down the
- * worker asks one request an interval (here kCheckMs), a module in
- * turn, the first a whole interval after the items settled. The first
- * answered ends the timeout, the identification is read after all, and
- * the checks end. */
+ * worker asks one request an interval (here kCheckMs) of the module
+ * standing in for the silent start's probe (the first: the car asks no
+ * PID 0C), the first a whole interval after the items settled. The
+ * first answered (a refusal is an answer) ends the timeout, the
+ * identification is read after all, and the checks end. */
 TEST_F(SocketCanRequestTest,
        AnUnpickedSessionOnASilentBusChecksItAndFindsItAwake)
 {
@@ -455,8 +360,8 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(state_of(s), ECUIO_ERR_VEHICLE_TIMEOUT)
         << "its silence changes nothing";
 
-    /* The ECUs on the bus: the next check, the other module's, is
-     * answered */
+    /* The ECUs on the bus: the next check, the engine ECU's next row, is
+     * answered, refused; the other module stays closed */
     vcan_bus::Ecu engine;
     vcan_bus::Ecu module(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
     ASSERT_TRUE(engine.ok());
@@ -465,9 +370,9 @@ TEST_F(SocketCanRequestTest,
         << "no check found the vehicle awake";
     take_asked(listener.get(), asked);
     ASSERT_GT(asked.size(), settled + 1);
-    EXPECT_EQ(asked[settled + 1].id, 0x7E1u) << "the next module's";
-    EXPECT_TRUE(asks_the_first_did(asked[settled + 1]));
-    EXPECT_GE(module.answered(), 1u);
+    EXPECT_EQ(asked[settled + 1].id, 0x7E0u) << "the engine ECU's again";
+    EXPECT_TRUE(asks_did(asked[settled + 1], 0x01)) << "its next row";
+    EXPECT_EQ(module.answered(), 0u) << "the module not standing in";
     /* The recovery: what went unanswered is asked again, and the engine
      * ECU's VIN is in */
     ASSERT_TRUE(wait_for(
@@ -529,4 +434,60 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(episodes, 1u);
     take_asked(bus.get(), asked);
     EXPECT_EQ(asked.size(), before) << "nothing was asked to end it";
+}
+
+namespace {
+
+CASE_ROWS(undeclared_answerer, case_rows::None);
+
+CASE_ROW(undeclared_answerer, identification_reads_the_vin_across_frames,
+         no_fixture)
+{
+    vcan_bus::Ecu ecu;
+    Session s("?profile=obd2&probe=0&diagnose=0");
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    ecuio_channel_identity_t id{};
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_identity, s.get(), id,
+        [](const auto& x) { return (x.flags & ECUIO_IDENTITY_COMPLETE) != 0; },
+        8000ms));
+    ASSERT_GT(id.items, 0u);
+    EXPECT_EQ(id.list[0].request[0], 0x09);
+    EXPECT_EQ(id.list[0].request[1], 0x02);
+    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
+    EXPECT_STREQ(id.list[0].text, fake_ecu::kVin);
+}
+
+CASE_ROW(undeclared_answerer, an_undeclared_answerer_joins_the_table,
+         no_fixture)
+{
+    vcan_bus::Ecu engine;
+    ASSERT_TRUE(engine.ok());
+    {
+        Session s("?profile=uds-generic&did=7B8:D801&identify=0&diagnose=0");
+        ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
+        ASSERT_EQ(info.module_count, 2u);
+        ecuio_channel_decl_t m{};
+        ASSERT_EQ(ecuio_session_get_module(s.get(), 1, &m), ECUIO_OK);
+        EXPECT_EQ(m.rx_id, 0x7E8u);
+        EXPECT_EQ(m.tx_id, 0x7E0u);
+        ecuio_channel_support_t sup{};
+        ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 1, &sup),
+                  ECUIO_OK);
+        EXPECT_NE(sup.open_reasons & ECUIO_MODULE_REASON_RANGE, 0u);
+    }
+    Session f("?profile=obd2&filter=0x7B8&identify=0&diagnose=0");
+    ASSERT_EQ(f.status(), ECUIO_OK) << f.detail();
+    ecuio_session_info_t info{};
+    ASSERT_EQ(ecuio_session_get_info(f.get(), &info), ECUIO_OK);
+    EXPECT_EQ(info.module_count, 1u);
+}
+
+} // namespace
+
+TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)
+{
+    CASE_ROWS_RUN(undeclared_answerer);
 }

@@ -65,6 +65,14 @@ SessionBridge::SessionBridge(QObject* parent)
     (void)ecuio_init();   // optional and always ECUIO_OK (core.h), paired below
     m_pluginStore.setLog(
         [this](const QString& line) { emit logMessage(line); });
+    m_consent = new ConsentFlow(&m_pluginStore, this);
+    m_consent->setLog([this](const QString& line) { emit logMessage(line); });
+    m_operation = new OperationFlow(this);
+    m_operation->setLog([this](const QString& line) { emit logMessage(line); });
+    m_operation->setPost(
+        [this](OperationFlow::Job job, OperationFlow::Done done) {
+            m_consent->runJob(std::move(job), std::move(done));
+        });
     m_conditionModel = new ConditionModel(this);
     loadSavedConditions();
 
@@ -77,6 +85,9 @@ SessionBridge::SessionBridge(QObject* parent)
         pollUnaskedSignals();
         pollChannelIdentity();
         pollChannelDiagnostics();
+        pollModuleCodes();
+        m_consent->poll(m_channelCount);
+        m_operation->poll();
         pollSleep();
         // Fires even when nothing arrived this window: dimming exists for
         // rows that stopped updating. 100 ms is well inside the 3 s dim
@@ -148,6 +159,8 @@ SessionBridge::~SessionBridge()
     if (m_disconnectThread.joinable()) {
         m_disconnectThread.join();
     }
+    // A give or an unlock under way uses the session the lines below free
+    m_consent->join();
     // A connect whose queued completion never ran (it was dropped with
     // `this`) left its session pending. It was never started, so no
     // worker is calling onFrame; destroy it like any other.
@@ -164,6 +177,7 @@ SessionBridge::~SessionBridge()
     }
     // Only now: no session is left to decode with the files' sets
     m_pluginStore.close();
+    releaseTogether(true);
     for (auto& held : m_replayFiles) {
         const QByteArray name = held.second.profile.toUtf8();
         (void)ecuio_profile_unregister(name.constData());
@@ -418,7 +432,7 @@ void SessionBridge::dispatchConditionsForTesting(
 
 // ---- Decoded values from core's worker (ADR-0024) ----
 
-void SessionBridge::ValueStaging::prepare(size_t defs, size_t samplesMax,
+void BridgeState::ValueStaging::prepare(size_t defs, size_t samplesMax,
                                           size_t textMax)
 {
     samples.clear();
@@ -441,7 +455,7 @@ void SessionBridge::ValueStaging::prepare(size_t defs, size_t samplesMax,
 // Keeps a numeric signal's window (newest, lowest, highest, each at its
 // frame's time) whatever the limits; a sample past one is counted and
 // goes untimed. Grows nothing: prepare reserved the limits.
-void SessionBridge::ValueStaging::stage(uint32_t def,
+void BridgeState::ValueStaging::stage(uint32_t def,
                                         HostClock::time_point arrived,
                                         uint64_t frameUs,
                                         const ecuio_value_t& v)
@@ -482,7 +496,7 @@ void SessionBridge::ValueStaging::stage(uint32_t def,
     samples.push_back(s);
 }
 
-void SessionBridge::ValueStaging::reset()
+void BridgeState::ValueStaging::reset()
 {
     samples.clear();
     text.clear();
@@ -611,7 +625,7 @@ void SessionBridge::pollLinkHealth()
     if (prev != ECUIO_OK && last_error == ECUIO_OK) {
         logUnnoted(QStringLiteral("Link: recovered"));
     } else if (last_error == ECUIO_ERR_VEHICLE_TIMEOUT) {
-        logUnnoted(QStringLiteral("Link: vehicle not responding"));
+        logUnnoted(bridgetext::timeoutLine(m_nothingToAsk));
     } else if (last_error == ECUIO_ERR_REQUEST_FAILED) {
         logUnnoted(QStringLiteral("Link: requests failing (%1 episode(s))")
                        .arg(m_errorEpisodes));
@@ -697,11 +711,13 @@ void SessionBridge::pollSleep()
  * Theme.linkLabel key on them. Static and session-free so test_bridge
  * can pin every mapping without a transport: linkState() itself stays
  * a connected-check + delegation. */
-QString SessionBridge::linkStateForError(int32_t errorCode)
+QString BridgeFormats::linkStateForError(int32_t errorCode, bool nothingToAsk)
 {
     switch (errorCode) {
         case ECUIO_OK:                         return QStringLiteral("ok");
-        case ECUIO_ERR_VEHICLE_TIMEOUT:        return QStringLiteral("quiet");
+        case ECUIO_ERR_VEHICLE_TIMEOUT:
+            return nothingToAsk ? QStringLiteral("refused")
+                                : QStringLiteral("quiet");
         case ECUIO_ERR_REQUEST_FAILED:         return QStringLiteral("requests");
         case ECUIO_ERR_TRANSPORT_HARD_FAILURE: return QStringLiteral("fault");
         case ECUIO_ERR_RECORDING_CHANGED:      return QStringLiteral("stopped");
@@ -714,5 +730,5 @@ QString SessionBridge::linkState() const
     if (!m_connected.load(std::memory_order_acquire)) {
         return QStringLiteral("disconnected");
     }
-    return linkStateForError(m_linkErrorCode);
+    return linkStateForError(m_linkErrorCode, m_nothingToAsk);
 }

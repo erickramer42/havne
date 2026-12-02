@@ -1,6 +1,7 @@
 // File/layer: core/src/plugin.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest, PluginWrapTest, PluginConversationTest
-//          (test_signals); HARNESS: RecorderTest (test_core); FUZZ:
+//          (test_signals), ConversationRegistryTest (test_core); HARNESS:
+//          RecorderTest (test_core); FUZZ:
 //          fuzz_plugin_manifest
 //
 // The plugin loader's C API (ADR-0052's data tier): a plugin loaded
@@ -10,6 +11,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/plugin.h"
 #include "ecuio/profile.h"
+#include "conversation_registry.h"
 #include "error_detail.h"
 #include "json.h"
 #include "least_core.h"
@@ -146,6 +148,62 @@ std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
     return out;
 }
 
+/* The plugin's conversation part, copied once; NULL without the tier */
+ecuio_status_t make_part(ecuio_plugin& p)
+{
+    if (p.conversation != nullptr && p.conversation_part == nullptr) {
+        try {
+            auto part = std::make_shared<ecuio_conversation_part>();
+            const ecuio_plugin_loader::conversation& c = *p.conversation;
+            part->plugin_id = p.id;
+            part->plugin_version = p.version;
+            part->code = c.code;
+            std::memcpy(part->sha256, c.sha256, sizeof part->sha256);
+            part->budget = c.budget;
+            for (const ecuio_plugin_loader::conversation_ecu& e : c.ecus) {
+                part->ecus.push_back({e.id, e.rx, e.tx});
+            }
+            part->services = c.services;
+            part->levels = c.levels;
+            part->operations = p.operations;
+            std::memcpy(part->fingerprint, p.fingerprint,
+                        sizeof part->fingerprint);
+            part->has_publisher = p.publisher != nullptr;
+            p.conversation_part = std::move(part);
+        } catch (const std::bad_alloc&) {
+            return ECUIO_ERR_OUT_OF_MEMORY;
+        }
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t register_with_part(ecuio_plugin& p,
+                                  const ecuio_signal_set_t* set,
+                                  const char* name)
+{
+    const ecuio_status_t made = make_part(p);
+    return made != ECUIO_OK
+               ? made
+               : ecuio_profile_register_part(name, set, p.conversation_part);
+}
+
+bool holds_variant(const ecuio_plugin& p, const ecuio_signal_file& merged)
+{
+    for (const ecuio_signal_file::part& part : merged.parts) {
+        const bool same =
+            part.has_plugin && part.plugin_id == p.id &&
+            part.plugin_version == p.version &&
+            (!part.has_fingerprint ||
+             std::memcmp(part.fingerprint, p.fingerprint, 32) == 0);
+        for (const ecuio_plugin_loader::variant& v : p.variants) {
+            if (same && v.id == part.plugin_variant) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 extern "C" {
@@ -225,6 +283,66 @@ ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
     if (!copy_out(plugin->lineage, lineage, cap)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_fingerprint(const ecuio_plugin_t* plugin,
+                                        ecuio_plugin_fingerprint_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (out->struct_size < sizeof(ecuio_plugin_fingerprint_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    ecuio_plugin_fingerprint_t f{};
+    f.struct_size = sizeof f;
+    std::memcpy(f.fingerprint, plugin->fingerprint, sizeof f.fingerprint);
+    *out = f;
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_publisher(const ecuio_plugin_t* plugin,
+                                      ecuio_plugin_publisher_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (out->struct_size < sizeof(ecuio_plugin_publisher_t) ||
+        plugin->publisher == nullptr) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const ecuio_plugin_loader::publisher& pub = *plugin->publisher;
+    ecuio_plugin_publisher_t f{};
+    f.struct_size = sizeof f;
+    f.terms_len = static_cast<uint32_t>(pub.terms.size());
+    copy_field(f.name, sizeof f.name, pub.name);
+    copy_field(f.contact, sizeof f.contact, pub.contact);
+    copy_field(f.license, sizeof f.license, pub.license);
+    std::memcpy(f.terms_sha256, pub.terms_sha256, sizeof f.terms_sha256);
+    *out = f;
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_terms(const ecuio_plugin_t* plugin, char* buf,
+                                  size_t cap, size_t* length)
+{
+    if (plugin == nullptr || length == nullptr || (buf == nullptr && cap > 0)) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (plugin->publisher == nullptr) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const std::string& terms = plugin->publisher->terms;
+    *length = terms.size();
+    if (buf == nullptr) {
+        return ECUIO_OK;
+    }
+    if (cap <= terms.size()) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::memcpy(buf, terms.data(), terms.size());
+    buf[terms.size()] = '\0';
     return ECUIO_OK;
 }
 
@@ -452,8 +570,8 @@ ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
     if (name != nullptr && cap < v.profile.size() + 1) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    const ecuio_status_t rc = ecuio_profile_register(
-        v.profile.c_str(), ecuio_signal_file_set(v.file.get()), nullptr);
+    const ecuio_status_t rc = register_with_part(
+        *plugin, ecuio_signal_file_set(v.file.get()), v.profile.c_str());
     if (rc != ECUIO_OK) {
         return rc;
     }
@@ -462,6 +580,31 @@ ecuio_status_t ecuio_plugin_register(ecuio_plugin_t* plugin, uint32_t index,
         copy_out(v.profile, name, cap);
     }
     return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_register_merged(ecuio_plugin_t* plugin,
+                                            const ecuio_signal_file_t* merged,
+                                            const char* name)
+{
+    if (plugin == nullptr || merged == nullptr || name == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (!ecuio_sf::is_merged(*merged)) {
+        ecuio_detail_set("the file isn't a merged set: a plugin's own variant "
+                         "registers through ecuio_plugin_register");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (!holds_variant(*plugin, *merged)) {
+        ecuio_detail_set("the merged set holds none of plugin %s's variants",
+                         plugin->id.c_str());
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const ecuio_status_t rc =
+        register_with_part(*plugin, ecuio_signal_file_set(merged), name);
+    if (rc == ECUIO_ERR_IN_USE) {
+        ecuio_detail_set("the merged set carries another plugin's code");
+    }
+    return rc;
 }
 
 ecuio_status_t ecuio_plugin_free(ecuio_plugin_t* plugin)
@@ -487,6 +630,9 @@ ecuio_status_t ecuio_plugin_free(ecuio_plugin_t* plugin)
                     plugin->id.c_str());
             }
             return rc;
+        }
+        for (const ecuio_signal_set_t* set : sets) {
+            ecuio_conversation_forget(set);
         }
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;

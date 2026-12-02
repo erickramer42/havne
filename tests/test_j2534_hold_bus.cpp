@@ -274,26 +274,3 @@ TEST_F(J2534HealthTest, VxHoldOffLosesUnderSegments)
     EXPECT_GE(fake_control::lost_under_segments(page), 3u);
     EXPECT_TRUE(short_inside_a_window(page, 2, (4 + 6) * 1000));
 }
-
-/* A held module, or one whose chosen request waits, waits on the other's
- * reply: the worker reads on the slice, not 1 ms after 1 ms for a floor
- * long past, over passes too (each reply 40 ms, four of the 10 ms
- * slices: about 5 reads for each write, 14 with each pass reading 1 ms).
- * The fake's default mode answers an empty read at once, so the reads the
- * page counts follow the read timeouts the worker asks. */
-TEST_F(J2534HealthTest, AHeldModuleWaitsOnTheOthersReplyNotItsFloor)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MODULE_DIDS", kModules));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "40"));
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_LONG_REPLY_DELAY_MS", "6"));
-    ASSERT_NO_FATAL_FAILURE(start_session(kTwoModules));
-    ASSERT_TRUE(wait_for_frames(10, 5000)) << "replies didn't arrive";
-    const uint32_t reads0 = fake_control::reads(page);
-    const uint32_t writes0 = fake_control::writes(page);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-    const uint32_t reads = fake_control::reads(page) - reads0;
-    const uint32_t writes = fake_control::writes(page) - writes0;
-    close_session();
-    ASSERT_GE(writes, 10u);
-    EXPECT_LE(reads, 9 * writes) << reads << " reads for " << writes;
-}

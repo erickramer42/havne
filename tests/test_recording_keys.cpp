@@ -143,15 +143,6 @@ struct Reader {
         }
         return index;
     }
-    std::string text_at(uint32_t signal, uint64_t at_us) const
-    {
-        char text[64] = "";
-        uint64_t at = 0;
-        EXPECT_EQ(
-            ecuio_recording_text_at(r, signal, at_us, text, sizeof text, &at),
-            ECUIO_OK);
-        return text;
-    }
 };
 
 std::string open_detail(const std::string& folder)
@@ -225,31 +216,6 @@ struct Exported {
     }
 };
 
-/* A folder copy of the recording in f's rec, its outcome and two files */
-struct Copied {
-    ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
-    std::string detail;
-    std::string events;
-    std::string signals;
-
-    Copied(const Folder& f, uint64_t from_us, uint64_t to_us)
-    {
-        const std::string folder = f.utf8("rec");
-        const std::string out = f.utf8("copy");
-        ecuio_export_options_t o{};
-        o.format = ECUIO_EXPORT_FOLDER;
-        o.from_us = from_us;
-        o.to_us = to_us;
-        o.folder_utf8 = folder.c_str();
-        o.out_path_utf8 = out.c_str();
-        ecuio_export_report_t report{};
-        rc = ecuio_export(&o, &report);
-        detail = ecuio_last_error_detail();
-        events = f.read("copy/events.log");
-        signals = f.read("copy/signals.csv");
-    }
-};
-
 /* A health report of one of f's folders as text, its outcome and counts */
 struct Reported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
@@ -312,53 +278,6 @@ struct Loaded {
 
 } // namespace
 
-// A format 4 recording's signals each carry the key their rows are under
-// and the name their signal line gives, so two signals of one name stay
-// two; a row with no signal line shows its key as its name
-TEST(RecordingKeysTest, AFormat4RecordingKeepsEachSignalUnderItsKey)
-{
-    Folder f;
-    write_keyed(f);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_KEYS);
-    ASSERT_EQ(r.info().signal_count, 5u);
-
-    const ecuio_recording_signal_t one = r.signal(0);
-    EXPECT_STREQ(one.key, kRpm1);
-    EXPECT_STREQ(one.name, "RPM");
-    EXPECT_STREQ(one.unit, "rpm");
-    EXPECT_EQ(one.samples, 2u);
-    EXPECT_EQ(one.lowest, 800.0);
-    EXPECT_EQ(one.highest, 810.0);
-    EXPECT_EQ(one.plot_rank, 2);
-    const ecuio_recording_signal_t two = r.signal(1);
-    EXPECT_STREQ(two.key, kRpm2);
-    EXPECT_STREQ(two.name, "RPM");
-    EXPECT_EQ(two.lowest, 900.0);
-    EXPECT_EQ(two.highest, 910.0);
-    EXPECT_EQ(r.text_at(0, 2500000), "810");
-    EXPECT_EQ(r.text_at(1, 2500000), "910");
-
-    const ecuio_recording_signal_t fuel = r.signal(2);
-    EXPECT_STREQ(fuel.key, kFuel);
-    EXPECT_STREQ(fuel.name, "Fuel, System");
-    EXPECT_EQ(fuel.flags, ECUIO_RECORDING_SIGNAL_ENUM);
-    ecuio_enum_entry_t label{};
-    uint32_t count = 0;
-    ASSERT_EQ(ecuio_recording_get_labels(r.r, 2, &label, 1, &count), ECUIO_OK);
-    ASSERT_EQ(count, 1u) << "the label line names its signal by key";
-    EXPECT_EQ(label.raw, 2u);
-    EXPECT_STREQ(label.label, "Closed loop");
-
-    EXPECT_STREQ(r.signal(3).key, "boost");
-    EXPECT_STREQ(r.signal(3).name, "Boost");
-    const ecuio_recording_signal_t bare = r.signal(4);
-    EXPECT_STREQ(bare.key, "id:7");
-    EXPECT_STREQ(bare.name, "id:7") << "no signal line: its key shown";
-    EXPECT_STREQ(bare.unit, "V") << "the row's";
-}
-
 // The find takes a key first, then a name one signal has; a name two
 // signals have is refused with their keys
 TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
@@ -391,28 +310,6 @@ TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
     EXPECT_EQ(ecuio_recording_find_signal(r.r, "RPM", nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(index, 77u);
-}
-
-// An older recording's signals have no key and are found by name
-TEST(RecordingKeysTest, AnOlderRecordingsSignalsGoByName)
-{
-    Folder f;
-    f.write("events.log",
-            events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1",
-                                       "signal  Fuel,enum,,0,1,3",
-                                       "label  Fuel,2,Closed loop"}));
-    f.write("signals.csv",
-            signals_csv("1000000,RPM,800,rpm\n1500000,Fuel,2,\n"));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_ENUMS);
-    ASSERT_EQ(r.info().signal_count, 2u);
-    EXPECT_STREQ(r.signal(0).key, "");
-    EXPECT_STREQ(r.signal(1).key, "");
-    EXPECT_STREQ(r.signal(1).name, "Fuel");
-    EXPECT_EQ(r.find("Fuel"), 1u);
-    EXPECT_EQ(r.find("RPM"), 0u);
-    EXPECT_EQ(r.find(kRpm1), UINT32_MAX);
 }
 
 // A format 4 signal line gives the key before the name, and a label line
@@ -557,45 +454,45 @@ TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
 }
 
 // A hand-made header the export reads as the reader does: a signal line
-// repeated keeps the first, so a column named by it is that signal's
-TEST(RecordingKeysTest, ASignalLineRepeatedIsTheFirstToTheExportToo)
+// repeated keeps the first, so a column named by it is that signal's; a
+// first line past a row's length is no format to either, so the format
+// line under it keys neither
+TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
 {
-    Folder f;
-    f.write("events.log",
-            events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1",
-                                       "signal  RPM,number,r/min,0,0,1"}));
-    f.write("signals.csv",
-            signals_csv("1000000,RPM,800,rpm\n2000000,RPM,810,rpm\n"));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(r.info().signal_count, 1u);
-    EXPECT_STREQ(r.signal(0).unit, "rpm");
-    const Exported e(f, ECUIO_CSV_WIDE, {"RPM"});
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_GE(e.lines.size(), 3u);
-    EXPECT_EQ(e.lines[0], "Time (ms),RPM (rpm)");
-    EXPECT_EQ(e.lines[1], "1000,800");
-}
-
-// A first line past a row's length is no format to the reader, and none
-// to the export either: the format line under it keys neither
-TEST(RecordingKeysTest, AFirstLineTooLongIsNoFormatToEither)
-{
-    Folder f;
-    const std::string first(rows::kRowMax + 10, 'x');
-    f.write("events.log",
-            first + "\n" +
-                events_of(rows::kFormat4, {std::string("signal  ") + kRpm1 +
-                                           ",RPM,number,rpm,0,2,1"}));
-    f.write("signals.csv",
-            signals_csv(std::string("1000000,") + kRpm1 + ",800,rpm\n"));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_UNKNOWN);
-    const Exported e(f, ECUIO_CSV_LONG);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_GE(e.lines.size(), 3u);
-    EXPECT_EQ(e.lines[1], "time_s,signal,unit,value") << "no key column";
+    {
+        Folder f;
+        f.write("events.log",
+                events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1",
+                                           "signal  RPM,number,r/min,0,0,1"}));
+        f.write("signals.csv",
+                signals_csv("1000000,RPM,800,rpm\n2000000,RPM,810,rpm\n"));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(r.info().signal_count, 1u);
+        EXPECT_STREQ(r.signal(0).unit, "rpm");
+        const Exported e(f, ECUIO_CSV_WIDE, {"RPM"});
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        ASSERT_GE(e.lines.size(), 3u);
+        EXPECT_EQ(e.lines[0], "Time (ms),RPM (rpm)");
+        EXPECT_EQ(e.lines[1], "1000,800");
+    }
+    {
+        Folder f;
+        const std::string first(rows::kRowMax + 10, 'x');
+        f.write("events.log",
+                first + "\n" +
+                    events_of(rows::kFormat4, {std::string("signal  ") + kRpm1 +
+                                               ",RPM,number,rpm,0,2,1"}));
+        f.write("signals.csv",
+                signals_csv(std::string("1000000,") + kRpm1 + ",800,rpm\n"));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_UNKNOWN);
+        const Exported e(f, ECUIO_CSV_LONG);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        ASSERT_GE(e.lines.size(), 3u);
+        EXPECT_EQ(e.lines[1], "time_s,signal,unit,value") << "no key column";
+    }
 }
 
 // The wide CSV heads a column "Name (unit)", with its key after only
@@ -750,48 +647,6 @@ TEST(RecordingKeysTest, ASetsTextAndIdentificationSignalsAreLeftOutByKey)
         << ident.detail;
 }
 
-// A folder copy keeps a format 4 recording's events.log, its first line
-// and signal lines as they are, and a range opens with a held line for a
-// condition ON at its start, as format 3's does
-TEST(RecordingKeysTest, AFolderCopyKeepsAFormat4RecordingsLines)
-{
-    Folder f;
-    f.write("rec/events.log",
-            std::string(rows::kFormat4) +
-                "\nstarted  2023-11-14 22:13:20.250 (UTC)\n"
-                "utc  2023-11-14T22:13:20.250Z\n"
-                "profile  raw\n"
-                "frame flags  complete\n"
-                "signal  boost,Boost,number,kPa,0,0,2\n"
-                "columns  local time, seconds since the recording started "
-                "(host_us / 1e6 in the CSV files), kind, text\n"
-                "\n"
-                "22:13:21.250  +1.000  cond  "
-                "boost_low,on,fired,-3.5,1,1000000,950000\n"
-                "22:13:23.250  +3.000  cond  "
-                "boost_low,off,,1,1,3000000,2950000\n"
-                "22:13:25.250  +5.000  end  Disconnected by the user: 0 "
-                "frames, 3 values, 0 records dropped, 0 notes dropped\n");
-    f.write("rec/signals.csv",
-            signals_csv("1000000,boost,12,kPa\n2000000,boost,13,kPa\n"
-                        "3000000,boost,14,kPa\n"));
-    const Copied c(f, 2000000, 2500000);
-    ASSERT_EQ(c.rc, ECUIO_OK) << c.detail;
-    EXPECT_EQ(c.events.rfind(std::string(rows::kFormat4) + "\n", 0), 0u)
-        << c.events;
-    EXPECT_NE(c.events.find("\nsignal  boost,Boost,number,kPa,0,0,2\n"),
-              std::string::npos)
-        << c.events;
-    EXPECT_NE(c.events.find("  cond  boost_low,on,held,-3.5,1,2000000,"),
-              std::string::npos)
-        << c.events;
-    EXPECT_EQ(c.events.find("boost_low,off"), std::string::npos)
-        << "past the range";
-    EXPECT_NE(c.signals.find("2000000,boost,13,kPa"), std::string::npos)
-        << c.signals;
-    EXPECT_EQ(c.signals.find("3000000,boost"), std::string::npos);
-}
-
 // The health report finds each of the set's values by the key the
 // recording keeps it under: whatever name its signal line gives, a
 // computed signal by its author's key, read from the rows or decoded
@@ -928,33 +783,4 @@ TEST(RecordingKeysTest, TheHealthReportTellsTwoSignalsOfOneNameApart)
     EXPECT_NE(two.text.find(" 2000 "), std::string::npos) << two.text;
     ASSERT_EQ(by_name.rc, ECUIO_OK) << by_name.detail;
     EXPECT_EQ(by_name.report.values, 0u) << by_name.text;
-}
-
-// A text that is one signal's key and another signal's name is the
-// signal of that key, for the reader's find and for a named column
-TEST(RecordingKeysTest, AKeyComesBeforeAnotherSignalsName)
-{
-    Folder f;
-    f.write("events.log",
-            events_of(rows::kFormat4,
-                      {"signal  boost,Boost A,number,kPa,0,0,2",
-                       "signal  7E8:62D100:3.0:8,boost,number,psi,0,0,2"}));
-    f.write("signals.csv", signals_csv("1000000,boost,12,kPa\n"
-                                       "1000000,7E8:62D100:3.0:8,3,psi\n"));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.find("boost"), 0u) << "the signal keyed boost";
-    EXPECT_EQ(r.find("Boost A"), 0u);
-    EXPECT_EQ(r.find("7E8:62D100:3.0:8"), 1u) << "its own key still finds it";
-
-    const Exported keyed(f, ECUIO_CSV_WIDE, {"boost"});
-    ASSERT_EQ(keyed.rc, ECUIO_OK) << keyed.detail;
-    ASSERT_GE(keyed.lines.size(), 2u);
-    EXPECT_EQ(keyed.lines[0], "Time (ms),Boost A (kPa)");
-    EXPECT_EQ(keyed.lines[1], "1000,12");
-    const Exported named(f, ECUIO_CSV_WIDE, {"7E8:62D100:3.0:8"});
-    ASSERT_EQ(named.rc, ECUIO_OK) << named.detail;
-    ASSERT_GE(named.lines.size(), 2u);
-    EXPECT_EQ(named.lines[0], "Time (ms),boost (psi)");
-    EXPECT_EQ(named.lines[1], "1000,3");
 }

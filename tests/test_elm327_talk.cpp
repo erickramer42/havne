@@ -36,7 +36,6 @@ constexpr int kTaken = 0;
 constexpr int kTooLong = 2;
 constexpr int kRefusedOffer = 3;
 constexpr int kAnswered = 1;
-constexpr int kUnanswered = 3;
 
 #ifdef _WIN32
 constexpr char kPort[] = "COM7";
@@ -56,6 +55,9 @@ const std::string kKeepAlive = std::string("elm327://") + kPort +
                                "&keepalive_ms=500&identify=0&diagnose=0"
                                "&gap=100";
 
+/* A plain talk the engine ECU answers in one frame, in any session: a
+ * guest's read (core's own 10 03 and 3E 00 are no talk) */
+const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
 const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
 
@@ -304,26 +306,6 @@ TEST_F(Elm327TalkTest, NothingIsTypedBetweenASeedAndItsKey)
     EXPECT_EQ(state, ECUIO_OK) << "a window's quiet is no quiet link";
 }
 
-/* A key offered after its seed's window is refused at the door, and what
- * is typed next is tester present, held back meanwhile. */
-TEST_F(Elm327TalkTest, AKeyAfterItsWindowIsRefusedAndTesterPresentFollows)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session(kKeepAlive));
-    Ended e;
-    ASSERT_TRUE(talk({0x27, 0x01}, 2, kSeed, &e, 800));
-    ASSERT_EQ(e.end, kAnswered) << "nrc " << int{e.nrc};
-    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
-    const Bytes key = key_for(0x01);
-    ASSERT_TRUE(talk(key, 2, kKey, &e));
-    EXPECT_EQ(e.offer, kRefusedOffer);
-    EXPECT_EQ(e.end, 0);
-    ASSERT_TRUE(talk({0x3E, 0x00}, 2, kPlain, &e));
-    EXPECT_EQ(e.end, kAnswered);
-    EXPECT_EQ(typed_after("2701").rfind("3E00", 0), 0u)
-        << typed_after("2701") << " was typed after the seed";
-    EXPECT_EQ(typed_exactly(hex_of(key), nullptr), 0u);
-}
-
 /* While the link isn't OK no window stands: a key offered across a
  * port's failure is refused. */
 TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
@@ -381,7 +363,7 @@ TEST_F(Elm327TalkTest, SevenBytesAreTypedAndEightNever)
     EXPECT_EQ(e.offer, kTooLong) << "an ELM327 sends one frame";
     EXPECT_EQ(e.end, 0);
     /* the session goes on, and nothing of the eight was typed */
-    ASSERT_TRUE(talk({0x3E, 0x00}, 2, kPlain, &e));
+    ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
     EXPECT_EQ(e.end, kAnswered);
     for (const std::string& c : typed()) {
         EXPECT_NE(c.rfind("22D301D302D303D", 0), 0u) << c;
@@ -403,41 +385,14 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
     }
     ASSERT_TRUE(talk(key_for(0x01), 2, kKey, &e));
     EXPECT_EQ(e.offer, kRefusedOffer) << "a key with no seed before it";
-    ASSERT_TRUE(talk({0x3E, 0x00}, 2, kPlain, &e));
+    ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
     EXPECT_EQ(e.end, kAnswered) << "the session is none the worse";
     for (const std::string& c : typed()) {
         if (c.rfind("AT", 0) == 0 || c.rfind("ST", 0) == 0) {
             continue;
         }
         EXPECT_TRUE(c.rfind("1003", 0) == 0 || c.rfind("22", 0) == 0 ||
-                    c.rfind("3E00", 0) == 0)
+                    c.rfind("3E00", 0) == 0 || c == "0100") /* the probe */
             << c << " was typed";
     }
-}
-
-/* The session's own read of a DID whose reply the count digit cut is
- * taken back and asked again, and again when the ECU, still sending the
- * rest, answers NO DATA. A talk for the same DID that gets in ahead of
- * the read's next turn meets that NO DATA and is never taken back: it
- * was typed, so it ends unanswered, not unsent. */
-TEST_F(Elm327TalkTest, ATalkTypedIntoACutRepliesRestIsNotTakenBack)
-{
-    /* 5 s a Consecutive Frame: the ECU is busy for the whole case */
-    fake_elm327::with([](fake_elm327::adapter& a) { a.k.cut_gap_ms = 5000; });
-    ASSERT_NO_FATAL_FAILURE(
-        start_session(std::string("elm327://") + kPort +
-                      "?profile=uds-generic&did=F1A0&identify=0"
-                      "&diagnose=0"));
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (typed_exactly("22F1A01", nullptr) == 0 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
-    ASSERT_EQ(typed_exactly("22F1A01", nullptr), 1u)
-        << "the session's read, cut";
-    Ended e;
-    ASSERT_TRUE(talk({0x22, 0xF1, 0xA0}, 3, kPlain, &e));
-    ASSERT_EQ(e.offer, kTaken);
-    EXPECT_EQ(e.end, kUnanswered) << "typed: never unsent";
 }

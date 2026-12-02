@@ -27,6 +27,8 @@ from collections import namedtuple
 
 from . import _ecuio as e
 from ._core import check, lib, text, utf8, with_profile
+from ._conversation import _Talk
+from ._operation import _Run
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -68,6 +70,11 @@ ModuleSession.__doc__ = ("One module's extended session (ADR-0060), in havne-cli
                          "unanswered, abandoned), the refusal's NRC as two hex digits (a refused "
                          "or abandoned session's, else None) and how many times the session was "
                          "entered and lost")
+
+ModuleState = namedtuple("ModuleState", "ecu closed no_room")
+ModuleState.__doc__ = ("Whether a module is read: its reply ID as \"0x7E8\", closed when "
+                       "nothing asks it, no_room when something does and the adapter "
+                       "listens to as many modules as it can already")
 
 TEXT_KINDS = (e.ECUIO_VALUE_TEXT, e.ECUIO_VALUE_HEX)
 
@@ -310,7 +317,7 @@ class Recorder:
             return self._closed_state
 
 
-class Session:
+class Session(_Talk, _Run):
     """A session on uri (core.h): mock://, replay://, elm327://,
     socketcan:// (Linux), j2534:// (Windows). signals: a SignalFile whose
     profile decodes it; plugin and variant: a Plugin's variant to decode
@@ -614,6 +621,25 @@ class Session:
     def start(self):
         check(lib.ecuio_session_start(self._handle()), "ecuio_session_start")
 
+    def keep_awake(self, on=True, why=None):
+        """Hold the host from sleeping on its idle timer while this session
+        is open (on=False releases at once). Only a live adapter holds: a
+        mock or a replay holds nothing. Raises where the platform can't
+        hold (Android, iOS, a Linux with neither logind nor a desktop's
+        inhibit); the session runs on either way"""
+        what = e.ECUIO_AWAKE_SYSTEM if on else 0
+        check(lib.ecuio_session_keep_awake(self._handle(), what,
+                                           utf8(why) if why else None),
+              "ecuio_session_keep_awake")
+
+    @property
+    def awake(self):
+        """Whether the host is held awake for this session now"""
+        out = ctypes.c_uint32(0)
+        check(lib.ecuio_session_get_awake(self._handle(), ctypes.byref(out)),
+              "ecuio_session_get_awake")
+        return out.value != 0
+
     @property
     def signals(self):
         """{signal id: (name, unit)} of the session's set"""
@@ -645,6 +671,12 @@ class Session:
         check(lib.ecuio_session_get_channel_support(self._handle(), channel, ctypes.byref(out)),
               "ecuio_session_get_channel_support")
         return out
+
+    def module_state(self, channel=0):
+        """The channel's ModuleState, from its support report"""
+        s = self.support(channel)
+        return ModuleState(f"0x{s.rx_id:X}", bool(s.flags & e.ECUIO_SUPPORT_CLOSED),
+                           bool(s.flags & e.ECUIO_SUPPORT_NO_ROOM))
 
     def session_state(self, channel=0):
         """The channel's extended session as words (ADR-0060), the fields of
@@ -687,26 +719,162 @@ class Session:
               "ecuio_session_get_channel_diagnostics")
         return out
 
+    def read_module_codes(self, channel=0, mask=0):
+        """Asks channel's module for its own trouble codes through UDS 0x19
+        (19 01, then 19 02) under the status mask (0: 0xAF); a closed
+        module is opened for the read. Returns the read's id"""
+        read_id = ctypes.c_uint32()
+        check(lib.ecuio_session_read_module_codes(self._handle(), channel, mask,
+                                                  ctypes.byref(read_id)),
+              "ecuio_session_read_module_codes")
+        return read_id.value
+
+    def module_codes(self, channel=0):
+        """The channel's last enhanced-codes report: core's
+        ecuio_module_codes_t"""
+        out = e.ecuio_module_codes_t()
+        check(lib.ecuio_session_get_module_codes(self._handle(), channel, ctypes.byref(out)),
+              "ecuio_session_get_module_codes")
+        return out
+
+    def wait_module_codes(self, read_id, channel=0, timeout_s=10):
+        """The channel's report once the read read_id (or a later one) has
+        ended, None when timeout_s seconds pass first"""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            report = self.module_codes(channel)
+            if report.flags & e.ECUIO_MODULE_CODES_COMPLETE and report.read_id >= read_id:
+                return report
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.02)
+
+    def read_all_module_codes(self, mask=0, timeout_s=10):
+        """Every module's pass, in channel order, as havne-cli enhanced-codes
+        runs it: the module's J1979 read to its end where the session asks
+        one, then its enhanced codes, timeout_s seconds a module. Returns
+        (reports, not_reached): the reports of the modules read, each as
+        module_codes gives it, and how many modules were not reached"""
+        reports = []
+        not_reached = 0
+        for channel in range(self.info.module_count):
+            deadline = time.monotonic() + timeout_s
+            while time.monotonic() < deadline:
+                flags = self.diagnostics(channel).flags
+                if not flags & e.ECUIO_DIAG_ASKED or flags & e.ECUIO_DIAG_COMPLETE:
+                    break
+                time.sleep(0.02)
+            report = self.wait_module_codes(self.read_module_codes(channel, mask), channel,
+                                            max(0.0, deadline - time.monotonic()))
+            if report is None or report.flags & e.ECUIO_MODULE_CODES_NOT_OPENED:
+                not_reached += 1
+            else:
+                reports.append(report)
+        return reports, not_reached
+
     def clear(self, channel=0, confirm=False, engine_running=False, moving=False):
-        """Asks the channel's ECU to clear its trouble codes (ADR-0038):
-        Service 04, which also erases the freeze frame and sets the
-        readiness monitors back to incomplete. confirm=True is the
-        caller's word, as havne-cli clear --yes. Core's gate applies
-        whatever is asked: the report read first must be complete and
-        still the channel's, and 04 goes out only with the engine stopped
-        (0 rpm) and the car standing still, unless engine_running or
-        moving gives the caller's word for that too. Returns at once; the
-        report's `clear` field says what became of it. The package's
-        tests clear only the simulated car."""
+        """Asks the ECU of channel, or of each channel in a list, to clear
+        its trouble codes (ADR-0038): Service 04, which also erases the
+        freeze frame and sets the readiness monitors back to incomplete.
+        A list is one request: the engine and vehicle speed are judged
+        once for them all, and a second clear while one runs raises
+        IN_USE. confirm=True is the caller's word, as havne-cli clear
+        --yes. Core's gate applies whatever is asked: each report read
+        first must be complete and still the channel's, and 04 goes out
+        only with the engine stopped (0 rpm, asked of the module a signal
+        reads PID 0C from, else the one on 7E8 or 18DAF110) and the car
+        standing still, unless engine_running or moving gives the caller's word for that
+        too. Returns at once with the generation each report was read
+        at (one for a channel, a list for a list); each report's `clear`
+        field says what became of it. In a list, a channel whose report
+        moved before the request is left out and the rest asked again,
+        as havne-cli and the app ask: None stands in its place, nothing
+        asked of it (read it again and clear again). The package's tests
+        clear only the simulated car."""
         if not confirm:
             raise ValueError("clear() erases the car's trouble codes: pass confirm=True")
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
                  (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
-        report = self.diagnostics(channel)
-        check(lib.ecuio_session_clear_diagnostics_with(self._handle(), channel,
-                                                       report.generation, flags),
-              "ecuio_session_clear_diagnostics_with")
-        return report.generation
+        channels = [channel] if isinstance(channel, int) else list(channel)
+        generations = [self.diagnostics(c).generation for c in channels]
+        asked = list(range(len(channels)))
+        while asked:
+            targets = (e.ecuio_clear_target_t * len(asked))()
+            for k, at in enumerate(asked):
+                targets[k].channel = channels[at]
+                targets[k].generation = generations[at]
+            status = lib.ecuio_session_clear_diagnostics_set(
+                self._handle(), targets, len(asked), flags)
+            if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channel, int):
+                still = [at for at in asked
+                         if self._report_still(channels[at], generations[at])]
+                if len(still) < len(asked):
+                    for at in set(asked) - set(still):
+                        generations[at] = None
+                    asked = still
+                    continue
+            check(status, "ecuio_session_clear_diagnostics_set")
+            break
+        return generations[0] if isinstance(channel, int) else generations
+
+    def clear_module_codes(self, channels, confirm=False, engine_running=False, moving=False):
+        """Asks the module of channel, or of each channel in a list, to
+        clear its own trouble codes through UDS 14 with the group FF FF FF
+        (ADR-0038's appendix of 2026-11-29): its freeze frames and snapshots
+        go and its readiness monitors start over. Physical channels only.
+        The guards are clear()'s: confirm=True is the caller's word, as
+        havne-cli clear --uds --yes; each module's codes report must be read
+        to its end, its 19 02 answered, and still the channel's; the engine
+        and vehicle speed are judged once for them all (the engine's from
+        the module on 7E8 or 18DAF110 when no signal asks PID 0C, as
+        clear()'s are), with engine_running and moving as clear()'s. Returns at once with the
+        generation each report was read at (one for a channel, a list for a
+        list, None for a channel whose report moved before the request and
+        was left out); each report's `clear` and `clear_nrc` say what became
+        of it, and after a 54 or no answer its codes are read again. The
+        package's tests clear only the simulated car."""
+        if not confirm:
+            raise ValueError("clear_module_codes() erases the module's trouble codes: "
+                             "pass confirm=True")
+        flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
+                 (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
+        listed = [channels] if isinstance(channels, int) else list(channels)
+        generations = [self.module_codes(c).generation for c in listed]
+        asked = list(range(len(listed)))
+        while asked:
+            targets = (e.ecuio_module_clear_t * len(asked))()
+            for k, at in enumerate(asked):
+                targets[k].channel = listed[at]
+                targets[k].generation = generations[at]
+                targets[k].group = e.ECUIO_MODULE_CLEAR_ALL
+            status = lib.ecuio_session_clear_module_codes(
+                self._handle(), targets, len(asked), flags)
+            if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channels, int):
+                still = [at for at in asked
+                         if self._codes_still(listed[at], generations[at])]
+                if len(still) < len(asked):
+                    for at in set(asked) - set(still):
+                        generations[at] = None
+                    asked = still
+                    continue
+            check(status, "ecuio_session_clear_module_codes")
+            break
+        return generations[0] if isinstance(channels, int) else generations
+
+    def _codes_still(self, channel, generation):
+        """Whether channel's codes report is still the one generation names:
+        read to the end, nothing reading or clearing it"""
+        r = self.module_codes(channel)
+        busy = e.ECUIO_MODULE_CODES_READING | e.ECUIO_MODULE_CODES_CLEARING
+        return (r.generation == generation and bool(r.flags & e.ECUIO_MODULE_CODES_COMPLETE)
+                and not r.flags & busy)
+
+    def _report_still(self, channel, generation):
+        """Whether channel's report is still the one generation names: read
+        to the end and not clearing (havne-cli's clear_report_still)"""
+        d = self.diagnostics(channel)
+        return (d.generation == generation and bool(d.flags & e.ECUIO_DIAG_COMPLETE)
+                and not d.flags & e.ECUIO_DIAG_CLEARING)
 
     def reports_settled(self):
         """Whether every channel's diagnostics are complete or were never

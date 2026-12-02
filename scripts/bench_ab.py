@@ -48,6 +48,16 @@ def exe(tree, name):
     sys.exit(f"bench_ab: no {name} in {tree}/tests (build its target first)")
 
 
+def bench_env(command):
+    env = dict(os.environ)
+    env["HAVNE_TEST_SOURCE_DIR"] = os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))
+    fake = os.path.join(os.path.dirname(command[0]), "fake_j2534.dll")
+    if os.path.isfile(fake):
+        env["FAKE_J2534_DLL_PATH"] = fake
+    return env
+
+
 def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
@@ -144,7 +154,8 @@ def main():
     figures = [{}, {}]
     for i in range(n):
         for side in (0, 1):
-            run = subprocess.run(cmds[side], capture_output=True, text=True, errors="replace")
+            run = subprocess.run(cmds[side], capture_output=True, text=True, errors="replace",
+                                 env=bench_env(cmds[side]))
             text = run.stdout + run.stderr
             label = "AB"[side]
             with open(os.path.join(out_dir, f"{label}{i + 1}.txt"), "w", encoding="utf-8") as fh:

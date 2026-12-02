@@ -456,20 +456,6 @@ DashEditKit {
         compare(page.selected, -1)
         compare(page.panel, "")
     }
-    // The built-in layout an unreadable text gave isn't stored as the user's
-    // by an undo: "" is the built-in layout, one a later version can change
-    function test_undoOverAnUnreadableTextStoresNothing() {
-        const stored = createTemporaryObject(storeComponent, testCase)
-        stored.setValue("desktop", "{")
-        const page = pageOf({}, null)
-        compare(page.problem, "damaged")
-        page.startEditing()
-        page.editsPart.removeCell(0)
-        verify(storedText(page) !== "", "the edit is stored")
-        page.historyPart.undo()
-        compare(storedText(page), "", "the built-in layout again, as nothing")
-        compare(find(page, "dashStore").desktopUnread, "{", "the unread text is kept")
-    }
     // The strip's state comes from the pages and edit mode, never from
     // whether the page is on screen: another page in front moves no layout
     function test_theStripDoesntFollowThePagesVisibility() {
@@ -488,6 +474,11 @@ DashEditKit {
         const page = pageOf({}, null)
         compare(page.problem, "damaged")
         page.startEditing()
+        page.editsPart.removeCell(0)
+        verify(storedText(page) !== "", "the edit is stored")
+        page.historyPart.undo()
+        compare(storedText(page), "", "the built-in layout again, as nothing")
+        compare(find(page, "dashStore").desktopUnread, "{", "the unread text is kept")
         click(page, "dashMore")
         click(page, "moreReset")
         click(page, "resetConfirm")
@@ -574,32 +565,27 @@ DashEditKit {
         spin(box, 0)
         compare(page.doc.pages[0].cells[0].options.decimals, 0)
         compare(box.value, 0)
-    }
+        page.destroy()
 
-    // With no session the stepper reads the listed row's decimals, not 0
-    function test_theDecimalsStepperStartsAtTheListedRowsWithNoSession() {
-        // A session under raw leaves the hub with no rows, whatever an earlier case read
+        // With no session the stepper reads the listed row's decimals, not 0; a session
+        // under raw leaves the hub with no rows, whatever an earlier case read
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnected")
         compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnected")
-        const maf = cellOf("MAF")
-        maf.refs = Array.from(Bridge.gaugeSignals["maf"])
-        maf.unit = "g/s"
-        maf.options = { from: 0, to: 300 }
-        const page = pageOf({}, docOf([maf]))
-        page.offlineUri = "mock://?profile=obd2"
-        page.startEditing()
-        const rows = Bridge.profileSignals("mock://?profile=obd2")
-        const row = rows.find(r => maf.refs.indexOf(r.ref) >= 0)
+        const offline = pageOf({}, docOf([maf]))
+        offline.offlineUri = "mock://?profile=obd2"
+        offline.startEditing()
+        const row = Bridge.profileSignals("mock://?profile=obd2").find(r => maf.refs.indexOf(r.ref) >= 0)
         verify(row !== undefined && row.decimals > 0, "the listed row has decimals")
-        press(find(page, "dashCell_0_0"))
-        const box = find(page, "panelDecimals")
-        verify(find(page, "dashCellPanel").entry === null, "no session, no hub row")
-        compare(box.value, row.decimals)
-        verify(page.doc.pages[0].cells[0].options.decimals === undefined, "nothing stored")
-        // A stored value wins
-        spin(box, 0)
-        compare(box.value, 0)
+        press(find(offline, "dashCell_0_0"))
+        const listed = find(offline, "panelDecimals")
+        verify(find(offline, "dashCellPanel").entry === null, "no session, no hub row")
+        compare(listed.value, row.decimals)
+        verify(offline.doc.pages[0].cells[0].options.decimals === undefined, "nothing stored")
+        spin(listed, 0)
+        compare(listed.value, 0)
     }
 
     // A profile with no number to show says so, not "connect"

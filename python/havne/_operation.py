@@ -1,0 +1,215 @@
+import ctypes
+import hashlib
+import os
+import time
+import warnings
+from collections import namedtuple
+
+from . import _ecuio as e
+from ._core import check, lib, text, utf8
+from .errors import Error
+
+OperationState = namedtuple("OperationState", "generation operation phase end reading step "
+                            "nrc bytes_done bytes_total differ_offset name words volts_mv "
+                            "volts_min_mv checks waiting_ms rpm kmh sectors sectors_done")
+OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing\", "
+                          "\"written\"; end \"none\" while it runs), name the saved copy's, "
+                          "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
+
+Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
+                      "sectors_written words image")
+Recovery.__doc__ = ("A module's recovery: state \"none\", \"needed\", \"unreadable\" or "
+                    "\"recovered\"; operation the plan's index (None for none); image the "
+                    "copy's name or the file's SHA-256 a recovery writes back")
+
+
+def _words(prefix):
+    return {getattr(e, n): n[len(prefix):].lower() for n in dir(e)
+            if n.startswith(prefix) and isinstance(getattr(e, n), int)}
+
+
+_PHASES = _words("ECUIO_OPERATION_PHASE_")
+_ENDS = _words("ECUIO_OPERATION_END_")
+_PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
+                     "module if it fails")
+_RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
+                    e.ECUIO_RECOVERY_UNREADABLE: "unreadable",
+                    e.ECUIO_RECOVERY_RECOVERED: "recovered"}
+
+
+def _flags(parked, battery_support, may_unlock, may_clear):
+    return ((e.ECUIO_OPERATION_PARKED if parked else 0) |
+            (e.ECUIO_OPERATION_BATTERY_SUPPORT if battery_support else 0) |
+            (e.ECUIO_OPERATION_MAY_UNLOCK if may_unlock else 0) |
+            (e.ECUIO_OPERATION_MAY_CLEAR if may_clear else 0))
+
+
+def _own_file_words(path):
+    with open(path, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    return (f"your restore file {sha[:12]}... can't be matched to the module: if this flash "
+            "stops, this Havne writes it back only on a bus no car is on, so recover the "
+            "module by sending its images again")
+
+
+class Operation:
+    """A run of a plan in a session: state() as it stands, wait() for its
+    end, cancel() to ask it to stop"""
+
+    def __init__(self, session):
+        self._session = session
+
+    def state(self):
+        s = e.ecuio_operation_state_t()
+        s.struct_size = ctypes.sizeof(s)
+        check(lib.ecuio_session_get_operation(self._session._handle(), ctypes.byref(s)),
+              "ecuio_session_get_operation")
+        return OperationState(s.generation, s.operation, _PHASES.get(s.phase, str(s.phase)),
+                              _ENDS.get(s.end, str(s.end)), getattr(s, "pass"), s.step,
+                              s.nrc, s.bytes_done,
+                              s.bytes_total, s.differ_offset, text(s.name), text(s.words),
+                              s.volts_mv, s.volts_min_mv, s.checks, s.waiting_ms, s.rpm,
+                              s.kmh, s.sectors, s.sectors_done)
+
+    def wait(self, timeout_s=None, poll_s=0.05):
+        """The state once the run has ended; TimeoutError past timeout_s"""
+        end = None if timeout_s is None else time.monotonic() + timeout_s
+        while True:
+            s = self.state()
+            if s.end != "none":
+                return s
+            if end is not None and time.monotonic() > end:
+                raise TimeoutError(f"the run is still {s.phase} after {timeout_s} s")
+            time.sleep(poll_s)
+
+    def cancel(self):
+        """Asks the run to stop; past a flash's first erase an Error (IN_USE),
+        and the write runs to its end"""
+        try:
+            check(lib.ecuio_session_operation_cancel_clean(self._session._handle()),
+                  "ecuio_session_operation_cancel_clean")
+        except Error as refused:
+            if refused.status != e.ECUIO_ERR_IN_USE:
+                raise
+            raise Error(refused.status, refused.words, _PAST_FLOOR_WORDS,
+                        refused.call) from None
+
+
+class _Run:
+    """Session's part for a plugin's plans: dump, flash, restore and recover.
+    The person's word for each confirmation is a keyword; nothing asks."""
+
+    def journal_folder(self, folder):
+        """Before start: the folder whose unfinished flash journals hold
+        their modules (the folder the runs are given)"""
+        check(lib.ecuio_session_journal_folder(self._handle(), utf8(os.fspath(folder))),
+              "ecuio_session_journal_folder")
+
+    def _plan_of(self, plan):
+        if isinstance(plan, int):
+            return plan
+        if self._plugin is None:
+            raise ValueError("a plan is named by its id in the plugin: make the session "
+                             "with plugin=, or give the plan's index")
+        n = ctypes.c_uint32()
+        check(lib.ecuio_plugin_operation_count(self._plugin._handle, ctypes.byref(n)),
+              "ecuio_plugin_operation_count")
+        ids = []
+        for i in range(n.value):
+            op = e.ecuio_plugin_operation_t()
+            op.struct_size = ctypes.sizeof(op)
+            check(lib.ecuio_plugin_operation(self._plugin._handle, i, ctypes.byref(op)),
+                  "ecuio_plugin_operation")
+            if text(op.id) == plan:
+                return i
+            ids.append(text(op.id))
+        raise ValueError(f"the plugin has no plan {plan!r}: " + ", ".join(ids))
+
+    def _request(self, plan, flags):
+        q = e.ecuio_operation_request_t()
+        q.struct_size = ctypes.sizeof(q)
+        q.operation = self._plan_of(plan)
+        q.flags = flags
+        return q
+
+    def _car_link(self):
+        scheme, _, rest = self.uri.partition("://")
+        return (not (scheme == "socketcan" and rest.startswith("vcan")) or
+                os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
+
+    def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
+             may_clear=False):
+        """Starts a dump plan into folder; returns its Operation"""
+        q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear))
+        check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),
+                                                utf8(os.fspath(folder))),
+              "ecuio_session_operation_start")
+        return Operation(self)
+
+    def flash(self, plan, folder, copy=None, *, own_restore=None, parked=False,
+              battery_support=False, may_unlock=False, may_clear=False):
+        """Starts a flash plan: copy names the folder's copy that covers it;
+        own_restore=True confirms the person holds their own restore, or
+        names that file by its path"""
+        flags = _flags(parked, battery_support, may_unlock, may_clear)
+        if own_restore:
+            flags |= e.ECUIO_OPERATION_OWN_RESTORE
+        if isinstance(own_restore, (str, os.PathLike)):
+            if copy is not None:
+                raise ValueError("a flash runs on a copy or on your own restore file, "
+                                 "not both")
+            flags |= e.ECUIO_OPERATION_RAW_IMAGE
+            copy = os.fspath(own_restore)
+            if self._car_link():
+                warnings.warn(_own_file_words(copy), stacklevel=2)
+        q = self._request(plan, flags)
+        check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
+                                                     utf8(os.fspath(folder)), utf8(copy)),
+              "ecuio_session_operation_start_from")
+        return Operation(self)
+
+    def _restore(self, plan, folder, image, raw, current, flags):
+        if raw:
+            flags |= e.ECUIO_OPERATION_RAW_IMAGE
+        q = self._request(plan, flags)
+        check(lib.ecuio_session_operation_restore(
+            self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
+            None if current is None else utf8(current)),
+            "ecuio_session_operation_restore")
+        return Operation(self)
+
+    def restore(self, plan, folder, image, *, raw=False, current=None, parked=False,
+                battery_support=False, may_unlock=False, may_clear=False):
+        """Starts a restore of image (a copy's name in folder; with raw=True a
+        file's path); current names a copy whose equal sectors are kept"""
+        return self._restore(plan, folder, image, raw, current,
+                             _flags(parked, battery_support, may_unlock, may_clear))
+
+    def recover(self, plan, folder, image=None, *, raw=False, parked=False,
+                battery_support=False, may_unlock=False, may_clear=False):
+        """Starts the recovery of a held module: with no image the flash's
+        images again, else the copy (or with raw=True the file) its journal
+        pinned"""
+        flags = (_flags(parked, battery_support, may_unlock, may_clear) |
+                 e.ECUIO_OPERATION_RECOVER)
+        if image is not None:
+            return self._restore(plan, folder, image, raw, None, flags)
+        q = self._request(plan, flags)
+        check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
+                                                     utf8(os.fspath(folder)), None),
+              "ecuio_session_operation_start_from")
+        return Operation(self)
+
+    def recoveries(self):
+        """Each module's Recovery, in the modules' order"""
+        out = []
+        for channel, (rx, _) in enumerate(self.modules):
+            r = e.ecuio_module_recovery_t()
+            r.struct_size = ctypes.sizeof(r)
+            check(lib.ecuio_session_get_module_recovery(self._handle(), channel,
+                                                        ctypes.byref(r)),
+                  "ecuio_session_get_module_recovery")
+            out.append(Recovery(rx, _RECOVERY_STATES.get(r.state, str(r.state)), r.flags,
+                                r.attempts, None if r.operation == 0xFFFFFFFF else r.operation,
+                                r.sectors, r.sectors_written, text(r.words), text(r.image)))
+        return out

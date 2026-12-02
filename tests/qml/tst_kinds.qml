@@ -170,14 +170,11 @@ TestCase {
         compare(find(narrow, "lights").opacity, 0.45, "it still dims")
         narrow.stale = false
         compare(find(narrow, "lights").opacity, 1)
-    }
-
-    // A one-column cell on a wide page is about 150 px: the strip stays inside it
-    function test_theShiftLightsFitAOneColumnCell() {
-        const g = make(shiftC, { width: 148, height: 60, hasValue: true, value: 50, ledSpacing: 10 })
-        const lights = find(g, "lights")
-        verify(lights.width <= g.width + 0.5, "the strip is " + lights.width + " in " + g.width)
-        verify(lights.mapToItem(g, 0, 0).x >= -0.5, "and starts inside")
+        // A one-column cell on a wide page is about 150 px: the strip stays inside it
+        const cell = make(shiftC, { width: 148, height: 60, hasValue: true, value: 50, ledSpacing: 10 })
+        const lights = find(cell, "lights")
+        verify(lights.width <= cell.width + 0.5, "the strip is " + lights.width + " in " + cell.width)
+        verify(lights.mapToItem(cell, 0, 0).x >= -0.5, "and starts inside")
     }
 
     // ---- SegmentReadout's shape
@@ -311,19 +308,14 @@ TestCase {
         verify(!Qt.colorEqual(notch.color, cell.lit), "not the color of the cell it sits over")
         g.resetPeaks()
         verify(!notch.visible, "Reset peaks clears it")
-    }
-
-    // The notch over the tallest cell stays inside the card
-    function test_theNotchOverTheTallestCellStaysInsideTheCard() {
-        const g = make(segmentsC, { cells: 8, showPeak: true })
-        g.hasValue = true
-        g.value = 7900
-        g.windowHigh = 7900
-        tryVerify(() => !isNaN(g.peakValue), 2000, "a peak is held")
-        waitForRendering(g)
-        const notch = find(g, "peakNotch")
-        compare(notch.at, 7)
-        verify(notch.y >= 0, "the notch is at " + notch.y)
+        const top = make(segmentsC, { cells: 8, showPeak: true })
+        top.hasValue = true
+        top.value = 7900
+        top.windowHigh = 7900
+        tryVerify(() => !isNaN(top.peakValue), 2000, "a peak is held at the top")
+        waitForRendering(top)
+        compare(find(top, "peakNotch").at, 7)
+        verify(find(top, "peakNotch").y >= 0, "the notch over the tallest cell stays inside the card")
     }
 
     // ---- SegmentReadout
@@ -337,20 +329,8 @@ TestCase {
                 { tag: "a negative", v: -5, d: 0, n: 4, text: "  -5" },
                 { tag: "too long: dashes", v: 99999, d: 0, n: 4, text: "----" },
                 { tag: "one digit", v: 7, d: 0, n: 1, text: "7" },
-                { tag: "eight", v: 12345678, d: 0, n: 8, text: "12345678" }]
-    }
-    function test_digitsShowTheValueRightAligned(data) {
-        const g = make(readoutC, { digits: data.n, decimals: data.d })
-        g.hasValue = true
-        g.value = data.v
-        compare(shownText(g), data.text)
-        compare(all(g, "digit").length, data.n)
-    }
-
-    // Edge values: a minus zero is a zero, a number that doesn't fit or
-    // isn't finite is dashes, not a number is blanks
-    function test_digitsHandleTheEdgeValues_data() {
-        return [{ tag: "-0.4 at no decimals", v: -0.4, d: 0, n: 3, text: "  0" },
+                { tag: "eight", v: 12345678, d: 0, n: 8, text: "12345678" },
+                { tag: "-0.4 at no decimals", v: -0.4, d: 0, n: 3, text: "  0" },
                 { tag: "-0.5 at one", v: -0.5, d: 1, n: 3, text: "-0.5" },
                 { tag: "-100 in 3 digits", v: -100, d: 0, n: 3, text: "---" },
                 { tag: "1e21", v: 1e21, d: 0, n: 4, text: "----" },
@@ -361,21 +341,12 @@ TestCase {
                 { tag: "1e21 at eight digits", v: 1e21, d: 0, n: 8, text: "--------" },
                 { tag: "NaN", v: NaN, d: 0, n: 4, text: "    " }]
     }
-    function test_digitsHandleTheEdgeValues(data) {
+    function test_digitsShowTheValueRightAligned(data) {
         const g = make(readoutC, { digits: data.n, decimals: data.d })
         g.hasValue = true
         g.value = data.v
         compare(shownText(g), data.text)
-    }
-
-    // The digits take the cell's accent in the normal zone
-    function test_theDigitsTakeTheAccent() {
-        const g = make(readoutC, { digits: 3, accent: "#00ff00" })
-        g.hasValue = true
-        g.value = 30
-        same(g.digitColor, "#00ff00", "the accent")
-        g.value = 70
-        same(g.digitColor, Theme.gaugeWarn, "the zones still win")
+        compare(all(g, "digit").length, data.n)
     }
 
     // The unit's slot never resizes the digits: the first value, a danger
@@ -419,7 +390,7 @@ TestCase {
         verify(row.height >= 8, "and they are not too small to read: " + row.height)
     }
 
-    function test_digitsAreBlankWithoutAValue() {
+    function test_digitsAreBlankWithoutAValueAndClampTheirCount() {
         const g = make(readoutC, { digits: 3 })
         compare(shownText(g), "   ")
         g.hasValue = true
@@ -427,9 +398,6 @@ TestCase {
         compare(shownText(g), " 42")
         g.hasValue = false
         compare(shownText(g), "   ")
-    }
-
-    function test_digitsClampTheirCount() {
         compare(make(readoutC, { digits: 0 }).count, 1)
         compare(make(readoutC, { digits: 12 }).count, 8)
     }
@@ -454,25 +422,16 @@ TestCase {
         return [{ ch: "0", segs: "abcdef" }, { ch: "1", segs: "bc" }, { ch: "2", segs: "abdeg" },
                 { ch: "3", segs: "abcdg" }, { ch: "4", segs: "bcfg" }, { ch: "5", segs: "acdfg" },
                 { ch: "6", segs: "acdefg" }, { ch: "7", segs: "abc" }, { ch: "8", segs: "abcdefg" },
-                { ch: "9", segs: "abcdfg" }].map(r => ({ tag: r.ch, ch: r.ch, segs: r.segs }))
+                { ch: "9", segs: "abcdfg" }].map(r => ({ tag: r.ch, v: Number(r.ch), n: 1, segs: r.segs }))
+            .concat([{ tag: "a minus", v: -3, n: 2, segs: "g" }])
     }
     function test_everyCharacterLightsItsSegments(data) {
-        const g = make(readoutC, { digits: 1 })
+        const g = make(readoutC, { digits: data.n })
         g.hasValue = true
-        g.value = Number(data.ch)
-        const digit = all(g, "digit")[0]
-        const lit = digit.children.filter(c => c.name !== undefined && c.opacity === 1.0)
-                         .map(c => c.name).sort().join("")
+        g.value = data.v
+        const lit = all(g, "digit")[0].children.filter(c => c.name !== undefined && c.opacity === 1.0)
+                                      .map(c => c.name).sort().join("")
         compare(lit, data.segs)
-    }
-
-    function test_aNegativeLightsTheMiddleBar() {
-        const g = make(readoutC, { digits: 2 })
-        g.hasValue = true
-        g.value = -3
-        const first = all(g, "digit")[0]
-        compare(first.children.filter(c => c.name !== undefined && c.opacity === 1.0)
-                     .map(c => c.name).join(""), "g")
     }
 
     function test_theDecimalPointFollowsItsDigit() {
@@ -499,6 +458,13 @@ TestCase {
         same(g.digitColor, Theme.gaugeDanger, "danger")
         g.hasValue = false
         same(g.digitColor, Theme.textDim, "no value")
+        // The digits take the cell's accent in the normal zone
+        const accent = make(readoutC, { digits: 3, accent: "#00ff00" })
+        accent.hasValue = true
+        accent.value = 30
+        same(accent.digitColor, "#00ff00", "the accent")
+        accent.value = 70
+        same(accent.digitColor, Theme.gaugeWarn, "the zones still win")
     }
 
     // ---- SparkGauge
@@ -578,6 +544,14 @@ TestCase {
         odd.samples = [0, NaN, 100, Infinity, 200, 30]
         compare(odd.extent.lo, 28, "a value that isn't a number is no extreme")
         verify(isFinite(odd.extent.lo) && isFinite(odd.extent.hi), "the scale stays finite")
+        // The trace does not move as its scale labels change width
+        const trace = make(sparkC, { windowS: 10 })
+        const box = find(trace, "scaleBox")
+        const empty = box.width
+        trace.samples = [0, 9, 100, 9.5]
+        compare(box.width, empty, "two short labels")
+        trace.samples = [0, 9, 100, 100]
+        compare(box.width, empty, "a three-digit label")
     }
 
     // x is time: the newest sample at the right edge, the window across, so
@@ -750,6 +724,8 @@ TestCase {
 
     // ---- The bar: vertical and marks; the peak on the bar and the ring
 
+    // Standing up, stacked bottom to top; a bar too short for ten segments
+    // draws as many as fit, none narrower than the least width
     function test_theBarCanStandUp() {
         const g = make(barC, { vertical: true, width: 100, height: 260 })
         g.hasValue = true
@@ -764,20 +740,26 @@ TestCase {
         const xs = new Set(segs.map(s => Math.round(s.mapToItem(g, 0, 0).x)))
         compare(xs.size, 1, "one column")
         verify(find(g, "readout").visible)
-    }
-
-    function test_theBarsMarksCanBeLeftOut() {
-        const g = make(barC, { marks: true })
-        g.scaleMarks = [0, 25, 50, 75, 100]
-        waitForRendering(g)
-        verify(find(g, "scaleMarks").visible, "marks by default")
-        g.marks = false
-        verify(!find(g, "scaleMarks").visible, "left out")
+        const low = make(barC, { vertical: true, width: 100, height: 130 })
+        low.hasValue = true
+        low.value = 50
+        waitForRendering(low)
+        const segments = all(low, "segment")
+        verify(segments.length >= 2 && segments.length < 10, "a short bar draws fewer than ten: " + segments.length)
+        for (const s of segments)
+            verify(s.height >= low.segmentWidth - 0.01, "a segment is " + s.height + " long")
+        verify(segs.length >= 10, "ten or more when they fit")
     }
 
     // The scale's numbers never run into each other: a short flat bar
     // drops alternate interior ones and keeps both ends
     function test_aShortBarThinsItsScaleNumbers() {
+        const m0 = make(barC, { marks: true })
+        m0.scaleMarks = [0, 25, 50, 75, 100]
+        waitForRendering(m0)
+        verify(find(m0, "scaleMarks").visible, "marks by default")
+        m0.marks = false
+        verify(!find(m0, "scaleMarks").visible, "left out")
         const marks = (g) => find(g, "scaleMarks").children.filter(c => c.text !== undefined && c.visible)
         const wide = make(barC, { width: 400, to: 8000, scaleMarks: [0, 2000, 4000, 6000, 8000] })
         waitForRendering(wide)
@@ -860,34 +842,6 @@ TestCase {
         waitForRendering(flat)
         const fm = findChild(flat, "peakMark")
         verify(fm.x + fm.width <= findChild(flat, "bar").x + findChild(flat, "bar").width + 0.5, "not past the track's end")
-    }
-
-    // A bar too short for ten segments draws as many as fit, none narrower
-    // than the least width
-    function test_aShortBarDrawsAsManySegmentsAsFit() {
-        const g = make(barC, { vertical: true, width: 100, height: 130 })
-        g.hasValue = true
-        g.value = 50
-        waitForRendering(g)
-        const segments = all(g, "segment")
-        verify(segments.length >= 2 && segments.length < 10, "fewer than ten: " + segments.length)
-        for (const s of segments)
-            verify(s.height >= g.segmentWidth - 0.01, "a segment is " + s.height + " long")
-        const tall = make(barC, { vertical: true, width: 100, height: 260 })
-        tall.hasValue = true
-        waitForRendering(tall)
-        verify(all(tall, "segment").length >= 10, "ten or more when they fit")
-    }
-
-    // The sparkline's trace does not move as its scale labels change width
-    function test_theSparklinesTraceStaysPutWhenALabelGainsADigit() {
-        const g = make(sparkC, { windowS: 10 })
-        const box = find(g, "scaleBox")
-        const empty = box.width
-        g.samples = [0, 9, 100, 9.5]
-        compare(box.width, empty, "two short labels")
-        g.samples = [0, 9, 100, 100]
-        compare(box.width, empty, "a three-digit label")
     }
 
     // Every kind with a title draws it in the pick while there is no value,

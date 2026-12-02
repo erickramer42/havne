@@ -86,6 +86,13 @@ inline bool ecuio_ident_item_vin(const ecuio_identity_item_t& it,
     return true;
 }
 
+inline bool ecuio_ident_item_is_vin(const ecuio_identity_item_t& it)
+{
+    return (it.length == 2 && it.request[0] == 0x09 && it.request[1] == 0x02) ||
+           (it.length == 3 && it.request[0] == 0x22 && it.request[1] == 0xF1 &&
+            it.request[2] == 0x90);
+}
+
 inline ecuio_ident_vin ecuio_identity_vin_of(const ecuio_channel_identity_t& id)
 {
     ecuio_ident_vin v{};
@@ -122,7 +129,7 @@ inline void ecuio_engine_identify(ecuio_request_engine* e)
 {
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         ecuio_engine_channel& ch = e->chans[c];
-        if (ch.ident_count > 0) {
+        if (ch.ident_count > 0 || ch.no_reads) {
             continue;
         }
         for (uint32_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
@@ -136,16 +143,19 @@ inline void ecuio_engine_identify(ecuio_request_engine* e)
         }
         ch.ident_count = ECUIO_IDENT_COUNT;
         ch.ident_pending = ECUIO_IDENT_COUNT;
+        ch.obd_leave = true;
     }
 }
 
-/* The next unasked item of channel c, in list order; -1 when none. */
+/* The next unasked item of channel c, in list order, but OBD's services
+ * when skip_obd; -1 when none. */
 inline int32_t ecuio_engine_ident_next(const ecuio_request_engine* e,
-                                       uint32_t c)
+                                       uint32_t c, bool skip_obd = false)
 {
     const ecuio_engine_channel& ch = e->chans[c];
     for (uint32_t i = 0; i < ch.ident_count; ++i) {
-        if (ch.ident[i].outcome == ECUIO_IDENTITY_UNASKED) {
+        if (ch.ident[i].outcome == ECUIO_IDENTITY_UNASKED &&
+            !(skip_obd && ecuio_engine_obd_service(ch.ident[i].request[0]))) {
             return static_cast<int32_t>(i);
         }
     }

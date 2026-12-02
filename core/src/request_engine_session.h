@@ -24,23 +24,112 @@ inline bool ecuio_engine_session(ecuio_request_engine* e, uint8_t sub,
         !ecuio_engine_session_request_allowed(ECUIO_SESSION_CONTROL, sub)) {
         return false;
     }
-    e->session = sub;
     e->keepalive_us = keepalive_us < ECUIO_ENGINE_KEEPALIVE_MIN_US
                           ? ECUIO_ENGINE_KEEPALIVE_MIN_US
                       : keepalive_us > ECUIO_ENGINE_KEEPALIVE_MAX_US
                           ? ECUIO_ENGINE_KEEPALIVE_MAX_US
                           : keepalive_us;
     for (uint32_t c = 0; c < e->chan_count; ++c) {
+        e->chans[c].session_asked = sub;
+        e->chans[c].session_source = ECUIO_SESSION_SOURCE_URI;
         ecuio_engine_session_step(e->chans[c], ECUIO_SESSION_STATE_ENTERING);
     }
     return true;
+}
+
+/* A conversation's step (ADR-0066 section 2.4): channel c alone enters
+ * the extended session, through the step ecuio_engine_session starts for
+ * every channel, so its keep-alive, its re-entry bound and the close's
+ * 10 01 are the built-in step's. A channel asked already keeps its step
+ * (an entry refused stands, a custom keep-alive too). A functional
+ * channel is refused: its 10 03 would reach every module. True when the
+ * channel enters or keeps the session. */
+inline bool ecuio_engine_session_enter(ecuio_request_engine* e, uint32_t c)
+{
+    if (c >= e->chan_count || e->chans[c].functional) {
+        return false;
+    }
+    ecuio_engine_channel& ch = e->chans[c];
+    if (ch.session_asked == 0) {
+        ch.session_asked = ECUIO_SESSION_EXTENDED;
+    }
+    if (ch.session_source == ECUIO_SESSION_SOURCE_SET) {
+        ch.obd_out = false;
+        ch.retry_us = 0;
+        ch.reentry = ECUIO_ENGINE_REENTRY_NONE;
+    }
+    if (ch.session_source != ECUIO_SESSION_SOURCE_URI) {
+        ch.session_source = ECUIO_SESSION_SOURCE_CONVERSATION;
+    }
+    if (ch.session_step == ECUIO_SESSION_STATE_NOT_ASKED) {
+        ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERING);
+        ++ch.generation;
+    }
+    return ch.session_step == ECUIO_SESSION_STATE_ENTERING ||
+           ch.session_step == ECUIO_SESSION_STATE_ENTERED;
+}
+
+/* A run entered channel c's session itself (request_operation.h): the
+ * engine keeps it with tester present and never enters one of its own
+ * there, a 7E or 7F is the run's to judge, and a close leaves it by
+ * 10 01. A conversation reads each hand-over and return as a session
+ * lost (its levels lock). */
+inline void ecuio_engine_session_handed(ecuio_request_engine* e, uint32_t c,
+                                        int64_t now_us)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (!ch.handed) {
+        ch.handed_prior = ch.session_step;
+    }
+    ch.handed = true;
+    ch.taken = false;
+    ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERED);
+    ch.session_fresh = true;
+    ch.last_sent_us = now_us;
+    ++ch.session_handed;
+    ++ch.generation;
+}
+
+inline void ecuio_engine_session_taken(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (ch.handed) {
+        return;
+    }
+    ch.handed_prior = ch.session_step;
+    ch.handed = true;
+    ch.taken = true;
+    ++ch.session_handed;
+    ++ch.generation;
+}
+
+/* The run left channel c's session: a channel the engine had entered
+ * enters its own again, any other reads in default */
+inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (!ch.handed) {
+        return;
+    }
+    ch.handed = false;
+    ch.taken = false;
+    ecuio_engine_session_step(ch, ch.handed_prior == ECUIO_SESSION_STATE_ENTERED
+                                      ? ECUIO_SESSION_STATE_ENTERING
+                                      : ch.handed_prior);
+    ++ch.session_handed;
+    ++ch.generation;
 }
 
 /* Whether channel c has a session to enter or keep */
 inline bool ecuio_engine_session_live(const ecuio_request_engine* e,
                                       const ecuio_engine_channel& ch)
 {
-    return e->session != 0 &&
+    if (ch.taken || e->closing_quiet ||
+        (e->operation_hold && ch.session_step == ECUIO_SESSION_STATE_ENTERING &&
+         !ch.run_entry)) {
+        return false;
+    }
+    return ecuio_engine_session_sub(ch) != 0 &&
            (ch.session_step == ECUIO_SESSION_STATE_ENTERING ||
             ch.session_step == ECUIO_SESSION_STATE_ENTERED);
 }
@@ -108,7 +197,7 @@ inline void ecuio_engine_key_windows_end(ecuio_request_engine* e)
 inline int64_t ecuio_engine_session_next_us(const ecuio_request_engine* e,
                                             const ecuio_engine_channel& ch)
 {
-    if (!ecuio_engine_session_live(e, ch)) {
+    if (!ecuio_engine_session_live(e, ch) || ecuio_engine_obd_holds(ch)) {
         return INT64_MAX;
     }
     int64_t at = ch.next_send_us;
@@ -120,35 +209,34 @@ inline int64_t ecuio_engine_session_next_us(const ecuio_request_engine* e,
     return held > at ? held : at;
 }
 
-/* Channel c's session request, when one is due at now_us: 10 <session>
- * to enter, again once S3 has passed with nothing sent, or 3E 00 after
- * keepalive_us with nothing sent. Built only through the allow-list: a
- * session it refuses goes nowhere, and the channel reads in default. */
-inline bool ecuio_engine_session_due(ecuio_request_engine* e, uint32_t c,
-                                     int64_t now_us)
+/* When channel c's session is urgent (request_turns.h's rule 4): at once
+ * while 10 03 is due; while entered, max(keepalive_us, S3 less
+ * ECUIO_ENGINE_S3_MARGIN_US) after its last request, the margin left for
+ * the exchanges ahead of its hand-over; neither before a key's window
+ * that holds the channel ends; else never */
+inline int64_t ecuio_engine_session_urgent_us(const ecuio_request_engine* e,
+                                              const ecuio_engine_channel& ch)
+{
+    if (!ecuio_engine_session_live(e, ch) || ecuio_engine_obd_holds(ch)) {
+        return INT64_MAX;
+    }
+    int64_t at = ch.next_send_us;
+    if (ch.session_step == ECUIO_SESSION_STATE_ENTERED) {
+        const int64_t s3 = ECUIO_ENGINE_S3_US - ECUIO_ENGINE_S3_MARGIN_US;
+        const int64_t wait = e->keepalive_us > s3 ? e->keepalive_us : s3;
+        at = ch.last_sent_us + wait > at ? ch.last_sent_us + wait : at;
+    }
+    const int64_t held = ecuio_engine_key_held_until(e, ch);
+    return held > at ? held : at;
+}
+
+/* Session request sid sub into channel c's one-shot, through the
+ * allow-list: a request it refuses goes nowhere, and the channel reads in
+ * default. False when it was refused. */
+inline bool ecuio_engine_session_fill(ecuio_request_engine* e, uint32_t c,
+                                      uint8_t sid, uint8_t sub)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (!ecuio_engine_session_live(e, ch)) {
-        return false;
-    }
-    if (ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
-        now_us - ch.last_sent_us >= ECUIO_ENGINE_S3_US) {
-        ecuio_engine_session_step(ch,
-                                  ECUIO_SESSION_STATE_ENTERING); /* lapsed */
-        ecuio_engine_count16(ch.session_lost);
-        ++ch.generation;
-    }
-    uint8_t sid = 0;
-    uint8_t sub = 0;
-    if (ch.session_step == ECUIO_SESSION_STATE_ENTERING) {
-        sid = ECUIO_SESSION_CONTROL;
-        sub = e->session;
-    } else if (now_us - ch.last_sent_us >= e->keepalive_us) {
-        sid = ECUIO_TESTER_PRESENT;
-        sub = 0x00;
-    } else {
-        return false;
-    }
     if (!ecuio_engine_session_request_allowed(sid, sub)) {
         ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_REFUSED);
         ch.session_nrc = 0;
@@ -164,20 +252,93 @@ inline bool ecuio_engine_session_due(ecuio_request_engine* e, uint32_t c,
     return true;
 }
 
+/* Channel c's session entry, when due at now_us: 10 <session> to enter,
+ * and again once ECUIO_ENGINE_S3_LATE_US has passed with nothing sent
+ * (the session counted lost: a request now may land past S3). Into the
+ * one-shot; true when it went there. */
+inline bool ecuio_engine_session_entry_due(ecuio_request_engine* e, uint32_t c,
+                                           int64_t now_us)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (ch.handed || !ecuio_engine_session_live(e, ch) ||
+        (e->operation_hold && !ch.run_entry)) {
+        return false;
+    }
+    if (ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
+        now_us - ch.last_sent_us >= ECUIO_ENGINE_S3_LATE_US) {
+        ecuio_engine_session_step(ch,
+                                  ECUIO_SESSION_STATE_ENTERING); /* lapsed */
+        ecuio_engine_count16(ch.session_lost);
+        ++ch.generation;
+    }
+    return ch.session_step == ECUIO_SESSION_STATE_ENTERING &&
+           !ecuio_engine_obd_holds(ch) &&
+           ecuio_engine_session_fill(e, c, ECUIO_SESSION_CONTROL,
+                                     ch.session_asked);
+}
+
+/* Channel c's keep-alive, when due at now_us: 3E 00 once entered with
+ * nothing sent for keepalive_us. ecuio_engine_due asks it last, so any
+ * other request due stands in for it (ADR-0060: any request restarts
+ * S3). Into the one-shot; true when it went there. */
+inline bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
+                                       int64_t now_us)
+{
+    const ecuio_engine_channel& ch = e->chans[c];
+    return ecuio_engine_session_sub(ch) != 0 && !ch.taken &&
+           !e->closing_quiet &&
+           ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
+           now_us - ch.last_sent_us >= e->keepalive_us &&
+           ecuio_engine_session_fill(e, c, ECUIO_TESTER_PRESENT, 0x00);
+}
+
+inline bool ecuio_engine_loss_abandons(ecuio_engine_channel& ch, int64_t now_us)
+{
+    if (ch.refused_losses == 0 ||
+        now_us - ch.loss_window_us >= ECUIO_ENGINE_LOSS_WINDOW_US) {
+        ch.refused_losses = 0;
+        ch.loss_window_us = now_us;
+    }
+    return ++ch.refused_losses >= ECUIO_SESSION_LOSSES_MAX;
+}
+
+inline void ecuio_engine_reentry_refused(ecuio_engine_channel& ch,
+                                         int64_t now_us)
+{
+    if (ch.reentry == ECUIO_ENGINE_REENTRY_RETRIED) {
+        if (ecuio_engine_loss_abandons(ch, now_us)) {
+            ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ABANDONED);
+            ch.reentry = ECUIO_ENGINE_REENTRY_NONE;
+            return;
+        }
+        ecuio_engine_count16(ch.session_lost);
+    }
+    ch.reentry = ECUIO_ENGINE_REENTRY_RETRIED;
+    ch.retry_us = now_us + ECUIO_ENGINE_REENTRY_RETRY_US;
+}
+
 /* Settles channel c's session request: a positive reply to 10 xx enters
  * the session; a refusal of it reads on in default with its code; one
  * unanswered reads on in default until ecuio_engine_rescan; tester
  * present unanswered means the session may be gone, so it's entered
- * again, and refused leaves it standing (the other requests keep it). */
+ * again, and refused leaves it standing (the other requests keep it). A
+ * closing module's 10 01 (ecuio_engine_due_closing) changes nothing: it
+ * reads in default after, whatever came. */
 inline void ecuio_engine_session_settle(ecuio_request_engine* e, uint32_t c,
                                         uint8_t outcome, uint8_t nrc,
                                         int64_t now_us)
 {
     ecuio_engine_channel& ch = e->chans[c];
     ch.sessioning = false;
+    if (ch.once.bytes[0] == ECUIO_SESSION_CONTROL &&
+        ch.once.bytes[1] == ECUIO_SESSION_DEFAULT) {
+        return; /* a closing module's leave: it reads in default after */
+    }
     if (ch.once.bytes[0] == ECUIO_TESTER_PRESENT) {
         if (outcome == ECUIO_DIAG_UNANSWERED) {
-            ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERING);
+            ecuio_engine_session_step(ch, ch.handed
+                                              ? ECUIO_SESSION_STATE_UNANSWERED
+                                              : ECUIO_SESSION_STATE_ENTERING);
             ecuio_engine_count16(ch.session_lost);
             ++ch.generation;
         }
@@ -189,11 +350,16 @@ inline void ecuio_engine_session_settle(ecuio_request_engine* e, uint32_t c,
         ch.session_fresh = true;
         ch.last_sent_us = now_us;
         ecuio_engine_count16(ch.session_entries);
+        ch.reentry = ECUIO_ENGINE_REENTRY_NONE;
     } else if (outcome == ECUIO_DIAG_REFUSED) {
         ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_REFUSED);
         ch.session_nrc = nrc;
     } else {
         ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_UNANSWERED);
+    }
+    if (outcome != ECUIO_DIAG_ANSWERED &&
+        ch.reentry != ECUIO_ENGINE_REENTRY_NONE) {
+        ecuio_engine_reentry_refused(ch, now_us);
     }
     ++ch.generation;
 }
@@ -214,6 +380,18 @@ inline bool ecuio_engine_same_request(const ecuio_request& a,
     return true;
 }
 
+inline void ecuio_engine_row_first(ecuio_request_engine* e, uint32_t c,
+                                   int32_t out)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    ecuio_request& row = e->requests[out];
+    (row.slow != 0 ? ch.slow_cursor : ch.cursor) = static_cast<uint32_t>(out);
+    if (row.swept != 0 && ch.sweep_asked > 0) {
+        row.swept = 0; /* counted at its ask after the entry instead */
+        --ch.sweep_asked;
+    }
+}
+
 /* A 7E or 7F reply on channel c in its session, to a request other than
  * the session's: the ECU has left the session (a reset, S3 run out on its
  * side), unless it was entered and has answered nothing else since, or
@@ -232,7 +410,8 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
                                          int64_t now_us)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (e->session == 0 || ch.session_step != ECUIO_SESSION_STATE_ENTERED ||
+    if (ch.session_asked == 0 ||
+        ch.session_step != ECUIO_SESSION_STATE_ENTERED || ch.handed ||
         ch.sessioning || ch.clearing || out == ECUIO_ENGINE_PACK ||
         (code != ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION &&
          code != ECUIO_NRC_NOT_IN_ACTIVE_SESSION)) {
@@ -253,12 +432,7 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
         }
         return false;
     }
-    if (ch.refused_losses == 0 ||
-        now_us - ch.loss_window_us >= ECUIO_ENGINE_LOSS_WINDOW_US) {
-        ch.refused_losses = 0;
-        ch.loss_window_us = now_us;
-    }
-    if (++ch.refused_losses >= ECUIO_SESSION_LOSSES_MAX) {
+    if (ecuio_engine_loss_abandons(ch, now_us)) {
         ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ABANDONED);
         ch.session_nrc = code;
         ++ch.generation;
@@ -271,13 +445,7 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
     ecuio_engine_count16(ch.session_lost);
     ++ch.generation;
     if (out != ECUIO_ENGINE_ONCE) {
-        ecuio_request& row = e->requests[out];
-        (row.slow != 0 ? ch.slow_cursor : ch.cursor) =
-            static_cast<uint32_t>(out);
-        if (row.swept != 0 && ch.sweep_asked > 0) {
-            row.swept = 0; /* counted at its ask after the entry instead */
-            --ch.sweep_asked;
-        }
+        ecuio_engine_row_first(e, c, out);
         return true;
     }
     if (ch.scanning) {
@@ -286,6 +454,7 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
     }
     ch.identifying = false; /* the item is still unasked */
     ch.diagnosing = false;
+    ch.codes.out = false;
     if (ch.talk.out) { /* not asked again: its unlock went with the session */
         ecuio_talk_settle(ch.talk, ch.key, ecuio_talk_end::refused, code,
                           now_us);
@@ -293,13 +462,44 @@ inline bool ecuio_engine_session_reenter(ecuio_request_engine* e, uint32_t c,
     return true;
 }
 
+/* A 31 may be a session lost unseen, or never entered: entered again once
+ * per row until it answers, so only a second 31 drops */
+inline bool ecuio_engine_session_recheck(ecuio_request_engine* e, uint32_t c,
+                                         int32_t out, uint8_t code)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    if (code != ECUIO_NRC_REQUEST_OUT_OF_RANGE || out < 0 ||
+        ch.session_source != ECUIO_SESSION_SOURCE_CONVERSATION || ch.handed ||
+        ch.sessioning || ch.clearing ||
+        (e->requests[out].recheck & ECUIO_RECHECK_ASKED) != 0) {
+        return false;
+    }
+    const bool lost = ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
+                      e->requests[out].recheck == ECUIO_RECHECK_ANSWERED;
+    if (!lost && ch.session_step != ECUIO_SESSION_STATE_UNANSWERED) {
+        return false;
+    }
+    e->requests[out].recheck |= ECUIO_RECHECK_ASKED;
+    if (lost) {
+        ecuio_engine_count16(ch.session_lost);
+    }
+    ch.outstanding = ECUIO_ENGINE_NONE;
+    ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERING);
+    ++ch.generation;
+    ecuio_engine_row_first(e, c, out);
+    return true;
+}
+
 /* At a close: the request that returns channel c to the default session
- * (10 01), when it entered one, into *out. False when it never did. */
+ * (10 01), when it entered one, into *out. False when it never did, or
+ * its module closed (it left then). */
 inline bool ecuio_engine_session_leave(ecuio_request_engine* e, uint32_t c,
                                        ecuio_request* out)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (e->session == 0 || ch.session_entries == 0 ||
+    if (ecuio_engine_session_sub(ch) == 0 ||
+        (ch.session_entries == 0 && !ch.handed) ||
+        !ecuio_engine_module_hears(ch) ||
         !ecuio_engine_session_request_allowed(ECUIO_SESSION_CONTROL,
                                               ECUIO_SESSION_DEFAULT)) {
         return false;

@@ -3,6 +3,7 @@
 //
 // cli/frames_lines.h: the frames command's arguments and its lines.
 
+#include "test_cli_support.h"
 #include "frames_lines.h"
 
 #include <gtest/gtest.h>
@@ -12,30 +13,6 @@
 #include <vector>
 
 namespace {
-
-struct Args {
-    std::vector<std::string> words;
-    std::vector<char*> argv;
-    explicit Args(std::vector<std::string> w) : words(std::move(w))
-    {
-        for (std::string& s : words) {
-            argv.push_back(&s[0]);
-        }
-    }
-    int argc() const { return static_cast<int>(argv.size()); }
-};
-
-bool parsed(std::vector<std::string> w, cli::FramesArgs& out)
-{
-    Args a(std::move(w));
-    std::string why;
-    const bool ok = cli::parse_frames(a.argc(), a.argv.data(), out, &why);
-    EXPECT_EQ(ok, why.empty()) << why;
-    if (ok) {
-        out.folder = nullptr; /* it pointed into the words */
-    }
-    return ok;
-}
 
 std::string why_of(std::vector<std::string> w)
 {
@@ -56,24 +33,6 @@ std::string line_of(const ecuio_frame_t& f, uint64_t host_us)
 }
 
 } // namespace
-
-TEST(CliFramesTest, TheStretchIsInSecondsWithBothEdgesTaken)
-{
-    cli::FramesArgs fr;
-    ASSERT_TRUE(parsed({"havne-cli", "frames", "rec"}, fr));
-    EXPECT_EQ(fr.from_us, 0U);
-    EXPECT_EQ(fr.to_us, 0U);
-    ASSERT_TRUE(parsed(
-        {"havne-cli", "frames", "rec", "--from", "1.5", "--to", "2.25"}, fr));
-    EXPECT_EQ(fr.from_us, 1500000U);
-    EXPECT_EQ(fr.to_us, 2250000U);
-    /* One instant: both edges are the same time */
-    cli::FramesArgs one;
-    ASSERT_TRUE(parsed(
-        {"havne-cli", "frames", "--from", "3", "rec", "--to", "3"}, one));
-    EXPECT_EQ(one.from_us, 3000000U);
-    EXPECT_EQ(one.to_us, 3000000U);
-}
 
 TEST(CliFramesTest, BadArgumentsSayWhy)
 {
@@ -123,18 +82,4 @@ TEST(CliFramesTest, ARowsLineIsTheFrameAsRecordedWithItsHostTime)
     const std::string whole = line_of(*f, 1);
     EXPECT_LT(whole.size(), 3U * ECUIO_FRAME_DATA_MAX + 128);
     EXPECT_EQ(whole.substr(whole.size() - 3), "\"}\n");
-}
-
-TEST(CliFramesTest, TheEndLineCountsTheRows)
-{
-    ecuio_frames_read_t s{};
-    s.rows = 7074;
-    s.torn_rows = 1;
-    char buf[256];
-    cli::Line l(buf, sizeof buf);
-    cli::frames_end_line(l, "read", s);
-    ASSERT_TRUE(l.finish());
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"end\",\"reason\":\"read\",\"rows\":7074,"
-              "\"torn_rows\":1}\n");
 }

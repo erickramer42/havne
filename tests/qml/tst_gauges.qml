@@ -128,6 +128,16 @@ TestCase {
         same(readout.color, Theme.info, "cold where no level is crossed")
         g.value = 60
         same(readout.color, Theme.gaugeReadout, "normal above them")
+        // A high zone still works beside a low one
+        const both = lowGaugeOf(kinds[2], 50, { warnBelow: 30, dangerBelow: 10 })
+        const high = find(both, "readout")
+        same(high.color, Theme.gaugeReadout, "the middle")
+        both.value = 70
+        same(high.color, Theme.gaugeWarn, "the high warning")
+        both.value = 90
+        same(high.color, Theme.gaugeDanger, "the high danger")
+        both.value = 5
+        same(high.color, Theme.gaugeDanger, "the low danger")
     }
     // Where the low bands end on the scale, and the ring's cold band above
     // them (the strip's order: low danger, low warning, cold, normal)
@@ -184,18 +194,6 @@ TestCase {
             same(find(g, "readout").color, Theme.gaugeReadout, kind.tag + ": a low value is normal")
             verify(!g.inDanger, kind.tag + ": and not in danger")
         }
-    }
-
-    function test_aHighZoneStillWorksWithALowOne() {
-        const g = lowGaugeOf(kinds[2], 50, { warnBelow: 30, dangerBelow: 10 })
-        const readout = find(g, "readout")
-        same(readout.color, Theme.gaugeReadout, "the middle")
-        g.value = 70
-        same(readout.color, Theme.gaugeWarn, "the high warning")
-        g.value = 90
-        same(readout.color, Theme.gaugeDanger, "the high danger")
-        g.value = 5
-        same(readout.color, Theme.gaugeDanger, "the low danger")
     }
 
     // The needle's literal is a role now
@@ -326,10 +324,7 @@ TestCase {
     // Warning and danger differ by more than hue: a mark beside the readout
     // past dangerFrom, and none below it
     function test_theDangerMarkAppearsPastDangerFrom_data() {
-        const rows = []
-        for (const k of kinds)
-            rows.push({ tag: k.tag, kind: k })
-        return rows
+        return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
     function test_theDangerMarkAppearsPastDangerFrom(data) {
         const g = gaugeOf(data.kind, 30)
@@ -346,22 +341,16 @@ TestCase {
         verify(shown(), "past it")
         g.hasValue = false
         verify(!shown(), "none without a value")
-    }
-
-    // A gauge with no danger zone never shows the mark
-    function test_noDangerZoneNoMark() {
-        const g = gaugeOf(kinds[2], 99)
-        g.dangerFrom = NaN
-        verify(!find(g, "dangerMark").visible, "no danger zone: no mark and no slot")
+        // A gauge with no danger zone never shows the mark
+        const none = gaugeOf(kinds[2], 99)
+        none.dangerFrom = NaN
+        verify(!find(none, "dangerMark").visible, "no danger zone: no mark and no slot")
     }
 
     // The readout and its unit stay where they are as the mark appears:
     // a value hovering at dangerFrom never jitters the line
     function test_theReadoutDoesNotMoveAsTheMarkAppears_data() {
-        const rows = []
-        for (const k of kinds)
-            rows.push({ tag: k.tag, kind: k })
-        return rows
+        return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
     function test_theReadoutDoesNotMoveAsTheMarkAppears(data) {
         const g = gaugeOf(data.kind, 80)
@@ -668,5 +657,115 @@ TestCase {
         for (const piece of pieces)
             for (const pt of piece)
                 verify(isFinite(pt.x) && isFinite(pt.y), "a point that is a number")
+    }
+
+    Component { id: a11yAnalogC;   AnalogGauge { width: 300; height: 300 } }
+    Component { id: a11yRingC;     RingGauge { width: 240; height: 220 } }
+    Component { id: a11yBarC;      BarGauge { width: 300; height: 72 } }
+    Component { id: segmentsC; SegmentGauge { width: 300; height: 110 } }
+    Component { id: a11yDigitalC;  DigitalGauge { width: 180; height: 160 } }
+    Component { id: readoutC;  SegmentReadout { width: 260; height: 90 } }
+    Component { id: a11ySparkC;    SparkGauge { width: 300; height: 110 } }
+    Component { id: a11yShiftC;    ShiftLightBar { width: 400; height: 40 } }
+    Component { id: settingsC; SettingsPage { width: 1000; height: 1400 } }
+
+    // Every kind DashboardPage draws but the blank, which has no parts
+    readonly property var a11yKinds: [
+        { tag: "analog", c: a11yAnalogC }, { tag: "ring", c: a11yRingC },
+        { tag: "bar", c: a11yBarC }, { tag: "segments", c: segmentsC },
+        { tag: "digital", c: a11yDigitalC }, { tag: "seven-segment", c: readoutC },
+        { tag: "sparkline", c: a11ySparkC }, { tag: "shift-light", c: a11yShiftC }]
+
+
+    function rowsOfKinds() {
+        return a11yKinds.map(k => ({ tag: k.tag, kind: k }))
+    }
+
+    // A gauge with zones and a peak shown, at its range's start. No easing,
+    // so the drawn position is the value as soon as it is set
+    function a11yGaugeOf(kind) {
+        const g = createTemporaryObject(kind.c, testCase.parent, {
+            label: "Test", unit: "u", from: 0, to: 100,
+            warnFrom: 60, dangerFrom: 80, showPeak: true, smoothingMs: 0 })
+        verify(g, kind.tag + " loads")
+        g.hasValue = true
+        g.value = 0
+        return g
+    }
+
+    // Every item under the gauge, in tree order
+    function itemsOf(item, out) {
+        for (let i = 0; i < item.children.length; ++i) {
+            out.push(item.children[i])
+            itemsOf(item.children[i], out)
+        }
+        return out
+    }
+
+    function isText(item) { return item.textFormat !== undefined }
+
+    // Up past the range, back below it and up again: the zones, the danger
+    // mark, a new peak and a new low each cross at least once
+    readonly property var sweep: {
+        const out = []
+        for (let v = 0; v <= 120; v += 4) out.push(v)
+        for (let v = 120; v >= -20; v -= 4) out.push(v)
+        for (let v = -20; v <= 100; v += 10) out.push(v)
+        return out
+    }
+
+    // What a kind's timers do, done at once: a trace's new sample and the
+    // shift lights' flash
+    function tick(g) {
+        if (g.samples !== undefined)
+            g.samples = g.samples.concat([g.samples.length * 50, g.value])
+        if (g.shiftNow)
+            g.flashOn = !g.flashOn
+    }
+
+    function test_aValueSweepShowsHidesMakesAndDestroysNothing_data() { return rowsOfKinds() }
+    function test_aValueSweepShowsHidesMakesAndDestroysNothing(data) {
+        const g = a11yGaugeOf(data.kind)
+        wait(0)
+        const items = itemsOf(g, [])
+        const shown = items.map(it => it.visible)
+        verify(items.length > 0, "the gauge has parts")
+        for (const v of sweep) {
+            g.value = v
+            tick(g)
+            wait(0)
+            compare(g.fraction, g.fractionOf(v), "drawn at " + v)
+            const now = itemsOf(g, [])
+            compare(now.length, items.length, "the items at " + v)
+            for (let i = 0; i < items.length; ++i) {
+                verify(now[i] === items[i], "item " + i + " kept at " + v + ": " + String(items[i]))
+                compare(now[i].visible, shown[i], "item " + i + " (" + String(items[i])
+                        + ") keeps its visibility at " + v)
+            }
+        }
+        g.value = 42
+        compare(g.Accessible.name, "Test: " + g.valueText + " u")
+        g.value = 90
+        compare(g.Accessible.name, "Test: " + g.valueText + " u, danger")
+        let texts = 0
+        for (const it of itemsOf(g, [])) {
+            if (isText(it)) {
+                ++texts
+                verify(it.Accessible.ignored, "a part is ignored: " + String(it) + " '" + it.text + "'")
+            } else if (it.objectName === "dangerMark") {
+                verify(it.Accessible.ignored, "the danger mark is ignored")
+            }
+        }
+        if (data.tag !== "shift-light")
+            verify(texts > 0, "the gauge's texts were walked")
+    }
+
+    // Settings > Signals' import fields are named for a screen reader: each
+    // one's caption is a Label of its own
+    function test_theSignalsImportFieldsHaveNames() {
+        const page = createTemporaryObject(settingsC, testCase.parent)
+        verify(page, "Settings loads")
+        compare(findChild(page, "importVariantField").Accessible.name, "Variant name")
+        compare(findChild(page, "obdbYearField").Accessible.name, "OBDb model year")
     }
 }

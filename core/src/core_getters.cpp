@@ -3,9 +3,14 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "clear_busy.h"
+#include "isotp.h"
+#include "part_written.h"
 #include "session.h"
+#include "conversation_bind.h"
 #include "request_engine.h"   /* ECUIO_IDENT_REQUESTS, the names and the VIN */
 #include "diagnostics.h"      /* the trouble codes' and monitors' words */
+#include "error_detail.h"
 #include "pid_support.h"     /* the signals their ECU doesn't support */
 #include <algorithm>
 #include <cstdio>
@@ -66,11 +71,20 @@ ecuio_status_t ecuio_session_get_channel_support(
     if (session == nullptr || out_support == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    bool bound = false;
+    {
+        const std::lock_guard<std::mutex> calls(session->conversation_mutex);
+        bound = ecuio_bound_channel_of(const_cast<ecuio_session_t*>(session),
+                                       channel) != nullptr;
+    }
     std::lock_guard<std::mutex> lock(session->support_mutex);
     if (channel >= session->support_count) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     *out_support = session->support[channel];
+    if (bound) {
+        out_support->flags |= ECUIO_SUPPORT_CONVERSATION;
+    }
     return ECUIO_OK;
 }
 
@@ -245,6 +259,85 @@ ecuio_status_t ecuio_session_read_diagnostics(ecuio_session_t* session)
     return ECUIO_OK;
 }
 
+ecuio_status_t ecuio_session_get_module_codes(const ecuio_session_t* session,
+                                              uint32_t channel,
+                                              ecuio_module_codes_t* out_codes)
+{
+    if (session == nullptr || out_codes == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> lock(session->support_mutex);
+    if (channel >= session->support_count ||
+        channel >= session->codes.reports.size()) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    *out_codes = session->codes.reports[channel];
+    if (session->codes.askable) {
+        out_codes->flags |= ECUIO_MODULE_CODES_ASKABLE;
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_session_read_module_codes(ecuio_session_t* session,
+                                               uint32_t channel,
+                                               uint8_t status_mask,
+                                               uint32_t* out_read_id)
+{
+    if (session == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    if (!session->codes.askable) {
+        ecuio_detail_set("this session sends no requests: it can't read a "
+                         "module's codes");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    uint32_t count = 0;
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        count = session->support_count;
+    }
+    if (channel >= count || channel >= ECUIO_MAX_CHANNELS) {
+        ecuio_detail_set("channel %u: the session has %u modules",
+                         static_cast<unsigned>(channel),
+                         static_cast<unsigned>(count));
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> lock(session->codes.mutex);
+    const uint32_t id = ++session->codes.asked[channel];
+    session->codes.mask[channel] = status_mask;
+    if (out_read_id != nullptr) {
+        *out_read_id = id;
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_session_read_diagnostics_channel(ecuio_session_t* session,
+                                                      uint32_t channel)
+{
+    if (session == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    uint32_t count = 0;
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        count = session->support_count;
+    }
+    if (channel >= count || channel >= ECUIO_MAX_CHANNELS) {
+        ecuio_detail_set("channel %u: the session has %u modules",
+                         static_cast<unsigned>(channel),
+                         static_cast<unsigned>(count));
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    session->codes.diag_channels.fetch_or(1u << channel);
+    return ECUIO_OK;
+}
+
 ecuio_status_t ecuio_session_clear_diagnostics(ecuio_session_t* session,
                                                uint32_t channel,
                                                uint32_t generation)
@@ -258,33 +351,178 @@ ecuio_status_t ecuio_session_clear_diagnostics_with(ecuio_session_t* session,
                                                     uint32_t generation,
                                                     uint32_t flags)
 {
-    if (session == nullptr) {
+    const ecuio_clear_target_t target = {channel, generation, {0, 0}};
+    return ecuio_session_clear_diagnostics_set(session, &target, 1, flags);
+}
+
+namespace {
+
+/* A clear request's targets as the call's rules take them: each channel
+ * in the table, once, its reserved room zero */
+bool clear_targets_valid(const ecuio_session_t* session,
+                         const ecuio_clear_target_t* targets, uint32_t count)
+{
+    uint32_t named = 0;
+    for (uint32_t k = 0; k < count; ++k) {
+        const ecuio_clear_target_t& t = targets[k];
+        if (t.channel >= session->support_count ||
+            t.channel >= ECUIO_MAX_CHANNELS || t.reserved[0] != 0 ||
+            t.reserved[1] != 0 || ((named >> t.channel) & 1u) != 0) {
+            return false;
+        }
+        named |= 1u << t.channel;
+    }
+    return true;
+}
+
+} // namespace
+
+ecuio_status_t
+ecuio_session_clear_diagnostics_set(ecuio_session_t* session,
+                                    const ecuio_clear_target_t* targets,
+                                    uint32_t count, uint32_t flags)
+{
+    if (session == nullptr || targets == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
     if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
-        0) {
+            0 ||
+        count == 0 || count > ECUIO_MAX_CHANNELS) {
         return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
     }
     {
         std::lock_guard<std::mutex> lock(session->support_mutex);
-        if (channel >= session->support_count) {
+        if (!clear_targets_valid(session, targets, count)) {
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
-        const ecuio_channel_diagnostics_t& d = session->diagnostics[channel];
-        if ((d.flags & ECUIO_DIAG_COMPLETE) == 0 ||
-            (d.flags & ECUIO_DIAG_CLEARING) != 0 ||
-            d.generation != generation) {
+        for (uint32_t k = 0; k < count; ++k) {
+            if (ecuio_module_part_written(session, targets[k].channel)) {
+                return ecuio_refuse_part_written_held(session,
+                                                      targets[k].channel);
+            }
+        }
+        for (uint32_t k = 0; k < count; ++k) {
+            const ecuio_channel_diagnostics_t& d =
+                session->diagnostics[targets[k].channel];
+            if ((d.flags & ECUIO_DIAG_COMPLETE) == 0 ||
+                (d.flags & ECUIO_DIAG_CLEARING) != 0 ||
+                d.generation != targets[k].generation) {
+                return ECUIO_ERR_REPORT_CHANGED;
+            }
+        }
+    }
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        session->clear_targets[k] = targets[k];
+    }
+    session->clear_count = count;
+    session->clear_flags = flags;
+    session->clear_service = ECUIO_CLEAR_SERVICE;
+    ++session->clear_requests;
+    return ECUIO_OK;
+}
+
+namespace {
+
+/* support_mutex held */
+ecuio_status_t module_clear_gate(const ecuio_session_t* session,
+                                 const ecuio_module_clear_t* targets,
+                                 uint32_t count)
+{
+    uint32_t named = 0;
+    for (uint32_t k = 0; k < count; ++k) {
+        const ecuio_module_clear_t& t = targets[k];
+        if (t.channel >= session->support_count ||
+            t.channel >= ECUIO_MAX_CHANNELS || t.reserved != 0 ||
+            t.group > ECUIO_MODULE_CLEAR_ALL ||
+            ((named >> t.channel) & 1u) != 0 ||
+            t.channel >= session->codes.reports.size()) {
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+        named |= 1u << t.channel;
+        if (isotp_functional_id(session->module_tx[t.channel])) {
+            ecuio_detail_set("a module's own clear goes to its physical ID: "
+                             "channel %u is functional",
+                             static_cast<unsigned>(t.channel));
+            return ECUIO_ERR_INVALID_ARGUMENT;
+        }
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        if (ecuio_module_part_written(session, targets[k].channel)) {
+            return ecuio_refuse_part_written_held(session, targets[k].channel);
+        }
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        const ecuio_module_codes_t& r =
+            session->codes.reports[targets[k].channel];
+        if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
+            (r.flags & ECUIO_MODULE_CODES_CLEARING) != 0 ||
+            r.generation != targets[k].generation) {
             return ECUIO_ERR_REPORT_CHANGED;
         }
     }
-    /* The generation and flags first: a worker that sees the count moved
-     * reads them */
-    session->clear_generation[channel].store(generation);
-    session->clear_flags[channel].store(flags);
-    session->clear_requests[channel].fetch_add(1);
+    return ECUIO_OK;
+}
+
+} // namespace
+
+ecuio_status_t
+ecuio_session_clear_module_codes(ecuio_session_t* session,
+                                 const ecuio_module_clear_t* targets,
+                                 uint32_t count, uint32_t flags)
+{
+    if (session == nullptr || targets == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (session->closed.load()) {
+        return ECUIO_ERR_SESSION_CLOSED;
+    }
+    if ((flags & ~(ECUIO_CLEAR_ALLOW_RUNNING | ECUIO_CLEAR_ALLOW_MOVING)) !=
+            0 ||
+        count == 0 || count > ECUIO_MAX_CHANNELS) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (!session->codes.askable) {
+        ecuio_detail_set("this session sends no requests: it can't clear a "
+                         "module's codes");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> clear(session->clear_mutex);
+    if (const ecuio_status_t busy = ecuio_clear_run_busy(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        const ecuio_status_t st = module_clear_gate(session, targets, count);
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
+    if (const ecuio_status_t busy = ecuio_clear_pending(session);
+        busy != ECUIO_OK) {
+        return busy;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        session->clear_targets[k] = {
+            targets[k].channel, targets[k].generation, {0, 0}};
+        session->clear_groups[k] = targets[k].group;
+    }
+    session->clear_count = count;
+    session->clear_flags = flags;
+    session->clear_service = ECUIO_CLEAR_UDS_SERVICE;
+    ++session->clear_requests;
     return ECUIO_OK;
 }
 

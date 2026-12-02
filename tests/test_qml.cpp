@@ -30,6 +30,8 @@
 #include <QUrl>
 #include <QWindow>
 #include <QtQuickTest>
+#include <QtGui/qtestsupport_gui.h>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <ecuio/plugin.h>
 
@@ -100,10 +102,10 @@ class Harness : public QObject
     Q_PROPERTY(QUrl obdbFixture READ obdbFixture CONSTANT)
 
 public:
-    QString replayFixtures() const { return QStringLiteral(ECUIO_REPLAY_FIXTURES); }
+    QString replayFixtures() const { return QString::fromStdString(ECUIO_REPLAY_FIXTURES); }
     QString recordingFixtures() const
     {
-        return QStringLiteral(ECUIO_RECORDING_FIXTURES);
+        return QString::fromStdString(ECUIO_RECORDING_FIXTURES);
     }
 
     // The shared layout corpus (tests/data/layouts, which havne-cli's
@@ -112,7 +114,7 @@ public:
     Q_INVOKABLE QStringList layoutCases() const
     {
         QStringList names;
-        const QStringList files = QDir(QStringLiteral(ECUIO_LAYOUT_CORPUS))
+        const QStringList files = QDir(QString::fromStdString(ECUIO_LAYOUT_CORPUS))
                                       .entryList({QStringLiteral("*.expect.json")},
                                                  QDir::Files, QDir::Name);
         for (const QString& f : files) {
@@ -122,19 +124,19 @@ public:
     }
     Q_INVOKABLE QUrl layoutUrl(const QString& name, const QString& ext) const
     {
-        return QUrl::fromLocalFile(QStringLiteral(ECUIO_LAYOUT_CORPUS "/") + name +
+        return QUrl::fromLocalFile(QString::fromStdString(ECUIO_LAYOUT_CORPUS + "/") + name +
                                    QLatin1Char('.') + ext);
     }
 
     QUrl obdbFixture() const
     {
-        return QUrl::fromLocalFile(QStringLiteral(ECUIO_OBDB_FIXTURE));
+        return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
     }
 
     QString fakeDllPath() const
     {
-#ifdef FAKE_J2534_DLL_PATH
-        return QStringLiteral(FAKE_J2534_DLL_PATH);
+#ifdef _WIN32
+        return QString::fromUtf8(FAKE_J2534_DLL_PATH);
 #else
         return {};
 #endif
@@ -182,19 +184,29 @@ public:
                    : QString();
     }
 
-    // A left click on item at (x, y), its press stamped stampMs and its
-    // release a millisecond later, delivered at once. Qt Quick Test's own
-    // clicks add the double-click interval to their stamps after each
-    // release; with these, two clicks stamped close can arrive a slow
-    // frame apart, as a phone's taps do behind one
+    // A click (a tap with touch) at (x, y) stamped stampMs, its release a
+    // millisecond later, delivered at once: two stamped close can arrive a
+    // slow frame apart, as a phone's taps do
     Q_INVOKABLE void clickStamped(QQuickItem* item, qreal x, qreal y,
-                                  int stampMs)
+                                  int stampMs, bool touch = false)
     {
         QQuickWindow* window = item ? item->window() : nullptr;
         if (!window)
             return;
         const QPointF at = item->mapToScene(QPointF(x, y));
         const QPointF global = window->mapToGlobal(at);
+        if (touch) {
+            static QPointingDevice* device = QTest::createTouchDevice();
+            QWindowSystemInterface::TouchPoint point;
+            point.area = QRectF(global.x() - 2, global.y() - 2, 4, 4);
+            for (auto s : {QEventPoint::Pressed, QEventPoint::Released}) {
+                point.state = s;
+                QWindowSystemInterface::handleTouchEvent<
+                    QWindowSystemInterface::SynchronousDelivery>(
+                    window, ulong(stampMs++), device, {point});
+            }
+            return;
+        }
         qt_handleMouseEvent(window, at, global, Qt::LeftButton, Qt::LeftButton,
                             QEvent::MouseButtonPress, Qt::NoModifier, stampMs);
         qt_handleMouseEvent(window, at, global, Qt::NoButton, Qt::LeftButton,
@@ -430,7 +442,7 @@ public:
                                          const QString& name)
     {
         const QString base =
-            QStringLiteral(ECUIO_IMPORT_FIXTURES "/csv/") + logger;
+            QString::fromStdString(ECUIO_IMPORT_FIXTURES + "/csv/") + logger;
         QFile mapFile(base + QStringLiteral("/map.json"));
         if (!mapFile.open(QIODevice::ReadOnly)) {
             return {};
@@ -482,7 +494,7 @@ public:
     {
         QStringList out;
         const QString tail = QStringLiteral(".expect.json");
-        const QStringList names = QDir(QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS))
+        const QStringList names = QDir(QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS))
                                       .entryList({QStringLiteral("*") + tail},
                                                  QDir::Files, QDir::Name);
         for (const QString& name : names) {
@@ -493,7 +505,7 @@ public:
     Q_INVOKABLE QString vehicleBookText(const QString& name,
                                         const QString& ext) const
     {
-        QFile f(QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS "/") + name +
+        QFile f(QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/") + name +
                 QLatin1Char('.') + ext);
         return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll())
                                            : QString();
@@ -645,11 +657,8 @@ private:
 
     static QString havneCli()
     {
-#ifdef HAVNE_CLI_PATH
-        return QStringLiteral(HAVNE_CLI_PATH);
-#else
-        return {};
-#endif
+        const char* path = std::getenv("HAVNE_CLI_PATH");
+        return path != nullptr ? QString::fromUtf8(path) : QString();
     }
 
     // Why the emulator gave no port line: still running, never started,
@@ -704,7 +713,7 @@ private:
 // example plugin one vehicle picked
 void stageOldStores(const QString& settingsDir)
 {
-    const QDir from(QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS "/signals"));
+    const QDir from(QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/signals"));
     const QString to = settingsDir + QStringLiteral("/signals");
     QDir().mkpath(to);
     const QStringList names =
@@ -723,7 +732,7 @@ void stageOldStores(const QString& settingsDir)
             out.write(bytes);
         }
     }
-    QFile book(QStringLiteral(ECUIO_VEHICLEBOOK_CORPUS "/two-vehicles.json"));
+    QFile book(QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/two-vehicles.json"));
     QSettings prefs;
     if (book.open(QIODevice::ReadOnly)) {
         prefs.setValue(QStringLiteral("vehicles/document"),
@@ -884,6 +893,13 @@ private:
 
 }  // namespace
 
-QUICK_TEST_MAIN_WITH_SETUP(app, Setup)
+int main(int argc, char** argv)
+{
+    QTEST_SET_MAIN_SOURCE_PATH
+    Setup setup;
+    const std::string sourceDir = ECUIO_QML_TESTS;
+    return quick_test_main_with_setup(argc, argv, "app", sourceDir.c_str(),
+                                      &setup);
+}
 
 #include "test_qml.moc"

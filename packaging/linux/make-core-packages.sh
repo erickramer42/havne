@@ -23,13 +23,15 @@
 #     file's time, dpkg-deb's and tar's
 #   - order, owners and modes set, never the build machine's
 # Checks: the USDT probes are in (ADR-0034 section 4), the build ID and debug
-# link match, no internal header ships, and no file holds a build path.
+# link match, no internal header ships, no file holds a build path, and
+# with GLIBC_MAX set no shipped binary needs a later GLIBC_ version.
 #
 # Usage: packaging/linux/make-core-packages.sh <version> [build dir] [out dir]
 #   build dir  default build-packages, configured afresh each run
 #   out dir    default dist
 # Environment:
 #   SOURCE_DATE_EPOCH  default: git log -1 --format=%ct
+#   GLIBC_MAX          e.g. 2.35: fail when a binary needs a later glibc
 # Needs cmake, ninja, gcc, binutils, dpkg-dev and systemtap-sdt-dev.
 # Run from the repository root.
 
@@ -41,7 +43,7 @@ die() { echo "make-core-packages: $*" >&2; exit 1; }
 version=$1 build=${2:-build-packages} out=${3:-dist}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+)?$ ]] || die "$version is not X.Y.Z or X.Y.Z-<suffix>"
 [ -f core/include/ecuio/core.h ] || die "run from the repository root"
-for t in cmake ninja objcopy strip readelf dpkg-deb dpkg-shlibdeps tar gzip strings; do
+for t in cmake ninja objcopy objdump strip readelf dpkg-deb dpkg-shlibdeps tar gzip strings; do
     command -v "$t" > /dev/null || die "no $t (Ubuntu: sudo apt install cmake ninja-build binutils dpkg-dev)"
 done
 
@@ -154,6 +156,20 @@ Auto-Built-Package: debug-symbols
 Build-Ids: $id
 Description: debug symbols for havne-core
 EOF
+
+if [ -n "${GLIBC_MAX:-}" ]; then
+    later() { [ "$(printf '%s
+%s
+' "$1" "$2" | sort -V | tail -n 1)" != "$1" ]; }
+    need=0 needer=
+    while IFS= read -r -d '' f; do
+        v=$({ objdump -T "$f" 2>/dev/null || true; } | { grep -o 'GLIBC_[0-9][0-9.]*' || true; }             | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
+        if [ -n "$v" ] && later "$need" "$v"; then need=$v needer=${f#"$stage"/}; fi
+    done < <(find "$debroot" "$tarroot" -type f -print0)
+    [ "$need" != 0 ] || die "no shipped file names a GLIBC_ version: is objdump there?"
+    later "$GLIBC_MAX" "$need" && die "$needer needs GLIBC_$need, past GLIBC_MAX $GLIBC_MAX"
+    echo "glibc: $need at most ($needer), GLIBC_MAX $GLIBC_MAX"
+fi
 
 # Modes, times and order are the tree's own, never the machine's
 for root in "$debroot" "$dbgroot" "$tarroot"; do

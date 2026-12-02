@@ -8,13 +8,15 @@ from ctypes import (CFUNCTYPE, POINTER, Structure, Union, c_bool, c_char, c_char
                     c_size_t, c_uint, c_uint8, c_uint16, c_uint32, c_uint64,
                     c_void_p)
 
-HEADERS = ('conditions.h', 'core.h', 'j2534.h', 'obdb.h', 'plugin.h', 'profile.h', 'queue.h', 'recording.h', 'serial.h', 'signals.h', 'sim.h', 'socketcan.h', 'stream.h', 'vin.h',)
+HEADERS = ('conditions.h', 'core.h', 'dump.h', 'j2534.h', 'obdb.h', 'operation.h', 'plugin.h', 'profile.h', 'queue.h', 'recording.h', 'serial.h', 'signals.h', 'sim.h', 'socketcan.h', 'stream.h', 'vin.h',)
 
 # --- constants: the ECUIO_ macros, then the enumerators ---------------
 ECUIO_ABSENT_AFTER_FRAMES = 3
 ECUIO_ALERT_DANGER = 2
 ECUIO_ALERT_NONE = 0
 ECUIO_ALERT_WARNING = 1
+ECUIO_AWAKE_SYSTEM = 1
+ECUIO_AWAKE_WHY_MAX = 128
 ECUIO_BACKEND_ELM327 = 5
 ECUIO_BACKEND_J2534_INPROC = 2
 ECUIO_BACKEND_J2534_SURROGATE = 3
@@ -45,6 +47,10 @@ ECUIO_CAN_STATE_SLEEPING = 6
 ECUIO_CAN_STATE_STOPPED = 5
 ECUIO_CAN_STATE_UNKNOWN = 0
 ECUIO_CAN_UP = 1
+ECUIO_CHANNEL_NO_READS = 1
+ECUIO_CHANNEL_SESSION_DEFAULT = 1
+ECUIO_CHANNEL_SESSION_EXTENDED = 3
+ECUIO_CHANNEL_SESSION_NONE = 0
 ECUIO_CHECK_ASLEEP = 7
 ECUIO_CHECK_DEFAULT_GAP_US = 0xf4240
 ECUIO_CHECK_DEFAULT_RATE_DROP_X100 = 0x3e8
@@ -66,6 +72,9 @@ ECUIO_CLEAR_CLEARED = 1
 ECUIO_CLEAR_ENGINE_RUNNING = 4
 ECUIO_CLEAR_MOVING = 7
 ECUIO_CLEAR_NONE = 0
+ECUIO_CLEAR_NOT_EMISSIONS = 9
+ECUIO_CLEAR_NOT_OPENED = 10
+ECUIO_CLEAR_NOT_READ = 11
 ECUIO_CLEAR_NO_ENGINE_SPEED = 5
 ECUIO_CLEAR_NO_VEHICLE_SPEED = 8
 ECUIO_CLEAR_REFUSED = 2
@@ -135,6 +144,87 @@ ECUIO_CONDITION_WHY_NO_CHECK = 7
 ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
+ECUIO_CONFIRM_CLEAR = 0x200
+ECUIO_CONFIRM_CLEAR_EVERY = 0x400
+ECUIO_CONFIRM_CLEAR_MODULES = 0x1000
+ECUIO_CONFIRM_DUMP = 2
+ECUIO_CONFIRM_FLASH = 3
+ECUIO_CONFIRM_RECOVERY = 6
+ECUIO_CONFIRM_REPEAT = 0x100
+ECUIO_CONFIRM_RESTORE_COPY = 4
+ECUIO_CONFIRM_RESTORE_FILE = 5
+ECUIO_CONFIRM_ROUTINE = 0x800
+ECUIO_CONFIRM_UNLOCK = 1
+ECUIO_CONSENT_LINE_ACTION = 1
+ECUIO_CONSENT_LINE_AGAIN_READS = 37
+ECUIO_CONSENT_LINE_AGAIN_TALKS = 36
+ECUIO_CONSENT_LINE_AGAIN_TEXT = 35
+ECUIO_CONSENT_LINE_AGAIN_WRITES = 38
+ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
+ECUIO_CONSENT_LINE_ALLOW_READ = 33
+ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
+ECUIO_CONSENT_LINE_BRICKED = 13
+ECUIO_CONSENT_LINE_CLEAR_EVERY = 40
+ECUIO_CONSENT_LINE_CLEAR_MODULE = 39
+ECUIO_CONSENT_LINE_CLEAR_MODULES = 42
+ECUIO_CONSENT_LINE_CLOSING_ROUTINE = 41
+ECUIO_CONSENT_LINE_COPYRIGHT = 23
+ECUIO_CONSENT_LINE_COPY_DATA = 22
+ECUIO_CONSENT_LINE_DRY_RUN_LIMITS = 25
+ECUIO_CONSENT_LINE_EMISSIONS = 8
+ECUIO_CONSENT_LINE_EMISSIONS_READ = 9
+ECUIO_CONSENT_LINE_ENGINE_STATE = 19
+ECUIO_CONSENT_LINE_HAVNE_1 = 1
+ECUIO_CONSENT_LINE_HAVNE_2 = 2
+ECUIO_CONSENT_LINE_HAVNE_3 = 3
+ECUIO_CONSENT_LINE_HAVNE_4 = 4
+ECUIO_CONSENT_LINE_HAVNE_5 = 5
+ECUIO_CONSENT_LINE_LOCKOUT = 20
+ECUIO_CONSENT_LINE_LOCKOUT_COUNT = 27
+ECUIO_CONSENT_LINE_MONITORS = 10
+ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION = 7
+ECUIO_CONSENT_LINE_NO_UNDO = 14
+ECUIO_CONSENT_LINE_OWN_RISK = 26
+ECUIO_CONSENT_LINE_POWER = 15
+ECUIO_CONSENT_LINE_POWER_READ = 16
+ECUIO_CONSENT_LINE_RECOVERY = 28
+ECUIO_CONSENT_LINE_RESTORE_LIMITS = 21
+ECUIO_CONSENT_LINE_RESTRAINTS = 12
+ECUIO_CONSENT_LINE_ROAD_USE = 24
+ECUIO_CONSENT_LINE_STABILITY = 11
+ECUIO_CONSENT_LINE_TITLE_CONVERSATION = 29
+ECUIO_CONSENT_LINE_TITLE_READ = 30
+ECUIO_CONSENT_LINE_TITLE_WRITE = 31
+ECUIO_CONSENT_LINE_WARRANTY = 17
+ECUIO_CONSENT_LINE_WARRANTY_READ = 18
+ECUIO_CONSENT_LINE_WRITE_ON_ASK = 6
+ECUIO_CONSENT_PART_ALLOW = 2
+ECUIO_CONSENT_PART_TITLE = 1
+ECUIO_CONSENT_RECORD_FILE = 1
+ECUIO_CONSENT_SET_CONVERSATION = 1
+ECUIO_CONSENT_SET_READ = 2
+ECUIO_CONSENT_SET_WRITE = 4
+ECUIO_CONSENT_TEXT_VERSION = 2
+ECUIO_CONVERSATION_DECLINED = 3
+ECUIO_CONVERSATION_ENDED = 5
+ECUIO_CONVERSATION_FAULTED = 4
+ECUIO_CONVERSATION_FAULT_BEGIN = 4
+ECUIO_CONVERSATION_FAULT_BOUND = 6
+ECUIO_CONVERSATION_FAULT_BUDGET = 1
+ECUIO_CONVERSATION_FAULT_BUFFER = 3
+ECUIO_CONVERSATION_FAULT_CHANNEL = 12
+ECUIO_CONVERSATION_FAULT_DOOR = 9
+ECUIO_CONVERSATION_FAULT_KEY = 10
+ECUIO_CONVERSATION_FAULT_LENGTH = 5
+ECUIO_CONVERSATION_FAULT_NONE = 0
+ECUIO_CONVERSATION_FAULT_SERVICE = 7
+ECUIO_CONVERSATION_FAULT_TRAP = 2
+ECUIO_CONVERSATION_FAULT_UNDECLARED = 8
+ECUIO_CONVERSATION_FAULT_WINDOW = 11
+ECUIO_CONVERSATION_NONE = 0
+ECUIO_CONVERSATION_NOT_KEPT = 1
+ECUIO_CONVERSATION_TALKING = 2
+ECUIO_CONVERSATION_UNBEGUN = 1
 ECUIO_CSV_GUESS_DECIMAL_COMMA = 2
 ECUIO_CSV_GUESS_PREAMBLE = 4
 ECUIO_CSV_GUESS_TIME_NUMBERS = 8
@@ -163,6 +253,7 @@ ECUIO_DIAG_MAX_DTCS = 32
 ECUIO_DIAG_MAX_FREEZE = 16
 ECUIO_DIAG_MAX_MONITORS = 12
 ECUIO_DIAG_MIL_ON = 4
+ECUIO_DIAG_NOT_OPENED = 0x400
 ECUIO_DIAG_PENDING = 1
 ECUIO_DIAG_PERMANENT = 2
 ECUIO_DIAG_READINESS = 2
@@ -181,6 +272,52 @@ ECUIO_DROP_ACCESS = 4
 ECUIO_DROP_BITMAP = 1
 ECUIO_DROP_NOT_SUPPORTED = 2
 ECUIO_DROP_SERVICE = 3
+ECUIO_DTC_FORMAT_ISO11992 = 3
+ECUIO_DTC_FORMAT_ISO14229 = 1
+ECUIO_DTC_FORMAT_J1939 = 2
+ECUIO_DTC_FORMAT_J2012 = 0
+ECUIO_DTC_FORMAT_J2012_WWH = 4
+ECUIO_DTC_STATUS_CONFIRMED = 8
+ECUIO_DTC_STATUS_FAILED_SINCE_CLEAR = 32
+ECUIO_DTC_STATUS_FAILED_THIS_CYCLE = 2
+ECUIO_DTC_STATUS_LAMP = 128
+ECUIO_DTC_STATUS_NOT_DONE_SINCE_CLEAR = 16
+ECUIO_DTC_STATUS_NOT_DONE_THIS_CYCLE = 64
+ECUIO_DTC_STATUS_PENDING = 4
+ECUIO_DTC_STATUS_TEST_FAILED = 1
+ECUIO_DTC_UDS_TEXT_LEN = 10
+ECUIO_DUMP_ENTRY_NAME_CUT = 1
+ECUIO_DUMP_ENTRY_NAME_MAX = 0x100
+ECUIO_DUMP_EXPORT_IMAGE = 2
+ECUIO_DUMP_EXPORT_RESTORE = 1
+ECUIO_DUMP_FORMAT = 1
+ECUIO_DUMP_HAS_CALID = 1
+ECUIO_DUMP_HAS_CVN = 2
+ECUIO_DUMP_HAS_KMH = 8
+ECUIO_DUMP_HAS_OBD = 32
+ECUIO_DUMP_HAS_RPM = 4
+ECUIO_DUMP_HAS_VOLTS = 1
+ECUIO_DUMP_HAS_VOLTS_MIN = 2
+ECUIO_DUMP_HEADER_BYTES = 128
+ECUIO_DUMP_IDENT_MAX = 64
+ECUIO_DUMP_IMAGE_MAX = 0x4000000
+ECUIO_DUMP_KIND_READ = 1
+ECUIO_DUMP_MAX_CALIBRATIONS = 8
+ECUIO_DUMP_MAX_IDENTS = 8
+ECUIO_DUMP_MAX_RANGES = 64
+ECUIO_DUMP_NAME_MAX = 96
+ECUIO_DUMP_PARKED_TICK = 16
+ECUIO_DUMP_RECORD_MAX = 0x10000
+ECUIO_DUMP_ROLE_BASE = 3
+ECUIO_DUMP_ROLE_HARDWARE = 1
+ECUIO_DUMP_ROLE_SOFTWARE = 2
+ECUIO_DUMP_SESSION_EXTENDED = 3
+ECUIO_DUMP_SESSION_PROGRAMMING = 2
+ECUIO_DUMP_STATE_COPY = 1
+ECUIO_DUMP_STATE_INVALID = 3
+ECUIO_DUMP_STATE_UNFINISHED = 2
+ECUIO_DUMP_STEP_READ = 1
+ECUIO_DUMP_STEP_UPLOAD = 2
 ECUIO_ENGINE_START_RPM = 0x1f4
 ECUIO_ENGINE_STOPPED_RPM = 100
 ECUIO_ENUM_LABEL_MAX = 27
@@ -193,10 +330,11 @@ ECUIO_EVAL_WHY_STALE = 2
 ECUIO_EXPORT_CSV = 2
 ECUIO_EXPORT_FOLDER = 1
 ECUIO_EXPORT_LEFT_OUT_ACTIVITY = 3
-ECUIO_EXPORT_LEFT_OUT_COUNT = 5
+ECUIO_EXPORT_LEFT_OUT_COUNT = 6
 ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION = 0
 ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES = 2
 ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE = 1
+ECUIO_EXPORT_LEFT_OUT_VIN_MASKED = 5
 ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED = 4
 ECUIO_EXPORT_PCAPNG = 3
 ECUIO_EXPORT_RAW = 1
@@ -205,6 +343,7 @@ ECUIO_EXPR_REF_LEN = 64
 ECUIO_FOCUS_DEFAULT_PICK = 1
 ECUIO_FOCUS_MIN_SWEEP_MAX_MS = 0xea60
 ECUIO_FRAME_DATA_MAX = 0x1000
+ECUIO_FRAME_FLAG_ACCESS_CUT = 0x400
 ECUIO_FRAME_FLAG_BITRATE_SWITCH = 8
 ECUIO_FRAME_FLAG_ERROR = 16
 ECUIO_FRAME_FLAG_EXTENDED = 1
@@ -242,29 +381,137 @@ ECUIO_J2534_DLL_PATH_LEN = 0x100
 ECUIO_J2534_MAX_VENDORS = 16
 ECUIO_J2534_VENDOR_NAME_LEN = 64
 ECUIO_MAX_CHANNELS = 32
+ECUIO_MERGE_BASE_MODULES = 2
+ECUIO_MERGE_BASE_OBD2 = 1
+ECUIO_MERGE_MAX_PARTS = 16
+ECUIO_MODULE_BASE = 1
+ECUIO_MODULE_CLEAR_ALL = 0xffffff
+ECUIO_MODULE_CODES_ASKABLE = 1
+ECUIO_MODULE_CODES_CLEARING = 32
+ECUIO_MODULE_CODES_CLEAR_KMH = 128
+ECUIO_MODULE_CODES_CLEAR_RPM = 64
+ECUIO_MODULE_CODES_COMPLETE = 4
+ECUIO_MODULE_CODES_FORMAT = 8
+ECUIO_MODULE_CODES_MASK_DEFAULT = 175
+ECUIO_MODULE_CODES_MAX = 128
+ECUIO_MODULE_CODES_NOT_OPENED = 16
+ECUIO_MODULE_CODES_READING = 2
 ECUIO_MODULE_MAX_REQUESTS = 0x400
+ECUIO_MODULE_NO_READS = 2
+ECUIO_MODULE_REASON_CONVERSATION = 4
+ECUIO_MODULE_REASON_RANGE = 1
+ECUIO_MODULE_REASON_READ = 2
+ECUIO_MODULE_REASON_VISIT = 8
 ECUIO_MONITOR_COMPLETE = 1
 ECUIO_MONITOR_CYCLE_COMPLETE = 4
 ECUIO_MONITOR_CYCLE_ENABLED = 2
+ECUIO_NOTE_BESIDE_BASE = 4
+ECUIO_NOTE_KEY_TAKEN = 3
+ECUIO_NOTE_MODULE_LEFT_OUT = 6
+ECUIO_NOTE_MODULE_RENAMED = 5
+ECUIO_NOTE_PART_LEFT_OUT = 7
+ECUIO_NOTE_REPLACED_BY_ADDRESS = 1
+ECUIO_NOTE_REPLACED_BY_KEY = 2
+ECUIO_NOTE_SESSION_OVERRULED = 9
+ECUIO_NOTE_SESSION_STANDARD = 10
+ECUIO_NOTE_SIGNAL_LEFT_OUT = 8
+ECUIO_NOTE_TEXT_LEN = 0x180
 ECUIO_OBDB_ALONE = 1
 ECUIO_OBDB_MAX_BYTES = 0x100000
 ECUIO_OBDB_NOTE_CHANGED = 1
 ECUIO_OBDB_NOTE_CONVERTED = 0
 ECUIO_OBDB_NOTE_FILE = 3
 ECUIO_OBDB_NOTE_SKIPPED = 2
+ECUIO_OPERATION_BATTERY_SUPPORT = 4
+ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION = 0x800
+ECUIO_OPERATION_CHECK_DFI_CLAIMED = 0x400
+ECUIO_OPERATION_CHECK_IDENT_MATCHED = 0x2000
+ECUIO_OPERATION_CHECK_IDENT_UNCHECKED = 0x1000
+ECUIO_OPERATION_CHECK_IDENT_UNREAD = 0x200
+ECUIO_OPERATION_CHECK_KMH = 2
+ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE = 64
+ECUIO_OPERATION_CHECK_ON_BATTERY = 128
+ECUIO_OPERATION_CHECK_OWN_RESTORE = 0x4000
+ECUIO_OPERATION_CHECK_RPM = 1
+ECUIO_OPERATION_CHECK_VOLTS = 4
+ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU = 8
+ECUIO_OPERATION_CHECK_VOLTS_HIGH = 32
+ECUIO_OPERATION_CHECK_VOLTS_LOW = 16
+ECUIO_OPERATION_CHECK_VOLTS_SAG = 0x100
+ECUIO_OPERATION_CLASS_READ = 1
+ECUIO_OPERATION_CLASS_WRITE = 2
+ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
+ECUIO_OPERATION_CLOSING_MODULES = 2
+ECUIO_OPERATION_END_BAD_REPLY = 11
+ECUIO_OPERATION_END_CANCELED = 2
+ECUIO_OPERATION_END_CHECK_FAILED = 17
+ECUIO_OPERATION_END_DIFFER = 5
+ECUIO_OPERATION_END_ENGINE_RUNNING = 12
+ECUIO_OPERATION_END_FILE = 10
+ECUIO_OPERATION_END_IDENTITY_CHANGED = 6
+ECUIO_OPERATION_END_IDENTITY_UNMATCHED = 20
+ECUIO_OPERATION_END_LINK_LOST = 9
+ECUIO_OPERATION_END_MOVING = 13
+ECUIO_OPERATION_END_NONE = 0
+ECUIO_OPERATION_END_NO_ANSWER = 4
+ECUIO_OPERATION_END_RECOVERED = 19
+ECUIO_OPERATION_END_RECOVERY_NEEDED = 18
+ECUIO_OPERATION_END_REFUSED = 3
+ECUIO_OPERATION_END_SAVED = 1
+ECUIO_OPERATION_END_SESSION_LOST = 8
+ECUIO_OPERATION_END_UNLOCK_REFUSED = 7
+ECUIO_OPERATION_END_VOLTAGE_HIGH = 15
+ECUIO_OPERATION_END_VOLTAGE_LOW = 14
+ECUIO_OPERATION_END_WRITTEN = 16
+ECUIO_OPERATION_FLASH_OVERWRITE_SAFE = 1
+ECUIO_OPERATION_FLASH_RESTORE = 2
+ECUIO_OPERATION_FLASH_RESTORE_ONLY = 4
+ECUIO_OPERATION_KIND_DUMP = 1
+ECUIO_OPERATION_KIND_FLASH = 3
+ECUIO_OPERATION_KIND_KERNEL_READ = 2
+ECUIO_OPERATION_LEAVE_DEFAULT = 1
+ECUIO_OPERATION_LEAVE_RESET = 2
+ECUIO_OPERATION_MAY_CLEAR = 64
+ECUIO_OPERATION_MAY_UNLOCK = 1
+ECUIO_OPERATION_OWN_RESTORE = 32
+ECUIO_OPERATION_PARKED = 2
+ECUIO_OPERATION_PHASE_CHECKING = 1
+ECUIO_OPERATION_PHASE_COMPARING = 5
+ECUIO_OPERATION_PHASE_DONE = 8
+ECUIO_OPERATION_PHASE_ERASING = 9
+ECUIO_OPERATION_PHASE_LEAVING = 7
+ECUIO_OPERATION_PHASE_NONE = 0
+ECUIO_OPERATION_PHASE_PRECONDITIONS = 2
+ECUIO_OPERATION_PHASE_READING = 4
+ECUIO_OPERATION_PHASE_SAVING = 6
+ECUIO_OPERATION_PHASE_UNLOCKING = 3
+ECUIO_OPERATION_PHASE_VERIFYING = 11
+ECUIO_OPERATION_PHASE_WRITING = 10
+ECUIO_OPERATION_RAW_IMAGE = 16
+ECUIO_OPERATION_RECOVER = 8
+ECUIO_PART_PLUGIN = 1
 ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
+ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
 ECUIO_PLUGIN_FIXTURES_FORMAT = 1
 ECUIO_PLUGIN_FORMAT = 1
-ECUIO_PLUGIN_FORMAT_MAX = 2
+ECUIO_PLUGIN_FORMAT_MAX = 3
+ECUIO_PLUGIN_IDENT_BOOT = 1
 ECUIO_PLUGIN_ID_MAX = 31
 ECUIO_PLUGIN_KEY_MAX = 58
 ECUIO_PLUGIN_LINEAGE_LEN = 32
 ECUIO_PLUGIN_MANIFEST_MAX = 0x100000
+ECUIO_PLUGIN_MAX_CLOSING_STEPS = 4
 ECUIO_PLUGIN_MAX_FILES = 64
 ECUIO_PLUGIN_MAX_FIXTURES = 16
+ECUIO_PLUGIN_MAX_IDENTS = 8
 ECUIO_PLUGIN_MAX_LEVELS = 32
+ECUIO_PLUGIN_MAX_OPERATIONS = 8
+ECUIO_PLUGIN_MAX_OPTION = 16
 ECUIO_PLUGIN_MAX_PAGES = 16
+ECUIO_PLUGIN_MAX_SECTORS = 64
 ECUIO_PLUGIN_MAX_SERVICES = 16
+ECUIO_PLUGIN_MAX_STARTS = 8
+ECUIO_PLUGIN_MAX_STEPS = 64
 ECUIO_PLUGIN_MAX_SUBS = 14
 ECUIO_PLUGIN_MAX_VALUES = 0x1000
 ECUIO_PLUGIN_MAX_VARIANTS = 32
@@ -272,9 +519,15 @@ ECUIO_PLUGIN_PACKAGE_MAX = 0x1000000
 ECUIO_PLUGIN_PAGE_DESKTOP = 2
 ECUIO_PLUGIN_PAGE_MAX_BYTES = 0x141e0
 ECUIO_PLUGIN_PAGE_PHONE = 1
+ECUIO_PLUGIN_PASS_MAX = 4
 ECUIO_PLUGIN_PATH_MAX = 127
+ECUIO_PLUGIN_PUBLISHER_CONTACT_MAX = 255
+ECUIO_PLUGIN_PUBLISHER_LICENSE_MAX = 63
+ECUIO_PLUGIN_PUBLISHER_NAME_MAX = 127
+ECUIO_PLUGIN_TERMS_MAX = 0x10000
 ECUIO_PLUGIN_TIER_CONVERSATION = 2
 ECUIO_PLUGIN_TIER_DATA = 1
+ECUIO_PLUGIN_TIER_OPERATION = 4
 ECUIO_PLUGIN_VARIANT_ID_MAX = 24
 ECUIO_PROFILE_MAX_REQUESTS = 0x400
 ECUIO_PROFILE_NAME_MAX = 63
@@ -306,6 +559,7 @@ ECUIO_RECORDING_FORMAT_KEYS = 4
 ECUIO_RECORDING_FORMAT_OLDER = 1
 ECUIO_RECORDING_FORMAT_UNKNOWN = 0
 ECUIO_RECORDING_INFO_CONDITIONS_CUT = 4
+ECUIO_RECORDING_INFO_CONVERSATION = 8
 ECUIO_RECORDING_INFO_FRAMES = 2
 ECUIO_RECORDING_INFO_NO_SUMMARY = 1
 ECUIO_RECORDING_MAX_CONDITION_EVENTS = 0x100000
@@ -330,10 +584,27 @@ ECUIO_RECORDING_STRETCH_CUT_START = 8
 ECUIO_RECORDING_STRETCH_NO_THROTTLE = 4
 ECUIO_RECORDING_STRETCH_PULL = 1
 ECUIO_RECORD_ARMED = 1
+ECUIO_RECOVERY_COPY_PINNED = 1
+ECUIO_RECOVERY_NEEDED = 1
+ECUIO_RECOVERY_NONE = 0
+ECUIO_RECOVERY_NOTHING_ERASED = 2
+ECUIO_RECOVERY_OWN_RESTORE = 16
+ECUIO_RECOVERY_RECOVERED = 3
+ECUIO_RECOVERY_RESTORE = 4
+ECUIO_RECOVERY_RESTORE_RAW = 8
+ECUIO_RECOVERY_UNREADABLE = 2
 ECUIO_REFERENCE_ID = 0
 ECUIO_REFERENCE_KEY = 1
 ECUIO_SERIAL_DEVICE_LEN = 128
 ECUIO_SERIAL_NAME_LEN = 128
+ECUIO_SESSION_IDLE_DEFAULT = 2
+ECUIO_SESSION_IDLE_NONE = 0
+ECUIO_SESSION_IDLE_NOT_ALLOWED = 1
+ECUIO_SESSION_IDLE_NOT_READ = 5
+ECUIO_SESSION_IDLE_OBD_ITEM = 6
+ECUIO_SESSION_IDLE_OFF = 4
+ECUIO_SESSION_IDLE_RETRY = 7
+ECUIO_SESSION_IDLE_STANDARD = 3
 ECUIO_SESSION_INFO_LISTEN_ONLY = 16
 ECUIO_SESSION_INFO_MAX_CHANNELS = 4
 ECUIO_SESSION_INFO_PENDING_OFF = 8
@@ -347,6 +618,10 @@ ECUIO_SESSION_INFO_VBATT = 1
 ECUIO_SESSION_INFO_VERSIONS = 2
 ECUIO_SESSION_LOSSES_MAX = 3
 ECUIO_SESSION_LOSS_WINDOW_MS = 0xea60
+ECUIO_SESSION_SOURCE_CONVERSATION = 3
+ECUIO_SESSION_SOURCE_NONE = 0
+ECUIO_SESSION_SOURCE_SET = 2
+ECUIO_SESSION_SOURCE_URI = 1
 ECUIO_SESSION_STATE_ABANDONED = 5
 ECUIO_SESSION_STATE_ENTERED = 2
 ECUIO_SESSION_STATE_ENTERING = 1
@@ -354,7 +629,7 @@ ECUIO_SESSION_STATE_NOT_ASKED = 0
 ECUIO_SESSION_STATE_REFUSED = 3
 ECUIO_SESSION_STATE_UNANSWERED = 4
 ECUIO_SET_MAX_TABLE = 0x10000
-ECUIO_SIGNAL_FILE_FORMAT = 2
+ECUIO_SIGNAL_FILE_FORMAT = 3
 ECUIO_SIGNAL_FILE_FORMAT_OLDEST = 1
 ECUIO_SIGNAL_FILE_LOAD_SET = 1
 ECUIO_SIGNAL_FILE_MAX_BYTES = 0x100000
@@ -370,21 +645,50 @@ ECUIO_SIGNAL_GROUP_OXYGEN = 4
 ECUIO_SIGNAL_GROUP_VEHICLE = 6
 ECUIO_SIGNAL_KEY_LEN = 32
 ECUIO_SIGNAL_KEY_MAX = 31
+ECUIO_SIGNAL_MODULE_NONE = 0xffffffff
+ECUIO_SIGNAL_PART_NONE = 0xffffffff
 ECUIO_SIGNAL_SET_LAYOUT = 5
 ECUIO_SIGNAL_SET_MAX_BYTES = 0x400000
 ECUIO_SIGNAL_SET_MAX_SIGNALS = 0x4000
 ECUIO_SIM_ALLOW_DESK_BUS = 1
+ECUIO_SIM_CLASS_COUNT = 5
+ECUIO_SIM_CLASS_OTHER = 4
+ECUIO_SIM_CLASS_PROG = 3
+ECUIO_SIM_CLASS_READS = 0
+ECUIO_SIM_CLASS_SESSION = 1
+ECUIO_SIM_CLASS_WRITE = 2
 ECUIO_SIM_FAILED = 1
+ECUIO_SIM_GATEWAY_ALOUD = 64
+ECUIO_SIM_GATEWAY_DELAYED = 4
+ECUIO_SIM_GATEWAY_EXTENDED = 1
+ECUIO_SIM_GATEWAY_KEEP_ANY = 32
+ECUIO_SIM_GATEWAY_NEVER = 8
+ECUIO_SIM_GATEWAY_SECURITY = 16
+ECUIO_SIM_GATEWAY_UNLOCKED = 2
+ECUIO_SIM_GATEWAY_UNSUPPRESSED = 128
 ECUIO_SIM_MAX_REPLIES = 66
 ECUIO_SIM_NOW = -1
 ECUIO_SIM_REPLY_BAD_SEQUENCE = 4
+ECUIO_SIM_REPLY_GATEWAY = 16
 ECUIO_SIM_REPLY_LATE = 2
 ECUIO_SIM_REPLY_PENDING = 1
 ECUIO_SIM_REPLY_STALLED = 8
+ECUIO_SIM_ROUTE_FORWARD = 1
+ECUIO_SIM_ROUTE_GATED = 4
+ECUIO_SIM_ROUTE_GATED_SILENT = 5
+ECUIO_SIM_ROUTE_REFUSE = 2
+ECUIO_SIM_ROUTE_SILENT = 3
 ECUIO_SIM_YIELDED = 2
+ECUIO_SOURCE_MERGED = 2
 ECUIO_SOURCE_SHARE_ALIKE = 1
 ECUIO_SOURCE_TEXT_LEN = 0x208
 ECUIO_SOURCE_TEXT_MAX = 0x200
+ECUIO_STEP_DOWNLOAD = 3
+ECUIO_STEP_READ = 1
+ECUIO_STEP_ROUTINE = 4
+ECUIO_STEP_SESSION_EXTENDED = 3
+ECUIO_STEP_SESSION_PROGRAMMING = 2
+ECUIO_STEP_UPLOAD = 2
 ECUIO_STRETCH_CRUISES = 2
 ECUIO_STRETCH_DEFAULT_CRUISE_FLOOR = 56.32704
 ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US = 0x989680
@@ -398,9 +702,12 @@ ECUIO_STRETCH_DEFAULT_PULL_LOAD_LEVEL = 80.0
 ECUIO_STRETCH_DEFAULT_PULL_RISE = 750.0
 ECUIO_STRETCH_PULLS = 1
 ECUIO_STRETCH_PULL_ENDS_AT_TOP_SPEED = 1
+ECUIO_SUPPORT_CLOSED = 128
 ECUIO_SUPPORT_COMPLETE = 2
+ECUIO_SUPPORT_CONVERSATION = 64
 ECUIO_SUPPORT_EXTENDED = 32
 ECUIO_SUPPORT_MAX_DROPPED = 8
+ECUIO_SUPPORT_NO_ROOM = 0x100
 ECUIO_SUPPORT_PACKED = 8
 ECUIO_SUPPORT_PROBED = 1
 ECUIO_SUPPORT_SCAN_COMPLETE = 4
@@ -432,6 +739,21 @@ ECUIO_TIMING_P999_SAMPLES = 0x3e8
 ECUIO_TIMING_P99_SAMPLES = 100
 ECUIO_UNITS_IMPERIAL = 1
 ECUIO_UNITS_METRIC = 0
+ECUIO_UNLOCK_ALREADY_UNLOCKED = 12
+ECUIO_UNLOCK_BUSY = 10
+ECUIO_UNLOCK_DELAYED = 11
+ECUIO_UNLOCK_ENDED = 6
+ECUIO_UNLOCK_FAILED = 5
+ECUIO_UNLOCK_KEY = 3
+ECUIO_UNLOCK_KEY_TOO_LONG = 9
+ECUIO_UNLOCK_LOST = 7
+ECUIO_UNLOCK_NONE = 0
+ECUIO_UNLOCK_NO_LEVEL = 8
+ECUIO_UNLOCK_REFUSED = 13
+ECUIO_UNLOCK_SEED = 2
+ECUIO_UNLOCK_UNLOCKED = 4
+ECUIO_UNLOCK_WAITING = 1
+ECUIO_URI_PROFILE_RECORDED = 1
 ECUIO_VALIDATE_ERR_BIG_ENDIAN = 12
 ECUIO_VALIDATE_ERR_BIT_LENGTH = 3
 ECUIO_VALIDATE_ERR_BIT_OFFSET = 4
@@ -441,6 +763,7 @@ ECUIO_VALIDATE_ERR_CHANNELS_NULL = -10
 ECUIO_VALIDATE_ERR_CHANNEL_COUNT = -11
 ECUIO_VALIDATE_ERR_CHANNEL_ID = -12
 ECUIO_VALIDATE_ERR_CHANNEL_RESERVED = -26
+ECUIO_VALIDATE_ERR_CHANNEL_SESSION = -27
 ECUIO_VALIDATE_ERR_COMPUTED = 20
 ECUIO_VALIDATE_ERR_COMPUTED_CHAIN = -23
 ECUIO_VALIDATE_ERR_COMPUTED_INPUT = -22
@@ -495,6 +818,8 @@ ECUIO_ERR_RECORDING_FAILED = 18
 ECUIO_ERR_CANCELED = 19
 ECUIO_ERR_IN_USE = 20
 ECUIO_ERR_STREAM_ENDED = 21
+ECUIO_ERR_TOO_SOON = 22
+ECUIO_ERR_CONSENT_REQUIRED = 23
 ECUIO_VALUE_UINT = 0
 ECUIO_VALUE_INT = 1
 ECUIO_VALUE_FLOAT = 2
@@ -508,6 +833,9 @@ ecuio_value_kind_t = c_int
 
 # --- opaque handles and every struct, declared first -------------------
 class ecuio_can_interface_t(Structure):
+    pass
+
+class ecuio_channel_conversation_t(Structure):
     pass
 
 class ecuio_channel_decl_t(Structure):
@@ -529,6 +857,9 @@ class ecuio_check_options_t(Structure):
     pass
 
 class ecuio_check_summary_t(Structure):
+    pass
+
+class ecuio_clear_target_t(Structure):
     pass
 
 class ecuio_computed_t(Structure):
@@ -555,7 +886,19 @@ class ecuio_condition_state_t(Structure):
 class ecuio_condition_term_t(Structure):
     pass
 
+class ecuio_consent_line_t(Structure):
+    pass
+
+class ecuio_consent_record_t(Structure):
+    pass
+
+class ecuio_consent_store_t(Structure):
+    pass
+
 class ecuio_csv_guess_t(Structure):
+    pass
+
+class ecuio_declared_print_t(Structure):
     pass
 
 class ecuio_display_value_t(Structure):
@@ -565,6 +908,27 @@ class ecuio_dropped_request_t(Structure):
     pass
 
 class ecuio_dtc_list_t(Structure):
+    pass
+
+class ecuio_dump_calibration_t(Structure):
+    pass
+
+class ecuio_dump_entry_t(Structure):
+    pass
+
+class ecuio_dump_export_result_t(Structure):
+    pass
+
+class ecuio_dump_ident_t(Structure):
+    pass
+
+class ecuio_dump_info_t(Structure):
+    pass
+
+class ecuio_dump_range_t(Structure):
+    pass
+
+class ecuio_dump_t(Structure):
     pass
 
 class ecuio_enum_entry_t(Structure):
@@ -586,6 +950,9 @@ class ecuio_export_report_t(Structure):
     pass
 
 class ecuio_expr_check_t(Structure):
+    pass
+
+class ecuio_expr_name_t(Structure):
     pass
 
 class ecuio_frame_t(Structure):
@@ -624,6 +991,21 @@ class ecuio_j2534_device_t(Structure):
 class ecuio_j2534_handle_t(Structure):
     pass
 
+class ecuio_merge_options_t(Structure):
+    pass
+
+class ecuio_module_clear_t(Structure):
+    pass
+
+class ecuio_module_code_t(Structure):
+    pass
+
+class ecuio_module_codes_t(Structure):
+    pass
+
+class ecuio_module_recovery_t(Structure):
+    pass
+
 class ecuio_monitor_t(Structure):
     pass
 
@@ -633,16 +1015,52 @@ class ecuio_obdb_note_t(Structure):
 class ecuio_obdb_options_t(Structure):
     pass
 
+class ecuio_operation_request_t(Structure):
+    pass
+
+class ecuio_operation_state_t(Structure):
+    pass
+
 class ecuio_plugin_conversation_ecu_t(Structure):
     pass
 
 class ecuio_plugin_conversation_t(Structure):
     pass
 
+class ecuio_plugin_fingerprint_t(Structure):
+    pass
+
 class ecuio_plugin_info_t(Structure):
     pass
 
+class ecuio_plugin_operation_closing_t(Structure):
+    pass
+
+class ecuio_plugin_operation_flash_t(Structure):
+    pass
+
+class ecuio_plugin_operation_ident_t(Structure):
+    pass
+
+class ecuio_plugin_operation_kernel_t(Structure):
+    pass
+
+class ecuio_plugin_operation_sector_t(Structure):
+    pass
+
+class ecuio_plugin_operation_step_t(Structure):
+    pass
+
+class ecuio_plugin_operation_t(Structure):
+    pass
+
+class ecuio_plugin_operation_timing_t(Structure):
+    pass
+
 class ecuio_plugin_page_t(Structure):
+    pass
+
+class ecuio_plugin_publisher_t(Structure):
     pass
 
 class ecuio_plugin_security_level_t(Structure):
@@ -738,10 +1156,25 @@ class ecuio_signal_gauge_t(Structure):
 class ecuio_signal_key_t(Structure):
     pass
 
+class ecuio_signal_module_t(Structure):
+    pass
+
+class ecuio_signal_note_t(Structure):
+    pass
+
+class ecuio_signal_part_t(Structure):
+    pass
+
 class ecuio_signal_set_t(Structure):
     pass
 
 class ecuio_signal_source_t(Structure):
+    pass
+
+class ecuio_sim_gateway_override_t(Structure):
+    pass
+
+class ecuio_sim_gateway_t(Structure):
     pass
 
 class ecuio_sim_reply_t(Structure):
@@ -797,11 +1230,31 @@ ecuio_can_interface_t._fields_ = [
     ('modes_supported', c_uint32),
     ('reserved', (c_uint32 * 3)),
 ]
+ecuio_channel_conversation_t._fields_ = [
+    ('flags', c_uint32),
+    ('rx_id', c_uint32),
+    ('generation', c_uint32),
+    ('state', c_uint8),
+    ('session', c_uint8),
+    ('fault', c_uint8),
+    ('fault_len', c_uint8),
+    ('fault_bytes', (c_uint8 * 4)),
+    ('level', c_uint8),
+    ('unlock', c_uint8),
+    ('nrc', c_uint8),
+    ('reserved0', c_uint8),
+    ('delay_left_ms', c_uint32),
+    ('words_ended', c_uint32),
+    ('requests', c_uint32),
+    ('failed', c_uint32),
+    ('reserved', (c_uint32 * 6)),
+]
 ecuio_channel_decl_t._fields_ = [
     ('rx_id', c_uint32),
     ('tx_id', c_uint32),
     ('flags', c_uint32),
-    ('reserved', c_uint32),
+    ('session', c_uint8),
+    ('reserved', (c_uint8 * 3)),
 ]
 ecuio_dtc_list_t._fields_ = [
     ('outcome', c_uint8),
@@ -890,7 +1343,10 @@ ecuio_channel_support_t._fields_ = [
     ('session_nrc', c_uint8),
     ('session_entries', c_uint16),
     ('session_lost', c_uint16),
-    ('reserved', (c_uint32 * 2)),
+    ('open_reasons', c_uint16),
+    ('session_source', c_uint8),
+    ('session_idle', c_uint8),
+    ('reserved', (c_uint32 * 1)),
 ]
 ecuio_check_finding_t._fields_ = [
     ('kind', c_uint32),
@@ -917,6 +1373,11 @@ ecuio_check_summary_t._fields_ = [
     ('counts', (c_uint64 * 8)),
     ('torn_rows', c_uint64),
     ('reserved', (c_uint64 * 4)),
+]
+ecuio_clear_target_t._fields_ = [
+    ('channel', c_uint32),
+    ('generation', c_uint32),
+    ('reserved', (c_uint32 * 2)),
 ]
 ecuio_computed_t._fields_ = [
     ('input_ids', (c_uint16 * 4)),
@@ -992,6 +1453,30 @@ ecuio_condition_term_t._fields_ = [
     ('reserved', (c_uint64 * 2)),
     ('references', (ecuio_condition_reference_t * 8)),
 ]
+ecuio_consent_line_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('id', c_uint32),
+    ('flags', c_uint32),
+    ('reserved0', c_uint32),
+    ('key', c_char_p),
+    ('text', c_char_p),
+    ('heading', c_char_p),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_consent_record_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('given_utc', c_uint64),
+    ('id', (c_char * 32)),
+    ('version', (c_char * 16)),
+    ('fingerprint', (c_uint8 * 32)),
+    ('terms_sha256', (c_uint8 * 32)),
+    ('publisher', (c_char * 128)),
+    ('name', (c_char * 128)),
+    ('text_version', c_uint32),
+    ('set', c_uint32),
+    ('reserved', (c_uint32 * 6)),
+]
 ecuio_csv_guess_t._fields_ = [
     ('flags', c_uint32),
     ('columns', c_uint32),
@@ -1001,12 +1486,103 @@ ecuio_csv_guess_t._fields_ = [
     ('map_length', c_uint32),
     ('reserved', (c_uint64 * 3)),
 ]
+ecuio_declared_print_t._fields_ = [
+    ('rx_id', c_uint32),
+    ('flags', c_uint32),
+    ('fingerprint', (c_uint8 * 32)),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_display_value_t._fields_ = [
     ('value', c_double),
     ('unit', (c_char * 16)),
     ('decimal_places', c_uint8),
     ('converted', c_uint8),
     ('reserved', (c_uint8 * 6)),
+]
+ecuio_dump_calibration_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('calid', (c_char * 20)),
+    ('cvn', (c_uint8 * 4)),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_dump_entry_t._fields_ = [
+    ('state', c_uint32),
+    ('flags', c_uint32),
+    ('kind', c_uint32),
+    ('writes_before', c_uint32),
+    ('utc', c_uint64),
+    ('image_bytes', c_uint64),
+    ('file_bytes', c_uint64),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('name', (c_char * 256)),
+    ('words', (c_char * 128)),
+    ('reserved', (c_uint32 * 6)),
+]
+ecuio_dump_export_result_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('files', c_uint32),
+    ('vin_runs', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_dump_ident_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('did', c_uint32),
+    ('role', c_uint32),
+    ('length', c_uint32),
+    ('reserved0', c_uint32),
+    ('value', (c_uint8 * 64)),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_dump_info_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('format', c_uint32),
+    ('kind', c_uint32),
+    ('image_bytes', c_uint64),
+    ('utc', c_uint64),
+    ('image_sha256', (c_uint8 * 32)),
+    ('record_sha256', (c_uint8 * 32)),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('range_count', c_uint32),
+    ('ident_count', c_uint32),
+    ('calibration_count', c_uint32),
+    ('passes', c_uint32),
+    ('seconds', c_uint32),
+    ('volts_mv', c_uint32),
+    ('volts_min_mv', c_uint32),
+    ('rpm', c_uint32),
+    ('kmh', c_uint32),
+    ('unlocks', c_uint32),
+    ('writes_before', c_uint32),
+    ('reserved0', c_uint32),
+    ('core', (c_char * 16)),
+    ('plugin_id', (c_char * 32)),
+    ('plugin_version', (c_char * 16)),
+    ('operation', (c_char * 32)),
+    ('module_sha256', (c_uint8 * 32)),
+    ('fingerprint', (c_uint8 * 32)),
+    ('scheme', (c_char * 16)),
+    ('adapter', (c_char * 64)),
+    ('firmware', (c_char * 64)),
+    ('vin', (c_char * 20)),
+    ('ecu_name', (c_char * 24)),
+    ('reserved', (c_uint32 * 7)),
+]
+ecuio_dump_range_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('step', c_uint32),
+    ('session', c_uint32),
+    ('address', c_uint64),
+    ('bytes', c_uint64),
+    ('offset', c_uint64),
+    ('name', (c_char * 32)),
+    ('reserved', (c_uint32 * 4)),
 ]
 ecuio_enum_entry_t._fields_ = [
     ('raw', c_uint32),
@@ -1070,6 +1646,9 @@ ecuio_expr_check_t._fields_ = [
     ('depth', c_uint32),
     ('reserved', (c_uint32 * 5)),
     ('program', ecuio_computed_t),
+]
+ecuio_expr_name_t._fields_ = [
+    ('text', (c_char * 64)),
 ]
 ecuio_frame_t._fields_ = [
     ('timestamp_us', c_uint64),
@@ -1165,6 +1744,60 @@ ecuio_j2534_device_t._fields_ = [
     ('supported_protocols', c_uint32),
     ('reserved', (c_uint32 * 8)),
 ]
+ecuio_merge_options_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 6)),
+]
+ecuio_module_clear_t._fields_ = [
+    ('channel', c_uint32),
+    ('generation', c_uint32),
+    ('group', c_uint32),
+    ('reserved', c_uint32),
+]
+ecuio_module_code_t._fields_ = [
+    ('code', c_uint32),
+    ('status', c_uint8),
+    ('reserved', (c_uint8 * 3)),
+]
+ecuio_module_codes_t._fields_ = [
+    ('flags', c_uint32),
+    ('rx_id', c_uint32),
+    ('generation', c_uint32),
+    ('read_id', c_uint32),
+    ('mask', c_uint8),
+    ('available', c_uint8),
+    ('format', c_uint8),
+    ('count_outcome', c_uint8),
+    ('count_nrc', c_uint8),
+    ('list_outcome', c_uint8),
+    ('list_nrc', c_uint8),
+    ('reserved0', c_uint8),
+    ('count', c_uint16),
+    ('reported', c_uint16),
+    ('held', c_uint16),
+    ('reserved1', c_uint16),
+    ('settled_us', c_int64),
+    ('clear', c_uint8),
+    ('clear_nrc', c_uint8),
+    ('clear_kmh', c_uint16),
+    ('clear_rpm', c_uint32),
+    ('clear_group', c_uint32),
+    ('reserved', c_uint32),
+    ('codes', (ecuio_module_code_t * 128)),
+]
+ecuio_module_recovery_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('state', c_uint32),
+    ('flags', c_uint32),
+    ('attempts', c_uint32),
+    ('operation', c_uint32),
+    ('sectors', c_uint16),
+    ('sectors_written', c_uint16),
+    ('words', (c_char * 160)),
+    ('image', (c_char * 96)),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_obdb_note_t._fields_ = [
     ('what', c_uint32),
     ('line', c_uint32),
@@ -1180,6 +1813,38 @@ ecuio_obdb_options_t._fields_ = [
     ('name', c_char_p),
     ('url', c_char_p),
     ('commit', c_char_p),
+]
+ecuio_operation_request_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('operation', c_uint32),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 5)),
+]
+ecuio_operation_state_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('generation', c_uint32),
+    ('operation', c_uint32),
+    ('phase', c_uint32),
+    ('end', c_uint32),
+    ('pass', c_uint32),
+    ('step', c_uint32),
+    ('nrc', c_uint8),
+    ('routine_status', c_uint8),
+    ('routine_status_given', c_uint8),
+    ('reserved0', (c_uint8 * 1)),
+    ('bytes_done', c_uint64),
+    ('bytes_total', c_uint64),
+    ('differ_offset', c_uint64),
+    ('name', (c_char * 96)),
+    ('words', (c_char * 160)),
+    ('volts_mv', c_uint32),
+    ('volts_min_mv', c_uint32),
+    ('checks', c_uint32),
+    ('waiting_ms', c_uint32),
+    ('rpm', c_uint16),
+    ('kmh', c_uint16),
+    ('sectors', c_uint16),
+    ('sectors_done', c_uint16),
 ]
 ecuio_plugin_conversation_ecu_t._fields_ = [
     ('struct_size', c_uint32),
@@ -1199,6 +1864,12 @@ ecuio_plugin_conversation_t._fields_ = [
     ('level_count', c_uint32),
     ('reserved', (c_uint32 * 2)),
 ]
+ecuio_plugin_fingerprint_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('fingerprint', (c_uint8 * 32)),
+    ('reserved', (c_uint32 * 8)),
+]
 ecuio_plugin_info_t._fields_ = [
     ('struct_size', c_uint32),
     ('tiers', c_uint32),
@@ -1210,12 +1881,117 @@ ecuio_plugin_info_t._fields_ = [
     ('page_count', c_uint32),
     ('reserved', (c_uint32 * 1)),
 ]
+ecuio_plugin_operation_closing_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('length', c_uint32),
+    ('request', (c_uint8 * 16)),
+    ('reserved', (c_uint32 * 3)),
+]
+ecuio_plugin_operation_flash_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('erase_routine', c_uint16),
+    ('check_routine', c_uint16),
+    ('pass_len', c_uint8),
+    ('pass', (c_uint8 * 4)),
+    ('reserved0', (c_uint8 * 3)),
+    ('sector_count', c_uint32),
+    ('reserved', (c_uint32 * 8)),
+]
+ecuio_plugin_operation_ident_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('did', c_uint32),
+    ('role', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_plugin_operation_kernel_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('ram_address', c_uint64),
+    ('ram_bytes', c_uint64),
+    ('start_count', c_uint32),
+    ('start', (c_uint16 * 8)),
+    ('quiet_session', c_uint8),
+    ('quiet_keepalive', c_uint8),
+    ('reserved0', c_uint16),
+    ('keepalive_ms', c_uint32),
+    ('stays', c_uint32),
+    ('quiet_every_ms', c_uint32),
+    ('quiet_for_ms', c_uint32),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_plugin_operation_sector_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('address', c_uint64),
+    ('bytes', c_uint64),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_plugin_operation_step_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('kind', c_uint32),
+    ('session', c_uint32),
+    ('address', c_uint64),
+    ('bytes', c_uint64),
+    ('chunk', c_uint32),
+    ('address_bytes', c_uint8),
+    ('size_bytes', c_uint8),
+    ('dfi', c_uint8),
+    ('reserved0', c_uint8),
+    ('name', (c_char * 32)),
+    ('routine_id', c_uint32),
+    ('option_len', c_uint32),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_plugin_operation_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('kind', c_uint32),
+    ('op_class', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('level', c_uint32),
+    ('step_count', c_uint32),
+    ('ident_count', c_uint32),
+    ('unlock_sessions', c_uint32),
+    ('image_bytes', c_uint64),
+    ('id', (c_char * 32)),
+    ('title', (c_char * 64)),
+    ('leave', c_uint32),
+    ('closing_count', c_uint32),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_plugin_operation_timing_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('entry_wait_ms', c_uint32),
+    ('settle_ms', c_uint32),
+    ('unlock_pause_ms', c_uint32),
+    ('step_pause_ms', c_uint32),
+    ('retry_ms', c_uint32),
+    ('closing_settle_ms', c_uint32),
+    ('closing_hold_ms', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_plugin_page_t._fields_ = [
     ('struct_size', c_uint32),
     ('form', c_uint32),
     ('text_bytes', c_uint32),
     ('reserved', (c_uint32 * 3)),
     ('path', (c_char * 128)),
+]
+ecuio_plugin_publisher_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('terms_len', c_uint32),
+    ('name', (c_char * 128)),
+    ('contact', (c_char * 256)),
+    ('license', (c_char * 64)),
+    ('terms_sha256', (c_uint8 * 32)),
+    ('flags', c_uint32),
+    ('reserved', (c_uint32 * 7)),
 ]
 ecuio_plugin_security_level_t._fields_ = [
     ('struct_size', c_uint32),
@@ -1447,7 +2223,8 @@ ecuio_session_info_t._fields_ = [
     ('replay_speed_milli', c_uint32),
     ('replay_rows_torn', c_uint32),
     ('module_count', c_uint32),
-    ('reserved', (c_uint32 * 11)),
+    ('module_budget', c_uint32),
+    ('reserved', (c_uint32 * 10)),
 ]
 ecuio_session_timing_t._fields_ = [
     ('snapshot_us', c_uint64),
@@ -1500,6 +2277,41 @@ ecuio_signal_gauge_t._fields_ = [
 ecuio_signal_key_t._fields_ = [
     ('text', (c_char * 32)),
 ]
+ecuio_signal_module_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('rx_id', c_uint32),
+    ('tx_id', c_uint32),
+    ('part', c_uint32),
+    ('session', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+    ('id', (c_char * 32)),
+    ('name', (c_char * 64)),
+]
+ecuio_signal_note_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('kind', c_uint32),
+    ('part', c_uint32),
+    ('other_part', c_uint32),
+    ('def', c_uint32),
+    ('count', c_uint32),
+    ('base_def', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+    ('text', (c_char * 384)),
+]
+ecuio_signal_part_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('format', c_uint32),
+    ('signal_count', c_uint32),
+    ('module_count', c_uint32),
+    ('reserved', (c_uint32 * 5)),
+    ('profile', (c_char * 64)),
+    ('name', (c_char * 64)),
+    ('plugin_id', (c_char * 32)),
+    ('plugin_version', (c_char * 16)),
+    ('plugin_variant', (c_char * 32)),
+]
 ecuio_signal_set_t._fields_ = [
     ('layout_version', c_uint32),
     ('count', c_uint32),
@@ -1522,6 +2334,40 @@ ecuio_signal_source_t._fields_ = [
     ('commit', (c_char * 520)),
     ('license', (c_char * 520)),
     ('modified', (c_char * 520)),
+]
+ecuio_sim_gateway_override_t._fields_ = [
+    ('reply_id', c_uint32),
+    ('service', c_uint8),
+    ('key', c_uint8),
+    ('route', c_uint8),
+    ('nrc', c_uint8),
+    ('now', c_uint8),
+    ('reserved0', (c_uint8 * 3)),
+    ('reserved', (c_uint32 * 3)),
+]
+ecuio_sim_gateway_t._fields_ = [
+    ('request_id', c_uint32),
+    ('reply_id', c_uint32),
+    ('flags', c_uint32),
+    ('unlocked_level', c_uint8),
+    ('wrong', c_uint8),
+    ('route', (c_uint8 * 8)),
+    ('route_nrc', (c_uint8 * 8)),
+    ('now', (c_uint8 * 8)),
+    ('reserved0', (c_uint8 * 2)),
+    ('delayed_until_us', c_int64),
+    ('forwarded', c_uint64),
+    ('refused', c_uint64),
+    ('dropped', c_uint64),
+    ('seeds', c_uint64),
+    ('keys', c_uint64),
+    ('wrong_keys', c_uint64),
+    ('lockouts', c_uint64),
+    ('unlocks', c_uint64),
+    ('relocks', c_uint64),
+    ('too_early', c_uint64),
+    ('overrides', c_uint32),
+    ('reserved', (c_uint32 * 3)),
 ]
 ecuio_sim_reply_t._fields_ = [
     ('reply_id', c_uint32),
@@ -1620,6 +2466,21 @@ FUNCTIONS = {
     'ecuio_condition_set_load': (c_int, [c_char_p, c_size_t, POINTER(POINTER(ecuio_condition_set_t))]),  # conditions.h
     'ecuio_condition_set_name': (c_char_p, [POINTER(ecuio_condition_set_t)]),  # conditions.h
     'ecuio_condition_set_resolve': (c_int, [POINTER(ecuio_condition_set_t), c_uint32, POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_condition_binding_t)]),  # conditions.h
+    'ecuio_confirm_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_again': (c_int, [POINTER(ecuio_consent_record_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
+    'ecuio_consent_fill': (c_int, [c_char_p, c_char_p, c_char_p, c_uint32, c_uint32, c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
+    'ecuio_consent_line': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_line_of': (c_int, [c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
+    'ecuio_consent_store_close': (c_int, [POINTER(ecuio_consent_store_t)]),  # plugin.h
+    'ecuio_consent_store_count': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint32)]),  # plugin.h
+    'ecuio_consent_store_find': (c_int, [POINTER(ecuio_consent_store_t), POINTER(c_uint8), POINTER(ecuio_consent_record_t)]),  # plugin.h
+    'ecuio_consent_store_get': (c_int, [POINTER(ecuio_consent_store_t), c_uint32, POINTER(ecuio_consent_record_t)]),  # plugin.h
+    'ecuio_consent_store_give': (c_int, [POINTER(ecuio_consent_store_t), POINTER(ecuio_plugin_t), c_uint64]),  # plugin.h
+    'ecuio_consent_store_give_file': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, c_size_t, c_char_p, c_uint64]),  # plugin.h
+    'ecuio_consent_store_latest': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(ecuio_consent_record_t)]),  # plugin.h
+    'ecuio_consent_store_open': (c_int, [c_char_p, POINTER(POINTER(ecuio_consent_store_t))]),  # plugin.h
+    'ecuio_consent_store_withdraw': (c_int, [POINTER(ecuio_consent_store_t), c_char_p, POINTER(c_uint8)]),  # plugin.h
+    'ecuio_consent_title': (c_int, [c_uint32, c_uint32, POINTER(ecuio_consent_line_t)]),  # plugin.h
     'ecuio_decode_signal': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, POINTER(c_double)]),  # signals.h
     'ecuio_decode_text': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_uint8), c_uint16, c_char_p, c_uint32]),  # signals.h
     'ecuio_def_applies_to_frame': (c_int, [POINTER(ecuio_signal_def_t), POINTER(ecuio_frame_t)]),  # signals.h
@@ -1627,15 +2488,33 @@ FUNCTIONS = {
     'ecuio_diag_inspect': (c_int, [POINTER(ecuio_channel_diagnostics_t), c_uint32, c_uint32, POINTER(ecuio_inspection_t)]),  # core.h
     'ecuio_display_convert': (c_int, [c_char_p, c_uint8, c_double, c_uint32, POINTER(ecuio_display_value_t)]),  # signals.h
     'ecuio_dtc_format': (c_int, [c_uint16, c_char_p, c_uint32]),  # core.h
+    'ecuio_dtc_format_uds': (c_int, [c_uint32, c_uint8, c_char_p, c_uint32]),  # core.h
     'ecuio_dtc_parse': (c_int, [c_char_p, POINTER(c_uint16)]),  # core.h
+    'ecuio_dtc_status_class': (c_char_p, [c_uint8]),  # core.h
+    'ecuio_dtc_status_lamp': (c_int, [c_uint8]),  # core.h
+    'ecuio_dtc_status_state': (c_char_p, [c_uint8]),  # core.h
     'ecuio_dtc_title': (c_char_p, [c_uint16]),  # core.h
     'ecuio_dtc_title_notice': (c_char_p, []),  # core.h
     'ecuio_dtc_title_source': (c_char_p, []),  # core.h
+    'ecuio_dtc_title_uds': (c_char_p, [c_uint32, c_uint8]),  # core.h
+    'ecuio_dump_close': (None, [POINTER(ecuio_dump_t)]),  # dump.h
+    'ecuio_dump_export': (c_int, [POINTER(ecuio_dump_t), c_uint32, c_char_p, ecuio_cancel_t, c_void_p, POINTER(ecuio_dump_export_result_t)]),  # dump.h
+    'ecuio_dump_get_calibration': (c_int, [POINTER(ecuio_dump_t), c_uint32, POINTER(ecuio_dump_calibration_t)]),  # dump.h
+    'ecuio_dump_get_ident': (c_int, [POINTER(ecuio_dump_t), c_uint32, POINTER(ecuio_dump_ident_t)]),  # dump.h
+    'ecuio_dump_get_info': (c_int, [POINTER(ecuio_dump_t), POINTER(ecuio_dump_info_t)]),  # dump.h
+    'ecuio_dump_get_range': (c_int, [POINTER(ecuio_dump_t), c_uint32, POINTER(ecuio_dump_range_t)]),  # dump.h
+    'ecuio_dump_import': (c_int, [c_char_p, c_char_p, c_char_p, c_size_t]),  # dump.h
+    'ecuio_dump_list': (c_int, [c_char_p, POINTER(ecuio_dump_entry_t), c_size_t, POINTER(c_size_t)]),  # dump.h
+    'ecuio_dump_open': (c_int, [c_char_p, POINTER(POINTER(ecuio_dump_t))]),  # dump.h
+    'ecuio_dump_read': (c_int, [POINTER(ecuio_dump_t), c_uint64, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # dump.h
+    'ecuio_dump_remove': (c_int, [c_char_p, c_char_p]),  # dump.h
+    'ecuio_dump_verify': (c_int, [POINTER(ecuio_dump_t), ecuio_cancel_t, c_void_p, c_char_p, c_size_t]),  # dump.h
     'ecuio_enum_label': (c_char_p, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_def_t), c_uint32]),  # signals.h
     'ecuio_export': (c_int, [POINTER(ecuio_export_options_t), POINTER(ecuio_export_report_t)]),  # recording.h
     'ecuio_export_estimate': (c_int, [POINTER(ecuio_export_options_t), POINTER(c_uint32), c_uint32, POINTER(ecuio_export_estimate_t)]),  # recording.h
     'ecuio_export_estimate_with': (c_int, [POINTER(ecuio_export_options_t), POINTER(c_uint32), c_uint32, ecuio_cancel_t, c_void_p, POINTER(ecuio_export_estimate_t)]),  # recording.h
     'ecuio_export_with': (c_int, [POINTER(ecuio_export_options_t), ecuio_cancel_t, c_void_p, POINTER(ecuio_export_report_t)]),  # recording.h
+    'ecuio_expr_names': (c_int, [c_char_p, c_size_t, POINTER(ecuio_expr_name_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_health_export': (c_int, [POINTER(ecuio_health_options_t), POINTER(ecuio_health_report_t)]),  # recording.h
     'ecuio_health_export_with': (c_int, [POINTER(ecuio_health_options_t), ecuio_cancel_t, c_void_p, POINTER(ecuio_health_report_t)]),  # recording.h
     'ecuio_identity_request_name': (c_char_p, [POINTER(c_uint8), c_uint8]),  # core.h
@@ -1649,28 +2528,48 @@ FUNCTIONS = {
     'ecuio_j2534_free_devices': (None, [POINTER(ecuio_j2534_device_t)]),  # j2534.h
     'ecuio_j2534_open': (c_int, [POINTER(ecuio_j2534_device_t), POINTER(POINTER(ecuio_j2534_handle_t))]),  # j2534.h
     'ecuio_last_error_detail': (c_char_p, []),  # core.h
+    'ecuio_latest_model_year': (c_uint32, []),  # vin.h
     'ecuio_mock_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
+    'ecuio_module_code_emissions_lists': (c_uint32, [POINTER(ecuio_channel_diagnostics_t), c_uint32, c_uint8]),  # core.h
     'ecuio_monitor_name': (c_char_p, [c_uint8, c_uint32]),  # core.h
     'ecuio_monitor_short_name': (c_char_p, [c_uint8, c_uint32]),  # core.h
     'ecuio_obd2_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_obdb_free': (None, [POINTER(c_char)]),  # obdb.h
     'ecuio_obdb_import': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_options_t), ecuio_obdb_note_fn, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # obdb.h
+    'ecuio_plugin_consent_set': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_conversation': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_conversation_t)]),  # plugin.h
     'ecuio_plugin_conversation_ecu': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_conversation_ecu_t)]),  # plugin.h
     'ecuio_plugin_drop_variant': (c_int, [c_char_p, c_size_t, c_char_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
+    'ecuio_plugin_fingerprint': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_fingerprint_t)]),  # plugin.h
     'ecuio_plugin_fixture': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
     'ecuio_plugin_free': (c_int, [POINTER(ecuio_plugin_t)]),  # plugin.h
     'ecuio_plugin_info': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_info_t)]),  # plugin.h
     'ecuio_plugin_lineage': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t]),  # plugin.h
     'ecuio_plugin_load': (c_int, [c_char_p, c_size_t, ecuio_plugin_read_t, c_void_p, POINTER(POINTER(ecuio_plugin_t))]),  # plugin.h
     'ecuio_plugin_match': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_vin_info_t), POINTER(c_uint32), c_uint32, POINTER(c_uint32)]),  # plugin.h
+    'ecuio_plugin_operation': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_t)]),  # plugin.h
+    'ecuio_plugin_operation_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
+    'ecuio_plugin_operation_closing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_closing_t)]),  # plugin.h
+    'ecuio_plugin_operation_confirm': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
+    'ecuio_plugin_operation_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
+    'ecuio_plugin_operation_flash': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_flash_t)]),  # plugin.h
+    'ecuio_plugin_operation_ident': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_ident_t)]),  # plugin.h
+    'ecuio_plugin_operation_kernel': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_kernel_t)]),  # plugin.h
+    'ecuio_plugin_operation_sector': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h
+    'ecuio_plugin_operation_step': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_step_t)]),  # plugin.h
+    'ecuio_plugin_operation_step_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
+    'ecuio_plugin_operation_step_option': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
+    'ecuio_plugin_operation_timing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_timing_t)]),  # plugin.h
     'ecuio_plugin_page': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_page_t)]),  # plugin.h
     'ecuio_plugin_page_text': (c_char_p, [POINTER(ecuio_plugin_t), c_uint32]),  # plugin.h
+    'ecuio_plugin_publisher': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_plugin_publisher_t)]),  # plugin.h
     'ecuio_plugin_put_variant': (c_int, [c_char_p, c_size_t, c_char_p, c_char_p, c_size_t, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_register': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
+    'ecuio_plugin_register_merged': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_signal_file_t), c_char_p]),  # plugin.h
     'ecuio_plugin_requires_core': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint16), POINTER(c_uint16), POINTER(c_uint16)]),  # plugin.h
     'ecuio_plugin_security_level': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_security_level_t)]),  # plugin.h
     'ecuio_plugin_service': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_service_t)]),  # plugin.h
+    'ecuio_plugin_terms': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_text_free': (None, [POINTER(c_char)]),  # plugin.h
     'ecuio_plugin_values': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t, POINTER(ecuio_plugin_value_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_variant': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_char_p, c_size_t]),  # plugin.h
@@ -1722,12 +2621,18 @@ FUNCTIONS = {
     'ecuio_register_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h
     'ecuio_scrub_frames': (c_int, [c_size_t, ecuio_scrub_frame_callback_t, c_void_p, POINTER(ecuio_signal_set_t), c_uint32, POINTER(c_uint8), POINTER(ecuio_export_report_t)]),  # recording.h
     'ecuio_serial_ports': (c_int, [POINTER(ecuio_serial_port_t), c_uint32, POINTER(c_uint32)]),  # serial.h
+    'ecuio_session_apply_consent': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_consent_store_t), POINTER(c_uint8)]),  # plugin.h
     'ecuio_session_clear_diagnostics': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32]),  # core.h
+    'ecuio_session_clear_diagnostics_set': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_clear_target_t), c_uint32, c_uint32]),  # core.h
     'ecuio_session_clear_diagnostics_with': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, c_uint32]),  # core.h
+    'ecuio_session_clear_module_codes': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_module_clear_t), c_uint32, c_uint32]),  # core.h
     'ecuio_session_close': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_create': (c_int, [c_char_p, POINTER(POINTER(ecuio_session_t))]),  # core.h
+    'ecuio_session_declared_prints': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_declared_print_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_session_destroy': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_get_absent_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
+    'ecuio_session_get_awake': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # core.h
+    'ecuio_session_get_channel_conversation': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_conversation_t)]),  # core.h
     'ecuio_session_get_channel_diagnostics': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_diagnostics_t)]),  # core.h
     'ecuio_session_get_channel_identity': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_identity_t)]),  # core.h
     'ecuio_session_get_channel_support': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_support_t)]),  # core.h
@@ -1735,23 +2640,40 @@ FUNCTIONS = {
     'ecuio_session_get_error_state': (c_int, [POINTER(ecuio_session_t), POINTER(c_int32), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_info': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_info_t)]),  # core.h
     'ecuio_session_get_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_decl_t)]),  # profile.h
+    'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
+    'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
+    'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unsplit_replies': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint64)]),  # profile.h
     'ecuio_session_get_unsupported_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
+    'ecuio_session_journal_folder': (c_int, [POINTER(ecuio_session_t), c_char_p]),  # operation.h
+    'ecuio_session_keep_awake': (c_int, [POINTER(ecuio_session_t), c_uint32, c_char_p]),  # core.h
+    'ecuio_session_operation_cancel': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
+    'ecuio_session_operation_cancel_clean': (c_int, [POINTER(ecuio_session_t)]),  # operation.h
+    'ecuio_session_operation_restore': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p, c_char_p]),  # operation.h
+    'ecuio_session_operation_start': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p]),  # operation.h
+    'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h
     'ecuio_session_read_diagnostics': (c_int, [POINTER(ecuio_session_t)]),  # core.h
+    'ecuio_session_read_diagnostics_channel': (c_int, [POINTER(ecuio_session_t), c_uint32]),  # core.h
+    'ecuio_session_read_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, POINTER(c_uint32)]),  # core.h
     'ecuio_session_receive': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t), c_uint32]),  # core.h
     'ecuio_session_record': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_recorder_t)]),  # recording.h
+    'ecuio_session_security_store': (c_int, [POINTER(ecuio_session_t), c_char_p, c_char_p]),  # core.h
+    'ecuio_session_security_unlock': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, c_uint32, POINTER(c_uint32)]),  # core.h
     'ecuio_session_send': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t)]),  # core.h
     'ecuio_session_set_conditions': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_set_t), POINTER(ecuio_signal_file_t)]),  # conditions.h
     'ecuio_session_set_focus': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32]),  # core.h
     'ecuio_session_set_focus_with': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, c_uint32, c_uint32]),  # core.h
     'ecuio_session_signal_set': (POINTER(ecuio_signal_set_t), [POINTER(ecuio_session_t)]),  # profile.h
     'ecuio_session_start': (c_int, [POINTER(ecuio_session_t)]),  # core.h
+    'ecuio_session_wants_consent': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint32)]),  # plugin.h
+    'ecuio_sha256_digest': (c_int, [POINTER(c_uint8), c_size_t, POINTER(c_uint8)]),  # core.h
     'ecuio_shutdown': (None, []),  # core.h
     'ecuio_signal_address_key': (c_int, [POINTER(ecuio_signal_def_t), POINTER(ecuio_signal_key_t)]),  # signals.h
     'ecuio_signal_file_check_expr': (c_int, [POINTER(ecuio_signal_file_t), c_char_p, c_char_p, c_size_t, POINTER(ecuio_expr_check_t)]),  # signals.h
+    'ecuio_signal_file_def_part': (c_uint32, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_file_evaluate': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_computed_t), POINTER(ecuio_eval_input_t), c_uint32, POINTER(ecuio_eval_result_t)]),  # signals.h
     'ecuio_signal_file_expr': (c_char_p, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_file_expr_leaves': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_computed_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # signals.h
@@ -1764,12 +2686,22 @@ FUNCTIONS = {
     'ecuio_signal_file_key': (c_char_p, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_file_load': (c_int, [c_char_p, c_size_t, POINTER(POINTER(ecuio_signal_file_t))]),  # signals.h
     'ecuio_signal_file_load_with': (c_int, [c_char_p, c_size_t, c_uint32, POINTER(POINTER(ecuio_signal_file_t))]),  # signals.h
+    'ecuio_signal_file_merge': (c_int, [POINTER(POINTER(ecuio_signal_file_t)), c_uint32, POINTER(ecuio_merge_options_t), POINTER(POINTER(ecuio_signal_file_t))]),  # signals.h
+    'ecuio_signal_file_module': (c_int, [POINTER(ecuio_signal_file_t), c_uint32, POINTER(ecuio_signal_module_t)]),  # signals.h
     'ecuio_signal_file_name': (c_char_p, [POINTER(ecuio_signal_file_t)]),  # signals.h
+    'ecuio_signal_file_needs': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
+    'ecuio_signal_file_note': (c_int, [POINTER(ecuio_signal_file_t), c_uint32, POINTER(ecuio_signal_note_t)]),  # signals.h
+    'ecuio_signal_file_note_count': (c_uint32, [POINTER(ecuio_signal_file_t)]),  # signals.h
+    'ecuio_signal_file_part': (c_int, [POINTER(ecuio_signal_file_t), c_uint32, POINTER(ecuio_signal_part_t)]),  # signals.h
+    'ecuio_signal_file_part_count': (c_uint32, [POINTER(ecuio_signal_file_t)]),  # signals.h
+    'ecuio_signal_file_part_source': (c_int, [POINTER(ecuio_signal_file_t), c_uint32, POINTER(ecuio_signal_source_t)]),  # signals.h
     'ecuio_signal_file_profile': (c_char_p, [POINTER(ecuio_signal_file_t)]),  # signals.h
+    'ecuio_signal_file_replaced_keys': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_def_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_signal_file_set': (POINTER(ecuio_signal_set_t), [POINTER(ecuio_signal_file_t)]),  # signals.h
     'ecuio_signal_file_source': (c_int, [POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_source_t)]),  # signals.h
     'ecuio_signal_file_text': (c_char_p, [POINTER(ecuio_signal_file_t), POINTER(c_size_t)]),  # signals.h
     'ecuio_signal_group_name': (c_char_p, [c_uint32]),  # signals.h
+    'ecuio_signal_set_def_module': (c_uint32, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_signal_set_find': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_key_t), c_uint32, c_char_p, POINTER(c_uint32)]),  # signals.h
     'ecuio_signal_set_keys': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_signal_file_t), POINTER(ecuio_signal_key_t), c_uint32, POINTER(c_uint32)]),  # signals.h
     'ecuio_sim_ask': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(c_uint8), c_uint32, c_int64, POINTER(ecuio_sim_reply_t), c_uint32, POINTER(c_uint32)]),  # sim.h
@@ -1777,6 +2709,8 @@ FUNCTIONS = {
     'ecuio_sim_create_unbound': (c_int, [c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_create_with': (c_int, [c_char_p, c_char_p, c_uint32, POINTER(POINTER(ecuio_sim_t))]),  # sim.h
     'ecuio_sim_destroy': (None, [POINTER(ecuio_sim_t)]),  # sim.h
+    'ecuio_sim_get_gateway': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_gateway_t)]),  # sim.h
+    'ecuio_sim_get_gateway_override': (c_int, [POINTER(ecuio_sim_t), c_uint32, POINTER(ecuio_sim_gateway_override_t)]),  # sim.h
     'ecuio_sim_get_stats': (c_int, [POINTER(ecuio_sim_t), POINTER(ecuio_sim_stats_t)]),  # sim.h
     'ecuio_sim_set_value': (c_int, [POINTER(ecuio_sim_t), c_uint16, c_double]),  # sim.h
     'ecuio_status_string': (c_char_p, [c_int]),  # core.h
@@ -1788,6 +2722,7 @@ FUNCTIONS = {
     'ecuio_unregister_conditions_callback': (c_int, [POINTER(ecuio_session_t), ecuio_conditions_callback_t, c_void_p]),  # conditions.h
     'ecuio_unregister_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h
     'ecuio_unregister_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h
+    'ecuio_uri_profile': (c_int, [c_char_p, c_uint32, c_char_p, c_size_t]),  # core.h
     'ecuio_validate_signal': (c_int, [POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_validate_signal_set': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_validation_t)]),  # signals.h
     'ecuio_version': (c_int, [POINTER(c_uint32), POINTER(c_uint32), POINTER(c_uint32)]),  # core.h

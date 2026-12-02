@@ -40,6 +40,21 @@ typedef struct ecuio_session ecuio_session_t;
                                                          state indicator: its
                                                          sender was error
                                                          passive (ADR-0054) */
+#define ECUIO_FRAME_FLAG_ACCESS_CUT       0x00000400u /* a recording's: a
+                                                         security access's
+                                                         27 or 67 on a bound
+                                                         channel, its bytes
+                                                         after the
+                                                         sub-function zeroes,
+                                                         their length and
+                                                         SHA-256 in events.log's
+                                                         cut line (ADR-0066
+                                                         section 5); a memory
+                                                         read's 63 after its
+                                                         service and 76 after
+                                                         its block counter
+                                                         the same way
+                                                         (section 4) */
 
 /* The most payload a frame carries: room for a whole ISO 15765-2 message
  * on classic CAN (4095 bytes, its 12-bit length), so a reassembled
@@ -164,6 +179,15 @@ typedef enum {
     ECUIO_ERR_STREAM_ENDED = 21,      /* a pull queue's session has nothing
                                          more to give: a replay played its
                                          last frame (queue.h) */
+    ECUIO_ERR_TOO_SOON = 22,          /* not yet: a module's delay after a
+                                         refused key runs (its time left
+                                         given), or its identity is still
+                                         being read (no time given): ask
+                                         again later (ADR-0066) */
+    ECUIO_ERR_CONSENT_REQUIRED = 23,  /* no consent: the consent store
+                                         holds none for the plugin, or the
+                                         plugin names no publisher to
+                                         consent to (plugin.h, ADR-0066) */
 
     /* Append-only rule: new codes go HERE, never renumber */
 } ecuio_status_t;
@@ -191,6 +215,10 @@ uint64_t ecuio_clock_us(void);
  * It never decreases, so a rise between two reads is a sleep between
  * them; 0 where the platform can't say. Any thread. */
 uint64_t ecuio_clock_slept_us(void);
+
+/* out: 32 bytes; NULL out, or NULL bytes with a length: NULL_ARGUMENT */
+ecuio_status_t ecuio_sha256_digest(const uint8_t* bytes, size_t length,
+                                   uint8_t* out);
 
 /* Session management.
  *
@@ -226,6 +254,14 @@ ecuio_status_t ecuio_session_start(ecuio_session_t* session);
  * known. Thread-local, like dlerror(): the text stays valid until the
  * next create or start on the same thread. Never NULL. */
 const char* ecuio_last_error_detail(void);
+
+/* a recording's source: any platform's scheme in any case, keys unjudged */
+#define ECUIO_URI_PROFILE_RECORDED 0x1u
+
+/* create's choice before the registry and ?did= are judged, into
+ * len > ECUIO_PROFILE_NAME_MAX bytes; no detail set */
+ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags, char* buf,
+                                 size_t len);
 
 /* Send/receive - synchronous API. Neither is built yet: send returns
  * ECUIO_ERR_INVALID_ARGUMENT for a data_length past
@@ -405,7 +441,12 @@ typedef struct ecuio_session_info {
                                  session, 1 for mock (its simulated engine
                                  ECU). The reports below are read by an
                                  index under it */
-    uint32_t reserved[11];    /* zero; ABI growth space */
+    uint32_t module_budget;   /* the modules live data may hold open at
+                                 once, one filter kept back for a read of
+                                 a closed module's codes (ADR-0065 step
+                                 5); 0 when not limited (a session that
+                                 sends no request) */
+    uint32_t reserved[10];    /* zero; ABI growth space */
 } ecuio_session_info_t;
 
 #if defined(__cplusplus)
@@ -413,13 +454,15 @@ static_assert(sizeof(ecuio_session_info_t) == 432, "ecuio_session_info_t size is
 static_assert(offsetof(ecuio_session_info_t, firmware_version) == 64, "session info text offset is ABI");
 static_assert(offsetof(ecuio_session_info_t, replay_frames) == 368, "session info replay offset is ABI");
 static_assert(offsetof(ecuio_session_info_t, module_count) == 384, "session info module_count offset is ABI");
-static_assert(offsetof(ecuio_session_info_t, reserved) == 388, "session info reserved offset is ABI");
+static_assert(offsetof(ecuio_session_info_t, module_budget) == 388, "session info module_budget offset is ABI");
+static_assert(offsetof(ecuio_session_info_t, reserved) == 392, "session info reserved offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_session_info_t) == 432, "ecuio_session_info_t size is ABI");
 _Static_assert(offsetof(ecuio_session_info_t, firmware_version) == 64, "session info text offset is ABI");
 _Static_assert(offsetof(ecuio_session_info_t, replay_frames) == 368, "session info replay offset is ABI");
 _Static_assert(offsetof(ecuio_session_info_t, module_count) == 384, "session info module_count offset is ABI");
-_Static_assert(offsetof(ecuio_session_info_t, reserved) == 388, "session info reserved offset is ABI");
+_Static_assert(offsetof(ecuio_session_info_t, module_budget) == 388, "session info module_budget offset is ABI");
+_Static_assert(offsetof(ecuio_session_info_t, reserved) == 392, "session info reserved offset is ABI");
 #endif
 
 /* Copies what the session runs on into *out_info. Filled once, while
@@ -492,6 +535,39 @@ ecuio_status_t ecuio_session_get_replay_faults(
 #define ECUIO_SUPPORT_EXTENDED           0x00000020u   /* the channel reads in
                                                           the extended session
                                                           (ADR-0060) */
+#define ECUIO_SUPPORT_CONVERSATION       0x00000040u   /* a plugin's code talks
+                                                          to the channel's
+                                                          module (ADR-0066),
+                                                          its report
+                                                          ecuio_session_get_
+                                                          channel_conversation's */
+#define ECUIO_SUPPORT_CLOSED             0x00000080u   /* no reason reaches
+                                                          the module
+                                                          (open_reasons 0):
+                                                          nothing sent since,
+                                                          the report what it
+                                                          last read (ADR-0065
+                                                          step 5) */
+#define ECUIO_SUPPORT_NO_ROOM            0x00000100u   /* a reason wants the
+                                                          module, but no
+                                                          filter is free
+                                                          (module_budget):
+                                                          nothing sent until
+                                                          one frees. Never
+                                                          with CLOSED */
+
+/* open_reasons: why a module is open, or wanted (ADR-0065 step 5) */
+#define ECUIO_MODULE_REASON_RANGE        0x1u   /* it answered the start's
+                                                   emissions request: always
+                                                   open */
+#define ECUIO_MODULE_REASON_READ         0x2u   /* a signal on it is read:
+                                                   a pick, a gauge, an alert,
+                                                   a condition, or a session
+                                                   asking its table whole */
+#define ECUIO_MODULE_REASON_CONVERSATION 0x4u   /* a conversation is bound
+                                                   to it (ADR-0066) */
+#define ECUIO_MODULE_REASON_VISIT        0x8u   /* a read or a clear of its
+                                                   codes runs on it */
 
 /* session_state: a channel's session (ADR-0060), with ?session=03 */
 #define ECUIO_SESSION_STATE_NOT_ASKED    0u   /* no session asked: default */
@@ -512,6 +588,23 @@ ecuio_status_t ecuio_session_get_replay_faults(
                                                  session_nrc the last code */
 #define ECUIO_SESSION_LOSSES_MAX         3u
 #define ECUIO_SESSION_LOSS_WINDOW_MS     60000u
+
+/* session_source: who asked the channel's session; append-only */
+#define ECUIO_SESSION_SOURCE_NONE         0u
+#define ECUIO_SESSION_SOURCE_URI          1u /* ?session=03 */
+#define ECUIO_SESSION_SOURCE_SET          2u /* its signals declare it */
+#define ECUIO_SESSION_SOURCE_CONVERSATION 3u /* a bound plugin's begin */
+
+/* session_idle: why a module's declared session isn't in force;
+ * append-only */
+#define ECUIO_SESSION_IDLE_NONE        0u /* in force, or none declared */
+#define ECUIO_SESSION_IDLE_NOT_ALLOWED 1u /* no consent to its part */
+#define ECUIO_SESSION_IDLE_DEFAULT     2u /* a part declares default */
+#define ECUIO_SESSION_IDLE_STANDARD    3u /* standard signals read there */
+#define ECUIO_SESSION_IDLE_OFF         4u /* ?session=01 */
+#define ECUIO_SESSION_IDLE_NOT_READ    5u /* no signal on it is read */
+#define ECUIO_SESSION_IDLE_OBD_ITEM    6u /* left for an OBD item */
+#define ECUIO_SESSION_IDLE_RETRY       7u /* a clear's re-entry waits */
 
 /* reason: why a request left the rotation */
 #define ECUIO_DROP_BITMAP                1u   /* its PID's bit is clear */
@@ -569,9 +662,11 @@ typedef struct ecuio_channel_support {
     uint16_t pids_through;    /* the last PID the answered bitmaps cover,
                                  0x20 * (i + 1) for ranges' highest bit
                                  i; 0 with none answered */
-    /* The session (ADR-0060): what the URI asked, and what this channel
+    /* The session (ADR-0060): what was asked of this channel, and what it
      * reads in. 0 for both before its first report. */
-    uint8_t session_asked;    /* 0 none (the default), 3 (?session=03) */
+    uint8_t session_asked;    /* 0 none (the default), 3 (?session=03 for
+                                 every channel, or a conversation's
+                                 module for its own) */
     uint8_t session;          /* in force: 1 default, 3 extended */
     uint8_t session_state;    /* ECUIO_SESSION_STATE_* */
     uint8_t session_nrc;      /* REFUSED or ABANDONED: the code */
@@ -579,7 +674,14 @@ typedef struct ecuio_channel_support {
     uint16_t session_lost;    /* each time the session was entered again
                                  (a 7E or 7F, a timeout, S3, a link
                                  recovery), saturating at 65535 */
-    uint32_t reserved[2];     /* zero; ABI growth space */
+    uint16_t open_reasons;    /* ECUIO_MODULE_REASON_*: what wants the
+                                 module, whether it holds a filter or not;
+                                 0 with ECUIO_SUPPORT_CLOSED, and on a
+                                 session that sends no request (every
+                                 module open) */
+    uint8_t session_source;   /* ECUIO_SESSION_SOURCE_* */
+    uint8_t session_idle;     /* ECUIO_SESSION_IDLE_* */
+    uint32_t reserved[1];     /* zero */
 } ecuio_channel_support_t;
 
 #if defined(__cplusplus)
@@ -590,7 +692,13 @@ static_assert(offsetof(ecuio_channel_support_t, scan_total) == 120, "support sca
 static_assert(offsetof(ecuio_channel_support_t, pids_supported) == 132, "support pids offset is ABI");
 static_assert(offsetof(ecuio_channel_support_t, session_asked) == 136, "support session offset is ABI");
 static_assert(offsetof(ecuio_channel_support_t, session_entries) == 140, "support session counts offset is ABI");
-static_assert(offsetof(ecuio_channel_support_t, reserved) == 144, "support reserved offset is ABI");
+static_assert(offsetof(ecuio_channel_support_t, open_reasons) == 144, "support open_reasons offset is ABI");
+static_assert(offsetof(ecuio_channel_support_t, session_source) == 146,
+              "support session source offset is ABI");
+static_assert(offsetof(ecuio_channel_support_t, session_idle) == 147,
+              "support session idle offset is ABI");
+static_assert(offsetof(ecuio_channel_support_t, reserved) == 148,
+              "support reserved offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_dropped_request_t) == 8, "ecuio_dropped_request_t size is ABI");
 _Static_assert(sizeof(ecuio_channel_support_t) == 152, "ecuio_channel_support_t size is ABI");
@@ -599,14 +707,22 @@ _Static_assert(offsetof(ecuio_channel_support_t, scan_total) == 120, "support sc
 _Static_assert(offsetof(ecuio_channel_support_t, pids_supported) == 132, "support pids offset is ABI");
 _Static_assert(offsetof(ecuio_channel_support_t, session_asked) == 136, "support session offset is ABI");
 _Static_assert(offsetof(ecuio_channel_support_t, session_entries) == 140, "support session counts offset is ABI");
-_Static_assert(offsetof(ecuio_channel_support_t, reserved) == 144, "support reserved offset is ABI");
+_Static_assert(offsetof(ecuio_channel_support_t, open_reasons) == 144, "support open_reasons offset is ABI");
+_Static_assert(offsetof(ecuio_channel_support_t, session_source) == 146,
+               "support session source offset is ABI");
+_Static_assert(offsetof(ecuio_channel_support_t, session_idle) == 147,
+               "support session idle offset is ABI");
+_Static_assert(offsetof(ecuio_channel_support_t, reserved) == 148,
+               "support reserved offset is ABI");
 #endif
 
 /* Copies what channel `channel` has learned into *out_support: an index
  * into the session's modules, below the info's module_count, so a
  * passive session has none (ECUIO_ERR_INVALID_ARGUMENT); the mock's one
  * channel learns nothing. Callable from any thread until destroy; after
- * close it keeps the last update. */
+ * close it keeps the last update. A requesting session opens a module
+ * only while a reason wants it (ADR-0065 step 5): its flags say when it
+ * is closed or has no room, open_reasons what wants it. */
 ecuio_status_t ecuio_session_get_channel_support(
     const ecuio_session_t* session,
     uint32_t channel,
@@ -761,6 +877,13 @@ ecuio_status_t ecuio_identity_vin(
                                                           monitors' CYCLE flags
                                                           hold this drive
                                                           cycle */
+#define ECUIO_DIAG_NOT_OPENED            0x00000400u   /* the last read found
+                                                          its closed module
+                                                          could not be opened
+                                                          (no filter free):
+                                                          COMPLETE with every
+                                                          item unasked
+                                                          (ADR-0065 step 5) */
 
 /* lists[]: one per service */
 #define ECUIO_DIAG_STORED                0u   /* Service 03: confirmed */
@@ -801,6 +924,16 @@ ecuio_status_t ecuio_identity_vin(
                                                  or unanswered and the call
                                                  didn't allow a moving
                                                  vehicle: 04 not sent */
+#define ECUIO_CLEAR_NOT_EMISSIONS        9u   /* the report holds no
+                                                 positive answer to 01 00
+                                                 or 03: no emissions
+                                                 module, 04 not sent */
+#define ECUIO_CLEAR_NOT_OPENED                                                 \
+    10u /* the module wasn't open
+                                                 and no filter was free to
+                                                 visit it for the clear:
+                                                 04 not sent */
+#define ECUIO_CLEAR_NOT_READ             11u   /* UDS 14: 19 02 unanswered */
 
 /* ecuio_session_clear_diagnostics_with's flags */
 #define ECUIO_CLEAR_ALLOW_RUNNING        0x00000001u   /* send 04 at any engine
@@ -1044,6 +1177,13 @@ ecuio_status_t ecuio_session_get_channel_diagnostics(
  * close. */
 ecuio_status_t ecuio_session_read_diagnostics(ecuio_session_t* session);
 
+/* ecuio_session_read_diagnostics for channel `channel` alone.
+ * ECUIO_ERR_INVALID_ARGUMENT for a channel at or past module_count. */
+ecuio_status_t ecuio_session_read_diagnostics_channel(
+    ecuio_session_t* session,
+    uint32_t channel
+);
+
 /* Clears channel `channel`'s trouble codes (ADR-0038): SAE J1979 Service
  * 04, which on the ECU that obeys it also erases the freeze frame, turns
  * the MIL off and sets the readiness monitors back to incomplete;
@@ -1051,10 +1191,11 @@ ecuio_status_t ecuio_session_read_diagnostics(ecuio_session_t* session);
  * first (ecuio_session_get_channel_diagnostics): it must be read to the
  * end, with no clear running, and still be the channel's, or the call
  * is ECUIO_ERR_REPORT_CHANGED and nothing is sent. On its next pass the
- * worker checks the generation again and asks the ECU's engine speed
+ * worker checks the generation again and asks the engine module's speed
  * (01 0C); 04 goes out only at 0 rpm. The report's clear field says
  * what became of it (ECUIO_CLEAR_*), and after a clear the report is
- * read again. Returns at once, from any thread.
+ * read again. Returns at once, from any thread. A clear request of one
+ * target (ecuio_session_clear_diagnostics_set's rules).
  * ECUIO_ERR_INVALID_ARGUMENT for a channel at or past the session info's
  * module_count, ECUIO_ERR_SESSION_CLOSED after close. The same as
  * ecuio_session_clear_diagnostics_with and flags 0. */
@@ -1077,6 +1218,217 @@ ecuio_status_t ecuio_session_clear_diagnostics_with(
     ecuio_session_t* session,
     uint32_t channel,
     uint32_t generation,
+    uint32_t flags
+);
+
+/* One target of a clear request: the channel, and the generation of its
+ * report the caller saved */
+typedef struct ecuio_clear_target {
+    uint32_t channel;
+    uint32_t generation;
+    uint32_t reserved[2]; /* zero */
+} ecuio_clear_target_t;
+
+/* One clear request over count targets (ADR-0038): the engine and the
+ * vehicle speed are judged once for them all, then each target's 04
+ * goes out. The rpm is the engine module's (the channel the session's
+ * signals read PID 0C from), target or not; none open reads as no rpm.
+ * The vehicle speed is the first answer to 01 0D, asked of the engine
+ * module, then of the targets in channel order. flags are
+ * ecuio_session_clear_diagnostics_with's, for the whole request, and
+ * every target ends as one judgment says. A target whose report holds
+ * no positive answer to 01 00 or 03 ends ECUIO_CLEAR_NOT_EMISSIONS; one
+ * whose report moved before the worker took the request ends
+ * ECUIO_CLEAR_REPORT_CHANGED; nothing is sent for either, and the other
+ * targets go on. A target that isn't open is visited for its 04 and the
+ * read after it, one at a time, in the filter kept back from live data;
+ * with none free it ends ECUIO_CLEAR_NOT_OPENED, nothing sent. Returns at
+ * once, from any thread.
+ * ECUIO_ERR_NULL_ARGUMENT for a NULL targets; ECUIO_ERR_INVALID_ARGUMENT
+ * for count 0 or past ECUIO_MAX_CHANNELS, a channel at or past the
+ * session info's module_count or named twice, nonzero reserved, or any
+ * other flag; ECUIO_ERR_REPORT_CHANGED when a target's report isn't read
+ * to the end, is clearing or has another generation, nothing requested;
+ * ECUIO_ERR_IN_USE while the session's last request still runs;
+ * ECUIO_ERR_SESSION_CLOSED after close. */
+ecuio_status_t ecuio_session_clear_diagnostics_set(
+    ecuio_session_t* session,
+    const ecuio_clear_target_t* targets,
+    uint32_t count,
+    uint32_t flags
+);
+
+/* A module's own trouble codes through UDS 0x19 (19 01, 19 02).
+ * Append-only. */
+#define ECUIO_MODULE_CODES_MAX           128
+#define ECUIO_MODULE_CODES_MASK_DEFAULT  0xAFu
+
+/* flags */
+#define ECUIO_MODULE_CODES_ASKABLE       0x00000001u
+#define ECUIO_MODULE_CODES_READING       0x00000002u
+#define ECUIO_MODULE_CODES_COMPLETE      0x00000004u
+#define ECUIO_MODULE_CODES_FORMAT        0x00000008u /* 19 01 answered: format
+                                                       and count hold it */
+#define ECUIO_MODULE_CODES_NOT_OPENED    0x00000010u
+#define ECUIO_MODULE_CODES_CLEARING      0x00000020u
+#define ECUIO_MODULE_CODES_CLEAR_RPM     0x00000040u
+#define ECUIO_MODULE_CODES_CLEAR_KMH     0x00000080u
+
+/* statusOfDTC bits */
+#define ECUIO_DTC_STATUS_TEST_FAILED           0x01u
+#define ECUIO_DTC_STATUS_FAILED_THIS_CYCLE     0x02u
+#define ECUIO_DTC_STATUS_PENDING               0x04u
+#define ECUIO_DTC_STATUS_CONFIRMED             0x08u
+#define ECUIO_DTC_STATUS_NOT_DONE_SINCE_CLEAR  0x10u
+#define ECUIO_DTC_STATUS_FAILED_SINCE_CLEAR    0x20u
+#define ECUIO_DTC_STATUS_NOT_DONE_THIS_CYCLE   0x40u
+#define ECUIO_DTC_STATUS_LAMP                  0x80u
+
+/* DTCFormatIdentifier */
+#define ECUIO_DTC_FORMAT_J2012           0x00u
+#define ECUIO_DTC_FORMAT_ISO14229        0x01u
+#define ECUIO_DTC_FORMAT_J1939           0x02u
+#define ECUIO_DTC_FORMAT_ISO11992        0x03u
+#define ECUIO_DTC_FORMAT_J2012_WWH       0x04u
+
+#define ECUIO_DTC_UDS_TEXT_LEN           10
+
+typedef struct ecuio_module_code {
+    uint32_t code;            /* 3 bytes, the first highest: 0x012800 */
+    uint8_t status;
+    uint8_t reserved[3];
+} ecuio_module_code_t;
+
+typedef struct ecuio_module_codes {
+    uint32_t flags;
+    uint32_t rx_id;
+    uint32_t generation;
+    uint32_t read_id;
+    uint8_t mask;
+    uint8_t available;
+    uint8_t format;
+    uint8_t count_outcome;    /* ECUIO_DIAG_UNASKED .. _UNANSWERED */
+    uint8_t count_nrc;
+    uint8_t list_outcome;
+    uint8_t list_nrc;
+    uint8_t reserved0;
+    uint16_t count;
+    uint16_t reported;        /* the fill records left out */
+    uint16_t held;
+    uint16_t reserved1;
+    int64_t settled_us;
+    uint8_t clear;            /* the last UDS 14's, ECUIO_CLEAR_* */
+    uint8_t clear_nrc;
+    uint16_t clear_kmh;
+    uint32_t clear_rpm;
+    uint32_t clear_group;
+    uint32_t reserved;
+    ecuio_module_code_t codes[ECUIO_MODULE_CODES_MAX];
+} ecuio_module_codes_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_module_code_t) == 8, "ecuio_module_code_t size is ABI");
+static_assert(sizeof(ecuio_module_codes_t) == 1080, "ecuio_module_codes_t size is ABI");
+static_assert(offsetof(ecuio_module_codes_t, mask) == 16, "module codes mask offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, count) == 24, "module codes count offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, settled_us) == 32, "module codes settled_us offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, clear) == 40, "module codes clear offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, clear_group) == 48, "module codes clear_group offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, reserved) == 52, "module codes reserved offset is ABI");
+static_assert(offsetof(ecuio_module_codes_t, codes) == 56, "module codes codes offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_module_code_t) == 8, "ecuio_module_code_t size is ABI");
+_Static_assert(sizeof(ecuio_module_codes_t) == 1080, "ecuio_module_codes_t size is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, mask) == 16, "module codes mask offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, count) == 24, "module codes count offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, settled_us) == 32, "module codes settled_us offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, clear) == 40, "module codes clear offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, clear_group) == 48, "module codes clear_group offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, reserved) == 52, "module codes reserved offset is ABI");
+_Static_assert(offsetof(ecuio_module_codes_t, codes) == 56, "module codes codes offset is ABI");
+#endif
+
+/* "P0128-00" for formats 00, 01 and 04, "0x012800" for any other.
+ * ECUIO_ERR_INVALID_ARGUMENT for an out_cap under ECUIO_DTC_UDS_TEXT_LEN,
+ * out untouched. */
+ecuio_status_t ecuio_dtc_format_uds(
+    uint32_t code,
+    uint8_t format,
+    char* out,
+    uint32_t out_cap
+);
+
+/* ecuio_dtc_title of the first two bytes for formats 00, 01 and 04; ""
+ * for any other. */
+const char* ecuio_dtc_title_uds(
+    uint32_t code,
+    uint8_t format
+);
+
+/* "Active" on bit 0, else "Not now" */
+const char* ecuio_dtc_status_state(
+    uint8_t status
+);
+
+/* "Stored" on bit 3, "Pending" on bit 2, "History" on bit 5, else "" */
+const char* ecuio_dtc_status_class(
+    uint8_t status
+);
+
+int ecuio_dtc_status_lamp(
+    uint8_t status
+);
+
+/* Bit n set when J1979 list n of report holds the code's first two
+ * bytes; 0 for a NULL report or a format other than 00, 01 and 04. */
+uint32_t ecuio_module_code_emissions_lists(
+    const ecuio_channel_diagnostics_t* report,
+    uint32_t code,
+    uint8_t format
+);
+
+/* Reads channel `channel`'s codes: 19 01 then 19 02 under status_mask
+ * (0: ECUIO_MODULE_CODES_MASK_DEFAULT), a closed module opened for the
+ * read. *out_read_id (may be NULL) is the read's id; the report holds it,
+ * or a later read's (whose mask it reads under), with
+ * ECUIO_MODULE_CODES_COMPLETE once it has ended.
+ * Returns at once, from any thread. ECUIO_ERR_INVALID_ARGUMENT, with the
+ * words, for a channel at or past module_count or a session that sends no
+ * requests (no ECUIO_MODULE_CODES_ASKABLE). */
+ecuio_status_t ecuio_session_read_module_codes(
+    ecuio_session_t* session,
+    uint32_t channel,
+    uint8_t status_mask,
+    uint32_t* out_read_id
+);
+
+/* The channel's last codes report, under the identity report's rules */
+ecuio_status_t ecuio_session_get_module_codes(
+    const ecuio_session_t* session,
+    uint32_t channel,
+    ecuio_module_codes_t* out_codes
+);
+
+#define ECUIO_MODULE_CLEAR_ALL           0x00FFFFFFu
+
+typedef struct ecuio_module_clear {
+    uint32_t channel;
+    uint32_t generation;      /* the codes report the caller saved */
+    uint32_t group;           /* groupOfDTC, 24 bits */
+    uint32_t reserved;        /* zero */
+} ecuio_module_clear_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_module_clear_t) == 16, "ecuio_module_clear_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_module_clear_t) == 16, "ecuio_module_clear_t size is ABI");
+#endif
+
+/* UDS 14 on each target's physical ID behind the 04's gate (ADR-0038) */
+ecuio_status_t ecuio_session_clear_module_codes(
+    ecuio_session_t* session,
+    const ecuio_module_clear_t* targets,
+    uint32_t count,
     uint32_t flags
 );
 
@@ -1115,7 +1467,9 @@ ecuio_status_t ecuio_session_clear_diagnostics_with(
  * set or ended as an activity line (ecuio_session_record). Returns at
  * once. The session's one caller may call it from any thread, while the
  * worker runs (the picks reach it under a lock), but not at the same
- * time as another call on the session, ecuio_session_close among them.
+ * time as another call on the session, ecuio_session_close among them,
+ * other than one this header lets any thread make (the getters,
+ * ecuio_session_security_unlock).
  * The detail (ecuio_last_error_detail) is cleared on entry.
  * ECUIO_ERR_NULL_ARGUMENT for a NULL session, or NULL ids with a count;
  * ECUIO_ERR_INVALID_ARGUMENT, nothing changed and the reason in the
@@ -1170,6 +1524,198 @@ ecuio_status_t ecuio_session_set_focus_with(
     uint32_t count,
     uint32_t min_sweep_ms,
     uint32_t flags
+);
+
+/* What ecuio_session_keep_awake holds off (ADR-0033's appendix "the host
+ * kept awake while a session reads") */
+#define ECUIO_AWAKE_SYSTEM   0x00000001u   /* the machine's sleep on its
+                                              idle timer */
+#define ECUIO_AWAKE_WHY_MAX  128           /* bytes of `why`, its NUL
+                                              included */
+
+/*
+ * Keeps the host from sleeping on its idle timer while this session is
+ * open: from this call until ecuio_session_close or ecuio_session_destroy,
+ * or a call with what = 0, which never waits. `why` is the reason the
+ * platform lists (NULL: a neutral default). Only a live transport holds
+ * (elm327://, j2534://, socketcan://): under mock:// and replay:// the
+ * call returns ECUIO_OK and holds nothing. A second call while held
+ * changes nothing. A sleep the user asks for, a closed lid and a critical
+ * battery still sleep the machine.
+ * ECUIO_ERR_NOT_IMPLEMENTED where core can't hold (Android and iOS, whose
+ * apps hold their own; a Linux with neither logind nor a desktop's
+ * inhibit), with ecuio_last_error_detail() saying why; the session runs
+ * on either way. ECUIO_ERR_INVALID_ARGUMENT for a bit not listed above or
+ * a `why` of ECUIO_AWAKE_WHY_MAX bytes or more; ECUIO_ERR_SESSION_CLOSED
+ * after close. The detail is cleared on entry. On Linux a take waits up
+ * to 1 s for the buses, on the calling thread, holding no lock: a call
+ * with what = 0 or the close on another thread meanwhile wins, and the
+ * take returns ECUIO_OK (ECUIO_ERR_SESSION_CLOSED after the close)
+ * holding nothing.
+ */
+ecuio_status_t ecuio_session_keep_awake(
+    ecuio_session_t* session,
+    uint32_t what,
+    const char* why
+);
+
+/* The ECUIO_AWAKE_* held for this session now, whoever asked (a caller,
+ * or core itself through a write): 0 under mock:// and replay://, after a
+ * refusal and after close. Any thread. */
+ecuio_status_t ecuio_session_get_awake(
+    const ecuio_session_t* session,
+    uint32_t* out_what
+);
+
+/* A plugin's code talking to one channel's module (ADR-0066 section
+ * 2.4): bound at start behind the conversation tier's consent, each
+ * unlock attempt the caller's word. */
+
+/* ecuio_channel_conversation_t's state */
+#define ECUIO_CONVERSATION_NONE          0u   /* no plugin's code talks here */
+#define ECUIO_CONVERSATION_UNBEGUN       1u   /* bound, not yet begun */
+#define ECUIO_CONVERSATION_TALKING       2u   /* its begin took a session */
+#define ECUIO_CONVERSATION_DECLINED      3u   /* its begin declined: data only */
+#define ECUIO_CONVERSATION_FAULTED       4u   /* a fault ended it (fault says
+                                                 which); the rotation reads on */
+#define ECUIO_CONVERSATION_ENDED         5u   /* the session closed */
+
+/* ecuio_channel_conversation_t's flags */
+#define ECUIO_CONVERSATION_NOT_KEPT      0x00000001u   /* no security store:
+                                                          the counts are the
+                                                          session's alone */
+
+/* ecuio_channel_conversation_t's unlock: where the last word stands */
+#define ECUIO_UNLOCK_NONE                0u   /* no word given */
+#define ECUIO_UNLOCK_WAITING             1u   /* given, not yet taken */
+#define ECUIO_UNLOCK_SEED                2u   /* its seed is asked */
+#define ECUIO_UNLOCK_KEY                 3u   /* its key is out: its end
+                                                 counts */
+#define ECUIO_UNLOCK_UNLOCKED            4u   /* the level is open */
+#define ECUIO_UNLOCK_FAILED              5u   /* the key's end was no 67:
+                                                 counted, the delay runs */
+#define ECUIO_UNLOCK_ENDED               6u   /* ended before a key went:
+                                                 nothing counted (nrc a
+                                                 refused seed's code) */
+#define ECUIO_UNLOCK_LOST                7u   /* the session was lost: every
+                                                 level is locked again */
+#define ECUIO_UNLOCK_NO_LEVEL            8u   /* refused: no such level */
+#define ECUIO_UNLOCK_KEY_TOO_LONG        9u   /* refused: the key doesn't
+                                                 fit one request */
+#define ECUIO_UNLOCK_BUSY                10u  /* refused: an attempt ran */
+#define ECUIO_UNLOCK_DELAYED             11u  /* refused: the delay ran */
+#define ECUIO_UNLOCK_ALREADY_UNLOCKED    12u  /* refused: open already */
+#define ECUIO_UNLOCK_REFUSED             13u  /* refused: no seed may be
+                                                 asked (a functional
+                                                 channel's session, or the
+                                                 code not talking) */
+
+/* ecuio_channel_conversation_t's fault */
+#define ECUIO_CONVERSATION_FAULT_NONE        0u
+#define ECUIO_CONVERSATION_FAULT_BUDGET      1u   /* a call ran out of
+                                                     instructions */
+#define ECUIO_CONVERSATION_FAULT_TRAP        2u
+#define ECUIO_CONVERSATION_FAULT_BUFFER      3u   /* its exchange buffer left
+                                                     its memory */
+#define ECUIO_CONVERSATION_FAULT_BEGIN       4u   /* begin's answer */
+#define ECUIO_CONVERSATION_FAULT_LENGTH      5u   /* a request's length */
+#define ECUIO_CONVERSATION_FAULT_BOUND       6u   /* past the channel's bound */
+#define ECUIO_CONVERSATION_FAULT_SERVICE     7u   /* outside the guest's list */
+#define ECUIO_CONVERSATION_FAULT_UNDECLARED  8u   /* not in its manifest */
+#define ECUIO_CONVERSATION_FAULT_DOOR        9u   /* the engine's door refused */
+#define ECUIO_CONVERSATION_FAULT_KEY         10u  /* a key of the wrong length */
+#define ECUIO_CONVERSATION_FAULT_WINDOW      11u  /* the door refused the key
+                                                     inside its window */
+#define ECUIO_CONVERSATION_FAULT_CHANNEL     12u  /* no such channel */
+
+/* POD, 64 bytes, the same on every pointer width */
+typedef struct ecuio_channel_conversation {
+    uint32_t flags;          /* ECUIO_CONVERSATION_NOT_KEPT */
+    uint32_t rx_id;          /* the channel's receive ID: its module */
+    uint32_t generation;     /* moves with every change of the report;
+                                ecuio_session_security_unlock names it */
+    uint8_t state;           /* ECUIO_CONVERSATION_* */
+    uint8_t session;         /* what begin asked: 0 default, 3 extended */
+    uint8_t fault;           /* ECUIO_CONVERSATION_FAULT_* */
+    uint8_t fault_len;       /* of fault_bytes */
+    uint8_t fault_bytes[4];  /* a refused request's first bytes */
+    uint8_t level;           /* the last word's level */
+    uint8_t unlock;          /* ECUIO_UNLOCK_* */
+    uint8_t nrc;             /* a refused seed's or key's code; 0 none */
+    uint8_t reserved0;       /* zero */
+    uint32_t delay_left_ms;  /* level's delay left now; 0 for none */
+    uint32_t words_ended;    /* each word's end */
+    uint32_t requests;       /* the code's requests the door took */
+    uint32_t failed;         /* level's failed attempts since its last
+                                right key, as Havne counted them */
+    uint32_t reserved[6];    /* zero; ABI growth space */
+} ecuio_channel_conversation_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_channel_conversation_t) == 64, "ecuio_channel_conversation_t size is ABI");
+static_assert(offsetof(ecuio_channel_conversation_t, state) == 12, "conversation state offset is ABI");
+static_assert(offsetof(ecuio_channel_conversation_t, level) == 20, "conversation level offset is ABI");
+static_assert(offsetof(ecuio_channel_conversation_t, delay_left_ms) == 24, "conversation delay offset is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_channel_conversation_t) == 64, "ecuio_channel_conversation_t size is ABI");
+_Static_assert(offsetof(ecuio_channel_conversation_t, state) == 12, "conversation state offset is ABI");
+_Static_assert(offsetof(ecuio_channel_conversation_t, level) == 20, "conversation level offset is ABI");
+_Static_assert(offsetof(ecuio_channel_conversation_t, delay_left_ms) == 24, "conversation delay offset is ABI");
+#endif
+
+/* Copies channel `channel`'s conversation report into *out: state NONE,
+ * and the rest zero but rx_id, where no plugin's code talks. NULL
+ * session or out: ECUIO_ERR_NULL_ARGUMENT; a channel at or past the
+ * info's module_count: ECUIO_ERR_INVALID_ARGUMENT, out untouched. Any
+ * thread until destroy; after close it keeps the last report. */
+ecuio_status_t ecuio_session_get_channel_conversation(
+    const ecuio_session_t* session,
+    uint32_t channel,
+    ecuio_channel_conversation_t* out
+);
+
+/* Names the security store (ADR-0066 section 2.3) the session's
+ * conversations count their attempts in, before start. label is the
+ * car's name the host gives: the store's key for a module only when the
+ * module answers no serial (22 F18C) and the car no VIN, trimmed and
+ * case folded (NULL or "" for none). The file is read here: one that
+ * doesn't read is ECUIO_ERR_LOAD_FAILED with words naming no path. NULL
+ * session or path: ECUIO_ERR_NULL_ARGUMENT; after start:
+ * ECUIO_ERR_INVALID_ARGUMENT. With no store the counts live in the
+ * session and the report says ECUIO_CONVERSATION_NOT_KEPT. A label can
+ * be found again from the file by trying names, a VIN by trying VINs:
+ * the store stays on this machine, never in a report. */
+ecuio_status_t ecuio_session_security_store(
+    ecuio_session_t* session,
+    const char* path,
+    const char* label
+);
+
+/* The caller's word for one attempt at security access level `level`
+ * on channel `channel`, against the report it was shown (`generation`,
+ * else ECUIO_ERR_REPORT_CHANGED): the attempt's mark is saved in the
+ * store, then the worker asks the seed, the plugin's code computes the
+ * key and core sends it once. Never asked again by core. Any thread.
+ * Refused, with nothing sent and nothing counted:
+ *   ECUIO_ERR_INVALID_ARGUMENT with words: no code talks on the channel,
+ *     it isn't talking, no such level, a key that doesn't fit one
+ *     request on the adapter, a functional channel's session, an attempt
+ *     under way, or no name for the module in the store;
+ *   ECUIO_ERR_TOO_SOON: the level's delay runs, *out_wait_ms its time
+ *     left (above 0); or the module's identity is still being read,
+ *     *out_wait_ms 0;
+ *   ECUIO_ERR_LOAD_FAILED: the store can't save the mark, in its words;
+ *   ECUIO_ERR_SESSION_CLOSED, ECUIO_ERR_OUT_OF_MEMORY.
+ * out_wait_ms may be NULL. How the attempt ended is the report's. A
+ * close after the seed was asked and before the key's answer leaves the
+ * mark in the store: the next load counts it as a failed attempt, so a
+ * key the ECU may have judged is never left uncounted. */
+ecuio_status_t ecuio_session_security_unlock(
+    ecuio_session_t* session,
+    uint32_t channel,
+    uint8_t level,
+    uint32_t generation,
+    uint32_t* out_wait_ms
 );
 
 #ifdef __cplusplus

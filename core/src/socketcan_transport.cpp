@@ -42,6 +42,7 @@ const char* const ecuio_socketcan_query_keys[] = {
 #include "link_health.h"
 #include "request_engine.h"
 #include "request_setup.h"
+#include "request_probe.h"
 #include "socketcan_netlink.h"
 
 #include <errno.h>
@@ -57,6 +58,8 @@ const char* const ecuio_socketcan_query_keys[] = {
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -72,11 +75,168 @@ static_assert(SOCKETCAN_PROOF_QUIET_US == ECUIO_ISOTP_N_AS_US,
 
 /* ecuio_socketcan_set_vcan_unproven's quiet time; 0: vcan starts proven */
 std::atomic<int64_t> g_vcan_unproven_us{0};
+/* ecuio_socketcan_test_vcan_as_can's: vcan judged a car's link at attach */
+std::atomic<bool> g_vcan_as_can{false};
+
+/* TEST-ONLY: it can only make a vcan link ask consent, never skip one */
+bool vcan_as_can()
+{
+    const char* v = std::getenv("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN");
+    return g_vcan_as_can.load() || (v != nullptr && std::strcmp(v, "1") == 0);
+}
 
 /* The OS's words for an errno; may throw bad_alloc */
 std::string why(int err)
 {
     return std::generic_category().message(err);
+}
+
+/* The requests for the channels as they stand (ecuio_build_requests),
+ * each channel's width, the ISO-TP the socket sends whole */
+ecuio_status_t build_channels(ecuio_session_t* session,
+                              const ecuio_signal_set_t* set,
+                              const request_params& req,
+                              ecuio_socketcan_transport& r)
+{
+    for (uint32_t c = 0; c < r.chan_count; ++c) {
+        r.ext29[c] = ecuio_channel_is_29bit(r.rx_ids[c], r.tx_ids[c]);
+    }
+    const ecuio_status_t st =
+        ecuio_build_requests(session, set, req, r.rx_ids, r.tx_ids,
+                             r.chan_count, &r.engine, &r.probe, &r.identify);
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    ecuio_attach_timing(r.engine, r.timing, ECUIO_TIMING_CLOCK_KERNEL);
+    r.engine.pdu_max = ECUIO_ENGINE_PDU_MAX; /* socketcan_send.h */
+    r.engine.write_max = ECUIO_ENGINE_WRITE_MAX;
+    return ECUIO_OK;
+}
+
+/* A probe group's socket: CAN_RAW on the link, hearing only the group's
+ * reply IDs at the session's width; -1 on failure */
+int probe_socket(int ifindex, const uint32_t* group, uint32_t n, bool ext29)
+{
+    const int fd =
+        socket(PF_CAN, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, CAN_RAW);
+    if (fd < 0) {
+        return -1;
+    }
+    struct can_filter f[ECUIO_MAX_CHANNELS];
+    for (uint32_t i = 0; i < n; ++i) {
+        f[i].can_id = group[i] | (ext29 ? CAN_EFF_FLAG : 0u);
+        f[i].can_mask =
+            (ext29 ? CAN_EFF_MASK : CAN_SFF_MASK) | CAN_EFF_FLAG | CAN_RTR_FLAG;
+    }
+    struct sockaddr_can addr;
+    std::memset(&addr, 0, sizeof addr);
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = ifindex;
+    if (setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, f,
+                   static_cast<socklen_t>(n * sizeof f[0])) != 0 ||
+        bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof addr) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+/* A probe group's request and its replies: one functional 01 00 as a
+ * Single Frame, then each Single Frame heard, until the one-shot's wait
+ * has passed */
+void probe_group(int fd, bool ext29, ecuio_probe* p)
+{
+    struct can_frame q;
+    std::memset(&q, 0, sizeof q);
+    q.can_id = ext29 ? (ECUIO_PROBE_TX_29 | CAN_EFF_FLAG) : ECUIO_PROBE_TX_11;
+    q.can_dlc = 8;
+    std::memset(q.data, ECUIO_ISOTP_PAD, sizeof q.data);
+    q.data[0] = sizeof ECUIO_PROBE_REQUEST; /* a Single Frame's length */
+    q.data[1] = ECUIO_PROBE_REQUEST[0];
+    q.data[2] = ECUIO_PROBE_REQUEST[1];
+    if (write(fd, &q, sizeof q) != static_cast<ssize_t>(sizeof q)) {
+        return;
+    }
+    ++p->requests;
+    const auto until = std::chrono::steady_clock::now() +
+                       std::chrono::microseconds(ECUIO_ENGINE_WAIT_US);
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            until - std::chrono::steady_clock::now());
+        struct pollfd pfd = {fd, POLLIN, 0};
+        if (left.count() <= 0 ||
+            poll(&pfd, 1, static_cast<int>(left.count())) <= 0) {
+            return;
+        }
+        struct can_frame r;
+        while (read(fd, &r, sizeof r) == static_cast<ssize_t>(sizeof r)) {
+            const uint8_t len = r.data[0] & 0x0F;
+            if ((r.can_id & (CAN_ERR_FLAG | CAN_RTR_FLAG)) != 0 ||
+                (r.data[0] >> 4) != 0 || len + 1u > r.can_dlc) {
+                continue;
+            }
+            const uint32_t id =
+                r.can_id & (ext29 ? CAN_EFF_MASK : CAN_SFF_MASK);
+            ecuio_probe_take(*p, id, r.data + 1, len);
+        }
+    }
+}
+
+/* The start's emissions probe (request_probe.h) on a session that asks
+ * anything, on sockets of its own before the session's: its answerers
+ * are RANGE, and an undeclared 11-bit one joins the channels (never under
+ * ?filter= or ?poll=), whose requests are then built again */
+ecuio_status_t probe_modules(ecuio_session_t* session,
+                             const ecuio_signal_set_t* set,
+                             const request_params& req,
+                             ecuio_socketcan_transport& r, int ifindex)
+{
+    if (r.engine.count == 0 && r.engine.scan_count == 0) {
+        return ECUIO_OK;
+    }
+    ecuio_probe p;
+    const bool ext29 = r.chan_count > 0 && r.ext29[0];
+    uint32_t group[ECUIO_MAX_CHANNELS];
+    for (uint32_t g = 0; ecuio_start_probe_on().load(); ++g) {
+        const uint32_t n = ecuio_probe_group(r.rx_ids, r.chan_count, ext29,
+                                             r.engine.module_budget, g, group);
+        const int fd = n == 0 ? -1 : probe_socket(ifindex, group, n, ext29);
+        if (fd < 0) {
+            break;
+        }
+        probe_group(fd, ext29, &p);
+        close(fd);
+    }
+    if (req.rx_id == 0 && !req.has_poll &&
+        ecuio_probe_join(p, r.rx_ids, r.tx_ids, &r.chan_count) > 0) {
+        const ecuio_status_t st = build_channels(session, set, req, r);
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
+    session->module_range = ecuio_probe_range(
+        p, r.rx_ids, r.chan_count, ecuio_engine_rpm_module_of(&r.engine));
+    if (p.requests > 0) {
+        /* SocketCAN keeps no session log: standard error has the line */
+        char line[160];
+        ecuio_probe_describe(p, line, sizeof line);
+        std::fprintf(stderr, "socketcan: %s\n", line);
+    }
+    return ECUIO_OK;
+}
+
+/* The kernel's filter list on fd: count 0 passes nothing */
+bool set_filters(int fd, const socketcan_filter* filters, size_t count)
+{
+    struct can_filter f[2 * ECUIO_MAX_CHANNELS];
+    static_assert(SOCKETCAN_MAX_FILTERS <= 2 * ECUIO_MAX_CHANNELS,
+                  "either list fits");
+    for (size_t i = 0; i < count; ++i) {
+        f[i].can_id = filters[i].id;
+        f[i].can_mask = filters[i].mask;
+    }
+    return setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, f,
+                      static_cast<socklen_t>(count * sizeof f[0])) == 0;
 }
 
 /* A CAN_RAW socket on the link, set up as ADR-0032 section 4 says: CAN FD,
@@ -97,29 +257,15 @@ int open_socket(const ecuio_socketcan_transport* t, int ifindex)
                    sizeof errors) == 0 &&
         setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on) == 0 &&
         setsockopt(fd, SOL_SOCKET, SO_RXQ_OVFL, &on, sizeof on) == 0;
-    /* A requesting session hears its channels' replies, and its own
+    /* A requesting session hears its open modules' replies, and its own
      * requests back (the echo, ADR-0040 section 3) */
-    socketcan_filter channel_filters[2 * ECUIO_MAX_CHANNELS];
-    const socketcan_filter* filters = t->filters;
-    size_t filter_count = t->filter_count;
     if (t->requesting) {
-        filter_count = socketcan_channel_filters(
-            t->rx_ids, t->tx_ids, t->chan_count, channel_filters);
-        filters = channel_filters;
-        ok = ok && setsockopt(fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &on,
-                              sizeof on) == 0;
-    }
-    if (ok && filter_count > 0) {
-        struct can_filter f[2 * ECUIO_MAX_CHANNELS];
-        static_assert(SOCKETCAN_MAX_FILTERS <= 2 * ECUIO_MAX_CHANNELS,
-                      "either list fits");
-        for (size_t i = 0; i < filter_count; ++i) {
-            f[i].can_id = filters[i].id;
-            f[i].can_mask = filters[i].mask;
-        }
-        ok =
-            setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, f,
-                       static_cast<socklen_t>(filter_count * sizeof f[0])) == 0;
+        ok = ok &&
+             setsockopt(fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &on,
+                        sizeof on) == 0 &&
+             ecuio_socketcan::set_channel_filters(t, fd, t->hearing);
+    } else if (ok && t->filter_count > 0) {
+        ok = set_filters(fd, t->filters, t->filter_count);
     }
     if (ok) {
         struct sockaddr_can addr;
@@ -160,12 +306,48 @@ int reopen(const ecuio_socketcan_transport* t)
     return open_socket(t, link.index);
 }
 
+bool set_channel_filters(const ecuio_socketcan_transport* t, int fd,
+                         uint32_t hearing)
+{
+    socketcan_filter filters[2 * ECUIO_MAX_CHANNELS];
+    const size_t count = socketcan_channel_filters(
+        t->rx_ids, t->tx_ids, t->chan_count, hearing, filters);
+    return set_filters(fd, filters, count);
+}
+
 /* Waits up to ms for the stop; true when it came */
 bool wait_for_stop(ecuio_socketcan_transport* t, uint32_t ms)
 {
     struct pollfd p = {t->wake_fd, POLLIN, 0};
     (void)poll(&p, 1, static_cast<int>(ms));
     return t->stop.load();
+}
+
+/* The message's kernel stamp, and the receive queue's drop count */
+uint64_t take_control(struct msghdr& msg, uint32_t& drops,
+                      bool& overflow_pending)
+{
+    uint64_t kernel_ns = 0;
+    for (struct cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr;
+         c = CMSG_NXTHDR(&msg, c)) {
+        if (c->cmsg_level != SOL_SOCKET) {
+            continue;
+        }
+        if (c->cmsg_type == SCM_TIMESTAMPNS) {
+            struct timespec ts;
+            std::memcpy(&ts, CMSG_DATA(c), sizeof ts);
+            kernel_ns = static_cast<uint64_t>(ts.tv_sec) * 1000000000u +
+                        static_cast<uint64_t>(ts.tv_nsec);
+        } else if (c->cmsg_type == SO_RXQ_OVFL) {
+            uint32_t count;
+            std::memcpy(&count, CMSG_DATA(c), sizeof count);
+            if (count != drops) {
+                overflow_pending = true;
+                drops = count;
+            }
+        }
+    }
+    return kernel_ns;
 }
 
 } // namespace ecuio_socketcan
@@ -254,26 +436,8 @@ void socketcan_worker(ecuio_socketcan_transport* t)
                 n != static_cast<ssize_t>(CANFD_MTU)) {
                 continue;
             }
-            uint64_t kernel_ns = 0;
-            for (struct cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr;
-                 c = CMSG_NXTHDR(&msg, c)) {
-                if (c->cmsg_level != SOL_SOCKET) {
-                    continue;
-                }
-                if (c->cmsg_type == SCM_TIMESTAMPNS) {
-                    struct timespec ts;
-                    std::memcpy(&ts, CMSG_DATA(c), sizeof ts);
-                    kernel_ns = static_cast<uint64_t>(ts.tv_sec) * 1000000000u +
-                                static_cast<uint64_t>(ts.tv_nsec);
-                } else if (c->cmsg_type == SO_RXQ_OVFL) {
-                    uint32_t count;
-                    std::memcpy(&count, CMSG_DATA(c), sizeof count);
-                    if (count != drops) {
-                        overflow_pending = true;
-                        drops = count;
-                    }
-                }
-            }
+            const uint64_t kernel_ns =
+                ecuio_socketcan::take_control(msg, drops, overflow_pending);
             socketcan_raw in;
             std::memcpy(&in.can_id, raw, 4);
             in.len = raw[4];
@@ -480,17 +644,13 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
             ecuio_socketcan_transport& r = *impl;
             r.requesting = true;
             r.chan_count = ecuio_resolve_channels(set, req, r.rx_ids, r.tx_ids);
-            for (uint32_t c = 0; c < r.chan_count; ++c) {
-                r.ext29[c] = ecuio_channel_is_29bit(r.rx_ids[c], r.tx_ids[c]);
+            ecuio_status_t st = build_channels(session, set, req, r);
+            if (st == ECUIO_OK) {
+                st = probe_modules(session, set, req, r, link.index);
             }
-            const ecuio_status_t st = ecuio_build_requests(
-                session, set, req, r.rx_ids, r.tx_ids, r.chan_count, &r.engine,
-                &r.probe, &r.identify);
             if (st != ECUIO_OK) {
                 return st;
             }
-            ecuio_attach_timing(r.engine, r.timing, ECUIO_TIMING_CLOCK_KERNEL);
-            r.engine.pdu_max = ECUIO_ENGINE_PDU_MAX; /* socketcan_send.h */
             const ecuio_status_t tables = ecuio_session_set_modules(
                 session, r.rx_ids, r.tx_ids, r.chan_count);
             if (tables != ECUIO_OK) {
@@ -507,6 +667,8 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
                 r.proof.quiet_us = unproven_us;
             }
         }
+        /* The driver, not the name, says no car is on it (consent_gate.h) */
+        session->no_car_bus = link.is_vcan() && !vcan_as_can();
         impl->fd = open_socket(impl.get(), link.index);
         if (impl->fd < 0) {
             ecuio_detail_set("%s: %s", name, why(errno).c_str());
@@ -531,8 +693,8 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
         session->info.flags |= ECUIO_SESSION_INFO_LISTEN_ONLY;
     }
     if (requesting) {
-        const auto* t = static_cast<const ecuio_socketcan_transport*>(
-            session->transport->impl);
+        auto* t =
+            static_cast<ecuio_socketcan_transport*>(session->transport->impl);
         session->info.protocol_id =
             static_cast<uint32_t>(ECUIO_PT_PROTOCOL_ISO15765);
         ecuio_seed_reports(session, t->engine, t->rx_ids, t->chan_count);
@@ -543,6 +705,11 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
 extern "C" void ecuio_socketcan_set_vcan_unproven(int64_t quiet_us)
 {
     g_vcan_unproven_us.store(quiet_us > 0 ? quiet_us : 0);
+}
+
+extern "C" void ecuio_socketcan_test_vcan_as_can(int on)
+{
+    g_vcan_as_can.store(on != 0);
 }
 
 #endif /* ECUIO_HAVE_SOCKETCAN */

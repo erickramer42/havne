@@ -119,7 +119,11 @@ DriveViewKit {
 
     function test_thePanelReachesTheScreensEdgesAndKeepsItsSeams() {
         const s = driven()
+        const swipe = find(s.dash, "dashPages")
+        const before = swipe.height
         enterOn(s)
+        verify(swipe.height > before + 100, "more height: " + before + " to " + swipe.height)
+        compare(swipe.y, 28, "right under the status line")
         const surface = find(s.dash, "dashPanelSurface")
         tryVerify(() => surface.width > 0, 2000, "the panel is laid out")
         const left = surface.mapToItem(s.main.contentItem, 0, 0).x
@@ -128,15 +132,6 @@ DriveViewKit {
         compare(surface.radius, 0, "square corners at the screen's edge")
         compare(surface.border.width, 0, "no edge of its own")
         verify(findChild(s.dash, "dashSeam"), "the hairlines between cells stay")
-    }
-
-    function test_theGaugesGetTheBarsHeight() {
-        const s = driven()
-        const swipe = find(s.dash, "dashPages")
-        const before = swipe.height
-        enterOn(s)
-        verify(swipe.height > before + 100, "more height: " + before + " to " + swipe.height)
-        compare(swipe.y, 28, "right under the status line")
     }
 
     // A page of twelve 3 x 6 cells: 36 rows upright (six columns), 18 on its
@@ -214,8 +209,6 @@ DriveViewKit {
         verify(view.contentHeight > view.height, "it scrolls")
     }
 
-    readonly property int holdMs: Application.styleHints.mousePressAndHoldInterval
-
     function test_editModeIsNotReachable() {
         const s = driven()
         enterOn(s)
@@ -225,8 +218,12 @@ DriveViewKit {
         tryCompare(s.dash.drivePart, "barsShown", 0, 2000)
         const cell = find(s.dash, "dashCell_0_0")
         verify(waitForPolish(s.main))
+        const tap = find(cell, "cellTap")
+        tap.pressAndHoldInterval = 100
+        const held = createTemporaryQmlObject("import QtTest; SignalSpy { signalName: 'pressAndHold' }", testCase)
+        held.target = tap
         mousePress(cell)
-        wait(holdMs + 300)
+        held.wait(3000)
         compare(s.dash.held, -1, "the hold lifts nothing")
         mouseRelease(cell)
         compare(s.dash.panel, "", "and opens no menu")
@@ -270,19 +267,6 @@ DriveViewKit {
         tryCompare(Bridge, "logActive", false, 5000)
     }
 
-    function test_aStoppedLogStaysInTheView() {
-        const s = driven()
-        enterOn(s)
-        tryVerify(() => Bridge.signalModel.subscribedCount > 0, 3000, "signals ticked")
-        Bridge.startLog()
-        tryCompare(Bridge, "logActive", true, 3000)
-        Bridge.stopLog()
-        tryCompare(Bridge, "logActive", false, 5000)
-        wait(50)
-        compare(s.main.currentPage, s.main.dashboardPage, "no jump to the viewer mid-drive")
-        verify(s.dash.drivePart.driving, "the view stays on")
-    }
-
     // The stop isn't silent, and the driver who asked for it isn't interrupted
     function test_stopLogSaysSoOnTheStatusLineAlone() {
         const s = driven()
@@ -300,6 +284,8 @@ DriveViewKit {
         compare(timer.interval, s.dash.driveHideMs, "for as long as the bars would stay")
         timer.triggered()
         verify(!run.visible, "then it goes")
+        compare(s.main.currentPage, s.main.dashboardPage, "no jump to the viewer mid-drive")
+        verify(s.dash.drivePart.driving, "the view stays on")
     }
 
     // Pressed in the sheet: the status line above it says so at once
@@ -489,18 +475,9 @@ DriveViewKit {
     function test_aFaultRevealsAndHoldsTheBars() {
         const s = faulted()
         verify(!hideTimer(s).running, "and the delay is suspended")
-    }
-
-    function test_aFaultTappedAwayStaysAway() {
-        const s = faulted()
         s.dash.drivePart.driveTap()
         verify(!s.dash.drivePart.barsUp, "tapped away")
         verify(!s.dash.drivePart.barsHeld, "the hold ends with it")
-    }
-
-    function test_aRepeatedTapStartsTheDelayAfterAFault() {
-        const s = faulted()
-        s.dash.drivePart.driveTap()
         s.dash.drivePart.driveTap()
         verify(s.dash.drivePart.barsUp, "revealed by hand")
         verify(hideTimer(s).running, "a tap's reveal has the delay, fault or no fault")
@@ -536,17 +513,10 @@ DriveViewKit {
         verify(s.dash.drivePart.barsUp, "not hidden behind the view")
     }
 
-    function test_onlyAFaultRaisesTheBars_data() {
-        return [{ tag: "fault", state: "fault", want: true }, { tag: "ok", state: "ok", want: false },
-                { tag: "quiet", state: "quiet", want: false },
-                { tag: "requests", state: "requests", want: false },
-                { tag: "stopped", state: "stopped", want: false },
-                { tag: "degraded", state: "degraded", want: false }]
-    }
-
-    function test_onlyAFaultRaisesTheBars(data) {
+    function test_onlyAFaultRaisesTheBars() {
         const s = phoneMain()
-        compare(s.dash.drivePart.raisesBars(data.state), data.want)
+        for (const state of ["fault", "ok", "quiet", "requests", "stopped", "degraded"])
+            compare(s.dash.drivePart.raisesBars(state), state === "fault", state)
     }
 
     function test_quietDoesntReveal() {

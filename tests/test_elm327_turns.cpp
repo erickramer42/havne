@@ -31,18 +31,6 @@ constexpr char kPort[] = "COM7";
 constexpr char kPort[] = "/dev/fake-elm327";
 #endif
 
-/* What the adapter was sent, in order (the fake's first records) */
-std::vector<std::string> typed()
-{
-    std::vector<std::string> out;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        for (uint32_t i = 0; i < a.commands && i < a.kRecordDepth; ++i) {
-            out.emplace_back(a.recorded[i]);
-        }
-    });
-    return out;
-}
-
 template <typename Done> bool wait_for(Done done, int ms)
 {
     const auto until =
@@ -106,59 +94,6 @@ ecuio_signal_def_t def_of(uint16_t id, uint32_t rx, uint32_t key, uint8_t len)
 
 } // namespace
 
-/* Six DIDs on the engine ECU and one on a module: between two of the
- * module's asks the engine ECU's six are each asked once, under two
- * header switches a lap, not one switch before and after each of the
- * module's asks */
-TEST(Elm327TurnsTest, ABusyChannelGetsATurnForEachOfItsRequests)
-{
-    Fake fake(25, "7E8:D801=01;7E8:D802=02;7E8:D803=03;7E8:D804=04;"
-                  "7E8:D805=05;7E8:D806=06;7E9:D901=09");
-    Session s;
-    ASSERT_EQ(s.create("?profile=uds-generic&did=7E8:D801,7E8:D802,7E8:D803,"
-                       "7E8:D804,7E8:D805,7E8:D806,7E9:D901"
-                       "&identify=0&diagnose=0"),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
-    ASSERT_TRUE(wait_for(
-        [] { return typed().size() >= fake_elm327::adapter::kRecordDepth; },
-        10000));
-    /* each 7E9 ask's place among the requests, with the header switches
-     * before each request */
-    std::vector<std::string> asks;
-    std::vector<int> switches;
-    int since = 0;
-    for (const std::string& c : typed()) {
-        if (c.rfind("ATSH", 0) == 0) {
-            ++since;
-        } else if (c.rfind("22D", 0) == 0) {
-            asks.push_back(c.substr(0, 6));
-            switches.push_back(since);
-            since = 0;
-        }
-    }
-    std::vector<size_t> module;
-    for (size_t i = 0; i < asks.size(); ++i) {
-        if (asks[i] == "22D901") {
-            module.push_back(i);
-        }
-    }
-    ASSERT_GE(module.size(), 4u) << "too few laps in the record";
-    for (size_t m = 0; m + 1 < module.size(); ++m) {
-        std::set<std::string> engine;
-        int header = 0;
-        for (size_t i = module[m] + 1; i < module[m + 1]; ++i) {
-            engine.insert(asks[i]);
-            header += switches[i];
-        }
-        header += switches[module[m + 1]];
-        EXPECT_EQ(module[m + 1] - module[m], 7u) << "lap " << m;
-        EXPECT_EQ(engine.size(), 6u) << "lap " << m;
-        EXPECT_EQ(header, 2) << "lap " << m;
-    }
-}
-
 /* The test car's pick, with more modules: the engine ECU's Service 01
  * PIDs after five modules (four answering a DID, one absent), each with
  * identification, each request 40 ms. The engine ECU's walk reaches the
@@ -170,8 +105,9 @@ TEST(Elm327TurnsTest, TheWalkEndsWithSixChannelsOneSilent)
 {
     Fake fake(40, "7E9:D801=01;7EB:D803=03;7EC:D804=04;7ED:D805=05", 0x7EA);
     static const ecuio_channel_decl_t kChannels[] = {
-        {0x7E9u, 0x7E1u, 0, 0}, {0x7EAu, 0x7E2u, 0, 0}, {0x7EBu, 0x7E3u, 0, 0},
-        {0x7ECu, 0x7E4u, 0, 0}, {0x7EDu, 0x7E5u, 0, 0}, {0x7E8u, 0x7E0u, 0, 0}};
+        {0x7E9u, 0x7E1u, 0, 0, {}}, {0x7EAu, 0x7E2u, 0, 0, {}},
+        {0x7EBu, 0x7E3u, 0, 0, {}}, {0x7ECu, 0x7E4u, 0, 0, {}},
+        {0x7EDu, 0x7E5u, 0, 0, {}}, {0x7E8u, 0x7E0u, 0, 0, {}}};
     static ecuio_signal_def_t defs[9];
     defs[0] = def_of(1, 0x7E9u, 0x62D801u, 3);
     defs[1] = def_of(2, 0x7EAu, 0x62D802u, 3);

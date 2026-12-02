@@ -1,11 +1,3 @@
-# File/layer: python/tests/test_replay.py | pytest
-# Testing: HARNESS, PythonTest.test_replay: the replay fixture through
-#          the package
-#
-# A replay's streams end at its last frame (ECUIO_ERR_STREAM_ENDED), so a
-# script's for loop finishes; every frame arrives, and the values are the
-# load test's (bench_bridge --load: the fixture's 1,261.25 rpm peak).
-
 import havne
 
 from conftest import replay_uri

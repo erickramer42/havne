@@ -44,7 +44,7 @@ its build machine's (2.39). It publishes:
 
 | File | Holds |
 |---|---|
-| `havne-X.Y.Z-linux-x86_64.AppImage` | the app, as `make-appimage.sh` packs it |
+| `havne-X.Y.Z-x86_64.AppImage` | the app, as `make-appimage.sh` packs it |
 | `havne-core_X.Y.Z_amd64.deb` | `havne-cli`, the static library, the public headers, a pkg-config file and a CMake package |
 | `havne-core-X.Y.Z-linux-x86_64.tar.gz` | the same tree, relocatable, for any glibc 2.39+ distribution |
 | `havne-core-dbgsym_X.Y.Z_amd64.deb` and `havne-core-X.Y.Z-linux-x86_64-debug.tar.gz` | `havne-cli`'s debug info (section 3) |
@@ -347,3 +347,24 @@ each a matrix over the two):
   each pinned by SHA-256), in `SHA256SUMS.txt` and the provenance
   attestation, and the notice's runtime section names them. The release
   lists twenty-two files.
+
+## Appendix: built on Ubuntu 22.04 (2026-11-30)
+
+- **x86_64 built on 22.04,** so its AppImage runs where glibc is 2.35
+  or later: ci.yml's `linux-appimage` and `linux-packages` and
+  release.yml's `linux` job run x86_64 on `ubuntu-22.04`, so the deb,
+  the tarballs and the wheel (`manylinux_2_35_x86_64`) built on that
+  leg move with it. AppImageHub's catalog tests x86_64 on the oldest
+  Ubuntu LTS in standard support, 22.04; built on 24.04, the AppImage
+  stopped at launch there (`GLIBC_2.38 not found`). Qt 6.12's x86_64
+  kit needs at most `GLIBC_2.34`.
+- **aarch64 stays on 24.04** (`ubuntu-24.04-arm`, glibc 2.39, wheel
+  `manylinux_2_39_aarch64`): Qt 6.12's `linux_gcc_arm64` kit needs
+  `GLIBC_2.38` and `GLIBCXX_3.4.32`, so it can't run on 22.04. Building
+  Qt from source for it was left out.
+- **A ceiling, checked:** `make-appimage.sh` with `GLIBC_MAX` (both
+  workflows: 2.35 for x86_64, 2.39 for aarch64) fails when any file in
+  the AppDir needs a later `GLIBC_` version.
+- **The name:** `havne-X.Y.Z-x86_64.AppImage` and
+  `havne-X.Y.Z-aarch64.AppImage`, AppImage's Name-Version-arch
+  convention; the deb, the tarballs and the wheels keep theirs.

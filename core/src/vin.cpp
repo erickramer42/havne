@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <ctime>
 
 namespace {
 
@@ -169,6 +170,22 @@ const char* ecuio_vin_make(const char* wmi)
 const char* ecuio_vin_source(void)
 {
     return ecuio_vin::kVpicRelease;
+}
+
+uint32_t ecuio_latest_model_year(void)
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm utc{};
+#ifdef _WIN32
+    if (gmtime_s(&utc, &now) != 0) {
+        return 0;
+    }
+#else
+    if (gmtime_r(&now, &utc) == nullptr) {
+        return 0;
+    }
+#endif
+    return static_cast<uint32_t>(utc.tm_year + 1900 + 1);
 }
 
 } // extern "C"

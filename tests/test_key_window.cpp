@@ -4,39 +4,18 @@
 //          time passed in: what a channel sends between a seed and its
 //          key, and each way the window ends)
 
+#include "case_rows.h"
 #include "engine_talk_support.h"
+
+#include <algorithm>
 
 using namespace engine_talk_test;
 
-TEST(KeyWindowTest, ASeedThenItsEighteenByteKeyUnlockThroughTheEngine)
-{
-    static ecuio_request_engine e;
-    Ecu ecu;
-    int64_t now = 0;
-    entered(&e, &ecu, &now);
-    seeded(&e, &ecu, &now);
-    /* The key: 18 bytes out, and 67 04 answers it, two bytes */
-    const Bytes key = key_for(0x03);
-    ASSERT_EQ(key.size(), 18u);
-    ASSERT_EQ(offer_key(&e, now, key), ecuio_talk_offer::taken);
-    const std::vector<Bytes> sent = until_settled(&e, &now, std::ref(ecu));
-    ASSERT_EQ(sent.size(), 1u) << "nothing between the seed and its key";
-    EXPECT_EQ(sent[0], key) << "the whole request, not its echo bytes";
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(ecu.security.unlocked, 0x03);
-    /* and the gated DID reads */
-    ASSERT_EQ(offer(&e, kGated, 3), ecuio_talk_offer::taken);
-    (void)until_settled(&e, &now, std::ref(ecu));
-    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    EXPECT_EQ(count_of(ecu.heard, key), 1u);
-}
+namespace {
 
-/* While a key's window is open the channel sends nothing but the key:
- * not tester present when it is due, not the walk's bitmap, a clear's
- * step, an identification item, a scanned DID or the rotation. The ECU
- * is strict, so one request in between would spend the seed. All of
- * them go once the key has. */
-TEST(KeyWindowTest, NothingGoesBetweenASeedAndItsKey)
+CASE_ROWS(nothing_goes, case_rows::None);
+
+CASE_ROW(nothing_goes, nothing_goes_between_a_seed_and_its_key, no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -90,10 +69,10 @@ TEST(KeyWindowTest, NothingGoesBetweenASeedAndItsKey)
     EXPECT_GE(index_of(after, kRow), 0) << "the rotation";
 }
 
-/* The window's own end: window_us after the seed's reply. Past it no key
- * is taken, and tester present, held back meanwhile, is the next
- * request. */
-TEST(KeyWindowTest, TheWindowEndsAtItsTimeAndTesterPresentFollows)
+CASE_ROWS(seed_stands, case_rows::None);
+
+CASE_ROW(seed_stands, the_window_ends_at_its_time_and_its_row_follows,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -111,16 +90,15 @@ TEST(KeyWindowTest, TheWindowEndsAtItsTimeAndTesterPresentFollows)
     EXPECT_FALSE(ecuio_engine_key_awaited(&e, e.chans[0], now));
     EXPECT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::refused)
         << "a key for a seed that lapsed";
-    EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kKeep)
-        << "two seconds and more with nothing sent";
+    EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kRow)
+        << "two seconds and more with nothing sent: the row stands in";
     EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
     EXPECT_EQ(e.chans[0].session_lost, 0u) << "inside S3: the session held";
 }
 
-/* until_us is the lesser of the seed's own window from its reply and the
- * session's bound from its send, S3 less a second: a key sent later
- * would reach an ECU whose session had run out. */
-TEST(KeyWindowTest, TheWindowIsTheLesserOfTheSeedsOwnAndTheSessionsBound)
+CASE_ROW(seed_stands,
+         the_window_is_the_lesser_of_the_seeds_own_and_the_sessions_bound,
+         no_fixture)
 {
     const Bytes seed_reply = {0x67, 0x03, 0x11, 0x92, 0x23, 0xA4};
     struct Row {
@@ -174,9 +152,8 @@ TEST(KeyWindowTest, TheWindowIsTheLesserOfTheSeedsOwnAndTheSessionsBound)
     }
 }
 
-/* A seed that ends any way but answered leaves no window: no key is
- * taken, and the channel reads on at once. */
-TEST(KeyWindowTest, ASeedRefusedUnansweredOrUnsentOpensNoWindow)
+CASE_ROW(seed_stands, a_seed_refused_unanswered_or_unsent_opens_no_window,
+         no_fixture)
 {
     const Bytes seed = {0x27, 0x03};
     const Bytes key = key_for(0x03);
@@ -237,10 +214,10 @@ TEST(KeyWindowTest, ASeedRefusedUnansweredOrUnsentOpensNoWindow)
     }
 }
 
-/* The key's send ends the window, whatever becomes of the key: answered,
- * refused, unanswered or its write failed, a second key for the same
- * seed is refused at the door. */
-TEST(KeyWindowTest, AKeysSendEndsTheWindowWhateverBecomesOfIt)
+CASE_ROWS(key_goes, case_rows::None);
+
+CASE_ROW(key_goes, a_keys_send_ends_the_window_whatever_becomes_of_it,
+         no_fixture)
 {
     const Bytes key = key_for(0x03);
     Bytes wrong = key;
@@ -301,10 +278,7 @@ TEST(KeyWindowTest, AKeysSendEndsTheWindowWhateverBecomesOfIt)
     }
 }
 
-/* A session that is entered again took the seed with it: the window
- * ends, a key offered meanwhile settles lapsed ahead of the entry, and
- * none is taken after. */
-TEST(KeyWindowTest, ASessionEnteredAgainEndsTheWindow)
+CASE_ROW(seed_stands, a_session_entered_again_ends_the_window, no_fixture)
 {
     const Bytes key = key_for(0x03);
     {
@@ -360,9 +334,8 @@ TEST(KeyWindowTest, ASessionEnteredAgainEndsTheWindow)
     }
 }
 
-/* The driver ends every window while its link isn't OK, and the caller
- * its own channel's when no key follows a seed. */
-TEST(KeyWindowTest, TheDriverEndsEveryWindowAndTheCallerItsOwn)
+CASE_ROW(seed_stands, the_driver_ends_every_window_and_the_caller_its_own,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_TRUE(ecuio_engine_init(&e, 3));
@@ -405,11 +378,8 @@ TEST(KeyWindowTest, TheDriverEndsEveryWindowAndTheCallerItsOwn)
     EXPECT_EQ(taken(&e), ecuio_talk_end::lapsed);
 }
 
-/* A key offered in time that reaches its turn late (a long floor, a
- * worker held up) settles lapsed, an end of its own since it never
- * touched the bus: the engine sends no key for a seed that has lapsed,
- * whatever the caller did. */
-TEST(KeyWindowTest, AKeyOfferedInTimeAndLateToItsTurnLapses)
+CASE_ROW(key_goes, a_key_offered_in_time_and_late_to_its_turn_lapses,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -439,10 +409,7 @@ TEST(KeyWindowTest, AKeyOfferedInTimeAndLateToItsTurnLapses)
     EXPECT_EQ(wire(&f, 0, ECUIO_ENGINE_ONCE), key);
 }
 
-/* A key is the key of the seed whose window is open: the seed's
- * sub-function plus one. Any other is refused at the door and leaves
- * the window as it was. */
-TEST(KeyWindowTest, AKeyIsItsOwnSeedsOrRefused)
+CASE_ROW(key_goes, a_key_is_its_own_seeds_or_refused, no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -474,11 +441,8 @@ TEST(KeyWindowTest, AKeyIsItsOwnSeedsOrRefused)
     EXPECT_EQ(ecu.security.unlocked, 0x03);
 }
 
-/* A functional channel asked into a session would have its keep-alive
- * held by another channel's window, past S3 by a long one: an engine
- * with one takes no seed. With no session on it, or a session and no
- * functional channel, a seed is taken. */
-TEST(KeyWindowTest, NoSeedIsTakenWhileAFunctionalChannelHasASession)
+CASE_ROW(nothing_goes,
+         no_seed_is_taken_while_a_functional_channel_has_a_session, no_fixture)
 {
     const auto make = [](ecuio_request_engine* e, bool functional,
                          bool session) {
@@ -518,9 +482,8 @@ TEST(KeyWindowTest, NoSeedIsTakenWhileAFunctionalChannelHasASession)
               ecuio_talk_offer::taken);
 }
 
-/* A new seed gives up the window of the one before, and a seed's window
- * runs from its first write only. */
-TEST(KeyWindowTest, ANewSeedEndsTheWindowBeforeAndOpensItsOwnOnce)
+CASE_ROW(key_goes, a_new_seed_ends_the_window_before_and_opens_its_own_once,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -551,11 +514,7 @@ TEST(KeyWindowTest, ANewSeedEndsTheWindowBeforeAndOpensItsOwnOnce)
     EXPECT_EQ(f.chans[0].key.until_us, 10 * kMs + ECUIO_KEY_WINDOW_SESSION_US);
 }
 
-/* A functional address reaches the module that waits for its key too:
- * while any channel's window is open a functional channel sends nothing,
- * then reads on. It takes no seed, no key and no talk longer than a
- * frame. */
-TEST(KeyWindowTest, AFunctionalChannelWaitsOutEveryWindow)
+CASE_ROW(nothing_goes, a_functional_channel_waits_out_every_window, no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_TRUE(ecuio_engine_init(&e, 3));
@@ -627,9 +586,8 @@ TEST(KeyWindowTest, AFunctionalChannelWaitsOutEveryWindow)
     EXPECT_EQ(offer(&e, seven, 3, 1), ecuio_talk_offer::taken);
 }
 
-/* A functional channel's one-shot whose write failed stays the one-shot,
- * and waits out a window opened meanwhile as its other requests do. */
-TEST(KeyWindowTest, AFunctionalChannelsUnsentOneShotWaitsOutAWindow)
+CASE_ROW(nothing_goes, a_functional_channels_unsent_one_shot_waits_out_a_window,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_TRUE(ecuio_engine_init(&e, 2));
@@ -651,10 +609,8 @@ TEST(KeyWindowTest, AFunctionalChannelsUnsentOneShotWaitsOutAWindow)
     EXPECT_EQ(ecuio_engine_due(&e, 1, until), ECUIO_ENGINE_ONCE);
 }
 
-/* A clear asked for while a window is open starts after the key; a clear
- * under way when a seed is offered finishes first, the seed taking its
- * ordinary turn. */
-TEST(KeyWindowTest, AClearNeverComesBetweenASeedAndItsKey)
+CASE_ROW(nothing_goes, a_clear_never_comes_between_a_seed_and_its_key,
+         no_fixture)
 {
     const Bytes key = key_for(0x03);
     const auto diagnosed = [](ecuio_request_engine* e, Ecu* ecu, int64_t* now,
@@ -675,6 +631,7 @@ TEST(KeyWindowTest, AClearNeverComesBetweenASeedAndItsKey)
         uint32_t generation = 0;
         ASSERT_NO_FATAL_FAILURE(diagnosed(&e, &ecu, &now, &generation));
         seeded(&e, &ecu, &now);
+        e.rpm_module = 0; /* the engine module */
         ASSERT_TRUE(ecuio_engine_clear(&e, 0, generation));
         for (int i = 0; i < 6; ++i) {
             ASSERT_EQ(step(&e, 0, &now, std::ref(ecu)), Bytes{}) << i;
@@ -692,6 +649,7 @@ TEST(KeyWindowTest, AClearNeverComesBetweenASeedAndItsKey)
         int64_t now = 0;
         uint32_t generation = 0;
         ASSERT_NO_FATAL_FAILURE(diagnosed(&e, &ecu, &now, &generation));
+        e.rpm_module = 0; /* the engine module */
         ASSERT_TRUE(ecuio_engine_clear(&e, 0, generation));
         ASSERT_EQ(offer_seed(&e, now), ecuio_talk_offer::taken);
         const std::vector<Bytes> sent =
@@ -709,11 +667,8 @@ TEST(KeyWindowTest, AClearNeverComesBetweenASeedAndItsKey)
     }
 }
 
-/* A key goes ahead of the walk, and its service's reply to another
- * request is no stray answer to the walk's bitmap, which waits behind
- * it. A plain talk takes no such place: tester present and the bitmap
- * go before it. */
-TEST(KeyWindowTest, AKeyGoesAheadOfTheWalkAndAPlainTalkBehindIt)
+CASE_ROW(key_goes, a_key_goes_ahead_of_the_walk_and_a_plain_talk_behind_it,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -745,23 +700,28 @@ TEST(KeyWindowTest, AKeyGoesAheadOfTheWalkAndAPlainTalkBehindIt)
     EXPECT_EQ(wire(&e, 0, ECUIO_ENGINE_ONCE), (Bytes{0x01, 0x00}))
         << "then the walk";
 
-    /* A plain talk: the keep-alive and the walk's bitmap go before it */
+    /* A plain talk: the walk's bitmap goes before it, in the keep-alive's
+     * place */
     now += e.keepalive_us;
     ecuio_engine_probe(&e); /* the walk's budget again */
     ASSERT_TRUE(e.chans[0].walking);
     const Bytes read = {0x22, 0xD3, 0x01};
     ASSERT_EQ(offer(&e, read, 3), ecuio_talk_offer::taken);
-    EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kKeep);
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), (Bytes{0x01, 0x00}));
     const std::vector<Bytes> sent = until_settled(&e, &now, std::ref(ecu));
     ASSERT_FALSE(sent.empty());
     EXPECT_EQ(sent.back(), read);
     EXPECT_LE(sent.size(), 2u) << "then at the rotation's next turn";
+    EXPECT_EQ(std::count(sent.begin(), sent.end(), kKeep), 0);
 }
 
-/* A window needs no session of core's: an engine that enters none holds
- * the channel for the key just the same. */
-TEST(KeyWindowTest, AWindowHoldsTheChannelWithNoSessionToo)
+TEST(KeyWindowTest, AKeyGoesAheadOfTheWalkAndAPlainTalkBehindIt)
+{
+    CASE_ROWS_RUN(key_goes);
+}
+
+CASE_ROW(nothing_goes, a_window_holds_the_channel_with_no_session_too,
+         no_fixture)
 {
     static ecuio_request_engine e;
     engine(&e);
@@ -781,9 +741,13 @@ TEST(KeyWindowTest, AWindowHoldsTheChannelWithNoSessionToo)
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kRow);
 }
 
-/* A seed takes its ordinary turn, so a session entry that is due goes
- * before it. */
-TEST(KeyWindowTest, ASeedStandsBehindASessionEntryThatIsDue)
+TEST(KeyWindowTest, NothingGoesBetweenASeedAndItsKey)
+{
+    CASE_ROWS_RUN(nothing_goes);
+}
+
+CASE_ROW(seed_stands, a_seed_stands_behind_a_session_entry_that_is_due,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Ecu ecu;
@@ -804,10 +768,8 @@ TEST(KeyWindowTest, ASeedStandsBehindASessionEntryThatIsDue)
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), (Bytes{0x27, 0x01}));
 }
 
-/* What a worker waiting on the next event wakes for inside a window:
- * its end, where tester present or the rotation is next, and never a
- * spin through it; a key offered, at once. */
-TEST(KeyWindowTest, TheNextEventInsideAWindowIsItsEndOrAKeyOffered)
+CASE_ROW(seed_stands,
+         the_next_event_inside_a_window_is_its_end_or_a_key_offered, no_fixture)
 {
     /* in the session, with a row to ask */
     static ecuio_request_engine f;
@@ -827,7 +789,7 @@ TEST(KeyWindowTest, TheNextEventInsideAWindowIsItsEndOrAKeyOffered)
     ecuio_engine_key_window_end(&f, 0);
     EXPECT_EQ(ecuio_engine_next_event_us(&f, at), 0)
         << "and a key whose window ended is settled at once";
-    EXPECT_EQ(step(&f, 0, &at, std::ref(ecu)), kKeep);
+    EXPECT_EQ(step(&f, 0, &at, std::ref(ecu)), kRow);
 
     /* no session and one row: the row waits for the window's end */
     static ecuio_request_engine g;
@@ -858,8 +820,8 @@ TEST(KeyWindowTest, TheNextEventInsideAWindowIsItsEndOrAKeyOffered)
     EXPECT_EQ(ecuio_engine_next_event_us(&h, end - 1), 0);
 }
 
-/* A functional channel's next event is the end of the latest window */
-TEST(KeyWindowTest, AFunctionalChannelsNextEventIsTheLastWindowsEnd)
+CASE_ROW(seed_stands, a_functional_channels_next_event_is_the_last_windows_end,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_TRUE(ecuio_engine_init(&e, 2));
@@ -881,3 +843,10 @@ TEST(KeyWindowTest, AFunctionalChannelsNextEventIsTheLastWindowsEnd)
     EXPECT_EQ(ecuio_engine_next_event_us(&e, now + 600 * kMs), 0);
     EXPECT_EQ(ecuio_engine_due(&e, 1, now + 600 * kMs), 0);
 }
+
+TEST(KeyWindowTest, ASeedStandsBehindASessionEntryThatIsDue)
+{
+    CASE_ROWS_RUN(seed_stands);
+}
+
+} // namespace

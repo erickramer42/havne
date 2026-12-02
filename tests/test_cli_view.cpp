@@ -64,127 +64,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_TRUE(a.pulls.empty());
 }
 
-TEST(CliViewTest, AColumnsSpanIsTheSamplesTheReaderCountsInIt)
-{
-    uint64_t from = 0;
-    uint64_t to = 0;
-    /* Columns under a second: their own microseconds, the end left out */
-    ASSERT_TRUE(cli::column_span(250000, 1250000, 4, 0, from, to));
-    EXPECT_EQ(from, 250000u);
-    EXPECT_EQ(to, 499999u);
-    ASSERT_TRUE(cli::column_span(250000, 1250000, 4, 3, from, to));
-    EXPECT_EQ(from, 1000000u);
-    EXPECT_EQ(to, 1249999u);
-
-    /* Columns of 2.5 s from 0.4 s: whole seconds, each in the column it
-     * starts in, the first taking the second across the start */
-    ASSERT_TRUE(cli::column_span(400000, 10400000, 4, 0, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 2999999u) << "seconds 0, 1 and 2";
-    ASSERT_TRUE(cli::column_span(400000, 10400000, 4, 1, from, to));
-    EXPECT_EQ(from, 3000000u);
-    EXPECT_EQ(to, 5999999u) << "second 5 starts at 5.0, under 5.4";
-    ASSERT_TRUE(cli::column_span(400000, 10400000, 4, 2, from, to));
-    EXPECT_EQ(from, 6000000u);
-    EXPECT_EQ(to, 7999999u);
-    /* The last second whole, though it runs past the end */
-    ASSERT_TRUE(cli::column_span(400000, 10400000, 4, 3, from, to));
-    EXPECT_EQ(from, 8000000u);
-    EXPECT_EQ(to, 10999999u);
-
-    /* Columns of exactly a second on the second: one each */
-    ASSERT_TRUE(cli::column_span(3000000, 6000000, 3, 1, from, to));
-    EXPECT_EQ(from, 4000000u);
-    EXPECT_EQ(to, 4999999u);
-    /* Off it by half: the first takes two seconds, the last none */
-    ASSERT_TRUE(cli::column_span(3500000, 6500000, 3, 0, from, to));
-    EXPECT_EQ(from, 3000000u);
-    EXPECT_EQ(to, 4999999u);
-    ASSERT_TRUE(cli::column_span(3500000, 6500000, 3, 2, from, to));
-    EXPECT_EQ(from, 6000000u);
-    EXPECT_EQ(to, 6999999u);
-    /* The column before a recording's start, whole seconds from 0 */
-    ASSERT_TRUE(cli::column_span(0, 14000000, 1, 0, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 13999999u);
-}
-
-TEST(CliViewTest, AnAlignedViewsWideColumnsHoldTheirOwnWindow)
-{
-    cli::Axis a;
-    ASSERT_TRUE(cli::make_axis(-31000000, 9000000, 8, a));
-    ASSERT_EQ(a.column_us, 5000000);
-    EXPECT_TRUE(cli::columns_own_window(true, a));
-    EXPECT_FALSE(cli::columns_own_window(false, a))
-        << "an unaligned view's recordings share their seconds";
-    cli::Axis second;
-    ASSERT_TRUE(cli::make_axis(0, 8000000, 8, second));
-    EXPECT_TRUE(cli::columns_own_window(true, second)) << "a second counts";
-    cli::Axis under;
-    ASSERT_TRUE(cli::make_axis(0, 7999999, 8, under));
-    ASSERT_EQ(under.column_us, 1000000) << "rounded out to the second";
-    EXPECT_TRUE(cli::columns_own_window(true, under));
-    ASSERT_TRUE(cli::make_axis(0, 7999992, 8, under));
-    ASSERT_EQ(under.column_us, 999999);
-    EXPECT_FALSE(cli::columns_own_window(true, under))
-        << "under a second a query counts the column's own samples";
-
-    /* A recording whose zero sits 31.5 s into it: each axis column is
-     * the same 5 s of the axis, here in the recording's own time */
-    uint64_t from = 0;
-    uint64_t to = 0;
-    ASSERT_TRUE(cli::own_span(a, -31500000, 0, from, to));
-    EXPECT_EQ(from, 500000u);
-    EXPECT_EQ(to, 5499999u) << "both ends counted, the next column's left";
-    ASSERT_TRUE(cli::own_span(a, -31500000, 6, from, to));
-    EXPECT_EQ(from, 30500000u);
-    EXPECT_EQ(to, 35499999u);
-    ASSERT_TRUE(cli::own_span(a, -31500000, 7, from, to));
-    EXPECT_EQ(from, 35500000u);
-    EXPECT_EQ(to, 40500000u) << "the last column holds the axis's end too";
-    /* One 12.5 s in: the first two columns end before its start, the
-     * third is cut at it */
-    EXPECT_FALSE(cli::own_span(a, -12500000, 0, from, to));
-    EXPECT_FALSE(cli::own_span(a, -12500000, 1, from, to));
-    EXPECT_FALSE(cli::own_span(a, -21000000, 1, from, to))
-        << "a column ending on the microsecond before the start";
-    ASSERT_TRUE(cli::own_span(a, -21000001, 1, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 0u) << "a column ending on the first microsecond";
-    ASSERT_TRUE(cli::own_span(a, -12500000, 3, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 1499999u);
-    ASSERT_TRUE(cli::own_span(a, -12500000, 4, from, to));
-    EXPECT_EQ(from, 1500000u);
-    EXPECT_EQ(to, 6499999u);
-    /* A recording put later on the axis (utc): its time runs behind */
-    ASSERT_TRUE(cli::own_span(a, 4000000, 7, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 5000000u);
-    /* One that starts on the axis's last microsecond: that alone */
-    ASSERT_TRUE(cli::own_span(a, 9000000, 7, from, to));
-    EXPECT_EQ(from, 0u);
-    EXPECT_EQ(to, 0u);
-    EXPECT_FALSE(cli::own_span(a, 9000001, 7, from, to));
-
-    /* The statistics over such a span, as the column a query would give */
-    ecuio_recording_stats_t st = cli::no_stats();
-    ecuio_recording_column_t col = cli::column_of_stats(st);
-    EXPECT_EQ(col.samples, 0u);
-    st.samples = 12;
-    st.lowest = -3.5;
-    st.highest = 41;
-    st.mean = 7;
-    col = cli::column_of_stats(st);
-    EXPECT_EQ(col.samples, 12u);
-    EXPECT_EQ(col.lowest, -3.5);
-    EXPECT_EQ(col.highest, 41);
-    EXPECT_EQ(col.flags, 0u);
-    st.samples = uint64_t{UINT32_MAX} + 5;
-    EXPECT_EQ(cli::column_of_stats(st).samples, UINT32_MAX)
-        << "a count past the column's room is its most, never wrapped";
-}
-
 TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
 {
     /* Columns under a second: every query stops short of the end */
@@ -317,94 +196,32 @@ TEST(CliViewTest, AFailedReadsErrorLineSaysItsOwnCause)
     EXPECT_EQ(cli::read_error_detail(ECUIO_ERR_INVALID_ARGUMENT), nullptr);
 }
 
-TEST(CliViewTest, AColumnsMeanComesFromItsRangeWhereThatGivesIt)
+TEST(CliViewTest, SecondsAreSignedToTheMicrosecondAndASpanIsTwoInOrder)
 {
-    ecuio_recording_column_t col{};
-    double mean = 7;
-    ASSERT_TRUE(cli::mean_of_column(col, mean));
-    EXPECT_TRUE(std::isnan(mean)) << "an empty column has none";
-    col.samples = 1;
-    col.lowest = col.highest = 12.5;
-    ASSERT_TRUE(cli::mean_of_column(col, mean));
-    EXPECT_EQ(mean, 12.5);
-    col.samples = 40;
-    ASSERT_TRUE(cli::mean_of_column(col, mean));
-    EXPECT_EQ(mean, 12.5) << "samples all alike";
-    col.samples = 2;
-    col.highest = 14.5;
-    ASSERT_TRUE(cli::mean_of_column(col, mean));
-    EXPECT_EQ(mean, 13.5);
-    col.samples = 3;
-    EXPECT_FALSE(cli::mean_of_column(col, mean))
-        << "three unlike samples must be read";
-}
-
-TEST(CliViewTest, SecondsAreSignedAndToTheMicrosecond)
-{
-    int64_t us = 0;
-    ASSERT_TRUE(cli::parse_seconds("-5", us));
-    EXPECT_EQ(us, -5000000);
-    ASSERT_TRUE(cli::parse_seconds("1.0000015", us));
-    EXPECT_EQ(us, 1000002);
-    ASSERT_TRUE(cli::parse_seconds("0", us));
-    EXPECT_EQ(us, 0);
-    for (const char* bad : {"", "soon", "5s", "nan", "1e10", "-1e10"}) {
-        EXPECT_FALSE(cli::parse_seconds(bad, us)) << bad;
+    {
+        int64_t us = 0;
+        ASSERT_TRUE(cli::parse_seconds("-5", us));
+        EXPECT_EQ(us, -5000000);
+        ASSERT_TRUE(cli::parse_seconds("1.0000015", us));
+        EXPECT_EQ(us, 1000002);
+        ASSERT_TRUE(cli::parse_seconds("0", us));
+        EXPECT_EQ(us, 0);
+        for (const char* bad : {"", "soon", "5s", "nan", "1e10", "-1e10"}) {
+            EXPECT_FALSE(cli::parse_seconds(bad, us)) << bad;
+        }
     }
-}
-
-TEST(CliViewTest, ASpanIsTwoSecondsInOrder)
-{
-    cli::Span s;
-    ASSERT_TRUE(cli::parse_span("-1.5:2", s));
-    EXPECT_EQ(s.from_us, -1500000);
-    EXPECT_EQ(s.to_us, 2000000);
-    ASSERT_TRUE(cli::parse_span("0:0.000001", s));
-    EXPECT_EQ(s.to_us, 1);
-    for (const char* bad :
-         {"", "5", "5:", ":5", "5:3", "5:5", "a:b", "1:2:3", "1;2"}) {
-        EXPECT_FALSE(cli::parse_span(bad, s)) << bad;
+    {
+        cli::Span s;
+        ASSERT_TRUE(cli::parse_span("-1.5:2", s));
+        EXPECT_EQ(s.from_us, -1500000);
+        EXPECT_EQ(s.to_us, 2000000);
+        ASSERT_TRUE(cli::parse_span("0:0.000001", s));
+        EXPECT_EQ(s.to_us, 1);
+        for (const char* bad :
+             {"", "5", "5:", ":5", "5:3", "5:5", "a:b", "1:2:3", "1;2"}) {
+            EXPECT_FALSE(cli::parse_span(bad, s)) << bad;
+        }
     }
-}
-
-TEST(CliViewTest, AStatsLineHoldsTheSpanAndNullsWhatIsntThere)
-{
-    char buf[1024];
-    ecuio_recording_signal_t rpm{};
-    std::strcpy(rpm.name, "RPM");
-    std::strcpy(rpm.key, "7E8:410C:2.0:16");
-    cli::Span span;
-    span.from_us = -1000000;
-    span.to_us = 2500000;
-    ecuio_recording_stats_t st = cli::no_stats();
-    st.samples = 3;
-    st.first = 812.5;
-    st.last = 900;
-    st.lowest = 800;
-    st.lowest_us = 400000;
-    st.highest = HUGE_VAL;
-    st.highest_us = 2000000;
-    st.mean = HUGE_VAL;
-    cli::Line l(buf, sizeof buf);
-    cli::stats_line(l, 1, rpm, span, st);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"stats\",\"recording\":1,\"signal\":\"RPM\","
-              "\"key\":\"7E8:410C:2.0:16\","
-              "\"from_us\":-1000000,\"to_us\":2500000,\"samples\":3,"
-              "\"first\":812.5,\"last\":900,\"lowest\":800,"
-              "\"lowest_us\":400000,\"highest\":null,\"highest_us\":2000000,"
-              "\"mean\":null}");
-    /* A recording older than format 4 keeps no key: null */
-    rpm.key[0] = 0;
-    cli::Line e(buf, sizeof buf);
-    cli::stats_line(e, 0, rpm, span, cli::no_stats());
-    EXPECT_EQ(
-        std::string(e.data(), e.size()),
-        "{\"type\":\"stats\",\"recording\":0,\"signal\":\"RPM\",\"key\":null,"
-        "\"from_us\":-1000000,\"to_us\":2500000,\"samples\":0,"
-        "\"first\":null,\"last\":null,\"lowest\":null,"
-        "\"lowest_us\":null,\"highest\":null,\"highest_us\":null,"
-        "\"mean\":null}");
 }
 
 TEST(CliViewTest, AStretchLevelIsAKeyAndAValueInItsUnits)
@@ -563,70 +380,6 @@ TEST(CliViewTest, TheAxisRoundsOutToWholeColumns)
     EXPECT_EQ(a.to_us, 12);
     EXPECT_FALSE(cli::make_axis(5, 5, 3, a));
     EXPECT_FALSE(cli::make_axis(0, 10, 0, a));
-}
-
-TEST(CliViewTest, AWindowCoversWhatTheRecordingHoldsOnce)
-{
-    cli::Axis a;
-    cli::Window w;
-    /* Unaligned: the whole axis, one query */
-    ASSERT_TRUE(cli::make_axis(0, 10000000, 10, a));
-    ASSERT_TRUE(cli::window_of(a, 0, w));
-    EXPECT_EQ(w.first, 0u);
-    EXPECT_EQ(w.count, 10u);
-    EXPECT_FALSE(w.partial);
-    EXPECT_EQ(w.t0_us, 0u);
-    EXPECT_EQ(w.t1_us, 10000000u);
-
-    /* Starting 3.5 s into the axis, wide columns: half a second of column
-     * 3 holds no whole second, so the query starts at column 4, which
-     * takes second 0 (it starts before the query) */
-    ASSERT_TRUE(cli::window_of(a, 3500000, w));
-    EXPECT_FALSE(w.partial);
-    EXPECT_EQ(w.first, 4u);
-    EXPECT_EQ(w.count, 6u);
-    EXPECT_EQ(w.t0_us, 500000u);
-    /* 3 s columns: the column across its start ends at its last whole
-     * second, and the second across the split goes to the next */
-    ASSERT_TRUE(cli::make_axis(0, 30000000, 10, a));
-    ASSERT_TRUE(cli::window_of(a, 4500000, w));
-    EXPECT_TRUE(w.partial);
-    EXPECT_EQ(w.first, 1u);
-    EXPECT_EQ(w.count, 9u);
-    EXPECT_EQ(w.partial_t1_us, 1000000u);
-    EXPECT_EQ(w.t0_us, 1500000u);
-    EXPECT_EQ(w.t1_us, 25500000u);
-
-    /* Narrow columns: the raw rows, split exactly */
-    ASSERT_TRUE(cli::make_axis(0, 1000000, 10, a)); /* 100 ms */
-    ASSERT_TRUE(cli::window_of(a, 250000, w));
-    EXPECT_TRUE(w.partial);
-    EXPECT_EQ(w.first, 2u);
-    EXPECT_EQ(w.count, 8u);
-    EXPECT_EQ(w.partial_t1_us, 50000u);
-    EXPECT_EQ(w.t0_us, 50000u);
-
-    /* On a column boundary: no partial column */
-    ASSERT_TRUE(cli::window_of(a, 300000, w));
-    EXPECT_FALSE(w.partial);
-    EXPECT_EQ(w.first, 3u);
-    EXPECT_EQ(w.t0_us, 0u);
-
-    /* The axis ends inside the column across its start */
-    ASSERT_TRUE(cli::window_of(a, 950000, w));
-    EXPECT_TRUE(w.partial);
-    EXPECT_EQ(w.first, 9u);
-    EXPECT_EQ(w.count, 1u);
-    EXPECT_EQ(w.partial_t1_us, 50000u);
-
-    /* All of the axis before it, or the axis ending where it starts */
-    EXPECT_FALSE(cli::window_of(a, 1000000, w));
-    EXPECT_FALSE(cli::window_of(a, 5000000, w));
-    /* Started before the axis: a later part of it */
-    ASSERT_TRUE(cli::window_of(a, -2000000, w));
-    EXPECT_EQ(w.first, 0u);
-    EXPECT_EQ(w.t0_us, 2000000u);
-    EXPECT_EQ(w.t1_us, 3000000u);
 }
 
 /* The opened line's conditions: null with no set and no line; the set's

@@ -15,6 +15,8 @@
 #include "view_lines.h"
 #include "plugin_lines.h"
 #include "elm327_lines.h"
+#include "together.h"
+#include "operation_words.h"
 
 #include "common.h"
 
@@ -22,6 +24,7 @@
 #include "ecuio/obdb.h"
 #include "ecuio/recording.h"
 #include "ecuio/socketcan.h"
+#include "ecuio/signals.h"
 
 namespace cmd {
 
@@ -39,12 +42,93 @@ struct StreamArgs {
     const char* label = nullptr;
     const char* signals = nullptr; // --signals' file
     const char* plugin = nullptr;  // --plugin's package
+    const char* consent_store = nullptr; // --consent-store's file
     const char* conditions = nullptr; // --conditions' file
     bool pick_ranked = false;         // --pick ranked
+    bool allow_sleep = false;         // --allow-sleep
+    const char* unlock = nullptr;     // --unlock's <ecu>:<level>
+    const char* security_store = nullptr; // --security-store's file
+    const char* vehicle = nullptr;        // --vehicle's label
+    uint32_t unlock_rx = 0;               // --unlock's module, by its reply ID
+    uint8_t unlock_level = 0;             // and its level, checked
+    Together together;
 };
 
 int run_stream(const StreamArgs& args);
 int cmd_stream(int argc, char** argv);
+
+// cmd_unlock.cpp
+// A run's one word (--unlock) and the conversation lines it has written
+struct UnlockRun {
+    bool wanted = false; // --unlock's module is the session's
+    bool asked = false;  // core took the word or refused it: never again
+    uint32_t channel = 0;
+    uint8_t level = 0;
+    bool shown[ECUIO_MAX_CHANNELS] = {};
+    uint32_t generation[ECUIO_MAX_CHANNELS] = {};
+};
+// --unlock, --security-store and --vehicle taken out of argv (argc shrinks
+// by two each): false with words on standard error for one with no value
+// or given twice
+bool take_unlock_options(int& argc, char** argv, StreamArgs* args);
+bool talks_to(const ecuio_plugin_t* p, const std::string& ecu);
+// --unlock against the run's plugin, once its profile is read: -1 to go
+// on (unlock_rx and unlock_level set), else the exit code with words on
+// standard error
+int check_unlock(StreamArgs& args);
+// Before start: the security store named and --unlock's channel found;
+// false with an error line written
+bool arm_unlock(Output& out, ecuio_session_t* session, const StreamArgs& args,
+                uint32_t channels, UnlockRun* run);
+// Each bound channel's conversation line on a change of its report, and
+// --unlock's word given once its module talks
+void poll_conversation(Output& out, ecuio_session_t* session, uint32_t channels,
+                       UnlockRun* run);
+
+// operation_run.cpp
+struct OperationArgs {
+    const char* uri = nullptr;
+    const char* plugin = nullptr;
+    const char* operation = nullptr;
+    bool parked = false;
+    bool battery = false;
+    bool yes = false;
+    const char* consent_store = nullptr;
+    const char* security_store = nullptr;
+    const char* vehicle = nullptr;
+    uint32_t index = 0;
+};
+
+// cmd_dump.cpp
+struct DumpArgs : OperationArgs {
+    const char* out = nullptr;
+};
+int run_dump(const DumpArgs& args);
+int cmd_dump(int argc, char** argv);
+
+// cmd_dumps.cpp
+int run_dumps_verify(const std::vector<const char*>& files);
+int cmd_dumps(int argc, char** argv);
+
+// cmd_write_args.cpp, cmd_write.cpp
+struct WriteArgs : OperationArgs {
+    cli::WriteKind kind = cli::WriteKind::flash;
+    const char* folder = nullptr;
+    std::vector<const char*> images;
+    const char* current = nullptr;
+    const char* copy = nullptr;
+    const char* raw = nullptr;
+    bool own = false;
+    const char* own_file = nullptr;
+    std::string own_sha;
+    std::string backups;
+    std::string copy_name;
+};
+bool file_sha256(const char* path, std::string* hex, std::string* why);
+int run_write(const WriteArgs& args);
+int cmd_flash(int argc, char** argv);
+int cmd_restore(int argc, char** argv);
+int cmd_recover(int argc, char** argv);
 
 // cmd_log.cpp
 int run_log(const cli::LogArgs& args);
@@ -83,6 +167,7 @@ struct ViewArgs {
     std::string profile;                // --profile; "" for the default
     const char* signals_path = nullptr; // --signals
     const char* plugin_path = nullptr;  // --plugin
+    Together together;
 };
 
 struct RecordingCloser {
@@ -138,6 +223,16 @@ bool parse_plugin_make(const std::string& word, int first, int argc,
                        char** argv, PluginMakeArgs* args, std::string* why);
 int cmd_plugins(int argc, char** argv);
 
+// cmd_consent.cpp
+int plugins_terms(int argc, char** argv);
+int plugins_together(int argc, char** argv);
+int plugins_consent(int argc, char** argv);
+// The consent a run's plugin needs, before create (stream, log): -1 to go
+// on (a record found, or none needed), else the exit code, the refusal's
+// words on standard error and nothing on standard output
+int need_consent(const char* uri, const char* package, const char* store_named);
+bool take_consent_store(int& argc, char** argv, const char** store);
+
 // cmd_signals.cpp
 int run_signals_check(const char* path);
 
@@ -186,6 +281,7 @@ struct SimArgs {
     const char* plugin = nullptr;  /* --plugin's package */
     const char* elm327 = nullptr;  /* --elm327's tcp:[<address>:]<port> */
     cli::Elm327Address elm327_at;
+    Together together;
 };
 
 int run_sim_elm327(const SimArgs& args);
@@ -208,6 +304,25 @@ int cmd_play(int argc, char** argv);
 // cmd_small.cpp
 std::vector<ecuio_can_interface_t> can_interfaces();
 int run_clear_command(const char* uri, uint32_t flags);
+
+struct ModuleClearArgs {
+    const char* uri = nullptr;
+    std::vector<uint32_t> ecus; /* reply IDs; none: every module */
+    uint32_t group = ECUIO_MODULE_CLEAR_ALL;
+    uint32_t flags = 0;
+    bool yes = false;
+};
+int run_module_clear_command(const ModuleClearArgs& args);
+
+struct EnhancedCodesArgs {
+    const char* uri = nullptr;
+    bool has_ecu = false;
+    uint32_t ecu = 0;
+    uint8_t mask = 0;
+    uint64_t timeout_s = 10;
+};
+int run_enhanced_codes(const EnhancedCodesArgs& args);
+int cmd_enhanced_codes(int argc, char** argv);
 int run_vin(const char* typed);
 int run_dtc(const char* typed);
 int run_devices();

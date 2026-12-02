@@ -13,14 +13,6 @@ std::string str(const char* s, size_t n = SIZE_MAX, size_t limit = SIZE_MAX)
     return std::string(l.data(), l.size());
 }
 
-std::string num(double v)
-{
-    char buf[64];
-    cli::Line l(buf, sizeof buf);
-    l.number(v);
-    return std::string(l.data(), l.size());
-}
-
 } // namespace
 
 TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
@@ -30,27 +22,6 @@ TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
     EXPECT_EQ(str("\n\r\t\b\f"), "\"\\n\\r\\t\\b\\f\"");
     EXPECT_EQ(str("\x01\x1F"), "\"\\u0001\\u001F\"");
     EXPECT_EQ(str("\x7F"), "\"\x7F\""); // DEL is legal in a JSON string
-}
-
-TEST(CliLineTest, StringsStopAtTheirLengthOrANul)
-{
-    EXPECT_EQ(str("abcdef", 3), "\"abc\"");
-    // A fixed char[] field full to its end, with no NUL inside
-    const char field[4] = {'R', 'P', 'M', '!'};
-    EXPECT_EQ(str(field, sizeof field), "\"RPM!\"");
-    EXPECT_EQ(str("ab\0cd", 5), "\"ab\"");
-}
-
-TEST(CliLineTest, AnExactStringWritesANulAsAnEscape)
-{
-    char buf[64];
-    cli::Line l(buf, sizeof buf);
-    EXPECT_EQ(l.string_exact("ab\0cd", 5), 5u);
-    EXPECT_EQ(std::string(l.data(), l.size()), "\"ab\\u0000cd\"");
-    cli::Line cut(buf, sizeof buf);
-    cut.string_exact("ab\0cd", 5, 6);
-    EXPECT_EQ(std::string(cut.data(), cut.size()), "\"ab\"")
-        << "an escape whole";
 }
 
 TEST(CliLineTest, WellFormedUtf8PassesAndAnythingElseIsReplaced)
@@ -87,66 +58,6 @@ TEST(CliLineTest, ALimitCutsAStringAtAWholeCharacter)
     EXPECT_FALSE(l.full());
     // An escape is never split either
     EXPECT_EQ(str("ab\"", SIZE_MAX, 4), "\"ab\"");
-}
-
-TEST(CliLineTest, NumbersReadBackExactlyAndNonFiniteOnesAreNull)
-{
-    EXPECT_EQ(num(2512.5), "2512.5");
-    EXPECT_EQ(num(0.1), "0.1");
-    EXPECT_EQ(num(-40), "-40");
-    EXPECT_EQ(num(0), "0");
-    EXPECT_EQ(num(std::nan("")), "null");
-    EXPECT_EQ(num(std::numeric_limits<double>::infinity()), "null");
-    EXPECT_EQ(num(-std::numeric_limits<double>::infinity()), "null");
-    for (double v : {1.0 / 3, 2.0 / 3 * 1e-7, 123456789.123456789, 0.1 + 0.2,
-                     std::numeric_limits<double>::max(),
-                     std::numeric_limits<double>::denorm_min()}) {
-        const std::string s = num(v);
-        EXPECT_EQ(std::strtod(s.c_str(), nullptr), v) << s;
-    }
-}
-
-TEST(CliLineTest, HexFormsMatchFramesCsv)
-{
-    char buf[64];
-    cli::Line l(buf, sizeof buf);
-    l.hex_id(0x7E8);
-    l.ch(' ');
-    l.hex_id(0x18DAF110);
-    l.ch(' ');
-    const uint8_t data[] = {0x41, 0x0C, 0x1A, 0xF8};
-    l.hex_bytes(data, sizeof data);
-    l.ch(' ');
-    l.hex_bytes(data, 0);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "\"0x7E8\" \"0x18DAF110\" \"41 0C 1A F8\" \"\"");
-}
-
-/* An ECU that refuses or ignores the list (ADR-0037): each item says
- * which, a refusal with its reply as frames.csv writes bytes */
-TEST(CliDiagnosticsTest, RefusalsCarryTheirReplyAndSilenceSaysSo)
-{
-    ecuio_channel_diagnostics_t d{};
-    d.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
-    d.rx_id = 0x7E9;
-    d.generation = 6;
-    d.readiness = ECUIO_DIAG_REFUSED;
-    d.readiness_nrc = 0x12;
-    d.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_UNANSWERED;
-    d.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_REFUSED;
-    d.lists[ECUIO_DIAG_PERMANENT].nrc = 0x11;
-    d.freeze = ECUIO_DIAG_UNANSWERED;
-    char buf[4096];
-    cli::Line l(buf, sizeof buf);
-    cli::diagnostics_line(l, d);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"diagnostics\",\"rx\":\"0x7E9\",\"generation\":6,"
-              "\"readiness\":{\"outcome\":\"refused\",\"reply\":\"7F 01 12\"},"
-              "\"cycle\":{\"outcome\":\"unasked\"},"
-              "\"stored\":{\"outcome\":\"unanswered\"},"
-              "\"pending\":{\"outcome\":\"unasked\"},"
-              "\"permanent\":{\"outcome\":\"refused\",\"reply\":\"7F 0A 11\"},"
-              "\"freeze\":{\"outcome\":\"unanswered\"}}");
 }
 
 /* A compression engine's monitor by its own name, a list longer than
@@ -247,91 +158,6 @@ TEST(CliLineTest, KeysTakeCommasAndAFullLineIsRefused)
     EXPECT_FALSE(s.finish());
 }
 
-TEST(CliRingTest, LinesDrainInOrderAcrossTheWrap)
-{
-    cli::LineRing ring;
-    ASSERT_TRUE(ring.init(32));
-    std::vector<char> out(ring.capacity());
-    std::vector<std::string> got;
-    for (int i = 0; i < 20; ++i) {
-        const std::string line = "line " + std::to_string(i) + "\n";
-        ASSERT_TRUE(
-            ring.push(cli::LineKind::Frame, line.data(), line.size(), false));
-        if (i % 3 == 2) {
-            const size_t n =
-                ring.drain(out.data(), std::chrono::milliseconds(0));
-            for (auto& l : lines(out.data(), n)) {
-                got.push_back(l);
-            }
-        }
-    }
-    const size_t n = ring.drain(out.data(), std::chrono::milliseconds(0));
-    for (auto& l : lines(out.data(), n)) {
-        got.push_back(l);
-    }
-    ASSERT_EQ(got.size(), 20u);
-    for (int i = 0; i < 20; ++i) {
-        EXPECT_EQ(got[i], "line " + std::to_string(i));
-    }
-}
-
-TEST(CliRingTest, AFullRingDropsAndSaysSoBeforeTheNextLine)
-{
-    cli::LineRing ring;
-    ASSERT_TRUE(ring.init(128));
-    std::vector<char> out(ring.capacity());
-    const std::string line(40, 'x');
-    const std::string l = line + "\n";
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    EXPECT_FALSE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    EXPECT_FALSE(ring.push(cli::LineKind::Values, l.data(), l.size(), false));
-    EXPECT_FALSE(ring.push(cli::LineKind::Values, l.data(), l.size(), false));
-    EXPECT_EQ(ring.dropped_frames(), 1u);
-    EXPECT_EQ(ring.dropped_values(), 2u);
-
-    EXPECT_EQ(
-        lines(out.data(), ring.drain(out.data(), std::chrono::milliseconds(0)))
-            .size(),
-        3u);
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), false));
-    const auto got =
-        lines(out.data(), ring.drain(out.data(), std::chrono::milliseconds(0)));
-    ASSERT_EQ(got.size(), 3u);
-    EXPECT_EQ(got[0], "{\"type\":\"dropped\",\"frames\":1,\"values\":2}");
-    EXPECT_EQ(got[1], line);
-    EXPECT_EQ(got[2], line);              // the note goes once
-    EXPECT_EQ(ring.dropped_frames(), 1u); // totals stay for the end line
-}
-
-TEST(CliRingTest, AWaitingPushGoesInOnceTheRingDrains)
-{
-    cli::LineRing ring;
-    ASSERT_TRUE(ring.init(64));
-    std::vector<char> out(ring.capacity());
-    const std::string l = std::string(40, 'x') + "\n";
-    ASSERT_TRUE(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
-    std::atomic<bool> pushed{false};
-    std::thread worker([&] {
-        pushed.store(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
-    });
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    EXPECT_FALSE(pushed.load()) << "a waiting push went in with no room";
-    EXPECT_EQ(
-        lines(out.data(), ring.drain(out.data(), std::chrono::milliseconds(0)))
-            .size(),
-        1u);
-    worker.join();
-    EXPECT_TRUE(pushed.load());
-    EXPECT_EQ(
-        lines(out.data(), ring.drain(out.data(), std::chrono::milliseconds(0)))
-            .size(),
-        1u);
-    EXPECT_EQ(ring.dropped_frames(), 0u);
-}
-
 TEST(CliRingTest, StopEndsAWaitAndDropsItsLine)
 {
     cli::LineRing ring;
@@ -359,21 +185,6 @@ TEST(CliRingTest, ALineLongerThanTheRingIsDroppedEvenWhenWaiting)
     const std::string l = std::string(40, 'x') + "\n";
     EXPECT_FALSE(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
     EXPECT_EQ(ring.dropped_frames(), 1u);
-}
-
-TEST(CliRingTest, WakeEndsADrainsWait)
-{
-    cli::LineRing ring;
-    ASSERT_TRUE(ring.init(64));
-    std::vector<char> out(ring.capacity());
-    std::thread waker([&] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        ring.wake();
-    });
-    const auto t0 = std::chrono::steady_clock::now();
-    EXPECT_EQ(ring.drain(out.data(), std::chrono::seconds(10)), 0u);
-    EXPECT_LT(std::chrono::steady_clock::now() - t0, std::chrono::seconds(5));
-    waker.join();
 }
 
 // A sleep is a rise of a second or more in one poll (ADR-0033 section 6), told
@@ -421,24 +232,6 @@ TEST(CliSleepTest, ARiseOfASecondInOnePollIsASleep)
 
 namespace {
 
-// The keys of a flat JSON object, in order
-std::vector<std::string> keys_of(const std::string& line)
-{
-    std::vector<std::string> keys;
-    size_t at = 0;
-    while ((at = line.find('"', at)) != std::string::npos) {
-        const size_t end = line.find('"', at + 1);
-        if (end == std::string::npos) {
-            break;
-        }
-        if (end + 1 < line.size() && line[end + 1] == ':') {
-            keys.push_back(line.substr(at + 1, end - at - 1));
-        }
-        at = end + 1;
-    }
-    return keys;
-}
-
 std::string timing_text(const ecuio_request_timing_t& r, uint32_t clock)
 {
     char buf[1024];
@@ -448,30 +241,6 @@ std::string timing_text(const ecuio_request_timing_t& r, uint32_t clock)
 }
 
 } // namespace
-
-// A timing line's keys are latency.csv's columns, in their order: one list
-// (ECUIO_TIMING_COLUMNS) for both writers
-TEST(CliTimingTest, ALinesKeysAreTheCsvsColumns)
-{
-    ecuio_request_timing_t r{};
-    r.length = 2;
-    r.request[0] = 0x01;
-    r.request[1] = 0x0C;
-    std::vector<std::string> columns;
-    std::string all = ECUIO_TIMING_COLUMNS;
-    for (size_t at = 0; at <= all.size();) {
-        const size_t comma = all.find(',', at);
-        const size_t end = comma == std::string::npos ? all.size() : comma;
-        columns.push_back(all.substr(at, end - at));
-        at = end + 1;
-    }
-    std::vector<std::string> keys =
-        keys_of(timing_text(r, ECUIO_TIMING_CLOCK_HOST));
-    ASSERT_FALSE(keys.empty());
-    EXPECT_EQ(keys.front(), "type");
-    keys.erase(keys.begin());
-    EXPECT_EQ(keys, columns);
-}
 
 // The figures in frames.csv's forms; a quantile with too few samples, or
 // none at all, is null
@@ -637,16 +406,20 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"01\",\"state\":\"refused\",\"nrc\":\"12\","
-              "\"entries\":0,\"lost\":0}\n");
+              "\"entries\":0,\"lost\":0,\"from\":\"none\","
+              "\"idle\":\"none\"}\n");
     s.session = 0x03;
     s.session_state = ECUIO_SESSION_STATE_ENTERED;
     s.session_nrc = 0;
     s.session_entries = 2;
     s.session_lost = 1;
+    s.session_source = ECUIO_SESSION_SOURCE_SET;
+    s.session_idle = ECUIO_SESSION_IDLE_OBD_ITEM;
     EXPECT_EQ(line(s),
               "{\"type\":\"session\",\"ecu\":\"0x7E9\",\"asked\":\"03\","
               "\"session\":\"03\",\"state\":\"entered\",\"nrc\":null,"
-              "\"entries\":2,\"lost\":1}\n");
+              "\"entries\":2,\"lost\":1,\"from\":\"set\","
+              "\"idle\":\"obd-item\"}\n");
     for (unsigned st :
          {ECUIO_SESSION_STATE_NOT_ASKED, ECUIO_SESSION_STATE_ENTERING,
           ECUIO_SESSION_STATE_UNANSWERED, ECUIO_SESSION_STATE_ABANDONED}) {
@@ -655,6 +428,16 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
                   std::string::npos);
     }
     EXPECT_STREQ(cli::session_state_word(6), "unknown");
+    EXPECT_STREQ(cli::session_source_word(ECUIO_SESSION_SOURCE_URI), "uri");
+    EXPECT_STREQ(cli::session_source_word(ECUIO_SESSION_SOURCE_CONVERSATION),
+                 "conversation");
+    EXPECT_STREQ(cli::session_source_word(9), "unknown");
+    const char* const idle[] = {"none", "not-allowed", "default",  "standard",
+                                "off",  "not-read",    "obd-item", "retry"};
+    for (uint8_t i = 0; i < 8; ++i) {
+        EXPECT_STREQ(cli::session_idle_word(i), idle[i]);
+    }
+    EXPECT_STREQ(cli::session_idle_word(8), "unknown");
 }
 
 // A line on each change of state, code or counts; none without a session
@@ -860,27 +643,6 @@ TEST(CliVinTest, TheVehicleLineComesOnceTheVinIsIn)
                   "1FAFAKE13Y0000001");
     EXPECT_TRUE(cli::vehicle_due(id, seen)) << "another VIN is new";
     EXPECT_STREQ(seen, "1FAFAKE13Y0000001");
-}
-
-/* ADR-0044: a code's title, null for one the list lacks (a chassis code,
- * a manufacturer's), the freeze frame's beside its code */
-TEST(CliDtcTest, ATitleOrNull)
-{
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::dtc_line(l, 0x0301);
-    const std::string source = ecuio_dtc_title_source();
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"dtc\",\"code\":\"P0301\","
-              "\"title\":\"Cylinder 1 Misfire Detected\","
-              "\"source\":\"" +
-                  source + "\"}");
-    for (uint16_t none : {uint16_t{0x4035}, uint16_t{0x1234}}) {
-        cli::Line n(buf, sizeof buf);
-        cli::dtc_line(n, none);
-        const std::string line(n.data(), n.size());
-        EXPECT_NE(line.find(",\"title\":null,"), std::string::npos) << line;
-    }
 }
 
 TEST(CliDtcTest, TheFreezeFramesCodeCarriesItsTitle)

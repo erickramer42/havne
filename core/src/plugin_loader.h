@@ -8,7 +8,9 @@
 // the manifest's keys and the package's files, plugin_conversation.cpp
 // the conversation tier's keys and its module, plugin_pages.cpp the
 // Dashboard pages and their getters, plugin_merge.cpp merges a variant's
-// files into its set, and plugin.cpp holds the C API.
+// files into its set, plugin_publisher.cpp the publisher block (format
+// 3), plugin_fingerprint.cpp the plugin's fingerprint,
+// and plugin.cpp holds the C API.
 
 #ifndef ECUIO_PLUGIN_LOADER_H
 #define ECUIO_PLUGIN_LOADER_H
@@ -16,6 +18,7 @@
 #include "ecuio/plugin.h"
 #include "json.h"
 #include "least_core.h"
+#include "operation_plan.h"
 #include "plugin_rules.h"
 #include "signal_file_build.h"
 
@@ -99,6 +102,15 @@ struct conversation_ecu {
     uint32_t tx = 0;
 };
 
+/* A manifest's "publisher" (format 3) */
+struct publisher {
+    std::string name;
+    std::string contact;
+    std::string license;
+    std::string terms;
+    uint8_t terms_sha256[32] = {};
+};
+
 /* The conversation tier's part of a plugin (ADR-0066), as its manifest
  * declares it and its module's bytes, checked */
 struct conversation {
@@ -112,6 +124,8 @@ struct conversation {
 
 } // namespace ecuio_plugin_loader
 
+struct ecuio_conversation_part; /* conversation_registry.h */
+
 struct ecuio_plugin {
     std::string id;
     std::string name;
@@ -124,10 +138,18 @@ struct ecuio_plugin {
     uint32_t tiers = 0;
     /* NULL without the conversation tier */
     std::unique_ptr<ecuio_plugin_loader::conversation> conversation;
+    /* The operation tier's plans (plugin_operations.cpp); none without it */
+    std::vector<ecuio_operation::plan> operations;
+    /* conversation's copy for the registry, made at the first register */
+    std::shared_ptr<const ecuio_conversation_part> conversation_part;
     std::vector<ecuio_plugin_loader::match_rule> match;
     std::vector<ecuio_plugin_loader::variant> variants;
     std::vector<std::string> fixtures;
     std::vector<ecuio_plugin_loader::page> pages;
+    /* NULL for a plugin that names none (plugin_publisher.cpp) */
+    std::unique_ptr<ecuio_plugin_loader::publisher> publisher;
+    /* What a consent names (plugin_fingerprint.cpp) */
+    uint8_t fingerprint[32] = {};
 };
 
 namespace ecuio_plugin_loader {
@@ -149,6 +171,13 @@ placed placed_json(const std::string& prefix, const ecuio_json::Error& error);
  * as text_of's). */
 bool path_ok(const std::string& p);
 const std::string& path_of(const Value& v, std::string_view what);
+
+/* v's text, lo to hi bytes, with no control character (lines keeps line
+ * feeds and tabs) and none that shows as nothing or moves the text
+ * around it: a text a person reads before consenting
+ * (plugin_publisher.cpp) */
+const std::string& plain_of(const Value& v, size_t lo, size_t hi,
+                            const std::string& what, bool lines);
 
 class loader
 {
@@ -175,6 +204,7 @@ private:
     static void read_requires(const Value& root, ecuio_plugin& p);
     static void read_origin(const Value& root, ecuio_plugin& p);
     void read_tiers(const Value& root, ecuio_plugin& p);
+    static void read_publisher(const Value& root, ecuio_plugin& p);
     void read_match(const Value& root, ecuio_plugin& p);
     void read_fixtures(const Value& root, ecuio_plugin& p);
     void read_files(const Value& root, const ecuio_plugin& p);
@@ -183,11 +213,19 @@ private:
     static void check_page(const Value& root, page& out);
     bool is_page(const std::string& path) const;
     void read_conversation(const Value& root, ecuio_plugin& p);
+    static void read_operations(const Value& root, ecuio_plugin& p);
+    void read_blobs(const Value& root, ecuio_plugin& p);
+    void read_blob(const Value& file, const std::string& path,
+                   const uint8_t* sha256, std::vector<uint8_t>& blob);
+    void packed_binary(const Value& file, const std::string& path,
+                       const char* kind, std::vector<uint8_t>* out);
+    void check_binaries() const;
     void read_code(const Value& code, conversation& c);
     void packed_code(const Value& file, const std::string& path,
                      conversation& c);
     void folder_code(const Value& file, const std::string& path,
                      conversation& c);
+    void read_fingerprint(const Value& root, ecuio_plugin& p) const;
     std::vector<std::vector<const data_file*>> read_variants(const Value& root,
                                                              ecuio_plugin& p);
     const data_file* file_at(const Value& at, const std::string& path);

@@ -236,7 +236,7 @@ RecordingsKit {
         const key = page.differenceRefused.key
         for (let k = 0; k < 10; ++k) {
             page.seriesPart.series(400)
-            wait(20)
+            wait(0)
         }
         compare(page.differenceRefused.count, 2, "left after the second")
         compare(page.differenceRefused.key, key)
@@ -270,7 +270,7 @@ RecordingsKit {
         compare(differencePanes(page), 0)
         for (let k = 0; k < 5; ++k) {
             page.seriesPart.series(400)
-            wait(20)
+            wait(0)
         }
         compare(page.differenceAsk, null, "the grid isn't asked again")
         compare(page.differenceRefused, null)

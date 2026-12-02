@@ -71,7 +71,7 @@ DashEditKit {
             verify(Theme.gaugeColorNames.indexOf(name) >= 0, name + " is listed")
     }
 
-    function test_theStandardColorsResolveInBothLooksAndNightHasNone() {
+    function test_aCustomColorIsOnlyAWellFormedLowercaseHex() {
         const expected = { red: ["#ff601f", "#fc5d1c"], blue: ["#34cafb", "#1f9ec6"], yellow: ["#e5fd15", "#946c00"],
                            truegreen: ["#39ff14", "#38a721"], lightblue: ["#60a5fa", "#2458b8"],
                            green: ["#4ade80", "#1e7d3f"] }
@@ -85,23 +85,20 @@ DashEditKit {
             compare(Theme.gaugeColor(name), expected[name][1], name + " in Daylight")
             compare(Theme.gaugeColorLabel(name), labels[name])
         }
-        Theme.night = "on"
-        for (const name of Object.keys(expected))
-            compare(Theme.gaugeColor(name), "", name + " at Night")
-        Theme.night = "off"
-        Theme.look = "dark"
-    }
-
-    function test_aCustomColorIsOnlyAWellFormedLowercaseHex() {
-        Theme.night = "off"
         for (const look of ["dark", "daylight"]) {
             Theme.look = look
             compare(Theme.gaugeColor("#12ab9f"), "#12ab9f", look)
             compare(Theme.gaugeSwatch("#12ab9f"), "#12ab9f")
             for (const bad of ["#12345", "#1234567", "red ", "#ABCDEF", "12ab9f", "#12ab9g", " #12ab9f", "#12ab9f ", 256, null])
                 compare(Theme.gaugeColor(bad), "", String(bad))
+            for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "", "Teal", 5, null])
+                compare(Theme.gaugeColor(name), "", String(name))
+            compare(Theme.gaugeColor("teal"), Theme.gaugePalettes[look].teal)
         }
+        compare(Theme.gaugeSwatch("constructor"), "transparent")
         Theme.night = "on"
+        for (const name of Object.keys(expected).concat(["teal"]))
+            compare(Theme.gaugeColor(name), "", name + " at Night")
         compare(Theme.gaugeColor("#12ab9f"), "", "Night has none")
         compare(Theme.gaugeSwatch("#12ab9f"), "#12ab9f", "the picker still shows it")
         Theme.night = "off"
@@ -238,25 +235,15 @@ DashEditKit {
         page.startEditing()
         press(find(page, "dashCell_0_0"))
         click(page, "panelColor_custom")
+        verify(find(page, "panelColorCustom").visible)
         type(find(page, "panelColorG"), "256")
         compare(find(page, "panelColorG").text, "256")
         press(find(page, "dashCell_0_1"))
+        verify(!find(page, "panelColorCustom").visible, "B has no custom color and shows none")
+        verify(!find(page, "panelColor_custom").checked)
         click(page, "panelColor_custom")
         verify(find(page, "panelColorG").text !== "256", "B's fields show B's color, not A's leftover")
         verify(!find(page, "panelColorWhy").visible)
-    }
-
-    function test_theCustomRowIsClosedForAnotherGauge() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({}, docOf([cellOf("A", "analog"), cellOf("B", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        click(page, "panelColor_custom")
-        verify(find(page, "panelColorCustom").visible)
-        press(find(page, "dashCell_0_1"))
-        verify(!find(page, "panelColorCustom").visible, "B has no custom color and shows none")
-        verify(!find(page, "panelColor_custom").checked)
         press(find(page, "dashCell_0_0"))
         verify(!find(page, "panelColorCustom").visible, "A is closed again too")
     }
@@ -303,22 +290,9 @@ DashEditKit {
         verify(note.width > 100, "the note is not a sliver: " + note.width)
         tryVerify(() => note.mapToItem(panel, 0, 0).y >= row.mapToItem(panel, 0, 0).y + row.height - 1, 3000,
                   "the note sits under the fields")
-    }
-
-    function test_theWhyLineHasARowOfItsOwnOnAPhone() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        click(page, "panelColor_custom")
         type(find(page, "panelColorG"), "256")
         const why = find(page, "panelColorWhy")
         verify(why.visible)
-        const row = find(page, "panelColorCustom")
-        const panel = find(page, "dashCellPanel")
-        const at = row.mapToItem(panel, 0, 0)
-        verify(at.x >= -0.5 && at.x + row.width <= panel.width + 0.5, "the fields fit the card: " + row.width + " of " + panel.width)
         tryVerify(() => why.width > 100 && why.mapToItem(panel, 0, 0).y >= row.mapToItem(panel, 0, 0).y + row.height - 1,
                   3000, "the words are no sliver and sit under the fields: " + why.width)
         verify(why.mapToItem(panel, 0, 0).x + why.width <= panel.width + 0.5, "inside the card")
@@ -341,17 +315,6 @@ DashEditKit {
         Theme.night = "on"
         verify(Qt.colorEqual(find(g, "readout").color, Theme.gaugeReadout), "Night draws its own")
         Theme.night = "off"
-    }
-
-    function test_aStoredNameIsOnlyAFixedOne() {
-        for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "", "Teal", 5, null])
-            compare(Theme.gaugeColor(name), "", String(name))
-        compare(Theme.gaugeColor("teal"), Theme.gaugePalettes.dark.teal)
-        Theme.look = "daylight"
-        compare(Theme.gaugeColor("teal"), Theme.gaugePalettes.daylight.teal)
-        Theme.night = "on"
-        compare(Theme.gaugeColor("teal"), "", "Night has none")
-        compare(Theme.gaugeSwatch("constructor"), "transparent")
     }
 
     function colored(kind, look, color, extra) {
@@ -392,46 +355,52 @@ DashEditKit {
     }
 
     function test_aPickedColorPaintsTheValueMarks_data() {
-        const rows = []
-        for (const look of ["dark", "daylight"])
-            for (const kind of ["analog", "ring", "bar", "digital", "segments", "seven-segment", "sparkline"])
-                rows.push({ tag: kind + " " + look, kind: kind, look: look })
-        return rows
+        return [{ tag: "dark", look: "dark" }, { tag: "daylight", look: "daylight" }]
     }
     function test_aPickedColorPaintsTheValueMarks(data) {
-        const g = colored(data.kind, data.look, "teal")
-        const teal = Theme.gaugePalettes[data.look].teal
-        const plain = colored(data.kind, data.look, "")
-        const wasPlain = drawnColors(data.kind, plain)
-        const drawn = drawnColors(data.kind, g)
-        for (const part in drawn) {
-            verify(Qt.colorEqual(drawn[part], teal), data.kind + "'s " + part + " is " + drawn[part])
-            verify(!Qt.colorEqual(wasPlain[part], teal), "and the default's " + part + " is not")
+        Theme.night = "off"
+        Theme.look = data.look
+        const kinds = ["analog", "ring", "bar", "digital", "segments", "seven-segment", "sparkline"]
+        const cells = []
+        for (const kind of kinds) {
+            const teal = cellOf("A", kind)
+            teal.options.color = "teal"
+            cells.push(teal, cellOf("B", kind))
         }
+        const page = pageOf({}, docOf(cells))
+        const teal = Theme.gaugePalettes[data.look].teal
+        kinds.forEach((kind, i) => {
+            const drawnOf = at => {
+                const gauge = find(find(page, "dashCell_0_" + at), "gauge")
+                tryVerify(() => gauge.item !== null, 5000, kind + " loads")
+                gauge.item.hasValue = true
+                gauge.item.value = 10
+                return drawnColors(kind, gauge.item)
+            }
+            const drawn = drawnOf(2 * i)
+            const wasPlain = drawnOf(2 * i + 1)
+            for (const part in drawn) {
+                verify(Qt.colorEqual(drawn[part], teal), kind + "'s " + part + " is " + drawn[part])
+                verify(!Qt.colorEqual(wasPlain[part], teal), "and the default " + kind + "'s " + part + " is not")
+            }
+        })
         Theme.look = "dark"
     }
 
-    function test_aZoneBeatsThePickedColor() {
-        const g = colored("analog", "dark", "teal", { warnFrom: 6000, dangerFrom: 7000 })
-        g.value = 6500
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeWarn), 3000, "warn")
-        g.value = 7500
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeDanger), 3000, "danger")
-        g.value = 10
-        tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugePalettes.dark.teal), 3000,
-                  "and back to the pick")
+    function test_aZoneBeatsThePickedColor_data() {
+        const high = { tag: "analog, high", kind: "analog", zones: { warnFrom: 6000, dangerFrom: 7000 },
+                       warn: 6500, danger: 7500, none: 10 }
+        return [high].concat(["analog", "bar", "digital", "ring"].map(k => ({
+            tag: k + ", low", kind: k, zones: { warnBelow: 600, dangerBelow: 300 },
+            warn: 500, danger: 200, none: 1000 })))
     }
-
-    function test_aLowZoneBeatsThePickedColor_data() {
-        return ["analog", "bar", "digital", "ring"].map(k => ({ tag: k, kind: k }))
-    }
-    function test_aLowZoneBeatsThePickedColor(data) {
-        const g = colored(data.kind, "dark", "teal", { warnBelow: 600, dangerBelow: 300 })
-        g.value = 500
+    function test_aZoneBeatsThePickedColor(data) {
+        const g = colored(data.kind, "dark", "teal", data.zones)
+        g.value = data.warn
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeWarn), 3000, "warn")
-        g.value = 200
+        g.value = data.danger
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeDanger), 3000, "danger")
-        g.value = 1000
+        g.value = data.none
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugePalettes.dark.teal), 3000,
                   "and back to the pick")
     }
@@ -441,11 +410,8 @@ DashEditKit {
         Theme.night = "on"
         tryVerify(() => Qt.colorEqual(find(g, "readout").color, Theme.gaugeReadout), 3000, "Night's own tint")
         verify(Qt.colorEqual(find(g, "hubPin").color, Theme.gaugeNeedle))
-    }
-
-    function test_anUnknownColorNameDrawsAsDefault() {
-        const g = colored("digital", "dark", "chartreuse9")
-        verify(Qt.colorEqual(find(g, "readout").color, Theme.gaugeReadout))
+        const unknown = colored("digital", "dark", "chartreuse9")
+        verify(Qt.colorEqual(find(unknown, "readout").color, Theme.gaugeReadout))
         const odd = colored("digital", "dark", "constructor")
         verify(Qt.colorEqual(find(odd, "readout").color, Theme.gaugeReadout), "an inherited name too")
     }
@@ -537,21 +503,15 @@ DashEditKit {
         Theme.night = "off"
     }
 
-    // Load replaces every page, and its button says so
-    function test_loadLayoutSaysItReplacesEveryPage() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        page.moreShown = true
-        const load = find(page, "moreLoad")
-        compare(load.text, "Load layout (all pages)")
-        compare(load.Accessible.name, "Load a layout from a file: it replaces every page")
-    }
-
     // The "+" tab says what it adds, and a new page asks for its name at once
     function test_aNewPageAsksForItsNameAndTheAddTabSaysPage() {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         page.startEditing()
         compare(find(page, "dashPageAdd").text, "+ Page")
+        page.moreShown = true
+        compare(find(page, "moreLoad").text, "Load layout (all pages)")
+        compare(find(page, "moreLoad").Accessible.name, "Load a layout from a file: it replaces every page")
+        page.moreShown = false
         click(page, "dashPageAdd")
         click(page, "preset_blank")
         const field = find(page, "moreRename")
@@ -644,18 +604,13 @@ DashEditKit {
     }
 
     function test_aBlankCellHasNoColorRow() {
-        const page = pageOf({}, docOf([{ kind: "blank", w: 2, h: 4, refs: [] }]))
+        const page = pageOf({}, docOf([{ kind: "blank", w: 2, h: 4, refs: [] }, cellOf("A", "shift-light"), cellOf("B")]))
         page.startEditing()
         press(find(page, "dashCell_0_0"))
         verify(!find(page, "panelColors").visible)
-    }
-
-    function test_shiftLightsHaveNoColorRow() {
-        const page = pageOf({}, docOf([cellOf("A", "shift-light"), cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        verify(!find(page, "panelColors").visible, "their own green, amber and red")
         press(find(page, "dashCell_0_1"))
+        verify(!find(page, "panelColors").visible, "their own green, amber and red")
+        press(find(page, "dashCell_0_2"))
         verify(find(page, "panelColors").visible)
     }
 

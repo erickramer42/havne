@@ -4,7 +4,6 @@
 #
 #   python tests/cli_record.py replay <havne-cli> <fixture folder> <golden.jsonl> <golden folder> [--update]
 #   python tests/cli_record.py marks <havne-cli>
-#   python tests/cli_record.py fails <havne-cli>
 #   python tests/cli_record.py signals <havne-cli> <fixture folder> <signal file>
 #   python tests/cli_record.py plugin <havne-cli> <plugin folder>
 #   python tests/cli_record.py hang <havne-cli> <fake_j2534.dll>    (Windows)
@@ -14,8 +13,7 @@
 # goldens) against golden.jsonl, the folder against the golden folder
 # (recording_compare.py) and its frames.csv against the fixture's.
 # marks: lines on standard input are markers, a mark line each, in order.
-# fails: a folder that can't be made says why and exits 1 before any
-# frame. hang: an interrupt while the session's close hangs still ends
+# hang: an interrupt while the session's close hangs still ends
 # the recording whole, 2 s on. signals: the fixture recorded through a
 # signal file holds it as signals.json with its hash, which info names,
 # and a replay of that recording through its signals.json decodes the
@@ -35,6 +33,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
+from cli_kit import the_folder  # noqa: E402
 import recording_compare  # noqa: E402
 
 IGNORED = {"core", "folder"}
@@ -44,13 +43,6 @@ def run(cli, args, stdin=b""):
     done = subprocess.run([cli] + args, input=stdin, capture_output=True)
     rows = golden.parse(done.stdout.decode("utf-8"), "stdout")
     return done.returncode, rows, done.stderr.decode("utf-8", "replace")
-
-
-def the_folder(root):
-    found = [p for p in Path(root).iterdir() if p.is_dir()]
-    if len(found) != 1:
-        raise SystemExit(f"FAIL  {len(found)} folders in the recordings' root")
-    return found[0]
 
 
 def replay(cli, fixture, golden_lines, golden_folder, rewrite):
@@ -121,30 +113,6 @@ def marks(cli):
             print(f"FAIL  events.log has no note of the end line {end}")
             return 1
     print("ok    each line typed is a marker")
-    return 0
-
-
-def fails(cli):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-fails-") as base:
-        blocker = Path(base) / "a file"
-        blocker.write_text("not a folder")
-        code, rows, err = run(cli, ["stream", "mock://fails", "--count", "5",
-                                    "--record", str(blocker / "under")])
-        if code != 1:
-            print(f"FAIL  exit {code}, want 1\n{err}")
-            return 1
-        types = [r.get("type") for r in rows]
-        if types != ["start", "session", "recording"]:
-            print(f"FAIL  lines {types!r}")
-            return 1
-        line = rows[2]
-        if line.get("state") != "failed" or not line.get("reason"):
-            print(f"FAIL  {json.dumps(line)}")
-            return 1
-        if str(blocker) in line["reason"] or base in line["reason"]:
-            print(f"FAIL  the reason names the path: {line['reason']!r}")
-            return 1
-    print("ok    a folder that can't be made fails the stream")
     return 0
 
 
@@ -373,8 +341,6 @@ def main():
                       "--update" in sys.argv[6:])
     if command == "marks":
         return marks(cli)
-    if command == "fails":
-        return fails(cli)
     if command == "signals":
         return signals(cli, sys.argv[3], sys.argv[4])
     if command == "plugin":

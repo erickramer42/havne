@@ -1,24 +1,3 @@
-# File/layer: python/tests/test_conditions.py | pytest
-# Testing: HARNESS, PythonTest.test_conditions: a condition file through
-#          the package (ADR-0063)
-#
-# tests/fixtures/conditions/example.json from its path and from its text,
-# field for field; a refused file's line, column and words; a file past
-# core's bound read to a byte past it alone; each condition resolved
-# against obd2, the mock, no signals and a signal file
-# (tests/fixtures/signals/extras.json), against havne-cli's own lines
-# where the tree has it; a set left unclosed and collected, and one
-# closed. Then a set in a session: the replay fixture's engine start
-# judged under obd2, its events equal to havne-cli stream's lines; the
-# states before a frame and across attaches; keys bound through the
-# session's signal file; a plugin's variant resolved; an attach refused
-# while a recording is open. Then a recording's set and events
-# (tests/fixtures/recording/conditions) against events.log read here and
-# havne-cli view's lines, a held line from a ranged folder export, a copy
-# changed, gone, too long or refused, a list cut at core's most, a cond
-# line that doesn't parse, the replay above recorded, and a recorder's
-# state, read while another thread closes it and when its read fails.
-
 import ctypes
 import gc
 import hashlib
@@ -62,34 +41,23 @@ def test_the_example_reads_field_for_field():
     assert slow.terms == (havne.Term("check", (), None, "rate_drop", None, None, None),)
     assert slow.alert == havne.Alert("warning", False, True)
     assert repr(s) == "ConditionSet('Daily driver', 4 conditions)"
-
-
-def test_a_set_from_its_text_and_from_bytes():
     with open(EXAMPLE, "rb") as f:
         data = f.read()
-    from_bytes = havne.ConditionSet.load(data)
-    from_text = havne.ConditionSet(data.decode("utf-8"))
-    assert from_bytes.conditions == from_text.conditions
-    assert from_bytes.conditions == havne.ConditionSet(path=EXAMPLE).conditions
+    assert havne.ConditionSet.load(data).conditions == s.conditions
+    assert havne.ConditionSet(data.decode("utf-8")).conditions == s.conditions
     with pytest.raises(ValueError):
         havne.ConditionSet()
     with pytest.raises(ValueError):
         havne.ConditionSet("{}", path=EXAMPLE)
-
-
-def test_what_a_file_leaves_out_is_none():
-    s = havne.ConditionSet('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
-                           '"enabled":false,"when":{"any":[{"signal":["key:gear"],'
-                           '"differs":2}]},"record":{}}]}')
-    assert s.name == "" and s.checks == havne.Checks(None, None, None)
-    c, = s.conditions
+    left_out = havne.ConditionSet(
+        '{"havne_conditions":1,"conditions":[{"key":"c","name":"C","enabled":false,'
+        '"when":{"any":[{"signal":["key:gear"],"differs":2}]},"record":{}}]}')
+    assert left_out.name == "" and left_out.checks == havne.Checks(None, None, None)
+    c, = left_out.conditions
     assert not c.enabled and c.join == "any" and c.alert is None and not c.mark
     assert c.record == havne.Record(0, 0)
     assert c.terms == (havne.Term("signal", ("key:gear",), None, "differs", 2.0, None, None),)
     assert havne.ConditionSet('{"havne_conditions":1,"conditions":[]}').conditions == []
-
-
-def test_a_refused_file_says_where():
     with pytest.raises(havne.Error) as e:
         havne.ConditionSet(path=os.path.join(CONDITIONS, "refused.json"))
     assert e.value.name == "INVALID_ARGUMENT"
@@ -455,10 +423,7 @@ def test_a_recordings_set_and_events_are_read():
     assert said == [tuple(ev) for ev in events]
 
 
-def test_a_cut_list_says_so(monkeypatch):
-    """Past ECUIO_RECORDING_MAX_CONDITION_EVENTS cond lines core keeps the
-    first that many and says so in the info's flags (a million lines a
-    case can't write: the flag is set on core's answer)"""
+def test_a_cut_or_long_list_stops_at_cores_most(monkeypatch):
     real = lib.ecuio_recording_get_info
 
     def cut(r, out):
@@ -466,13 +431,10 @@ def test_a_cut_list_says_so(monkeypatch):
         out._obj.flags |= havne.c.ECUIO_RECORDING_INFO_CONDITIONS_CUT
         return rc
 
-    monkeypatch.setattr(lib, "ecuio_recording_get_info", cut)
-    with havne.Recording(RECORDED) as r:
-        assert r.conditions.cut and r.conditions.events == 7
-
-
-def test_a_long_list_stops_at_cores_most(monkeypatch):
-    """condition_events() asks for no event past the most core keeps"""
+    with monkeypatch.context() as m:
+        m.setattr(lib, "ecuio_recording_get_info", cut)
+        with havne.Recording(RECORDED) as r:
+            assert r.conditions.cut and r.conditions.events == 7
     monkeypatch.setattr(havne.c, "ECUIO_RECORDING_MAX_CONDITION_EVENTS", 3)
     with havne.Recording(RECORDED) as r:
         assert r.conditions.events == 7
@@ -546,6 +508,17 @@ def test_a_copy_that_changed_or_went_is_refused_and_none_is_none(tmp_path):
         assert r.conditions == havne.RecordedConditions(None, False, False, 0, 0, False, 0)
         assert r.condition_events() == []
         assert r.condition_set() is None
+    folder = copy_with_conditions(tmp_path, "refused", b'{"havne_conditions": 2}')
+    with havne.Recording(folder) as r:
+        assert (r.conditions.present, r.conditions.matches) == (True, True)
+        with pytest.raises(havne.Error) as raised:
+            r.condition_set()
+    assert not isinstance(raised.value, ValueError)
+    folder = copy_with_conditions(
+        tmp_path, "long", b" " * (havne.c.ECUIO_CONDITION_FILE_MAX_BYTES + 1))
+    with havne.Recording(folder) as r:
+        with pytest.raises(ValueError, match="longer than a set of conditions can be"):
+            r.condition_set()
 
 
 def copy_with_conditions(tmp_path, name, data):
@@ -559,23 +532,6 @@ def copy_with_conditions(tmp_path, name, data):
     assert text.count(old) == 1
     log.write_bytes(text.replace(old, hashlib.sha256(data).hexdigest()).encode("utf-8"))
     return folder
-
-
-def test_a_matching_copy_the_loader_refuses_raises_its_words(tmp_path):
-    folder = copy_with_conditions(tmp_path, "refused", b'{"havne_conditions": 2}')
-    with havne.Recording(folder) as r:
-        assert (r.conditions.present, r.conditions.matches) == (True, True)
-        with pytest.raises(havne.Error) as raised:
-            r.condition_set()
-    assert not isinstance(raised.value, ValueError)
-
-
-def test_a_copy_past_the_loaders_bound_says_so(tmp_path):
-    folder = copy_with_conditions(
-        tmp_path, "long", b" " * (havne.c.ECUIO_CONDITION_FILE_MAX_BYTES + 1))
-    with havne.Recording(folder) as r:
-        with pytest.raises(ValueError, match="longer than a set of conditions can be"):
-            r.condition_set()
 
 
 def test_a_recorded_replay_holds_the_events_the_session_gave(tmp_path):
@@ -627,11 +583,8 @@ def test_a_recorders_state_is_cores(tmp_path, monkeypatch):
         assert closed.state == "active"
         assert recorder.state() == closed, "the state the close read"
         assert recorder.close() is None
-
-
-def test_a_close_whose_state_cant_be_read_still_closes(tmp_path, monkeypatch):
     with havne.Session("mock://conditions") as s:
-        recorder = s.record(str(tmp_path))
+        recorder = s.record(str(tmp_path / "second"))
         folder = recorder.folder
         monkeypatch.setattr(lib, "ecuio_recorder_get_state",
                             lambda _r, _out: havne.c.ECUIO_ERR_INVALID_ARGUMENT)

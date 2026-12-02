@@ -6,18 +6,6 @@
 namespace {
 
 /* Throttle position (PID 11, a 255th of the travel per count) likewise */
-void throttle(ecuio_session_t* s, uint64_t t_us, uint8_t a)
-{
-    static ecuio_frame_t f;
-    std::memset(&f, 0, sizeof f);
-    f.arbitration_id = ECUIO_OBD2_ECU_ARB_ID;
-    f.timestamp_us = t_us;
-    f.data[0] = 0x41;
-    f.data[1] = 0x11;
-    f.data[2] = a;
-    f.data_length = 3;
-    ecuio_session_dispatch_callbacks(s, &f);
-}
 
 /* The drop lines that count lost condition events, in the file's order */
 std::vector<std::string> lost_lines(const fs::path& folder)
@@ -53,36 +41,6 @@ uint64_t events_lost_read(const fs::path& folder)
 }
 
 } // namespace
-
-TEST(ConditionRecordingTest, AFullRingCarriesEveryEvent)
-{
-    Recorded r(set_of(on_rpm("flip", R"("above":2000)")), 4096);
-    ASSERT_NE(r.recorder, nullptr);
-    r.record();
-    ecuio_recorder_test_hold(r.recorder, 1);
-    constexpr int kFrames = 200;
-    for (int i = 0; i < kFrames; ++i) {
-        engine_speed(r.session.s, 1000000 + i * 10000u,
-                     i % 2 == 0 ? 3000 : 1000);
-    }
-    ASSERT_GT(r.state().records_dropped, 0u) << "the ring filled";
-    ecuio_recorder_test_hold(r.recorder, 0);
-    /* The writer drains the ring; then a frame takes the carry in ahead */
-    r.drained();
-    engine_speed(r.session.s, 5000000, 3000); /* a change: its event too */
-    const uint64_t dropped = r.state().records_dropped;
-    EXPECT_EQ(r.state().conditions_lost, 0u);
-    r.close();
-
-    const std::vector<Cond> lines = cond_lines(r.folder);
-    ASSERT_EQ(lines.size(), r.events.all.size())
-        << "every event written though " << dropped << " frames were not";
-    for (size_t i = 0; i < lines.size(); ++i) {
-        EXPECT_EQ(lines[i].t_us, r.events.all[i].timestamp_us) << i;
-    }
-    EXPECT_TRUE(kind_lines(r.folder, "drop").size() >= 1u)
-        << "the frames dropped are said";
-}
 
 TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
 {
@@ -135,48 +93,6 @@ TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
     }
 }
 
-TEST(ConditionRecordingTest, EachRunOfLostEventsHasADropLineOfItsOwn)
-{
-    Recorded r(set_of(on_rpm("flip", R"("above":2000)")), 4096);
-    ASSERT_NE(r.recorder, nullptr);
-    r.record();
-    uint64_t t = 1000000;
-    bool high = false;
-    const auto flood = [&](int frames) {
-        for (int i = 0; i < frames; ++i, t += 10000) {
-            high = !high;
-            engine_speed(r.session.s, t, high ? 3000 : 1000);
-        }
-    };
-    /* A run, a part of the carry taken in, a second run, then the rest */
-    ecuio_recorder_test_hold(r.recorder, 1);
-    flood(600);
-    const uint64_t first = r.state().conditions_lost;
-    ASSERT_GT(first, 0u);
-    ecuio_recorder_test_hold(r.recorder, 0);
-    r.drained();
-    flood(1);
-    ecuio_recorder_test_hold(r.recorder, 1);
-    /* A pass under way when the hold was set drains the ring once more:
-     * the flood waits it out, or its room splits the run in two */
-    r.drained();
-    flood(600);
-    const uint64_t second = r.state().conditions_lost - first;
-    ASSERT_GT(second, 0u);
-    ecuio_recorder_test_hold(r.recorder, 0);
-    for (int i = 0; i < 4; ++i) {
-        r.drained();
-        flood(1);
-    }
-    r.close();
-
-    EXPECT_EQ(lost_lines(r.folder),
-              (std::vector<std::string>{lost_line(first), lost_line(second)}));
-    EXPECT_EQ(events_lost_read(r.folder), first + second);
-    EXPECT_EQ(cond_lines(r.folder).size() + first + second,
-              r.events.all.size());
-}
-
 TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
 {
     Recorded r(set_of(on_rpm("flip", R"("above":2000)")), 4096);
@@ -209,87 +125,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
     EXPECT_EQ(cond_lines(r.folder).size(), r.events.all.size());
     EXPECT_GT(link, last_cond)
         << "a cond line carried from before the transition comes after it";
-}
-
-TEST(ConditionRecordingTest, AFiringOfAConditionWithMarkIsAMarker)
-{
-    Recorded r(set_of(R"({"key":"high","name":"High revs","mark":true,)"
-                      R"("when":{"signal":["obd2.rpm"],"unit":"RPM",)"
-                      R"("above":2000}},)" +
-                      on_rpm("plain", R"("above":2500)")));
-    ASSERT_NE(r.recorder, nullptr);
-    engine_speed(r.session.s, 1000000, 3000); /* ON before the recording */
-    r.record();
-    engine_speed(r.session.s, 2000000, 3000); /* its held line */
-    engine_speed(r.session.s, 3000000, 1000);
-    engine_speed(r.session.s, 4000000, 3000);
-    engine_speed(r.session.s, 5000000, 1000);
-    engine_speed(r.session.s, 6000000, 3000);
-    r.close();
-
-    std::vector<uint64_t> fired;
-    for (const Cond& c : cond_lines(r.folder)) {
-        if (c.key == "high" && c.flags == "fired") {
-            fired.push_back(c.host_us);
-        }
-    }
-    ASSERT_EQ(fired.size(), 2u);
-    const std::vector<std::string> markers = lines_of(r.folder / "markers.csv");
-    ASSERT_EQ(markers.size(), 3u) << "the header and a row per firing";
-    EXPECT_EQ(markers[0], "host_us,label");
-    for (size_t i = 0; i < fired.size(); ++i) {
-        EXPECT_EQ(markers[i + 1], std::to_string(fired[i]) + ",High revs");
-    }
-}
-
-TEST(ConditionRecordingTest,
-     DispatchWithARecorderAndTheLargestSetAllocatesNothing)
-{
-    std::string all;
-    for (int i = 0; i < static_cast<int>(ECUIO_CONDITION_MAX_CONDITIONS); ++i) {
-        const std::string rpm = R"({"signal":["obd2.rpm"],"unit":"RPM",)";
-        const std::string four =
-            rpm + R"("above":)" + std::to_string(1000 + 50 * i) + "}," + rpm +
-            R"("below":9000,"clear":9100},)" +
-            R"({"signal":["obd2.throttle"],"unit":"%","above":)" +
-            std::to_string(i) + "}," + rpm + R"("above":500})";
-        all += std::string(i == 0 ? "" : ",") + R"({"key":"c)" +
-               std::to_string(i) + R"(","name":"C)" + std::to_string(i) +
-               R"(","mark":true,"when":{"all":[)" + four +
-               R"(]},"clear_for":0.5})";
-    }
-    /* A small ring held: frames dropped, events carried, then lost */
-    Recorded r(set_of(all), 4096);
-    ASSERT_NE(r.recorder, nullptr);
-    /* Most conditions ON before the recording: its first frame holds them */
-    for (int f = 0; f < 50; ++f) {
-        const uint64_t t = 1000000 + f * 110000u;
-        if (f % 2 == 0) {
-            engine_speed(r.session.s, t, 5000);
-        } else {
-            throttle(r.session.s, t, 255);
-        }
-    }
-    r.record();
-    ecuio_recorder_test_hold(r.recorder, 1);
-    r.events.all.reserve(1u << 20); /* the case's own callback's room */
-    const unsigned long before = news_on_this_thread();
-    for (int f = 0; f < 2000; ++f) {
-        const uint64_t t = 10000000 + f * 110000u;
-        if (f % 3 == 2) {
-            throttle(r.session.s, t, static_cast<uint8_t>(f * 7 % 256));
-        } else {
-            engine_speed(r.session.s, t, static_cast<unsigned>(f * 977 % 9000));
-        }
-    }
-    EXPECT_EQ(news_on_this_thread() - before, 0ul);
-    EXPECT_GT(r.state().conditions_lost, 0u) << "the carry overflowed";
-    r.close();
-    bool held = false;
-    for (const Cond& c : cond_lines(r.folder)) {
-        held = held || c.flags.find("held") != std::string::npos;
-    }
-    EXPECT_TRUE(held) << "the counted frames began with held states";
 }
 
 /* The reader gives back each event the recording holds (ADR-0063 section

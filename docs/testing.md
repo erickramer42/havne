@@ -12,9 +12,10 @@ A mark means the tier runs for that area: `yes` (a few words say where, if it is
 | Mock and replay | yes | yes | yes | n/a | n/a | yes (replay reader) | n/a | yes (`mock://demo`) | n/a | n/a | [What is verified](#what-is-verified) |
 | ELM327 | yes (protocol) | yes | yes (URI and Bluetooth picker cases) | yes (every desktop platform) | n/a | yes | n/a | yes (serial-port picker) | yes (VX in ELM mode) | yes (MX+, VX; one car) | [Suites](#suites), [Gaps](#gaps) |
 | SocketCAN | yes (no bus) | yes | yes (Settings) | vcan (Linux CI) | n/a | yes | n/a | n/a | yes (desk bus) | yes (listening, one car) | [Suites](#suites), [Gaps](#gaps) |
-| J2534 and the surrogate | - | - | yes (Windows, link states) | yes (Windows, x64) | yes (dev machine) | yes (the pipe's replies) | n/a | yes (link-health recipe) | yes (VX, x86 DLL) | yes (VX, one car) | [Manual smoke](#manual-smoke-link-health-ui), [Gaps](#gaps) |
+| J2534 and the surrogate | - | - | yes (Windows, link states) | yes (Windows, x64) | yes (CI and the dev machine) | yes (the pipe's replies) | n/a | yes (link-health recipe) | yes (VX, x86 DLL) | yes (VX, one car) | [Manual smoke](#manual-smoke-link-health-ui), [Gaps](#gaps) |
 | Decoding, signal files and plugins | yes | yes | yes | n/a | n/a | yes | n/a | - | - (the bench sessions had no bus) | yes (one car) | [What is verified](#what-is-verified) |
 | Request engine and diagnostics (probe, identification, trouble codes, clearing, extended session) | yes | yes | yes (diagnostics page) | yes (the fakes' ECU) | n/a | yes (engine, ISO-TP, replies) | n/a | - | yes | yes (one ECU, or two, per feature) | [Gaps](#gaps) |
+| Plugins' operations: a module's memory copied (the file, the plan, the run and its envelope) | yes | - | - | yes (the fakes' ECU; vcan on Linux) | yes (dev machine) | yes (the file, the run's machine) | n/a | - | - | - | The inventory's rows under [plugins](testing-inventory.md#decoding-signal-files-and-plugins) and [the request engine](testing-inventory.md#request-engine-and-diagnostics) |
 | Recording, exports and imports | yes | yes | yes | n/a | n/a | yes (rows, folders, candump) | n/a | - | yes (recorded on the sessions) | yes (log over ELM327 only) | [What is verified](#what-is-verified) |
 | Viewer | yes | yes | yes | n/a | n/a | - | n/a | - | n/a | n/a | [What is verified](#what-is-verified) |
 | Live and Dashboard | yes (layout file corpus) | yes | yes | n/a | n/a | - | yes (screenshots) | yes (gauges, strip chart) | n/a | n/a | [Gaps](#gaps) |
@@ -42,12 +43,16 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 - A sleep in session time has run on Android only: no CI runner or WSL VM can sleep.
 - The Win32 serial port has no automated test: Windows has no built-in virtual COM pair, so it is checked at BENCH and on the vehicle.
 - CI never launches the desktop app, and the QML tests read properties, not pixels: drawing, gauges, layout at each width, focus rings and the GPU backends are manual smoke only.
-- The cross-arch configuration never runs in CI: it runs on the dev machine.
 - The release zip has run on a PC without Visual Studio only on mock data; no adapter has been connected on such a PC.
 - ThreadSanitizer, the Python notebook example and Discovery's registry read (it needs elevation) run by hand or not at all: no CI job carries them.
 
 **Test seams and code**
 - The surrogate pipe's protections are tested on the pipe alone: nothing connects as another user or looks for a handle leaked to the child.
+- A requesting SocketCAN socket's reopen after a link loss is run by no case: taking vcan0 down needs root, which CI's sudo step gives to one named case only.
+- A clear's second ask when one module's report moved and the others' didn't (the moved one left out, the rest asked again) has no case: no fake moves one ECU's report alone.
+- `info.module_budget` stays the attach's after a J2534 refusal lowers the live budget.
+- An armed recording's writer passes module records by, and a window's header names no module state (only the full header does).
+- The no-allocation case for workers has no step with a pick change: `ecuio_publish_modules` uses stack arrays only.
 - The fake is simpler than J2534: its default read model, no segmented replies, no filter gating.
 - The scrub can't see a VIN sent raw in frames that aren't ISO-TP, and can refuse a folder copy whose marker label looks like a VIN.
 - The Python declarations' signedness isn't checked: the generated types are held to the headers' sizes and offsets only.
@@ -61,7 +66,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 | **Bridge** | Qt bridge and models, headless (`Qt6::Core` only) against the real 50 ms mock worker | CI on Windows, macOS and Linux, and locally |
 | **QML** | The app's QML module against a real bridge (Qt Quick Test, `test_qml`), offscreen on the software renderer. Pages are built and bound as in the app, and checked through their properties (color, text, visibility), not their pixels | CI on Windows, macOS and Linux, and locally. The link states past ok need the fake vendor DLL, so they run on Windows only |
 | **HARNESS** | The J2534 stack end to end against the in-tree fake vendor DLL; the ELM327 transport against the in-tree fake ELM327, behind its port opener, a loopback socket, an app stream and (Linux, macOS) a pseudo-terminal | J2534: CI on Windows (same-arch, all x64). ELM327: CI on every desktop platform |
-| **Cross-arch** | HARNESS with an x64 test process driving an x86 surrogate and an x86 fake | Dev machine only; needs environment variables ([development.md](development.md#running-tests)) |
+| **Cross-arch** | HARNESS with an x64 test process driving an x86 surrogate and an x86 fake | CI's `win-cross` job on Windows, and the dev machine; needs environment variables ([development.md](development.md#running-tests)) |
 | **Fuzzing** | libFuzzer harnesses, one for each parser of input from outside and one stateful harness (a requesting session's engine and ISO-TP against an ECU on a simulated bus), all run under ASan (and UBSan with Clang) and checking their contracts on every input. Not ctest cases: a time-bounded fuzzer would make a green suite stop meaning green. [fuzz/README.md](../fuzz/README.md) lists each harness and what it checks | CI `fuzz` job (Linux, Clang), 60 s per harness (the JSON, signal-file, plugin and OBDb harnesses started from the seeds `fuzz/seeds.py` builds from the committed fixtures), crashing inputs uploaded; locally with MSVC's libFuzzer in a tree of its own |
 | **Simulator smoke** | The iOS app installs and launches on the iOS Simulator, QML loads, and the app is still running 45 s later. Nothing drives the UI. A pass doesn't prove the app drew anything, so look at the screenshots. | CI on request: a manual run with `ios_smoke` ticked (`smoke_only` instead skips the other platform jobs), or `[ios-smoke]` in the commit message (`ios-simulator-smoke`, Intel macOS runner) |
 | **Manual smoke** | Running the app: layout, Dashboard gauges, LiveView, strip chart, Settings picker against the live registry and the machine's serial ports | Dev machine |
@@ -85,39 +90,9 @@ it inside that table.
 
 ## Suites
 
-| Binary | Suites | Needs |
-|---|---|---|
-| `test_core` | `CoreTest`, `VinTest`, `JsonTest`, `RecorderTest`, `RecordingRowsTest`, `RecordingTest`, `ConditionSessionTest`, `ConditionRecordingTest`, `ArmedRecorderTest`, `CheckRulesTest`, `RecordingCheckTest`, `TempNameTest`, `ObdbImportTest`, `Sha256Test`, `ScrubFramesTest`, `CsvExportTest`, `FolderExportTest`, `HealthTest`, `CsvImportTest`, `CsvGuessTest`, `QueueTest`, `RecordingFramesTest`, `FramesReadTest`, `DefIndexTest`, `CandumpTest`, `ImportTest`, `ScrubTest`, `ExportTest`, `BenchLoadJudgeTest` (the load test's floors and judge) | Nothing (Qt-free) |
-| `test_signals` | `SignalDecodeTest`, `SignalsTest`, `SignalTablesTest`, `ComputedTest`, `SignalFileTest`, `PluginTest`, `PluginWrapTest`, `ConditionFileTest`, `ConditionEvalTest` | Nothing (Qt-free) |
-| `test_c_abi` (ctest name `c_abi`) | Every public header compiles as ISO C11 with extensions off (`-pedantic` on GCC and Clang) and links unmangled; layout asserts | A C compiler |
-| `test_c_abi_shared` (ctest name `c_abi_shared`) | `tests/test_c_abi.c` again, linked against the shared core: each call resolves through its export table (internal hooks left out) | The shared core (`HAVNE_SHARED_CORE`, off on Android and iOS) |
-| `test_bridge` | `BridgeTest`, `RecordingViewTest`, `ReadOnceTest`, `FrameFilterTest`, `ObdbImportTest`, `RecordingExportTest`, `ViewerFramesTest` | Qt Core and Qt Network |
-| `test_qml` | One ctest case per `tests/qml/tst_*.qml` file, `QmlTest.<name>` (`QmlTest.theme` for `tst_theme.qml`); a theme split over several files (`tst_dashboard{,_pages,_panel}.qml`, `tst_driveview{,_sheet,_platform}.qml` and the like) is one entry for each file, so a citation of `QmlTest.dashboard{,_pages,_panel}` or `QmlTest.driveview{,_sheet,_platform}` in this document names the family's entries. `tst_dashedit.qml` and the `tst_dashedit_*.qml` files are one entry each (`QmlTest.dashedit`, `QmlTest.dashedit_panel`, ...). `tst_dashedit*.qml`, `tst_settings*.qml`, `tst_phone_*.qml`, `tst_recordings*.qml`, `tst_dashboard*.qml`, `tst_dashboardbook*.qml`, `tst_driveview*.qml`, `tst_chartlayout*.qml` and `tst_liveview*.qml` derive from a kit file (`DashEditKit.qml`, `SettingsKit.qml`, `PhoneKit.qml`, `RecordingsKit.qml`, `DashboardKit.qml`, `DashboardBookKit.qml`, `DriveViewKit.qml`, `ChartLayoutKit.qml`, `LiveViewKit.qml`) that holds their shared helpers (`tst_phone_<part>.qml` is the entry `QmlTest.phone_<part>`); a kit's name never starts with `tst_`, so it is not an entry. | Qt Quick; the quiet, fault and requests cases need the fake DLL (Windows) and skip elsewhere |
-| `test_j2534_discovery` | `J2534DiscoveryTest` | Windows |
-| `test_j2534_load` | `FakeFixture` | Windows and the fake DLL |
-| `test_j2534_stream` | `J2534StreamTest`, `J2534QueryParamTest`, `J2534AdoptionTest` | Windows and the fake DLL |
-| `test_j2534_health` | `J2534HealthTest` | Windows, the fake DLL and the x64 surrogate beside it |
-| `test_j2534_connect` | `J2534ConnectTest`, `J2534SurrogateConnectTest` | Windows, the fake DLL and the x64 surrogate beside it |
-| `test_j2534_surrogate` | `J2534SurrogateTest` | Windows, the fake DLL and the surrogate exe |
-| `test_j2534_routing` | `J2534RoutingTest` | Windows; the cross-arch case skips unless `ECUIO_FAKE_DLL` is set |
-| `test_sandbox` | `WamrBuildTest`, `WasmCheckTest`, `SandboxTest` | Nothing (Qt-free, internal headers); the cross-arch step runs it against the x86 core |
-| `test_obd2` | `Obd2SetTest`, `Obd2DecodeTest`, `Obd2MuxTest`, `Obd2ReplyTest`, `RequestEngineTest`, `UdsGenericTest`, `Obd2TableTest`, `FakeEcuTest`, `DiagnosticsTest`, `ClearTest`, `DtcTitleTest`, `InspectionTest`, `SimEcuTest`, `SimDidsTest`, `SimAskTest`, `SimRecordingTest`, `PidSupportTest`, `RequestTimingTest`, `SessionControlTest` | Nothing (Qt-free) |
-| `test_elm327` | `Elm327ProtocolTest`, `Elm327SessionTest`, `Elm327LogTest`, `SerialPortsTest`, `Elm327TcpTest`, `Elm327StreamTest`, and on Linux and macOS `Elm327PortTest` | Nothing (Qt-free) |
-| `test_vcan` | `VcanTest`, `SocketCanBusTest`, `SocketCanRequestTest`, `SocketCanFaultTest`, `IsoTpConformanceTest`, `SimBusTest` | Linux, `vcan0` up and `can-isotp` loaded; each case skips without them, and fails under `ECUIO_VCAN_REQUIRED=1` (CI's `linux-build`) |
-| `test_socketcan` | `SocketCanTest`, `IsoTpTest`, `SimTest` | Nothing (Qt-free), every platform |
-| (ctest only) | `GoldenTest.SelfTest`, `AbiReportTest.SelfTest`, `ApiCheckTest.SelfTest`, `VpicWmiTest.SelfTest`, `DtcTitlesTest.SelfTest`, `RecordingCompareTest.SelfTest`, `SchemaKeysTest.EachObjectsKeysAreItsLoaders`, `ExportsTest.SelfTest`, `PlainTextPinTest.SelfTest`, `PlainTextPinTest.EveryTextSetsItsFormat`, `TidyRatchetTest.SelfTest` (the size baseline's ratchet), `FileLengthTest.SelfTest` (`scripts/filelength_check.py`, the file-length baseline; skips without git) | Python 3 (left out without it) |
-| `test_cli` | `CliLineTest`, `CliRingTest`, `CliSleepTest`, `CliDiagnosticsTest`, `CliVinTest`, `CliDtcTest`, `CliInspectionTest`, `CliSimTest`, `CliMarkLinesTest`, `CliViewTest`, `CliInfoTest`, `CliSignalFileTest`, `CliPluginTest`, `CliHealthTest`, `CliScanTest`, `CliClearTest`, `CliCanTest`, `CliTimingTest`, `CliRefusedTest`, `CliRecordingSignalsTest`, `CliViewFramesTest`, `CliElm327Test`, `CliTransferTest`, `CliPartialTest`, `CliFramesTest`, `CliSessionTest` | Nothing (Qt-free) |
-| (ctest only) | `CliGoldenTest`, `CliUsageTest`, `CliSignalTest`, `CliReplayTest`, `CliRecordTest`, `CliViewRunTest`, `CliObdbImportTest`, `CliPluginRunTest`, `CliElm327RunTest`, `CliClearRunTest`, `CliTransferRunTest`, `CliHealthRunTest`, `CliExitTest`, `CliConnectTest`, `CliPathTest`, `CliRefusedRunTest`, `SchemaFixturesTest` | `havne-cli` run as a child process; `CliTransferRunTest` needs Python 3 |
-| (ctest only) | `PythonTest.<file>`, one per `python/tests/test_*.py` | The `havne` package under pytest (exit 77, a skip, without pytest), against the tree's own shared core |
-| (ctest only) | `WheelTest.SelfTest`, `WheelTest.Installed` | Python 3, and for `WheelTest.Installed` a 64-bit tree with the shared core that is not a sanitizer tree |
-| (ctest only) | `DiscoveryTimeoutTest.EveryDiscoveryWaits`, `RequiredTest.ThePythonTestsAreRegistered` | CMake alone |
-| (ctest only) | `ExampleTest.isotp_fuzz_cli`, `ExampleTest.notebook` | Python 3; `ExampleTest.isotp_fuzz_cli` needs Linux and `vcan0` (a skip without it unless `ECUIO_VCAN_REQUIRED=1`), `ExampleTest.notebook` scikit-learn, numpy, nbconvert, nbclient and ipykernel (a skip without them; no CI job installs them) |
-
-The full cells (what each suite feeds and the knobs it reads) are in
-[Suites in detail](testing-inventory.md#suites-in-detail).
-
-`ctest -N` lists every case. The current total is in
-[STATUS.md](../STATUS.md).
+Each binary's suites and what it needs are in
+[Suites in detail](testing-inventory.md#suites-in-detail); `ctest -N`
+lists every case. The current total is in [STATUS.md](../STATUS.md).
 
 ## Coverage
 
@@ -133,8 +108,8 @@ view once all three legs have uploaded. `scripts/coverage.sh` runs the same meas
   recorder). A line counts as covered when any test binary ran it.
 - **Not counted:** QML and its JavaScript, which `test_qml` exercises
   but OpenCppCoverage can't see; `app/main.cpp`, which no test links;
-  the x86 surrogate, because CI never runs the cross-arch
-  configuration; and the tests and fake DLLs themselves. There's no
+  the x86 surrogate, which only the cross-arch run (`win-cross`, no
+  coverage tool) loads; and the tests and fake DLLs themselves. There's no
   branch coverage. Two cases are left out of the coverage run (the
   reason is in `scripts/coverage.sh`): they fail under the tool on CI's
   runners and pass natively.
@@ -271,6 +246,7 @@ requests and quiet states
 
 ## Conventions
 
+- **The suite may not grow.** A topic branch merges into `main` only when it adds no test cases and no test lines over its merge base, or cuts as many as it adds (CI's `test-size` job; a `test-growth` label on the pull request lets one grow). `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file, as ctest registers them), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
 - **Exact counts against the deterministic fake.** It emits only what
   a test injected or what it echoes back, so a fabricated or dropped
   frame fails the test.

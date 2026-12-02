@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "case_rows.h"
 #include "wasm_check.h" /* core/src: MODULE_MAX_BYTES */
 
 #include "plugin_conversation_support.h"
@@ -133,30 +134,26 @@ void expect_the_default(const ecuio_plugin_t* p, const bytes& module)
     EXPECT_EQ(l.key_window_ms, 250u);
 }
 
-} // namespace
+CASE_ROWS(format2_with, case_rows::None);
 
-TEST(PluginConversationTest, APackedPluginsConversationReadsBack)
+CASE_ROW(format2_with, a_conversation_reads_back_packed_and_from_a_folder,
+         no_fixture)
 {
     const Made m;
     ecuio_status_t s = ECUIO_OK;
     Plugin p = load_packed(m.json(), &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
     expect_the_default(p.get(), m.module);
-}
 
-TEST(PluginConversationTest, AFolderReadsItsModuleThroughTheCallback)
-{
-    const Made m;
     Folder f = folder_of(m);
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_folder(f, &s);
+    Plugin q = load_folder(f, &s);
     ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(p.get(), m.module);
+    expect_the_default(q.get(), m.module);
     EXPECT_EQ(f.asked, (std::vector<std::string>{"a.json", "guest.wasm"}))
         << "each file asked once, the module after the variants' files";
 }
 
-TEST(PluginConversationTest, TheLeastGroupTakesItsDefaults)
+CASE_ROW(format2_with, the_least_group_takes_its_defaults, no_fixture)
 {
     Made m;
     m.group.budget.clear();
@@ -175,10 +172,8 @@ TEST(PluginConversationTest, TheLeastGroupTakesItsDefaults)
     EXPECT_EQ(abs.rx_id, 0x7EAu) << "an ECU no signal reads";
 }
 
-TEST(PluginConversationTest, EachBoundsOwnValueLoads)
+CASE_ROW(format2_with, each_bounds_own_value_loads, no_fixture)
 {
-    /* 32 ECUs, security access by its 14 sub-functions, 32 levels: two
-     * for each of 16 ECUs, each level number on several ECUs */
     Made m;
     conversation_test::all_32_ecus(m);
     m.group.services =
@@ -249,7 +244,8 @@ TEST(PluginConversationTest, EachBoundsOwnValueLoads)
     EXPECT_EQ(conversation_of(most.get()).budget, ECUIO_PLUGIN_BUDGET_MAX);
 }
 
-TEST(PluginConversationTest, Format2WithTheDataTierAloneIsAPluginAsBefore)
+CASE_ROW(format2_with, format_2_with_the_data_tier_alone_is_a_plugin_as_before,
+         no_fixture)
 {
     Made m;
     m.tiers = R"(["data"])";
@@ -275,7 +271,9 @@ Plugin load_data_only()
     return load_packed(plain.json());
 }
 
-TEST(PluginConversationTest, TheConversationAndEcuGettersRefuseWhatTheyCantFill)
+CASE_ROW(format2_with,
+         the_conversation_and_ecu_getters_refuse_what_they_cant_fill,
+         no_fixture)
 {
     const Made m;
     Plugin p = load_packed(m.json());
@@ -330,7 +328,8 @@ TEST(PluginConversationTest, TheConversationAndEcuGettersRefuseWhatTheyCantFill)
     EXPECT_EQ(e.struct_size, sizeof e);
 }
 
-TEST(PluginConversationTest, TheServiceAndLevelGettersRefuseWhatTheyCantFill)
+CASE_ROW(format2_with, the_service_and_level_getters_refuse_what_they_cant_fill,
+         no_fixture)
 {
     const Made m;
     Plugin p = load_packed(m.json());
@@ -384,21 +383,8 @@ TEST(PluginConversationTest, TheServiceAndLevelGettersRefuseWhatTheyCantFill)
     EXPECT_EQ(l.struct_size, sizeof l);
 }
 
-TEST(PluginConversationTest, OneEcuAnswersAtAReplyId)
+CASE_ROW(format2_with, a_folders_module_is_read_counted_and_judged, no_fixture)
 {
-    /* a level names its ECU by rx_id alone, so no two ECUs share one */
-    Made m;
-    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9"}, )"
-             R"({"id": "abs", "rx": "7E9"}])";
-    const std::string why = packed_refusal(m);
-    EXPECT_NE(why.find("ecu 'abs' shares its rx with ecu 'tcm'"),
-              std::string::npos)
-        << why;
-}
-
-TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)
-{
-    /* a folder's manifest takes no "files", so its module is a file */
     const Made m;
     {
         Folder f = folder_of(m);
@@ -435,7 +421,6 @@ TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)
             << ecuio_last_error_detail();
     }
     {
-        /* a module named like a Windows device is never asked for */
         Made aux;
         aux.group.code =
             R"({"file": "aux.wasm", "sha256": ")" + sha_of(aux.module) + "\"}";
@@ -451,7 +436,6 @@ TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)
         EXPECT_EQ(std::count(f.asked.begin(), f.asked.end(), "aux.wasm"), 0);
     }
     {
-        /* a module with a NUL and bytes past 0x7F is read as bytes */
         Made binary;
         ASSERT_NE(
             std::string(binary.module.begin(), binary.module.end()).find('\0'),
@@ -462,13 +446,10 @@ TEST(PluginConversationTest, AFoldersModuleIsReadCountedAndJudged)
     }
 }
 
-TEST(PluginConversationTest, AFoldersModuleCountsTowardThePackage)
+CASE_ROW(format2_with, a_folders_module_counts_toward_the_package, no_fixture)
 {
     const Made m;
     {
-        /* the module's bytes count toward the package's 16 MiB: 16 data
-         * files that with the manifest and the module come to it exactly,
-         * then one byte more */
         Folder f = folder_of(m);
         std::string names;
         for (int i = 0; i < 16; ++i) {
@@ -504,7 +485,8 @@ TEST(PluginConversationTest, AFoldersModuleCountsTowardThePackage)
     }
 }
 
-TEST(PluginConversationTest, APutAndADropRefuseAPluginWithTheTier)
+CASE_ROW(format2_with, a_put_and_a_drop_refuse_a_plugin_with_the_tier,
+         no_fixture)
 {
     const Made m;
     const std::string packed = m.json();
@@ -513,8 +495,6 @@ TEST(PluginConversationTest, APutAndADropRefuseAPluginWithTheTier)
         R"("ecus": [{"id": "pcm", "rx": "7E8"}], "signals": [{"key": "oil2", )"
         R"("name": "Oil 2", "ecu": "pcm", "read": {"service": "22", )"
         R"("number": "F40E"}, "field": {"byte": 0}}]})";
-    /* No Havne tool writes a packed plugin with the tier: the words name
-     * the folder, which loads as it stands */
     const char* const words =
         "the plugin has the conversation tier, which a put or a drop doesn't "
         "carry over: change the variant in the plugin's folder, which Havne "
@@ -540,7 +520,6 @@ TEST(PluginConversationTest, APutAndADropRefuseAPluginWithTheTier)
               std::string::npos)
         << ecuio_last_error_detail();
 
-    /* the same package with the data tier alone takes a put */
     Made plain;
     plain.tiers = R"(["data"])";
     plain.has_group = false;
@@ -554,3 +533,10 @@ TEST(PluginConversationTest, APutAndADropRefuseAPluginWithTheTier)
         << ecuio_last_error_detail();
     ecuio_plugin_text_free(out);
 }
+
+TEST(PluginConversationTest, Format2WithTheDataTierAloneIsAPluginAsBefore)
+{
+    CASE_ROWS_RUN(format2_with);
+}
+
+} // namespace

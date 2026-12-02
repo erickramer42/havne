@@ -13,6 +13,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 
+#include <cstring>
 #include <memory>
 #include <string>
 #include <utility>
@@ -105,6 +106,22 @@ bool holds(const Value& v, const Value* target)
     return false;
 }
 
+/* A module's declared session needs consent, which needs format 3's
+ * publisher block */
+void check_ecu_sessions(const Value& root, const ecuio_plugin& p)
+{
+    const Value* ecus = root.find("ecus");
+    if (ecus == nullptr || p.format >= 3) {
+        return;
+    }
+    for (const Value& e : ecus->items) {
+        if (const Value* session = e.find("session")) {
+            refuse(*session, "an ECU's \"session\" is format 3's: its "
+                             "manifest starts with \"havne_plugin\": 3");
+        }
+    }
+}
+
 } // namespace
 
 placed placed_json(const std::string& prefix, const ecuio_json::Error& error)
@@ -171,6 +188,8 @@ void loader::read_manifest(ecuio_plugin& p)
     read_requires(root, p);
     read_origin(root, p);
     read_tiers(root, p);
+    read_publisher(root, p);
+    check_ecu_sessions(root, p);
     read_match(root, p);
     read_fixtures(root, p);
     read_files(root, p);
@@ -201,6 +220,15 @@ void loader::read_manifest(ecuio_plugin& p)
     }
     /* After the variants: the manifest's "ecus" are judged by then */
     read_conversation(root, p);
+    read_operations(root, p);
+    read_blobs(root, p);
+    check_binaries();
+    read_fingerprint(root, p);
+    for (variant& v : p.variants) {
+        v.file->consent_fingerprint = p.publisher != nullptr;
+        std::memcpy(v.file->fingerprint, p.fingerprint,
+                    sizeof v.file->fingerprint);
+    }
 }
 
 /* "havne_plugin", first, and the keys a manifest may hold */
@@ -217,14 +245,19 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
         refuse(format, "\"havne_plugin\" is format " +
                            (format.integer ? std::to_string(format.whole)
                                            : std::string("?")) +
-                           ", and this Havne reads formats 1 and 2");
+                           ", and this Havne reads formats 1 to 3");
     }
     p.format = static_cast<uint32_t>(format.whole);
     ecuio_least::raise(p.least, ecuio_least::kPluginFormatSince[p.format]);
+    if (const Value* signature = root.find("signature")) {
+        refuse(*signature, "Havne doesn't check signatures: check the "
+                           "publisher's signature yourself, then remove the "
+                           "key");
+    }
     only_keys(root,
               {"havne_plugin", "id", "name", "version", "requires", "lineage",
                "source", "tiers", "match", "ecus", "variants", "fixtures",
-               "files", "conversation", "pages"},
+               "files", "conversation", "pages", "publisher", "operations"},
               "the manifest");
 }
 
@@ -338,20 +371,27 @@ void loader::read_tiers(const Value& root, ecuio_plugin& p)
     }
     for (const Value& t : tiers->items) {
         expect(t, Type::string, "a tier");
-        if (t.text != "data" && t.text != "conversation") {
+        if (t.text != "data" && t.text != "conversation" &&
+            t.text != "operation") {
             refuse(t, "tier " + q(t.text) +
                           (p.format < 2
                                ? " isn't one format 1 takes: only \"data\""
-                               : " isn't one this Havne runs: \"data\" "
-                                 "and \"conversation\""));
+                               : " isn't one this Havne runs: \"data\", "
+                                 "\"conversation\" and \"operation\""));
         }
         const bool data = t.text == "data";
+        const bool operation = t.text == "operation";
+        if (operation && p.format < 3) {
+            refuse(t, "tier \"operation\" is format 3's: its manifest "
+                      "starts with \"havne_plugin\": 3");
+        }
         if (!data && p.format < 2) {
             refuse(t, "tier \"conversation\" is format 2's: its manifest "
                       "starts with \"havne_plugin\": 2");
         }
-        const uint32_t bit =
-            data ? ECUIO_PLUGIN_TIER_DATA : ECUIO_PLUGIN_TIER_CONVERSATION;
+        const uint32_t bit = data        ? ECUIO_PLUGIN_TIER_DATA
+                             : operation ? ECUIO_PLUGIN_TIER_OPERATION
+                                         : ECUIO_PLUGIN_TIER_CONVERSATION;
         if ((p.tiers & bit) != 0) {
             refuse(t, "tier " + q(t.text) + " is listed twice");
         }
@@ -613,8 +653,14 @@ void loader::check_data_file(data_file& f)
         refuse(*ecus, "a plugin's data file declares no \"ecus\": it names the "
                       "manifest's by id");
     }
-    only_keys(root, {"havne_signals", "name", "source", "extends", "signals"},
-              "a data file");
+    if (const Value* parts = root.find("parts")) {
+        refuse(*parts, "a plugin's data file is no merged set: a merged set "
+                       "isn't imported, its plugins are");
+    }
+    only_keys(
+        root,
+        {"havne_signals", "name", "source", "extends", "needs", "signals"},
+        "a data file");
     if (const Value* name = root.find("name")) {
         text_of(*name, 1, 63, "\"name\"");
     }

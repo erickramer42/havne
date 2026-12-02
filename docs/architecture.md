@@ -88,6 +88,13 @@ threads onto the GUI thread.
   dropped frame misses the frame log, and its values, staged from the
   worker, don't. The recording misses neither: core writes it from the
   worker, before the bridge's callbacks.
+- **A plugin's module on the worker:** on a channel a conversation
+  plugin's module is bound to, a requesting worker hands each frame to
+  the module after the engine takes it, before step 2, and steps the
+  module each pass ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md)'s
+  appendix of 2026-11-22). A security access's seed and key reach the
+  module whole and the recording cut (`core/src/access_cut.h`), and so
+  are a memory read's bytes while a dump runs.
 - **Decode on the worker:** core runs the match and decode, so every
   front end gets values without a loop of its own, and the GUI thread's
   cost per frame doesn't grow with the profile
@@ -209,7 +216,23 @@ A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
   only through tier 2's ceiling (`tier2_ceiling.h`) and the engine's
   talk door (`request_talk.h`). A security-access attempts' store
   (`security_store.h`) keeps the failed attempts and their delay across
-  a restart. No module binds in v0.9.0: such a plugin is data only.
+  a restart. A module binds only behind the consent gate (`consent_gate.h`): a consent a person gave to the plugin's fingerprint and a front end applied, a `vcan` link or the test door; otherwise such a plugin is data only.
+- **Plugins' operation tier: the dump** ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md)
+  section 4 and its appendices of 2026-11-26 and 2026-11-27; built, with
+  no front end to start one yet): a format 3 manifest may declare a plan
+  that copies a module's memory, read in the extended or the programming
+  session. Gate 2's light envelope comes first: the parked confirmation
+  and consent, the engine and the vehicle still, the battery read between
+  requests and warned on, never a reason to stop a dump. The start
+  (`ecuio/operation.h`, `core_operation.cpp`) checks the plan on the
+  caller's thread and hands it to the session's worker, which steps a
+  pure machine (`operation_run.h`) from the conversations' hooks
+  (`request_operation.h`) while the engine holds every other request
+  back. Core makes each request, inside the read ceiling
+  (`tier3_ceiling.h`). The bytes go through a ring to a writer thread
+  (`operation_sink.h`), which writes each range once and seals the copy
+  under its checksum (`ecuio/dump.h`, whose opening comment is the file's
+  specification). The machine holds every block to its request.
 - **Enumerations and computed signals:** an enum def is a raw number
   with a label from the set's table (`ecuio_enum_label`); a computed
   def reads no frame and runs a bounded program over up to four other
@@ -454,7 +477,9 @@ values. Each part links to the doc that holds its detail.
   lock, which the 100 ms tick swaps out. Everything else runs on the GUI thread. It
   links QtCore, Gui and Network (no QML), so `test_bridge` exercises it
   headless, with the stores beside it (`app/pluginstore.h`,
-  `app/storemigration.h`). The bounds and the coalescing:
+  `app/storemigration.h`). Its state, stateless statics and data-only
+  test seams are its base classes in `app/bridgestate.h`,
+  `app/bridgeformats.h` and `app/bridgeseams.h`. The bounds and the coalescing:
   [ADR-0003](adr/0003-backpressure-bounds-in-flight-frames.md),
   [ADR-0005](adr/0005-coalesced-signal-updates.md); the costs:
   [performance.md](performance.md).
@@ -527,7 +552,7 @@ values. Each part links to the doc that holds its detail.
 | Python | The `havne` package against the shared core under pytest, every example script, and a wheel built from the tree and installed into a fresh venv |
 | QML | The app's own QML module against a real bridge, offscreen: properties, not pixels |
 | HARNESS | The whole J2534 stack against an in-tree fake vendor DLL, through the x64 surrogate; the ELM327 transport against a fake ELM327 behind its port, and on Linux and macOS the serial port code over a pseudo-terminal |
-| Cross-arch | x64 tests driving the x86 surrogate and fake. Local only; CI never runs it |
+| Cross-arch | x64 tests driving the x86 surrogate and fake, then the x86 core's own checks. CI's `win-cross` job and the dev machine |
 | Sanitizers | Core under ASan/UBSan in CI |
 | Fuzzing | Each parser of outside input (frames and replies, ELM327 text and the emulator's hosts, ISO-TP, SocketCAN's netlink and frames, the replay and recording readers, candump logs and CSV imports, the exports, JSON, signal files, plugins, OBDb sets, VINs, trouble codes, `?did=`), the simulated ECU, the diagnostics rules and the set validator under libFuzzer, 60 s each in CI, the structured formats starting from seeds built from the committed fixtures ([fuzz/README.md](../fuzz/README.md)) |
 | Static analysis | clang-tidy's analyzer and bug-finding checks over core, the surrogate, `havne-cli` and the desktop app, any warning failing CI; CodeQL too |

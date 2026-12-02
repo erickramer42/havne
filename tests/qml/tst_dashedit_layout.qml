@@ -477,14 +477,6 @@ DashEditKit {
         compare(page.doc.pages.map(p => p.name), ["Test", "Last"], "one Undo takes the page back")
         verify(!page.historyPart.canUndo, "and it was one step")
     }
-    function test_aBlankPageStillComesFromTheList() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
-        openPresetList(page)
-        click(page, "preset_blank")
-        compare(page.doc.pages.length, 2)
-        compare(page.doc.pages[1].cells.length, 0)
-    }
     function test_theListCancelsAndGoesWithThePageChange() {
         const first = docOf([cellOf("A")])
         first.pages.push({ name: "Two", cells: [] })
@@ -518,6 +510,11 @@ DashEditKit {
         compare(find(page, "preset_showcase").Accessible.name, "Replace this page with the Showcase preset")
         verify(!find(page, "preset_blank").visible, "Replace has no blank")
         verify(!find(page, "preset_file").visible, "and no file")
+        click(page, "preset_cancel")
+        openPresetList(page)
+        click(page, "preset_blank")
+        compare(page.doc.pages.length, 2)
+        compare(page.doc.pages[1].cells.length, 0)
     }
 
     function test_replacingAPageThatMatchesNoPresetAsksFirst() {
@@ -584,16 +581,6 @@ DashEditKit {
         compare(page.layoutFilePart.layoutNote, "Answer the question first")
     }
 
-    function test_resetReadsAllPages() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
-        click(page, "dashMore")
-        compare(find(page, "moreReset").text, "Reset all pages")
-        click(page, "moreReset")
-        verify(find(page, "dashResetConfirm").visible)
-        compare(find(page, "resetConfirm").text, "Reset all")
-    }
-
     // A file's pages are added after the shown page, one undo step
     function test_aFilesPagesAreAddedAfterTheShownPage() {
         const src = storedPageOf({}, docOf([cellOf("X")]))
@@ -624,7 +611,8 @@ DashEditKit {
         page.startEditing()
         page.selected = 0
         verify(!page.layoutFilePart.loadLayoutFrom(url, true))
-        verify(page.layoutFilePart.layoutNote.indexOf("Not added") === 0, page.layoutFilePart.layoutNote)
+        compare(page.layoutFilePart.layoutNote, "Not added: a form holds 10 pages at most")
+        verify(page.layoutFilePart.layoutNoteBad)
         compare(page.selected, 0, "a refused add keeps the user's place")
         compare(page.doc.pages.length, DashboardBook.maxPages)
     }
@@ -682,20 +670,6 @@ DashEditKit {
         compare(labels(page), ["A"])
     }
 
-    function test_aFileThatDoesntFitSaysSoAlone() {
-        const src = storedPageOf({}, docOf([cellOf("X")]))
-        const url = layoutUrl("layout-add-note.json")
-        verify(src.layoutFilePart.exportLayoutTo(url), src.layoutFilePart.layoutNote)
-        src.destroy()
-        let d = docOf([cellOf("A")])
-        while (d.pages.length < DashboardBook.maxPages)
-            d = DashboardEdit.addPage(d, "P" + d.pages.length)
-        const page = storedPageOf({}, d)
-        verify(!page.layoutFilePart.loadLayoutFrom(url, true))
-        compare(page.layoutFilePart.layoutNote, "Not added: a form holds 10 pages at most")
-        verify(page.layoutFilePart.layoutNoteBad)
-    }
-
     function test_theFilePickIsForgottenWhenItIsCancelled() {
         const page = pageOf({}, docOf([cellOf("A")]))
         page.startEditing()
@@ -717,8 +691,10 @@ DashEditKit {
         const page = pageOf({}, first)
         page.startEditing()
         click(page, "dashMore")
+        compare(find(page, "moreReset").text, "Reset all pages")
         click(page, "moreReset")
         verify(find(page, "dashResetConfirm").visible)
+        compare(find(page, "resetConfirm").text, "Reset all")
         page.editsPart.openPresets("add")
         verify(!find(page, "dashResetConfirm").visible, "Reset's question goes")
         verify(find(page, "dashPresetList").visible)

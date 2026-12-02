@@ -110,9 +110,7 @@ DashboardBookKit {
         compare(labels(DashboardEdit.moveCell(d, 0, 1, 2), 0), ["c0", "c2", "c1", "c3"])
         compare(labels(DashboardEdit.moveCell(d, 0, 2, 1), 0), ["c0", "c2", "c1", "c3"])
         compare(labels(DashboardEdit.moveCell(d, 0, 2, 2), 0), ["c0", "c1", "c2", "c3"])
-    }
 
-    function test_aResizeIsClampedToTheBounds() {
         const size = (w, h) => {
             const c = DashboardEdit.resizeCell(book(), 0, 0, w, h).pages[0].cells[0]
             return [c.w, c.h]
@@ -122,9 +120,7 @@ DashboardBookKit {
         compare(size(99, 99), [12, 48])
         compare(size(12, 48), [12, 48])
         compare(size(2.4, 3.6), [2, 4])
-    }
 
-    function test_cellsAreAddedAndRemoved() {
         const added = DashboardEdit.addCell(book(), 1, cell("Boost"))
         compare(labels(added, 1), ["Boost"])
         const more = DashboardEdit.addCell(added, 1, cell("MAP"))
@@ -222,9 +218,7 @@ DashboardBookKit {
                 ["Track", "Engine", "Laps"])
         compare(DashboardEdit.removePage(added, 0).pages.map(p => p.name), ["Track", "Laps"])
         compare(DashboardEdit.removePage(added, 0).pages[0].cells, [])
-    }
 
-    function test_theControlsState() {
         const nine = book()
         while (nine.pages.length < 9)
             nine.pages.push({ name: "P", cells: [] })

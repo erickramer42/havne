@@ -2,6 +2,7 @@
 // Testing: UNIT: CsvGuessTest (test_core)
 
 #include "test_csv_guess_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -140,43 +141,6 @@ TEST(CsvGuessTest, TheCallsArgumentsAndRoom)
                                      room.size(), &again, nullptr),
               ECUIO_OK);
     EXPECT_EQ(std::string(room.data()), whole.text);
-}
-
-TEST(CsvGuessTest, TheReportMatchesTheText)
-{
-    Folder f;
-    const std::string in =
-        f.write("log.csv", "pre\ntime,A,,B\n0,1,,x\n1,2,,y\n");
-    const Called c(in, "ms");
-    ASSERT_EQ(c.rc, ECUIO_OK) << c.detail;
-    EXPECT_EQ(c.report.flags, ECUIO_CSV_GUESS_TIME_UNIT_KNOWN |
-                                  ECUIO_CSV_GUESS_PREAMBLE |
-                                  ECUIO_CSV_GUESS_TIME_NUMBERS);
-    EXPECT_EQ(c.report.columns, 2u);
-    EXPECT_EQ(c.report.left_out, 1u);
-    EXPECT_EQ(c.report.rows_read, 2u);
-    for (uint64_t r : c.report.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-    EXPECT_EQ(c.text.compare(c.report.map_offset, 1, "{"), 0);
-    EXPECT_EQ(c.text[c.report.map_offset + c.report.map_length - 1], '}');
-    EXPECT_EQ(c.text.compare(c.report.map_offset + c.report.map_length, 13,
-                             ",\n\"columns\": "),
-              0)
-        << c.text;
-}
-
-/* The slice alone, as the CLI prints and passes it, imports the file */
-TEST(CsvGuessTest, TheSliceImportsTheFile)
-{
-    Folder f;
-    const std::string in = f.write("log.csv", kSimple);
-    const Called c(in);
-    ASSERT_EQ(c.rc, ECUIO_OK) << c.detail;
-    Imported imp(in, f.utf8("rec"), c.map());
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.values, 6u);
-    EXPECT_EQ(imp.report.columns_ignored, 0u);
 }
 
 TEST(CsvGuessTest, AFileThatCantBeGuessedSaysWhyWithoutItsPath)

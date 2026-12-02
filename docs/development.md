@@ -121,17 +121,56 @@ them, are 32-bit, and their surrogate comes from a core-only Win32
 tree, because Qt ships no 32-bit kits; the app tree copies it next to
 `havne.exe`, beside its own x64 surrogate. The recipe is in
 [Start here](#start-here): its first tree also builds the x86 fakes the
-cross-arch tests load, and the app tree's build prints "Deploying x64
-J2534 surrogate" and "Deploying Win32 J2534 surrogate" (windeployqt has
-run post-build). The Visual Studio generator is multi-config, so
-`--config` and `-C` are required. `scripts/verify.sh` (Git Bash) runs
+cross-arch tests load, and the app tree's build prints "Copying
+ecuio-j2534-surrogate-x64.exe" and "Copying ecuio-j2534-surrogate.exe"
+(windeployqt has run post-build). The Visual Studio and Ninja
+Multi-Config generators are multi-config, so `--config` and `-C` are
+required. `scripts/verify.sh` (Git Bash) runs
 both builds in this order, then the whole suite and the cross-arch
 subset ([Running tests](#running-tests)).
+
+**Ninja Multi-Config and sccache (Windows, optional).** A tree configured
+with `-G "Ninja Multi-Config"` keeps the Visual Studio layout
+(`build/app/Release/havne.exe`, `--config` and `-C`) but schedules every
+file of the tree under one job count, and with sccache as its compiler
+launcher shares one cache across checkouts. Configure it, and
+`build-win32` with `x86` in place of `x64`, inside the MSVC environment
+`scripts/msvc_env.sh` prints:
+
+```sh
+eval "$(scripts/msvc_env.sh x64)"
+cmake -B build -G "Ninja Multi-Config" -DCMAKE_PREFIX_PATH=<qt-install>/msvc2022_64 \
+  -DCMAKE_C_COMPILER_LAUNCHER=<sccache> -DCMAKE_CXX_COMPILER_LAUNCHER=<sccache> \
+  -DHAVNE_EMBEDDED_DEBUG_INFO=ON
+```
+
+`HAVNE_EMBEDDED_DEBUG_INFO` is required with sccache, which can't cache
+`/Zi`. `scripts/verify.sh` reads each tree's generator: a Ninja tree
+builds in its arch's environment with `HAVNE_BUILD_JOBS` compilers
+(Ninja's default when unset) and `HAVNE_LINK_JOBS` links (a CMake
+setting, default 4: a `/Z7` link takes gigabytes), and before the build it makes sure the
+sccache server lists every worktree in `SCCACHE_BASEDIRS` (the server
+reads it only at start, and without it a file compiled in another
+checkout never hits). A hit replays the `/showIncludes` lines of the checkout that
+compiled the entry first, and Ninja would record that checkout's headers as the
+object's dependencies, so a header edited here would not rebuild it: CMake puts
+`scripts/ninja_deps.py run` in front of sccache, which rewrites every checkout's
+root in the compiler's output to this tree's. `verify.sh` removes the objects of
+a tree that already recorded another checkout's headers before the build and
+fails when one is still recorded after it (`ninja_deps.py check <tree>` by hand).
+A Visual Studio tree builds as before.
 
 **Reproducible Release builds.** `HAVNE_REPRODUCIBLE` (on by default, MSVC
 Release) adds `-Brepro` and `-d1trimfile:` (the dash spelling, which sccache accepts; spell any new MSVC compile option so), and the link option `/Brepro`, so two builds of one commit
 match byte for byte ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)).
 Turn it off only to compare against a build made without it.
+
+**Test code builds unoptimized.** `tests/CMakeLists.txt` takes the
+optimization options out of Release for its own directory, so a test's
+`.cpp` compiles without them; the product sources a test target compiles
+itself (the bridge's in `test_bridge`) and every `bench_*` target get
+them back as source options. The back end of a gtest file is most of
+its compile time, and the code under test still runs optimized.
 
 **How the app tree finds the surrogates (automatic).** The x64 one
 is the app tree's own `ecuio-j2534-surrogate` target
@@ -140,7 +179,7 @@ the x86 one, with the two-tree layout there is nothing to configure:
 when
 `HAVNE_SURROGATE_SOURCE` is unset (the default), CMake searches the
 sibling `build-win32/` tree and copies the surrogate next to
-`havne.exe` on every app build. `HAVNE_SURROGATE_SOURCE` is the app
+`havne.exe` whenever it changes. `HAVNE_SURROGATE_SOURCE` is the app
 build's CMake setting, for a surrogate built somewhere else; the
 runtime variable `ECUIO_SURROGATE_EXE` is separate, and points one run
 at a surrogate (the cross-arch tests use it).
@@ -163,9 +202,9 @@ Detection runs only at configure time, so an x64 tree configured before
 the Win32 surrogate existed has no copy step at all, and building it
 again doesn't add one. Check the configure output for `Deploying Win32
 J2534 surrogate: <path>`; if it isn't there, re-run `cmake -B build`
-after building the Win32 tree. Once the copy step exists, the Visual
-Studio generator runs it on every app build (`copy_if_different`), so
-building the app before the Win32 tree deploys the previous surrogate.
+after building the Win32 tree. Once the copy step exists, it runs
+whenever the Win32 surrogate changes, so building the app before the
+Win32 tree deploys the previous surrogate.
 
 **Cache caveat.** The cache variable
 persists across reconfigures. A tree previously configured with an
@@ -286,14 +325,21 @@ the x86 DLL. Its line adds `x86 core N/N`, the cases it ran in
 needs the plain run. `--suite` takes suite names (`Bridge` for
 `BridgeTest.*`, and a single test such as `c_abi` by its whole name) and
 fails on a name that matches no test. `--changed` compares the working
-tree, untracked files included, with its merge-base with `origin/dev`
+tree, untracked files included, with its merge-base with `origin/main`
 (or a base named after it) and goes by `scripts/verify_scope.py`'s table:
 
 | What changed | What runs |
 |---|---|
 | Only `docs/` and markdown | Nothing |
-| Only `.qml` files in `app/qml/` and `tests/qml/`, with or without docs | `build`, then `QmlTest.*` |
-| Anything else, a build file among them, or a change it can't read | The full run |
+| Only `.qml` files in `app/qml/` and `tests/qml/`, with or without docs | `build`, then `QmlTest.*`; when every file is under `tests/qml`, only the `QmlTest` of each `tst_` file changed or derived from a changed kit |
+| A path in `core/src`, `cli/`, `app/`'s C++, a test file or one of the public headers `internal.h`, `j2534.h`, `j2534_surrogate.h`, `surrogate_protocol.h`, `stream.h`, `serial.h` and `socketcan.h` | `build`, then the suites of the groups that read it (a header adds the C ABI, exports and Python suites) |
+| Anything else (any other public header, `core.h` among them, and one added later), a build file among them, or a change it can't read | The full run |
+
+A `core/src` header the table doesn't name takes the areas of the files that include it, through other headers; one that an unmapped file includes, or that nothing includes, takes the full run. The table lives in `scripts/verify_scope.py`. A new suite needs no entry
+(a name no group matches is `engine`, run wherever the engine runs); a new
+group or path family needs a row and a case in the file's selftest. A kit's
+tests are found by `<Kit> {` in a `tst_` file, and a `tests/qml` file that is
+neither a `tst_` file nor a `*Kit.qml` runs all of QmlTest.
 
 Any run less than the full one lists what it skipped, says whether
 clang-tidy applies (it doesn't when no C++ or build file changed) and
@@ -316,8 +362,10 @@ client/transport: in this order:
    as `ecuio-surrogate.<YYYYMMDD-HHMMSS-mmm>.log`, the newest 50 of
    them, so a suite run pushes out older ones. It holds the child's lines
    (`[surrogate HH:MM:SS.mmm]`) and the client's (`[sur ...]`) in time
-   order. A session started while another holds that file logs to
-   `ecuio-surrogate-<pid>-<n>.log` instead ([surrogate.md](surrogate.md)).
+   order. A session started while another session, or a reader that
+   doesn't share delete access, holds that file logs to
+   `ecuio-surrogate-<pid>-<n>.log` instead; read the client's
+   `open: log` line for the path ([surrogate.md](surrogate.md)).
    - The child logs one line per vendor call with its status:
      `OP_OPEN`, `OP_CONNECT`, `OP_DISCONNECT`, `OP_WRITE`,
      `OP_IOCTL`, `OP_START_FILTER` and `OP_STOP_FILTER`. Grep for the
@@ -344,8 +392,15 @@ ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534Adoption|
 
 `gtest_discover_tests` registers each case with ctest as
 `Suite.Case`. Anchor `-R` on the suite name, because `-R Signal` also
-matches `BridgeTest.SignalBatchesAreCoalesced`. The suites and what
+matches `BridgeTest.SignalRoleNamesMatchQmlBindings`. The suites and what
 each one covers are listed in [testing.md](testing.md).
+
+A test finds its fixtures and fake binaries through environment variables
+that ctest sets (`HAVNE_TEST_SOURCE_DIR`, and where a case loads them
+`FAKE_J2534_DLL_PATH` and `HAVNE_CLI_PATH`), never through a path compiled
+in: the compiler cache would reuse the object in another tree. A test
+binary run by hand (`test_core.exe --gtest_filter=...`, the benches) needs
+the same variables exported, and aborts naming the one that is missing.
 
 **QML tests** (`test_qml`, Qt Quick Test) load the app's QML module,
 the `app_ui` library, against a real bridge. Each
@@ -408,7 +463,7 @@ fake DLL as a device first, and `scripts/coverage.sh` demands it.
 ```sh
 export ECUIO_SURROGATE_EXE='<repo>/build-win32/surrogate/Release/ecuio-j2534-surrogate.exe'
 export ECUIO_FAKE_DLL='<repo>/build-win32/tests/Release/fake_j2534.dll'
-ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534(Health|Connect|Talk|Car)Test\." --output-on-failure
+ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534(Health|Connect|Talk|Car|Conversation|Modules|Operation)Test\." --output-on-failure
 ```
 
 Use Windows-style paths in these variables (forward slashes are
@@ -604,8 +659,10 @@ default, so a GCC or Clang warning in first-party code fails the job
 off unless the variable is set (`export HAVNE_WARNINGS_AS_ERRORS=ON`
 before the first configure, or `-DHAVNE_WARNINGS_AS_ERRORS=ON`). A
 warning that is wrong for one line gets a pragma there with the reason,
-never a flag for the whole tree. MSVC isn't gated: `scripts/verify.sh`
-prints the count per build step; keep it at 0.
+never a flag for the whole tree. MSVC fails only on an unused internal
+function (C4505 and C5245 as errors, so Windows catches what GCC's and
+Clang's `-Wunused-function` reject); `scripts/verify.sh` prints the
+warning count per build step: keep it at 0.
 
 **Formatting:** `.clang-format` (clang-format 13 or later) describes
 the house style. The tree wasn't reformatted when it was added, so
@@ -657,10 +714,31 @@ with `--qt`, the tree is the whole project against that kit, and the
 script generates only the app's moc output before clang-tidy reads it.
 The app's Android-only sources aren't in a desktop tree, so they aren't
 checked.
+
+A file's clean result is cached in `Testing/tidy-cache/`
+(`scripts/tidy_cache.py`; `HAVNE_TIDY_CACHE` names another folder, `off`
+runs every file), so a second run checks only what changed. The key is the
+file preprocessed by its own compile command, the bytes of every file that
+read, the command, clang-tidy's version and the `.clang-tidy` files: a
+header's change reruns each file that includes it, and a file with a
+warning always runs again. An entry unused for 14 days is deleted.
+
 Another clang-tidy version finds other things, so the script refuses one
 that isn't the pin (an LLVM on PATH, say) unless `CLANG_TIDY_ANY=1`, for
 trying a new pin; `$CLANG_TIDY` names another binary. A warning that is wrong at one line
 gets a `NOLINTNEXTLINE(<check>)` with the reason beside it.
+
+**Mutant schemata:** a mutant in a header rebuilds every test file that
+includes it, minutes against seconds for one in a `.cpp`.
+`scripts/mut_schema.py` rewrites a file's mutated lines so one build
+carries all of them, each switched on at run time by `ECUIO_MUTANT=<id>`:
+a statement becomes `if (ECUIO_MUTANT(n)) { mutant } else { original }`,
+an operand `(ECUIO_MUTANT(n) ? (mutant) : (original))`, each on its own
+line, so a compiler error still names the line it broke. The build takes
+the helper `mut_schema.py header <path>` writes as a forced include
+(`-include` for GCC and Clang, `/FI` for MSVC); with the variable unset
+or 0 every line runs as written. A line it can't place safely, or whose
+wrap won't compile, is left for a build of its own.
 
 ## Troubleshooting
 
@@ -677,7 +755,7 @@ gets a `NOLINTNEXTLINE(<check>)` with the reason beside it.
 | In the app, an x86 adapter (for example the OBDX Pro VX) fails with "surrogate process failed: no surrogate (ecuio-j2534-surrogate.exe)", and `%TEMP%\ecuio-surrogate.log` holds an `open: no surrogate exe` line | No surrogate next to `havne.exe`, so the child never launched. The x64 tree was configured before `build-win32` had a surrogate. Build the Win32 tree, re-run `cmake -B build`, check for `Deploying Win32 J2534 surrogate` in the output, and rebuild. Setting `ECUIO_SURROGATE_EXE` also works. |
 | The cross-arch routing case skips although the variables were exported | They're named something else, for example `HAVNE_SURROGATE_EXE`: nothing reads that. The names are `ECUIO_SURROGATE_EXE` and `ECUIO_FAKE_DLL` (Cross-arch run, above). The rest of the run passes on the x64 surrogate, so the skip is the only sign. |
 | Cross-arch test fails expecting an x86 DLL, or the session log names `ecuio-j2534-surrogate-x64.exe` | `ECUIO_FAKE_DLL` points at an x64 fake (or the wrong tree). Check the value, not the code: unset skips, wrong-value fails. |
-| In the app or a test, an x64 DLL fails with "no surrogate (ecuio-j2534-surrogate-x64.exe): none next to the app" | The x64 surrogate wasn't copied: the app and each J2534 test copy it from their own tree POST_BUILD (`app_deploy_surrogate` in `tests/CMakeLists.txt`). Build the target again. |
+| In the app or a test, an x64 DLL fails with "no surrogate (ecuio-j2534-surrogate-x64.exe): none next to the app" | The x64 surrogate wasn't copied: the app and each J2534 test copy it from their own tree whenever it changes (`app_copy_beside` in the root `CMakeLists.txt`, which `app_deploy_surrogate` in `tests/CMakeLists.txt` calls). Build the target again. |
 | J2534 test fails as `Failed (Timeout)` | A genuine hang, bounded by the 30 s ceiling. Attach to the surviving test and surrogate processes and check thread wait states before killing; the child log is `%TEMP%\ecuio-surrogate.log`, and earlier spawns' logs are kept beside it under dated names. |
 | Linker warning LNK4070 on a fake DLL | The `.def` file's `LIBRARY` directive disagrees with the output filename. Make them match. |
 

@@ -102,13 +102,15 @@ void ecuio_recorder_hold_states(ecuio_recorder_t* r,
  * condition events it gave (generation's), as one record or none. Events
  * of another set than the recording's are left out; a frame that doesn't
  * fit is dropped and counted, its events carried to go in ahead of the
- * next record. Never blocks, never allocates. */
+ * next record. access_cut flags it ECUIO_FRAME_FLAG_ACCESS_CUT, which the
+ * writer cuts. Never blocks, never allocates. */
 void ecuio_recorder_put_frame(ecuio_recorder_t* r, uint64_t host_us,
                               const ecuio_frame_t* frame,
                               const ecuio_value_t* values, uint32_t count,
                               const ecuio_condition_event_t* events = nullptr,
                               uint32_t event_count = 0,
-                              uint32_t generation = 0);
+                              uint32_t generation = 0,
+                              bool access_cut = false);
 
 /* On the worker, pinned: the condition events a change of the link's
  * state gave at time_us (generation's), after its link record, as one
@@ -130,6 +132,29 @@ void ecuio_recorder_put_events(ecuio_recorder_t* r, uint64_t host_us,
 void ecuio_record_link_state(ecuio_record_link* link, int32_t state,
                              uint32_t episodes, uint64_t t_us = 0);
 
+/* On a requesting worker, when a module's state changed (ADR-0065 step
+ * 5): the modules closed and those with no room, a bit each, and each
+ * module's reasons (count of them), pinned here; link may be NULL. One
+ * that doesn't fit is carried, the latest states, as a link transition
+ * is. Never blocks, never allocates. */
+void ecuio_record_modules(ecuio_record_link* link, uint32_t closed,
+                          uint32_t no_room, const uint8_t* reasons,
+                          uint32_t count);
+
+/* On a requesting worker: channel's session state (ECUIO_SESSION_STATE_*)
+ * moved, or the session was lost; carried, each module's latest winning */
+void ecuio_record_session(ecuio_record_link* link, uint32_t channel,
+                          uint8_t state, uint8_t nrc, bool lost);
+
+/* Never names the copy: its name is the contents' checksum, and recordings get shared */
+void ecuio_record_operation(ecuio_record_link* link, const char* id,
+                            uint32_t rx, uint64_t bytes, uint32_t end);
+
+/* A run's checks as they ended: 0 volts, a negative rpm or kmh for none */
+void ecuio_record_envelope(ecuio_record_link* link, uint32_t rx,
+                           uint32_t volts_mv, int32_t rpm, int32_t kmh,
+                           uint32_t checks);
+
 /* On a requesting worker, as it publishes reply timing: the rows every
  * 10 s of session time and when final, pinned here; link may be NULL.
  * The final one, the worker's last record, waits up to 1 s for room and
@@ -143,9 +168,11 @@ void ecuio_record_timing(ecuio_record_link* link,
  * session, and bytes (length of them) the signal file it came from,
  * which attach checks against the session's set and the writer copies
  * into the folder as signals.json, its SHA-256 on events.log's header
- * (ADR-0051 section 4); plugin, when not "", the variant's
- * "<id>,<version>,<variant>" for the header's plugin line (ADR-0052
- * section 4). ecuio_recorder_signal_file passes a file's; length 0 is a
+ * (ADR-0051 section 4); plugin, when not "", a
+ * "<id>,<version>,<variant>" to a line, each a plugin line of the
+ * header: a variant's one (ADR-0052 section 4), a merged set's one for
+ * each part that is a plugin's variant, in merge order (ADR-0065 section
+ * 9). ecuio_recorder_signal_file passes a file's; length 0 is a
  * set with no file's bytes, checked and not copied.
  * ECUIO_ERR_NULL_ARGUMENT for a NULL recorder or set, or NULL bytes with
  * a length; ECUIO_ERR_INVALID_ARGUMENT once attached, on a second call,

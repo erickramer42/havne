@@ -23,6 +23,15 @@
  * write's start (now when the driver gives none), so the write's own
  * time isn't added to it. A sent table row, and each row of a sent pack,
  * is stamped in asked_us. */
+inline int64_t ecuio_engine_pending_wait_us(const ecuio_engine_channel& ch,
+                                            int32_t out)
+{
+    return out == ECUIO_ENGINE_ONCE && ch.talk.out &&
+                   ch.talk.pending_us > ECUIO_ENGINE_PENDING_WAIT_US
+               ? ch.talk.pending_us
+               : ECUIO_ENGINE_PENDING_WAIT_US;
+}
+
 inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
                               bool sent, int64_t now_us, int64_t start_us = -1)
 {
@@ -37,6 +46,7 @@ inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         ch.last_sent_us = now_us;
         if (r >= 0 && static_cast<uint32_t>(r) < e->count) {
             e->asked_us[r] = now_us;
+            e->requests[r].unlocks_at_send = e->unlocks;
         }
         for (uint32_t k = 0; r == ECUIO_ENGINE_PACK && k < ch.pack_count;
              ++k) {
@@ -62,6 +72,32 @@ inline bool ecuio_engine_awaiting(const ecuio_request_engine* e)
     return false;
 }
 
+/* How far a read from read_at to read_end covered, asked to wait
+ * timeout_us: an empty read that waited it out to its end, so a vendor
+ * that holds its reads costs no read more; any other to its start */
+inline int64_t ecuio_engine_read_covers(int64_t read_at, int64_t read_end,
+                                        int64_t timeout_us, bool got)
+{
+    return !got && read_end - read_at >= timeout_us ? read_end : read_at;
+}
+
+/* Whether a wait has run out at now that no read covered: its deadline
+ * past read_us, the time up to which the adapter is known to have held
+ * nothing more. A reply that came before it may wait in the adapter,
+ * so the worker reads before ecuio_engine_expire ends the wait */
+inline bool ecuio_engine_wait_unread(const ecuio_request_engine* e,
+                                     int64_t read_us, int64_t now_us)
+{
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        const ecuio_engine_channel& ch = e->chans[c];
+        if (ch.outstanding != ECUIO_ENGINE_NONE && ch.deadline_us <= now_us &&
+            ch.deadline_us > read_us) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Ends channel c's request once its wait has run out: true when one
  * timed out, which is that request's outcome. Its reply may still come,
  * so the channel is out of step until a positive reply. A bitmap that
@@ -72,7 +108,8 @@ inline bool ecuio_engine_awaiting(const ecuio_request_engine* e)
  * out never answered counts one frame from then (reply_segmented), until
  * an answer, a late one too (ecuio_engine_late_frames), teaches it, or a
  * recovery or its module's waking takes it back (ran_out). Each wait
- * counts toward the channel's quiet run, a pack's rows each. */
+ * counts toward the channel's quiet run, a pack's rows each; a table
+ * row's or a pack's is a lost reply. */
 inline bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
                                 int64_t now_us)
 {
@@ -88,6 +125,7 @@ inline bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
     ch.in_step = false;
     if (!once) {
         e->answering &= ~(1u << c); /* a table's request: the ECU's silence */
+        ecuio_engine_count(ch.counts.lost);
     }
     const auto timed_out = [e](uint32_t row) {
         if (e->timing != nullptr && row < e->count &&
@@ -98,10 +136,8 @@ inline bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
     if (out >= 0) {
         timed_out(static_cast<uint32_t>(out));
         ch.check_from = static_cast<uint32_t>(out) + 1; /* a check's next row */
-        if (static_cast<uint32_t>(out) < e->count &&
-            e->requests[out].reply_frames == 0) {
-            e->requests[out].reply_frames = 1;
-            e->requests[out].ran_out = 1;
+        if (static_cast<uint32_t>(out) < e->count) {
+            ecuio_engine_row_ran_out(e->requests[out]);
         }
     } else if (pack) {
         for (uint32_t k = 0; k < ch.pack_count; ++k) {
@@ -114,6 +150,9 @@ inline bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
         ecuio_engine_session_settle(e, c, ECUIO_DIAG_UNANSWERED, 0, now_us);
     } else if (once && ch.clearing) {
         ecuio_engine_clear_settle(e, c, ECUIO_DIAG_UNANSWERED, 0, nullptr, 0);
+    } else if (once && ch.codes.out) {
+        ecuio_engine_codes_settle(e, c, ECUIO_DIAG_UNANSWERED, 0, nullptr, 0,
+                                  now_us);
     } else if (once && ch.identifying) {
         ecuio_engine_ident_settle(e, c, ECUIO_IDENTITY_UNANSWERED, 0,
                                   nullptr, 0);
@@ -156,6 +195,9 @@ inline void ecuio_engine_once_answered(ecuio_request_engine* e, uint32_t c,
     ecuio_engine_channel& ch = e->chans[c];
     if (ch.clearing) {
         ecuio_engine_clear_settle(e, c, ECUIO_DIAG_ANSWERED, 0, data, len);
+    } else if (ch.codes.out) {
+        ecuio_engine_codes_settle(e, c, ECUIO_DIAG_ANSWERED, 0, data, len,
+                                  now_us);
     } else if (ch.identifying) {
         ecuio_engine_ident_settle(e, c, ECUIO_IDENTITY_ANSWERED, 0, data, len);
     } else if (ch.diagnosing) {
@@ -192,10 +234,13 @@ inline ecuio_reply ecuio_engine_take_positive(ecuio_request_engine* e,
     if (out >= 0) {
         ecuio_engine_time_reply(e, c, static_cast<uint32_t>(out), true, false,
                                 now_us);
+        e->requests[out].recheck = ECUIO_RECHECK_ANSWERED;
     }
     if (learns) {
         ecuio_engine_row_frames(e->requests[out],
                                 ecuio_engine_reply_frames(len));
+    } else if (out >= 0) {
+        e->requests[out].ran_out = 0;
     }
     if (learns && pid) {
         ecuio_engine_learn_pid_len(ch, r, len);
@@ -222,18 +267,23 @@ inline void ecuio_engine_late_frames(ecuio_request_engine* e, uint32_t c,
                                      const uint8_t* data, uint16_t len)
 {
     const bool did = len >= 3 && data[0] == 0x62;
-    const bool pid = len >= 2 && data[0] == 0x41 &&
-                     ECUIO_OBD2_PID_BYTES[data[1]] != 0 &&
+    const bool pid_reply = len >= 2 && data[0] == 0x41;
+    const bool pid = pid_reply && ECUIO_OBD2_PID_BYTES[data[1]] != 0 &&
                      len == 2u + ECUIO_OBD2_PID_BYTES[data[1]];
-    if (!did && !pid) {
+    if (!did && !pid_reply) {
         return;
     }
     const uint8_t req[3] = {static_cast<uint8_t>(data[0] - 0x40), data[1],
                             did ? data[2] : uint8_t{0}};
     const int32_t row = ecuio_engine_find(e, c, req, did ? 3 : 2);
-    if (row >= 0) {
+    if (row < 0) {
+        return;
+    }
+    if (did || pid) {
         ecuio_engine_row_frames(e->requests[row],
                                 ecuio_engine_reply_frames(len));
+    } else {
+        e->requests[row].ran_out = 0;
     }
 }
 
@@ -244,8 +294,8 @@ inline void ecuio_engine_mark_stray(ecuio_engine_channel& ch, int32_t out,
                                     uint16_t len)
 {
     if (out == ECUIO_ENGINE_ONCE && ch.walking && !ch.identifying &&
-        !ch.diagnosing && !ch.scanning && !ch.clearing && !ch.sessioning &&
-        !ch.talk.out && len >= 2 &&
+        !ch.diagnosing && !ch.scanning && !ch.clearing && !ch.codes.out &&
+        !ch.sessioning && !ch.talk.out && len >= 2 &&
         data[0] == static_cast<uint8_t>(r.bytes[0] + 0x40)) {
         ch.walk_stray = true; /* another PID's answer, not the bitmap's */
     }
@@ -268,7 +318,9 @@ inline void ecuio_engine_drop_refused(ecuio_request_engine* e, uint32_t c,
                 ecuio_engine_drop(e, i, reason, code);
             }
         }
-    } else if (reason != 0 && out != ECUIO_ENGINE_ONCE) {
+    } else if (reason != 0 && out != ECUIO_ENGINE_ONCE &&
+               !(code == ECUIO_NRC_SECURITY_ACCESS_DENIED &&
+                 e->requests[out].unlocks_at_send != e->unlocks)) {
         ecuio_engine_drop(e, static_cast<uint32_t>(out), reason, code);
     }
 }
@@ -281,6 +333,9 @@ inline void ecuio_engine_once_refused(ecuio_request_engine* e, uint32_t c,
     ecuio_engine_channel& ch = e->chans[c];
     if (ch.clearing) {
         ecuio_engine_clear_settle(e, c, ECUIO_DIAG_REFUSED, code, nullptr, 0);
+    } else if (ch.codes.out) {
+        ecuio_engine_codes_settle(e, c, ECUIO_DIAG_REFUSED, code, nullptr, 0,
+                                  now_us);
     } else if (ch.identifying) {
         ecuio_engine_ident_settle(e, c, ECUIO_IDENTITY_REFUSED, code, nullptr,
                                   0);
@@ -314,7 +369,8 @@ inline ecuio_reply ecuio_engine_take_negative(ecuio_request_engine* e,
         ecuio_engine_session_settle(e, c, ECUIO_DIAG_REFUSED, code, now_us);
         return ecuio_reply::negative;
     }
-    if (ch.in_step && ecuio_engine_session_reenter(e, c, out, code, now_us)) {
+    if (ch.in_step && (ecuio_engine_session_reenter(e, c, out, code, now_us) ||
+                       ecuio_engine_session_recheck(e, c, out, code))) {
         return ecuio_reply::negative;
     }
     ch.outstanding = ECUIO_ENGINE_NONE;
@@ -351,7 +407,7 @@ inline ecuio_reply ecuio_engine_take_negative(ecuio_request_engine* e,
  * a one-byte request (03, 07, 0A) has no key, so its service's reply
  * alone answers it. *out_nrc (when not NULL) gets the code of a negative
  * or pending reply. */
-inline ecuio_reply ecuio_engine_take_frame(ecuio_request_engine* e, uint32_t c,
+inline ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
                                            const uint8_t* data, uint16_t len,
                                            int64_t now_us, uint8_t* out_nrc)
 {
@@ -376,9 +432,16 @@ inline ecuio_reply ecuio_engine_take_frame(ecuio_request_engine* e, uint32_t c,
         return reply;
     }
     const ecuio_request& r = ecuio_engine_request_of(e, c, out);
-    if (len >= r.len && data[0] == static_cast<uint8_t>(r.bytes[0] + 0x40) &&
-        (r.len < 2 || data[1] == r.bytes[1]) &&
-        (r.len < 3 || data[2] == r.bytes[2])) {
+    /* 59 01 and 59 02 carry the availability mask where the mask went */
+    const bool once = out == ECUIO_ENGINE_ONCE;
+    const uint8_t echo =
+        once && ch.codes.out ? uint8_t{2}
+        : once && ch.clearing && r.bytes[0] == ECUIO_CLEAR_UDS_SERVICE
+            ? uint8_t{1}
+            : r.len;
+    if (len >= echo && data[0] == static_cast<uint8_t>(r.bytes[0] + 0x40) &&
+        (echo < 2 || data[1] == r.bytes[1]) &&
+        (echo < 3 || data[2] == r.bytes[2])) {
         return ecuio_engine_take_positive(e, c, out, r, data, len, now_us);
     }
     ecuio_engine_mark_stray(ch, out, r, data, len);
@@ -395,19 +458,65 @@ inline ecuio_reply ecuio_engine_take_frame(ecuio_request_engine* e, uint32_t c,
         *out_nrc = code;
     }
     if (code == ECUIO_NRC_RESPONSE_PENDING) {
-        ch.deadline_us = now_us + ECUIO_ENGINE_PENDING_WAIT_US;
+        ch.deadline_us = now_us + ecuio_engine_pending_wait_us(ch, out);
         return ecuio_reply::pending;
     }
     return ecuio_engine_take_negative(e, c, out, r, code, now_us);
 }
 
+/* ecuio_engine_take_reply, and the channel's counts: each pending and
+ * busy answer, and a reply completing its request past P2 */
+inline ecuio_reply ecuio_engine_take_frame(ecuio_request_engine* e, uint32_t c,
+                                           const uint8_t* data, uint16_t len,
+                                           int64_t now_us, uint8_t* out_nrc)
+{
+    const bool out = e->chans[c].outstanding != ECUIO_ENGINE_NONE;
+    const int64_t sent_us = e->chans[c].sent_us;
+    uint8_t nrc = 0;
+    const ecuio_reply r =
+        ecuio_engine_take_reply(e, c, data, len, now_us, &nrc);
+    ecuio_engine_counts& n = e->chans[c].counts;
+    const bool done = r == ecuio_reply::positive || r == ecuio_reply::negative;
+    if (r == ecuio_reply::pending) {
+        ecuio_engine_count(n.pending);
+    } else if (r == ecuio_reply::negative &&
+               nrc == ECUIO_NRC_BUSY_REPEAT_REQUEST) {
+        ecuio_engine_count(n.busy);
+    }
+    if (out && done && now_us - sent_us > ECUIO_ENGINE_P2_US) {
+        ecuio_engine_count(n.late);
+    }
+    if (out_nrc != nullptr && (r == ecuio_reply::negative ||
+                               r == ecuio_reply::pending)) {
+        *out_nrc = nrc;
+    }
+    return r;
+}
+
+/* The transport said frames were lost before one it hands over */
+inline void ecuio_engine_overflowed(ecuio_request_engine* e)
+{
+    ecuio_engine_count(e->overflowed);
+}
+
+/* The kernel refused a write for want of buffers */
+inline void ecuio_engine_write_refused(ecuio_request_engine* e)
+{
+    ecuio_engine_count(e->writes_refused);
+}
+
 /* The driver's call for a frame received on channel c:
  * ecuio_engine_take_frame, and the channel's ECU is answering and heard,
- * whatever the frame answered, which ends a quiet state */
+ * whatever the frame answered, which ends a quiet state. A closed
+ * module's frame is no reply: the driver dispatches it, the engine
+ * takes nothing from it. */
 inline ecuio_reply ecuio_engine_on_frame(ecuio_request_engine* e, uint32_t c,
                                          const uint8_t* data, uint16_t len,
                                          int64_t now_us, uint8_t* out_nrc)
 {
+    if (!ecuio_engine_module_hears(e->chans[c])) {
+        return ecuio_reply::none;
+    }
     e->answering |= 1u << c;
     const ecuio_reply r =
         ecuio_engine_take_frame(e, c, data, len, now_us, out_nrc);
