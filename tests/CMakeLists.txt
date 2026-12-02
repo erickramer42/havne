@@ -520,28 +520,23 @@ if(TARGET havne-cli)
                "mock://sim?modules=2&gateway=1&behind=7E9&sa=key:01020304:0A0B0C0D&sa_delay=200"
                --elm327 tcp:0 --seconds 1)
         # The emulator on 127.0.0.1, a port the system picks: a host's
-        # ELM327 exchange, core's own elm327:// session, a second module's
-        # DID, a module behind the gateway, a plugin's DIDs, and python-OBD
-        # (skipped without it)
-        function(app_cli_elm327 name mode)
+        # ELM327 exchange (its reconnects), core's own elm327:// session, a
+        # second module's DID, a module behind the gateway, enhanced codes
+        # and a UDS clear on a module that keeps its codes, and a fault
+        # aimed at one module; the made-up car's modules (its own timeout)
+        # and python-OBD (skipped without it) apart
+        function(app_cli_elm327 name modes timeout)
             add_test(NAME CliElm327RunTest.${name}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_elm327.py
-                        ${mode} $<TARGET_FILE:havne-cli>
+                        ${modes} $<TARGET_FILE:havne-cli>
                         ${CMAKE_SOURCE_DIR}/plugins/example-sim)
             set_tests_properties(CliElm327RunTest.${name} PROPERTIES
-                TIMEOUT 120 SKIP_RETURN_CODE 77)
+                TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
-        app_cli_elm327(AHostSpeaksElm327ToIt adapter)
-        app_cli_elm327(AHostThatComesBackAtOnceIsNeverRefused reconnect)
-        app_cli_elm327(CoresOwnSessionReadsTheSimulatedCar session)
-        app_cli_elm327(ASecondModulesDidAnswers modules)
-        app_cli_elm327(AGatewayHoldsAModuleUntilItsUnlocked gateway)
-        app_cli_elm327(EnhancedCodesNameAModuleThatAnswersNothing codes-silent)
-        app_cli_elm327(ClearUdsNamesAModuleThatKeepsItsCodes clear-keeps)
-        app_cli_elm327(AFaultAimedAtOneModuleSilencesItAlone aimed)
-        app_cli_elm327(TheMadeUpCarsModulesAllAnswer car)
-        set_tests_properties(CliElm327RunTest.TheMadeUpCarsModulesAllAnswer PROPERTIES TIMEOUT 180)
-        app_cli_elm327(PythonObdReadsIt python-obd)
+        app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
+            adapter,reconnect,session,modules,gateway,codes-silent,clear-keeps,aimed 600)
+        app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
+        app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
         app_cli_golden(ClearClearsTheMock clear-mock.jsonl
             -- $<TARGET_FILE:havne-cli> clear mock://golden --yes)
@@ -561,71 +556,40 @@ if(TARGET havne-cli)
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
             -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
         # export and import (ADR-0054): a candump log in, read through
-        # obd2 and out to pcapng, read back by struct; the refusals; and
-        # tshark's reading where it's installed (skip 77)
-        foreach(_mode roundtrip refusals tshark)
-            add_test(NAME CliTransferRunTest.${_mode}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                        ${_mode} $<TARGET_FILE:havne-cli>)
-            set_tests_properties(CliTransferRunTest.${_mode} PROPERTIES
-                TIMEOUT 60 SKIP_RETURN_CODE 77)
-        endforeach()
-        # The CSV export of a recording core wrote, read back by Python's
-        # csv module row for row against its signals.csv
-        add_test(NAME CliTransferRunTest.csv
+        # obd2 and out to pcapng, read back by struct; the refusals; tshark's
+        # reading where it's installed; the CSV export of a recording core
+        # wrote, read back row for row against its signals.csv; folder
+        # copies, each read and replayed as its source
+        add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                    csv $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.csv PROPERTIES TIMEOUT 60)
-        # Folder copies, each read and replayed as its source: the
-        # findings fixture, a recording of values alone, a mock's
-        add_test(NAME CliTransferRunTest.folder
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
-                    folder $<TARGET_FILE:havne-cli>
+                    roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/findings
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.folder PROPERTIES TIMEOUT 60)
+        set_tests_properties(CliTransferRunTest.exports PROPERTIES
+            TIMEOUT 300 SKIP_RETURN_CODE 77)
         # An export to pcapng, a folder copy, a CSV's sizing, a wide CSV and
         # its sizing during their named columns' check, and an import of a
         # candump log and of a CSV, each interrupted mid-run: an interrupted
-        # end, nothing left behind
-        add_test(NAME CliTransferRunTest.interrupt
+        # end, nothing left behind; a second interrupt with the first held
+        # off ends an export, an import and a recording's health report at
+        # once (the end line, exit 1); interrupts once core's call has
+        # returned change nothing (the result line whole, exit 0, the file
+        # in place)
+        add_test(NAME CliTransferRunTest.interrupts
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt $<TARGET_FILE:havne-cli>
+                    interrupt,interrupt-twice,interrupt-late $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
-        # A second interrupt, with the first held off, ends an export, an
-        # import and a recording's health report at once: the end line,
-        # exit 1
-        add_test(NAME CliTransferRunTest.interrupt-twice
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt-twice $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt-twice PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
-        # Interrupts once core's call has returned change nothing: the
-        # result line whole, exit 0, the file in place
-        add_test(NAME CliTransferRunTest.interrupt-late
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
-                    interrupt-late $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
-        set_tests_properties(CliTransferRunTest.interrupt-late PROPERTIES
-            TIMEOUT 120 SKIP_RETURN_CODE 77)
+        set_tests_properties(CliTransferRunTest.interrupts PROPERTIES
+            TIMEOUT 360 SKIP_RETURN_CODE 77)
         # The made-up loggers' CSVs imported by their column maps and
-        # viewed; a missing map, a refused one, a folder already there
-        add_test(NAME CliTransferRunTest.csv-import
+        # viewed (a missing map, a refused one, a folder already there),
+        # then with no map: guessed, printed as committed, imported; a time
+        # with no unit and a file with no header refused
+        add_test(NAME CliTransferRunTest.imports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                    csv-import $<TARGET_FILE:havne-cli>
+                    csv-import,csv-guess $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        set_tests_properties(CliTransferRunTest.csv-import PROPERTIES TIMEOUT 60)
-        # The same CSVs with no map: guessed, printed as committed, imported;
-        # a time with no unit and a file with no header refused
-        add_test(NAME CliTransferRunTest.csv-guess
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                    csv-guess $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        set_tests_properties(CliTransferRunTest.csv-guess PROPERTIES TIMEOUT 60)
+        set_tests_properties(CliTransferRunTest.imports PROPERTIES TIMEOUT 120)
         # The health report (ADR-0054): the mock's, a session whose
         # reports are never asked, the simulated car as an ELM327 adapter
         # on loopback; a recording of values alone, a range past its end
@@ -1139,46 +1103,23 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        add_test(NAME CliDumpTest.ACopyIsKeptAndReadsBack
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} saved
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.WhatARunNeedsIsAskedFirst
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} refusals
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.AnInterruptLeavesTheSessionAndKeepsNothing
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} abort
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.AnInterruptBeforeTheStartAsksNothing
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} before
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.AStartWaitsForTheModulesIdentity
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.AnIdentityPastTheWaitEndsTheStart
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} late-out
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-        add_test(NAME CliDumpTest.OneYesCoversTheRunAndItsClosingClear
-            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} clear
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
+        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
+        set(_dump_dll)
+        if(WIN32)
+            set(_dump_modes ${_dump_modes},kernel)
+            set(_dump_dll $<TARGET_FILE:fake_j2534>)
+        endif()
+        add_test(NAME CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dump} ${_dump_modes}
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
+                    ${_dump_dll})
         add_test(NAME CliConsentTest.APluginsConsentShowsItsPlansClasses
             COMMAND ${Python3_EXECUTABLE} ${_cli_consent} classes
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                     ${_cli_plugins}/talker3.json)
-        set_tests_properties(CliDumpTest.ACopyIsKeptAndReadsBack
-            CliDumpTest.WhatARunNeedsIsAskedFirst
-            CliDumpTest.AnInterruptLeavesTheSessionAndKeepsNothing
-            CliDumpTest.AnInterruptBeforeTheStartAsksNothing
-            CliDumpTest.AStartWaitsForTheModulesIdentity
-            CliDumpTest.AnIdentityPastTheWaitEndsTheStart
-            CliDumpTest.OneYesCoversTheRunAndItsClosingClear
-            PROPERTIES TIMEOUT 180)
+        set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+            PROPERTIES TIMEOUT 900)
         if(WIN32)
-            add_test(NAME CliDumpTest.AKernelReadWarnsAndKeepsTheCode
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} kernel
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        $<TARGET_FILE:fake_j2534>)
-            set_tests_properties(CliDumpTest.AKernelReadWarnsAndKeepsTheCode
-                PROPERTIES TIMEOUT 180)
             add_executable(cli_write_fixture cli_write_fixture.cpp)
             target_include_directories(cli_write_fixture PRIVATE
                 ${CMAKE_SOURCE_DIR}/core/src)
@@ -1186,40 +1127,21 @@ if(TARGET havne-cli)
                 GTest::gtest)
             app_enable_warnings(cli_write_fixture)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
-            foreach(_case IN ITEMS
-                    "written|AFlashIsWrittenAndItsJournalKeptInTheBackups"
-                    "differential|ACurrentCopyKeepsTheSectorsItHolds"
-                    "restore|ADumpsCopyIsRestoredAndClosed"
-                    "raw|ARawRestoreOnACarsLinkIsCoresToRefuse"
-                    "held|APartWrittenModuleIsHeldUntilItIsRecovered"
-                    "cancel|ACancelEndsByWhichSideOfTheFloorItCame"
-                    "check|AFailedCheckPastTheFloorIsPartWritten"
-                    "restored|ARestoreLeftPartWrittenIsRecoveredByItsRestore"
-                    "plans|ARecoverLeavesARestoreOnlyPlanOut"
-                    "image|AWrongImageAsksNothingOfTheModule")
-                string(REPLACE "|" ";" _parts "${_case}")
-                list(GET _parts 0 _word)
-                list(GET _parts 1 _name)
-                add_test(NAME CliWriteTest.${_name}
-                    COMMAND ${Python3_EXECUTABLE} ${_cli_write} ${_word}
-                            $<TARGET_FILE:havne-cli>
-                            $<TARGET_FILE:cli_write_fixture>
-                            $<TARGET_FILE:fake_j2534>)
-                set_tests_properties(CliWriteTest.${_name}
-                    PROPERTIES TIMEOUT 300)
-            endforeach()
+            add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
+                COMMAND ${Python3_EXECUTABLE} ${_cli_write}
+                        written,differential,restore,raw,held,cancel,check,restored,plans,image
+                        $<TARGET_FILE:havne-cli>
+                        $<TARGET_FILE:cli_write_fixture>
+                        $<TARGET_FILE:fake_j2534>)
+            set_tests_properties(CliWriteTest.TheWritesRunThroughTheFakeFlash
+                PROPERTIES TIMEOUT 1800)
         endif()
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            add_test(NAME CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held
+            add_test(NAME CliDumpTest.TheDumpHoldsAndChainsOnVcan
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held,chain
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-            add_test(NAME CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
-                COMMAND ${Python3_EXECUTABLE} ${_cli_dump} chain
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
-            set_tests_properties(
-                CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
-                CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
-                PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
+            set_tests_properties(CliDumpTest.TheDumpHoldsAndChainsOnVcan
+                PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         add_test(NAME CliPluginRunTest.AFormat2ConversationPluginReadsSignalsOnly
             COMMAND ${Python3_EXECUTABLE} ${_cli_consent} no-publisher

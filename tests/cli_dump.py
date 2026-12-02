@@ -9,7 +9,7 @@ import tempfile
 import threading
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_text as run  # noqa: E402
+from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
 
 
@@ -512,55 +512,46 @@ def fixtures(writer, d, held=False):
     return [plain, kernel, claimed] + more
 
 
-def main(argv):
-    if len(argv) < 4:
-        print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
-              "clear|kernel|held|chain "
-              "<havne-cli> <cli_dump_fixture> [<fake_j2534.dll>]")
-        return 2
-    case, cli, writer = argv[1], argv[2], argv[3]
+def one_mode(case, cli, writer, dll):
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
         if case == "chain":
-            why = chain_case(cli, writer, d)
-            print(f"FAIL  {why}" if why else "ok    chain")
-            return 1 if why else 0
+            return chain_case(cli, writer, d)
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
             give_consent(cli, package, os.path.join(d, "consent.json"))
         if case == "saved":
-            why = saved_case(cli, plain, d)
-        elif case == "refusals":
+            return saved_case(cli, plain, d)
+        if case == "refusals":
             store = os.path.join(d, "none.json")
             code, out, err = run(cli, ["dump", "elm327://127.0.0.1:1"
                                        "?profile=plugin.talker.base", "--plugin",
                                        plain, "--out", d, "--consent-store",
                                        store, "--parked"])
-            why = None if code == 2 and not out and "--consent" in err else \
-                f"no consent: exit {code} {out!r} {err!r}"
-            why = why or refusals_case(cli, plain, kernel, d)
-        elif case == "abort":
-            why = abort_case(cli, plain, d)
-        elif case == "before":
-            why = before_case(cli, plain, d)
-        elif case == "late":
-            why = late_case(cli, plain, d)
-        elif case == "late-out":
-            why = late_out_case(cli, plain, d)
-        elif case == "clear":
-            why = clear_case(cli, writer, d)
-        elif case == "kernel" and len(argv) > 4:
-            why = kernel_case(cli, kernel, claimed, argv[4], d)
-        elif case == "held":
-            why = held_case(cli, packages[3], packages[4], d)
-        else:
-            print(f"FAIL  unknown case {case}")
-            return 2
-    if why:
-        print(f"FAIL  {why}")
-        return 1
-    print(f"ok    {case}")
-    return 0
+            why = None if code == 2 and not out and "--consent" in err else                 f"no consent: exit {code} {out!r} {err!r}"
+            return why or refusals_case(cli, plain, kernel, d)
+        if case == "kernel":
+            return kernel_case(cli, kernel, claimed, dll, d)
+        if case == "held":
+            return held_case(cli, packages[3], packages[4], d)
+        if case == "clear":
+            return clear_case(cli, writer, d)
+        cases = {"abort": abort_case, "before": before_case,
+                 "late": late_case, "late-out": late_out_case}
+        return cases[case](cli, plain, d)
+
+
+def main(argv):
+    if len(argv) < 4:
+        print("usage: cli_dump.py <mode>[,<mode>...] <havne-cli> "
+              "<cli_dump_fixture> [<fake_j2534.dll>]")
+        return 2
+    spec, cli, writer = argv[1], argv[2], argv[3]
+    dll = argv[4] if len(argv) > 4 else None
+    names = ("saved refusals abort before late late-out clear kernel held "
+             "chain").split()
+    return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
+                      for n in names}, spec)
 
 
 if __name__ == "__main__":

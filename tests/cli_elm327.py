@@ -1,16 +1,7 @@
 # File/layer: tests/cli_elm327.py | test-only, Python 3.8+
 # Testing: HARNESS: CliElm327RunTest (ctest)
 #
-#   python tests/cli_elm327.py adapter <havne-cli>
-#   python tests/cli_elm327.py reconnect <havne-cli>
-#   python tests/cli_elm327.py session <havne-cli>
-#   python tests/cli_elm327.py modules <havne-cli>
-#   python tests/cli_elm327.py gateway <havne-cli>
-#   python tests/cli_elm327.py codes-silent <havne-cli>
-#   python tests/cli_elm327.py clear-keeps <havne-cli>
-#   python tests/cli_elm327.py aimed <havne-cli> <plugins/example-sim>
-#   python tests/cli_elm327.py car <havne-cli> <plugins/example-sim>
-#   python tests/cli_elm327.py python-obd <havne-cli>
+#   python tests/cli_elm327.py <mode>[,<mode>...] <havne-cli> <plugins/example-sim>
 #
 # havne-cli sim's ELM327 emulator (ADR-0055) on a port the system picks
 # on 127.0.0.1, every desktop platform.
@@ -48,7 +39,7 @@ import sys
 import time
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import Emulator  # noqa: E402
+from cli_kit import Emulator, run_modes  # noqa: E402
 
 SKIP = 77
 RECONNECTS = 200
@@ -372,17 +363,15 @@ def clear_keeps(cli):
 
 
 def main():
-    mode, cli = sys.argv[1], sys.argv[2]
-    if mode in ("aimed", "car"):
-        rc = {"aimed": aimed, "car": car}[mode](cli, sys.argv[3])
-    else:
-        rc = {"adapter": adapter, "reconnect": reconnect, "session": session,
-              "modules": modules, "gateway": gateway,
-              "codes-silent": codes_silent,
-              "clear-keeps": clear_keeps,
-              "python-obd": python_obd}[mode](cli)
-    print("ok" if not rc else "skipped")
-    return rc or 0
+    spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
+    modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
+             "modules": modules, "gateway": gateway,
+             "codes-silent": codes_silent, "clear-keeps": clear_keeps,
+             "python-obd": python_obd}
+    modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
+    modes["aimed"] = lambda: aimed(cli, package)
+    modes["car"] = lambda: car(cli, package)
+    return run_modes(modes, spec)
 
 
 if __name__ == "__main__":

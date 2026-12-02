@@ -1,9 +1,9 @@
 # File/layer: tests/cli_transfer_import.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliTransferRunTest.csv-import, .csv-guess):
+# Testing: HARNESS (ctest CliTransferRunTest.imports):
 #          havne-cli import csv (ADR-0054) from outside the process
 #
-#   python tests/cli_transfer_import.py csv-import <havne-cli> <csv fixtures>
-#   python tests/cli_transfer_import.py csv-guess <havne-cli> <csv fixtures>
+#   python tests/cli_transfer_import.py <mode>[,<mode>...] <havne-cli> <csv fixtures>
+#   (modes: csv-import, csv-guess)
 #
 # csv-import: the made-up loggers' CSVs imported by their column maps and
 # viewed (each signal's samples and range, the UTC start or null); a
@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 
+from cli_kit import run_modes
 from cli_transfer_kit import one, partial_left, run, same
 
 
@@ -416,9 +417,6 @@ def csv_guess(cli, fixtures):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "csv-import":
-        sys.exit(csv_import(sys.argv[2], sys.argv[3]))
-    if len(sys.argv) == 4 and sys.argv[1] == "csv-guess":
-        sys.exit(csv_guess(sys.argv[2], sys.argv[3]))
-    print(__doc__ or "usage: cli_transfer_import.py csv-import|csv-guess <havne-cli> <argument>")
-    sys.exit(2)
+    spec, cli, fixtures = sys.argv[1], sys.argv[2], sys.argv[3]
+    sys.exit(run_modes({"csv-import": lambda: csv_import(cli, fixtures),
+                        "csv-guess": lambda: csv_guess(cli, fixtures)}, spec))

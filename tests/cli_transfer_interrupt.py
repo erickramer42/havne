@@ -1,11 +1,9 @@
 # File/layer: tests/cli_transfer_interrupt.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliTransferRunTest.interrupt, .interrupt-twice,
-#          .interrupt-late): havne-cli export, import and health report
-#          stopped by an interrupt
+# Testing: HARNESS (ctest CliTransferRunTest.interrupts): havne-cli
+#          export, import and health report stopped by an interrupt
 #
-#   python tests/cli_transfer_interrupt.py interrupt <havne-cli> <recording>
-#   python tests/cli_transfer_interrupt.py interrupt-twice <havne-cli> <recording>
-#   python tests/cli_transfer_interrupt.py interrupt-late <havne-cli> <recording>
+#   python tests/cli_transfer_interrupt.py <mode>[,<mode>...] <havne-cli> <recording>
+#   (modes: interrupt, interrupt-twice, interrupt-late)
 #
 # interrupt: an export to pcapng, a folder copy, a CSV's sizing, a wide
 # CSV and its sizing during their named columns' check, a wide CSV at an
@@ -28,6 +26,7 @@ import tempfile
 import threading
 import time
 
+from cli_kit import run_modes
 from cli_transfer_kit import LOG, partial_left
 
 
@@ -408,11 +407,8 @@ def interrupt(cli, recording):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "interrupt":
-        sys.exit(interrupt(sys.argv[2], sys.argv[3]))
-    if len(sys.argv) == 4 and sys.argv[1] == "interrupt-twice":
-        sys.exit(interrupt_twice(sys.argv[2], sys.argv[3]))
-    if len(sys.argv) == 4 and sys.argv[1] == "interrupt-late":
-        sys.exit(interrupt_late(sys.argv[2], sys.argv[3]))
-    print(__doc__ or "usage: cli_transfer_interrupt.py interrupt|interrupt-twice|interrupt-late <havne-cli> <argument>")
-    sys.exit(2)
+    spec, cli, recording = sys.argv[1], sys.argv[2], sys.argv[3]
+    sys.exit(run_modes({"interrupt": lambda: interrupt(cli, recording),
+                        "interrupt-twice": lambda: interrupt_twice(cli, recording),
+                        "interrupt-late": lambda: interrupt_late(cli, recording)},
+                       spec))

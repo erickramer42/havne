@@ -92,3 +92,31 @@ class Emulator:
     def clients(self):
         return [j for j in self.end()
                 if j.get("type") == "client" and j.get("event") == "connected"]
+
+
+def run_modes(modes, spec):
+    names = spec.split(",")
+    unknown = [n for n in names if n not in modes]
+    if unknown:
+        print("usage: modes from " + ",".join(modes) + f", not {unknown}")
+        return 2
+    failed = skipped = 0
+    for name in names:
+        try:
+            rc = modes[name]()
+        except SystemExit as e:
+            rc = e.code
+        except Exception as e:
+            rc = f"{type(e).__name__}: {e}"
+        if rc == 77:
+            skipped += 1
+            print(f"skip  {name}")
+        elif rc:
+            failed += 1
+            text = rc if isinstance(rc, str) else f"exit {rc}"
+            print(f"FAIL  {name}: {text.replace('FAIL', '', 1).strip()}")
+        else:
+            print(f"ok    {name}")
+    if failed:
+        return 1
+    return 77 if skipped == len(names) else 0

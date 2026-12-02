@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import give_consent, of_type, rows_of, run_text as run  # noqa: E402
+from cli_kit import give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
 
 def sha_of(path):
@@ -371,19 +371,19 @@ CASES = {"written": written_case, "differential": differential_case,
          "check": check_case, "plans": plans_case, "image": image_case}
 
 
-def main(argv):
-    if len(argv) != 5 or argv[1] not in CASES:
-        print("usage: cli_write.py " + "|".join(CASES) +
-              " <havne-cli> <cli_write_fixture> <fake_j2534.dll>")
-        return 2
-    case, cli, writer, dll = argv[1:]
+def one_mode(case, cli, writer, dll):
     with tempfile.TemporaryDirectory(prefix="havne-cli-write-") as d:
-        why = CASES[case](Case(cli, writer, dll, d))
-    if why:
-        print(f"FAIL  {why}")
-        return 1
-    print(f"ok    {case}")
-    return 0
+        return CASES[case](Case(cli, writer, dll, d))
+
+
+def main(argv):
+    if len(argv) != 5:
+        print("usage: cli_write.py <mode>[,<mode>...] <havne-cli> "
+              "<cli_write_fixture> <fake_j2534.dll>; modes: " + ",".join(CASES))
+        return 2
+    spec, cli, writer, dll = argv[1:]
+    return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
+                      for n in CASES}, spec)
 
 
 if __name__ == "__main__":
