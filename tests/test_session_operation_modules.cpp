@@ -58,10 +58,13 @@ conversation_test::Made made_of(uint32_t n, bool no_reads,
         k.functional = functional;
     }
     k.plan_extra =
-        R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
-        R"(, "closing": )" + closing +
-        (hold_ms == 0 ? std::string()
-                      : R"(, "closing_hold_ms": )" + std::to_string(hold_ms));
+        closing.empty()
+            ? std::string()
+            : R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
+                  R"(, "closing": )" + closing +
+                  (hold_ms == 0
+                       ? std::string()
+                       : R"(, "closing_hold_ms": )" + std::to_string(hold_ms));
     conversation_test::Made m = session_operation::kernel_made(k);
     m.ecus = ecus_of(n, no_reads);
     return m;
@@ -636,10 +639,13 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
         cancel_first,
         cancel_closing,
         cancel_burst,
-        refused
+        refused,
+        no_closing,
+        slow_leave
     };
     const end rows[] = {end::cancel_first, end::cancel_closing, end::saved,
-                        end::cancel_burst, end::refused};
+                        end::cancel_burst, end::refused,        end::no_closing,
+                        end::slow_leave};
     const std::vector<Bytes> plan = {kWake, kRead, kClear, kObdClear, kRoutine};
     for (const end row : rows) {
         const bool clears =
@@ -652,18 +658,21 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
             m.no_reads = true;
             m.lost = true;
         }
-        if (row == end::refused) {
-            b.script = [](const Bytes& q, size_t, Answer* a) {
-                if (q != Bytes{0x10, 0x02}) {
-                    return false;
-                }
+        b.now = row == end::no_closing ? 20000 * kMs : 0;
+        b.script = [row](const Bytes& q, size_t, Answer* a) {
+            if (row == end::refused && q == Bytes{0x10, 0x02}) {
                 a->frames = {Bytes{0x7F, 0x10, 0x22}};
-                return true;
-            };
-        }
-        ASSERT_NO_FATAL_FAILURE(
-            b.start(clears ? made_of(2, true, kEvery, 5000)
-                           : made_of(2, true, routine, 5000, burst)));
+            } else if (row == end::slow_leave && q == kRoutine) {
+                a->frames = {Bytes{0x7F, 0x31, 0x78},
+                             Bytes{0x71, 0x01, 0x02, 0x00}};
+                a->pending_us = 3000 * kMs;
+            }
+            return !a->frames.empty();
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(
+            clears ? made_of(2, true, kEvery, 5000)
+                   : made_of(2, true, row == end::no_closing ? "" : routine,
+                             5000, burst)));
         ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
         if (row == end::cancel_first) {
             ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
@@ -676,7 +685,7 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
             (void)ecuio_session_operation_cancel(b.s);
         }
         int64_t canceled = INT64_MAX;
-        if (row == end::cancel_burst) {
+        if (row == end::cancel_burst || row == end::no_closing) {
             for (int i = 0; i < 200 && b.functional.empty(); ++i) {
                 b.pass();
             }
@@ -685,7 +694,7 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
             ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         }
         const ecuio_operation_state_t v = b.until_ended(20000);
-        if (row == end::saved) {
+        if (row == end::saved || row == end::slow_leave) {
             EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         } else if (row != end::cancel_closing) {
             EXPECT_EQ(v.end, row == end::refused ? ECUIO_OPERATION_END_REFUSED

@@ -239,7 +239,8 @@ inline int64_t closing_s3_us(const session_run& o)
 
 inline bool closing_burst_held(const session_run& o, int64_t now_us)
 {
-    return o.closing_burst_us != 0 && now_us < closing_s3_us(o);
+    return o.closing_burst_us != 0 &&
+           (o.closing_left_us == 0 || now_us < closing_s3_us(o));
 }
 
 inline bool closing_held_by_burst(const session_run& o, int64_t now_us)
