@@ -21,9 +21,12 @@ ColumnLayout {
     property real termsHeight: 220
 
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
-    readonly property string title: again ? qsTr("This plugin has changed. Allow it again?")
+    readonly property bool reading: ask.reading === true
+    readonly property string title: reading ? qsTr("You allowed this plugin to talk to your car")
+        : again ? qsTr("This plugin has changed. Allow it again?")
         : ask.title ?? ""
-    readonly property string shortTitle: again ? qsTr("This plugin has changed") : qsTr("Allow this plugin?")
+    readonly property string shortTitle: reading ? qsTr("Plugin terms")
+        : again ? qsTr("This plugin has changed") : qsTr("Allow this plugin?")
     readonly property string termsText: ask.terms ?? ""
     readonly property int termsKb: {
         // The terms' bytes in UTF-8

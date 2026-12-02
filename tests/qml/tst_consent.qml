@@ -153,6 +153,7 @@ TestCase {
         verify(!find(r, "consentWithdrawLine").visible)
         const t = wide(screen({ review: true, reading: true }))
         compare(find(t, "consentDecline").text, "Close")
+        compare(find(t, "consentTitle").text, "You allowed this plugin to talk to your car")
         verify(!find(t, "consentAllow").visible)
         verify(!find(t, "consentDeclineLine").visible)
     }
