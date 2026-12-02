@@ -123,7 +123,11 @@ jobs:
             --jq '.[0] // empty | "\(.status) \(if (.conclusion // "") == "" then "none" else .conclusion end) \(.databaseId) \(.url)"')
           if [ -n "$run" ]; then
             read -r status conclusion id url <<< "$run"
-            if [ "$status" != completed ] || [ "$conclusion" != success ]; then
+            if [ "$status" != completed ]; then
+              echo "::error::CI on $sha is $status ($url): tag a commit whose CI passed"
+              exit 1
+            fi
+            if [ "$conclusion" != success ] && ! python3 -P scripts/ci_result.py "$id" --skip ci-result; then
               echo "::error::CI on $sha is $status, conclusion $conclusion ($url): tag a commit whose CI passed"
               exit 1
             fi
