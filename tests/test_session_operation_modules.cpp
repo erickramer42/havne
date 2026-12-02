@@ -27,6 +27,7 @@ const Bytes kObdClear = {0x04};
 const Bytes kWake = {0x10, 0x01};
 const Bytes kRead = {0x19, 0x02, 0xAF};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
+const Bytes kQuiet = {0x10, 0x82};
 constexpr int64_t kMs = engine_talk_test::kMs;
 
 std::string rx_text(uint32_t i, uint32_t less = 0)
@@ -116,8 +117,9 @@ int64_t left_at(const Bench& b)
 
 int64_t s3_at(const Bench& b)
 {
-    const int64_t kept = b.s->operation->closing_keep_us;
-    return (kept != 0 ? kept : left_at(b)) + 16000 * kMs;
+    const ecuio_operation::session_run& o = *b.s->operation;
+    const int64_t last = (std::max)(o.closing_keep_us, o.closing_burst_us);
+    return (std::max)(last, left_at(b)) + 16000 * kMs;
 }
 
 std::string heard_of(const Beside& m)
@@ -623,9 +625,26 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
     EXPECT_EQ(count_of(g.beside[0], kRead), 1u) << "before the clear alone";
 }
 
-CASE_ROW(all_modules, every_end_clears_the_modules, fixture)
+CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
 {
-    for (int row = 1; row < 3; ++row) {
+    const char* const burst =
+        R"([{"request": "10 82", "every_ms": 100, "for_ms": 300},)"
+        R"( {"request": "3E 80", "every_ms": 2000}])";
+    const char* const routine = R"([{"request": "31 01 02 00"}])";
+    enum class end {
+        saved,
+        cancel_first,
+        cancel_closing,
+        cancel_burst,
+        refused
+    };
+    const end rows[] = {end::cancel_first, end::cancel_closing, end::saved,
+                        end::cancel_burst, end::refused};
+    const std::vector<Bytes> plan = {kWake, kRead, kClear, kObdClear, kRoutine};
+    for (const end row : rows) {
+        const bool clears =
+            row == end::cancel_first || row == end::cancel_closing;
+        const int at = static_cast<int>(row);
         Bench b;
         b.node.s.kernel.on = true;
         b.beside.resize(2);
@@ -633,25 +652,71 @@ CASE_ROW(all_modules, every_end_clears_the_modules, fixture)
             m.no_reads = true;
             m.lost = true;
         }
-        ASSERT_NO_FATAL_FAILURE(b.start(made_of(2, true, kEvery, 5000)));
+        if (row == end::refused) {
+            b.script = [](const Bytes& q, size_t, Answer* a) {
+                if (q != Bytes{0x10, 0x02}) {
+                    return false;
+                }
+                a->frames = {Bytes{0x7F, 0x10, 0x22}};
+                return true;
+            };
+        }
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(clears ? made_of(2, true, kEvery, 5000)
+                           : made_of(2, true, routine, 5000, burst)));
         ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
-        if (row == 1) {
+        if (row == end::cancel_first) {
             ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         }
-        if (row == 2) {
+        if (row == end::cancel_closing) {
             for (int i = 0; i < 20000 && left_at(b) == 0; ++i) {
                 b.pass();
             }
             ASSERT_NE(left_at(b), 0);
             (void)ecuio_session_operation_cancel(b.s);
         }
+        int64_t canceled = INT64_MAX;
+        if (row == end::cancel_burst) {
+            for (int i = 0; i < 200 && b.functional.empty(); ++i) {
+                b.pass();
+            }
+            ASSERT_FALSE(b.functional.empty());
+            canceled = b.now;
+            ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
         const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_EQ(v.end, row == 1 ? ECUIO_OPERATION_END_CANCELED : v.end)
-            << row << ": " << v.words;
+        if (row == end::saved) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        } else if (row != end::cancel_closing) {
+            EXPECT_EQ(v.end, row == end::refused ? ECUIO_OPERATION_END_REFUSED
+                                                 : ECUIO_OPERATION_END_CANCELED)
+                << at << ": " << v.words;
+        }
+        const int64_t s3 = s3_at(b);
+        const int64_t after = (std::max)(s3, b.now) + 2000 * kMs;
+        for (int i = 0; i < 20000 && b.now < after; ++i) {
+            b.pass();
+        }
+        for (size_t i = 0; i < b.functional.size(); ++i) {
+            EXPECT_FALSE(b.functional_at[i] > canceled &&
+                         b.functional[i].second == kQuiet)
+                << "the burst ends at the cancel " << at;
+        }
+        bool back = false;
+        for (size_t i = 0; i < b.sent.size(); ++i) {
+            const bool held = b.sent_at[i] >= left_at(b) && b.sent_at[i] < s3;
+            EXPECT_TRUE(!held || std::find(plan.begin(), plan.end(),
+                                           b.sent[i]) != plan.end())
+                << "nothing but the plan's own before the floor " << at;
+            back = back ||
+                   (b.sent_at[i] >= s3 && b.sent[i] == engine_talk_test::kRow);
+        }
+        EXPECT_TRUE(back) << "the engine's rotation after the floor " << at;
         for (const Beside& m : b.beside) {
-            EXPECT_FALSE(m.lost) << row;
-            EXPECT_EQ(count_of(m, kClear), 1u) << row;
-            EXPECT_EQ(count_of(m, kRead), 2u) << "no read before the clear";
+            EXPECT_EQ(m.lost, !clears) << at;
+            EXPECT_EQ(count_of(m, kClear), clears ? 1u : 0u) << at;
+            EXPECT_EQ(count_of(m, kRead), clears ? 2u : 0u)
+                << "no read before the clear " << at;
         }
     }
 }

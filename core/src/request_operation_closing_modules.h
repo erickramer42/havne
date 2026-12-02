@@ -233,9 +233,13 @@ inline bool closing_wakes(const session_run& o, uint32_t m)
 
 inline int64_t closing_s3_us(const session_run& o)
 {
-    const int64_t kept =
-        o.closing_keep_us != 0 ? o.closing_keep_us : o.closing_left_us;
-    return kept + kClosingS3FloorUs;
+    const int64_t last = (std::max)(o.closing_keep_us, o.closing_burst_us);
+    return (std::max)(last, o.closing_left_us) + kClosingS3FloorUs;
+}
+
+inline bool closing_burst_held(const session_run& o, int64_t now_us)
+{
+    return o.closing_burst_us != 0 && now_us < closing_s3_us(o);
 }
 
 inline bool closing_held_by_burst(const session_run& o, int64_t now_us)
