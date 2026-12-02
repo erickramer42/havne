@@ -366,15 +366,6 @@ inline const char* flash_fault(const plan& p)
                                      : "a sector lies outside every download";
 }
 
-/* Whether every request of the step fits one CAN frame's 7 bytes, which
- * is all an ELM327 adapter sends: 23 <ALFID> <address> <size>, and an
- * upload's 35 <dfi> <ALFID> <address> <size> */
-inline bool fits_one_frame(const step& s)
-{
-    const unsigned head = s.kind == ECUIO_STEP_UPLOAD ? 3u : 2u;
-    return head + s.address_bytes + s.size_bytes <= 7u;
-}
-
 } // namespace ecuio_operation
 
 #endif /* ECUIO_OPERATION_PLAN_H */
