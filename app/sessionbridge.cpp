@@ -625,10 +625,7 @@ void SessionBridge::pollLinkHealth()
     if (prev != ECUIO_OK && last_error == ECUIO_OK) {
         logUnnoted(QStringLiteral("Link: recovered"));
     } else if (last_error == ECUIO_ERR_VEHICLE_TIMEOUT) {
-        logUnnoted(m_nothingToAsk
-                       ? QStringLiteral("Link: nothing left to read, the "
-                                        "vehicle refused every request")
-                       : QStringLiteral("Link: vehicle not responding"));
+        logUnnoted(bridgetext::timeoutLine(m_nothingToAsk));
     } else if (last_error == ECUIO_ERR_REQUEST_FAILED) {
         logUnnoted(QStringLiteral("Link: requests failing (%1 episode(s))")
                        .arg(m_errorEpisodes));

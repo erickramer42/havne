@@ -204,10 +204,11 @@ void SessionBridge::pollChannelSupport()
     // section 3): the drops a negative reply made, by the defs they read
     if (changed) {
         const bool nothing =
-            everyRequestDropped(m_supportReports, m_channelCount);
+            nothingLeftAfterRefusals(m_supportReports, m_channelCount);
         if (nothing != m_nothingToAsk) {
             m_nothingToAsk = nothing;
             if (m_linkErrorCode == ECUIO_ERR_VEHICLE_TIMEOUT) {
+                logUnnoted(bridgetext::timeoutLine(nothing));
                 emit linkStateChanged();
             }
         }
@@ -490,23 +491,33 @@ void SessionBridge::pollDefaultPick()
     }
 }
 
+bool BridgeFormats::nothingLeftAfterRefusals(
+    const ecuio_channel_support_t* reports, uint32_t count)
+{
+    constexpr uint16_t busy =
+        ECUIO_MODULE_REASON_CONVERSATION | ECUIO_MODULE_REASON_VISIT;
+    uint64_t requests = 0;
+    uint64_t dropped = 0;
+    bool refused = false;
+    for (uint32_t c = 0; c < count; ++c) {
+        const ecuio_channel_support_t& s = reports[c];
+        if ((s.flags & ECUIO_SUPPORT_CONVERSATION) != 0 ||
+            (s.open_reasons & busy) != 0) {
+            return false;
+        }
+        requests += s.requests;
+        dropped += s.dropped;
+        refused = refused ||
+                  (s.dropped > 0 && cli::refused_by_reply(s.dropped_list[0]));
+    }
+    return refused && requests != 0 && dropped >= requests;
+}
+
 /* One channel's "ECU 0x…:" line: what its supported-PID bitmaps list,
  * which requests left the rotation, and why, and whether its Service 01
  * requests carry several PIDs (ADR-0039 Appendix A): packing starting or
  * ending brings a new line, which must not read like the last. Static, like
  * sessionInfoText, so test_bridge pins the wording without an adapter. */
-bool BridgeFormats::everyRequestDropped(const ecuio_channel_support_t* reports,
-                                        uint32_t count)
-{
-    uint64_t requests = 0;
-    uint64_t dropped = 0;
-    for (uint32_t c = 0; c < count; ++c) {
-        requests += reports[c].requests;
-        dropped += reports[c].dropped;
-    }
-    return requests != 0 && dropped >= requests;
-}
-
 QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)
 {
     return QStringLiteral("7F %1 %2").arg(hexByte(service), hexByte(nrc));

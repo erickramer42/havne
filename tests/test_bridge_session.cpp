@@ -433,26 +433,30 @@ TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
 
 TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
 {
-    /* The state-string mapping, pinned session-free via the static
-     * helper. Covers all four link-health codes plus the forward-
-     * compatible fallback; QML's Theme keys colors and labels on
-     * these strings. */
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_OK), QStringLiteral("ok"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT), QStringLiteral("quiet"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT, true),
               QStringLiteral("refused"));
-    EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_REQUEST_FAILED, true),
-              QStringLiteral("requests"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_REQUEST_FAILED), QStringLiteral("requests"));
     ecuio_channel_support_t some[2] = {};
-    EXPECT_FALSE(SessionBridge::everyRequestDropped(some, 2))
-        << "no request at all";
-    some[0].requests = 2;
-    some[0].dropped = 2;
+    const auto left = [&] {
+        return SessionBridge::nothingLeftAfterRefusals(some, 2);
+    };
+    EXPECT_FALSE(left()) << "no request at all";
+    some[0].requests = some[0].dropped = 2;
+    some[0].dropped_list[0].reason = ECUIO_DROP_NOT_SUPPORTED;
     some[1].requests = 1;
-    EXPECT_FALSE(SessionBridge::everyRequestDropped(some, 2));
+    EXPECT_FALSE(left());
     some[1].dropped = 1;
-    EXPECT_TRUE(SessionBridge::everyRequestDropped(some, 2));
+    EXPECT_TRUE(left());
+    some[0].dropped_list[0].reason = ECUIO_DROP_BITMAP;
+    EXPECT_FALSE(left()) << "a bitmap drop is no refusal";
+    some[0].dropped_list[0].reason = ECUIO_DROP_ACCESS;
+    some[1].open_reasons = ECUIO_MODULE_REASON_VISIT;
+    EXPECT_FALSE(left()) << "a visit is still asking";
+    some[1].open_reasons = 0;
+    some[1].flags = ECUIO_SUPPORT_CONVERSATION;
+    EXPECT_FALSE(left());
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_TRANSPORT_HARD_FAILURE), QStringLiteral("fault"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));

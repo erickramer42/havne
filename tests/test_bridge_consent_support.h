@@ -99,6 +99,17 @@ inline bool connects(SessionBridge& bridge)
         10);
 }
 
+inline bool answersConsent(SessionBridge& bridge, const QString& uri,
+                           bool allow)
+{
+    bridge.connectSessionAsync(uri);
+    if (!waitsForConsent(bridge)) {
+        return false;
+    }
+    bridge.consent()->answer(allow);
+    return connects(bridge);
+}
+
 // Whether channel 0's module is talked to within ms
 inline bool talks(SessionBridge& bridge, int ms)
 {

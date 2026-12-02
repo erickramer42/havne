@@ -41,7 +41,6 @@ ColumnLayout {
     onVisibleChanged: if (visible) Bridge.consent.refresh()
     Component.onCompleted: Bridge.consent.refresh()
 
-    // The note describes the last action: it goes with the next change to the list or after a while
     onTalkingChanged: note = ""
     Timer {
         id: noteTimer

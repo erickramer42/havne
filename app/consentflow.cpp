@@ -6,6 +6,7 @@
 
 #include "bridgeformats.h"
 #include "bridgetext.h"
+#include "consent_words.h"
 #include "pluginstore.h"
 
 #include <QDateTime>
@@ -195,43 +196,6 @@ QVariantMap recordMap(const ecuio_consent_record_t& r)
          shortPrint(
              QByteArray(reinterpret_cast<const char*>(r.fingerprint), 32))},
         {QStringLiteral("givenMs"), static_cast<qint64>(r.given_utc) * 1000}};
-}
-
-// The Activity line for an unlock's outcome, "" for a state that is no outcome
-QString outcomeWords(const ecuio_channel_conversation_t& r)
-{
-    const QString ecu = bridgetext::hexId(r.rx_id);
-    const QString level = bridgetext::hexByte(r.level);
-    switch (r.unlock) {
-    case ECUIO_UNLOCK_UNLOCKED:
-        return QStringLiteral("ECU %1: unlocked, level %2").arg(ecu, level);
-    case ECUIO_UNLOCK_FAILED: {
-        QString line =
-            QStringLiteral("ECU %1: the module refused the key").arg(ecu);
-        if (r.nrc != 0) {
-            line += QStringLiteral(" (0x%1)").arg(bridgetext::hexByte(r.nrc));
-        }
-        line += QStringLiteral(", level %1").arg(level);
-        if (r.delay_left_ms > 0) {
-            line += QStringLiteral(", wait %1 s")
-                        .arg((r.delay_left_ms + 999) / 1000);
-        }
-        return line;
-    }
-    case ECUIO_UNLOCK_ENDED:
-        return r.nrc != 0
-                   ? QStringLiteral(
-                         "ECU %1: the module refused the seed (0x%2), level %3")
-                         .arg(ecu, bridgetext::hexByte(r.nrc), level)
-                   : QStringLiteral(
-                         "ECU %1: the unlock ended before a key went, level %2")
-                         .arg(ecu, level);
-    case ECUIO_UNLOCK_LOST:
-        return QStringLiteral("ECU %1: locked again, the session was lost")
-            .arg(ecu);
-    default:
-        return {};
-    }
 }
 
 } // namespace
@@ -735,11 +699,23 @@ void ConsentFlow::begin(ecuio_session_t* session, const ConsentNeed& need)
         m_generations[c] = 0;
         m_asking[c] = false;
         m_unlockSeen[c] = 0;
+        m_endsSeen[c] = 0;
     }
     if (!m_conversations.isEmpty()) {
         m_conversations.clear();
         emit conversationsChanged();
     }
+}
+
+QString ConsentFlow::outcomeLine(const ecuio_channel_conversation_t& r,
+                                 uint32_t& endsSeen, uint8_t& unlockSeen)
+{
+    if (r.words_ended == endsSeen && r.unlock == unlockSeen) {
+        return {};
+    }
+    endsSeen = r.words_ended;
+    unlockSeen = r.unlock;
+    return consentwords::outcome(r);
 }
 
 void ConsentFlow::poll(uint32_t channels)
@@ -756,12 +732,9 @@ void ConsentFlow::poll(uint32_t channels)
         }
         moved = moved || r[c].generation != m_generations[c];
         m_generations[c] = r[c].generation;
-        if (r[c].unlock != m_unlockSeen[c]) {
-            m_unlockSeen[c] = r[c].unlock;
-            const QString words = outcomeWords(r[c]);
-            if (!words.isEmpty()) {
-                log(words);
-            }
+        const QString words = outcomeLine(r[c], m_endsSeen[c], m_unlockSeen[c]);
+        if (!words.isEmpty()) {
+            log(words);
         }
     }
     if (!moved) {
@@ -785,6 +758,8 @@ void ConsentFlow::poll(uint32_t channels)
         e.insert(QStringLiteral("unlock"), wordOf(kUnlocks, std::size(kUnlocks), r[c].unlock));
         e.insert(QStringLiteral("level"), int{r[c].level});
         e.insert(QStringLiteral("nrc"), int{r[c].nrc});
+        e.insert(QStringLiteral("nrcWords"),
+                 r[c].nrc != 0 ? consentwords::phrase(r[c].nrc) : QString());
         e.insert(QStringLiteral("failed"), qint64{r[c].failed});
         e.insert(QStringLiteral("delayLeftMs"), qint64{r[c].delay_left_ms});
         e.insert(QStringLiteral("delayEndsMs"), now + r[c].delay_left_ms);
@@ -825,42 +800,6 @@ QVariantList ConsentFlow::unlockLines() const
     return out;
 }
 
-namespace {
-
-// What the user is told of an unlock core took or refused
-QString unlockWords(ecuio_status_t rc, uint32_t waitMs, const QString& why,
-                    bool vehicleNamed)
-{
-    switch (rc) {
-    case ECUIO_OK:
-        return QStringLiteral("Unlock asked");
-    case ECUIO_ERR_TOO_SOON:
-        return waitMs > 0
-                   ? QStringLiteral("Unlock refused: the module's delay runs, "
-                                    "%1 s left")
-                         .arg((waitMs + 999) / 1000)
-                   : QStringLiteral("Unlock not asked: the module's identity "
-                                    "is still being read. Try again");
-    case ECUIO_ERR_REPORT_CHANGED:
-        return QStringLiteral("Unlock not asked: the module's state changed. "
-                              "Look, then try again");
-    case ECUIO_ERR_INVALID_ARGUMENT:
-        // Core's refusal for a module with no identity speaks the CLI's
-        // vocabulary (a label); the app's label is the picked vehicle's
-        if (!vehicleNamed && why.contains(QLatin1String("no label was given"))) {
-            return QStringLiteral(
-                "Unlock refused: nothing names this car. Pick or add the "
-                "vehicle in Settings, Vehicle, or let identification read "
-                "its VIN, then connect again");
-        }
-        [[fallthrough]];
-    default:
-        return QStringLiteral("Unlock refused: %1").arg(why);
-    }
-}
-
-} // namespace
-
 QVariantMap ConsentFlow::unlock(int channel, int level)
 {
     const auto refused = [](const QString& words) {
@@ -892,7 +831,7 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
         const ecuio_status_t rc = ecuio_session_security_unlock(
             session, static_cast<uint32_t>(channel),
             static_cast<uint8_t>(level), generation, &waitMs);
-        const QString words = unlockWords(rc, waitMs, detail(), named);
+        const QString words = consentwords::unlock(rc, waitMs, detail(), named);
         QMetaObject::invokeMethod(
             this,
             [this, rc, channel, level, words, rx]() {

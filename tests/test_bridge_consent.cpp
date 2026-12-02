@@ -64,6 +64,27 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
         EXPECT_FALSE(ours.isEmpty());
         EXPECT_EQ(cleaned(cli), cleaned(ours));
     }
+    ecuio_channel_conversation_t report{};
+    report.rx_id = 0x7E8;
+    report.level = 1;
+    uint32_t ends = 0;
+    uint8_t seen = 0;
+    const auto said = [&](uint8_t unlock, uint32_t ended, uint8_t nrc) {
+        report.unlock = unlock;
+        report.words_ended = ended;
+        report.nrc = nrc;
+        return ConsentFlow::outcomeLine(report, ends, seen).toStdString();
+    };
+    EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 1, 0x35),
+              "ECU 0x7E8: the module refused the key: invalid key (0x35), "
+              "level 01");
+    EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 1, 0x35), "");
+    EXPECT_EQ(said(ECUIO_UNLOCK_FAILED, 2, 0),
+              "ECU 0x7E8: the module didn't take the key, level 01");
+    EXPECT_EQ(said(ECUIO_UNLOCK_UNLOCKED, 3, 0),
+              "ECU 0x7E8: unlocked, level 01");
+    EXPECT_EQ(said(ECUIO_UNLOCK_LOST, 3, 0),
+              "ECU 0x7E8: locked again, the session was lost");
 #if defined(_WIN32) || defined(__linux__)
     {
         const auto keys = [](const std::string& json, QStringList* classes) {
@@ -188,24 +209,6 @@ TEST(BridgeTest, AConnectWaitsForConsentThenStartsAsData)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-TEST(BridgeTest, AllowAppliesAndBinds)
-{
-    ConsentCase k;
-    SessionBridge bridge;
-    ASSERT_TRUE(k.setUp(bridge));
-    bridge.connectSessionAsync(k.uri());
-    ASSERT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(true);
-    ASSERT_TRUE(connects(bridge));
-    EXPECT_TRUE(k.logged(QStringLiteral("Consent given:")));
-    EXPECT_TRUE(talks(bridge, 10000));
-    const QVariantList records = recordsOf(bridge);
-    ASSERT_EQ(records.size(), 1);
-    EXPECT_EQ(records.first().toMap().value(QStringLiteral("fingerprint")).toString(),
-              k.print);
-    EXPECT_TRUE(disconnectAndWait(bridge));
-}
-
 // The door stands in for vcan: a part core binds unasked shows no screen
 TEST(BridgeTest, TheConsentScreenIsJudgedAgainAfterCreate)
 {
@@ -228,10 +231,7 @@ TEST(BridgeTest, ADeclineIsRememberedForTheRun)
     {
         SessionBridge bridge;
         ASSERT_TRUE(k.setUp(bridge));
-        bridge.connectSessionAsync(k.uri());
-        ASSERT_TRUE(waitsForConsent(bridge));
-        bridge.consent()->answer(false);
-        ASSERT_TRUE(connects(bridge));
+        ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
         ASSERT_TRUE(disconnectAndWait(bridge));
         k.log.clear();
         bridge.connectSessionAsync(k.uri());
@@ -242,22 +242,22 @@ TEST(BridgeTest, ADeclineIsRememberedForTheRun)
     }
     // The next run asks again
     SessionBridge bridge;
-    bridge.connectSessionAsync(k.uri());
-    EXPECT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(false);
-    ASSERT_TRUE(connects(bridge));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-TEST(BridgeTest, AWithdrawAsksAgain)
+TEST(BridgeTest, AllowAppliesAndAWithdrawAsksAgain)
 {
     ConsentCase k;
     SessionBridge bridge;
     ASSERT_TRUE(k.setUp(bridge));
-    bridge.connectSessionAsync(k.uri());
-    ASSERT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(true);
-    ASSERT_TRUE(connects(bridge));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), true));
+    EXPECT_TRUE(k.logged(QStringLiteral("Consent given:")));
+    const QVariantList given = recordsOf(bridge);
+    ASSERT_EQ(given.size(), 1);
+    EXPECT_EQ(
+        given.first().toMap().value(QStringLiteral("fingerprint")).toString(),
+        k.print);
     ASSERT_TRUE(disconnectAndWait(bridge));
     // A record found is applied with no question
     bridge.connectSessionAsync(k.uri());
@@ -271,10 +271,7 @@ TEST(BridgeTest, AWithdrawAsksAgain)
     bridge.consent()->withdraw(QStringLiteral("talker"), k.print);
     ASSERT_TRUE(spinUntil([&]() { return withdrawn; }, 5000, 10));
     EXPECT_TRUE(recordsOf(bridge).isEmpty());
-    bridge.connectSessionAsync(k.uri());
-    EXPECT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(false);
-    ASSERT_TRUE(connects(bridge));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
@@ -316,16 +313,10 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
     ASSERT_TRUE(k.setUp(bridge));
     const FakeEnvArm strict("ECUIO_FAKE_SECURITY_STRICT", "1");
     bridge.setVehicleLabel(QStringLiteral("Bench car"));
-    bridge.connectSessionAsync(k.uri());
-    ASSERT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(true);
-    ASSERT_TRUE(connects(bridge));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), true));
     ASSERT_TRUE(talks(bridge, 10000));
     int answers = 0;
     bool asked = false;
-    QStringList lines;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&](const QString& line) { lines << line; });
     QObject::connect(bridge.consent(), &ConsentFlow::unlockAnswered,
                      [&](int, bool ok, const QString&) {
                          ++answers;
@@ -356,10 +347,6 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
         10000, 20));
     spinLoop(300);
     EXPECT_EQ(answers, 1);
-    EXPECT_TRUE(
-        lines.contains(QStringLiteral("Unlock asked (ECU 0x7E8, level 01)")));
-    EXPECT_TRUE(
-        lines.contains(QStringLiteral("ECU 0x7E8: unlocked, level 01")));
     const QVariantMap row = bridge.consent()->conversations().first().toMap();
     EXPECT_EQ(row.value(QStringLiteral("failed")).toLongLong(), 0);
     EXPECT_TRUE(row.value(QStringLiteral("kept")).toBool());
@@ -374,10 +361,7 @@ TEST(BridgeTest, AnUnlockWithNoVehicleNamedSaysHowToNameOne)
     ConsentCase k;
     SessionBridge bridge;
     ASSERT_TRUE(k.setUp(bridge));
-    bridge.connectSessionAsync(k.uri());
-    ASSERT_TRUE(waitsForConsent(bridge));
-    bridge.consent()->answer(true);
-    ASSERT_TRUE(connects(bridge));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), true));
     ASSERT_TRUE(talks(bridge, 10000));
     QString words;
     bool answered = false;

@@ -216,7 +216,7 @@ struct BridgeState
     bool m_disconnecting = false;
     int m_linkErrorCode = ECUIO_OK;
     uint32_t m_errorEpisodes = 0;
-    bool m_nothingToAsk = false; // every request of the reports dropped
+    bool m_nothingToAsk = false;
     uint32_t m_channelCount = 0;
     uint32_t m_supportGeneration[ECUIO_MAX_CHANNELS] = {};
     // Each channel's last report, for the signals their ECUs refused

@@ -116,7 +116,6 @@ Page {
     function unlockText(c) {
         if (c === null)
             return ""
-        const nrc = "0x" + c.nrc.toString(16).toUpperCase().padStart(2, "0")
         switch (c.unlock) {
         case "waiting":
         case "seed":
@@ -127,7 +126,7 @@ Page {
             return qsTr("Unlocked, level 0x%1").arg(c.level.toString(16).toUpperCase().padStart(2, "0"))
         case "failed": {
             const refusal = c.nrc === 0 ? qsTr("The module didn't take the key")
-                                        : qsTr("The module refused the key (%1)").arg(nrc)
+                                        : qsTr("The module refused the key: %1").arg(c.nrcWords)
             return delayLeftS(c) > 0 ? qsTr("%1. Try again in %2 s").arg(refusal).arg(delayLeftS(c))
                                      : refusal
         }
