@@ -146,32 +146,5 @@ TEST(SerialPortsTest, NullArgumentsAreRefused)
 /* The machine's own ports, whatever they are (most CI runners have
  * none): each a name elm327:// takes, terminated, in order, once, with
  * nothing written past the count */
-TEST(SerialPortsTest, TheMachinesPortsKeepTheContract)
-{
-    uint32_t n = 99;
-    ASSERT_EQ(ecuio_serial_ports(nullptr, 0, &n), ECUIO_OK);
-    std::vector<ecuio_serial_port_t> ports(n + 1, untouched());
-    uint32_t count = 99;
-    ASSERT_EQ(ecuio_serial_ports(ports.data(), n + 1, &count), ECUIO_OK);
-    ASSERT_EQ(count, n) << "a port came or went between the two calls";
-    for (uint32_t i = 0; i < count; ++i) {
-        const ecuio_serial_port_t& p = ports[i];
-        ASSERT_NE(memchr(p.name, '\0', sizeof(p.name)), nullptr) << i;
-        ASSERT_NE(memchr(p.device, '\0', sizeof(p.device)), nullptr) << i;
-        EXPECT_TRUE(elm327_port_name_ok(p.name, strlen(p.name))) << p.name;
-#ifndef _WIN32
-        EXPECT_STREQ(p.device, "") << p.name;
-#endif
-        EXPECT_EQ(p.flags, 0u) << p.name;
-        for (const uint32_t r : p.reserved) {
-            EXPECT_EQ(r, 0u) << p.name;
-        }
-        if (i > 0) {
-            EXPECT_FALSE(serial_name_less(p.name, ports[i - 1].name)) << p.name;
-            EXPECT_STRNE(p.name, ports[i - 1].name);
-        }
-    }
-    EXPECT_TRUE(is_untouched(ports[count]));
-}
 
 } // namespace

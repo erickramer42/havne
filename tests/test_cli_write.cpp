@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include "test_paths.h"
 
 namespace {
 
@@ -290,7 +291,7 @@ namespace {
 
 uint32_t fixture_closing(uint32_t plan)
 {
-    std::ifstream f(ECUIO_PLUGIN_FIXTURES "/operation.json", std::ios::binary);
+    std::ifstream f(ECUIO_PLUGIN_FIXTURES + "/operation.json", std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(f)),
                            std::istreambuf_iterator<char>());
     ecuio_plugin_t* p = nullptr;

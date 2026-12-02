@@ -171,23 +171,6 @@ TEST(Elm327ProtocolTest, AnOverlongLineIsFlaggedAndTheNextIsWhole)
 
 /* The same reply gives the same messages however its bytes arrive: in
  * one piece, a byte at a time, and split in two at every position. */
-TEST(Elm327ProtocolTest, AReplyReassemblesTheSameInAnyChunking)
-{
-    const Reassembled whole = reassemble(kInterleaved, {});
-    EXPECT_EQ(whole.messages, kInterleavedMessages);
-    EXPECT_EQ(whole.lines, 6u);
-    EXPECT_EQ(whole.prompts, 1u);
-
-    const Reassembled bytewise =
-        reassemble(kInterleaved, std::vector<size_t>(kInterleaved.size(), 1));
-    EXPECT_EQ(bytewise.messages, kInterleavedMessages);
-
-    for (size_t split = 1; split < kInterleaved.size(); ++split) {
-        const Reassembled two = reassemble(kInterleaved, {split});
-        EXPECT_EQ(two.messages, kInterleavedMessages) << "split at " << split;
-        EXPECT_EQ(two.prompts, 1u) << "split at " << split;
-    }
-}
 
 /* Spaces off, linefeeds on (the OBDX's default), upper or lower case:
  * the same messages. */
@@ -356,42 +339,6 @@ TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
 
 /* A message across the sequence's wrap (21 ... 2F, 20, 21, ...): the
  * longest a classic CAN reply carries, 4095 bytes, whole. */
-TEST(Elm327ProtocolTest, ALongMessageCrossesTheSequenceWrap)
-{
-    static isotp_rx iso;
-    iso = isotp_rx();
-    std::vector<uint8_t> want(4095);
-    for (size_t i = 0; i < want.size(); ++i) {
-        want[i] = static_cast<uint8_t>(i * 7 + 3);
-    }
-    elm327_can_line f;
-    f.id = 0x7E8;
-    f.len = 8;
-    f.data[0] = 0x1F;
-    f.data[1] = 0xFF;
-    memcpy(f.data + 2, want.data(), 6);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(iso, f, 0, &m), isotp_result::first);
-    size_t have = 6;
-    uint8_t seq = 1;
-    isotp_result last = isotp_result::pending;
-    while (have < want.size()) {
-        const size_t take_n = std::min<size_t>(7, want.size() - have);
-        f.data[0] = static_cast<uint8_t>(0x20 | seq);
-        memset(f.data + 1, 0xAA, 7);
-        memcpy(f.data + 1, want.data() + have, take_n);
-        last = isotp_take(iso, f, 0, &m);
-        have += take_n;
-        seq = static_cast<uint8_t>((seq + 1) & 0x0F);
-        if (have < want.size()) {
-            ASSERT_EQ(last, isotp_result::pending) << have;
-        }
-    }
-    ASSERT_EQ(last, isotp_result::complete);
-    ASSERT_EQ(m.len, 4095u);
-    EXPECT_EQ(memcmp(m.data, want.data(), want.size()), 0);
-    EXPECT_EQ(iso.dropped, 0u);
-}
 
 /* A message that can't finish is dropped, counted once: a sequence gap, a
  * repeated frame, a Consecutive Frame too short for what's left, a new

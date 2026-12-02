@@ -11,6 +11,7 @@
 // TEMP/TMPDIR, removed at the end.
 
 #include "test_csv_guess_support.h"
+#include "test_paths.h"
 
 namespace {
 

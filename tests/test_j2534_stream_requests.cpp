@@ -2,6 +2,7 @@
 // Testing: HARNESS: J2534AdoptionTest, J2534StreamTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
+#include "test_paths.h"
 
 #ifdef _WIN32
 

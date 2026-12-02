@@ -4,6 +4,7 @@
 // Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
+#include "test_paths.h"
 
 namespace {
 
@@ -26,7 +27,7 @@ std::vector<MonitorRow> load_monitors(std::string* why)
     std::vector<MonitorRow> rows;
     std::ifstream in(ECUIO_OBD2_MONITORS, std::ios::binary);
     if (!in) {
-        *why = "can't open " ECUIO_OBD2_MONITORS;
+        *why = "can't open " + std::string(ECUIO_OBD2_MONITORS);
         return {};
     }
     std::string text;

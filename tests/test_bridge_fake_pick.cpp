@@ -3,7 +3,6 @@
 
 #include "test_bridge_fake_support.h"
 #include "start_probe_seam.h"
-
 #ifdef _WIN32
 
 namespace {

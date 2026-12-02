@@ -26,6 +26,7 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "temp_name.h"
+#include "test_paths.h"
 
 namespace fs = std::filesystem;
 

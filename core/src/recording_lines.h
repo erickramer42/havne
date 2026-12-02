@@ -10,6 +10,8 @@
 #ifndef ECUIO_RECORDING_LINES_H
 #define ECUIO_RECORDING_LINES_H
 
+#include "civil_days.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -109,6 +111,29 @@ inline void frame_row(std::string& out, uint64_t host_us, uint64_t stamp_us,
         out += kHex[b & 0x0F];
     }
     out += '\n';
+}
+
+/* "yyyy-MM-dd{between}HH:mm:ss.zzz" for a UTC time in microseconds */
+inline std::string utc_stamp(uint64_t us, char between)
+{
+    const uint64_t s = us / 1000000;
+    int y = 0;
+    unsigned mo = 0;
+    unsigned d = 0;
+    ecuio_civil::civil_from_days(static_cast<int64_t>(s / 86400), &y, &mo, &d);
+    const uint64_t in_day = s % 86400;
+    char buf[48];
+    std::snprintf(buf, sizeof buf, "%04d-%02u-%02u%c%02u:%02u:%02u.%03u", y, mo,
+                  d, between, static_cast<unsigned>(in_day / 3600),
+                  static_cast<unsigned>(in_day / 60 % 60),
+                  static_cast<unsigned>(in_day % 60),
+                  static_cast<unsigned>(us / 1000 % 1000));
+    return buf;
+}
+
+inline std::string utc_line(uint64_t us)
+{
+    return "utc  " + utc_stamp(us, 'T') + "Z\n";
 }
 
 } // namespace ecuio_recording_lines

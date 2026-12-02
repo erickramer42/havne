@@ -2,6 +2,7 @@
 // Testing: UNIT: ConditionFileTest (test_signals)
 
 #include "test_condition_file_support.h"
+#include "test_paths.h"
 
 namespace {
 

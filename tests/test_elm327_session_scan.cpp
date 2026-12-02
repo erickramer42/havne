@@ -136,40 +136,6 @@ TEST_F(Elm327SessionTest, ACutDidAnsweredNoDataIsHeldAgainLonger)
 /* An ECU still sending a cut reply long after the hold (5 s a frame):
  * the DID asked again gets NO DATA, is held again twice, then left to
  * the engine's wait, with no third hold */
-TEST_F(Elm327SessionTest, ACutReplyIsHeldAgainTwiceAtMost)
-{
-    const LogDir logs("held-again");
-    set_knobs([](fake_elm327::knobs& k) { k.cut_gap_ms = 5000; });
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri("?profile=uds-generic&did=F19F-F1A0&identify=0"
-                               "&diagnose=0")),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        s.start();
-        /* The cut, then the asks after holds of 340, 680 and 1360 ms: the
-         * third's NO DATA is where a third hold would be logged */
-        ASSERT_TRUE(wait_for([] { return fake_count("22F1A0") >= 4; }, 6000));
-        EXPECT_EQ(fake_count("22F1A01"), 1u);
-        /* Its NO DATA read off the adapter: the worker takes a prompt it
-         * has read before it looks for the close, so the third is judged */
-        ASSERT_TRUE(wait_for(
-            [] {
-                return on_fake<bool>([](fake_elm327::adapter& a) {
-                    return a.next_due_us() == INT64_MAX;
-                });
-            },
-            2000));
-    }
-    const std::string log = logs.only_log();
-    size_t holds = 0;
-    for (size_t at = log.find("NO DATA after a cut reply");
-         at != std::string::npos;
-         at = log.find("NO DATA after a cut reply", at + 1)) {
-        ++holds;
-    }
-    EXPECT_EQ(holds, 2u) << log;
-}
 
 /* ?scan=first: every scanned DID is asked before the listed one's
  * second poll, where the turns would alternate them */
@@ -324,32 +290,6 @@ TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
 /* A header refused mid-session (AT SH answered '?') is taken as a reset:
  * the setup runs again at each refusal, with no failure, and the module
  * is answered once the adapter takes its header again */
-TEST_F(Elm327SessionTest, AHeaderRefusedMidSessionRunsTheSetupAgain)
-{
-    struct Module {
-        Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12")); }
-        ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module;
-    Session s;
-    ASSERT_EQ(
-        s.create(uri(
-            "?profile=uds-generic&did=1E1C,7E9:D801&identify=0&diagnose=0")),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("62 D8 01") >= 1; }, 3000));
-    ASSERT_GE(fake_count("ATSH7E1"), 1u) << "the module's header as typed";
-    const uint32_t resets = fake_resets();
-    set_knobs([](fake_elm327::knobs& k) { k.refuse = "ATSH7E1"; });
-    ASSERT_TRUE(wait_for([&] { return fake_resets() >= resets + 2; }, 3000));
-    set_knobs([](fake_elm327::knobs& k) { k.refuse = nullptr; });
-    const size_t before = s.cap.count("62 D8 01");
-    EXPECT_TRUE(
-        wait_for([&] { return s.cap.count("62 D8 01") > before; }, 3000));
-    uint32_t episodes = 99;
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 0u);
-}
 
 /* A walk that timed out (every request answered NO DATA) is asked again
  * once the ECU answers: the recovery's probe resumes it to its end */

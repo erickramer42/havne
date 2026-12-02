@@ -10,6 +10,7 @@
 // into a folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include "test_csv_import_support.h"
+#include "test_paths.h"
 
 namespace {
 

@@ -2988,3 +2988,32 @@ unlock had nothing to ask through.
   |---|---|---|
   | `ecuio_plugin_register_merged` | Additive | A new name |
   | `ecuio_profile_register`, `ecuio_profile_unregister`, `ecuio_signal_file_free` | Meaning | Each forgets a conversation part kept under a set no name holds any longer |
+
+### Appendix: a copy checked by havne-cli (2026-12-01)
+
+Gate 1 compares clean car dumps with a reference copy, and the laptop
+runs the CLI, so `havne-cli` checks a sealed copy as the app's Backups
+and Python do, through the public dump calls alone.
+
+- **`havne-cli dumps verify <file> [<file>...]`** opens each file
+  (`ecuio_dump_open`), reads its info and ranges, and verifies it
+  (`ecuio_dump_verify`, Ctrl+C asked between pieces). One `copy` line a
+  file: `path`, `ok`, `words` (core's, null when it verifies), `name`
+  (the name core gives it, also for a sound file under another name),
+  `sha256` (that name's whole-file hash), and for a file that opens
+  `rx`, `tx`, `utc`, `bytes`, `image_sha256`, `ranges` (`name`,
+  `address`, `bytes`), `plugin` and `operation`.
+- **Two or more files** add a `compare` line: `files`, `verified`,
+  `distinct` (the different files among the verified copies, by the
+  whole file's SHA-256), `contents` (the different contents among them)
+  and `identical`, true only when every copy verifies and all hold one
+  image SHA-256 read from the same module (`rx`, `tx`) and addresses;
+  the plugin and its plan may differ. Two copies of one read differ in
+  their record (the time, the battery), so the whole file's hash can't
+  judge them; the image's can. A file given twice, or a byte copy of
+  one, is one read: `distinct` counts it once and a stderr line says
+  so, since gate 1 needs reads made apart.
+- **Exit 0** when every copy verifies, whether or not they are
+  identical; 3 when any doesn't, with a stderr line naming it. No ABI
+  change: everything it shows is in `ecuio_dump_info_t` and
+  `ecuio_dump_range_t`.

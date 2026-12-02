@@ -18,6 +18,7 @@
 #include <iterator>
 #include <string>
 #include <vector>
+#include "test_paths.h"
 
 namespace {
 

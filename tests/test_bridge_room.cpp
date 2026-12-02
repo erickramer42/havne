@@ -1,5 +1,4 @@
 #include "test_bridge_fake_support.h"
-
 #ifdef _WIN32
 
 namespace {

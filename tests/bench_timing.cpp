@@ -48,6 +48,7 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#include "test_paths.h"
 
 namespace {
 

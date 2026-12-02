@@ -308,7 +308,7 @@ TEST(BridgeTest, StartLogIsRefusedWithItsReason)
         bridge
             .connectSession(QStringLiteral("replay://%1/2026-10-25-engine-start"
                                            "?profile=obd2&speed=100")
-                                .arg(QStringLiteral(ECUIO_REPLAY_FIXTURES)))
+                                .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
             .isEmpty());
     EXPECT_FALSE(bridge.startLog());
     EXPECT_TRUE(log.contains(

@@ -2,6 +2,7 @@
 // Testing: UNIT: CsvGuessTest (test_core)
 
 #include "test_csv_guess_support.h"
+#include "test_paths.h"
 
 namespace {
 

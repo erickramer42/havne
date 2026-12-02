@@ -21,13 +21,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-
-#ifndef ECUIO_PLUGINS_DIR
-#error "tests/CMakeLists.txt defines ECUIO_PLUGINS_DIR"
-#endif
-#ifndef ECUIO_TEST_FIXTURES
-#error "tests/CMakeLists.txt defines ECUIO_TEST_FIXTURES"
-#endif
+#include "test_paths.h"
 
 namespace {
 
@@ -158,19 +152,22 @@ std::string folder_hex(Folder f)
     return hex_of(conversation_test::load_folder(f));
 }
 
-const std::vector<std::string> kFolders = {
-    ECUIO_PLUGINS_DIR "/example-sim",
-    ECUIO_PLUGINS_DIR "/example-car",
-    ECUIO_TEST_FIXTURES "/plugins/pages",
-    ECUIO_TEST_FIXTURES "/plugins/format2",
-    ECUIO_TEST_FIXTURES "/plugins/repeat",
-};
+std::vector<std::string> folders()
+{
+    return {
+        ECUIO_PLUGINS_DIR + "/example-sim",
+        ECUIO_PLUGINS_DIR + "/example-car",
+        ECUIO_TEST_FIXTURES + "/plugins/pages",
+        ECUIO_TEST_FIXTURES + "/plugins/format2",
+        ECUIO_TEST_FIXTURES + "/plugins/repeat",
+    };
+}
 
 } // namespace
 
 TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
 {
-    for (const std::string& root : kFolders) {
+    for (const std::string& root : folders()) {
         DiskFolder folder{root, {}, {}};
         const Plugin p = folder.load();
         ASSERT_NE(p, nullptr) << root;
@@ -197,11 +194,11 @@ TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
 TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
 {
     const std::map<std::string, std::string> pinned = {
-        {ECUIO_PLUGINS_DIR "/example-sim",
+        {ECUIO_PLUGINS_DIR + "/example-sim",
          "ea7ac290ececdd41d3cb38b2047279a73dbe48c9932cca4f41b284f54bf03fd0"},
-        {ECUIO_PLUGINS_DIR "/example-car",
+        {ECUIO_PLUGINS_DIR + "/example-car",
          "e41fd24ee10c2a4371ce92cfda18dc539d046f7957e77147bb1abae6aab9afdf"},
-        {ECUIO_TEST_FIXTURES "/plugins/pages",
+        {ECUIO_TEST_FIXTURES + "/plugins/pages",
          "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88bf"},
     };
     for (const auto& [root, want] : pinned) {
@@ -209,7 +206,7 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
         EXPECT_EQ(hex_of(folder.load()), want) << root;
     }
     EXPECT_EQ(
-        packed_hex(read_file(ECUIO_TEST_FIXTURES "/plugins/conversation.json")),
+        packed_hex(read_file(ECUIO_TEST_FIXTURES + "/plugins/conversation.json")),
         "23cac2cf723f2eecd98bc783aa3de88373590d076b2b5e4679d0f442aab60e3a");
 }
 

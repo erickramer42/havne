@@ -19,7 +19,6 @@
 // partial goes the way every failure takes.
 
 #include "candump.h"
-#include "civil_days.h"
 #include "csv_guess.h"
 #include "csv_import.h"
 #include "error_detail.h"
@@ -155,28 +154,11 @@ std::string joined(const std::vector<std::string>& names)
     return out;
 }
 
-/* A UTC time: "yyyy-MM-ddTHH:mm:ss.zzz" (date_t 'T') or with a space */
-std::string utc_text(uint64_t us, char between)
-{
-    const uint64_t s = us / 1000000;
-    int y = 0;
-    unsigned mo = 0;
-    unsigned d = 0;
-    ecuio_civil::civil_from_days(static_cast<int64_t>(s / 86400), &y, &mo, &d);
-    const uint64_t in_day = s % 86400;
-    char buf[48];
-    std::snprintf(buf, sizeof buf, "%04d-%02u-%02u%c%02u:%02u:%02u.%03u", y, mo,
-                  d, between, static_cast<unsigned>(in_day / 3600),
-                  static_cast<unsigned>(in_day / 60 % 60),
-                  static_cast<unsigned>(in_day % 60),
-                  static_cast<unsigned>(us / 1000 % 1000));
-    return buf;
-}
-
 /* "HH:MM:SS.mmm  +S.sss", a timed events.log line's start */
 std::string line_stamp(uint64_t utc_us, uint64_t since_us)
 {
-    const std::string clock = utc_text(utc_us, ' ').substr(11);
+    const std::string clock =
+        ecuio_recording_lines::utc_stamp(utc_us, ' ').substr(11);
     char buf[48];
     std::snprintf(buf, sizeof buf, "%s  +%llu.%03llu", clock.c_str(),
                   static_cast<unsigned long long>(since_us / 1000000),
@@ -344,8 +326,9 @@ std::string events_log(const std::string& iface, bool cut,
                        const ecuio_import_report_t& r)
 {
     std::string e = std::string(ecuio_recording_rows::kFormat2) + "\n";
-    e += "started  " + utc_text(r.utc_start_us, ' ') + " (UTC)\n";
-    e += "utc  " + utc_text(r.utc_start_us, 'T') + "Z\n";
+    e += "started  " + ecuio_recording_lines::utc_stamp(r.utc_start_us, ' ') +
+         " (UTC)\n";
+    e += ecuio_recording_lines::utc_line(r.utc_start_us);
     e += std::string("core  ") + ecuio_version_string() + "\n";
     e += "import  candump log, interface " + iface + "\n";
     if (cut) {
@@ -542,8 +525,8 @@ std::string csv_events_log(const csv::column_map& m, const csv::outcome& o)
     namespace lines = ecuio_recording_lines;
     std::string e = std::string(ecuio_recording_rows::kFormat3) + "\n";
     if (o.has_utc) {
-        e += "started  " + utc_text(o.utc_start_us, ' ') + " (UTC)\n";
-        e += "utc  " + utc_text(o.utc_start_us, 'T') + "Z\n";
+        e += "started  " + lines::utc_stamp(o.utc_start_us, ' ') + " (UTC)\n";
+        e += lines::utc_line(o.utc_start_us);
     }
     e += std::string("core  ") + ecuio_version_string() + "\n";
     e += "import  CSV, its time from the column " +

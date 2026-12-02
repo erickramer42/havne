@@ -14,6 +14,14 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+# Paths reach a test through ctest's environment: a path compiled into an
+# object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
+set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
+if(WIN32)
+    set(_app_fake_props ENVIRONMENT_MODIFICATION
+        "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
+endif()
+
 # The tests fill fixed buffers with strncpy/strcpy (one deliberately
 # leaves a name unterminated) and read the fake's knobs with getenv.
 # MSVC's CRT deprecation warning (C4996) on those is noise here.
@@ -95,20 +103,9 @@ target_link_libraries(test_core PRIVATE
     GTest::gtest_main
 )
 
-# The scrubbed real-bus recording replay:// plays (ADR-0023), the
-# signal file a recording copies (ADR-0051 section 4), and a recording of
-# values alone (the health report, ADR-0054); the made-up loggers' CSV
-# files an import reads (ADR-0054 section 5)
-target_compile_definitions(test_core PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-    ECUIO_SIGNAL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals"
-    ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    ECUIO_GOLDEN_RECORDING="${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2"
-    ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-)
 
 app_enable_warnings(test_core)
-gtest_discover_tests(test_core DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_core DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 # Discovery runs each test binary at build time, and its default 5 s
 # is less than a cold runner can take: every call names 60 s, which
 # tests/discovery_timeout.cmake checks across this file
@@ -139,9 +136,6 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
 add_executable(bench_recording bench_recording.cpp)
 target_include_directories(bench_recording PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_recording PRIVATE ecuio-core)
-target_compile_definitions(bench_recording PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-)
 app_enable_warnings(bench_recording)
 
 # --- A car-sized set with no car (ADR-0065 "To measure"): a measurement,
@@ -149,9 +143,6 @@ app_enable_warnings(bench_recording)
 add_executable(bench_car bench_car.cpp)
 target_include_directories(bench_car PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_car PRIVATE ecuio-core)
-target_compile_definitions(bench_car PRIVATE
-    ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-)
 app_enable_warnings(bench_car)
 
 # --- Signals tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
@@ -180,12 +171,9 @@ target_link_libraries(test_signals PRIVATE
     GTest::gtest_main
 )
 # test_plugin.cpp loads the repository's example plugin
-target_compile_definitions(test_signals PRIVATE
-    ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    ECUIO_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 app_enable_warnings(test_signals)
-gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- OBD-II set + request engine tests: MUST stay Qt-free (UNIT tier) ---
 # obd2_signal_sets.cpp is ALL-platform (signal data is transport-
@@ -247,14 +235,9 @@ target_link_libraries(test_obd2 PRIVATE
 # The Service 01 table the obd2 set and the fakes' ECU are checked against,
 # the readiness monitors' names, and the replay fixture the simulated ECU
 # loads
-target_compile_definitions(test_obd2 PRIVATE
-    ECUIO_OBD2_TABLE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obd2/service01.csv"
-    ECUIO_OBD2_MONITORS="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obd2/monitors.csv"
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-)
 
 app_enable_warnings(test_obd2)
-gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- ELM327 tests: MUST stay Qt-free (UNIT and HARNESS tiers, ADR-0026) ---
 # test_elm327.cpp: elm327_protocol.h, header-only and internal like
@@ -318,10 +301,8 @@ add_executable(test_socketcan test_socketcan.cpp test_socketcan_clock.cpp
 target_include_directories(test_socketcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(test_socketcan PRIVATE ecuio-core GTest::gtest_main)
 # the simulated ECU loads the replay fixture (SimTest, Linux)
-target_compile_definitions(test_socketcan PRIVATE
-    ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay")
 app_enable_warnings(test_socketcan)
-gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 # --- The simulated CAN bus: Qt-free, Linux only (SocketCAN) ---
 # test_vcan.cpp: vcan_bus.h's fake ECU through the kernel's ISO-TP and a
@@ -359,16 +340,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    test_vcan_talk.cpp test_vcan_turns.cpp test_vcan_car.cpp
                    test_vcan_conversation.cpp test_vcan_gateway.cpp
                    test_vcan_memory.cpp test_vcan_operation.cpp)
-    target_compile_definitions(test_vcan PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-    )
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     # core/src: isotp.h, pure and internal (test_socketcan's precedent)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     app_enable_warnings(test_vcan)
-    gtest_discover_tests(test_vcan DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30 RESOURCE_LOCK vcan0)
+    gtest_discover_tests(test_vcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" TIMEOUT 30 RESOURCE_LOCK vcan0)
 endif()
 
 # --- Golden-output comparator: Python 3, no packages ---
@@ -468,9 +445,6 @@ if(TARGET havne-cli)
         test_cli_write.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
     # The layout corpus havne-cli's check and the app's DashboardBook both read
-    target_compile_definitions(test_cli PRIVATE
-        ECUIO_LAYOUT_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/layouts"
-        ECUIO_PLUGIN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins")
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     app_enable_warnings(test_cli)
@@ -478,7 +452,7 @@ if(TARGET havne-cli)
     if(MSVC)
         target_link_options(test_cli PRIVATE /STACK:8388608)
     endif()
-    gtest_discover_tests(test_cli DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
+    gtest_discover_tests(test_cli DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" TIMEOUT 30)
 
     if(Python3_Interpreter_FOUND)
         set(_cli_golden ${CMAKE_CURRENT_SOURCE_DIR}/golden/cli)
@@ -1266,16 +1240,9 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        # An ASan core can't load into a Python without the ASan runtime.
-        if(TARGET ecuio AND NOT "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS}" MATCHES "-fsanitize")
-            set(_cli_dump_core $<TARGET_FILE:ecuio>)
-        else()
-            set(_cli_dump_core -)
-        endif()
         add_test(NAME CliDumpTest.ACopyIsKeptAndReadsBack
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} saved
-                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                    ${_cli_dump_core})
+                    $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
         add_test(NAME CliDumpTest.WhatARunNeedsIsAskedFirst
             COMMAND ${Python3_EXECUTABLE} ${_cli_dump} refusals
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
@@ -1310,7 +1277,7 @@ if(TARGET havne-cli)
             add_test(NAME CliDumpTest.AKernelReadWarnsAndKeepsTheCode
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} kernel
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core} $<TARGET_FILE:fake_j2534>)
+                        $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliDumpTest.AKernelReadWarnsAndKeepsTheCode
                 PROPERTIES TIMEOUT 180)
             add_executable(cli_write_fixture cli_write_fixture.cpp)
@@ -1346,12 +1313,10 @@ if(TARGET havne-cli)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} held
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core})
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
             add_test(NAME CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
                 COMMAND ${Python3_EXECUTABLE} ${_cli_dump} chain
-                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
-                        ${_cli_dump_core})
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>)
             set_tests_properties(
                 CliDumpTest.TheKeepAliveHoldsAProgrammingSessionOnVcan
                 CliDumpTest.TheWholeChainRunsOnTheSimulatedEcu
@@ -1710,6 +1675,8 @@ if(TARGET havne-cli)
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
         "the plugin declares no plan 'none'")
+    app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
+        "dumps takes verify <file>")
     set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)
     app_cli_usage_says(WriteFlashWithoutAUriIsUsage "flash" "flash needs a URI")
     app_cli_usage_says(WriteFlashWithoutAPluginIsUsage
@@ -2451,14 +2418,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # The engine-start fixture, which both decode paths read (ADR-0024),
     # the recordings RecordingViewTest opens (ADR-0049) and the files it
     # imports (ADR-0054)
-    target_compile_definitions(test_bridge PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_RECORDING_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording"
-        ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-        ECUIO_OBDB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json"
-        ECUIO_VEHICLEBOOK_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/vehiclebook"
-    )
 
     target_link_libraries(test_bridge PRIVATE
         app_bridge
@@ -2488,7 +2447,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     # Listing its cases loads Qt's DLLs first, which on a loaded machine
     # took past the default 5 s and failed the build. The "qt" label marks
     # this block's tests, which linux-build runs
-    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES LABELS "qt")
+    gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} LABELS "qt")
     # The dense-recording cases generate and read a million-row file, so
     # each counts as two jobs against ctest's -j; the include runs after
     # the discovery's, which defines the tests
@@ -2506,9 +2465,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
                                                     ${CMAKE_SOURCE_DIR}/cli)
     target_link_libraries(bench_bridge PRIVATE app_bridge ecuio-core Qt6::Core)
     # The engine-start fixture, replayed as the load test (ADR-0023)
-    target_compile_definitions(bench_bridge PRIVATE
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-    )
     if(WIN32)
         add_custom_command(TARGET bench_bridge POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -2528,33 +2484,18 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     find_package(Qt6 6.12 COMPONENTS QuickTest REQUIRED)
 
     add_executable(test_qml test_qml.cpp)
-    set_target_properties(test_qml PROPERTIES AUTOMOC ON)
+    set_target_properties(test_qml PROPERTIES AUTOMOC ON
+        QT_SKIP_DEFAULT_TESTCASE_DIRS ON)
     app_enable_warnings(test_qml)
     target_link_libraries(test_qml PRIVATE
         app_ui
         app_uiplugin
         Qt6::QuickTest
     )
-    # Run with no -input, it runs every file in this directory. The
-    # engine-start fixture feeds the Dashboard's peak hold (ADR-0023); the
-    # Recordings page opens the recording fixtures (ADR-0049) and lists a
-    # CSV fixture's import (ADR-0054)
-    target_compile_definitions(test_qml PRIVATE
-        QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
-        ECUIO_REPLAY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-        ECUIO_RECORDING_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording"
-        ECUIO_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import"
-        ECUIO_PLUGINS_DIR="${CMAKE_SOURCE_DIR}/plugins"
-        ECUIO_OBDB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json"
-        ECUIO_VEHICLEBOOK_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/vehiclebook"
-        ECUIO_LAYOUT_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/data/layouts"
-    )
     # Settings keeps only a real adapter's connect, so its cases connect to
     # havne-cli's ELM327 emulator on every platform
     # (Harness.startElm327Emulator)
     if(TARGET havne-cli)
-        target_compile_definitions(test_qml PRIVATE
-            HAVNE_CLI_PATH="$<TARGET_FILE:havne-cli>")
         add_dependencies(test_qml havne-cli)
     endif()
 
@@ -2578,7 +2519,14 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         )
     endif()
 
-    set(_qml_test_env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software)
+    set(_qml_test_env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+        "${_app_source_env}")
+    if(WIN32)
+        list(APPEND _qml_test_env "FAKE_J2534_DLL_PATH=$<TARGET_FILE:fake_j2534>")
+    endif()
+    if(TARGET havne-cli)
+        list(APPEND _qml_test_env "HAVNE_CLI_PATH=$<TARGET_FILE:havne-cli>")
+    endif()
     if(WIN32)
         # The offscreen platform reads fonts from a directory, not the
         # system's font list
@@ -2775,21 +2723,14 @@ endif()
 # session, and test_qml's link-health cases drive the UI through one;
 # they're compiled only on Windows
 if(WIN32 AND NOT HAVNE_BUILD_CORE_ONLY)
-    target_compile_definitions(test_bridge PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_bridge fake_j2534)
     app_deploy_surrogate(test_bridge)
-    target_compile_definitions(test_qml PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_qml fake_j2534)
     app_deploy_surrogate(test_qml)
 endif()
 
 # J2534 loader tests (Win32-only, HARNESS tier: open, exports and close
-# against the fake vendor DLL, through the surrogate; path baked in at
-# generation time)
+# against the fake vendor DLL, through the surrogate)
 if(WIN32)
     add_executable(test_j2534_load
         ../tests/test_j2534_load.cpp
@@ -2798,14 +2739,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_load PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_load fake_j2534)
     app_deploy_surrogate(test_j2534_load)
     app_enable_warnings(test_j2534_load)
     gtest_discover_tests(test_j2534_load DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2834,14 +2772,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_stream PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_stream fake_j2534)
     app_deploy_surrogate(test_j2534_stream)
     app_enable_warnings(test_j2534_stream)
     gtest_discover_tests(test_j2534_stream DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2862,9 +2797,6 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_surrogate PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_surrogate fake_j2534)
     # The client's resolve_exe_path() finds it in its own image
     # directory (same discipline as the baked fake-DLL path: no PATH
@@ -2878,7 +2810,7 @@ if(WIN32)
     # The suite is about 14 s; CMake 3.22's TEST_FILTER could serialize
     # that one case alone.
     gtest_discover_tests(test_j2534_surrogate DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
     )
 endif()
 
@@ -2908,15 +2840,11 @@ if(WIN32)
     target_include_directories(test_j2534_health PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
     )
-    target_compile_definitions(test_j2534_health PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        SURROGATE_EXE_PATH="$<TARGET_FILE:ecuio-j2534-surrogate>"
-    )
     add_dependencies(test_j2534_health fake_j2534)
     app_deploy_surrogate(test_j2534_health)
     app_enable_warnings(test_j2534_health)
     gtest_discover_tests(test_j2534_health DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -2930,10 +2858,6 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_connect PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-        SURROGATE_EXE_PATH="$<TARGET_FILE:ecuio-j2534-surrogate>"
-    )
     # core/src for surrogate_log_names.h: the out-of-memory loop seeds the
     # session log's folder with the names the client prunes
     target_include_directories(test_j2534_connect PRIVATE
@@ -2944,7 +2868,7 @@ if(WIN32)
     app_deploy_surrogate(test_j2534_connect)
     app_enable_warnings(test_j2534_connect)
     gtest_discover_tests(test_j2534_connect DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
     # The out-of-memory loop outlasts the ceiling's margin under load; the
     # include runs after the discovery's, which defines the test
@@ -2964,14 +2888,11 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    target_compile_definitions(test_j2534_routing PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(test_j2534_routing fake_j2534)
     app_deploy_surrogate(test_j2534_routing)
     app_enable_warnings(test_j2534_routing)
     gtest_discover_tests(test_j2534_routing DISCOVERY_TIMEOUT 60
-        PROPERTIES TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
+        PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
 endif()
 
@@ -3001,9 +2922,6 @@ target_link_libraries(bench_timing PRIVATE ecuio-core Threads::Threads)
 target_include_directories(bench_timing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 app_enable_warnings(bench_timing)
 if(WIN32)
-    target_compile_definitions(bench_timing PRIVATE
-        FAKE_J2534_DLL_PATH="$<TARGET_FILE:fake_j2534>"
-    )
     add_dependencies(bench_timing fake_j2534)
     app_deploy_surrogate(bench_timing)
     target_link_libraries(bench_timing PRIVATE winmm)   # timeBeginPeriod

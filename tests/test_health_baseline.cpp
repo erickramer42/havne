@@ -2,6 +2,7 @@
 // Testing: UNIT: HealthTest, HealthCancelTest (test_core)
 
 #include "test_health_support.h"
+#include "test_paths.h"
 
 namespace {
 
