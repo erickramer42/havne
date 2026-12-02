@@ -94,13 +94,17 @@ TEST(SessionOperationTest, AClosingRoutineGoesBeforeTheLeaveAndItsClearsAfter)
     ASSERT_LT(obd, b.functional.size()) << "every module's clear";
     EXPECT_GT(b.functional_after[obd], leave);
     EXPECT_LE(b.functional_after[obd], clear);
+    const size_t read = at_of(b.sent, Bytes{0x19, 0x02, 0xAF});
+    EXPECT_LT(leave, read);
+    EXPECT_LE(read + 1, b.functional_after[obd]) << "read before any clear";
     const std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 3u);
+    ASSERT_EQ(lines.size(), 4u);
     EXPECT_EQ(lines[0].rfind("run closing  7E8  31 01 FF 02  ", 0), 0u)
         << lines[0];
-    EXPECT_EQ(lines[1], "run closing  7E8  04  sent to every module");
-    EXPECT_EQ(lines[2].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
-        << lines[2];
+    EXPECT_EQ(lines[1], "run closing  7E8  19 02 AF  before the clear: no codes");
+    EXPECT_EQ(lines[2], "run closing  7E8  04  sent to every module");
+    EXPECT_EQ(lines[3].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
+        << lines[3];
 }
 
 /* A clear among the closing steps needs the person's word at the start */

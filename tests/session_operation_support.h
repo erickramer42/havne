@@ -70,9 +70,15 @@ struct Answer {
     bool timed = false;     /* a frame past the request's wait comes late */
 };
 
-/* U0100 from a functional 10 82, as the sim's boot= modules */
+/* U0100 from a functional 10 82, as the sim's boot= modules; held in that
+ * session until its S3 runs out after the last functional 10 82 or 3E 80,
+ * or a 10 01 */
 struct Beside {
+    static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
+    bool held = false;
+    int64_t kept_us = 0;
+    int64_t default_us = -1;
     uint32_t sets_again = 0;
     bool no_reads = false;
     std::function<bool(const Bytes& request)> unsent;
@@ -116,6 +122,7 @@ struct Bench {
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
+    int64_t restart_ms = 0; /* the run's module silent that long after the leave */
     ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
@@ -222,10 +229,53 @@ struct Bench {
                                          e->aside_len);
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
+            const bool keep =
+                e->aside_len == 2 && e->aside[0] == 0x3E && e->aside[1] == 0x80;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
+                lapse(b);
+                b.held = b.held || burst;
+                b.kept_us = b.held && (burst || keep) ? now : b.kept_us;
             }
         }
+    }
+
+    void lapse(Beside& b) const
+    {
+        if (b.held && now - b.kept_us >= Beside::kS3Us) {
+            b.held = false;
+            b.default_us = b.kept_us + Beside::kS3Us;
+        }
+    }
+
+    bool restarting() const
+    {
+        const ecuio_operation::session_run* o = s->operation.get();
+        return o != nullptr && o->closing_left_us != 0 &&
+               now - o->closing_left_us < restart_ms * engine_talk_test::kMs;
+    }
+
+    /* The fault a car latches: a module beside back in its default session
+     * while the run's module is still silent */
+    bool beside_live_in_silence()
+    {
+        const ecuio_operation::session_run* o = s->operation.get();
+        if (o == nullptr || o->closing_left_us == 0 || restart_ms == 0) {
+            return false;
+        }
+        const int64_t back =
+            o->closing_left_us + restart_ms * engine_talk_test::kMs;
+        for (Beside& b : beside) {
+            lapse(b);
+            const int64_t at =
+                b.default_us >= 0 ? b.default_us
+                : b.held          ? b.kept_us + Beside::kS3Us
+                                  : -1;
+            if (at >= 0 && at < back) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
@@ -261,6 +311,11 @@ struct Bench {
         ecuio_engine_sent(e.get(), c, r, written, now);
         b.heard.push_back(q);
         b.heard_at.push_back(now);
+        lapse(b);
+        if (written && b.held && q == Bytes{0x10, 0x01}) {
+            b.held = false;
+            b.default_us = now;
+        }
         Answer a;
         if (written && !(b.answer && b.answer(q, &a))) {
             a.frames = beside_answer(b, q);
@@ -298,7 +353,7 @@ struct Bench {
             ecuio_engine_sent(e.get(), 0, r, written, now);
             sent.push_back(q);
             sent_at.push_back(now);
-            const Answer a = written ? answer(q) : Answer();
+            const Answer a = written && !restarting() ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
             }
