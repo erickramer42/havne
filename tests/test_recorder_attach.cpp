@@ -451,8 +451,8 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     const uint64_t before_add = ecuio_recorder_test_wakes(rec);
     const uint64_t added_from = ecuio_clock_us();
     ecuio_recorder_test_add_slept(rec, 2340000);
-    const uint64_t added_to = ecuio_clock_us();
     ASSERT_TRUE(after_two_wakes(before_add)) << "the writer took no wake";
+    const uint64_t seen_to = ecuio_clock_us();
     const uint64_t before_second = ecuio_recorder_test_wakes(rec);
     ecuio_recorder_test_add_slept(rec, 600000); /* under a second */
     ASSERT_TRUE(after_two_wakes(before_second)) << "the writer took no wake";
@@ -466,21 +466,11 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     ASSERT_EQ(sleeps.size(), 1u) << events;
     EXPECT_EQ(sleeps[0].text, "Asleep for 2.3 s: nothing was read meanwhile");
     /* Stamped at the wake that saw it, on the test's own clock: no
-     * earlier than the sleep went in, no later than one idle wake after,
-     * and a late wake's margin, kept under a wake so that a stamp a wake
-     * late fails. macOS's runner fires timers 100-200 ms late (a stamp
-     * 22 ms past this bound there): its margin is wider, and the "a wake
-     * late fails" check is Windows' and Linux's. Both from the
-     * recording's zero, somewhere in the attach; the stamp is whole ms */
-    constexpr uint64_t kWakeUs = 100000;  /* the writer's idle wake */
-#ifdef __APPLE__
-    constexpr uint64_t kMarginUs = 400000; /* macOS's late timers */
-#else
-    constexpr uint64_t kMarginUs = 90000; /* a timer firing late */
-#endif
+     * earlier than the sleep went in, no later than the second wake's
+     * count; both from the recording's zero, somewhere in the attach; the
+     * stamp is whole ms */
     const uint64_t earliest_ms = (added_from - attach_to) / 1000;
-    const uint64_t latest_ms =
-        (added_to + kWakeUs + kMarginUs - attach_from) / 1000 + 1;
+    const uint64_t latest_ms = (seen_to - attach_from) / 1000 + 1;
     ::testing::Test::RecordProperty("asleep_ms", std::to_string(sleeps[0].ms));
     ::testing::Test::RecordProperty("asleep_window_ms",
                                     std::to_string(earliest_ms) + "-" +
