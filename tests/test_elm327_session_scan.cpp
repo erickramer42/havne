@@ -122,51 +122,52 @@ TEST_F(Elm327SessionTest, ACutDidIsAskedAgainOnceTheEcuHasSentTheRest)
     }
 }
 
-/* ?scan=first: every scanned DID is asked before the listed one's
- * second poll, where the turns would alternate them */
 TEST_F(Elm327SessionTest, ScanFirstAsksTheRangeBeforeTheRotation)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&did=1E00-1E07"
-                           "&scan=first&identify=0&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.s, 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
-        },
-        3000));
-    ASSERT_TRUE(wait_for([&] { return fake_count("221E1C") >= 2; }, 3000));
-    const std::vector<std::string> sent = fake_commands();
-    size_t last_scan = 0;
-    std::vector<size_t> polls;
-    for (size_t i = 0; i < sent.size(); ++i) {
-        if (sent[i].rfind("221E0", 0) == 0) {
-            last_scan = i;
-        } else if (sent[i].rfind("221E1C", 0) == 0) {
-            polls.push_back(i);
+    {
+        SCOPED_TRACE("scan first asks the range before the rotation");
+        fake_elm327::installed fresh_fake;
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&did=1E00-1E07"
+                               "&scan=first&identify=0&diagnose=0")),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        s.start();
+        ecuio_channel_support_t sup{};
+        ASSERT_TRUE(wait_for(
+            [&] {
+                return ecuio_session_get_channel_support(s.s, 0, &sup) ==
+                           ECUIO_OK &&
+                       (sup.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
+            },
+            3000));
+        ASSERT_TRUE(wait_for([&] { return fake_count("221E1C") >= 2; }, 3000));
+        const std::vector<std::string> sent = fake_commands();
+        size_t last_scan = 0;
+        std::vector<size_t> polls;
+        for (size_t i = 0; i < sent.size(); ++i) {
+            if (sent[i].rfind("221E0", 0) == 0) {
+                last_scan = i;
+            } else if (sent[i].rfind("221E1C", 0) == 0) {
+                polls.push_back(i);
+            }
         }
+        ASSERT_GE(polls.size(), 2u);
+        EXPECT_LT(last_scan, polls[0]) << "the rotation waits for the scan";
+        EXPECT_EQ(sup.scan_done, 8u);
     }
-    ASSERT_GE(polls.size(), 2u);
-    EXPECT_LT(last_scan, polls[0]) << "the rotation waits for the scan";
-    EXPECT_EQ(sup.scan_done, 8u);
-}
-
-/* ?scan= takes turns or first, and first only where a scan can run */
-TEST_F(Elm327SessionTest, ScanFirstBelongsToUdsGeneric)
-{
-    Session s;
-    EXPECT_EQ(s.create(uri("?scan=first")), ECUIO_ERR_BAD_URI);
-    EXPECT_NE(strstr(ecuio_last_error_detail(), "uds-generic"), nullptr)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&scan=fast")),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_NE(strstr(ecuio_last_error_detail(), "turns or first"), nullptr)
-        << ecuio_last_error_detail();
+    {
+        SCOPED_TRACE("scan first belongs to uds generic");
+        fake_elm327::installed fresh_fake;
+        Session s;
+        EXPECT_EQ(s.create(uri("?scan=first")), ECUIO_ERR_BAD_URI);
+        EXPECT_NE(strstr(ecuio_last_error_detail(), "uds-generic"), nullptr)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(s.create(uri("?profile=uds-generic&did=1E1C&scan=fast")),
+                  ECUIO_ERR_BAD_URI);
+        EXPECT_NE(strstr(ecuio_last_error_detail(), "turns or first"), nullptr)
+            << ecuio_last_error_detail();
+    }
 }
 
 /* A scan whose DIDs are all refused leaves nothing to ask: the worker
