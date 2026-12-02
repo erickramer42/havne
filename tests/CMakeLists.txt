@@ -401,6 +401,8 @@ if(Python3_Interpreter_FOUND)
     # beside it, never an edit in it (third_party/README.md)
     add_test(NAME VendoredTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py selftest)
+    add_test(NAME CommentCheckTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/comment_check.py selftest)
     add_test(NAME VendoredTest.WamrIsItsListedBytes
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
     # packaging/python/make_wheel.py, the havne wheel (ADR-0053 section 6):

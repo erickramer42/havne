@@ -227,6 +227,19 @@ jobs:
             exit "$status"
           fi
 
+      - name: Refuse added comments beyond directives and trap lines
+        shell: bash
+        run: |
+          base=$(git merge-base origin/dev HEAD)
+          status=0
+          out=$(python3 -P scripts/comment_check.py check "$base" HEAD) || status=$?
+          echo "$out"
+          { echo "### Added comments over dev's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then
+            echo "::error::the branch adds comments; say it in code, or one trap: line"
+            exit 1
+          fi
+
   core-and-tests:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
