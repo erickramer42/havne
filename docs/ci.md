@@ -2,19 +2,19 @@
 
 `ci.yml` runs on every pull request to `main`, on every push to
 `main`, and on demand (Actions > CI > Run workflow, on any branch, or
-`gh workflow run ci.yml --ref <branch>`). The PR is the gate: the one
-PR per release from `dev`, or a `hotfix/*` PR, and a push to its
-branch cancels the PR's run it supersedes. The push its merge makes to
-`main` runs again, and that run is the one the release job reads.
-Pushes to `dev` and feature branches get no run: a feature branch takes
-a manual run, which skips macOS, iOS, Android, the Linux packages, the
-sanitizers and fuzz unless
-`-f deep=true` (or `macos_repeat`) asks for them, and is merged into
-`dev`; the manual run on `dev` and the PR to `main` run every job. `codeql.yml` follows the same PRs and pushes. `repro-windows.yml`
+`gh workflow run ci.yml --ref <branch>`). The PR is the gate: each topic branch (a related batch of work, sized by the topic) takes one
+PR, squash-merged, and a push to its branch cancels the PR's run it
+supersedes. The PR to `main` runs every job, and its `ci-result` is the
+required check. The push its squash makes to `main` runs every job
+again, that run is the one the release job reads, and its compiler-cache
+saves seed the topic branches' runs. A push to a topic branch gets no
+run: a manual run on one is the light tier, which skips macOS, iOS,
+Android, the Linux packages, the sanitizers and fuzz unless
+`-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` follows the same PRs and pushes. `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`; the zips are reported). It runs on a
-push to `build/**` or `dev` that changes `CMakeLists.txt`, `packaging/windows`
+push to `build/**` or `main` that changes `CMakeLists.txt`, `packaging/windows`
 or the workflow, on demand, or called by another workflow (`release.yml`'s `repro` job, which `publish` needs), takes about 30
 minutes, and is not part of `ci.yml`'s run
 ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)). A manual run
@@ -24,7 +24,7 @@ smoke unless asked: `-f ios_smoke=true` adds it to the whole run, and
 
 **A change to docs alone runs only the `scope` job.** `scope` diffs a
 pull request from its merge-base, a push from the commit it replaced,
-and a manual run on a lane branch from its merge-base with `dev`, and asks `scripts/docs_only.py` whether every changed path is
+and a manual run on a topic branch from its merge-base with `main`, and asks `scripts/docs_only.py` whether every changed path is
 on its closed list: the top-level `README.md`, `STATUS.md`,
 `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and
 `CODE_OF_CONDUCT.md`; Markdown anywhere under `docs/` (the release notes
@@ -35,7 +35,7 @@ zip ships it), a `.md` under `tests/`, `schema/`, `plugins/` or
 a script or a workflow. The path and its mode decide, never a commit
 message: a symlink, an executable, a submodule or a type change is not
 docs, and neither is an empty diff, a diff git can't give (a forced
-push's old tip is gone), a manual run on `dev` or `main` or with
+push's old tip is gone), a manual run on `main` or with
 `-f all=true`, or a run that asks for the iOS smoke. The list is narrower than `scripts/verify_scope.py`'s
 table for `verify.sh --changed`, which also takes any `.md` outside
 `tests/` and all of `docs/`; `DocsOnlyTest.SelfTest` holds everything
@@ -49,7 +49,7 @@ A job that is a matrix and is skipped appears under its unexpanded name
 by name would wait forever on a docs-only run; require `scope` instead,
 or add a job that always runs.
 
-**A lane branch's change to the app alone skips core's jobs.** On a
+**A topic branch's change to the app alone skips core's jobs.** On a
 manual run that isn't docs alone, `scope` also asks
 `scripts/verify_scope.py ci` whether any changed path can reach the
 Qt-free jobs. When every path is the app's own C++ or QML, a bridge or
@@ -57,7 +57,7 @@ QML test, or docs (no build file, nothing outside its table of areas),
 `core-and-tests`, `core-sanitizers` and `fuzz` are skipped:
 they build nothing the change touches. Every other job runs, so the run
 takes as long as `win-build` still; the saving is those jobs' runners.
-`-f all=true` runs them anyway; a run on `dev` or `main`, the pull
+`-f all=true` runs them anyway; a run on `main`, the pull
 request and a push always do.
 `-f macos_repeat='<ctest regex>'` (and
 `-f macos_repeat_count=<n>`, 200 by default) has `macos-build` run the
@@ -103,29 +103,26 @@ Ninja for it) work differently:
   key, when the build compiled 20 or more objects: a warm rerun adds no
   entry. `win-coverage` keys it `sccache-win-coverage-2-<run id>` and
   restores the newest it may read (its branch's own, else `main`'s); it
-  runs on `main` and `dev`, and on a lane branch only on request.
-- **A lane branch can't read dev's caches:** GitHub lets a branch read
-  only its own and the default branch's, and `main`'s entries are as old
-  as the last release, so a lane's first run restoring them compiled most
-  of the tree again (about a quarter of its compiles hit on Windows).
-  Every other job therefore restores only its own branch's newest entry
-  (the key's slug is the ref name with every character outside letters
-  and digits as `_`, so no slug is the prefix of another, and `main`'s
-  entries never match another branch's prefix).
-- **The seed:** with no entry of its branch's, each shard downloads dev's
+  runs on `main`, and on a topic branch only on request.
+- **Every other job restores only its own branch's newest entry** (the
+  key's slug is the ref name with every character outside letters and
+  digits as `_`, so no slug is the prefix of another, and `main`'s
+  entries never match another branch's prefix); a topic branch's first
+  run takes the seed instead.
+- **The seed:** with no entry of its branch's, each shard downloads main's
   newest seed, the job's `sccache-<job>-seed` artifact (`win-build`'s is
   `sccache-win-seed`, which `win-load` reads too), unpacked into
-  `SCCACHE_DIR`. A run on `dev` uploads it after the first shard's build
+  `SCCACHE_DIR`. A run on `main` uploads it after the first shard's build
   when that build compiled 20 or more objects (stored without
   compression, kept 5 days); `seed_upload=true` uploads it from a run on
-  any ref, whatever the build compiled, so a dispatch on `dev` with it
+  any ref, whatever the build compiled, so a dispatch on `main` with it
   makes every seed after a merge that changed only the workflow. With no
   seed either the job builds cold, and so does a job whose download runs
   past 300 s (a stalled one sat 18 minutes with no output).
   The step "Seed the compiler cache"
   prints the tier used (own branch, a run's seed, none) and the build
   step writes it to the run's summary above sccache's statistics. A seed
-  is trusted only from a `ci.yml` run of this repository on `dev`; the
+  is trusted only from a `ci.yml` run of this repository on `main`; the
   dispatch input `seed_run` (a run id) pins another run's, which only
   someone who can dispatch can set. `scripts/ci_sccache.sh` does this for
   the Linux and macOS jobs, a PowerShell step for `win-build` and
@@ -138,18 +135,18 @@ Ninja for it) work differently:
   and the shared 10 GB is not filled by reruns. A failed delete does not
   fail the run.
 - **`core-and-tests`, `core-sanitizers` and `fuzz`** key their entries
-  `sccache-<job>-3-<ref slug>-<ISO week>-<run id>`. `main` and `dev` save
-  on every run that compiled 20 or more objects. A lane branch saves only
+  `sccache-<job>-3-<ref slug>-<ISO week>-<run id>`. `main` saves
+  on every run that compiled 20 or more objects. A topic branch saves only
   when its restore found no entry of its own, so its second run builds
   warm and its later runs add nothing to the shared 10 GB. A pull request restores or seeds
   and never saves.
 - **Each cache is capped** at 500 MB (1 GB for `win-build`: a warm hit
   rate of about 93% needs 700-900 MB of objects).
 - **Why:** an entry for each job and week, frozen once saved and read
-  by a lane branch only as `main`'s, left the hit rate at 0% on Linux
+  by a topic branch only as `main`'s, left the hit rate at 0% on Linux
   and 15-18% on Windows and macOS. A save on every ref would put up to
-  about 1.5 GB per lane run into the shared 10 GB, where eviction reaches
-  the Qt kits' entries: one save for each lane keeps the warm rerun and
+  about 1.5 GB per topic-branch run into the shared 10 GB, where eviction reaches
+  the Qt kits' entries: one save for each topic branch keeps the warm rerun and
   bounds the cost.
 
 GitHub drops an entry unread for 7 days, and evicts the least recently
@@ -164,17 +161,17 @@ minutes cold on a busy runner, and less with a warm cache):
 | Job | Runner | Does |
 |---|---|---|
 | `scope` | Ubuntu | Judges whether the change is docs alone (above), and when it is checks the docs' relative links. Every other job needs it and skips on a docs-only change. |
-| `test-size` | Ubuntu | On a lane branch's manual run, fails when the branch has more test cases or test lines than its merge base with `dev` (`scripts/test_size.py check`; cases by source scan, so a case in any platform's suite counts). `-f test_growth=true` lets it pass with a warning. Never on `dev`, `main` or a pull request: the PR to `main` carries a release's growth. |
-| `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests, then runs ctest (jsonschema and pytest from the hash-pinned `.github/*-requirements.txt` in a venv, the tests' Python, so `SchemaFixturesTest` and `PythonTest.*` run, not skip). `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. This enforces "core never links Qt." Then, whatever the tests did, it installs libabigail and runs `scripts/abi-check.sh` against the newest release tag ([The C ABI check](#the-c-abi-check)); the result goes to the run's summary. Builds under sccache (restored on every ref, saved on `main`, `dev` and once for each lane branch). |
-| `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same build and tests in Debug under AddressSanitizer and UndefinedBehaviorSanitizer, each shard running every second case (`-I k,,2`) with its own cost data. LeakSanitizer runs too, so a test that closes a session without destroying it fails here. Each brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs under the sanitizers, and the first runs `SocketCanBusTest.TheInterfaceGoingDownIsAHardFailureThatRecovers` under sudo (CI's one run of it) and `CliTransferRunTest.candump` (`can-utils` gives it `candump`). Blocking since its first green run (2026-10-20). Builds under sccache (restored on every ref, saved by the first shard on `main`, `dev` and once for each lane branch). |
-| `fuzz` | Ubuntu, Clang, no Qt | Installs the image's clang with its `libclang-rt` runtimes, checks that `-fsanitize=fuzzer` links, builds `fuzz/` (`-DECUIO_BUILD_FUZZERS=ON`, RelWithDebInfo), runs each harness for 60 s from its folder of `fuzz/seeds.py`'s seeds (built from the committed fixtures for the harnesses that read a structured format: JSON, signal files, plugins, OBDb sets, recordings and exports, candump logs, CSV imports and the ELM327 emulator's hosts; empty for the rest), as many at once as the runner has cores, each log in a group of its own, and uploads any crashing input with the logs ([fuzz/README.md](../fuzz/README.md)) Builds under sccache (restored on every ref, saved on `main`, `dev` and once for each lane branch). |
-| `clang-tidy` (1/3 to 3/3) | Windows, MSVC's headers | Installs the hash-pinned clang-tidy wheel, installs Qt as `win-build` does, and in a Developer shell runs `scripts/tidy.sh --qt` (a Ninja tree with Qt) over core, the J2534 layer, the surrogate, `havne-cli` and the desktop app, each runner a third of the files (`HAVNE_TIDY_SHARD=<k>/3`). Any warning fails it, and so does a baselined function whose lines or complexity grew. Shard 1 also runs `scripts/filelength_check.py` through `scripts/tidy.sh`: a new source file past 1,000 lines, or a listed file that grew, fails. Only the app's moc output is built. Each runner starts from the result cache (`scripts/tidy_cache.py`) of the newest earlier run on its branch, else on dev: all three shards' `tidy-cache-<k>` artifacts, kept 5 days, holding only the entries that run used; the tier goes to the job summary. |
+| `test-size` | Ubuntu | On a topic branch's manual run and on a pull request, fails when the branch has more test cases or test lines than its merge base with `main` (`scripts/test_size.py check`; cases by source scan, so a case in any platform's suite counts). `-f test_growth=true`, or a `test-growth` label on the pull request, lets it pass with a warning. Never on `main`. |
+| `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests, then runs ctest (jsonschema and pytest from the hash-pinned `.github/*-requirements.txt` in a venv, the tests' Python, so `SchemaFixturesTest` and `PythonTest.*` run, not skip). `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. This enforces "core never links Qt." Then, whatever the tests did, it installs libabigail and runs `scripts/abi-check.sh` against the newest release tag ([The C ABI check](#the-c-abi-check)); the result goes to the run's summary. Builds under sccache (restored on every ref, saved on `main` and once for each topic branch). |
+| `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same build and tests in Debug under AddressSanitizer and UndefinedBehaviorSanitizer, each shard running every second case (`-I k,,2`) with its own cost data. LeakSanitizer runs too, so a test that closes a session without destroying it fails here. Each brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs under the sanitizers, and the first runs `SocketCanBusTest.TheInterfaceGoingDownIsAHardFailureThatRecovers` under sudo (CI's one run of it) and `CliTransferRunTest.candump` (`can-utils` gives it `candump`). Blocking since its first green run (2026-10-20). Builds under sccache (restored on every ref, saved by the first shard on `main` and once for each topic branch). |
+| `fuzz` | Ubuntu, Clang, no Qt | Installs the image's clang with its `libclang-rt` runtimes, checks that `-fsanitize=fuzzer` links, builds `fuzz/` (`-DECUIO_BUILD_FUZZERS=ON`, RelWithDebInfo), runs each harness for 60 s from its folder of `fuzz/seeds.py`'s seeds (built from the committed fixtures for the harnesses that read a structured format: JSON, signal files, plugins, OBDb sets, recordings and exports, candump logs, CSV imports and the ELM327 emulator's hosts; empty for the rest), as many at once as the runner has cores, each log in a group of its own, and uploads any crashing input with the logs ([fuzz/README.md](../fuzz/README.md)) Builds under sccache (restored on every ref, saved on `main` and once for each topic branch). |
+| `clang-tidy` (1/3 to 3/3) | Windows, MSVC's headers | Installs the hash-pinned clang-tidy wheel, installs Qt as `win-build` does, and in a Developer shell runs `scripts/tidy.sh --qt` (a Ninja tree with Qt) over core, the J2534 layer, the surrogate, `havne-cli` and the desktop app, each runner a third of the files (`HAVNE_TIDY_SHARD=<k>/3`). Any warning fails it, and so does a baselined function whose lines or complexity grew. Shard 1 also runs `scripts/filelength_check.py` through `scripts/tidy.sh`: a new source file past 1,000 lines, or a listed file that grew, fails. Only the app's moc output is built. Each runner starts from the result cache (`scripts/tidy_cache.py`) of the newest earlier run on its branch, else on main: all three shards' `tidy-cache-<k>` artifacts, kept 5 days, holding only the entries that run used; the tier goes to the job summary. |
 | `win-build` (1/4 to 4/4) | Windows, MSVC 2022 | Builds the full app with Ninja and sccache, then runs its quarter of ctest (the bridge, J2534 and QML suites included). sccache caches the build because the reproducible compile options are spelled `-Brepro` and `-d1trimfile:` (a `/` spelling reads as a second input file and nothing is cached). Its ctest's Python is a venv with pytest, so `PythonTest.*` run. `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. |
 | `win-load` | Windows, MSVC 2022 | Builds only `bench_bridge` (`--target bench_bridge`) in the same Ninja tree settings as `win-build`, under the same compiler cache tiers (it restores the cache and never saves it), and runs the load test (`bench_bridge --load`): its table goes to the run's summary, and the step fails on a broken invariant, a bound far below the dev machine's figures, or one of two ratios that compare the run with itself (decode at 1,000 defs against 9, looping with decoding against without) ([performance.md](performance.md#load-test-the-replay-fixture-through-the-bridge)). It installs no pytest: no ctest case runs there. |
 | `win-cross` | Windows, MSVC 2022 | Configures two core-only trees with the Visual Studio generator, `build-win32` (`-A Win32`, an x86 Python with pytest from `.github/pytest-requirements.txt`) and `build` (`-A x64`), and runs `scripts/verify.sh --cross-only`: the x64 J2534 suites against the x86 surrogate and fake, then `build-win32`'s computed machine, WAMR and sandbox suites, `c_abi_shared`, the x86 DLL's exports and `PythonTest.*` against the x86 core. It runs wherever core's jobs run. No compiler cache: the generator ignores a launcher, and `verify.sh` reads its multi-config layout. The step's lines go to the run's summary and its logs upload as `win-cross-logs`. |
-| `build-vs` | Windows, MSVC 2022 | Builds core, the shared library, the surrogate and the app with the Visual Studio generator, which `release.yml` builds with (no sccache, Qt restored as `win-build` does and never saved). It needs the scope job and skips a docs-only change. Runs on pushes to `main`, the pull request to `main` and `dev`'s runs, and on another branch only with `-f vs_build=true`: its uncached build is CI's longest job, and a lane merges into `dev`, whose run builds it. |
+| `build-vs` | Windows, MSVC 2022 | Builds core, the shared library, the surrogate and the app with the Visual Studio generator, which `release.yml` builds with (no sccache, Qt restored as `win-build` does and never saved). It needs the scope job and skips a docs-only change. Runs on pushes to `main` and the pull request to `main`, and on another branch only with `-f vs_build=true`: its uncached build is CI's longest job, and the pull request builds it. |
 | `macos-build` (1/2, 2/2) | macOS (arm64), AppleClang | Builds the full app, then runs its half of ctest. The QML suites' link-state cases skip without the fake. A manual run's `macos_repeat` then runs the matching tests again until one fails (above). Its ctest's Python is a venv with pytest, so `PythonTest.*` run. `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. |
-| `win-coverage` (gtest, ctest-1, ctest-2) | Windows, MSVC 2022 | On pushes to `main` and on `dev`'s runs, and on another branch only with `-f coverage=true`, never pull requests: installs Qt as `win-build` does and OpenCppCoverage from its GitHub release (SHA-256 pinned), registers the fake DLL as a Pass-Thru device with three broken entries beside it, runs its leg of `scripts/coverage.sh` (`--part`: the gtest binaries, or one of two slices of ctest's other cases) and uploads the report to Codecov, which merges the three ([testing.md](testing.md#coverage)). |
+| `win-coverage` (gtest, ctest-1, ctest-2) | Windows, MSVC 2022 | On pushes to `main`, and on another branch only with `-f coverage=true`, never pull requests: installs Qt as `win-build` does and OpenCppCoverage from its GitHub release (SHA-256 pinned), registers the fake DLL as a Pass-Thru device with three broken entries beside it, runs its leg of `scripts/coverage.sh` (`--part`: the gtest binaries, or one of two slices of ctest's other cases) and uploads the report to Codecov, which merges the three ([testing.md](testing.md#coverage)). |
 | `linux-build` (1/2, 2/2) | Ubuntu, GCC | Builds the app, the bridge's and QML's tests (the `qt` label), `havne-cli` and the shared core, with Ninja and the mold linker, and runs its half of the Qt tests. The second shard brings up `vcan0` (the `vcan` and `can-isotp` modules load as installed on the hosted runners) and runs the Python package's vcan0 cases (`PythonTest.test_vcan`, `test_did_scan`, `test_isotp_fuzz`, selected by the `vcan` label) with `ECUIO_VCAN_REQUIRED=1` and `ECUIO_PYTEST_REQUIRED=1`, which no other job has both pytest and `vcan0` for; the first runs core's USDT probes under bpftrace (`tests/probe_trace.sh`) and the load test as on Windows. Installs QtGui's EGL and OpenGL runtime libraries, which `test_qml` loads. The Qt-free suites run in `core-and-tests` and `core-sanitizers`. |
 | `linux-appimage` | Ubuntu 22.04, GCC, on x86_64; Ubuntu 24.04 on the ARM runner (`ubuntu-24.04-arm`) | Builds the app in Release, dated by the commit, and packs it with `packaging/linux/make-appimage.sh` ([Linux: the AppImage](packaging.md#linux-the-appimage)), with `GLIBC_MAX` at the runner's glibc (2.35, 2.39; a file needing a later one fails it), printing its SHA-256, then uploads `havne-linux-x86_64` or `havne-linux-aarch64` (kept 14 days). On the oldest Ubuntu each kit builds on because an AppImage runs only where glibc is at least its build machine's: Qt's arm64 kit needs glibc 2.38. |
 | `linux-packages` | Ubuntu 22.04, GCC, on x86_64; Ubuntu 22.04 on the ARM runner (`ubuntu-22.04-arm`), as the release builds them | Builds the core packages twice under `reprotest` and fails on any difference, then installs and uses them (`tests/package_check.sh`, the second build with `GLIBC_MAX` 2.35: a binary needing a later glibc fails it), builds an SBOM from their component lists and validates it and `sbom.py`'s self-test document with `pyspdxtools`, and uploads `havne-core-linux-x86_64` or `havne-core-linux-aarch64` (kept 14 days) ([Linux: the core packages](packaging.md#linux-the-core-packages)). |

@@ -308,8 +308,10 @@ Keep commits terse: the subject line says what, a short body says why, and
 ## Pull requests
 
 1. Discuss anything non-trivial in an issue first.
-2. Branch from `main` (or `dev` if it has moved ahead), keep the diff small:
-   a PR that mixes refactors with behavior changes will be asked to split.
+2. Branch from `main`, one topic branch for each related batch of work, and
+   keep the diff small: a PR that mixes refactors with behavior changes will
+   be asked to split. Work that isn't finished merges behind a flag that is
+   off by default.
 3. Keep code comments to the minimum: none unless the code cannot say it
    (a trap, a constraint, a non-obvious reason), and then one line. Don't
    add file headers.
@@ -319,8 +321,8 @@ Keep commits terse: the subject line says what, a short body says why, and
    change taught a lesson. Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
    defs and the fakes' canned replies in `tests/fake_ecu.h`).
-5. Rebase onto the target branch before requesting review; merge commits are
-   squashed unless the history itself is the point.
+5. Rebase onto `main` before requesting review. PRs are squash-merged, so
+   the PR's title and description become the commit.
 
 PRs from forks get a human review; there is one maintainer, so allow time.
 
