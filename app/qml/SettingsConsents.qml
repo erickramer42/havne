@@ -41,13 +41,21 @@ ColumnLayout {
     onVisibleChanged: if (visible) Bridge.consent.refresh()
     Component.onCompleted: Bridge.consent.refresh()
 
+    onTalkingChanged: note = ""
+    Timer {
+        id: noteTimer
+        interval: 8000
+        onTriggered: root.note = ""
+    }
     Connections {
         target: Bridge.consent
         function onGiven(ok, words) {
             root.note = ok ? qsTr("Consent saved.") : qsTr("Consent not saved: %1").arg(words)
+            noteTimer.restart()
         }
         function onWithdrawn(ok, words) {
             root.note = ok ? qsTr("Consent withdrawn.") : qsTr("Consent not withdrawn: %1").arg(words)
+            noteTimer.restart()
         }
     }
 
@@ -106,12 +114,13 @@ ColumnLayout {
             ThemedButton {
                 objectName: "consentReview"
                 // A plugin with no publisher asks no consent: nothing to review
-                visible: !pluginRow.allowed && pluginRow.modelData.publisher !== ""
+                visible: pluginRow.modelData.publisher !== ""
                 compact: true
                 Layout.minimumWidth: Theme.touchTarget
-                text: qsTr("Review…")
+                text: pluginRow.allowed ? qsTr("Terms…") : qsTr("Review…")
                 enabled: !Bridge.consent.busy && !Bridge.connecting
-                Accessible.name: qsTr("Review %1").arg(pluginRow.modelData.name)
+                Accessible.name: pluginRow.allowed ? qsTr("Terms of %1").arg(pluginRow.modelData.name)
+                                                   : qsTr("Review %1").arg(pluginRow.modelData.name)
                 onClicked: root.host.reviewRequested(pluginRow.modelData.sha256)
             }
         }
@@ -143,8 +152,9 @@ ColumnLayout {
                 Label {
                     textFormat: Text.PlainText
                     objectName: "consentRecordWords"
-                    text: recordRow.modelData.file ? qsTr("Own file, allowed %1").arg(root.givenOn(recordRow.modelData))
-                                    : qsTr("%1, allowed %2").arg(recordRow.modelData.publisher).arg(root.givenOn(recordRow.modelData))
+                    text: (recordRow.modelData.file ? qsTr("Own file, allowed %1").arg(root.givenOn(recordRow.modelData))
+                                    : qsTr("%1, allowed %2").arg(recordRow.modelData.publisher).arg(root.givenOn(recordRow.modelData)))
+                          + qsTr(", fingerprint %1").arg(recordRow.modelData.fingerprintShort.toUpperCase())
                     color: Theme.textDim
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -158,8 +168,9 @@ ColumnLayout {
                 Layout.minimumWidth: Theme.touchTarget
                 text: qsTr("Withdraw")
                 enabled: !Bridge.consent.busy
-                Accessible.name: recordRow.modelData.file ? qsTr("Withdraw consent for %1").arg(recordRow.modelData.name)
-                                                          : qsTr("Withdraw consent for %1 %2").arg(recordRow.modelData.id).arg(recordRow.modelData.version)
+                Accessible.name: (recordRow.modelData.file ? qsTr("Withdraw consent for %1").arg(recordRow.modelData.name)
+                                                           : qsTr("Withdraw consent for %1 %2").arg(recordRow.modelData.id).arg(recordRow.modelData.version))
+                                 + qsTr(", fingerprint %1").arg(recordRow.modelData.fingerprintShort.toUpperCase())
                 onClicked: Bridge.consent.withdraw(recordRow.modelData.id, recordRow.modelData.fingerprint)
             }
         }

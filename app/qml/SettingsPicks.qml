@@ -138,7 +138,7 @@ Item {
                         variant: o.variant, profile: o.profile, mine: o.mine === true,
                         obd2: o.extends === "obd2", count: at >= 0 ? p.counts[at] : 0,
                         own: at >= 0 ? p.owns[at] : 0, replacedNames: at >= 0 ? p.replacedNames[at] : [],
-                        several: p.variants.length > 1,
+                        several: p.variants.length > 1, talks: p.conversation === true,
                         forCar: host.pickedVehicle !== null
                                 && (o.forThisCar === true || kept.indexOf(o.profile) >= 0
                                     || picks.indexOf(o.profile) >= 0),
@@ -175,7 +175,7 @@ Item {
     }
     // What a row reads, and whose it is
     function rowReads(r) {
-        const yours = r.mine ? qsTr(" · yours") : ""
+        const yours = (r.mine ? qsTr(" · yours") : "") + (r.talks ? qsTr(" · talks to modules") : "")
         if (!r.obd2)
             return (r.count === 1 ? qsTr("1 signal") : qsTr("%1 signals").arg(r.count)) + yours
         // A file on obd2 adds signals and replaces some of obd2's by name

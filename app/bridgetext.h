@@ -44,6 +44,25 @@ inline QString failureText(ecuio_status_t rc)
     return status + QStringLiteral(": ") + QString::fromUtf8(detail);
 }
 
+inline QString nrcWords(const char* name)
+{
+    QString out;
+    for (const QChar c : QString::fromLatin1(name)) {
+        if (c.isUpper()) {
+            out += QLatin1Char(' ');
+        }
+        out += c.toLower();
+    }
+    return out;
+}
+
+inline QString timeoutLine(bool refused)
+{
+    return refused ? QStringLiteral("Link: nothing left to read, the vehicle "
+                                    "refused every request")
+                   : QStringLiteral("Link: vehicle not responding");
+}
+
 // The activity log's numbers: an ID or count as 0x7E8, a byte as 0C.
 inline QString hexId(uint32_t v)
 {

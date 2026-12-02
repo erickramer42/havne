@@ -626,7 +626,7 @@ LiveViewKit {
             }
             return "no row " + name
         }
-        tryVerify(() => valueOf("DID F1FE") === "Refused: requestOutOfRange (7F 22 31)", 5000,
+        tryVerify(() => valueOf("DID F1FE") === "Refused: request out of range (7F 22 31)", 5000,
                   "DID F1FE says it was refused: " + valueOf("DID F1FE"))
         // 0x1234, in the locale's digits
         tryVerify(() => valueOf("DID 1E1C").replace(/[^0-9]/g, "") === "4660", 5000,
@@ -647,7 +647,7 @@ LiveViewKit {
         const label = findChild(name, "valueLabel")
         verify(!label.truncated, "the short form fits")
         page.width = 1000
-        tryVerify(() => valueOf("DID F1FE") === "Refused: requestOutOfRange (7F 22 31)", 5000,
+        tryVerify(() => valueOf("DID F1FE") === "Refused: request out of range (7F 22 31)", 5000,
                   "wide again, the words: " + valueOf("DID F1FE"))
     }
 
@@ -655,6 +655,8 @@ LiveViewKit {
         return [
             { tag: "quiet", state: "quiet", episodes: 0, code: 0,
               text: "Vehicle not responding: quiet bus; check the ignition" },
+            { tag: "refused", state: "refused", episodes: 0, code: 0,
+              text: "Nothing left to read: the vehicle refused every request" },
             { tag: "requests", state: "requests", episodes: 1, code: 10,
               text: "Requests failing: check the vehicle connection and ignition" },
             { tag: "fault", state: "fault", episodes: 3, code: 0,

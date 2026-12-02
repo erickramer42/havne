@@ -391,6 +391,7 @@ Page {
         // Ignition off reads as quiet on a bus that still acknowledges
         // (the first vehicle's did), so the hint goes here too
         case "quiet":    return qsTr("Vehicle not responding: quiet bus; check the ignition")
+        case "refused":  return qsTr("Nothing left to read: the vehicle refused every request")
         case "requests": return qsTr("Requests failing: check the vehicle connection and ignition")
         case "fault":    return episodes === 1 ? qsTr("Adapter fault: 1 episode, retrying with backoff")
                                                : qsTr("Adapter fault: %1 episodes, retrying with backoff").arg(episodes)

@@ -191,7 +191,9 @@ ApplicationWindow {
         if (screen.id === undefined)
             return
         reviewSha = sha
-        reviewScreen = JSON.parse(JSON.stringify(screen))
+        reviewScreen = Object.assign(JSON.parse(JSON.stringify(screen)), {
+            review: true,
+            reading: Bridge.consent.records.some(r => r.fingerprint === screen.fingerprint) })
     }
     // Allow or Decline (also Back and Escape). A review's Decline only
     // closes it; a connect's gives the bridge the answer

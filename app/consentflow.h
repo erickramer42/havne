@@ -113,6 +113,8 @@ public:
                                 const QString& version);
     static QString titleOf(uint32_t set, uint32_t part, const QString& name,
                            const QString& version);
+    static QString outcomeLine(const ecuio_channel_conversation_t& r,
+                               uint32_t& endsSeen, uint8_t& unlockSeen);
 
     // GUI thread, before the connect thread
     ConsentNeed needFor(const QString& uri, const QString& vehicleLabel);
@@ -199,6 +201,8 @@ private:
     bool m_vehicleNamed = false; // the security store's label was given
     uint32_t m_generations[ECUIO_MAX_CHANNELS] = {};
     bool m_asking[ECUIO_MAX_CHANNELS] = {};
+    uint8_t m_unlockSeen[ECUIO_MAX_CHANNELS] = {};
+    uint32_t m_endsSeen[ECUIO_MAX_CHANNELS] = {};
     QVariantList m_conversations;
     QString m_securityPath;
     std::atomic<Qt::HANDLE> m_unlockThread{nullptr};

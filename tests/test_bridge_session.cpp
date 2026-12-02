@@ -226,10 +226,9 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
         s.session_asked = 0x03;
         s.session = 0x01;
-        EXPECT_EQ(
-            SessionBridge::channelSessionText(s).toStdString(),
-            "ECU 0x7E8: refused the extended session (subFunctionNotSupported, "
-            "7F 10 12): reading in the default session");
+        EXPECT_EQ(SessionBridge::channelSessionText(s).toStdString(),
+                  "ECU 0x7E8: refused the extended session (sub function not "
+                  "supported, 7F 10 12): reading in the default session");
         s.session_nrc = 0x99;
         EXPECT_EQ(
             SessionBridge::channelSessionText(s).toStdString(),
@@ -264,7 +263,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         s.session_nrc = 0x7F;
         EXPECT_EQ(SessionBridge::channelSessionText(s).toStdString(),
                   "ECU 0x7E8: kept leaving the extended session "
-                  "(serviceNotSupportedInActiveSession, code 7F, 3 times "
+                  "(service not supported in active session, code 7F, 3 times "
                   "within 60 s): "
                   "reading in the default session");
         s.session_state = 9; /* a state this build doesn't know */
@@ -434,13 +433,30 @@ TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
 
 TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
 {
-    /* The state-string mapping, pinned session-free via the static
-     * helper. Covers all four link-health codes plus the forward-
-     * compatible fallback; QML's Theme keys colors and labels on
-     * these strings. */
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_OK), QStringLiteral("ok"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT), QStringLiteral("quiet"));
+    EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT, true),
+              QStringLiteral("refused"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_REQUEST_FAILED), QStringLiteral("requests"));
+    ecuio_channel_support_t some[2] = {};
+    const auto left = [&] {
+        return SessionBridge::nothingLeftAfterRefusals(some, 2);
+    };
+    EXPECT_FALSE(left()) << "no request at all";
+    some[0].requests = some[0].dropped = 2;
+    some[0].dropped_list[0].reason = ECUIO_DROP_NOT_SUPPORTED;
+    some[1].requests = 1;
+    EXPECT_FALSE(left());
+    some[1].dropped = 1;
+    EXPECT_TRUE(left());
+    some[0].dropped_list[0].reason = ECUIO_DROP_BITMAP;
+    EXPECT_FALSE(left()) << "a bitmap drop is no refusal";
+    some[0].dropped_list[0].reason = ECUIO_DROP_ACCESS;
+    some[1].open_reasons = ECUIO_MODULE_REASON_VISIT;
+    EXPECT_FALSE(left()) << "a visit is still asking";
+    some[1].open_reasons = 0;
+    some[1].flags = ECUIO_SUPPORT_CONVERSATION;
+    EXPECT_FALSE(left());
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_TRANSPORT_HARD_FAILURE), QStringLiteral("fault"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));

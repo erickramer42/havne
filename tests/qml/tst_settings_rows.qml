@@ -28,6 +28,7 @@ TestCase {
         verify(page, "Settings loads")
         compare(page.picksPart.rowReads(row({ obd2: false, count: 1 })), "1 signal")
         compare(page.picksPart.rowReads(row({ obd2: false, count: 3, mine: true })), "3 signals · yours")
+        compare(page.picksPart.rowReads(row({ obd2: false, count: 2, talks: true })), "2 signals · talks to modules")
     }
 
     function test_aRowOnObd2SaysWhatItAddsAndWhatItReplaces() {

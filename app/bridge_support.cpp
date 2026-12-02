@@ -203,6 +203,15 @@ void SessionBridge::pollChannelSupport()
     // Live says which signals their ECU refused, and with what (ADR-0051
     // section 3): the drops a negative reply made, by the defs they read
     if (changed) {
+        const bool nothing =
+            nothingLeftAfterRefusals(m_supportReports, m_channelCount);
+        if (nothing != m_nothingToAsk) {
+            m_nothingToAsk = nothing;
+            if (m_linkErrorCode == ECUIO_ERR_VEHICLE_TIMEOUT) {
+                logUnnoted(bridgetext::timeoutLine(nothing));
+                emit linkStateChanged();
+            }
+        }
         std::vector<int> noRoom;
         for (uint32_t c = 0; c < m_channelCount; ++c) {
             if ((m_supportReports[c].flags & ECUIO_SUPPORT_NO_ROOM) != 0) {
@@ -482,6 +491,28 @@ void SessionBridge::pollDefaultPick()
     }
 }
 
+bool BridgeFormats::nothingLeftAfterRefusals(
+    const ecuio_channel_support_t* reports, uint32_t count)
+{
+    constexpr uint16_t busy =
+        ECUIO_MODULE_REASON_CONVERSATION | ECUIO_MODULE_REASON_VISIT;
+    uint64_t requests = 0;
+    uint64_t dropped = 0;
+    bool refused = false;
+    for (uint32_t c = 0; c < count; ++c) {
+        const ecuio_channel_support_t& s = reports[c];
+        if ((s.flags & ECUIO_SUPPORT_CONVERSATION) != 0 ||
+            (s.open_reasons & busy) != 0) {
+            return false;
+        }
+        requests += s.requests;
+        dropped += s.dropped;
+        refused = refused ||
+                  (s.dropped > 0 && cli::refused_by_reply(s.dropped_list[0]));
+    }
+    return refused && requests != 0 && dropped >= requests;
+}
+
 /* One channel's "ECU 0x…:" line: what its supported-PID bitmaps list,
  * which requests left the rotation, and why, and whether its Service 01
  * requests carry several PIDs (ADR-0039 Appendix A): packing starting or
@@ -495,7 +526,7 @@ QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)
 QString BridgeFormats::refusalText(uint8_t service, uint8_t nrc)
 {
     const QString reply = refusalCode(service, nrc);
-    const QString name = QString::fromLatin1(cli::nrc_name(nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(nrc));
     return name.isEmpty() ? QStringLiteral("Refused: %1").arg(reply)
                           : QStringLiteral("Refused: %1 (%2)").arg(name, reply);
 }
@@ -632,7 +663,7 @@ QString BridgeFormats::channelSupportText(const ecuio_channel_support_t& s)
 QString BridgeFormats::channelSessionText(const ecuio_channel_support_t& s)
 {
     const QString ecu = QStringLiteral("ECU %1: ").arg(hexId(s.rx_id));
-    const QString name = QString::fromLatin1(cli::nrc_name(s.session_nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(s.session_nrc));
     switch (s.session_asked != 0 ? s.session_state
                                  : ECUIO_SESSION_STATE_NOT_ASKED) {
     case ECUIO_SESSION_STATE_ENTERED:

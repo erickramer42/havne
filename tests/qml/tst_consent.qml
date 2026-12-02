@@ -146,6 +146,16 @@ TestCase {
         compare(find(d, "consentDeclineLine").text,
                 "If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
         compare(find(d, "consentWithdrawLine").text, "You can withdraw this in Settings, under Plugins.")
+        verify(find(d, "consentAllow").visible)
+        // Opened from Settings: no connect is pending, and an allowed plugin is read-only
+        const r = wide(screen({ review: true }))
+        verify(find(r, "consentDeclineLine").text.indexOf("nothing changes") >= 0)
+        verify(!find(r, "consentWithdrawLine").visible)
+        const t = wide(screen({ review: true, reading: true }))
+        compare(find(t, "consentDecline").text, "Close")
+        compare(find(t, "consentTitle").text, "You allowed this plugin to talk to your car")
+        verify(!find(t, "consentAllow").visible)
+        verify(!find(t, "consentDeclineLine").visible)
     }
 
     // A text with markup is shown as the characters it holds
