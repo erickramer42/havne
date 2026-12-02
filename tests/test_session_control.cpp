@@ -7,6 +7,7 @@
 #include "../core/src/request_engine.h"
 #include "../core/src/request_setup.h"
 #include "../core/src/uri_query.h"
+#include "case_rows.h"
 
 #include <cstring>
 #include <functional>
@@ -138,9 +139,9 @@ void uds_engine(ecuio_request_engine* e, uint32_t channels = 1)
     }
 }
 
-} // namespace
+CASE_ROWS(several_held, case_rows::None);
 
-TEST(SessionControlTest, OnlyTheExtendedSessionIsEntered)
+CASE_ROW(several_held, only_the_extended_session_is_entered, no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -153,9 +154,8 @@ TEST(SessionControlTest, OnlyTheExtendedSessionIsEntered)
     EXPECT_EQ(e.chans[0].session_asked, 0x03);
 }
 
-/* The engine's own check, whatever reached its state: a session the
- * allow-list refuses is never sent, and the channel reads in default */
-TEST(SessionControlTest, TheEngineNeverSendsASessionItsListRefuses)
+CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
+         no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -174,7 +174,8 @@ TEST(SessionControlTest, TheEngineNeverSendsASessionItsListRefuses)
     EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
 }
 
-TEST(SessionControlTest, ARefusalReadsOnInTheDefaultSessionWithItsCode)
+CASE_ROW(several_held, a_refusal_reads_on_in_the_default_session_with_its_code,
+         no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -189,7 +190,6 @@ TEST(SessionControlTest, ARefusalReadsOnInTheDefaultSessionWithItsCode)
     EXPECT_EQ(count_of(sent, {0x10, 0x03}), 1u);
     EXPECT_GE(count_of(sent, {0x22, kDid >> 8, kDid & 0xFF}), 2u);
     EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_REFUSED);
-    /* a refusal stands: a recovery doesn't ask again */
     ecuio_engine_rescan(&e);
     sent = steps(&e, 0, &now, std::ref(ecu), 10);
     EXPECT_EQ(count_of(sent, {0x10, 0x03}), 0u);
@@ -197,7 +197,7 @@ TEST(SessionControlTest, ARefusalReadsOnInTheDefaultSessionWithItsCode)
     EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
 }
 
-TEST(SessionControlTest, KeepaliveIsHeldToItsBounds)
+CASE_ROW(several_held, keepalive_is_held_to_its_bounds, no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -208,7 +208,8 @@ TEST(SessionControlTest, KeepaliveIsHeldToItsBounds)
     EXPECT_LT(ECUIO_ENGINE_KEEPALIVE_MAX_US, ECUIO_ENGINE_S3_US);
 }
 
-TEST(SessionControlTest, AScannedDidRefusedForALostSessionIsAskedAgain)
+CASE_ROW(several_held, a_scanned_did_refused_for_a_lost_session_is_asked_again,
+         no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -216,7 +217,6 @@ TEST(SessionControlTest, AScannedDidRefusedForALostSessionIsAskedAgain)
     e.scan_first = true;
     Ecu ecu;
     int64_t now = 0;
-    /* entered, then the rotation's DID answered */
     ASSERT_TRUE(is(step(&e, 0, &now, std::ref(ecu)), {0x10, 0x03}));
     e.chans[0].session_fresh = false; /* as after another positive reply */
     bool lost = true;
@@ -237,10 +237,8 @@ TEST(SessionControlTest, AScannedDidRefusedForALostSessionIsAskedAgain)
     EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
 }
 
-/* The close's wait for a request still out: its deadline, never past the
- * engine's wait from the close's start, a 78 extending nothing; a
- * channel not leaving, or with nothing out, adds nothing */
-TEST(SessionControlTest, TheClosesWaitIsTheRequestsDeadlineWithinItsBound)
+CASE_ROW(several_held,
+         the_closes_wait_is_the_requests_deadline_within_its_bound, no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e, 2);
@@ -273,8 +271,6 @@ TEST(SessionControlTest, TheClosesWaitIsTheRequestsDeadlineWithinItsBound)
         << "the bound, whatever the 78 says";
 }
 
-namespace {
-
 /* ecuio_request_param over one key=value */
 bool param(const char* text, request_params* p, const char** wanted)
 {
@@ -288,9 +284,8 @@ bool param(const char* text, request_params* p, const char** wanted)
     return ecuio_request_param(q, p, wanted);
 }
 
-} // namespace
-
-TEST(SessionControlTest, TheUriTakesTheDefaultOrTheExtendedSessionOnly)
+CASE_ROW(several_held, the_uri_takes_the_default_or_the_extended_session_only,
+         no_fixture)
 {
     const char* wanted = nullptr;
     request_params p;
@@ -322,11 +317,8 @@ TEST(SessionControlTest, TheUriTakesTheDefaultOrTheExtendedSessionOnly)
     }
 }
 
-namespace {
-
-} // namespace
-
-TEST(SessionControlTest, LossesFurtherApartThanTheWindowNeverAbandonIt)
+CASE_ROW(several_held, losses_further_apart_than_the_window_never_abandon_it,
+         no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -336,8 +328,6 @@ TEST(SessionControlTest, LossesFurtherApartThanTheWindowNeverAbandonIt)
     (void)steps(&e, 0, &now, std::ref(ecu), 4);
     const uint8_t lost[3] = {0x7F, 0x22, 0x7F};
     for (uint32_t i = 0; i < 2 * ECUIO_SESSION_LOSSES_MAX; ++i) {
-        /* a read answered, then one refused for a lost session, then the
-         * session entered again: one loss a window */
         now += ECUIO_ENGINE_LOSS_WINDOW_US / 2 + kMs;
         e.chans[0].last_sent_us = now; /* a keepalive kept it meanwhile */
         (void)steps(&e, 0, &now, std::ref(ecu), 3);
@@ -356,7 +346,7 @@ TEST(SessionControlTest, LossesFurtherApartThanTheWindowNeverAbandonIt)
     EXPECT_EQ(e.chans[0].session_lost, 2 * ECUIO_SESSION_LOSSES_MAX);
 }
 
-TEST(SessionControlTest, TheCountsStopAt65535)
+CASE_ROW(several_held, the_counts_stop_at_65535, no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e);
@@ -379,7 +369,7 @@ TEST(SessionControlTest, TheCountsStopAt65535)
     EXPECT_EQ(s.session_lost, 65535);
 }
 
-TEST(SessionControlTest, TheReportNamesEachChannelsSession)
+CASE_ROW(several_held, the_report_names_each_channels_session, no_fixture)
 {
     static ecuio_request_engine e;
     uds_engine(&e, 2);
@@ -416,8 +406,6 @@ TEST(SessionControlTest, TheReportNamesEachChannelsSession)
     EXPECT_EQ(s.session_entries, 0);
     EXPECT_EQ(s.flags & ECUIO_SUPPORT_EXTENDED, 0u);
 }
-
-namespace {
 
 /* D1A0 to D1AF: refused 7F 22 7F in either session */
 constexpr uint16_t kHeldDid = 0xD1A0;
@@ -460,12 +448,9 @@ int index_of(const ecuio_request_engine& e, uint16_t did)
     return -1;
 }
 
-} // namespace
+CASE_ROWS(did_refused, case_rows::None);
 
-/* A DID the module refuses 7F in the session while its other DIDs answer
- * there: the DID's own answer, not a lost session. It costs one re-entry,
- * whose loss is given back, and drops alone; the session stands. */
-TEST(SessionControlTest, ADidRefusedInTheSessionIsDroppedAlone)
+CASE_ROW(did_refused, a_did_refused_in_the_session_is_dropped_alone, no_fixture)
 {
     static ecuio_request_engine e;
     rotation_engine(&e, {kDid, kExtDid, kHeldDid});
@@ -489,7 +474,6 @@ TEST(SessionControlTest, ADidRefusedInTheSessionIsDroppedAlone)
     EXPECT_EQ(e.requests[index_of(e, kDid)].dropped, 0);
     EXPECT_EQ(e.requests[index_of(e, kExtDid)].dropped, 0);
     EXPECT_EQ(count_of(sent, {0x22, kHeldDid >> 8, kHeldDid & 0xFF}), 2u);
-    /* the extended-only DID still reads in the session */
     EXPECT_GE(count_of(sent, {0x22, kExtDid >> 8, kExtDid & 0xFF}), 20u);
     ecuio_channel_support_t s;
     ecuio_engine_support(&e, 0, &s);
@@ -497,10 +481,8 @@ TEST(SessionControlTest, ADidRefusedInTheSessionIsDroppedAlone)
     EXPECT_EQ(s.session_lost, 0u);
 }
 
-/* The session-loss rule stands for a module whose reads all refuse once
- * it leaves the session: the same DID refused at each loss, but answered
- * after each re-entry, is a loss each time, and the bound abandons it */
-TEST(SessionControlTest, AModuleWhoseReadsAllRefuseStillFallsBack)
+CASE_ROW(did_refused, a_module_whose_reads_all_refuse_still_falls_back,
+         no_fixture)
 {
     static ecuio_request_engine e;
     constexpr uint16_t kA = 0xD110;
@@ -508,9 +490,6 @@ TEST(SessionControlTest, AModuleWhoseReadsAllRefuseStillFallsBack)
     constexpr uint16_t kC = 0xD112;
     rotation_engine(&e, {kA, kB, kC});
     ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    /* in the session, out of it after three reads: with three DIDs in
-     * turn and the refused one asked first once back in, A is the read
-     * refused each time, and answered in between */
     bool in = false;
     int answered = 0;
     const Responder leaves = [&](const Bytes& q) -> Bytes {
@@ -539,10 +518,9 @@ TEST(SessionControlTest, AModuleWhoseReadsAllRefuseStillFallsBack)
     EXPECT_EQ(e.chans[0].session_lost, ECUIO_SESSION_LOSSES_MAX - 1);
 }
 
-/* With the probe off nothing drops: the DID kept to another session is
- * asked on in each sweep, its own answer each time, and its loss is given
- * back once, never again for a later loss */
-TEST(SessionControlTest, ADidRefusedInTheSessionWithTheProbeOffCostsOneEntry)
+CASE_ROW(did_refused,
+         a_did_refused_in_the_session_with_the_probe_off_costs_one_entry,
+         no_fixture)
 {
     static ecuio_request_engine e;
     rotation_engine(&e, {kDid, kHeldDid});
@@ -568,10 +546,7 @@ TEST(SessionControlTest, ADidRefusedInTheSessionWithTheProbeOffCostsOneEntry)
     EXPECT_EQ(e.chans[0].session_lost, 1u);
 }
 
-/* As many held DIDs as the bound, each between answered ones: each is
- * asked again first once back in, so each drops alone before the next
- * refusal can add to the window's losses */
-TEST(SessionControlTest, SeveralHeldDidsEachDropAlone)
+CASE_ROW(several_held, several_held_dids_each_drop_alone, no_fixture)
 {
     static ecuio_request_engine e;
     rotation_engine(
@@ -598,10 +573,14 @@ TEST(SessionControlTest, SeveralHeldDidsEachDropAlone)
     }
 }
 
-/* A focus's sweep counts each row once: the read a lost session refused
- * and the one asked again after the entry are one ask, so the sweep
- * holds until the row after it has been asked too */
-TEST(SessionControlTest, AReadAskedAgainAfterAnEntryCountsOnceTowardTheSweep)
+TEST(SessionControlTest, SeveralHeldDidsEachDropAlone)
+{
+    CASE_ROWS_RUN(several_held);
+}
+
+CASE_ROW(did_refused,
+         a_read_asked_again_after_an_entry_counts_once_toward_the_sweep,
+         no_fixture)
 {
     static ecuio_request_engine e;
     rotation_engine(&e, {0xD110, 0xD111, 0xD112});
@@ -634,3 +613,10 @@ TEST(SessionControlTest, AReadAskedAgainAfterAnEntryCountsOnceTowardTheSweep)
     EXPECT_TRUE(is(sent[3], {0x22, 0xD1, 0x12}));
     EXPECT_EQ(e.chans[0].session_lost, 1u);
 }
+
+TEST(SessionControlTest, ADidRefusedInTheSessionIsDroppedAlone)
+{
+    CASE_ROWS_RUN(did_refused);
+}
+
+} // namespace

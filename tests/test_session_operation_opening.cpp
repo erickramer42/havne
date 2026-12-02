@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
 
@@ -15,32 +16,16 @@ using kernel_test::Kernel;
 using session_operation::Answer;
 using session_operation::Bench;
 using session_operation::conversation_of;
+using session_operation::from_default;
+using session_operation::kernel_made;
 using session_operation::made;
 using session_operation::PlanShape;
+using session_operation::sim_kernel;
 using session_operation::TempStore;
 
 const Bytes kEntry = {0x10, 0x02};
 const Bytes kLeave = {0x10, 0x01};
 const Bytes kSeed = {0x27, 0x01};
-
-conversation_test::Made kernel_made(const Kernel& k)
-{
-    conversation_test::Made m = made();
-    m.operations = k.json();
-    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
-                    conversation_test::base64(k.blob) + "\"}";
-    return m;
-}
-
-/* A kernel read the simulated ECU serves, its helper the sim's own */
-Kernel sim_kernel(const std::string& plan_extra = "")
-{
-    Kernel k;
-    k.blob.resize(2000);
-    EXPECT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
-    k.plan_extra = plan_extra;
-    return k;
-}
 
 /* The engine ECU as the sim's bootloader (boot=), its numbers the case's */
 void boot(Bench& b, uint32_t burst, int64_t switch_us)
@@ -91,22 +76,10 @@ PlanShape programming_plan(const std::string& extra = "")
     return p;
 }
 
-conversation_test::Made from_default(const PlanShape& plan, uint8_t flip = 0)
-{
-    session_operation::GuestShape g;
-    g.begin = 0;
-    g.flip = flip;
-    return made(g, plan);
-}
+CASE_ROWS(programming_run, Bench);
 
-} // namespace
-
-/* The conversation's extended session is the run's from its start: the
- * engine neither keeps nor enters it before the run's own entry, and the
- * level is unlocked in the run's session */
-TEST(SessionOperationTest, AProgrammingRunTakesTheConversationsSession)
+CASE_ROW(programming_run, a_programming_run_takes_the_conversations_session, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     ASSERT_NO_FATAL_FAILURE(
         b.start(kernel_made(sim_kernel(R"(, "settle_ms": 3000)"))));
@@ -127,10 +100,8 @@ TEST(SessionOperationTest, AProgrammingRunTakesTheConversationsSession)
         << "the settle a floor";
 }
 
-/* A module still switching drops the 10 02 sent into it: the entry is
- * sent again each time its wait runs out, until its answer or the plan's
- * entry_wait_ms; once only, by default */
-TEST(SessionOperationTest, TheEntryIsSentAgainUntilTheModuleAnswers)
+CASE_ROW(programming_run, the_entry_is_sent_again_until_the_module_answers,
+         fixture)
 {
     const struct {
         const char* extra;
@@ -173,9 +144,7 @@ TEST(SessionOperationTest, TheEntryIsSentAgainUntilTheModuleAnswers)
     EXPECT_EQ(count_of(b.sent, kEntry), 3u) << "two unanswered, then the 50 02";
 }
 
-/* A module that switches only for a sustained burst refuses the 10 02
- * after one 10 82, and takes it after the burst the plan declares */
-TEST(SessionOperationTest, ABurstSwitchesAModuleThatWantsOne)
+CASE_ROW(programming_run, a_burst_switches_a_module_that_wants_one, fixture)
 {
     const struct {
         const char* functional;
@@ -216,8 +185,8 @@ TEST(SessionOperationTest, ABurstSwitchesAModuleThatWantsOne)
     }
 }
 
-/* Once the 50 02 gives P2*, a 78 is waited for that long */
-TEST(SessionOperationTest, APendingAnswerIsWaitedForTheModulesP2Star)
+CASE_ROW(programming_run, a_pending_answer_is_waited_for_the_modules_p2_star,
+         fixture)
 {
     const struct {
         uint8_t star_hi;
@@ -372,9 +341,8 @@ TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
     }
 }
 
-/* A run stopped while its seed is out lets the attempt's end settle the
- * mark, a held delay's end too */
-TEST(SessionOperationTest, ARunStoppedWithItsSeedOutSettlesTheMarkOnce)
+CASE_ROW(programming_run, a_run_stopped_with_its_seed_out_settles_the_mark_once,
+         fixture)
 {
     TempStore file("session_operation_seed_out.json");
     Bench b;
@@ -396,9 +364,9 @@ TEST(SessionOperationTest, ARunStoppedWithItsSeedOutSettlesTheMarkOnce)
     EXPECT_EQ(bound->box.posted.load(), 1u) << "no mark left pending";
 }
 
-/* A run request answered 7F xx 21 goes again as it was, until its
- * answer or the ceiling */
-TEST(SessionOperationTest, ABusyAnswerIsWaitedOutAndSentAgain)
+CASE_ROWS(busy_answer, Bench);
+
+CASE_ROW(busy_answer, a_busy_answer_is_waited_out_and_sent_again, fixture)
 {
     const struct {
         const char* extra;
@@ -423,11 +391,8 @@ TEST(SessionOperationTest, ABusyAnswerIsWaitedOutAndSentAgain)
     }
 }
 
-/* Each busy answer is waited for afresh, and the same bytes go again: a
- * 36's counter unchanged */
-TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
+CASE_ROW(busy_answer, each_busy_answer_has_its_own_ceiling, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     ASSERT_NO_FATAL_FAILURE(
         b.start(kernel_made(sim_kernel(R"(, "retry_ms": 50)"))));
@@ -464,11 +429,8 @@ TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
         << "the second busy answer past one ceiling from the first";
 }
 
-/* The arming pass is the hold's: a conversation's poll due in it never
- * goes */
-TEST(SessionOperationTest, AConversationsPollDueAtTheStartNeverGoes)
+CASE_ROW(busy_answer, a_conversations_poll_due_at_the_start_never_goes, b)
 {
-    Bench b;
     session_operation::GuestShape g;
     g.polls = true;
     ASSERT_NO_FATAL_FAILURE(b.start(made(g, PlanShape{})));
@@ -483,11 +445,13 @@ TEST(SessionOperationTest, AConversationsPollDueAtTheStartNeverGoes)
         << "none while the run holds the module";
 }
 
-/* An extended run's session lost under the hold ends the run: entering it
- * again would lock the level */
-TEST(SessionOperationTest, AnExtendedSessionLostMidRunEndsIt)
+TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
 {
-    Bench b;
+    CASE_ROWS_RUN(busy_answer);
+}
+
+CASE_ROW(programming_run, an_extended_session_lost_mid_run_ends_it, b)
+{
     PlanShape plan;
     plan.upload = false;
     ASSERT_NO_FATAL_FAILURE(b.start(made({}, plan)));
@@ -501,3 +465,10 @@ TEST(SessionOperationTest, AnExtendedSessionLostMidRunEndsIt)
               0u)
         << "none while the run holds the module";
 }
+
+TEST(SessionOperationTest, AProgrammingRunTakesTheConversationsSession)
+{
+    CASE_ROWS_RUN(programming_run);
+}
+
+} // namespace

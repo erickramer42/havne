@@ -2,12 +2,13 @@
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327SessionTest (test_elm327)
 
+#include "case_rows.h"
 #include "test_elm327_support.h"
 
-/* The caller's word over ELM327 (ADR-0038's appendix of 2026-11-01): at
- * the fake's running engine and 0 km/h, 01 0D goes after 01 0C and 04
- * clears; moving, nothing goes until the word on a moving vehicle too */
-TEST_F(Elm327SessionTest, AClearWithTheCallersWordSendsAtARunningEngine)
+CASE_ROWS(clear_sends04, fake_elm327::installed);
+
+CASE_ROW(clear_sends04, a_clear_with_the_callers_word_sends_at_a_running_engine,
+         fixture)
 {
     for (const int kmh : {-1, 48}) {
         SCOPED_TRACE(kmh < 0 ? "standing" : "moving");
@@ -58,10 +59,7 @@ TEST_F(Elm327SessionTest, AClearWithTheCallersWordSendsAtARunningEngine)
     }
 }
 
-/* ADR-0038 over ELM327: with the engine stopped, a clear sends 04 once,
- * with no count digit, after the engine speed, and the report read again
- * is the fake's cleared one; with it running, no 04 goes out */
-TEST_F(Elm327SessionTest, AClearSends04OnlyWithTheEngineStopped)
+CASE_ROW(clear_sends04, a_clear_sends_04_only_with_the_engine_stopped, fixture)
 {
     for (const bool off : {false, true}) {
         SCOPED_TRACE(off ? "engine off" : "engine running");
@@ -121,10 +119,7 @@ TEST_F(Elm327SessionTest, AClearSends04OnlyWithTheEngineStopped)
     fake_ecu::reset_diagnostics();
 }
 
-/* ADR-0065: a clear asked of a module past the fourth reaches the
- * worker: the module answers no OBD service, so its gate ends the clear
- * there with nothing cleared */
-TEST_F(Elm327SessionTest, AClearReachesAModulePastTheFourth)
+CASE_ROW(clear_sends04, a_clear_reaches_a_module_past_the_fourth, fixture)
 {
     SixModules modules;
     fake_ecu::reset_diagnostics();
@@ -156,6 +151,11 @@ TEST_F(Elm327SessionTest, AClearReachesAModulePastTheFourth)
         << "the module refuses every OBD service: nothing sent";
     EXPECT_EQ(fake_ecu::diagnostics().clears, 0u);
     fake_ecu::reset_diagnostics();
+}
+
+TEST_F(Elm327SessionTest, AClearSends04OnlyWithTheEngineStopped)
+{
+    CASE_ROWS_RUN(clear_sends04);
 }
 
 /* ISO-TP's longest message, 4095 bytes in 586 frame lines, arrives as

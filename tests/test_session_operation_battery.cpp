@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <gtest/gtest.h>
@@ -15,9 +16,10 @@ constexpr uint32_t kVolts = ECUIO_OPERATION_CHECK_VOLTS;
 constexpr uint32_t kSpeeds =
     ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH;
 
-TEST(SessionOperationTest, TheBatteryIsReadAtTheStartAndThroughTheRun)
+CASE_ROWS(battery_read, Bench);
+
+CASE_ROW(battery_read, the_battery_is_read_at_the_start_and_through_the_run, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery = [](uint32_t nth) { return nth == 1 ? 12600u : 12350u; };
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
@@ -37,7 +39,8 @@ TEST(SessionOperationTest, TheBatteryIsReadAtTheStartAndThroughTheRun)
     }
 }
 
-TEST(SessionOperationTest, ALowOrHighBatteryAtTheStartWarnsAndTheRunGoesOn)
+CASE_ROW(battery_read,
+         a_low_or_high_battery_at_the_start_warns_and_the_run_goes_on, fixture)
 {
     const struct {
         uint32_t mv;
@@ -62,9 +65,8 @@ TEST(SessionOperationTest, ALowOrHighBatteryAtTheStartWarnsAndTheRunGoesOn)
     }
 }
 
-/* Under 11.0 V through a dump warns and the read goes on; 11.0 V itself
- * warns nothing */
-TEST(SessionOperationTest, ADropUnderElevenVoltsWarnsAndTheReadGoesOn)
+CASE_ROW(battery_read, a_drop_under_eleven_volts_warns_and_the_read_goes_on,
+         fixture)
 {
     for (const uint32_t low : {10999u, 11000u}) {
         Bench b;
@@ -96,9 +98,8 @@ TEST(SessionOperationTest, ADropUnderElevenVoltsWarnsAndTheReadGoesOn)
     }
 }
 
-TEST(SessionOperationTest, ALinePastTheLogsRoomIsLost)
+CASE_ROW(battery_read, a_line_past_the_logs_room_is_lost, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery = [](uint32_t nth) { return nth < 2 ? 12600u : 10999u; };
     ecuio_run_lines& l = b.s->run_lines;
@@ -113,10 +114,8 @@ TEST(SessionOperationTest, ALinePastTheLogsRoomIsLost)
               0u);
 }
 
-/* The start's reading warns at any voltage: the run's own readings judge */
-TEST(SessionOperationTest, AStartUnderTheFloorOnlyWarns)
+CASE_ROW(battery_read, a_start_under_the_floor_only_warns, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery = [](uint32_t nth) { return nth == 1 ? 10900u : 12600u; };
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
@@ -126,7 +125,7 @@ TEST(SessionOperationTest, AStartUnderTheFloorOnlyWarns)
     EXPECT_EQ(v.volts_min_mv, 10900u);
 }
 
-TEST(SessionOperationTest, NoAdapterReadingAsksTheEngineModulesOwn)
+CASE_ROW(battery_read, no_adapter_reading_asks_the_engine_modules_own, fixture)
 {
     struct Row {
         bool source;
@@ -157,13 +156,8 @@ TEST(SessionOperationTest, NoAdapterReadingAsksTheEngineModulesOwn)
     }
 }
 
-/* The checks wait for the adapter's answer before they judge whether
- * the module is asked its own */
-/* A module that doesn't list 42 isn't asked it; the run goes on with no
- * voltage at all */
-TEST(SessionOperationTest, NoReadingAnywhereLetsTheRunGoOn)
+CASE_ROW(battery_read, no_reading_anywhere_lets_the_run_go_on, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery_source = false;
     b.script = [](const Bytes& q, size_t, Answer* a) {
@@ -181,6 +175,11 @@ TEST(SessionOperationTest, NoReadingAnywhereLetsTheRunGoOn)
     for (const Bytes& q : b.sent) {
         EXPECT_NE(q, (Bytes{0x01, 0x42}));
     }
+}
+
+TEST(SessionOperationTest, TheBatteryIsReadAndAnyDropOnlyWarnsADump)
+{
+    CASE_ROWS_RUN(battery_read);
 }
 
 } // namespace

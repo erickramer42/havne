@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "operation_journal.h"
 
@@ -52,8 +53,6 @@ bool flushed(const journal_writer& j)
     return j.flushed() == j.posted();
 }
 
-} // namespace
-
 TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
 {
     journal_mark m;
@@ -91,9 +90,10 @@ TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
     EXPECT_NE(t.find("\"sectors\": []\n}"), std::string::npos);
 }
 
-TEST(OperationJournalTest, ItIsWrittenAheadAndReadsBackUnfinished)
+CASE_ROWS(own_restore, Folder);
+
+CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
 {
-    Folder f("-journal");
     const std::string folder = f.path.u8string();
     std::string why;
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
@@ -130,9 +130,8 @@ TEST(OperationJournalTest, ItIsWrittenAheadAndReadsBackUnfinished)
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
-TEST(OperationJournalTest, AFailedWriteIsTold)
+CASE_ROW(own_restore, a_failed_write_is_told, f)
 {
-    Folder f("-journal-fail");
     const std::string folder = f.path.u8string();
     std::string why;
     ecuio_operation::journal_test_fail_at = 1;
@@ -159,9 +158,8 @@ TEST(OperationJournalTest, AFailedWriteIsTold)
     EXPECT_FALSE(none.open(folder + "/no-such-folder", head_of(), &why));
 }
 
-TEST(OperationJournalTest, AJournalNoHavneReadsIsTakenAsMidFlash)
+CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
 {
-    Folder f("-journal-odd");
     const std::string folder = f.path.u8string();
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     for (const char* text :
@@ -181,9 +179,8 @@ TEST(OperationJournalTest, AJournalNoHavneReadsIsTakenAsMidFlash)
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
-TEST(OperationJournalTest, ARestoresSourceReadsBackAndAnOddOneDoesnt)
+CASE_ROW(own_restore, a_restores_source_reads_back_and_an_odd_one_doesnt, f)
 {
-    Folder f("-journal-restore");
     const std::string folder = f.path.u8string();
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     journal_mark m;
@@ -218,9 +215,8 @@ TEST(OperationJournalTest, ARestoresSourceReadsBackAndAnOddOneDoesnt)
     }
 }
 
-TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
+CASE_ROW(own_restore, an_own_restore_reads_back_and_an_odd_one_doesnt, f)
 {
-    Folder f("-journal-own");
     const std::string folder = f.path.u8string();
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     journal_mark m;
@@ -259,9 +255,8 @@ TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
     }
 }
 
-TEST(OperationJournalTest, TheModulesIdentifiersReadBackAndOddOnesDont)
+CASE_ROW(own_restore, the_modules_identifiers_read_back_and_odd_ones_dont, f)
 {
-    Folder f("-journal-ident");
     const std::string folder = f.path.u8string();
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     journal_mark m;
@@ -325,9 +320,8 @@ TEST(OperationJournalTest, TheModulesIdentifiersReadBackAndOddOnesDont)
     }
 }
 
-TEST(OperationJournalTest, AStateItDoesntKnowRefusesTheNextFlash)
+CASE_ROW(own_restore, a_state_it_doesnt_know_refuses_the_next_flash, f)
 {
-    Folder f("-journal-state");
     const std::string folder = f.path.u8string();
     std::ofstream(journal_path(folder, 0x7E8), std::ios::binary)
         << R"({"havne_journal": 1, "state": "erasing"})";
@@ -337,9 +331,8 @@ TEST(OperationJournalTest, AStateItDoesntKnowRefusesTheNextFlash)
                    "Havne reads: the module may be mid-flash");
 }
 
-TEST(OperationJournalTest, AClosedWritersLaterRemoveKeepsTheFile)
+CASE_ROW(own_restore, a_closed_writers_later_remove_keeps_the_file, f)
 {
-    Folder f("-journal-kept");
     const std::string folder = f.path.u8string();
     std::string why;
     journal_writer j;
@@ -351,9 +344,9 @@ TEST(OperationJournalTest, AClosedWritersLaterRemoveKeepsTheFile)
     EXPECT_TRUE(std::ifstream(journal_path(folder, 0x7E8)).good());
 }
 
-TEST(OperationJournalTest, AnOpenThatFailsNeverRemovesAJournalLeftWriting)
+CASE_ROW(own_restore, an_open_that_fails_never_removes_a_journal_left_writing,
+         folder)
 {
-    Folder folder;
     journal_mark m;
     m.state = journal_state::writing;
     m.erased = 1;
@@ -376,4 +369,11 @@ TEST(OperationJournalTest, AnOpenThatFailsNeverRemovesAJournalLeftWriting)
     }
     EXPECT_TRUE(refused);
     EXPECT_TRUE(opened);
+}
+
+} // namespace
+
+TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)
+{
+    CASE_ROWS_RUN(own_restore);
 }

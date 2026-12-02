@@ -1,6 +1,7 @@
 // File/layer: tests/test_core_demo_pids.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
@@ -23,10 +24,10 @@ void see_one(const ecuio_value_batch_t* batch, void* user)
     }
 }
 
-/* A clear on the demo car zeroes what it counts since a clear in its
- * Service 01 values, as its diagnostics report does: the distance with
- * the MIL on reads the fakes' 42 km before and 0 after */
-TEST(CoreTest, TheDemoCarsCountsSinceAClearFollowTheClear)
+CASE_ROWS(demo_cars, case_rows::None);
+
+CASE_ROW(demo_cars, the_demo_cars_counts_since_a_clear_follow_the_clear,
+         no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo?profile=obd2", &s), ECUIO_OK);
@@ -106,9 +107,7 @@ uint16_t pid_id(uint8_t pid, uint8_t field = 0)
     return static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(pid, field));
 }
 
-/* Diagnostics: the counts since a clear, the fakes' before one and 0
- * after, as the diagnostics report says */
-TEST(MockPidsTest, TheDiagnosticsGroupFollowsAClear)
+CASE_ROW(demo_cars, the_diagnostics_group_follows_a_clear, no_fixture)
 {
     const DemoReplies before(kDrivingTicks);
     EXPECT_EQ(before.at(pid_id(0x21)), 42.0);
@@ -121,6 +120,11 @@ TEST(MockPidsTest, TheDiagnosticsGroupFollowsAClear)
                               uint8_t{0x4D}, uint8_t{0x4E}}) {
         EXPECT_EQ(after.at(pid_id(pid)), 0.0) << std::hex << int(pid);
     }
+}
+
+TEST(CoreTest, TheDemoCarsCountsSinceAClearFollowTheClear)
+{
+    CASE_ROWS_RUN(demo_cars);
 }
 
 /* A profile with no Service 01 signal learns nothing and lists none:
@@ -186,99 +190,98 @@ TEST(CoreTest, AComputedSignalWithAnAbsentInputIsAbsentToo)
     ecuio_session_destroy(session);
 }
 
-
-/* ADR-0039 Appendix A: a Service 01 reply carrying several PIDs decodes
- * record by record, each def once, in the order the ECU sent them; one
- * that won't split decodes its first record and is counted; a frame on
- * an ID no Service 01 def listens on is never split */
 TEST(CoreTest, APackedReplyDecodesEachRecord)
 {
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
-        ECUIO_OK);
-    ValuesCapture cap;
-    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
-              ECUIO_OK);
-    EXPECT_EQ(unsplit(session), 0u);
+    {
+        SCOPED_TRACE("a packed reply decodes each record");
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(
+            ecuio_session_create("mock://p?profile=obd2&diagnose=0", &session),
+            ECUIO_OK);
+        ValuesCapture cap;
+        ASSERT_EQ(
+            ecuio_register_values_callback(session, values_capture_cb, &cap),
+            ECUIO_OK);
+        EXPECT_EQ(unsplit(session), 0u);
 
-    const ecuio_frame_t packed = value_frame(
-        ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x0D, 0x32, 0x0C, 0x1A, 0xF8, 0x05, 0x5A});
-    ecuio_session_dispatch_callbacks(session, &packed);
-    ASSERT_EQ(cap.count(), 1u);
-    EXPECT_EQ(id_values(cap.batches[0]),
-              (std::vector<std::pair<uint16_t, double>>{
-                  {ECUIO_OBD2_SIG_SPEED_ID, 50.0},
-                  {ECUIO_OBD2_SIG_RPM_ID, 1726.0},
-                  {ECUIO_OBD2_SIG_COOLANT_TEMP_ID, 50.0}}));
-    EXPECT_EQ(cap.batches[0].arbitration_id, ECUIO_OBD2_ECU_ARB_ID);
-    EXPECT_EQ(unsplit(session), 0u);
+        const ecuio_frame_t packed =
+            value_frame(ECUIO_OBD2_ECU_ARB_ID,
+                        {0x41, 0x0D, 0x32, 0x0C, 0x1A, 0xF8, 0x05, 0x5A});
+        ecuio_session_dispatch_callbacks(session, &packed);
+        ASSERT_EQ(cap.count(), 1u);
+        EXPECT_EQ(id_values(cap.batches[0]),
+                  (std::vector<std::pair<uint16_t, double>>{
+                      {ECUIO_OBD2_SIG_SPEED_ID, 50.0},
+                      {ECUIO_OBD2_SIG_RPM_ID, 1726.0},
+                      {ECUIO_OBD2_SIG_COOLANT_TEMP_ID, 50.0}}));
+        EXPECT_EQ(cap.batches[0].arbitration_id, ECUIO_OBD2_ECU_ARB_ID);
+        EXPECT_EQ(unsplit(session), 0u);
 
-    const ecuio_frame_t stuck = value_frame(
-        ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x0C, 0x1A, 0xF8, 0xB0, 0x01});
-    ecuio_session_dispatch_callbacks(session, &stuck);
-    ASSERT_EQ(cap.count(), 2u);
-    EXPECT_EQ(id_values(cap.batches[1]),
-              (std::vector<std::pair<uint16_t, double>>{
-                  {ECUIO_OBD2_SIG_RPM_ID, 1726.0}}))
-        << "its first record alone";
-    EXPECT_EQ(unsplit(session), 1u);
+        const ecuio_frame_t stuck = value_frame(
+            ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x0C, 0x1A, 0xF8, 0xB0, 0x01});
+        ecuio_session_dispatch_callbacks(session, &stuck);
+        ASSERT_EQ(cap.count(), 2u);
+        EXPECT_EQ(id_values(cap.batches[1]),
+                  (std::vector<std::pair<uint16_t, double>>{
+                      {ECUIO_OBD2_SIG_RPM_ID, 1726.0}}))
+            << "its first record alone";
+        EXPECT_EQ(unsplit(session), 1u);
 
-    const ecuio_frame_t elsewhere =
-        value_frame(0x7E9, {0x41, 0x0D, 0x32, 0x0C, 0x1A, 0xF8});
-    ecuio_session_dispatch_callbacks(session, &elsewhere);
-    EXPECT_EQ(cap.count(), 2u) << "no def listens on 0x7E9";
-    EXPECT_EQ(unsplit(session), 1u);
+        const ecuio_frame_t elsewhere =
+            value_frame(0x7E9, {0x41, 0x0D, 0x32, 0x0C, 0x1A, 0xF8});
+        ecuio_session_dispatch_callbacks(session, &elsewhere);
+        EXPECT_EQ(cap.count(), 2u) << "no def listens on 0x7E9";
+        EXPECT_EQ(unsplit(session), 1u);
 
-    ecuio_session_close(session);
-    EXPECT_EQ(unsplit(session), 1u) << "readable after close";
-    uint64_t n = 0;
-    EXPECT_EQ(ecuio_session_get_unsplit_replies(nullptr, &n),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_unsplit_replies(session, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    ecuio_session_destroy(session);
-}
-
-/* A packed Service 01 reply splits into a record for each PID, all in one
- * frame's text slots: a hex def on 41 1C and one on 41 51 both decode
- * from 41 1C 06 51 01, each with bytes of its own */
-TEST(CoreTest, APackedReplyGivesEachRecordsTextASlotOfItsOwn)
-{
-    static ecuio_signal_def_t defs[2];
-    defs[0] = text_value_def(1, ECUIO_VALUE_HEX, 2, 0x411C, 2, 1);
-    defs[1] = text_value_def(2, ECUIO_VALUE_HEX, 2, 0x4151, 2, 1);
-    for (ecuio_signal_def_t& d : defs) {
-        d.message_id = ECUIO_OBD2_ECU_ARB_ID;
+        ecuio_session_close(session);
+        EXPECT_EQ(unsplit(session), 1u) << "readable after close";
+        uint64_t n = 0;
+        EXPECT_EQ(ecuio_session_get_unsplit_replies(nullptr, &n),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_session_get_unsplit_replies(session, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        ecuio_session_destroy(session);
     }
-    static ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 2;
-    set.defs = defs;
-    ecuio_validation_t why{};
-    ASSERT_EQ(ecuio_profile_register("test-packed-text", &set, &why), ECUIO_OK)
-        << "code " << why.code << " at def " << why.index;
+    {
+        SCOPED_TRACE(
+            "a packed reply gives each records text a slot of its own");
+        static ecuio_signal_def_t defs[2];
+        defs[0] = text_value_def(1, ECUIO_VALUE_HEX, 2, 0x411C, 2, 1);
+        defs[1] = text_value_def(2, ECUIO_VALUE_HEX, 2, 0x4151, 2, 1);
+        for (ecuio_signal_def_t& d : defs) {
+            d.message_id = ECUIO_OBD2_ECU_ARB_ID;
+        }
+        static ecuio_signal_set_t set{};
+        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        set.count = 2;
+        set.defs = defs;
+        ecuio_validation_t why{};
+        ASSERT_EQ(ecuio_profile_register("test-packed-text", &set, &why),
+                  ECUIO_OK)
+            << "code " << why.code << " at def " << why.index;
 
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create("mock://t?profile=test-packed-text", &session),
-        ECUIO_OK);
-    ValuesCapture cap;
-    EXPECT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
-              ECUIO_OK);
-    const ecuio_frame_t packed =
-        value_frame(ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x1C, 0x06, 0x51, 0x01});
-    ecuio_session_dispatch_callbacks(session, &packed);
-    ASSERT_EQ(cap.batches.size(), 1u);
-    const std::vector<SeenValue>& v = cap.batches[0].values;
-    ASSERT_EQ(v.size(), 2u) << "a slot for each record's text";
-    EXPECT_EQ(v[0].id, 1);
-    EXPECT_EQ(v[0].text, "06");
-    EXPECT_EQ(v[1].id, 2);
-    EXPECT_EQ(v[1].text, "01");
-    EXPECT_GE(std::abs(v[1].text_at - v[0].text_at),
-              static_cast<std::ptrdiff_t>(ECUIO_DECODE_TEXT_MAX))
-        << "the two records' texts share bytes";
-    EXPECT_EQ(unsplit(session), 0u);
-    ecuio_session_destroy(session);
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(
+            ecuio_session_create("mock://t?profile=test-packed-text", &session),
+            ECUIO_OK);
+        ValuesCapture cap;
+        EXPECT_EQ(
+            ecuio_register_values_callback(session, values_capture_cb, &cap),
+            ECUIO_OK);
+        const ecuio_frame_t packed =
+            value_frame(ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x1C, 0x06, 0x51, 0x01});
+        ecuio_session_dispatch_callbacks(session, &packed);
+        ASSERT_EQ(cap.batches.size(), 1u);
+        const std::vector<SeenValue>& v = cap.batches[0].values;
+        ASSERT_EQ(v.size(), 2u) << "a slot for each record's text";
+        EXPECT_EQ(v[0].id, 1);
+        EXPECT_EQ(v[0].text, "06");
+        EXPECT_EQ(v[1].id, 2);
+        EXPECT_EQ(v[1].text, "01");
+        EXPECT_GE(std::abs(v[1].text_at - v[0].text_at),
+                  static_cast<std::ptrdiff_t>(ECUIO_DECODE_TEXT_MAX))
+            << "the two records' texts share bytes";
+        EXPECT_EQ(unsplit(session), 0u);
+        ecuio_session_destroy(session);
+    }
 }

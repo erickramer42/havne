@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "case_rows.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "link_health.h"
@@ -38,11 +39,10 @@ void open_window(ecuio_request_engine* e, uint32_t c, int64_t now_us)
     ASSERT_TRUE(ecuio_key_window_open(e->chans[c].key, now_us));
 }
 
-} // namespace
+CASE_ROWS(channel_functional, case_rows::None);
 
-/* The setup marks a channel functional by its request ID alone: 0x7DF
- * and 0x18DB33F1, whatever it receives on */
-TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
+CASE_ROW(channel_functional, a_channel_is_functional_by_its_request_id,
+         no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://functional", &s), ECUIO_OK);
@@ -70,9 +70,8 @@ TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
     ecuio_session_destroy(s);
 }
 
-/* The worker's judge: while its link is in any state but OK no window
- * stands, a module's or another's; an OK link leaves them */
-TEST(KeyWindowSetupTest, EveryWindowEndsWhileTheLinkIsNotOk)
+CASE_ROW(channel_functional, every_window_ends_while_the_link_is_not_ok,
+         no_fixture)
 {
     for (const int32_t state :
          {ECUIO_ERR_VEHICLE_TIMEOUT, ECUIO_ERR_TRANSPORT_HARD_FAILURE,
@@ -93,3 +92,10 @@ TEST(KeyWindowSetupTest, EveryWindowEndsWhileTheLinkIsNotOk)
         EXPECT_EQ(e->chans[1].key.until_us, 0) << state;
     }
 }
+
+TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
+{
+    CASE_ROWS_RUN(channel_functional);
+}
+
+} // namespace

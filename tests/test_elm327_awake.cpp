@@ -57,96 +57,71 @@ uint32_t awake(const ecuio_session_t* s)
 
 } // namespace
 
-TEST_F(Elm327AwakeTest, ALiveSessionHoldsUntilItsClose)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "a drive"),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 1);
-    EXPECT_EQ(AwakeSeam::last_level.load(), 0u) << "a read's idle level";
-    EXPECT_EQ(AwakeSeam::why(), "a drive");
-    EXPECT_EQ(awake(s.s), ECUIO_AWAKE_SYSTEM);
-    s.start();
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-    EXPECT_EQ(awake(s.s), 0u);
-}
-
 TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::why(), "Reading a vehicle") << "the neutral default";
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "again"),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 1) << "a second call takes nothing more";
-    EXPECT_EQ(AwakeSeam::releases.load(), 0);
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, 0, nullptr), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1) << "before the call returns";
-    EXPECT_EQ(awake(s.s), 0u);
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 2) << "taken again after a release";
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 2);
-}
-
-TEST_F(Elm327AwakeTest, ARefusedHoldSaysWhyAndTheSessionRuns)
-{
-    AwakeSeam::refuse_with("no logind here");
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_ERR_NOT_IMPLEMENTED);
-    EXPECT_STREQ(ecuio_last_error_detail(), "no logind here");
-    EXPECT_EQ(awake(s.s), 0u);
-    s.start();
-    EXPECT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 5000))
-        << "the session reads on";
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 0) << "nothing was held";
-}
-
-TEST_F(Elm327AwakeTest, TwoSessionsHoldApart)
-{
-    Session a;
-    ASSERT_EQ(a.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    Session b;
-    ASSERT_EQ(b.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_keep_awake(a.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_keep_awake(b.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 2);
-    ASSERT_EQ(ecuio_session_close(a.s), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-    EXPECT_EQ(awake(a.s), 0u);
-    EXPECT_EQ(awake(b.s), ECUIO_AWAKE_SYSTEM) << "the other's stays";
-}
-
-/* A write step's claim (L12's) outlasts the caller's 0, at its own level */
-TEST_F(Elm327AwakeTest, ZeroLeavesCoresOwnHold)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::last_level.load(), 1u) << "a write's sleep level";
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::takes.load(), 2);
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, 0, nullptr), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-    EXPECT_EQ(awake(s.s), ECUIO_AWAKE_SYSTEM) << "the write's holds";
-    ASSERT_EQ(ecuio_awake_core_hold(s.s, false), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 2);
-    EXPECT_EQ(awake(s.s), 0u);
-    ASSERT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_EQ(AwakeSeam::releases.load(), 3) << "the close drops it too";
-    EXPECT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_ERR_SESSION_CLOSED);
+    {
+        SCOPED_TRACE("keep awake with zero releases at once");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::why(), "Reading a vehicle")
+            << "the neutral default";
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "again"),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 1)
+            << "a second call takes nothing more";
+        EXPECT_EQ(AwakeSeam::releases.load(), 0);
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, 0, nullptr), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1) << "before the call returns";
+        EXPECT_EQ(awake(s.s), 0u);
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 2) << "taken again after a release";
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 2);
+    }
+    {
+        SCOPED_TRACE("a refused hold says why and the session runs");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        AwakeSeam::refuse_with("no logind here");
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_ERR_NOT_IMPLEMENTED);
+        EXPECT_STREQ(ecuio_last_error_detail(), "no logind here");
+        EXPECT_EQ(awake(s.s), 0u);
+        s.start();
+        EXPECT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 5000))
+            << "the session reads on";
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 0) << "nothing was held";
+    }
+    {
+        SCOPED_TRACE("zero leaves cores own hold");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::last_level.load(), 1u) << "a write's sleep level";
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 2);
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, 0, nullptr), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(awake(s.s), ECUIO_AWAKE_SYSTEM) << "the write's holds";
+        ASSERT_EQ(ecuio_awake_core_hold(s.s, false), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 2);
+        EXPECT_EQ(awake(s.s), 0u);
+        ASSERT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 3) << "the close drops it too";
+        EXPECT_EQ(ecuio_awake_core_hold(s.s, true), ECUIO_ERR_SESSION_CLOSED);
+    }
 }
 
 namespace {
@@ -247,20 +222,60 @@ TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
     }
 }
 
-/* The hold covers the whole close: released once the port is shut */
 TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
-              ECUIO_OK);
-    s.start();
-    g_port_open_at_release = -1;
-    AwakeSeam::on_release = &note_the_port;
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    AwakeSeam::on_release = nullptr;
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-    EXPECT_EQ(g_port_open_at_release.load(), 0) << "released before the detach";
+    {
+        SCOPED_TRACE("a live session holds until its close");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "a drive"),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 1);
+        EXPECT_EQ(AwakeSeam::last_level.load(), 0u) << "a read's idle level";
+        EXPECT_EQ(AwakeSeam::why(), "a drive");
+        EXPECT_EQ(awake(s.s), ECUIO_AWAKE_SYSTEM);
+        s.start();
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(awake(s.s), 0u);
+    }
+    {
+        SCOPED_TRACE("two sessions hold apart");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session a;
+        ASSERT_EQ(a.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session b;
+        ASSERT_EQ(b.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(a.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_keep_awake(b.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 2);
+        ASSERT_EQ(ecuio_session_close(a.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(awake(a.s), 0u);
+        EXPECT_EQ(awake(b.s), ECUIO_AWAKE_SYSTEM) << "the other's stays";
+    }
+    {
+        SCOPED_TRACE("the close releases after the detach");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        s.start();
+        g_port_open_at_release = -1;
+        AwakeSeam::on_release = &note_the_port;
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        AwakeSeam::on_release = nullptr;
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(g_port_open_at_release.load(), 0)
+            << "released before the detach";
+    }
 }
 
 // ---- The platform's own hold ----

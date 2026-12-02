@@ -245,3 +245,10 @@ of 512 on the test car, through the VX).
   two modules through the VX.
 
 `ScanRetryTest` (test_obd2).
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`RequestEngineTest.ALateReplyStillAnswersItsScannedDid` is part of
+`RequestEngineTest.ScanFirstAsksEveryDidBeforeTheRotation`;
+`Elm327SessionTest.ScanFirstBelongsToUdsGeneric` is part of
+`Elm327SessionTest.ScanFirstAsksTheRangeBeforeTheRotation`.

@@ -7,6 +7,7 @@
 // the worker and the start cost: no allocation for a chunk, and a start
 // that runs out of memory leaves nothing.
 
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <ecuio/dump.h>
@@ -81,8 +82,9 @@ void unlock_01(Bench& b)
     ASSERT_EQ(conversation_of(b.s).unlock, ECUIO_UNLOCK_UNLOCKED);
 }
 
-/* A level open already costs no attempt, with the flag or without */
-TEST(SessionOperationTest, AnOpenLevelCostsNoAttempt)
+CASE_ROWS(run_enters, Bench);
+
+CASE_ROW(run_enters, an_open_level_costs_no_attempt, fixture)
 {
     for (const uint32_t flags : {0u, ECUIO_OPERATION_MAY_UNLOCK}) {
         Bench b;
@@ -105,11 +107,8 @@ TEST(SessionOperationTest, AnOpenLevelCostsNoAttempt)
     }
 }
 
-/* A level the module itself answers as open (a seed of zeroes) is
- * entered with no key sent: the seed's request is the attempt counted */
-TEST(SessionOperationTest, ASeedOfZeroesOpensTheLevelWithNoKey)
+CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.node.s.security.unlocked = 0x01; /* the session never saw it open */
     const size_t from = b.sent.size();
@@ -120,12 +119,8 @@ TEST(SessionOperationTest, ASeedOfZeroesOpensTheLevelWithNoKey)
     EXPECT_EQ(info_of(b, v).unlocks, 1u);
 }
 
-/* A level the worker's side holds open by the time the run's word is
- * given (the start judged a report a pass old) is entered with nothing
- * sent and nothing counted */
-TEST(SessionOperationTest, AWordRefusedForAnOpenLevelCountsNoAttempt)
+CASE_ROW(run_enters, a_word_refused_for_an_open_level_counts_no_attempt, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     ecuio_security::module_access& access =
@@ -141,8 +136,8 @@ TEST(SessionOperationTest, AWordRefusedForAnOpenLevelCountsNoAttempt)
     EXPECT_EQ(info_of(b, v).unlocks, 0u);
 }
 
-/* The record's VIN is the session's, when it is one a record takes */
-TEST(SessionOperationTest, TheRecordsVinIsTheSessionsWhenARecordTakesIt)
+CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
+         fixture)
 {
     const struct {
         const char* answered; /* 09 02's text, NULL for none */
@@ -172,11 +167,8 @@ TEST(SessionOperationTest, TheRecordsVinIsTheSessionsWhenARecordTakesIt)
     }
 }
 
-/* A level the start found open and the worker finds locked again is
- * not opened without the flag: nothing is read */
-TEST(SessionOperationTest, ALevelLockedAgainBeforeTheRunIsNotEntered)
+CASE_ROW(run_enters, a_level_locked_again_before_the_run_is_not_entered, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_NO_FATAL_FAILURE(unlock_01(b));
     ASSERT_EQ(b.begin(0), ECUIO_OK) << ecuio_last_error_detail();
@@ -194,8 +186,7 @@ TEST(SessionOperationTest, ALevelLockedAgainBeforeTheRunIsNotEntered)
     EXPECT_EQ(b.files(), kNoFiles);
 }
 
-/* Another level's unlock opens nothing for the plan's */
-TEST(SessionOperationTest, AnotherLevelsUnlockIsNotThePlans)
+CASE_ROW(run_enters, another_levels_unlock_is_not_the_plans, fixture)
 {
     session_operation::PlanShape plan;
     plan.level = "03";
@@ -218,9 +209,7 @@ TEST(SessionOperationTest, AnotherLevelsUnlockIsNotThePlans)
     EXPECT_EQ(b.files(), kNoFiles);
 }
 
-/* A refused key ends the run: one failure counted, in the store too, no
- * second seed, and the delay refuses the next start */
-TEST(SessionOperationTest, AWrongKeyEndsTheRunWithOneFailure)
+CASE_ROW(run_enters, a_wrong_key_ends_the_run_with_one_failure, fixture)
 {
     TempStore file("session_operation_key.json");
     session_operation::GuestShape wrong;
@@ -230,7 +219,6 @@ TEST(SessionOperationTest, AWrongKeyEndsTheRunWithOneFailure)
         ASSERT_NO_FATAL_FAILURE(
             b.start(made(wrong, session_operation::PlanShape()),
                     ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
-        /* the store names the module by the car's VIN here */
         ecuio_channel_identity_t& id = b.s->identity[0];
         ecuio_identity_item_t& serial = id.list[id.items++];
         const uint8_t request[3] = {0x22, 0xF1, 0x8C};
@@ -255,7 +243,6 @@ TEST(SessionOperationTest, AWrongKeyEndsTheRunWithOneFailure)
         EXPECT_EQ(b.count(0x23), 0u);
         EXPECT_EQ(b.files(), kNoFiles);
         EXPECT_EQ(conversation_of(b.s).failed, 1u);
-        /* The delay runs: the next start is refused and leaves nothing */
         EXPECT_EQ(b.begin(), ECUIO_ERR_TOO_SOON);
         EXPECT_EQ(b.files(), kNoFiles);
         EXPECT_EQ(b.state().generation, 1u);
@@ -269,9 +256,14 @@ TEST(SessionOperationTest, AWrongKeyEndsTheRunWithOneFailure)
     EXPECT_NE(store.find("\"pending_utc\": 0"), std::string::npos) << store;
 }
 
-/* Each fault of the module's ends the run in its own words, keeps
- * nothing and asks nothing more of the range */
-TEST(SessionOperationTest, AFaultEndsTheRunAndKeepsNothing)
+TEST(SessionOperationTest, TheRunEntersALevelOnlyByItsOwnWord)
+{
+    CASE_ROWS_RUN(run_enters);
+}
+
+CASE_ROWS(end_that, Bench);
+
+CASE_ROW(end_that, a_fault_ends_the_run_and_keeps_nothing, fixture)
 {
     const Bytes third = sim_memory_test::read_of(kLowAt + 512, 256);
     const struct {
@@ -321,9 +313,7 @@ TEST(SessionOperationTest, AFaultEndsTheRunAndKeepsNothing)
     }
 }
 
-/* A request the adapter didn't take ends the run as the link's, asked
- * once: no second try says whether the first reached the bus */
-TEST(SessionOperationTest, AWriteThatFailsEndsTheRunAsTheLinks)
+CASE_ROW(end_that, a_write_that_fails_ends_the_run_as_the_links, fixture)
 {
     const Bytes third = sim_memory_test::read_of(kLowAt + 512, 256);
     Bench b;
@@ -341,8 +331,7 @@ TEST(SessionOperationTest, AWriteThatFailsEndsTheRunAsTheLinks)
     EXPECT_EQ(b.files(), kNoFiles);
 }
 
-/* A file that fails ends the run in the writer's own words */
-TEST(SessionOperationTest, AFileThatFailsEndsTheRunInItsOwnWords)
+CASE_ROW(end_that, a_file_that_fails_ends_the_run_in_its_own_words, fixture)
 {
     struct Seam {
         Seam()
@@ -363,17 +352,12 @@ TEST(SessionOperationTest, AFileThatFailsEndsTheRunInItsOwnWords)
     EXPECT_EQ(b.files(), kNoFiles);
 }
 
-/* A session whose entry is answered pending for ever is waited for to
- * the run's own bound, the entry asked once */
-TEST(SessionOperationTest, ASessionNeverEnteredEndsTheRunAtItsBound)
+CASE_ROW(end_that, a_session_never_entered_ends_the_run_at_its_bound, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     bool lost = false;
     b.while_out = [&lost](Bench& bench) {
         if (!lost && bench.sent.back() == Bytes{0x01, 0x0D}) {
-            /* the session lost as a keep-alive's silence loses it, once
-             * the checks are read */
             lost = true;
             ecuio_engine_session_step(bench.e->chans[0],
                                       ECUIO_SESSION_STATE_ENTERING);
@@ -406,8 +390,7 @@ TEST(SessionOperationTest, ASessionNeverEnteredEndsTheRunAtItsBound)
     EXPECT_EQ(b.files(), kNoFiles);
 }
 
-/* A pending answer is waited for up to its bound, then the run ends */
-TEST(SessionOperationTest, APendingAnswerIsWaitedForToItsBound)
+CASE_ROW(end_that, a_pending_answer_is_waited_for_to_its_bound, fixture)
 {
     const Bytes third = sim_memory_test::read_of(kLowAt + 512, 256);
     Bench once;
@@ -444,9 +427,7 @@ TEST(SessionOperationTest, APendingAnswerIsWaitedForToItsBound)
     EXPECT_EQ(never.files(), kNoFiles);
 }
 
-/* A block whose counter or length isn't the one asked, or an identifier
- * that changed, ends the run where it was found */
-TEST(SessionOperationTest, ABlockCheckSaysWhereAndKeepsNothing)
+CASE_ROW(end_that, a_block_check_says_where_and_keeps_nothing, fixture)
 {
     const struct {
         bool upload;
@@ -482,9 +463,7 @@ TEST(SessionOperationTest, ABlockCheckSaysWhereAndKeepsNothing)
     EXPECT_EQ(other.files(), kNoFiles);
 }
 
-/* A cancel in each phase ends the run canceled with nothing kept; inside
- * an upload the module's transfer is closed first, with one 37 */
-TEST(SessionOperationTest, ACancelLeavesNothing)
+CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
 {
     EXPECT_EQ(ecuio_session_operation_cancel(nullptr), ECUIO_ERR_NULL_ARGUMENT);
     const struct {
@@ -526,7 +505,6 @@ TEST(SessionOperationTest, ACancelLeavesNothing)
         EXPECT_EQ(b.count(0x23) + b.count(0x36) + b.count(0x35), run)
             << place.what << ": nothing after";
         EXPECT_EQ(b.files(), kNoFiles) << place.what;
-        /* The session takes the next run */
         if (place.pass == 1 && place.service == 0x23) {
             ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
             const ecuio_operation_state_t again = b.until_ended();
@@ -537,8 +515,7 @@ TEST(SessionOperationTest, ACancelLeavesNothing)
     }
 }
 
-/* A close in each phase ends the run canceled and keeps nothing */
-TEST(SessionOperationTest, ACloseMidRunLeavesNothing)
+CASE_ROW(end_that, a_close_mid_run_leaves_nothing, fixture)
 {
     for (const int passes : {0, 1, 8, 17, 20}) {
         Bench b;
@@ -555,8 +532,6 @@ TEST(SessionOperationTest, ACloseMidRunLeavesNothing)
                               "nothing was kept");
         EXPECT_EQ(b.files(), kNoFiles) << passes;
     }
-    /* While the copy is sealed: the seal gets its end, and the state and
-     * the folder agree whichever way it went */
     Bench sealing;
     ASSERT_NO_FATAL_FAILURE(sealing.start());
     ASSERT_EQ(sealing.begin(), ECUIO_OK) << ecuio_last_error_detail();
@@ -572,10 +547,15 @@ TEST(SessionOperationTest, ACloseMidRunLeavesNothing)
     }
 }
 
-/* The state's own refusals */
-TEST(SessionOperationTest, TheStateIsCopiedWhole)
+TEST(SessionOperationTest, AnEndThatKeepsNoCopyLeavesTheFolderEmpty)
 {
-    Bench b;
+    CASE_ROWS_RUN(end_that);
+}
+
+CASE_ROWS(state_worker, Bench);
+
+CASE_ROW(state_worker, the_state_is_copied_whole, b)
+{
     ASSERT_NO_FATAL_FAILURE(b.start());
     ecuio_operation_state_t v{};
     EXPECT_EQ(ecuio_session_get_operation(nullptr, &v),
@@ -595,11 +575,8 @@ TEST(SessionOperationTest, TheStateIsCopiedWhole)
     EXPECT_EQ(v.sectors_done, 0u);
 }
 
-/* The worker makes no allocation for a chunk: a reading, the
- * frame and the step hooks included, on stack buffers alone */
-TEST(SessionOperationTest, TheWorkerAllocatesNothingForAChunk)
+CASE_ROW(state_worker, the_worker_allocates_nothing_for_a_chunk, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     b.until_phase(ECUIO_OPERATION_PHASE_READING);
@@ -641,9 +618,7 @@ TEST(SessionOperationTest, TheWorkerAllocatesNothingForAChunk)
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
 }
 
-/* Each allocation of the start failing in turn: OUT_OF_MEMORY with
- * nothing made, no file and no attempt marked, until one start runs */
-TEST(SessionOperationTest, AStartOutOfMemoryLeavesNothing)
+CASE_ROW(state_worker, a_start_out_of_memory_leaves_nothing, fixture)
 {
     TempStore file("session_operation_oom.json");
     Bench b;
@@ -678,6 +653,12 @@ TEST(SessionOperationTest, AStartOutOfMemoryLeavesNothing)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     b.passes(4);
     EXPECT_EQ(b.count(0x27), 2u) << "one attempt for all those starts";
+}
+
+TEST(SessionOperationTest,
+     TheStateAndTheWorkerAndTheStartCostNothingBeyondTheirOwn)
+{
+    CASE_ROWS_RUN(state_worker);
 }
 
 } // namespace

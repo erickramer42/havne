@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "module_codes_support.h"
 #include "test_obd2_support.h"
 
@@ -7,9 +8,6 @@ namespace {
 
 using module_codes_test::codes_reply;
 using module_codes_test::codes_under;
-
-class ModuleCodesTest : public DiagnosticsTest
-{};
 
 Bytes with_codes(const Bytes& req)
 {
@@ -54,9 +52,9 @@ ecuio_reply answer(ecuio_request_engine* e, uint32_t c, const Bytes& reply,
 const Bytes kCountAf = {0x19, 0x01, 0xAF};
 const Bytes kListAf = {0x19, 0x02, 0xAF};
 
-} // namespace
+CASE_ROWS(read_asks, DiagnosticsFx);
 
-TEST_F(ModuleCodesTest, OtherOneShotsStillMatchTheirWholeRequest)
+CASE_ROW(read_asks, other_one_shots_still_match_their_whole_request, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -69,7 +67,7 @@ TEST_F(ModuleCodesTest, OtherOneShotsStillMatchTheirWholeRequest)
               ecuio_reply::positive);
 }
 
-TEST_F(ModuleCodesTest, ACallDuringAReadIsTakenWhenItEnds)
+CASE_ROW(read_asks, a_call_during_a_read_is_taken_when_it_ends, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -96,7 +94,10 @@ TEST_F(ModuleCodesTest, ACallDuringAReadIsTakenWhenItEnds)
     EXPECT_EQ(r.generation, 6u);
 }
 
-TEST_F(ModuleCodesTest, TheReadGoesAfterAClearAndAheadOfIdentification)
+CASE_ROWS(clear_reads, DiagnosticsFx);
+
+CASE_ROW(clear_reads, the_read_goes_after_a_clear_and_ahead_of_identification,
+         fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -119,7 +120,7 @@ TEST_F(ModuleCodesTest, TheReadGoesAfterAClearAndAheadOfIdentification)
     EXPECT_EQ(sent[4], (Bytes{0x09, 0x02}));
 }
 
-TEST_F(ModuleCodesTest, AClearReadsTheCodesAgain)
+CASE_ROW(clear_reads, a_clear_reads_the_codes_again, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -145,7 +146,7 @@ TEST_F(ModuleCodesTest, AClearReadsTheCodesAgain)
     EXPECT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
 }
 
-TEST_F(ModuleCodesTest, TheListCountsSegmentedAndTheCountOneFrame)
+CASE_ROW(read_asks, the_list_counts_segmented_and_the_count_one_frame, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -159,7 +160,7 @@ TEST_F(ModuleCodesTest, TheListCountsSegmentedAndTheCountOneFrame)
     EXPECT_TRUE(ecuio_engine_reply_segmented(&e, 0, ECUIO_ENGINE_ONCE));
 }
 
-TEST_F(ModuleCodesTest, AQuietModulesReadGoesAsAClearDoes)
+CASE_ROW(read_asks, a_quiet_modules_read_goes_as_a_clear_does, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 2);
@@ -176,7 +177,7 @@ TEST_F(ModuleCodesTest, AQuietModulesReadGoesAsAClearDoes)
     EXPECT_EQ(send_once(&e, 1, 0), kCountAf) << "before the step";
 }
 
-TEST_F(ModuleCodesTest, TheGateTakesTheTwoReadsAlone)
+CASE_ROW(read_asks, the_gate_takes_the_two_reads_alone, fixture)
 {
     uint32_t allowed = 0;
     for (uint32_t sid = 0; sid < 256; ++sid) {
@@ -199,7 +200,12 @@ TEST_F(ModuleCodesTest, TheGateTakesTheTwoReadsAlone)
     }
 }
 
-TEST_F(ModuleCodesTest, AClearWaitsForTheListOfACountAnswered)
+TEST(ModuleCodesTest, TheReadAsksOnlyTheTwoListsAndTakesItsTurn)
+{
+    CASE_ROWS_RUN(read_asks);
+}
+
+CASE_ROW(clear_reads, a_clear_waits_for_the_list_of_a_count_answered, fixture)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -225,3 +231,10 @@ TEST_F(ModuleCodesTest, AClearWaitsForTheListOfACountAnswered)
     EXPECT_EQ(sent[3], kCountAf) << "then read again whole";
     EXPECT_EQ(sent[4], kListAf);
 }
+
+TEST(ModuleCodesTest, AClearReadsTheCodesAgain)
+{
+    CASE_ROWS_RUN(clear_reads);
+}
+
+} // namespace

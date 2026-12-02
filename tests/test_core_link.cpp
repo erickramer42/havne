@@ -1,6 +1,7 @@
 // File/layer: tests/test_core_link.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
@@ -113,9 +114,10 @@ TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
     EXPECT_EQ(published.load(), ECUIO_OK);
 }
 
-/* A reply while the write latch is set changes no state, but it is a
- * reply: what timed out before it no longer stands behind a timeout */
-TEST(CoreTest, LinkAReplyUnderTheWriteLatchStillAnswers)
+CASE_ROWS(link_failed, case_rows::None);
+
+CASE_ROW(link_failed, link_a_reply_under_the_write_latch_still_answers,
+         no_fixture)
 {
     std::atomic<int32_t> published{ECUIO_OK};
     std::atomic<uint32_t> episodes{0};
@@ -132,7 +134,6 @@ TEST(CoreTest, LinkAReplyUnderTheWriteLatchStillAnswers)
     link_on_write(h, true);
     ASSERT_EQ(published.load(), ECUIO_OK);
 
-    /* So a timeout quiet reads alone then make ends with the picks */
     for (uint32_t i = 0; i < LINK_HEALTH_QUIET_RUN; ++i) {
         link_on_read(h, false, false, true);
     }
@@ -141,10 +142,8 @@ TEST(CoreTest, LinkAReplyUnderTheWriteLatchStillAnswers)
     EXPECT_EQ(published.load(), ECUIO_OK);
 }
 
-/* A failed write latches REQUESTS_FAILED as one episode with a backoff.
- * While it's latched, timeouts don't count toward quiet and replies don't
- * clear it; only a sent write does. */
-TEST(CoreTest, LinkFailedWriteLatchesUntilAWriteGoesThrough)
+CASE_ROW(link_failed, link_failed_write_latches_until_a_write_goes_through,
+         no_fixture)
 {
     std::atomic<int32_t> published{ECUIO_OK};
     std::atomic<uint32_t> episodes{0};
@@ -171,6 +170,11 @@ TEST(CoreTest, LinkFailedWriteLatchesUntilAWriteGoesThrough)
     EXPECT_EQ(h.backoff_ms, 0u);
     EXPECT_TRUE(h.recovered);
     EXPECT_EQ(episodes.load(), 1u);
+}
+
+TEST(CoreTest, LinkFailedWriteLatchesUntilAWriteGoesThrough)
+{
+    CASE_ROWS_RUN(link_failed);
 }
 
 /* The decode's index (def_index.h) finds, for any frame, exactly the
@@ -287,9 +291,7 @@ TEST(CoreTest, SurrogateLogExcessIsTheOldestByLastWrite)
     EXPECT_EQ(tie[0], L"a");
 }
 
-// ---- VIN decode (ADR-0043): 49 CFR 565.15 and NHTSA vPIC's codes. The
-// VINs are made up around "FAKE", their check digits worked out by the
-// regulation's Tables III and IV, but for Table VI's own sample.
+// ---- VIN decode (ADR-0043): made-up VINs around "FAKE", check digits by 49 CFR 565.15's Tables III-IV
 
 namespace {
 
@@ -301,12 +303,10 @@ ecuio_vin_info_t vin_decoded(const char* vin, uint32_t latest = 0)
     return info;
 }
 
-} // namespace
+CASE_ROWS(regulations_sample, case_rows::None);
 
-TEST(VinTest, TheRegulationsSampleDecodes)
+CASE_ROW(regulations_sample, the_regulations_sample_decodes, no_fixture)
 {
-    // 565.15(c)(5), Table VI: check digit 4; position 7 is a 9, so its
-    // year code 5 is 2005
     const ecuio_vin_info_t v = vin_decoded("1G4AH59H45G118341");
     EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
     EXPECT_EQ(v.check_digit, '4');
@@ -319,24 +319,22 @@ TEST(VinTest, TheRegulationsSampleDecodes)
     }
 }
 
-TEST(VinTest, PositionSevenPlacesTheYearInItsCycle)
+CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
+         no_fixture)
 {
     // Table VII's note: a letter in 7 is 2010-2039, a digit 1980-2009
     EXPECT_EQ(vin_decoded("1FAFAKE10M0000001").model_year, 2021);
     EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001").model_year, 1985);
-    // Table VII's own rows, 2005 to 2039, against the decode
     const char* codes = "56789ABCDEFGHJKLMNPRSTVWXY123456789";
     for (int i = 0; codes[i] != '\0'; ++i) {
         char vin[] = "1FAFAKE1?M0000001";
         vin[9] = codes[i];
         const int year = 2005 + i;
-        // The check digit doesn't matter to the year; position 7 picks
-        // the cycle's half, a digit for the years before 2010
+        // the check digit doesn't matter to the year; 7 picks the cycle's half
         vin[6] = year < 2010 ? '1' : 'E';
         vin[8] = '0';
         EXPECT_EQ(vin_decoded(vin).model_year, year) << vin;
     }
-    // A code that is no year has none
     for (char c : {'0', 'U', 'Z'}) {
         char vin[] = "1FAFAKE10M0000001";
         vin[9] = c;
@@ -344,28 +342,25 @@ TEST(VinTest, PositionSevenPlacesTheYearInItsCycle)
     }
 }
 
-TEST(VinTest, AYearPastTheLatestIsTheCyclesEarlierOne)
+CASE_ROW(regulations_sample, a_year_past_the_latest_is_the_cycles_earlier_one,
+         no_fixture)
 {
-    // Y is 2030 by a letter in 7; past 2027, it is 2000
     ecuio_vin_info_t v = vin_decoded("1FAFAKE13Y0000001", 2027);
     EXPECT_EQ(v.model_year, 2000);
     EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES | ECUIO_VIN_YEAR_EARLIER);
-    // Within the bound, or with none, it stays
     v = vin_decoded("1FAFAKE13Y0000001", 2030);
     EXPECT_EQ(v.model_year, 2030);
     EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
     EXPECT_EQ(vin_decoded("1FAFAKE13Y0000001").model_year, 2030);
-    // A digit in 7 is already the earlier half
     EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001", 1980).model_year, 1985);
 }
 
-TEST(VinTest, TheCheckDigitIsComputedAndCompared)
+CASE_ROW(regulations_sample, the_check_digit_is_computed_and_compared,
+         no_fixture)
 {
-    // Remainder 10 is an X
     ecuio_vin_info_t v = vin_decoded("1FAFAKE1XM0000006");
     EXPECT_EQ(v.check_digit, 'X');
     EXPECT_EQ(v.flags & ECUIO_VIN_CHECK_MATCHES, ECUIO_VIN_CHECK_MATCHES);
-    // A wrong digit decodes the same, flagged: many markets need none
     v = vin_decoded("1FAFAKE18M0000001");
     EXPECT_EQ(v.check_digit, '0');
     EXPECT_EQ(v.flags & ECUIO_VIN_CHECK_MATCHES, 0u);
@@ -373,9 +368,9 @@ TEST(VinTest, TheCheckDigitIsComputedAndCompared)
     EXPECT_STREQ(v.wmi, "1FA");
 }
 
-TEST(VinTest, ANineInPositionThreeIsASixCharacterCode)
+CASE_ROW(regulations_sample, a_nine_in_position_three_is_a_six_character_code,
+         no_fixture)
 {
-    // 565.15(a): positions 1-3 and 12-14
     const ecuio_vin_info_t v = vin_decoded("1A9FAKE18MA596001");
     EXPECT_STREQ(v.wmi, "1A9596");
     EXPECT_EQ(v.wmi_length, 6);
@@ -383,7 +378,7 @@ TEST(VinTest, ANineInPositionThreeIsASixCharacterCode)
     EXPECT_STREQ(ecuio_vin_make("1A9"), "");
 }
 
-TEST(VinTest, TheMakeIsVpicsForTheCode)
+CASE_ROW(regulations_sample, the_make_is_vpics_for_the_code, no_fixture)
 {
     EXPECT_STREQ(ecuio_vin_make("1FA"), "Ford");
     EXPECT_STREQ(ecuio_vin_make("JN1"), "Datsun, Infiniti or Nissan");
@@ -396,7 +391,7 @@ TEST(VinTest, TheMakeIsVpicsForTheCode)
     EXPECT_EQ(std::strncmp(ecuio_vin_source(), "vPICList_lite_", 14), 0);
 }
 
-TEST(VinTest, OnlyAVinIsDecoded)
+CASE_ROW(regulations_sample, only_a_vin_is_decoded, no_fixture)
 {
     ecuio_vin_info_t v;
     for (const char* bad :
@@ -413,6 +408,13 @@ TEST(VinTest, OnlyAVinIsDecoded)
     EXPECT_EQ(ecuio_vin_decode("1FAFAKE10M0000001", 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
 }
+
+TEST(VinTest, TheRegulationsSampleDecodes)
+{
+    CASE_ROWS_RUN(regulations_sample);
+}
+
+} // namespace
 
 /* ADR-0056 section 2: the focus call's contract on a session that asks
  * nothing (the mock): taken before and after start, an id the set lacks
