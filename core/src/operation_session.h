@@ -174,12 +174,11 @@ struct session_run {
     bool closing_reading = false;
     bool closing_looked = false;
     bool closing_silent = false;
+    bool closing_burst = false;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
-    int64_t closing_keep_us = 0;
-    int64_t closing_burst_us = 0;
     int64_t closing_look_from_us = 0;
     int64_t closing_look_due_us = 0;
     int64_t closing_floor_us = 0;

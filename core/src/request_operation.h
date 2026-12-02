@@ -58,7 +58,7 @@ inline void quiet_begin(ecuio_session_t* s, session_run& o,
                         int64_t now_us)
 {
     aside(s, o, e, q.bytes[0], q.bytes[1]);
-    o.closing_burst_us = now_us;
+    o.closing_burst = true;
     o.quiet_out = true;
     o.quiet_first_us = now_us;
     o.quiet_next_us = o.p->helper.quiet_every_ms != 0

@@ -116,6 +116,8 @@ struct Bench {
     std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
     std::vector<int64_t> functional_at;
     std::vector<size_t> functional_after; /* the requests sent before */
+    std::vector<bool> functional_left; /* written once the leave was stamped */
+    bool functional_late = false;      /* written at its second step's end */
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
@@ -216,12 +218,19 @@ struct Bench {
     /* As a transport writes it, after the step */
     void serve_functional()
     {
+        if (e->aside_due && functional_late && !aside_seen_) {
+            aside_seen_ = true;
+            return;
+        }
         if (e->aside_due) {
+            aside_seen_ = false;
             e->aside_due = false;
             functional.emplace_back(e->aside_tx,
                                     Bytes(e->aside, e->aside + e->aside_len));
             functional_at.push_back(now);
             functional_after.push_back(sent.size());
+            functional_left.push_back(s->operation &&
+                                      s->operation->closing_left_us != 0);
             ecuio_sim_session_functional(node.s, true, now, e->aside,
                                          e->aside_len);
             const bool burst =
@@ -484,6 +493,7 @@ struct Bench {
 
 private:
     size_t sent_at_ = 0;
+    bool aside_seen_ = false;
 };
 
 inline conversation_test::Made kernel_made(const kernel_test::Kernel& k = {})
