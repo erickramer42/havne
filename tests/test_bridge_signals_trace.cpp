@@ -389,7 +389,7 @@ TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
     ASSERT_TRUE(topSix.contains(QStringLiteral("Engine Oil Temp")));
     const SignalListModel::Refusal oil{
         static_cast<uint16_t>(set->defs[oilRow].id),
-        QStringLiteral("Refused: subFunctionNotSupported (7F 01 12)"),
+        QStringLiteral("Refused: sub function not supported (7F 01 12)"),
         QStringLiteral("7F 01 12")};
 
     model.applyRefused({oil});
@@ -416,7 +416,7 @@ TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
         << "an unranked set plots every row";
     plain.applyRefused(
         {{static_cast<uint16_t>(defs[1].id),
-          QStringLiteral("Refused: requestOutOfRange (7F 22 31)"),
+          QStringLiteral("Refused: request out of range (7F 22 31)"),
           QStringLiteral("7F 22 31")}});
     EXPECT_EQ(plottedRows(plain), QStringList{QStringLiteral("Engine_RPM")});
     EXPECT_EQ(plain.subscribedCount(), 1);

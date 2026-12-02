@@ -232,7 +232,7 @@ public:
     // hidden one does: it never has a value to draw.
     struct Refusal {
         uint16_t id = 0;
-        QString words; // "Refused: requestOutOfRange (7F 22 31)"
+        QString words; // "Refused: request out of range (7F 22 31)"
         QString code;  // "7F 22 31"
     };
     void applyRefused(const std::vector<Refusal>& refused);

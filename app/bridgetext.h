@@ -44,6 +44,19 @@ inline QString failureText(ecuio_status_t rc)
     return status + QStringLiteral(": ") + QString::fromUtf8(detail);
 }
 
+// A code's name as words: "requestOutOfRange" as "request out of range"
+inline QString nrcWords(const char* name)
+{
+    QString out;
+    for (const QChar c : QString::fromLatin1(name)) {
+        if (c.isUpper()) {
+            out += QLatin1Char(' ');
+        }
+        out += c.toLower();
+    }
+    return out;
+}
+
 // The activity log's numbers: an ID or count as 0x7E8, a byte as 0C.
 inline QString hexId(uint32_t v)
 {

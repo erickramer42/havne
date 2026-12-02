@@ -401,12 +401,12 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
         EXPECT_EQ(out.value(QStringLiteral("reply")).toString().toStdString(),
                   "7F 22 31");
         EXPECT_EQ(out.value(QStringLiteral("words")).toString().toStdString(),
-                  "Refused: requestOutOfRange (7F 22 31)");
+                  "Refused: request out of range (7F 22 31)");
         EXPECT_EQ(evaluateBytes(r, {0x7F, 0x22, 0x33})
                       .value(QStringLiteral("words"))
                       .toString()
                       .toStdString(),
-                  "Refused: securityAccessDenied (7F 22 33)");
+                  "Refused: security access denied (7F 22 33)");
         EXPECT_EQ(evaluateBytes(r, {0x7F, 0x22, 0x99})
                       .value(QStringLiteral("words"))
                       .toString()
@@ -587,9 +587,10 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
             EXPECT_EQ(run.result.value(QStringLiteral("words"))
                           .toString()
                           .toStdString(),
-                      "Refused: requestOutOfRange (7F 22 31)");
-            EXPECT_TRUE(run.log.contains(QStringLiteral(
-                "Read once: 22 1E 1D Refused: requestOutOfRange (7F 22 31)")));
+                      "Refused: request out of range (7F 22 31)");
+            EXPECT_TRUE(run.log.contains(
+                QStringLiteral("Read once: 22 1E 1D Refused: request out of "
+                               "range (7F 22 31)")));
         }
         FakeEnvArm denied("ECUIO_FAKE_UNSUPPORTED_NRC", "0x33");
         ReadOnceRun run(bridge);
@@ -602,7 +603,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
         ASSERT_TRUE(run.wait());
         EXPECT_EQ(
             run.result.value(QStringLiteral("words")).toString().toStdString(),
-            "Refused: securityAccessDenied (7F 22 33)");
+            "Refused: security access denied (7F 22 33)");
     }
     {
         FakeHooks hooks;

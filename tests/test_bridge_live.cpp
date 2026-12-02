@@ -253,12 +253,12 @@ TEST(BridgeTest, ARefusalIsNamedCountedAndShownUntilItEnds)
     }
     {
         EXPECT_EQ(SessionBridge::refusalText(0x22, 0x31),
-                  QStringLiteral("Refused: requestOutOfRange (7F 22 31)"));
+                  QStringLiteral("Refused: request out of range (7F 22 31)"));
         EXPECT_EQ(SessionBridge::refusalText(0x22, 0x33),
-                  QStringLiteral("Refused: securityAccessDenied (7F 22 33)"));
+                  QStringLiteral("Refused: security access denied (7F 22 33)"));
         EXPECT_EQ(
             SessionBridge::refusalText(0x01, 0x12),
-            QStringLiteral("Refused: subFunctionNotSupported (7F 01 12)"));
+            QStringLiteral("Refused: sub function not supported (7F 01 12)"));
         EXPECT_EQ(SessionBridge::refusalText(0x22, 0x99),
                   QStringLiteral("Refused: 7F 22 99"));
         EXPECT_EQ(SessionBridge::refusalCode(0x22, 0x31),

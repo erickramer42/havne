@@ -5,6 +5,7 @@
 #include "consentflow.h"
 
 #include "bridgeformats.h"
+#include "bridgetext.h"
 #include "pluginstore.h"
 
 #include <QDateTime>
@@ -190,7 +191,46 @@ QVariantMap recordMap(const ecuio_consent_record_t& r)
         {QStringLiteral("version"), QString::fromUtf8(r.version)},
         {QStringLiteral("publisher"), QString::fromUtf8(r.publisher)},
         {QStringLiteral("fingerprint"), hexOf(r.fingerprint, 32)},
+        {QStringLiteral("fingerprintShort"),
+         shortPrint(
+             QByteArray(reinterpret_cast<const char*>(r.fingerprint), 32))},
         {QStringLiteral("givenMs"), static_cast<qint64>(r.given_utc) * 1000}};
+}
+
+// The Activity line for an unlock's outcome, "" for a state that is no outcome
+QString outcomeWords(const ecuio_channel_conversation_t& r)
+{
+    const QString ecu = bridgetext::hexId(r.rx_id);
+    const QString level = bridgetext::hexByte(r.level);
+    switch (r.unlock) {
+    case ECUIO_UNLOCK_UNLOCKED:
+        return QStringLiteral("ECU %1: unlocked, level %2").arg(ecu, level);
+    case ECUIO_UNLOCK_FAILED: {
+        QString line =
+            QStringLiteral("ECU %1: the module refused the key").arg(ecu);
+        if (r.nrc != 0) {
+            line += QStringLiteral(" (0x%1)").arg(bridgetext::hexByte(r.nrc));
+        }
+        line += QStringLiteral(", level %1").arg(level);
+        if (r.delay_left_ms > 0) {
+            line += QStringLiteral(", wait %1 s")
+                        .arg((r.delay_left_ms + 999) / 1000);
+        }
+        return line;
+    }
+    case ECUIO_UNLOCK_ENDED:
+        return r.nrc != 0
+                   ? QStringLiteral(
+                         "ECU %1: the module refused the seed (0x%2), level %3")
+                         .arg(ecu, bridgetext::hexByte(r.nrc), level)
+                   : QStringLiteral(
+                         "ECU %1: the unlock ended before a key went, level %2")
+                         .arg(ecu, level);
+    case ECUIO_UNLOCK_LOST:
+        return QStringLiteral("ECU %1: locked again, the session was lost")
+            .arg(ecu);
+    }
+    return {};
 }
 
 } // namespace
@@ -693,6 +733,7 @@ void ConsentFlow::begin(ecuio_session_t* session, const ConsentNeed& need)
     for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
         m_generations[c] = 0;
         m_asking[c] = false;
+        m_unlockSeen[c] = 0;
     }
     if (!m_conversations.isEmpty()) {
         m_conversations.clear();
@@ -714,6 +755,13 @@ void ConsentFlow::poll(uint32_t channels)
         }
         moved = moved || r[c].generation != m_generations[c];
         m_generations[c] = r[c].generation;
+        if (r[c].unlock != m_unlockSeen[c]) {
+            m_unlockSeen[c] = r[c].unlock;
+            const QString words = outcomeWords(r[c]);
+            if (!words.isEmpty()) {
+                log(words);
+            }
+        }
     }
     if (!moved) {
         return;
@@ -836,7 +884,8 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
     // The report the row showed: core refuses the word if it moved since
     const uint32_t generation = m_generations[channel];
     const bool named = m_vehicleNamed;
-    post([this, session, channel, level, generation, named]() {
+    const uint32_t rx = r.rx_id;
+    post([this, session, channel, level, generation, named, rx]() {
         m_unlockThread.store(QThread::currentThreadId());
         uint32_t waitMs = 0;
         const ecuio_status_t rc = ecuio_session_security_unlock(
@@ -845,13 +894,12 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
         const QString words = unlockWords(rc, waitMs, detail(), named);
         QMetaObject::invokeMethod(
             this,
-            [this, rc, channel, level, words]() {
+            [this, rc, channel, level, words, rx]() {
                 jobDone();
                 m_asking[channel] = false;
-                log(QStringLiteral("%1 (module %2, level %3)")
-                        .arg(words)
-                        .arg(channel)
-                        .arg(level, 2, 16, QLatin1Char('0')));
+                log(QStringLiteral("%1 (ECU %2, level %3)")
+                        .arg(words, bridgetext::hexId(rx),
+                             bridgetext::hexByte(static_cast<uint8_t>(level))));
                 emit unlockAnswered(channel, rc == ECUIO_OK, words);
             },
             Qt::QueuedConnection);

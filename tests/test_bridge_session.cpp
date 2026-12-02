@@ -226,10 +226,9 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
         s.session_asked = 0x03;
         s.session = 0x01;
-        EXPECT_EQ(
-            SessionBridge::channelSessionText(s).toStdString(),
-            "ECU 0x7E8: refused the extended session (subFunctionNotSupported, "
-            "7F 10 12): reading in the default session");
+        EXPECT_EQ(SessionBridge::channelSessionText(s).toStdString(),
+                  "ECU 0x7E8: refused the extended session (sub function not "
+                  "supported, 7F 10 12): reading in the default session");
         s.session_nrc = 0x99;
         EXPECT_EQ(
             SessionBridge::channelSessionText(s).toStdString(),
@@ -264,7 +263,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         s.session_nrc = 0x7F;
         EXPECT_EQ(SessionBridge::channelSessionText(s).toStdString(),
                   "ECU 0x7E8: kept leaving the extended session "
-                  "(serviceNotSupportedInActiveSession, code 7F, 3 times "
+                  "(service not supported in active session, code 7F, 3 times "
                   "within 60 s): "
                   "reading in the default session");
         s.session_state = 9; /* a state this build doesn't know */

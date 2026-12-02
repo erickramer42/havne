@@ -13,6 +13,8 @@ ColumnLayout {
     // The consent screen's map (Bridge.consent.ask)
     required property var ask
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
+    readonly property bool review: ask.review === true
+    readonly property bool reading: ask.reading === true
     // A short window drops the two notes the buttons stand without
     readonly property bool notes: !Theme.shortLayout
     readonly property alias declineButton: decline
@@ -25,7 +27,7 @@ ColumnLayout {
     Label {
         textFormat: Text.PlainText
         objectName: "consentAllowLine"
-        visible: root.notes
+        visible: root.notes && !root.reading
         text: root.ask.allow ?? ""
         color: Theme.text
         wrapMode: Text.Wrap
@@ -35,7 +37,9 @@ ColumnLayout {
     Label {
         textFormat: Text.PlainText
         objectName: "consentDeclineLine"
-        text: qsTr("If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
+        visible: !root.reading
+        text: root.review ? qsTr("If you decline, nothing changes. Connecting with this plugin asks again.")
+                          : qsTr("If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
         color: Theme.text
         wrapMode: Text.Wrap
         Layout.fillWidth: true
@@ -49,7 +53,7 @@ ColumnLayout {
         ThemedButton {
             id: decline
             objectName: "consentDecline"
-            text: qsTr("Decline")
+            text: root.reading ? qsTr("Close") : qsTr("Decline")
             focus: true
             Layout.fillWidth: true
             Layout.preferredWidth: 0
@@ -58,6 +62,7 @@ ColumnLayout {
         }
         ThemedButton {
             objectName: "consentAllow"
+            visible: !root.reading
             text: root.again ? qsTr("Allow this version") : qsTr("Allow")
             Layout.fillWidth: true
             Layout.preferredWidth: 0
@@ -68,7 +73,7 @@ ColumnLayout {
     Label {
         textFormat: Text.PlainText
         objectName: "consentWithdrawLine"
-        visible: root.notes
+        visible: root.notes && !root.review
         text: qsTr("You can withdraw this in Settings, under Plugins.")
         color: Theme.textDim
         font.pixelSize: Theme.fontCaption

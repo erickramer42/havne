@@ -129,9 +129,11 @@ TestCase {
         compare(page.unlockText(entry({ unlock: "unlocked", level: 1 })), "Unlocked, level 0x01")
         page.nowMs = 100000
         compare(page.unlockText(entry({ unlock: "failed", nrc: 0x35, delayEndsMs: 107500 })),
-                "The unlock failed (module code 0x35). Try again in 8 s")
+                "The module refused the key (0x35). Try again in 8 s")
         compare(page.unlockText(entry({ unlock: "failed", nrc: 0x35, delayEndsMs: 90000 })),
-                "The unlock failed (module code 0x35)")
+                "The module refused the key (0x35)")
+        compare(page.unlockText(entry({ unlock: "failed", nrc: 0, delayEndsMs: 90000 })),
+                "The module didn't take the key")
         compare(page.unlockText(entry({ unlock: "delayed", delayEndsMs: 130000 })),
                 "The module asks for a wait: 30 s")
     }

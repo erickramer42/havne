@@ -199,6 +199,7 @@ private:
     bool m_vehicleNamed = false; // the security store's label was given
     uint32_t m_generations[ECUIO_MAX_CHANNELS] = {};
     bool m_asking[ECUIO_MAX_CHANNELS] = {};
+    uint8_t m_unlockSeen[ECUIO_MAX_CHANNELS] = {};
     QVariantList m_conversations;
     QString m_securityPath;
     std::atomic<Qt::HANDLE> m_unlockThread{nullptr};

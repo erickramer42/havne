@@ -515,7 +515,7 @@ QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)
 QString BridgeFormats::refusalText(uint8_t service, uint8_t nrc)
 {
     const QString reply = refusalCode(service, nrc);
-    const QString name = QString::fromLatin1(cli::nrc_name(nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(nrc));
     return name.isEmpty() ? QStringLiteral("Refused: %1").arg(reply)
                           : QStringLiteral("Refused: %1 (%2)").arg(name, reply);
 }
@@ -652,7 +652,7 @@ QString BridgeFormats::channelSupportText(const ecuio_channel_support_t& s)
 QString BridgeFormats::channelSessionText(const ecuio_channel_support_t& s)
 {
     const QString ecu = QStringLiteral("ECU %1: ").arg(hexId(s.rx_id));
-    const QString name = QString::fromLatin1(cli::nrc_name(s.session_nrc));
+    const QString name = bridgetext::nrcWords(cli::nrc_name(s.session_nrc));
     switch (s.session_asked != 0 ? s.session_state
                                  : ECUIO_SESSION_STATE_NOT_ASKED) {
     case ECUIO_SESSION_STATE_ENTERED:

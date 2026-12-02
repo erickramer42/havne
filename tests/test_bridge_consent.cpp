@@ -323,6 +323,9 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
     ASSERT_TRUE(talks(bridge, 10000));
     int answers = 0;
     bool asked = false;
+    QStringList lines;
+    QObject::connect(&bridge, &SessionBridge::logMessage,
+                     [&](const QString& line) { lines << line; });
     QObject::connect(bridge.consent(), &ConsentFlow::unlockAnswered,
                      [&](int, bool ok, const QString&) {
                          ++answers;
@@ -353,6 +356,10 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
         10000, 20));
     spinLoop(300);
     EXPECT_EQ(answers, 1);
+    EXPECT_TRUE(
+        lines.contains(QStringLiteral("Unlock asked (ECU 0x7E8, level 01)")));
+    EXPECT_TRUE(
+        lines.contains(QStringLiteral("ECU 0x7E8: unlocked, level 01")));
     const QVariantMap row = bridge.consent()->conversations().first().toMap();
     EXPECT_EQ(row.value(QStringLiteral("failed")).toLongLong(), 0);
     EXPECT_TRUE(row.value(QStringLiteral("kept")).toBool());

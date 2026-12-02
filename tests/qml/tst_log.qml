@@ -815,7 +815,7 @@ TestCase {
                       "ECU 0x7E8: reading in the extended session (50 03)"),
                   5000, "the engine ECU's session line")
         tryVerify(() => log.text.includes(
-                      "ECU 0x7E9: refused the extended session (subFunctionNotSupported, "
+                      "ECU 0x7E9: refused the extended session (sub function not supported, "
                       + "7F 10 12): reading in the default session"),
                   5000, "the module's refusal")
     }

@@ -737,7 +737,7 @@ TEST(BridgeTest, LiveNamesAndCountsTheFakeEcusRefusalsForEachSession)
             5000))
             << "DID 1E1C never answered";
         EXPECT_EQ(words(refused),
-                  QStringLiteral("Refused: requestOutOfRange (7F 22 31)"));
+                  QStringLiteral("Refused: request out of range (7F 22 31)"));
         EXPECT_EQ(words(answered), QString());
         EXPECT_EQ(model->hiddenCount(), 0) << "a refused row stays on Live";
         EXPECT_EQ(bridge.refusedUnnamed(), QString()) << "every refusal named";

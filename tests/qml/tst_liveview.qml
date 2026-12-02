@@ -626,7 +626,7 @@ LiveViewKit {
             }
             return "no row " + name
         }
-        tryVerify(() => valueOf("DID F1FE") === "Refused: requestOutOfRange (7F 22 31)", 5000,
+        tryVerify(() => valueOf("DID F1FE") === "Refused: request out of range (7F 22 31)", 5000,
                   "DID F1FE says it was refused: " + valueOf("DID F1FE"))
         // 0x1234, in the locale's digits
         tryVerify(() => valueOf("DID 1E1C").replace(/[^0-9]/g, "") === "4660", 5000,
@@ -647,7 +647,7 @@ LiveViewKit {
         const label = findChild(name, "valueLabel")
         verify(!label.truncated, "the short form fits")
         page.width = 1000
-        tryVerify(() => valueOf("DID F1FE") === "Refused: requestOutOfRange (7F 22 31)", 5000,
+        tryVerify(() => valueOf("DID F1FE") === "Refused: request out of range (7F 22 31)", 5000,
                   "wide again, the words: " + valueOf("DID F1FE"))
     }
 
