@@ -98,6 +98,11 @@ QVariantMap evaluateBytes(const ReadOnce::Request& r,
     return ReadOnce::evaluate(r, v.data(), static_cast<uint16_t>(v.size()));
 }
 
+std::string textOf(const QVariantMap& m, const char* key)
+{
+    return m.value(QString::fromLatin1(key)).toString().toStdString();
+}
+
 } // namespace
 
 TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
@@ -296,12 +301,9 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
                                {QStringLiteral("decimals"), 1}}));
         QVariantMap out = evaluateBytes(kpa, {0x62, 0x1E, 0x1C, 0x12, 0x34});
         EXPECT_TRUE(out.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(out.value(QStringLiteral("request")).toString().toStdString(),
-                  "22 1E 1C");
-        EXPECT_EQ(out.value(QStringLiteral("reply")).toString().toStdString(),
-                  "62 1E 1C 12 34");
-        EXPECT_EQ(out.value(QStringLiteral("value")).toString().toStdString(),
-                  "466.0 kPa");
+        EXPECT_EQ(textOf(out, "request"), "22 1E 1C");
+        EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
+        EXPECT_EQ(textOf(out, "value"), "466.0 kPa");
         QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
         const QString german =
             evaluateBytes(kpa, {0x62, 0x1E, 0x1C, 0x12, 0x34})
@@ -315,65 +317,53 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
             pidSignal(QStringLiteral("0B"), field(0, 8),
                       {{QStringLiteral("unit"), QStringLiteral("kPa")}}));
         out = evaluateBytes(map, {0x41, 0x0B, 0x23});
-        EXPECT_EQ(out.value(QStringLiteral("request")).toString().toStdString(),
-                  "01 0B");
-        EXPECT_EQ(out.value(QStringLiteral("value")).toString().toStdString(),
-                  "35 kPa");
+        EXPECT_EQ(textOf(out, "request"), "01 0B");
+        EXPECT_EQ(textOf(out, "value"), "35 kPa");
 
         const ReadOnce::Request flag = request(didSignal(
             QStringLiteral("1E1C"),
             field(1, 1,
                   {{QStringLiteral("bit"), 3},
                    {QStringLiteral("order"), QStringLiteral("le")}})));
-        EXPECT_EQ(evaluateBytes(flag, {0x62, 0x1E, 0x1C, 0x00, 0x08})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(flag, {0x62, 0x1E, 0x1C, 0x00, 0x08}),
+                         "value"),
                   "1");
-        EXPECT_EQ(evaluateBytes(flag, {0x62, 0x1E, 0x1C, 0xFF, 0xF7})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(flag, {0x62, 0x1E, 0x1C, 0xFF, 0xF7}),
+                         "value"),
                   "0");
 
         const ReadOnce::Request little = request(didSignal(
             QStringLiteral("1E1C"),
             field(0, 16, {{QStringLiteral("order"), QStringLiteral("le")}})));
-        EXPECT_EQ(evaluateBytes(little, {0x62, 0x1E, 0x1C, 0x34, 0x12})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(little, {0x62, 0x1E, 0x1C, 0x34, 0x12}),
+                         "value"),
                   "4660");
 
         const ReadOnce::Request trim =
             request(didSignal(QStringLiteral("1E1C"),
                               field(0, 16, {{QStringLiteral("signed"), true}}),
                               {{QStringLiteral("offset"), 10}}));
-        EXPECT_EQ(evaluateBytes(trim, {0x62, 0x1E, 0x1C, 0xFF, 0x38})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(trim, {0x62, 0x1E, 0x1C, 0xFF, 0x38}),
+                         "value"),
                   "-190");
 
         const ReadOnce::Request text = request(didSignal(
             QStringLiteral("F187"), QVariantMap{{QStringLiteral("byte"), 0}},
             {{QStringLiteral("kind"), QStringLiteral("text")}}));
-        EXPECT_EQ(evaluateBytes(text, {0x62, 0xF1, 0x87, 'P', 'N', '-', 0x01})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
-                  "PN-.");
+        EXPECT_EQ(
+            textOf(evaluateBytes(text, {0x62, 0xF1, 0x87, 'P', 'N', '-', 0x01}),
+                   "value"),
+            "PN-.");
 
         const ReadOnce::Request hex = request(
             didSignal(QStringLiteral("1E1C"),
                       QVariantMap{{QStringLiteral("byte"), 1},
                                   {QStringLiteral("bytes"), 1}},
                       {{QStringLiteral("kind"), QStringLiteral("hex")}}));
-        EXPECT_EQ(evaluateBytes(hex, {0x62, 0x1E, 0x1C, 0x12, 0x34, 0x56})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
-                  "34");
+        EXPECT_EQ(
+            textOf(evaluateBytes(hex, {0x62, 0x1E, 0x1C, 0x12, 0x34, 0x56}),
+                   "value"),
+            "34");
 
         // A raw value with no label shows as its number
         const ReadOnce::Request gear = request(didSignal(
@@ -381,16 +371,12 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
             {{QStringLiteral("kind"), QStringLiteral("enum")},
              {QStringLiteral("values"),
               QVariantMap{{QStringLiteral("3"), QStringLiteral("Drive")}}}}));
-        EXPECT_EQ(evaluateBytes(gear, {0x62, 0xD1, 0x01, 0x03})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
-                  "Drive (3)");
-        EXPECT_EQ(evaluateBytes(gear, {0x62, 0xD1, 0x01, 0x07})
-                      .value(QStringLiteral("value"))
-                      .toString()
-                      .toStdString(),
-                  "7");
+        EXPECT_EQ(
+            textOf(evaluateBytes(gear, {0x62, 0xD1, 0x01, 0x03}), "value"),
+            "Drive (3)");
+        EXPECT_EQ(
+            textOf(evaluateBytes(gear, {0x62, 0xD1, 0x01, 0x07}), "value"),
+            "7");
     }
     {
         const ReadOnce::Request r =
@@ -398,19 +384,12 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
         QVariantMap out = evaluateBytes(r, {0x7F, 0x22, 0x31});
         EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
         EXPECT_EQ(out.value(QStringLiteral("nrc")).toInt(), 0x31);
-        EXPECT_EQ(out.value(QStringLiteral("reply")).toString().toStdString(),
-                  "7F 22 31");
-        EXPECT_EQ(out.value(QStringLiteral("words")).toString().toStdString(),
+        EXPECT_EQ(textOf(out, "reply"), "7F 22 31");
+        EXPECT_EQ(textOf(out, "words"),
                   "Refused: request out of range (7F 22 31)");
-        EXPECT_EQ(evaluateBytes(r, {0x7F, 0x22, 0x33})
-                      .value(QStringLiteral("words"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(r, {0x7F, 0x22, 0x33}), "words"),
                   "Refused: security access denied (7F 22 33)");
-        EXPECT_EQ(evaluateBytes(r, {0x7F, 0x22, 0x99})
-                      .value(QStringLiteral("words"))
-                      .toString()
-                      .toStdString(),
+        EXPECT_EQ(textOf(evaluateBytes(r, {0x7F, 0x22, 0x99}), "words"),
                   "Refused: 7F 22 99");
     }
     {
@@ -419,9 +398,8 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
         const QVariantMap out =
             evaluateBytes(r, {0x62, 0x1E, 0x1C, 0x12, 0x34});
         EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(out.value(QStringLiteral("reply")).toString().toStdString(),
-                  "62 1E 1C 12 34");
-        EXPECT_EQ(out.value(QStringLiteral("words")).toString().toStdString(),
+        EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
+        EXPECT_EQ(textOf(out, "words"),
                   "The field runs past the reply's 2 data bytes");
     }
     {
@@ -529,15 +507,9 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
         ASSERT_TRUE(run.wait());
         EXPECT_FALSE(bridge.readingOnce());
         EXPECT_TRUE(run.result.value(QStringLiteral("ok")).toBool())
-            << run.result.value(QStringLiteral("words"))
-                   .toString()
-                   .toStdString();
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("reply")).toString().toStdString(),
-            "62 1E 1C 12 34");
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("value")).toString().toStdString(),
-            "4660");
+            << textOf(run.result, "words");
+        EXPECT_EQ(textOf(run.result, "reply"), "62 1E 1C 12 34");
+        EXPECT_EQ(textOf(run.result, "value"), "4660");
         EXPECT_TRUE(run.result.value(QStringLiteral("uri"))
                         .toString()
                         .contains(QStringLiteral(
@@ -561,12 +533,8 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                       .toStdString(),
                   "");
         ASSERT_TRUE(run.wait());
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("reply")).toString().toStdString(),
-            "41 0B 23");
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("value")).toString().toStdString(),
-            "35 kPa");
+        EXPECT_EQ(textOf(run.result, "reply"), "41 0B 23");
+        EXPECT_EQ(textOf(run.result, "value"), "35 kPa");
     }
     {
         FakeHooks hooks;
@@ -584,9 +552,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
             ASSERT_TRUE(run.wait());
             EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
             EXPECT_EQ(run.result.value(QStringLiteral("nrc")).toInt(), 0x31);
-            EXPECT_EQ(run.result.value(QStringLiteral("words"))
-                          .toString()
-                          .toStdString(),
+            EXPECT_EQ(textOf(run.result, "words"),
                       "Refused: request out of range (7F 22 31)");
             EXPECT_TRUE(run.log.contains(
                 QStringLiteral("Read once: 22 1E 1D Refused: request out of "
@@ -601,9 +567,8 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                       .toStdString(),
                   "");
         ASSERT_TRUE(run.wait());
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("words")).toString().toStdString(),
-            "Refused: security access denied (7F 22 33)");
+        EXPECT_EQ(textOf(run.result, "words"),
+                  "Refused: security access denied (7F 22 33)");
     }
     {
         FakeHooks hooks;
@@ -620,12 +585,8 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                   "");
         ASSERT_TRUE(run.wait());
         EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("reply")).toString().toStdString(),
-            "");
-        EXPECT_EQ(
-            run.result.value(QStringLiteral("words")).toString().toStdString(),
-            "No reply in 0.5 s");
+        EXPECT_EQ(textOf(run.result, "reply"), "");
+        EXPECT_EQ(textOf(run.result, "words"), "No reply in 0.5 s");
     }
     {
         FakeHooks hooks;
