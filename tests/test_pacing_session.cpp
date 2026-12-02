@@ -186,51 +186,43 @@ void expect_every_session_kept(const pacing::bench_result& r, uint32_t n)
 
 } // namespace
 
-/* uds-generic over six modules of four words with ?session=03 at the
- * default keep-alive, through the MX+ model: the simulated car's
- * sessions=1 has every module answer 10 03, so each enters its session
- * and keeps it, and every row is read */
-TEST(PacingTest, ASessionIsEnteredOnEachOfSixModules)
-{
-    const Car car(6, 4);
-    const pacing::bench_result r = run(config(
-        car, 6, 4, static_cast<uint32_t>(ECUIO_ENGINE_KEEPALIVE_US / 1000)));
-    EXPECT_EQ(seen_of(r, ids(24)).answered, 24u);
-    expect_every_session_kept(r, 6);
-}
-
-/* 14 modules of four words in the extended session, the keep-alive at
- * its least, through the MX+ model: each lap (about 1.2 s) outlasts the
- * keep-alive, so the rows stand in for it. Every row keeps the pace it
- * has with no session at all and no 3E 00 goes */
 TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
 {
-    const Car car(14, 4);
-    const seen alone = seen_of(run(config(car, 14, 4, 0)), ids(56));
-    const pacing::bench_result r = run(config(car, 14, 4, 500));
-    const seen s = seen_of(r, ids(56));
-    EXPECT_EQ(s.answered, 56u);
-    EXPECT_LT(s.high_p50, 1.1 * alone.high_p50)
-        << s.high_p50 << " ms against " << alone.high_p50 << " alone";
-    EXPECT_LT(s.worst, 1.25 * alone.worst)
-        << s.worst << " ms against " << alone.worst << " alone";
-    EXPECT_EQ(keepalives(r), 0u);
-    expect_every_session_kept(r, 14);
+    {
+        SCOPED_TRACE("a session is entered on each of six modules");
+        const Car car(6, 4);
+        const pacing::bench_result r = run(
+            config(car, 6, 4,
+                   static_cast<uint32_t>(ECUIO_ENGINE_KEEPALIVE_US / 1000)));
+        EXPECT_EQ(seen_of(r, ids(24)).answered, 24u);
+        expect_every_session_kept(r, 6);
+    }
+    {
+        SCOPED_TRACE("fourteen modules in the session keep their lap through "
+                     "the mx plus");
+        const Car car(14, 4);
+        const seen alone = seen_of(run(config(car, 14, 4, 0)), ids(56));
+        const pacing::bench_result r = run(config(car, 14, 4, 500));
+        const seen s = seen_of(r, ids(56));
+        EXPECT_EQ(s.answered, 56u);
+        EXPECT_LT(s.high_p50, 1.1 * alone.high_p50)
+            << s.high_p50 << " ms against " << alone.high_p50 << " alone";
+        EXPECT_LT(s.worst, 1.25 * alone.worst)
+            << s.worst << " ms against " << alone.worst << " alone";
+        EXPECT_EQ(keepalives(r), 0u);
+        expect_every_session_kept(r, 14);
+    }
+    {
+        SCOPED_TRACE("a pick beside thirteen modules in the session keeps its "
+                     "pace through the mx plus");
+        const Car car(14, 4);
+        const seen alone = seen_of(run(config(car, 14, 4, 0, true)), ids(4));
+        const pacing::bench_result r = run(config(car, 14, 4, 500, true));
+        const seen s = seen_of(r, ids(4));
+        EXPECT_EQ(s.answered, 4u);
+        EXPECT_LT(s.high_p50, 1.25 * alone.high_p50)
+            << s.high_p50 << " ms against " << alone.high_p50 << " alone";
+        expect_every_session_kept(r, 14);
+    }
 }
 
-/* The same 14 modules, module 0's four rows picked: the other 13 have
- * nothing to ask but their keep-alive. Each gives way to a due row until
- * its session is urgent, so the picks keep their pace and every session
- * is kept */
-TEST(PacingTest,
-     APickBesideThirteenModulesInTheSessionKeepsItsPaceThroughTheMxPlus)
-{
-    const Car car(14, 4);
-    const seen alone = seen_of(run(config(car, 14, 4, 0, true)), ids(4));
-    const pacing::bench_result r = run(config(car, 14, 4, 500, true));
-    const seen s = seen_of(r, ids(4));
-    EXPECT_EQ(s.answered, 4u);
-    EXPECT_LT(s.high_p50, 1.25 * alone.high_p50)
-        << s.high_p50 << " ms against " << alone.high_p50 << " alone";
-    expect_every_session_kept(r, 14);
-}
