@@ -227,6 +227,17 @@ jobs:
             exit "$status"
           fi
 
+  cited-tests:
+    needs: scope
+    if: ${{ !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Refuse a doc that cites a test the tree lacks
+        run: python3 -P scripts/docs_lint.py lint
+
   core-and-tests:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
