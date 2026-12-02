@@ -84,8 +84,8 @@ on:
         default: false
       deep:
         description: >-
-          Also run macOS, iOS, the sanitizers and fuzz on a lane branch
-          (dev, main and pull requests always do)
+          Also run macOS, iOS, Android, the Linux packages, the sanitizers
+          and fuzz on a lane branch (dev, main and pull requests always do)
         type: boolean
         default: false
       test_growth:
@@ -1945,7 +1945,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || inputs.deep) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2066,7 +2066,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || inputs.deep) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2145,7 +2145,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || inputs.deep) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
