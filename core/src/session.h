@@ -63,7 +63,7 @@ struct ecuio_battery_slot {
 
 /* The worker's alone: a run adds, the transport writes between requests */
 struct ecuio_run_lines {
-    static constexpr uint32_t kMost = ECUIO_MAX_CHANNELS + 8;
+    static constexpr uint32_t kMost = 2 * ECUIO_MAX_CHANNELS + 8;
     uint32_t count = 0;
     char text[kMost][127] = {};
 };

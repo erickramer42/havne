@@ -112,249 +112,251 @@ TEST(SignalFileTest, TheAdrsExampleLoadsIntoItsSet)
 
 TEST(SignalFileTest, AFieldTakesItsDefaults)
 {
-    File f = load(one(kNumber));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_def_t* d = ecuio_signal_file_find(f.get(), "a");
-    ASSERT_NE(d, nullptr);
-    EXPECT_EQ(d->kind, ECUIO_VALUE_UINT) << "number, unsigned";
-    EXPECT_EQ(d->bit_length, 8);
-    EXPECT_EQ(d->byte_order, ECUIO_BYTE_ORDER_BE);
-    EXPECT_EQ(d->scale, 1.0);
-    EXPECT_EQ(d->offset, 0.0);
-    EXPECT_EQ(d->decimal_places, 0);
-    EXPECT_EQ(d->group, ECUIO_SIGNAL_GROUP_OTHER);
-    EXPECT_EQ(d->plot_rank, 0);
-    EXPECT_STREQ(d->unit, "");
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    ASSERT_EQ(set->count, 1u) << "no base without extends";
-    ASSERT_EQ(set->channel_count, 1u);
-    EXPECT_EQ(set->channels[0].tx_id, 0x7E0u);
-    EXPECT_STREQ(ecuio_signal_file_profile(f.get()), "user.t");
-    EXPECT_STREQ(ecuio_signal_file_extends(f.get()), "") << "extends none";
-    EXPECT_STREQ(ecuio_signal_file_extends(nullptr), "");
+    {
+        SCOPED_TRACE("a field takes its defaults");
+        File f = load(one(kNumber));
+        ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_def_t* d = ecuio_signal_file_find(f.get(), "a");
+        ASSERT_NE(d, nullptr);
+        EXPECT_EQ(d->kind, ECUIO_VALUE_UINT) << "number, unsigned";
+        EXPECT_EQ(d->bit_length, 8);
+        EXPECT_EQ(d->byte_order, ECUIO_BYTE_ORDER_BE);
+        EXPECT_EQ(d->scale, 1.0);
+        EXPECT_EQ(d->offset, 0.0);
+        EXPECT_EQ(d->decimal_places, 0);
+        EXPECT_EQ(d->group, ECUIO_SIGNAL_GROUP_OTHER);
+        EXPECT_EQ(d->plot_rank, 0);
+        EXPECT_STREQ(d->unit, "");
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        ASSERT_EQ(set->count, 1u) << "no base without extends";
+        ASSERT_EQ(set->channel_count, 1u);
+        EXPECT_EQ(set->channels[0].tx_id, 0x7E0u);
+        EXPECT_STREQ(ecuio_signal_file_profile(f.get()), "user.t");
+        EXPECT_STREQ(ecuio_signal_file_extends(f.get()), "") << "extends none";
+        EXPECT_STREQ(ecuio_signal_file_extends(nullptr), "");
 
-    /* A signed little-endian bit field, scaled */
-    File g = load(one(R"({"key":"b","name":"B","read":{"service":"01","number":"5C"},)"
-                      R"("field":{"byte":1,"bits":4,"bit":2,"order":"le","signed":true},)"
-                      R"("scale":0.5,"offset":1,"decimals":1,"group":"oxygen sensors","plot":3})"));
-    ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_def_t* b = ecuio_signal_file_find(g.get(), "b");
-    EXPECT_EQ(b->kind, ECUIO_VALUE_INT);
-    EXPECT_EQ(b->start_byte, 3) << "byte 1 after 41 5C";
-    EXPECT_EQ(b->bit_offset, 2);
-    EXPECT_EQ(b->bit_length, 4);
-    EXPECT_EQ(b->byte_order, ECUIO_BYTE_ORDER_LE);
-    EXPECT_EQ(b->group, ECUIO_SIGNAL_GROUP_OXYGEN);
-    EXPECT_EQ(b->plot_rank, 3);
-    const uint8_t reply[] = {0x41, 0x5C, 0x00, 0x3C};   /* bits 2-5: 1111 = -1 */
-    double v = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(b, reply, sizeof reply, &v), ECUIO_DECODE_OK);
-    EXPECT_EQ(v, 0.5) << "-1 x 0.5 + 1";
-}
-
-TEST(SignalFileTest, AProfileNameComesFromTheName)
-{
-    const auto profile = [](const std::string& name) {
-        File f = load(R"({"havne_signals":1,"name":")" + name +
-                      R"(","source":{"name":"t"},"ecus":[{"id":"e","rx":"7E8"}],"signals":[)" +
-                      kNumber + "]}");
-        return std::string(f ? ecuio_signal_file_profile(f.get()) : "refused");
-    };
-    EXPECT_EQ(profile("Daily driver extras"), "user.daily-driver-extras");
-    EXPECT_EQ(profile("  TFT & boost!! "), "user.tft-boost");
-    EXPECT_EQ(profile("v2.1"), "user.v2-1");
-    EXPECT_EQ(profile("--"), "refused") << "no letter or digit";
-    EXPECT_EQ(profile(std::string(58, 'a')), "user." + std::string(58, 'a'));
-    EXPECT_EQ(profile(std::string(59, 'a')), "refused") << "past 63";
-}
-
-/* The file's def has the base's ID, so what reads that ID reads the file's:
- * obd2's own Boost reads a replaced MAP or baro, and a computed signal's
- * obd2.<key> reads a replaced def */
-TEST(SignalFileTest, WhatReadsAReplacedIdReadsTheFilesDef)
-{
-    const std::string head =
-        R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
-    File f = load(head +
-        R"({"key":"baro","name":"Barometric Pressure","read":{"service":"22","number":"D100"},)"
-        R"("field":{"byte":0}}]})");
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    EXPECT_EQ(set->computed_count, 1u) << "obd2's Boost stays";
-    const ecuio_signal_def_t* boost = nullptr;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if (set->defs[i].id == ECUIO_OBD2_SIG_BOOST_ID) {
-            boost = &set->defs[i];
-        }
+        File g = load(one(
+            R"({"key":"b","name":"B","read":{"service":"01","number":"5C"},)"
+            R"("field":{"byte":1,"bits":4,"bit":2,"order":"le","signed":true},)"
+            R"("scale":0.5,"offset":1,"decimals":1,"group":"oxygen sensors","plot":3})"));
+        ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_def_t* b = ecuio_signal_file_find(g.get(), "b");
+        EXPECT_EQ(b->kind, ECUIO_VALUE_INT);
+        EXPECT_EQ(b->start_byte, 3) << "byte 1 after 41 5C";
+        EXPECT_EQ(b->bit_offset, 2);
+        EXPECT_EQ(b->bit_length, 4);
+        EXPECT_EQ(b->byte_order, ECUIO_BYTE_ORDER_LE);
+        EXPECT_EQ(b->group, ECUIO_SIGNAL_GROUP_OXYGEN);
+        EXPECT_EQ(b->plot_rank, 3);
+        const uint8_t reply[] = {0x41, 0x5C, 0x00, 0x3C};
+        double v = 0.0;
+        ASSERT_EQ(ecuio_decode_signal(b, reply, sizeof reply, &v),
+                  ECUIO_DECODE_OK);
+        EXPECT_EQ(v, 0.5) << "-1 x 0.5 + 1";
     }
-    ASSERT_NE(boost, nullptr);
-    EXPECT_EQ(set->computed[boost->table_first].input_ids[1],
-              ECUIO_OBD2_PID_SIG_ID(0x33, 0));
-    EXPECT_EQ(ecuio_signal_file_find(f.get(), "baro")->id,
-              ECUIO_OBD2_PID_SIG_ID(0x33, 0))
-        << "that input is now the file's baro";
-
-    File g = load(head +
-        R"({"key":"s","name":"Vehicle Speed","read":{"service":"22","number":"D100"},)"
-        R"("field":{"byte":0}},)"
-        R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed"}]})");
-    ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* gs = ecuio_signal_file_set(g.get());
-    const ecuio_signal_def_t* c = ecuio_signal_file_find(g.get(), "c");
-    ASSERT_NE(c, nullptr);
-    EXPECT_EQ(gs->computed[c->table_first].input_ids[0], ECUIO_OBD2_SIG_SPEED_ID)
-        << "obd2.speed is the file's Vehicle Speed";
-    EXPECT_STREQ(ecuio_signal_file_key(g.get(), ecuio_signal_file_find(g.get(), "s")), "s");
-    /* A replacement that can't be an input (a text) is refused at its
-     * signal, naming the computed signal that reads it */
-    const std::string text_baro = refusal(
-        head +
-        R"({"key":"b","name":"Barometric Pressure","kind":"text","read":{"service":"22","number":"D100"},)"
-        R"("field":{"byte":0}}]})");
-    EXPECT_TRUE(has(text_baro, "line 1, column 81")) << text_baro;
-    EXPECT_TRUE(
-        has(text_baro,
-            "signal 'b' replaces 'Barometric Pressure', which 'Boost' "
-            "reads: a computed signal reads a number, an enum or another "
-            "computed signal"))
-        << text_baro;
-    const std::string text_speed = refusal(
-        head +
-        R"({"key":"s","name":"Vehicle Speed","kind":"hex","read":{"service":"22","number":"D100"},)"
-        R"("field":{"byte":0}},)"
-        R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed"}]})");
-    EXPECT_TRUE(
-        has(text_speed, "signal 's' replaces 'Vehicle Speed', which 'C' reads"))
-        << text_speed;
-}
-
-/* ADR-0062: in format 2 a computed replacement is read as any computed
- * signal is, by the file's own (the boost-ratio example's shape) and by
- * obd2's Boost; format 1 refuses it, naming the reader */
-TEST(SignalFileTest, AComputedReplacementIsReadInFormat2)
-{
-    const auto head = [](int format) {
-        return R"({"havne_signals":)" + std::to_string(format) +
-               R"(,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
-    };
-    File f = load(
-        head(2) +
-        R"({"key":"boost","name":"Boost","kind":"computed","expr":"obd2.map - obd2.baro"},)"
-        R"({"key":"pr","name":"Pressure Ratio","kind":"computed",)"
-        R"("expr":"(boost + obd2.baro) / obd2.baro"}]})");
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    EXPECT_EQ(set->computed_count, 2u)
-        << "obd2's Boost left out, two of the file's";
-    EXPECT_EQ(ecuio_signal_file_find(f.get(), "boost")->id,
-              ECUIO_OBD2_SIG_BOOST_ID);
-    const ecuio_signal_def_t* pr = ecuio_signal_file_find(f.get(), "pr");
-    EXPECT_EQ(set->computed[pr->table_first].input_ids[0],
-              ECUIO_OBD2_SIG_BOOST_ID)
-        << "Pressure Ratio reads the file's Boost";
-
-    const std::string map =
-        R"({"key":"map","name":"Intake Manifold Pressure","kind":"computed",)"
-        R"("expr":"obd2.baro * 1","unit":"kPa"}]})";
-    File g = load(head(2) + map);
-    ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* gs = ecuio_signal_file_set(g.get());
-    const ecuio_signal_def_t* boost = nullptr;
-    for (uint32_t i = 0; i < gs->count; ++i) {
-        if (gs->defs[i].id == ECUIO_OBD2_SIG_BOOST_ID) {
-            boost = &gs->defs[i];
-        }
+    {
+        SCOPED_TRACE("a profile name comes from the name");
+        const auto profile = [](const std::string& name) {
+            File f = load(
+                R"({"havne_signals":1,"name":")" + name +
+                R"(","source":{"name":"t"},"ecus":[{"id":"e","rx":"7E8"}],"signals":[)" +
+                kNumber + "]}");
+            return std::string(f ? ecuio_signal_file_profile(f.get())
+                                 : "refused");
+        };
+        EXPECT_EQ(profile("Daily driver extras"), "user.daily-driver-extras");
+        EXPECT_EQ(profile("  TFT & boost!! "), "user.tft-boost");
+        EXPECT_EQ(profile("v2.1"), "user.v2-1");
+        EXPECT_EQ(profile("--"), "refused") << "no letter or digit";
+        EXPECT_EQ(profile(std::string(58, 'a')),
+                  "user." + std::string(58, 'a'));
+        EXPECT_EQ(profile(std::string(59, 'a')), "refused") << "past 63";
     }
-    ASSERT_NE(boost, nullptr);
-    const ecuio_signal_def_t* own = ecuio_signal_file_find(g.get(), "map");
-    EXPECT_EQ(gs->computed[boost->table_first].input_ids[0], own->id)
-        << "obd2's Boost reads the computed MAP";
-    EXPECT_NE(own->flags & ECUIO_DEF_FLAG_COMPUTED, 0u);
-
-    const std::string one = refusal(head(1) + map);
-    EXPECT_TRUE(has(one, "signal 'map' replaces 'Intake Manifold Pressure', "
-                         "which 'Boost' reads: a computed signal read by "
-                         "another needs \"havne_signals\": 2"))
-        << one;
-    /* obd2's Boost keeps an age bound on baro, which a computed input can't
-     * carry */
-    const std::string aged = refusal(
-        head(2) +
-        R"({"key":"baro","name":"Barometric Pressure","kind":"computed",)"
-        R"("expr":"obd2.load * 0 + 101","unit":"kPa"}]})");
-    EXPECT_TRUE(has(aged, "signal 'baro' replaces 'Barometric Pressure', which "
-                          "'Boost' reads with an age bound: a computed input's "
-                          "ages are its own inputs'"))
-        << aged;
-    const std::string aged_by_key = refusal(
-        head(2) +
-        R"({"key":"s","name":"Vehicle Speed","kind":"computed","expr":"obd2.rpm * 0"},)"
-        R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed + 1",)"
-        R"("max_age":{"obd2.speed":5}}]})");
-    EXPECT_TRUE(has(aged_by_key, "signal 's' replaces 'Vehicle Speed', which "
-                                 "'C' reads with an age bound"))
-        << aged_by_key;
-    /* A file's obd2.<key> reads a replacement by its ID: the reader's
-     * format decides */
-    const std::string speed =
-        R"({"key":"s","name":"Vehicle Speed","kind":"computed","expr":"obd2.rpm * 0"},)"
-        R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed + 1"}]})";
-    EXPECT_TRUE(load(head(2) + speed)) << ecuio_last_error_detail();
-    const std::string by_key = refusal(head(1) + speed);
-    EXPECT_TRUE(has(by_key, "signal 's' replaces 'Vehicle Speed', which 'C' "
-                            "reads: a computed signal read by another needs "
-                            "\"havne_signals\": 2"))
-        << by_key;
 }
 
-/* A chain through a replacement is the file's chain: a circle and a depth
- * past 8 are refused in the file's words, and a replacement that puts
- * obd2's Boost past 8 deep is refused at it; exactly 8 deep loads */
 TEST(SignalFileTest, AChainThroughAReplacementIsChecked)
 {
-    const std::string head =
-        R"({"havne_signals":2,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
-    const std::string circle = refusal(
-        head +
-        R"({"key":"boost","name":"Boost","kind":"computed","expr":"pr - 1"},)"
-        R"({"key":"pr","name":"Pressure Ratio","kind":"computed","expr":"boost + 1"}]})");
-    EXPECT_TRUE(has(circle, "signal 'boost' reads 'pr', which reads 'boost': "
-                            "computed signals can't read in a circle"))
-        << circle;
-
-    /* e1 up a chain from engine speed, then a last level named as a base
-     * def, levels deep in all */
-    const auto chain = [&](const std::string& last, const std::string& more,
-                           int levels = 8) {
-        std::string text =
+    {
+        SCOPED_TRACE("what reads a replaced id reads the files def");
+        const std::string head =
+            R"({"havne_signals":1,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
+        File f = load(
             head +
-            R"({"key":"e1","name":"E1","kind":"computed","expr":"obd2.rpm + 1"},)";
-        for (int k = 2; k < levels; ++k) {
-            text += R"({"key":"e)" + std::to_string(k) + R"(","name":"E)" +
-                    std::to_string(k) + R"(","kind":"computed","expr":"e)" +
-                    std::to_string(k - 1) + R"( + 1"},)";
+            R"({"key":"baro","name":"Barometric Pressure","read":{"service":"22","number":"D100"},)"
+            R"("field":{"byte":0}}]})");
+        ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        EXPECT_EQ(set->computed_count, 1u) << "obd2's Boost stays";
+        const ecuio_signal_def_t* boost = nullptr;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            if (set->defs[i].id == ECUIO_OBD2_SIG_BOOST_ID) {
+                boost = &set->defs[i];
+            }
         }
-        return text + R"({"key":"top","name":")" + last +
-               R"(","kind":"computed","expr":"e)" + std::to_string(levels - 1) +
-               R"( + 1","unit":"kPa"})" + more + "]}";
-    };
-    EXPECT_TRUE(load(chain("Boost", ""))) << ecuio_last_error_detail();
-    const std::string nine = refusal(
-        chain("Boost",
-              R"(,{"key":"n","name":"N","kind":"computed","expr":"top + 1"})"));
-    EXPECT_TRUE(has(nine, "signal 'n' sits 9 computed signals deep: a chain "
-                          "goes 8 deep at most"))
-        << nine;
-    EXPECT_TRUE(load(chain("Intake Manifold Pressure", "", 7)))
-        << "obd2's Boost 8 deep: " << ecuio_last_error_detail();
-    const std::string under_boost =
-        refusal(chain("Intake Manifold Pressure", ""));
-    EXPECT_TRUE(
-        has(under_boost,
+        ASSERT_NE(boost, nullptr);
+        EXPECT_EQ(set->computed[boost->table_first].input_ids[1],
+                  ECUIO_OBD2_PID_SIG_ID(0x33, 0));
+        EXPECT_EQ(ecuio_signal_file_find(f.get(), "baro")->id,
+                  ECUIO_OBD2_PID_SIG_ID(0x33, 0))
+            << "that input is now the file's baro";
+
+        File g = load(
+            head +
+            R"({"key":"s","name":"Vehicle Speed","read":{"service":"22","number":"D100"},)"
+            R"("field":{"byte":0}},)"
+            R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed"}]})");
+        ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* gs = ecuio_signal_file_set(g.get());
+        const ecuio_signal_def_t* c = ecuio_signal_file_find(g.get(), "c");
+        ASSERT_NE(c, nullptr);
+        EXPECT_EQ(gs->computed[c->table_first].input_ids[0],
+                  ECUIO_OBD2_SIG_SPEED_ID)
+            << "obd2.speed is the file's Vehicle Speed";
+        EXPECT_STREQ(ecuio_signal_file_key(
+                         g.get(), ecuio_signal_file_find(g.get(), "s")),
+                     "s");
+        const std::string text_baro = refusal(
+            head +
+            R"({"key":"b","name":"Barometric Pressure","kind":"text","read":{"service":"22","number":"D100"},)"
+            R"("field":{"byte":0}}]})");
+        EXPECT_TRUE(has(text_baro, "line 1, column 81")) << text_baro;
+        EXPECT_TRUE(
+            has(text_baro,
+                "signal 'b' replaces 'Barometric Pressure', which 'Boost' "
+                "reads: a computed signal reads a number, an enum or another "
+                "computed signal"))
+            << text_baro;
+        const std::string text_speed = refusal(
+            head +
+            R"({"key":"s","name":"Vehicle Speed","kind":"hex","read":{"service":"22","number":"D100"},)"
+            R"("field":{"byte":0}},)"
+            R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed"}]})");
+        EXPECT_TRUE(has(text_speed,
+                        "signal 's' replaces 'Vehicle Speed', which 'C' reads"))
+            << text_speed;
+    }
+    {
+        SCOPED_TRACE("a computed replacement is read in format2");
+        const auto head = [](int format) {
+            return R"({"havne_signals":)" + std::to_string(format) +
+                   R"(,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
+        };
+        File f = load(
+            head(2) +
+            R"({"key":"boost","name":"Boost","kind":"computed","expr":"obd2.map - obd2.baro"},)"
+            R"({"key":"pr","name":"Pressure Ratio","kind":"computed",)"
+            R"("expr":"(boost + obd2.baro) / obd2.baro"}]})");
+        ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        EXPECT_EQ(set->computed_count, 2u)
+            << "obd2's Boost left out, two of the file's";
+        EXPECT_EQ(ecuio_signal_file_find(f.get(), "boost")->id,
+                  ECUIO_OBD2_SIG_BOOST_ID);
+        const ecuio_signal_def_t* pr = ecuio_signal_file_find(f.get(), "pr");
+        EXPECT_EQ(set->computed[pr->table_first].input_ids[0],
+                  ECUIO_OBD2_SIG_BOOST_ID)
+            << "Pressure Ratio reads the file's Boost";
+
+        const std::string map =
+            R"({"key":"map","name":"Intake Manifold Pressure","kind":"computed",)"
+            R"("expr":"obd2.baro * 1","unit":"kPa"}]})";
+        File g = load(head(2) + map);
+        ASSERT_NE(g, nullptr) << ecuio_last_error_detail();
+        const ecuio_signal_set_t* gs = ecuio_signal_file_set(g.get());
+        const ecuio_signal_def_t* boost = nullptr;
+        for (uint32_t i = 0; i < gs->count; ++i) {
+            if (gs->defs[i].id == ECUIO_OBD2_SIG_BOOST_ID) {
+                boost = &gs->defs[i];
+            }
+        }
+        ASSERT_NE(boost, nullptr);
+        const ecuio_signal_def_t* own = ecuio_signal_file_find(g.get(), "map");
+        EXPECT_EQ(gs->computed[boost->table_first].input_ids[0], own->id)
+            << "obd2's Boost reads the computed MAP";
+        EXPECT_NE(own->flags & ECUIO_DEF_FLAG_COMPUTED, 0u);
+
+        const std::string one = refusal(head(1) + map);
+        EXPECT_TRUE(has(one,
+                        "signal 'map' replaces 'Intake Manifold Pressure', "
+                        "which 'Boost' reads: a computed signal read by "
+                        "another needs \"havne_signals\": 2"))
+            << one;
+        const std::string aged = refusal(
+            head(2) +
+            R"({"key":"baro","name":"Barometric Pressure","kind":"computed",)"
+            R"("expr":"obd2.load * 0 + 101","unit":"kPa"}]})");
+        EXPECT_TRUE(has(aged,
+                        "signal 'baro' replaces 'Barometric Pressure', which "
+                        "'Boost' reads with an age bound: a computed input's "
+                        "ages are its own inputs'"))
+            << aged;
+        const std::string aged_by_key = refusal(
+            head(2) +
+            R"({"key":"s","name":"Vehicle Speed","kind":"computed","expr":"obd2.rpm * 0"},)"
+            R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed + 1",)"
+            R"("max_age":{"obd2.speed":5}}]})");
+        EXPECT_TRUE(has(aged_by_key,
+                        "signal 's' replaces 'Vehicle Speed', which "
+                        "'C' reads with an age bound"))
+            << aged_by_key;
+        const std::string speed =
+            R"({"key":"s","name":"Vehicle Speed","kind":"computed","expr":"obd2.rpm * 0"},)"
+            R"({"key":"c","name":"C","kind":"computed","expr":"obd2.speed + 1"}]})";
+        EXPECT_TRUE(load(head(2) + speed)) << ecuio_last_error_detail();
+        const std::string by_key = refusal(head(1) + speed);
+        EXPECT_TRUE(has(by_key,
+                        "signal 's' replaces 'Vehicle Speed', which 'C' "
+                        "reads: a computed signal read by another needs "
+                        "\"havne_signals\": 2"))
+            << by_key;
+    }
+    {
+        SCOPED_TRACE("a chain through a replacement is checked");
+        const std::string head =
+            R"({"havne_signals":2,"name":"T","source":{"name":"t"},"extends":"obd2","signals":[)";
+        const std::string circle = refusal(
+            head +
+            R"({"key":"boost","name":"Boost","kind":"computed","expr":"pr - 1"},)"
+            R"({"key":"pr","name":"Pressure Ratio","kind":"computed","expr":"boost + 1"}]})");
+        EXPECT_TRUE(has(circle,
+                        "signal 'boost' reads 'pr', which reads 'boost': "
+                        "computed signals can't read in a circle"))
+            << circle;
+
+        const auto chain = [&](const std::string& last, const std::string& more,
+                               int levels = 8) {
+            std::string text =
+                head +
+                R"({"key":"e1","name":"E1","kind":"computed","expr":"obd2.rpm + 1"},)";
+            for (int k = 2; k < levels; ++k) {
+                text += R"({"key":"e)" + std::to_string(k) + R"(","name":"E)" +
+                        std::to_string(k) + R"(","kind":"computed","expr":"e)" +
+                        std::to_string(k - 1) + R"( + 1"},)";
+            }
+            return text + R"({"key":"top","name":")" + last +
+                   R"(","kind":"computed","expr":"e)" +
+                   std::to_string(levels - 1) + R"( + 1","unit":"kPa"})" +
+                   more + "]}";
+        };
+        EXPECT_TRUE(load(chain("Boost", ""))) << ecuio_last_error_detail();
+        const std::string nine = refusal(chain(
+            "Boost",
+            R"(,{"key":"n","name":"N","kind":"computed","expr":"top + 1"})"));
+        EXPECT_TRUE(has(nine,
+                        "signal 'n' sits 9 computed signals deep: a chain "
+                        "goes 8 deep at most"))
+            << nine;
+        EXPECT_TRUE(load(chain("Intake Manifold Pressure", "", 7)))
+            << "obd2's Boost 8 deep: " << ecuio_last_error_detail();
+        const std::string under_boost =
+            refusal(chain("Intake Manifold Pressure", ""));
+        EXPECT_TRUE(has(
+            under_boost,
             "signal 'top' replaces 'Intake Manifold Pressure', which 'Boost' "
             "reads: that puts 'Boost' 9 computed signals deep: a chain "
             "goes 8 deep at most"))
-        << under_boost;
+            << under_boost;
+    }
 }
 
 TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)

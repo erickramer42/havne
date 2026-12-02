@@ -242,268 +242,251 @@ TEST(PluginPagesTest, EachEnvelopeRuleRefusesThePluginWhole)
     }
 }
 
-// A folder's file at the bound reads and one byte past it is refused;
-// the text as written has the same bound
 TEST(PluginPagesTest, APageFileIsBoundedAsReadAndAsWritten)
 {
-    Package k;
-    k.pages = {{"p.json", padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES)}};
-    Loaded at = load_folder(k);
-    EXPECT_TRUE(at.plugin) << at.detail;
-    k.pages[0].second = padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES + 1);
-    Loaded past = load_folder(k);
-    EXPECT_EQ(past.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(past.detail.find("page 'p.json' is over 82,400 bytes"),
-              std::string::npos)
-        << past.detail;
-
-    const auto with_pad = [](size_t n) {
-        return R"({"format": 2, "form": "phone", "x-pad": ")" +
-               std::string(n, 'a') + R"(", "pages": [{"name": "E"}]})";
-    };
-    const size_t base = written(with_pad(0)).size();
-    ASSERT_LT(base, ECUIO_PLUGIN_PAGE_MAX_BYTES);
-    const size_t fits = ECUIO_PLUGIN_PAGE_MAX_BYTES - base;
-    k.pages[0].second = with_pad(fits);
-    Loaded written_at = load_packed(k);
-    ASSERT_TRUE(written_at.plugin) << written_at.detail;
-    EXPECT_EQ(page_of(written_at.plugin.get(), 0).text_bytes,
-              ECUIO_PLUGIN_PAGE_MAX_BYTES);
-    k.pages[0].second = with_pad(fits + 1);
-    Loaded written_past = load_packed(k);
-    EXPECT_EQ(written_past.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(
-        written_past.detail.find("a page file is over 82,400 bytes as written"),
-        std::string::npos)
-        << written_past.detail;
-}
-
-// The count that refuses a large page before writing it never exceeds the
-// writing: a page of nested lists and objects, keys and every kind of value
-// written to exactly the bound loads (the count is exact for it, so a
-// count one byte over refuses it), and a compact one past the bound once
-// indented is refused
-TEST(PluginPagesTest, APageIsJudgedByItsWritingBeforeItIsWritten)
-{
-    const auto shaped = [](size_t n) {
-        return R"({"format": 2, "form": "desktop", "x-deep": [[1, true, false, null],)"
-               R"( {"a": {"b": [{}, [], "cd"]}}], "x-pad": ")" +
-               std::string(n, 'a') +
-               R"(", "pages": [{"name": "E", "cells": [{"w": 3, "h": 3}]}]})";
-    };
-    const size_t base = written(shaped(0)).size();
-    Package k;
-    k.pages = {{"p.json", shaped(ECUIO_PLUGIN_PAGE_MAX_BYTES - base)}};
-    Loaded at = load_packed(k);
-    ASSERT_TRUE(at.plugin) << at.detail;
-    EXPECT_EQ(page_of(at.plugin.get(), 0).text_bytes,
-              ECUIO_PLUGIN_PAGE_MAX_BYTES);
-
-    std::string zeros;
-    for (int i = 0; i < 20000; ++i) {
-        zeros += i == 0 ? "0" : ",0";
-    }
-    k.pages[0].second = R"({"format": 2, "form": "phone", "x-pad": [)" + zeros +
-                        R"(], "pages": [{"name": "E"}]})";
-    ASSERT_LT(k.pages[0].second.size(), ECUIO_PLUGIN_PAGE_MAX_BYTES);
-    const Loaded both[] = {load_folder(k), load_packed(k)};
-    for (const Loaded& l : both) {
-        EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_NE(l.detail.find("a page file is over 82,400 bytes as written"),
+    {
+        SCOPED_TRACE("a page file is bounded as read and as written");
+        Package k;
+        k.pages = {{"p.json", padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES)}};
+        Loaded at = load_folder(k);
+        EXPECT_TRUE(at.plugin) << at.detail;
+        k.pages[0].second = padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES + 1);
+        Loaded past = load_folder(k);
+        EXPECT_EQ(past.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(past.detail.find("page 'p.json' is over 82,400 bytes"),
                   std::string::npos)
-            << l.detail;
+            << past.detail;
+
+        const auto with_pad = [](size_t n) {
+            return R"({"format": 2, "form": "phone", "x-pad": ")" +
+                   std::string(n, 'a') + R"(", "pages": [{"name": "E"}]})";
+        };
+        const size_t base = written(with_pad(0)).size();
+        ASSERT_LT(base, ECUIO_PLUGIN_PAGE_MAX_BYTES);
+        const size_t fits = ECUIO_PLUGIN_PAGE_MAX_BYTES - base;
+        k.pages[0].second = with_pad(fits);
+        Loaded written_at = load_packed(k);
+        ASSERT_TRUE(written_at.plugin) << written_at.detail;
+        EXPECT_EQ(page_of(written_at.plugin.get(), 0).text_bytes,
+                  ECUIO_PLUGIN_PAGE_MAX_BYTES);
+        k.pages[0].second = with_pad(fits + 1);
+        Loaded written_past = load_packed(k);
+        EXPECT_EQ(written_past.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(written_past.detail.find(
+                      "a page file is over 82,400 bytes as written"),
+                  std::string::npos)
+            << written_past.detail;
+    }
+    {
+        SCOPED_TRACE("a page is judged by its writing before it is written");
+        const auto shaped = [](size_t n) {
+            return R"({"format": 2, "form": "desktop", "x-deep": [[1, true, false, null],)"
+                   R"( {"a": {"b": [{}, [], "cd"]}}], "x-pad": ")" +
+                   std::string(n, 'a') +
+                   R"(", "pages": [{"name": "E", "cells": [{"w": 3, "h": 3}]}]})";
+        };
+        const size_t base = written(shaped(0)).size();
+        Package k;
+        k.pages = {{"p.json", shaped(ECUIO_PLUGIN_PAGE_MAX_BYTES - base)}};
+        Loaded at = load_packed(k);
+        ASSERT_TRUE(at.plugin) << at.detail;
+        EXPECT_EQ(page_of(at.plugin.get(), 0).text_bytes,
+                  ECUIO_PLUGIN_PAGE_MAX_BYTES);
+
+        std::string zeros;
+        for (int i = 0; i < 20000; ++i) {
+            zeros += i == 0 ? "0" : ",0";
+        }
+        k.pages[0].second = R"({"format": 2, "form": "phone", "x-pad": [)" +
+                            zeros + R"(], "pages": [{"name": "E"}]})";
+        ASSERT_LT(k.pages[0].second.size(), ECUIO_PLUGIN_PAGE_MAX_BYTES);
+        const Loaded both[] = {load_folder(k), load_packed(k)};
+        for (const Loaded& l : both) {
+            EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_NE(
+                l.detail.find("a page file is over 82,400 bytes as written"),
+                std::string::npos)
+                << l.detail;
+        }
+    }
+    {
+        SCOPED_TRACE("a packed plugin holds sixty four files beside its pages");
+        Package k;
+        with_data_files(k, 64, 64);
+        for (int i = 0; i < 16; ++i) {
+            k.pages.emplace_back("p/" + std::to_string(i) + ".json", kPhone);
+        }
+        Loaded full = load_packed(k);
+        EXPECT_TRUE(full.plugin) << full.detail;
+
+        with_data_files(k, 65, 64);
+        k.pages.pop_back();
+        Loaded data_past = load_packed(k);
+        EXPECT_EQ(data_past.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(data_past.detail.find("\"files\" holds more than 64"),
+                  std::string::npos)
+            << data_past.detail;
+
+        k.pages.emplace_back("p/15.json", kPhone);
+        Loaded all_past = load_packed(k);
+        EXPECT_EQ(all_past.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(all_past.detail.find("\"files\" holds more than 80"),
+                  std::string::npos)
+            << all_past.detail;
+    }
+    {
+        SCOPED_TRACE("a pages bytes count toward the package");
+        Package k;
+        with_data_files(k, 15, 15, 1040000);
+        Loaded data_alone = load_folder(k);
+        ASSERT_TRUE(data_alone.plugin) << data_alone.detail;
+        for (int i = 0; i < 16; ++i) {
+            k.pages.emplace_back("p/" + std::to_string(i) + ".json",
+                                 padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES));
+        }
+        Loaded with_pages = load_folder(k);
+        EXPECT_EQ(with_pages.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(with_pages.detail.find("the package is over 16 MiB"),
+                  std::string::npos)
+            << with_pages.detail;
     }
 }
 
-// A packed "files" holds 64 data files and 16 pages; past either, refused
-TEST(PluginPagesTest, APackedPluginHoldsSixtyFourFilesBesideItsPages)
+TEST(PluginPagesTest, ADeviceNameLoadsPackedAndIsRefusedInAFolder)
 {
-    Package k;
-    with_data_files(k, 64, 64);
-    for (int i = 0; i < 16; ++i) {
-        k.pages.emplace_back("p/" + std::to_string(i) + ".json", kPhone);
-    }
-    Loaded full = load_packed(k);
-    EXPECT_TRUE(full.plugin) << full.detail;
-
-    with_data_files(k, 65, 64);
-    k.pages.pop_back();
-    Loaded data_past = load_packed(k);
-    EXPECT_EQ(data_past.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(data_past.detail.find("\"files\" holds more than 64"),
-              std::string::npos)
-        << data_past.detail;
-
-    k.pages.emplace_back("p/15.json", kPhone);
-    Loaded all_past = load_packed(k);
-    EXPECT_EQ(all_past.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(all_past.detail.find("\"files\" holds more than 80"),
-              std::string::npos)
-        << all_past.detail;
-}
-
-// Every page's bytes count toward a folder's 16 MiB
-TEST(PluginPagesTest, APagesBytesCountTowardThePackage)
-{
-    Package k;
-    with_data_files(k, 15, 15, 1040000);
-    Loaded data_alone = load_folder(k);
-    ASSERT_TRUE(data_alone.plugin) << data_alone.detail;
-    for (int i = 0; i < 16; ++i) {
-        k.pages.emplace_back("p/" + std::to_string(i) + ".json",
-                             padded(kPhone, ECUIO_PLUGIN_PAGE_MAX_BYTES));
-    }
-    Loaded with_pages = load_folder(k);
-    EXPECT_EQ(with_pages.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(with_pages.detail.find("the package is over 16 MiB"),
-              std::string::npos)
-        << with_pages.detail;
-}
-
-TEST(PluginPagesTest, APageIsAPathListedOnceAndFound)
-{
-    struct row {
-        const char* what;
-        std::string more;
-        const char* words;
-    };
-    const row rows[] = {
-        {"not a list", R"("pages": "p.json", )",
-         "\"pages\" is a string, not a list"},
-        {"an empty list", R"("pages": [], )", "\"pages\" lists none"},
-        {"a path out of the package", R"("pages": ["../p.json"], )",
-         "a page '../p.json' isn't a path in the package"},
-        {"listed twice", R"("pages": ["p.json", "p.json"], )",
-         "page 'p.json' is listed twice"},
-        {"not there", R"("pages": ["q.json"], )", ""},
-    };
-    for (const row& r : rows) {
+    {
+        SCOPED_TRACE("a page is a path listed once and found");
+        struct row {
+            const char* what;
+            std::string more;
+            const char* words;
+        };
+        const row rows[] = {
+            {"not a list", R"("pages": "p.json", )",
+             "\"pages\" is a string, not a list"},
+            {"an empty list", R"("pages": [], )", "\"pages\" lists none"},
+            {"a path out of the package", R"("pages": ["../p.json"], )",
+             "a page '../p.json' isn't a path in the package"},
+            {"listed twice", R"("pages": ["p.json", "p.json"], )",
+             "page 'p.json' is listed twice"},
+            {"not there", R"("pages": ["q.json"], )", ""},
+        };
+        for (const row& r : rows) {
+            Package k;
+            k.pages = {{"p.json", kPhone}};
+            k.list_pages = false;
+            k.more = r.more;
+            const Loaded both[] = {load_folder(k), load_packed(k)};
+            for (const Loaded& l : both) {
+                EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT) << r.what;
+                EXPECT_NE(l.detail.find(r.words), std::string::npos)
+                    << r.what << ": " << l.detail;
+            }
+        }
         Package k;
         k.pages = {{"p.json", kPhone}};
         k.list_pages = false;
-        k.more = r.more;
-        const Loaded both[] = {load_folder(k), load_packed(k)};
-        for (const Loaded& l : both) {
-            EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT) << r.what;
-            EXPECT_NE(l.detail.find(r.words), std::string::npos)
-                << r.what << ": " << l.detail;
-        }
+        k.more = R"("pages": ["q.json"], )";
+        EXPECT_NE(load_folder(k).detail.find("page 'q.json' couldn't be read"),
+                  std::string::npos);
+        k.pages.clear();
+        EXPECT_NE(
+            load_packed(k).detail.find("page 'q.json' isn't in \"files\""),
+            std::string::npos);
     }
-    Package k;
-    k.pages = {{"p.json", kPhone}};
-    k.list_pages = false;
-    k.more = R"("pages": ["q.json"], )";
-    EXPECT_NE(load_folder(k).detail.find("page 'q.json' couldn't be read"),
-              std::string::npos);
-    k.pages.clear();
-    EXPECT_NE(load_packed(k).detail.find("page 'q.json' isn't in \"files\""),
-              std::string::npos);
-}
-
-/* A Windows device name (any case, any extension, in any part) or a part
- * ending in a dot or a space, which Windows drops, opens the device or
- * another file from disk: a folder's read refuses it before the host
- * reads, a page or a data file alike. A packed file's paths are keys in its
- * text, so a plugin installed with one still loads */
-TEST(PluginPagesTest, ADeviceNameLoadsPackedAndIsRefusedInAFolder)
-{
-    const char* const names[] = {"con.json", "p/nul", "Com1.tar.json",
-                                 "p./q.json", "AUX.json"};
-    for (const char* name : names) {
-        SCOPED_TRACE(name);
-        Package k;
-        k.pages = {{name, kPhone}};
-        EXPECT_EQ(load_packed(k).status, ECUIO_OK) << load_packed(k).detail;
-        const Loaded folder = load_folder(k);
+    {
+        SCOPED_TRACE("a device name loads packed and is refused in a folder");
+        const char* const names[] = {"con.json", "p/nul", "Com1.tar.json",
+                                     "p./q.json", "AUX.json"};
+        for (const char* name : names) {
+            SCOPED_TRACE(name);
+            Package k;
+            k.pages = {{name, kPhone}};
+            EXPECT_EQ(load_packed(k).status, ECUIO_OK) << load_packed(k).detail;
+            const Loaded folder = load_folder(k);
+            EXPECT_EQ(folder.status, ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_NE(
+                folder.detail.find("page '" + std::string(name) +
+                                   "' is a Windows device name (con, nul, "
+                                   "com1, ...) or ends in a dot or a "
+                                   "space: a folder's file isn't read by "
+                                   "such a name"),
+                std::string::npos)
+                << folder.detail;
+        }
+        Package data;
+        data.data = {{"data/aux.json",
+                      plugin_wrap_test::data(sig("oil", "F40D", "pcm"))}};
+        data.variants = R"({"id": "base", "files": ["data/aux.json"]})";
+        EXPECT_EQ(load_packed(data).status, ECUIO_OK)
+            << load_packed(data).detail;
+        const Loaded folder = load_folder(data);
         EXPECT_EQ(folder.status, ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_NE(folder.detail.find("page '" + std::string(name) +
-                                     "' is a Windows device name (con, nul, "
-                                     "com1, ...) or ends in a dot or a "
-                                     "space: a folder's file isn't read by "
-                                     "such a name"),
+        EXPECT_NE(folder.detail.find("file 'data/aux.json' is a Windows device "
+                                     "name"),
                   std::string::npos)
             << folder.detail;
-    }
-    Package data;
-    data.data = {
-        {"data/aux.json", plugin_wrap_test::data(sig("oil", "F40D", "pcm"))}};
-    data.variants = R"({"id": "base", "files": ["data/aux.json"]})";
-    EXPECT_EQ(load_packed(data).status, ECUIO_OK) << load_packed(data).detail;
-    const Loaded folder = load_folder(data);
-    EXPECT_EQ(folder.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(folder.detail.find("file 'data/aux.json' is a Windows device "
-                                 "name"),
-              std::string::npos)
-        << folder.detail;
 
-    /* a fixture the host opens itself (plugins check), refused at load */
-    Package fixtures;
-    fixtures.more = R"("fixtures": ["values.json"], )";
-    EXPECT_EQ(load_folder(fixtures).status, ECUIO_OK)
-        << load_folder(fixtures).detail;
-    fixtures.more = R"("fixtures": ["values.json", "t/Aux.json"], )";
-    const Loaded fixture = load_folder(fixtures);
-    EXPECT_EQ(fixture.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(fixture.detail.find("fixture 't/Aux.json' is a Windows device "
-                                  "name (con, nul, com1, ...) or ends in a "
-                                  "dot or a space"),
-              std::string::npos)
-        << fixture.detail;
-}
-
-/* Windows drops a trailing space as it does a dot, so "nul " opens the
- * device. The loader's path rule refuses a space already; the rule that
- * names devices doesn't lean on it */
-TEST(PluginPagesTest, ADeviceNameWithATrailingSpaceIsADevice)
-{
-    for (const char* name : {"nul ", "t/con /v.json", "v.json ", "Com1 ",
-                             "a/b./c", "x. "}) {
-        SCOPED_TRACE(name);
-        EXPECT_TRUE(ecuio_plugin_rules::names_a_device(name));
-    }
-    for (const char* name : {"nul-x.json", "a b", "t/v.json", "n ul"}) {
-        SCOPED_TRACE(name);
-        EXPECT_FALSE(ecuio_plugin_rules::names_a_device(name));
-    }
-}
-
-// A name that only starts like a Windows device is a path like any other
-TEST(PluginPagesTest, ANameLikeADevicesIsAPath)
-{
-    Package k;
-    k.pages = {{"console.json", kPhone},
-               {"com10.json", kPhone},
-               {"lpt/nully.json", kPhone},
-               {"p.a/aux_page.json", kPhone}};
-    const Loaded both[] = {load_folder(k), load_packed(k)};
-    for (const Loaded& l : both) {
-        EXPECT_EQ(l.status, ECUIO_OK) << l.detail;
-    }
-}
-
-// A file is a page or a data file: a variant naming a page is refused,
-// and a packed page no "pages" entry names is a file in no variant
-TEST(PluginPagesTest, APageIsNeverAVariantsFile)
-{
-    Package k;
-    k.pages = {{"p.json", kPhone}};
-    k.variants = R"({"id": "base", "files": ["a.json", "p.json"]})";
-    const Loaded both[] = {load_folder(k), load_packed(k)};
-    for (const Loaded& l : both) {
-        EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
+        Package fixtures;
+        fixtures.more = R"("fixtures": ["values.json"], )";
+        EXPECT_EQ(load_folder(fixtures).status, ECUIO_OK)
+            << load_folder(fixtures).detail;
+        fixtures.more = R"("fixtures": ["values.json", "t/Aux.json"], )";
+        const Loaded fixture = load_folder(fixtures);
+        EXPECT_EQ(fixture.status, ECUIO_ERR_INVALID_ARGUMENT);
         EXPECT_NE(
-            l.detail.find("file 'p.json' is a page, which no variant reads"),
+            fixture.detail.find("fixture 't/Aux.json' is a Windows device "
+                                "name (con, nul, com1, ...) or ends in a "
+                                "dot or a space"),
             std::string::npos)
+            << fixture.detail;
+    }
+    {
+        SCOPED_TRACE("a device name with a trailing space is a device");
+        for (const char* name :
+             {"nul ", "t/con /v.json", "v.json ", "Com1 ", "a/b./c", "x. "}) {
+            SCOPED_TRACE(name);
+            EXPECT_TRUE(ecuio_plugin_rules::names_a_device(name));
+        }
+        for (const char* name : {"nul-x.json", "a b", "t/v.json", "n ul"}) {
+            SCOPED_TRACE(name);
+            EXPECT_FALSE(ecuio_plugin_rules::names_a_device(name));
+        }
+    }
+    {
+        SCOPED_TRACE("a name like a devices is a path");
+        Package k;
+        k.pages = {{"console.json", kPhone},
+                   {"com10.json", kPhone},
+                   {"lpt/nully.json", kPhone},
+                   {"p.a/aux_page.json", kPhone}};
+        const Loaded both[] = {load_folder(k), load_packed(k)};
+        for (const Loaded& l : both) {
+            EXPECT_EQ(l.status, ECUIO_OK) << l.detail;
+        }
+    }
+    {
+        SCOPED_TRACE("a page is never a variants file");
+        Package k;
+        k.pages = {{"p.json", kPhone}};
+        k.variants = R"({"id": "base", "files": ["a.json", "p.json"]})";
+        const Loaded both[] = {load_folder(k), load_packed(k)};
+        for (const Loaded& l : both) {
+            EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_NE(l.detail.find(
+                          "file 'p.json' is a page, which no variant reads"),
+                      std::string::npos)
+                << l.detail;
+        }
+        Package stray;
+        stray.pages = {{"p.json", kPhone}};
+        stray.list_pages = false;
+        Loaded l = load_packed(stray);
+        EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(l.detail.find("file 'p.json' is in no variant"),
+                  std::string::npos)
             << l.detail;
     }
-    Package stray;
-    stray.pages = {{"p.json", kPhone}};
-    stray.list_pages = false;
-    Loaded l = load_packed(stray);
-    EXPECT_EQ(l.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(l.detail.find("file 'p.json' is in no variant"),
-              std::string::npos)
-        << l.detail;
 }
 
 // ecuio_plugin_page: a getter by index, the struct's size checked

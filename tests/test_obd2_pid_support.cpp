@@ -37,109 +37,96 @@ std::vector<uint16_t> unsupported(const ecuio_channel_support_t* reports,
 
 } // namespace
 
-/* ADR-0039 section 6: a Service 01 signal is unsupported when its ECU's
- * answered bitmap clears its PID's bit; the rule from the bitmaps'
- * bytes: PID p is supported when bit 0x80 >> ((p - 1) % 8) of byte
- * (p - 1) / 8 is set. Ranges never answered (past 0x60 here) and PID 0
- * judge nothing */
 TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
 {
-    const ecuio_channel_support_t car = first_vehicle();
-    const uint8_t* bitmaps = car.pid_bitmap;
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    std::vector<uint16_t> expected;
-    int pastTheRanges = 0;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const unsigned pid =
-            (set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) != 0
-                ? 0x100u /* a computed def has no PID */
-                : set->defs[i].mux_key & 0xFFu;
-        if (pid <= 0x60 &&
-            (bitmaps[(pid - 1) / 8] & (0x80u >> ((pid - 1) % 8))) == 0) {
-            expected.push_back(set->defs[i].id);
+    {
+        SCOPED_TRACE("the bitmaps mark their clear pids unsupported");
+        const ecuio_channel_support_t car = first_vehicle();
+        const uint8_t* bitmaps = car.pid_bitmap;
+        const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+        std::vector<uint16_t> expected;
+        int pastTheRanges = 0;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            const unsigned pid =
+                (set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) != 0
+                    ? 0x100u
+                    : set->defs[i].mux_key & 0xFFu;
+            if (pid <= 0x60 &&
+                (bitmaps[(pid - 1) / 8] & (0x80u >> ((pid - 1) % 8))) == 0) {
+                expected.push_back(set->defs[i].id);
+            }
+            pastTheRanges += pid > 0x60 ? 1 : 0;
         }
-        pastTheRanges += pid > 0x60 ? 1 : 0;
-    }
-    ASSERT_GT(expected.size(), 1u);
-    ASSERT_GT(pastTheRanges, 0);
-    EXPECT_EQ(unsupported(&car, 1), expected);
+        ASSERT_GT(expected.size(), 1u);
+        ASSERT_GT(pastTheRanges, 0);
+        EXPECT_EQ(unsupported(&car, 1), expected);
 
-    EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C));
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x0C));
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x61))
-        << "a range never answered";
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x00));
+        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C));
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x0C));
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x61))
+            << "a range never answered";
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x00));
 
-    /* A rescan that finds 0x5C takes its signal off */
-    ecuio_channel_support_t rescan = car;
-    rescan.generation = 2;
-    rescan.pid_bitmap[(0x5C - 1) / 8] |= 0x80u >> ((0x5C - 1) % 8);
-    const std::vector<uint16_t> after = unsupported(&rescan, 1);
-    EXPECT_EQ(after.size(), expected.size() - 1);
-    for (uint16_t id : after) {
-        EXPECT_NE(id, ECUIO_OBD2_PID_SIG_ID(0x5C, 0));
-    }
-}
-
-/* A complete walk whose chain ended early (0x40's link to 0x60 clear)
- * says every later PID unsupported, as J1979 reads the clear link: the
- * set's PIDs past 0x60 are listed with the clear ones before it */
-TEST(PidSupportTest, AChainEndedEarlyMarksEveryLaterPidUnsupported)
-{
-    ecuio_channel_support_t car = first_vehicle();
-    car.flags = ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE;
-    car.pid_bitmap[(0x60 - 1) / 8] &= ~(0x80u >> ((0x60 - 1) % 8));
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    std::vector<uint16_t> expected;
-    int pastTheChain = 0;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        if ((set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
-            continue; /* none of obd2's computed inputs is past 0x60 */
+        ecuio_channel_support_t rescan = car;
+        rescan.generation = 2;
+        rescan.pid_bitmap[(0x5C - 1) / 8] |= 0x80u >> ((0x5C - 1) % 8);
+        const std::vector<uint16_t> after = unsupported(&rescan, 1);
+        EXPECT_EQ(after.size(), expected.size() - 1);
+        for (uint16_t id : after) {
+            EXPECT_NE(id, ECUIO_OBD2_PID_SIG_ID(0x5C, 0));
         }
-        const unsigned pid = set->defs[i].mux_key & 0xFFu;
-        if (pid > 0x60 ||
-            (car.pid_bitmap[(pid - 1) / 8] & (0x80u >> ((pid - 1) % 8))) == 0) {
-            expected.push_back(set->defs[i].id);
-        }
-        pastTheChain += pid > 0x60 ? 1 : 0;
     }
-    ASSERT_GT(pastTheChain, 5);
-    EXPECT_EQ(unsupported(&car, 1), expected);
-    EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x61));
-    EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xA6));
-    EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xFF));
-    EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C))
-        << "clear in 40's answered bitmap";
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x0C))
-        << "set in 00's answered bitmap";
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x00));
+    {
+        SCOPED_TRACE("a chain ended early marks every later pid unsupported");
+        ecuio_channel_support_t car = first_vehicle();
+        car.flags = ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE;
+        car.pid_bitmap[(0x60 - 1) / 8] &= ~(0x80u >> ((0x60 - 1) % 8));
+        const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+        std::vector<uint16_t> expected;
+        int pastTheChain = 0;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            if ((set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
+                continue;
+            }
+            const unsigned pid = set->defs[i].mux_key & 0xFFu;
+            if (pid > 0x60 || (car.pid_bitmap[(pid - 1) / 8] &
+                               (0x80u >> ((pid - 1) % 8))) == 0) {
+                expected.push_back(set->defs[i].id);
+            }
+            pastTheChain += pid > 0x60 ? 1 : 0;
+        }
+        ASSERT_GT(pastTheChain, 5);
+        EXPECT_EQ(unsupported(&car, 1), expected);
+        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x61));
+        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xA6));
+        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xFF));
+        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C))
+            << "clear in 40's answered bitmap";
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x0C))
+            << "set in 00's answered bitmap";
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x00));
 
-    /* A chain whose last answered link is set judges nothing past it: the
-     * walk ended for another reason than the ECU's word */
-    ecuio_channel_support_t linked = car;
-    linked.pid_bitmap[(0x60 - 1) / 8] |= 0x80u >> ((0x60 - 1) % 8);
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0x61));
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0xA6));
-    /* A range below an answered one stays as its own bitmap says */
-    ecuio_channel_support_t gap = car;
-    gap.ranges = 0x5; /* 00 and 40 answered, 20 not */
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(gap, 0x21))
-        << "00's link to 20 is set";
-}
-
-/* A walk that never finished (PROBED alone) judges no range it didn't
- * answer, however its last answered link reads */
-TEST(PidSupportTest, AnUnfinishedWalkJudgesNoRangeItDidntAnswer)
-{
-    ecuio_channel_support_t car = first_vehicle();
-    ASSERT_EQ(car.flags & ECUIO_SUPPORT_COMPLETE, 0u);
-    car.pid_bitmap[(0x60 - 1) / 8] &= ~(0x80u >> ((0x60 - 1) % 8));
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x61));
-    EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0xA6));
-    for (uint16_t id : unsupported(&car, 1)) {
-        const ecuio_signal_def_t* d = find_def(ecuio_obd2_signal_set(), id);
-        ASSERT_NE(d, nullptr);
-        EXPECT_LE(d->mux_key & 0xFFu, 0x60u) << id;
+        ecuio_channel_support_t linked = car;
+        linked.pid_bitmap[(0x60 - 1) / 8] |= 0x80u >> ((0x60 - 1) % 8);
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0x61));
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0xA6));
+        ecuio_channel_support_t gap = car;
+        gap.ranges = 0x5;
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(gap, 0x21))
+            << "00's link to 20 is set";
+    }
+    {
+        SCOPED_TRACE("an unfinished walk judges no range it didnt answer");
+        ecuio_channel_support_t car = first_vehicle();
+        ASSERT_EQ(car.flags & ECUIO_SUPPORT_COMPLETE, 0u);
+        car.pid_bitmap[(0x60 - 1) / 8] &= ~(0x80u >> ((0x60 - 1) % 8));
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x61));
+        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0xA6));
+        for (uint16_t id : unsupported(&car, 1)) {
+            const ecuio_signal_def_t* d = find_def(ecuio_obd2_signal_set(), id);
+            ASSERT_NE(d, nullptr);
+            EXPECT_LE(d->mux_key & 0xFFu, 0x60u) << id;
+        }
     }
 }
 

@@ -437,3 +437,22 @@ Note of 2026-12-01: section 4's seam cases are folded.
 `.AZeroDuringATakeReturnsAtOnceAndWins`,
 `.ACloseDuringATakeReturnsAtOnceAndHoldsNothing` and
 `.CoresFalseDuringItsTakeReturnsAtOnceAndWins` as its rows.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CoreTest.ClockNeverGoesBackAndKeepsPace` is part of
+`CoreTest.SessionTimeRunsOnTheClock`;
+`CoreTest.ClockIsThePlatformsSleepCountingClock` is part of
+`CoreTest.SessionTimeRunsOnTheClock`;
+`CoreTest.KeepAwakeRefusesAnUnknownBitAndALongWhy` is part of
+`CoreTest.AMockOrReplaySessionHoldsNothing`;
+`Elm327AwakeTest.ALiveSessionHoldsUntilItsClose` is part of
+`Elm327AwakeTest.TheCloseReleasesAfterTheDetach`;
+`CoreTest.OnlyALiveBackendHoldsAwake` is part of
+`CoreTest.AMockOrReplaySessionHoldsNothing`;
+`Elm327AwakeTest.ARefusedHoldSaysWhyAndTheSessionRuns` is part of
+`Elm327AwakeTest.KeepAwakeWithZeroReleasesAtOnce`;
+`Elm327AwakeTest.TwoSessionsHoldApart` is part of
+`Elm327AwakeTest.TheCloseReleasesAfterTheDetach`;
+`Elm327AwakeTest.ZeroLeavesCoresOwnHold` is part of
+`Elm327AwakeTest.KeepAwakeWithZeroReleasesAtOnce`.

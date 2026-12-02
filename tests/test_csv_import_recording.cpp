@@ -94,99 +94,71 @@ const std::string kTwoSignals = "Time (s),Engine Speed,Gear,Coolant\n"
                                 "0.5,1210.5,1,21\n"
                                 "1.0,1500,\"2, held\",22\n";
 
-TEST(CsvImportTest, ARefusedFileWritesNothing)
-{
-    Folder f;
-    const std::string in =
-        f.write("log.csv", kTwoSignals + "1.5,1600,3,23,extra\n");
-    Imported imp(in, f.utf8("rec"), map_of("Time (s)", "s", kRpm));
-    EXPECT_EQ(imp.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(imp.detail,
-              "line 5: the row has 5 fields where the header has 4");
-    EXPECT_FALSE(fs::exists(f.path / "rec"));
-    EXPECT_FALSE(partial_left(f.path, "rec"));
-
-    Imported bad_map(in, f.utf8("rec"), "{\"havne_column_map\": 1}");
-    EXPECT_EQ(bad_map.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(bad_map.detail.rfind("the column map: ", 0), 0u)
-        << bad_map.detail;
-
-    fs::create_directories(f.path / "taken");
-    const std::string good = f.write("good.csv", kTwoSignals);
-    Imported taken(good, f.utf8("taken"), map_of("Time (s)", "s", kRpm));
-    EXPECT_EQ(taken.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(taken.detail, "the recording's folder exists already");
-
-    Imported missing(f.utf8("none.csv"), f.utf8("rec"),
-                     map_of("Time (s)", "s", kRpm));
-    EXPECT_EQ(missing.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(missing.detail.find(f.path.filename().u8string()),
-              std::string::npos)
-        << missing.detail; /* never the path */
-}
-
-TEST(CsvImportTest, ManyIgnoredColumnsAreCountedAndTheFirstListed)
-{
-    Folder f;
-    std::string head = "t,Engine Speed";
-    std::string row = "0,1";
-    for (int i = 0; i < 40; ++i) {
-        head += ",x" + std::to_string(i);
-        row += ",0";
-    }
-    const std::string in = f.write("wide.csv", head + "\n" + row + "\n");
-    Imported imp(in, f.utf8("rec"), map_of("t", "s", kRpm));
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.columns_ignored, 40u);
-    const std::string events = read_file(f.path / "rec" / "events.log");
-    EXPECT_NE(events.find("import  columns ignored: 40 ('x0', 'x1', "),
-              std::string::npos);
-    EXPECT_NE(events.find("'x31' and 8 more)\n"), std::string::npos) << events;
-}
-
-/* The import's result and its events.log say how many rows had no time
- * and where the first is; a file with none says nothing, and one where no
- * row has a time is refused with nothing written */
 TEST(CsvImportTest, RowsWithNoTimeAreCountedAndNamedInTheLog)
 {
-    Folder f;
-    const std::string map = map_of("Time (s)", "s", kRpm + "," + kGear);
-    const std::string in = f.write(
-        "log.csv", kTwoSignals + ",1600,3,23\n1.5,1700,3,24\n , , , \n");
-    Imported imp(in, f.utf8("rec"), map);
-    ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-    EXPECT_EQ(imp.report.rows_no_time, 2u);
-    EXPECT_EQ(imp.report.reserved[0], 0u);
-    EXPECT_EQ(imp.report.lines, 7u);
-    EXPECT_EQ(imp.report.values, 8u);
-    EXPECT_EQ(imp.report.duration_us, 1500000u);
-    const std::string events = read_file(f.path / "rec" / "events.log");
-    EXPECT_NE(events.find("import  columns ignored: 1 ('Coolant')\n"
-                          "import  rows left out: 2 with no time (the first "
-                          "on line 5)\nprofile  raw\n"),
-              std::string::npos)
-        << events;
-    Opened rec(f.utf8("rec"));
-    ASSERT_NE(rec.r, nullptr);
-    EXPECT_EQ(rec.info.duration_us, 1500000u);
-    const ecuio_recording_signal_t rpm = rec.signal(0);
-    EXPECT_EQ(rpm.samples, 4u);
-    EXPECT_EQ(rpm.highest, 1700.0); /* the untimed row's 1600 is nowhere */
+    {
+        SCOPED_TRACE("many ignored columns are counted and the first listed");
+        Folder f;
+        std::string head = "t,Engine Speed";
+        std::string row = "0,1";
+        for (int i = 0; i < 40; ++i) {
+            head += ",x" + std::to_string(i);
+            row += ",0";
+        }
+        const std::string in = f.write("wide.csv", head + "\n" + row + "\n");
+        Imported imp(in, f.utf8("rec"), map_of("t", "s", kRpm));
+        ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
+        EXPECT_EQ(imp.report.columns_ignored, 40u);
+        const std::string events = read_file(f.path / "rec" / "events.log");
+        EXPECT_NE(events.find("import  columns ignored: 40 ('x0', 'x1', "),
+                  std::string::npos);
+        EXPECT_NE(events.find("'x31' and 8 more)\n"), std::string::npos)
+            << events;
+    }
+    {
+        SCOPED_TRACE("rows with no time are counted and named in the log");
+        Folder f;
+        const std::string map = map_of("Time (s)", "s", kRpm + "," + kGear);
+        const std::string in = f.write(
+            "log.csv", kTwoSignals + ",1600,3,23\n1.5,1700,3,24\n , , , \n");
+        Imported imp(in, f.utf8("rec"), map);
+        ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
+        EXPECT_EQ(imp.report.rows_no_time, 2u);
+        EXPECT_EQ(imp.report.reserved[0], 0u);
+        EXPECT_EQ(imp.report.lines, 7u);
+        EXPECT_EQ(imp.report.values, 8u);
+        EXPECT_EQ(imp.report.duration_us, 1500000u);
+        const std::string events = read_file(f.path / "rec" / "events.log");
+        EXPECT_NE(
+            events.find("import  columns ignored: 1 ('Coolant')\n"
+                        "import  rows left out: 2 with no time (the first "
+                        "on line 5)\nprofile  raw\n"),
+            std::string::npos)
+            << events;
+        Opened rec(f.utf8("rec"));
+        ASSERT_NE(rec.r, nullptr);
+        EXPECT_EQ(rec.info.duration_us, 1500000u);
+        const ecuio_recording_signal_t rpm = rec.signal(0);
+        EXPECT_EQ(rpm.samples, 4u);
+        EXPECT_EQ(rpm.highest, 1700.0);
 
-    Imported full(f.write("full.csv", kTwoSignals), f.utf8("full"), map);
-    ASSERT_EQ(full.rc, ECUIO_OK) << full.detail;
-    EXPECT_EQ(full.report.rows_no_time, 0u);
-    EXPECT_EQ(read_file(f.path / "full" / "events.log").find("rows left out"),
-              std::string::npos);
+        Imported full(f.write("full.csv", kTwoSignals), f.utf8("full"), map);
+        ASSERT_EQ(full.rc, ECUIO_OK) << full.detail;
+        EXPECT_EQ(full.report.rows_no_time, 0u);
+        EXPECT_EQ(
+            read_file(f.path / "full" / "events.log").find("rows left out"),
+            std::string::npos);
 
-    Imported none(
-        f.write("none.csv", "Time (s),Engine Speed,Gear,Coolant\n,800,N,20\n"),
-        f.utf8("none"), map);
-    EXPECT_EQ(none.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(none.detail, "no row below the header has a time");
-    EXPECT_EQ(none.report.rows_no_time, 0u);
-    EXPECT_FALSE(fs::exists(f.path / "none"));
-    EXPECT_FALSE(partial_left(f.path, "none"));
+        Imported none(
+            f.write("none.csv",
+                    "Time (s),Engine Speed,Gear,Coolant\n,800,N,20\n"),
+            f.utf8("none"), map);
+        EXPECT_EQ(none.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(none.detail, "no row below the header has a time");
+        EXPECT_EQ(none.report.rows_no_time, 0u);
+        EXPECT_FALSE(fs::exists(f.path / "none"));
+        EXPECT_FALSE(partial_left(f.path, "none"));
+    }
 }
 
 /* Writes its text over the file between the import's passes */
@@ -211,48 +183,77 @@ struct BetweenPasses {
     BetweenPasses& operator=(const BetweenPasses&) = delete;
 };
 
-/* The second pass must find what the first checked: a row that lost its
- * time (the rows and values the same, one more left out), a cell that
- * gained a value and a row that went are each a file that changed, with
- * nothing left; the same bytes written again import */
 TEST(CsvImportTest, AFileThatChangesBetweenItsPassesIsRefused)
 {
-    Folder f;
-    const std::string map = map_of("t", "ms", kRpm);
-    /* Longer than a stream's buffer, so the second pass reads the file */
-    std::string rest;
-    for (int i = 2; i < 2000; ++i) {
-        rest += std::to_string(i * 10) + "," + std::to_string(800 + i) + "\n";
-    }
-    const std::string head = "t,Engine Speed\n0,800\n";
-    const std::string start = head + "10,\n" + rest;
-    const struct {
-        const char* what;
-        const char* row;
-        bool changed;
-    } cases[] = {
-        {"the same bytes", "10,\n", false},
-        {"a row lost its time", " ,\n", true},
-        {"a cell gained a value", "10,801\n", true},
-        {"a row went", "", true},
-    };
-    int n = 0;
-    for (const auto& c : cases) {
-        SCOPED_TRACE(c.what);
-        const std::string name = "rec" + std::to_string(++n);
-        const std::string in = f.write("log.csv", start);
-        Rewritten r{f.path / "log.csv", head + c.row + rest};
-        BetweenPasses seam(&r);
-        Imported imp(in, f.utf8(name), map);
-        if (!c.changed) {
-            EXPECT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-            EXPECT_EQ(imp.report.rows_no_time, 0u);
-            continue;
-        }
+    {
+        SCOPED_TRACE("a refused file writes nothing");
+        Folder f;
+        const std::string in =
+            f.write("log.csv", kTwoSignals + "1.5,1600,3,23,extra\n");
+        Imported imp(in, f.utf8("rec"), map_of("Time (s)", "s", kRpm));
         EXPECT_EQ(imp.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(imp.detail, "the file changed while it was read");
-        EXPECT_FALSE(fs::exists(f.path / name));
-        EXPECT_FALSE(partial_left(f.path, name));
+        EXPECT_EQ(imp.detail,
+                  "line 5: the row has 5 fields where the header has 4");
+        EXPECT_FALSE(fs::exists(f.path / "rec"));
+        EXPECT_FALSE(partial_left(f.path, "rec"));
+
+        Imported bad_map(in, f.utf8("rec"), "{\"havne_column_map\": 1}");
+        EXPECT_EQ(bad_map.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(bad_map.detail.rfind("the column map: ", 0), 0u)
+            << bad_map.detail;
+
+        fs::create_directories(f.path / "taken");
+        const std::string good = f.write("good.csv", kTwoSignals);
+        Imported taken(good, f.utf8("taken"), map_of("Time (s)", "s", kRpm));
+        EXPECT_EQ(taken.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(taken.detail, "the recording's folder exists already");
+
+        Imported missing(f.utf8("none.csv"), f.utf8("rec"),
+                         map_of("Time (s)", "s", kRpm));
+        EXPECT_EQ(missing.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(missing.detail.find(f.path.filename().u8string()),
+                  std::string::npos)
+            << missing.detail;
+    }
+    {
+        SCOPED_TRACE("a file that changes between its passes is refused");
+        Folder f;
+        const std::string map = map_of("t", "ms", kRpm);
+        std::string rest;
+        for (int i = 2; i < 2000; ++i) {
+            rest +=
+                std::to_string(i * 10) + "," + std::to_string(800 + i) + "\n";
+        }
+        const std::string head = "t,Engine Speed\n0,800\n";
+        const std::string start = head + "10,\n" + rest;
+        const struct {
+            const char* what;
+            const char* row;
+            bool changed;
+        } cases[] = {
+            {"the same bytes", "10,\n", false},
+            {"a row lost its time", " ,\n", true},
+            {"a cell gained a value", "10,801\n", true},
+            {"a row went", "", true},
+        };
+        int n = 0;
+        for (const auto& c : cases) {
+            SCOPED_TRACE(c.what);
+            const std::string name = "rec" + std::to_string(++n);
+            const std::string in = f.write("log.csv", start);
+            Rewritten r{f.path / "log.csv", head + c.row + rest};
+            BetweenPasses seam(&r);
+            Imported imp(in, f.utf8(name), map);
+            if (!c.changed) {
+                EXPECT_EQ(imp.rc, ECUIO_OK) << imp.detail;
+                EXPECT_EQ(imp.report.rows_no_time, 0u);
+                continue;
+            }
+            EXPECT_EQ(imp.rc, ECUIO_ERR_LOAD_FAILED);
+            EXPECT_EQ(imp.detail, "the file changed while it was read");
+            EXPECT_FALSE(fs::exists(f.path / name));
+            EXPECT_FALSE(partial_left(f.path, name));
+        }
     }
 }
 
