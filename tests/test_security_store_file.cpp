@@ -5,6 +5,7 @@
 //          ended, an earlier call's Windows code, in a folder of the
 //          case's own)
 
+#include "case_rows.h"
 #include "security_store.h"
 
 #include "folder_files.h"
@@ -38,6 +39,8 @@ void fail_new_on_this_thread(unsigned long n);
 
 using namespace security_store_test;
 
+namespace {
+
 #ifdef _WIN32
 namespace {
 
@@ -67,9 +70,10 @@ HANDLE hold(const Folder& f, const char* name = kName)
 } // namespace
 #endif
 
-TEST(SecurityStoreTest, AStoreIsWrittenAndReadBack)
+CASE_ROWS(store_written, Folder);
+
+CASE_ROW(store_written, a_store_is_written_and_read_back, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x01, 2, kUtc));
     s.entries.push_back(entry(kRxLong, 0x7D, kStoreMaxFailed, kStoreMaxUtc));
@@ -91,11 +95,8 @@ TEST(SecurityStoreTest, AStoreIsWrittenAndReadBack)
     EXPECT_EQ(back.on_disk, text) << "what the store last read";
 }
 
-/* An entry with nothing to keep (a right key's) is left out of the file
- * and gives its place to the next one made */
-TEST(SecurityStoreTest, AnEntryWithNothingToKeepIsLeftOut)
+CASE_ROW(store_written, an_entry_with_nothing_to_keep_is_left_out, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x01, 3, kUtc));
     s.entries.push_back(entry(kRx, 0x03, 1, kUtc));
@@ -125,11 +126,8 @@ TEST(SecurityStoreTest, AnEntryWithNothingToKeepIsLeftOut)
     EXPECT_EQ(read.entries[0].failed, 2u);
 }
 
-/* The one owner's right key reaches the file: a save over the file its
- * store last wrote, or last read, merges nothing back from it */
-TEST(SecurityStoreTest, ARightKeysZeroReachesTheFile)
+CASE_ROW(store_written, a_right_keys_zero_reaches_the_file, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x01, 3, kUtc));
     s.entries.push_back(entry(kRx, 0x03, 1, kUtc));
@@ -148,10 +146,8 @@ TEST(SecurityStoreTest, ARightKeysZeroReachesTheFile)
     EXPECT_TRUE(none.entries.empty()) << "after a load as after a save";
 }
 
-/* A full store makes no entry: the attempt it would count doesn't start */
-TEST(SecurityStoreTest, AFullStoreMakesNoEntry)
+CASE_ROW(store_written, a_full_store_makes_no_entry, f)
 {
-    Folder f;
     store s;
     for (uint32_t k = 0; k < kStoreMaxEntries; ++k) {
         store_entry* e = store_entry_for(s, kCar, kRxLong - k, 0x7D);
@@ -185,12 +181,8 @@ TEST(SecurityStoreTest, AFullStoreMakesNoEntry)
     EXPECT_EQ(f.entries(), 1u);
 }
 
-/* An attempt marked and never ended (a crash, a pulled cable) is a failed
- * one: a load counts it once, dated by its mark, and it stays once across
- * loads whether or not a write comes between */
-TEST(SecurityStoreTest, APendingAttemptIsCountedOnceAtLoad)
+CASE_ROW(store_written, a_pending_attempt_is_counted_once_at_load, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x01, 2, kUtc));
     s.entries.push_back(entry(kRx, 0x03, 0, 0));
@@ -237,12 +229,8 @@ TEST(SecurityStoreTest, APendingAttemptIsCountedOnceAtLoad)
     EXPECT_EQ(top.entries[0].last_utc, 9);
 }
 
-/* A file that is there and doesn't read is refused through load too, in
- * words that say what the file is and what removing it costs, and that
- * name no path */
-TEST(SecurityStoreTest, AnUnreadableFileIsRefusedNeverTakenAsEmpty)
+CASE_ROW(store_written, an_unreadable_file_is_refused_never_taken_as_empty, f)
 {
-    Folder f;
     const std::string texts[] = {
         "",
         "not json",
@@ -280,11 +268,8 @@ TEST(SecurityStoreTest, AnUnreadableFileIsRefusedNeverTakenAsEmpty)
         << why;
 }
 
-/* A write that fails at any step leaves the store as it was, byte for
- * byte, and nothing of its own beside it */
-TEST(SecurityStoreTest, AFailedWriteLeavesTheOldStoreWhole)
+CASE_ROW(store_written, a_failed_write_leaves_the_old_store_whole, f)
 {
-    Folder f;
     store old;
     old.entries.push_back(entry(kRx, 0x01, 1, kUtc));
     std::string why;
@@ -317,10 +302,8 @@ TEST(SecurityStoreTest, AFailedWriteLeavesTheOldStoreWhole)
     EXPECT_EQ(f.read(), store_text(next));
 }
 
-/* A folder that isn't there: no partial can be made, in words */
-TEST(SecurityStoreTest, AStoreInAFolderThatIsNotThereIsNotWritten)
+CASE_ROW(store_written, a_store_in_a_folder_that_is_not_there_is_not_written, f)
 {
-    Folder f;
     const std::string path = (f.path / "none" / kName).generic_u8string();
     store s;
     s.entries.push_back(entry(kRx, 0x01, 1, kUtc));
@@ -444,11 +427,8 @@ TEST(SecurityStoreTest, AMoveIsTriedAgainOnlyForAFileInUse)
 }
 #endif
 
-/* replace_with by itself: a file over a file, over nothing, from a name
- * that isn't there, and never over a folder */
-TEST(SecurityStoreTest, ReplaceWithPutsOneFileOverAnother)
+CASE_ROW(store_written, replace_with_puts_one_file_over_another, f)
 {
-    Folder f;
     const auto put = [&](const char* name, const char* text) {
         std::ofstream o(f.path / name, std::ios::binary | std::ios::trunc);
         o << text;
@@ -686,15 +666,8 @@ TEST(SecurityStoreTest, AnEarlierCallsWindowsCodeIsNoEmptyStore)
 }
 #endif
 
-/* One owner for a path is the rule, and a second writer's entries are
- * still kept. A save that finds the file isn't what its store last read
- * or wrote merges: each of the file's entries is kept, an entry only one
- * side changed is that side's, and where both changed one, a count or
- * second only one changed is that side's and the later second and the
- * later mark stand */
-TEST(SecurityStoreTest, ASaveKeepsWhatAnotherWriterWrote)
+CASE_ROW(store_written, a_save_keeps_what_another_writer_wrote, f)
 {
-    Folder f;
     store first;
     first.entries.push_back(entry(kRx, 0x01, 1, kUtc));
     first.entries.push_back(entry(kRx, 0x07, 1, kUtc + 5));
@@ -752,13 +725,8 @@ TEST(SecurityStoreTest, ASaveKeepsWhatAnotherWriterWrote)
     EXPECT_EQ(store_find(back, kCar, kRx, 0x01), nullptr);
 }
 
-/* A merge's base is the store's entries as its last read or write left
- * them: a mark only carried through another store's file stays ended, a
- * loaded mark the other's attempt then ends well is taken back, and two
- * stores' failures on one level are both counted */
-TEST(SecurityStoreTest, AMergeKeepsWhatEachSideChangedSinceItsBase)
+CASE_ROW(store_written, a_merge_keeps_what_each_side_changed_since_its_base, f)
 {
-    Folder f;
     std::string why;
     store a;
     store b;
@@ -828,13 +796,8 @@ TEST(SecurityStoreTest, AMergeKeepsWhatEachSideChangedSinceItsBase)
     EXPECT_EQ(store_find(back, kCar, kRx, 0x07), nullptr) << "a's right key";
 }
 
-/* A file that changed under a store and doesn't read is never written
- * over: an unreadable count isn't zero. A store that never read the file
- * merges with it, and one the merge would fill past its bound isn't
- * written */
-TEST(SecurityStoreTest, AChangedFileIsNeverWrittenOverUnread)
+CASE_ROW(store_written, a_changed_file_is_never_written_over_unread, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x03, 1, kUtc));
     std::string why;
@@ -891,13 +854,8 @@ TEST(SecurityStoreTest, AChangedFileIsNeverWrittenOverUnread)
     EXPECT_EQ(f.read(), two);
 }
 
-/* A save refused after its new file stood (the folder's flush failing
- * after the rename, POSIX) leaves the store holding that file: its next
- * save is its own, so neither an ended mark nor a right key's zero is
- * undone by its own file coming back through a merge */
-TEST(SecurityStoreTest, AnEndedMarkNeverComesBackThroughAMerge)
+CASE_ROW(store_written, an_ended_mark_never_comes_back_through_a_merge, f)
 {
-    Folder f;
     store s;
     s.entries.push_back(entry(kRx, 0x01, 2, kUtc));
     s.entries.push_back(entry(kRx, 0x03, 0, 0));
@@ -927,3 +885,10 @@ TEST(SecurityStoreTest, AnEndedMarkNeverComesBackThroughAMerge)
     EXPECT_EQ(back.entries[0].failed, 2u) << "no mark came back to count";
     EXPECT_EQ(back.entries[0].last_utc, kUtc);
 }
+
+TEST(SecurityStoreTest, AStoreIsWrittenAndReadBack)
+{
+    CASE_ROWS_RUN(store_written);
+}
+
+} // namespace

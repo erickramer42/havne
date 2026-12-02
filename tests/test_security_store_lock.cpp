@@ -4,6 +4,7 @@
 //          first's replace, a lock held past the wait refused in words, a
 //          lock file this account can't write)
 
+#include "case_rows.h"
 #include "security_store.h"
 
 #include "folder_files.h"
@@ -74,15 +75,10 @@ struct Seams {
     Seams& operator=(const Seams&) = delete;
 };
 
-} // namespace
+CASE_ROWS(second_save, Folder);
 
-/* Two saves of one file, each with an entry of its own: the second starts
- * while the first holds its file written and not yet put in place, so it
- * waits, then reads the first's file and keeps its entry. A lock taken
- * after the read, or let go before the replace, loses one of the two. */
-TEST(SecurityStoreTest, ASecondSaveWaitsForTheFirstsReplace)
+CASE_ROW(second_save, a_second_save_waits_for_the_firsts_replace, f)
 {
-    Folder f;
     const Seams seams;
     store base;
     base.entries.push_back(entry(kRx, 0x01, 1, kUtc));
@@ -122,13 +118,8 @@ TEST(SecurityStoreTest, ASecondSaveWaitsForTheFirstsReplace)
     EXPECT_EQ(f.entries(), 1u);
 }
 
-/* Another holder of the lock, past the shipped wait: the save waits it
- * out, trying again, and is refused in words with the file as it was. The
- * lock file stays beside the store; the holder gone, the save goes
- * through. */
-TEST(SecurityStoreTest, ASaveWaitsForAHeldLockThenIsRefusedInWords)
+CASE_ROW(second_save, a_save_waits_for_a_held_lock_then_is_refused_in_words, f)
 {
-    Folder f;
     const Seams seams;
     EXPECT_EQ(kStoreLockWaitMs, 250);
     store s;
@@ -170,6 +161,11 @@ TEST(SecurityStoreTest, ASaveWaitsForAHeldLockThenIsRefusedInWords)
     ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
     EXPECT_EQ(f.read(), store_text(s));
     EXPECT_EQ(f.entries(), 1u);
+}
+
+TEST(SecurityStoreTest, ASecondSaveWaitsForTheFirstsReplace)
+{
+    CASE_ROWS_RUN(second_save);
 }
 
 /* A lock file this account can't write (another account's, as a run as
@@ -217,3 +213,5 @@ TEST(SecurityStoreTest, ALockFileThisAccountCantWriteStillLocks)
     ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
     EXPECT_EQ(f.read(), store_text(s));
 }
+
+} // namespace

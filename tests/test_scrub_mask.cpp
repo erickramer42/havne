@@ -8,6 +8,7 @@
 // runs; window_in judges a message by the window rule alone. The VINs are
 // made up (FAKE).
 
+#include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
@@ -78,10 +79,9 @@ void expect_clean(const std::string& text, uint32_t mode = sc::kMask)
     EXPECT_EQ(again.masked, 0u);
 }
 
-/* A hit shifted from the VIN it overlaps masks every character of it:
- * ZZZFAKE12M0000001's own ninth isn't its check digit, but a window one
- * before it (B...) or two after it (...AH) has one */
-TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
+CASE_ROWS(shifted_hit, case_rows::None);
+
+CASE_ROW(shifted_hit, a_shifted_hit_masks_the_whole_vin_it_overlaps, no_fixture)
 {
     const std::string vin = "ZZZFAKE12M0000001";
     EXPECT_EQ(refused(vin + "x"), 0u); /* no window of its own */
@@ -96,9 +96,7 @@ TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
     }
 }
 
-/* The held bytes cover every mask: fed in pieces of every size, the
- * bytes written are one piece's */
-TEST(ScrubMaskTest, PiecesOfEverySizeMaskAsOnePiece)
+CASE_ROW(shifted_hit, pieces_of_every_size_mask_as_one_piece, no_fixture)
 {
     const std::string inputs[] = {
         "row,a" + std::string(kVin) + "b,1\n",
@@ -121,9 +119,7 @@ TEST(ScrubMaskTest, PiecesOfEverySizeMaskAsOnePiece)
     }
 }
 
-/* A mask that can't reach its bytes fails the check: fed with feed, or
- * past the bytes held */
-TEST(ScrubMaskTest, AMaskPastTheHeldBytesFailsTheCheck)
+CASE_ROW(shifted_hit, a_mask_past_the_held_bytes_fails_the_check, no_fixture)
 {
     const sc::values none;
     sc::check fed(none, sc::kMask);
@@ -142,9 +138,7 @@ TEST(ScrubMaskTest, AMaskPastTheHeldBytesFailsTheCheck)
               kShaped);
 }
 
-/* The recording's own values are found first and fail the check: a mask
- * never hides one */
-TEST(ScrubMaskTest, AnIdentityValueStillFails)
+CASE_ROW(shifted_hit, an_identity_value_still_fails, no_fixture)
 {
     sc::values own;
     ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
@@ -159,10 +153,8 @@ TEST(ScrubMaskTest, AnIdentityValueStillFails)
               ident);
 }
 
-/* In JSON an escape stands for one character: one that isn't a letter or
- * a digit separates runs there as it does in signals.csv, and is never
- * masked */
-TEST(ScrubMaskTest, JsonEscapesSeparateRunsAsTheirCharacters)
+CASE_ROW(shifted_hit, json_escapes_separate_runs_as_their_characters,
+         no_fixture)
 {
     const std::string bs = "\\";
     for (const std::string& esc :
@@ -184,10 +176,8 @@ TEST(ScrubMaskTest, JsonEscapesSeparateRunsAsTheirCharacters)
     const std::string letter = "\"" + bs + "u0041" + kVin + "\"";
     EXPECT_EQ(refused(letter, sc::kJson),
               refused("\"A" + std::string(kVin) + "\"", sc::kRefuse));
-    /* an escape cut short reads as its bytes */
     const std::string cut = "\"" + bs + "u00" + kVin + "\"";
     EXPECT_EQ(refused(cut, sc::kJson), refused(cut, sc::kRefuse));
-    /* fed in pieces, an escape across them */
     const std::string in = "[\"" + bs + "u00e9" + kVin + "\"]";
     const Masked whole = masked(in, SIZE_MAX, sc::kMask | sc::kJson);
     for (size_t piece = 1; piece <= 8; ++piece) {
@@ -195,9 +185,7 @@ TEST(ScrubMaskTest, JsonEscapesSeparateRunsAsTheirCharacters)
     }
 }
 
-/* An escaped letter or digit is its character in its run: a VIN holding
- * one is found, and a mask, which can't cover the escape, refuses */
-TEST(ScrubMaskTest, AnEscapedLetterOrDigitInAVinRefuses)
+CASE_ROW(shifted_hit, an_escaped_letter_or_digit_in_a_vin_refuses, no_fixture)
 {
     const std::string bs = "\\";
     const std::string vin(kVin);
@@ -232,6 +220,11 @@ TEST(ScrubMaskTest, AnEscapedLetterOrDigitInAVinRefuses)
     EXPECT_EQ(b.masked, 1u);
     EXPECT_EQ(b.text,
               "{\"a\": \"" + bs + "u0041\", \"b\": \"" + stars(17) + "\"}");
+}
+
+TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
+{
+    CASE_ROWS_RUN(shifted_hit);
 }
 
 } // namespace

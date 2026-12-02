@@ -207,13 +207,11 @@ TEST_F(J2534OperationTest, ASagThroughTheRunWarns)
     EXPECT_EQ(files().size(), 1u);
 }
 
-/* A kernel read on the fake's engine ECU, which reads region B only
- * through a helper: the quieter, the download and the start, the
- * uploads through it, the leave */
 TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_KERNEL", "1"));
     kernel_test::Kernel k;
+    k.functional = "";
     k.blob.resize(2000);
     ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
     conversation_test::Made m = session_operation::made();

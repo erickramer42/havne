@@ -6,6 +6,7 @@
 // bring-back under the copy's own name, the one call that removes, and
 // that no other call deletes or changes a copy.
 
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "dump_handle.h"
 #include "partial_left.h"
@@ -189,9 +190,10 @@ TEST(DumpExportTest, AVinAcrossTwoPiecesIsCounted)
     EXPECT_EQ(read_bytes(f.out + "/" + names[1]), whole.substr(100000));
 }
 
-TEST(DumpExportTest, AnExportNeverReplacesAFile)
+CASE_ROWS(other_call, Folders);
+
+CASE_ROW(other_call, an_export_never_replaces_a_file, f)
 {
-    Folders f;
     const std::string bytes = file_of(record_of());
     const std::string name = name_for(bytes);
     const Dump d = open_dump(put(f.backups, name, bytes));
@@ -209,7 +211,6 @@ TEST(DumpExportTest, AnExportNeverReplacesAFile)
     EXPECT_EQ(read_bytes(f.out + "/" + name), "mine");
     EXPECT_EQ(names_in(f.out), std::vector<std::string>{name});
 
-    /* The second range's name taken: the first range's file isn't left */
     const std::string second = bin_name(name, "00020000");
     put(f.away, second, "mine too");
     result = fresh_result();
@@ -277,11 +278,8 @@ int swap_at(void* user)
     return 0;
 }
 
-/* The bytes written are held to the checksum the check found: a file
- * that changes after it is refused, whatever was already put in place */
-TEST(DumpExportTest, AFileChangedAfterTheCheckIsNotExported)
+CASE_ROW(other_call, a_file_changed_after_the_check_is_not_exported, f)
 {
-    Folders f;
     const std::string bytes = big_file();
     const std::string path = put(f.backups, name_for(bytes), bytes);
     const Dump d = open_dump(path);
@@ -374,11 +372,8 @@ void change_last_byte(const char* path)
     f.put(static_cast<char>(c ^ 0x01));
 }
 
-/* Each file is read back before it takes its name, a range's as a
- * copy's: one whose bytes aren't the ones written is at no name */
-TEST(DumpExportTest, AFileThatReadsBackChangedIsNotKept)
+CASE_ROW(other_call, a_file_that_reads_back_changed_is_not_kept, f)
 {
-    Folders f;
     const std::string bytes = big_file();
     const std::string path = put(f.backups, name_for(bytes), bytes);
     const Dump d = open_dump(path);
@@ -425,11 +420,8 @@ int remove_first(void* user)
     return 1;
 }
 
-/* A file that is gone when a stopped export takes its files away again
- * isn't one it left */
-TEST(DumpExportTest, AFileAlreadyGoneIsNotCountedLeft)
+CASE_ROW(other_call, a_file_already_gone_is_not_counted_left, f)
 {
-    Folders f;
     const std::string bytes = big_file();
     const std::string copy = name_for(bytes);
     const Dump d = open_dump(put(f.backups, copy, bytes));
@@ -501,9 +493,8 @@ TEST(DumpExportTest, AFailedImageExportSaysWhatItCouldNotRemove)
 }
 #endif
 
-TEST(DumpExportTest, ADamagedCopyIsNeitherExportedNorBroughtBack)
+CASE_ROW(other_call, a_damaged_copy_is_neither_exported_nor_brought_back, f)
 {
-    Folders f;
     std::string bytes = file_of(record_of());
     bytes[128 + 40] = static_cast<char>(bytes[128 + 40] ^ 0x01);
     const std::string path = put(f.away, "damaged.havnedump", bytes);
@@ -527,9 +518,8 @@ TEST(DumpExportTest, ADamagedCopyIsNeitherExportedNorBroughtBack)
     EXPECT_EQ(names_in(f.backups), std::vector<std::string>{});
 }
 
-TEST(DumpExportTest, TheExportChecksItsArguments)
+CASE_ROW(other_call, the_export_checks_its_arguments, f)
 {
-    Folders f;
     const std::string bytes = file_of(record_of());
     const Dump d = open_dump(put(f.backups, name_for(bytes), bytes));
     ASSERT_NE(d, nullptr);
@@ -552,7 +542,6 @@ TEST(DumpExportTest, TheExportChecksItsArguments)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(result.files, 0xA5A5A5A5u) << "a refused result is untouched";
     EXPECT_EQ(names_in(f.out), std::vector<std::string>{});
-    /* A folder that isn't there */
     const std::string none = f.root.at("none");
     for (const uint32_t form :
          {ECUIO_DUMP_EXPORT_RESTORE, ECUIO_DUMP_EXPORT_IMAGE}) {
@@ -570,9 +559,8 @@ TEST(DumpExportTest, TheExportChecksItsArguments)
     }
 }
 
-TEST(DumpExportTest, AFileBroughtBackLandsUnderItsOwnName)
+CASE_ROW(other_call, a_file_brought_back_lands_under_its_own_name, f)
 {
-    Folders f;
     const std::string bytes = file_of(record_of());
     const std::string own = name_for(bytes);
     const std::string path = put(f.away, "holiday.havnedump", bytes);
@@ -596,7 +584,6 @@ TEST(DumpExportTest, AFileBroughtBackLandsUnderItsOwnName)
             << ecuio_last_error_detail();
     }
 
-    /* Again: the name is taken, and it is still told */
     std::memset(name, 'x', sizeof name);
     EXPECT_EQ(
         ecuio_dump_import(path.c_str(), f.backups.c_str(), name, sizeof name),
@@ -608,7 +595,6 @@ TEST(DumpExportTest, AFileBroughtBackLandsUnderItsOwnName)
     EXPECT_EQ(names_in(f.backups), std::vector<std::string>{own});
     EXPECT_EQ(read_bytes(landed), bytes);
 
-    /* What is no dump file, the arguments, and no name asked for */
     EXPECT_EQ(ecuio_dump_import(put(f.away, "x.havnedump", "nothing").c_str(),
                                 f.out.c_str(), name, sizeof name),
               ECUIO_ERR_LOAD_FAILED);
@@ -631,9 +617,8 @@ TEST(DumpExportTest, AFileBroughtBackLandsUnderItsOwnName)
     EXPECT_EQ(names_in(f.out), std::vector<std::string>{own});
 }
 
-TEST(DumpExportTest, RemoveTakesOneFileByItsWholeName)
+CASE_ROW(other_call, remove_takes_one_file_by_its_whole_name, f)
 {
-    Folders f;
     const std::string bytes = file_of(record_of());
     const std::string copy = name_for(bytes);
     ASSERT_EQ(ecuio_dump_import(put(f.away, "a.havnedump", bytes).c_str(),
@@ -656,8 +641,6 @@ TEST(DumpExportTest, RemoveTakesOneFileByItsWholeName)
     const std::vector<std::string> all = names_in(f.backups);
     ASSERT_EQ(all.size(), 8u);
 
-    /* Names the list never shows, and names a file system reads as more
-     * than a name in the folder: refused, and nothing is touched */
     for (const std::string& name :
          {std::string("notes.txt"), std::string(""), other.substr(0, 40),
           other.substr(0, other.size() - 1), "../backups/" + other,
@@ -681,7 +664,6 @@ TEST(DumpExportTest, RemoveTakesOneFileByItsWholeName)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(names_in(f.backups), all);
 
-    /* A read-only copy, an unfinished partial and two invalid files */
     for (const std::string& name :
          {copy, partial, std::string("junk.havnedump"),
           std::string("my copy.havnedump")}) {
@@ -704,8 +686,6 @@ TEST(DumpExportTest, RemoveTakesOneFileByItsWholeName)
         << "removed once";
 }
 
-/* A link named as a copy is refused, never followed: the copy it points
- * at keeps its read-only state and its bytes, and the link stays */
 TEST(DumpExportTest, RemoveRefusesALink)
 {
     Folders f;
@@ -757,11 +737,8 @@ TEST(DumpExportTest, ARemoveThatFailsLeavesTheCopyAsItWas)
 }
 #endif
 
-/* Every dump call but remove, run on a kept copy: it is still there,
- * read-only, with its bytes */
-TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
+CASE_ROW(other_call, no_other_call_removes_or_changes_a_copy, f)
 {
-    Folders f;
     const std::string bytes = file_of(record_of());
     const std::string copy = name_for(bytes);
     ASSERT_EQ(ecuio_dump_import(put(f.away, "a.havnedump", bytes).c_str(),
@@ -795,8 +772,6 @@ TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
         ecuio_dump_entry_t list[2];
         EXPECT_EQ(ecuio_dump_list(f.backups.c_str(), list, 2, &n), ECUIO_OK);
         EXPECT_EQ(n, 1u);
-        /* Exported both ways elsewhere, and into its own folder, where
-         * its name is taken */
         for (const uint32_t form :
              {ECUIO_DUMP_EXPORT_RESTORE, ECUIO_DUMP_EXPORT_IMAGE}) {
             EXPECT_EQ(ecuio_dump_export(d.get(), form, f.out.c_str(), nullptr,
@@ -813,7 +788,6 @@ TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
                                     f.backups.c_str(), ask, &stop, nullptr),
                   ECUIO_ERR_CANCELED);
     }
-    /* Brought back over itself, from its own folder and from elsewhere */
     EXPECT_EQ(ecuio_dump_import(path.c_str(), f.backups.c_str(), nullptr, 0),
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(ecuio_dump_import((f.out + "/" + copy).c_str(), f.backups.c_str(),
@@ -822,6 +796,11 @@ TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
     EXPECT_EQ(names_in(f.backups), std::vector<std::string>{copy});
     EXPECT_EQ(read_bytes(path), bytes);
     EXPECT_TRUE(read_only(path));
+}
+
+TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
+{
+    CASE_ROWS_RUN(other_call);
 }
 
 /* Each allocation of a clean export, bring-back and remove fails in

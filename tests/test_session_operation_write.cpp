@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "awake_seam.h"
 #include "session_operation_support.h"
 
@@ -98,7 +99,10 @@ TEST(HostPowerTest, AWriteStopsOffMainsUnderItsStopPercent)
     EXPECT_FALSE(host_power::off_mains(r));
 }
 
-TEST(SessionOperationTest, AWriteNeedsBatterySupportAndAVoltageSource)
+CASE_ROWS(write_needs, Bench);
+
+CASE_ROW(write_needs, a_write_needs_battery_support_and_a_voltage_source,
+         fixture)
 {
     const WriteClass write;
     Bench b;
@@ -116,9 +120,8 @@ TEST(SessionOperationTest, AWriteNeedsBatterySupportAndAVoltageSource)
     EXPECT_TRUE(b.files().empty());
 }
 
-TEST(SessionOperationTest, ADumpNeedsNoBatterySupport)
+CASE_ROW(write_needs, a_dump_needs_no_battery_support, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.s->battery.source = false;
     b.battery_source = false;
@@ -126,9 +129,7 @@ TEST(SessionOperationTest, ADumpNeedsNoBatterySupport)
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
 }
 
-/* A write's start: under 11.5 V refuses, to 12.0 V warns, above 16.0 V
- * refuses; tests name the floor's constants, never its numbers */
-TEST(SessionOperationTest, AWritesBatteryIsJudgedOnceAtItsStart)
+CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)
 {
     using ecuio_operation::kWriteRefuseHighMv;
     using ecuio_operation::kWriteStartFloorMv;
@@ -170,7 +171,7 @@ TEST(SessionOperationTest, AWritesBatteryIsJudgedOnceAtItsStart)
     }
 }
 
-TEST(SessionOperationTest, AWritesStartRefusalsSayWhy)
+CASE_ROW(write_needs, a_writes_start_refusals_say_why, fixture)
 {
     const WriteClass write;
     {
@@ -208,8 +209,7 @@ TEST(SessionOperationTest, AWritesStartRefusalsSayWhy)
     }
 }
 
-/* Through a write nothing stops on voltage */
-TEST(SessionOperationTest, AWritesSagThroughTheRunGoesOn)
+CASE_ROW(write_needs, a_writes_sag_through_the_run_goes_on, fixture)
 {
     const WriteClass write;
     Bench b;
@@ -223,7 +223,7 @@ TEST(SessionOperationTest, AWritesSagThroughTheRunGoesOn)
         << "the sag's warning is a dump's";
 }
 
-TEST(SessionOperationTest, TheHostsPowerStopsAWriteAndWarnsADump)
+CASE_ROW(write_needs, the_hosts_power_stops_a_write_and_warns_a_dump, fixture)
 {
     {
         const HostPower power(0, 9);
@@ -258,7 +258,14 @@ TEST(SessionOperationTest, TheHostsPowerStopsAWriteAndWarnsADump)
     }
 }
 
-TEST(SessionOperationTest, ARunHoldsTheHostAwakeUntilItsEnd)
+TEST(SessionOperationTest, AWriteNeedsItsBatteryJudgedOnceAtItsStart)
+{
+    CASE_ROWS_RUN(write_needs);
+}
+
+CASE_ROWS(run_holds, Bench);
+
+CASE_ROW(run_holds, a_run_holds_the_host_awake_until_its_end, fixture)
 {
     const AwakeSeam seam;
     Bench b;
@@ -274,7 +281,7 @@ TEST(SessionOperationTest, ARunHoldsTheHostAwakeUntilItsEnd)
     EXPECT_EQ(AwakeSeam::releases.load(), 1);
 }
 
-TEST(SessionOperationTest, AHoldRefusedWarnsADumpAndStopsAWrite)
+CASE_ROW(run_holds, a_hold_refused_warns_a_dump_and_stops_a_write, fixture)
 {
     const AwakeSeam seam;
     AwakeSeam::refuse_with("the host can't be held awake here");
@@ -298,8 +305,7 @@ TEST(SessionOperationTest, AHoldRefusedWarnsADumpAndStopsAWrite)
     EXPECT_EQ(b.state().generation, 0u);
 }
 
-/* A refusal after the hold was taken gives it back */
-TEST(SessionOperationTest, ARefusalAfterTheHoldLetsItGo)
+CASE_ROW(run_holds, a_refusal_after_the_hold_lets_it_go, fixture)
 {
     const AwakeSeam seam;
     Bench b;
@@ -311,6 +317,11 @@ TEST(SessionOperationTest, ARefusalAfterTheHoldLetsItGo)
         ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(AwakeSeam::takes.load(), 1);
     EXPECT_EQ(AwakeSeam::releases.load(), 1);
+}
+
+TEST(SessionOperationTest, ARunHoldsTheHostAwakeUntilItsEnd)
+{
+    CASE_ROWS_RUN(run_holds);
 }
 
 } // namespace

@@ -8,6 +8,7 @@
 // with a removed file, each call reading a file another program
 // changed, each failing step of a save, and the out-of-memory loop.
 
+#include "case_rows.h"
 #include "consent_store.h"
 #include "folder_files.h"
 #include "sha256.h"
@@ -183,11 +184,10 @@ std::string open_refusal(const Folder& f, const std::string& text)
     return words;
 }
 
-} // namespace
+CASE_ROWS(call_reads, Folder);
 
-TEST(ConsentStoreTest, AGiveIsTheRecordOfThePluginItself)
+CASE_ROW(call_reads, a_give_is_the_record_of_the_plugin_itself, f)
 {
-    Folder f;
     const Plugin p = plugin("1.0.0");
     {
         const Store s = open_store(path_in(f));
@@ -217,7 +217,6 @@ TEST(ConsentStoreTest, AGiveIsTheRecordOfThePluginItself)
         EXPECT_EQ(x, 0u);
     }
 
-    /* Given again later: the first second stands */
     ASSERT_EQ(ecuio_consent_store_give(s.get(), p.get(), kUtc + 60), ECUIO_OK);
     r = blank();
     ASSERT_EQ(
@@ -226,7 +225,6 @@ TEST(ConsentStoreTest, AGiveIsTheRecordOfThePluginItself)
     EXPECT_EQ(r.given_utc, kUtc);
     EXPECT_EQ(count_of(s.get()), 1u);
 
-    /* Another version's fingerprint has none */
     const Plugin later = plugin("1.1.0");
     r = blank();
     EXPECT_EQ(
@@ -235,9 +233,8 @@ TEST(ConsentStoreTest, AGiveIsTheRecordOfThePluginItself)
     EXPECT_EQ(r.given_utc, 0xA5A5A5A5A5A5A5A5u) << "out untouched";
 }
 
-TEST(ConsentStoreTest, AGiveIsRefusedWhatItCantKeep)
+CASE_ROW(call_reads, a_give_is_refused_what_it_cant_keep, f)
 {
-    Folder f;
     const Store s = open_store(path_in(f));
     const Plugin none = plugin("1.0.0", "talker", false);
     EXPECT_EQ(ecuio_consent_store_give(s.get(), none.get(), kUtc),
@@ -257,9 +254,8 @@ TEST(ConsentStoreTest, AGiveIsRefusedWhatItCantKeep)
     EXPECT_FALSE(std::ifstream(path_in(f)).good()) << "nothing written";
 }
 
-TEST(ConsentStoreTest, AWithdrawTakesOneOrEveryRecordOfAnId)
+CASE_ROW(call_reads, a_withdraw_takes_one_or_every_record_of_an_id, f)
 {
-    Folder f;
     const Store s = open_store(path_in(f));
     const Plugin v1 = plugin("1.0.0");
     const Plugin v2 = plugin("1.1.0");
@@ -269,7 +265,6 @@ TEST(ConsentStoreTest, AWithdrawTakesOneOrEveryRecordOfAnId)
     ASSERT_EQ(ecuio_consent_store_give(s.get(), other.get(), kUtc + 5),
               ECUIO_OK);
 
-    /* The newest of an id, and the list newest first */
     ecuio_consent_record_t r = blank();
     ASSERT_EQ(ecuio_consent_store_latest(s.get(), "talker", &r), ECUIO_OK);
     EXPECT_STREQ(r.version, "1.1.0");
@@ -296,7 +291,6 @@ TEST(ConsentStoreTest, AWithdrawTakesOneOrEveryRecordOfAnId)
     EXPECT_EQ(count_of(s.get()), 1u);
     EXPECT_EQ(ecuio_consent_store_withdraw(s.get(), "talker", nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
-    /* A fingerprint of another id withdraws nothing */
     EXPECT_EQ(ecuio_consent_store_withdraw(s.get(), "talker",
                                            bytes_of(print_of(other.get()))),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -305,9 +299,8 @@ TEST(ConsentStoreTest, AWithdrawTakesOneOrEveryRecordOfAnId)
     EXPECT_EQ(count_of(again.get()), 1u);
 }
 
-TEST(ConsentStoreTest, AnOwnFilesConsentIsARecordOfItsBytes)
+CASE_ROW(call_reads, an_own_files_consent_is_a_record_of_its_bytes, f)
 {
-    Folder f;
     const std::string print = digest_of(kOwnFile);
     const Plugin p = plugin("1.0.0");
     {
@@ -372,9 +365,8 @@ TEST(ConsentStoreTest, AnOwnFilesConsentIsARecordOfItsBytes)
     EXPECT_EQ(count_of(open_store(path_in(f)).get()), 1u);
 }
 
-TEST(ConsentStoreTest, AGiveFileIsRefusedWhatItCantKeep)
+CASE_ROW(call_reads, a_give_file_is_refused_what_it_cant_keep, f)
 {
-    Folder f;
     const Store s = open_store(path_in(f));
     const auto refusal = [&](const std::string& bytes, const char* name,
                              uint64_t utc = kUtc) {
@@ -457,9 +449,9 @@ TEST(ConsentStoreTest, AGiveFileIsRefusedWhatItCantKeep)
     EXPECT_EQ(count_of(s.get()), 0u);
 }
 
-TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
+CASE_ROW(call_reads,
+         a_file_that_doesnt_read_is_refused_in_words_that_name_no_path, f)
 {
-    Folder f;
     const std::string fp(64, 'a');
     struct row {
         const char* what;
@@ -508,7 +500,6 @@ TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
             << r.what;
     }
 
-    /* 257 records are past the bound; 256 read */
     std::string list;
     for (int i = 0; i < 257; ++i) {
         char hex[65];
@@ -523,7 +514,6 @@ TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
     EXPECT_NE(open_refusal(f, store_with(list)).find("more than 256"),
               std::string::npos);
 
-    /* A file there that can't be opened is refused too */
     std::remove(path_in(f).c_str());
     ecuio_consent::store_test_open_errno = EACCES;
     ecuio_consent_store_t* s = nullptr;
@@ -534,11 +524,8 @@ TEST(ConsentStoreTest, AFileThatDoesntReadIsRefusedInWordsThatNameNoPath)
               std::string::npos);
 }
 
-/* The file removed between two saves: the records it held stay removed,
- * and only what this store gave since is written */
-TEST(ConsentStoreTest, AFileRemovedBetweenTwoSavesBringsNothingBack)
+CASE_ROW(call_reads, a_file_removed_between_two_saves_brings_nothing_back, f)
 {
-    Folder f;
     const std::string path = path_in(f);
     const Plugin v1 = plugin("1.0.0");
     const Plugin v2 = plugin("1.1.0");
@@ -567,8 +554,6 @@ TEST(ConsentStoreTest, AFileRemovedBetweenTwoSavesBringsNothingBack)
     EXPECT_EQ(after.records[0].version, "1.1.0");
     EXPECT_EQ(s.records.size(), 1u) << "the store holds what it wrote";
 }
-
-namespace {
 
 /* The file as another program writes it, holding records */
 void others_write(const std::string& path,
@@ -605,15 +590,8 @@ size_t records_in(const std::string& path)
     return s.records.size();
 }
 
-} // namespace
-
-/* Another program's gives and withdraws, written under an open store just
- * before each call: every call reads the file again, and one that no
- * longer reads refuses find, give and withdraw in words while the getters
- * answer from memory */
-TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
+CASE_ROW(call_reads, each_call_reads_a_file_another_program_changed, f)
 {
-    Folder f;
     const std::string path = path_in(f);
     const Plugin v1 = plugin("1.0.0");
     const Plugin v2 = plugin("1.1.0");
@@ -659,7 +637,6 @@ TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
         << ecuio_last_error_detail();
     EXPECT_EQ(records_in(path), 1u);
 
-    /* A file that no longer reads */
     write_text(path, "{");
     EXPECT_EQ(ecuio_consent_store_find(s.get(), bytes_of(print1), &out),
               ECUIO_ERR_LOAD_FAILED);
@@ -676,14 +653,11 @@ TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
     EXPECT_EQ(count_of(s.get()), 1u) << "the getters answer from memory";
     EXPECT_EQ(read_text(path), "{");
 
-    /* Removed: a store of none */
     ASSERT_EQ(std::remove(path.c_str()), 0);
     EXPECT_EQ(count_of(s.get()), 0u);
     EXPECT_EQ(ecuio_consent_store_find(s.get(), bytes_of(print1), &out),
               ECUIO_ERR_CONSENT_REQUIRED);
 
-    /* A save merges another writer's records: a record this store never
-     * held survives its withdraw */
     const Plugin other = plugin("1.0.0", "other");
     ASSERT_EQ(ecuio_consent_store_give(s.get(), v1.get(), kUtc), ECUIO_OK);
     ASSERT_EQ(ecuio_consent_store_give(s.get(), v2.get(), kUtc), ECUIO_OK);
@@ -706,6 +680,11 @@ TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
     ASSERT_EQ(after.records.size(), 1u);
     EXPECT_EQ(after.records[0].id, "other");
     EXPECT_EQ(count_of(s.get()), 1u) << "the store holds what it wrote";
+}
+
+TEST(ConsentStoreTest, EachCallReadsAFileAnotherProgramChanged)
+{
+    CASE_ROWS_RUN(call_reads);
 }
 
 TEST(ConsentStoreTest, EachFailingStepOfASaveLeavesTheStoreAsItWas)
@@ -811,3 +790,5 @@ TEST(ConsentStoreTest, OutOfMemoryAnywhereIsAnsweredNotThrown)
     }
     EXPECT_GT(refused, 3u);
 }
+
+} // namespace
