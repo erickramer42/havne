@@ -2894,19 +2894,32 @@ by S3, after the run's module is back. So:
   `3E 80` (`kClosingS3FloorUs`, 16 s, that vehicle's).
 - **The run's module is polled to the floor.** Its `10 01` goes every
   0.5 s until it answers and the floor has passed, so a restart after an
-  early `50 01` is seen; the ceiling (`closing_settle_ms`) or a cancel
-  ends the poll.
+  early `50 01` is seen; the ceiling (`closing_settle_ms`) ends the poll,
+  and a cancel ends it once the module has answered.
+- **A run's module that never came back stops the closing.** If its last
+  `10 01` is unanswered at the ceiling, no read and no clear goes to any
+  module: one line, `run closing  <rx>  10 01  never came back: nothing
+  read or cleared: <rx> ...`, names the modules left as they were, and
+  the run's end words say "the closing: <rx> never came back, so no module
+  was read or cleared: turn the ignition off and on, then clear the
+  codes".
 - **No clear before the floor.** With a burst in the plan the first clear
   step (a functional `04` or a `14`) waits for the later of the run's
   module's answer and the floor, a cancel included; each `14` then goes
   after the previous module's `54`, as before.
 - **Read before the clear.** Once the wake ends, every module the closing
-  holds (the run's own included) is asked `19 02 AF` once, in module
-  order, before any clear; each writes `run closing  <rx>  19 02 AF
-  before the clear: <codes>|no codes|refused XX|unanswered|unsent|not
-  opened`. A car run thus says which codes were there before the closing
-  touched them. Nothing is judged on it, and the run's end words are
-  unchanged.
+  clears (every module for a modules step or a functional clear, else the
+  run's own) is asked `19 02 AF` once, in module order, before any clear;
+  each writes `run closing  <rx>  19 02 AF  before the clear:
+  <codes>|no codes|refused XX|unanswered|unsent|not opened|skipped`. An
+  unsent read goes again 0.5 s later, three at most. A cancel, a ceiling
+  that passes during the reads, or 10 s of reads (`kClosingLookBudgetUs`)
+  skips the rest, never the clears; a ceiling already past when the reads
+  begin (one under the 16 s floor) doesn't. A car run thus says which
+  codes were there before the closing touched them. Nothing is judged on
+  it.
+- **SocketCAN** writes the run's lines to standard error (`socketcan: run
+  closing ...`), as it does the probe's: it keeps no session log.
 - **The transport's run lines** hold `2 * ECUIO_MAX_CHANNELS + 8`, room
   for the read and the clear of every module.
 - **The bench** (`tests/session_operation_support.h`) holds each module
@@ -2922,7 +2935,7 @@ by S3, after the run's module is back. So:
 
   | Change | ABI | Notes |
   |---|---|---|
-  | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear |
+  | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
   | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
 
 ### Appendix: a dump reads once (2026-11-30)

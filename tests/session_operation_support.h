@@ -70,9 +70,7 @@ struct Answer {
     bool timed = false;     /* a frame past the request's wait comes late */
 };
 
-/* U0100 from a functional 10 82, as the sim's boot= modules; held in that
- * session until its S3 runs out after the last functional 10 82 or 3E 80,
- * or a 10 01 */
+/* U0100 from a functional 10 82, as the sim's boot= modules */
 struct Beside {
     static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
@@ -122,7 +120,8 @@ struct Bench {
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
-    int64_t restart_ms = 0; /* the run's module silent that long after the leave */
+    int64_t restart_ms = 0; /* the run's module silent from the leave */
+    int64_t restart_after_ms = 0;
     ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
@@ -251,12 +250,15 @@ struct Bench {
     bool restarting() const
     {
         const ecuio_operation::session_run* o = s->operation.get();
-        return o != nullptr && o->closing_left_us != 0 &&
-               now - o->closing_left_us < restart_ms * engine_talk_test::kMs;
+        const int64_t from =
+            o == nullptr ? 0
+                         : o->closing_left_us +
+                               restart_after_ms * engine_talk_test::kMs;
+        return o != nullptr && o->closing_left_us != 0 && now >= from &&
+               now - from < restart_ms * engine_talk_test::kMs;
     }
 
-    /* The fault a car latches: a module beside back in its default session
-     * while the run's module is still silent */
+    /* a module beside back in default while the run's module is silent */
     bool beside_live_in_silence()
     {
         const ecuio_operation::session_run* o = s->operation.get();
@@ -264,7 +266,8 @@ struct Bench {
             return false;
         }
         const int64_t back =
-            o->closing_left_us + restart_ms * engine_talk_test::kMs;
+            o->closing_left_us +
+            (restart_after_ms + restart_ms) * engine_talk_test::kMs;
         for (Beside& b : beside) {
             lapse(b);
             const int64_t at =

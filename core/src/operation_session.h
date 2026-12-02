@@ -96,6 +96,8 @@ struct module_closing {
     bool ended = false;
     bool begun = false;
     bool looked = false;
+    bool back = false;
+    uint8_t look_unsent = 0;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
     uint8_t clean = 0;
@@ -171,11 +173,14 @@ struct session_run {
     bool closing_hold_done = false;
     bool closing_reading = false;
     bool closing_looked = false;
+    bool closing_silent = false;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_keep_us = 0;
+    int64_t closing_look_from_us = 0;
+    int64_t closing_look_due_us = 0;
     int64_t closing_floor_us = 0;
     int64_t closing_hold_from_us = 0;
     int64_t closing_hold_next_us = 0;

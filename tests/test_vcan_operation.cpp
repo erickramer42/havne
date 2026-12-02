@@ -79,8 +79,8 @@ void kernel_read(const kernel_test::Kernel& k, ecuio_operation_state_t* out)
         ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
             << ecuio_last_error_detail();
         ASSERT_NO_FATAL_FAILURE(session_operation::talking(s.get()));
-        const ecuio_operation_request_t q =
-            session_operation::request(ECUIO_OPERATION_MAY_UNLOCK);
+        const ecuio_operation_request_t q = session_operation::request(
+            ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
         ASSERT_EQ(
             ecuio_session_operation_start(s.get(), &q, folder.str().c_str()),
             ECUIO_OK)
@@ -166,8 +166,18 @@ TEST_F(SocketCanOperationTest, AHelpersDfiAndStartOptionGoOverIsoTp)
     ecuio_sim_kernel_scramble(k.blob.data(), 2000);
     k.download_extra = R"(, "dfi": "01")";
     k.routine_extra = R"(, "option": "A55A0FF0")";
+    k.functional = R"([{"request": "3E 80", "every_ms": 2000}])";
+    k.plan_extra = R"(, "closing": [{"request": "14 FF FF FF"}])";
     ecuio_operation_state_t v{};
+    testing::internal::CaptureStderr();
     ASSERT_NO_FATAL_FAILURE(kernel_read(k, &v));
+    const std::string err = testing::internal::GetCapturedStderr();
+    EXPECT_NE(err.find("socketcan: run closing  7E8  19 02 AF  before the clear"),
+              std::string::npos)
+        << err;
+    EXPECT_NE(err.find("socketcan: run closing  7E8  14 FF FF FF  "),
+              std::string::npos)
+        << err;
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_DFI_CLAIMED, 0u);
     EXPECT_EQ(v.routine_status_given, 1);
     EXPECT_EQ(v.routine_status, ECUIO_SIM_KERNEL_STATUS);

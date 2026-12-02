@@ -266,7 +266,9 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
     const char* const no_burst = R"([{"request": "3E 80", "every_ms": 2000}])";
     const std::string f = R"({"request": "14 FF FF FF", "functional": true})";
     const std::string closings[] = {
-        R"([{"request": "14 FF FF FF"}])", kModules, "[" + f + "]",
+        "[" + std::string(R"({"request": "04", "functional": true})") +
+            R"(, {"request": "14 FF FF FF"}])",
+        kModules, "[" + f + "]",
         "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
     const std::vector<Bytes> none, swept = {kRead, kClear, kRead, kRead};
@@ -280,13 +282,15 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
                              : made_of(1, false, closings[row], 0, no_burst)));
         ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
-        EXPECT_EQ(c.beside[0].heard, row % 4 == 0 ? none : swept) << row;
+        EXPECT_EQ(c.beside[0].heard,
+                  row == 0 ? std::vector<Bytes>{kRead} : row == 4 ? none : swept)
+            << "every module read before a functional 04 " << row;
         EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), row < 4)
             << row;
         EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0],
                   0x14)
             << row;
-        EXPECT_EQ(closing_lines(c.s).size(), row % 4 == 0 ? 2u : 4u) << row;
+        EXPECT_EQ(closing_lines(c.s).size(), row == 4 ? 2u : 4u) << row;
     }
 }
 
@@ -307,8 +311,8 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 0, 0, 0},
         {20000, 0, 0, "never answered", 15000, 17000, 21, 33, 0, 0, 0},
         {0, 0, 0, "clean after 1 clear", 20000, 21000, 28, 41, 20000, 0, 0},
-        {0, 16000, 0, "clean after 1 clear", 15000, 17000, 21, 33, 20000, 0, 0},
-        {20000, 0, 2000, "never answered", 15000, 17000, 2, 5, 0, 3000, 0},
+        {0, 16000, 0, "(no line)", 0, 0, 0, 0, 20000, 0, 0},
+        {20000, 0, 2000, "never answered", 15000, 17000, 3, 9, 3000, 3000, 0},
         {10000, 3000, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0, 0, 0},
         {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 6000, 0, 0},
         {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 0, 3000, 0},
@@ -318,6 +322,7 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
     for (const Row& row : rows) {
         Bench b;
         b.restart_ms = row.own_silent_ms;
+        b.restart_after_ms = row.line[0] == '(' ? 1000 : 0;
         b.node.s.kernel.on = true;
         b.beside.resize(1);
         b.beside[0].lost = true;
@@ -350,6 +355,18 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         EXPECT_EQ(count_of(m, kWake), 0u) << "the burst's module is left be";
         EXPECT_EQ(b.beside_live_in_silence(), row.own_silent_ms > 16000)
             << row.own_silent_ms;
+        if (row.line[0] == '(') {
+            EXPECT_TRUE(m.heard.empty()) << "nothing beside a silent module";
+            EXPECT_NE(joined(closing_lines(b.s))
+                          .find("7E8  10 01  never came back: nothing read or "
+                                "cleared: 7E8 608"),
+                      std::string::npos)
+                << joined(closing_lines(b.s));
+            EXPECT_NE(std::string(v.words).find("7E8 never came back"),
+                      std::string::npos)
+                << v.words;
+            continue;
+        }
         const int64_t clear = first_at(m, kClear) - left_at(b);
         EXPECT_GE(clear, row.clear_from_ms * kMs) << row.settle_ms;
         EXPECT_LT(clear, row.clear_before_ms * kMs) << row.settle_ms;
@@ -710,7 +727,8 @@ TEST(SessionOperationTest, EveryEndClearsTheModules)
         for (const Beside& m : b.beside) {
             EXPECT_FALSE(m.lost) << row;
             EXPECT_EQ(count_of(m, kClear), 1u) << row;
-            EXPECT_EQ(count_of(m, kRead), 3u) << row;
+            EXPECT_EQ(count_of(m, kRead), row == 0 ? 3u : 2u)
+                << "a cancel skips the read before the clear " << row;
         }
     }
 }
