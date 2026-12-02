@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -483,6 +484,50 @@ private:
         return true;
     }
 
+    template <class Put> bool walk_frames(frame_rows& rows_in, Put&& put)
+    {
+        reassembly rs;
+        any_id_messages any;
+        std::vector<message_end> ends;
+        uint64_t index = 0;
+        int got = 0;
+        while ((got = rows_in.next()) == 1) {
+            if (canceled()) {
+                return false;
+            }
+            const ecuio_frame_t& f = rows_in.frame();
+            const seg s{index++, rows_in.host_us()};
+            const bool wire = reassembly::on_the_wire(f);
+            if (wire) {
+                ends.clear();
+                (void)rs.take(s, f, ends);
+                if (!check_ends(ends)) {
+                    return false;
+                }
+            }
+            const bool written = in_range(s.host_us) && !is_dropped(s.index);
+            if (!wire && !check_joined(any, &f, written)) {
+                return false;
+            }
+            if (!written) {
+                continue;
+            }
+            if (!wire && !check_message(f.data, f.data_length)) {
+                return false;
+            }
+            put(f, s.host_us);
+            if (!flush(false)) {
+                return false;
+            }
+        }
+        if (got < 0) {
+            return false;
+        }
+        ends.clear();
+        rs.finish(ends);
+        return check_ends(ends) && check_joined(any, nullptr, false);
+    }
+
     /* A spreadsheet runs a cell starting with one of these as a formula
      * (ADR-0049 section 8). A number is exempt: one parse_number takes
      * whole, such as -12.5, is read as a number. */
@@ -496,6 +541,20 @@ private:
     /* A name, a key, a unit or a raw text value that a spreadsheet would
      * run */
     bool check_formula(const rows::signal_row& row, bool number) const;
+
+    static bool signal_row_at(const std::vector<char>& buf, bool too_long,
+                              uint64_t line, rows::signal_row& row)
+    {
+        const char* bad = nullptr;
+        if (too_long || !rows::parse_signal_row(
+                            buf.data(), std::strlen(buf.data()), row, &bad)) {
+            ecuio_detail_set("signals.csv line %llu: %s",
+                             static_cast<unsigned long long>(line),
+                             too_long ? "the row is too long" : bad);
+            return false;
+        }
+        return true;
+    }
 
     /* One CSV field, RFC 4180's quotes only where it holds a comma, a
      * quote or a line end */

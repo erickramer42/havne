@@ -296,13 +296,7 @@ bool recording_export::wide_walk(const std::string& folder, bool survey,
         if (line == 1) {
             continue;
         }
-        const char* bad = nullptr;
-        if (too_long ||
-            !rows::parse_signal_row(buf.data(), std::strlen(buf.data()),
-                                    row, &bad)) {
-            ecuio_detail_set("signals.csv line %llu: %s",
-                             static_cast<unsigned long long>(line),
-                             too_long ? "the row is too long" : bad);
+        if (!signal_row_at(buf, too_long, line, row)) {
             return false;
         }
         if (!in_range(row.host_us)) {
