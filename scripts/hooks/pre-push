@@ -1,0 +1,24 @@
+#!/bin/sh
+# Install: cp scripts/hooks/pre-push "$(git rev-parse --git-common-dir)/hooks/pre-push"
+# A push of dev needs Testing/verify/result (written by Testing/verify-turn.sh) to say ok
+# for the pushed commit on a clean tree. `git push --no-verify` skips it.
+top=$(git rev-parse --show-toplevel)
+res="$top/Testing/verify/result"
+while read -r lref lsha rref rsha; do
+    [ "$rref" = refs/heads/dev ] || continue
+    [ "$lsha" = 0000000000000000000000000000000000000000 ] && continue
+    get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
+    why=""
+    if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh)"
+    elif [ "$(get status)" != ok ]; then why="the last verify-turn run said status=$(get status), rc=$(get rc), mode=$(get mode)"
+    elif [ "$(get sha)" != "$lsha" ]; then why="the last verify-turn run was for $(get sha), not $lsha"
+    elif [ "$(get dirty)" != 0 ]; then why="the last verify-turn run had uncommitted changes"
+    elif [ "$(get scoped)" != 0 ] && [ "$(get mode)" != changed ]; then why="the last verify-turn run was scoped (mode=$(get mode))"
+    elif [ "$(get mode)" = run ] || [ "$(get mode)" = build ]; then why="mode=$(get mode) is not a verify"
+    fi
+    if [ -n "$why" ]; then
+        echo "pre-push: dev not pushed: $why" >&2
+        exit 1
+    fi
+done
+exit 0
