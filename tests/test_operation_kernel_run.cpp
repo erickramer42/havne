@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "operation_run_support.h"
 
 #include "../core/src/sim_session.h"
@@ -159,9 +160,10 @@ Drive::Script answer_to(uint8_t service, Bytes reply)
     };
 }
 
-} // namespace
+CASE_ROWS(silent_helper, case_rows::None);
 
-TEST(OperationRunTest, AKernelReadQuietsDownloadsStartsThenUploadsOnce)
+CASE_ROW(silent_helper, a_kernel_read_quiets_downloads_starts_then_uploads_once,
+         no_fixture)
 {
     KernelDrive d(kernel_plan());
     EXPECT_EQ(d.go(), run_end::complete);
@@ -192,7 +194,8 @@ TEST(OperationRunTest, AKernelReadQuietsDownloadsStartsThenUploadsOnce)
     ASSERT_EQ(d.sink.got[0].size(), 3000u);
 }
 
-TEST(OperationRunTest, AKernelsBlockIsTheLesserOfTheModulesAndTheTransports)
+CASE_ROW(silent_helper, a_kernels_block_is_the_lesser_of_modules_and_transports,
+         no_fixture)
 {
     KernelDrive narrow(kernel_plan(), {}, 514);
     EXPECT_EQ(narrow.go(), run_end::complete);
@@ -224,7 +227,8 @@ TEST(OperationRunTest, AKernelsBlockIsTheLesserOfTheModulesAndTheTransports)
     }
 }
 
-TEST(OperationRunTest, AKernelsDownloadCounterWrapsAndStartsAtOne)
+CASE_ROW(silent_helper, a_kernels_download_counter_wraps_and_starts_at_one,
+         no_fixture)
 {
     KernelDrive d(kernel_plan(), {}, 9);
     EXPECT_EQ(d.go(), run_end::complete);
@@ -241,7 +245,8 @@ TEST(OperationRunTest, AKernelsDownloadCounterWrapsAndStartsAtOne)
     EXPECT_EQ(counters[256], 0x01);
 }
 
-TEST(OperationRunTest, AHelperIsDownloadedForEachRangeUnlessItStays)
+CASE_ROW(silent_helper, a_helper_is_downloaded_for_each_range_unless_it_stays,
+         no_fixture)
 {
     ecuio_sim_kernel_faults once;
     once.once = true;
@@ -273,7 +278,8 @@ TEST(OperationRunTest, AHelperIsDownloadedForEachRangeUnlessItStays)
     EXPECT_EQ(stays.sink.got[1].size(), 1000u);
 }
 
-TEST(OperationRunTest, AStartRefusedOrPendingForeverSendsNoUpload)
+CASE_ROW(silent_helper, a_start_refused_or_pending_forever_sends_no_upload,
+         no_fixture)
 {
     ecuio_sim_kernel_faults refuse;
     refuse.refuse = true;
@@ -290,7 +296,8 @@ TEST(OperationRunTest, AStartRefusedOrPendingForeverSendsNoUpload)
     EXPECT_EQ(pending.count_of(0x35), 0u);
 }
 
-TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
+CASE_ROW(silent_helper, a_silent_helper_ends_the_run_after_its_uploads_one_37,
+         no_fixture)
 {
     ecuio_sim_kernel_faults silent;
     silent.silent = true;
@@ -317,7 +324,7 @@ TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
     }
 }
 
-TEST(OperationRunTest, ADownloadsFaultIsClosedByOne37)
+CASE_ROW(silent_helper, a_downloads_fault_is_closed_by_one_37, no_fixture)
 {
     KernelDrive wrong(kernel_plan());
     wrong.script = [](const Bytes& q, size_t, Bytes* out, uint32_t*) {
@@ -355,7 +362,8 @@ TEST(OperationRunTest, ADownloadsFaultIsClosedByOne37)
     EXPECT_EQ(exit.count_of(0x37), 1u) << "the 37 refused was the one";
 }
 
-TEST(OperationRunTest, ACancelClosesWhatItOpenedAndNothingMore)
+CASE_ROW(silent_helper, a_cancel_closes_what_it_opened_and_nothing_more,
+         no_fixture)
 {
     KernelDrive mid(kernel_plan());
     mid.while_out = [](KernelDrive& d) {
@@ -387,7 +395,7 @@ TEST(OperationRunTest, ACancelClosesWhatItOpenedAndNothingMore)
         << "a 34 refused opened nothing";
 }
 
-TEST(OperationRunTest, TheQuietersAnswersAreNotJudged)
+CASE_ROW(silent_helper, the_quieters_answers_are_not_judged, no_fixture)
 {
     for (const Bytes& any : {nrc(0x10, 0x22), Bytes{0x50, 0x82}, Bytes{0x7F}}) {
         KernelDrive d(kernel_plan());
@@ -401,7 +409,7 @@ TEST(OperationRunTest, TheQuietersAnswersAreNotJudged)
     EXPECT_EQ(none.services()[0], 0x34) << "a plan without a quieter";
 }
 
-TEST(OperationRunTest, ASessionEnteredDropsTheHelper)
+CASE_ROW(silent_helper, a_session_entered_drops_the_helper, no_fixture)
 {
     plan p = kernel_plan();
     run r;
@@ -414,7 +422,8 @@ TEST(OperationRunTest, ASessionEnteredDropsTheHelper)
     EXPECT_EQ(r.h.at, helper_stage::open);
 }
 
-TEST(OperationRunTest, AStartAnsweredForAnotherRoutineIsABadReply)
+CASE_ROW(silent_helper, a_start_answered_for_another_routine_is_a_bad_reply,
+         no_fixture)
 {
     KernelDrive d(kernel_plan());
     d.script = answer_to(0x31, {0x71, 0x01, 0x02, 0x02});
@@ -428,7 +437,8 @@ TEST(OperationRunTest, AStartAnsweredForAnotherRoutineIsABadReply)
     EXPECT_EQ(cut.go(), run_end::bad_reply);
 }
 
-TEST(OperationRunTest, AKernelReadReadsItsIdentifiersAgainAfterTheLeave)
+CASE_ROW(silent_helper,
+         a_kernel_read_reads_its_identifiers_again_after_the_leave, no_fixture)
 {
     const Bytes hardware = {0x22, 0xD2, 0x20};
     plan p = kernel_plan(1000);
@@ -490,7 +500,8 @@ TEST(OperationRunTest, AKernelReadReadsItsIdentifiersAgainAfterTheLeave)
     EXPECT_EQ(d.go(), run_end::no_answer) << "a dump's is still its end";
 }
 
-TEST(OperationRunTest, AHelpersDfiAndStartOptionGoOnTheWire)
+CASE_ROW(silent_helper, a_helpers_dfi_and_start_option_go_on_the_wire,
+         no_fixture)
 {
     plan p = kernel_plan();
     ecuio_operation::kernel& k = p.helper;
@@ -519,7 +530,7 @@ TEST(OperationRunTest, AHelpersDfiAndStartOptionGoOnTheWire)
         << "the module reads the download by the dfi it was given";
 }
 
-TEST(OperationRunTest, TheStartsStatusIsKeptAndNeverJudged)
+CASE_ROW(silent_helper, the_starts_status_is_kept_and_never_judged, no_fixture)
 {
     KernelDrive bare(kernel_plan());
     EXPECT_EQ(bare.go(), run_end::complete);
@@ -539,4 +550,11 @@ TEST(OperationRunTest, TheStartsStatusIsKeptAndNeverJudged)
         EXPECT_TRUE(d.r.h.status_given) << int{status};
         EXPECT_EQ(d.r.h.status, status) << "the first byte past the id";
     }
+}
+
+} // namespace
+
+TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
+{
+    CASE_ROWS_RUN(silent_helper);
 }

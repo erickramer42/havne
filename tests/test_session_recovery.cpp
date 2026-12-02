@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "session_flash_support.h"
 
 #include "../core/src/operation_journal.h"
@@ -68,11 +69,10 @@ ecuio_module_recovery_t recovery_of(const Bench& b, uint32_t channel = 0)
     return r;
 }
 
-} // namespace
+CASE_ROWS(close_after, Bench);
 
-TEST(SessionRecoveryTest, AnUnfinishedJournalHoldsTheModuleFromTheStart)
+CASE_ROW(close_after, an_unfinished_journal_holds_the_module_from_the_start, b)
 {
-    Bench b;
     b.journals = true;
     put_journal(b, head_of(), writing(2, 1));
     arm(b);
@@ -105,9 +105,8 @@ TEST(SessionRecoveryTest, AnUnfinishedJournalHoldsTheModuleFromTheStart)
     EXPECT_STREQ(ecuio_last_error_detail(), kHeld);
 }
 
-TEST(SessionRecoveryTest, AJournalWithNoEraseMarkedSaysTheModuleIsLikelyIntact)
+CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
 {
-    Bench b;
     b.journals = true;
     journal_head h = head_of();
     h.copy = "copy.havnedump";
@@ -123,9 +122,9 @@ TEST(SessionRecoveryTest, AJournalWithNoEraseMarkedSaysTheModuleIsLikelyIntact)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "and held as any other";
 }
 
-TEST(SessionRecoveryTest, ARestoresJournalSaysItIsRecoveredByItsImage)
+CASE_ROW(close_after, a_restores_journal_says_it_is_recovered_by_its_image,
+         copy)
 {
-    Bench copy;
     copy.journals = true;
     journal_head h = head_of();
     h.copy = "current.havnedump";
@@ -145,9 +144,8 @@ TEST(SessionRecoveryTest, ARestoresJournalSaysItIsRecoveredByItsImage)
               ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW);
 }
 
-TEST(SessionRecoveryTest, AnEraseMarkedSentGetsNoIntactWords)
+CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, b)
 {
-    Bench b;
     b.journals = true;
     put_journal(b, head_of(), writing(1, 0));
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
@@ -156,9 +154,8 @@ TEST(SessionRecoveryTest, AnEraseMarkedSentGetsNoIntactWords)
     EXPECT_EQ(r.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
 }
 
-TEST(SessionRecoveryTest, AJournalWithNoEraseCountReadsAsErased)
+CASE_ROW(close_after, a_journal_with_no_erase_count_reads_as_erased, b)
 {
-    Bench b;
     b.journals = true;
     std::string t = ecuio_operation::journal_text(head_of(), writing(0, 0));
     const std::string field = ",\n  \"erased\": 0";
@@ -171,9 +168,9 @@ TEST(SessionRecoveryTest, AJournalWithNoEraseCountReadsAsErased)
     EXPECT_EQ(r.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
 }
 
-TEST(SessionRecoveryTest, AJournalThatDoesntReadHoldsTheModuleInItsWords)
+CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,
+         b)
 {
-    Bench b;
     b.journals = true;
     put_journal(b, R"({"havne_journal": 1, "state": "writing"})");
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
@@ -187,7 +184,10 @@ TEST(SessionRecoveryTest, AJournalThatDoesntReadHoldsTheModuleInItsWords)
     EXPECT_STREQ(ecuio_last_error_detail(), kWords);
 }
 
-TEST(SessionRecoveryTest, AFinishedJournalOrNoFolderHoldsNothing)
+CASE_ROWS(recovery_writes, case_rows::None);
+
+CASE_ROW(recovery_writes, a_finished_journal_or_no_folder_holds_nothing,
+         no_fixture)
 {
     for (const journal_state state :
          {journal_state::ready, journal_state::done}) {
@@ -240,8 +240,6 @@ TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
     EXPECT_EQ(ecuio_session_get_module_recovery(b.s, 0, &r), ECUIO_OK);
     EXPECT_STREQ(ecuio_last_error_detail(), "") << "cleared on entry";
 }
-
-namespace {
 
 std::string read_journal(const Bench& b)
 {
@@ -307,9 +305,8 @@ size_t keys_sent(const Bench& b)
     return n;
 }
 
-} // namespace
-
-TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
+CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
+         no_fixture)
 {
     ecuio_operation::journal_record j = silent_record();
     j.mark.written = 1;
@@ -337,7 +334,8 @@ TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
         << "the hold is lifted";
 }
 
-TEST(SessionRecoveryTest, AnOverwriteSafePlanSkipsTheSectorsWritten)
+CASE_ROW(recovery_writes, an_overwrite_safe_plan_skips_the_sectors_written,
+         no_fixture)
 {
     Flash f = sim_flash();
     f.flash_extra = R"(, "overwrite_safe": true)";
@@ -354,7 +352,7 @@ TEST(SessionRecoveryTest, AnOverwriteSafePlanSkipsTheSectorsWritten)
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
-TEST(SessionRecoveryTest, TheJournalsPinsMustBeTheSessions)
+CASE_ROW(recovery_writes, the_journals_pins_must_be_the_sessions, no_fixture)
 {
     const ecuio_operation::journal_record base = silent_record();
     struct Case {
@@ -407,7 +405,8 @@ TEST(SessionRecoveryTest, TheJournalsPinsMustBeTheSessions)
     }
 }
 
-TEST(SessionRecoveryTest, ARecoveryIsAFlashsWithNoCopyAndAJournal)
+CASE_ROW(recovery_writes, a_recovery_is_a_flashs_with_no_copy_and_a_journal,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     {
@@ -427,8 +426,8 @@ TEST(SessionRecoveryTest, ARecoveryIsAFlashsWithNoCopyAndAJournal)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "no flash but a recovery";
 }
 
-TEST(SessionRecoveryTest,
-     ALockedBootloaderEndsTheAttemptWithNoKeyAndKeepsTheCount)
+CASE_ROW(recovery_writes,
+         a_locked_bootloader_ends_with_no_key_and_keeps_the_count, no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     ecuio_sim_flash_faults locked;
@@ -468,7 +467,8 @@ TEST(SessionRecoveryTest,
     EXPECT_EQ(next.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-TEST(SessionRecoveryTest, AStormBeforeTheFloorEndsCleanlyAndKeepsTheHold)
+CASE_ROW(recovery_writes,
+         a_storm_before_the_floor_ends_cleanly_and_keeps_the_hold, no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     ecuio_sim_flash_faults storm;
@@ -488,7 +488,8 @@ TEST(SessionRecoveryTest, AStormBeforeTheFloorEndsCleanlyAndKeepsTheHold)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
 }
 
-TEST(SessionRecoveryTest, ARecoveryLostPastTheFloorNeedsAnother)
+CASE_ROW(recovery_writes, a_recovery_lost_past_the_floor_needs_another,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     ecuio_sim_flash_faults silent;
@@ -504,9 +505,8 @@ TEST(SessionRecoveryTest, ARecoveryLostPastTheFloorNeedsAnother)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
 }
 
-TEST(SessionRecoveryTest, AFlashFailedInTheSessionIsRecoveredInIt)
+CASE_ROW(close_after, a_flash_failed_in_the_session_is_recovered_in_it, b)
 {
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -526,7 +526,8 @@ TEST(SessionRecoveryTest, AFlashFailedInTheSessionIsRecoveredInIt)
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
 }
 
-TEST(SessionRecoveryTest, ACloseBeforeTheRecoveryWritesKeepsTheJournal)
+CASE_ROW(recovery_writes, a_close_before_the_recovery_writes_keeps_the_journal,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     Bench b;
@@ -540,7 +541,8 @@ TEST(SessionRecoveryTest, ACloseBeforeTheRecoveryWritesKeepsTheJournal)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
-TEST(SessionRecoveryTest, AHostKilledAtEachStepIsRecoveredFromTheJournalItLeft)
+CASE_ROW(recovery_writes,
+         a_host_killed_at_each_step_is_recovered_from_its_journal, no_fixture)
 {
     struct Left {
         std::string at;
@@ -597,8 +599,8 @@ TEST(SessionRecoveryTest, AHostKilledAtEachStepIsRecoveredFromTheJournalItLeft)
     }
 }
 
-TEST(SessionRecoveryTest,
-     AFlashOrRecoveryInAnotherFolderThanTheJournalsIsRefused)
+CASE_ROW(recovery_writes, a_flash_or_recovery_in_another_folder_is_refused,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     Bench b;
@@ -627,7 +629,8 @@ TEST(SessionRecoveryTest,
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-TEST(SessionRecoveryTest, AMarkThatCantBeSavedCountsNoAttempt)
+CASE_ROW(recovery_writes, a_mark_that_cant_be_saved_counts_no_attempt,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     Bench b;
@@ -645,7 +648,8 @@ TEST(SessionRecoveryTest, AMarkThatCantBeSavedCountsNoAttempt)
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-TEST(SessionRecoveryTest, ARecoveryWhoseJournalCantCloseSaysSo)
+CASE_ROW(recovery_writes, a_recovery_whose_journal_cant_close_says_so,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     Bench b;
@@ -668,7 +672,8 @@ TEST(SessionRecoveryTest, ARecoveryWhoseJournalCantCloseSaysSo)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
-TEST(SessionRecoveryTest, ASecondSessionCantWriteAJournalAnotherHolds)
+CASE_ROW(recovery_writes, a_second_session_cant_write_a_journal_another_holds,
+         no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
     Bench a;
@@ -688,9 +693,8 @@ TEST(SessionRecoveryTest, ASecondSessionCantWriteAJournalAnotherHolds)
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)
+CASE_ROW(close_after, a_close_after_the_flash_began_writing_says_recover, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     bool writing = false;
@@ -711,7 +715,9 @@ TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)
                           "writing: recover the module before it runs");
 }
 
-TEST(SessionRecoveryTest, AFailedRecoveryReportsTheSectorsItsJournalHasWritten)
+CASE_ROW(recovery_writes,
+         a_failed_recovery_reports_the_sectors_its_journal_has_written,
+         no_fixture)
 {
     Flash f = sim_flash();
     f.flash_extra = R"(, "overwrite_safe": true)";
@@ -737,9 +743,13 @@ TEST(SessionRecoveryTest, AFailedRecoveryReportsTheSectorsItsJournalHasWritten)
     EXPECT_EQ(after.mark.erased, 2u);
 }
 
-TEST(SessionRecoveryTest, ARecoveryReadsNoIdentifierAndKeepsTheJournals)
+TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
 {
-    Bench b;
+    CASE_ROWS_RUN(recovery_writes);
+}
+
+CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals, b)
+{
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -761,13 +771,13 @@ TEST(SessionRecoveryTest, ARecoveryReadsNoIdentifierAndKeepsTheJournals)
         << journal_file(b);
 }
 
-TEST(SessionRecoveryTest, ARecoveryHoldsTheBootloadersHardwareIdToTheJournal)
+CASE_ROW(close_after,
+         a_recovery_holds_the_bootloaders_hardware_id_to_the_journal, b)
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D220", "role": "hardware", "boot": true}, )"
                  R"({"did": "D221", "role": "software"}])";
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -819,12 +829,11 @@ TEST(SessionRecoveryTest, ARecoveryHoldsTheBootloadersHardwareIdToTheJournal)
         << "only what the bootloader answers";
 }
 
-TEST(SessionRecoveryTest, ABootIdTheBootloaderLeavesUnreadRefusesNothing)
+CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D220", "role": "hardware", "boot": true}])";
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -845,3 +854,10 @@ TEST(SessionRecoveryTest, ABootIdTheBootloaderLeavesUnreadRefusesNothing)
               b.sent.end())
         << "asked, refused, and the recovery went on";
 }
+
+TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)
+{
+    CASE_ROWS_RUN(close_after);
+}
+
+} // namespace

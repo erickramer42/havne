@@ -1,4 +1,5 @@
 #include "../core/src/operation_flash.h"
+#include "case_rows.h"
 
 #include <gtest/gtest.h>
 
@@ -135,9 +136,10 @@ void write_one(Wire& w, uint32_t address, uint32_t bytes,
     ASSERT_EQ(w.answer(kExited), flash_wait::go_on);
 }
 
-} // namespace
+CASE_ROWS(floor_moves, case_rows::None);
 
-TEST(OperationFlashTest, EachSectorIsErasedWrittenAndTheWholeChecked)
+CASE_ROW(floor_moves, each_sector_is_erased_written_and_the_whole_checked,
+         no_fixture)
 {
     const plan p = flash_plan();
     Wire w;
@@ -167,7 +169,8 @@ TEST(OperationFlashTest, EachSectorIsErasedWrittenAndTheWholeChecked)
         << "a block carries the image's bytes";
 }
 
-TEST(OperationFlashTest, TheFloorMovesOnAPositivePendingOrLostReplyAlone)
+CASE_ROW(floor_moves, the_floor_moves_on_a_positive_pending_or_lost_reply_alone,
+         no_fixture)
 {
     const plan p = flash_plan();
     Wire refused;
@@ -201,7 +204,8 @@ TEST(OperationFlashTest, TheFloorMovesOnAPositivePendingOrLostReplyAlone)
     EXPECT_TRUE(empty.r.floor);
 }
 
-TEST(OperationFlashTest, APendingModuleIsWaitedForWithNoEndOfItsOwn)
+CASE_ROW(floor_moves, a_pending_module_is_waited_for_with_no_end_of_its_own,
+         no_fixture)
 {
     const plan p = flash_plan(1);
     Wire w;
@@ -215,7 +219,7 @@ TEST(OperationFlashTest, APendingModuleIsWaitedForWithNoEndOfItsOwn)
     EXPECT_EQ(w.r.at, flash_stage::open);
 }
 
-TEST(OperationFlashTest, ARefusedBlockFollowsItsCode)
+CASE_ROW(floor_moves, a_refused_block_follows_its_code, no_fixture)
 {
     const plan p = flash_plan(1);
     const auto at_first_block = [&](Wire& w) {
@@ -268,7 +272,7 @@ TEST(OperationFlashTest, ARefusedBlockFollowsItsCode)
     }
 }
 
-TEST(OperationFlashTest, TheCheckPassesOnItsDeclaredBytesAlone)
+CASE_ROW(floor_moves, the_check_passes_on_its_declared_bytes_alone, no_fixture)
 {
     plan p = flash_plan(1);
     p.writes.pass = {0xA5, 0x01};
@@ -306,7 +310,7 @@ TEST(OperationFlashTest, TheCheckPassesOnItsDeclaredBytesAlone)
     EXPECT_EQ(checked({0x7F, 0x31, 0x22}), flash_end::refused);
 }
 
-TEST(OperationFlashTest, TheBlockCounterRunsFromOneAndWraps)
+CASE_ROW(floor_moves, the_block_counter_runs_from_one_and_wraps, no_fixture)
 {
     const plan p = flash_plan(1, 300 * 16);
     Wire w;
@@ -320,7 +324,8 @@ TEST(OperationFlashTest, TheBlockCounterRunsFromOneAndWraps)
     EXPECT_EQ(w.sent[2 + 256][1], 0x01);
 }
 
-TEST(OperationFlashTest, ABlockIsTheModulesLengthOrTheTransportsLess)
+CASE_ROW(floor_moves, a_block_is_the_modules_length_or_the_transports_less,
+         no_fixture)
 {
     const plan exact = flash_plan(1, 2048);
     Wire at_it;
@@ -371,7 +376,7 @@ TEST(OperationFlashTest, ABlockIsTheModulesLengthOrTheTransportsLess)
     }
 }
 
-TEST(OperationFlashTest, OnlyTheSectorsThatDifferAreWritten)
+CASE_ROW(floor_moves, only_the_sectors_that_differ_are_written, no_fixture)
 {
     plan p = flash_plan(3);
     Bytes current = p.steps[0].blob;
@@ -401,7 +406,8 @@ TEST(OperationFlashTest, OnlyTheSectorsThatDifferAreWritten)
         << "a packed image can't be compared with the memory";
 }
 
-TEST(OperationFlashTest, ASourceIsWrittenInPlaceOfThePlansImages)
+CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
+         no_fixture)
 {
     plan p = flash_plan(1);
     constexpr uint32_t kData = kBase + 0x10000;
@@ -441,7 +447,8 @@ TEST(OperationFlashTest, ASourceIsWrittenInPlaceOfThePlansImages)
     EXPECT_EQ(resent[2 + 5], source[kSector + 5]);
 }
 
-TEST(OperationFlashTest, ACancelIsCleanBeforeTheFloorAndSaysSoAfter)
+CASE_ROW(floor_moves, a_cancel_is_clean_before_the_floor_and_says_so_after,
+         no_fixture)
 {
     const plan p = flash_plan(1);
     Wire before;
@@ -472,7 +479,7 @@ TEST(OperationFlashTest, ACancelIsCleanBeforeTheFloorAndSaysSoAfter)
     EXPECT_TRUE(after.r.open);
 }
 
-TEST(OperationFlashTest, AnAnswerOfTheWrongShapeEndsTheRun)
+CASE_ROW(floor_moves, an_answer_of_the_wrong_shape_ends_the_run, no_fixture)
 {
     const plan p = flash_plan(1);
     for (const Bytes& bad : {Bytes{0x71, 0x01, 0xFF, 0x01}, Bytes{0x71, 0x01},
@@ -505,4 +512,11 @@ TEST(OperationFlashTest, AnAnswerOfTheWrongShapeEndsTheRun)
     exit.next();
     exit.answer({0x76});
     EXPECT_EQ(exit.r.result, flash_end::bad_reply);
+}
+
+} // namespace
+
+TEST(OperationFlashTest, TheFloorMovesOnAPositivePendingOrLostReplyAlone)
+{
+    CASE_ROWS_RUN(floor_moves);
 }

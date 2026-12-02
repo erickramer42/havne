@@ -7,6 +7,7 @@
 // loader's words for the same rules are PluginOperationTest's. Every
 // address is made up.
 
+#include "case_rows.h"
 #include "operation_plan.h"
 
 #include <gtest/gtest.h>
@@ -52,7 +53,9 @@ template <typename Change> std::string fault(step base, Change change)
     return f != nullptr ? f : "";
 }
 
-TEST(OperationPlanTest, EachNumberFitsWhatCarriesIt)
+CASE_ROWS(class_derived, case_rows::None);
+
+CASE_ROW(class_derived, each_number_fits_what_carries_it, no_fixture)
 {
     const step r = read_step();
     const step u = upload_step();
@@ -84,7 +87,6 @@ TEST(OperationPlanTest, EachNumberFitsWhatCarriesIt)
                     }),
               "");
 
-    /* The last address, not the one after it, fits the address's bytes */
     const auto ends_at = [](uint64_t address, uint64_t bytes, uint8_t n) {
         return [=](step& s) {
             s.address = address;
@@ -102,7 +104,8 @@ TEST(OperationPlanTest, EachNumberFitsWhatCarriesIt)
               "its last address doesn't fit its address_bytes");
 }
 
-TEST(OperationPlanTest, AReadsChunkAndAnUploadsSizeFitTheSizeBytes)
+CASE_ROW(class_derived, a_reads_chunk_and_an_uploads_size_fit_the_size_bytes,
+         no_fixture)
 {
     const step r = read_step();
     const step u = upload_step();
@@ -120,7 +123,6 @@ TEST(OperationPlanTest, AReadsChunkAndAnUploadsSizeFitTheSizeBytes)
     EXPECT_EQ(fault(r, sized(255, 1)), "");
     EXPECT_EQ(fault(r, sized(256, 1)), "its chunk doesn't fit its size_bytes");
     EXPECT_EQ(fault(r, [](step& s) { s.dfi = 1; }), "a read takes no dfi");
-    /* A read's whole size needn't fit: only each request's does */
     EXPECT_EQ(fault(r,
                     [](step& s) {
                         s.bytes = 0x20000;
@@ -143,7 +145,8 @@ TEST(OperationPlanTest, AReadsChunkAndAnUploadsSizeFitTheSizeBytes)
     EXPECT_EQ(fault(u, [](step& s) { s.dfi = 0x10; }), "an upload's dfi is 00");
 }
 
-TEST(OperationPlanTest, TwoRangesOverlapOnlyWhenTheyShareAnAddress)
+CASE_ROW(class_derived, two_ranges_overlap_only_when_they_share_an_address,
+         no_fixture)
 {
     const auto range = [](uint64_t address, uint64_t bytes) {
         step s = read_step();
@@ -162,9 +165,7 @@ TEST(OperationPlanTest, TwoRangesOverlapOnlyWhenTheyShareAnAddress)
     EXPECT_TRUE(ecuio_operation::overlap(a, a));
 }
 
-/* The class is the steps', never a word: one step of a kind that does
- * more than read makes the plan write-class, wherever it stands */
-TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
+CASE_ROW(class_derived, the_class_is_derived_from_the_steps, no_fixture)
 {
     plan p;
     EXPECT_EQ(ecuio_operation::class_of(p), ECUIO_OPERATION_CLASS_READ);
@@ -179,9 +180,7 @@ TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
     }
 }
 
-/* An ELM327 adapter sends one frame of 7 bytes: 23, the format byte, the
- * address and the size; an upload's 35 carries its data format too */
-TEST(OperationPlanTest, ARequestFitsOneFrameUpToSevenBytes)
+CASE_ROW(class_derived, a_request_fits_one_frame_up_to_seven_bytes, no_fixture)
 {
     const auto shaped = [](step s, uint8_t address_bytes, uint8_t size_bytes) {
         s.address_bytes = address_bytes;
@@ -195,6 +194,11 @@ TEST(OperationPlanTest, ARequestFitsOneFrameUpToSevenBytes)
     EXPECT_TRUE(shaped(upload_step(), 2, 2));
     EXPECT_FALSE(shaped(upload_step(), 4, 1));
     EXPECT_FALSE(shaped(upload_step(), 3, 2));
+}
+
+TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
+{
+    CASE_ROWS_RUN(class_derived);
 }
 
 } // namespace
