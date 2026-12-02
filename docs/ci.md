@@ -247,13 +247,14 @@ optional Quick plugins this app never uses.
 ### Mutants
 
 `mutants.yml` runs only on demand and holds no secrets: `gh workflow run
-mutants.yml --ref <branch> -f ref=<commit> -f lines=<branch or
+mutants.yml --ref <branch> -f lines=<branch or
 commit>:<path> [-f shards=20] [-f timeout=120]`. The plan is a JSON list
 with one entry for each line (`file`, `line`, the candidate cases
 `cands`, the other cases that hit it `remaining`), read from origin at
 the given ref and path. Each shard (up to 20 Ubuntu runners, `vcan0` up)
 takes a share of the plan's files, so no two shards mutate one file, and
-runs `scripts/mut_lines.py run` on the core-only Release tree of `ref`,
+runs `scripts/mut_lines.py run` on the core-only Release tree of the
+branch it was started on (so whatever the run caches stays that branch's),
 built with `-D_GLIBCXX_ASSERTIONS`:
 one mutant for each line, the candidates first, the remaining cases only
 when a candidate kills it. With `scripts/mut_schema.py` in the
