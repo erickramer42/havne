@@ -95,45 +95,6 @@ constexpr uint8_t kVisit = ECUIO_MODULE_REASON_VISIT;
 
 } // namespace
 
-/* A timed line for each module whose state moved, in channel order, an
- * open one with the reasons that want it; a record that moves nothing
- * writes nothing, and a session whose modules were all open at the attach
- * writes no header line */
-TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
-{
-    ModulesRecorded m;
-    ASSERT_NE(m.recorder, nullptr);
-    m.put(0x2, 0, kRange, 0);
-    m.put(0, 0, kRange, kRead | kVisit);
-    m.put(0x1, 0x2, 0, kRead);
-    m.put(0x1, 0x2, 0, kRead);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "module"),
-              (std::vector<std::string>{"0x7E9,closed", "0x7E9,open,read+visit",
-                                        "0x7E8,closed", "0x7E9,no-room"}));
-    EXPECT_TRUE(header_modules(m.folder).empty());
-}
-
-/* States that find the ring full are carried, the latest winning, and
- * written once there is room */
-TEST(RecorderModulesTest, AFullRingCarriesTheLatestModuleState)
-{
-    ModulesRecorded m(0, 4096);
-    ASSERT_NE(m.recorder, nullptr);
-    ecuio_recorder_test_hold(m.recorder, 1);
-    for (int i = 0; i < 200; ++i) {
-        engine_speed(m.session.s, 1000000 + i * 10000u, 800);
-    }
-    m.put(0x2, 0, kRange, 0);
-    m.put(0x3, 0, 0, 0);
-    ecuio_recorder_test_hold(m.recorder, 0);
-    m.drained();
-    engine_speed(m.session.s, 4000000, 800);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "module"),
-              (std::vector<std::string>{"0x7E8,closed", "0x7E9,closed"}));
-}
-
 namespace {
 
 void fill_the_ring(ModulesRecorded& m)
@@ -154,68 +115,107 @@ void run_line(ModulesRecorded& m, const char* id, uint32_t end)
 
 TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
 {
-    ModulesRecorded m(0, 4096);
-    ASSERT_NE(m.recorder, nullptr);
-    fill_the_ring(m);
-    run_line(m, "first", ECUIO_OPERATION_END_NONE);
-    run_line(m, "first", ECUIO_OPERATION_END_REFUSED);
-    run_line(m, "second", ECUIO_OPERATION_END_NONE);
-    run_line(m, "second", ECUIO_OPERATION_END_CANCELED);
-    /* past what is carried: the newest gives way, the order stays */
-    run_line(m, "third", ECUIO_OPERATION_END_NONE);
-    ecuio_recorder_test_hold(m.recorder, 0);
-    m.drained();
-    engine_speed(m.session.s, 4000000, 800);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "operation"),
-              (std::vector<std::string>{"dump,first,0x7E8,6144,started",
-                                        "dump,first,0x7E8,6144,refused",
-                                        "dump,second,0x7E8,6144,started",
-                                        "dump,third,0x7E8,6144,started"}));
+    {
+        SCOPED_TRACE("a full ring carries the latest module state");
+        ModulesRecorded m(0, 4096);
+        ASSERT_NE(m.recorder, nullptr);
+        ecuio_recorder_test_hold(m.recorder, 1);
+        for (int i = 0; i < 200; ++i) {
+            engine_speed(m.session.s, 1000000 + i * 10000u, 800);
+        }
+        m.put(0x2, 0, kRange, 0);
+        m.put(0x3, 0, 0, 0);
+        ecuio_recorder_test_hold(m.recorder, 0);
+        m.drained();
+        engine_speed(m.session.s, 4000000, 800);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "module"),
+                  (std::vector<std::string>{"0x7E8,closed", "0x7E9,closed"}));
+    }
+    {
+        SCOPED_TRACE("a full ring carries a runs start before its end");
+        ModulesRecorded m(0, 4096);
+        ASSERT_NE(m.recorder, nullptr);
+        fill_the_ring(m);
+        run_line(m, "first", ECUIO_OPERATION_END_NONE);
+        run_line(m, "first", ECUIO_OPERATION_END_REFUSED);
+        run_line(m, "second", ECUIO_OPERATION_END_NONE);
+        run_line(m, "second", ECUIO_OPERATION_END_CANCELED);
+        run_line(m, "third", ECUIO_OPERATION_END_NONE);
+        ecuio_recorder_test_hold(m.recorder, 0);
+        m.drained();
+        engine_speed(m.session.s, 4000000, 800);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "operation"),
+                  (std::vector<std::string>{"dump,first,0x7E8,6144,started",
+                                            "dump,first,0x7E8,6144,refused",
+                                            "dump,second,0x7E8,6144,started",
+                                            "dump,third,0x7E8,6144,started"}));
+    }
 }
 
-TEST(RecorderModulesTest, EachEndAndAnEnvelopeHaveTheirWords)
+TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
 {
-    ModulesRecorded m(0, 4096);
-    ASSERT_NE(m.recorder, nullptr);
-    ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 12600, 0, 0,
-                          0x47);
-    ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 0, -1, 3, 0x8);
-    run_line(m, "copy", ECUIO_OPERATION_END_ENGINE_RUNNING);
-    run_line(m, "copy", ECUIO_OPERATION_END_MOVING);
-    run_line(m, "copy", ECUIO_OPERATION_END_VOLTAGE_LOW);
-    run_line(m, "copy", ECUIO_OPERATION_END_VOLTAGE_HIGH);
-    run_line(m, "copy", ECUIO_OPERATION_END_WRITTEN);
-    run_line(m, "copy", ECUIO_OPERATION_END_CHECK_FAILED);
-    run_line(m, "copy", ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    run_line(m, "copy", ECUIO_OPERATION_END_RECOVERED);
-    run_line(m, "copy", ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-    m.close();
-    EXPECT_EQ(
-        kind_lines(m.folder, "envelope"),
-        (std::vector<std::string>{"0x7E8,12600,0,0,0x47", "0x7E8,-,-,3,0x8"}));
-    EXPECT_EQ(kind_lines(m.folder, "operation"),
-              (std::vector<std::string>{"dump,copy,0x7E8,6144,engine-running",
-                                        "dump,copy,0x7E8,6144,moving",
-                                        "dump,copy,0x7E8,6144,voltage-low",
-                                        "dump,copy,0x7E8,6144,voltage-high",
-                                        "dump,copy,0x7E8,6144,written",
-                                        "dump,copy,0x7E8,6144,check-failed",
-                                        "dump,copy,0x7E8,6144,recovery-needed",
-                                        "dump,copy,0x7E8,6144,recovered",
-                                        "dump,copy,0x7E8,6144,"
-                                        "identity-unmatched"}));
+    {
+        SCOPED_TRACE("each changed module is one timed line with its reason");
+        ModulesRecorded m;
+        ASSERT_NE(m.recorder, nullptr);
+        m.put(0x2, 0, kRange, 0);
+        m.put(0, 0, kRange, kRead | kVisit);
+        m.put(0x1, 0x2, 0, kRead);
+        m.put(0x1, 0x2, 0, kRead);
+        m.close();
+        EXPECT_EQ(
+            kind_lines(m.folder, "module"),
+            (std::vector<std::string>{"0x7E9,closed", "0x7E9,open,read+visit",
+                                      "0x7E8,closed", "0x7E9,no-room"}));
+        EXPECT_TRUE(header_modules(m.folder).empty());
+    }
+    {
+        SCOPED_TRACE("each end and an envelope have their words");
+        ModulesRecorded m(0, 4096);
+        ASSERT_NE(m.recorder, nullptr);
+        ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 12600, 0,
+                              0, 0x47);
+        ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 0, -1, 3,
+                              0x8);
+        run_line(m, "copy", ECUIO_OPERATION_END_ENGINE_RUNNING);
+        run_line(m, "copy", ECUIO_OPERATION_END_MOVING);
+        run_line(m, "copy", ECUIO_OPERATION_END_VOLTAGE_LOW);
+        run_line(m, "copy", ECUIO_OPERATION_END_VOLTAGE_HIGH);
+        run_line(m, "copy", ECUIO_OPERATION_END_WRITTEN);
+        run_line(m, "copy", ECUIO_OPERATION_END_CHECK_FAILED);
+        run_line(m, "copy", ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        run_line(m, "copy", ECUIO_OPERATION_END_RECOVERED);
+        run_line(m, "copy", ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "envelope"),
+                  (std::vector<std::string>{"0x7E8,12600,0,0,0x47",
+                                            "0x7E8,-,-,3,0x8"}));
+        EXPECT_EQ(
+            kind_lines(m.folder, "operation"),
+            (std::vector<std::string>{"dump,copy,0x7E8,6144,engine-running",
+                                      "dump,copy,0x7E8,6144,moving",
+                                      "dump,copy,0x7E8,6144,voltage-low",
+                                      "dump,copy,0x7E8,6144,voltage-high",
+                                      "dump,copy,0x7E8,6144,written",
+                                      "dump,copy,0x7E8,6144,check-failed",
+                                      "dump,copy,0x7E8,6144,recovery-needed",
+                                      "dump,copy,0x7E8,6144,recovered",
+                                      "dump,copy,0x7E8,6144,"
+                                      "identity-unmatched"}));
+    }
+    {
+        SCOPED_TRACE("a close writes the run lines still carried");
+        ModulesRecorded m(0, 4096);
+        ASSERT_NE(m.recorder, nullptr);
+        fill_the_ring(m);
+        run_line(m, "copy", ECUIO_OPERATION_END_NONE);
+        run_line(m, "copy", ECUIO_OPERATION_END_CANCELED);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "operation"),
+                  (std::vector<std::string>{"dump,copy,0x7E8,6144,started",
+                                            "dump,copy,0x7E8,6144,canceled"}));
+    }
 }
 
-TEST(RecorderModulesTest, ACloseWritesTheRunLinesStillCarried)
-{
-    ModulesRecorded m(0, 4096);
-    ASSERT_NE(m.recorder, nullptr);
-    fill_the_ring(m);
-    run_line(m, "copy", ECUIO_OPERATION_END_NONE);
-    run_line(m, "copy", ECUIO_OPERATION_END_CANCELED);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "operation"),
-              (std::vector<std::string>{"dump,copy,0x7E8,6144,started",
-                                        "dump,copy,0x7E8,6144,canceled"}));
-}
