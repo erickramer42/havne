@@ -112,8 +112,8 @@ concurrency:
 # RESOURCE_LOCK or RUN_SERIAL.
 #
 # HAVNE_WARNINGS_AS_ERRORS is the CMake option's default (CMakeLists.txt):
-# a GCC or Clang warning in first-party code fails the job. MSVC isn't
-# gated.
+# a GCC or Clang warning in first-party code fails the job. MSVC fails
+# only on an unused internal function (CMakeLists.txt).
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '4'
   CTEST_PARALLEL_LEVEL: '4'
