@@ -1,6 +1,7 @@
 // File/layer: tests/test_health_recording.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: HealthTest (test_core)
 
+#include "case_rows.h"
 #include "test_health_support.h"
 #include "test_paths.h"
 
@@ -232,9 +233,10 @@ TEST(HealthTest, TheTextOfARecordingIsByteForByte)
                   "IDs, serials and the like)\n");
 }
 
-/* A since-cleared value on a reply ID no listed ECU takes goes among the
- * key values, after the ranked ones, in both formats */
-TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
+CASE_ROWS(since_cleared, case_rows::None);
+
+CASE_ROW(since_cleared, a_since_cleared_value_no_ecu_takes_is_a_key_value,
+         no_fixture)
 {
     Car car;
     car.diag.rx_id = 0x7E9; /* the value's 0x7E8 is no listed ECU's */
@@ -258,7 +260,6 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
     EXPECT_LT(text.find(std::string(ranked_def(2)->name) + ": "), head);
     EXPECT_GT(text.find(std::string(pid_def(0x31)->name) + ": "), head);
 
-    /* No ranked value: the text says so, and still shows it */
     car.values.erase(car.values.begin());
     car.values.erase(car.values.begin() + 1, car.values.end());
     car.in.values = car.values.data();
@@ -271,9 +272,9 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
               std::string::npos);
 }
 
-/* From a recording with none of an ECU's replies, the since-cleared value
- * signals.csv holds is still in the report */
-TEST(HealthTest, ARecordingsSinceClearedValueWithNoEcuIsAKeyValue)
+CASE_ROW(since_cleared,
+         a_recordings_since_cleared_value_with_no_ecu_is_a_key_value,
+         no_fixture)
 {
     Folder f;
     f.write("rec/events.log", "ecuio session recording, format 2 (ADR-0049)\n"
@@ -294,6 +295,11 @@ TEST(HealthTest, ARecordingsSinceClearedValueWithNoEcuIsAKeyValue)
     const ecuio_json::Value v = parsed(json.bytes);
     ASSERT_EQ(v.find("key_values")->items.size(), 1u);
     EXPECT_EQ(v.find("key_values")->items[0].find("value")->whole, 1234);
+}
+
+TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
+{
+    CASE_ROWS_RUN(since_cleared);
 }
 
 /* A recording older than the REASSEMBLED flag holds whole replies with

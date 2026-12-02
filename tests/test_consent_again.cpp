@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "conversation_session_support.h"
 #include "core_test_support.h"
 #include "../core/src/sha256.h"
@@ -68,9 +69,10 @@ void write_record(const Store& s, const ecuio_consent_record_t& r,
         << "}]}";
 }
 
-} // namespace
+CASE_ROWS(give_keeps, case_rows::None);
 
-TEST(ConsentAgainTest, ARecordAsksAgainForOlderWordsOrANarrowerSet)
+CASE_ROW(give_keeps, a_record_asks_again_for_older_words_or_a_narrower_set,
+         no_fixture)
 {
     const uint32_t now = ECUIO_CONSENT_TEXT_VERSION;
     EXPECT_EQ(again(now, kConv, kConv), 0u);
@@ -115,7 +117,8 @@ TEST(ConsentAgainTest, ARecordAsksAgainForOlderWordsOrANarrowerSet)
     EXPECT_EQ(ecuio_consent_line_of(1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(ConsentAgainTest, AGiveKeepsTheTextVersionAndTheSetItShowed)
+CASE_ROW(give_keeps, a_give_keeps_the_text_version_and_the_set_it_showed,
+         no_fixture)
 {
     Store store("consent-again-give.json");
     const conversation_test::Plugin p =
@@ -149,9 +152,8 @@ TEST(ConsentAgainTest, AGiveKeepsTheTextVersionAndTheSetItShowed)
     EXPECT_EQ(r.set, kConv);
 }
 
-/* A record older than the words, narrower than the plugin's plans or
- * made before records carried either asks again; a give renews it */
-TEST(ConsentAgainTest, AStaleRecordAsksAgainUntilItIsGivenAgain)
+CASE_ROW(give_keeps, a_stale_record_asks_again_until_it_is_given_again,
+         no_fixture)
 {
     const std::string version = std::to_string(ECUIO_CONSENT_TEXT_VERSION);
     const std::string older = std::to_string(ECUIO_CONSENT_TEXT_VERSION - 1);
@@ -208,7 +210,7 @@ TEST(ConsentAgainTest, AStaleRecordAsksAgainUntilItIsGivenAgain)
     }
 }
 
-TEST(ConsentAgainTest, ARecordWithOneOfTheTwoKeysDoesntRead)
+CASE_ROW(give_keeps, a_record_with_one_of_the_two_keys_doesnt_read, no_fixture)
 {
     Store store("consent-again-half.json");
     const conversation_test::Plugin p =
@@ -230,4 +232,11 @@ TEST(ConsentAgainTest, ARecordWithOneOfTheTwoKeysDoesntRead)
                   std::string::npos)
             << ecuio_last_error_detail();
     }
+}
+
+} // namespace
+
+TEST(ConsentAgainTest, AGiveKeepsTheTextVersionAndTheSetItShowed)
+{
+    CASE_ROWS_RUN(give_keeps);
 }

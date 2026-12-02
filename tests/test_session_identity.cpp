@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "session_flash_support.h"
 
@@ -141,9 +142,10 @@ bool erased(const Bench& b)
 
 } // namespace
 
-TEST(SessionIdentityTest, AnotherModulesCopyEndsBeforeTheFloor)
+CASE_ROWS(only_what, Bench);
+
+CASE_ROW(only_what, another_modules_copy_ends_before_the_floor, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const Bytes before = b.region(kCode, 2 * kSector);
@@ -195,9 +197,8 @@ TEST(SessionIdentityTest, AHardwareIdLeftUnreadEndsWhereACarMayBe)
               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
-TEST(SessionIdentityTest, ACopyWithNoHardwareIdInCommonGoesOnlyWhereNoCarIs)
+CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(b, [](ecuio_dump_file::record& r) {
@@ -230,9 +231,8 @@ TEST(SessionIdentityTest, ACopyWithNoHardwareIdInCommonGoesOnlyWhereNoCarIs)
               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
-TEST(SessionIdentityTest, OnlyWhatThePlanCallsHardwareIsCompared)
+CASE_ROW(only_what, only_what_the_plan_calls_hardware_is_compared, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(b, [](ecuio_dump_file::record& r) {
@@ -247,9 +247,9 @@ TEST(SessionIdentityTest, OnlyWhatThePlanCallsHardwareIsCompared)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
 }
 
-TEST(SessionIdentityTest, ACopyFromAnotherCarIsRefusedBeforeAnythingIsSent)
+CASE_ROW(only_what, a_copy_from_another_car_is_refused_before_anything_is_sent,
+         b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(
@@ -274,9 +274,9 @@ TEST(SessionIdentityTest, ACopyFromAnotherCarIsRefusedBeforeAnythingIsSent)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
 }
 
-TEST(SessionIdentityTest, ACopysVinUnreadInThisSessionGoesOnlyWhereNoCarIs)
+CASE_ROW(only_what,
+         a_copys_vin_unread_in_this_session_goes_only_where_no_car_is, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(
@@ -304,9 +304,8 @@ TEST(SessionIdentityTest, ACopysVinUnreadInThisSessionGoesOnlyWhereNoCarIs)
               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
-TEST(SessionIdentityTest, AFlashsCopyOfAnotherModuleEndsBeforeTheFloor)
+CASE_ROW(only_what, a_flashs_copy_of_another_module_ends_before_the_floor, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     const Bytes held = b.region(kCode, 2 * kSector);
@@ -338,12 +337,11 @@ TEST(SessionIdentityTest, AFlashsCopyOfAnotherModuleEndsBeforeTheFloor)
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 }
 
-TEST(SessionIdentityTest, AFlashsCopyLeftUncheckedSaysSo)
+CASE_ROW(only_what, a_flashs_copy_left_unchecked_says_so, b)
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D2FF", "role": "hardware"}])";
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     const std::string copy = copy_of(
@@ -368,9 +366,9 @@ TEST(SessionIdentityTest, AFlashsCopyLeftUncheckedSaysSo)
         << "no copy, nothing to check";
 }
 
-TEST(SessionIdentityTest, ARestoreIsRecoveredWhereACarMayBeOnlyIfItWasMatched)
+CASE_ROW(only_what, a_restore_is_recovered_where_a_car_may_be_only_if_matched,
+         b)
 {
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -404,11 +402,9 @@ TEST(SessionIdentityTest, ARestoreIsRecoveredWhereACarMayBeOnlyIfItWasMatched)
         << "the plan names no boot id, so this run read none";
 }
 
-TEST(SessionIdentityTest,
-     AnUncheckedRestoreJournalsNoMatchAndRecoversOnlyWhereNoCarIs)
+CASE_ROW(only_what, an_unchecked_restore_recovers_only_where_no_car_is, b)
 {
     const char* idents = R"({"did": "D2FF", "role": "hardware"})";
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -429,9 +425,8 @@ TEST(SessionIdentityTest,
                  "this Havne recovers it only on a bus no car is on");
 }
 
-TEST(SessionIdentityTest, ACopyFromThisCarIsMatched)
+CASE_ROW(only_what, a_copy_from_this_car_is_matched, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy =
@@ -444,10 +439,8 @@ TEST(SessionIdentityTest, ACopyFromThisCarIsMatched)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
 }
 
-TEST(SessionIdentityTest,
-     AFlashsCopyFromAnotherCarIsRefusedBeforeAnythingIsSent)
+CASE_ROW(only_what, a_flashs_copy_from_another_car_is_refused_unsent, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     const std::string copy = copy_of(
@@ -466,4 +459,9 @@ TEST(SessionIdentityTest,
                   " was read from another car: its VIN isn't this car's");
     EXPECT_EQ(b.sent.size(), sent);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
+TEST(SessionIdentityTest, OnlyWhatThePlanCallsHardwareIsCompared)
+{
+    CASE_ROWS_RUN(only_what);
 }

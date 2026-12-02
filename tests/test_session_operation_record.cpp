@@ -2,6 +2,7 @@
 // Testing: UNIT: SessionOperationTest's recording cases: the operation
 //          lines a recording takes at a run's start and end
 
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <ecuio/recording.h>
@@ -84,14 +85,10 @@ void wait_on_the_writer()
     }
 }
 
-} // namespace
+CASE_ROWS(close_during, Bench);
 
-/* A recording says when a run started and how it ended, by the plan's
- * id, the module and the image's size; never by the copy's name, which
- * is the module's contents' checksum */
-TEST(SessionOperationTest, ARecordingNamesTheRunsStartAndEnd)
+CASE_ROW(close_during, a_recording_names_the_runs_start_and_end, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     Recording r;
     ASSERT_NO_FATAL_FAILURE(r.attach(b));
@@ -114,7 +111,7 @@ TEST(SessionOperationTest, ARecordingNamesTheRunsStartAndEnd)
     EXPECT_LT(events.find("operation  " + kStarted), at) << "after the start";
 }
 
-TEST(SessionOperationTest, ARecordingNamesEachOtherEnd)
+CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
 {
     {
         Bench b;
@@ -129,7 +126,6 @@ TEST(SessionOperationTest, ARecordingNamesEachOtherEnd)
                                   kStarted, "dump,copy,0x7E8,6144,canceled"}));
     }
     {
-        /* the module refuses the first read */
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         b.script = [](const Bytes& q, size_t, Answer* a) {
@@ -148,9 +144,7 @@ TEST(SessionOperationTest, ARecordingNamesEachOtherEnd)
     }
 }
 
-/* A close mid-run ends the run's line canceled; a run the worker never
- * began has no line at all */
-TEST(SessionOperationTest, ARecordingNamesARunTheCloseEnded)
+CASE_ROW(close_during, a_recording_names_a_run_the_close_ended, fixture)
 {
     {
         Bench b;
@@ -174,7 +168,8 @@ TEST(SessionOperationTest, ARecordingNamesARunTheCloseEnded)
     }
 }
 
-TEST(SessionOperationTest, ACloseDuringASlowSealSaysWhatTheFolderHolds)
+CASE_ROW(close_during, a_close_during_a_slow_seal_says_what_the_folder_holds,
+         fixture)
 {
     size_t requests = 0;
     {
@@ -237,3 +232,10 @@ TEST(SessionOperationTest, ACloseDuringASlowSealSaysWhatTheFolderHolds)
     EXPECT_EQ(r.lines(b), (std::vector<std::string>{
                               kStarted, "dump,copy,0x7E8,6144,saved"}));
 }
+
+TEST(SessionOperationTest, ACloseDuringASlowSealSaysWhatTheFolderHolds)
+{
+    CASE_ROWS_RUN(close_during);
+}
+
+} // namespace

@@ -3,6 +3,7 @@
 //          attempts, what each end counts and the delay after a failure,
 //          with the time passed in)
 
+#include "case_rows.h"
 #include "security_access.h"
 
 #include <gtest/gtest.h>
@@ -45,9 +46,10 @@ void to_key_sent(module_access& a, uint8_t level, int64_t now)
     ASSERT_EQ(a.at, phase::key_sent);
 }
 
-} // namespace
+CASE_ROWS(right_key, case_rows::None);
 
-TEST(SecurityAccessTest, ALevelIsAddedOnceAndOnlyWhileThereIsRoom)
+CASE_ROW(right_key, a_level_is_added_once_and_only_while_there_is_room,
+         no_fixture)
 {
     module_access a;
     EXPECT_TRUE(add_level(a, kLevel, 4, 4, kDelayMs, kWindowMs));
@@ -76,8 +78,7 @@ TEST(SecurityAccessTest, ALevelIsAddedOnceAndOnlyWhileThereIsRoom)
     EXPECT_TRUE(add_level(b, kLevel, 1, 1, kDelayMs, kWindowMs));
 }
 
-/* A right key: go, the seed to the module's code, the key, unlocked */
-TEST(SecurityAccessTest, ARightKeyUnlocksTheLevel)
+CASE_ROW(right_key, a_right_key_unlocks_the_level, no_fixture)
 {
     module_access a = two_levels();
     const asked r = ask(a, kLevel, kBound, 5 * kS);
@@ -99,10 +100,7 @@ TEST(SecurityAccessTest, ARightKeyUnlocksTheLevel)
     EXPECT_EQ(a.levels[0].failed, 0u);
 }
 
-/* Each refusal sends nothing and starts no attempt, in this order: no
- * such level, a key past the transport's bound, an attempt under way,
- * the delay, the level unlocked */
-TEST(SecurityAccessTest, AskRefusesInItsOrder)
+CASE_ROW(right_key, ask_refuses_in_its_order, no_fixture)
 {
     module_access a = two_levels();
     EXPECT_EQ(ask(a, 0x05, kBound, 0).answer, ask_answer::no_level);
@@ -123,10 +121,8 @@ TEST(SecurityAccessTest, AskRefusesInItsOrder)
     EXPECT_EQ(a.at, phase::seed_asked);
 }
 
-/* Every end of an offered key but 67 is one failed attempt and starts the
- * delay: the three codes ISO 14229 gives a wrong key, any other code, no
- * answer, and a write that failed */
-TEST(SecurityAccessTest, EveryEndOfAKeyButItsPositiveReplyCountsOne)
+CASE_ROW(right_key, every_end_of_a_key_but_its_positive_reply_counts_one,
+         no_fixture)
 {
     struct row {
         ecuio_talk_end end;
@@ -154,7 +150,7 @@ TEST(SecurityAccessTest, EveryEndOfAKeyButItsPositiveReplyCountsOne)
     EXPECT_EQ(a.levels[1].failed, 0u) << "the other level's count is its own";
 }
 
-TEST(SecurityAccessTest, ARightKeyZeroesTheCount)
+CASE_ROW(right_key, a_right_key_zeroes_the_count, no_fixture)
 {
     module_access a = two_levels();
     to_key_sent(a, kLevel, 0);
@@ -170,8 +166,7 @@ TEST(SecurityAccessTest, ARightKeyZeroesTheCount)
     EXPECT_EQ(a.levels[0].wait_until_us, 0);
 }
 
-/* The count stops at its range's end rather than wrap to zero */
-TEST(SecurityAccessTest, TheCountNeverWraps)
+CASE_ROW(right_key, the_count_never_wraps, no_fixture)
 {
     module_access a = two_levels();
     a.levels[0].failed = UINT32_MAX;
@@ -180,9 +175,8 @@ TEST(SecurityAccessTest, TheCountNeverWraps)
     EXPECT_EQ(a.levels[0].failed, UINT32_MAX);
 }
 
-/* The delay inside a session, on the session's clock: refused one tick
- * short with the time left, taken on time */
-TEST(SecurityAccessTest, TheDelayRunsFromTheFailureToItsLastTick)
+CASE_ROW(right_key, the_delay_runs_from_the_failure_to_its_last_tick,
+         no_fixture)
 {
     module_access a = two_levels();
     const int64_t failed_at = 3 * kS;
@@ -207,8 +201,7 @@ TEST(SecurityAccessTest, TheDelayRunsFromTheFailureToItsLastTick)
     EXPECT_EQ(a.levels[0].wait_until_us, 0);
 }
 
-/* Each level waits its own manifest's delay */
-TEST(SecurityAccessTest, ALevelWaitsItsOwnDelay)
+CASE_ROW(right_key, a_level_waits_its_own_delay, no_fixture)
 {
     module_access a = two_levels();
     to_key_sent(a, kOther, 0);
@@ -219,9 +212,7 @@ TEST(SecurityAccessTest, ALevelWaitsItsOwnDelay)
               ask_answer::go);
 }
 
-/* A seed's ends count nothing; 7F 27 36 and 7F 27 37, the module saying
- * its own delay runs, start the delay */
-TEST(SecurityAccessTest, ASeedsEndsCountNothing)
+CASE_ROW(right_key, a_seeds_ends_count_nothing, no_fixture)
 {
     struct row {
         ecuio_talk_end end;
@@ -255,8 +246,7 @@ TEST(SecurityAccessTest, ASeedsEndsCountNothing)
     }
 }
 
-/* A seed of all zeroes at the declared length: unlocked already, no key */
-TEST(SecurityAccessTest, AZeroSeedIsALevelAlreadyUnlocked)
+CASE_ROW(right_key, a_zero_seed_is_a_level_already_unlocked, no_fixture)
 {
     module_access a = two_levels();
     const uint8_t zero[4] = {};
@@ -266,7 +256,6 @@ TEST(SecurityAccessTest, AZeroSeedIsALevelAlreadyUnlocked)
     EXPECT_TRUE(a.levels[0].unlocked);
     EXPECT_EQ(a.at, phase::idle);
     EXPECT_FALSE(key(a, 4)) << "no key is wanted";
-    /* One byte that isn't zero is a seed */
     module_access b = two_levels();
     const uint8_t last[4] = {0, 0, 0, 1};
     ASSERT_EQ(ask(b, kLevel, kBound, 0).answer, ask_answer::go);
@@ -275,9 +264,7 @@ TEST(SecurityAccessTest, AZeroSeedIsALevelAlreadyUnlocked)
     EXPECT_FALSE(b.levels[0].unlocked);
 }
 
-/* A seed of another length than the manifest declares ends the attempt:
- * the module's code is never handed bytes it wasn't written for */
-TEST(SecurityAccessTest, ASeedOfAnotherLengthEndsTheAttempt)
+CASE_ROW(right_key, a_seed_of_another_length_ends_the_attempt, no_fixture)
 {
     const uint8_t zero[5] = {};
     const uint8_t five[5] = {1, 2, 3, 4, 5};
@@ -304,8 +291,7 @@ TEST(SecurityAccessTest, ASeedOfAnotherLengthEndsTheAttempt)
     }
 }
 
-/* A step told out of its turn changes nothing */
-TEST(SecurityAccessTest, AStepOutOfItsTurnChangesNothing)
+CASE_ROW(right_key, a_step_out_of_its_turn_changes_nothing, no_fixture)
 {
     module_access a = two_levels();
     EXPECT_EQ(seed(a, ecuio_talk_end::answered, 0, kSeedBytes, 4, 0),
@@ -338,9 +324,15 @@ TEST(SecurityAccessTest, AStepOutOfItsTurnChangesNothing)
     EXPECT_EQ(a.levels[0].failed, 0u);
 }
 
-/* An attempt dropped before its key is offered counts nothing; once the
- * key is offered only its end closes the attempt */
-TEST(SecurityAccessTest, AnAttemptIsDroppedOnlyBeforeItsKeyIsOffered)
+TEST(SecurityAccessTest, ARightKeyUnlocksTheLevel)
+{
+    CASE_ROWS_RUN(right_key);
+}
+
+CASE_ROWS(lost_session, case_rows::None);
+
+CASE_ROW(lost_session, an_attempt_is_dropped_only_before_its_key_is_offered,
+         no_fixture)
 {
     module_access a = two_levels();
     EXPECT_TRUE(drop(a)) << "nothing under way";
@@ -361,9 +353,7 @@ TEST(SecurityAccessTest, AnAttemptIsDroppedOnlyBeforeItsKeyIsOffered)
     EXPECT_EQ(a.levels[0].failed, 1u);
 }
 
-/* A session entered again locks every level and ends the attempt; with a
- * key on its way whose end wasn't told, that key counts */
-TEST(SecurityAccessTest, ALostSessionLocksEveryLevel)
+CASE_ROW(lost_session, a_lost_session_locks_every_level, no_fixture)
 {
     module_access a = two_levels();
     to_key_sent(a, kLevel, 0);
@@ -395,9 +385,8 @@ TEST(SecurityAccessTest, ALostSessionLocksEveryLevel)
     EXPECT_EQ(a.levels[0].failed, 1u);
 }
 
-/* A seed out when the session was lost, refused 36 or 37 after: the level
- * it asked waits its delay, nothing counted; another end changes nothing */
-TEST(SecurityAccessTest, ASeedRefusedAfterALostSessionStartsTheDelay)
+CASE_ROW(lost_session, a_seed_refused_after_a_lost_session_starts_the_delay,
+         no_fixture)
 {
     for (const uint8_t nrc : {uint8_t{0x36}, uint8_t{0x37}, uint8_t{0x22}}) {
         module_access a = two_levels();
@@ -414,10 +403,8 @@ TEST(SecurityAccessTest, ASeedRefusedAfterALostSessionStartsTheDelay)
     }
 }
 
-/* The delay across sessions, by the store's UTC second: never under 0,
- * never over one whole delay, and a second long since both seconds are
- * cut down */
-TEST(SecurityAccessTest, AStoredDelayIsRebuiltFromTheUtcSecond)
+CASE_ROW(lost_session, a_stored_delay_is_rebuilt_from_the_utc_second,
+         no_fixture)
 {
     const int64_t d = kDelayMs * kMs; /* 10 s */
     const int64_t last = 1795132800;
@@ -441,12 +428,12 @@ TEST(SecurityAccessTest, AStoredDelayIsRebuiltFromTheUtcSecond)
         << "set forward ends it";
     EXPECT_EQ(stored_delay_left_us(d, 1, INT64_MAX), 0) << "no overflow";
     EXPECT_EQ(stored_delay_left_us(d, INT64_MAX, 1), d);
-    /* A delay that isn't whole seconds */
     EXPECT_EQ(stored_delay_left_us(1500 * kMs, last, last + 2), 500 * kMs);
     EXPECT_EQ(stored_delay_left_us(1500 * kMs, last, last + 3), 0);
 }
 
-TEST(SecurityAccessTest, ARestoredLevelWaitsWhatIsLeftOfItsDelay)
+CASE_ROW(lost_session, a_restored_level_waits_what_is_left_of_its_delay,
+         no_fixture)
 {
     module_access a = two_levels();
     const int64_t last = 1795132800;
@@ -459,18 +446,22 @@ TEST(SecurityAccessTest, ARestoredLevelWaitsWhatIsLeftOfItsDelay)
     EXPECT_EQ(r.answer, ask_answer::delayed);
     EXPECT_EQ(r.left_us, 1);
     EXPECT_EQ(ask(a, kLevel, kBound, now + 7 * kS).answer, ask_answer::go);
-    /* A failure long past leaves the count and no wait */
     EXPECT_TRUE(restore_level(a, 1, 2, last, last + 3600, now));
     EXPECT_EQ(a.levels[1].failed, 2u);
     EXPECT_EQ(a.levels[1].wait_until_us, 0);
-    /* find_level's answer for no such level restores nothing */
     ASSERT_EQ(find_level(a, 0x7D), a.count);
     EXPECT_FALSE(restore_level(a, a.count, 9, last, last, now));
     EXPECT_EQ(a.levels[a.count].failed, 0u);
     EXPECT_EQ(a.levels[a.count].wait_until_us, 0);
-    /* A session's first instant is time 0: a wait still stands */
     module_access b = two_levels();
     ASSERT_TRUE(restore_level(b, 0, 1, last, last, 0));
     EXPECT_EQ(b.levels[0].wait_until_us, kDelayMs * kMs);
     EXPECT_EQ(ask(b, kLevel, kBound, 0).answer, ask_answer::delayed);
 }
+
+TEST(SecurityAccessTest, ALostSessionLocksEveryLevel)
+{
+    CASE_ROWS_RUN(lost_session);
+}
+
+} // namespace

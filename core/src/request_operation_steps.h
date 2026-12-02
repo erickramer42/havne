@@ -823,7 +823,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
     if ((o.own == own_step::none || o.own == own_step::left) &&
-        closing_done(o)) {
+        closing_done(o) && !closing_burst_held(o, now_us)) {
         e->operation_hold = false;
         e->closing_quiet = false;
     }
@@ -834,7 +834,10 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (!own_leave(o, e, now_us)) {
         return; /* the hold stands until the session is left */
     }
-    if (closing_due(s, o, e, now_us)) {
+    if (o.closing_left_us == 0 && e->aside_due) {
+        return;
+    }
+    if (closing_due(s, o, e, now_us) || closing_burst_held(o, now_us)) {
         return;
     }
     ecuio_engine_session_returned(e, o.channel);
@@ -887,8 +890,16 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     const int64_t every_us = int64_t{k.keepalive_ms} * 1000;
     const int64_t again_us = int64_t{k.quiet_every_ms} * 1000;
     const int64_t settle_us = int64_t{o.p->settle_ms} * 1000;
-    if (o.quiet_out && !e->aside_due && o.quiet_next_us != 0 &&
-        now_us - o.quiet_first_us < int64_t{k.quiet_for_ms} * 1000) {
+    const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
+                      o.own == own_step::left;
+    if (o.quiet_out && (over || o.r.canceled)) {
+        o.quiet_out = false;
+        o.quiet_next_us = 0;
+        if (o.r.at == run_stage::quiet) {
+            silence(o.r);
+        }
+    } else if (o.quiet_out && !e->aside_due && o.quiet_next_us != 0 &&
+               now_us - o.quiet_first_us < int64_t{k.quiet_for_ms} * 1000) {
         if (now_us >= o.quiet_next_us) {
             aside(s, o, e, 0x10, k.quiet_session);
             o.quiet_next_us =
@@ -903,13 +914,11 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     }
     /* a frame sent while a block's reply streams in can be lost */
     const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
-    if (o.r.at == run_stage::done || o.own == own_step::leaving ||
-        o.own == own_step::left) {
+    if (over) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
                !e->aside_due) {
         aside(s, o, e, 0x3E, k.quiet_keepalive);
-        o.closing_keep_us = now_us;
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }

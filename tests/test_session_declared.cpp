@@ -2,6 +2,7 @@
 
 #include "../core/src/request_engine.h"
 #include "../core/src/request_setup.h"
+#include "case_rows.h"
 
 #include <cstdint>
 #include <vector>
@@ -91,9 +92,11 @@ void run(ecuio_request_engine* e, int64_t* now, Ecu* a, Ecu* b, int steps)
     }
 }
 
-} // namespace
+CASE_ROWS(closed_module, case_rows::None);
 
-TEST(DeclaredSessionTest, ADeclaredModuleIsInItsSessionWhileASignalOnItIsRead)
+CASE_ROW(closed_module,
+         a_declared_module_is_in_its_session_while_a_signal_on_it_is_read,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(engine(&e, true));
@@ -135,7 +138,7 @@ TEST(DeclaredSessionTest, ADeclaredModuleIsInItsSessionWhileASignalOnItIsRead)
     EXPECT_EQ(declared.count({0x10, 0x03}), 1u);
 }
 
-TEST(DeclaredSessionTest, WithNoConsentNothingIsEntered)
+CASE_ROW(closed_module, with_no_consent_nothing_is_entered, no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(engine(&e, false));
@@ -151,7 +154,6 @@ TEST(DeclaredSessionTest, WithNoConsentNothingIsEntered)
     EXPECT_EQ(s.session_idle, ECUIO_SESSION_IDLE_NOT_ALLOWED);
     EXPECT_EQ(s.session_asked, 0);
 
-    /* Allowed later, before anything was sent of it: entered */
     static ecuio_request_engine late;
     ASSERT_NO_FATAL_FAILURE(engine(&late, false));
     want(&late, kRange | kRead, kRange | kRead);
@@ -162,7 +164,8 @@ TEST(DeclaredSessionTest, WithNoConsentNothingIsEntered)
     EXPECT_EQ(again.count({0x10, 0x03}), 1u);
 }
 
-TEST(DeclaredSessionTest, AModuleOpenOnlyForItsRangeOrAVisitEntersNothing)
+CASE_ROW(closed_module,
+         a_module_open_only_for_its_range_or_a_visit_enters_nothing, no_fixture)
 {
     for (const uint8_t reason : {kRange, kVisit}) {
         SCOPED_TRACE(static_cast<int>(reason));
@@ -177,7 +180,7 @@ TEST(DeclaredSessionTest, AModuleOpenOnlyForItsRangeOrAVisitEntersNothing)
     }
 }
 
-TEST(DeclaredSessionTest, AConversationsSessionIsItsOwn)
+CASE_ROW(closed_module, a_conversations_session_is_its_own, no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(engine(&e, true));
@@ -193,7 +196,8 @@ TEST(DeclaredSessionTest, AConversationsSessionIsItsOwn)
     EXPECT_EQ(e.chans[1].session_source, ECUIO_SESSION_SOURCE_CONVERSATION);
 }
 
-TEST(DeclaredSessionTest, AConversationEntersASessionItsSetLeft)
+CASE_ROW(closed_module, a_conversation_enters_a_session_its_set_left,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(engine(&e, true));
@@ -215,7 +219,9 @@ TEST(DeclaredSessionTest, AConversationEntersASessionItsSetLeft)
     EXPECT_EQ(e.chans[1].session_source, ECUIO_SESSION_SOURCE_CONVERSATION);
 }
 
-TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
+CASE_ROW(closed_module,
+         a_closed_module_leaves_its_session_and_enters_when_read_again,
+         no_fixture)
 {
     static ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(engine(&e, true));
@@ -226,7 +232,6 @@ TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
     run(&e, &now, &other, &declared, 20);
     ASSERT_EQ(declared.count({0x10, 0x03}), 1u);
 
-    /* Its 10 01 out, then open again for its range before it settles */
     want(&e, kRange | kRead, 0);
     run(&e, &now, &other, &declared, 20);
     EXPECT_EQ(declared.count({0x10, 0x01}), 1u);
@@ -242,7 +247,6 @@ TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
     run(&e, &now, &other, &declared, 4);
     EXPECT_EQ(declared.count({0x10, 0x03}), 1u);
 
-    /* Closed with its entry refused: asked again once read again */
     static ecuio_request_engine refused;
     ASSERT_NO_FATAL_FAILURE(engine(&refused, true));
     want(&refused, kRange | kRead, kRead);
@@ -264,8 +268,6 @@ TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
     run(&refused, &now, &other, &refusing, 4);
     EXPECT_EQ(refusing.count({0x10, 0x03}), 1u);
 }
-
-namespace {
 
 /* A set of two modules, 7E9 declaring session, one DID on each; obd2's
  * engine PID too on 7E9 when standard */
@@ -302,9 +304,7 @@ void declare(ecuio_request_engine* e, const Declaring& d, bool standard,
     *ok = ecuio_declare_sessions(e, &d.set, kRx, 2, p);
 }
 
-} // namespace
-
-TEST(DeclaredSessionTest, TheAttachJudgesEachModulesDeclaration)
+CASE_ROW(closed_module, the_attach_judges_each_modules_declaration, no_fixture)
 {
     static ecuio_request_engine e;
     bool ok = false;
@@ -343,3 +343,10 @@ TEST(DeclaredSessionTest, TheAttachJudgesEachModulesDeclaration)
         declare(&e, Declaring(ECUIO_CHANNEL_SESSION_NONE), false, keep, &ok));
     EXPECT_FALSE(ok) << "?keepalive_ms= with no session to keep";
 }
+
+TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
+{
+    CASE_ROWS_RUN(closed_module);
+}
+
+} // namespace

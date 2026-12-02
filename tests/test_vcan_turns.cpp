@@ -10,6 +10,7 @@
 
 #include "ecuio/core.h"
 #include "fake_ecus.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -29,21 +30,8 @@ namespace {
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
-class SocketCanTurnsTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SocketCanTurnsTest : public vcan_bus::RequireBus
+{};
 
 /* What went on the bus: a request (on 0x7E0 or 0x7E1) or a reply */
 struct Event {

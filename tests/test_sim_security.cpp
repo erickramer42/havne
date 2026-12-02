@@ -7,6 +7,7 @@
 // hand), then in the engine ECU's session (sim_ecu.h), through the
 // unbound sim, and as the fakes' ECU answers it (tests/fake_ecus.h).
 
+#include "case_rows.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
@@ -75,10 +76,11 @@ const Bytes kNrc36 = {0x7F, 0x27, 0x36};
 const Bytes kNrc37 = {0x7F, 0x27, 0x37};
 const Bytes kNrc7F = {0x7F, 0x27, 0x7F};
 
-TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
+CASE_ROWS(key_seed, case_rows::None);
+
+CASE_ROW(key_seed, the_key_is_the_seed_reversed_and_xored_with_havne,
+         no_fixture)
 {
-    /* Worked by hand from the header's rule, so a change to the
-     * transform or to level 01's seed shows here */
     const uint8_t seed[4] = {0x5A, 0x17, 0xC3, 0x08};
     uint8_t key[4] = {};
     ecuio_sim_security_key(seed, 4, key);
@@ -89,7 +91,6 @@ TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
     const ecuio_sim_security_level* one = ecuio_sim_security_find(0x01);
     ASSERT_NE(one, nullptr);
     EXPECT_EQ(Bytes(one->seed, one->seed + one->bytes), Bytes(seed, seed + 4));
-    /* the letters go round past the fifth byte */
     const uint8_t six[6] = {1, 2, 3, 4, 5, 6};
     uint8_t out[6] = {};
     ecuio_sim_security_key(six, 6, out);
@@ -97,17 +98,15 @@ TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
     EXPECT_EQ(out[5], 1 ^ 'H');
 }
 
-TEST(SimSecurityTest, ASeedForALevelAlreadyUnlockedIsAllZeroes)
+CASE_ROWS(header_judges, Ecu);
+
+CASE_ROW(header_judges, a_seed_for_a_level_already_unlocked_is_all_zeroes, e)
 {
-    Ecu e;
     e.ask({0x27, 0x01});
     e.ask(Ecu::key_for(0x01));
     EXPECT_EQ(e.ask({0x27, 0x01}), (Bytes{0x67, 0x01, 0, 0, 0, 0}));
     EXPECT_EQ(e.s.seed_out, 0) << "no key is owed for a zero seed";
-    /* another level's seed is its own */
     EXPECT_EQ(e.ask({0x27, 0x03})[2], 0x11);
-    /* and only the seed asked for last is out: a zero seed ends the wait
-     * for that level's key */
     EXPECT_EQ(e.s.seed_out, 0x03);
     EXPECT_EQ(e.ask({0x27, 0x01}), (Bytes{0x67, 0x01, 0, 0, 0, 0}));
     EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
@@ -115,9 +114,8 @@ TEST(SimSecurityTest, ASeedForALevelAlreadyUnlockedIsAllZeroes)
     EXPECT_EQ(e.s.wrong, 0);
 }
 
-TEST(SimSecurityTest, EachRefusalComesInItsOrder)
+CASE_ROW(header_judges, each_refusal_comes_in_its_order, e)
 {
-    Ecu e;
     EXPECT_EQ(e.ask({0x27}), kNrc13) << "no sub-function";
     e.extended = false;
     EXPECT_EQ(e.ask({0x27}), kNrc7F) << "the session is judged first";
@@ -148,9 +146,8 @@ TEST(SimSecurityTest, EachRefusalComesInItsOrder)
     EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
-TEST(SimSecurityTest, AKeyIsAskedForOnce)
+CASE_ROW(header_judges, a_key_is_asked_for_once, e)
 {
-    Ecu e;
     e.ask({0x27, 0x01});
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc35);
     EXPECT_EQ(e.ask(Ecu::key_for(0x01)), kNrc24)
@@ -159,7 +156,7 @@ TEST(SimSecurityTest, AKeyIsAskedForOnce)
     EXPECT_EQ(e.s.wrong, 1);
 }
 
-TEST(SimSecurityTest, AKeyWrongInAnyOneByteIsRefused)
+CASE_ROW(key_seed, a_key_wrong_in_any_one_byte_is_refused, no_fixture)
 {
     for (const uint8_t level : {uint8_t{0x01}, uint8_t{0x03}}) {
         const Bytes right = Ecu::key_for(level);
@@ -174,9 +171,14 @@ TEST(SimSecurityTest, AKeyWrongInAnyOneByteIsRefused)
     }
 }
 
-TEST(SimSecurityTest, TheThirdWrongKeyLocksAndTheDelayRefusesEverything)
+TEST(SimSecurityTest, TheKeyIsTheSeedReversedAndXoredWithHavne)
 {
-    Ecu e;
+    CASE_ROWS_RUN(key_seed);
+}
+
+CASE_ROW(header_judges,
+         the_third_wrong_key_locks_and_the_delay_refuses_everything, e)
+{
     for (int i = 0; i < 2; ++i) {
         e.ask({0x27, 0x01});
         EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc35) << i;
@@ -184,13 +186,11 @@ TEST(SimSecurityTest, TheThirdWrongKeyLocksAndTheDelayRefusesEverything)
     e.ask({0x27, 0x01});
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc36);
     EXPECT_EQ(e.s.delay_until_us, e.now + kDelay);
-    /* In the delay: a seed, a key, the other level, the right key */
     EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37);
     EXPECT_EQ(e.ask(Ecu::key_for(0x01)), kNrc37);
     EXPECT_EQ(e.ask({0x27, 0x03}), kNrc37);
     e.now += kDelay - 1;
     EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37) << "a microsecond short";
-    /* a level that doesn't exist is still that, not the delay */
     EXPECT_EQ(e.ask({0x27, 0x05}), kNrc12);
     e.now += 1;
     EXPECT_EQ(e.ask({0x27, 0x01}).size(), 6u) << "the delay has passed";
@@ -198,9 +198,8 @@ TEST(SimSecurityTest, TheThirdWrongKeyLocksAndTheDelayRefusesEverything)
     EXPECT_EQ(e.s.wrong, 0) << "a right key zeroes the count";
 }
 
-TEST(SimSecurityTest, TheWrongKeysOfBothLevelsCountTogether)
+CASE_ROW(header_judges, the_wrong_keys_of_both_levels_count_together, e)
 {
-    Ecu e;
     e.ask({0x27, 0x01});
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc35);
     e.ask({0x27, 0x03});
@@ -209,9 +208,9 @@ TEST(SimSecurityTest, TheWrongKeysOfBothLevelsCountTogether)
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc36);
 }
 
-TEST(SimSecurityTest, ALockTakesTheUnlockAndTheSeedAndKeepsTheCount)
+CASE_ROW(header_judges,
+         a_lock_takes_the_unlock_and_the_seed_and_keeps_the_count, e)
 {
-    Ecu e;
     e.ask({0x27, 0x01});
     e.ask(Ecu::wrong_key_for(0x01));
     e.ask({0x27, 0x01});
@@ -222,15 +221,13 @@ TEST(SimSecurityTest, ALockTakesTheUnlockAndTheSeedAndKeepsTheCount)
     ASSERT_EQ(e.s.unlocked, 0x01);
     ASSERT_EQ(e.s.seed_out, 0x03);
     ASSERT_EQ(e.s.wrong, 1);
-    ecuio_sim_security_lock(e.s); /* the session changed */
+    ecuio_sim_security_lock(e.s);
     EXPECT_EQ(e.s.unlocked, 0);
     EXPECT_EQ(e.s.seed_out, 0);
     EXPECT_EQ(e.s.wrong, 1);
     EXPECT_EQ(e.did(), (Bytes{0x7F, 0x22, 0x33}));
     EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
 }
-
-/* ---------- in the engine ECU's session (sim_ecu.h) ---------- */
 
 /* A node's session and the engine ECU behind it, the clock the case's */
 struct Node {
@@ -274,12 +271,8 @@ const Bytes kDenied = {0x7F, 0x22, 0x33};
 const Bytes kNoDid = {0x7F, 0x22, 0x31};
 const Bytes kEntered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
 
-/* A strict ECU wants its key straight after its seed: any request but a
- * 27 in between spends the seed, and the key answers 24, counted as no
- * wrong key. Off, the ECU lets requests in between. */
-TEST(SimSecurityTest, AStrictEcuWantsItsKeyStraightAfterItsSeed)
+CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
 {
-    Ecu e;
     e.ask({0x27, 0x01});
     ecuio_sim_security_between(e.s);
     EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
@@ -302,8 +295,6 @@ TEST(SimSecurityTest, AStrictEcuWantsItsKeyStraightAfterItsSeed)
     ecuio_sim_security_lock(strict.s);
     EXPECT_TRUE(strict.s.strict) << "a session entered leaves it strict";
 
-    /* A node: tester present, a read, a session request each come between;
-     * another 27 doesn't */
     for (const Bytes& between : {Bytes{0x3E, 0x00}, Bytes{0x3E, 0x80}, kD210,
                                  Bytes{0x01, 0x0C}, Bytes{0x10, 0x05}}) {
         Node n;
@@ -323,13 +314,19 @@ TEST(SimSecurityTest, AStrictEcuWantsItsKeyStraightAfterItsSeed)
     n.s.security.strict = true;
     n.ask({0x10, 0x03});
     n.ask({0x27, 0x03});
-    n.ask({0x27, 0x01}); /* the seed asked for last is the one out */
+    n.ask({0x27, 0x01});
     EXPECT_EQ(n.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
-TEST(SimSecurityTest, TheGatedDidFollowsTheSessionAndTheUnlock)
+TEST(SimSecurityTest, TheHeaderJudgesEachSeedKeyAndCount)
 {
-    Node n;
+    CASE_ROWS_RUN(header_judges);
+}
+
+CASE_ROWS(session_entered, Node);
+
+CASE_ROW(session_entered, the_gated_did_follows_the_session_and_the_unlock, n)
+{
     EXPECT_EQ(n.ask(kD210), kNoDid) << "the default session, as D200";
     n.ask({0x10, 0x03});
     EXPECT_EQ(n.ask(kD210), kDenied);
@@ -339,16 +336,14 @@ TEST(SimSecurityTest, TheGatedDidFollowsTheSessionAndTheUnlock)
     EXPECT_EQ(n.ask(kD210), kD210Data);
     EXPECT_EQ(n.ask({0x22, 0xD2, 0x10, 0x00}), kNoDid) << "a longer request";
 
-    /* An engine ECU asked with no node's security (the mock's) lacks it */
     uint8_t out[ECUIO_SIM_REPLY_MAX] = {};
     const uint32_t len =
         ecuio_sim_answer(n.ecu, kD210.data(), 3, false, out, true);
     EXPECT_EQ(Bytes(out, out + len), kNoDid);
 }
 
-TEST(SimSecurityTest, EverySessionEnteredOrLeftLocksIt)
+CASE_ROW(session_entered, every_session_entered_or_left_locks_it, n)
 {
-    Node n;
     n.ask({0x10, 0x03});
     n.unlock();
     EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
@@ -372,9 +367,8 @@ TEST(SimSecurityTest, EverySessionEnteredOrLeftLocksIt)
     EXPECT_EQ(n.ask(kD210), kDenied);
 }
 
-TEST(SimSecurityTest, A27KeepsTheSessionAsAnyRequestDoes)
+CASE_ROW(session_entered, a27_keeps_the_session_as_any_request_does, n)
 {
-    Node n;
     n.ask({0x10, 0x03});
     n.now += ECUIO_SIM_S3_US - 1;
     EXPECT_EQ(n.ask({0x27, 0x01}).size(), 6u);
@@ -383,9 +377,8 @@ TEST(SimSecurityTest, A27KeepsTheSessionAsAnyRequestDoes)
         << "S3 runs from the seed's request";
 }
 
-TEST(SimSecurityTest, ASessionLeftKeepsTheCountAndTheDelay)
+CASE_ROW(session_entered, a_session_left_keeps_the_count_and_the_delay, n)
 {
-    Node n;
     n.ask({0x10, 0x03});
     for (int i = 0; i < 3; ++i) {
         n.ask({0x27, 0x01});
@@ -403,7 +396,10 @@ TEST(SimSecurityTest, ASessionLeftKeepsTheCountAndTheDelay)
         << "the count is the ECU's, not the session's";
 }
 
-/* ---------- through the unbound sim ---------- */
+TEST(SimSecurityTest, EverySessionEnteredOrLeftLocksIt)
+{
+    CASE_ROWS_RUN(session_entered);
+}
 
 struct Unbound {
     ecuio_sim_t* sim = nullptr;
@@ -433,7 +429,10 @@ struct Unbound {
     }
 };
 
-TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
+CASE_ROWS(unbound_sim, case_rows::None);
+
+CASE_ROW(unbound_sim, an_unbound_sim_unlocks_and_reads_the_gated_did,
+         no_fixture)
 {
     Unbound u("mock://ask?values=canned&modules=2");
     ASSERT_NE(u.sim, nullptr);
@@ -449,12 +448,10 @@ TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
         << "and spent no seed";
     EXPECT_EQ(u.ask(0x7E0, kD210), kD210Data);
 
-    /* The 16-byte level: a request and a reply longer than a frame */
     const Bytes seed = u.ask(0x7E0, {0x27, 0x03});
     ASSERT_EQ(seed.size(), 18u);
     EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x03)), (Bytes{0x67, 0x04}));
 
-    /* modules=2's module has no extended session and no security access */
     EXPECT_EQ(u.ask(0x7E1, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
     EXPECT_EQ(u.ask(0x7E1, kD210), kNoDid);
 
@@ -465,7 +462,8 @@ TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
         << "the unlock went with the session";
 }
 
-TEST(SimSecurityTest, AnUnboundSimsLockoutRunsOnTheCallersClock)
+CASE_ROW(unbound_sim, an_unbound_sims_lockout_runs_on_the_callers_clock,
+         no_fixture)
 {
     Unbound u("mock://ask?values=canned");
     ASSERT_NE(u.sim, nullptr);
@@ -478,8 +476,7 @@ TEST(SimSecurityTest, AnUnboundSimsLockoutRunsOnTheCallersClock)
     EXPECT_EQ(u.ask(0x7E0, Ecu::wrong_key_for(0x01)), kNrc36);
     const int64_t locked = u.t;
     const int64_t ten_s = 10000000; /* the delay as it ships */
-    /* The delay, the session kept by a keep-alive every 2 s; the ECU's
-     * clock goes by ticks, so the case stays a tick clear of the edge */
+    /* the ECU's clock goes by ticks: stay a tick clear of the edge */
     while (u.t + 2000000 < locked + ten_s) {
         u.t += 2000000;
         EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
@@ -493,9 +490,7 @@ TEST(SimSecurityTest, AnUnboundSimsLockoutRunsOnTheCallersClock)
     EXPECT_EQ(u.ask(0x7E0, kD210), kD210Data);
 }
 
-// An unbound ask may come at any time up to INT64_MAX: a lockout that
-// starts near the end still runs, its end held at the clock's last
-TEST(SimSecurityTest, ALockoutNearTheClocksEndStillRuns)
+CASE_ROW(unbound_sim, a_lockout_near_the_clocks_end_still_runs, no_fixture)
 {
     Unbound u("mock://ask?values=canned");
     ASSERT_NE(u.sim, nullptr);
@@ -510,15 +505,11 @@ TEST(SimSecurityTest, ALockoutNearTheClocksEndStillRuns)
     EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}), kNrc37);
 }
 
-/* The test-only switch (internal.h) makes a simulated ECU strict, bound
- * or not. A functional request is heard by every module, so it comes
- * between a strict one's seed and its key as any other does, though it
- * never reaches a node's session. */
-TEST(SimSecurityTest, ASimIsMadeStrictByItsTestSwitch)
+CASE_ROW(unbound_sim, a_sim_is_made_strict_by_its_test_switch, no_fixture)
 {
     Unbound u("mock://ask?values=canned");
     ASSERT_NE(u.sim, nullptr);
-    ecuio_sim_test_set_strict(nullptr, 1); /* changes nothing */
+    ecuio_sim_test_set_strict(nullptr, 1);
     EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
     u.ask(0x7E0, {0x27, 0x01});
     EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
@@ -547,12 +538,15 @@ TEST(SimSecurityTest, ASimIsMadeStrictByItsTestSwitch)
         << "and off again";
 }
 
-/* ---------- the fakes' ECU (tests/fake_ecus.h) ---------- */
+TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
+{
+    CASE_ROWS_RUN(unbound_sim);
+}
 
-/* The fakes' state is the process's: each case starts and ends clean */
-struct FakeSecurityTest : ::testing::Test {
-    void SetUp() override { clean(); }
-    void TearDown() override { clean(); }
+/* The fakes' state is the process's: each row starts and ends clean */
+struct Fakes {
+    Fakes() { clean(); }
+    ~Fakes() { clean(); }
 
     static void clean()
     {
@@ -562,19 +556,22 @@ struct FakeSecurityTest : ::testing::Test {
         fake_ecu::security_delay_ms() = 0;
         fake_ecu::security_strict() = false;
     }
-
-    static Bytes ask(uint32_t rx, const Bytes& req)
-    {
-        uint8_t out[fake_ecu::kReplyMax] = {};
-        size_t n = 0;
-        if (!fake_ecu::answer_for(rx, req.data(), req.size(), -1, out, &n)) {
-            return Bytes{};
-        }
-        return Bytes(out, out + n);
-    }
 };
 
-TEST_F(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
+Bytes ask(uint32_t rx, const Bytes& req)
+{
+    uint8_t out[fake_ecu::kReplyMax] = {};
+    size_t n = 0;
+    if (!fake_ecu::answer_for(rx, req.data(), req.size(), -1, out, &n)) {
+        return Bytes{};
+    }
+    return Bytes(out, out + n);
+}
+
+CASE_ROWS(engine_ecu, Fakes);
+
+CASE_ROW(engine_ecu, the_engine_ecu_unlocks_in_its_session_by_its_reply_id,
+         fixture)
 {
     EXPECT_EQ(ask(0x7E8, {0x27, 0x01}), kNrc7F);
     EXPECT_EQ(ask(0x7E8, kD210), kNoDid)
@@ -592,7 +589,6 @@ TEST_F(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
     EXPECT_EQ(ask(0x7E8, {0x22, 0xD2, 0x00}),
               (Bytes{0x62, 0xD2, 0x00, 0x1A, 0x2C}));
 
-    /* The 16-byte level, its key's request 18 bytes */
     ASSERT_EQ(ask(0x7E8, {0x27, 0x03}).size(), 18u);
     EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x03)), (Bytes{0x67, 0x04}));
 
@@ -609,9 +605,8 @@ TEST_F(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
     EXPECT_EQ(ask(0x7E8, kD210), kDenied) << "reset_security locks every ECU";
 }
 
-/* The fakes' knob: the engine ECU on a reply ID is strict, and only a
- * request to that ECU comes between its seed and its key */
-TEST_F(FakeSecurityTest, TheStrictKnobSpendsASeedOnAnyRequestBetween)
+CASE_ROW(engine_ecu, the_strict_knob_spends_a_seed_on_any_request_between,
+         fixture)
 {
     ask(0x7E8, {0x10, 0x03});
     ask(0x7E8, {0x27, 0x01});
@@ -628,13 +623,13 @@ TEST_F(FakeSecurityTest, TheStrictKnobSpendsASeedOnAnyRequestBetween)
         EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), kNrc24) << int{between[0]};
     }
     ask(0x7E8, {0x27, 0x01});
-    ask(0x7E9, {0x3E, 0x00}); /* another ECU's request */
-    ask(0x7E8, {0x27, 0x01}); /* and a 27 of its own */
+    ask(0x7E9, {0x3E, 0x00});
+    ask(0x7E8, {0x27, 0x01});
     EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
     EXPECT_EQ(ask(0x7E8, kD210), kD210Data);
 }
 
-TEST_F(FakeSecurityTest, AModuleHasNoSecurityAccess)
+CASE_ROW(engine_ecu, a_module_has_no_security_access, fixture)
 {
     ASSERT_TRUE(fake_ecu::set_module_dids("7E9:D801=00 12"));
     EXPECT_EQ(ask(0x7E9, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
@@ -644,7 +639,7 @@ TEST_F(FakeSecurityTest, AModuleHasNoSecurityAccess)
     EXPECT_EQ(ask(0x7E9, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
 }
 
-TEST_F(FakeSecurityTest, TheLockoutsDelayIsTheKnobs)
+CASE_ROW(engine_ecu, the_lockouts_delay_is_the_knobs, fixture)
 {
     using clock = std::chrono::steady_clock;
     fake_ecu::security_delay_ms() = 300;
@@ -656,9 +651,7 @@ TEST_F(FakeSecurityTest, TheLockoutsDelayIsTheKnobs)
     ask(0x7E8, {0x27, 0x01});
     const clock::time_point before = clock::now();
     EXPECT_EQ(ask(0x7E8, Ecu::wrong_key_for(0x01)), kNrc36);
-    /* 37 until the knob's time has passed since the 36, then a seed;
-     * never the simulated ECU's own 10 s. The first ask is judged only
-     * when it came inside the knob's time: a stalled runner can pass it. */
+    /* a stalled runner can pass the knob's time before the first ask */
     Bytes got = ask(0x7E8, {0x27, 0x01});
     if (clock::now() - before < std::chrono::milliseconds(300)) {
         EXPECT_EQ(got, kNrc37) << "inside the delay";
@@ -671,6 +664,11 @@ TEST_F(FakeSecurityTest, TheLockoutsDelayIsTheKnobs)
     ASSERT_EQ(got.size(), 6u) << "the delay ended inside the case's bound";
     EXPECT_GE(clock::now() - before, std::chrono::milliseconds(300));
     EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+}
+
+TEST(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
+{
+    CASE_ROWS_RUN(engine_ecu);
 }
 
 } // namespace

@@ -10,6 +10,7 @@
 #include "ecuio/core.h"
 #include "ecuio/sim.h"
 #include "sim_memory.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_sim.h"
 
 #include <gtest/gtest.h>
@@ -72,21 +73,8 @@ void unlock(const Fd& ecu)
     ASSERT_EQ(ask_on(ecu, key), (Bytes{0x67, 0x02}));
 }
 
-class SimMemoryBusTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SimMemoryBusTest : public vcan_bus::RequireBus
+{};
 
 /* A read held 6 s by its 78s, with or without a functional 3E 80 every
  * 2 s meanwhile: the session after it, as the next read finds it */

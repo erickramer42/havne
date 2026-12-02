@@ -7,6 +7,7 @@
 // (sim_ecu.h), through the unbound sim, and as the fakes' ECU answers it
 // (tests/fake_ecus.h).
 
+#include "case_rows.h"
 #include "sim_memory_support.h"
 
 #include <gtest/gtest.h>
@@ -22,7 +23,9 @@ namespace {
 
 using namespace sim_memory_test;
 
-TEST(SimMemoryTest, TheVinSitsAtItsPlace)
+CASE_ROWS(vin_sits, case_rows::None);
+
+CASE_ROW(vin_sits, the_vin_sits_at_its_place, no_fixture)
 {
     Ecu e;
     const Bytes r = e.ask(read_of(kVinAt - 1, 19));
@@ -43,7 +46,7 @@ TEST(SimMemoryTest, TheVinSitsAtItsPlace)
         << "the node's VIN, not a fixed one";
 }
 
-TEST(SimMemoryTest, EachRefusalComesInItsOrder)
+CASE_ROW(vin_sits, each_refusal_comes_in_its_order, no_fixture)
 {
     Ecu e;
     e.s.unlocked = 0;
@@ -91,7 +94,8 @@ TEST(SimMemoryTest, EachRefusalComesInItsOrder)
         << "either level unlocks it";
 }
 
-TEST(SimMemoryTest, AReadEndsAtTheRegionsEndAndNotOneBytePast)
+CASE_ROW(vin_sits, a_read_ends_at_the_regions_end_and_not_one_byte_past,
+         no_fixture)
 {
     Ecu e;
     const uint32_t end = kBase + kSize;
@@ -116,9 +120,8 @@ TEST(SimMemoryTest, AReadEndsAtTheRegionsEndAndNotOneBytePast)
     EXPECT_EQ(e.ask(read_of(0xFFFFFFF0u, 0x00010020u, 4, 4)), nrc(0x23, 0x31));
 }
 
-/* ---------- in the engine ECU's session (sim_ecu.h) ---------- */
-
-TEST(SimMemoryTest, TheIdentificationDidsAnswerInTheSessionWithNoUnlock)
+CASE_ROW(vin_sits, the_identification_dids_answer_in_the_session_with_no_unlock,
+         no_fixture)
 {
     Node n;
     EXPECT_EQ(n.ask(kHardware), kNoDid) << "the default session";
@@ -134,9 +137,7 @@ TEST(SimMemoryTest, TheIdentificationDidsAnswerInTheSessionWithNoUnlock)
         << "a functional read of a DID is answered as any DID";
 }
 
-/* ---------- through the unbound sim ---------- */
-
-TEST(SimMemoryTest, ARecordingsEcuHasNoMemory)
+CASE_ROW(vin_sits, a_recordings_ecu_has_no_memory, no_fixture)
 {
     const std::string uri = std::string("replay://") + ECUIO_REPLAY_FIXTURES +
                             "/2026-10-25-engine-start";
@@ -148,7 +149,10 @@ TEST(SimMemoryTest, ARecordingsEcuHasNoMemory)
     EXPECT_EQ(u.ask(0x7E0, kHardware), kNoDid);
 }
 
-/* ---------- the fakes' ECU (tests/fake_ecus.h) ---------- */
+TEST(SimMemoryTest, TheVinSitsAtItsPlace)
+{
+    CASE_ROWS_RUN(vin_sits);
+}
 
 TEST_F(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
 {
