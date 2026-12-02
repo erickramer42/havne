@@ -1,7 +1,3 @@
-# File/layer: python/tests/test_lookup.py | pytest
-# Testing: HARNESS, PythonTest.test_lookup: decode_vin and dtc_title against
-#          havne-cli vin and dtc (HAVNE_CLI), field for field
-
 import pytest
 
 import havne

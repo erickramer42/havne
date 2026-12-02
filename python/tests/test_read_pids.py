@@ -1,13 +1,3 @@
-# File/layer: python/tests/test_read_pids.py | pytest
-# Testing: HARNESS, PythonTest.test_read_pids: v0.6.0's Done-when on
-#          every platform, the same script as test_vcan's
-#
-# python/examples/read_pids.py, run as a user runs it, against mock://
-# and against the ELM327 emulator (havne-cli sim --elm327 tcp:0, the
-# simulated car behind ELM327's text on loopback, ADR-0055) through core's
-# own elm327:// session. ctest names havne-cli in HAVNE_CLI; without it
-# the emulator's case skips.
-
 import json
 import os
 import subprocess

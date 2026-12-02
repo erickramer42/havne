@@ -1,12 +1,3 @@
-# File/layer: python/tests/test_frames_read.py | pytest
-# Testing: UNIT, PythonTest.test_frames_read: a recording's frames read
-#          back through the package
-#
-# havne.read_frames over the replay fixture against Python's own reading
-# of its frames.csv: the whole file, a stretch with both edges, a limit;
-# then a refused row in core's words and an exception in the caller's
-# own code passed back out.
-
 import csv
 import os
 
@@ -24,23 +15,15 @@ def plain_rows():
                 for r in csv.DictReader(f)]
 
 
-def test_the_whole_file_reads_as_recorded():
+def test_the_file_reads_as_recorded_by_stretch_and_limit():
     rows = plain_rows()
     assert havne.read_frames(REPLAY) == rows
     assert havne.read_frames(os.path.join(REPLAY, "frames.csv")) == rows
-
-
-def test_a_stretch_has_both_edges():
-    rows = plain_rows()
     from_us, to_us = rows[1000].host_us, rows[2000].host_us
     got = havne.read_frames(REPLAY, from_us, to_us)
     assert got == [r for r in rows if from_us <= r.host_us <= to_us]
     assert got[0].host_us == from_us and got[-1].host_us == to_us
     assert havne.read_frames(REPLAY, from_us + 1, from_us + 2) == []
-
-
-def test_a_limit_stops_the_read():
-    rows = plain_rows()
     assert havne.read_frames(REPLAY, limit=3) == rows[:3]
     with pytest.raises(ValueError):
         havne.read_frames(REPLAY, limit=0)

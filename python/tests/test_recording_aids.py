@@ -1,20 +1,3 @@
-# File/layer: python/tests/test_recording_aids.py | pytest
-# Testing: UNIT, PythonTest.test_recording_aids: a span's statistics, a
-#          step and the stretches through the package
-#
-# Recording.stats over the pull fixture against Python's own reading of
-# its signals.csv (a closed span, both ends inside a second); step to
-# each side and past the ends; role_signal's picks; stretches over the
-# cruise fixture with core's rules, a level of the caller's, a range cut
-# at its edge and a role named; a road log's two pulls, the same ones
-# havne-cli view --stretches lists, with a rise and a gap of the
-# caller's; a pull onto the limiter ended at the lift and at top speed;
-# then the refusals. A cancel over the three searches
-# (stretches, find_threshold, find_marker): stretches is asked once for
-# each second of a recording about thirty seconds long, the two finds once
-# (core's summaries pass a second by, so a find reads none here); a cancel
-# never stopping them, stopping at an ask, raising, or a Ctrl+C.
-
 import csv
 import math
 import os
@@ -231,29 +214,20 @@ def test_a_recording_with_no_duration_has_no_stretches(tmp_path):
 
 def test_what_core_cant_answer_is_refused():
     with havne.Recording(PULL) as r:
-        with pytest.raises(havne.Error) as e:
-            r.stats(["RPM"], 5_000_000, 5_000_000)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(havne.Error) as e:
-            r.stretches(pull_level=-1.0)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(havne.Error) as e:
-            r.stretches(pull_min_rise=-1.0)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(havne.Error) as e:
-            r.stretches(pull_min_gain=math.nan)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(havne.Error) as e:
-            r.stretches(roles={"throttle": "VIN"})
-        assert e.value.name == "INVALID_ARGUMENT", "a text signal plays no role"
+        for call in (lambda: r.stats(["RPM"], 5_000_000, 5_000_000),
+                     lambda: r.stretches(pull_level=-1.0),
+                     lambda: r.stretches(pull_min_rise=-1.0),
+                     lambda: r.stretches(pull_min_gain=math.nan),
+                     lambda: r.stretches(roles={"throttle": "VIN"})):
+            with pytest.raises(havne.Error) as e:
+                call()
+            assert e.value.name == "INVALID_ARGUMENT"
         with pytest.raises(KeyError):
             r.stats(["Boost"], 0, 1_000_000)
-        with pytest.raises(ValueError):
-            r.role_signal("brake")
-        with pytest.raises(ValueError):
-            r.stretches("pull")
-        with pytest.raises(ValueError):
-            r.stretches(roles={"brake": "RPM"})
+        for call in (lambda: r.role_signal("brake"), lambda: r.stretches("pull"),
+                     lambda: r.stretches(roles={"brake": "RPM"})):
+            with pytest.raises(ValueError):
+                call()
         with pytest.raises(TypeError):
             r.stretches(pull_speed=1.0)
 
@@ -294,7 +268,14 @@ def test_a_cancel_that_never_stops_a_search_gives_the_same_answer(search, at, wh
 
 
 @pytest.mark.parametrize("search,at,whole", SEARCHES, ids=IDS)
-def test_a_stop_ends_a_search_at_its_ask(search, at, whole):
+def test_a_stop_an_exception_or_a_ctrl_c_ends_a_search_at_its_ask(search, at, whole):
+    during = []
+
+    def ctrl_c():
+        during.append(signal.getsignal(signal.SIGINT))
+        signal.raise_signal(signal.SIGINT)
+        return False
+
     with havne.Recording(PULL) as r:
         asks = Asks(at)
         with pytest.raises(havne.Error) as e:
@@ -303,11 +284,6 @@ def test_a_stop_ends_a_search_at_its_ask(search, at, whole):
         assert "canceled" in e.value.detail
         assert asks.asked == at, "it asked no further"
         search(r, None)  # the reader still answers
-
-
-@pytest.mark.parametrize("search,at,whole", SEARCHES, ids=IDS)
-def test_an_exception_in_a_searchs_cancel_reaches_the_caller(search, at, whole):
-    with havne.Recording(PULL) as r:
         asks = Asks(at, RuntimeError("the caller's own"))
         with pytest.raises(RuntimeError, match="the caller's own"):
             search(r, asks)
@@ -318,20 +294,6 @@ def test_an_exception_in_a_searchs_cancel_reaches_the_caller(search, at, whole):
         assert asks.asked == at
         with pytest.raises(TypeError):
             search(r, 3)
-
-
-@pytest.mark.parametrize("search,at,whole", SEARCHES, ids=IDS)
-def test_a_ctrl_c_ends_a_search_at_its_next_ask(search, at, whole):
-    # The search's handler stands in for Python's while core runs, and the
-    # default is back after
-    during = []
-
-    def ctrl_c():
-        during.append(signal.getsignal(signal.SIGINT))
-        signal.raise_signal(signal.SIGINT)
-        return False
-
-    with havne.Recording(PULL) as r:
         asks = Asks(at, ctrl_c)
         with pytest.raises(KeyboardInterrupt):
             search(r, asks)
