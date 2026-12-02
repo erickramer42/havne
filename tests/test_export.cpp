@@ -114,7 +114,9 @@ CASE_ROW(vin_inside, a_vin_shaped_token_is_seventeen_of_the_alphabet_alone,
     EXPECT_FALSE(vin("12345678901234567"));     /* no letter */
 }
 
-void a_vin_inside_a_longer_run_is_found_by_its_check_digit_or_its_maker()
+CASE_ROW(vin_inside,
+         a_vin_inside_a_longer_run_is_found_by_its_check_digit_or_its_maker,
+         no_fixture)
 {
     ecuio_scrub::values none;
     auto vin = [&](const std::string& text) {
