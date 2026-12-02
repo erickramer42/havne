@@ -97,6 +97,7 @@ AREA_TABLE = [
     (r"core/src/(consent_|core_consent)\w*\.cpp$", area(OPERATION_GROUPS, "consent", True)),
     (r"core/src/(conversation|core_conversation)\w*\.cpp$", area(OPERATION_GROUPS, "conversation", True)),
     (r"core/src/store_file\.cpp$", area(OPERATION_GROUPS, "all", True)),
+    (r"core/src/sha256\.(cpp|h)$", area(OPERATION_GROUPS, "all", True)),
     (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb", True)),
     (r"core/src/shared_core\.cpp$", area(["abi"], "none", True)),
     (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|uri_profile)\.cpp$", SESSION_WIDE),
