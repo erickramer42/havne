@@ -63,185 +63,188 @@ ExprEditor& loaded(ExprEditor& e, const char* json = kFile)
 
 TEST(BridgeTest, ExprJudgesNamesAndEvaluatesAgainstItsFile)
 {
-    ExprEditor e;
-    loaded(e);
-    {
-        // A circle through the signal being edited is refused; as a new one it isn't
-        EXPECT_FALSE(
-            e.check(QStringLiteral("twice"), QStringLiteral("twice + 1"))
-                .value(QStringLiteral("ok"))
-                .toBool());
-        EXPECT_TRUE(e.check(QString(), QStringLiteral("twice + 1"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-    }
-    {
-        const QVariantList rows = e.names();
-        const QVariantMap second = rowOf(rows, QStringLiteral("Second"));
-        EXPECT_FALSE(second.value(QStringLiteral("usable")).toBool());
-        EXPECT_TRUE(second.value(QStringLiteral("why"))
-                        .toString()
-                        .contains(QStringLiteral("digit")))
-            << second.value(QStringLiteral("why")).toString().toStdString();
-        const QVariantMap label = rowOf(rows, QStringLiteral("Label"));
-        EXPECT_FALSE(label.value(QStringLiteral("usable")).toBool());
-        EXPECT_FALSE(label.value(QStringLiteral("why")).toString().isEmpty());
-    }
-    {
-        ASSERT_TRUE(e.check(QString(), QStringLiteral("oil - obd2.rpm"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        const QVariantMap r = e.evaluate({value("oil", 1)});
-        EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
-                  QStringLiteral("missing"));
-        EXPECT_EQ(r.value(QStringLiteral("leafName")).toString(),
-                  QStringLiteral("RPM"))
-            << r.value(QStringLiteral("leafName")).toString().toStdString();
-    }
-    {
-        ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        const QVariantMap r =
-            e.evaluate({value("oil", 1, 10000)}); // past the 3 s default
-        EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
-                  QStringLiteral("stale"));
-        EXPECT_GT(r.value(QStringLiteral("boundMs")).toDouble(), 0.0);
-    }
-    {
-        ASSERT_TRUE(e.check(QString(), QStringLiteral("oil / obd2.rpm"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        const QVariantMap r =
-            e.evaluate({value("oil", 1), value("obd2.rpm", 0)});
-        EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
-                  QStringLiteral("noNumber"));
-    }
-    {
-        ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        // An unknown ref is passed by; a NaN or infinite value is left out, so oil is missing
-        EXPECT_EQ(e.evaluate({value("nope", 1), value("oil", std::nan(""))})
-                      .value(QStringLiteral("why"))
-                      .toString(),
-                  QStringLiteral("missing"));
-        EXPECT_EQ(
-            e.evaluate({value("oil", std::numeric_limits<double>::infinity())})
-                .value(QStringLiteral("why"))
-                .toString(),
-            QStringLiteral("missing"));
-        EXPECT_TRUE(e.evaluate({value("nope", 1), value("oil", 2)})
-                        .value(QStringLiteral("hasValue"))
-                        .toBool());
-    }
-    {
-        ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        EXPECT_TRUE(e.evaluate({value("oil", 1)})
-                        .value(QStringLiteral("hasValue"))
-                        .toBool());
-        EXPECT_FALSE(e.check(QString(), QStringLiteral("bost"))
-                         .value(QStringLiteral("ok"))
-                         .toBool());
-        EXPECT_FALSE(
-            e.evaluate({value("oil", 1)}).value(QStringLiteral("ok")).toBool());
-    }
-}
-
-TEST(BridgeTest, ExprWithNoFileRefusesButReadsNames)
-{
     {
         ExprEditor e;
-        EXPECT_FALSE(e.check(QString(), QStringLiteral("1 + 1"))
-                         .value(QStringLiteral("ok"))
-                         .toBool());
-        EXPECT_FALSE(e.evaluate({}).value(QStringLiteral("ok")).toBool());
-        EXPECT_TRUE(e.names().isEmpty());
-        const QVariantMap r = e.setFile(QStringLiteral("{not json"));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_FALSE(r.value(QStringLiteral("words")).toString().isEmpty());
-        EXPECT_FALSE(e.check(QString(), QStringLiteral("1 + 1"))
-                         .value(QStringLiteral("ok"))
-                         .toBool());
+        loaded(e);
+        {
+            // A circle through the signal being edited is refused; as a new one it isn't
+            EXPECT_FALSE(
+                e.check(QStringLiteral("twice"), QStringLiteral("twice + 1"))
+                    .value(QStringLiteral("ok"))
+                    .toBool());
+            EXPECT_TRUE(e.check(QString(), QStringLiteral("twice + 1"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+        }
+        {
+            const QVariantList rows = e.names();
+            const QVariantMap second = rowOf(rows, QStringLiteral("Second"));
+            EXPECT_FALSE(second.value(QStringLiteral("usable")).toBool());
+            EXPECT_TRUE(second.value(QStringLiteral("why"))
+                            .toString()
+                            .contains(QStringLiteral("digit")))
+                << second.value(QStringLiteral("why")).toString().toStdString();
+            const QVariantMap label = rowOf(rows, QStringLiteral("Label"));
+            EXPECT_FALSE(label.value(QStringLiteral("usable")).toBool());
+            EXPECT_FALSE(
+                label.value(QStringLiteral("why")).toString().isEmpty());
+        }
+        {
+            ASSERT_TRUE(e.check(QString(), QStringLiteral("oil - obd2.rpm"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+            const QVariantMap r = e.evaluate({value("oil", 1)});
+            EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
+            EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
+                      QStringLiteral("missing"));
+            EXPECT_EQ(r.value(QStringLiteral("leafName")).toString(),
+                      QStringLiteral("RPM"))
+                << r.value(QStringLiteral("leafName")).toString().toStdString();
+        }
+        {
+            ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+            const QVariantMap r =
+                e.evaluate({value("oil", 1, 10000)}); // past the 3 s default
+            EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
+                      QStringLiteral("stale"));
+            EXPECT_GT(r.value(QStringLiteral("boundMs")).toDouble(), 0.0);
+        }
+        {
+            ASSERT_TRUE(e.check(QString(), QStringLiteral("oil / obd2.rpm"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+            const QVariantMap r =
+                e.evaluate({value("oil", 1), value("obd2.rpm", 0)});
+            EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
+            EXPECT_EQ(r.value(QStringLiteral("why")).toString(),
+                      QStringLiteral("noNumber"));
+        }
+        {
+            ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+            // An unknown ref is passed by; a NaN or infinite value is left out, so oil is missing
+            EXPECT_EQ(e.evaluate({value("nope", 1), value("oil", std::nan(""))})
+                          .value(QStringLiteral("why"))
+                          .toString(),
+                      QStringLiteral("missing"));
+            EXPECT_EQ(
+                e.evaluate(
+                     {value("oil", std::numeric_limits<double>::infinity())})
+                    .value(QStringLiteral("why"))
+                    .toString(),
+                QStringLiteral("missing"));
+            EXPECT_TRUE(e.evaluate({value("nope", 1), value("oil", 2)})
+                            .value(QStringLiteral("hasValue"))
+                            .toBool());
+        }
+        {
+            ASSERT_TRUE(e.check(QString(), QStringLiteral("oil + 1"))
+                            .value(QStringLiteral("ok"))
+                            .toBool());
+            EXPECT_TRUE(e.evaluate({value("oil", 1)})
+                            .value(QStringLiteral("hasValue"))
+                            .toBool());
+            EXPECT_FALSE(e.check(QString(), QStringLiteral("bost"))
+                             .value(QStringLiteral("ok"))
+                             .toBool());
+            EXPECT_FALSE(e.evaluate({value("oil", 1)})
+                             .value(QStringLiteral("ok"))
+                             .toBool());
+        }
     }
     {
+        {
+            ExprEditor e;
+            EXPECT_FALSE(e.check(QString(), QStringLiteral("1 + 1"))
+                             .value(QStringLiteral("ok"))
+                             .toBool());
+            EXPECT_FALSE(e.evaluate({}).value(QStringLiteral("ok")).toBool());
+            EXPECT_TRUE(e.names().isEmpty());
+            const QVariantMap r = e.setFile(QStringLiteral("{not json"));
+            EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+            EXPECT_FALSE(r.value(QStringLiteral("words")).toString().isEmpty());
+            EXPECT_FALSE(e.check(QString(), QStringLiteral("1 + 1"))
+                             .value(QStringLiteral("ok"))
+                             .toBool());
+        }
+        {
+            ExprEditor editor;
+            const QVariantMap r = editor.readNames(
+                QStringLiteral("boost * 2 + obd2.map - boost + max(sec, 3)"));
+            EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
+            EXPECT_EQ(r.value(QStringLiteral("names")).toStringList(),
+                      (QStringList{"boost", "obd2.map", "sec"}))
+                << "no function's name, no number";
+            const QVariantMap bad = editor.readNames(QStringLiteral("boost +"));
+            EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool());
+            EXPECT_FALSE(
+                bad.value(QStringLiteral("words")).toString().isEmpty());
+            EXPECT_TRUE(
+                bad.value(QStringLiteral("names")).toStringList().isEmpty());
+        }
+    }
+    {
+        // Against the vehicle's set, an expression reads another part's key and
+        // the Insert list holds every part's signals; "" goes back to the own file
+        SettingsDirScope dir;
+        SessionBridge bridge;
+        const auto keep = [&bridge](const char* name, const char* key,
+                                    const char* did) {
+            const QVariantMap r = bridge.keepSignalText(
+                QStringLiteral(
+                    R"({"havne_signals":1,"name":"%1","source":{"name":"t"},)"
+                    R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[{"key":"%2",)"
+                    R"("name":"N %2","read":{"service":"22","number":"%3"},)"
+                    R"("field":{"byte":0}}]})")
+                    .arg(QLatin1String(name), QLatin1String(key),
+                         QLatin1String(did)),
+                {}, {}, {});
+            return r.value(QStringLiteral("profiles")).toStringList().value(0);
+        };
+        const QString mine = keep("Mine", "mine", "D100");
+        const QString theirs = keep("Theirs", "theirs", "D200");
+        const QString profile =
+            bridge.vehicleSet({QStringLiteral("obd2"), mine, theirs}, mine)
+                .value(QStringLiteral("profile"))
+                .toString();
         ExprEditor editor;
-        const QVariantMap r = editor.readNames(
-            QStringLiteral("boost * 2 + obd2.map - boost + max(sec, 3)"));
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("names")).toStringList(),
-                  (QStringList{"boost", "obd2.map", "sec"}))
-            << "no function's name, no number";
-        const QVariantMap bad = editor.readNames(QStringLiteral("boost +"));
-        EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool());
-        EXPECT_FALSE(bad.value(QStringLiteral("words")).toString().isEmpty());
-        EXPECT_TRUE(
-            bad.value(QStringLiteral("names")).toStringList().isEmpty());
+        ASSERT_TRUE(
+            editor
+                .setFile(QStringLiteral(
+                    R"({"havne_signals":2,"name":"Mine","extends":"obd2",)"
+                    R"("source":{"name":"t"},"ecus":[{"id":"pcm","rx":"7E8"}],)"
+                    R"("signals":[{"key":"mine","name":"N mine","read":)"
+                    R"({"service":"22","number":"D100"},"field":{"byte":0}}]})"))
+                .value(QStringLiteral("ok"))
+                .toBool());
+        EXPECT_FALSE(editor.check({}, QStringLiteral("mine + theirs"))
+                         .value(QStringLiteral("ok"))
+                         .toBool())
+            << "the own file alone has no 'theirs'";
+        const QString text = bridge.vehicleSetText(profile);
+        ASSERT_FALSE(text.isEmpty());
+        EXPECT_TRUE(bridge.vehicleSetText(QStringLiteral("obd2")).isEmpty());
+        ASSERT_TRUE(
+            editor.setVehicleFile(text).value(QStringLiteral("ok")).toBool());
+        const QVariantMap r =
+            editor.check({}, QStringLiteral("mine + theirs + obd2.rpm"));
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << r.value(QStringLiteral("words")).toString().toStdString();
+        QStringList refs;
+        for (const QVariant& n : editor.names()) {
+            refs << n.toMap().value(QStringLiteral("ref")).toString();
+        }
+        EXPECT_TRUE(refs.contains(QStringLiteral("theirs")));
+        EXPECT_TRUE(refs.contains(QStringLiteral("mine")));
+        ASSERT_TRUE(
+            editor.setVehicleFile({}).value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(editor.check({}, QStringLiteral("mine + theirs"))
+                         .value(QStringLiteral("ok"))
+                         .toBool())
+            << "back to the own file";
+        removeEveryPlugin(bridge);
     }
-}
-
-// Against the vehicle's set, an expression reads another part's key and
-// the Insert list holds every part's signals; "" goes back to the own file
-TEST(BridgeTest, ExprChecksAgainstTheVehiclesSet)
-{
-    SettingsDirScope dir;
-    SessionBridge bridge;
-    const auto keep = [&bridge](const char* name, const char* key,
-                                const char* did) {
-        const QVariantMap r = bridge.keepSignalText(
-            QStringLiteral(
-                R"({"havne_signals":1,"name":"%1","source":{"name":"t"},)"
-                R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[{"key":"%2",)"
-                R"("name":"N %2","read":{"service":"22","number":"%3"},)"
-                R"("field":{"byte":0}}]})")
-                .arg(QLatin1String(name), QLatin1String(key),
-                     QLatin1String(did)),
-            {}, {}, {});
-        return r.value(QStringLiteral("profiles")).toStringList().value(0);
-    };
-    const QString mine = keep("Mine", "mine", "D100");
-    const QString theirs = keep("Theirs", "theirs", "D200");
-    const QString profile =
-        bridge.vehicleSet({QStringLiteral("obd2"), mine, theirs}, mine)
-            .value(QStringLiteral("profile"))
-            .toString();
-    ExprEditor editor;
-    ASSERT_TRUE(
-        editor
-            .setFile(QStringLiteral(
-                R"({"havne_signals":2,"name":"Mine","extends":"obd2",)"
-                R"("source":{"name":"t"},"ecus":[{"id":"pcm","rx":"7E8"}],)"
-                R"("signals":[{"key":"mine","name":"N mine","read":)"
-                R"({"service":"22","number":"D100"},"field":{"byte":0}}]})"))
-            .value(QStringLiteral("ok"))
-            .toBool());
-    EXPECT_FALSE(editor.check({}, QStringLiteral("mine + theirs"))
-                     .value(QStringLiteral("ok"))
-                     .toBool())
-        << "the own file alone has no 'theirs'";
-    const QString text = bridge.vehicleSetText(profile);
-    ASSERT_FALSE(text.isEmpty());
-    EXPECT_TRUE(bridge.vehicleSetText(QStringLiteral("obd2")).isEmpty());
-    ASSERT_TRUE(
-        editor.setVehicleFile(text).value(QStringLiteral("ok")).toBool());
-    const QVariantMap r =
-        editor.check({}, QStringLiteral("mine + theirs + obd2.rpm"));
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-        << r.value(QStringLiteral("words")).toString().toStdString();
-    QStringList refs;
-    for (const QVariant& n : editor.names()) {
-        refs << n.toMap().value(QStringLiteral("ref")).toString();
-    }
-    EXPECT_TRUE(refs.contains(QStringLiteral("theirs")));
-    EXPECT_TRUE(refs.contains(QStringLiteral("mine")));
-    ASSERT_TRUE(editor.setVehicleFile({}).value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(editor.check({}, QStringLiteral("mine + theirs"))
-                     .value(QStringLiteral("ok"))
-                     .toBool())
-        << "back to the own file";
-    removeEveryPlugin(bridge);
 }

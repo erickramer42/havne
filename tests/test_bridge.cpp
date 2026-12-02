@@ -284,70 +284,73 @@ TEST(BridgeTest, GaugesDevicesAndPortsAreListedAsCoreGivesThem)
     }
 }
 
-/* A Bluetooth adapter's address is personal data, and the label reaches
- * the phone's lock screen in the session's notification: the last two
- * octets stay, the query too. A TCP address, a serial port, a short or
- * empty address and another stream kind pass */
-TEST(BridgeTest, UriLabelKeepsABluetoothAddresssLastOctets)
-{
-    const QString dots = QString(QChar(0x2026));
-    EXPECT_EQ(SessionBridge::uriLabelFor(
-                  QStringLiteral("elm327://bt:00:11:22:33:44:55")),
-              QStringLiteral("elm327://bt:") + dots + QStringLiteral(":44:55"));
-    EXPECT_EQ(SessionBridge::uriLabelFor(QStringLiteral(
-                  "elm327://ble:00:11:22:33:44:55?profile=raw&filter=0x7E8")),
-              QStringLiteral("elm327://ble:") + dots +
-                  QStringLiteral(":44:55?profile=raw&filter=0x7E8"));
-    for (const char* uri :
-         {"elm327://192.168.4.1:23", "elm327://COM7?serial=115200",
-          "elm327:///dev/rfcomm0", "elm327://bt:44:55",
-          "elm327://bt:", "elm327://usb:00:11:22:33:44:55", "elm327://"}) {
-        EXPECT_EQ(SessionBridge::uriLabelFor(QString::fromLatin1(uri)),
-                  QString::fromLatin1(uri));
-    }
-}
-
 TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
 {
-    const QString dots = QString(QChar(0x2026));
-    // A path selector, either separator, a drive or UNC root, the query kept
-    EXPECT_EQ(SessionBridge::uriLabelFor(
-                  QStringLiteral("j2534://E:/dev/build/fake_j2534.dll")),
-              QStringLiteral("j2534://") + dots +
-                  QStringLiteral("/fake_j2534.dll"));
-    EXPECT_EQ(SessionBridge::uriLabelFor(QStringLiteral(
-                  "j2534://C:\\Program "
-                  "Files\\Vendor\\vendor32.dll?profile=raw&filter=0x7E8")),
-              QStringLiteral("j2534://") + dots +
-                  QStringLiteral("/vendor32.dll?profile=raw&filter=0x7E8"));
-    EXPECT_EQ(SessionBridge::uriLabelFor(
-                  QStringLiteral("j2534://\\\\server\\share\\pt.dll")),
-              QStringLiteral("j2534://") + dots + QStringLiteral("/pt.dll"));
+    {
+        const QString dots = QString(QChar(0x2026));
+        // A path selector, either separator, a drive or UNC root, the query kept
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("j2534://E:/dev/build/fake_j2534.dll")),
+                  QStringLiteral("j2534://") + dots +
+                      QStringLiteral("/fake_j2534.dll"));
+        EXPECT_EQ(SessionBridge::uriLabelFor(QStringLiteral(
+                      "j2534://C:\\Program "
+                      "Files\\Vendor\\vendor32.dll?profile=raw&filter=0x7E8")),
+                  QStringLiteral("j2534://") + dots +
+                      QStringLiteral("/vendor32.dll?profile=raw&filter=0x7E8"));
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("j2534://\\\\server\\share\\pt.dll")),
+                  QStringLiteral("j2534://") + dots +
+                      QStringLiteral("/pt.dll"));
 
-    // A '/' in the query isn't a path
-    EXPECT_EQ(SessionBridge::uriLabelFor(
-                  QStringLiteral("j2534://OBDX Pro - VX?did=a/b")),
-              QStringLiteral("j2534://OBDX Pro - VX?did=a/b"));
-    // Vendor names, the first device, the mock and nothing pass unchanged
-    for (const char* uri :
-         {"j2534://OBDX Pro - VX", "j2534://", "j2534://?probe=0",
-          "mock://demo", "mock://a/b", ""}) {
-        EXPECT_EQ(SessionBridge::uriLabelFor(QString::fromLatin1(uri)),
-                  QString::fromLatin1(uri));
+        // A '/' in the query isn't a path
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("j2534://OBDX Pro - VX?did=a/b")),
+                  QStringLiteral("j2534://OBDX Pro - VX?did=a/b"));
+        // Vendor names, the first device, the mock and nothing pass unchanged
+        for (const char* uri :
+             {"j2534://OBDX Pro - VX", "j2534://", "j2534://?probe=0",
+              "mock://demo", "mock://a/b", ""}) {
+            EXPECT_EQ(SessionBridge::uriLabelFor(QString::fromLatin1(uri)),
+                      QString::fromLatin1(uri));
+        }
+
+        // The property follows currentUri
+        SessionBridge bridge;
+        EXPECT_TRUE(bridge.uriLabel().isEmpty());
+        int changed = 0;
+        QObject::connect(&bridge, &SessionBridge::currentUriChanged,
+                         [&changed]() { ++changed; });
+        ASSERT_TRUE(bridge.connectSession("mock://label").isEmpty());
+        EXPECT_EQ(bridge.uriLabel(), QStringLiteral("mock://label"));
+        EXPECT_EQ(changed, 1);
+        ASSERT_TRUE(disconnectAndWait(bridge));
+        EXPECT_TRUE(bridge.uriLabel().isEmpty());
+        EXPECT_EQ(changed, 2);
     }
-
-    // The property follows currentUri
-    SessionBridge bridge;
-    EXPECT_TRUE(bridge.uriLabel().isEmpty());
-    int changed = 0;
-    QObject::connect(&bridge, &SessionBridge::currentUriChanged,
-                     [&changed]() { ++changed; });
-    ASSERT_TRUE(bridge.connectSession("mock://label").isEmpty());
-    EXPECT_EQ(bridge.uriLabel(), QStringLiteral("mock://label"));
-    EXPECT_EQ(changed, 1);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_TRUE(bridge.uriLabel().isEmpty());
-    EXPECT_EQ(changed, 2);
+    {
+        /* A Bluetooth adapter's address is personal data, and the label reaches
+     * the phone's lock screen in the session's notification: the last two
+     * octets stay, the query too. A TCP address, a serial port, a short or
+     * empty address and another stream kind pass */
+        const QString dots = QString(QChar(0x2026));
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("elm327://bt:00:11:22:33:44:55")),
+                  QStringLiteral("elm327://bt:") + dots +
+                      QStringLiteral(":44:55"));
+        EXPECT_EQ(
+            SessionBridge::uriLabelFor(QStringLiteral(
+                "elm327://ble:00:11:22:33:44:55?profile=raw&filter=0x7E8")),
+            QStringLiteral("elm327://ble:") + dots +
+                QStringLiteral(":44:55?profile=raw&filter=0x7E8"));
+        for (const char* uri :
+             {"elm327://192.168.4.1:23", "elm327://COM7?serial=115200",
+              "elm327:///dev/rfcomm0", "elm327://bt:44:55",
+              "elm327://bt:", "elm327://usb:00:11:22:33:44:55", "elm327://"}) {
+            EXPECT_EQ(SessionBridge::uriLabelFor(QString::fromLatin1(uri)),
+                      QString::fromLatin1(uri));
+        }
+    }
 }
 
 /* Every emit while a connect is applied runs QML handlers synchronously,

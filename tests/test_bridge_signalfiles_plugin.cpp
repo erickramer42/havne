@@ -18,246 +18,256 @@ QStringList pluginCopies()
 TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
 {
     {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir from;
-        SessionBridge bridge;
-        const QVariantMap r = bridge.importPlugin(
-            writeScratch(from.path(), "broken.havne-plugin.json",
-                         packed_plugin::example().replace(
-                             "\"havne_plugin\": 1", "\"havne_plugin\": 4")));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        const QString words = r.value(QStringLiteral("words")).toString();
-        EXPECT_TRUE(words.contains(QStringLiteral("line")))
-            << words.toStdString();
-        EXPECT_FALSE(words.contains(QStringLiteral("broken")))
-            << words.toStdString();
-        EXPECT_FALSE(words.contains(from.path())) << words.toStdString();
-        EXPECT_TRUE(pluginCopies().isEmpty());
-        EXPECT_TRUE(bridge.plugins().isEmpty());
-    }
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir from;
-        const QByteArray bytes = packed_plugin::example();
-        const QByteArray newer = packed_plugin::example("1.1.0");
         {
+            SettingsDirScope dir;
+            ASSERT_TRUE(dir.valid());
+            QTemporaryDir from;
             SessionBridge bridge;
-            ASSERT_TRUE(
-                bridge.importPlugin(writeScratch(from.path(), "a.json", bytes))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
-            ASSERT_TRUE(QDir().mkpath(PluginStore::root() + QLatin1Char('/') +
-                                      sha256Of(newer) +
-                                      QStringLiteral(".havne-plugin.json")));
-            const QVariantMap r =
-                bridge.importPlugin(writeScratch(from.path(), "b.json", newer));
+            const QVariantMap r = bridge.importPlugin(writeScratch(
+                from.path(), "broken.havne-plugin.json",
+                packed_plugin::example().replace("\"havne_plugin\": 1",
+                                                 "\"havne_plugin\": 4")));
             EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-            EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
-                      "Couldn't keep a copy of the plugin");
-            const QVariantList all = bridge.plugins();
+            const QString words = r.value(QStringLiteral("words")).toString();
+            EXPECT_TRUE(words.contains(QStringLiteral("line")))
+                << words.toStdString();
+            EXPECT_FALSE(words.contains(QStringLiteral("broken")))
+                << words.toStdString();
+            EXPECT_FALSE(words.contains(from.path())) << words.toStdString();
+            EXPECT_TRUE(pluginCopies().isEmpty());
+            EXPECT_TRUE(bridge.plugins().isEmpty());
+        }
+        {
+            SettingsDirScope dir;
+            ASSERT_TRUE(dir.valid());
+            QTemporaryDir from;
+            const QByteArray bytes = packed_plugin::example();
+            const QByteArray newer = packed_plugin::example("1.1.0");
+            {
+                SessionBridge bridge;
+                ASSERT_TRUE(bridge
+                                .importPlugin(
+                                    writeScratch(from.path(), "a.json", bytes))
+                                .value(QStringLiteral("ok"))
+                                .toBool());
+                ASSERT_TRUE(QDir().mkpath(
+                    PluginStore::root() + QLatin1Char('/') + sha256Of(newer) +
+                    QStringLiteral(".havne-plugin.json")));
+                const QVariantMap r = bridge.importPlugin(
+                    writeScratch(from.path(), "b.json", newer));
+                EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+                EXPECT_EQ(
+                    r.value(QStringLiteral("words")).toString().toStdString(),
+                    "Couldn't keep a copy of the plugin");
+                const QVariantList all = bridge.plugins();
+                ASSERT_EQ(all.size(), 1);
+                EXPECT_EQ(all.at(0)
+                              .toMap()
+                              .value(QStringLiteral("version"))
+                              .toString()
+                              .toStdString(),
+                          "1.0.0");
+                EXPECT_TRUE(registered("plugin.example-sim.base"));
+                EXPECT_EQ(pluginCopies(),
+                          QStringList{sha256Of(bytes) +
+                                      QStringLiteral(".havne-plugin.json")});
+            }
+            SessionBridge again;
+            const QVariantList all = again.plugins();
             ASSERT_EQ(all.size(), 1);
-            EXPECT_EQ(all.at(0)
-                          .toMap()
-                          .value(QStringLiteral("version"))
-                          .toString()
-                          .toStdString(),
-                      "1.0.0");
+            EXPECT_TRUE(all.at(0).toMap().value(QStringLiteral("ok")).toBool());
             EXPECT_TRUE(registered("plugin.example-sim.base"));
-            EXPECT_EQ(pluginCopies(),
-                      QStringList{sha256Of(bytes) +
-                                  QStringLiteral(".havne-plugin.json")});
         }
-        SessionBridge again;
-        const QVariantList all = again.plugins();
-        ASSERT_EQ(all.size(), 1);
-        EXPECT_TRUE(all.at(0).toMap().value(QStringLiteral("ok")).toBool());
-        EXPECT_TRUE(registered("plugin.example-sim.base"));
-    }
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir from;
-        const QByteArray bytes = packed_plugin::example();
-        const QByteArray newer = packed_plugin::example("1.1.0");
-        const auto onlyVersion = [](const QVariantList& all) {
-            return all.size() == 1 && all.at(0)
-                                          .toMap()
-                                          .value(QStringLiteral("ok"))
-                                          .toBool()
-                       ? all.at(0)
-                             .toMap()
-                             .value(QStringLiteral("version"))
-                             .toString()
-                             .toStdString()
-                       : std::string("not one loaded plugin");
-        };
         {
+            SettingsDirScope dir;
+            ASSERT_TRUE(dir.valid());
+            QTemporaryDir from;
+            const QByteArray bytes = packed_plugin::example();
+            const QByteArray newer = packed_plugin::example("1.1.0");
+            const auto onlyVersion = [](const QVariantList& all) {
+                return all.size() == 1 && all.at(0)
+                                              .toMap()
+                                              .value(QStringLiteral("ok"))
+                                              .toBool()
+                           ? all.at(0)
+                                 .toMap()
+                                 .value(QStringLiteral("version"))
+                                 .toString()
+                                 .toStdString()
+                           : std::string("not one loaded plugin");
+            };
+            {
+                SessionBridge bridge;
+                ASSERT_TRUE(bridge
+                                .importPlugin(
+                                    writeScratch(from.path(), "a.json", bytes))
+                                .value(QStringLiteral("ok"))
+                                .toBool());
+                bridge.failPluginLoadForTesting(sha256Of(newer));
+                const QVariantMap r = bridge.importPlugin(
+                    writeScratch(from.path(), "b.json", newer));
+                EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+                EXPECT_EQ(
+                    r.value(QStringLiteral("words")).toString().toStdString(),
+                    "a load failed for the test");
+                EXPECT_EQ(onlyVersion(bridge.plugins()), "1.0.0");
+                EXPECT_TRUE(registered("plugin.example-sim.base"));
+                EXPECT_EQ(pluginCopies(),
+                          QStringList{sha256Of(bytes) +
+                                      QStringLiteral(".havne-plugin.json")});
+            }
+            SessionBridge again;
+            EXPECT_EQ(onlyVersion(again.plugins()), "1.0.0");
+            EXPECT_TRUE(registered("plugin.example-sim.base"));
+        }
+        {
+            SettingsDirScope dir;
+            ASSERT_TRUE(dir.valid());
+            QTemporaryDir from;
             SessionBridge bridge;
+            const QByteArray bytes = packed_plugin::example();
             ASSERT_TRUE(
                 bridge.importPlugin(writeScratch(from.path(), "a.json", bytes))
                     .value(QStringLiteral("ok"))
                     .toBool());
-            bridge.failPluginLoadForTesting(sha256Of(newer));
-            const QVariantMap r =
-                bridge.importPlugin(writeScratch(from.path(), "b.json", newer));
+            ASSERT_TRUE(
+                bridge
+                    .connectSession(QStringLiteral(
+                        "mock://plugin?profile=plugin.example-sim.base"))
+                    .isEmpty());
+            SignalListModel* m = bridge.signalModel();
+            QStringList names;
+            for (int row = 0; row < m->rowCount(); ++row) {
+                names << m->data(m->index(row), SignalListModel::NameRole)
+                             .toString();
+            }
+            EXPECT_TRUE(names.contains(QStringLiteral("Oil Temp")))
+                << names.join(',').toStdString();
+            // The mock answers each of the variant's DIDs with its frame count,
+            // so Oil Temp reads a whole raw number less the variant's offset, 40,
+            // and moves on frame by frame
+            const int oil =
+                static_cast<int>(names.indexOf(QStringLiteral("Oil Temp")));
+            ASSERT_GE(oil, 0);
+            const auto oilValue = [m, oil]() {
+                return m->data(m->index(oil), SignalListModel::ValueRole);
+            };
+            // ValueRole reads 0 before any value: wait for HasValueRole
+            ASSERT_TRUE(spinUntil(
+                [m, oil]() {
+                    return m->data(m->index(oil), SignalListModel::HasValueRole)
+                        .toBool();
+                },
+                5000, 10));
+            const double first = oilValue().toDouble();
+            EXPECT_GE(first, -40.0);
+            EXPECT_LE(first, 215.0);
+            EXPECT_EQ(first, std::floor(first)) << first;
+            EXPECT_TRUE(spinUntil(
+                [&]() { return oilValue().toDouble() != first; }, 5000, 10))
+                << first;
+
+            QVariantMap r = bridge.importPlugin(writeScratch(
+                from.path(), "b.json", packed_plugin::example("1.1.0")));
             EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-            EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
-                      "a load failed for the test");
-            EXPECT_EQ(onlyVersion(bridge.plugins()), "1.0.0");
+            EXPECT_EQ(
+                r.value(QStringLiteral("words")).toString().toStdString(),
+                "A session decodes with Example: the simulated car 1.0.0: "
+                "disconnect, then import it again");
+            r = bridge.removePlugin(sha256Of(bytes));
+            EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+            EXPECT_EQ(pluginCopies().size(), 1) << "its copy kept";
             EXPECT_TRUE(registered("plugin.example-sim.base"));
-            EXPECT_EQ(pluginCopies(),
-                      QStringList{sha256Of(bytes) +
-                                  QStringLiteral(".havne-plugin.json")});
+
+            ASSERT_TRUE(disconnectAndWait(bridge));
+            r = bridge.removePlugin(sha256Of(bytes));
+            EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+                << r.value(QStringLiteral("words")).toString().toStdString();
+            EXPECT_FALSE(registered("plugin.example-sim.base"));
+            EXPECT_FALSE(QDir(PluginStore::root()).exists())
+                << "the empty folder goes too";
+            EXPECT_TRUE(bridge.plugins().isEmpty());
         }
-        SessionBridge again;
-        EXPECT_EQ(onlyVersion(again.plugins()), "1.0.0");
-        EXPECT_TRUE(registered("plugin.example-sim.base"));
+        {
+            SettingsDirScope dir;
+            ASSERT_TRUE(dir.valid());
+            QTemporaryDir from;
+            const QByteArray bytes = packed_plugin::example();
+            const QString sha = sha256Of(bytes);
+            ASSERT_TRUE(QDir().mkpath(PluginStore::root()));
+            {
+                QFile copy(PluginStore::root() + QLatin1Char('/') + sha +
+                           QStringLiteral(".havne-plugin.json"));
+                ASSERT_TRUE(copy.open(QIODevice::WriteOnly));
+                copy.write(QByteArray(bytes).replace("Oil Temp", "Oil Tamp"));
+            }
+            {
+                SessionBridge bridge;
+                const QVariantList all = bridge.plugins();
+                ASSERT_EQ(all.size(), 1);
+                EXPECT_FALSE(
+                    all.at(0).toMap().value(QStringLiteral("ok")).toBool());
+                const QVariantMap r = bridge.importPlugin(
+                    writeScratch(from.path(), "a.json", bytes));
+                EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
+                EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
+            }
+            SessionBridge later;
+            const QVariantList all = later.plugins();
+            ASSERT_EQ(all.size(), 1);
+            EXPECT_TRUE(all.at(0).toMap().value(QStringLiteral("ok")).toBool())
+                << all.at(0)
+                       .toMap()
+                       .value(QStringLiteral("words"))
+                       .toString()
+                       .toStdString();
+            EXPECT_TRUE(registered("plugin.example-sim.base"));
+        }
     }
     {
+        /* The VIN proposes variants (ADR-0052 section 5): the example matches
+     * ZZZ from 2015 to 2030, its my2019 variant from 2019; a typed VIN or,
+     * with none typed, the session's; no VIN, no match */
         SettingsDirScope dir;
         ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         SessionBridge bridge;
-        const QByteArray bytes = packed_plugin::example();
-        ASSERT_TRUE(
-            bridge.importPlugin(writeScratch(from.path(), "a.json", bytes))
-                .value(QStringLiteral("ok"))
-                .toBool());
         ASSERT_TRUE(bridge
-                        .connectSession(QStringLiteral(
-                            "mock://plugin?profile=plugin.example-sim.base"))
-                        .isEmpty());
-        SignalListModel* m = bridge.signalModel();
-        QStringList names;
-        for (int row = 0; row < m->rowCount(); ++row) {
-            names
-                << m->data(m->index(row), SignalListModel::NameRole).toString();
-        }
-        EXPECT_TRUE(names.contains(QStringLiteral("Oil Temp")))
-            << names.join(',').toStdString();
-        // The mock answers each of the variant's DIDs with its frame count,
-        // so Oil Temp reads a whole raw number less the variant's offset, 40,
-        // and moves on frame by frame
-        const int oil =
-            static_cast<int>(names.indexOf(QStringLiteral("Oil Temp")));
-        ASSERT_GE(oil, 0);
-        const auto oilValue = [m, oil]() {
-            return m->data(m->index(oil), SignalListModel::ValueRole);
+                        .importPlugin(writeScratch(from.path(), "a.json",
+                                                   packed_plugin::example()))
+                        .value(QStringLiteral("ok"))
+                        .toBool());
+        const auto variants = [&bridge](const QString& vin) {
+            QStringList out;
+            for (const QVariant& v : bridge.pluginMatches(vin)) {
+                out << v.toMap().value(QStringLiteral("profile")).toString();
+            }
+            return out;
         };
-        // ValueRole reads 0 before any value: wait for HasValueRole
-        ASSERT_TRUE(spinUntil(
-            [m, oil]() {
-                return m->data(m->index(oil), SignalListModel::HasValueRole)
-                    .toBool();
-            },
-            5000, 10));
-        const double first = oilValue().toDouble();
-        EXPECT_GE(first, -40.0);
-        EXPECT_LE(first, 215.0);
-        EXPECT_EQ(first, std::floor(first)) << first;
-        EXPECT_TRUE(spinUntil([&]() { return oilValue().toDouble() != first; },
-                              5000, 10))
-            << first;
-
-        QVariantMap r = bridge.importPlugin(writeScratch(
-            from.path(), "b.json", packed_plugin::example("1.1.0")));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
-                  "A session decodes with Example: the simulated car 1.0.0: "
-                  "disconnect, then import it again");
-        r = bridge.removePlugin(sha256Of(bytes));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(pluginCopies().size(), 1) << "its copy kept";
-        EXPECT_TRUE(registered("plugin.example-sim.base"));
-
-        ASSERT_TRUE(disconnectAndWait(bridge));
-        r = bridge.removePlugin(sha256Of(bytes));
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << r.value(QStringLiteral("words")).toString().toStdString();
-        EXPECT_FALSE(registered("plugin.example-sim.base"));
-        EXPECT_FALSE(QDir(PluginStore::root()).exists())
-            << "the empty folder goes too";
-        EXPECT_TRUE(bridge.plugins().isEmpty());
+        /* Model year 2021: M, on the later cycle (a letter at position 7) */
+        EXPECT_EQ(variants(QStringLiteral("ZZZFAKE11M0000001")),
+                  (QStringList{QStringLiteral("plugin.example-sim.base"),
+                               QStringLiteral("plugin.example-sim.my2019")}));
+        EXPECT_EQ(variants(QStringLiteral("zzz fake11g0000001")),
+                  QStringList{QStringLiteral("plugin.example-sim.base")})
+            << "2016: before my2019's years; spaces and lower case taken";
+        EXPECT_TRUE(variants(QStringLiteral("ZZZFAKE11A0000001")).isEmpty())
+            << "2010: before the plugin's years";
+        EXPECT_TRUE(variants(QStringLiteral("1FAFAKE11M0000001")).isEmpty())
+            << "another maker";
+        EXPECT_TRUE(variants(QStringLiteral("ZZZFAKE")).isEmpty())
+            << "not a VIN";
+        EXPECT_TRUE(variants(QString()).isEmpty()) << "no session, no VIN";
+        const QVariantMap first =
+            bridge.pluginMatches(QStringLiteral("ZZZFAKE11M0000001"))
+                .at(0)
+                .toMap();
+        EXPECT_EQ(first.value(QStringLiteral("name")).toString().toStdString(),
+                  "Example: the simulated car");
+        EXPECT_EQ(
+            first.value(QStringLiteral("variant")).toString().toStdString(),
+            "base");
     }
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir from;
-        const QByteArray bytes = packed_plugin::example();
-        const QString sha = sha256Of(bytes);
-        ASSERT_TRUE(QDir().mkpath(PluginStore::root()));
-        {
-            QFile copy(PluginStore::root() + QLatin1Char('/') + sha +
-                       QStringLiteral(".havne-plugin.json"));
-            ASSERT_TRUE(copy.open(QIODevice::WriteOnly));
-            copy.write(QByteArray(bytes).replace("Oil Temp", "Oil Tamp"));
-        }
-        {
-            SessionBridge bridge;
-            const QVariantList all = bridge.plugins();
-            ASSERT_EQ(all.size(), 1);
-            EXPECT_FALSE(
-                all.at(0).toMap().value(QStringLiteral("ok")).toBool());
-            const QVariantMap r =
-                bridge.importPlugin(writeScratch(from.path(), "a.json", bytes));
-            EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
-            EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
-        }
-        SessionBridge later;
-        const QVariantList all = later.plugins();
-        ASSERT_EQ(all.size(), 1);
-        EXPECT_TRUE(all.at(0).toMap().value(QStringLiteral("ok")).toBool())
-            << all.at(0)
-                   .toMap()
-                   .value(QStringLiteral("words"))
-                   .toString()
-                   .toStdString();
-        EXPECT_TRUE(registered("plugin.example-sim.base"));
-    }
-}
-
-/* The VIN proposes variants (ADR-0052 section 5): the example matches
- * ZZZ from 2015 to 2030, its my2019 variant from 2019; a typed VIN or,
- * with none typed, the session's; no VIN, no match */
-TEST(BridgeTest, PluginMatchesProposeVariantsByTheVin)
-{
-    SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir from;
-    SessionBridge bridge;
-    ASSERT_TRUE(bridge
-                    .importPlugin(writeScratch(from.path(), "a.json",
-                                               packed_plugin::example()))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
-    const auto variants = [&bridge](const QString& vin) {
-        QStringList out;
-        for (const QVariant& v : bridge.pluginMatches(vin)) {
-            out << v.toMap().value(QStringLiteral("profile")).toString();
-        }
-        return out;
-    };
-    /* Model year 2021: M, on the later cycle (a letter at position 7) */
-    EXPECT_EQ(variants(QStringLiteral("ZZZFAKE11M0000001")),
-              (QStringList{QStringLiteral("plugin.example-sim.base"),
-                           QStringLiteral("plugin.example-sim.my2019")}));
-    EXPECT_EQ(variants(QStringLiteral("zzz fake11g0000001")),
-              QStringList{QStringLiteral("plugin.example-sim.base")})
-        << "2016: before my2019's years; spaces and lower case taken";
-    EXPECT_TRUE(variants(QStringLiteral("ZZZFAKE11A0000001")).isEmpty())
-        << "2010: before the plugin's years";
-    EXPECT_TRUE(variants(QStringLiteral("1FAFAKE11M0000001")).isEmpty())
-        << "another maker";
-    EXPECT_TRUE(variants(QStringLiteral("ZZZFAKE")).isEmpty()) << "not a VIN";
-    EXPECT_TRUE(variants(QString()).isEmpty()) << "no session, no VIN";
-    const QVariantMap first =
-        bridge.pluginMatches(QStringLiteral("ZZZFAKE11M0000001")).at(0).toMap();
-    EXPECT_EQ(first.value(QStringLiteral("name")).toString().toStdString(),
-              "Example: the simulated car");
-    EXPECT_EQ(first.value(QStringLiteral("variant")).toString().toStdString(),
-              "base");
 }
 
 /* A session a plugin variant decodes records the variant's files merged

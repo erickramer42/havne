@@ -180,28 +180,18 @@ TEST(BridgeTest, NoRoomIsAHeldRowOnANoRoomModuleCountedApart)
               QStringList{waiting.first() + QStringLiteral("'s N ") + ranked});
 }
 
-TEST(BridgeTest, RoomHoldersNeverOfferARangeConversationOrVisitModule)
-{
-    RoomCase t("4");
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    const QVariantMap r = t.bridge.roomHolders(kPages);
-    EXPECT_FALSE(t.freeable(r).contains(QStringLiteral("M1")))
-        << "M1 answers the emissions range, ticked or not";
-}
-
-TEST(BridgeTest, RoomHoldersNeverOfferAModuleHoldingARankedDef)
-{
-    RoomCase t("4");
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    const QVariantMap r = t.bridge.roomHolders(kPages);
-    EXPECT_EQ(t.freeable(r), QStringList{QStringLiteral("M5")})
-        << "M2's gauge can go, its ranked signal can't";
-}
-
 TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
 {
     RoomCase t("4");
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    t.bridge.setRecordingsRootForTesting(root.path());
     ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
+    const QVariantMap before = t.bridge.roomHolders(kPages);
+    EXPECT_FALSE(t.freeable(before).contains(QStringLiteral("M1")))
+        << "M1 answers the emissions range, ticked or not";
+    EXPECT_EQ(t.freeable(before), QStringList{QStringLiteral("M5")})
+        << "M2's gauge can go, its ranked signal can't";
     const QVariantMap saved = t.bridge.saveConditions(QStringLiteral(
         R"({"havne_conditions":1,"conditions":[)"
         R"({"key":"hot","name":"Hot","when":{"signal":["key:s5"],"unit":"","above":200},)"
@@ -226,6 +216,16 @@ TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
               "DOOR isn't read: the adapter listens to 4 modules at a time "
               "and all 4 are in use. To read it, free one: M5 (1 tick, "
               "1 gauge on Track, 2 gauges on Home, 1 alert).");
+    ASSERT_TRUE(t.bridge.startLog());
+    const QVariantMap logging = t.bridge.roomHolders(kPages);
+    EXPECT_TRUE(logging.value(QStringLiteral("freeable")).toList().isEmpty());
+    EXPECT_TRUE(logging.value(QStringLiteral("words"))
+                    .toString()
+                    .endsWith(QStringLiteral(
+                        " The log keeps reading what it started with: stop "
+                        "it to change what is read.")))
+        << logging.value(QStringLiteral("words")).toString().toStdString();
+    t.bridge.stopLog();
 }
 
 TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
@@ -270,25 +270,6 @@ TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
             QStringLiteral("ECU 0x7EC: no room: every module the adapter "
                            "listens to is in use; ")));
     }
-}
-
-TEST(BridgeTest, RoomHoldersOfferNoneWhileALogRuns)
-{
-    RoomCase t("4");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    t.bridge.setRecordingsRootForTesting(root.path());
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    ASSERT_TRUE(t.bridge.startLog());
-    const QVariantMap r = t.bridge.roomHolders(kPages);
-    EXPECT_TRUE(r.value(QStringLiteral("freeable")).toList().isEmpty());
-    EXPECT_TRUE(r.value(QStringLiteral("words"))
-                    .toString()
-                    .endsWith(QStringLiteral(
-                        " The log keeps reading what it started with: stop "
-                        "it to change what is read.")))
-        << r.value(QStringLiteral("words")).toString().toStdString();
-    t.bridge.stopLog();
 }
 
 #endif // _WIN32
