@@ -347,6 +347,48 @@ std::string events_log(const std::string& iface, bool cut,
     return e;
 }
 
+bool make_partial(FILE* in, const std::string& out, std::string* made,
+                  const char* unreadable)
+{
+    std::string why;
+    if (files::exists(out)) {
+        return fail("the recording's folder exists already");
+    }
+    /* the name goes in *made before the folder is made */
+    if (!files::partial_folder(out, made, &why)) {
+        made->clear();
+        return fail("the recording's folder can't be made: %s", why);
+    }
+    if (g_between_passes != nullptr) {
+        g_between_passes(g_between_passes_user);
+    }
+    if (!ecuio_frames_csv::seek_to(in, 0)) {
+        return fail(unreadable);
+    }
+    return true;
+}
+
+bool place_events(const std::string& partial, const std::string& out,
+                  const std::string& log, std::string* made)
+{
+    std::string why;
+    std::unique_ptr<FILE, file_closer> events(
+        files::open_file(partial + "/events.log", true, &why));
+    if (!events) {
+        return fail("events.log can't be written: %s", why);
+    }
+    if (std::fwrite(log.data(), 1, log.size(), events.get()) != log.size() ||
+        std::fclose(events.release()) != 0) {
+        return fail("events.log can't be written: %s",
+                    files::errno_words(errno));
+    }
+    if (!files::rename_to(partial, out, false, &why)) {
+        return fail("the recording's folder can't be put in place: %s", why);
+    }
+    made->clear();
+    return true;
+}
+
 /* The import proper, its files under partial, which the caller removes
  * on failure */
 bool import_candump(const ecuio_import_options_t& o, const std::string& out,
@@ -382,21 +424,10 @@ bool import_candump(const ecuio_import_options_t& o, const std::string& out,
     } else {
         iface = s.interfaces[0];
     }
-    if (files::exists(out)) {
-        return fail("the recording's folder exists already");
-    }
-    /* the name goes in *made before the folder is made */
-    if (!files::partial_folder(out, made, &why)) {
-        made->clear();
-        return fail("the recording's folder can't be made: %s", why);
+    if (!make_partial(in.get(), out, made, "the log can't be read again")) {
+        return false;
     }
     const std::string partial = *made;
-    if (g_between_passes != nullptr) {
-        g_between_passes(g_between_passes_user);
-    }
-    if (!ecuio_frames_csv::seek_to(in.get(), 0)) {
-        return fail("the log can't be read again");
-    }
     {
         std::unique_ptr<FILE, file_closer> frames(
             files::open_file(partial + "/frames.csv", true, &why));
@@ -411,22 +442,7 @@ bool import_candump(const ecuio_import_options_t& o, const std::string& out,
                         files::errno_words(errno));
         }
     }
-    const std::string log = events_log(iface, s.cut, r);
-    std::unique_ptr<FILE, file_closer> events(
-        files::open_file(partial + "/events.log", true, &why));
-    if (!events) {
-        return fail("events.log can't be written: %s", why);
-    }
-    if (std::fwrite(log.data(), 1, log.size(), events.get()) != log.size() ||
-        std::fclose(events.release()) != 0) {
-        return fail("events.log can't be written: %s",
-                    files::errno_words(errno));
-    }
-    if (!files::rename_to(partial, out, false, &why)) {
-        return fail("the recording's folder can't be put in place: %s", why);
-    }
-    made->clear();
-    return true;
+    return place_events(partial, out, events_log(iface, s.cut, r), made);
 }
 
 /* ---- CSV (section 5) ---- */
@@ -604,21 +620,10 @@ bool import_csv(const ecuio_import_options_t& o, const std::string& out,
             return fail("the file can't be read");
         }
     }
-    if (files::exists(out)) {
-        return fail("the recording's folder exists already");
-    }
-    /* the name goes in *made before the folder is made */
-    if (!files::partial_folder(out, made, &why)) {
-        made->clear();
-        return fail("the recording's folder can't be made: %s", why);
+    if (!make_partial(in.get(), out, made, "the file can't be read again")) {
+        return false;
     }
     const std::string partial = *made;
-    if (g_between_passes != nullptr) {
-        g_between_passes(g_between_passes_user);
-    }
-    if (!ecuio_frames_csv::seek_to(in.get(), 0)) {
-        return fail("the file can't be read again");
-    }
     csv::outcome second;
     {
         std::unique_ptr<FILE, file_closer> sig(
@@ -659,21 +664,9 @@ bool import_csv(const ecuio_import_options_t& o, const std::string& out,
                         files::errno_words(errno));
         }
     }
-    const std::string log = csv_events_log(m, second);
-    std::unique_ptr<FILE, file_closer> events(
-        files::open_file(partial + "/events.log", true, &why));
-    if (!events) {
-        return fail("events.log can't be written: %s", why);
+    if (!place_events(partial, out, csv_events_log(m, second), made)) {
+        return false;
     }
-    if (std::fwrite(log.data(), 1, log.size(), events.get()) != log.size() ||
-        std::fclose(events.release()) != 0) {
-        return fail("events.log can't be written: %s",
-                    files::errno_words(errno));
-    }
-    if (!files::rename_to(partial, out, false, &why)) {
-        return fail("the recording's folder can't be put in place: %s", why);
-    }
-    made->clear();
     r.lines = second.lines;
     r.values = second.values;
     r.columns_ignored = second.ignored.size();
