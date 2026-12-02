@@ -6,12 +6,8 @@
 # cli_transfer_import.py and cli_transfer_interrupt.py, which share
 # cli_transfer_kit.py.
 #
-#   python tests/cli_transfer.py roundtrip <havne-cli>
-#   python tests/cli_transfer.py refusals <havne-cli>
-#   python tests/cli_transfer.py tshark <havne-cli>
-#   python3 tests/cli_transfer.py candump <havne-cli>          (Linux)
-#   python tests/cli_transfer.py csv <havne-cli> <recording>
-#   python tests/cli_transfer.py folder <havne-cli> <findings> <values>
+#   python tests/cli_transfer.py <mode>[,<mode>...] <havne-cli> <findings> <values>
+#   (modes: roundtrip, refusals, tshark, candump (Linux), csv, folder)
 #
 # roundtrip: a candump log imported, its frames read through obd2 by view
 # --frames, exported to pcapng and read back with the standard library's
@@ -45,6 +41,7 @@ import sys
 import tempfile
 import time
 
+from cli_kit import run_modes
 from cli_transfer_kit import LOG, one, partial_left, run, same
 
 UTC = 1700000000250000
@@ -496,15 +493,10 @@ def folder_export(cli, findings, values):
 
 
 if __name__ == "__main__":
-    modes = {"roundtrip": roundtrip, "refusals": refusals, "tshark": tshark,
-             "candump": candump}
-    if len(sys.argv) == 4 and sys.argv[1] == "csv":
-        sys.exit(csv_export(sys.argv[2], sys.argv[3]))
-    if len(sys.argv) == 5 and sys.argv[1] == "folder":
-        sys.exit(folder_export(sys.argv[2], sys.argv[3], sys.argv[4]))
-    if len(sys.argv) != 3 or sys.argv[1] not in modes:
-        print(__doc__ or "usage: cli_transfer.py roundtrip|refusals|tshark|"
-              "candump <havne-cli>, csv <havne-cli> <recording>, "
-              "folder <havne-cli> <findings> <values>")
-        sys.exit(2)
-    sys.exit(modes[sys.argv[1]](sys.argv[2]))
+    spec, cli, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+    modes = {"roundtrip": lambda: roundtrip(cli),
+             "refusals": lambda: refusals(cli),
+             "tshark": lambda: tshark(cli), "candump": lambda: candump(cli),
+             "csv": lambda: csv_export(cli, rest[1]),
+             "folder": lambda: folder_export(cli, rest[0], rest[1])}
+    sys.exit(run_modes(modes, spec))

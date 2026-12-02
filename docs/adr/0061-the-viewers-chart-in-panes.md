@@ -360,3 +360,5 @@ a thread of the viewer's own, so a close never joins them
 ([ADR-0056](0056-analysis-log.md)'s note of 2026-11-12 under "the
 navigation aids against road logs"). One ask of each kind still waits and a
 newer one replaces it, and a task that can't start answers 0.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ViewSpan*` is the `view-span.jsonl` row of `CliGoldenTest.ViewShowsWhatARecordingHolds`.

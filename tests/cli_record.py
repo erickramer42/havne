@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
+from cli_kit import the_folder  # noqa: E402
 import recording_compare  # noqa: E402
 
 IGNORED = {"core", "folder"}
@@ -42,13 +43,6 @@ def run(cli, args, stdin=b""):
     done = subprocess.run([cli] + args, input=stdin, capture_output=True)
     rows = golden.parse(done.stdout.decode("utf-8"), "stdout")
     return done.returncode, rows, done.stderr.decode("utf-8", "replace")
-
-
-def the_folder(root):
-    found = [p for p in Path(root).iterdir() if p.is_dir()]
-    if len(found) != 1:
-        raise SystemExit(f"FAIL  {len(found)} folders in the recordings' root")
-    return found[0]
 
 
 def replay(cli, fixture, golden_lines, golden_folder, rewrite):

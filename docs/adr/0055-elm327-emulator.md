@@ -187,3 +187,5 @@ the same refusal); `CliUsageTest.SimElm327*`.
   the whole VIN, and a `vin=` that ends otherwise reads whole in both.
 - A listener on another address is reachable by anything on that
   network: the user names it, and it stays off by default.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.SimElm327RefusesABadUri` is the `sim-bad-uri.jsonl` row after the bus sim's, in `CliGoldenTest.SimRefusesABadUri`.

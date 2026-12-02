@@ -1946,3 +1946,5 @@ Note of 2026-12-01: `CliUsageTest.ImportCsv*` and `CliGoldenTest.ImportCsvRefuse
 (`import-csv-unknown-key.jsonl`) are gone. `CliUsageTest.ImportWithoutCandumpIsUsage`
 keeps the usage wire, `CliTransferTest` the refusal words of each form, and
 `CliTransferRunTest.csv-import` the refused map (exit 3, the key named, no folder).
+
+Note of 2026-12-01 (second): the `CliTransferRunTest` cases named above are modes of three cases, each a script run over a list of modes with its own `ok`, `FAIL` or `skip` line: `CliTransferRunTest.exports` (`tests/cli_transfer.py`: `roundtrip`, `refusals`, `tshark`, `csv`, `folder`), `.imports` (`tests/cli_transfer_import.py`: `csv-import`, `csv-guess`) and `.interrupts` (`tests/cli_transfer_interrupt.py`: `interrupt`, `interrupt-twice`, `interrupt-late`); `.candump` (Linux) stays alone. A mode runs alone as `<script> <mode> <havne-cli> ...`.

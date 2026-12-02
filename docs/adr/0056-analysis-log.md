@@ -1338,3 +1338,7 @@ Note of 2026-12-01: cases are folded into tables.
 `.ANewerStretchesAskStalesTheOlderPass` and
 `.AStretchesAskThatCantStartLeavesTheOlderPassAlone`, each part with a
 view of its own over one dense recording.
+
+Note of 2026-12-01 (second): the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ExportEstimateSizesTheWideCsv` is the `export-estimate.jsonl` row of `CliGoldenTest.FramesReadsAStretchAsRecorded`.
+
+Note of 2026-12-01 (third): `CliTransferRunTest.csv` and `.csv-guess` are modes `csv` of `CliTransferRunTest.exports` and `csv-guess` of `CliTransferRunTest.imports`; see ADR-0054's note of the same date.

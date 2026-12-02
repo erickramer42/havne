@@ -640,3 +640,5 @@ line, exit 1.
 
 `log` writes one line on standard error whenever the signals it asks on a
 module the adapter has no room for change, in the app's Start log words.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ReplayWithFaultsEndsAndCountsThem` is the `replay-faults.jsonl` row of `CliGoldenTest.ReplayThroughObd2`, and `CliGoldenTest.NothingToScanEndsAtOnce` the `nothing-to-scan.jsonl` row of `CliGoldenTest.MockDriveCycle`.
