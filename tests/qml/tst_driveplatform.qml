@@ -67,13 +67,10 @@ TestCase {
         tryCompare(PhoneWindow, "keepScreenOn", true)
         a.connected = false
         tryCompare(PhoneWindow, "keepScreenOn", false, 3000, "no session, no flag")
-    }
-
-    function test_theDesktopFormNeverAsks() {
-        const a = awake({ mobile: false })
-        a.connected = true
-        a.dashShown = true
-        compare(a.wanted, false)
+        const desktop = awake({ mobile: false })
+        desktop.connected = true
+        desktop.dashShown = true
+        compare(desktop.wanted, false, "the desktop form never asks")
         compare(PhoneWindow.keepScreenOn, false)
     }
 
@@ -104,6 +101,10 @@ TestCase {
         verify(timer.running, "running again in front")
         a.mobile = false
         verify(!timer.running, "never on the desktop")
+        let again = 0
+        const b = awake({ connected: true, readPower: () => { again++; return false } })
+        findChild(b, "powerTimer").interval = 10
+        tryVerify(() => again >= 3, 3000, "the reading repeats")
     }
 
     // The immersive helper (section 5)
@@ -121,17 +122,13 @@ TestCase {
         compare(w.visibility, data.from)
     }
 
-    function test_immersiveIsThePhoneFormsAlone() {
+    function test_immersiveEnteredTwiceKeepsTheFirstValue() {
         const w = createTemporaryObject(windowComponent, testCase)
         Immersive.enter(w, "desktop")
-        compare(w.visibility, Window.Maximized)
+        compare(w.visibility, Window.Maximized, "the phone form's alone")
         compare(Immersive.window, null)
         Immersive.leave()
         compare(w.visibility, Window.Maximized, "leaving without entering changes nothing")
-    }
-
-    function test_immersiveEnteredTwiceKeepsTheFirstValue() {
-        const w = createTemporaryObject(windowComponent, testCase)
         Immersive.enter(w, "phone")
         Immersive.enter(w, "phone")
         Immersive.leave()
@@ -161,18 +158,13 @@ TestCase {
         tryCompare(PhoneWindow, "keepScreenOn", true)
     }
 
-    function test_powerIsReadAgainAndAgain() {
-        let reads = 0
-        const a = awake({ connected: true, readPower: () => { reads++; return false } })
-        findChild(a, "powerTimer").interval = 10
-        tryVerify(() => reads >= 3, 3000, "the reading repeats")
-    }
-
     // Left to its own bindings, as the app makes it on a desktop
     function test_theDefaultsAreTheDesktops() {
         const a = createTemporaryObject(awakeComponent, testCase)
         compare(a.mobile, false)
         compare(a.readPower(), false, "it asks PhoneWindow, which has no power here")
+        compare(PhoneWindow.orientationLockAvailable, false)
+        compare(PhoneWindow.externalPower(), false)
     }
 
     function test_aRepeatedCallTellsNobody() {
@@ -184,10 +176,5 @@ TestCase {
         PhoneWindow.lockOrientation("upright")
         PhoneWindow.lockOrientation("upright")
         compare(orientationSpy.count, 1)
-    }
-
-    function test_noDesktopHasAnOrientationLock() {
-        compare(PhoneWindow.orientationLockAvailable, false)
-        compare(PhoneWindow.externalPower(), false)
     }
 }

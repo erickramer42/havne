@@ -128,6 +128,16 @@ TestCase {
         same(readout.color, Theme.info, "cold where no level is crossed")
         g.value = 60
         same(readout.color, Theme.gaugeReadout, "normal above them")
+        // A high zone still works beside a low one
+        const both = lowGaugeOf(kinds[2], 50, { warnBelow: 30, dangerBelow: 10 })
+        const high = find(both, "readout")
+        same(high.color, Theme.gaugeReadout, "the middle")
+        both.value = 70
+        same(high.color, Theme.gaugeWarn, "the high warning")
+        both.value = 90
+        same(high.color, Theme.gaugeDanger, "the high danger")
+        both.value = 5
+        same(high.color, Theme.gaugeDanger, "the low danger")
     }
     // Where the low bands end on the scale, and the ring's cold band above
     // them (the strip's order: low danger, low warning, cold, normal)
@@ -184,18 +194,6 @@ TestCase {
             same(find(g, "readout").color, Theme.gaugeReadout, kind.tag + ": a low value is normal")
             verify(!g.inDanger, kind.tag + ": and not in danger")
         }
-    }
-
-    function test_aHighZoneStillWorksWithALowOne() {
-        const g = lowGaugeOf(kinds[2], 50, { warnBelow: 30, dangerBelow: 10 })
-        const readout = find(g, "readout")
-        same(readout.color, Theme.gaugeReadout, "the middle")
-        g.value = 70
-        same(readout.color, Theme.gaugeWarn, "the high warning")
-        g.value = 90
-        same(readout.color, Theme.gaugeDanger, "the high danger")
-        g.value = 5
-        same(readout.color, Theme.gaugeDanger, "the low danger")
     }
 
     // The needle's literal is a role now
@@ -326,10 +324,7 @@ TestCase {
     // Warning and danger differ by more than hue: a mark beside the readout
     // past dangerFrom, and none below it
     function test_theDangerMarkAppearsPastDangerFrom_data() {
-        const rows = []
-        for (const k of kinds)
-            rows.push({ tag: k.tag, kind: k })
-        return rows
+        return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
     function test_theDangerMarkAppearsPastDangerFrom(data) {
         const g = gaugeOf(data.kind, 30)
@@ -346,22 +341,16 @@ TestCase {
         verify(shown(), "past it")
         g.hasValue = false
         verify(!shown(), "none without a value")
-    }
-
-    // A gauge with no danger zone never shows the mark
-    function test_noDangerZoneNoMark() {
-        const g = gaugeOf(kinds[2], 99)
-        g.dangerFrom = NaN
-        verify(!find(g, "dangerMark").visible, "no danger zone: no mark and no slot")
+        // A gauge with no danger zone never shows the mark
+        const none = gaugeOf(kinds[2], 99)
+        none.dangerFrom = NaN
+        verify(!find(none, "dangerMark").visible, "no danger zone: no mark and no slot")
     }
 
     // The readout and its unit stay where they are as the mark appears:
     // a value hovering at dangerFrom never jitters the line
     function test_theReadoutDoesNotMoveAsTheMarkAppears_data() {
-        const rows = []
-        for (const k of kinds)
-            rows.push({ tag: k.tag, kind: k })
-        return rows
+        return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
     function test_theReadoutDoesNotMoveAsTheMarkAppears(data) {
         const g = gaugeOf(data.kind, 80)

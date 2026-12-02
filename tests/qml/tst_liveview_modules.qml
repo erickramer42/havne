@@ -75,6 +75,14 @@ LiveViewKit {
     function test_theModulesPartShowsOnlyForTwoModules() {
         const page = pageInWindow()
         const list = connectTwo(page)
+        const engine = list.itemAtIndex(0)
+        compare(findChild(engine, "tagLabel").text, "Engine")
+        verify(findChild(engine, "tagLabel").visible)
+        compare(findChild(list.itemAtIndex(1), "tagLabel").text, "Body")
+        verify(engine.Accessible.name.startsWith("Battery voltage, Engine: "), engine.Accessible.name)
+        const fuel = rowNamed(list, "Fuel level")
+        verify(!findChild(fuel, "tagLabel").visible, "a name one row has")
+        verify(fuel.Accessible.name.startsWith("Fuel level: "))
         const bar = findChild(page, "liveFilter")
         compare(bar.modules.map(m => m.name), ["Engine", "Body"])
         bar.options.open()
@@ -101,20 +109,6 @@ LiveViewKit {
         tryVerify(() => bar.options.opened)
         verify(!findChild(bar.options.contentItem, "modulesCaption").visible, "one module shows no part")
         bar.options.close()
-    }
-
-    function test_aRepeatedNameShowsItsTag() {
-        const page = pageInWindow()
-        const list = connectTwo(page)
-        const engine = list.itemAtIndex(0)
-        const body = list.itemAtIndex(1)
-        compare(findChild(engine, "tagLabel").text, "Engine")
-        verify(findChild(engine, "tagLabel").visible)
-        compare(findChild(body, "tagLabel").text, "Body")
-        verify(engine.Accessible.name.startsWith("Battery voltage, Engine: "), engine.Accessible.name)
-        const fuel = rowNamed(list, "Fuel level")
-        verify(!findChild(fuel, "tagLabel").visible, "a name one row has")
-        verify(fuel.Accessible.name.startsWith("Fuel level: "))
     }
 
     function test_aComputedRowPassesItsLeavesModule() {

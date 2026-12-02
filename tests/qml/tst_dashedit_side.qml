@@ -55,22 +55,32 @@ TestCase {
             const item = find(page, name)
             verify(at(page, name).x + item.width <= page.width, name + " inside the page")
         }
-    }
 
-    function test_theColumnsStayWhateverThePanelDoes() {
-        const page = opened(1280)
-        const view = find(page, "dashPage_0")
+        // A tall panel scrolls in its column and leaves the grid where it was
+        const side = find(page, "dashSidePanel")
+        verify(side.contentHeight > side.height, "the panel is taller than the page: " + side.contentHeight)
+        const y = at(page, "dashCell_0_0").y
+        const colors = find(page, "panelColor_default")
+        side.contentY = Math.min(side.contentHeight - side.height, colors.mapToItem(side.contentItem, 0, 0).y - 20)
+        const inView = colors.mapToItem(side, 0, 0).y
+        verify(inView >= 0 && inView + colors.height <= side.height, "the Color row is in the column's view: " + inView)
+        compare(at(page, "dashCell_0_0").y, y, "the selected cell stays")
+        compare(view.contentY, 0, "the grid did not scroll")
+
+        page.width = 800
+        verify(waitForPolish(page.Window.window))
+        verify(!view.sideColumn)
+        compare(view.gridWidth, view.fullGridWidth, "the grid has its width again")
+        verify(at(page, "dashCell_0_0").y >= at(page, "dashPanel").y + find(page, "dashPanel").height,
+               "the panel is above the grid")
+        page.width = 1280
+        verify(waitForPolish(page.Window.window))
+        verify(view.sideColumn, "and beside it again")
+
         const open = view.columns
         page.closePanel()
         compare(view.gridWidth, view.fullGridWidth, "a closed panel gives the grid its width")
         compare(view.columns, open, "and the columns are the same")
-    }
-
-    function test_theCellPanelStaysAboveTheGridOnANarrowDesktop() {
-        const page = opened(800)
-        const panel = find(page, "dashPanel")
-        verify(!find(page, "dashPage_0").sideColumn)
-        verify(at(page, "dashCell_0_0").y >= at(page, "dashPanel").y + panel.height, "grid under the panel")
     }
 
     function test_thePhoneKeepsItsPanelAboveTheGrid() {
@@ -90,35 +100,9 @@ TestCase {
         verify(!view.sideColumn, "a little less is not")
         const narrow = opened(900)
         verify(!find(narrow, "dashPage_0").sideColumn, "900 px leaves cells under the minimum")
+        const stacked = opened(800)
+        verify(at(stacked, "dashCell_0_0").y >= at(stacked, "dashPanel").y + find(stacked, "dashPanel").height,
+               "grid under the panel")
     }
 
-    function test_aResizeMovesThePanelAndGivesTheGridItsWidthBack() {
-        const page = opened(1280)
-        const view = find(page, "dashPage_0")
-        verify(view.sideColumn)
-        page.width = 800
-        verify(waitForPolish(page.Window.window))
-        verify(!view.sideColumn)
-        compare(view.gridWidth, view.fullGridWidth, "the grid has its width again")
-        verify(at(page, "dashCell_0_0").y >= at(page, "dashPanel").y + find(page, "dashPanel").height,
-               "the panel is above the grid")
-        page.width = 1280
-        verify(waitForPolish(page.Window.window))
-        verify(view.sideColumn, "and beside it again")
-    }
-
-    // A tall panel scrolls in its column and leaves the grid where it was
-    function test_theColumnScrollsByItselfAndTheGridStays() {
-        const page = opened(1280)
-        const side = find(page, "dashSidePanel")
-        const view = find(page, "dashPage_0")
-        verify(side.contentHeight > side.height, "the panel is taller than the page: " + side.contentHeight)
-        const y = at(page, "dashCell_0_0").y
-        const colors = find(page, "panelColor_default")
-        side.contentY = Math.min(side.contentHeight - side.height, colors.mapToItem(side.contentItem, 0, 0).y - 20)
-        const inView = colors.mapToItem(side, 0, 0).y
-        verify(inView >= 0 && inView + colors.height <= side.height, "the Color row is in the column's view: " + inView)
-        compare(at(page, "dashCell_0_0").y, y, "the selected cell stays")
-        compare(view.contentY, 0, "the grid did not scroll")
-    }
 }

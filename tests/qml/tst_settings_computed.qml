@@ -73,6 +73,13 @@ TestCase {
         find(page, name).clicked()
     }
 
+    function ownForm() {
+        const page = createPage()
+        press(page, "vehicleNew")
+        page.openOwnForm()
+        return page
+    }
+
     // The visible items under item whose right edge lies past column's,
     // named by objectName, text or type; a Text's edge is its painted
     // text's when wider
@@ -112,9 +119,7 @@ TestCase {
     }
 
     function test_theComputedKindHidesWhatItHasNoneOf() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         for (const n of ["formRx", "formTx", "formReadBy", "formByte", "formScale", "formOffset",
                          "formReadOnce"])
             verify(find(page, n).visible, n + " shows for a number")
@@ -127,9 +132,7 @@ TestCase {
     }
 
     function test_aComputedSignalIsCheckedAsItIsTyped() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
         compare(find(page, "formExprProblem").text, "")
         verify(!find(page, "formExprMark").visible)
@@ -144,10 +147,8 @@ TestCase {
                   "the mark sits under the refused character, " + mark.x)
     }
 
-    function test_aRefusedExpressionSavesNothingAndSaysCoresWords() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+    function test_aRefusedExpressionOrDigitFirstNameSavesNothingAndSaysCoresWords() {
+        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - bost")
         press(page, "formSave")
         verify(find(page, "formProblem").text.indexOf("bost") >= 0, find(page, "formProblem").text)
@@ -156,12 +157,18 @@ TestCase {
         find(page, "formExpr").text = "x".repeat(257)
         press(page, "formSave")
         verify(find(page, "formProblem").text.indexOf("256") >= 0, find(page, "formProblem").text)
+        find(page, "formName").text = "2nd gear"
+        find(page, "formExpr").text = "obd2.rpm"
+        press(page, "formSave")
+        verify(find(page, "formProblem").text.indexOf("digit") >= 0, find(page, "formProblem").text)
+        compare(page.ownSignals.length, 0)
+        find(page, "formName").text = "Gear 2"
+        press(page, "formSave")
+        compare(find(page, "formProblem").text, "")
     }
 
     function test_theTestValuesGiveAPreview() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
         find(page, "formUnit").text = "kPa"
         verify(find(page, "formPreview").text.indexOf("No value yet") >= 0, find(page, "formPreview").text)
@@ -185,9 +192,7 @@ TestCase {
     }
 
     function test_insertingASignalPutsItsNameAtTheCursor() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         press(page, "formKind_computed")
         const field = find(page, "formExpr")
         field.text = "1 + 2"
@@ -240,9 +245,7 @@ TestCase {
     }
 
     function test_saveWritesTheComputedSignalIntoTheOwnVariant() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
         find(page, "formUnit").text = "kPa"
         press(page, "formSave")
@@ -259,9 +262,7 @@ TestCase {
     }
 
     function test_aSaveThatRaisesTheFormatSaysSo() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Hot", "max(obd2.coolant, obd2.iat)")
         press(page, "formSave")
         compare(ownFileOf(page).havne_signals, 2)
@@ -274,9 +275,7 @@ TestCase {
     }
 
     function test_aSaveThatNeedsObd2AddsItAndSaysSo() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeSignal(page, "Oil", "D100", "8")
         press(page, "formSave")
         compare(ownFileOf(page).extends, undefined)
@@ -297,23 +296,8 @@ TestCase {
         verify(page.ownPart.formNote.indexOf("Your signals now read") < 0, "said once: " + page.ownPart.formNote)
     }
 
-    function test_aDigitFirstNameIsRefusedForAComputedSignal() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
-        typeComputed(page, "2nd gear", "obd2.rpm")
-        press(page, "formSave")
-        verify(find(page, "formProblem").text.indexOf("digit") >= 0, find(page, "formProblem").text)
-        compare(page.ownSignals.length, 0)
-        find(page, "formName").text = "Gear 2"
-        press(page, "formSave")
-        compare(find(page, "formProblem").text, "")
-    }
-
     function test_anEditKeepsTheKeyOfAComputedSignalAndWhatReadsIt() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Double", "obd2.rpm * 2")
         press(page, "formSave")
         page.ownPart.clearForm()
@@ -332,9 +316,7 @@ TestCase {
     }
 
     function test_anEditCantReadItself() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Double", "obd2.rpm * 2")
         press(page, "formSave")
         press(page, "ownEdit_0")
@@ -359,9 +341,7 @@ TestCase {
     }
 
     function test_theDemoHintShowsForAnObd2Reader() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Double", "2 * 3")
         verify(!find(page, "formDemoHint").visible, "a file that reads no obd2")
         find(page, "formExpr").text = "obd2.rpm * 2"
@@ -378,9 +358,7 @@ TestCase {
 
     // A name obd2 has is read beside obd2's, and the form says so first
     function test_aNameObd2HasSaysTheVehicleReadsBoth() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
         const note = find(page, "formReplaces")
         verify(note.visible, "Boost is obd2's")
@@ -451,9 +429,7 @@ TestCase {
 
     function test_useTheSessionsValuesFillsTheTestValues() {
         Bridge.unitSystem = 1
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.openOwnForm()
+        const page = ownForm()
         typeComputed(page, "Mixed", "obd2.coolant + obd2.baro")
         verify(!find(page, "formUseLive").visible, "no session")
         compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "the demo connects")

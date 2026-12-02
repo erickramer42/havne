@@ -40,6 +40,14 @@ LiveViewKit {
         return page
     }
 
+    function rpmRow(list) {
+        for (let i = 0; i < list.count; ++i) {
+            if (findChild(list.itemAtIndex(i), "nameLabel").text === "RPM")
+                return list.itemAtIndex(i)
+        }
+        return null
+    }
+
     // The plotted history spans at least ms
     function waitForHistory(ms) {
         tryVerify(() => {
@@ -103,22 +111,6 @@ LiveViewKit {
         verify(page.statusText().indexOf("Paused") < 0, page.statusText())
     }
 
-    // A leftward drag on a following chart pauses nothing and doesn't spend
-    // the first pause's hint, which the next pause shows
-    function test_aLeftwardDragSpendsNoHint() {
-        liveStore.setValue("pauseHintSeen", false)
-        liveStore.sync()
-        const page = pageInGrownWindow()
-        connectMock(page)
-        waitForHistory(500)
-        dragAcross(findChild(page, "chartFrame"), -200)
-        verify(!page.paused, "a leftward drag on a following chart pauses nothing")
-        liveStore.sync()
-        compare(liveStore.value("pauseHintSeen", false), false, "and spends no hint")
-        page.pause()
-        verify(findChild(page, "pauseHint").visible, "the first pause shows it")
-    }
-
     // Under a replay Start log isn't offered, so neither the hint nor its flag
     function test_aReplaysPauseHasNoHint() {
         liveStore.setValue("pauseHintSeen", false)
@@ -157,23 +149,8 @@ LiveViewKit {
             verify(page.paused && page.viewEndMs < panned, "a second drag pans on: " + page.viewEndMs)
             dragAcross(frame, -600)
             verify(!page.paused, "a drag past the right edge follows now again")
-        } finally {
-            findChild(page, "chartWindow_" + kept).clicked()
-        }
-    }
-
-    // A resume leaves no pan behind: the next drag starts from the live edge,
-    // so a leftward one pauses nothing
-    function test_aDragAfterAResumeStartsFromNow() {
-        const page = pageInGrownWindow()
-        compare(Bridge.connectSession("replay://" + Harness.replayFixtures
-                                      + "/2026-10-25-engine-start?profile=obd2&speed=max"), "",
-                "the replay connects")
-        const kept = page.chartWindowS
-        try {
-            findChild(page, "chartWindow_10").clicked()
-            waitForHistory(25000)
-            const frame = findChild(page, "chartFrame")
+            // A resume leaves no pan behind: the next drag starts from the live edge,
+            // so a leftward one pauses nothing
             dragAcross(frame, 200)
             verify(page.paused && page.viewEndMs < -1000, "panned back: " + page.viewEndMs)
             page.resume()
@@ -402,11 +379,15 @@ LiveViewKit {
     function test_theFirstPauseHintShowsOnce() {
         liveStore.setValue("pauseHintSeen", false)
         liveStore.sync()
-        const page = createTemporaryObject(pageComponent, testCase.parent)
+        const page = pageInGrownWindow()
         connectMock(page)
-        waitForHistory(300)
+        waitForHistory(500)
         const hint = findChild(page, "pauseHint")
         verify(!hint.visible, "no hint while live")
+        dragAcross(findChild(page, "chartFrame"), -200)
+        verify(!page.paused, "a leftward drag on a following chart pauses nothing")
+        liveStore.sync()
+        compare(liveStore.value("pauseHintSeen", false), false, "and spends no hint")
         page.pause()
         verify(hint.visible, "the first pause shows it")
         compare(hint.text, "Start log records the session for the viewer")
@@ -443,14 +424,8 @@ LiveViewKit {
         // In the window: under the TestCase item every visible reads false
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const list = connectMock(page)
-        let rpm = null, other = null
-        for (let i = 0; i < list.count; ++i) {
-            const item = list.itemAtIndex(i)
-            if (findChild(item, "nameLabel").text === "RPM")
-                rpm = item
-            else if (other === null)
-                other = item
-        }
+        const rpm = rpmRow(list)
+        const other = list.itemAtIndex(0) === rpm ? list.itemAtIndex(1) : list.itemAtIndex(0)
         verify(rpm && other, "the demo's RPM row and another")
         tryVerify(() => rpm.hasValue, 5000, "RPM has a value")
         const value = findChild(rpm, "valueLabel")
@@ -484,12 +459,7 @@ LiveViewKit {
         saveRpmDanger()
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const list = connectMock(page)
-        let rpm = null
-        for (let i = 0; i < list.count; ++i) {
-            const item = list.itemAtIndex(i)
-            if (findChild(item, "nameLabel").text === "RPM")
-                rpm = item
-        }
+        const rpm = rpmRow(list)
         verify(rpm, "the demo's RPM row")
         const fill = findChild(rpm, "valueAlert")
         tryVerify(() => fill.visible, 10000, "the RPM's danger fills its value")

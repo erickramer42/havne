@@ -286,21 +286,32 @@ PhoneKit {
         compare(main.currentPage, main.recordingsPage, "back to Recordings")
     }
 
-    // One primary on Dash: while its connect list shows, the header's
-    // Connect... is secondary and the list's Connect the primary; on
-    // another page the header's is primary again
-    function test_theHeadersConnectGivesWayToDashsList() {
+    // One primary on a page: while its connect list shows (Dash's, or the
+    // desktop's Home when no session runs) the header's Connect... is
+    // secondary and the list's Connect the primary; on another page the
+    // header's is primary again
+    function test_theHeadersConnectGivesWayToTheList_data() {
+        return [{ tag: "dash", w: 384, h: 832, page: "dashboardPage" },
+                { tag: "home", w: 1280, h: 720, page: "homePage" }]
+    }
+    function test_theHeadersConnectGivesWayToTheList(data) {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
-        const dash = find(main.contentItem, "dashboardPage")
-        dash.form = "phone"
-        main.gotoPage(main.dashboardPage)
+        main.width = data.w
+        main.height = data.h
         const header = find(main.contentItem, "disconnectButton")
-        tryVerify(() => dash.connectShown, 3000, "Dash shows its connect list")
+        if (data.tag === "dash") {
+            find(main.contentItem, "dashboardPage").form = "phone"
+            main.gotoPage(main.dashboardPage)
+            tryVerify(() => find(main.contentItem, "dashboardPage").connectShown, 3000, "Dash shows its connect list")
+        } else {
+            find(main.contentItem, "settingsPage").connectFromPart.recentUris = ["mock://demo"]
+            main.gotoPage(main.homePage)
+            tryCompare(find(main.contentItem, "homeConnectList"), "chosen", "mock://demo", 2000, "a recent row is chosen")
+            verify(find(find(main.contentItem, "homeConnectList"), "connectGo").highlighted, "the list's Connect is the primary")
+        }
         verify(header.visible, "the header's Connect... shows")
-        verify(!header.highlighted, "secondary on Dash")
+        verify(!header.highlighted, "secondary on the list's page")
         verify(!header.flat, "a secondary, not a quiet one")
         main.gotoPage(main.livePage)
         verify(header.highlighted, "primary elsewhere")
@@ -333,26 +344,6 @@ PhoneKit {
         verify(main, "Main loads")
         const badge = find(main.contentItem, "zoomBadge")
         verify(badge.radius <= Theme.radiusCard, "radius " + badge.radius)
-    }
-
-    // The desktop's Home is a connect list too, so the header's Connect...
-    // is secondary there while no session runs: one primary a page
-    function test_theHeadersConnectGivesWayToHomesList() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1280
-        main.height = 720
-        const settings = find(main.contentItem, "settingsPage")
-        settings.connectFromPart.recentUris = ["mock://demo"]
-        main.gotoPage(main.homePage)
-        const header = find(main.contentItem, "disconnectButton")
-        const list = find(main.contentItem, "homeConnectList")
-        tryCompare(list, "chosen", "mock://demo", 2000, "a recent row is chosen")
-        verify(header.visible, "the header's Connect... shows")
-        verify(!header.highlighted, "secondary on Home's list")
-        verify(find(list, "connectGo").highlighted, "the list's Connect is the primary")
-        main.gotoPage(main.livePage)
-        verify(header.highlighted, "primary elsewhere")
     }
 
     // The header at the narrowest phone and the top zoom: the pill's word

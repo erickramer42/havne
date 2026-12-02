@@ -311,21 +311,11 @@ DashboardKit {
         mouseClick(findChild(page, "dashProblemDismiss"))
         verify(!line.visible, "dismissed")
         compare(stored.value("desktop"), data.text, "the stored text is kept")
-    }
-
-    // Dismissing hides the line for that text; a different stored text
-    // is a different problem and shows it again
-    function test_aChangedStoredTextShowsItsProblemAgain() {
-        const stored = createTemporaryObject(storeComponent, testCase)
-        stored.setValue("desktop", "{")
-        const page = pageOf({}, null, true)
-        const line = findChild(page, "dashProblem")
-        verify(line.visible, "the line shows")
-        mouseClick(findChild(page, "dashProblemDismiss"))
-        verify(!line.visible, "dismissed")
-        findChild(page, "dashStore").desktop = "["
-        compare(page.problem, "damaged")
-        verify(line.visible, "another damaged text shows the line again")
+        if (data.tag === "damaged") {
+            findChild(page, "dashStore").desktop = "["
+            compare(page.problem, "damaged")
+            verify(line.visible, "another damaged text shows the line again")
+        }
     }
 
     // A kind this version doesn't draw is an empty card saying so,
@@ -506,6 +496,8 @@ DashboardKit {
         compare(g.unit, "RPM")
         tryVerify(() => g.hasValue, 3000, "the value shows")
         compare(g.note, "")
+        compare(hub.lookup(["constructor"]), null, "a ref that names an inherited key is no signal")
+        compare(hub.lookup(["toString", "__proto__"]), null)
     }
 
     // An enumeration's row shows its label on a digital gauge
@@ -702,12 +694,5 @@ DashboardKit {
                    name + ": " + tach.accent + ", expected " + Theme.gaugeValue)
         }
         usePalette("dark")
-    }
-
-    // A ref that names an inherited object key is no signal
-    function test_hubIgnoresInheritedKeys() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        compare(hub.lookup(["constructor"]), null)
-        compare(hub.lookup(["toString", "__proto__"]), null)
     }
 }

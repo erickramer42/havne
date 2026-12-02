@@ -43,11 +43,6 @@ DashboardKit {
         sw.clicked()
         compare(Theme.night, "off")
         compare(sw.checked, false)
-    }
-
-    function test_theSwitchHoldsAnOverrideUnderASchedule() {
-        const page = pageOf({ form: "desktop" }, null, true)
-        const sw = nightSwitchOf(page)
         Theme.now = () => new Date(2026, 10, 10, 18, 0, 0, 0)
         Theme.night = "schedule"
         Theme.refreshNight()
@@ -161,24 +156,12 @@ DashboardKit {
     }
 
     function test_thePhoneIsOnePanel() {
-        checkOnePanel(pageOf({ form: "phone", width: 384, height: 832 }, jointDoc(), true))
-    }
-
-    // A blank cell draws nothing, so the panel's surface shows there; the
-    // panel ends at the last row used
-    function test_aJointPanelEndsWithItsLastRow() {
         const page = pageOf({ form: "phone", width: 384, height: 832 }, jointDoc(), true)
+        checkOnePanel(page)
         const view = findChild(page, "dashPage_0")
         tryVerify(() => view.width > 0, 3000, "laid out")
         const surface = findChild(page, "dashPanelSurface")
         fuzzyCompare(surface.height, view.rows * view.pitch, 1e-6, "the height of its rows")
-    }
-
-    // The cell held up covers what it crosses; a blank has no fill to show
-    function test_aLiftedCellIsOpaqueOnThePanel() {
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, jointDoc(), true)
-        const view = findChild(page, "dashPage_0")
-        tryVerify(() => view.width > 0, 3000, "laid out")
         const c = findChild(page, "dashCell_0_0"), blank = findChild(page, "dashCell_0_3")
         page.held = 0
         tryVerify(() => c.lifted, 1000, "lifted")
@@ -691,32 +674,22 @@ DashboardKit {
         verify(Qt.colorEqual(blue.accent, Theme.gaugeValue), "info draws as the value: " + blue.accent)
         verify(Qt.colorEqual(green.accent, Theme.success), "success stays: " + green.accent)
         compare(page.doc.pages[0].cells[0].options.accent, "info", "the stored word stays")
-    }
-
-    // A dial with no caption names its signal and says the unit once; a typed
-    // caption wins (the hub's label, never the unit, is the default)
-    function test_aCaptionlessDialShowsItsSignalsName() {
-        const cell = (caption) => ({ kind: "analog", w: 4, h: 4, label: "Engine speed",
+        const cell2 = (caption) => ({ kind: "analog", w: 4, h: 4, label: "Engine speed",
                                      refs: refsOf("Engine speed"), unit: "RPM",
                                      options: caption === null ? { from: 0, to: 8000 }
                                                                : { from: 0, to: 8000, caption: caption } })
-        const page = pageOf({}, docOf([cell(null), cell("x1000 r/min")]), true)
-        tryVerify(() => allLoaded(page), 5000, "the gauges load")
-        const bare = gaugeOf(findChild(page, "dashCell_0_0"))
-        const typed = gaugeOf(findChild(page, "dashCell_0_1"))
+        const page2 = pageOf({}, docOf([cell2(null), cell2("x1000 r/min")]), true)
+        tryVerify(() => allLoaded(page2), 5000, "the gauges load")
+        const bare = gaugeOf(findChild(page2, "dashCell_0_0"))
+        const typed = gaugeOf(findChild(page2, "dashCell_0_1"))
         compare(findChild(bare, "gaugeCaption").text, "Engine speed", "the name, not the unit")
         compare(bare.unit, "RPM", "the unit stays under the value")
         compare(findChild(typed, "gaugeCaption").text, "x1000 r/min", "a typed caption wins")
-    }
-
-    // With no session a picked color tints the title, so a page's grouping
-    // shows while it is built; Night draws no pick
-    function test_aPickedColorTintsTheTitleBeforeASession() {
-        const page = pageOf({}, docOf([{ kind: "digital", w: 2, h: 4, label: "Engine speed",
+        const page3 = pageOf({}, docOf([{ kind: "digital", w: 2, h: 4, label: "Engine speed",
                                          refs: refsOf("Engine speed"), unit: "RPM",
                                          options: { from: 0, to: 8000, color: "stone" } }]), true)
-        tryVerify(() => allLoaded(page), 5000, "the gauge loads")
-        const g = gaugeOf(findChild(page, "dashCell_0_0"))
+        tryVerify(() => allLoaded(page3), 5000, "the gauge loads")
+        const g = gaugeOf(findChild(page3, "dashCell_0_0"))
         verify(!g.hasValue, "no session")
         verify(Qt.colorEqual(g.titleColor, Theme.gaugeColor("stone")), "the pick: " + g.titleColor)
         Theme.night = "on"

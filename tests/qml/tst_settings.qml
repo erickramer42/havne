@@ -99,24 +99,17 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
         compare(page.pageKey, "", "no subpage")
         verify(find(page, "settingsListPage").visible, "the list stays")
-    }
 
-    // The display's inset lines come after a connect and say nothing about
-    // the session, so the row keeps the connect
-    function test_theLogRowSummarizesTheSessionNotTheDisplay() {
-        Theme.compact = true
-        const page = createPage(true)
-        page.width = 384
-        const summary = () => find(find(find(page, "settingsList"), "settingsRow_log"),
-                                   "settingsRowSummary")
+        // The display's inset lines come after a connect and say nothing about
+        // the session, so the row keeps the connect
         const spy = createTemporaryObject(logSpyComponent, testCase,
                                           { target: Bridge, signalName: "logMessage" })
         Bridge.logEvent("Connected: mock://demo")
         tryCompare(spy, "count", 1)
-        compare(summary().text, "Connected: mock://demo")
+        compare(find(row(), "settingsRowSummary").text, "Connected: mock://demo")
         Bridge.logEvent("Display: screen 1080 x 2400 (portrait, dpr 2.8), available 1080 x 2300")
         tryCompare(spy, "count", 2)
-        compare(summary().text, "Connected: mock://demo", "the Display line doesn't take it")
+        compare(find(row(), "settingsRowSummary").text, "Connected: mock://demo", "the Display line doesn't take it")
     }
 
     // Beside the sidebar, which lists the Log, the row isn't there
@@ -369,6 +362,10 @@ SettingsKit {
     // lands on Signals, not the list
     function test_theBackKeyPopsAPage() {
         const page = createPage(true)
+        page.open("display")
+        keyClick(Qt.Key_Back)
+        compare(page.pageKey, "display", "two panes: nothing to pop")
+        compare(page.shownKey, "display")
         page.width = 384
         page.open("display")
         keyClick(Qt.Key_Back)
@@ -439,15 +436,6 @@ SettingsKit {
         compare(page.bluetoothAsks, before + 1, "another page: none")
         page.open("connection")
         compare(page.bluetoothAsks, before + 2, "Connection again: one ask")
-    }
-
-    // The back key does nothing beside the list: nothing is pushed there
-    function test_theBackKeyDoesNothingInTwoPanes() {
-        const page = createPage(true)
-        page.open("display")
-        keyClick(Qt.Key_Back)
-        compare(page.pageKey, "display")
-        compare(page.shownKey, "display")
     }
 
     // A page open at a phone's width stays when the window widens past 900
@@ -689,28 +677,21 @@ SettingsKit {
         const toggle = find(page, "presetsToggle")
         const names = ["preset_elm327", "preset_wifi_obdx", "preset_wifi_elm"]
         verify(toggle.visible, "the row is there")
+        verify(toggle.Accessible.checkable, "it has a state, for a screen reader")
+        verify(!toggle.Accessible.checked, "closed")
         verify(!adapter.presetsOpen, "closed by default")
         for (const n of names.concat(["preset_j2534", "preset_mock"]))
             verify(!find(page, n).visible, n + " hidden while closed")
         compare(toggle.text, "WiFi and other addresses: show")
         toggle.clicked()
         verify(adapter.presetsOpen)
+        verify(toggle.Accessible.checked, "open")
         compare(toggle.text, "WiFi and other addresses: hide")
         for (const n of names)
             verify(find(page, n).visible, n + " shown once open")
         verify(find(page, "preset_mock").visible, "the demo address, with developer mode off")
         toggle.clicked()
         verify(!find(page, "preset_wifi_obdx").visible, "closed again")
-    }
-
-    // The row says whether it is open, for a screen reader
-    function test_thePresetsRowSaysWhetherItIsOpen() {
-        const page = createPage()
-        const toggle = find(page, "presetsToggle")
-        verify(toggle.Accessible.checkable, "it has a state")
-        verify(!toggle.Accessible.checked, "closed")
-        toggle.clicked()
-        verify(toggle.Accessible.checked, "open")
     }
 
     // Back from Android's settings the page reads the permission again,

@@ -215,29 +215,20 @@ DashEditKit {
         const range = DashboardEdit.defaultRange(speed.decodedUnit, speed.decodedLow, speed.decodedHigh)
         compare([cell.options.from, cell.options.to], [range.from, range.to],
                 "another signal keeps its range")
-    }
 
-    // A file's gauge on engine speed doesn't change a shift light's band; a
-    // gauge with a range and no levels takes the table's zones
-    function test_aShiftLightOnRpmTakesTheBandWhateverTheFilesGauge() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        const row = { ref: Bridge.gaugeSignals["rpm"][0], decodedUnit: "RPM", decodedLow: 0,
-                      decodedHigh: 8000, gauge: { min: 0, max: 8000 } }
-        const light = page.addFlowPart.startOptions("shift-light", row)
+        // A file's gauge on engine speed doesn't change a shift light's band; a
+        // gauge with a range and no levels takes the table's zones
+        const rpmRow = { ref: Bridge.gaugeSignals["rpm"][0], decodedUnit: "RPM", decodedLow: 0,
+                         decodedHigh: 8000, gauge: { min: 0, max: 8000 } }
+        const light = page.addFlowPart.startOptions("shift-light", rpmRow)
         compare([light.from, light.to], [4500, 6500], "the band, not the file's 0-8000")
-        const dial = page.addFlowPart.startOptions("analog", row)
+        const dial = page.addFlowPart.startOptions("analog", rpmRow)
         compare([dial.from, dial.to, dial.dangerFrom], [0, 8000, 6800],
                 "a dial takes the file's range and, with no levels, the table's zones")
-    }
 
-    // The file's gauge is the signal's own: its range and levels win over
-    // the table, and a file level it leaves out stays unset
-    function test_aFilesGaugeWinsOverTheTable() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        const ref = Bridge.gaugeSignals["battery"][0]
-        const row = { ref: ref, decodedUnit: "V", decodedLow: 0, decodedHigh: 20,
+        // The file's gauge is the signal's own: its range and levels win over
+        // the table, and a file level it leaves out stays unset
+        const row = { ref: Bridge.gaugeSignals["battery"][0], decodedUnit: "V", decodedLow: 0, decodedHigh: 20,
                       gauge: { min: 9, max: 17, warnLow: 11.5 } }
         const o = page.addFlowPart.startOptions("analog", row)
         compare([o.from, o.to, o.warnBelow], [9, 17, 11.5], "the file's range and low level")

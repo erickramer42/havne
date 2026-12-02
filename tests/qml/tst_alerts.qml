@@ -180,20 +180,15 @@ TestCase {
         const c = stored().conditions[0]
         verify(c.when.above === 20, String(c.when.above))
         compare(c.when.unit, "km/h")
-    }
-
-    // The list says a level in its signal's decimals or as many as the level
-    // needs: a stored 0.4 on a signal with none is not "above 0"
-    function test_aLevelNeedingMoreDecimalsThanTheSignalKeepsThem() {
         save([rpm("slow", "Slow", { signal: ["id:3001"], unit: "km/h", above: 0.4 })])
         Bridge.unitSystem = 0
-        const page = settingsOf()
-        page.connectPart.uriField.text = "mock://demo"
-        const alerts = find(page, "settingsAlertsPart")
-        alerts.refreshRows()
-        compare(alerts.rows.find(r => r.ref === "id:3001").decimals, 0, "the speed keeps none")
-        const summary = wordsOf(rowOf(page, 0), "alertSummary")
-        verify(summary.endsWith(" above 0" + Qt.locale().decimalPoint + "4 km/h"), summary)
+        const page2 = settingsOf()
+        page2.connectPart.uriField.text = "mock://demo"
+        const alerts2 = find(page2, "settingsAlertsPart")
+        alerts2.refreshRows()
+        compare(alerts2.rows.find(r => r.ref === "id:3001").decimals, 0, "the speed keeps none")
+        const summary2 = wordsOf(rowOf(page2, 0), "alertSummary")
+        verify(summary2.endsWith(" above 0" + Qt.locale().decimalPoint + "4 km/h"), summary2)
     }
 
     // ---- The editor
@@ -208,6 +203,8 @@ TestCase {
         rowOf(page, 0).clicked()
         compare(page.pageKey, "alertedit", "the row opens its editor")
         const editor = editorOf(page)
+        verify(editor.soundBox.enabled, "the switch is live")
+        compare(find(editor, "alertSoundNote").text, "Sound plays on Android.")
         compare(editor.nameField.text, "High revs")
         const term = termOf(editor, 0)
         compare(term.levelField.text, "6000")
@@ -273,51 +270,33 @@ TestCase {
         verify(c.record.after === 3.33333, String(c.record.after))
     }
 
-    // A group's own keys beside its terms (notes, x-) stay through an
-    // edit: the editor reads unchanged as it opened, and a Save with
-    // another join keeps each in its place
-    function test_aGroupsOwnKeysStayThroughAnEdit() {
-        save([rpm("both", "Both high", { notes: "why both", all: [
-                  { signal: ["id:1001"], unit: "RPM", above: 6000 },
-                  { signal: ["id:2001"], unit: "°C", above: 110 }], "x-tool": { v: 1 } })])
+    // A group keeps its shape through an edit: its own keys beside its terms
+    // (notes, x-) stay in place under another join, and a group of one term
+    // stays a group; the editor reads unchanged as it opened
+    function test_aGroupKeepsItsShapeThroughAnEdit_data() {
+        const one = { signal: ["id:1001"], unit: "RPM", above: 6000 }
+        return [{ tag: "own keys", join: true, keys: ["notes", "any", "x-tool"], group: "any", count: 2,
+                  when: { notes: "why both", all: [one, { signal: ["id:2001"], unit: "°C", above: 110 }],
+                          "x-tool": { v: 1 } } },
+                { tag: "one term", join: false, keys: ["all"], group: "all", count: 1, when: { all: [one] } }]
+    }
+    function test_aGroupKeepsItsShapeThroughAnEdit(data) {
+        save([rpm("both", "Both high", data.when)])
         const page = settingsOf()
         rowOf(page, 0).clicked()
         const editor = editorOf(page)
         verify(!editor.changed(), "an editor left as it opened reads unchanged")
-        find(editor, "alertJoin_any").clicked()
+        if (data.join)
+            find(editor, "alertJoin_any").clicked()
         find(editor, "alertSave").clicked()
         compare(page.pageKey, "alerts", find(editor, "alertEditorProblem").text)
         const w = stored().conditions[0].when
-        compare(Object.keys(w), ["notes", "any", "x-tool"], "each key in its place")
-        compare(w.notes, "why both")
-        compare(w["x-tool"].v, 1)
-        compare(w.any.length, 2)
-    }
-
-    // A group of one term stays a group: the editor reads it unchanged as
-    // it opened and a Save writes it back as the group
-    function test_aGroupOfOneTermStaysAGroup() {
-        save([rpm("one", "One in a group", { all: [
-                  { signal: ["id:1001"], unit: "RPM", above: 6000 }] })])
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
-        verify(!editor.changed(), "an editor left as it opened reads unchanged")
-        find(editor, "alertSave").clicked()
-        compare(page.pageKey, "alerts", find(editor, "alertEditorProblem").text)
-        const w = stored().conditions[0].when
-        compare(Object.keys(w), ["all"], "still a group")
-        compare(w.all.length, 1)
-    }
-
-    // The sound switch is live and says where it plays
-    function test_theSoundSaysItPlaysOnAndroid() {
-        save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
-        verify(editor.soundBox.enabled, "the switch is live")
-        compare(find(editor, "alertSoundNote").text, "Sound plays on Android.")
+        compare(Object.keys(w), data.keys, "each key in its place")
+        compare(w[data.group].length, data.count)
+        if (data.join) {
+            compare(w.notes, "why both")
+            compare(w["x-tool"].v, 1)
+        }
     }
 
     // A level typed in the display unit is stored in the def's: psi in,
@@ -538,10 +517,6 @@ TestCase {
         compare(find(editor, "alertEditorProblem").text,
                 "The name is too long: it takes 42 bytes, 40 fit, and a letter outside A to Z takes two or more.")
         compare(stored().conditions[0].name, "ø".repeat(20), "the saved file stays")
-    }
-
-    // A key is the name in core's alphabet, numbered past the keys taken
-    function test_aNewKeyIsTheNameNumberedPastTheTaken() {
         compare(ConditionBook.newKey("High revs!", []), "high_revs")
         compare(ConditionBook.newKey("High revs", ["high_revs"]), "high_revs_2")
         compare(ConditionBook.newKey("High revs", ["high_revs", "high_revs_2"]), "high_revs_3")
@@ -621,7 +596,9 @@ TestCase {
             { tag: "no level", options: { from: 0, to: 150, coldBelow: 60 }, comparison: "" },
             { tag: "blank", kind: "blank", options: {}, comparison: "" },
             { tag: "shift lights", kind: "shift-light", options: { from: 0, to: 150, dangerFrom: 115 },
-              comparison: "" }]
+              comparison: "" },
+            { tag: "no range", options: { dangerFrom: 115 }, comparison: "above", at: 115, level: "danger",
+              clearsInDefault: true }]
     }
     function test_aCellsAlertIsItsOwnLevels(data) {
         const doc = DashboardBook.builtIn("desktop")
@@ -650,6 +627,11 @@ TestCase {
         compare(c.when.unit, "°C")
         compare(c.when[data.comparison], data.at)
         compare(c.alert.level, data.level)
+        if (data.clearsInDefault) {
+            const range = DashboardEdit.defaultRange("°C")
+            fuzzyCompare(c.when.clear, 115 - ConditionBook.clearShare * (range.to - range.from), 1e-9)
+            verify(c.when.clear < 115, "it clears inside the level")
+        }
     }
 
     // The draft a gauge opens is named and keyed among the saved alerts, a
@@ -789,25 +771,6 @@ TestCase {
         compare(find(alerts, "alertSaveNote").text,
                 "Imported 1 alert: the change applies when this recording ends.")
         compare(stored().conditions.map(c => c.key), ["one"], "the file is replaced at once")
-    }
-
-    // A gauge with no ends of its own clears inside its unit's default
-    // range, as the cell draws it
-    function test_aGaugesAlertWithNoRangeClearsInsideItsUnitsDefault() {
-        const doc = DashboardBook.builtIn("desktop")
-        doc.pages = [{ name: "Test", cells: [{ kind: "digital", w: 2, h: 4, label: "Coolant",
-                                               refs: ["id:2001"], unit: "°C",
-                                               options: { dangerFrom: 115 } }] }]
-        const page = createTemporaryObject(dashComponent, testCase.Window.window.contentItem)
-        page.doc = doc
-        const asked = []
-        page.alertRequested.connect(c => asked.push(c))
-        page.startEditing()
-        page.select(0)
-        find(page, "panelAlert").clicked()
-        const range = DashboardEdit.defaultRange("°C")
-        fuzzyCompare(asked[0].when.clear, 115 - ConditionBook.clearShare * (range.to - range.from), 1e-9)
-        verify(asked[0].when.clear < 115, "it clears inside the level")
     }
 
     // A cell whose row's unit isn't the one its levels are in has no Alert;

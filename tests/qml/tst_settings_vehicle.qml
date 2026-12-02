@@ -240,24 +240,19 @@ SettingsKit {
         verify(!Bridge.connected, "no session left behind")
     }
 
-    function test_pickingAVehicleFillsItsConnection() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.saveVehicles(VehicleBook.rememberUri(page.vehicles,
-                                                  "elm327://COM6?profile=uds-generic&did=F190"))
-        press(page, "vehicle_none")
-        find(page, "uriField").text = "mock://demo"
-        tap(find(page, "vehicle_v1"))
-        compare(find(page, "uriField").text, "elm327://COM6?profile=uds-generic&did=F190")
-        verify(find(page, "profile_uds-generic").checked, "read back into the row")
-        compare(find(page, "didField").text, "F190")
-    }
-
     // The vehicle a session runs under can't change beneath it, and a
     // mock's session isn't that car's
     function test_aMockSessionLeavesTheVehicleAloneAndLocksTheSection() {
         const page = createPage()
         press(page, "vehicleNew")
+        const kept = "elm327://COM6?profile=uds-generic&did=F190"
+        page.saveVehicles(VehicleBook.rememberUri(page.vehicles, kept))
+        press(page, "vehicle_none")
+        find(page, "uriField").text = "mock://demo"
+        tap(find(page, "vehicle_v1"))
+        compare(find(page, "uriField").text, kept, "picking a vehicle fills its connection")
+        verify(find(page, "profile_uds-generic").checked, "read back into the row")
+        compare(find(page, "didField").text, "F190")
         find(page, "uriField").text = "mock://demo"
         press(page, "connectButton")
         tryVerify(() => Bridge.connected, 5000, "the mock connects")
@@ -265,7 +260,7 @@ SettingsKit {
         verify(!find(page, "vehicle_none").enabled)
         verify(!find(page, "vehicleForgetAll").enabled)
         Bridge.signalModel.toggleSubscribed(0)
-        compare(page.pickedVehicle.uri, "", "a mock's URI isn't kept")
+        compare(page.pickedVehicle.uri, kept, "a mock's URI isn't kept")
         compare(page.pickedVehicle.unplotted, [], "nor its plotting")
         Bridge.signalModel.toggleSubscribed(0)
     }

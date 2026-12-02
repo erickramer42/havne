@@ -17,26 +17,19 @@ LiveViewKit {
         return s
     }
 
+    function rowValue(list, name) {
+        for (let i = 0; i < list.count; ++i) {
+            list.positionViewAtIndex(i, ListView.Contain)
+            const row = list.itemAtIndex(i)
+            if (row && row.name === name)
+                return findChild(row, "valueLabel").text
+        }
+        return "no row " + name
+    }
+
     Component {
         id: sizedPageComponent
         LiveViewPage {}
-    }
-
-    // The chart paints again when the theme changes, so its traces and
-    // chrome take the new palette with no session moving it
-    function test_theChartPaintsAgainOnANewTheme() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const chart = findChild(page, "chart")
-        verify(chart, "the chart is there")
-        tryVerify(() => chart.available, 2000, "the canvas is ready")
-        const spy = createTemporaryObject(spyComponent, testCase, { target: chart })
-        usePalette("nightRed")
-        spy.wait(2000)
-        verify(spy.count >= 1, "painted again for the night theme")
-        const before = spy.count
-        usePalette("nightAmber")
-        tryVerify(() => spy.count > before, 2000, "and again for the amber style")
-        usePalette("dark")
     }
 
     Component {
@@ -50,6 +43,18 @@ LiveViewKit {
     function test_theChartHoldsItsLayoutWhileASessionRuns() {
         const page = createTemporaryObject(pageComponent, testCase)
         const chart = findChild(page, "chart")
+        verify(chart, "the chart is there")
+        // The chart paints again when the theme changes, so its traces and
+        // chrome take the new palette with no session moving it
+        tryVerify(() => chart.available, 2000, "the canvas is ready")
+        const spy = createTemporaryObject(spyComponent, testCase, { target: chart })
+        usePalette("nightRed")
+        spy.wait(2000)
+        verify(spy.count >= 1, "painted again for the night theme")
+        const before = spy.count
+        usePalette("nightAmber")
+        tryVerify(() => spy.count > before, 2000, "and again for the amber style")
+        usePalette("dark")
         verify(chart.holds, "Live's chart holds")
         // A 300 px column shows only under the label cap, 0.4 of the chart
         verify(chart.shownW * 0.4 > 300 + ChartLayout.swatchW + ChartLayout.labelGap,
@@ -307,18 +312,13 @@ LiveViewKit {
         compare(page.chartWindowS, before, "put back as it was")
     }
 
-    function test_colorComesFromTheRow() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const n = Theme.seriesColors.length
-        for (let row = 0; row < 3 * n; ++row)
-            sameColor(page.seriesColor(row), Theme.seriesColors[row % n], "row " + row)
-    }
-
     // Rows within the palette draw solid; past it, rows reuse its colors,
     // and no two rows that share a color share a dash
     function test_dashesTellSharedColorsApart() {
         const page = createTemporaryObject(pageComponent, testCase)
         const n = Theme.seriesColors.length
+        for (let row = 0; row < 3 * n; ++row)
+            sameColor(page.seriesColor(row), Theme.seriesColors[row % n], "row " + row)
         for (let row = 0; row < n; ++row)
             compare(page.seriesDash(row).length, 0, "row " + row + " draws solid")
         for (let a = 0; a < 3 * n; ++a) {
@@ -328,6 +328,8 @@ LiveViewKit {
         }
     }
 
+    // Unplotted, a row's swatch keeps its color as an outline, and the
+    // other rows keep theirs
     function test_swatchesMatchTheirRows() {
         const page = createTemporaryObject(pageComponent, testCase)
         const list = connectMock(page)
@@ -338,13 +340,6 @@ LiveViewKit {
             sameColor(s.border.color, s.trace, "row " + row + " border")
             compare(s.opacity, 1.0)
         }
-    }
-
-    // Unplotted, a row's swatch keeps its color as an outline, and the
-    // other rows keep theirs
-    function test_unplottedRowHasAHollowSwatch() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const list = connectMock(page)
         verify(list.count > 2)
 
         Bridge.signalModel.toggleSubscribed(1)
@@ -588,15 +583,7 @@ LiveViewKit {
         verify(r.ok, r.words)
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem)
         const list = findChild(page, "signalList")
-        const valueOf = name => {
-            for (let i = 0; i < list.count; ++i) {
-                list.positionViewAtIndex(i, ListView.Contain)
-                const row = list.itemAtIndex(i)
-                if (row && row.name === name)
-                    return findChild(row, "valueLabel").text
-            }
-            return "no row " + name
-        }
+        const valueOf = name => rowValue(list, name)
         compare(Bridge.connectSession("replay://" + Harness.replayFixtures
                                       + "/2026-10-25-engine-start?profile=" + r.profiles[0]
                                       + "&speed=max"), "", "the replay connects")
@@ -617,15 +604,7 @@ LiveViewKit {
         compare(Bridge.connectSession(uri), "", uri + " connects")
         const list = findChild(page, "signalList")
         tryCompare(list, "count", 2, 5000)
-        const valueOf = name => {
-            for (let r = 0; r < list.count; ++r) {
-                list.positionViewAtIndex(r, ListView.Contain)
-                const row = list.itemAtIndex(r)
-                if (row && row.name === name)
-                    return findChild(row, "valueLabel").text
-            }
-            return "no row " + name
-        }
+        const valueOf = name => rowValue(list, name)
         tryVerify(() => valueOf("DID F1FE") === "Refused: request out of range (7F 22 31)", 5000,
                   "DID F1FE says it was refused: " + valueOf("DID F1FE"))
         // 0x1234, in the locale's digits

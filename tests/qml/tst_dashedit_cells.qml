@@ -33,21 +33,6 @@ DashEditKit {
         find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
     }
 
-    // CIE L*a*b* distance (the 1976 formula): how far apart two colors look
-    function lab(c) {
-        const lin = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
-        const r = lin(c.r), g = lin(c.g), b = lin(c.b)
-        const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
-        const y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        const z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
-        const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116
-        return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]
-    }
-    function apart(a, b) {
-        const p = lab(a), q = lab(b)
-        return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
-    }
-
     // ---- Change kind
 
     function test_changingAKindKeepsTheSignalRangeZonesAndSteps() {
@@ -132,15 +117,6 @@ DashEditKit {
         compare([c.kind, c.options.from, c.options.to], ["analog", 0, 160], "and leaving keeps it too")
     }
 
-    function test_aBlankCellHasNoChangeKind() {
-        const page = pageOf({}, docOf([{ kind: "blank", w: 2, h: 4, refs: [] }, cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        verify(!find(page, "panelKind").visible)
-        press(find(page, "dashCell_0_1"))
-        verify(find(page, "panelKind").visible)
-    }
-
     function test_theKindListBacksOutWithNoChange() {
         const page = pageOf({}, docOf([cellOf("A")]))
         const before = JSON.stringify(page.doc)
@@ -190,17 +166,14 @@ DashEditKit {
         verify(outline.visible, "an outline in edit mode")
         verify(!find(cell, "unknownKind").visible, "it isn't an unknown kind")
         verify(!find(cell, "gauge").item.Accessible.ignored, "announced where it's drawn")
+        compare(find(cell, "cellRemove").Accessible.name, "Remove blank cell")
+        compare(find(find(page, "dashCell_0_1"), "cellRemove").Accessible.name, "Remove B")
+        press(find(page, "dashCell_0_0"))
+        verify(!find(page, "panelKind").visible, "a blank has no Change kind")
+        press(find(page, "dashCell_0_1"))
+        verify(find(page, "panelKind").visible)
         page.stopEditing()
         verify(find(cell, "gauge").item.Accessible.ignored, "not announced where it isn't")
-    }
-
-    // A blank cell has no label: its Remove says what it removes
-    function test_aBlankCellsRemoveNamesTheCell() {
-        const blank = { kind: "blank", w: 2, h: 4, refs: [] }
-        const page = pageOf({}, docOf([blank, cellOf("B")]))
-        page.startEditing()
-        compare(find(find(page, "dashCell_0_0"), "cellRemove").Accessible.name, "Remove blank cell")
-        compare(find(find(page, "dashCell_0_1"), "cellRemove").Accessible.name, "Remove B")
     }
 
     // Outside edit mode a blank cell has nothing to hold

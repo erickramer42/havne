@@ -72,12 +72,9 @@ TestCase {
         verify(Math.abs(actual - expected) <= tolerance, what + ": " + actual + ", expected " + expected)
     }
 
-    function test_theFaceIsTheTextFaceNotMono() {
-        compare(typeof Theme.fontFamily, "string")
-        verify(Theme.fontFamily !== Theme.monoFamily)
-    }
-
     function test_digitsKeepOneWidthWhateverTheValue() {
+        compare(typeof Theme.fontFamily, "string")
+        verify(Theme.fontFamily !== Theme.monoFamily, "the face is the text face, not mono")
         const c = chartAt(360, 220)
         const w = widthOf(c, "0000.0")
         for (const t of ["1111.1", "8888.8", "5050.5", "9179.4"])

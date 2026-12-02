@@ -355,12 +355,8 @@ TEST(BridgeTest, WindowThemeAsksTheLooksSchemeAndWarnsOfAColorItCannotFollow)
             << "a property that never notifies: "
             << g_themeWarnings[1].toStdString();
     }
-}
-
-// A light look's page gets dark bar icons and the Light scheme; Dark and
-// the night palettes keep light ones. The line is HSL lightness 0.5
-TEST(BridgeTest, WindowThemeLightBarsFollowTheBackground)
-{
+    // A light look's page gets dark bar icons and the Light scheme; Dark and
+    // the night palettes keep light ones. The line is HSL lightness 0.5
     for (const char* dark : {"#141416", "#0d0a07", "#080404", "#7f7f7f"}) {
         EXPECT_FALSE(WindowTheme::lightBars(QColor(QLatin1String(dark))))
             << dark;

@@ -23,17 +23,12 @@ TestCase {
         return Object.assign({ obd2: true, count: 0, own: 0, replacedNames: [], mine: false }, props)
     }
 
-    function test_aRowOnNoBaseCountsItsSignals() {
+    function test_aRowSaysWhatItReads() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         verify(page, "Settings loads")
         compare(page.picksPart.rowReads(row({ obd2: false, count: 1 })), "1 signal")
         compare(page.picksPart.rowReads(row({ obd2: false, count: 3, mine: true })), "3 signals · yours")
         compare(page.picksPart.rowReads(row({ obd2: false, count: 2, talks: true })), "2 signals · talks to modules")
-    }
-
-    function test_aRowOnObd2SaysWhatItAddsAndWhatItReplaces() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        verify(page, "Settings loads")
         compare(page.picksPart.rowReads(row({ own: 1 })), "obd2 + 1 signal")
         compare(page.picksPart.rowReads(row({ own: 4, mine: true })), "obd2 + 4 signals · yours")
         compare(page.picksPart.rowReads(row({ replacedNames: ["Boost"] })), "obd2, Boost replaced")

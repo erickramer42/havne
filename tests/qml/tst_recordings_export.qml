@@ -315,13 +315,9 @@ profile  raw
         verify(!find(panel, "exportFormat_csv").enabled)
         verify(find(panel, "exportNoValues").visible)
         verify(find(panel, "exportGo").enabled)
-    }
-
-    function test_aRecordingOfValuesAloneHasNoPcapng() {
-        const page = openEarlyViewer()
-        const panel = openExport(page)
-        verify(!find(panel, "exportFormat_pcapng").visible, "pull-early has no frames.csv")
-        verify(find(panel, "exportFormat_folder").visible)
+        const values = openExport(openEarlyViewer())
+        verify(!find(values, "exportFormat_pcapng").visible, "a recording of values alone has no frames.csv")
+        verify(find(values, "exportFormat_folder").visible)
     }
 
     function test_aDecodedViewSaysTheCsvIsAsRecorded() {
