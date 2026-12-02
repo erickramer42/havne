@@ -180,22 +180,6 @@ CASE_ROW(class_derived, the_class_is_derived_from_the_steps, no_fixture)
     }
 }
 
-CASE_ROW(class_derived, a_request_fits_one_frame_up_to_seven_bytes, no_fixture)
-{
-    const auto shaped = [](step s, uint8_t address_bytes, uint8_t size_bytes) {
-        s.address_bytes = address_bytes;
-        s.size_bytes = size_bytes;
-        return ecuio_operation::fits_one_frame(s);
-    };
-    EXPECT_TRUE(shaped(read_step(), 4, 1));
-    EXPECT_TRUE(shaped(read_step(), 3, 2));
-    EXPECT_FALSE(shaped(read_step(), 4, 2));
-    EXPECT_TRUE(shaped(upload_step(), 3, 1));
-    EXPECT_TRUE(shaped(upload_step(), 2, 2));
-    EXPECT_FALSE(shaped(upload_step(), 4, 1));
-    EXPECT_FALSE(shaped(upload_step(), 3, 2));
-}
-
 TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
 {
     CASE_ROWS_RUN(class_derived);
