@@ -659,8 +659,10 @@ default, so a GCC or Clang warning in first-party code fails the job
 off unless the variable is set (`export HAVNE_WARNINGS_AS_ERRORS=ON`
 before the first configure, or `-DHAVNE_WARNINGS_AS_ERRORS=ON`). A
 warning that is wrong for one line gets a pragma there with the reason,
-never a flag for the whole tree. MSVC isn't gated: `scripts/verify.sh`
-prints the count per build step; keep it at 0.
+never a flag for the whole tree. MSVC fails only on an unused internal
+function (C4505 and C5245 as errors, so Windows catches what GCC's and
+Clang's `-Wunused-function` reject); `scripts/verify.sh` prints the
+warning count per build step: keep it at 0.
 
 **Formatting:** `.clang-format` (clang-format 13 or later) describes
 the house style. The tree wasn't reformatted when it was added, so
