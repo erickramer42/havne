@@ -30,6 +30,8 @@
 #include <QUrl>
 #include <QWindow>
 #include <QtQuickTest>
+#include <QtGui/qtestsupport_gui.h>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <ecuio/plugin.h>
 
@@ -182,19 +184,29 @@ public:
                    : QString();
     }
 
-    // A left click on item at (x, y), its press stamped stampMs and its
-    // release a millisecond later, delivered at once. Qt Quick Test's own
-    // clicks add the double-click interval to their stamps after each
-    // release; with these, two clicks stamped close can arrive a slow
-    // frame apart, as a phone's taps do behind one
+    // A click (a tap with touch) at (x, y) stamped stampMs, its release a
+    // millisecond later, delivered at once: two stamped close can arrive a
+    // slow frame apart, as a phone's taps do
     Q_INVOKABLE void clickStamped(QQuickItem* item, qreal x, qreal y,
-                                  int stampMs)
+                                  int stampMs, bool touch = false)
     {
         QQuickWindow* window = item ? item->window() : nullptr;
         if (!window)
             return;
         const QPointF at = item->mapToScene(QPointF(x, y));
         const QPointF global = window->mapToGlobal(at);
+        if (touch) {
+            static QPointingDevice* device = QTest::createTouchDevice();
+            QWindowSystemInterface::TouchPoint point;
+            point.area = QRectF(global.x() - 2, global.y() - 2, 4, 4);
+            for (auto s : {QEventPoint::Pressed, QEventPoint::Released}) {
+                point.state = s;
+                QWindowSystemInterface::handleTouchEvent<
+                    QWindowSystemInterface::SynchronousDelivery>(
+                    window, ulong(stampMs++), device, {point});
+            }
+            return;
+        }
         qt_handleMouseEvent(window, at, global, Qt::LeftButton, Qt::LeftButton,
                             QEvent::MouseButtonPress, Qt::NoModifier, stampMs);
         qt_handleMouseEvent(window, at, global, Qt::NoButton, Qt::LeftButton,

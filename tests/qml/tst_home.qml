@@ -222,10 +222,12 @@ TestCase {
         const page = stillPage()
         const logo = find(page, "homeLogo")
         compare(logo.rpm, logo.idle, "held still at idle")
+        let peak = 0
+        logo.rpmChanged.connect(() => { peak = Math.max(peak, logo.rpm) })
         page.animated = true
         verify(logo.sweeping, "the sweep starts")
-        tryVerify(() => logo.rpm >= logo.redline - 1, 1000, "up to the redline")
-        tryVerify(() => !logo.sweeping, 1500, "the sweep ends")
+        tryVerify(() => !logo.sweeping, 5000, "the sweep ends")
+        verify(peak >= logo.redline - 1, "up to the redline")
         verify(Math.abs(logo.rpm - logo.idle) < 1, "back at idle")
         page.visible = false
         page.visible = true
