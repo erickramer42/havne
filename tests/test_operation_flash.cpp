@@ -143,7 +143,7 @@ TEST(OperationFlashTest, EachSectorIsErasedWrittenAndTheWholeChecked)
     Wire w;
     ecuio_operation::flash_begin(w.r, p, kFlashWireMost, nullptr);
     EXPECT_EQ(w.r.chosen, 2u);
-    EXPECT_EQ(ecuio_operation::flash_bytes(w.r), 2u * kSector);
+    EXPECT_EQ(w.r.sectors[0].bytes + w.r.sectors[1].bytes, 2u * kSector);
     ASSERT_EQ(w.next(), erase_of(kBase, kSector));
     EXPECT_EQ(w.journals, 1u) << "the journal goes before the first erase";
     EXPECT_FALSE(w.r.floor);
@@ -380,7 +380,7 @@ TEST(OperationFlashTest, OnlyTheSectorsThatDifferAreWritten)
     ecuio_operation::flash_begin(w.r, p, kFlashWireMost, current.data());
     ASSERT_EQ(w.r.chosen, 1u);
     EXPECT_EQ(w.r.sectors[0].address, kBase + kSector);
-    EXPECT_EQ(ecuio_operation::flash_bytes(w.r), uint64_t{kSector});
+    EXPECT_EQ(w.r.sectors[0].bytes, uint64_t{kSector});
     EXPECT_EQ(w.next(), erase_of(kBase + kSector, kSector));
 
     Wire whole;
