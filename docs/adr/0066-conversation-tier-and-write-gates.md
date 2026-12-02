@@ -2878,6 +2878,66 @@ a `7F 14 78` waited out. So:
   | The closing's order | Meaning | The run's own module polled back before any clear, 2 s after a functional `04`, every module's clear in turn, then the read-backs |
   | A functional `04` after a modules clear | Meaning | A manifest listing it is refused at the load |
 
+**Note (2026-12-01): the modules beside the run's are left to S3, and read before the clear.**
+Two dumps on a vehicle ended with chassis codes that no clear in the
+closing took (an ABS code still failing 38 s after its clear) and an
+engine code that took an engine-running clear. Both closings asked every
+module beside the run's a physical `10 01` within half a second of the
+routine, while the run's module restarted out of its bootloader for about
+6.6 s: the chassis was back in its default session, monitoring a silent
+powertrain. A passive capture of a commercial datalogger's close of the
+same vehicle asks those modules nothing: they leave the burst's session
+by S3, after the run's module is back. So:
+
+- **The modules beside the run's go passive.** A module a burst's `10 82`
+  may hold gets no `10 01`; it returns by S3 after the last functional
+  `3E 80` (`kClosingS3FloorUs`, 16 s, that vehicle's).
+- **The run's module is polled to the floor.** Its `10 01` goes every
+  0.5 s until it answers and the floor has passed, so a restart after an
+  early `50 01` is seen; the ceiling (`closing_settle_ms`) ends the poll,
+  and a cancel ends it once the module has answered.
+- **A run's module that never came back stops the closing.** If its last
+  `10 01` is unanswered at the ceiling, no read and no clear goes to any
+  module: one line, `run closing  <rx>  10 01  never came back: nothing
+  read or cleared: <rx> ...`, names the modules left as they were, and
+  the run's end words say "the closing: <rx> never came back, so no module
+  was read or cleared: turn the ignition off and on, then clear the
+  codes".
+- **No clear before the floor.** With a burst in the plan the first clear
+  step (a functional `04` or a `14`) waits for the later of the run's
+  module's answer and the floor, a cancel included; each `14` then goes
+  after the previous module's `54`, as before.
+- **Read before the clear.** Once the wake ends, every module the closing
+  clears (every module for a modules step or a functional clear, else the
+  run's own) is asked `19 02 AF` once, in module order, before any clear;
+  each writes `run closing  <rx>  19 02 AF  before the clear:
+  <codes>|no codes|refused XX|unanswered|unsent|not opened|skipped`. An
+  unsent read goes again 0.5 s later, three at most. A cancel, a ceiling
+  that passes during the reads, or 10 s of reads (`kClosingLookBudgetUs`)
+  skips the rest, never the clears; a ceiling already past when the reads
+  begin (one under the 16 s floor) doesn't. A car run thus says which
+  codes were there before the closing touched them. Nothing is judged on
+  it.
+- **SocketCAN** writes the run's lines to standard error (`socketcan: run
+  closing ...`), as it does the probe's: it keeps no session log.
+- **The transport's run lines** hold `2 * ECUIO_MAX_CHANNELS + 8`, room
+  for the read and the clear of every module.
+- **The bench** (`tests/session_operation_support.h`) holds each module
+  beside in the burst's session until its S3 (16 s) or a `10 01`;
+  `restart_ms` keeps the run's module silent from the leave, and
+  `beside_live_in_silence` is the fault: a module back in default while
+  the run's module is silent. The old order (a `10 01` beside at once)
+  trips it; the passive close doesn't, unless the restart outlasts the
+  S3, which no tester request can prevent.
+- **Not proven by the sim:** that the codes go. Only real modules show
+  it; the next vehicle run's `19 02`s before the clear say whether a code
+  predates the closing.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
+  | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
@@ -3017,3 +3077,14 @@ and Python do, through the public dump calls alone.
   identical; 3 when any doesn't, with a stderr line naming it. No ABI
   change: everything it shows is in `ecuio_dump_info_t` and
   `ecuio_dump_range_t`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`WamrBuildTest.AStartFunctionRunsAtInstantiateBeforeAnyLimitIsSet` is
+part of `WamrBuildTest.TheLimitCountsEveryInstruction`;
+`WamrBuildTest.AModulesMemoryComesFromTheAllocatorAsGiven` is part of
+`WamrBuildTest.TheLimitCountsEveryInstruction`;
+`SandboxTest.NothingAModuleDoesPrints` is part of
+`SandboxTest.AnExportedMallocAndFreeAreNeverRun`;
+`SandboxTest.AnInstructionTheBudgetCantCountIsRefused` is part of
+`SandboxTest.ABranchToABlockAlreadyFoundCostsNothing`.

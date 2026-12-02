@@ -79,46 +79,48 @@ void upload_code(Node& n)
 
 TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)
 {
-    Node n = kernel_node();
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x7F))
-        << "the loader has no read of its own";
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)), nrc(0x35, 0x7F));
-    EXPECT_EQ(n.ask(read_of(ECUIO_SIM_MEMORY_ADDRESS, 16))[0], 0x63)
-        << "region A is no helper's";
-    n.s.security.unlocked = 0;
-    EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x33))
-        << "the lock is judged first";
-    n.s.security.unlocked = 1;
-    Bytes cut = read_of(kCode, 16);
-    cut.pop_back();
-    EXPECT_EQ(n.ask(cut), nrc(0x23, 0x13)) << "and the length before it";
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    EXPECT_EQ(n.ask(read_of(kCode, 16)).size(), 17u)
-        << "through the helper, the code reads";
-    upload_code(n);
-    EXPECT_TRUE(n.s.kernel.running) << "it stays for the second pass";
-    upload_code(n);
-}
+    {
+        SCOPED_TRACE("a bare read of the code waits for the helper");
+        Node n = kernel_node();
+        EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x7F))
+            << "the loader has no read of its own";
+        EXPECT_EQ(n.ask(upload_of(kCode, 16)), nrc(0x35, 0x7F));
+        EXPECT_EQ(n.ask(read_of(ECUIO_SIM_MEMORY_ADDRESS, 16))[0], 0x63)
+            << "region A is no helper's";
+        n.s.security.unlocked = 0;
+        EXPECT_EQ(n.ask(read_of(kCode, 16)), nrc(0x23, 0x33))
+            << "the lock is judged first";
+        n.s.security.unlocked = 1;
+        Bytes cut = read_of(kCode, 16);
+        cut.pop_back();
+        EXPECT_EQ(n.ask(cut), nrc(0x23, 0x13)) << "and the length before it";
+        start_helper([&](const Bytes& q) { return n.ask(q); });
+        EXPECT_EQ(n.ask(read_of(kCode, 16)).size(), 17u)
+            << "through the helper, the code reads";
+        upload_code(n);
+        EXPECT_TRUE(n.s.kernel.running) << "it stays for the second pass";
+        upload_code(n);
+    }
+    {
+        SCOPED_TRACE("a silent helper answers nothing once started");
+        ecuio_sim_kernel_faults f;
+        f.silent = true;
+        Node n = kernel_node(f);
+        start_helper([&](const Bytes& q) { return n.ask(q); });
+        EXPECT_EQ(n.ask(upload_of(kCode, 16)), Bytes{});
+        EXPECT_TRUE(n.handled);
+        EXPECT_EQ(n.ask({0x3E, 0x00}), Bytes{});
 
-TEST(SimKernelTest, ASilentHelperAnswersNothingOnceStarted)
-{
-    ecuio_sim_kernel_faults f;
-    f.silent = true;
-    Node n = kernel_node(f);
-    start_helper([&](const Bytes& q) { return n.ask(q); });
-    EXPECT_EQ(n.ask(upload_of(kCode, 16)), Bytes{});
-    EXPECT_TRUE(n.handled);
-    EXPECT_EQ(n.ask({0x3E, 0x00}), Bytes{});
-
-    ecuio_sim_kernel_faults aging;
-    aging.life_ms = 2000;
-    Node a = kernel_node(aging);
-    start_helper([&](const Bytes& q) { return a.ask(q); });
-    a.now += int64_t{aging.life_ms} * 1000 - 1;
-    EXPECT_EQ(a.ask(upload_of(kCode, 16)), (Bytes{0x75, 0x20, 0x04, 0x02}));
-    a.now += 1;
-    EXPECT_EQ(a.ask({0x36, 0x01}), Bytes{}) << "its life is over";
-    EXPECT_EQ(a.ask({0x10, 0x01}).at(0), 0x50) << "the module's own stack";
+        ecuio_sim_kernel_faults aging;
+        aging.life_ms = 2000;
+        Node a = kernel_node(aging);
+        start_helper([&](const Bytes& q) { return a.ask(q); });
+        a.now += int64_t{aging.life_ms} * 1000 - 1;
+        EXPECT_EQ(a.ask(upload_of(kCode, 16)), (Bytes{0x75, 0x20, 0x04, 0x02}));
+        a.now += 1;
+        EXPECT_EQ(a.ask({0x36, 0x01}), Bytes{}) << "its life is over";
+        EXPECT_EQ(a.ask({0x10, 0x01}).at(0), 0x50) << "the module's own stack";
+    }
 }
 
 TEST(SimKernelTest, AFunctionalQuieterAndKeepAliveAreTakenUnanswered)

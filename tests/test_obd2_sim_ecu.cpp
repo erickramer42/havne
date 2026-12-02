@@ -120,214 +120,218 @@ double drive_value(const std::vector<uint8_t>& reply, uint16_t id)
 
 } // namespace
 
-// values=drive: each PID through the obd2 set's own def reads the drive
-// cycle's value, to its resolution, while the car moves
 TEST(SimEcuTest, DriveValuesAreTheDriveCyclesThroughTheObd2Defs)
 {
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    // 60 s in: off the cold start, pulling through the gears
-    for (int i = 0; i < 1200; ++i) {
-        ecuio_sim_tick(e);
+    {
+        SCOPED_TRACE("drive values are the drive cycles through the obd2 defs");
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
+        for (int i = 0; i < 1200; ++i) {
+            ecuio_sim_tick(e);
+        }
+        const ecuio_mock::DriveCycle& car = e.car;
+        ASSERT_TRUE(car.running);
+        ASSERT_GT(car.speed_kmh, 1.0f);
+        EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID),
+                    car.rpm, 0.25);
+        EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0D}), ECUIO_OBD2_SIG_SPEED_ID),
+                    car.speed_kmh, 0.5);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x04}), ECUIO_OBD2_SIG_ENGINE_LOAD_ID),
+            car.load_pct, 0.2);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x05}), ECUIO_OBD2_SIG_COOLANT_TEMP_ID),
+            car.coolant_c, 0.5);
+        EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0F}), ECUIO_OBD2_SIG_IAT_ID),
+                    car.iat_c, 0.5);
+        EXPECT_NEAR(drive_value(ask(e, {0x01, 0x10}), ECUIO_OBD2_SIG_MAF_ID),
+                    car.maf_gs, 0.005);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x11}), ECUIO_OBD2_SIG_THROTTLE_ID),
+            car.throttle_pct, 0.2);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x5C}), ECUIO_OBD2_SIG_OIL_TEMP_ID),
+            car.oil_c, 0.5);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x42}), ECUIO_OBD2_SIG_BATTERY_V_ID),
+            car.battery_v, 0.001);
+        EXPECT_GT(car.battery_v, 13.5f) << "charging";
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x0B}), ECUIO_OBD2_PID_SIG_ID(0x0B, 0)),
+            car.map_kpa, 0.5);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x44}), ECUIO_OBD2_PID_SIG_ID(0x44, 0)),
+            car.commanded_lambda, 0.0001);
+        EXPECT_NEAR(
+            drive_value(ask(e, {0x01, 0x33}), ECUIO_OBD2_PID_SIG_ID(0x33, 0)),
+            car.baro_kpa, 0.5);
+        const std::vector<uint8_t> run = ask(e, {0x01, 0x1F});
+        ASSERT_EQ(run.size(), 4u);
+        EXPECT_NEAR((run[2] << 8) | run[3], e.engine_s, 1.0);
+        EXPECT_GT(e.engine_s, 30.0f);
+        const std::vector<uint8_t> lambda = ask(e, {0x01, 0x24});
+        ASSERT_EQ(lambda.size(), 6u);
+        EXPECT_NEAR(((lambda[2] << 8) | lambda[3]) * 2.0 / 65536.0, car.lambda,
+                    0.0001);
+        EXPECT_EQ(ask(e, {0x01, 0x46}), (std::vector<uint8_t>{0x41, 0x46, 60}));
+        const double before =
+            drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID);
+        for (int i = 0; i < 100; ++i) {
+            ecuio_sim_tick(e);
+        }
+        EXPECT_NE(drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID),
+                  before);
     }
-    const ecuio_mock::DriveCycle& car = e.car;
-    ASSERT_TRUE(car.running);
-    ASSERT_GT(car.speed_kmh, 1.0f);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID),
-                car.rpm, 0.25);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0D}), ECUIO_OBD2_SIG_SPEED_ID),
-                car.speed_kmh, 0.5);
-    EXPECT_NEAR(
-        drive_value(ask(e, {0x01, 0x04}), ECUIO_OBD2_SIG_ENGINE_LOAD_ID),
-        car.load_pct, 0.2);
-    EXPECT_NEAR(
-        drive_value(ask(e, {0x01, 0x05}), ECUIO_OBD2_SIG_COOLANT_TEMP_ID),
-        car.coolant_c, 0.5);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x0F}), ECUIO_OBD2_SIG_IAT_ID),
-                car.iat_c, 0.5);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x10}), ECUIO_OBD2_SIG_MAF_ID),
-                car.maf_gs, 0.005);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x11}), ECUIO_OBD2_SIG_THROTTLE_ID),
-                car.throttle_pct, 0.2);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x5C}), ECUIO_OBD2_SIG_OIL_TEMP_ID),
-                car.oil_c, 0.5);
-    EXPECT_NEAR(drive_value(ask(e, {0x01, 0x42}), ECUIO_OBD2_SIG_BATTERY_V_ID),
-                car.battery_v, 0.001);
-    EXPECT_GT(car.battery_v, 13.5f) << "charging";
-    EXPECT_NEAR(
-        drive_value(ask(e, {0x01, 0x0B}), ECUIO_OBD2_PID_SIG_ID(0x0B, 0)),
-        car.map_kpa, 0.5);
-    EXPECT_NEAR(
-        drive_value(ask(e, {0x01, 0x44}), ECUIO_OBD2_PID_SIG_ID(0x44, 0)),
-        car.commanded_lambda, 0.0001);
-    EXPECT_NEAR(
-        drive_value(ask(e, {0x01, 0x33}), ECUIO_OBD2_PID_SIG_ID(0x33, 0)),
-        car.baro_kpa, 0.5);
-    // run time since start, lambda and ambient by J1979's scaling
-    const std::vector<uint8_t> run = ask(e, {0x01, 0x1F});
-    ASSERT_EQ(run.size(), 4u);
-    EXPECT_NEAR((run[2] << 8) | run[3], e.engine_s, 1.0);
-    EXPECT_GT(e.engine_s, 30.0f);
-    const std::vector<uint8_t> lambda = ask(e, {0x01, 0x24});
-    ASSERT_EQ(lambda.size(), 6u);
-    EXPECT_NEAR(((lambda[2] << 8) | lambda[3]) * 2.0 / 65536.0, car.lambda,
-                0.0001);
-    EXPECT_EQ(ask(e, {0x01, 0x46}), (std::vector<uint8_t>{0x41, 0x46, 60}));
-    // the values move: rpm over the next 5 s
-    const double before =
-        drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID);
-    for (int i = 0; i < 100; ++i) {
+    {
+        SCOPED_TRACE("the key on with the engine stopped");
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
         ecuio_sim_tick(e);
+        EXPECT_EQ(ask(e, {0x01, 0x0C}),
+                  (std::vector<uint8_t>{0x41, 0x0C, 0, 0}));
+        const uint16_t mv = ecuio_mock::clamp_u16(e.car.battery_v * 1000.0f);
+        EXPECT_EQ(
+            ask(e, {0x01, 0x42}),
+            (std::vector<uint8_t>{0x41, 0x42, static_cast<uint8_t>(mv >> 8),
+                                  static_cast<uint8_t>(mv)}));
+        EXPECT_LT(e.car.battery_v, 13.0f) << "the battery's own";
+        EXPECT_EQ(ask(e, {0x01, 0x1F}),
+                  (std::vector<uint8_t>{0x41, 0x1F, 0, 0}));
     }
-    EXPECT_NE(drive_value(ask(e, {0x01, 0x0C}), ECUIO_OBD2_SIG_RPM_ID), before);
 }
 
-// The key on, the engine stopped: 0 rpm, the battery's voltage, no run
-// time
-TEST(SimEcuTest, TheKeyOnWithTheEngineStopped)
+TEST(SimEcuTest, IdentificationDiagnosticsAndRefusals)
 {
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    ecuio_sim_tick(e);
-    EXPECT_EQ(ask(e, {0x01, 0x0C}), (std::vector<uint8_t>{0x41, 0x0C, 0, 0}));
-    const uint16_t mv = ecuio_mock::clamp_u16(e.car.battery_v * 1000.0f);
-    EXPECT_EQ(ask(e, {0x01, 0x42}),
-              (std::vector<uint8_t>{0x41, 0x42, static_cast<uint8_t>(mv >> 8),
-                                    static_cast<uint8_t>(mv)}));
-    EXPECT_LT(e.car.battery_v, 13.0f) << "the battery's own";
-    EXPECT_EQ(ask(e, {0x01, 0x1F}), (std::vector<uint8_t>{0x41, 0x1F, 0, 0}));
+    {
+        SCOPED_TRACE("identification and refusals");
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
+        std::vector<uint8_t> vin = ask(e, {0x09, 0x02});
+        ASSERT_EQ(vin.size(), 20u);
+        EXPECT_EQ(std::string(vin.begin() + 3, vin.end()),
+                  ECUIO_SIM_DEFAULT_VIN);
+        EXPECT_EQ(vin[2], 0x01);
+        const std::vector<uint8_t> name = ask(e, {0x09, 0x0A});
+        ASSERT_EQ(name.size(), 23u);
+        EXPECT_EQ(std::string(reinterpret_cast<const char*>(name.data()) + 3),
+                  "ECM-HavneSim");
+        EXPECT_EQ(ask(e, {0x09, 0x00}),
+                  (std::vector<uint8_t>{0x49, 0x00, 0x40, 0x40, 0x00, 0x00}));
+        EXPECT_EQ(ask(e, {0x09, 0x04}),
+                  (std::vector<uint8_t>{0x7F, 0x09, 0x12}));
+        EXPECT_EQ(ask(e, {0x22, 0xF1, 0x90}),
+                  (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
+        EXPECT_EQ(ask(e, {0x10, 0x03}),
+                  (std::vector<uint8_t>{0x7F, 0x10, 0x11}));
+        EXPECT_EQ(ask(e, {0x01, 0x12}),
+                  (std::vector<uint8_t>{0x7F, 0x01, 0x12}));
+        EXPECT_TRUE(ask(e, {0x01, 0x12}, true).empty());
+        EXPECT_TRUE(ask(e, {0x10, 0x03}, true).empty());
+        EXPECT_EQ(ask(e, {0x01, 0x0D}, true).size(), 3u) << "a positive one is";
+        ecuio_sim_config c;
+        char why[256];
+        ASSERT_EQ(ecuio_sim_parse_uri("mock://x?vin=1FAFAKE10M0000001", &c, why,
+                                      sizeof why),
+                  ecuio_sim_uri_result::ok);
+        e.config = c;
+        vin = ask(e, {0x09, 0x02});
+        EXPECT_EQ(std::string(vin.begin() + 3, vin.end()), "1FAFAKE10M0000001");
+    }
+    {
+        SCOPED_TRACE("the diagnostics are the mocks and a clear clears them");
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
+        EXPECT_EQ(ask(e, {0x03}),
+                  (std::vector<uint8_t>{0x43, 0x03, 0x03, 0x01, 0x04, 0x20,
+                                        0xC1, 0x00}));
+        EXPECT_EQ(ask(e, {0x07}).size(), 8u);
+        EXPECT_EQ(ask(e, {0x0A}),
+                  (std::vector<uint8_t>{0x4A, 0x01, 0x04, 0x20}));
+        EXPECT_EQ(ask(e, {0x01, 0x01}),
+                  (std::vector<uint8_t>{0x41, 0x01, 0x83, 0x07, 0xE5, 0x00}));
+        EXPECT_EQ(ask(e, {0x02, 0x02, 0x00}),
+                  (std::vector<uint8_t>{0x42, 0x02, 0x00, 0x03, 0x01}));
+        EXPECT_EQ(ask(e, {0x02, 0x0C, 0x01}),
+                  (std::vector<uint8_t>{0x7F, 0x02, 0x12}));
+        EXPECT_EQ(ask(e, {0x01, 0x31}),
+                  (std::vector<uint8_t>{0x41, 0x31, 0x04, 0xD2}));
+        EXPECT_EQ(ask(e, {0x04}), (std::vector<uint8_t>{0x44}));
+        EXPECT_TRUE(e.cleared);
+        EXPECT_EQ(ask(e, {0x03}), (std::vector<uint8_t>{0x43, 0x00}));
+        EXPECT_EQ(ask(e, {0x0A}),
+                  (std::vector<uint8_t>{0x4A, 0x01, 0x04, 0x20}))
+            << "permanent codes stay";
+        EXPECT_EQ(ask(e, {0x01, 0x01}),
+                  (std::vector<uint8_t>{0x41, 0x01, 0x00, 0x07, 0xE5, 0xE5}));
+        EXPECT_EQ(ask(e, {0x01, 0x31}),
+                  (std::vector<uint8_t>{0x41, 0x31, 0, 0}));
+        EXPECT_EQ(ask(e, {0x02, 0x0C, 0x00}),
+                  (std::vector<uint8_t>{0x7F, 0x02, 0x12}));
+    }
 }
 
-// Each mode's bitmaps list exactly the PIDs it answers, and chain
 TEST(SimEcuTest, TheBitmapsListWhatEachModeAnswers)
 {
-    for (ecuio_sim_values values :
-         {ecuio_sim_values::drive, ecuio_sim_values::canned}) {
-        ecuio_sim_ecu e = sim_of(values);
-        int listed = 0;
-        for (unsigned base = 0; base <= 0xE0; base += 0x20) {
-            const std::vector<uint8_t> b =
-                ask(e, {0x01, static_cast<uint8_t>(base)});
-            if (b.size() != 6) {
-                // a bitmap the chain doesn't reach is refused
-                EXPECT_EQ(b, (std::vector<uint8_t>{0x7F, 0x01, 0x12})) << base;
-                continue;
+    {
+        SCOPED_TRACE("the bitmaps list what each mode answers");
+        for (ecuio_sim_values values :
+             {ecuio_sim_values::drive, ecuio_sim_values::canned}) {
+            ecuio_sim_ecu e = sim_of(values);
+            int listed = 0;
+            for (unsigned base = 0; base <= 0xE0; base += 0x20) {
+                const std::vector<uint8_t> b =
+                    ask(e, {0x01, static_cast<uint8_t>(base)});
+                if (b.size() != 6) {
+                    EXPECT_EQ(b, (std::vector<uint8_t>{0x7F, 0x01, 0x12}))
+                        << base;
+                    continue;
+                }
+                for (unsigned k = 1; k <= 32 && base + k <= 0xFF; ++k) {
+                    const uint8_t pid = static_cast<uint8_t>(base + k);
+                    const bool bit =
+                        (b[2 + (k - 1) / 8] & (0x80u >> ((k - 1) % 8))) != 0;
+                    const std::vector<uint8_t> r = ask(e, {0x01, pid});
+                    EXPECT_EQ(bit, r.size() >= 3 && r[0] == 0x41)
+                        << int(values) << " PID " << std::hex << int(pid);
+                    listed += (bit && pid % 0x20 != 0) ? 1 : 0;
+                }
             }
-            for (unsigned k = 1; k <= 32 && base + k <= 0xFF; ++k) {
-                const uint8_t pid = static_cast<uint8_t>(base + k);
-                const bool bit =
-                    (b[2 + (k - 1) / 8] & (0x80u >> ((k - 1) % 8))) != 0;
-                const std::vector<uint8_t> r = ask(e, {0x01, pid});
-                EXPECT_EQ(bit, r.size() >= 3 && r[0] == 0x41)
-                    << int(values) << " PID " << std::hex << int(pid);
-                listed += (bit && pid % 0x20 != 0) ? 1 : 0;
-            }
+            EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 95);
         }
-        EXPECT_EQ(listed, values == ecuio_sim_values::drive ? 22 : 95);
     }
-}
-
-// values=canned: every Service 01 PID answered as the fakes' ECU answers
-// it, refusals included (sim_canned.h mirrors tests/fake_ecu.h)
-TEST(SimEcuTest, CannedValuesAreTheFakesOwn)
-{
-    fake_ecu::reset_diagnostics();
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::canned);
-    for (unsigned pid = 0; pid <= 0xFF; ++pid) {
-        const unsigned char req[2] = {0x01, static_cast<unsigned char>(pid)};
-        unsigned char fake[fake_ecu::kReplyMax];
+    {
+        SCOPED_TRACE("canned values are the fakes own");
+        fake_ecu::reset_diagnostics();
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::canned);
+        for (unsigned pid = 0; pid <= 0xFF; ++pid) {
+            const unsigned char req[2] = {0x01,
+                                          static_cast<unsigned char>(pid)};
+            unsigned char fake[fake_ecu::kReplyMax];
+            size_t n = 0;
+            ASSERT_TRUE(fake_ecu::answer(req, 2, -1, fake, &n));
+            EXPECT_EQ(ask(e, {0x01, static_cast<uint8_t>(pid)}),
+                      std::vector<uint8_t>(fake, fake + n))
+                << std::hex << pid;
+        }
+        const unsigned char clear[1] = {0x04};
+        unsigned char out[fake_ecu::kReplyMax];
         size_t n = 0;
-        ASSERT_TRUE(fake_ecu::answer(req, 2, -1, fake, &n));
-        EXPECT_EQ(ask(e, {0x01, static_cast<uint8_t>(pid)}),
-                  std::vector<uint8_t>(fake, fake + n))
-            << std::hex << pid;
+        ASSERT_TRUE(fake_ecu::answer(clear, 1, -1, out, &n));
+        EXPECT_EQ(ask(e, {0x04}), (std::vector<uint8_t>{0x44}));
+        for (unsigned p : {0x01, 0x21, 0x30, 0x31, 0x41, 0x4D, 0x4E}) {
+            const uint8_t pid = static_cast<uint8_t>(p);
+            const unsigned char req[2] = {0x01, pid};
+            ASSERT_TRUE(fake_ecu::answer(req, 2, -1, out, &n));
+            EXPECT_EQ(ask(e, {0x01, pid}), std::vector<uint8_t>(out, out + n))
+                << std::hex << int(pid);
+        }
+        fake_ecu::reset_diagnostics();
     }
-    // and after a clear
-    const unsigned char clear[1] = {0x04};
-    unsigned char out[fake_ecu::kReplyMax];
-    size_t n = 0;
-    ASSERT_TRUE(fake_ecu::answer(clear, 1, -1, out, &n));
-    EXPECT_EQ(ask(e, {0x04}), (std::vector<uint8_t>{0x44}));
-    for (unsigned p : {0x01, 0x21, 0x30, 0x31, 0x41, 0x4D, 0x4E}) {
-        const uint8_t pid = static_cast<uint8_t>(p);
-        const unsigned char req[2] = {0x01, pid};
-        ASSERT_TRUE(fake_ecu::answer(req, 2, -1, out, &n));
-        EXPECT_EQ(ask(e, {0x01, pid}), std::vector<uint8_t>(out, out + n))
-            << std::hex << int(pid);
+    {
+        SCOPED_TRACE("a pack answers each pid it has");
+        ecuio_sim_ecu e = sim_of(ecuio_sim_values::canned);
+        EXPECT_EQ(ask(e, {0x01, 0x0D, 0x12, 0x05, 0x0C}),
+                  (std::vector<uint8_t>{0x41, 0x0D, 0x00, 0x05, 60, 0x0C, 0x1F,
+                                        0x40}));
+        EXPECT_TRUE(ask(e, {0x01, 0x12, 0x13}).empty());
+        EXPECT_EQ(ask(e, {0x01, 0x7F, 0x0D}).size(), 1u + 14 + 2);
     }
-    fake_ecu::reset_diagnostics();
-}
-
-// The diagnostics are the mock's (the fakes' codes), before and after a
-// clear
-TEST(SimEcuTest, TheDiagnosticsAreTheMocksAndAClearClearsThem)
-{
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    EXPECT_EQ(ask(e, {0x03}), (std::vector<uint8_t>{0x43, 0x03, 0x03, 0x01,
-                                                    0x04, 0x20, 0xC1, 0x00}));
-    EXPECT_EQ(ask(e, {0x07}).size(), 8u);
-    EXPECT_EQ(ask(e, {0x0A}), (std::vector<uint8_t>{0x4A, 0x01, 0x04, 0x20}));
-    EXPECT_EQ(ask(e, {0x01, 0x01}),
-              (std::vector<uint8_t>{0x41, 0x01, 0x83, 0x07, 0xE5, 0x00}));
-    EXPECT_EQ(ask(e, {0x02, 0x02, 0x00}),
-              (std::vector<uint8_t>{0x42, 0x02, 0x00, 0x03, 0x01}));
-    EXPECT_EQ(ask(e, {0x02, 0x0C, 0x01}),
-              (std::vector<uint8_t>{0x7F, 0x02, 0x12}));
-    EXPECT_EQ(ask(e, {0x01, 0x31}),
-              (std::vector<uint8_t>{0x41, 0x31, 0x04, 0xD2}));
-    EXPECT_EQ(ask(e, {0x04}), (std::vector<uint8_t>{0x44}));
-    EXPECT_TRUE(e.cleared);
-    EXPECT_EQ(ask(e, {0x03}), (std::vector<uint8_t>{0x43, 0x00}));
-    EXPECT_EQ(ask(e, {0x0A}), (std::vector<uint8_t>{0x4A, 0x01, 0x04, 0x20}))
-        << "permanent codes stay";
-    EXPECT_EQ(ask(e, {0x01, 0x01}),
-              (std::vector<uint8_t>{0x41, 0x01, 0x00, 0x07, 0xE5, 0xE5}));
-    EXPECT_EQ(ask(e, {0x01, 0x31}), (std::vector<uint8_t>{0x41, 0x31, 0, 0}));
-    EXPECT_EQ(ask(e, {0x02, 0x0C, 0x00}),
-              (std::vector<uint8_t>{0x7F, 0x02, 0x12}));
-}
-
-// Service 09: the VIN the URI gave and the ECU name; the rest refused,
-// and a functional request's refusals unsaid (ISO 14229-1)
-TEST(SimEcuTest, IdentificationAndRefusals)
-{
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::drive);
-    std::vector<uint8_t> vin = ask(e, {0x09, 0x02});
-    ASSERT_EQ(vin.size(), 20u);
-    EXPECT_EQ(std::string(vin.begin() + 3, vin.end()), ECUIO_SIM_DEFAULT_VIN);
-    EXPECT_EQ(vin[2], 0x01);
-    const std::vector<uint8_t> name = ask(e, {0x09, 0x0A});
-    ASSERT_EQ(name.size(), 23u);
-    EXPECT_EQ(std::string(reinterpret_cast<const char*>(name.data()) + 3),
-              "ECM-HavneSim");
-    EXPECT_EQ(ask(e, {0x09, 0x00}),
-              (std::vector<uint8_t>{0x49, 0x00, 0x40, 0x40, 0x00, 0x00}));
-    EXPECT_EQ(ask(e, {0x09, 0x04}), (std::vector<uint8_t>{0x7F, 0x09, 0x12}));
-    EXPECT_EQ(ask(e, {0x22, 0xF1, 0x90}),
-              (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
-    EXPECT_EQ(ask(e, {0x10, 0x03}), (std::vector<uint8_t>{0x7F, 0x10, 0x11}));
-    EXPECT_EQ(ask(e, {0x01, 0x12}), (std::vector<uint8_t>{0x7F, 0x01, 0x12}));
-    EXPECT_TRUE(ask(e, {0x01, 0x12}, true).empty());
-    EXPECT_TRUE(ask(e, {0x10, 0x03}, true).empty());
-    EXPECT_EQ(ask(e, {0x01, 0x0D}, true).size(), 3u) << "a positive one is";
-    ecuio_sim_config c;
-    char why[256];
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://x?vin=1FAFAKE10M0000001", &c, why,
-                                  sizeof why),
-              ecuio_sim_uri_result::ok);
-    e.config = c;
-    vin = ask(e, {0x09, 0x02});
-    EXPECT_EQ(std::string(vin.begin() + 3, vin.end()), "1FAFAKE10M0000001");
-}
-
-// J1979's pack: each PID it has, in the order asked; none, no answer
-TEST(SimEcuTest, APackAnswersEachPidItHas)
-{
-    ecuio_sim_ecu e = sim_of(ecuio_sim_values::canned);
-    EXPECT_EQ(
-        ask(e, {0x01, 0x0D, 0x12, 0x05, 0x0C}),
-        (std::vector<uint8_t>{0x41, 0x0D, 0x00, 0x05, 60, 0x0C, 0x1F, 0x40}));
-    EXPECT_TRUE(ask(e, {0x01, 0x12, 0x13}).empty());
-    // a pack holding run time's 13 bytes is past a Single Frame
-    EXPECT_EQ(ask(e, {0x01, 0x7F, 0x0D}).size(), 1u + 14 + 2);
 }
 
 TEST(SimEcuTest, TheUrisKeysAndRefusals)
@@ -413,47 +417,6 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
               ecuio_sim_uri_result::bad);
 }
 
-// pending: a fault like the others, every Nth reply of its kind, never a
-// bitmap; a module's replies counted on its own counts, apart from the
-// engine ECU's, so its period is its own
-TEST(SimEcuTest, PendingIsEveryNthReplyAndEachModuleCountsItsOwn)
-{
-    ecuio_sim_config c;
-    char why[256] = {};
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?faults=pending:3,late:5", &c, why,
-                                  sizeof why),
-              ecuio_sim_uri_result::ok)
-        << why;
-    EXPECT_EQ(c.faults.pending, 3u);
-    EXPECT_EQ(c.faults.late, 5u);
-    EXPECT_EQ(
-        ecuio_sim_parse_uri("mock://sim?faults=pending:0", &c, why, sizeof why),
-        ecuio_sim_uri_result::bad);
-    ecuio_sim_faults f;
-    f.pending = 3;
-    ecuio_sim_counts e, m;
-    const uint8_t pid[2] = {0x01, 0x0C};
-    const uint8_t bitmap[2] = {0x01, 0x20};
-    const uint8_t did[3] = {0x22, 0xD1, 0x00};
-    std::vector<ecuio_sim_fate> engine, module;
-    for (int i = 0; i < 3; ++i) {
-        EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
-                  ecuio_sim_fate::intact);
-        engine.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
-    }
-    module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
-    module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
-    module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
-    const std::vector<ecuio_sim_fate> third = {ecuio_sim_fate::intact,
-                                               ecuio_sim_fate::intact,
-                                               ecuio_sim_fate::pending};
-    EXPECT_EQ(engine, third);
-    EXPECT_EQ(module, third) << "the module's own third reply, not the "
-                                "engine ECU's sixth";
-    EXPECT_EQ(e.singles, 3u);
-    EXPECT_EQ(m.singles, 3u);
-}
-
 namespace {
 
 std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
@@ -468,73 +431,112 @@ std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
 
 } // namespace
 
-// modules=2's module: Service 22 from its own made-up DIDs, 7F 22 31 for
-// one it lacks, 7F <service> 11 for any other service, and a functional
-// request's refusals unsaid; only mock:// takes modules, 1 or 2
-TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
-{
-    EXPECT_EQ(module_ask({0x22, 0xD1, 0x00}),
-              (std::vector<uint8_t>{0x62, 0xD1, 0x00, 0x82}));
-    EXPECT_EQ(module_ask({0x22, 0xD1, 0x01}),
-              (std::vector<uint8_t>{0x62, 0xD1, 0x01, 0x03}));
-    const std::vector<uint8_t> name = module_ask({0x22, 0xD1, 0x02});
-    ASSERT_EQ(name.size(), 15u) << "past a Single Frame";
-    EXPECT_EQ(std::string(name.begin() + 3, name.end()), "TCM-HavneSim");
-    EXPECT_EQ(module_ask({0x22, 0xF1, 0x90}),
-              (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
-    EXPECT_EQ(module_ask({0x22, 0xD1}),
-              (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
-    EXPECT_EQ(module_ask({0x01, 0x0C}),
-              (std::vector<uint8_t>{0x7F, 0x01, 0x11}));
-    EXPECT_EQ(module_ask({0x09, 0x02}),
-              (std::vector<uint8_t>{0x7F, 0x09, 0x11}));
-    EXPECT_EQ(module_ask({0x22, 0xD1, 0x00}, true),
-              (std::vector<uint8_t>{0x62, 0xD1, 0x00, 0x82}))
-        << "a positive reply to a functional request is said";
-    EXPECT_TRUE(module_ask({0x01, 0x0C}, true).empty());
-    EXPECT_TRUE(module_ask({0x22, 0xF1, 0x90}, true).empty());
-    EXPECT_TRUE(module_ask({}).empty());
-
-    ecuio_sim_config c;
-    char why[256] = {};
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://sim", &c, why, sizeof why),
-              ecuio_sim_uri_result::ok);
-    EXPECT_FALSE(c.second_module) << "one ECU by default";
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?modules=2&values=canned", &c, why,
-                                  sizeof why),
-              ecuio_sim_uri_result::ok)
-        << why;
-    EXPECT_TRUE(c.second_module);
-    ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?modules=1", &c, why, sizeof why),
-              ecuio_sim_uri_result::ok);
-    EXPECT_FALSE(c.second_module);
-#ifdef _WIN32
-    const std::string replay = "replay://C:/recordings/run?modules=2";
-#else
-    const std::string replay = "replay:///recordings/run?modules=2";
-#endif
-    for (const std::string& bad :
-         {std::string("mock://sim?modules=3"),
-          std::string("mock://sim?modules=0"),
-          std::string("mock://sim?modules="), replay}) {
-        why[0] = '\0';
-        EXPECT_EQ(ecuio_sim_parse_uri(bad.c_str(), &c, why, sizeof why),
-                  ecuio_sim_uri_result::bad)
-            << bad;
-        EXPECT_NE(why[0], '\0') << bad;
-    }
-}
-
 /* ---------- Diagnostic sessions (ADR-0060) ---------- */
 
-TEST(SimEcuTest, ADeclaredModulesGateSparesOnlyIdentification)
+TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
 {
-    for (unsigned hi = 0; hi < 256; ++hi) {
-        const uint8_t req[3] = {0x22, static_cast<uint8_t>(hi), 0x90};
-        EXPECT_EQ(ecuio_sim_declared_gated(req, 3), hi != 0xF1) << hi;
+    {
+        SCOPED_TRACE(
+            "the second module answers its own dids and refuses the rest");
+        EXPECT_EQ(module_ask({0x22, 0xD1, 0x00}),
+                  (std::vector<uint8_t>{0x62, 0xD1, 0x00, 0x82}));
+        EXPECT_EQ(module_ask({0x22, 0xD1, 0x01}),
+                  (std::vector<uint8_t>{0x62, 0xD1, 0x01, 0x03}));
+        const std::vector<uint8_t> name = module_ask({0x22, 0xD1, 0x02});
+        ASSERT_EQ(name.size(), 15u) << "past a Single Frame";
+        EXPECT_EQ(std::string(name.begin() + 3, name.end()), "TCM-HavneSim");
+        EXPECT_EQ(module_ask({0x22, 0xF1, 0x90}),
+                  (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
+        EXPECT_EQ(module_ask({0x22, 0xD1}),
+                  (std::vector<uint8_t>{0x7F, 0x22, 0x31}));
+        EXPECT_EQ(module_ask({0x01, 0x0C}),
+                  (std::vector<uint8_t>{0x7F, 0x01, 0x11}));
+        EXPECT_EQ(module_ask({0x09, 0x02}),
+                  (std::vector<uint8_t>{0x7F, 0x09, 0x11}));
+        EXPECT_EQ(module_ask({0x22, 0xD1, 0x00}, true),
+                  (std::vector<uint8_t>{0x62, 0xD1, 0x00, 0x82}))
+            << "a positive reply to a functional request is said";
+        EXPECT_TRUE(module_ask({0x01, 0x0C}, true).empty());
+        EXPECT_TRUE(module_ask({0x22, 0xF1, 0x90}, true).empty());
+        EXPECT_TRUE(module_ask({}).empty());
+
+        ecuio_sim_config c;
+        char why[256] = {};
+        ASSERT_EQ(ecuio_sim_parse_uri("mock://sim", &c, why, sizeof why),
+                  ecuio_sim_uri_result::ok);
+        EXPECT_FALSE(c.second_module) << "one ECU by default";
+        ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?modules=2&values=canned", &c,
+                                      why, sizeof why),
+                  ecuio_sim_uri_result::ok)
+            << why;
+        EXPECT_TRUE(c.second_module);
+        ASSERT_EQ(
+            ecuio_sim_parse_uri("mock://sim?modules=1", &c, why, sizeof why),
+            ecuio_sim_uri_result::ok);
+        EXPECT_FALSE(c.second_module);
+#ifdef _WIN32
+        const std::string replay = "replay://C:/recordings/run?modules=2";
+#else
+        const std::string replay = "replay:///recordings/run?modules=2";
+#endif
+        for (const std::string& bad :
+             {std::string("mock://sim?modules=3"),
+              std::string("mock://sim?modules=0"),
+              std::string("mock://sim?modules="), replay}) {
+            why[0] = '\0';
+            EXPECT_EQ(ecuio_sim_parse_uri(bad.c_str(), &c, why, sizeof why),
+                      ecuio_sim_uri_result::bad)
+                << bad;
+            EXPECT_NE(why[0], '\0') << bad;
+        }
     }
-    const uint8_t pid[3] = {0x01, 0x0C, 0x00};
-    const uint8_t did[3] = {0x22, 0xD1, 0x00};
-    EXPECT_FALSE(ecuio_sim_declared_gated(pid, 3));
-    EXPECT_FALSE(ecuio_sim_declared_gated(did, 2));
+    {
+        SCOPED_TRACE(
+            "pending is every nth reply and each module counts its own");
+        ecuio_sim_config c;
+        char why[256] = {};
+        ASSERT_EQ(ecuio_sim_parse_uri("mock://sim?faults=pending:3,late:5", &c,
+                                      why, sizeof why),
+                  ecuio_sim_uri_result::ok)
+            << why;
+        EXPECT_EQ(c.faults.pending, 3u);
+        EXPECT_EQ(c.faults.late, 5u);
+        EXPECT_EQ(ecuio_sim_parse_uri("mock://sim?faults=pending:0", &c, why,
+                                      sizeof why),
+                  ecuio_sim_uri_result::bad);
+        ecuio_sim_faults f;
+        f.pending = 3;
+        ecuio_sim_counts e, m;
+        const uint8_t pid[2] = {0x01, 0x0C};
+        const uint8_t bitmap[2] = {0x01, 0x20};
+        const uint8_t did[3] = {0x22, 0xD1, 0x00};
+        std::vector<ecuio_sim_fate> engine, module;
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
+                      ecuio_sim_fate::intact);
+            engine.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
+        }
+        module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
+        module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
+        module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
+        const std::vector<ecuio_sim_fate> third = {ecuio_sim_fate::intact,
+                                                   ecuio_sim_fate::intact,
+                                                   ecuio_sim_fate::pending};
+        EXPECT_EQ(engine, third);
+        EXPECT_EQ(module, third) << "the module's own third reply, not the "
+                                    "engine ECU's sixth";
+        EXPECT_EQ(e.singles, 3u);
+        EXPECT_EQ(m.singles, 3u);
+    }
+    {
+        SCOPED_TRACE("a declared modules gate spares only identification");
+        for (unsigned hi = 0; hi < 256; ++hi) {
+            const uint8_t req[3] = {0x22, static_cast<uint8_t>(hi), 0x90};
+            EXPECT_EQ(ecuio_sim_declared_gated(req, 3), hi != 0xF1) << hi;
+        }
+        const uint8_t pid[3] = {0x01, 0x0C, 0x00};
+        const uint8_t did[3] = {0x22, 0xD1, 0x00};
+        EXPECT_FALSE(ecuio_sim_declared_gated(pid, 3));
+        EXPECT_FALSE(ecuio_sim_declared_gated(did, 2));
+    }
 }

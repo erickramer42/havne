@@ -73,7 +73,9 @@ struct Answer {
 
 /* U0100 from a functional 10 82, as the sim's boot= modules */
 struct Beside {
+    static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
+    int64_t held_us = -1, default_us = -1;
     uint32_t sets_again = 0;
     bool no_reads = false;
     std::function<bool(const Bytes& request)> unsent;
@@ -117,6 +119,7 @@ struct Bench {
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
+    int64_t restart_ms = 0, restart_after_ms = 0;
     ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
@@ -225,8 +228,32 @@ struct Bench {
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
+                const bool held = b.held_us >= 0 && b.default_us < 0 &&
+                                  now - b.held_us < Beside::kS3Us;
+                b.held_us = burst || held ? now : b.held_us;
             }
         }
+    }
+
+    int64_t silent_from() const
+    {
+        const int64_t left = s->operation ? s->operation->closing_left_us : 0;
+        return left == 0 ? INT64_MAX
+                         : left + restart_after_ms * engine_talk_test::kMs;
+    }
+
+    /* a module beside back in default while the run's module is silent */
+    bool beside_live_in_silence() const
+    {
+        const int64_t back = silent_from() + restart_ms * engine_talk_test::kMs;
+        for (const Beside& b : beside) {
+            const int64_t at =
+                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
+            if (restart_ms != 0 && b.held_us >= 0 && at < back) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
@@ -262,6 +289,10 @@ struct Bench {
         ecuio_engine_sent(e.get(), c, r, written, now);
         b.heard.push_back(q);
         b.heard_at.push_back(now);
+        if (written && q == Bytes{0x10, 0x01} && b.held_us >= 0 &&
+            b.default_us < 0 && now - b.held_us < Beside::kS3Us) {
+            b.default_us = now;
+        }
         Answer a;
         if (written && !(b.answer && b.answer(q, &a))) {
             a.frames = beside_answer(b, q);
@@ -299,7 +330,10 @@ struct Bench {
             ecuio_engine_sent(e.get(), 0, r, written, now);
             sent.push_back(q);
             sent_at.push_back(now);
-            const Answer a = written ? answer(q) : Answer();
+            const bool restarting =
+                now >= silent_from() &&
+                now - silent_from() < restart_ms * engine_talk_test::kMs;
+            const Answer a = written && !restarting ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
             }

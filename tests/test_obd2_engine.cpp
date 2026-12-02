@@ -25,158 +25,158 @@ ecuio_signal_def_t keyed_def(uint32_t key, uint8_t length,
 
 } // namespace
 
-TEST(RequestEngineTest, DefsDeriveTheRequestTheirReplyAnswers) {
-    uint8_t req[3] = {};
-    uint8_t len = 0;
-    ecuio_signal_def_t d = keyed_def(0x410Cu, 2);
-    ASSERT_TRUE(ecuio_engine_request_for_def(&d, req, &len));
-    EXPECT_EQ(len, 2u);
-    EXPECT_EQ(req[0], 0x01u);
-    EXPECT_EQ(req[1], 0x0Cu);
+TEST(RequestEngineTest, RequestsAreKeptOncePerChannel)
+{
+    {
+        SCOPED_TRACE("defs derive the request their reply answers");
+        uint8_t req[3] = {};
+        uint8_t len = 0;
+        ecuio_signal_def_t d = keyed_def(0x410Cu, 2);
+        ASSERT_TRUE(ecuio_engine_request_for_def(&d, req, &len));
+        EXPECT_EQ(len, 2u);
+        EXPECT_EQ(req[0], 0x01u);
+        EXPECT_EQ(req[1], 0x0Cu);
 
-    d = keyed_def(0x621E1Cu, 3);
-    ASSERT_TRUE(ecuio_engine_request_for_def(&d, req, &len));
-    EXPECT_EQ(len, 3u);
-    EXPECT_EQ(req[0], 0x22u);
-    EXPECT_EQ(req[1], 0x1Eu);
-    EXPECT_EQ(req[2], 0x1Cu);
+        d = keyed_def(0x621E1Cu, 3);
+        ASSERT_TRUE(ecuio_engine_request_for_def(&d, req, &len));
+        EXPECT_EQ(len, 3u);
+        EXPECT_EQ(req[0], 0x22u);
+        EXPECT_EQ(req[1], 0x1Eu);
+        EXPECT_EQ(req[2], 0x1Cu);
 
-    /* None of these asks for anything, though each still decodes. */
-    const ecuio_signal_def_t kNot[] = {
-        keyed_def(0x410Cu, 2, ECUIO_OBD2_ECU_ARB_ID, 1),   /* not at offset 0 */
-        keyed_def(0x620Cu, 2),      /* a 62 key needs its 2-byte DID */
-        keyed_def(0x410C00u, 3),    /* a 41 key is the PID alone */
-        keyed_def(0x4902u, 2),      /* Service 09: read once, never rotated */
-        keyed_def(0x0Cu, 1),
-        keyed_def(0x410Cu, 0),      /* no mux */
-    };
-    for (const auto& n : kNot) {
-        uint8_t untouched[3] = {0xEE, 0xEE, 0xEE};
-        uint8_t ulen = 0xEE;
-        EXPECT_FALSE(ecuio_engine_request_for_def(&n, untouched, &ulen))
-            << std::hex << n.mux_key;
-        EXPECT_EQ(untouched[0], 0xEEu);
-        EXPECT_EQ(ulen, 0xEEu);
+        const ecuio_signal_def_t kNot[] = {
+            keyed_def(0x410Cu, 2, ECUIO_OBD2_ECU_ARB_ID, 1),
+            keyed_def(0x620Cu, 2),
+            keyed_def(0x410C00u, 3),
+            keyed_def(0x4902u, 2),
+            keyed_def(0x0Cu, 1),
+            keyed_def(0x410Cu, 0),
+        };
+        for (const auto& n : kNot) {
+            uint8_t untouched[3] = {0xEE, 0xEE, 0xEE};
+            uint8_t ulen = 0xEE;
+            EXPECT_FALSE(ecuio_engine_request_for_def(&n, untouched, &ulen))
+                << std::hex << n.mux_key;
+            EXPECT_EQ(untouched[0], 0xEEu);
+            EXPECT_EQ(ulen, 0xEEu);
+        }
+    }
+    {
+        SCOPED_TRACE("mock and null sets enrol nothing");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        EXPECT_TRUE(ecuio_engine_derive(&e, ecuio_mock_signal_set(), nullptr, 0,
+                                        nullptr));
+        EXPECT_TRUE(ecuio_engine_derive(&e, nullptr, nullptr, 0, nullptr));
+        EXPECT_EQ(e.count, 0u);
+        EXPECT_EQ(ecuio_engine_due(&e, 0, 0), -1);
+        EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), INT64_MAX);
+    }
+    {
+        SCOPED_TRACE("requests are kept once per channel");
+        const ecuio_signal_def_t defs[] = {
+            keyed_def(0x4114u, 2, 0x7E8u), keyed_def(0x4114u, 2, 0x7E8u),
+            keyed_def(0x4114u, 2, 0x7E9u), keyed_def(0x621E1Cu, 3, 0x7E9u),
+            keyed_def(0x410Cu, 2, 0x7EAu),
+        };
+        const ecuio_signal_set_t set = set_of(defs, 5);
+        const uint32_t rx[2] = {0x7E8u, 0x7E9u};
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 2);
+        ASSERT_TRUE(ecuio_engine_derive(&e, &set, rx, 2, nullptr));
+        ASSERT_EQ(e.count, 4u);
+        EXPECT_EQ(e.requests[0].channel, 0u);
+        EXPECT_EQ(e.requests[1].channel, 1u);
+        EXPECT_EQ(e.requests[1].bytes[1], 0x14u);
+        EXPECT_EQ(e.requests[2].channel, 1u);
+        EXPECT_EQ(e.requests[2].bytes[0], 0x22u);
+        EXPECT_EQ(e.requests[3].channel, 0u);
+        EXPECT_EQ(e.requests[3].bytes[1], 0x0Cu);
+        EXPECT_EQ(e.chans[0].requests, 2u);
+        EXPECT_EQ(e.chans[1].requests, 2u);
     }
 }
 
-/* ADR-0065: the engine holds a channel for each module of its set, one
- * at least and ECUIO_MAX_CHANNELS at most, and a request goes out on the
- * channel it was added to whichever that is */
-TEST(RequestEngineTest, TheEngineHoldsAChannelForEachModule) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 0);
-    EXPECT_EQ(e.chan_count, 1u);
-    EXPECT_EQ(e.chans.size(), 1u);
-    ecuio_engine_init(&e, ECUIO_MAX_CHANNELS + 8);
-    EXPECT_EQ(e.chan_count, uint32_t{ECUIO_MAX_CHANNELS});
-    EXPECT_EQ(e.chans.size(), size_t{ECUIO_MAX_CHANNELS});
+TEST(RequestEngineTest, TheEngineHoldsAChannelForEachModule)
+{
+    {
+        SCOPED_TRACE("the engine holds a channel for each module");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 0);
+        EXPECT_EQ(e.chan_count, 1u);
+        EXPECT_EQ(e.chans.size(), 1u);
+        ecuio_engine_init(&e, ECUIO_MAX_CHANNELS + 8);
+        EXPECT_EQ(e.chan_count, uint32_t{ECUIO_MAX_CHANNELS});
+        EXPECT_EQ(e.chans.size(), size_t{ECUIO_MAX_CHANNELS});
 
-    ecuio_engine_init(&e, 6);
-    EXPECT_EQ(e.chan_count, 6u);
-    ASSERT_EQ(e.chans.size(), 6u);
-    const uint8_t did[3] = {0x22, 0xD1, 0x05};
-    EXPECT_EQ(ecuio_engine_add(&e, 6, did, 3), ecuio_engine_add_result::refused)
-        << "a channel past the engine's";
-    ASSERT_EQ(ecuio_engine_add(&e, 5, did, 3), ecuio_engine_add_result::added);
-    for (uint32_t c = 0; c < 5; ++c) {
-        EXPECT_EQ(ecuio_engine_due(&e, c, 1000), ECUIO_ENGINE_NONE) << c;
+        ecuio_engine_init(&e, 6);
+        EXPECT_EQ(e.chan_count, 6u);
+        ASSERT_EQ(e.chans.size(), 6u);
+        const uint8_t did[3] = {0x22, 0xD1, 0x05};
+        EXPECT_EQ(ecuio_engine_add(&e, 6, did, 3),
+                  ecuio_engine_add_result::refused)
+            << "a channel past the engine's";
+        ASSERT_EQ(ecuio_engine_add(&e, 5, did, 3),
+                  ecuio_engine_add_result::added);
+        for (uint32_t c = 0; c < 5; ++c) {
+            EXPECT_EQ(ecuio_engine_due(&e, c, 1000), ECUIO_ENGINE_NONE) << c;
+        }
+        const int32_t r = ecuio_engine_due(&e, 5, 1000);
+        ASSERT_EQ(r, 0);
+        EXPECT_EQ(e.requests[r].channel, 5u);
+        ecuio_engine_sent(&e, 5, r, true, 1000);
+        EXPECT_EQ(e.chans[5].outstanding, 0);
+        EXPECT_EQ(e.chans[4].outstanding, ECUIO_ENGINE_NONE);
     }
-    const int32_t r = ecuio_engine_due(&e, 5, 1000);
-    ASSERT_EQ(r, 0);
-    EXPECT_EQ(e.requests[r].channel, 5u);
-    ecuio_engine_sent(&e, 5, r, true, 1000);
-    EXPECT_EQ(e.chans[5].outstanding, 0);
-    EXPECT_EQ(e.chans[4].outstanding, ECUIO_ENGINE_NONE);
-}
-
-TEST(RequestEngineTest, MockAndNullSetsEnrolNothing) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    EXPECT_TRUE(ecuio_engine_derive(&e, ecuio_mock_signal_set(), nullptr, 0,
-                                    nullptr));
-    EXPECT_TRUE(ecuio_engine_derive(&e, nullptr, nullptr, 0, nullptr));
-    EXPECT_EQ(e.count, 0u);
-    EXPECT_EQ(ecuio_engine_due(&e, 0, 0), -1);
-    EXPECT_EQ(ecuio_engine_next_event_us(&e, 0), INT64_MAX);
-}
-
-/* One request per reply and channel: two defs read from one reply cost
- * one request, the same PID asked of two ECUs costs two, and a def whose
- * message_id is no channel's goes to channel 0. Service 01 and 0x22 mix
- * in one set. */
-TEST(RequestEngineTest, RequestsAreKeptOncePerChannel) {
-    const ecuio_signal_def_t defs[] = {
-        keyed_def(0x4114u, 2, 0x7E8u),     /* O2 sensor voltage */
-        keyed_def(0x4114u, 2, 0x7E8u),     /* its trim, same reply */
-        keyed_def(0x4114u, 2, 0x7E9u),     /* the same PID, the TCM */
-        keyed_def(0x621E1Cu, 3, 0x7E9u),
-        keyed_def(0x410Cu, 2, 0x7EAu),     /* no such channel */
-    };
-    const ecuio_signal_set_t set = set_of(defs, 5);
-    const uint32_t rx[2] = {0x7E8u, 0x7E9u};
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 2);
-    ASSERT_TRUE(ecuio_engine_derive(&e, &set, rx, 2, nullptr));
-    ASSERT_EQ(e.count, 4u);
-    EXPECT_EQ(e.requests[0].channel, 0u);
-    EXPECT_EQ(e.requests[1].channel, 1u);
-    EXPECT_EQ(e.requests[1].bytes[1], 0x14u);
-    EXPECT_EQ(e.requests[2].channel, 1u);
-    EXPECT_EQ(e.requests[2].bytes[0], 0x22u);
-    EXPECT_EQ(e.requests[3].channel, 0u);
-    EXPECT_EQ(e.requests[3].bytes[1], 0x0Cu);
-    EXPECT_EQ(e.chans[0].requests, 2u);
-    EXPECT_EQ(e.chans[1].requests, 2u);
-}
-
-/* Section 3: whatever reaches the table, only reads go out (ADR-0037 adds the
- * trouble codes' and the freeze frame's). Service 0x04 clears the
- * emission DTCs; 0x10, 0x27, 0x2E, 0x31 and 0x11 change a session,
- * unlock, write, run a routine or reset. */
-TEST(RequestEngineTest, OnlyReadServicesEnterTheTable) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    const uint8_t kReads[] = {0x01, 0x02, 0x03, 0x07, 0x09, 0x0A, 0x22};
-    for (uint8_t sid : kReads) {
-        const uint8_t req[3] = {sid, 0x02, 0x00};
-        EXPECT_EQ(ecuio_engine_add(&e, 0, req, 2),
-                  ecuio_engine_add_result::added) << std::hex << int{sid};
+    {
+        SCOPED_TRACE("only read services enter the table");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        const uint8_t kReads[] = {0x01, 0x02, 0x03, 0x07, 0x09, 0x0A, 0x22};
+        for (uint8_t sid : kReads) {
+            const uint8_t req[3] = {sid, 0x02, 0x00};
+            EXPECT_EQ(ecuio_engine_add(&e, 0, req, 2),
+                      ecuio_engine_add_result::added)
+                << std::hex << int{sid};
+        }
+        const uint8_t kOthers[] = {0x04, 0x10, 0x11, 0x14, 0x19, 0x27, 0x28,
+                                   0x2E, 0x2F, 0x31, 0x34, 0x3B, 0x3E, 0x85};
+        for (uint8_t sid : kOthers) {
+            const uint8_t req[3] = {sid, 0x01, 0x00};
+            EXPECT_EQ(ecuio_engine_add(&e, 0, req, 2),
+                      ecuio_engine_add_result::refused)
+                << std::hex << int{sid};
+        }
+        const uint8_t pid[4] = {0x01, 0x0C, 0x00, 0x00};
+        EXPECT_EQ(ecuio_engine_add(&e, 0, pid, 1),
+                  ecuio_engine_add_result::refused);
+        EXPECT_EQ(ecuio_engine_add(&e, 0, pid, 4),
+                  ecuio_engine_add_result::refused);
+        EXPECT_EQ(ecuio_engine_add(&e, 1, pid, 2),
+                  ecuio_engine_add_result::refused)
+            << "a channel past the table";
+        EXPECT_EQ(e.count, sizeof kReads);
     }
-    const uint8_t kOthers[] = {0x04, 0x10, 0x11, 0x14, 0x19, 0x27, 0x28,
-                               0x2E, 0x2F, 0x31, 0x34, 0x3B, 0x3E, 0x85};
-    for (uint8_t sid : kOthers) {
-        const uint8_t req[3] = {sid, 0x01, 0x00};
-        EXPECT_EQ(ecuio_engine_add(&e, 0, req, 2),
-                  ecuio_engine_add_result::refused) << std::hex << int{sid};
-    }
-    const uint8_t pid[4] = {0x01, 0x0C, 0x00, 0x00};
-    EXPECT_EQ(ecuio_engine_add(&e, 0, pid, 1), ecuio_engine_add_result::refused);
-    EXPECT_EQ(ecuio_engine_add(&e, 0, pid, 4), ecuio_engine_add_result::refused);
-    EXPECT_EQ(ecuio_engine_add(&e, 1, pid, 2), ecuio_engine_add_result::refused)
-        << "a channel past the table";
-    EXPECT_EQ(e.count, sizeof kReads);
-}
+    {
+        SCOPED_TRACE("table holds the limit and names the first def past it");
+        static ecuio_signal_def_t defs[ECUIO_PROFILE_MAX_REQUESTS + 2];
+        for (uint32_t i = 0; i < ECUIO_PROFILE_MAX_REQUESTS + 2; ++i) {
+            defs[i] = keyed_def(0x620000u | ((i == 1) ? 0u : i), 3);
+        }
+        ecuio_signal_set_t set = set_of(defs, ECUIO_PROFILE_MAX_REQUESTS + 1);
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        EXPECT_TRUE(ecuio_engine_derive(&e, &set, nullptr, 0, nullptr))
+            << "the repeat fits a full table";
+        EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
 
-TEST(RequestEngineTest, TableHoldsTheLimitAndNamesTheFirstDefPastIt) {
-    static ecuio_signal_def_t defs[ECUIO_PROFILE_MAX_REQUESTS + 2];
-    for (uint32_t i = 0; i < ECUIO_PROFILE_MAX_REQUESTS + 2; ++i) {
-        /* Distinct DIDs, with one repeat at index 1. */
-        defs[i] = keyed_def(0x620000u | ((i == 1) ? 0u : i), 3);
+        set.count = ECUIO_PROFILE_MAX_REQUESTS + 2;
+        ecuio_engine_init(&e, 1);
+        uint32_t overflow = UINT32_MAX;
+        EXPECT_FALSE(ecuio_engine_derive(&e, &set, nullptr, 0, &overflow));
+        EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
+        EXPECT_EQ(overflow, ECUIO_PROFILE_MAX_REQUESTS + 1);
     }
-    ecuio_signal_set_t set = set_of(defs, ECUIO_PROFILE_MAX_REQUESTS + 1);
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    EXPECT_TRUE(ecuio_engine_derive(&e, &set, nullptr, 0, nullptr))
-        << "the repeat fits a full table";
-    EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
-
-    set.count = ECUIO_PROFILE_MAX_REQUESTS + 2;
-    ecuio_engine_init(&e, 1);
-    uint32_t overflow = UINT32_MAX;
-    EXPECT_FALSE(ecuio_engine_derive(&e, &set, nullptr, 0, &overflow));
-    EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
-    EXPECT_EQ(overflow, ECUIO_PROFILE_MAX_REQUESTS + 1);
 }
 
 /* With no start given, or one after the return, the floor runs from the

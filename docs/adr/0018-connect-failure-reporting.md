@@ -194,3 +194,10 @@ unfit ("can0's driver offers no one-shot mode, ...", the car run's
 refusal) and a recording `havne-cli view` and `info` open, which no
 URI names at all. "Open" fits each: a DLL, a port, an interface, a
 recording; the detail still says which.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CoreTest.VendorDetailIsOneLine` is part of
+`CoreTest.CreateFailuresNameTheirCause`;
+`CoreTest.AnOpenRefusedWithoutTextAsksAfterTheAdapter` is part of
+`CoreTest.CreateFailuresNameTheirCause`.

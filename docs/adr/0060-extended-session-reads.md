@@ -452,3 +452,11 @@ holds `.ADidRefusedInTheSessionWithTheProbeOffCostsOneEntry`,
 `SessionControlTest.SeveralHeldDidsEachDropAlone` holds
 `.TheEngineNeverSendsASessionItsListRefuses` and
 `.TheClosesWaitIsTheRequestsDeadlineWithinItsBound`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`PacingTest.ASessionIsEnteredOnEachOfSixModules` is part of
+`PacingTest.FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus`;
+`PacingTest.APickBesideThirteenModulesInTheSessionKeepsItsPaceThroughTheMxPlus`
+is part of
+`PacingTest.FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus`.

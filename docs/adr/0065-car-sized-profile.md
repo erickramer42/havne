@@ -1529,3 +1529,10 @@ base-modules flag and two calls; nothing else in the ABI moves.
 Note of 2026-12-01: `J2534HoldTest.RowsAModuleNeverAnswersHoldNoChosenRequest`
 and `.ARowThatStartsAnsweringIsReadByItsNextAskUnderTheHold` are the two
 parts of `.RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`J2534HoldTest.AModuleAnsweringInsideTheOthersReplyStaysProtected` is
+part of `J2534HoldTest.ARowWhoseFirstReplyWasLostCostsOneExchange`;
+`J2534HoldTest.AModuleBackFromSilenceIsProtectedAgain` is part of
+`J2534HoldTest.ARowWhoseFirstReplyWasLostCostsOneExchange`.
