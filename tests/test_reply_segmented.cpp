@@ -82,87 +82,6 @@ ecuio_signal_set_t set_of(const std::vector<ecuio_signal_def_t>& defs)
 
 } // namespace
 
-/* A row not yet answered is segmented when a def it was enrolled for
- * reads past a Single Frame's 7 bytes or to the payload's end, or, for a
- * Service 01 PID, when J1979's length takes two frames; any other is one
- * frame, a row added with no def too. Derive and the plan's derive mark
- * the same rows */
-TEST(RequestEngineTest, ARowNotYetAnsweredIsJudgedByItsDefsAndJ1979)
-{
-    const std::vector<ecuio_signal_def_t> defs = {
-        def(0x621E00, 3, 3, 16),       /* row 0: a word, to byte 5 */
-        def(0x621E01, 3, 3, 0, 0, 10), /* row 1: 10 bytes of text */
-        def(0x621E02, 3, 3, 0),        /* row 2: text to the end */
-        def(0x621E03, 3, 3, 8),        /* row 3: a byte, */
-        def(0x621E04, 3, 3, 32),       /* row 4: to byte 7, one frame */
-        def(0x621E05, 3, 6, 8, 4),     /* row 5: bits 4-11 of byte 6 on */
-        def(0x621E03, 3, 4, 32),       /* row 3's word to byte 8 */
-        def(0x410C, 2, 2, 16),         /* row 6: rpm, one frame */
-        def(0x4168, 2, 3, 8),          /* row 7: J1979's 7 bytes */
-        def(0x4196, 2, 2, 8),          /* row 8: no J1979 length */
-    };
-    const bool expected[] = {false, true,  true, true, false,
-                             true,  false, true, false};
-    const ecuio_signal_set_t set = set_of(defs);
-    const uint32_t rx = 0x7E8;
-    std::vector<uint32_t> rows(defs.size());
-    ecuio_derived derived;
-    ASSERT_EQ(ecuio_engine_plan(&set, &rx, 1, rows.data(), &derived),
-              ecuio_plan_result::ok);
-    ASSERT_EQ(derived.total, 9u);
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1, derived.total + 1));
-    ASSERT_TRUE(ecuio_engine_derive_planned(&e, &set, &rx, 1, rows.data()));
-    ecuio_request_engine derives;
-    ASSERT_TRUE(ecuio_engine_init(&derives, 1, derived.total));
-    ASSERT_TRUE(ecuio_engine_derive(&derives, &set, &rx, 1, nullptr));
-    ASSERT_EQ(derives.count, derived.total);
-    EXPECT_EQ(std::memcmp(derives.requests.data(), e.requests.data(),
-                          derived.total * sizeof(ecuio_request)),
-              0);
-    for (int32_t r = 0; r < 9; ++r) {
-        EXPECT_EQ(segmented(e, r), expected[r]) << "row " << r;
-    }
-
-    const uint8_t did[3] = {0x22, 0x1E, 0x10};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    EXPECT_FALSE(segmented(e, 9)) << "a row with no def";
-    EXPECT_FALSE(segmented(e, ECUIO_ENGINE_NONE));
-    EXPECT_FALSE(segmented(e, 10));
-}
-
-/* A row its defs mark segmented stays so while its first ask is out (the
- * hold judges the request on the bus by it); once its wait has run out
- * before any answer it counts one frame, so a row that only times out
- * holds the bus once, not on every lap; an answer sets it either way */
-TEST(RequestEngineTest, AWaitRunOutOrAnAnswerOutweighsTheDefs)
-{
-    const std::vector<ecuio_signal_def_t> defs = {
-        def(0x621E01, 3, 3, 0, 0, 10), def(0x621E02, 3, 3, 0, 0, 10)};
-    const ecuio_signal_set_t set = set_of(defs);
-    const uint32_t rx = 0x7E8;
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1));
-    ASSERT_TRUE(ecuio_engine_derive(&e, &set, &rx, 1, nullptr));
-    ASSERT_TRUE(segmented(e, 0));
-    ASSERT_TRUE(segmented(e, 1));
-
-    int64_t now = 0;
-    ASSERT_EQ(ask(&e, 0, now, {}), 0);
-    EXPECT_TRUE(segmented(e, 0)) << "a first ask out";
-    now += ECUIO_ENGINE_WAIT_US;
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
-    EXPECT_EQ(e.requests[0].reply_frames, 1u);
-    EXPECT_FALSE(segmented(e, 0));
-
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
-    EXPECT_FALSE(segmented(e, 1)) << "answered in one frame";
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E01, 10)), 0);
-    EXPECT_TRUE(segmented(e, 0)) << "answered in two";
-}
-
 /* A positive reply after its row's wait ran out teaches the row its
  * frames, whether nothing, another row or a pack is out: a DID's by its key, a
  * PID's at J1979's length for it alone. A reply shaped as a pack, or
@@ -235,51 +154,119 @@ TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
     EXPECT_EQ(e.requests[3].reply_frames, 0u) << "a 41 is the pack's own";
 }
 
-TEST(RequestEngineTest, ARecoveryTakesBackAWaitRunOutBeforeAnyAnswer)
+TEST(RequestEngineTest, ARowNotYetAnsweredIsJudgedByItsDefsAndJ1979)
 {
-    const std::vector<ecuio_signal_def_t> defs = {
-        def(0x621E01, 3, 3, 0, 0, 10), def(0x621E02, 3, 3, 0, 0, 10)};
-    const ecuio_signal_set_t set = set_of(defs);
-    const uint32_t rx = 0x7E8;
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1));
-    ASSERT_TRUE(ecuio_engine_derive(&e, &set, &rx, 1, nullptr));
-    int64_t now = 0;
-    ASSERT_EQ(ask(&e, 0, now, {}), 0);
-    now += ECUIO_ENGINE_WAIT_US;
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
-    ASSERT_FALSE(segmented(e, 0)) << "its wait ran out: one frame";
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
-    ASSERT_FALSE(segmented(e, 1)) << "answered in one frame";
+    {
+        SCOPED_TRACE("a row not yet answered is judged by its defs and j1979");
+        const std::vector<ecuio_signal_def_t> defs = {
+            def(0x621E00, 3, 3, 16), def(0x621E01, 3, 3, 0, 0, 10),
+            def(0x621E02, 3, 3, 0),  def(0x621E03, 3, 3, 8),
+            def(0x621E04, 3, 3, 32), def(0x621E05, 3, 6, 8, 4),
+            def(0x621E03, 3, 4, 32), def(0x410C, 2, 2, 16),
+            def(0x4168, 2, 3, 8),    def(0x4196, 2, 2, 8),
+        };
+        const bool expected[] = {false, true,  true, true, false,
+                                 true,  false, true, false};
+        const ecuio_signal_set_t set = set_of(defs);
+        const uint32_t rx = 0x7E8;
+        std::vector<uint32_t> rows(defs.size());
+        ecuio_derived derived;
+        ASSERT_EQ(ecuio_engine_plan(&set, &rx, 1, rows.data(), &derived),
+                  ecuio_plan_result::ok);
+        ASSERT_EQ(derived.total, 9u);
+        ecuio_request_engine e;
+        ASSERT_TRUE(ecuio_engine_init(&e, 1, derived.total + 1));
+        ASSERT_TRUE(ecuio_engine_derive_planned(&e, &set, &rx, 1, rows.data()));
+        ecuio_request_engine derives;
+        ASSERT_TRUE(ecuio_engine_init(&derives, 1, derived.total));
+        ASSERT_TRUE(ecuio_engine_derive(&derives, &set, &rx, 1, nullptr));
+        ASSERT_EQ(derives.count, derived.total);
+        EXPECT_EQ(std::memcmp(derives.requests.data(), e.requests.data(),
+                              derived.total * sizeof(ecuio_request)),
+                  0);
+        for (int32_t r = 0; r < 9; ++r) {
+            EXPECT_EQ(segmented(e, r), expected[r]) << "row " << r;
+        }
 
-    ecuio_engine_rescan(&e);
-    EXPECT_TRUE(segmented(e, 0)) << "the defs judge it again";
-    EXPECT_EQ(e.requests[0].reply_frames, 0u);
-    EXPECT_FALSE(segmented(e, 1)) << "an answer stays";
+        const uint8_t did[3] = {0x22, 0x1E, 0x10};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3),
+                  ecuio_engine_add_result::added);
+        EXPECT_FALSE(segmented(e, 9)) << "a row with no def";
+        EXPECT_FALSE(segmented(e, ECUIO_ENGINE_NONE));
+        EXPECT_FALSE(segmented(e, 10));
+    }
+    {
+        SCOPED_TRACE("a wait run out or an answer outweighs the defs");
+        const std::vector<ecuio_signal_def_t> defs = {
+            def(0x621E01, 3, 3, 0, 0, 10), def(0x621E02, 3, 3, 0, 0, 10)};
+        const ecuio_signal_set_t set = set_of(defs);
+        const uint32_t rx = 0x7E8;
+        ecuio_request_engine e;
+        ASSERT_TRUE(ecuio_engine_init(&e, 1));
+        ASSERT_TRUE(ecuio_engine_derive(&e, &set, &rx, 1, nullptr));
+        ASSERT_TRUE(segmented(e, 0));
+        ASSERT_TRUE(segmented(e, 1));
 
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, {}), 0);
-    now += ECUIO_ENGINE_WAIT_US;
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
-    ASSERT_FALSE(segmented(e, 0));
-    ecuio_engine_forget_ran_out(&e, 0);
-    EXPECT_TRUE(segmented(e, 0)) << "its module woke";
-    EXPECT_FALSE(segmented(e, 1));
+        int64_t now = 0;
+        ASSERT_EQ(ask(&e, 0, now, {}), 0);
+        EXPECT_TRUE(segmented(e, 0)) << "a first ask out";
+        now += ECUIO_ENGINE_WAIT_US;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+        EXPECT_EQ(e.requests[0].reply_frames, 1u);
+        EXPECT_FALSE(segmented(e, 0));
 
-    /* A late answer after a wait run out is an answer: a rescan keeps it */
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
-    now += 100 * kMs;
-    ASSERT_EQ(ask(&e, 0, now, {}), 0);
-    now += ECUIO_ENGINE_WAIT_US;
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
-    const Bytes late = did_reply(0x1E01, 4);
-    (void)ecuio_engine_on_frame(&e, 0, late.data(),
-                                static_cast<uint16_t>(late.size()), now + kMs,
-                                nullptr);
-    ecuio_engine_rescan(&e);
-    EXPECT_EQ(e.requests[0].reply_frames, 1u) << "the late answer stays";
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
+        EXPECT_FALSE(segmented(e, 1)) << "answered in one frame";
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E01, 10)), 0);
+        EXPECT_TRUE(segmented(e, 0)) << "answered in two";
+    }
+    {
+        SCOPED_TRACE("a recovery takes back a wait run out before any answer");
+        const std::vector<ecuio_signal_def_t> defs = {
+            def(0x621E01, 3, 3, 0, 0, 10), def(0x621E02, 3, 3, 0, 0, 10)};
+        const ecuio_signal_set_t set = set_of(defs);
+        const uint32_t rx = 0x7E8;
+        ecuio_request_engine e;
+        ASSERT_TRUE(ecuio_engine_init(&e, 1));
+        ASSERT_TRUE(ecuio_engine_derive(&e, &set, &rx, 1, nullptr));
+        int64_t now = 0;
+        ASSERT_EQ(ask(&e, 0, now, {}), 0);
+        now += ECUIO_ENGINE_WAIT_US;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+        ASSERT_FALSE(segmented(e, 0)) << "its wait ran out: one frame";
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
+        ASSERT_FALSE(segmented(e, 1)) << "answered in one frame";
+
+        ecuio_engine_rescan(&e);
+        EXPECT_TRUE(segmented(e, 0)) << "the defs judge it again";
+        EXPECT_EQ(e.requests[0].reply_frames, 0u);
+        EXPECT_FALSE(segmented(e, 1)) << "an answer stays";
+
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, {}), 0);
+        now += ECUIO_ENGINE_WAIT_US;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+        ASSERT_FALSE(segmented(e, 0));
+        ecuio_engine_forget_ran_out(&e, 0);
+        EXPECT_TRUE(segmented(e, 0)) << "its module woke";
+        EXPECT_FALSE(segmented(e, 1));
+
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
+        now += 100 * kMs;
+        ASSERT_EQ(ask(&e, 0, now, {}), 0);
+        now += ECUIO_ENGINE_WAIT_US;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+        const Bytes late = did_reply(0x1E01, 4);
+        (void)ecuio_engine_on_frame(&e, 0, late.data(),
+                                    static_cast<uint16_t>(late.size()),
+                                    now + kMs, nullptr);
+        ecuio_engine_rescan(&e);
+        EXPECT_EQ(e.requests[0].reply_frames, 1u) << "the late answer stays";
+    }
 }
 
 /* Every identification and diagnostics item is segmented before any

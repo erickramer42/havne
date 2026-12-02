@@ -5,149 +5,68 @@
 
 #include "test_obd2_support.h"
 
-/* The first vehicle's own bitmaps (docs/bench-sessions/2026-10-22-vehicle.md),
- * read off the bytes by J1979's layout there: of the obd2 set's first
- * ten, every PID is supported but 0x5C, so the walk drops only that one
- * of them, and of the rest exactly those the bitmaps leave out. The 0x40
- * bitmap's last bit says a fourth exists; it's left unanswered here, so
- * PIDs past 0x60 stay. */
-TEST(RequestEngineTest, TheFirstVehiclesBitmapsDropOnly0x5C) {
-    const uint32_t rx = ECUIO_OBD2_ECU_ARB_ID;
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ASSERT_TRUE(ecuio_engine_derive(&e, ecuio_obd2_signal_set(), &rx, 1,
-                                    nullptr));
-    ecuio_engine_probe(&e);
-    const struct {
-        uint8_t pid;
-        uint32_t bits;
-    } kCar[] = {{0x00, 0xFE7FA813u}, {0x20, 0xA017F011u}, {0x40, 0xFED08C81u}};
-    int64_t now = 0;
-    for (const auto& b : kCar) {
-        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, b.pid, now));
-        ASSERT_EQ(answer_bitmap(&e, 0, b.pid, b.bits, now + 4 * kMs),
-                  ecuio_reply::positive);
-        now += ECUIO_ENGINE_GAP_US;
-    }
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x60, now));
-    EXPECT_TRUE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US));
-
-    /* Dropped: a PID its answered bitmap marks clear (bit 0x80 >>
-     * ((k - 1) % 8) of byte (k - 1) / 8 for PID base + k). The PIDs past
-     * 0x60, whose bitmap went unanswered, stay; of the ten, only 0x5C
-     * goes, as on the car. */
-    uint32_t dropped = 0;
-    for (uint32_t i = 0; i < e.count; ++i) {
-        const uint8_t pid = e.requests[i].bytes[1];
-        bool clear = false;
+TEST(RequestEngineTest, TheFirstVehiclesBitmapsDropOnly0x5C)
+{
+    {
+        SCOPED_TRACE("the first vehicles bitmaps drop only0x5 c");
+        const uint32_t rx = ECUIO_OBD2_ECU_ARB_ID;
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        ASSERT_TRUE(
+            ecuio_engine_derive(&e, ecuio_obd2_signal_set(), &rx, 1, nullptr));
+        ecuio_engine_probe(&e);
+        const struct {
+            uint8_t pid;
+            uint32_t bits;
+        } kCar[] = {
+            {0x00, 0xFE7FA813u}, {0x20, 0xA017F011u}, {0x40, 0xFED08C81u}};
+        int64_t now = 0;
         for (const auto& b : kCar) {
-            const unsigned k = pid - b.pid;
-            if (pid > b.pid && k <= 32) {
-                clear = ((b.bits >> (32 - k)) & 1u) == 0;
+            ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, b.pid, now));
+            ASSERT_EQ(answer_bitmap(&e, 0, b.pid, b.bits, now + 4 * kMs),
+                      ecuio_reply::positive);
+            now += ECUIO_ENGINE_GAP_US;
+        }
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x60, now));
+        EXPECT_TRUE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US));
+
+        uint32_t dropped = 0;
+        for (uint32_t i = 0; i < e.count; ++i) {
+            const uint8_t pid = e.requests[i].bytes[1];
+            bool clear = false;
+            for (const auto& b : kCar) {
+                const unsigned k = pid - b.pid;
+                if (pid > b.pid && k <= 32) {
+                    clear = ((b.bits >> (32 - k)) & 1u) == 0;
+                }
             }
+            EXPECT_EQ(e.requests[i].dropped, clear ? ECUIO_DROP_BITMAP : 0u)
+                << "PID " << std::hex << int{pid};
+            if (i < 10) {
+                EXPECT_EQ(clear, pid == 0x5C) << "PID " << std::hex << int{pid};
+            }
+            dropped += clear ? 1u : 0u;
         }
-        EXPECT_EQ(e.requests[i].dropped, clear ? ECUIO_DROP_BITMAP : 0u)
-            << "PID " << std::hex << int{pid};
-        if (i < 10) {
-            EXPECT_EQ(clear, pid == 0x5C) << "PID " << std::hex << int{pid};
-        }
-        dropped += clear ? 1u : 0u;
-    }
-    EXPECT_GT(dropped, 1u);
-    EXPECT_EQ(e.chans[0].requests, e.count - dropped);
-}
-
-/* ADR-0039 section 3: the fuel rail's two forms read one value on the test car
- * (docs/bench-sessions/2026-10-31-elm327-vehicle.md), so when a car's
- * bitmaps list both, 59 goes slow and 23 stays fast. A car that lists
- * only 59 keeps it fast, and with no walk nothing is judged. */
-TEST(RequestEngineTest, ADuplicateFuelRailPressureGoesSlow)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, kTestCar));
-    EXPECT_EQ(class_of(e, 0x23), 0);
-    EXPECT_EQ(class_of(e, 0x59), 1) << "both listed: the duplicate is slow";
-    EXPECT_EQ(class_of(e, 0x0A), 0) << "the low-pressure side stays fast";
-
-    std::vector<std::pair<uint8_t, uint32_t>> no23 = kTestCar;
-    no23[1].second &= ~(0x80000000u >> (0x23 - 0x21));
-    ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, no23));
-    EXPECT_EQ(class_of(e, 0x23), -1) << "dropped on its bitmap";
-    EXPECT_EQ(class_of(e, 0x59), 0) << "the only rail pressure stays fast";
-
-    ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, kTestCar, false));
-    EXPECT_EQ(class_of(e, 0x23), 0);
-    EXPECT_EQ(class_of(e, 0x59), 0) << "no walk, nothing judged";
-}
-
-/* A walk that ended, then resumed after a recovery, keeps the last
- * walk's word while it asks again. */
-TEST(RequestEngineTest, AResumedWalkKeepsTheLastWalksProbedFlag) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
-    ecuio_engine_probe(&e);
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
-    ASSERT_EQ(answer_bitmap(&e, 0, 0x00, 0x00100001u, 4 * kMs),
-              ecuio_reply::positive);
-    int64_t now = ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x20, now));
-    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US));
-    ASSERT_FALSE(e.chans[0].walking) << "silence ended the walk";
-
-    ecuio_engine_probe(&e);   /* the recovery */
-    ASSERT_TRUE(e.chans[0].walking);
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.ranges, 0x1u);
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED);
-}
-
-/* A bitmap whose wait ends after a reply naming another PID is asked
- * once more: on the car, 01 00 drew 41 1F 00 01, the run time's answer
- * (docs/bench-sessions/2026-10-29-android.md). Asked again, it's
- * answered and the walk goes on; another PID's answer the second time
- * ends the walk as silence does. */
-TEST(RequestEngineTest, AnotherPidsAnswerAsksTheBitmapAgainOnce)
-{
-    const uint8_t run_time[4] = {0x41, 0x1F, 0x00, 0x01};
-    {
-        ecuio_request_engine e;
-        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
-        ecuio_engine_probe(&e);
-        int64_t now = 0;
-        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now));
-        EXPECT_EQ(ecuio_engine_on_frame(&e, 0, run_time, sizeof(run_time),
-                                        now + 4 * kMs, nullptr),
-                  ecuio_reply::none);
-        now += ECUIO_ENGINE_WAIT_US;
-        EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now))
-            << "the same bitmap again";
-        EXPECT_EQ(answer_bitmap(&e, 0, 0x00, 0xBE1FA812u, now + 4 * kMs),
-                  ecuio_reply::positive);
-        EXPECT_EQ(send_next(&e, 0, now + ECUIO_ENGINE_WAIT_US), 0x0Cu)
-            << "the walk ended with the chain, and dropped 0x0B";
-        ecuio_channel_support_t s;
-        ecuio_engine_support(&e, 0, &s);
-        EXPECT_EQ(s.ranges, 0x1u);
+        EXPECT_GT(dropped, 1u);
+        EXPECT_EQ(e.chans[0].requests, e.count - dropped);
     }
     {
+        SCOPED_TRACE("a duplicate fuel rail pressure goes slow");
         ecuio_request_engine e;
-        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
-        ecuio_engine_probe(&e);
-        int64_t now = 0;
-        for (int ask = 0; ask < 2; ++ask) {
-            ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now));
-            (void)ecuio_engine_on_frame(&e, 0, run_time, sizeof(run_time),
-                                        now + 4 * kMs, nullptr);
-            now += ECUIO_ENGINE_WAIT_US;
-            EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-        }
-        EXPECT_EQ(send_next(&e, 0, now), 0x0Bu) << "the walk ended, once";
-        ecuio_channel_support_t s;
-        ecuio_engine_support(&e, 0, &s);
-        EXPECT_EQ(s.ranges, 0u);
-        EXPECT_EQ(s.dropped, 0u);
+        ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, kTestCar));
+        EXPECT_EQ(class_of(e, 0x23), 0);
+        EXPECT_EQ(class_of(e, 0x59), 1) << "both listed: the duplicate is slow";
+        EXPECT_EQ(class_of(e, 0x0A), 0) << "the low-pressure side stays fast";
+
+        std::vector<std::pair<uint8_t, uint32_t>> no23 = kTestCar;
+        no23[1].second &= ~(0x80000000u >> (0x23 - 0x21));
+        ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, no23));
+        EXPECT_EQ(class_of(e, 0x23), -1) << "dropped on its bitmap";
+        EXPECT_EQ(class_of(e, 0x59), 0) << "the only rail pressure stays fast";
+
+        ASSERT_NO_FATAL_FAILURE(obd2_walked(&e, kTestCar, false));
+        EXPECT_EQ(class_of(e, 0x23), 0);
+        EXPECT_EQ(class_of(e, 0x59), 0) << "no walk, nothing judged";
     }
 }
 
@@ -187,60 +106,126 @@ TEST(RequestEngineTest, NegativeRepliesDropOnAnswersThatLast) {
     }
 }
 
-/* No bitmap is asked after the budget: a walk that pending replies hold
- * past it ends there, the answers it had applied, and the PIDs it didn't
- * reach stay. */
-TEST(RequestEngineTest, TheBudgetEndsTheWalk) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C, 0x2E}));
-    ecuio_engine_probe(&e);
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
-    EXPECT_EQ(answer_negative(&e, 0, 0x01, ECUIO_NRC_RESPONSE_PENDING, 10 * kMs),
-              ecuio_reply::pending);
-    const int64_t late = ECUIO_ENGINE_PROBE_BUDGET_US - 10 * kMs;
-    EXPECT_EQ(answer_bitmap(&e, 0, 0x00, 0xBE1FA813u, late),
-              ecuio_reply::positive);
-    EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_PROBE_BUDGET_US), 0x0Cu)
-        << "the walk asked past its budget";
-    EXPECT_EQ(e.requests[0].dropped, ECUIO_DROP_BITMAP) << "0x0B's bit is clear";
-    EXPECT_EQ(e.requests[2].dropped, 0u) << "0x2E wasn't reached";
+TEST(RequestEngineTest, TheBudgetEndsTheWalk)
+{
+    {
+        SCOPED_TRACE("a resumed walk keeps the last walks probed flag");
+        ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
+        ecuio_engine_probe(&e);
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
+        ASSERT_EQ(answer_bitmap(&e, 0, 0x00, 0x00100001u, 4 * kMs),
+                  ecuio_reply::positive);
+        int64_t now = ECUIO_ENGINE_GAP_US;
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x20, now));
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US));
+        ASSERT_FALSE(e.chans[0].walking) << "silence ended the walk";
 
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.ranges, 0x1u);
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED);
-}
+        ecuio_engine_probe(&e);
+        ASSERT_TRUE(e.chans[0].walking);
+        ecuio_channel_support_t s;
+        ecuio_engine_support(&e, 0, &s);
+        EXPECT_EQ(s.ranges, 0x1u);
+        EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED);
+    }
+    {
+        SCOPED_TRACE("another pids answer asks the bitmap again once");
+        const uint8_t run_time[4] = {0x41, 0x1F, 0x00, 0x01};
+        {
+            ecuio_request_engine e;
+            ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
+            ecuio_engine_probe(&e);
+            int64_t now = 0;
+            ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now));
+            EXPECT_EQ(ecuio_engine_on_frame(&e, 0, run_time, sizeof(run_time),
+                                            now + 4 * kMs, nullptr),
+                      ecuio_reply::none);
+            now += ECUIO_ENGINE_WAIT_US;
+            EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+            ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now))
+                << "the same bitmap again";
+            EXPECT_EQ(answer_bitmap(&e, 0, 0x00, 0xBE1FA812u, now + 4 * kMs),
+                      ecuio_reply::positive);
+            EXPECT_EQ(send_next(&e, 0, now + ECUIO_ENGINE_WAIT_US), 0x0Cu)
+                << "the walk ended with the chain, and dropped 0x0B";
+            ecuio_channel_support_t s;
+            ecuio_engine_support(&e, 0, &s);
+            EXPECT_EQ(s.ranges, 0x1u);
+        }
+        {
+            ecuio_request_engine e;
+            ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C}));
+            ecuio_engine_probe(&e);
+            int64_t now = 0;
+            for (int ask = 0; ask < 2; ++ask) {
+                ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, now));
+                (void)ecuio_engine_on_frame(&e, 0, run_time, sizeof(run_time),
+                                            now + 4 * kMs, nullptr);
+                now += ECUIO_ENGINE_WAIT_US;
+                EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+            }
+            EXPECT_EQ(send_next(&e, 0, now), 0x0Bu) << "the walk ended, once";
+            ecuio_channel_support_t s;
+            ecuio_engine_support(&e, 0, &s);
+            EXPECT_EQ(s.ranges, 0u);
+            EXPECT_EQ(s.dropped, 0u);
+        }
+    }
+    {
+        SCOPED_TRACE("the budget ends the walk");
+        ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B, 0x0C, 0x2E}));
+        ecuio_engine_probe(&e);
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
+        EXPECT_EQ(
+            answer_negative(&e, 0, 0x01, ECUIO_NRC_RESPONSE_PENDING, 10 * kMs),
+            ecuio_reply::pending);
+        const int64_t late = ECUIO_ENGINE_PROBE_BUDGET_US - 10 * kMs;
+        EXPECT_EQ(answer_bitmap(&e, 0, 0x00, 0xBE1FA813u, late),
+                  ecuio_reply::positive);
+        EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_PROBE_BUDGET_US), 0x0Cu)
+            << "the walk asked past its budget";
+        EXPECT_EQ(e.requests[0].dropped, ECUIO_DROP_BITMAP)
+            << "0x0B's bit is clear";
+        EXPECT_EQ(e.requests[2].dropped, 0u) << "0x2E wasn't reached";
 
-/* A refused bitmap ends the walk. 0x12 there says nothing of the PIDs,
- * which stay; 0x11 says the ECU has no Service 01, so every PID leaves.
- * A positive reply too short to be a bitmap ends it unjudged. */
-TEST(RequestEngineTest, ARefusedBitmapEndsTheWalk) {
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C}));
-    ecuio_engine_probe(&e);
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
-    EXPECT_EQ(answer_negative(&e, 0, 0x01, 0x12, 4 * kMs),
-              ecuio_reply::negative);
-    EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x0Cu);
-    EXPECT_EQ(e.requests[0].dropped, 0u);
+        ecuio_channel_support_t s;
+        ecuio_engine_support(&e, 0, &s);
+        EXPECT_EQ(s.ranges, 0x1u);
+        EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED);
+    }
+    {
+        SCOPED_TRACE("a refused bitmap ends the walk");
+        ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C}));
+        ecuio_engine_probe(&e);
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
+        EXPECT_EQ(answer_negative(&e, 0, 0x01, 0x12, 4 * kMs),
+                  ecuio_reply::negative);
+        EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x0Cu);
+        EXPECT_EQ(e.requests[0].dropped, 0u);
 
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
-    const uint8_t did[3] = {0x22, 0x1E, 0x1C};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3), ecuio_engine_add_result::added);
-    ecuio_engine_probe(&e);
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
-    EXPECT_EQ(answer_negative(&e, 0, 0x01, 0x11, 4 * kMs),
-              ecuio_reply::negative);
-    EXPECT_EQ(e.requests[0].dropped, ECUIO_DROP_SERVICE);
-    EXPECT_EQ(e.requests[1].dropped, ECUIO_DROP_SERVICE);
-    EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x1Eu) << "the DID stays";
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D}));
+        const uint8_t did[3] = {0x22, 0x1E, 0x1C};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, did, 3),
+                  ecuio_engine_add_result::added);
+        ecuio_engine_probe(&e);
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
+        EXPECT_EQ(answer_negative(&e, 0, 0x01, 0x11, 4 * kMs),
+                  ecuio_reply::negative);
+        EXPECT_EQ(e.requests[0].dropped, ECUIO_DROP_SERVICE);
+        EXPECT_EQ(e.requests[1].dropped, ECUIO_DROP_SERVICE);
+        EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x1Eu)
+            << "the DID stays";
 
-    ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B}));
-    ecuio_engine_probe(&e);
-    ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
-    const uint8_t short_bitmap[3] = {0x41, 0x00, 0xBE};
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, short_bitmap, 3, 4 * kMs, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x0Bu);
-    EXPECT_EQ(e.chans[0].ranges, 0u);
+        ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0B}));
+        ecuio_engine_probe(&e);
+        ASSERT_NO_FATAL_FAILURE(send_bitmap_request(&e, 0, 0x00, 0));
+        const uint8_t short_bitmap[3] = {0x41, 0x00, 0xBE};
+        EXPECT_EQ(
+            ecuio_engine_on_frame(&e, 0, short_bitmap, 3, 4 * kMs, nullptr),
+            ecuio_reply::positive);
+        EXPECT_EQ(send_next(&e, 0, ECUIO_ENGINE_GAP_US), 0x0Bu);
+        EXPECT_EQ(e.chans[0].ranges, 0u);
+    }
 }
