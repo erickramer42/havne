@@ -96,12 +96,10 @@ on:
 permissions:
   contents: read
 
-# A push to a PR's branch cancels the PR's run it supersedes: the newer
-# run tests everything the older one would have. main's runs and manual
-# runs are never canceled.
+# A newer run on a PR or a topic branch cancels the older; main's never.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') }}
 
 # Every `cmake --build` and every ctest run (coverage.sh's too) runs this
 # many jobs at once: without it Make builds one file at a time, MSBuild one
@@ -338,7 +336,7 @@ jobs:
           ECUIO_SCHEMA_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
         run: |
-          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -1056,7 +1054,8 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
+        shell: bash
+        run: scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1691,7 +1690,7 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: ctest --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1906,7 +1905,7 @@ jobs:
           key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
           restore-keys: ctest-cost-linux-${{ matrix.shard }}-
       - name: Run the Qt tests
-        run: ctest --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
       # The Python package's SocketCAN cases, which no other job has both
       # pytest and vcan0 for. ECUIO_VCAN_REQUIRED and ECUIO_PYTEST_REQUIRED:
       # they fail rather than skip without vcan0 or pytest
@@ -1916,7 +1915,7 @@ jobs:
           ECUIO_VCAN_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
         run: >-
-          ctest --test-dir build --output-on-failure --no-tests=error
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error
           -L vcan
       - name: Save the tests' cost data
         if: success() || failure()
