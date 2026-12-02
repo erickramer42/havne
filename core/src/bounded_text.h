@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ECUIO_BOUNDED_TEXT_H
+#define ECUIO_BOUNDED_TEXT_H
 
 #include <cstdarg>
 #include <cstddef>
@@ -10,7 +11,12 @@ __attribute__((format(printf, 4, 5)))
 inline void ecuio_append_text(char* out, size_t cap, size_t& at,
                               const char* format, ...)
 {
-    if (cap == 0 || at >= cap - 1) {
+    if (cap == 0) {
+        return;
+    }
+    if (at >= cap - 1) {
+        at = cap - 1;
+        out[at] = '\0';
         return;
     }
     va_list args;
@@ -24,3 +30,5 @@ inline void ecuio_append_text(char* out, size_t cap, size_t& at,
     const size_t room = cap - 1 - at;
     at += static_cast<size_t>(n) < room ? static_cast<size_t>(n) : room;
 }
+
+#endif /* ECUIO_BOUNDED_TEXT_H */
