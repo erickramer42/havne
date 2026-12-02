@@ -7,6 +7,7 @@
 // causes told apart by the time left alone; and a recording's
 // conversation line, read back and kept by the folder export.
 
+#include "case_rows.h"
 #include "conversation_session_support.h"
 
 #include "../core/src/security_store.h"
@@ -106,11 +107,9 @@ uint32_t generation_of(ecuio_session_t* s)
     return c.generation;
 }
 
-} // namespace
+CASE_ROWS(consent_taken, case_rows::None);
 
-/* Nothing bound: the report is NONE with its rx, the unlock refused in
- * words, a channel past the modules INVALID_ARGUMENT */
-TEST(CoreConversationTest, ASessionWithNothingBoundAnswersNone)
+CASE_ROW(consent_taken, a_session_with_nothing_bound_answers_none, no_fixture)
 {
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
@@ -137,11 +136,11 @@ TEST(CoreConversationTest, ASessionWithNothingBoundAnswersNone)
     EXPECT_EQ(sup.flags & ECUIO_SUPPORT_CONVERSATION, 0u);
 }
 
-/* The unlock through the public call: the report says unlocked at its
- * level, the support report carries the flag, NOT_KEPT with no store */
-TEST(CoreConversationTest, TheUnlockCallUnlocksAndTheReportSaysSo)
+CASE_ROWS(consent_taken2, DoorOpen);
+
+CASE_ROW(consent_taken2, the_unlock_call_unlocks_and_the_report_says_so,
+         fixture)
 {
-    DoorOpen open;
     Bound b;
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, "", nullptr));
@@ -182,11 +181,9 @@ TEST(CoreConversationTest, TheUnlockCallUnlocksAndTheReportSaysSo)
     EXPECT_EQ(c.delay_left_ms, 0u);
 }
 
-/* A key past the adapter's one request (ELM327's 7 bytes: 2 + key) is
- * refused up front, nothing sent */
-TEST(CoreConversationTest, AKeyPastTheAdaptersRequestIsRefusedUpFront)
+CASE_ROW(consent_taken2, a_key_past_the_adapters_request_is_refused_up_front,
+         fixture)
 {
-    DoorOpen open;
     Bound b;
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, "", nullptr));
@@ -203,11 +200,9 @@ TEST(CoreConversationTest, AKeyPastTheAdaptersRequestIsRefusedUpFront)
     EXPECT_EQ(bench.heard({0x27, 0x01}), 0u);
 }
 
-/* TOO_SOON's two causes by the time left alone: the identity still being
- * read is 0, the delay after a refused key above 0 */
-TEST(CoreConversationTest, TooSoonTellsTheIdentityFromTheDelayByItsTime)
+CASE_ROW(consent_taken2, too_soon_tells_the_identity_from_the_delay_by_its_time,
+         fixture)
 {
-    DoorOpen open;
     TempStore file("core_conversation_too_soon.json");
     GuestShape wrong;
     wrong.flip = 0x01;
@@ -249,18 +244,15 @@ TEST(CoreConversationTest, TooSoonTellsTheIdentityFromTheDelayByItsTime)
     EXPECT_NE(std::string(ecuio_last_error_detail())
                   .find("the module's delay after a refused key runs"),
               std::string::npos);
-    /* the label, trimmed and folded, named the module */
     EXPECT_NE(text_of(file.path).find(
                   hex16(ecuio_security::store_vehicle_of("label:my car"))),
               std::string::npos)
         << text_of(file.path);
 }
 
-/* The store's key is the module's serial where it answers one, else the
- * car's VIN; with neither and no label the unlock is refused in words */
-TEST(CoreConversationTest, TheStoresKeyIsTheSerialThenTheVinThenTheLabel)
+CASE_ROW(consent_taken2,
+         the_stores_key_is_the_serial_then_the_vin_then_the_label, fixture)
 {
-    DoorOpen open;
     struct Row {
         const char* serial; /* NULL: refused */
         const char* vin;    /* NULL: none */
@@ -306,9 +298,8 @@ TEST(CoreConversationTest, TheStoresKeyIsTheSerialThenTheVinThenTheLabel)
     }
 }
 
-/* The store call: before start only, a file that doesn't read refused
- * in words naming no path */
-TEST(CoreConversationTest, TheStoreIsNamedBeforeStartAndReadThere)
+CASE_ROW(consent_taken, the_store_is_named_before_start_and_read_there,
+         no_fixture)
 {
     TempStore file("core_conversation_bad.json");
     if (FILE* f = std::fopen(file.path.c_str(), "wb")) {
@@ -333,12 +324,9 @@ TEST(CoreConversationTest, TheStoreIsNamedBeforeStartAndReadThere)
     b.session->started = false;
 }
 
-/* A delay the store dates from an earlier session runs on: the first
- * unlock is TOO_SOON with its time, and the module's machine takes the
- * stored count */
-TEST(CoreConversationTest, AStoredDelayIsRestoredAtTheFirstUnlock)
+CASE_ROW(consent_taken2, a_stored_delay_is_restored_at_the_first_unlock,
+         fixture)
 {
-    DoorOpen open;
     TempStore file("core_conversation_restore.json");
     const long long now = static_cast<long long>(std::time(nullptr));
     if (FILE* f = std::fopen(file.path.c_str(), "wb")) {
@@ -368,9 +356,7 @@ TEST(CoreConversationTest, AStoredDelayIsRestoredAtTheFirstUnlock)
     EXPECT_EQ(bench.heard({0x27, 0x01}), 0u);
 }
 
-/* Consent is a create-time fact: the door opened after create binds
- * nothing, and the session doesn't ask as one with requests */
-TEST(CoreConversationTest, ConsentIsTakenAtCreate)
+CASE_ROW(consent_taken, consent_is_taken_at_create, no_fixture)
 {
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
@@ -382,11 +368,9 @@ TEST(CoreConversationTest, ConsentIsTakenAtCreate)
                  "plugin talker's conversation part isn't in use: not enabled");
 }
 
-/* After close the unlock is SESSION_CLOSED, and the report keeps its
- * last state; a fault reads in the report by its code */
-TEST(CoreConversationTest, AfterCloseTheUnlockIsRefusedAndTheReportStays)
+CASE_ROW(consent_taken2, after_close_the_unlock_is_refused_and_the_report_stays,
+         fixture)
 {
-    DoorOpen open;
     GuestShape faults;
     faults.begin = 7;
     Bound b;
@@ -409,10 +393,15 @@ TEST(CoreConversationTest, AfterCloseTheUnlockIsRefusedAndTheReportStays)
     EXPECT_EQ(after.generation, c.generation);
 }
 
-/* A recording of a bound session names the part that talked, its
- * module's hash and the channels bound, in channel order; the reader
- * flags it, and the folder export keeps the line */
-TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)
+TEST(CoreConversationTest, ConsentIsTakenAtCreate)
+{
+    CASE_ROWS_RUN(consent_taken);
+    CASE_ROWS_RUN(consent_taken2);
+}
+
+CASE_ROWS(recording_names, case_rows::None);
+
+CASE_ROW(recording_names, a_recording_names_the_part_that_talked, no_fixture)
 {
     namespace fs = std::filesystem;
     DoorOpen open;
@@ -480,8 +469,8 @@ TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)
     fs::remove_all(root);
 }
 
-/* A session whose part talks on none of its channels records no line */
-TEST(CoreConversationTest, ARecordingOfAnUnboundSessionHasNoConversationLine)
+CASE_ROW(recording_names,
+         a_recording_of_an_unbound_session_has_no_conversation_line, no_fixture)
 {
     namespace fs = std::filesystem;
     DoorOpen open;
@@ -510,8 +499,6 @@ TEST(CoreConversationTest, ARecordingOfAnUnboundSessionHasNoConversationLine)
     ecuio_recording_close(r);
     fs::remove_all(root);
 }
-
-namespace {
 
 /* frames.csv and events.log of a recording of b's session, which is
  * handed each of frames on 0x7E8 and then destroyed */
@@ -556,13 +543,8 @@ void recorded(Bound& b, const char* name,
     fs::remove_all(root);
 }
 
-} // namespace
-
-/* On a bound channel a seed's bytes past the sub-function are zeroes in
- * frames.csv, the frame flagged, and events.log says their length and
- * SHA-256; any other reply, and the same seed on a session whose part
- * talks on no channel, is recorded whole */
-TEST(CoreConversationTest, ASecurityAccessIsCutFromTheRecording)
+CASE_ROW(recording_names, a_security_access_is_cut_from_the_recording,
+         no_fixture)
 {
     DoorOpen open;
     const std::vector<std::vector<uint8_t>> frames = {
@@ -595,10 +577,8 @@ TEST(CoreConversationTest, ASecurityAccessIsCutFromTheRecording)
     EXPECT_EQ(events.find("  cut  "), std::string::npos);
 }
 
-/* A module's memory stays out of a recording as a seed does: a read's
- * answer is zeroes past its service, a transfer's past its block counter,
- * each with its cut line; a refusal and a request are recorded whole */
-TEST(CoreConversationTest, AMemoryReadsAnswerIsCutFromTheRecording)
+CASE_ROW(recording_names, a_memory_reads_answer_is_cut_from_the_recording,
+         no_fixture)
 {
     DoorOpen open;
     const std::vector<std::vector<uint8_t>> frames = {
@@ -638,3 +618,10 @@ TEST(CoreConversationTest, AMemoryReadsAnswerIsCutFromTheRecording)
         << rows;
     EXPECT_EQ(events.find("  cut  "), std::string::npos);
 }
+
+TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)
+{
+    CASE_ROWS_RUN(recording_names);
+}
+
+} // namespace

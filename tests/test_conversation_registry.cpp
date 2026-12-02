@@ -5,6 +5,7 @@
 // (conversation_registry.h): kept at register, held by a session from
 // create, forgotten at the plugin's free while a session's copy lives on.
 
+#include "case_rows.h"
 #include "core_test_support.h"
 #include "plugin_conversation_support.h"
 
@@ -34,12 +35,10 @@ std::string uri_of(const char* name)
     return std::string("mock://x?profile=") + name;
 }
 
-} // namespace
+CASE_ROWS(session_holds, case_rows::None);
 
-/* Register keeps the plugin's part, its parts as the loader judged them;
- * a session over the set holds it from create, and free is refused
- * until that session is gone, the table empty after */
-TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
+CASE_ROW(session_holds, a_session_holds_the_part_and_free_waits_for_it,
+         no_fixture)
 {
     const size_t before = ecuio_conversation_kept();
     Plugin p = load_packed(Made{}.json());
@@ -117,9 +116,8 @@ TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
     EXPECT_EQ(part->plugin_id, "talker") << "a holder's copy lives on";
 }
 
-/* A running session keeps its copy through the table's forget, and a
- * plugin without the tier keeps nothing at register */
-TEST(ConversationRegistryTest, AForgottenPartLivesInItsSessionAndDataKeepsNone)
+CASE_ROW(session_holds,
+         a_forgotten_part_lives_in_its_session_and_data_keeps_none, no_fixture)
 {
     const size_t before = ecuio_conversation_kept();
     Plugin p = load_packed(Made{}.json());
@@ -154,6 +152,13 @@ TEST(ConversationRegistryTest, AForgottenPartLivesInItsSessionAndDataKeepsNone)
         << ecuio_last_error_detail();
     EXPECT_EQ(s->conversation, nullptr);
     ecuio_session_destroy(s);
+}
+
+} // namespace
+
+TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
+{
+    CASE_ROWS_RUN(session_holds);
 }
 
 /* Out of memory at each of register's allocations, then of create's over

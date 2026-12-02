@@ -4,6 +4,7 @@
 //          stepped with the time passed in): the module's requests, its
 //          faults, begin, the poll's pace and the end
 
+#include "case_rows.h"
 #include "conversation_support.h"
 
 using namespace conversation_run;
@@ -43,13 +44,10 @@ Bytes long_request(size_t n)
     return q;
 }
 
-} // namespace
+CASE_ROWS(module_asked, Bench);
 
-/* The module's requests go one at a time as plain talks, each answered
- * whole to accept as a reply, a refusal as its 7F, silence as a timeout */
-TEST(ConversationTest, EachRequestIsAnsweredToTheModuleWhole)
+CASE_ROW(module_asked, each_request_is_answered_to_the_module_whole, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes found = {0x22, 0xD3, 0x01};
     const Bytes denied = kGated; /* 7F 22 33 while locked */
@@ -77,11 +75,8 @@ TEST(ConversationTest, EachRequestIsAnsweredToTheModuleWhole)
     EXPECT_EQ(b.v->report.state, ecuio_conversation_state::talking);
 }
 
-/* The reply kept is the frame that settled the talk: not a pending 78
- * before it, nor a frame after it */
-TEST(ConversationTest, TheReplyKeptIsTheFrameThatSettledTheTalk)
+CASE_ROW(module_asked, the_reply_kept_is_the_frame_that_settled_the_talk, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes read = {0x22, 0xD3, 0x05};
     b.pending_on = read;
@@ -108,9 +103,9 @@ TEST(ConversationTest, TheReplyKeptIsTheFrameThatSettledTheTalk)
     EXPECT_EQ(replies[1], (Bytes{0x62, 0xD3, 0x06, 0xAB}));
 }
 
-/* A request outside the rules is a fault, judged in turn: the channel's
- * bound, the guest's list, the manifest, then the engine's door */
-TEST(ConversationTest, EachRequestOutsideTheRulesIsAFault)
+CASE_ROWS(request_outside, case_rows::None);
+
+CASE_ROW(request_outside, each_request_outside_the_rules_is_a_fault, no_fixture)
 {
     struct Row {
         const char* what;
@@ -158,11 +153,10 @@ TEST(ConversationTest, EachRequestOutsideTheRulesIsAFault)
     }
 }
 
-/* A service the manifest doesn't declare is refused whatever the ceiling
- * allows; the bound is the transport's (one frame on ELM327) */
-TEST(ConversationTest, TheManifestAndTheTransportBoundTheRequests)
+CASE_ROWS(request_outside2, Bench);
+
+CASE_ROW(request_outside2, the_manifest_and_the_transport_bound_the_requests, b)
 {
-    Bench b;
     b.services = {service(0x19, {0x02})};
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.guest.requests = {{0x22, 0xD3, 0x00}};
@@ -178,9 +172,8 @@ TEST(ConversationTest, TheManifestAndTheTransportBoundTheRequests)
     expect_faulted(elm, conv_fault::bound);
 }
 
-/* A length outside the exchange buffer, and each fault of a call, end the
- * conversation */
-TEST(ConversationTest, ALengthOutsideTheBufferOrACallsFaultEndsIt)
+CASE_ROW(request_outside, a_length_outside_the_buffer_or_a_calls_fault_ends_it,
+         no_fixture)
 {
     for (const int32_t len :
          {-1, static_cast<int32_t>(ECUIO_GUEST_BUFFER_BYTES) + 1}) {
@@ -217,11 +210,9 @@ TEST(ConversationTest, ALengthOutsideTheBufferOrACallsFaultEndsIt)
     }
 }
 
-/* A fault with the seed ends the attempt with nothing counted: no key
- * goes, the window ends; so does a key of the wrong length */
-TEST(ConversationTest, AFaultWithTheSeedSendsNoKeyAndCountsNothing)
+CASE_ROW(request_outside2,
+         a_fault_with_the_seed_sends_no_key_and_counts_nothing, trap)
 {
-    Bench trap;
     ASSERT_NO_FATAL_FAILURE(trap.start());
     trap.guest.fault_kind = ECUIO_GUEST_SEED;
     trap.guest.accept_fault = ecuio_guest_fault::trap;
@@ -250,12 +241,8 @@ TEST(ConversationTest, AFaultWithTheSeedSendsNoKeyAndCountsNothing)
     }
 }
 
-/* begin's answer: 0 the default session (no 10 03), 3 the extended one
- * entered, a negative declines (data only, end still called), anything
- * else or a call's fault is a fault (end never called) */
-TEST(ConversationTest, BeginsAnswerSaysTheSession)
+CASE_ROW(request_outside2, begins_answer_says_the_session, def)
 {
-    Bench def;
     def.guest.begin_answer = 0;
     ASSERT_NO_FATAL_FAILURE(def.start());
     def.guest.requests = {{0x22, 0xD3, 0x00}};
@@ -301,9 +288,8 @@ TEST(ConversationTest, BeginsAnswerSaysTheSession)
     EXPECT_EQ(trapped.guest.begins, 1);
 }
 
-/* A channel the engine lacks is a fault at begin: the module never runs,
- * its end isn't called, and nothing reaches the engine */
-TEST(ConversationTest, ABeginOnAChannelTheEngineLacksIsAFault)
+CASE_ROW(request_outside, a_begin_on_a_channel_the_engine_lacks_is_a_fault,
+         no_fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
@@ -325,11 +311,14 @@ TEST(ConversationTest, ABeginOnAChannelTheEngineLacksIsAFault)
     EXPECT_EQ(e->chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
 }
 
-/* While the module has nothing, it is asked at most once each
- * ECUIO_CONVERSATION_POLL_US; with a request, at once after its reply */
-TEST(ConversationTest, ThePollIsPacedWhileTheModuleHasNothing)
+TEST(ConversationTest, EachRequestOutsideTheRulesIsAFault)
 {
-    Bench b;
+    CASE_ROWS_RUN(request_outside);
+    CASE_ROWS_RUN(request_outside2);
+}
+
+CASE_ROW(module_asked, the_poll_is_paced_while_the_module_has_nothing, b)
+{
     ASSERT_NO_FATAL_FAILURE(b.start());
     const int before = b.guest.polls;
     const int64_t from = b.now;
@@ -345,7 +334,6 @@ TEST(ConversationTest, ThePollIsPacedWhileTheModuleHasNothing)
     EXPECT_GT(next, b.now - 1);
     EXPECT_LE(next, b.now + ECUIO_CONVERSATION_POLL_US);
 
-    /* a module with requests is asked again once each has settled */
     for (uint8_t k = 0; k < 8; ++k) {
         b.guest.requests.push_back({0x22, 0xD3, k});
     }
@@ -357,12 +345,8 @@ TEST(ConversationTest, ThePollIsPacedWhileTheModuleHasNothing)
     EXPECT_LT(b.now - start, 8 * ECUIO_CONVERSATION_POLL_US);
 }
 
-/* Under an operation's hold the module is asked for no request, so none
- * of its reads goes between a run's; a word (the run's own unlock) still
- * runs, and the module's request goes once the hold ends */
-TEST(ConversationTest, TheModuleIsAskedNothingUnderAnOperationsHold)
+CASE_ROW(module_asked, the_module_is_asked_nothing_under_an_operations_hold, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes q = {0x22, 0xD3, 0x05};
     b.e->operation_hold = true;
@@ -387,11 +371,8 @@ TEST(ConversationTest, TheModuleIsAskedNothingUnderAnOperationsHold)
     EXPECT_EQ(heard(b, q), 1u);
 }
 
-/* What the next step is due for: now with a word or a settled talk,
- * never while the talk is out */
-TEST(ConversationTest, TheNextStepIsDueWhenThereIsWorkForIt)
+CASE_ROW(module_asked, the_next_step_is_due_when_there_is_work_for_it, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now), b.now);
@@ -402,10 +383,8 @@ TEST(ConversationTest, TheNextStepIsDueWhenThereIsWorkForIt)
     EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
 }
 
-/* end is called once at the close, never before begin or after a fault */
-TEST(ConversationTest, EndIsCalledOnce)
+CASE_ROW(module_asked, end_is_called_once, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ecuio_conversation_end(b.v.get());
     ecuio_conversation_end(b.v.get());
@@ -423,6 +402,11 @@ TEST(ConversationTest, EndIsCalledOnce)
                                         services.data(), 4, nullptr, 0));
     ecuio_conversation_end(v.get());
     EXPECT_EQ(g.ends, 0);
+}
+
+TEST(ConversationTest, TheModuleIsAskedNothingUnderAnOperationsHold)
+{
+    CASE_ROWS_RUN(module_asked);
 }
 
 /* The table is checked whole at init: every function, the lists' bounds,
@@ -474,3 +458,5 @@ TEST(ConversationTest, InitTakesTheModulesOwnLevelsAndAWholeTable)
                                             services.data(), 4, &l, 1));
     }
 }
+
+} // namespace
