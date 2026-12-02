@@ -88,6 +88,7 @@ void kernel_read(const kernel_test::Kernel& k, ecuio_operation_state_t* out)
 kernel_test::Kernel sim_helper()
 {
     kernel_test::Kernel k;
+    k.functional = "";
     k.blob.resize(2000);
     EXPECT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
     return k;
