@@ -1,5 +1,5 @@
 // File/layer: app/qml/DangerMark.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.gauges, QmlTest.accessibility (test_qml)
+// Testing: QML: QmlTest.gauges (test_qml)
 
 import QtQuick
 import QtQuick.Shapes

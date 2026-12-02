@@ -1,5 +1,5 @@
 // File/layer: app/qml/SignalForm.qml | Qt6 Quick singleton, UI layer
-// Testing: QML: QmlTest.signalform, QmlTest.settings (test_qml)
+// Testing: QML: QmlTest.vehiclebook, QmlTest.settings (test_qml)
 //
 // The vehicle's own signals (ADR-0051's form) as rules on documents: the
 // form's fields are text, as typed; draft() makes them a signal as a
