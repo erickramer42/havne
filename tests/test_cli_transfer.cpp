@@ -138,55 +138,57 @@ TEST(CliTransferTest, ExportsBadFormsAreUsage)
               "--rows, --units and --signal go with the wide layout");
 }
 
-TEST(CliTransferTest, ImportTakesACandumpLogAFolderAndAnInterface)
+TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
 {
-    Args a({"havne-cli", "import", "candump", "bus.log", "rec", "--interface",
-            "can1"});
-    cli::ImportArgs im;
-    std::string why;
-    ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why)) << why;
-    EXPECT_EQ(im.options.format, ECUIO_IMPORT_CANDUMP);
-    EXPECT_STREQ(im.options.in_path_utf8, "bus.log");
-    EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-    EXPECT_STREQ(im.options.interface_utf8, "can1");
-    EXPECT_EQ(im.map_path, nullptr);
-    EXPECT_EQ(import_why({"havne-cli", "import", "bus.log", "rec"}),
-              "import takes candump or csv");
-    EXPECT_EQ(import_why({"havne-cli", "import"}),
-              "import takes candump or csv");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "bus.log"}),
-              "import needs the log and the folder to make");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "c"}),
-              "import takes one log and one folder");
-    EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "--map",
-                          "m.json"}),
-              "unexpected '--map'");
-}
-
-TEST(CliTransferTest, ImportTakesACsvAFolderAndItsMap)
-{
-    Args a(
-        {"havne-cli", "import", "csv", "log.csv", "rec", "--map", "map.json"});
-    cli::ImportArgs im;
-    std::string why;
-    ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why)) << why;
-    EXPECT_EQ(im.options.format, ECUIO_IMPORT_CSV);
-    EXPECT_STREQ(im.options.in_path_utf8, "log.csv");
-    EXPECT_STREQ(im.options.out_folder_utf8, "rec");
-    EXPECT_STREQ(im.map_path, "map.json");
-    EXPECT_EQ(im.options.interface_utf8, nullptr);
-    EXPECT_EQ(im.options.column_map_utf8, nullptr); // main reads the file
-    EXPECT_EQ(import_why(
-                  {"havne-cli", "import", "csv", "log.csv", "--map", "m.json"}),
-              "import needs the file and the folder to make");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "c", "--map",
-                          "m.json"}),
-              "import takes one file and one folder");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map"}),
-              "unexpected '--map'");
-    EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map",
-                          "m.json", "--interface", "can0"}),
-              "unexpected '--interface'");
+    {
+        Args a({"havne-cli", "import", "candump", "bus.log", "rec",
+                "--interface", "can1"});
+        cli::ImportArgs im;
+        std::string why;
+        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
+            << why;
+        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CANDUMP);
+        EXPECT_STREQ(im.options.in_path_utf8, "bus.log");
+        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
+        EXPECT_STREQ(im.options.interface_utf8, "can1");
+        EXPECT_EQ(im.map_path, nullptr);
+        EXPECT_EQ(import_why({"havne-cli", "import", "bus.log", "rec"}),
+                  "import takes candump or csv");
+        EXPECT_EQ(import_why({"havne-cli", "import"}),
+                  "import takes candump or csv");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "bus.log"}),
+                  "import needs the log and the folder to make");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b", "c"}),
+                  "import takes one log and one folder");
+        EXPECT_EQ(import_why({"havne-cli", "import", "candump", "a", "b",
+                              "--map", "m.json"}),
+                  "unexpected '--map'");
+    }
+    {
+        Args a({"havne-cli", "import", "csv", "log.csv", "rec", "--map",
+                "map.json"});
+        cli::ImportArgs im;
+        std::string why;
+        ASSERT_TRUE(cli::parse_import(a.argc(), a.argv.data(), im, &why))
+            << why;
+        EXPECT_EQ(im.options.format, ECUIO_IMPORT_CSV);
+        EXPECT_STREQ(im.options.in_path_utf8, "log.csv");
+        EXPECT_STREQ(im.options.out_folder_utf8, "rec");
+        EXPECT_STREQ(im.map_path, "map.json");
+        EXPECT_EQ(im.options.interface_utf8, nullptr);
+        EXPECT_EQ(im.options.column_map_utf8, nullptr); // main reads the file
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "log.csv", "--map",
+                              "m.json"}),
+                  "import needs the file and the folder to make");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "c",
+                              "--map", "m.json"}),
+                  "import takes one file and one folder");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map"}),
+                  "unexpected '--map'");
+        EXPECT_EQ(import_why({"havne-cli", "import", "csv", "a", "b", "--map",
+                              "m.json", "--interface", "can0"}),
+                  "unexpected '--interface'");
+    }
 }
 
 std::string text(const cli::Line& l)

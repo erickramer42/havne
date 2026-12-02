@@ -305,127 +305,114 @@ TEST(CsvExportTest, WideTheSparseBoundIsSixteenTimesTheOthersInterval)
     }
 }
 
-/* Every column as sparse as the rest: none leaves the rule, so the rows
- * follow them all */
-TEST(CsvExportTest, WideColumnsSparseAlikeAllKeepTheRule)
+/* Sparse columns against the rule. Every column as sparse as the rest:
+ * none leaves it, so the rows follow them all. Two columns far sparser
+ * than one: each is judged against the lower median of the others'
+ * intervals (the fast one's), so both leave it and the fast one's samples
+ * make the rows. A column with one sample has no interval of its own:
+ * beside a column with one it is sparse, holding no row up, its value held
+ * for its 1 s silence; and it counts for nothing among the others, so a
+ * column at 16x the rest's still paces the rows. The others quiet past
+ * their silence leave a sparse column alone in the rule: each of its
+ * samples is then a row of its own */
+TEST(CsvExportTest, WideSparseColumnsKeepOrLeaveTheRule)
 {
-    std::vector<Sample> s;
+    const auto rpm_to = [](int last, std::vector<Sample> s) {
+        for (int t = 100; t <= last; t += 100) {
+            s.push_back({t, "RPM", t, "rpm"});
+        }
+        return s;
+    };
+    struct Row {
+        const char* why;
+        std::vector<Sample> samples;
+        size_t lines;
+        std::vector<std::pair<size_t, const char*>> want;
+        uint32_t rows; /* 0: not checked */
+    };
+    std::vector<Sample> alike;
     for (int i = 0; i < 4; ++i) {
-        s.push_back({2000 * i, "A", i, ""});
-        s.push_back({2000 * i + 500, "B", i, ""});
-        s.push_back({2000 * i + 900, "C", i, ""});
+        alike.push_back({2000 * i, "A", i, ""});
+        alike.push_back({2000 * i + 500, "B", i, ""});
+        alike.push_back({2000 * i + 900, "C", i, ""});
     }
-    Folder f;
-    recording(f, "", sample_rows(s));
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),A,B,C\r\n"
-                       "900,0,0,0\r\n"
-                       "2900,1,1,1\r\n"
-                       "4900,2,2,2\r\n"
-                       "6900,3,3,3\r\n");
-}
-
-/* Two columns far sparser than one: each is judged against the lower
- * median of the others' intervals (the fast one's), so both leave the
- * rule and the fast one's samples make the rows */
-TEST(CsvExportTest, WideTwoSparseColumnsBesideOneLeaveTheRuleBoth)
-{
-    std::vector<Sample> s;
-    for (int t = 100; t <= 6000; t += 100) {
-        s.push_back({t, "RPM", t, "rpm"});
-    }
+    std::vector<Sample> two;
     for (int i = 0; i < 3; ++i) {
-        s.push_back({1050 + 2000 * i, "A", i, ""});
-        s.push_back({1070 + 2000 * i, "B", i, ""});
+        two.push_back({1050 + 2000 * i, "A", i, ""});
+        two.push_back({1070 + 2000 * i, "B", i, ""});
     }
-    Folder f;
-    recording(f, "", sample_rows(s));
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_EQ(got.size(), 1u + 60u) << e.bytes;
-    EXPECT_EQ(got[0], "Time (ms),RPM (rpm),A,B");
-    EXPECT_EQ(got[10], "1000,1000,,");
-    EXPECT_EQ(got[11], "1100,1100,0,0");
-    EXPECT_EQ(got[60], "6000,6000,2,2");
-}
-
-/* A column with one sample in range has no interval of its own: beside a
- * column with one it is sparse, holding no row up, its value held for its
- * 1 s silence */
-TEST(CsvExportTest, WideAOneSampleColumnHoldsNoRowUp)
-{
-    std::vector<Sample> s;
-    for (int t = 100; t <= 3000; t += 100) {
-        s.push_back({t, "RPM", t, "rpm"});
-    }
-    s.push_back({1050, "One", 7, ""});
-    Folder f;
-    recording(f, "", sample_rows(s));
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_EQ(got.size(), 1u + 30u) << e.bytes;
-    EXPECT_EQ(got[0], "Time (ms),RPM (rpm),One");
-    EXPECT_EQ(got[1], "100,100,") << "no wait for its sample";
-    EXPECT_EQ(got[10], "1000,1000,");
-    EXPECT_EQ(got[11], "1100,1100,7");
-    EXPECT_EQ(got[20], "2000,2000,7") << "held within its silence";
-    EXPECT_EQ(got[21], "2100,2100,") << "1 s quiet: past it";
-    EXPECT_EQ(e.report.rows, 30u);
-}
-
-/* A one-sample column has no interval to count among the others: beside
- * it, a column at 16x the rest's still paces the rows */
-TEST(CsvExportTest, WideAOneSampleColumnLeavesTheBoundAsItIs)
-{
-    std::vector<Sample> s;
-    for (int t = 100; t <= 12000; t += 100) {
-        s.push_back({t, "RPM", t, "rpm"});
-    }
+    std::vector<Sample> slow = {{3000, "One", 7, ""}};
     for (int i = 0; i < 4; ++i) {
-        s.push_back({50 + 1600 * i, "Slow", i, ""});
+        slow.push_back({50 + 1600 * i, "Slow", i, ""});
     }
-    s.push_back({3000, "One", 7, ""});
-    Folder f;
-    recording(f, "", sample_rows(s));
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_EQ(got.size(), 5u + 24u) << e.bytes;
-    EXPECT_EQ(got[0], "Time (ms),Slow,RPM (rpm),One");
-    EXPECT_EQ(got[1], "100,0,100,");
-    EXPECT_EQ(got[2], "1650,1,1600,") << "the rows wait for Slow";
-    EXPECT_EQ(got[3], "3250,2,3200,7");
-    EXPECT_EQ(got[4], "4850,3,4800,");
-    EXPECT_EQ(got[5], "9700,,9700,");
-}
-
-/* The others gone quiet past their silence leave the sparse column alone
- * in the rule: each of its samples is then a row of its own */
-TEST(CsvExportTest, WideASparseColumnMakesTheRowsOnceTheRestStop)
-{
-    std::vector<Sample> s;
-    for (int t = 100; t <= 2000; t += 100) {
-        s.push_back({t, "RPM", t, "rpm"});
-    }
+    std::vector<Sample> counter;
     for (int i = 0; i < 4; ++i) {
-        s.push_back({1050 + 2000 * i, "Counter", i + 1, ""});
+        counter.push_back({1050 + 2000 * i, "Counter", i + 1, ""});
     }
-    Folder f;
-    recording(f, "", sample_rows(s));
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    const std::vector<std::string> got = wide_lines(e.bytes);
-    ASSERT_EQ(got.size(), 1u + 20u + 3u) << e.bytes;
-    EXPECT_EQ(got[10], "1000,1000,");
-    EXPECT_EQ(got[11], "1100,1100,1");
-    EXPECT_EQ(got[20], "2000,2000,1");
-    /* RPM quiet past 1 s at 3050 ms: the counter's samples are the rows */
-    EXPECT_EQ(got[21], "3050,,2");
-    EXPECT_EQ(got[22], "5050,,3");
-    EXPECT_EQ(got[23], "7050,,4");
+    const Row rows[] = {
+        {"sparse alike",
+         alike,
+         5,
+         {{0, "Time (ms),A,B,C"},
+          {1, "900,0,0,0"},
+          {2, "2900,1,1,1"},
+          {3, "4900,2,2,2"},
+          {4, "6900,3,3,3"}},
+         0},
+        {"two sparse beside one",
+         rpm_to(6000, two),
+         1 + 60,
+         {{0, "Time (ms),RPM (rpm),A,B"},
+          {10, "1000,1000,,"},
+          {11, "1100,1100,0,0"},
+          {60, "6000,6000,2,2"}},
+         0},
+        {"one sample holds no row up",
+         rpm_to(3000, {{1050, "One", 7, ""}}),
+         1 + 30,
+         {{0, "Time (ms),RPM (rpm),One"},
+          {1, "100,100,"},
+          {10, "1000,1000,"},
+          {11, "1100,1100,7"},
+          {20, "2000,2000,7"},
+          {21, "2100,2100,"}},
+         30},
+        {"one sample leaves the bound",
+         rpm_to(12000, slow),
+         5 + 24,
+         {{0, "Time (ms),Slow,RPM (rpm),One"},
+          {1, "100,0,100,"},
+          {2, "1650,1,1600,"},
+          {3, "3250,2,3200,7"},
+          {4, "4850,3,4800,"},
+          {5, "9700,,9700,"}},
+         0},
+        {"the rest stopped",
+         rpm_to(2000, counter),
+         1 + 20 + 3,
+         {{10, "1000,1000,"},
+          {11, "1100,1100,1"},
+          {20, "2000,2000,1"},
+          {21, "3050,,2"},
+          {22, "5050,,3"},
+          {23, "7050,,4"}},
+         0},
+    };
+    for (const Row& r : rows) {
+        SCOPED_TRACE(r.why);
+        Folder f;
+        recording(f, "", sample_rows(r.samples));
+        WideExported e(f);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        const std::vector<std::string> got = wide_lines(e.bytes);
+        ASSERT_EQ(got.size(), r.lines) << e.bytes;
+        for (const auto& w : r.want) {
+            EXPECT_EQ(got[w.first], w.second) << "line " << w.first;
+        }
+        if (r.rows != 0) {
+            EXPECT_EQ(e.report.rows, r.rows);
+        }
+    }
 }
 
 TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)

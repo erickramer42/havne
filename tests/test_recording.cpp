@@ -405,45 +405,45 @@ TEST(RecordingTest, AQueryOverSeveralSignalsEqualsThemOneAtATime)
 
 /* A recording that starts with the engine running finds nothing until it
  * stops and starts again; one with a stop at exactly 100 rpm, nothing:
- * the stop is below it */
-TEST(RecordingTest, AnEngineAlreadyRunningIsNoStart)
+ * the stop is below it. No number signal in rpm: no engine start,
+ * whatever the names say. A text signal in rpm isn't one, nor is a unit
+ * that only starts so */
+TEST(RecordingTest, NoEngineStartWhileRunningOrWithNoSignalInRpm)
 {
-    Folder f;
-    f.write("events.log", events_v2({"RPM,number,rpm,0,1"}));
-    f.write("signals.csv", std::string(kBom) + rows::kSignalsHeader + "\n" +
-                               rows_of("RPM", "rpm",
-                                       {{100000, 820},
-                                        {1100000, 3000},
-                                        {2100000, 100},
-                                        {3100000, 900},
-                                        {4100000, 99.75},
-                                        {5100000, 800}}));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.find(engine_start(), 0), 5100000u);
-    EXPECT_EQ(r.find(engine_start(), 4100001), ECUIO_RECORDING_NONE);
-}
-
-/* No number signal in rpm: no engine start, whatever the names say. A
- * text signal in rpm isn't one, nor is a unit that only starts so */
-TEST(RecordingTest, NoSignalInRpmFindsNoEngineStart)
-{
-    Folder f;
-    f.write("events.log",
-            events_v2({"RPM,number,r/min,0,1", "Note,text,rpm,0,0",
-                       "Speed,number,rpms,0,2", "Shaft,number,rp,0,3"}));
-    f.write("signals.csv", std::string(kBom) + rows::kSignalsHeader + "\n" +
-                               rows_of("RPM", "r/min", {{100000, 0}}) +
-                               rows_of("Note", "rpm", {{150000, 0}}) +
-                               rows_of("Speed", "rpms", {{160000, 0}}) +
-                               rows_of("Shaft", "rp", {{170000, 0}}) +
-                               rows_of("RPM", "r/min", {{200000, 900}}) +
-                               rows_of("Note", "rpm", {{250000, 900}}) +
-                               rows_of("Speed", "rpms", {{260000, 900}}) +
-                               rows_of("Shaft", "rp", {{270000, 900}}));
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.find(engine_start(), 0), ECUIO_RECORDING_NONE);
+    {
+        Folder f;
+        f.write("events.log", events_v2({"RPM,number,rpm,0,1"}));
+        f.write("signals.csv", std::string(kBom) + rows::kSignalsHeader + "\n" +
+                                   rows_of("RPM", "rpm",
+                                           {{100000, 820},
+                                            {1100000, 3000},
+                                            {2100000, 100},
+                                            {3100000, 900},
+                                            {4100000, 99.75},
+                                            {5100000, 800}}));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(r.find(engine_start(), 0), 5100000u);
+        EXPECT_EQ(r.find(engine_start(), 4100001), ECUIO_RECORDING_NONE);
+    }
+    {
+        Folder f;
+        f.write("events.log",
+                events_v2({"RPM,number,r/min,0,1", "Note,text,rpm,0,0",
+                           "Speed,number,rpms,0,2", "Shaft,number,rp,0,3"}));
+        f.write("signals.csv", std::string(kBom) + rows::kSignalsHeader + "\n" +
+                                   rows_of("RPM", "r/min", {{100000, 0}}) +
+                                   rows_of("Note", "rpm", {{150000, 0}}) +
+                                   rows_of("Speed", "rpms", {{160000, 0}}) +
+                                   rows_of("Shaft", "rp", {{170000, 0}}) +
+                                   rows_of("RPM", "r/min", {{200000, 900}}) +
+                                   rows_of("Note", "rpm", {{250000, 900}}) +
+                                   rows_of("Speed", "rpms", {{260000, 900}}) +
+                                   rows_of("Shaft", "rp", {{270000, 900}}));
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(r.find(engine_start(), 0), ECUIO_RECORDING_NONE);
+    }
 }
 
 /* Of several signals in rpm, the one ranked first among the ranked; with

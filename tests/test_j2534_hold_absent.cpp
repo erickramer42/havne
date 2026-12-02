@@ -122,27 +122,26 @@ Count run(const Shape& s, int64_t until_us = 3000 * kMs)
  * first 3 s about what they answer alone (92% here; held to 85%), and
  * nothing is lost. An absent module whose first ask reads long still
  * holds the bus for that one wait (40% here; held above 30%, where it
- * read 1% before) */
+ * read 1% before). Each module's first ask is judged by its defs,
+ * unheard or not: a module whose first row reads long asks it alone at
+ * connect, so 18 present modules lose no reply */
 TEST(J2534HoldTest, AbsentModulesHoldNoOne)
 {
-    const Count alone = run({4, 0, 20});
-    const Count absent = run({4, 14, 20});
-    const Count absent_long = run({4, 14, 20, true});
-    ASSERT_GT(alone.first_3s, 1000u);
-    EXPECT_GE(absent.first_3s, alone.first_3s * 85 / 100);
-    EXPECT_GE(absent_long.first_3s, alone.first_3s * 30 / 100);
-    EXPECT_EQ(absent.lost + absent_long.lost, 0u);
-}
-
-/* Each module's first ask is judged by its defs, unheard or not: a module
- * whose first row reads long asks it alone at connect, so 18 present
- * modules lose no reply */
-TEST(J2534HoldTest, AFirstAskThatReadsLongCostsNoReplyAtConnect)
-{
-    Shape s{18, 0, 20};
-    s.first_long = true;
-    const Count c = run(s);
-    EXPECT_EQ(c.lost, 0u);
+    {
+        const Count alone = run({4, 0, 20});
+        const Count absent = run({4, 14, 20});
+        const Count absent_long = run({4, 14, 20, true});
+        ASSERT_GT(alone.first_3s, 1000u);
+        EXPECT_GE(absent.first_3s, alone.first_3s * 85 / 100);
+        EXPECT_GE(absent_long.first_3s, alone.first_3s * 30 / 100);
+        EXPECT_EQ(absent.lost + absent_long.lost, 0u);
+    }
+    {
+        Shape s{18, 0, 20};
+        s.first_long = true;
+        const Count c = run(s);
+        EXPECT_EQ(c.lost, 0u);
+    }
 }
 
 /* A module of long rows asleep at connect, quiet after its first waits,
@@ -317,52 +316,52 @@ struct BesideUnanswered {
  * long rows: a request on the bus that its module has never answered
  * (its wait ran out before any answer) holds no chosen request, so the
  * long rows keep about their pace beside a module that answers all 8,
- * and no reply is lost */
-TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequest)
+ * and no reply is lost. A row its module begins to answer at 6 s, its
+ * wait run out on every ask before: until its next ask under the hold
+ * (one in J2534_HOLD_PROBE_EVERY) its replies can come under a chosen
+ * segmented reply and be lost; that ask's answer ends its count, so from
+ * then it holds the bus as any row and nothing more is lost */
+TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
 {
-    for (const uint32_t rows : {8u, 20u, 40u}) {
-        SCOPED_TRACE(rows);
-        const BesideUnanswered all(rows,
-                                   [](unsigned, int64_t) { return true; });
-        const BesideUnanswered half(
-            rows, [](unsigned k, int64_t) { return k % 2 == 0; });
-        const int64_t paced = all.long_rows_interval();
-        ASSERT_NE(paced, INT64_MAX);
-        EXPECT_LE(half.long_rows_interval(), 2 * paced)
-            << half.long_rows_interval() / kMs << " ms against " << paced / kMs;
-        EXPECT_EQ(half.b.lost, 0u);
-    }
-}
-
-/* A row its module begins to answer at 6 s, its wait run out on every
- * ask before: until its next ask under the hold (one in
- * J2534_HOLD_PROBE_EVERY) its replies can come under a chosen segmented
- * reply and be lost; that ask's answer ends its count, so from then it
- * holds the bus as any row and nothing more is lost */
-TEST(J2534HoldTest, ARowThatStartsAnsweringIsReadByItsNextAskUnderTheHold)
-{
-    static constexpr int64_t wakes = 6000 * kMs;
-    const BesideUnanswered b(20, [](unsigned k, int64_t now) {
-        return k % 2 == 0 || (k == 1 && now >= wakes);
-    });
-    int64_t first = INT64_MAX;
-    uint32_t before = 0;
-    for (const Exchange& x : b.b.exchanges) {
-        if (x.c != 1 || x.bytes[2] != 1 || x.sent_us < wakes) {
-            continue;
+    {
+        for (const uint32_t rows : {8u, 20u, 40u}) {
+            SCOPED_TRACE(rows);
+            const BesideUnanswered all(rows,
+                                       [](unsigned, int64_t) { return true; });
+            const BesideUnanswered half(
+                rows, [](unsigned k, int64_t) { return k % 2 == 0; });
+            const int64_t paced = all.long_rows_interval();
+            ASSERT_NE(paced, INT64_MAX);
+            EXPECT_LE(half.long_rows_interval(), 2 * paced)
+                << half.long_rows_interval() / kMs << " ms against "
+                << paced / kMs;
+            EXPECT_EQ(half.b.lost, 0u);
         }
-        if (x.answered && first == INT64_MAX) {
-            first = x.sent_us;
-        }
-        before += first == INT64_MAX ? 1u : 0u;
     }
-    ASSERT_NE(first, INT64_MAX) << "the row never answered";
-    EXPECT_LE(before, J2534_HOLD_PROBE_EVERY - 1) << "asks lost after 6 s";
-    EXPECT_LE(b.b.lost, J2534_HOLD_PROBE_EVERY - 1);
-    for (const Exchange& x : b.b.exchanges) {
-        if (x.c == 1 && x.bytes[2] == 1 && x.sent_us > first &&
-            x.ended_us != INT64_MAX) {
-            EXPECT_TRUE(x.answered) << "an ask at " << x.sent_us / kMs;
+    {
+        static constexpr int64_t wakes = 6000 * kMs;
+        const BesideUnanswered b(20, [](unsigned k, int64_t now) {
+            return k % 2 == 0 || (k == 1 && now >= wakes);
+        });
+        int64_t first = INT64_MAX;
+        uint32_t before = 0;
+        for (const Exchange& x : b.b.exchanges) {
+            if (x.c != 1 || x.bytes[2] != 1 || x.sent_us < wakes) {
+                continue;
+            }
+            if (x.answered && first == INT64_MAX) {
+                first = x.sent_us;
+            }
+            before += first == INT64_MAX ? 1u : 0u;
+        }
+        ASSERT_NE(first, INT64_MAX) << "the row never answered";
+        EXPECT_LE(before, J2534_HOLD_PROBE_EVERY - 1) << "asks lost after 6 s";
+        EXPECT_LE(b.b.lost, J2534_HOLD_PROBE_EVERY - 1);
+        for (const Exchange& x : b.b.exchanges) {
+            if (x.c == 1 && x.bytes[2] == 1 && x.sent_us > first &&
+                x.ended_us != INT64_MAX) {
+                EXPECT_TRUE(x.answered) << "an ask at " << x.sent_us / kMs;
+            }
         }
     }
 }
@@ -372,19 +371,20 @@ TEST(J2534HoldTest, ARowThatStartsAnsweringIsReadByItsNextAskUnderTheHold)
  * read at its next step after it wakes, up to 5 s, however long it slept.
  * Without the probe past its first four steps, the 5 s steps' one-frame
  * replies were lost under the others' and only the hold's own probe, once
- * in 40 s, read it (37.9 s). */
-TEST(J2534HoldTest, AModuleHeardWakingLateIsReadAtItsNextStep)
+ * in 40 s, read it (37.9 s). A module asleep from the connect, never
+ * heard, is an absent module to the hold past its first four steps: its
+ * later steps hold no one, so a late wake is read by the hold's own probe,
+ * every eighth wait, up to 40 s (an absent module costs 707's pin
+ * nothing) */
+TEST(J2534HoldTest, AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe)
 {
-    const int64_t worst = worst_wake(1000 * kMs, 5000 * kMs);
-    EXPECT_LE(worst, 5500 * kMs) << worst / kMs << " ms";
+    {
+        const int64_t worst = worst_wake(1000 * kMs, 5000 * kMs);
+        EXPECT_LE(worst, 5500 * kMs) << worst / kMs << " ms";
+    }
+    {
+        const int64_t worst = worst_wake(0, 5000 * kMs);
+        EXPECT_LE(worst, 41000 * kMs) << worst / kMs << " ms";
+    }
 }
 
-/* A module asleep from the connect, never heard, is an absent module to
- * the hold past its first four steps: its later steps hold no one, so a
- * late wake is read by the hold's own probe, every eighth wait, up to
- * 40 s (an absent module costs 707's pin nothing) */
-TEST(J2534HoldTest, AModuleNeverHeardWakingLateIsReadByTheHoldsProbe)
-{
-    const int64_t worst = worst_wake(0, 5000 * kMs);
-    EXPECT_LE(worst, 41000 * kMs) << worst / kMs << " ms";
-}

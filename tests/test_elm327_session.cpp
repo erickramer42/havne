@@ -38,29 +38,72 @@ public:
  * (the replies 7E8-7EF heard, one functional 01 00, the channels' filter
  * again), then the readings, then the requests: the obd2 profile's walk
  * first, each Service 01 request to the engine ECU with the count digit
- * (ADR-0026 section 3) */
+ * (ADR-0026 section 3). The values arrive from the engine ECU as the
+ * J2534 fake's do: the same ECU answers both (tests/fake_ecu.h), and the
+ * session stays OK. Without frame logging the wire log holds the header,
+ * the setup and the readings, each command with what came back and its
+ * prompt; the requests stay out */
 TEST_F(Elm327SessionTest, SetupRunsTheContractThenTheReadings)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    const std::vector<std::string> setup = {
-        "ATZ",      "ATE0",    "ATL0",    "ATS0",    "ATH1",        "ATD0",
-        "ATCAF1",   "ATCFC1",  "ATSP6",   "ATAT1",   "ATST19",      "ATSH7E0",
-        "ATCRA7E8", "ATCF7E8", "ATCM7F8", "ATSH7DF", kProbeCommand, "ATCRA7E8",
-        "ATI",      "STI",     "STVR",    "ATPPS"};
-    EXPECT_EQ(fake_commands(), setup);
+    const EnvSet off("ECUIO_SUR_LOG_FRAMES", nullptr);
+    const LogDir logs("setup");
+    {
+        Session s;
+        /* One PID per request, so each engine speed is a reply of its own */
+        ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const std::vector<std::string> setup = {
+            "ATZ",     "ATE0",        "ATL0",     "ATS0",    "ATH1",
+            "ATD0",    "ATCAF1",      "ATCFC1",   "ATSP6",   "ATAT1",
+            "ATST19",  "ATSH7E0",     "ATCRA7E8", "ATCF7E8", "ATCM7F8",
+            "ATSH7DF", kProbeCommand, "ATCRA7E8", "ATI",     "STI",
+            "STVR",    "ATPPS"};
+        EXPECT_EQ(fake_commands(), setup);
 
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return fake_count("01") >= 3; }, 10000));
-    const std::vector<std::string> sent = fake_commands();
-    ASSERT_GT(sent.size(), setup.size());
-    EXPECT_EQ(sent[setup.size()], "ATSH7E0") << "the engine ECU's header";
-    ASSERT_GT(sent.size(), setup.size() + 1);
-    EXPECT_EQ(sent[setup.size() + 1], "01001") << "the walk's first bitmap";
-    EXPECT_EQ(
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.bare_crs; }),
-        0u)
-        << "a bare CR repeats the last command";
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return fake_count("01") >= 3; }, 10000));
+        const std::vector<std::string> sent = fake_commands();
+        ASSERT_GT(sent.size(), setup.size());
+        EXPECT_EQ(sent[setup.size()], "ATSH7E0") << "the engine ECU's header";
+        ASSERT_GT(sent.size(), setup.size() + 1);
+        EXPECT_EQ(sent[setup.size() + 1], "01001") << "the walk's first bitmap";
+        EXPECT_EQ(on_fake<uint32_t>(
+                      [](fake_elm327::adapter& a) { return a.bare_crs; }),
+                  0u)
+            << "a bare CR repeats the last command";
+
+        /* The second engine speed comes after the probe, identification,
+         * diagnostics and a lap of the whole obd2 set: seconds on a slow
+         * runner */
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
+        Capture::Frame f{};
+        ASSERT_TRUE(s.cap.find("41 0C", &f));
+        EXPECT_EQ(f.id, 0x7E8u);
+        EXPECT_EQ(f.flags, uint32_t{ECUIO_FRAME_FLAG_REASSEMBLED})
+            << "a message's payload, not a frame as it crossed the bus";
+        EXPECT_EQ(hex_of(f.data.data(), f.data.size()), "41 0C 1F 40")
+            << "the PCI byte and the padding are gone";
+        EXPECT_GE(s.cap.count("41 05"), 1u);
+        uint32_t episodes = 99;
+        EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+        EXPECT_EQ(episodes, 0u);
+    }
+    const std::string log = logs.only_log();
+    EXPECT_TRUE(in_order(
+        log, {"] Havne ELM327 wire log (ADR-0026), core ",
+              std::string("] uri ") + uri("?pack=0"),
+              std::string("] ") + kPort +
+                  " at 38400 bit/s; CAN at 500000 bit/s, protocol 6; the setup",
+              "] > ATZ", "] < ELM327 v1.4b", "] prompt ", " ms after ATZ",
+              "] > ATE0", "] < OK", "] > ATST19", "] > ATI", "] > STI",
+              "] < STN2255 v9.9.9", "] > STVR", "] < 13.80", "] > ATPPS",
+              "] the session closes", std::string("] ") + kPort + " closed"}));
+    EXPECT_EQ(log.find("] > 010C"), std::string::npos) << log;
+    /* the probe's reply is the setup's, written as the setup's are */
+    const size_t probe = log.find("] emissions probe: 1 functional 01 00 in ");
+    ASSERT_NE(probe, std::string::npos) << log;
+    EXPECT_NE(log.find("ms, answered by 7E8", probe), std::string::npos);
+    EXPECT_EQ(log.find("] < 7E8", probe), std::string::npos) << log;
 }
 
 /* An adapter whose reset answers OK alone (the OBDX Pro VX, ADR-0026's
@@ -140,32 +183,6 @@ TEST_F(Elm327SessionTest, AnStnSetNotToWaitOnPendingRepliesIsReported)
         EXPECT_EQ((info.flags & ECUIO_SESSION_INFO_PENDING_OFF) != 0,
                   c.reported);
     }
-}
-
-/* The obd2 profile's values arrive from the engine ECU as the J2534
- * fake's do: the same ECU answers both (tests/fake_ecu.h), and the
- * session stays OK */
-TEST_F(Elm327SessionTest, Obd2ValuesArriveFromTheEngineEcu)
-{
-    Session s;
-    /* One PID per request, so each engine speed is a reply of its own */
-    ASSERT_EQ(s.create(uri("?pack=0")), ECUIO_OK) << ecuio_last_error_detail();
-    s.start();
-    /* The second engine speed comes after the probe, identification,
-     * diagnostics and a lap of the whole obd2 set: seconds on a slow
-     * runner */
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 2; }, 10000));
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("41 0C", &f));
-    EXPECT_EQ(f.id, 0x7E8u);
-    EXPECT_EQ(f.flags, uint32_t{ECUIO_FRAME_FLAG_REASSEMBLED})
-        << "a message's payload, not a frame as it crossed the bus";
-    EXPECT_EQ(hex_of(f.data.data(), f.data.size()), "41 0C 1F 40")
-        << "the PCI byte and the padding are gone";
-    EXPECT_GE(s.cap.count("41 05"), 1u);
-    uint32_t episodes = 99;
-    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 0u);
 }
 
 namespace {

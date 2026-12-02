@@ -28,7 +28,7 @@ std::string pieces(const std::string& m, size_t step)
 
 } // namespace
 
-TEST(Sha256Test, TheStandardsExamplesHashAsItSays)
+TEST(Sha256Test, TheStandardsExamplesHashAsItSaysWholeOrInPieces)
 {
     EXPECT_EQ(
         ecuio_sha256::hex_of("", 0),
@@ -55,10 +55,7 @@ TEST(Sha256Test, TheStandardsExamplesHashAsItSays)
     EXPECT_EQ(ecuio_sha256::hex(d), ecuio_sha256::hex_of("", 0));
     EXPECT_EQ(ecuio_sha256_digest(nullptr, 1, d), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_sha256_digest(d, 1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-}
 
-TEST(Sha256Test, PiecesHashAsTheWhole)
-{
     /* Lengths either side of where the padding takes a second block */
     for (size_t n : {55u, 56u, 63u, 64u, 65u, 119u, 120u, 200u}) {
         std::string m;
@@ -73,7 +70,6 @@ TEST(Sha256Test, PiecesHashAsTheWhole)
     /* The hasher starts again after finish */
     ecuio_sha256::hasher h;
     h.add("xyz", 3);
-    uint8_t d[32];
     h.finish(d);
     h.add("abc", 3);
     h.finish(d);

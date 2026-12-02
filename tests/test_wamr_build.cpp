@@ -162,23 +162,16 @@ int fewest(uint32_t n)
     return high;
 }
 
-TEST_F(WamrBuildTest, AModuleLoadsAndItsFunctionRuns)
+TEST_F(WamrBuildTest, AFunctionRunsAndAnEndlessLoopStopsAtTheInstructionLimit)
 {
     wasm_builder::module m;
     m.funcs.push_back(wasm_builder::add_func("add"));
+    m.funcs.push_back(wasm_builder::spin_func("spin"));
     Instance i(m);
     ASSERT_NE(i.env, nullptr) << i.why;
     uint32_t args[2] = {40, 2};
     ASSERT_TRUE(i.call("add", 1000, args, 2)) << i.why;
     EXPECT_EQ(args[0], 42u);
-}
-
-TEST_F(WamrBuildTest, AnEndlessLoopStopsAtTheInstructionLimit)
-{
-    wasm_builder::module m;
-    m.funcs.push_back(wasm_builder::spin_func("spin"));
-    Instance i(m);
-    ASSERT_NE(i.env, nullptr) << i.why;
     EXPECT_FALSE(i.call("spin", 100000, nullptr, 0));
     EXPECT_NE(std::string(i.why).find("instruction limit exceeded"),
               std::string::npos)

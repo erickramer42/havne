@@ -94,11 +94,6 @@ ecuio_signal_def_t def_of(uint16_t id, uint32_t rx, uint32_t key, uint8_t len)
 
 } // namespace
 
-/* Six DIDs on the engine ECU and one on a module: between two of the
- * module's asks the engine ECU's six are each asked once, under two
- * header switches a lap, not one switch before and after each of the
- * module's asks */
-
 /* The test car's pick, with more modules: the engine ECU's Service 01
  * PIDs after five modules (four answering a DID, one absent), each with
  * identification, each request 40 ms. The engine ECU's walk reaches the

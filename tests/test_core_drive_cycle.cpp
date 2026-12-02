@@ -262,10 +262,6 @@ TEST(CoreTest, MockDriveCycleEveryTickRoundTripsThroughTheMockSet)
     }
 }
 
-namespace {
-
-} // namespace
-
 TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
 {
     /* Three loops (cold, warming, hot), every tick, against the rules a
@@ -273,14 +269,46 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
      * rpm locked to wheel speed in gear, no speed at idle rpm with the
      * clutch in, airflow consistent with rpm and load, lambda lean
      * exactly when fuel is cut, and temperatures that move like masses
-     * of metal and coolant. */
+     * of metal and coolant.
+     *
+     * Over the first two loops a running engine's rpm, as the wire carries
+     * it, never holds one value for long: the idle hunts, the driver's
+     * speed wanders, the crank reading jitters. A stopped one reads 0
+     * (KeyOn). And away from the moments that are quick on a real car (a
+     * shift, the limiter, the launch and the drag run), rpm never steps
+     * between ticks by more than an engine can change, phase changes, a
+     * stop and a start included.
+     *
+     * In each WOT pull (2nd, 3rd, the quarter mile) boost, MAP over the
+     * outside air as a gauge reads it, passes 12 psi above the spool rpm,
+     * trailing the throttle (none in a road pull's first ticks); and a
+     * lift from WOT (off the limiters, past the line, each of the strip's
+     * upshifts) vents it through the blow-off valve: MAP below the outside
+     * air within three ticks of the blade starting to close. At 12 psi the
+     * charge's density puts MAF well past WOT's and the fueling runs rich,
+     * lambda 0.80-0.85 */
     DriveCycle dc;
     DriveCycle prev = dc;
     uint32_t cut_run = 0;
     uint32_t fueled_run = 0;
     uint32_t fueled_at_limit = 0;
     int checked_locked = 0;
+    uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN] = {};
+    uint16_t last_raw = 0;
+    uint32_t same = 0, longest = 0;
+    float worst_step = 0.0f;
+    uint64_t worst_tick = 0;
+    float prev_rpm = dc.rpm;
+    constexpr float k12Psi = 82.7f;
+    constexpr uint32_t kVentTicks = 3;
+    float peak[3][3] = {};
+    float first_ticks_hi = -1e9f;
+    uint32_t vents = 0;
+    uint32_t on_boost = 0;
+    float prev_blade = 0.0f;
+    uint32_t closing = 0;
     while (dc.loops < 3 && dc.tick < ecuio_mock::ticks_for(1200.0f)) {
+        const uint32_t loops_before = dc.loops;
         dc.step();
         const float k = dc.gear > 0 ? ecuio_mock::rpm_per_mps(dc.gear) : 0.0f;
         const bool limiter = dc.phase == Phase::Limiter2nd || dc.phase == Phase::Limiter3rd;
@@ -383,112 +411,68 @@ TEST(CoreTest, MockDriveCycleSignalsStayPhysical)
         EXPECT_LE(std::fabs(dc.oil_c - prev.oil_c), 0.5f) << "tick " << dc.tick;
         EXPECT_LE(std::fabs(dc.iat_c - prev.iat_c), 0.5f) << "tick " << dc.tick;
         prev = dc;
+        if (loops_before < 2) {
+            ecuio_mock::encode_payload(dc, payload);
+            const uint16_t raw =
+                static_cast<uint16_t>(payload[0] | (payload[1] << 8));
+            same = (dc.tick > 1 && raw == last_raw && dc.phase != Phase::KeyOn)
+                       ? same + 1
+                       : 0;
+            longest = std::max(longest, same);
+            last_raw = raw;
+
+            const bool quick = dc.shifting() || dc.phase == Phase::Limiter2nd ||
+                               dc.phase == Phase::Limiter3rd ||
+                               dc.phase == Phase::Launch ||
+                               dc.phase == Phase::DragRun;
+            if (!quick && std::fabs(dc.rpm - prev_rpm) > worst_step) {
+                worst_step = std::fabs(dc.rpm - prev_rpm);
+                worst_tick = dc.tick;
+            }
+            prev_rpm = dc.rpm;
+        }
+        if (dc.loops < 3) {
+            const float boost = dc.map_kpa - dc.baro_kpa;
+            const int pull = dc.phase == Phase::Pull2nd   ? 0
+                             : dc.phase == Phase::Pull3rd ? 1
+                             : dc.phase == Phase::DragRun ? 2
+                                                          : -1;
+            if (pull >= 0 && dc.rpm >= ecuio_mock::kSpoolRpm) {
+                float& p = peak[dc.loops][pull];
+                p = std::fmax(p, boost);
+            }
+            if (pull >= 0 && pull < 2 && dc.phase_ticks <= 2) {
+                first_ticks_hi = std::fmax(first_ticks_hi, boost);
+            }
+            if (pull >= 0 && boost >= k12Psi && !dc.fuel_cut) {
+                EXPECT_GE(dc.maf_gs, 1.4f * ecuio_mock::maf_wot_gs(dc.rpm))
+                    << "tick " << dc.tick;
+                EXPECT_GE(dc.lambda, 0.80f) << "tick " << dc.tick;
+                EXPECT_LE(dc.lambda, 0.85f) << "tick " << dc.tick;
+                ++on_boost;
+            }
+            /* A blade closing from WOT and still closing (a lift, not the
+             * strip's feathering, which eases it and holds) */
+            if (dc.blade < prev_blade && prev_blade >= 0.99f) {
+                closing = 1;
+            } else if (closing > 0 && dc.blade < prev_blade) {
+                ++closing;
+            } else {
+                closing = 0;
+            }
+            if (closing == kVentTicks) {
+                EXPECT_LT(dc.map_kpa, dc.baro_kpa)
+                    << "the boost wasn't vented, tick " << dc.tick;
+                closing = 0;
+                ++vents;
+            }
+            prev_blade = dc.blade;
+        }
     }
     ASSERT_EQ(dc.loops, 3u) << "three loops never completed";
     EXPECT_GT(checked_locked, 1000) << "too few in-gear ticks checked";
-}
-
-TEST(CoreTest, MockDriveCycleReadingsNeverHoldDeadStill)
-{
-    /* A running engine's rpm, as the wire carries it, never holds one
-     * value for long: the idle hunts, the driver's speed wanders, the
-     * crank reading jitters. A stopped one reads 0 (KeyOn). And away
-     * from the moments that are quick on a real car (a shift, the
-     * limiter, the launch and the drag run), rpm never steps between
-     * ticks by more than an engine can change, phase changes, a stop and
-     * a start included. */
-    DriveCycle dc;
-    uint8_t payload[ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN] = {};
-    uint16_t last_raw = 0;
-    uint32_t same = 0, longest = 0;
-    float prev_rpm = dc.rpm;
-    float worst_step = 0.0f;
-    uint64_t worst_tick = 0;
-    while (dc.loops < 2 && dc.tick < ecuio_mock::ticks_for(1200.0f)) {
-        dc.step();
-        ecuio_mock::encode_payload(dc, payload);
-        const uint16_t raw = static_cast<uint16_t>(payload[0] | (payload[1] << 8));
-        same = (dc.tick > 1 && raw == last_raw && dc.phase != Phase::KeyOn)
-                   ? same + 1
-                   : 0;
-        longest = std::max(longest, same);
-        last_raw = raw;
-
-        const bool quick = dc.shifting() || dc.phase == Phase::Limiter2nd ||
-                           dc.phase == Phase::Limiter3rd || dc.phase == Phase::Launch ||
-                           dc.phase == Phase::DragRun;
-        if (!quick && std::fabs(dc.rpm - prev_rpm) > worst_step) {
-            worst_step = std::fabs(dc.rpm - prev_rpm);
-            worst_tick = dc.tick;
-        }
-        prev_rpm = dc.rpm;
-    }
-    ASSERT_EQ(dc.loops, 2u) << "two loops never completed";
     EXPECT_LE(longest, 10u) << "rpm read the same for over half a second";
     EXPECT_LE(worst_step, 150.0f) << "rpm stepped at tick " << worst_tick;
-}
-
-TEST(CoreTest, MockDriveCycleEachWotPullBoostsAndALiftVentsIt)
-{
-    /* Three loops. In each WOT pull (2nd, 3rd, the quarter mile) boost,
-     * MAP over the outside air as a gauge reads it, passes 12 psi above
-     * the spool rpm, trailing the throttle (none in a road pull's first
-     * ticks); and a lift from WOT (off the limiters, past the line, each
-     * of the strip's upshifts) vents it through the blow-off valve: MAP
-     * below the outside air within three ticks of the blade starting to
-     * close. At 12 psi the charge's density puts MAF well past WOT's and
-     * the fueling runs rich, lambda 0.80-0.85 */
-    constexpr float k12Psi = 82.7f;
-    constexpr uint32_t kVentTicks = 3;
-    float peak[3][3] = {};
-    float first_ticks_hi = -1e9f;
-    uint32_t vents = 0;
-    uint32_t on_boost = 0;
-    DriveCycle dc;
-    float prev_blade = 0.0f;
-    uint32_t closing = 0;
-    while (dc.loops < 3 && dc.tick < ecuio_mock::ticks_for(1200.0f)) {
-        dc.step();
-        if (dc.loops >= 3) {
-            break;
-        }
-        const float boost = dc.map_kpa - dc.baro_kpa;
-        const int pull = dc.phase == Phase::Pull2nd   ? 0
-                         : dc.phase == Phase::Pull3rd ? 1
-                         : dc.phase == Phase::DragRun ? 2
-                                                      : -1;
-        if (pull >= 0 && dc.rpm >= ecuio_mock::kSpoolRpm) {
-            float& p = peak[dc.loops][pull];
-            p = std::fmax(p, boost);
-        }
-        if (pull >= 0 && pull < 2 && dc.phase_ticks <= 2) {
-            first_ticks_hi = std::fmax(first_ticks_hi, boost);
-        }
-        if (pull >= 0 && boost >= k12Psi && !dc.fuel_cut) {
-            EXPECT_GE(dc.maf_gs, 1.4f * ecuio_mock::maf_wot_gs(dc.rpm))
-                << "tick " << dc.tick;
-            EXPECT_GE(dc.lambda, 0.80f) << "tick " << dc.tick;
-            EXPECT_LE(dc.lambda, 0.85f) << "tick " << dc.tick;
-            ++on_boost;
-        }
-        /* A blade closing from WOT and still closing (a lift, not the
-         * strip's feathering, which eases it and holds) */
-        if (dc.blade < prev_blade && prev_blade >= 0.99f) {
-            closing = 1;
-        } else if (closing > 0 && dc.blade < prev_blade) {
-            ++closing;
-        } else {
-            closing = 0;
-        }
-        if (closing == kVentTicks) {
-            EXPECT_LT(dc.map_kpa, dc.baro_kpa)
-                << "the boost wasn't vented, tick " << dc.tick;
-            closing = 0;
-            ++vents;
-        }
-        prev_blade = dc.blade;
-    }
-    ASSERT_EQ(dc.loops, 3u);
     for (uint32_t loop = 0; loop < 3; ++loop) {
         for (int pull = 0; pull < 3; ++pull) {
             EXPECT_GE(peak[loop][pull], k12Psi)
@@ -500,4 +484,3 @@ TEST(CoreTest, MockDriveCycleEachWotPullBoostsAndALiftVentsIt)
     EXPECT_GE(on_boost, ecuio_mock::ticks_for(30.0f))
         << "too little boost seen";
 }
-

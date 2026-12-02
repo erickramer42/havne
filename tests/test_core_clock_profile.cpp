@@ -446,38 +446,26 @@ TEST(CoreTest, MockUriQueryIsStrict) {
 }
 
 #ifdef _WIN32
-TEST(CoreTest, UnknownProfileRejectedBeforeDllLoad) {
-    /* Ordering discriminator, Windows-only: bogus profile on a
-     * NONEXISTENT DLL path. Profile validation must run BEFORE
-     * transport attach, so this yields ECUIO_ERR_UNKNOWN_PROFILE, not
-     * ECUIO_ERR_LOAD_FAILED. If it ever returns LOAD_FAILED, the profile check
-     * moved after the attach and the fail-fast contract broke. */
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create(
-        "j2534://C:/ecuio-definitely-not-a-real-dll.dll?profile=bogus",
-        &session), ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(session, nullptr);
-}
-#endif
-
-// ---------------------------------------------------------------------------
-// ADR-0013: profile query tri-state, a present-but-malformed
-// ?profile= value must fail session_create, never silently downgrade
-// to the scheme default. Core is as strict about ?profile= as
-// parse_query is about every other key.
-// ---------------------------------------------------------------------------
-
-#ifdef _WIN32
-TEST(CoreTest, MalformedProfileRejectedBeforeDllLoad) {
-    /* Ordering discriminator, matching UnknownProfileRejectedBeforeDllLoad:
-     * a MALFORMED profile value on a nonexistent DLL path must yield
-     * BAD_URI (profile-parse failure), not ECUIO_ERR_LOAD_FAILED.
-     * If it returns 7, the tri-state check moved after attach. */
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create(
-        "j2534://C:/ecuio-definitely-not-a-real-dll.dll?profile=",
-        &session), ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
+/* Ordering discriminator, Windows-only: a bogus or malformed profile on a
+ * nonexistent DLL path is refused before the transport attaches
+ * (UNKNOWN_PROFILE, BAD_URI), never LOAD_FAILED; a present-but-malformed
+ * ?profile= never downgrades to the scheme default (ADR-0013) */
+TEST(CoreTest, AProfileIsJudgedBeforeTheDllLoads)
+{
+    const struct {
+        const char* uri;
+        ecuio_status_t want;
+    } rows[] = {
+        {"j2534://C:/ecuio-definitely-not-a-real-dll.dll?profile=bogus",
+         ECUIO_ERR_UNKNOWN_PROFILE},
+        {"j2534://C:/ecuio-definitely-not-a-real-dll.dll?profile=",
+         ECUIO_ERR_BAD_URI},
+    };
+    for (const auto& r : rows) {
+        ecuio_session_t* session = nullptr;
+        EXPECT_EQ(ecuio_session_create(r.uri, &session), r.want) << r.uri;
+        EXPECT_EQ(session, nullptr);
+    }
 }
 #endif
 

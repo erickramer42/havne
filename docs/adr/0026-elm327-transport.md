@@ -1064,3 +1064,13 @@ four: ISO-TP's longest reply at the test car's pace takes 4.7 s).
 `Elm327SessionTest.ACutDidIsAskedAgainOnceTheEcuHasSentTheRest`,
 `.ACutDidAnsweredNoDataIsHeldAgainLonger`; the fake ELM327's
 `cut_gap_ms` is the ECU sending on.
+
+Note of 2026-12-01: the count digit's cases are folded into tables.
+`Elm327SessionTest.APidSaidToSpanFramesGoesWithoutTheCountDigit` holds
+`.ALongServiceOnePidGoesWithoutTheCountDigit`,
+`.APidJ1979SaysSpansFramesNeverTakesTheDigit` and
+`.AReplyLongerThanJ1979SaysTakesThePidOffTheCountDigit` as its rows;
+`.AScannedDidTakesTheCountDigitUntilItsReplySpansFrames` holds
+`.AScannedDidHeldPendingIsAskedAgainWithoutTheDigit` as its second part.
+`.ACutDidIsAskedAgainOnceTheEcuHasSentTheRest` holds
+`.ACutDidAnsweredNoDataIsHeldAgainLonger` as its 15 ms row.

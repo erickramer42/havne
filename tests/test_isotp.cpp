@@ -62,32 +62,69 @@ TEST(IsoTpTest, SingleFramesOfNoLengthOrPastSevenAreMalformed)
     EXPECT_EQ(r.malformed, 4u);
 }
 
-TEST(IsoTpTest, AGapInTheSequenceDropsTheMessage)
+/* A message under way is dropped at a gap in the sequence, a Consecutive
+ * Frame short of its share, or one later than N_Cr; an untimed receiver
+ * waits for the end of a reply, and drops it only there */
+TEST(IsoTpTest, AMessageUnderWayIsDroppedWhereItBreaks)
 {
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 7, 8, 9, 10, 11, 12, 13}), 0, &m),
-              isotp_result::dropped);
-    /* what follows has no message to join */
-    EXPECT_EQ(
-        isotp_take(r, can(0x7E8, {0x23, 14, 15, 16, 17, 18, 19, 20}), 0, &m),
-        isotp_result::malformed);
-    EXPECT_EQ(r.dropped, 1u);
-    EXPECT_EQ(r.malformed, 1u);
-    EXPECT_EQ(r.completed, 0u);
-}
-
-TEST(IsoTpTest, AConsecutiveFrameShortOfItsShareDropsTheMessage)
-{
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9}), 0, &m),
-              isotp_result::dropped);
-    EXPECT_EQ(r.dropped, 1u);
+    /* a gap */
+    {
+        isotp_rx& r = fresh_rx(true);
+        isotp_message m;
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(
+            isotp_take(r, can(0x7E8, {0x22, 7, 8, 9, 10, 11, 12, 13}), 0, &m),
+            isotp_result::dropped);
+        /* what follows has no message to join */
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x23, 14, 15, 16, 17, 18, 19, 20}),
+                             0, &m),
+                  isotp_result::malformed);
+        EXPECT_EQ(r.dropped, 1u);
+        EXPECT_EQ(r.malformed, 1u);
+        EXPECT_EQ(r.completed, 0u);
+    }
+    /* short of its share */
+    {
+        isotp_rx& r = fresh_rx(true);
+        isotp_message m;
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9}), 0, &m),
+                  isotp_result::dropped);
+        EXPECT_EQ(r.dropped, 1u);
+    }
+    /* later than N_Cr */
+    {
+        isotp_rx& r = fresh_rx(true);
+        isotp_message m;
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        ASSERT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
+                             ECUIO_ISOTP_N_CR_US, &m),
+                  isotp_result::pending);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 14, 15, 16, 17, 18, 19, 20}),
+                             2 * ECUIO_ISOTP_N_CR_US + 1, &m),
+                  isotp_result::dropped);
+        EXPECT_EQ(r.dropped, 1u);
+    }
+    /* untimed */
+    {
+        isotp_rx& r = fresh_rx(false);
+        isotp_message m;
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(isotp_expire(r, 10 * ECUIO_ISOTP_N_CR_US), 0u);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
+                             10 * ECUIO_ISOTP_N_CR_US, &m),
+                  isotp_result::pending);
+        EXPECT_EQ(isotp_end_all(r), 1u);
+        EXPECT_EQ(r.dropped, 1u);
+    }
 }
 
 // A receiver of fewer slots (a simulated module's: its request ID and the
@@ -107,35 +144,6 @@ TEST(IsoTpTest, AReceiverOfTwoSlotsEvictsAtItsThird)
     EXPECT_EQ(isotp_take(r, can(0x7DF, {0x21, 7, 8, 9}), 0, &m),
               isotp_result::complete);
     EXPECT_EQ(isotp_expire(r, ECUIO_ISOTP_N_CR_US + 1), 1u);
-}
-
-TEST(IsoTpTest, AConsecutiveFrameLaterThanNcrDropsTheMessage)
-{
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
-                         ECUIO_ISOTP_N_CR_US, &m),
-              isotp_result::pending);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 14, 15, 16, 17, 18, 19, 20}),
-                         2 * ECUIO_ISOTP_N_CR_US + 1, &m),
-              isotp_result::dropped);
-    EXPECT_EQ(r.dropped, 1u);
-}
-
-TEST(IsoTpTest, AnUntimedReceiverWaitsForTheEndOfAReply)
-{
-    isotp_rx& r = fresh_rx(false);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_expire(r, 10 * ECUIO_ISOTP_N_CR_US), 0u);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
-                         10 * ECUIO_ISOTP_N_CR_US, &m),
-              isotp_result::pending);
-    EXPECT_EQ(isotp_end_all(r), 1u);
-    EXPECT_EQ(r.dropped, 1u);
 }
 
 /* A functional request's Flow Control goes on the physical request ID

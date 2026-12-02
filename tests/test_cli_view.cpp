@@ -196,31 +196,31 @@ TEST(CliViewTest, AFailedReadsErrorLineSaysItsOwnCause)
     EXPECT_EQ(cli::read_error_detail(ECUIO_ERR_INVALID_ARGUMENT), nullptr);
 }
 
-TEST(CliViewTest, SecondsAreSignedAndToTheMicrosecond)
+TEST(CliViewTest, SecondsAreSignedToTheMicrosecondAndASpanIsTwoInOrder)
 {
-    int64_t us = 0;
-    ASSERT_TRUE(cli::parse_seconds("-5", us));
-    EXPECT_EQ(us, -5000000);
-    ASSERT_TRUE(cli::parse_seconds("1.0000015", us));
-    EXPECT_EQ(us, 1000002);
-    ASSERT_TRUE(cli::parse_seconds("0", us));
-    EXPECT_EQ(us, 0);
-    for (const char* bad : {"", "soon", "5s", "nan", "1e10", "-1e10"}) {
-        EXPECT_FALSE(cli::parse_seconds(bad, us)) << bad;
+    {
+        int64_t us = 0;
+        ASSERT_TRUE(cli::parse_seconds("-5", us));
+        EXPECT_EQ(us, -5000000);
+        ASSERT_TRUE(cli::parse_seconds("1.0000015", us));
+        EXPECT_EQ(us, 1000002);
+        ASSERT_TRUE(cli::parse_seconds("0", us));
+        EXPECT_EQ(us, 0);
+        for (const char* bad : {"", "soon", "5s", "nan", "1e10", "-1e10"}) {
+            EXPECT_FALSE(cli::parse_seconds(bad, us)) << bad;
+        }
     }
-}
-
-TEST(CliViewTest, ASpanIsTwoSecondsInOrder)
-{
-    cli::Span s;
-    ASSERT_TRUE(cli::parse_span("-1.5:2", s));
-    EXPECT_EQ(s.from_us, -1500000);
-    EXPECT_EQ(s.to_us, 2000000);
-    ASSERT_TRUE(cli::parse_span("0:0.000001", s));
-    EXPECT_EQ(s.to_us, 1);
-    for (const char* bad :
-         {"", "5", "5:", ":5", "5:3", "5:5", "a:b", "1:2:3", "1;2"}) {
-        EXPECT_FALSE(cli::parse_span(bad, s)) << bad;
+    {
+        cli::Span s;
+        ASSERT_TRUE(cli::parse_span("-1.5:2", s));
+        EXPECT_EQ(s.from_us, -1500000);
+        EXPECT_EQ(s.to_us, 2000000);
+        ASSERT_TRUE(cli::parse_span("0:0.000001", s));
+        EXPECT_EQ(s.to_us, 1);
+        for (const char* bad :
+             {"", "5", "5:", ":5", "5:3", "5:5", "a:b", "1:2:3", "1;2"}) {
+            EXPECT_FALSE(cli::parse_span(bad, s)) << bad;
+        }
     }
 }
 

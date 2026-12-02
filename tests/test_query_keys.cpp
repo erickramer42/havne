@@ -31,7 +31,7 @@ std::string joined(const char* const* keys)
 
 } // namespace
 
-TEST(QueryKeysTest, EachTransportsKeysFitTheRefusalsRoom)
+TEST(QueryKeysTest, EachTransportsKeysFitTheRefusalsRoomAsItJoinsThem)
 {
     const struct {
         const char* scheme;
@@ -49,11 +49,8 @@ TEST(QueryKeysTest, EachTransportsKeysFitTheRefusalsRoom)
         EXPECT_LT(text.size(), static_cast<size_t>(ECUIO_QUERY_KEYS_TEXT_MAX))
             << l.scheme << " lists " << text;
     }
-}
 
-/* The join measured above is the one the refusal writes */
-TEST(QueryKeysTest, TheRefusalListsTheKeysAsJoinedHere)
-{
+    /* The join measured is the one the refusal writes */
     ecuio_session_t* s = nullptr;
     EXPECT_EQ(ecuio_session_create("mock://x?interval=10", &s),
               ECUIO_ERR_BAD_URI);

@@ -29,17 +29,6 @@ TEST_F(Elm327SessionTest, ListeningHearsTheFiltersId)
     EXPECT_EQ(s.cap.count("41 0C"), 0u);
 }
 
-/* A session that asks nothing turns the adapter's flow control off
- * (AT CFC0), since it never asks; a requesting session keeps CFC1
- * (SetupRunsTheContractThenTheReadings). The MX+'s monitor prints a
- * First Frame and none of its Consecutive Frames under either setting,
- * so through it only single-frame replies arrive, and a cut message is
- * never delivered in part (ListeningDeliversTheChannelsMessages: an
- * adapter that prints every frame hands it over whole) */
-
-/* No message for ten 100 ms windows is quiet, with no episode; a message
- * is OK again */
-
 /* The check's interval with no line: the monitor is stopped with a space,
  * never a CR; the adapter's STOPPED and prompt show it's there, and AT MA
  * starts again with no failure; every gap and count on the fake's stamps of
@@ -122,52 +111,37 @@ TEST_F(Elm327SessionTest, AHungMonitorIsAHardFailureAndRecovers)
         << log;
 }
 
-/* BUFFER FULL with the monitor going on (an STN): the next message
- * carries the overflow flag, the one after it doesn't, and the link's
- * state is unchanged */
-
-/* BUFFER FULL ending the monitor with a prompt (a plain ELM327): AT MA
- * again at once, and the next message carries the flag */
-
-/* A monitor that ends unasked (CAN ERROR and the prompt): AT MA again
- * after a wait, each later end waiting longer, with no failure */
-
-/* The adapter resets mid-monitor (a supply dip) and prints its banner:
- * the setup runs again before the monitor does, so its lines keep their
- * headers and the messages keep arriving */
+/* The adapter resets mid-monitor (a supply dip) and prints its banner, or
+ * as the check stops its monitor (its banner and prompt in place of
+ * STOPPED): the setup runs again before the monitor does, with no
+ * failure, so its lines keep their headers and the messages keep
+ * arriving */
 TEST_F(Elm327SessionTest, AResetWhileListeningGetsItsSetupAgain)
 {
-    Session s;
-    listen_on(s);
-    fake_elm327::with([](fake_elm327::adapter& a) {
-        a.spontaneous_reset(fake_elm327::steady_us());
-    });
-    ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 3000));
-    EXPECT_EQ(fake_count("ATH1"), 2u) << "the setup ran again";
-    ASSERT_TRUE(wait_for(fake_monitoring, 2000));
-    on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    EXPECT_TRUE(
-        wait_for([&] { return s.cap.count("41 0C 1A F8") == 1; }, 3000));
-}
-
-/* The adapter resets as the check stops its monitor (its banner and
- * prompt in place of STOPPED): the setup runs again before the monitor,
- * with no failure */
-TEST_F(Elm327SessionTest, AResetAtTheMonitorsCheckGetsItsSetupAgain)
-{
-    Session s;
-    listen_on(s);
-    set_knobs([](fake_elm327::knobs& k) { k.stop_resets = true; });
-    const ShortTimeouts timeouts(0, 300);
-    ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 3000));
-    EXPECT_EQ(fake_count("ATH1"), 2u) << "the setup ran again";
-    ASSERT_TRUE(wait_for(fake_monitoring, 2000));
-    on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    EXPECT_TRUE(
-        wait_for([&] { return s.cap.count("41 0C 1A F8") == 1; }, 3000));
-    uint32_t episodes = 99;
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 0u);
+    for (const bool at_the_check : {false, true}) {
+        SCOPED_TRACE(at_the_check ? "at the check" : "mid-monitor");
+        fake_elm327::installed fresh;
+        const ShortTimeouts restored(0, 0);
+        Session s;
+        listen_on(s);
+        if (at_the_check) {
+            set_knobs([](fake_elm327::knobs& k) { k.stop_resets = true; });
+            ecuio_elm327_set_timeouts_ms(0, 300);
+        } else {
+            fake_elm327::with([](fake_elm327::adapter& a) {
+                a.spontaneous_reset(fake_elm327::steady_us());
+            });
+        }
+        ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 3000));
+        EXPECT_EQ(fake_count("ATH1"), 2u) << "the setup ran again";
+        ASSERT_TRUE(wait_for(fake_monitoring, 2000));
+        on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
+        EXPECT_TRUE(
+            wait_for([&] { return s.cap.count("41 0C 1A F8") == 1; }, 3000));
+        uint32_t episodes = 99;
+        (void)s.state(&episodes);
+        EXPECT_EQ(episodes, 0u);
+    }
 }
 
 /* The link drops while the monitor runs: its read fails, a hard failure
@@ -195,9 +169,6 @@ TEST_F(Elm327SessionTest, ADroppedLinkWhileListeningRecovers)
     (void)s.state(&episodes);
     EXPECT_EQ(episodes, 1u);
 }
-
-/* Closing the session stops the monitor with a space and waits for its
- * prompt, so the adapter is left at its prompt */
 
 /* A close inside the relisten wait, the backoff grown to 1.6 s: the
  * worker reads the stop between the wait's pieces, so the close ends at
@@ -234,8 +205,6 @@ TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
     std::this_thread::sleep_for(std::chrono::milliseconds(1700));
     EXPECT_EQ(fake_count("ATMA"), monitors) << "nothing sent after the close";
 }
-
-/* A hung adapter doesn't hold the close past its 1 s */
 
 /* The wire log takes the monitor's start, BUFFER FULL and the stop at
  * close; its frame lines only with frame logging */
