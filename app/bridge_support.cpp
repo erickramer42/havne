@@ -203,6 +203,14 @@ void SessionBridge::pollChannelSupport()
     // Live says which signals their ECU refused, and with what (ADR-0051
     // section 3): the drops a negative reply made, by the defs they read
     if (changed) {
+        const bool nothing =
+            everyRequestDropped(m_supportReports, m_channelCount);
+        if (nothing != m_nothingToAsk) {
+            m_nothingToAsk = nothing;
+            if (m_linkErrorCode == ECUIO_ERR_VEHICLE_TIMEOUT) {
+                emit linkStateChanged();
+            }
+        }
         std::vector<int> noRoom;
         for (uint32_t c = 0; c < m_channelCount; ++c) {
             if ((m_supportReports[c].flags & ECUIO_SUPPORT_NO_ROOM) != 0) {
@@ -487,6 +495,18 @@ void SessionBridge::pollDefaultPick()
  * requests carry several PIDs (ADR-0039 Appendix A): packing starting or
  * ending brings a new line, which must not read like the last. Static, like
  * sessionInfoText, so test_bridge pins the wording without an adapter. */
+bool BridgeFormats::everyRequestDropped(const ecuio_channel_support_t* reports,
+                                        uint32_t count)
+{
+    uint64_t requests = 0;
+    uint64_t dropped = 0;
+    for (uint32_t c = 0; c < count; ++c) {
+        requests += reports[c].requests;
+        dropped += reports[c].dropped;
+    }
+    return requests != 0 && dropped >= requests;
+}
+
 QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)
 {
     return QStringLiteral("7F %1 %2").arg(hexByte(service), hexByte(nrc));

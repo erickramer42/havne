@@ -30,7 +30,11 @@ struct BridgeFormats
     static bool sessionOffered(const QString& uri);
     // "consent", "read", "uri" or "": the way into a module's extended session
     static QString sessionWay(const ecuio_channel_support_t& s, bool offered);
-    static QString linkStateForError(int32_t errorCode);  /* code -> state string; static so tests need no session */
+    /* code -> state string; static so tests need no session */
+    static QString linkStateForError(int32_t errorCode,
+                                     bool nothingToAsk = false);
+    static bool everyRequestDropped(const ecuio_channel_support_t* reports,
+                                    uint32_t count);
     static QString sessionInfoText(const ecuio_session_info_t& info);  /* the activity log's "Session:" line */
     static QString versionsText(const ecuio_session_info_t& info);  /* its versions clause; "" with none read */
     static QString channelSupportText(const ecuio_channel_support_t& support);  /* its "ECU 0x…:" lines */

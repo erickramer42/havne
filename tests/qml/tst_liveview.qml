@@ -655,6 +655,8 @@ LiveViewKit {
         return [
             { tag: "quiet", state: "quiet", episodes: 0, code: 0,
               text: "Vehicle not responding: quiet bus; check the ignition" },
+            { tag: "refused", state: "refused", episodes: 0, code: 0,
+              text: "Nothing left to read: the vehicle refused every request" },
             { tag: "requests", state: "requests", episodes: 1, code: 10,
               text: "Requests failing: check the vehicle connection and ignition" },
             { tag: "fault", state: "fault", episodes: 3, code: 0,

@@ -220,6 +220,7 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     for (ecuio_channel_support_t& s : m_supportReports) {
         s = ecuio_channel_support_t{};
     }
+    m_nothingToAsk = false;
     for (SessionWritten& w : m_sessionWritten) {
         w = SessionWritten{};
     }

@@ -440,7 +440,20 @@ TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
      * these strings. */
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_OK), QStringLiteral("ok"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT), QStringLiteral("quiet"));
+    EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_VEHICLE_TIMEOUT, true),
+              QStringLiteral("refused"));
+    EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_REQUEST_FAILED, true),
+              QStringLiteral("requests"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_REQUEST_FAILED), QStringLiteral("requests"));
+    ecuio_channel_support_t some[2] = {};
+    EXPECT_FALSE(SessionBridge::everyRequestDropped(some, 2))
+        << "no request at all";
+    some[0].requests = 2;
+    some[0].dropped = 2;
+    some[1].requests = 1;
+    EXPECT_FALSE(SessionBridge::everyRequestDropped(some, 2));
+    some[1].dropped = 1;
+    EXPECT_TRUE(SessionBridge::everyRequestDropped(some, 2));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_TRANSPORT_HARD_FAILURE), QStringLiteral("fault"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));

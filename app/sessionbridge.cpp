@@ -625,7 +625,10 @@ void SessionBridge::pollLinkHealth()
     if (prev != ECUIO_OK && last_error == ECUIO_OK) {
         logUnnoted(QStringLiteral("Link: recovered"));
     } else if (last_error == ECUIO_ERR_VEHICLE_TIMEOUT) {
-        logUnnoted(QStringLiteral("Link: vehicle not responding"));
+        logUnnoted(m_nothingToAsk
+                       ? QStringLiteral("Link: nothing left to read, the "
+                                        "vehicle refused every request")
+                       : QStringLiteral("Link: vehicle not responding"));
     } else if (last_error == ECUIO_ERR_REQUEST_FAILED) {
         logUnnoted(QStringLiteral("Link: requests failing (%1 episode(s))")
                        .arg(m_errorEpisodes));
@@ -711,11 +714,13 @@ void SessionBridge::pollSleep()
  * Theme.linkLabel key on them. Static and session-free so test_bridge
  * can pin every mapping without a transport: linkState() itself stays
  * a connected-check + delegation. */
-QString BridgeFormats::linkStateForError(int32_t errorCode)
+QString BridgeFormats::linkStateForError(int32_t errorCode, bool nothingToAsk)
 {
     switch (errorCode) {
         case ECUIO_OK:                         return QStringLiteral("ok");
-        case ECUIO_ERR_VEHICLE_TIMEOUT:        return QStringLiteral("quiet");
+        case ECUIO_ERR_VEHICLE_TIMEOUT:
+            return nothingToAsk ? QStringLiteral("refused")
+                                : QStringLiteral("quiet");
         case ECUIO_ERR_REQUEST_FAILED:         return QStringLiteral("requests");
         case ECUIO_ERR_TRANSPORT_HARD_FAILURE: return QStringLiteral("fault");
         case ECUIO_ERR_RECORDING_CHANGED:      return QStringLiteral("stopped");
@@ -728,5 +733,5 @@ QString SessionBridge::linkState() const
     if (!m_connected.load(std::memory_order_acquire)) {
         return QStringLiteral("disconnected");
     }
-    return linkStateForError(m_linkErrorCode);
+    return linkStateForError(m_linkErrorCode, m_nothingToAsk);
 }

@@ -22,6 +22,7 @@ TestCase {
         return [
             { tag: "ok",           state: "ok",           color: Theme.success },
             { tag: "quiet",        state: "quiet",        color: Theme.warning },
+            { tag: "refused",      state: "refused",      color: Theme.warning },
             { tag: "requests",     state: "requests",     color: Theme.warning },
             { tag: "stopped",      state: "stopped",      color: Theme.warning },
             { tag: "disconnected", state: "disconnected", color: Theme.textDim },
@@ -38,6 +39,7 @@ TestCase {
         return [
             { tag: "ok",           state: "ok",           label: "Session active" },
             { tag: "quiet",        state: "quiet",        label: "Link quiet" },
+            { tag: "refused",      state: "refused",      label: "Nothing to read" },
             { tag: "requests",     state: "requests",     label: "Requests failing" },
             { tag: "stopped",      state: "stopped",      label: "Replay stopped" },
             { tag: "disconnected", state: "disconnected", label: "No session" },

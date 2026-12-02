@@ -603,6 +603,7 @@ QtObject {
         switch (state) {
         case "ok":              return success
         case "quiet":
+        case "refused":
         case "requests":
         case "stopped":         return warning
         case "disconnected":    return textDim
@@ -621,6 +622,7 @@ QtObject {
         case "fault":           return qsTr("Fault")
         case "requests":        return qsTr("Failing")
         case "quiet":           return qsTr("Quiet")
+        case "refused":         return qsTr("Refused")
         case "stopped":         return qsTr("Stopped")
         case "disconnected":    return qsTr("No session")
         default:                return qsTr("Degraded")
@@ -632,6 +634,7 @@ QtObject {
         case "fault":           return qsTr("Adapter fault")
         case "requests":        return qsTr("Requests failing")
         case "quiet":           return qsTr("Link quiet")
+        case "refused":         return qsTr("Nothing to read")
         case "stopped":         return qsTr("Replay stopped")
         case "disconnected":    return qsTr("No session")
         default:                return qsTr("Link degraded")
