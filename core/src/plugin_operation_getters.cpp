@@ -250,6 +250,9 @@ ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
     for (const ecuio_operation::closing_step& s : p->closing) {
         c |= ecuio_operation::routine_fits(s) ? ECUIO_CONFIRM_ROUTINE : 0u;
     }
+    if (p->helper.quiet_session != 0 && p->closing.empty()) {
+        c |= ECUIO_CONFIRM_NO_WAY_BACK;
+    }
     *out = c;
     return ECUIO_OK;
 }
