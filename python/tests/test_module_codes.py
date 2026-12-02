@@ -1,8 +1,3 @@
-# File/layer: python/tests/test_module_codes.py | pytest
-# Testing: HARNESS, PythonTest.test_module_codes: a module's own codes through
-#          UDS 0x19 on mock://, the loop, and its lines against havne-cli
-#          enhanced-codes (HAVNE_CLI), field for field
-
 import time
 
 import pytest
@@ -18,7 +13,7 @@ def written(report, n):
     return [havne.dtc_format_uds(report.codes[i].code, report.format) for i in range(n)]
 
 
-def test_the_mocks_codes_read_under_the_default_mask():
+def test_the_mocks_codes_read_under_the_default_mask_and_a_mask_of_bits():
     with havne.Session("mock://py") as s:
         s.start()
         report = s.wait_module_codes(s.read_module_codes(0))
@@ -26,24 +21,11 @@ def test_the_mocks_codes_read_under_the_default_mask():
     assert report.count_outcome == c.ECUIO_DIAG_ANSWERED
     assert report.list_outcome == c.ECUIO_DIAG_ANSWERED
     assert written(report, report.held) == CODES
-
-
-def test_a_masks_bits_choose_the_codes():
     with havne.Session("mock://py") as s:
         s.start()
         report = s.wait_module_codes(s.read_module_codes(0, 0xFF))
-    assert report.mask == 0xFF and report.held == 5
-
-
-def test_a_wait_that_runs_out_gives_none():
-    with havne.Session("mock://py") as s:
-        s.start()
+        assert report.mask == 0xFF and report.held == 5
         assert s.wait_module_codes(10 ** 6, timeout_s=0.2) is None
-
-
-def test_a_channel_past_the_modules_is_refused():
-    with havne.Session("mock://py") as s:
-        s.start()
         with pytest.raises(havne.Error) as e:
             s.read_module_codes(5)
         assert e.value.name == "INVALID_ARGUMENT"

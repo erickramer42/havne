@@ -1,12 +1,4 @@
-# File/layer: python/tests/test_sim.py | pytest
-# Testing: HARNESS, PythonTest.test_sim: the simulated ECU asked through
-#          the package with no bus (ecuio_sim_ask, ADR-0055)
-#
-# The engine ECU's answers to a script's requests: engine speed, the VIN
-# (the sim's made-up default), a functional request, an ID no ECU hears,
-# a refusal, and the request counts; a module's timing on each reply;
-# a module behind the simulated gateway, unlocked by a key the script
-# works out from the transform sim.h states, and the gateway's view.
+import pytest
 
 import havne
 
@@ -38,23 +30,19 @@ def test_each_module_answers_its_own_codes():
         assert refused.data == b"\x7f\x19\x11"
 
 
-def test_each_reply_carries_its_module_s_timing():
+def test_each_reply_carries_its_module_s_timing_and_a_bad_request_is_refused():
     with havne.Sim.unbound("mock://sim?delay=2000:2000&fc=4000&cf=5000") as sim:
         (rpm,) = sim.ask(bytes([0x01, 0x0C]))
         assert (rpm.delay_us, rpm.fc_us, rpm.cf_us) == (2000, 4000, 5000)
     with havne.Sim.unbound() as sim:
         (rpm,) = sim.ask(bytes([0x01, 0x0C]))
         assert (rpm.delay_us, rpm.fc_us, rpm.cf_us) == (0, 0, 0)
-
-
-def test_a_bad_request_is_refused():
-    with havne.Sim.unbound() as sim:
-        try:
+        with pytest.raises(havne.Error) as e:
             sim.ask(b"")
-        except havne.Error as e:
-            assert e.name == "INVALID_ARGUMENT"
-        else:
-            raise AssertionError("an empty request was taken")
+        assert e.value.name == "INVALID_ARGUMENT"
+        with pytest.raises(havne.Error) as e:
+            sim.gateway
+        assert e.value.name == "INVALID_ARGUMENT"
 
 
 def made_up_key(seed_reply):
@@ -93,13 +81,3 @@ def test_a_script_unlocks_the_gateway_and_reads_the_module_behind_it():
         assert after.unlocked and after.extended and after.unlocked_level == 1
         assert after.now["reads"] == "forward" and after.routes["reads"] == "gated"
         assert (after.refused, after.forwarded, after.seeds, after.unlocks) == (1, 1, 1, 1)
-
-
-def test_a_sim_with_no_gateway_says_so():
-    with havne.Sim.unbound() as sim:
-        try:
-            sim.gateway
-        except havne.Error as e:
-            assert e.name == "INVALID_ARGUMENT"
-        else:
-            raise AssertionError("a gateway's view with no gateway")

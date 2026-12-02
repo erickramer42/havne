@@ -88,6 +88,14 @@ namespace {
 
 using vcan_bus::wait_for;
 
+template <class Get, class T, class Done>
+bool wait_report(Get get, ecuio_session_t* s, T& out, Done done,
+                 std::chrono::milliseconds ms)
+{
+    return wait_for([&] { return get(s, 0, &out) == ECUIO_OK && done(out); },
+                    ms);
+}
+
 } // namespace
 
 class SocketCanRequestTest : public ::testing::Test

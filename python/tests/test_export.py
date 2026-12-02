@@ -1,18 +1,3 @@
-# File/layer: python/tests/test_export.py | pytest
-# Testing: HARNESS, PythonTest.test_export: havne.export_pcapng, export_csv,
-#          export_folder and estimate_csv against havne-cli's own files
-#
-# Each format, each option and the sizing written through the package and
-# through havne-cli export (HAVNE_CLI) over the same recording: the same
-# bytes, the same counts. A recording of the replay fixture under obd2
-# (frames and values), the findings fixture (a torn ISO-TP message the
-# scrub leaves out), a values-only import with a text signal and a
-# frames-only one that echoes its VIN. A named column the recording lacks,
-# the sizing's bytes as the export writes them, the arguments refused before
-# core is called, core's refusals and a failed check as CheckFailed. The
-# cancel stopping each call at each of its asks in turn, raising, or a
-# Ctrl+C: nothing written, the exception reaching the caller.
-
 import codecs
 import csv
 import os
@@ -81,6 +66,7 @@ def both(tmp_path, folder, fmt, cli_args, call, **kw):
     """havne-cli export and the package's call over folder: the files
     byte for byte, the counts the line's"""
     ext = {"pcapng": ".pcapng", "csv": ".csv", "folder": ""}[fmt]
+    os.makedirs(tmp_path, exist_ok=True)
     line = line_of(cli("export", folder, tmp_path / f"cli{ext}", "--format", fmt, *cli_args),
                    "exported")
     got = call(folder, tmp_path / f"py{ext}", **kw)
@@ -92,37 +78,23 @@ def both(tmp_path, folder, fmt, cli_args, call, **kw):
 
 # --- pcapng -------------------------------------------------------------
 
-def test_a_scrubbed_pcapng_is_the_clis(tmp_path, car):
-    got = both(tmp_path, car, "pcapng", [], havne.export_pcapng)
+def test_a_pcapng_is_the_clis(tmp_path, car):
+    got = both(tmp_path / "car", car, "pcapng", [], havne.export_pcapng)
     assert got.scrubbed and got.frames > 0 and got.values == 0 and got.rows == 0
     assert got.missing == ()
-
-
-def test_a_pcapng_leaves_out_what_the_scrub_finds(tmp_path):
-    got = both(tmp_path, FINDINGS, "pcapng", [], havne.export_pcapng)
-    assert got.left_out.unattributable > 0 or got.left_out.identification > 0
-    assert isinstance(got.left_out, havne.LeftOut)
-
-
-def test_a_raw_pcapng_is_the_clis(tmp_path):
-    raw = both(tmp_path, FINDINGS, "pcapng", ["--raw"], havne.export_pcapng, raw=True)
-    assert not raw.scrubbed and raw.left_out == (0,) * 6
-    scrubbed = havne.export_pcapng(FINDINGS, tmp_path / "scrubbed.pcapng")
-    assert scrubbed.frames < raw.frames
-
-
-def test_a_pcapng_over_a_range_is_the_clis(tmp_path):
-    # The findings fixture spans seconds (the replayed car's recording, a
-    # few ms), so a range there leaves both ends out
+    found = both(tmp_path / "found", FINDINGS, "pcapng", [], havne.export_pcapng)
+    assert found.left_out.unattributable > 0 or found.left_out.identification > 0
+    assert isinstance(found.left_out, havne.LeftOut)
+    raw = both(tmp_path / "raw", FINDINGS, "pcapng", ["--raw"], havne.export_pcapng, raw=True)
+    assert not raw.scrubbed and raw.left_out == (0,) * 6 and found.frames < raw.frames
     lo, hi = middle(FINDINGS)
     assert lo > 0
-    got = both(tmp_path, FINDINGS, "pcapng", ["--from", seconds(lo), "--to", seconds(hi)],
+    got = both(tmp_path / "range", FINDINGS, "pcapng", ["--from", seconds(lo), "--to", seconds(hi)],
                havne.export_pcapng, from_us=lo, to_us=hi)
-    whole = havne.export_pcapng(FINDINGS, tmp_path / "whole.pcapng")
-    assert 0 < got.frames < whole.frames
+    whole = found.frames
     early = havne.export_pcapng(FINDINGS, tmp_path / "early.pcapng", to_us=lo)
     late = havne.export_pcapng(FINDINGS, tmp_path / "late.pcapng", from_us=hi)
-    assert 0 < early.frames < whole.frames and 0 < late.frames < whole.frames
+    assert 0 < got.frames < whole and 0 < early.frames < whole and 0 < late.frames < whole
 
 
 def test_a_vin_shaped_name_is_masked_and_counted(tmp_path):
@@ -146,21 +118,15 @@ def test_a_vin_shaped_name_is_masked_and_counted(tmp_path):
 
 # --- the folder copy ----------------------------------------------------
 
-def test_a_scrubbed_folder_copy_is_the_clis(tmp_path):
-    got = both(tmp_path, FINDINGS, "folder", [], havne.export_folder)
+def test_a_folder_copy_is_the_clis(tmp_path, car):
+    got = both(tmp_path / "scrubbed", FINDINGS, "folder", [], havne.export_folder)
     assert got.files > 0 and got.format == "folder"
-    assert sorted(tree(tmp_path / "py")) == sorted(tree(tmp_path / "cli"))
-
-
-def test_a_folder_copy_over_a_range_is_the_clis(tmp_path):
+    assert sorted(tree(tmp_path / "scrubbed" / "py")) == sorted(tree(tmp_path / "scrubbed" / "cli"))
     lo, hi = middle(FINDINGS)
-    got = both(tmp_path, FINDINGS, "folder", ["--from", seconds(lo), "--to", seconds(hi)],
+    got = both(tmp_path / "range", FINDINGS, "folder", ["--from", seconds(lo), "--to", seconds(hi)],
                havne.export_folder, from_us=lo, to_us=hi)
     assert got.frames > 0
-
-
-def test_a_raw_folder_copy_is_the_clis(tmp_path, car):
-    got = both(tmp_path, car, "folder", ["--raw"], havne.export_folder, raw=True)
+    got = both(tmp_path / "raw", car, "folder", ["--raw"], havne.export_folder, raw=True)
     assert not got.scrubbed and got.left_out == (0,) * 6
 
 
@@ -302,11 +268,7 @@ def test_the_sizing_takes_the_exports_keywords_and_names_the_missing(tmp_path, c
     got = havne.export_csv(car, tmp_path / "s.csv", row_ms=50, from_us=lo, to_us=hi, **shape)
     assert os.path.getsize(tmp_path / "s.csv") == est.sizes[1].bytes
     assert got.missing == est.missing
-
-
-def test_one_interval_is_a_sizing_of_one(car):
-    est = havne.estimate_csv(car, row_ms=250)
-    assert [s.row_ms for s in est.sizes] == [250]
+    assert [s.row_ms for s in havne.estimate_csv(car, row_ms=250).sizes] == [250]
 
 
 # --- arguments ----------------------------------------------------------
@@ -364,15 +326,12 @@ def test_a_wrong_argument_is_refused_before_core_is_called(tmp_path, car, monkey
     assert nothing_made(tmp_path, "x")
 
 
-def test_a_range_may_be_one_instant_and_paths_may_be_path_objects(tmp_path, car):
+def test_a_range_may_be_one_instant_paths_may_be_path_objects_and_a_recording_has_a_folder(tmp_path, car):
     lo = max(middle(car)[0], 1)   # to_us 0 is refused, and a recording can be short
     got = havne.export_pcapng(os.fspath(car), tmp_path / "one.pcapng", from_us=lo, to_us=lo)
     assert got.path == str(tmp_path / "one.pcapng") and os.path.exists(got.path)
     import pathlib
     assert havne.export_pcapng(pathlib.Path(car), pathlib.Path(tmp_path) / "two.pcapng")
-
-
-def test_an_open_recording_hands_its_folder_on(tmp_path, car):
     with havne.Recording(car) as r:
         assert r.folder == str(car)
         assert havne.export_csv(r.folder, tmp_path / "r.csv").rows > 0
@@ -431,42 +390,22 @@ def test_each_failed_class_has_its_word():
 
 # --- the cancel ---------------------------------------------------------
 
-def run_pcapng(tmp_path, name, cancel, folder):
-    return havne.export_pcapng(folder, tmp_path / name, cancel=cancel)
+RUNS = {
+    "pcapng": lambda f, out, cancel: havne.export_pcapng(f, out, cancel=cancel),
+    "folder": lambda f, out, cancel: havne.export_folder(f, out, cancel=cancel),
+    "csv": lambda f, out, cancel: havne.export_csv(f, out, cancel=cancel),
+    "csv_named": lambda f, out, cancel: havne.export_csv(f, out, signals=picks(f),
+                                                         cancel=cancel),
+    "long": lambda f, out, cancel: havne.export_csv(f, out, layout="long", cancel=cancel),
+    "estimate": lambda f, out, cancel: havne.estimate_csv(f, cancel=cancel),
+    "estimate_named": lambda f, out, cancel: havne.estimate_csv(f, signals=picks(f),
+                                                                cancel=cancel),
+}
 
 
-def run_folder(tmp_path, name, cancel, folder):
-    return havne.export_folder(folder, tmp_path / name, cancel=cancel)
-
-
-def run_csv(tmp_path, name, cancel, folder):
-    return havne.export_csv(folder, tmp_path / name, cancel=cancel)
-
-
-def run_csv_named(tmp_path, name, cancel, folder):
-    return havne.export_csv(folder, tmp_path / name, signals=picks(folder), cancel=cancel)
-
-
-def run_long(tmp_path, name, cancel, folder):
-    return havne.export_csv(folder, tmp_path / name, layout="long", cancel=cancel)
-
-
-def run_estimate(tmp_path, name, cancel, folder):
-    return havne.estimate_csv(folder, cancel=cancel)
-
-
-def run_estimate_named(tmp_path, name, cancel, folder):
-    return havne.estimate_csv(folder, signals=picks(folder), cancel=cancel)
-
-
-RUNS = [run_pcapng, run_folder, run_csv, run_csv_named, run_long, run_estimate,
-        run_estimate_named]
-WRITES = [r for r in RUNS if "estimate" not in r.__name__]
-
-
-@pytest.fixture(params=RUNS, ids=lambda r: r.__name__[4:])
+@pytest.fixture(params=list(RUNS))
 def run(request, car):
-    return lambda tmp_path, name, cancel: request.param(tmp_path, name, cancel, car)
+    return lambda tmp_path, name, cancel: RUNS[request.param](car, tmp_path / name, cancel)
 
 
 def made_nothing(tmp_path, name):

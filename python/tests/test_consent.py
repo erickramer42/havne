@@ -1,19 +1,3 @@
-# File/layer: python/tests/test_consent.py | pytest
-# Testing: HARNESS, PythonTest.test_consent: a person's consent to a plugin
-#          and a module's unlock through the package (ADR-0066's appendix
-#          of 2026-11-23)
-#
-# The consent store's round trip in a folder of the case's own (give is
-# refused unless it is shown the plugin's terms, a fingerprint given twice
-# keeps its first second, withdraw one and all, a file that doesn't read
-# is an error naming no path), core's lines, a plugin's fingerprint,
-# publisher and terms, and the default path's rule. Sessions run on the
-# ELM327 emulator (havne-cli sim --elm327 tcp:0): with no record applied
-# no plugin code talks; with one it does, and an unlock (the fixture
-# plugin's module computes the emulator's key, HAVNE_UNLOCK_FIXTURE writes
-# it) opens the gated level once; the wrong key is a failed attempt and a
-# second word inside the delay is TooSoon, nothing sent.
-
 import hashlib
 import json
 import os
@@ -30,20 +14,21 @@ TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
 
 
-def test_a_plugin_says_its_fingerprint_its_publisher_and_its_terms():
+def test_a_plugin_says_its_fingerprint_its_publisher_and_its_terms(tmp_path):
     p = havne.Plugin(TALKER3)
     assert len(p.fingerprint) == 64 and p.fingerprint == p.fingerprint.lower()
     assert p.publisher.name and p.publisher.terms_sha256
     assert p.terms
     assert hashlib.sha256(p.terms.encode("utf-8")).hexdigest() == p.publisher.terms_sha256
     assert p.conversation_ecus().keys() == {"pcm", "tcm"}
-
-
-def test_a_plugin_with_no_publisher_has_no_terms():
     p = havne.Plugin(FORMAT2)
     assert p.publisher is None and p.terms is None
     assert len(p.fingerprint) == 64
     assert p.conversation_ecus().keys() == {"pcm", "tcm"}, "the module it would talk to"
+    with havne.ConsentStore(tmp_path / "consent.json") as store:
+        with pytest.raises(havne.Error):
+            store.give(p, "")
+        assert store.records() == []
 
 
 def test_give_is_refused_unless_it_is_shown_the_plugins_terms(tmp_path):
@@ -54,6 +39,17 @@ def test_give_is_refused_unless_it_is_shown_the_plugins_terms(tmp_path):
                 store.give(p, shown)
         assert store.records() == []
         assert not (tmp_path / "consent.json").exists()
+        for bad in ("", "zz" * 32, "ab" * 31):
+            with pytest.raises(ValueError, match="64 hex"):
+                store.find(bad)
+        store.give(p, p.terms)
+        store.withdraw("talker3")
+        assert store.find(p.fingerprint) is None
+    closed = havne.ConsentStore(tmp_path / "closed.json")
+    closed.close()
+    closed.close()
+    with pytest.raises(ValueError, match="closed"):
+        closed.records()
 
 
 def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
@@ -107,29 +103,6 @@ def test_a_record_made_before_the_text_version_asks_again(tmp_path):
         assert again.given_utc > record.given_utc and store.asks_again(p) is None
 
 
-def test_a_withdraw_of_the_id_takes_every_record_of_it(tmp_path):
-    p = havne.Plugin(TALKER3)
-    with havne.ConsentStore(tmp_path / "consent.json") as store:
-        store.give(p, p.terms)
-        store.withdraw("talker3")
-        assert store.find(p.fingerprint) is None
-
-
-def test_a_plugin_with_no_publisher_takes_no_consent(tmp_path):
-    p = havne.Plugin(FORMAT2)
-    with havne.ConsentStore(tmp_path / "consent.json") as store:
-        with pytest.raises(havne.Error):
-            store.give(p, "")
-        assert store.records() == []
-
-
-def test_a_fingerprint_is_32_bytes_of_hex(tmp_path):
-    with havne.ConsentStore(tmp_path / "consent.json") as store:
-        for bad in ("", "zz" * 32, "ab" * 31):
-            with pytest.raises(ValueError, match="64 hex"):
-                store.find(bad)
-
-
 def test_a_store_that_doesnt_read_is_an_error_naming_no_path(tmp_path):
     path = tmp_path / "bad-consent.json"
     path.write_text("not a store", encoding="utf-8")
@@ -138,14 +111,6 @@ def test_a_store_that_doesnt_read_is_an_error_naming_no_path(tmp_path):
     assert refused.value.name == "LOAD_FAILED"
     assert "bad-consent" not in str(refused.value) and str(tmp_path) not in str(refused.value)
     assert path.read_text(encoding="utf-8") == "not a store", "the file is left as it was"
-
-
-def test_a_closed_store_is_refused(tmp_path):
-    store = havne.ConsentStore(tmp_path / "consent.json")
-    store.close()
-    store.close()
-    with pytest.raises(ValueError, match="closed"):
-        store.records()
 
 
 def test_the_default_store_is_the_apps_in_the_settings_folder(tmp_path, monkeypatch):

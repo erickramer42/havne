@@ -1,17 +1,3 @@
-# File/layer: python/tests/test_import.py | pytest
-# Testing: HARNESS, PythonTest.test_import: a logger's CSV and a candump
-#          log imported through the package and read back
-#
-# The made-up loggers' CSVs (tests/fixtures/import/csv) imported by their
-# column maps, as a dict and as JSON text, then opened with Recording; a
-# candump log imported and its frames decoded through obd2; refusals carry
-# core's words and leave no folder. The same CSVs' maps guessed from their
-# headers (each its committed guessed-map.json) and imported without a map;
-# a time with no unit imported only with time_unit. A cancel stopping each
-# kind at each of its asks in turn, raising, or a Ctrl+C: nothing left
-# made, the exception reaching the caller. An OBDb set converted through
-# the declarations, its text freed by core.
-
 import ctypes
 import json
 import os
@@ -123,20 +109,15 @@ IMPORTS = [candump_import, csv_import]
 
 
 @pytest.mark.parametrize("run", IMPORTS)
-def test_a_cancel_that_never_stops_imports_the_same(tmp_path, run):
-    asks = Asks()
-    with_cancel = run(tmp_path, "with", asks)
-    without = run(tmp_path, "without", None)
-    assert asks.asked >= 2
-    assert with_cancel._replace(folder="") == without._replace(folder="")
-    for f in os.listdir(tmp_path / "with"):
-        assert (tmp_path / "with" / f).read_bytes() == (tmp_path / "without" / f).read_bytes()
-
-
-@pytest.mark.parametrize("run", IMPORTS)
-def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
+def test_a_cancel_that_never_stops_imports_the_same_and_a_stop_at_each_ask_leaves_nothing(
+        tmp_path, run):
     whole = Asks()
-    run(tmp_path, "whole", whole)
+    with_cancel = run(tmp_path, "whole", whole)
+    without = run(tmp_path, "without", None)
+    assert whole.asked >= 2
+    assert with_cancel._replace(folder="") == without._replace(folder="")
+    for f in os.listdir(tmp_path / "whole"):
+        assert (tmp_path / "whole" / f).read_bytes() == (tmp_path / "without" / f).read_bytes()
     for at in range(1, whole.asked + 1):
         asks = Asks(at)
         with pytest.raises(havne.Error) as e:
@@ -148,24 +129,15 @@ def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
 
 
 @pytest.mark.parametrize("run", IMPORTS)
-def test_an_exception_in_the_cancel_reaches_the_caller(tmp_path, run):
+def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
     asks = Asks(1, RuntimeError("the caller's own"))
     with pytest.raises(RuntimeError, match="the caller's own"):
         run(tmp_path, "raised", asks)
-    assert asks.asked == 1
-    assert nothing_made(tmp_path, "raised")
+    assert asks.asked == 1 and nothing_made(tmp_path, "raised")
     asks = Asks(2, KeyboardInterrupt())
     with pytest.raises(KeyboardInterrupt):
         run(tmp_path, "interrupted", asks)
-    assert asks.asked == 2
-    assert nothing_made(tmp_path, "interrupted")
-
-
-@pytest.mark.parametrize("run", IMPORTS)
-def test_a_ctrl_c_stops_the_import_at_its_next_ask(tmp_path, run):
-    # Python's own handler would raise on a callback's entry, outside its
-    # try: the import's stands in while core runs. raise_signal runs it
-    # before it returns, and core's next ask reads its flag
+    assert asks.asked == 2 and nothing_made(tmp_path, "interrupted")
     during = []
 
     def ctrl_c():
@@ -176,25 +148,17 @@ def test_a_ctrl_c_stops_the_import_at_its_next_ask(tmp_path, run):
     asks = Asks(1, ctrl_c)
     with pytest.raises(KeyboardInterrupt):
         run(tmp_path, "ctrl-c", asks)
-    assert asks.asked == 1
-    assert nothing_made(tmp_path, "ctrl-c")
+    assert asks.asked == 1 and nothing_made(tmp_path, "ctrl-c")
     assert during[0] is not signal.default_int_handler
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
     with pytest.raises(TypeError):
         run(tmp_path, "not-callable", 3)
     assert nothing_made(tmp_path, "not-callable")
-
-
-@pytest.mark.parametrize("run", IMPORTS)
-def test_an_import_off_the_main_thread_leaves_the_handler_alone(tmp_path, run):
-    # Only the main thread may set a handler, and only it is interrupted
-    got = []
-    asks = Asks()
+    got, asks = [], Asks()
     thread = threading.Thread(target=lambda: got.append(run(tmp_path, "thread", asks)))
     thread.start()
     thread.join()
-    assert len(got) == 1 and asks.asked >= 2
-    assert os.path.isdir(tmp_path / "thread")
+    assert len(got) == 1 and asks.asked >= 2 and os.path.isdir(tmp_path / "thread")
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
 

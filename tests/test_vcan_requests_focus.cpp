@@ -244,12 +244,11 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
                                   : static_cast<void*>(&held));
         EXPECT_EQ(s.status(), ECUIO_OK) << s.detail();
         ecuio_channel_identity_t id{};
-        EXPECT_TRUE(wait_for(
-            [&] {
-                return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
-                           ECUIO_OK &&
-                       id.items > 0 &&
-                       id.list[0].outcome != ECUIO_IDENTITY_UNASKED;
+        EXPECT_TRUE(wait_report(
+            ecuio_session_get_channel_identity, s.get(), id,
+            [](const auto& x) {
+                return x.items > 0 &&
+                       x.list[0].outcome != ECUIO_IDENTITY_UNASKED;
             },
             8000ms));
         r.outcome = id.list[0].outcome;
@@ -414,12 +413,9 @@ TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByTheEcusReply)
     Session s("?profile=obd2&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     ecuio_channel_support_t sup{};
-    EXPECT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.get(), 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_COMPLETE) != 0;
-        },
+    EXPECT_TRUE(wait_report(
+        ecuio_session_get_channel_support, s.get(), sup,
+        [](const auto& x) { return (x.flags & ECUIO_SUPPORT_COMPLETE) != 0; },
         5000ms))
         << "the walk needs requests past the first";
     int32_t e = -1;

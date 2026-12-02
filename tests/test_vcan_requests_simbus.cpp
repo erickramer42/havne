@@ -76,32 +76,23 @@ TEST_F(SimBusTest, AnObd2SessionReadsTheSimulatedCar)
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     rpms.listen(s.get());
     ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.get(), 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_COMPLETE) != 0;
-        },
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_support, s.get(), sup,
+        [](const auto& x) { return (x.flags & ECUIO_SUPPORT_COMPLETE) != 0; },
         5000ms));
     EXPECT_EQ(sup.ranges, 0x07u) << "the bitmaps at 0x00, 0x20 and 0x40";
     ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
-                       ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_COMPLETE) != 0;
-        },
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_identity, s.get(), id,
+        [](const auto& x) { return (x.flags & ECUIO_IDENTITY_COMPLETE) != 0; },
         10000ms));
     char vin[ECUIO_VIN_TEXT_LEN];
     ASSERT_EQ(ecuio_identity_vin(&id, vin, sizeof vin), ECUIO_OK);
     EXPECT_STREQ(vin, "ZZZFAKE11M0000001");
     ecuio_channel_diagnostics_t d{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_diagnostics(s.get(), 0, &d) ==
-                       ECUIO_OK &&
-                   (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-        },
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_diagnostics, s.get(), d,
+        [](const auto& x) { return (x.flags & ECUIO_DIAG_COMPLETE) != 0; },
         10000ms));
     fake_diagnostics::expect_report(d);
     ASSERT_FALSE(rpms.seen().empty());
@@ -134,11 +125,10 @@ TEST_F(SimBusTest, AFunctionalRequestsSegmentedReplyCompletes)
     Session s("?profile=obd2&txid=0x7DF&probe=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_identity(s.get(), 0, &id) ==
-                       ECUIO_OK &&
-                   id.items > 0 && id.list[0].outcome != ECUIO_IDENTITY_UNASKED;
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_identity, s.get(), id,
+        [](const auto& x) {
+            return x.items > 0 && x.list[0].outcome != ECUIO_IDENTITY_UNASKED;
         },
         10000ms));
     EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
@@ -157,21 +147,17 @@ TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
     Session s("?profile=obd2&probe=0&identify=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     ecuio_channel_diagnostics_t d{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_diagnostics(s.get(), 0, &d) ==
-                       ECUIO_OK &&
-                   (d.flags & ECUIO_DIAG_COMPLETE) != 0;
-        },
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_diagnostics, s.get(), d,
+        [](const auto& x) { return (x.flags & ECUIO_DIAG_COMPLETE) != 0; },
         8000ms));
     ASSERT_EQ(ecuio_session_clear_diagnostics(s.get(), 0, d.generation),
               ECUIO_OK);
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_diagnostics(s.get(), 0, &d) ==
-                       ECUIO_OK &&
-                   d.clear == ECUIO_CLEAR_CLEARED &&
-                   (d.flags & ECUIO_DIAG_COMPLETE) != 0;
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_diagnostics, s.get(), d,
+        [](const auto& x) {
+            return x.clear == ECUIO_CLEAR_CLEARED &&
+                   (x.flags & ECUIO_DIAG_COMPLETE) != 0;
         },
         8000ms));
     fake_diagnostics::expect_cleared_report(d);
@@ -303,13 +289,9 @@ TEST_F(SimBusTest, OneSessionAsksBothModules)
     EXPECT_EQ(values.text_of(name), "TCM-HavneSim");
     EXPECT_FALSE(values.has(vin)) << "the engine ECU has no F190";
     ecuio_channel_support_t engine{}, module{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.get(), 0, &engine) ==
-                       ECUIO_OK &&
-                   engine.dropped == 1;
-        },
-        5000ms))
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_support, s.get(), engine,
+        [](const auto& x) { return x.dropped == 1; }, 5000ms))
         << "dropped " << engine.dropped;
     EXPECT_EQ(engine.rx_id, 0x7E8u);
     ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 1, &module), ECUIO_OK);

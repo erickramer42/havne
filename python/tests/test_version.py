@@ -1,13 +1,3 @@
-# File/layer: python/tests/test_version.py | pytest
-# Testing: UNIT, PythonTest.test_version (ADR-0053 sections 3 and 6, its
-#          appendix)
-#
-# The package's version is the project's, and the library it loads must
-# be one it was built for: 0.x on major.minor, 1.0 on major, the patch
-# free. The refusals run in a child Python, since the package loads its
-# library once, at import. On Windows the surrogates' variables come from
-# the library's folder unless the caller set them.
-
 import os
 import re
 import subprocess
@@ -26,27 +16,18 @@ def child(code, **env):
     return run.returncode, run.stdout + run.stderr
 
 
-def test_the_package_is_the_project_s_version():
+def test_the_package_and_library_versions_agree_and_a_refusal_names_both():
     with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as f:
         project = re.search(r"project\(Havne\s+VERSION\s+([0-9.]+)", f.read()).group(1)
     assert havne.__version__ == project
-
-
-def test_the_library_loaded_is_this_build_s():
     assert havne.core_version[:2] == _lib.package_version()[:2]
     assert os.path.samefile(havne.library_path, os.environ["HAVNE_LIBRARY"])
-
-
-def test_before_one_the_minor_must_match_and_after_it_the_major():
     assert _lib.compatible((0, 6, 0), (0, 6, 3))
     assert not _lib.compatible((0, 6, 0), (0, 5, 1))
     assert not _lib.compatible((0, 6, 0), (0, 7, 0))
     assert not _lib.compatible((0, 6, 0), (1, 6, 0))
     assert _lib.compatible((1, 2, 0), (1, 9, 4))
     assert not _lib.compatible((1, 2, 0), (2, 0, 0))
-
-
-def test_a_refusal_names_both_versions_and_the_library():
     words = _lib.version_words((0, 6, 0), (0, 5, 1), "/x/libecuio.so.0.5")
     assert words == ("havne 0.6.0 needs core 0.6.x; the library at /x/libecuio.so.0.5 "
                      "is core 0.5.1")
