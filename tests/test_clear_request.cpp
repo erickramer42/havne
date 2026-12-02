@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 #include "request_setup.h"
@@ -14,9 +15,6 @@
 #include <vector>
 
 namespace {
-
-class ClearRequestTest : public DiagnosticsTest
-{};
 
 /* What a channel sent, and when */
 struct Sent {
@@ -235,12 +233,9 @@ template <typename Pred> bool poll(Pred pred, int ms)
     return pred();
 }
 
-} // namespace
+CASE_ROWS(speeds_are, DiagnosticsFx);
 
-/* Four targets: one 01 0C to the engine module, one 01 0D, then a 04 to
- * each, none before the speed's answer has settled; every target holds
- * the readings */
-TEST_F(ClearRequestTest, TheRpmAndSpeedAreJudgedOnceForAllTargets)
+CASE_ROW(speeds_are, the_rpm_and_speed_are_judged_once_for_all_targets, fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(4));
@@ -263,9 +258,8 @@ TEST_F(ClearRequestTest, TheRpmAndSpeedAreJudgedOnceForAllTargets)
     }
 }
 
-/* ecuio_engine_clear, a request of one, for 7E9 alone: the rpm is still
- * the engine module's */
-TEST_F(ClearRequestTest, TheRpmComesFromTheEngineModuleWhenItIsNoTarget)
+CASE_ROW(speeds_are, the_rpm_comes_from_the_engine_module_when_it_is_no_target,
+         fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
@@ -277,9 +271,8 @@ TEST_F(ClearRequestTest, TheRpmComesFromTheEngineModuleWhenItIsNoTarget)
     EXPECT_EQ(m.clear_of(0), ECUIO_CLEAR_NONE) << "no target";
 }
 
-/* The engine module refuses 01 0D: the first target answering it gives
- * the speed, and every 04 goes */
-TEST_F(ClearRequestTest, TheSpeedComesFromTheFirstModuleAnsweringOneD)
+CASE_ROW(speeds_are, the_speed_comes_from_the_first_module_answering_one_d,
+         fixture)
 {
     static Clears m;
     m.respond = [](uint32_t c, const Bytes& q) {
@@ -294,9 +287,7 @@ TEST_F(ClearRequestTest, TheSpeedComesFromTheFirstModuleAnsweringOneD)
     EXPECT_EQ(m.clear_of(2), ECUIO_CLEAR_CLEARED);
 }
 
-/* No module gives a speed: every target ends NO_VEHICLE_SPEED, nothing
- * sent; the last refusal's code kept */
-TEST_F(ClearRequestTest, NoSpeedFromAnyModuleSendsNothing)
+CASE_ROW(speeds_are, no_speed_from_any_module_sends_nothing, fixture)
 {
     static Clears m;
     m.respond = [](uint32_t, const Bytes& q) {
@@ -311,9 +302,7 @@ TEST_F(ClearRequestTest, NoSpeedFromAnyModuleSendsNothing)
     EXPECT_EQ(m.e.chans[2].diag.clear_nrc, 0x31u);
 }
 
-/* An engine module that never answers: every target NO_ENGINE_SPEED,
- * nothing sent; with no engine module ALLOW_RUNNING clears */
-TEST_F(ClearRequestTest, NoEngineModuleMeansNoRpmForEveryTarget)
+CASE_ROW(speeds_are, no_engine_module_means_no_rpm_for_every_target, fixture)
 {
     static Clears silent;
     silent.respond = [](uint32_t c, const Bytes& q) {
@@ -334,9 +323,7 @@ TEST_F(ClearRequestTest, NoEngineModuleMeansNoRpmForEveryTarget)
     EXPECT_EQ(allowed.set_of(kClear), (Chans{1, 2}));
 }
 
-/* Running: every target ENGINE_RUNNING without ALLOW_RUNNING; moving:
- * every target MOVING without ALLOW_MOVING, and cleared with it */
-TEST_F(ClearRequestTest, TheAllowFlagsApplyToTheWholeRequest)
+CASE_ROW(speeds_are, the_allow_flags_apply_to_the_whole_request, fixture)
 {
     const auto driving = [](uint32_t, const Bytes& q) {
         if (q == kRpm) {
@@ -375,8 +362,15 @@ TEST_F(ClearRequestTest, TheAllowFlagsApplyToTheWholeRequest)
     EXPECT_EQ(allowed.set_of(kClear), (Chans{1, 2}));
 }
 
-/* A target whose report moved ends REPORT_CHANGED; the rest go on */
-TEST_F(ClearRequestTest, ATargetWhoseReportMovedIsReportChangedAndTheRestGo)
+TEST(ClearRequestTest, TheSpeedsAreJudgedOnceAndTheFlagsApplyToAllTargets)
+{
+    CASE_ROWS_RUN(speeds_are);
+}
+
+CASE_ROWS(target_or, DiagnosticsFx);
+
+CASE_ROW(target_or,
+         a_target_whose_report_moved_is_report_changed_and_the_rest_go, fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(3));
@@ -391,10 +385,8 @@ TEST_F(ClearRequestTest, ATargetWhoseReportMovedIsReportChangedAndTheRestGo)
     EXPECT_EQ(m.set_of(kClear), Chans{2});
 }
 
-/* A module that never answered and one refusing every OBD service read
- * to the end, but neither answered 01 00 or 03: NOT_EMISSIONS, nothing
- * sent to them */
-TEST_F(ClearRequestTest, ATargetWithNoPositiveEmissionsAnswerIsNotCleared)
+CASE_ROW(target_or, a_target_with_no_positive_emissions_answer_is_not_cleared,
+         fixture)
 {
     static Clears m;
     m.respond = [](uint32_t c, const Bytes& q) {
@@ -420,8 +412,7 @@ TEST_F(ClearRequestTest, ATargetWithNoPositiveEmissionsAnswerIsNotCleared)
     EXPECT_TRUE(m.senders(kRpm).empty());
 }
 
-/* A second request while one runs is refused; the first goes on */
-TEST_F(ClearRequestTest, ASecondRequestWhileOneRunsIsRefused)
+CASE_ROW(target_or, a_second_request_while_one_runs_is_refused, fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(3));
@@ -434,9 +425,7 @@ TEST_F(ClearRequestTest, ASecondRequestWhileOneRunsIsRefused)
     EXPECT_TRUE(m.request({2})) << "once it has ended";
 }
 
-/* A target open for a read alone stays open through its 04 and the read
- * after it, both lists COMPLETE, then closes */
-TEST_F(ClearRequestTest, AModuleStaysOpenUntilItsAfterReadEnds)
+CASE_ROW(target_or, a_module_stays_open_until_its_after_read_ends, fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
@@ -456,8 +445,8 @@ TEST_F(ClearRequestTest, AModuleStaysOpenUntilItsAfterReadEnds)
     EXPECT_EQ(ch.module_state, ECUIO_MODULE_STATE_CLOSED);
 }
 
-/* A closed module never read has no report to clear */
-TEST_F(ClearRequestTest, AClearOfAClosedNeverReadModuleIsReportChanged)
+CASE_ROW(target_or, a_clear_of_a_closed_never_read_module_is_report_changed,
+         fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
@@ -475,10 +464,7 @@ TEST_F(ClearRequestTest, AClearOfAClosedNeverReadModuleIsReportChanged)
     EXPECT_TRUE(m.senders(kClear).empty());
 }
 
-/* The call's refusals, before the worker sees anything: a NULL list, a
- * bad list, any other flag, a report not the caller's, and a second
- * request before the first has ended (the worker not started here) */
-TEST_F(ClearRequestTest, ARequestRefusesABadTargetList)
+CASE_ROW(target_or, a_request_refuses_a_bad_target_list, fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
@@ -528,8 +514,7 @@ TEST_F(ClearRequestTest, ARequestRefusesABadTargetList)
     ecuio_session_destroy(s);
 }
 
-/* Through the worker: the request ends, and the session takes the next */
-TEST_F(ClearRequestTest, TheSessionTakesTheNextRequestOnceOneEnds)
+CASE_ROW(target_or, the_session_takes_the_next_request_once_one_ends, fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
@@ -555,10 +540,15 @@ TEST_F(ClearRequestTest, TheSessionTakesTheNextRequestOnceOneEnds)
     ecuio_session_destroy(s);
 }
 
-/* Each target's own 14 on its own channel after the one judgment, never
- * a 04; a read asked meanwhile waits for the settle; the codes and the
- * J1979 report are read again, the outcome kept */
-TEST_F(ClearRequestTest, AModulesOwnClearSendsFourteenAndReadsAgain)
+TEST(ClearRequestTest, ATargetOrASessionNotReadyIsLeftOutOrRefused)
+{
+    CASE_ROWS_RUN(target_or);
+}
+
+CASE_ROWS(modules_own, DiagnosticsFx);
+
+CASE_ROW(modules_own, a_modules_own_clear_sends_fourteen_and_reads_again,
+         fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(3));
@@ -602,8 +592,7 @@ TEST_F(ClearRequestTest, AModulesOwnClearSendsFourteenAndReadsAgain)
     EXPECT_EQ(m.codes(1).flags & ECUIO_MODULE_CODES_CLEAR_RPM, 0u);
 }
 
-/* The group's three bytes, high first; past 24 bits is no request */
-TEST_F(ClearRequestTest, AModulesClearCarriesItsGroup)
+CASE_ROW(modules_own, a_modules_clear_carries_its_group, fixture)
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
@@ -618,10 +607,7 @@ TEST_F(ClearRequestTest, AModulesClearCarriesItsGroup)
         << "one judgment, the second request's";
 }
 
-/* A target's gate: nothing of the request goes for a module whose codes
- * report moved or reads, whose 19 02 wasn't answered, part-written or
- * functional */
-TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
+CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
 {
     struct Row {
         const char* name;
@@ -677,10 +663,9 @@ TEST_F(ClearRequestTest, AModulesClearPassesItsGateOrSendsNothing)
     }
 }
 
-/* The engine is the module a row asks 0C of, else the first channel on
- * J1979's reply ID that isn't functional */
-TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
+CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
 {
+    // the engine is the row asked 0C, else the first non-functional J1979 reply ID
     const uint32_t both =
         ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH;
     const uint8_t none = ECUIO_CLEAR_NO_ENGINE_SPEED;
@@ -729,9 +714,8 @@ TEST_F(ClearRequestTest, AModulesClearWaitsOnTheEngine)
     }
 }
 
-/* A 54 or no answer reads the codes and the J1979 report again; a
- * refusal reads nothing */
-TEST_F(ClearRequestTest, AModulesClearsAnswerSaysWhetherItsReadAgain)
+CASE_ROW(modules_own, a_modules_clears_answer_says_whether_its_read_again,
+         fixture)
 {
     struct Row {
         const char* name;
@@ -780,10 +764,8 @@ TEST_F(ClearRequestTest, AModulesClearsAnswerSaysWhetherItsReadAgain)
     }
 }
 
-/* The call's refusals for a module's own clear, then one through the
- * mock's worker: 54, the codes gone, a second request refused while it
- * runs */
-TEST_F(ClearRequestTest, AModulesClearCallRefusesThenClearsTheMock)
+CASE_ROW(modules_own, a_modules_clear_call_refuses_then_clears_the_mock,
+         fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
@@ -867,3 +849,10 @@ TEST_F(ClearRequestTest, AModulesClearCallRefusesThenClearsTheMock)
     EXPECT_EQ(r.held, 0u) << "the mock's codes gone";
     ecuio_session_destroy(s);
 }
+
+TEST(ClearRequestTest, AModulesOwnClearIsGatedAndReadsAgain)
+{
+    CASE_ROWS_RUN(modules_own);
+}
+
+} // namespace

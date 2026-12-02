@@ -276,11 +276,14 @@ inline std::string dtc(uint8_t a, uint8_t b)
 
 using Bytes = std::vector<uint8_t>;
 
+struct DiagnosticsFx {
+    DiagnosticsFx() { fake_ecu::reset_diagnostics(); }
+    ~DiagnosticsFx() { fake_ecu::reset_diagnostics(); }
+};
+
 class DiagnosticsTest : public ::testing::Test
 {
-protected:
-    void SetUp() override { fake_ecu::reset_diagnostics(); }
-    void TearDown() override { fake_ecu::reset_diagnostics(); }
+    DiagnosticsFx fx_;
 };
 
 /* One request the engine sent, and whether it went through the

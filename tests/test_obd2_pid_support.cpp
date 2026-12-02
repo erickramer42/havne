@@ -3,6 +3,7 @@
 //             transport)
 // Testing: UNIT (test_obd2): this file's suites
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 namespace {
@@ -35,14 +36,9 @@ std::vector<uint16_t> unsupported(const ecuio_channel_support_t* reports,
     return ids;
 }
 
-} // namespace
+CASE_ROWS(chain_ended, case_rows::None);
 
-/* ADR-0039 section 6: a Service 01 signal is unsupported when its ECU's
- * answered bitmap clears its PID's bit; the rule from the bitmaps'
- * bytes: PID p is supported when bit 0x80 >> ((p - 1) % 8) of byte
- * (p - 1) / 8 is set. Ranges never answered (past 0x60 here) and PID 0
- * judge nothing */
-TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
+CASE_ROW(chain_ended, the_bitmaps_mark_their_clear_pids_unsupported, no_fixture)
 {
     const ecuio_channel_support_t car = first_vehicle();
     const uint8_t* bitmaps = car.pid_bitmap;
@@ -70,7 +66,6 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
         << "a range never answered";
     EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x00));
 
-    /* A rescan that finds 0x5C takes its signal off */
     ecuio_channel_support_t rescan = car;
     rescan.generation = 2;
     rescan.pid_bitmap[(0x5C - 1) / 8] |= 0x80u >> ((0x5C - 1) % 8);
@@ -81,10 +76,8 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
     }
 }
 
-/* A complete walk whose chain ended early (0x40's link to 0x60 clear)
- * says every later PID unsupported, as J1979 reads the clear link: the
- * set's PIDs past 0x60 are listed with the clear ones before it */
-TEST(PidSupportTest, AChainEndedEarlyMarksEveryLaterPidUnsupported)
+CASE_ROW(chain_ended, a_chain_ended_early_marks_every_later_pid_unsupported,
+         no_fixture)
 {
     ecuio_channel_support_t car = first_vehicle();
     car.flags = ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE;
@@ -120,11 +113,17 @@ TEST(PidSupportTest, AChainEndedEarlyMarksEveryLaterPidUnsupported)
     linked.pid_bitmap[(0x60 - 1) / 8] |= 0x80u >> ((0x60 - 1) % 8);
     EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0x61));
     EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0xA6));
-    /* A range below an answered one stays as its own bitmap says */
     ecuio_channel_support_t gap = car;
     gap.ranges = 0x5; /* 00 and 40 answered, 20 not */
     EXPECT_FALSE(ecuio_pid_marked_unsupported(gap, 0x21))
         << "00's link to 20 is set";
+}
+
+} // namespace
+
+TEST(PidSupportTest, AChainEndedEarlyMarksEveryLaterPidUnsupported)
+{
+    CASE_ROWS_RUN(chain_ended);
 }
 
 /* A walk that never finished (PROBED alone) judges no range it didn't

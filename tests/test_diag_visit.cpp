@@ -4,6 +4,7 @@
 //          closes it after, and a clear of one: request_diag_visit.h;
 //          ADR-0065 step 5)
 
+#include "case_rows.h"
 #include "module_codes_support.h"
 #include "test_obd2_support.h"
 
@@ -35,6 +36,9 @@ struct Visits {
     uint32_t most_visiting = 0; /* the most modules visiting at once */
     std::function<Bytes(uint32_t, const Bytes&)> respond =
         [](uint32_t, const Bytes& q) { return fake_reply(q); };
+
+    Visits() { fake_ecu::reset_diagnostics(); }
+    ~Visits() { fake_ecu::reset_diagnostics(); }
 
     /* n modules reading diagnostics; reasons[c] each, budget live data's
      * and filters the transport's */
@@ -113,18 +117,11 @@ struct Visits {
     uint8_t state(uint32_t c) const { return e.chans[c].module_state; }
 };
 
-class DiagVisitTest : public ::testing::Test
-{
-protected:
-    void SetUp() override { fake_ecu::reset_diagnostics(); }
-    void TearDown() override { fake_ecu::reset_diagnostics(); }
-};
+CASE_ROWS(refusal_during, case_rows::None);
 
-} // namespace
-
-/* A visit asks the module's pass alone: identification and its codes, no
- * walk (01 00), row, scanned DID or session (10 03) */
-TEST_F(DiagVisitTest, AVisitAsksIdentificationAndCodesAndNoWalkNoSession)
+CASE_ROW(refusal_during,
+         a_visit_asks_identification_and_codes_and_no_walk_no_session,
+         no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 31, 32));
@@ -154,10 +151,9 @@ TEST_F(DiagVisitTest, AVisitAsksIdentificationAndCodesAndNoWalkNoSession)
     EXPECT_TRUE(v.report(1).flags & ECUIO_DIAG_COMPLETE);
 }
 
-/* A live module's filter refused while a visit holds the one kept back:
- * the live budget falls to the filters live data holds, so no module
- * opens into the visit's filter, and that filter is the next visit's */
-TEST_F(DiagVisitTest, ARefusalDuringAVisitLeavesItsFilterToTheNextVisit)
+CASE_ROW(refusal_during,
+         a_refusal_during_a_visit_leaves_its_filter_to_the_next_visit,
+         no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(v.make({kRead, kRead, kRead, kRead}, 3, 4));
@@ -166,7 +162,6 @@ TEST_F(DiagVisitTest, ARefusalDuringAVisitLeavesItsFilterToTheNextVisit)
     ecuio_engine_visit_want(&v.e, 3);
     v.step();
     ASSERT_TRUE(v.e.chans[3].visiting);
-    /* module 2's start refused: modules 0 and 1 and the visit hold one */
     ecuio_engine_filter_refused(&v.e, 2, 0x1u | 0x2u | 0x8u);
     EXPECT_EQ(v.e.filters_most, 3u);
     EXPECT_EQ(v.e.module_budget, 2u);
@@ -185,9 +180,6 @@ TEST_F(DiagVisitTest, ARefusalDuringAVisitLeavesItsFilterToTheNextVisit)
             << c << ": the next visit found no filter";
     }
 }
-
-namespace {
-
 /* A Visits whose engine module (channel 0) reads 0 rpm, the rest the
  * fake's; module 1 read by a visit and closed again */
 void read_and_close(Visits& v, std::vector<uint8_t> reasons)
@@ -217,12 +209,10 @@ bool sent_04(const Visits& v, uint32_t c, int64_t from_us)
     return false;
 }
 
-} // namespace
+CASE_ROWS(clear_module, case_rows::None);
 
-/* A clear of a module that reported and closed visits it: the 04 goes,
- * the read after it, and it closes again; the request ends, so the next
- * is taken */
-TEST_F(DiagVisitTest, AClearOfAClosedModuleVisitsItAndClosesItAfter)
+CASE_ROW(clear_module, a_clear_of_a_closed_module_visits_it_and_closes_it_after,
+         no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(read_and_close(v, {kRange, 0}));
@@ -238,9 +228,6 @@ TEST_F(DiagVisitTest, AClearOfAClosedModuleVisitsItAndClosesItAfter)
     EXPECT_TRUE(ecuio_engine_clear(&v.e, 1, v.report(1).generation))
         << "a later clear refused";
 }
-
-namespace {
-
 /* The 04s sent to module c from from_us on */
 size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
 {
@@ -269,12 +256,8 @@ void read_waiting(Visits& v)
     ASSERT_EQ(v.state(1), ECUIO_MODULE_STATE_NO_ROOM);
 }
 
-} // namespace
-
-/* A clear of a module waiting for a live filter visits it once: the 04
- * and the read after go in the one visit, which opens it once and leaves
- * it waiting again; the request ends, so the next is taken */
-TEST_F(DiagVisitTest, AClearOfAModuleWaitingForAFilterTakesOneVisit)
+CASE_ROW(clear_module, a_clear_of_a_module_waiting_for_a_filter_takes_one_visit,
+         no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(read_waiting(v));
@@ -306,7 +289,7 @@ TEST_F(DiagVisitTest, AClearOfAModuleWaitingForAFilterTakesOneVisit)
 /* A module picked between its visit's 04 and the reply holds the visit's
  * filter live from then: the clear ends CLEARED with its read after, and
  * the module stays open and asks its row, though live data had no room */
-TEST_F(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
+TEST(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 1, 2));
@@ -350,9 +333,8 @@ TEST_F(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
     EXPECT_FALSE(ecuio_engine_clear_running(&v.e));
 }
 
-/* With no filter free for the visit the target ends NOT_OPENED, nothing
- * sent, its report's read untouched; the request ends */
-TEST_F(DiagVisitTest, AClearOfAClosedModuleWithNoFilterEndsNotOpened)
+CASE_ROW(clear_module,
+         a_clear_of_a_closed_module_with_no_filter_ends_not_opened, no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(read_and_close(v, {kRange, 0}));
@@ -370,10 +352,7 @@ TEST_F(DiagVisitTest, AClearOfAClosedModuleWithNoFilterEndsNotOpened)
         << "a later clear refused";
 }
 
-/* Two closed targets and the engine running: the judgment ends both
- * ENGINE_RUNNING while the first is visiting, and the second, queued,
- * owes nothing then and is never opened */
-TEST_F(DiagVisitTest, AQueuedVisitOwingNothingNowNeverOpens)
+CASE_ROW(clear_module, a_queued_visit_owing_nothing_now_never_opens, no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(read_and_close(v, {kRange, 0, 0}));
@@ -393,7 +372,13 @@ TEST_F(DiagVisitTest, AQueuedVisitOwingNothingNowNeverOpens)
     EXPECT_EQ(v.state(2), ECUIO_MODULE_STATE_CLOSED);
 }
 
-TEST_F(DiagVisitTest, AClosedModulesCodesReadOpensItOrEndsUnasked)
+TEST(DiagVisitTest, AClearOfAModuleWaitingForAFilterTakesOneVisit)
+{
+    CASE_ROWS_RUN(clear_module);
+}
+
+CASE_ROW(refusal_during, a_closed_modules_codes_read_opens_it_or_ends_unasked,
+         no_fixture)
 {
     for (const uint32_t filters : {32u, 1u}) {
         Visits v;
@@ -429,7 +414,8 @@ TEST_F(DiagVisitTest, AClosedModulesCodesReadOpensItOrEndsUnasked)
     }
 }
 
-TEST_F(DiagVisitTest, ARefusedVisitEndsTheReadWaitingBehindItToo)
+CASE_ROW(refusal_during, a_refused_visit_ends_the_read_waiting_behind_it_too,
+         no_fixture)
 {
     Visits v;
     ASSERT_NO_FATAL_FAILURE(v.make({kRange, 0}, 31, 1));
@@ -446,3 +432,10 @@ TEST_F(DiagVisitTest, ARefusedVisitEndsTheReadWaitingBehindItToo)
     EXPECT_FALSE(ecuio_engine_codes_asks(v.e.chans[1]));
     EXPECT_EQ(v.sent_on(1), 0u);
 }
+
+TEST(DiagVisitTest, ARefusalDuringAVisitLeavesItsFilterToTheNextVisit)
+{
+    CASE_ROWS_RUN(refusal_during);
+}
+
+} // namespace

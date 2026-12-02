@@ -11,13 +11,16 @@
 // over frames in memory by the same rules. Each export case writes into a
 // folder of its own under TEMP/TMPDIR, removed at the end.
 
+#include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
 
 // ---- the classifier and the check ----
 
-TEST(ScrubTest, IdentificationRepliesAndReplyIdsAreNamed)
+CASE_ROWS(vin_inside, case_rows::None);
+
+CASE_ROW(vin_inside, identification_replies_and_reply_ids_are_named, no_fixture)
 {
     const uint8_t vin[] = {0x49, 0x02, 0x01, 'A'};
     const uint8_t serial[] = {0x62, 0xF1, 0x8C, '1'};
@@ -41,7 +44,8 @@ TEST(ScrubTest, IdentificationRepliesAndReplyIdsAreNamed)
     EXPECT_FALSE(ecuio_scrub::reply_id(0x7E8, true));
 }
 
-TEST(ScrubTest, AValueIsFoundAsItIsAndAsHexInEachForm)
+CASE_ROW(vin_inside, a_value_is_found_as_it_is_and_as_hex_in_each_form,
+         no_fixture)
 {
     ecuio_scrub::values v;
     const char cal[] = "\0FAKECAL-01\0\0\0\xFF  NEXTCAL7  \0AB";
@@ -68,7 +72,7 @@ TEST(ScrubTest, AValueIsFoundAsItIsAndAsHexInEachForm)
     EXPECT_EQ(few.forms(), 0u); /* under kValueMin */
 }
 
-TEST(ScrubTest, AValueOrAVinAcrossTwoPiecesIsFound)
+CASE_ROW(vin_inside, a_value_or_a_vin_across_two_pieces_is_found, no_fixture)
 {
     ecuio_scrub::values v;
     ASSERT_TRUE(
@@ -88,7 +92,8 @@ TEST(ScrubTest, AValueOrAVinAcrossTwoPiecesIsFound)
     EXPECT_EQ(vin.finish(), ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
 }
 
-TEST(ScrubTest, AVinShapedTokenIsSeventeenOfTheAlphabetAlone)
+CASE_ROW(vin_inside, a_vin_shaped_token_is_seventeen_of_the_alphabet_alone,
+         no_fixture)
 {
     ecuio_scrub::values none;
     auto vin = [&](const std::string& text) {
@@ -109,10 +114,7 @@ TEST(ScrubTest, AVinShapedTokenIsSeventeenOfTheAlphabetAlone)
     EXPECT_FALSE(vin("12345678901234567"));     /* no letter */
 }
 
-/* Inside a longer run a window is a VIN only when its ninth character is
- * its check digit or its maker code is one vPIC lists, and it has the
- * shape: a letter, a digit, not all hex */
-TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
+void a_vin_inside_a_longer_run_is_found_by_its_check_digit_or_its_maker()
 {
     ecuio_scrub::values none;
     auto vin = [&](const std::string& text) {
@@ -146,12 +148,10 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
     EXPECT_FALSE(vin("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"));
     EXPECT_FALSE(vin("1A4F0C9B2D7E3A5C8B1D"));
     EXPECT_FALSE(vin("10200000000000000000"));
-    /* the VIN alphabet broken inside the window */
     EXPECT_FALSE(vin("ZZZFAKE11M000000I1"));
     EXPECT_FALSE(vin("ZZZFAKE11m00000012"));
     EXPECT_FALSE(vin("ZZZFAKE11 M00000012")); /* two runs, neither 17 */
 
-    /* the recording's own value names the class before the shape does */
     ecuio_scrub::values own;
     ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
     const std::string echo = std::string("\x62\xD8\x31") + kVin;
@@ -166,6 +166,11 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
     EXPECT_EQ(pieces.found(), 0u);
     pieces.feed(reinterpret_cast<const uint8_t*>("1M0000001"), 9);
     EXPECT_EQ(pieces.found(), ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
+}
+
+TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
+{
+    CASE_ROWS_RUN(vin_inside);
 }
 
 /* 2023-11-14T22:13:20.250Z */

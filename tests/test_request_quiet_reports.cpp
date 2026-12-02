@@ -4,6 +4,7 @@
 //          diagnostics item, through the turns' adapter with the time
 //          passed in)
 
+#include "case_rows.h"
 #include "request_quiet_support.h"
 
 using namespace request_quiet_test;
@@ -177,14 +178,12 @@ std::vector<Bytes> asked_after(const Adapter& a, size_t n)
     return out;
 }
 
-} // namespace
+CASE_ROWS(read_again, case_rows::None);
 
-/* Read again pressed while a quiet module's step asks an item
- * of its settled report. The live channel starts over at once; the quiet
- * one at the item's settle (its generation moves), so the press is never
- * lost and the item's reply settles no slot of the new list. */
-TEST(RequestQuietTest,
-     AReadAgainWhileAQuietModulesItemIsOutRestartsItAtTheSettle)
+CASE_ROW(
+    read_again,
+    a_read_again_while_a_quiet_modules_item_is_out_restarts_it_at_the_settle,
+    no_fixture)
 {
     auto a = quiet_reports();
     to_step_item_out(*a);
@@ -200,9 +199,9 @@ TEST(RequestQuietTest,
     EXPECT_NE(a->e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
-/* Read again pressed while the step's item is out, then the module wakes
- * and answers it: the read still starts over at the item's settle */
-TEST(RequestQuietTest, AReadAgainWaitingOnTheStepsItemStartsOverWhenItAnswers)
+CASE_ROW(read_again,
+         a_read_again_waiting_on_the_steps_item_starts_over_when_it_answers,
+         no_fixture)
 {
     auto a = quiet_reports();
     to_step_item_out(*a);
@@ -217,11 +216,10 @@ TEST(RequestQuietTest, AReadAgainWaitingOnTheStepsItemStartsOverWhenItAnswers)
     EXPECT_GT(ch.diag_pending, 0u) << "its items listed again";
 }
 
-/* A clear at the report's generation while the step's item is
- * out is accepted; its first request goes once the item has settled
- * unanswered again */
-TEST(RequestQuietTest,
-     AClearAskedWhileAQuietModulesItemIsOutIsSentAfterTheSettle)
+CASE_ROW(
+    read_again,
+    a_clear_asked_while_a_quiet_modules_item_is_out_is_sent_after_the_settle,
+    no_fixture)
 {
     auto a = quiet_reports();
     to_step_item_out(*a);
@@ -237,10 +235,9 @@ TEST(RequestQuietTest,
     EXPECT_EQ(a->e.chans[1].diag.clear, ECUIO_CLEAR_NO_ENGINE_SPEED);
 }
 
-/* A clear waiting on the step's item when the module wakes and answers
- * it: the report the user agreed to is gone, so the clear ends
- * REPORT_CHANGED with nothing of it sent */
-TEST(RequestQuietTest, AClearWaitingOnAQuietModulesItemEndsChangedWhenItAnswers)
+CASE_ROW(read_again,
+         a_clear_waiting_on_a_quiet_modules_item_ends_changed_when_it_answers,
+         no_fixture)
 {
     auto a = quiet_reports();
     to_step_item_out(*a);
@@ -262,9 +259,9 @@ TEST(RequestQuietTest, AClearWaitingOnAQuietModulesItemEndsChangedWhenItAnswers)
     }
 }
 
-/* A Read again waiting on the step's item restarts the report at its
- * settle, so a clear asked after it is refused as changed */
-TEST(RequestQuietTest, AClearAfterAReadAgainWaitingOnTheStepsItemIsRefused)
+CASE_ROW(read_again,
+         a_clear_after_a_read_again_waiting_on_the_steps_item_is_refused,
+         no_fixture)
 {
     auto a = quiet_reports();
     to_step_item_out(*a);
@@ -275,12 +272,20 @@ TEST(RequestQuietTest, AClearAfterAReadAgainWaitingOnTheStepsItemIsRefused)
     EXPECT_EQ(a->e.chans[1].clear_step, ECUIO_CLEAR_STEP_NONE);
 }
 
-/* A clear under way on a held channel with rows, its one-shots' turn not
- * come: next_event_us says due now, so the next due hands the clear's
- * request over, never NONE (a worker would pass again at once, and the
- * fuzzer calls it a spin). The live channel is on its floor and the held
- * rotation waits for its step. */
-TEST(RequestQuietTest, AClearOnAHeldChannelIsDueWhenTheNextEventSaysSo)
+} // namespace
+
+TEST(RequestQuietTest,
+     AReadAgainWhileAQuietModulesItemIsOutRestartsItAtTheSettle)
+{
+    CASE_ROWS_RUN(read_again);
+}
+
+namespace {
+
+CASE_ROWS(clear_on, case_rows::None);
+
+CASE_ROW(clear_on, a_clear_on_a_held_channel_is_due_when_the_next_event_says_so,
+         no_fixture)
 {
     SideBySide s(2);
     s.now = 570 * kMs;
@@ -303,9 +308,9 @@ TEST(RequestQuietTest, AClearOnAHeldChannelIsDueWhenTheNextEventSaysSo)
     EXPECT_EQ(live.cursor, 0u) << "the live channel's rotation is its own";
 }
 
-/* The same for a channel that isn't held, its rotation waiting for a
- * focus's next sweep: a clear under way is due now, and due hands it over */
-TEST(RequestQuietTest, AClearBeforeAFocusSweepIsDueWhenTheNextEventSaysSo)
+CASE_ROW(clear_on,
+         a_clear_before_a_focus_sweep_is_due_when_the_next_event_says_so,
+         no_fixture)
 {
     SideBySide s(1);
     s.now = 570 * kMs;
@@ -321,4 +326,11 @@ TEST(RequestQuietTest, AClearBeforeAFocusSweepIsDueWhenTheNextEventSaysSo)
     EXPECT_EQ(Bytes(ch.once.bytes, ch.once.bytes + ch.once.len),
               (Bytes{0x01, 0x0D}));
     EXPECT_EQ(ch.cursor, 0u) << "no row of the rotation went";
+}
+
+} // namespace
+
+TEST(RequestQuietTest, AClearOnAHeldChannelIsDueWhenTheNextEventSaysSo)
+{
+    CASE_ROWS_RUN(clear_on);
 }

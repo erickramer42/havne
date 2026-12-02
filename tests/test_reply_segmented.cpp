@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "../core/src/request_engine.h"
+#include "case_rows.h"
 
 #include <cstdint>
 #include <cstring>
@@ -235,7 +236,10 @@ TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
     EXPECT_EQ(e.requests[3].reply_frames, 0u) << "a 41 is the pack's own";
 }
 
-TEST(RequestEngineTest, ARecoveryTakesBackAWaitRunOutBeforeAnyAnswer)
+CASE_ROWS(rows_waits, case_rows::None);
+
+CASE_ROW(rows_waits, a_recovery_takes_back_a_wait_run_out_before_any_answer,
+         no_fixture)
 {
     const std::vector<ecuio_signal_def_t> defs = {
         def(0x621E01, 3, 3, 0, 0, 10), def(0x621E02, 3, 3, 0, 0, 10)};
@@ -267,7 +271,6 @@ TEST(RequestEngineTest, ARecoveryTakesBackAWaitRunOutBeforeAnyAnswer)
     EXPECT_TRUE(segmented(e, 0)) << "its module woke";
     EXPECT_FALSE(segmented(e, 1));
 
-    /* A late answer after a wait run out is an answer: a rescan keeps it */
     now += 100 * kMs;
     ASSERT_EQ(ask(&e, 0, now, did_reply(0x1E02, 4)), 1);
     now += 100 * kMs;
@@ -339,11 +342,9 @@ TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
     EXPECT_FALSE(ecuio_engine_reply_segmented(&walk, 0, ECUIO_ENGINE_ONCE));
 }
 
-/* A row never answered counts its waits run out in a row (one frame from
- * the first); past 255 the count goes on from 128, so every eighth comes
- * round for ever (the J2534 hold's probe); an answer ends it, and a wait
- * run out after an answer counts nothing */
-TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
+CASE_ROW(rows_waits,
+         a_rows_waits_run_out_before_any_answer_are_counted_for_ever,
+         no_fixture)
 {
     ecuio_request q{};
     uint32_t eighths = 0;
@@ -360,4 +361,9 @@ TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
     ecuio_engine_row_ran_out(q);
     EXPECT_EQ(q.reply_frames, 3u) << "an answered row keeps its frames";
     EXPECT_EQ(q.ran_out, 0u);
+}
+
+TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
+{
+    CASE_ROWS_RUN(rows_waits);
 }
