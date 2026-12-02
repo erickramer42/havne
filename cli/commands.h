@@ -106,6 +106,10 @@ struct DumpArgs : OperationArgs {
 int run_dump(const DumpArgs& args);
 int cmd_dump(int argc, char** argv);
 
+// cmd_dumps.cpp
+int run_dumps_verify(const std::vector<const char*>& files);
+int cmd_dumps(int argc, char** argv);
+
 // cmd_write_args.cpp, cmd_write.cpp
 struct WriteArgs : OperationArgs {
     cli::WriteKind kind = cli::WriteKind::flash;

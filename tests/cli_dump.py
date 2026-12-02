@@ -1,8 +1,8 @@
-import ctypes
 import hashlib
 import json
 import os
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -76,43 +76,74 @@ def kept(d):
     return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
 
 
-def read_back(lib_path, path):
-    with open(path, "rb") as f:
-        whole = f.read()
+def verify(cli, paths):
+    code, out, err = run(cli, ["dumps", "verify"] + paths)
+    rows = rows_of(out)
+    return code, of_type(rows, "copy"), of_type(rows, "compare"), err
+
+
+def read_back(cli, path):
     name = os.path.basename(path)
-    if not name.endswith(".havnedump") or \
-            hashlib.sha256(whole).hexdigest() != name[-74:-10]:
-        return f"the name doesn't hold the file's checksum: {name}"
-    if lib_path == "-":
-        return None
-    lib = ctypes.CDLL(lib_path)
-    lib.ecuio_dump_open.restype = ctypes.c_int
-    lib.ecuio_dump_open.argtypes = [ctypes.c_char_p,
-                                    ctypes.POINTER(ctypes.c_void_p)]
-    lib.ecuio_dump_verify.restype = ctypes.c_int
-    lib.ecuio_dump_verify.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
-                                      ctypes.c_void_p, ctypes.c_char_p,
-                                      ctypes.c_size_t]
-    lib.ecuio_dump_close.argtypes = [ctypes.c_void_p]
-    handle = ctypes.c_void_p()
-    if lib.ecuio_dump_open(path.encode("utf-8"), ctypes.byref(handle)) != 0:
-        return "ecuio_dump_open refused the copy"
-    out = ctypes.create_string_buffer(256)
-    st = lib.ecuio_dump_verify(handle, None, None, out, 256)
-    lib.ecuio_dump_close(handle)
-    if st != 0 or out.value.decode() != name:
-        return f"ecuio_dump_verify: {st} {out.value!r}"
+    code, copies, compares, err = verify(cli, [path])
+    if code != 0 or compares or [c.get("ok") for c in copies] != [True] or \
+            copies[0]["name"] != name or copies[0]["sha256"] != name[-74:-10]:
+        return f"dumps verify: exit {code} {copies!r} {err!r}"
     return None
 
 
-def saved_case(cli, plain, lib_path, d):
-    sim = Sim(cli, "mock://sim?values=parked")
+def resealed(path, d, folder, change=None, flip=False):
+    with open(path, "rb") as f:
+        whole = bytearray(f.read())
+    name = os.path.basename(path)
+    if change:
+        n = struct.unpack_from("<Q", whole, 16)[0]
+        record = json.loads(whole[128 + n:])
+        change(record["ranges"][0], record["module"])
+        text = json.dumps(record).encode()
+        whole = whole[:128 + n] + text
+        struct.pack_into("<I", whole, 24, len(text))
+        whole[64:96] = hashlib.sha256(text).digest()
+        name = name[:-74] + hashlib.sha256(whole).hexdigest() + ".havnedump"
+    whole[128] ^= 0xFF if flip else 0
+    os.makedirs(os.path.join(d, folder))
+    with open(os.path.join(d, folder, name), "wb") as f:
+        f.write(whole)
+    return os.path.join(d, folder, name)
+
+
+def verify_case(cli, path, d):
+    twin = resealed(path, d, "twin")
+    moved = resealed(path, d, "moved",
+                     lambda r, m: r.update(address="00F00000"))
+    other = resealed(path, d, "other", lambda r, m: m.update(tx="7E1"))
+    bad = resealed(path, d, "bad", flip=True)
+    for paths, want, said in (([path, twin], [0, 2, 2, 1, 1, True], "one read"),
+                              ([path, moved, other], [0, 3, 3, 3, 3, False],
+                               "3 different images"),
+                              ([path, bad], [3, 2, 1, 1, 1, False],
+                               "doesn't verify")):
+        code, copies, compares, err = verify(cli, paths)
+        got = [code] + [compares[0][k] for k in (
+            "files", "verified", "distinct", "contents", "identical")]
+        if got != want or said not in err:
+            return f"verify {paths!r}: {got!r} {copies!r} {err!r}"
+    return None
+
+
+def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
+    sim = Sim(cli, sim_uri)
+    uri = elm_uri(sim.port)
     try:
-        code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                            ["--parked"]))
+        code, text, err = run(cli, dump_args(
+            uri.replace("&identify=0", "") if identify else uri, plain, d,
+            ["--parked"], out), dict(os.environ, **dict(env)))
     finally:
         sim.end()
-    rows = rows_of(out)
+    return code, rows_of(text), err
+
+
+def saved_case(cli, plain, d):
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked")
     dumps = of_type(rows, "dump")
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
@@ -127,7 +158,8 @@ def saved_case(cli, plain, lib_path, d):
     if kept(d) != [dumps[0]["name"]] or dumps[0]["sha256"] not in \
             dumps[0]["name"] or dumps[0]["bytes"] != 2048:
         return f"saved: the folder holds {kept(d)!r} for {dumps[0]!r}"
-    return read_back(lib_path, dumps[0]["path"])
+    return read_back(cli, dumps[0]["path"]) or \
+        verify_case(cli, dumps[0]["path"], d)
 
 
 def refusals_case(cli, plain, kernel, d):
@@ -151,19 +183,9 @@ def refusals_case(cli, plain, kernel, d):
     return None
 
 
-def cancel_run(cli, plain, d, at, out):
-    sim = Sim(cli, "mock://sim?values=parked")
-    env = dict(os.environ, HAVNE_CLI_DUMP_CANCEL_AT=at)
-    try:
-        code, text, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                             ["--parked"], out), env)
-    finally:
-        sim.end()
-    return code, rows_of(text), err
-
-
 def abort_case(cli, plain, d):
-    code, rows, err = cancel_run(cli, plain, d, "run", "out")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              {"HAVNE_CLI_DUMP_CANCEL_AT": "run"})
     dumps = of_type(rows, "dump")
     if code != 4 or len(dumps) != 1 or dumps[0].get("end") != "canceled"             or kept(d) or "stopping" not in err:
         return f"abort: exit {code} {dumps!r} {kept(d)!r} {err!r}"
@@ -171,30 +193,17 @@ def abort_case(cli, plain, d):
 
 
 def before_case(cli, plain, d):
-    code, rows, err = cancel_run(cli, plain, d, "start", "before")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              {"HAVNE_CLI_DUMP_CANCEL_AT": "start"}, "before")
     dumps = of_type(rows, "dump")
     if code != 4 or [x.get("end") for x in dumps] != ["canceled"]             or of_type(rows, "phase") or "nothing was asked" not in err             or os.path.exists(os.path.join(d, "before")):
         return f"before the start: exit {code} {rows!r} {err!r}"
     return None
 
 
-def late_run(cli, plain, d, sim_uri, window_ms=None):
-    sim = Sim(cli, sim_uri)
-    env = dict(os.environ)
-    if window_ms is not None:
-        env["HAVNE_CLI_CONNECT_MS"] = window_ms
-    uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker.base"
-           "&diagnose=0&probe=0")
-    try:
-        code, text, err = run(cli, dump_args(uri, plain, d, ["--parked"]),
-                              env)
-    finally:
-        sim.end()
-    return code, rows_of(text), err
-
-
 def late_case(cli, plain, d):
-    code, rows, err = late_run(cli, plain, d, "mock://sim?values=parked")
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              identify=True)
     dumps = of_type(rows, "dump")
     if code != 0 or of_type(rows, "error") or len(dumps) != 1 \
             or dumps[0].get("end") != "saved" \
@@ -205,9 +214,9 @@ def late_case(cli, plain, d):
 
 
 def late_out_case(cli, plain, d):
-    code, rows, err = late_run(
+    code, rows, err = sim_run(
         cli, plain, d, "mock://sim?values=parked&faults=pending:1@7E8"
-        "&pending_ms=1500:22", "6000")
+        "&pending_ms=1500:22", {"HAVNE_CLI_CONNECT_MS": "6000"}, identify=True)
     errors = of_type(rows, "error")
     if code != 3 or len(errors) != 1 or errors[0].get("code") != 22 \
             or "identity" not in errors[0].get("detail", "") \
@@ -296,7 +305,7 @@ def fake_env(dll_knobs):
     return env
 
 
-def kernel_case(cli, kernel, claimed, dll, lib_path, d):
+def kernel_case(cli, kernel, claimed, dll, d):
     uri = f"j2534://{dll}?profile=plugin.talker.base&identify=0&diagnose=0"
     knobs = {"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KERNEL": "1",
              "ECUIO_FAKE_VBATT": "11700"}
@@ -309,7 +318,7 @@ def kernel_case(cli, kernel, claimed, dll, lib_path, d):
             or dumps[0].get("bytes") != 4096 or warned.count("volts_low") != 1 \
             or "11.7 V" not in err:
         return f"kernel: exit {code} {dumps!r} {warned!r} {err!r}"
-    why = read_back(lib_path, dumps[0]["path"])
+    why = read_back(cli, dumps[0]["path"])
     if why:
         return why
     knobs = {"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KERNEL": "1",
@@ -388,7 +397,7 @@ def held_run(cli, package, iface, d, out):
     return code, of_type(rows_of(text), "dump"), err, sim.stats
 
 
-def held_case(cli, long_read, bare, lib_path, d):
+def held_case(cli, long_read, bare, d):
     """A programming session over an upload whose blocks wait 6 s each
     now and then, past the module's S3: kept by the 3E 80 alone, and
     lost without it"""
@@ -402,7 +411,7 @@ def held_case(cli, long_read, bare, lib_path, d):
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("bytes") != 16384 or stats.get("pending", 0) < 2:
         return f"held: exit {code} {dumps!r} {stats!r} {err!r}"
-    why = read_back(lib_path, dumps[0]["path"])
+    why = read_back(cli, dumps[0]["path"])
     if why:
         return why
     code, dumps, err, stats = held_run(cli, bare, iface, d, "bare")
@@ -491,7 +500,7 @@ def chain_reads(cli, package, uri, store, security, env):
     return None
 
 
-def chain_case(cli, writer, lib_path, d):
+def chain_case(cli, writer, d):
     iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
     if not os.path.exists(f"/sys/class/net/{iface}"):
         if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
@@ -533,7 +542,7 @@ def chain_case(cli, writer, lib_path, d):
             or "clear-modules" not in lines or "the closing" in err \
             or image_of(dumps[0]) != sim_code(8192):
         return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
-    return read_back(lib_path, dumps[0]["path"])
+    return read_back(cli, dumps[0]["path"])
 
 
 def fixtures(writer, d, held=False):
@@ -552,14 +561,12 @@ def main(argv):
     if len(argv) < 4:
         print("usage: cli_dump.py saved|refusals|abort|before|late|late-out|"
               "clear|kernel|held|chain "
-              "<havne-cli> <cli_dump_fixture> [<shared core>|-] "
-              "[<fake_j2534.dll>]")
+              "<havne-cli> <cli_dump_fixture> [<fake_j2534.dll>]")
         return 2
     case, cli, writer = argv[1], argv[2], argv[3]
-    lib_path = argv[4] if len(argv) > 4 else "-"
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
         if case == "chain":
-            why = chain_case(cli, writer, lib_path, d)
+            why = chain_case(cli, writer, d)
             print(f"FAIL  {why}" if why else "ok    chain")
             return 1 if why else 0
         packages = fixtures(writer, d, case == "held")
@@ -567,7 +574,7 @@ def main(argv):
         for package in packages:
             consent(cli, package, os.path.join(d, "consent.json"))
         if case == "saved":
-            why = saved_case(cli, plain, lib_path, d)
+            why = saved_case(cli, plain, d)
         elif case == "refusals":
             store = os.path.join(d, "none.json")
             code, out, err = run(cli, ["dump", "elm327://127.0.0.1:1"
@@ -587,10 +594,10 @@ def main(argv):
             why = late_out_case(cli, plain, d)
         elif case == "clear":
             why = clear_case(cli, writer, d)
-        elif case == "kernel" and len(argv) > 5:
-            why = kernel_case(cli, kernel, claimed, argv[5], lib_path, d)
+        elif case == "kernel" and len(argv) > 4:
+            why = kernel_case(cli, kernel, claimed, argv[4], d)
         elif case == "held":
-            why = held_case(cli, packages[3], packages[4], lib_path, d)
+            why = held_case(cli, packages[3], packages[4], d)
         else:
             print(f"FAIL  unknown case {case}")
             return 2
