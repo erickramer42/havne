@@ -44,17 +44,6 @@ std::tm local_tm(std::time_t t)
     return tm;
 }
 
-std::tm utc_tm(std::time_t t)
-{
-    std::tm tm{};
-#ifdef _WIN32
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
-    return tm;
-}
-
 /* focus_parts_with over a recorder's defs, sorted by id: each pick's key */
 std::vector<std::string> focus_parts(const std::vector<def_entry>& defs,
                                      const std::vector<uint16_t>& ids,
@@ -535,7 +524,6 @@ std::string started_lines(std::chrono::system_clock::time_point wall)
         ms += 1000;
     }
     const std::tm lt = local_tm(t);
-    const std::tm ut = utc_tm(t);
     char buf[96];
     std::string lines;
     std::snprintf(
@@ -544,11 +532,11 @@ std::string started_lines(std::chrono::system_clock::time_point wall)
         lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min,
         lt.tm_sec, ms);
     lines += buf;
-    std::snprintf(buf, sizeof buf,
-                  "utc  %04d-%02d-%02dT%02d:%02d:%02d.%03lldZ\n",
-                  ut.tm_year + 1900, ut.tm_mon + 1, ut.tm_mday, ut.tm_hour,
-                  ut.tm_min, ut.tm_sec, ms);
-    lines += buf;
+    lines += ecuio_recording_lines::utc_line(
+        static_cast<uint64_t>(std::max<long long>(
+            0, std::chrono::duration_cast<std::chrono::microseconds>(
+                   wall.time_since_epoch())
+                   .count())));
     return lines;
 }
 

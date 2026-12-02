@@ -237,12 +237,7 @@ inline void conversation_line(Line& l, uint32_t package,
                               const ecuio_plugin_t* p,
                               const ecuio_plugin_conversation_t& c)
 {
-    static const char digits[] = "0123456789abcdef";
-    char sha[2 * sizeof c.code_sha256];
-    for (size_t i = 0; i < sizeof c.code_sha256; ++i) {
-        sha[2 * i] = digits[c.code_sha256[i] >> 4];
-        sha[2 * i + 1] = digits[c.code_sha256[i] & 0x0F];
-    }
+    const std::string sha = hex_text(c.code_sha256, sizeof c.code_sha256);
     l.raw("{\"type\":\"conversation\"");
     l.key("package");
     l.u64(package);
@@ -250,7 +245,7 @@ inline void conversation_line(Line& l, uint32_t package,
     l.raw("{\"bytes\":");
     l.u64(c.code_bytes);
     l.key("sha256");
-    l.string(sha, sizeof sha);
+    l.string(sha.data(), sha.size());
     l.ch('}');
     l.key("budget");
     l.u64(c.budget);
