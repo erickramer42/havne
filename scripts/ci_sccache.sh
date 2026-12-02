@@ -9,7 +9,7 @@
 #   ci_sccache.sh seed <artifact>
 #     With no cache entry of the branch's own (OWN_KEY empty), downloads
 #     <artifact> into SCCACHE_DIR from the newest ci.yml run of this
-#     repository on dev that uploaded one, or from SEED_RUN's run (a run
+#     repository on main that uploaded one, or from SEED_RUN's run (a run
 #     id: only a writer can dispatch it). Writes SCCACHE_TIER to
 #     GITHUB_ENV. Never fails: a seed that can't be had leaves the build
 #     cold.
@@ -31,7 +31,7 @@ seed_candidates() {
     return
   fi
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$artifact&per_page=30" --jq "
-    [.artifacts[] | select((.expired | not) and .workflow_run.head_branch == \"dev\"
+    [.artifacts[] | select((.expired | not) and .workflow_run.head_branch == \"main\"
        and (.workflow_run.head_repository_id | tostring) == \"$REPO_ID\")]
     | sort_by(.created_at) | reverse | .[:5][] | .workflow_run.id"
 }
@@ -43,7 +43,7 @@ trusted_run() {
     --jq '.path + " " + .head_repository.full_name + " " + .head_branch') || return 1
   set -- $info
   [ "${1:-}" = .github/workflows/ci.yml ] && [ "${2:-}" = "$GITHUB_REPOSITORY" ] || return 1
-  [[ "${SEED_RUN:-}" =~ ^[0-9]+$ ]] || [ "${3:-}" = dev ]
+  [[ "${SEED_RUN:-}" =~ ^[0-9]+$ ]] || [ "${3:-}" = main ]
 }
 
 bounded() {
@@ -66,7 +66,7 @@ seed() {
   else
     for id in $(seed_candidates "$artifact" || true); do
       if ! trusted_run "$id"; then
-        echo "skipping run $id: not a ci.yml run of $GITHUB_REPOSITORY on dev"
+        echo "skipping run $id: not a ci.yml run of $GITHUB_REPOSITORY on main"
         continue
       fi
       bounded 300 gh run download "$id" -R "$GITHUB_REPOSITORY" -n "$artifact" -D "$SCCACHE_DIR"
