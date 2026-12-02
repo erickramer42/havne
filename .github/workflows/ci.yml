@@ -227,6 +227,18 @@ jobs:
             exit "$status"
           fi
 
+      - name: Refuse includes, names, file writes and calls outside the source rules
+        shell: bash
+        run: |
+          status=0
+          out=$(python3 -P scripts/source_rules.py check) || status=$?
+          echo "$out"
+          { echo "### Source rules"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then
+            echo "::error::the tree breaks a source rule; each finding's fix line says what to do"
+            exit 1
+          fi
+
   core-and-tests:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
