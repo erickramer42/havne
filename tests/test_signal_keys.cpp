@@ -127,279 +127,273 @@ bool author_key(const std::string& k)
 
 } // namespace
 
-/* The longest key of a def the validator takes fills the room exactly;
- * every key starts with a hex digit, so none is a formula to a
- * spreadsheet, and holds a colon, so none is an author's key */
-TEST(SignalKeysTest, TheLongestAddressKeyFitsAndNoneIsAnAuthorsKeyOrAFormula)
-{
-    /* Within a frame: the widest ID, three key bytes at the last offset,
-     * the last byte of a frame */
-    const std::string in_frame_text =
-        address(text(0x18DAF110, 3, 0xFFFFFF, ECUIO_FRAME_DATA_MAX - 1,
-                     ECUIO_FRAME_DATA_MAX, ECUIO_VALUE_TEXT));
-    {
-        ecuio_signal_def_t d =
-            text(0x18DAF110, 3, 0xFFFFFF, ECUIO_FRAME_DATA_MAX - 1,
-                 ECUIO_FRAME_DATA_MAX);
-        d.mux_offset = 255;
-        EXPECT_EQ(address(d), "18DAF110:FFFFFF@255:4095:t4096");
-        EXPECT_EQ(address(d).size(), 30u);
-    }
-    EXPECT_EQ(in_frame_text, "18DAF110:FFFFFF:4095:t4096");
-    {
-        ecuio_signal_def_t d = number(0x1FFFFFFF, 3, 0xFFFFFF,
-                                      ECUIO_FRAME_DATA_MAX - 1, 7, 32, 255);
-        EXPECT_EQ(address(d), "1FFFFFFF:FFFFFF@255:4095.7:32");
-    }
-    /* The fields' own most: start_byte is 16 bits */
-    {
-        ecuio_signal_def_t d =
-            text(0x1FFFFFFF, 3, 0xFFFFFF, 65535, ECUIO_FRAME_DATA_MAX);
-        d.mux_offset = 255;
-        EXPECT_EQ(address(d), "1FFFFFFF:FFFFFF@255:65535:t4096");
-        EXPECT_EQ(address(d).size(), size_t{ECUIO_SIGNAL_KEY_MAX});
-        ecuio_signal_def_t n =
-            number(0xFFFFFFFF, 3, 0xFFFFFF, 65535, 7, 32, 255);
-        EXPECT_EQ(address(n), "FFFFFFFF:FFFFFF@255:65535.7:32");
-        EXPECT_LE(address(n).size(), size_t{ECUIO_SIGNAL_KEY_MAX});
-    }
-    /* Only a def the validator refuses has no room: a fourth key byte, a
-     * text field longer than a frame */
-    {
-        ecuio_signal_def_t d =
-            text(0x1FFFFFFF, 4, 0xFFFFFFFF, 65535, ECUIO_FRAME_DATA_MAX);
-        d.mux_offset = 255;
-        EXPECT_NE(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
-        EXPECT_EQ(address(d, ECUIO_ERR_INVALID_ARGUMENT), "");
-        ecuio_signal_def_t e = text(0x1FFFFFFF, 3, 0xFFFFFF, 65535, 65535);
-        e.mux_offset = 255;
-        EXPECT_NE(ecuio_validate_signal(&e), ECUIO_VALIDATE_OK);
-        EXPECT_EQ(address(e, ECUIO_ERR_INVALID_ARGUMENT), "");
-    }
-
-    /* Every def of the built-in sets, and the shapes above */
-    std::vector<std::string> keys;
-    for (const char* profile : {"obd2", "mock"}) {
-        const ecuio_signal_set_t* set = nullptr;
-        ASSERT_EQ(ecuio_profile_lookup(profile, &set), ECUIO_OK);
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if ((set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
-                keys.push_back(address(set->defs[i]));
-            }
-        }
-    }
-    keys.push_back(in_frame_text);
-    keys.push_back(address(number(0x1A0, 0, 0, 0, 4, 12)));
-    keys.push_back(address(number(0, 0, 0, 0, 0, 8)));
-    ASSERT_GT(keys.size(), 100u);
-    for (const std::string& k : keys) {
-        ASSERT_FALSE(k.empty());
-        const char c = k[0];
-        EXPECT_TRUE((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')) << k;
-        EXPECT_NE(k.find(':'), std::string::npos) << k;
-        EXPECT_FALSE(author_key(k)) << k;
-        EXPECT_NE(k.compare(0, 3, "id:"), 0) << k;
-        EXPECT_EQ(k.find_first_of(", \"\r\n\t"), std::string::npos) << k;
-        EXPECT_LE(k.size(), size_t{ECUIO_SIGNAL_KEY_MAX}) << k;
-    }
-}
-
-/* A built-in set, which has no file: each def under its address, a
- * computed one under its id */
 TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
 {
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    const std::vector<std::string> keys = keys_of(obd2, nullptr);
-    ASSERT_EQ(keys.size(), obd2->count);
-    std::set<std::string> seen;
-    uint32_t computed = 0;
-    for (uint32_t i = 0; i < obd2->count; ++i) {
-        const ecuio_signal_def_t& d = obd2->defs[i];
-        EXPECT_TRUE(seen.insert(keys[i]).second) << keys[i] << " twice";
-        if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
-            EXPECT_EQ(keys[i], "id:" + std::to_string(d.id));
-            ++computed;
-        } else {
-            EXPECT_EQ(keys[i], address(d)) << d.name;
+    {
+        SCOPED_TRACE("the longest address key fits and none is an authors key "
+                     "or a formula");
+        const std::string in_frame_text =
+            address(text(0x18DAF110, 3, 0xFFFFFF, ECUIO_FRAME_DATA_MAX - 1,
+                         ECUIO_FRAME_DATA_MAX, ECUIO_VALUE_TEXT));
+        {
+            ecuio_signal_def_t d =
+                text(0x18DAF110, 3, 0xFFFFFF, ECUIO_FRAME_DATA_MAX - 1,
+                     ECUIO_FRAME_DATA_MAX);
+            d.mux_offset = 255;
+            EXPECT_EQ(address(d), "18DAF110:FFFFFF@255:4095:t4096");
+            EXPECT_EQ(address(d).size(), 30u);
         }
-    }
-    EXPECT_GE(computed, 1u) << "obd2's Boost";
-    EXPECT_EQ(keys[0], "7E8:4104:2.0:8") << obd2->defs[0].name;
-    EXPECT_EQ(seen.count("7E8:410C:2.0:16"), 1u) << "engine speed, PID 0C";
-
-    /* The serial ports' contract: the count alone, and a short array
-     * filled and not run past */
-    uint32_t count = 0;
-    ecuio_signal_key_t two[3];
-    std::memset(two, 0x5A, sizeof two);
-    EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, two, 2, &count), ECUIO_OK);
-    EXPECT_EQ(count, obd2->count);
-    EXPECT_EQ(std::string(two[0].text), keys[0]);
-    EXPECT_EQ(std::string(two[1].text), keys[1]);
-    EXPECT_EQ(two[2].text[0], 0x5A);
-
-    count = 77;
-    EXPECT_EQ(ecuio_signal_set_keys(nullptr, nullptr, two, 2, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(count, 0u);
-    EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, two, 2, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    count = 77;
-    EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, nullptr, 2, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(count, 0u);
-
-    /* A set with no defs has no keys */
-    ecuio_signal_set_t none = {};
-    none.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    count = 77;
-    EXPECT_EQ(ecuio_signal_set_keys(&none, nullptr, nullptr, 0, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 0u);
-}
-
-/* Of two defs at one address the earlier in the set's order keeps the
- * address key, whichever was written first: a signal placed ahead of
- * another at its address takes the key from it */
-TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
-{
-    const char* const kGear =
-        R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0,"bits":8}})";
-    const char* const kWord =
-        R"({"key":"gear_word","name":"Gear position","kind":"enum","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0},"values":{"1":"First"}})";
-    const auto keys = [](const char* first, const char* second) {
-        const File f = load(
-            std::string(
-                R"({"havne_signals":1,"name":"Keys","source":{"name":"t"},)"
-                R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)") +
-            first + "," + second + "]}");
-        EXPECT_NE(f, nullptr);
-        std::map<std::string, std::string> by_author;
-        if (f == nullptr) {
-            return by_author;
+        EXPECT_EQ(in_frame_text, "18DAF110:FFFFFF:4095:t4096");
+        {
+            ecuio_signal_def_t d = number(0x1FFFFFFF, 3, 0xFFFFFF,
+                                          ECUIO_FRAME_DATA_MAX - 1, 7, 32, 255);
+            EXPECT_EQ(address(d), "1FFFFFFF:FFFFFF@255:4095.7:32");
         }
-        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-        const std::vector<std::string> all = keys_of(set, f.get());
-        for (const char* author : {"gear", "gear_word"}) {
-            const ecuio_signal_def_t* d =
-                ecuio_signal_file_find(f.get(), author);
-            EXPECT_NE(d, nullptr) << author;
-            if (d != nullptr) {
-                by_author[author] = all[static_cast<size_t>(d - set->defs)];
+        {
+            ecuio_signal_def_t d =
+                text(0x1FFFFFFF, 3, 0xFFFFFF, 65535, ECUIO_FRAME_DATA_MAX);
+            d.mux_offset = 255;
+            EXPECT_EQ(address(d), "1FFFFFFF:FFFFFF@255:65535:t4096");
+            EXPECT_EQ(address(d).size(), size_t{ECUIO_SIGNAL_KEY_MAX});
+            ecuio_signal_def_t n =
+                number(0xFFFFFFFF, 3, 0xFFFFFF, 65535, 7, 32, 255);
+            EXPECT_EQ(address(n), "FFFFFFFF:FFFFFF@255:65535.7:32");
+            EXPECT_LE(address(n).size(), size_t{ECUIO_SIGNAL_KEY_MAX});
+        }
+        {
+            ecuio_signal_def_t d =
+                text(0x1FFFFFFF, 4, 0xFFFFFFFF, 65535, ECUIO_FRAME_DATA_MAX);
+            d.mux_offset = 255;
+            EXPECT_NE(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK);
+            EXPECT_EQ(address(d, ECUIO_ERR_INVALID_ARGUMENT), "");
+            ecuio_signal_def_t e = text(0x1FFFFFFF, 3, 0xFFFFFF, 65535, 65535);
+            e.mux_offset = 255;
+            EXPECT_NE(ecuio_validate_signal(&e), ECUIO_VALIDATE_OK);
+            EXPECT_EQ(address(e, ECUIO_ERR_INVALID_ARGUMENT), "");
+        }
+
+        std::vector<std::string> keys;
+        for (const char* profile : {"obd2", "mock"}) {
+            const ecuio_signal_set_t* set = nullptr;
+            ASSERT_EQ(ecuio_profile_lookup(profile, &set), ECUIO_OK);
+            for (uint32_t i = 0; i < set->count; ++i) {
+                if ((set->defs[i].flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
+                    keys.push_back(address(set->defs[i]));
+                }
             }
         }
-        return by_author;
-    };
-    const std::map<std::string, std::string> gear_first = keys(kGear, kWord);
-    EXPECT_EQ(gear_first.at("gear"), "7E8:621E12:3.0:8");
-    EXPECT_EQ(gear_first.at("gear_word"), "gear_word");
-    const std::map<std::string, std::string> word_first = keys(kWord, kGear);
-    EXPECT_EQ(word_first.at("gear_word"), "7E8:621E12:3.0:8")
-        << "placed ahead, it takes the address";
-    EXPECT_EQ(word_first.at("gear"), "gear");
+        keys.push_back(in_frame_text);
+        keys.push_back(address(number(0x1A0, 0, 0, 0, 4, 12)));
+        keys.push_back(address(number(0, 0, 0, 0, 0, 8)));
+        ASSERT_GT(keys.size(), 100u);
+        for (const std::string& k : keys) {
+            ASSERT_FALSE(k.empty());
+            const char c = k[0];
+            EXPECT_TRUE((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')) << k;
+            EXPECT_NE(k.find(':'), std::string::npos) << k;
+            EXPECT_FALSE(author_key(k)) << k;
+            EXPECT_NE(k.compare(0, 3, "id:"), 0) << k;
+            EXPECT_EQ(k.find_first_of(", \"\r\n\t"), std::string::npos) << k;
+            EXPECT_LE(k.size(), size_t{ECUIO_SIGNAL_KEY_MAX}) << k;
+        }
+    }
+    {
+        SCOPED_TRACE(
+            "a built in sets keys are addresses and a computed defs its id");
+        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+        const std::vector<std::string> keys = keys_of(obd2, nullptr);
+        ASSERT_EQ(keys.size(), obd2->count);
+        std::set<std::string> seen;
+        uint32_t computed = 0;
+        for (uint32_t i = 0; i < obd2->count; ++i) {
+            const ecuio_signal_def_t& d = obd2->defs[i];
+            EXPECT_TRUE(seen.insert(keys[i]).second) << keys[i] << " twice";
+            if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
+                EXPECT_EQ(keys[i], "id:" + std::to_string(d.id));
+                ++computed;
+            } else {
+                EXPECT_EQ(keys[i], address(d)) << d.name;
+            }
+        }
+        EXPECT_GE(computed, 1u) << "obd2's Boost";
+        EXPECT_EQ(keys[0], "7E8:4104:2.0:8") << obd2->defs[0].name;
+        EXPECT_EQ(seen.count("7E8:410C:2.0:16"), 1u) << "engine speed, PID 0C";
+
+        uint32_t count = 0;
+        ecuio_signal_key_t two[3];
+        std::memset(two, 0x5A, sizeof two);
+        EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, two, 2, &count),
+                  ECUIO_OK);
+        EXPECT_EQ(count, obd2->count);
+        EXPECT_EQ(std::string(two[0].text), keys[0]);
+        EXPECT_EQ(std::string(two[1].text), keys[1]);
+        EXPECT_EQ(two[2].text[0], 0x5A);
+
+        count = 77;
+        EXPECT_EQ(ecuio_signal_set_keys(nullptr, nullptr, two, 2, &count),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(count, 0u);
+        EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, two, 2, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        count = 77;
+        EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, nullptr, 2, &count),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(count, 0u);
+
+        ecuio_signal_set_t none = {};
+        none.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        count = 77;
+        EXPECT_EQ(ecuio_signal_set_keys(&none, nullptr, nullptr, 0, &count),
+                  ECUIO_OK);
+        EXPECT_EQ(count, 0u);
+    }
 }
 
-/* A person's text names the def with that key, else the one def with
- * that name; a name several have is refused with their keys */
-TEST(SignalKeysTest, FindTakesAKeyThenANameOneSignalHas)
+TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
 {
-    std::vector<ecuio_signal_def_t> defs;
-    const auto add = [&](uint32_t rx, uint32_t did, const char* name) {
-        ecuio_signal_def_t d = number(rx, 3, 0x620000u | did, 3, 0, 8);
-        d.id = static_cast<uint16_t>(100 + defs.size());
-        std::snprintf(d.name, sizeof d.name, "%s", name);
-        defs.push_back(d);
-    };
-    add(0x7E8, 0x01A4, "Battery voltage");
-    add(0x7E9, 0x01A4, "Battery voltage");
-    add(0x7E8, 0x0D00, "Speed");
-    add(0x7E8, 0x0D01, "7E8:620D00:3.0:8"); /* named as another's key */
-    const ecuio_signal_set_t set = set_of(defs);
-    ASSERT_EQ(ecuio_validate_signal(&defs[0]), ECUIO_VALIDATE_OK);
-    std::vector<ecuio_signal_key_t> keys(defs.size());
-    uint32_t count = 0;
-    ASSERT_EQ(ecuio_signal_set_keys(&set, nullptr, keys.data(),
-                                    static_cast<uint32_t>(keys.size()), &count),
-              ECUIO_OK);
-    ASSERT_EQ(count, 4u);
-
-    const auto find = [&](const char* text, uint32_t n = 4) {
-        uint32_t index = 77;
-        const ecuio_status_t st =
-            ecuio_signal_set_find(&set, keys.data(), n, text, &index);
-        if (st != ECUIO_OK) {
-            EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << text;
-            EXPECT_EQ(index, 77u) << "untouched on a refusal";
-            return UINT32_MAX;
-        }
-        return index;
-    };
-    EXPECT_EQ(find("7E8:6201A4:3.0:8"), 0u);
-    EXPECT_EQ(find("7E9:6201A4:3.0:8"), 1u);
-    EXPECT_EQ(find("Speed"), 2u);
-    EXPECT_EQ(find("7E8:620D00:3.0:8"), 2u) << "a key before a name";
-    EXPECT_EQ(find("7E8:620D01:3.0:8"), 3u);
-
-    EXPECT_EQ(find("Battery voltage"), UINT32_MAX);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "2 signals are named 'Battery voltage': name one by its key "
-                 "(7E8:6201A4:3.0:8, 7E9:6201A4:3.0:8)");
-    EXPECT_EQ(find("Boost"), UINT32_MAX);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "no signal with the key or name 'Boost'");
-    EXPECT_EQ(find("speed"), UINT32_MAX) << "a name as it is written";
-    EXPECT_EQ(find(""), UINT32_MAX);
-    EXPECT_STREQ(ecuio_last_error_detail(), "a signal's key or name is empty");
-    EXPECT_EQ(find("Battery voltage\nx"), UINT32_MAX);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "no signal with the key or name 'Battery voltage x'")
-        << "one line";
-    /* A text past the 96 bytes a refusal shows ends before a character
-     * the cut would split: 95 bytes, then one of two */
-    const std::string long_name = std::string(95, 'a') + "\xC3\xA9" + "tail";
-    EXPECT_EQ(find(long_name.c_str()), UINT32_MAX);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "no signal with the key or name '" + std::string(95, 'a') + "'");
-    const std::string fits = std::string(94, 'a') + "\xC3\xA9" + "tail";
-    EXPECT_EQ(find(fits.c_str()), UINT32_MAX);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "no signal with the key or name '" + std::string(94, 'a') +
-                  "\xC3\xA9" + "'")
-        << "a character that ends at the cut stays";
-
-    /* Only the defs the keys cover */
-    EXPECT_EQ(find("Battery voltage", 1), 0u);
-    EXPECT_EQ(find("Speed", 2), UINT32_MAX);
-    EXPECT_EQ(find("Speed", 99), 2u) << "no further than the set";
-
-    uint32_t index = 77;
-    EXPECT_EQ(ecuio_signal_set_find(nullptr, keys.data(), 4, "Speed", &index),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_set_find(&set, nullptr, 4, "Speed", &index),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, nullptr, &index),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, "Speed", nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(index, 77u);
-
-    /* More of one name than the refusal lists */
-    std::vector<ecuio_signal_def_t> many;
-    for (uint32_t i = 0; i < 11; ++i) {
-        ecuio_signal_def_t d = number(0x700 + i, 3, 0x620001, 3, 0, 8);
-        d.id = static_cast<uint16_t>(200 + i);
-        std::snprintf(d.name, sizeof d.name, "Voltage");
-        many.push_back(d);
+    {
+        SCOPED_TRACE("the earlier of two at one address keeps the address key");
+        const char* const kGear =
+            R"({"key":"gear","name":"Gear","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0,"bits":8}})";
+        const char* const kWord =
+            R"({"key":"gear_word","name":"Gear position","kind":"enum","ecu":"pcm","read":{"service":"22","number":"1E12"},"field":{"byte":0},"values":{"1":"First"}})";
+        const auto keys = [](const char* first, const char* second) {
+            const File f = load(
+                std::string(
+                    R"({"havne_signals":1,"name":"Keys","source":{"name":"t"},)"
+                    R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)") +
+                first + "," + second + "]}");
+            EXPECT_NE(f, nullptr);
+            std::map<std::string, std::string> by_author;
+            if (f == nullptr) {
+                return by_author;
+            }
+            const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+            const std::vector<std::string> all = keys_of(set, f.get());
+            for (const char* author : {"gear", "gear_word"}) {
+                const ecuio_signal_def_t* d =
+                    ecuio_signal_file_find(f.get(), author);
+                EXPECT_NE(d, nullptr) << author;
+                if (d != nullptr) {
+                    by_author[author] = all[static_cast<size_t>(d - set->defs)];
+                }
+            }
+            return by_author;
+        };
+        const std::map<std::string, std::string> gear_first =
+            keys(kGear, kWord);
+        EXPECT_EQ(gear_first.at("gear"), "7E8:621E12:3.0:8");
+        EXPECT_EQ(gear_first.at("gear_word"), "gear_word");
+        const std::map<std::string, std::string> word_first =
+            keys(kWord, kGear);
+        EXPECT_EQ(word_first.at("gear_word"), "7E8:621E12:3.0:8")
+            << "placed ahead, it takes the address";
+        EXPECT_EQ(word_first.at("gear"), "gear");
     }
-    const ecuio_signal_set_t mset = set_of(many);
-    std::vector<ecuio_signal_key_t> mkeys(many.size());
-    ASSERT_EQ(ecuio_signal_set_keys(&mset, nullptr, mkeys.data(), 11, &count),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_signal_set_find(&mset, mkeys.data(), 11, "Voltage", &index),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "11 signals are named 'Voltage': name one by its key "
-                 "(700:620001:3.0:8, 701:620001:3.0:8, 702:620001:3.0:8, "
-                 "703:620001:3.0:8, 704:620001:3.0:8, 705:620001:3.0:8, "
-                 "706:620001:3.0:8, 707:620001:3.0:8 and 3 more)");
+    {
+        SCOPED_TRACE("find takes a key then a name one signal has");
+        std::vector<ecuio_signal_def_t> defs;
+        const auto add = [&](uint32_t rx, uint32_t did, const char* name) {
+            ecuio_signal_def_t d = number(rx, 3, 0x620000u | did, 3, 0, 8);
+            d.id = static_cast<uint16_t>(100 + defs.size());
+            std::snprintf(d.name, sizeof d.name, "%s", name);
+            defs.push_back(d);
+        };
+        add(0x7E8, 0x01A4, "Battery voltage");
+        add(0x7E9, 0x01A4, "Battery voltage");
+        add(0x7E8, 0x0D00, "Speed");
+        add(0x7E8, 0x0D01, "7E8:620D00:3.0:8");
+        const ecuio_signal_set_t set = set_of(defs);
+        ASSERT_EQ(ecuio_validate_signal(&defs[0]), ECUIO_VALIDATE_OK);
+        std::vector<ecuio_signal_key_t> keys(defs.size());
+        uint32_t count = 0;
+        ASSERT_EQ(ecuio_signal_set_keys(&set, nullptr, keys.data(),
+                                        static_cast<uint32_t>(keys.size()),
+                                        &count),
+                  ECUIO_OK);
+        ASSERT_EQ(count, 4u);
+
+        const auto find = [&](const char* text, uint32_t n = 4) {
+            uint32_t index = 77;
+            const ecuio_status_t st =
+                ecuio_signal_set_find(&set, keys.data(), n, text, &index);
+            if (st != ECUIO_OK) {
+                EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << text;
+                EXPECT_EQ(index, 77u) << "untouched on a refusal";
+                return UINT32_MAX;
+            }
+            return index;
+        };
+        EXPECT_EQ(find("7E8:6201A4:3.0:8"), 0u);
+        EXPECT_EQ(find("7E9:6201A4:3.0:8"), 1u);
+        EXPECT_EQ(find("Speed"), 2u);
+        EXPECT_EQ(find("7E8:620D00:3.0:8"), 2u) << "a key before a name";
+        EXPECT_EQ(find("7E8:620D01:3.0:8"), 3u);
+
+        EXPECT_EQ(find("Battery voltage"), UINT32_MAX);
+        EXPECT_STREQ(
+            ecuio_last_error_detail(),
+            "2 signals are named 'Battery voltage': name one by its key "
+            "(7E8:6201A4:3.0:8, 7E9:6201A4:3.0:8)");
+        EXPECT_EQ(find("Boost"), UINT32_MAX);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "no signal with the key or name 'Boost'");
+        EXPECT_EQ(find("speed"), UINT32_MAX) << "a name as it is written";
+        EXPECT_EQ(find(""), UINT32_MAX);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "a signal's key or name is empty");
+        EXPECT_EQ(find("Battery voltage\nx"), UINT32_MAX);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "no signal with the key or name 'Battery voltage x'")
+            << "one line";
+        const std::string long_name =
+            std::string(95, 'a') + "\xC3\xA9" + "tail";
+        EXPECT_EQ(find(long_name.c_str()), UINT32_MAX);
+        EXPECT_EQ(std::string(ecuio_last_error_detail()),
+                  "no signal with the key or name '" + std::string(95, 'a') +
+                      "'");
+        const std::string fits = std::string(94, 'a') + "\xC3\xA9" + "tail";
+        EXPECT_EQ(find(fits.c_str()), UINT32_MAX);
+        EXPECT_EQ(std::string(ecuio_last_error_detail()),
+                  "no signal with the key or name '" + std::string(94, 'a') +
+                      "\xC3\xA9" + "'")
+            << "a character that ends at the cut stays";
+
+        EXPECT_EQ(find("Battery voltage", 1), 0u);
+        EXPECT_EQ(find("Speed", 2), UINT32_MAX);
+        EXPECT_EQ(find("Speed", 99), 2u) << "no further than the set";
+
+        uint32_t index = 77;
+        EXPECT_EQ(
+            ecuio_signal_set_find(nullptr, keys.data(), 4, "Speed", &index),
+            ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_signal_set_find(&set, nullptr, 4, "Speed", &index),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, nullptr, &index),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, "Speed", nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(index, 77u);
+
+        std::vector<ecuio_signal_def_t> many;
+        for (uint32_t i = 0; i < 11; ++i) {
+            ecuio_signal_def_t d = number(0x700 + i, 3, 0x620001, 3, 0, 8);
+            d.id = static_cast<uint16_t>(200 + i);
+            std::snprintf(d.name, sizeof d.name, "Voltage");
+            many.push_back(d);
+        }
+        const ecuio_signal_set_t mset = set_of(many);
+        std::vector<ecuio_signal_key_t> mkeys(many.size());
+        ASSERT_EQ(
+            ecuio_signal_set_keys(&mset, nullptr, mkeys.data(), 11, &count),
+            ECUIO_OK);
+        EXPECT_EQ(
+            ecuio_signal_set_find(&mset, mkeys.data(), 11, "Voltage", &index),
+            ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "11 signals are named 'Voltage': name one by its key "
+                     "(700:620001:3.0:8, 701:620001:3.0:8, 702:620001:3.0:8, "
+                     "703:620001:3.0:8, 704:620001:3.0:8, 705:620001:3.0:8, "
+                     "706:620001:3.0:8, 707:620001:3.0:8 and 3 more)");
+    }
 }

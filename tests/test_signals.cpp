@@ -35,40 +35,6 @@ TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_DECIMALS);
 }
 
-/* A recording writes names and units into signals.csv, where a
- * spreadsheet runs a cell starting with one of these as a formula
- * (ADR-0049 section 8); one anywhere after the first is plain text */
-TEST(SignalsTest, ValidatorRefusesANameOrUnitAFormulaWouldStart)
-{
-    ecuio_signal_def_t signal = {};
-    signal.kind = ECUIO_VALUE_UINT;
-    signal.bit_length = 8;
-    const char* name_ok = "Boost (-1 to +2)";
-    memcpy(signal.name, name_ok, strlen(name_ok) + 1);
-    memcpy(signal.unit, "km/h", 5);
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
-
-    const char leads[] = {'=', '+', '-', '@', '\t', '\r'};
-    for (char c : leads) {
-        SCOPED_TRACE(static_cast<int>(c));
-        ecuio_signal_def_t d = signal;
-        d.name[0] = c;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FORMULA);
-        d = signal;
-        d.unit[0] = c;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FORMULA);
-    }
-
-    /* An empty name or unit is no formula */
-    signal.name[0] = '\0';
-    signal.unit[0] = '\0';
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
-    signal.decimal_places = 3;
-    EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
-
-    EXPECT_EQ(ecuio_validate_signal(nullptr), ECUIO_VALIDATE_ERR_NULL);
-}
-
 TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
 {
     /* A 62 <DID> response: the service echo and a 2-byte identifier,
@@ -175,266 +141,321 @@ TEST(SignalsTest, SignalDefLayoutIsPinned)
 
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
 {
-    /* Every conversion's factor and offset, exact, with its unit and its
-     * decimal places: a coarser unit gains one. */
-    struct Case {
-        const char* from;
-        uint8_t dp;
-        double in;
-        const char* to;
-        double out;
-        uint8_t out_dp;
-    };
-    const Case kCases[] = {
-        {"km/h", 0, 100.0, "mph", 62.1371192237334, 0},
-        {"\xC2\xB0" "C", 0, 100.0, "\xC2\xB0" "F", 212.0, 0},
-        {"\xC2\xB0" "C", 0, -40.0, "\xC2\xB0" "F", -40.0, 0},
-        {"kPa", 0, 101.325, "psi", 14.6959487755134, 1},
-        {"kPa", 0, 100.0, "psi", 14.5037737730209, 1},   /* the same pressure as 1 bar */
-        {"bar", 0, 1.0, "psi", 14.5037737730209, 0},   /* psi is finer than bar: no extra place */
-        {"bar", 2, 2.4, "psi", 34.80905705525016, 2},
-        {"g/s", 1, 100.0, "lb/min", 13.2277357312033, 2},
-        {"g/s", 3, 1.0, "lb/min", 0.132277357312033, 3},   /* capped at 3 */
-        {"km", 1, 402.336 / 1000.0, "mi", 0.25, 1},
-        {"Pa", 0, 249.08891, "inH2O", 1.0, 2},
-        {"Pa", 2, -8192.0, "inH2O", -32.8878551839180, 3},   /* capped at 3 */
-        {"L/h", 2, 3.785411784, "gal/h", 1.0, 3},
-        {"N\xC2\xB7m", 0, 1.3558179483314004, "lb\xC2\xB7" "ft", 1.0, 0},
-    };
-    for (const Case& c : kCases) {
-        ecuio_display_value_t out;
-        std::memset(&out, 0xAB, sizeof out);
-        ASSERT_EQ(ecuio_display_convert(c.from, c.dp, c.in, ECUIO_UNITS_IMPERIAL, &out),
-                  ECUIO_DISPLAY_OK) << c.from;
-        EXPECT_NEAR(out.value, c.out, 1e-9) << c.from;
-        EXPECT_STREQ(out.unit, c.to) << c.from;
-        EXPECT_EQ(out.decimal_places, c.out_dp) << c.from;
-        EXPECT_EQ(out.converted, 1) << c.from;
-        for (uint8_t r : out.reserved) {
-            EXPECT_EQ(r, 0) << c.from;
+    {
+        SCOPED_TRACE("display convert maps each metric unit to imperial");
+        struct Case {
+            const char* from;
+            uint8_t dp;
+            double in;
+            const char* to;
+            double out;
+            uint8_t out_dp;
+        };
+        const Case kCases[] = {
+            {"km/h", 0, 100.0, "mph", 62.1371192237334, 0},
+            {"\xC2\xB0"
+             "C",
+             0, 100.0,
+             "\xC2\xB0"
+             "F",
+             212.0, 0},
+            {"\xC2\xB0"
+             "C",
+             0, -40.0,
+             "\xC2\xB0"
+             "F",
+             -40.0, 0},
+            {"kPa", 0, 101.325, "psi", 14.6959487755134, 1},
+            {"kPa", 0, 100.0, "psi", 14.5037737730209, 1},
+            {"bar", 0, 1.0, "psi", 14.5037737730209, 0},
+            {"bar", 2, 2.4, "psi", 34.80905705525016, 2},
+            {"g/s", 1, 100.0, "lb/min", 13.2277357312033, 2},
+            {"g/s", 3, 1.0, "lb/min", 0.132277357312033, 3},
+            {"km", 1, 402.336 / 1000.0, "mi", 0.25, 1},
+            {"Pa", 0, 249.08891, "inH2O", 1.0, 2},
+            {"Pa", 2, -8192.0, "inH2O", -32.8878551839180, 3},
+            {"L/h", 2, 3.785411784, "gal/h", 1.0, 3},
+            {"N\xC2\xB7m", 0, 1.3558179483314004,
+             "lb\xC2\xB7"
+             "ft",
+             1.0, 0},
+        };
+        for (const Case& c : kCases) {
+            ecuio_display_value_t out;
+            std::memset(&out, 0xAB, sizeof out);
+            ASSERT_EQ(ecuio_display_convert(c.from, c.dp, c.in,
+                                            ECUIO_UNITS_IMPERIAL, &out),
+                      ECUIO_DISPLAY_OK)
+                << c.from;
+            EXPECT_NEAR(out.value, c.out, 1e-9) << c.from;
+            EXPECT_STREQ(out.unit, c.to) << c.from;
+            EXPECT_EQ(out.decimal_places, c.out_dp) << c.from;
+            EXPECT_EQ(out.converted, 1) << c.from;
+            for (uint8_t r : out.reserved) {
+                EXPECT_EQ(r, 0) << c.from;
+            }
         }
     }
-}
-
-TEST(SignalsTest, DisplayConvertPassesOtherUnitsAndMetricThrough)
-{
-    /* Units with no imperial form, an empty unit, and every unit under
-     * metric come back as they went in. A unit is matched whole, so a
-     * longer string that starts with "km" is not "km". */
-    const char* const kOthers[] = {"RPM", "%", "V", "\xCE\xBB", "", "km/l", "degC"};
-    for (const char* unit : kOthers) {
+    {
+        SCOPED_TRACE("display convert passes other units and metric through");
+        const char* const kOthers[] = {"RPM", "%",    "V",   "\xCE\xBB",
+                                       "",    "km/l", "degC"};
+        for (const char* unit : kOthers) {
+            ecuio_display_value_t out;
+            ASSERT_EQ(ecuio_display_convert(unit, 2, 12.5, ECUIO_UNITS_IMPERIAL,
+                                            &out),
+                      ECUIO_DISPLAY_OK)
+                << unit;
+            EXPECT_EQ(out.value, 12.5) << unit;
+            EXPECT_STREQ(out.unit, unit);
+            EXPECT_EQ(out.decimal_places, 2) << unit;
+            EXPECT_EQ(out.converted, 0) << unit;
+        }
         ecuio_display_value_t out;
-        ASSERT_EQ(ecuio_display_convert(unit, 2, 12.5, ECUIO_UNITS_IMPERIAL, &out),
-                  ECUIO_DISPLAY_OK) << unit;
-        EXPECT_EQ(out.value, 12.5) << unit;
-        EXPECT_STREQ(out.unit, unit);
-        EXPECT_EQ(out.decimal_places, 2) << unit;
-        EXPECT_EQ(out.converted, 0) << unit;
+        ASSERT_EQ(
+            ecuio_display_convert("km/h", 0, 100.0, ECUIO_UNITS_METRIC, &out),
+            ECUIO_DISPLAY_OK);
+        EXPECT_EQ(out.value, 100.0);
+        EXPECT_STREQ(out.unit, "km/h");
+        EXPECT_EQ(out.converted, 0);
+
+        ASSERT_EQ(ecuio_display_convert("a-unit-far-too-long", 0, 1.0,
+                                        ECUIO_UNITS_METRIC, &out),
+                  ECUIO_DISPLAY_OK);
+        EXPECT_EQ(std::strlen(out.unit), sizeof out.unit - 1);
     }
-    ecuio_display_value_t out;
-    ASSERT_EQ(ecuio_display_convert("km/h", 0, 100.0, ECUIO_UNITS_METRIC, &out),
-              ECUIO_DISPLAY_OK);
-    EXPECT_EQ(out.value, 100.0);
-    EXPECT_STREQ(out.unit, "km/h");
-    EXPECT_EQ(out.converted, 0);
-
-    /* A unit longer than the field is cut, still terminated */
-    ASSERT_EQ(ecuio_display_convert("a-unit-far-too-long", 0, 1.0, ECUIO_UNITS_METRIC, &out),
-              ECUIO_DISPLAY_OK);
-    EXPECT_EQ(std::strlen(out.unit), sizeof out.unit - 1);
-}
-
-TEST(SignalsTest, DisplayConvertRefusesNullAndUnknownSystems)
-{
-    ecuio_display_value_t out;
-    std::memset(&out, 0x5A, sizeof out);
-    const ecuio_display_value_t before = out;
-    EXPECT_EQ(ecuio_display_convert(nullptr, 0, 1.0, ECUIO_UNITS_IMPERIAL, &out),
-              ECUIO_DISPLAY_ERR_NULL);
-    EXPECT_EQ(ecuio_display_convert("km/h", 0, 1.0, ECUIO_UNITS_IMPERIAL, nullptr),
-              ECUIO_DISPLAY_ERR_NULL);
-    EXPECT_EQ(ecuio_display_convert("km/h", 0, 1.0, 2u, &out), ECUIO_DISPLAY_ERR_UNITS);
-    EXPECT_EQ(std::memcmp(&out, &before, sizeof out), 0) << "out written on failure";
+    {
+        SCOPED_TRACE("display convert refuses null and unknown systems");
+        ecuio_display_value_t out;
+        std::memset(&out, 0x5A, sizeof out);
+        const ecuio_display_value_t before = out;
+        EXPECT_EQ(
+            ecuio_display_convert(nullptr, 0, 1.0, ECUIO_UNITS_IMPERIAL, &out),
+            ECUIO_DISPLAY_ERR_NULL);
+        EXPECT_EQ(ecuio_display_convert("km/h", 0, 1.0, ECUIO_UNITS_IMPERIAL,
+                                        nullptr),
+                  ECUIO_DISPLAY_ERR_NULL);
+        EXPECT_EQ(ecuio_display_convert("km/h", 0, 1.0, 2u, &out),
+                  ECUIO_DISPLAY_ERR_UNITS);
+        EXPECT_EQ(std::memcmp(&out, &before, sizeof out), 0)
+            << "out written on failure";
+    }
 }
 
 TEST(SignalsTest, MockAndObd2ShareDisplayNamesAndUnits)
 {
-    /* The UI shows names, units and decimal places as core gives them,
-     * and the Dashboard's gauges find their signals by name (the Taps in
-     * DashboardPage.qml). A quantity both sets carry has one name, unit
-     * and precision in both, so a gauge reads under either profile.
-     * Temperatures are a UTF-8 degree sign, never "degC". */
-    const char* const kShared[] = {"RPM",
-                                   "Vehicle Speed",
-                                   "Coolant Temp",
-                                   "Engine Oil Temp",
-                                   "Intake Air Temp",
-                                   "MAF",
-                                   "Throttle Position",
-                                   "Engine Load",
-                                   "Intake Manifold Pressure",
-                                   "Barometric Pressure",
-                                   "Battery Voltage"};
-    auto find = [](const ecuio_signal_set_t* set, const char* name) -> const ecuio_signal_def_t* {
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if (std::strcmp(set->defs[i].name, name) == 0) return &set->defs[i];
+    {
+        SCOPED_TRACE("mock and obd2 share display names and units");
+        const char* const kShared[] = {"RPM",
+                                       "Vehicle Speed",
+                                       "Coolant Temp",
+                                       "Engine Oil Temp",
+                                       "Intake Air Temp",
+                                       "MAF",
+                                       "Throttle Position",
+                                       "Engine Load",
+                                       "Intake Manifold Pressure",
+                                       "Barometric Pressure",
+                                       "Battery Voltage"};
+        auto find = [](const ecuio_signal_set_t* set,
+                       const char* name) -> const ecuio_signal_def_t* {
+            for (uint32_t i = 0; i < set->count; ++i) {
+                if (std::strcmp(set->defs[i].name, name) == 0)
+                    return &set->defs[i];
+            }
+            return nullptr;
+        };
+        const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
+        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+
+        for (const char* name : kShared) {
+            const ecuio_signal_def_t* m = find(mock, name);
+            const ecuio_signal_def_t* o = find(obd2, name);
+            ASSERT_NE(m, nullptr) << "mock set lacks '" << name << "'";
+            ASSERT_NE(o, nullptr) << "obd2 set lacks '" << name << "'";
+            EXPECT_STREQ(m->unit, o->unit) << name;
+            EXPECT_EQ(m->decimal_places, o->decimal_places) << name;
         }
-        return nullptr;
-    };
-    const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-
-    for (const char* name : kShared) {
-        const ecuio_signal_def_t* m = find(mock, name);
-        const ecuio_signal_def_t* o = find(obd2, name);
-        ASSERT_NE(m, nullptr) << "mock set lacks '" << name << "'";
-        ASSERT_NE(o, nullptr) << "obd2 set lacks '" << name << "'";
-        EXPECT_STREQ(m->unit, o->unit) << name;
-        EXPECT_EQ(m->decimal_places, o->decimal_places) << name;
-    }
-    for (const ecuio_signal_set_t* set : {mock, obd2}) {
-        for (uint32_t i = 0; i < set->count; ++i) {
-            EXPECT_STRNE(set->defs[i].unit, "degC") << set->defs[i].name;
+        for (const ecuio_signal_set_t* set : {mock, obd2}) {
+            for (uint32_t i = 0; i < set->count; ++i) {
+                EXPECT_STRNE(set->defs[i].unit, "degC") << set->defs[i].name;
+            }
         }
+        EXPECT_STREQ(find(mock, "Coolant Temp")->unit, "\xC2\xB0"
+                                                       "C");
     }
-    EXPECT_STREQ(find(mock, "Coolant Temp")->unit, "\xC2\xB0" "C");
-}
-
-TEST(SignalsTest, ValidatorBoundsMuxKeysToThreeBytes)
-{
-    /* 1 to 3 key bytes, and a key no wider than its length. The key
-     * may start at any byte a mux_offset names: each fits the frame's
-     * payload, and decode finds a key past a shorter one. */
-    const struct { uint8_t length; uint32_t widest; } kLengths[] = {
-        {1, 0xFFu}, {2, 0xFFFFu}, {3, 0xFFFFFFu}};
-    for (const auto& l : kLengths) {
-        ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
-        d.mux_length = l.length;
-        d.mux_key = l.widest;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK) << int(l.length);
-        d.mux_key = l.widest + 1u;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_MUX_KEY) << int(l.length);
-        d.mux_key = 0;
-        d.mux_offset = 255;
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK) << int(l.length);
-    }
-    for (int length : {4, 5, 255}) {
-        ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
-        d.mux_length = static_cast<uint8_t>(length);
-        EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_MUX_LENGTH) << length;
-    }
-
-    /* The decoder draws the same line, with the key present in the
-     * payload at every length. */
-    const uint8_t payload[4] = {0x62, 0x12, 0x34, 0x56};
-    for (uint8_t length = 0; length <= 4; ++length) {
-        ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
-        d.mux_length = length;
-        for (uint8_t i = 0; i < length; ++i) {
-            d.mux_key = (d.mux_key << 8) | payload[i];
+    {
+        SCOPED_TRACE("each group has a name");
+        const struct {
+            uint32_t code;
+            const char* name;
+        } groups[] = {
+            {ECUIO_SIGNAL_GROUP_OTHER, "Other"},
+            {ECUIO_SIGNAL_GROUP_ENGINE, "Engine"},
+            {ECUIO_SIGNAL_GROUP_AIR, "Air"},
+            {ECUIO_SIGNAL_GROUP_FUEL, "Fuel"},
+            {ECUIO_SIGNAL_GROUP_OXYGEN, "Oxygen sensors"},
+            {ECUIO_SIGNAL_GROUP_EMISSIONS, "Emissions"},
+            {ECUIO_SIGNAL_GROUP_VEHICLE, "Vehicle"},
+            {ECUIO_SIGNAL_GROUP_ELECTRICAL, "Electrical"},
+            {ECUIO_SIGNAL_GROUP_DIAGNOSTICS, "Diagnostics"},
+        };
+        uint32_t next = 0;
+        for (const auto& g : groups) {
+            EXPECT_EQ(g.code, next++) << g.name << ": the codes run unbroken";
+            EXPECT_STREQ(ecuio_signal_group_name(g.code), g.name);
         }
-        double v = 0.0;
-        const bool valid = ecuio_validate_signal(&d) == ECUIO_VALIDATE_OK;
-        const bool decodes =
-            ecuio_decode_signal(&d, payload, sizeof payload, &v) == ECUIO_DECODE_OK;
-        EXPECT_EQ(valid, decodes) << int(length);
-        EXPECT_EQ(valid, length <= 3) << int(length);
+        EXPECT_STREQ(ecuio_signal_group_name(next), "");
+        EXPECT_STREQ(ecuio_signal_group_name(255), "");
+        EXPECT_STREQ(ecuio_signal_group_name(UINT32_MAX), "");
     }
-}
-
-TEST(SignalsTest, ValidatorRefusesEveryNonzeroReservedByte)
-{
-    /* Each reserved byte, every flag but ECUIO_DEF_FLAG_COMPUTED, and
-     * the table fields of a def that is neither an enum nor computed
-     * must be zero, so a later field can take the room and existing
-     * sets still load. 0x02 is in no flag's place. */
-    struct Room { size_t offset; size_t size; const char* name; };
-#define ROOM(field) {offsetof(ecuio_signal_def_t, field), sizeof(ecuio_signal_def_t::field), #field}
-    const Room rooms[] = {
-        ROOM(reserved0), ROOM(mux_reserved),
-        ROOM(display_reserved), ROOM(flags), ROOM(quantity_reserved),
-        ROOM(table_first), ROOM(table_count), ROOM(reserved),
-    };
-#undef ROOM
-    const ecuio_signal_def_t good = four_byte_def(ECUIO_VALUE_UINT);
-    ASSERT_EQ(ecuio_validate_signal(&good), ECUIO_VALIDATE_OK);
-    size_t checked = 0;
-    for (const Room& room : rooms) {
-        for (size_t i = 0; i < room.size; ++i) {
-            ecuio_signal_def_t d = good;
-            reinterpret_cast<unsigned char*>(&d)[room.offset + i] = 0x02;
-            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_RESERVED)
-                << room.name << " byte " << i << " (offset " << room.offset + i << ")";
-            ++checked;
-        }
-    }
-    /* Every byte that isn't a named value: 2 + 2 + 1 + 4 + 4 + 2 + 2 + 16. */
-    EXPECT_EQ(checked, 33u);
-
-    /* plot_rank and group took reserved bytes' room: any value is a
-     * rank, and any a group (one this core doesn't know shows as
-     * Other) */
-    ecuio_signal_def_t ranked = good;
-    for (unsigned rank : {1u, 10u, 255u}) {
-        ranked.plot_rank = static_cast<uint8_t>(rank);
-        EXPECT_EQ(ecuio_validate_signal(&ranked), ECUIO_VALIDATE_OK) << rank;
-        ranked.group = static_cast<uint8_t>(rank);
-        EXPECT_EQ(ecuio_validate_signal(&ranked), ECUIO_VALIDATE_OK) << rank;
-    }
-}
-
-/* ADR-0050: each code its name, in the list's order; "" past it */
-TEST(SignalsTest, EachGroupHasAName)
-{
-    const struct {
-        uint32_t code;
-        const char* name;
-    } groups[] = {
-        {ECUIO_SIGNAL_GROUP_OTHER, "Other"},
-        {ECUIO_SIGNAL_GROUP_ENGINE, "Engine"},
-        {ECUIO_SIGNAL_GROUP_AIR, "Air"},
-        {ECUIO_SIGNAL_GROUP_FUEL, "Fuel"},
-        {ECUIO_SIGNAL_GROUP_OXYGEN, "Oxygen sensors"},
-        {ECUIO_SIGNAL_GROUP_EMISSIONS, "Emissions"},
-        {ECUIO_SIGNAL_GROUP_VEHICLE, "Vehicle"},
-        {ECUIO_SIGNAL_GROUP_ELECTRICAL, "Electrical"},
-        {ECUIO_SIGNAL_GROUP_DIAGNOSTICS, "Diagnostics"},
-    };
-    uint32_t next = 0;
-    for (const auto& g : groups) {
-        EXPECT_EQ(g.code, next++) << g.name << ": the codes run unbroken";
-        EXPECT_STREQ(ecuio_signal_group_name(g.code), g.name);
-    }
-    EXPECT_STREQ(ecuio_signal_group_name(next), "");
-    EXPECT_STREQ(ecuio_signal_group_name(255), "");
-    EXPECT_STREQ(ecuio_signal_group_name(UINT32_MAX), "");
 }
 
 TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
 {
-    /* The contract the validator exists for: over every kind, both byte
-     * orders and an unknown one, and a spread of field shapes, a def
-     * validates if and only if one of the decoders (numbers, or text)
-     * decodes an in-bounds payload. */
-    const uint8_t payload[8] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
-    const int kinds[] = {0, 1, 2, 3, 4, 5, 6, 255};
-    const int orders[] = {0, 1, 2};
-    const uint8_t lengths[] = {0, 1, 7, 8, 12, 16, 24, 32, 33};
-    for (int k : kinds) {
-        for (int order : orders) {
-            for (uint8_t len : lengths) {
-                for (int off : {0, 1, 7, 8}) {
-                    ecuio_signal_def_t d = four_byte_def(k, order);
-                    d.bit_length = len;
-                    d.bit_offset = static_cast<uint8_t>(off);
-                    const bool valid = ecuio_validate_signal(&d) == ECUIO_VALIDATE_OK;
-                    double v = 0.0;
-                    char t[64];
-                    const bool decodes =
-                        ecuio_decode_signal(&d, payload, sizeof payload, &v) == ECUIO_DECODE_OK ||
-                        ecuio_decode_text(&d, payload, sizeof payload, t, sizeof t) == ECUIO_DECODE_OK;
-                    EXPECT_EQ(valid, decodes) << "kind " << k << " order " << order
-                                              << " len " << int(len) << " off " << off;
+    {
+        SCOPED_TRACE("validator refuses a name or unit a formula would start");
+        ecuio_signal_def_t signal = {};
+        signal.kind = ECUIO_VALUE_UINT;
+        signal.bit_length = 8;
+        const char* name_ok = "Boost (-1 to +2)";
+        memcpy(signal.name, name_ok, strlen(name_ok) + 1);
+        memcpy(signal.unit, "km/h", 5);
+        EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
+
+        const char leads[] = {'=', '+', '-', '@', '\t', '\r'};
+        for (char c : leads) {
+            SCOPED_TRACE(static_cast<int>(c));
+            ecuio_signal_def_t d = signal;
+            d.name[0] = c;
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FORMULA);
+            d = signal;
+            d.unit[0] = c;
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_FORMULA);
+        }
+
+        signal.name[0] = '\0';
+        signal.unit[0] = '\0';
+        EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
+        signal.decimal_places = 3;
+        EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_OK);
+
+        EXPECT_EQ(ecuio_validate_signal(nullptr), ECUIO_VALIDATE_ERR_NULL);
+    }
+    {
+        SCOPED_TRACE("validator bounds mux keys to three bytes");
+        const struct {
+            uint8_t length;
+            uint32_t widest;
+        } kLengths[] = {{1, 0xFFu}, {2, 0xFFFFu}, {3, 0xFFFFFFu}};
+        for (const auto& l : kLengths) {
+            ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
+            d.mux_length = l.length;
+            d.mux_key = l.widest;
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK)
+                << int(l.length);
+            d.mux_key = l.widest + 1u;
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_MUX_KEY)
+                << int(l.length);
+            d.mux_key = 0;
+            d.mux_offset = 255;
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_OK)
+                << int(l.length);
+        }
+        for (int length : {4, 5, 255}) {
+            ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
+            d.mux_length = static_cast<uint8_t>(length);
+            EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_MUX_LENGTH)
+                << length;
+        }
+
+        const uint8_t payload[4] = {0x62, 0x12, 0x34, 0x56};
+        for (uint8_t length = 0; length <= 4; ++length) {
+            ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
+            d.mux_length = length;
+            for (uint8_t i = 0; i < length; ++i) {
+                d.mux_key = (d.mux_key << 8) | payload[i];
+            }
+            double v = 0.0;
+            const bool valid = ecuio_validate_signal(&d) == ECUIO_VALIDATE_OK;
+            const bool decodes =
+                ecuio_decode_signal(&d, payload, sizeof payload, &v) ==
+                ECUIO_DECODE_OK;
+            EXPECT_EQ(valid, decodes) << int(length);
+            EXPECT_EQ(valid, length <= 3) << int(length);
+        }
+    }
+    {
+        SCOPED_TRACE("validator refuses every nonzero reserved byte");
+        struct Room {
+            size_t offset;
+            size_t size;
+            const char* name;
+        };
+#define ROOM(field)                                                            \
+    {                                                                          \
+        offsetof(ecuio_signal_def_t, field),                                   \
+            sizeof(ecuio_signal_def_t::field), #field                          \
+    }
+        const Room rooms[] = {
+            ROOM(reserved0),   ROOM(mux_reserved),      ROOM(display_reserved),
+            ROOM(flags),       ROOM(quantity_reserved), ROOM(table_first),
+            ROOM(table_count), ROOM(reserved),
+        };
+#undef ROOM
+        const ecuio_signal_def_t good = four_byte_def(ECUIO_VALUE_UINT);
+        ASSERT_EQ(ecuio_validate_signal(&good), ECUIO_VALIDATE_OK);
+        size_t checked = 0;
+        for (const Room& room : rooms) {
+            for (size_t i = 0; i < room.size; ++i) {
+                ecuio_signal_def_t d = good;
+                reinterpret_cast<unsigned char*>(&d)[room.offset + i] = 0x02;
+                EXPECT_EQ(ecuio_validate_signal(&d),
+                          ECUIO_VALIDATE_ERR_RESERVED)
+                    << room.name << " byte " << i << " (offset "
+                    << room.offset + i << ")";
+                ++checked;
+            }
+        }
+        EXPECT_EQ(checked, 33u);
+
+        ecuio_signal_def_t ranked = good;
+        for (unsigned rank : {1u, 10u, 255u}) {
+            ranked.plot_rank = static_cast<uint8_t>(rank);
+            EXPECT_EQ(ecuio_validate_signal(&ranked), ECUIO_VALIDATE_OK)
+                << rank;
+            ranked.group = static_cast<uint8_t>(rank);
+            EXPECT_EQ(ecuio_validate_signal(&ranked), ECUIO_VALIDATE_OK)
+                << rank;
+        }
+    }
+    {
+        SCOPED_TRACE("validator accepts exactly what the decoder decodes");
+        const uint8_t payload[8] = {0x01, 0x02, 0x03, 0x04,
+                                    0x05, 0x06, 0x07, 0x08};
+        const int kinds[] = {0, 1, 2, 3, 4, 5, 6, 255};
+        const int orders[] = {0, 1, 2};
+        const uint8_t lengths[] = {0, 1, 7, 8, 12, 16, 24, 32, 33};
+        for (int k : kinds) {
+            for (int order : orders) {
+                for (uint8_t len : lengths) {
+                    for (int off : {0, 1, 7, 8}) {
+                        ecuio_signal_def_t d = four_byte_def(k, order);
+                        d.bit_length = len;
+                        d.bit_offset = static_cast<uint8_t>(off);
+                        const bool valid =
+                            ecuio_validate_signal(&d) == ECUIO_VALIDATE_OK;
+                        double v = 0.0;
+                        char t[64];
+                        const bool decodes =
+                            ecuio_decode_signal(&d, payload, sizeof payload,
+                                                &v) == ECUIO_DECODE_OK ||
+                            ecuio_decode_text(&d, payload, sizeof payload, t,
+                                              sizeof t) == ECUIO_DECODE_OK;
+                        EXPECT_EQ(valid, decodes)
+                            << "kind " << k << " order " << order << " len "
+                            << int(len) << " off " << off;
+                    }
                 }
             }
         }

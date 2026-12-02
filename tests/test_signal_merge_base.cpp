@@ -43,105 +43,98 @@ using Channels = std::vector<std::pair<uint32_t, uint32_t>>;
 
 } // namespace
 
-// obd2's channels come first and none of its signals: a part's signals
-// alone, the base's module named by no part; with no part at all, and
-// with every part left out, the set reads the modules and no signal
 TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
 {
-    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-    ASSERT_TRUE(body) << ecuio_last_error_detail();
-    const Merged m = merge({body.get()}, ECUIO_MERGE_BASE_MODULES);
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    EXPECT_EQ(ecuio_signal_file_set(f)->count, 1u);
-    EXPECT_EQ(keys_of(f), (Words{"door"}));
-    EXPECT_STREQ(ecuio_signal_file_extends(f), "");
-    EXPECT_EQ(channels_of(f), (Channels{{0x7E8, 0x7E0}, {0x7EA, 0x7E2}}));
-    ecuio_signal_module_t base{};
-    base.struct_size = sizeof base;
-    ASSERT_EQ(ecuio_signal_file_module(f, 0, &base), ECUIO_OK);
-    EXPECT_EQ(base.flags, ECUIO_MODULE_BASE);
-    EXPECT_EQ(base.part, ECUIO_SIGNAL_PART_NONE);
-    const std::string text = text_of(f);
-    EXPECT_NE(text.find(R"("base_modules")"), std::string::npos) << text;
-    EXPECT_EQ(text.find(R"("extends")"), std::string::npos) << text;
+    {
+        SCOPED_TRACE("base modules gives obd2s channels and no signal");
+        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
+        ASSERT_TRUE(body) << ecuio_last_error_detail();
+        const Merged m = merge({body.get()}, ECUIO_MERGE_BASE_MODULES);
+        ASSERT_EQ(m.status, ECUIO_OK) << m.words;
+        const ecuio_signal_file_t* f = m.file.get();
+        EXPECT_EQ(ecuio_signal_file_set(f)->count, 1u);
+        EXPECT_EQ(keys_of(f), (Words{"door"}));
+        EXPECT_STREQ(ecuio_signal_file_extends(f), "");
+        EXPECT_EQ(channels_of(f), (Channels{{0x7E8, 0x7E0}, {0x7EA, 0x7E2}}));
+        ecuio_signal_module_t base{};
+        base.struct_size = sizeof base;
+        ASSERT_EQ(ecuio_signal_file_module(f, 0, &base), ECUIO_OK);
+        EXPECT_EQ(base.flags, ECUIO_MODULE_BASE);
+        EXPECT_EQ(base.part, ECUIO_SIGNAL_PART_NONE);
+        const std::string text = text_of(f);
+        EXPECT_NE(text.find(R"("base_modules")"), std::string::npos) << text;
+        EXPECT_EQ(text.find(R"("extends")"), std::string::npos) << text;
 
-    /* No part: the modules alone, and a session can register the set */
-    const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
-    ASSERT_EQ(none.status, ECUIO_OK) << none.words;
-    const ecuio_signal_file_t* alone = none.file.get();
-    EXPECT_EQ(ecuio_signal_file_set(alone)->count, 0u);
-    EXPECT_EQ(ecuio_signal_file_part_count(alone), 0u);
-    EXPECT_EQ(channels_of(alone), (Channels{{0x7E8, 0x7E0}}));
-    EXPECT_STREQ(ecuio_signal_file_name(alone), "obd2's modules alone");
-    const char* profile = ecuio_signal_file_profile(alone);
-    EXPECT_EQ(
-        ecuio_profile_register(profile, ecuio_signal_file_set(alone), nullptr),
-        ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
-    /* Without the flag a merge needs a part */
-    EXPECT_EQ(merge({}).words, "a merge takes at least one part");
+        const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
+        ASSERT_EQ(none.status, ECUIO_OK) << none.words;
+        const ecuio_signal_file_t* alone = none.file.get();
+        EXPECT_EQ(ecuio_signal_file_set(alone)->count, 0u);
+        EXPECT_EQ(ecuio_signal_file_part_count(alone), 0u);
+        EXPECT_EQ(channels_of(alone), (Channels{{0x7E8, 0x7E0}}));
+        EXPECT_STREQ(ecuio_signal_file_name(alone), "obd2's modules alone");
+        const char* profile = ecuio_signal_file_profile(alone);
+        EXPECT_EQ(ecuio_profile_register(profile, ecuio_signal_file_set(alone),
+                                         nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
+        EXPECT_EQ(merge({}).words, "a merge takes at least one part");
 
-    /* Every part left out (the other ID width): the modules still stand */
-    File wide = load(doc("Wide", num("w", "D200"), "", 3,
-                         R"([{"id":"bcm","rx":"18DAF140"}])"));
-    ASSERT_TRUE(wide) << ecuio_last_error_detail();
-    const Merged left = merge({wide.get()}, ECUIO_MERGE_BASE_MODULES);
-    ASSERT_EQ(left.status, ECUIO_OK) << left.words;
-    EXPECT_EQ(ecuio_signal_file_set(left.file.get())->count, 0u);
-    EXPECT_EQ(merge({wide.get()}, ECUIO_MERGE_BASE_OBD2).words,
-              "no signal of the 1 part is left to read");
-}
-
-// The two bases together are refused in words
-TEST(MergeTest, BaseModulesWithBaseObd2IsRefused)
-{
-    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-    ASSERT_TRUE(body) << ecuio_last_error_detail();
-    const Merged both =
-        merge({body.get()}, ECUIO_MERGE_BASE_OBD2 | ECUIO_MERGE_BASE_MODULES);
-    EXPECT_EQ(both.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(both.words,
-              "a merge reads obd2 whole (ECUIO_MERGE_BASE_OBD2) or its modules "
-              "alone (ECUIO_MERGE_BASE_MODULES), not both");
-}
-
-// A part that extends obd2 reads obd2's signals ("obd2.<key>"), so the
-// set is obd2 whole, as BASE_OBD2 makes it
-TEST(MergeTest, APartExtendingObd2MakesBaseModulesTheFullBase)
-{
-    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-    File fast = load(
-        doc("Fast", calc("half_rpm", "obd2.rpm / 2"), R"("extends":"obd2",)"));
-    ASSERT_TRUE(body && fast) << ecuio_last_error_detail();
-    const Merged modules =
-        merge({body.get(), fast.get()}, ECUIO_MERGE_BASE_MODULES);
-    const Merged whole = merge({body.get(), fast.get()}, ECUIO_MERGE_BASE_OBD2);
-    ASSERT_EQ(modules.status, ECUIO_OK) << modules.words;
-    ASSERT_EQ(whole.status, ECUIO_OK) << whole.words;
-    EXPECT_STREQ(ecuio_signal_file_extends(modules.file.get()), "obd2");
-    EXPECT_EQ(ecuio_signal_file_set(modules.file.get())->count,
-              ecuio_obd2_signal_set()->count + 2);
-    EXPECT_NE(ecuio_signal_file_find(modules.file.get(), "half_rpm"), nullptr);
-    EXPECT_EQ(text_of(modules.file.get()), text_of(whole.file.get()));
-}
-
-// The modules alone are a merged set though they hold no part: a merge
-// refuses them as a part, as made and as read back
-TEST(MergeTest, AMergedSetWithNoPartIsRefusedAsAPart)
-{
-    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-    ASSERT_TRUE(body) << ecuio_last_error_detail();
-    const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
-    ASSERT_EQ(none.status, ECUIO_OK) << none.words;
-    File back = read_back(none.file.get());
-    ASSERT_TRUE(back);
-    for (const ecuio_signal_file_t* f : {none.file.get(), back.get()}) {
-        const Merged nested = merge({f, body.get()}, ECUIO_MERGE_BASE_MODULES);
-        EXPECT_EQ(nested.status, ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_EQ(nested.words,
-                  "part 0 is a merged set: merge its parts instead");
-        EXPECT_EQ(merge({body.get(), f}).words,
-                  "part 1 is a merged set: merge its parts instead");
+        File wide = load(doc("Wide", num("w", "D200"), "", 3,
+                             R"([{"id":"bcm","rx":"18DAF140"}])"));
+        ASSERT_TRUE(wide) << ecuio_last_error_detail();
+        const Merged left = merge({wide.get()}, ECUIO_MERGE_BASE_MODULES);
+        ASSERT_EQ(left.status, ECUIO_OK) << left.words;
+        EXPECT_EQ(ecuio_signal_file_set(left.file.get())->count, 0u);
+        EXPECT_EQ(merge({wide.get()}, ECUIO_MERGE_BASE_OBD2).words,
+                  "no signal of the 1 part is left to read");
+    }
+    {
+        SCOPED_TRACE("base modules with base obd2 is refused");
+        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
+        ASSERT_TRUE(body) << ecuio_last_error_detail();
+        const Merged both = merge({body.get()}, ECUIO_MERGE_BASE_OBD2 |
+                                                    ECUIO_MERGE_BASE_MODULES);
+        EXPECT_EQ(both.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(
+            both.words,
+            "a merge reads obd2 whole (ECUIO_MERGE_BASE_OBD2) or its modules "
+            "alone (ECUIO_MERGE_BASE_MODULES), not both");
+    }
+    {
+        SCOPED_TRACE("a part extending obd2 makes base modules the full base");
+        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
+        File fast = load(doc("Fast", calc("half_rpm", "obd2.rpm / 2"),
+                             R"("extends":"obd2",)"));
+        ASSERT_TRUE(body && fast) << ecuio_last_error_detail();
+        const Merged modules =
+            merge({body.get(), fast.get()}, ECUIO_MERGE_BASE_MODULES);
+        const Merged whole =
+            merge({body.get(), fast.get()}, ECUIO_MERGE_BASE_OBD2);
+        ASSERT_EQ(modules.status, ECUIO_OK) << modules.words;
+        ASSERT_EQ(whole.status, ECUIO_OK) << whole.words;
+        EXPECT_STREQ(ecuio_signal_file_extends(modules.file.get()), "obd2");
+        EXPECT_EQ(ecuio_signal_file_set(modules.file.get())->count,
+                  ecuio_obd2_signal_set()->count + 2);
+        EXPECT_NE(ecuio_signal_file_find(modules.file.get(), "half_rpm"),
+                  nullptr);
+        EXPECT_EQ(text_of(modules.file.get()), text_of(whole.file.get()));
+    }
+    {
+        SCOPED_TRACE("a merged set with no part is refused as a part");
+        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
+        ASSERT_TRUE(body) << ecuio_last_error_detail();
+        const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
+        ASSERT_EQ(none.status, ECUIO_OK) << none.words;
+        File back = read_back(none.file.get());
+        ASSERT_TRUE(back);
+        for (const ecuio_signal_file_t* f : {none.file.get(), back.get()}) {
+            const Merged nested =
+                merge({f, body.get()}, ECUIO_MERGE_BASE_MODULES);
+            EXPECT_EQ(nested.status, ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_EQ(nested.words,
+                      "part 0 is a merged set: merge its parts instead");
+            EXPECT_EQ(merge({body.get(), f}).words,
+                      "part 1 is a merged set: merge its parts instead");
+        }
     }
 }
