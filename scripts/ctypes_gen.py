@@ -125,9 +125,12 @@ class Model:
         self.headers = api_check.installed_headers(tree)
         self.macros, self.structs, self.enums = {}, {}, {}
         self.typedefs, self.functions = {}, {}
+        self.function_like = set()
         for h in self.headers:
             with open(os.path.join(tree, "core", "include", "ecuio", h), encoding="utf-8") as f:
-                d = api_check.declarations(f.read())
+                text = f.read()
+            d = api_check.declarations(text)
+            self.function_like.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(", text, re.M))
             for kind, into in (("macro", self.macros), ("struct", self.structs),
                                ("enum", self.enums), ("typedef", self.typedefs),
                                ("function", self.functions)):
@@ -276,7 +279,7 @@ def generate(tree=ROOT):
         "# --- constants: the ECUIO_ macros, then the enumerators ---------------",
     ]
     for name in sorted(m.macros):
-        if not name.startswith("ECUIO_") or name.endswith("_H"):
+        if not name.startswith("ECUIO_") or name.endswith("_H") or name in m.function_like:
             continue
         v = int_value(m.macros[name], m.macros)
         if v is not None:
