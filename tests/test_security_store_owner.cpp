@@ -4,6 +4,7 @@
 //          once and answered as found again, a full store refused in
 //          words, out of memory at an open and at a mark)
 
+#include "case_rows.h"
 #include "security_store_owner.h"
 
 #include "folder_files.h"
@@ -77,13 +78,10 @@ store_entry loaded(const Folder& f, const store_key& key)
     return e != nullptr ? *e : store_entry{};
 }
 
-} // namespace
+CASE_ROWS(owners_steps, Folder);
 
-/* Two opens of a path share its owner, another path has its own, and the
- * last release ends it: the path's next open reads the file it left */
-TEST(SecurityStoreTest, TwoOpensOfAPathShareOneOwner)
+CASE_ROW(owners_steps, two_opens_of_a_path_share_one_owner, f)
 {
-    Folder f;
     const size_t before = store_owners_open();
     store_ref a;
     store_ref b;
@@ -118,10 +116,8 @@ TEST(SecurityStoreTest, TwoOpensOfAPathShareOneOwner)
     EXPECT_EQ(d->counts(kKey).pending_utc, 0);
 }
 
-/* Each step is on the disk when it returns, and answers the entry */
-TEST(SecurityStoreTest, AnOwnersStepsAreSavedAtOnce)
+CASE_ROW(owners_steps, an_owners_steps_are_saved_at_once, f)
 {
-    Folder f;
     store_ref r;
     std::string why;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
@@ -149,11 +145,8 @@ TEST(SecurityStoreTest, AnOwnersStepsAreSavedAtOnce)
     EXPECT_EQ(f.read(), left);
 }
 
-/* Another program wrote the file meanwhile: the step's save merges, and
- * it answers the larger count at once */
-TEST(SecurityStoreTest, AnOwnersStepAnswersTheMergesLargerCounts)
+CASE_ROW(owners_steps, an_owners_step_answers_the_merges_larger_counts, f)
 {
-    Folder f;
     store_ref r;
     std::string why;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
@@ -173,11 +166,8 @@ TEST(SecurityStoreTest, AnOwnersStepAnswersTheMergesLargerCounts)
     EXPECT_EQ(after.pending_utc, 0);
 }
 
-/* A full store refuses an entry it hasn't room for, in words, with the
- * file as it was; an entry it holds still takes its steps */
-TEST(SecurityStoreTest, AFullStoreRefusesANewEntryInWords)
+CASE_ROW(owners_steps, a_full_store_refuses_a_new_entry_in_words, f)
 {
-    Folder f;
     store full;
     for (uint32_t k = 0; k < kStoreMaxEntries; ++k) {
         store_entry* e = store_entry_for(full, kOtherCar, kRxLong - k, 0x7D);
@@ -206,12 +196,8 @@ TEST(SecurityStoreTest, AFullStoreRefusesANewEntryInWords)
     EXPECT_EQ(after.pending_utc, kUtc);
 }
 
-/* A mark whose save is refused is taken back: the attempt doesn't start,
- * and the next save leaves no mark of it, a new file that stood after a
- * failed folder flush included */
-TEST(SecurityStoreTest, ARefusedMarkIsTakenBack)
+CASE_ROW(owners_steps, a_refused_mark_is_taken_back, f)
 {
-    Folder f;
     store_ref r;
     std::string why;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
@@ -232,11 +218,8 @@ TEST(SecurityStoreTest, ARefusedMarkIsTakenBack)
     EXPECT_FALSE(partial_left(f.path, kName));
 }
 
-/* A file that doesn't read opens no owner, and the next open reads it
- * again */
-TEST(SecurityStoreTest, AFileThatDoesntReadOpensNoOwner)
+CASE_ROW(owners_steps, a_file_that_doesnt_read_opens_no_owner, f)
 {
-    Folder f;
     f.write("not json");
     const size_t before = store_owners_open();
     for (int pass = 0; pass < 2; ++pass) {
@@ -250,7 +233,10 @@ TEST(SecurityStoreTest, AFileThatDoesntReadOpensNoOwner)
     EXPECT_EQ(f.read(), "not json");
 }
 
-namespace {
+TEST(SecurityStoreTest, AnOwnersStepsAreSavedAtOnce)
+{
+    CASE_ROWS_RUN(owners_steps);
+}
 
 /* A mark's save, and the second step from inside it */
 void a_step_during_a_save(other_step step)
@@ -286,8 +272,6 @@ void a_step_during_a_save(other_step step)
         EXPECT_EQ(g_counted.pending_utc, kUtc) << "read after the save";
     }
 }
-
-} // namespace
 
 /* A step waits for another's save to end: the second (an end, a right
  * key, a look at the counts) never reaches the file's lock, nor ends,
@@ -379,3 +363,5 @@ TEST(SecurityStoreTest, OutOfMemoryAtAnOpenOrAMarkLeavesNothingHalfDone)
     EXPECT_EQ(store_owners_open(), open_before);
     EXPECT_EQ(open_handles(), handles) << "a file left open";
 }
+
+} // namespace
