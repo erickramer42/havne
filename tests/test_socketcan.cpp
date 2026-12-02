@@ -189,14 +189,14 @@ TEST(SocketCanTest, TheModesADriverOffersAreRead)
     socketcan_link l;
     EXPECT_FALSE(socketcan_parse_link(m.data(), m.size(), &l));
     {
-        auto m = link_msg(LinkSpec{});
-        socketcan_link l;
+        auto m2 = link_msg(LinkSpec{});
+        socketcan_link l2;
         EXPECT_FALSE(
-            socketcan_parse_link(m.data(), 15, &l)); /* short of ifinfomsg */
+            socketcan_parse_link(m2.data(), 15, &l2)); /* short of ifinfomsg */
         /* The first attribute claims more bytes than the message holds */
         const uint16_t too_long = 0x7FFF;
-        std::memcpy(m.data() + SOCKETCAN_IFINFOMSG_LEN, &too_long, 2);
-        EXPECT_FALSE(socketcan_parse_link(m.data(), m.size(), &l));
+        std::memcpy(m2.data() + SOCKETCAN_IFINFOMSG_LEN, &too_long, 2);
+        EXPECT_FALSE(socketcan_parse_link(m2.data(), m2.size(), &l2));
     }
 }
 
@@ -444,18 +444,18 @@ TEST(SocketCanTest, ARequestingSessionFiltersItsChannelsIds)
     EXPECT_EQ(f[3].mask, SOCKETCAN_EFF_MASK | SOCKETCAN_EFF_FLAG);
     EXPECT_EQ(f[4].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
     {
-        const uint32_t rx[] = {0x7E8, 0x7E9, 0x18DAF110};
-        const uint32_t tx[] = {0x7E0, 0x7E0, 0x18DA10F1};
-        socketcan_filter f[6];
-        ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, 0x5u, f), 4u);
-        EXPECT_EQ(f[0].id, 0x7E8u);
-        EXPECT_EQ(f[1].id, 0x7E0u);
-        EXPECT_EQ(f[2].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
-        EXPECT_EQ(f[3].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
-        ASSERT_EQ(socketcan_channel_filters(rx, tx, 3, 0x2u, f), 2u);
-        EXPECT_EQ(f[0].id, 0x7E9u);
-        EXPECT_EQ(f[1].id, 0x7E0u) << "shared with a closed module, still heard";
-        EXPECT_EQ(socketcan_channel_filters(rx, tx, 3, 0u, f), 0u);
+        const uint32_t rx2[] = {0x7E8, 0x7E9, 0x18DAF110};
+        const uint32_t tx2[] = {0x7E0, 0x7E0, 0x18DA10F1};
+        socketcan_filter f2[6];
+        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x5u, f2), 4u);
+        EXPECT_EQ(f2[0].id, 0x7E8u);
+        EXPECT_EQ(f2[1].id, 0x7E0u);
+        EXPECT_EQ(f2[2].id, 0x18DAF110u | SOCKETCAN_EFF_FLAG);
+        EXPECT_EQ(f2[3].id, 0x18DA10F1u | SOCKETCAN_EFF_FLAG);
+        ASSERT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0x2u, f2), 2u);
+        EXPECT_EQ(f2[0].id, 0x7E9u);
+        EXPECT_EQ(f2[1].id, 0x7E0u) << "shared with a closed module, still heard";
+        EXPECT_EQ(socketcan_channel_filters(rx2, tx2, 3, 0u, f2), 0u);
     }
 }
 

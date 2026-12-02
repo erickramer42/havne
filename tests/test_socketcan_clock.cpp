@@ -81,11 +81,11 @@ TEST(SocketCanTest, AKernelFrameKeepsItsIdFlagsAndBytes)
     EXPECT_EQ(f.data_length, 8u);
     {
         const uint32_t id = SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_CRTL;
-        ecuio_frame_t f = converted(id, {0, 0x04, 0, 0, 0, 0, 0, 0});
-        EXPECT_EQ(f.arbitration_id, SOCKETCAN_ERR_CRTL);
-        EXPECT_EQ(f.flags, static_cast<uint32_t>(ECUIO_FRAME_FLAG_ERROR));
-        EXPECT_EQ(f.data_length, 8u);
-        EXPECT_EQ(f.data[1], 0x04);
+        ecuio_frame_t f2 = converted(id, {0, 0x04, 0, 0, 0, 0, 0, 0});
+        EXPECT_EQ(f2.arbitration_id, SOCKETCAN_ERR_CRTL);
+        EXPECT_EQ(f2.flags, static_cast<uint32_t>(ECUIO_FRAME_FLAG_ERROR));
+        EXPECT_EQ(f2.data_length, 8u);
+        EXPECT_EQ(f2.data[1], 0x04);
         EXPECT_FALSE(socketcan_error_is_hard(id)) << "error-passive still receives";
         EXPECT_TRUE(
             socketcan_error_is_hard(SOCKETCAN_ERR_FLAG | SOCKETCAN_ERR_BUSOFF));
@@ -130,14 +130,14 @@ TEST(SocketCanTest, AFrameReadOutOfOrderTakesTheNewestTime)
     EXPECT_EQ(socketcan_clock_step(c, k0 - 200000000, 236030), 45010u);
     EXPECT_EQ(c.host_steps, 1u);
     {
-        socketcan_clock c;
+        socketcan_clock c2;
         uint64_t last = 0;
         const uint64_t steps[][2] = {{1000, 100}, {500, 200},
                                      {0, 300},    {2000, 50},
                                      {2000, 60},  {9000000000000ull, 70},
                                      {3000, 400}};
         for (const auto& s : steps) {
-            const uint64_t t = socketcan_clock_step(c, s[0], s[1]);
+            const uint64_t t = socketcan_clock_step(c2, s[0], s[1]);
             EXPECT_GE(t, last);
             last = t;
         }
@@ -299,10 +299,10 @@ TEST(SimTest, AnOptionThatIsntOneIsRefusedBeforeTheUri)
               ECUIO_ERR_BAD_URI)
         << "the option itself is taken";
     {
-        ecuio_sim_t* sim = nullptr;
-        EXPECT_EQ(ecuio_sim_create(nullptr, "vcan0", &sim),
+        ecuio_sim_t* sim2 = nullptr;
+        EXPECT_EQ(ecuio_sim_create(nullptr, "vcan0", &sim2),
                   ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_sim_create("mock://sim", nullptr, &sim),
+        EXPECT_EQ(ecuio_sim_create("mock://sim", nullptr, &sim2),
                   ECUIO_ERR_NULL_ARGUMENT);
         EXPECT_EQ(ecuio_sim_create("mock://sim", "vcan0", nullptr),
                   ECUIO_ERR_NULL_ARGUMENT);
