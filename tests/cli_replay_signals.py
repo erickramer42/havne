@@ -25,15 +25,14 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import of_type  # noqa: E402
+
 
 def run(args):
     r = subprocess.run(args, capture_output=True, timeout=60)
     lines = [json.loads(l) for l in r.stdout.decode().splitlines() if l.strip()]
     return r, lines
-
-
-def of_type(lines, kind):
-    return [l for l in lines if l.get("type") == kind]
 
 
 def values(lines):

@@ -33,27 +33,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import Emulator, of_type  # noqa: E402
-
-
-def run(cli, args, env=None):
-    done = subprocess.run([cli] + args, capture_output=True, env=env,
-                          stdin=subprocess.DEVNULL)
-    return (done.returncode,
-            done.stdout.decode("utf-8").replace("\r\n", "\n"),
-            done.stderr.decode("utf-8", "replace").replace("\r\n", "\n"))
-
-
-def rows_of(text):
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-
-def fingerprint_of(cli, package):
-    code, out, err = run(cli, ["plugins", "terms", package, "--json"])
-    terms = [r for r in rows_of(out) if r.get("type") == "terms"]
-    if code != 0 or len(terms) != 1:
-        raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
-    return terms[0]["fingerprint"]
+from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_text as run  # noqa: E402
 
 
 def terms_case(cli, package, golden, update):
@@ -202,11 +182,7 @@ def run_case(cli, package):
             print(f"FAIL  refused with no record: exit {code} {out!r} "
                   f"{err!r} {took!r}")
             return 1
-        code, _, err = run(cli, ["plugins", "consent", package,
-                                 "--consent-store", store, "--give", print_])
-        if code != 0:
-            print(f"FAIL  --give: exit {code} {err!r}")
-            return 1
+        give_consent(cli, package, store)
         sim = Emulator(cli)
         try:
             code, out, err = stream(cli, sim.port, package, store)
@@ -232,12 +208,11 @@ def run_case(cli, package):
             print(f"FAIL  a record made before the text version: exit {code} "
                   f"{err!r}")
             return 1
-        code, _, err = run(cli, ["plugins", "consent", package,
-                                 "--consent-store", store, "--give", print_])
+        give_consent(cli, package, store)
         with open(store, encoding="utf-8") as f:
             renewed = json.load(f)["entries"]
-        if code != 0 or [e.get("text_version") for e in renewed] != [2]:
-            print(f"FAIL  a give again: exit {code} {err!r} {renewed!r}")
+        if [e.get("text_version") for e in renewed] != [2]:
+            print(f"FAIL  a give again: {renewed!r}")
             return 1
         other = changed_terms(package, d)
         code, out, err = stream(cli, 1, other, store)
@@ -294,10 +269,7 @@ def vcan_runs(cli, package, iface, d):
     if code != 3 or out or "consent store doesn't read" not in err:
         return (f"a car's link, an unreadable store: exit {code} {out!r} "
                 f"{err!r}")
-    code, _, err = run(cli, ["plugins", "consent", package,
-                             "--consent-store", store, "--give", print_])
-    if code != 0:
-        return f"--give: exit {code} {err!r}"
+    give_consent(cli, package, store)
     code, out, err = stream(store, car)
     shown = session_of(out)
     if code != 0 or len(shown) != 1 \
@@ -385,13 +357,7 @@ def unlock_case(cli, writer):
             print(f"FAIL  the fixture writer: {done.stderr!r}")
             return 1
         for package, name in ((right, "right"), (wrong, "wrong")):
-            code, _, err = run(cli, ["plugins", "consent", package,
-                                     "--consent-store",
-                                     os.path.join(d, name + "-consent.json"),
-                                     "--give", fingerprint_of(cli, package)])
-            if code != 0:
-                print(f"FAIL  --give {name}: exit {code} {err!r}")
-                return 1
+            give_consent(cli, package, os.path.join(d, name + "-consent.json"))
         code, _, err = run(cli, ["stream", "elm327://127.0.0.1:1",
                                  "--together", "plugin.talker.base",
                                  "--plugin", right, "--plugin", wrong,

@@ -578,3 +578,5 @@ last at 0xE0, so a Service 01 signal read there is listed as not sent
 while the same PID on the engine ECU is sent; a channel with no Service
 01 signal isn't walked. The mock still sends PIDs on 0x7E8 alone, and
 reads diagnostics there alone. `CoreTest.TheMockDeclaresTheSetsOtherEcusWhichSupportNoPid`.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ReplaySplitsPackedReplies` is the `replay-packed.jsonl` row of `CliGoldenTest.ReplayThroughObd2`.

@@ -392,3 +392,5 @@ key), `.ReplayStretchStartsAtOnceAndLoopsItself`,
 reaches the loader); `CliGoldenTest.ReplayPlaysAStretch` (two seconds of
 the engine start); `QmlTest.recordings`'
 `test_replayViewHandsOnTheStretchInView`.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ReplayPlaysAStretch` is the `replay-stretch.jsonl` row of `CliGoldenTest.ReplayThroughObd2`.

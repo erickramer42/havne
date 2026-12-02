@@ -8,54 +8,9 @@ import sys
 import tempfile
 import threading
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_text as run  # noqa: E402
 
-def run(cli, args, env=None):
-    p = subprocess.run([cli] + args, capture_output=True, text=True, env=env,
-                       stdin=subprocess.DEVNULL, timeout=120)
-    return p.returncode, p.stdout, p.stderr
-
-
-def rows_of(text):
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-
-def of_type(rows, kind):
-    return [r for r in rows if r.get("type") == kind]
-
-
-def fingerprint_of(cli, package):
-    code, out, err = run(cli, ["plugins", "terms", package, "--json"])
-    if code != 0:
-        raise SystemExit(f"FAIL  plugins terms: exit {code} {err!r}")
-    return next(r["fingerprint"] for r in rows_of(out)
-                if r.get("type") == "terms")
-
-
-def consent(cli, package, store):
-    code, _, err = run(cli, ["plugins", "consent", package, "--consent-store",
-                             store, "--give", fingerprint_of(cli, package)])
-    if code != 0:
-        raise SystemExit(f"FAIL  --give: exit {code} {err!r}")
-
-
-class Sim:
-    def __init__(self, cli, uri):
-        self.p = subprocess.Popen(
-            [cli, "sim", uri, "--elm327", "tcp:0", "--seconds", "120"],
-            stdout=subprocess.PIPE, text=True)
-        self.port = None
-        for line in self.p.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                self.port = int(j["listen"].rsplit(":", 1)[1])
-                break
-        if self.port is None:
-            raise SystemExit("FAIL  the emulator wrote no elm327 line")
-        threading.Thread(target=self.p.stdout.read, daemon=True).start()
-
-    def end(self):
-        self.p.terminate()
-        self.p.wait(timeout=60)
 
 
 def elm_uri(port):
@@ -131,7 +86,7 @@ def verify_case(cli, path, d):
 
 
 def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
-    sim = Sim(cli, sim_uri)
+    sim = Emulator(cli, sim_uri, 120)
     uri = elm_uri(sim.port)
     try:
         code, text, err = run(cli, dump_args(
@@ -163,7 +118,7 @@ def saved_case(cli, plain, d):
 
 
 def refusals_case(cli, plain, kernel, d):
-    sim = Sim(cli, "mock://sim?values=canned")
+    sim = Emulator(cli, "mock://sim?values=canned", 120)
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d))
         if code != 2 or out or "--parked" not in err:
@@ -257,7 +212,7 @@ def clear_case(cli, writer, d):
     done = subprocess.run([writer, "--clear", package], capture_output=True)
     if done.returncode != 0:
         return f"the clear fixture: {done.stderr!r}"
-    consent(cli, package, os.path.join(d, "consent.json"))
+    give_consent(cli, package, os.path.join(d, "consent.json"))
     nowhere = "elm327://127.0.0.1:1?profile=plugin.talker.base"
     code, out, err = run(cli, dump_args(nowhere, package, d, ["--parked"],
                                         yes=False))
@@ -275,7 +230,7 @@ def clear_case(cli, writer, d):
     logs = tempfile.mkdtemp(prefix="wire-", dir=d)
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
                HAVNE_CLI_ASK_TERMINAL="1")
-    sim = Sim(cli, "mock://sim?values=parked")
+    sim = Emulator(cli, "mock://sim?values=parked", 120)
     try:
         code, out, err = asked_run(cli, with_store(
             dump_args(elm_uri(sim.port), package, d, yes=False), fresh),
@@ -521,7 +476,7 @@ def chain_case(cli, writer, d):
     code, out, err = run(cli, dump, env)
     if code != 2 or out or "--consent" not in err:
         return f"no consent: exit {code} {out!r} {err!r}"
-    consent(cli, package, store)
+    give_consent(cli, package, store)
     sim = BusSim(cli, "mock://sim?values=parked", iface)
     try:
         before, why = codes_on(cli, iface)
@@ -572,7 +527,7 @@ def main(argv):
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
-            consent(cli, package, os.path.join(d, "consent.json"))
+            give_consent(cli, package, os.path.join(d, "consent.json"))
         if case == "saved":
             why = saved_case(cli, plain, d)
         elif case == "refusals":

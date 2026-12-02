@@ -58,7 +58,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import Emulator, run  # noqa: E402
+from cli_kit import Emulator, header_lines, run, the_folder  # noqa: E402
 
 PICKS = ["Vehicle Speed", "RPM"]
 
@@ -121,13 +121,6 @@ def without_summary(rows):
     """The lines but the interval and summary lines a log writes between
     its recording's closed line and the end"""
     return [r for r in rows if r.get("type") not in ("interval", "summary")]
-
-
-def the_folder(root):
-    found = [p for p in Path(root).iterdir() if p.is_dir()]
-    if len(found) != 1:
-        raise SystemExit(f"FAIL  {len(found)} folders in the recordings' root")
-    return found[0]
 
 
 def lines_of(stdout):
@@ -442,11 +435,6 @@ OBD2_PICK = ["Engine Load", "Coolant Temp", "RPM", "Vehicle Speed",
 OBD2_PICK_KEYS = ["7E8:4104:2.0:8", "7E8:4105:2.0:8", "7E8:410C:2.0:16",
                   "7E8:410D:2.0:8", "7E8:410F:2.0:8", "7E8:412F:2.0:8",
                   "7E8:4142:2.0:16", "7E8:4110:2.0:16", "7E8:415C:2.0:8"]
-
-
-def header_lines(folder, word):
-    text = (folder / "events.log").read_bytes().decode("utf-8")
-    return [l for l in text.splitlines() if l.startswith(word + "  ")]
 
 
 def pick_run(cli, args):

@@ -1,6 +1,6 @@
 // File/layer: cli/operation_lines.h | havne-cli, a plugin's operations
 //             (ADR-0066 section 4)
-// Testing: GOLDEN (CliGoldenTest.PluginsCheckListsAPluginsOperations,
+// Testing: GOLDEN (CliGoldenTest.PluginsCheckReadsTheExample,
 //          tests/golden/cli/plugins-check-operation.jsonl)
 //
 // What `havne-cli plugins list` and `check` write about each plan of a

@@ -9,7 +9,8 @@
 # and --update rewrites the golden file from the run.
 #
 #   python3 tests/golden.py run --golden <file> [--ignore key ...] [--last N] [--exit N] [--slow]
-#                               [--update] -- <command...>
+#                               [--update] [--dir <folder>] [--all-ignore key ...]
+#                               -- <command...> [+++ --golden <file> [options] -- <command...> ...]
 #   python3 tests/golden.py compare <actual> <golden> [--ignore key ...]
 #   python3 tests/golden.py selftest
 #
@@ -20,6 +21,11 @@
 # between, a slow terminal, so a command that writes faster meets a full
 # pipe and its own backpressure. Exit 0 on a match, 1 on a difference, 2 on an error (a
 # line that isn't JSON, a command exiting with another code).
+#
+# A run is a table when rows follow the first command, each after a "+++":
+# every row has its own golden, options and command, and runs even when
+# an earlier one failed; --dir and --all-ignore, given once, apply to all.
+# The exit is the worst row's (2, then 1).
 
 import argparse
 import json
@@ -133,7 +139,7 @@ SLOW_READ_BYTES = 4096
 SLOW_READ_PAUSE_S = 0.001
 
 
-def cmd_run(args):
+def run_row(args):
     if not args.command:
         print("golden: run needs a command after --", file=sys.stderr)
         return 2
@@ -143,10 +149,10 @@ def cmd_run(args):
         done = subprocess.run(args.command, capture_output=True, text=True, encoding="utf-8")
         code, stdout, stderr = done.returncode, done.stdout, done.stderr
     if code != args.exit:
-        print(f"golden: {args.command[0]} exited {code}, not {args.exit}\n{stderr}",
+        print(f"golden: {args.golden}: {args.command[0]} exited {code}, not {args.exit}\n{stderr}",
               file=sys.stderr)
         return 2
-    ignore = set(args.ignore)
+    ignore = set(args.ignore) | set(args.all_ignore)
     try:
         actual = parse(stdout, args.command[0])
     except ValueError as e:
@@ -154,7 +160,7 @@ def cmd_run(args):
         return 2
     if args.last:
         actual = actual[-args.last:]
-    golden = Path(args.golden)
+    golden = Path(args.dir) / args.golden if args.dir else Path(args.golden)
     if args.update:
         golden.write_text(golden_text(actual, ignore), encoding="utf-8", newline="\n")
         print(f"ok    wrote {golden}: {len(actual)} lines")
@@ -165,6 +171,28 @@ def cmd_run(args):
         print(f"golden: {e}", file=sys.stderr)
         return 2
     return report(compare(actual, expected, ignore), golden)
+
+
+def cmd_run(args):
+    rows = [args]
+    if "+++" in args.command:
+        parts, rest = [], []
+        for word in args.command:
+            if word == "+++":
+                parts.append(rest)
+                rest = []
+            else:
+                rest.append(word)
+        parts.append(rest)
+        args.command = parts[0]
+        for part in parts[1:]:
+            row = run_parser().parse_args(part)
+            if row.command and row.command[0] == "--":
+                row.command = row.command[1:]
+            row.dir, row.all_ignore = args.dir, args.all_ignore
+            rows.append(row)
+    codes = [run_row(row) for row in rows]
+    return 2 if 2 in codes else max(codes)
 
 
 def cmd_compare(args):
@@ -210,8 +238,8 @@ def cmd_selftest(_args):
     with tempfile.TemporaryDirectory() as tmp:
         golden = Path(tmp) / "out.jsonl"
         emit = [sys.executable, "-c", 'print(\'{"t_us": 7, "id": "0x7E8"}\')']
-        ns = argparse.Namespace(golden=str(golden), ignore=["t_us"], update=True, command=emit,
-                                last=0, exit=0, slow=False)
+        ns = argparse.Namespace(golden=str(golden), dir=None, ignore=["t_us"], all_ignore=[],
+                                update=True, command=emit, last=0, exit=0, slow=False)
         wrote = cmd_run(ns) == 0 and golden.read_text(encoding="utf-8") == '{"id": "0x7E8"}\n'
         checks.append(("--update writes the run without ignored keys", wrote))
         ns.update = False
@@ -240,6 +268,23 @@ def cmd_selftest(_args):
         cmd_run(ns)
         ns.update, ns.slow = False, True
         checks.append(("--slow reads a run longer than one chunk whole", cmd_run(ns) == 0))
+    with tempfile.TemporaryDirectory() as tmp:
+        emit = [sys.executable, "-c", "print('{\"t_us\": 7, \"n\": 1}')"]
+        for name, n in (("a", 1), ("b", 2)):
+            (Path(tmp) / f"{name}.jsonl").write_text('{"n": %d}\n' % n, encoding="utf-8")
+
+        def table(*golden):
+            command = []
+            for name in golden:
+                command += ([] if not command else ["+++"]) + ["--golden", name, "--"] + emit
+            args = ["run", "--dir", tmp, "--all-ignore", "t_us"] + command
+            return subprocess.run([sys.executable, __file__] + args,
+                                  capture_output=True, text=True).returncode
+
+        checks.append(("a table of rows that match", table("a.jsonl", "a.jsonl") == 0))
+        checks.append(("a table runs a row after a failed one",
+                       table("b.jsonl", "a.jsonl", "b.jsonl") == 1))
+        checks.append(("a table whose row has no golden is an error", table("a.jsonl", "none.jsonl") == 2))
     bad = [name for name, passed in checks if not passed]
     for name in bad:
         print(f"FAIL  {name}")
@@ -247,17 +292,28 @@ def cmd_selftest(_args):
     return 1 if bad else 0
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    run = sub.add_parser("run")
+def add_run_options(run):
     run.add_argument("--golden", required=True)
+    run.add_argument("--dir")
     run.add_argument("--ignore", action="append", default=[])
+    run.add_argument("--all-ignore", action="append", default=[])
     run.add_argument("--update", action="store_true")
     run.add_argument("--last", type=int, default=0)
     run.add_argument("--exit", type=int, default=0)
     run.add_argument("--slow", action="store_true")
     run.add_argument("command", nargs=argparse.REMAINDER)
+
+
+def run_parser():
+    parser = argparse.ArgumentParser(prog="golden.py run")
+    add_run_options(parser)
+    return parser
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    add_run_options(sub.add_parser("run"))
     cmp_ = sub.add_parser("compare")
     cmp_.add_argument("actual")
     cmp_.add_argument("golden")

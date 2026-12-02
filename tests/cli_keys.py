@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import run  # noqa: E402
+from cli_kit import header_lines, run  # noqa: E402
 
 RPM1 = "7E8:410C:2.0:16"
 RPM2 = "7E9:410C:2.0:16"
@@ -134,11 +134,6 @@ def recording(cli):
                 or Path(refused).exists():
             fail(f"export of a name two signals have: exit {code}, {rows}")
     return 1 if bad else 0
-
-
-def header_lines(folder, word):
-    lines = (folder / "events.log").read_text("utf-8").splitlines()
-    return [l for l in lines if l.startswith(word + "  ")]
 
 
 def log(cli):

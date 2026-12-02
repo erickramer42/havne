@@ -402,3 +402,5 @@ asking PID 0C outranks both. `havne-cli`'s words say the engine ECU
 gave no speed when its channel is on the URI, and name the ID to add
 (`0x18DAF110` on a 29-bit session) only for `--uds`, where a `did=` can
 add it; the Codes page says a refused speed apart from none.
+
+Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ClearWithTheWordOnTheEngine` is the `clear-mock-running.jsonl` row of `CliGoldenTest.ClearClearsTheMock`.

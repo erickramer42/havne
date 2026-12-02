@@ -5,19 +5,8 @@ import subprocess
 import sys
 import tempfile
 
-
-def run(cli, args, env=None):
-    p = subprocess.run([cli] + args, capture_output=True, text=True, env=env,
-                       stdin=subprocess.DEVNULL, timeout=180)
-    return p.returncode, p.stdout, p.stderr
-
-
-def rows_of(text):
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
-
-
-def of_type(rows, kind):
-    return [r for r in rows if r.get("type") == kind]
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import give_consent, of_type, rows_of, run_text as run  # noqa: E402
 
 
 def sha_of(path):
@@ -41,8 +30,8 @@ class Case:
             raise SystemExit(f"FAIL  the fixture writer: {done.stderr!r}")
         names = json.loads(done.stdout)
         self.copy, self.current = names["copy"], names["current"]
-        self.consent(self.plugin)
-        self.consent(self.plans)
+        give_consent(cli, self.plugin, self.store())
+        give_consent(cli, self.plans, self.store())
         code, out, err = run(cli, ["plugins", "check", self.plugin])
         steps = [s for p in of_type(rows_of(out), "operation")
                  for s in p.get("steps", [])]
@@ -50,16 +39,6 @@ class Case:
                 != 64:
             raise SystemExit(f"FAIL  plugins check: {code} {steps!r} {err!r}")
         self.image = steps[0]["sha256"]
-
-    def consent(self, plugin):
-        code, out, err = run(self.cli, ["plugins", "terms", plugin, "--json"])
-        fp = next(r["fingerprint"] for r in rows_of(out)
-                  if r.get("type") == "terms")
-        code, _, err = run(self.cli, ["plugins", "consent", plugin,
-                                      "--consent-store", self.store(),
-                                      "--give", fp])
-        if code != 0:
-            raise SystemExit(f"FAIL  --give: exit {code} {err!r}")
 
     def store(self):
         return os.path.join(self.d, "consent.json")
@@ -153,7 +132,7 @@ def image_of(path):
 
 
 def chain_case(c):
-    c.consent(c.chain)
+    give_consent(c.cli, c.chain, c.store())
     folder = os.path.join(c.d, "chain")
     os.makedirs(folder)
     dump = c.args("dump", ["--operation", "dump-code", "--out", folder],
