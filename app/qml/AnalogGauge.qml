@@ -1,5 +1,5 @@
 // File/layer: app/qml/AnalogGauge.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.gauges, QmlTest.kinds, QmlTest.accessibility,
+// Testing: QML: QmlTest.gauges, QmlTest.kinds, QmlTest.gauges,
 //          QmlTest.dashedit;
 //          manual smoke: DashboardPage under mock://demo at 160 px
 //          (numerals shrink, then thin out) through 480 px; sweep on
