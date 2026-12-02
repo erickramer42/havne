@@ -43,16 +43,12 @@ TestCase {
         }
     }
 
-    function test_aStoredDocumentReadsBack() {
-        const d = VehicleBook.parse(VehicleBook.serialize(book()))
-        compare(d, book())
-        compare(VehicleBook.copy(book()), book(), "a copy is the document")
-    }
-
     // The contract with the migration: every book it writes reads, each
     // entry with its picks, its own variant, its address and what didn't
     // move, and a key this version doesn't know is carried
     function test_theMigrationsBooksRead() {
+        compare(VehicleBook.parse(VehicleBook.serialize(book())), book())
+        compare(VehicleBook.copy(book()), book(), "a copy is the document")
         const cases = Harness.vehicleBookCases()
         verify(cases.length >= 6, cases.join(", "))
         for (const name of cases) {
@@ -108,6 +104,20 @@ TestCase {
         compare(v.uri, "")
         compare(v.unmigrated, undefined, "the key is there only with a file")
         compare(v.label, "Daily driver", "the rest as stored")
+
+        // A salt that isn't text reads as none; a book with no format is
+        // read as format 2; more picks than a vehicle may make are kept
+        const d = book()
+        d.salt = 7
+        delete d.format
+        d.list[0].picks = []
+        for (let i = 0; i < 20; ++i)
+            d.list[0].picks.push("plugin.p" + i + ".base")
+        const read = VehicleBook.parse(JSON.stringify(d))
+        compare(read.salt, "")
+        compare(read.format, 2)
+        compare(read.list.length, 2)
+        compare(read.list[0].picks.length, 20)
     }
 
     // Each entry is judged by itself: one bad entry is left out and the
@@ -178,18 +188,6 @@ TestCase {
         verify(!VehicleBook.isLater(VehicleBook.parse(data.text)))
     }
 
-    // A salt that isn't text reads as none; a book with no format is read
-    // as format 2
-    function test_theBooksOwnFieldsAreJudgedToo() {
-        const d = book()
-        d.salt = 7
-        delete d.format
-        const read = VehicleBook.parse(JSON.stringify(d))
-        compare(read.salt, "")
-        compare(read.format, 2)
-        compare(read.list.length, 2)
-    }
-
     // A book whose list is missing or isn't one has no vehicles, and
     // still its own files that didn't move and a later version's keys
     function test_aBookWithNoListKeepsWhatElseItHolds_data() {
@@ -211,39 +209,21 @@ TestCase {
 
     // A format that isn't a number is another version's, as a later
     // one is: the book reads as empty with it and is never written over
+    // (a later number's book is the same: read as empty and says so)
     function test_aFormatThatIsNoNumberIsNotRead_data() {
         return [{ tag: "digits as text", format: "3" }, { tag: "a word", format: "next" },
-                { tag: "null", format: null }, { tag: "true", format: true }]
+                { tag: "null", format: null }, { tag: "true", format: true },
+                { tag: "a later number", format: 3 }]
     }
     function test_aFormatThatIsNoNumberIsNotRead(data) {
+        verify(!VehicleBook.isLater(VehicleBook.parse(JSON.stringify(book()))))
+        verify(!VehicleBook.isLater(VehicleBook.empty()))
         const d = book()
         d.format = data.format
         const read = VehicleBook.parse(JSON.stringify(d))
         verify(VehicleBook.isLater(read))
         compare(read.list, [])
         compare(read.format, data.format)
-    }
-
-    // A book a later Havne saved reads as empty and says so, so the page
-    // never writes over it
-    function test_aLaterFormatsBookIsNotRead() {
-        const d = book()
-        d.format = 3
-        const read = VehicleBook.parse(JSON.stringify(d))
-        verify(VehicleBook.isLater(read))
-        compare(read.list, [])
-        compare(read.format, 3)
-        verify(!VehicleBook.isLater(VehicleBook.parse(JSON.stringify(book()))))
-        verify(!VehicleBook.isLater(VehicleBook.empty()))
-    }
-
-    // More picks than a vehicle may make are kept as stored
-    function test_morePicksThanTheMostAreKept() {
-        const d = book()
-        d.list[0].picks = []
-        for (let i = 0; i < 20; ++i)
-            d.list[0].picks.push("plugin.p" + i + ".base")
-        compare(VehicleBook.parse(JSON.stringify(d)).list[0].picks.length, 20)
     }
 
     // A record of a file that didn't move keeps kept false, and what
@@ -332,7 +312,7 @@ TestCase {
         compare(book().list[1].baseline, "", "the given document is unchanged")
     }
 
-    function test_theLabelsRule() {
+    function test_theLabelsRuleAndTheDefaultLabels() {
         const d = book()
         compare(VehicleBook.labelProblem(d, "Track day", ""), "")
         verify(VehicleBook.labelProblem(d, "   ", "") !== "", "blank")
@@ -340,10 +320,6 @@ TestCase {
         verify(VehicleBook.labelProblem(d, "x".repeat(41), "") !== "", "over 40")
         verify(VehicleBook.labelProblem(d, " weekend CAR ", "") !== "", "taken, ignoring case and spaces")
         compare(VehicleBook.labelProblem(d, "weekend car", "v2"), "", "its own, renaming")
-    }
-
-    function test_theDefaultLabels() {
-        const d = book()
         compare(VehicleBook.defaultNewLabel(VehicleBook.empty()), "Vehicle 1")
         d.list[1].label = "Vehicle 1"
         compare(VehicleBook.defaultNewLabel(d), "Vehicle 2", "the lowest free number")
@@ -380,6 +356,9 @@ TestCase {
         compare(c.own, "", "the form writes one vehicle's variant")
         compare(c.unmigrated, undefined, "what didn't move is the original's")
         compare(c.later, undefined)
+        compare(VehicleBook.picked(VehicleBook.add(VehicleBook.empty(), "Track day")).picks, ["obd2"])
+        compare(VehicleBook.recognize(VehicleBook.empty(), "key-n", "elm327://COM3").doc.list[0].picks,
+                ["obd2"], "a vehicle a VIN adds too")
         compare(d, book(), "the given document is unchanged")
         compare(VehicleBook.duplicate(VehicleBook.pick(d, ""), "Copy"), VehicleBook.pick(d, ""),
                 "none picked: nothing to copy")
@@ -590,12 +569,6 @@ TestCase {
         compare(VehicleBook.withProfile(data.uri, extras), data.to)
         compare(VehicleBook.withProfile(data.uri, ""), data.uri, "no profile to give")
         compare(VehicleBook.namesProfile(data.uri), data.to === data.uri)
-    }
-
-    function test_aNewVehiclePicksObd2() {
-        compare(VehicleBook.picked(VehicleBook.add(VehicleBook.empty(), "Track day")).picks, ["obd2"])
-        const r = VehicleBook.recognize(VehicleBook.empty(), "key-n", "elm327://COM3")
-        compare(r.doc.list[0].picks, ["obd2"], "a vehicle a VIN adds too")
     }
 
     // The step runs once, recorded on the book: never keyed on obd2 absent

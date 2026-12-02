@@ -116,15 +116,6 @@ DriveViewKit {
         compare(PhoneWindow.orientation, "follow", "released on leaving")
     }
 
-    function test_theScreenStaysOnWithDashShown() {
-        const s = driven()
-        tryCompare(PhoneWindow, "keepScreenOn", true, 2000, "a session and Dash, on battery")
-        s.main.gotoPage(2)
-        tryCompare(PhoneWindow, "keepScreenOn", false, 2000, "another page on battery sleeps")
-        s.main.gotoPage(s.main.dashboardPage)
-        tryCompare(PhoneWindow, "keepScreenOn", true, 2000)
-    }
-
     // A tablet has the view but not the phone form's rule
     function test_aTabletStaysAwakeInTheView() {
         const s = driven()
@@ -154,6 +145,10 @@ DriveViewKit {
         wait(50)
         compare(PhoneWindow.keepScreenOn, false, "Dash alone doesn't hold it")
         connect("mock://demo")
+        tryCompare(PhoneWindow, "keepScreenOn", true, 2000, "a session and Dash, on battery")
+        s.main.gotoPage(2)
+        tryCompare(PhoneWindow, "keepScreenOn", false, 2000, "another page on battery sleeps")
+        s.main.gotoPage(s.main.dashboardPage)
         tryCompare(PhoneWindow, "keepScreenOn", true, 2000)
         Bridge.disconnectSession()
         tryCompare(PhoneWindow, "keepScreenOn", false, 5000, "the session's end lets it go")
@@ -208,11 +203,6 @@ DriveViewKit {
         compare(back(s), true)
         compare(s.main.currentPage, s.main.dashboardPage, "back where it came from")
         compare(settings.pageKey, "", "and Settings' list is what it opens to next")
-    }
-
-    function test_otherAddressAfterTheListIsBackInTheList() {
-        const s = phoneMain()
-        const settings = find(s.main.contentItem, "settingsPage")
         s.dash.otherAddressRequested()
         settings.pageKey = ""
         compare(settings.backLeaves, false, "the list ends it")

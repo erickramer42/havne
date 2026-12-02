@@ -98,11 +98,6 @@ TestCase {
                         + ") keeps its visibility at " + v)
             }
         }
-    }
-
-    function test_aGaugeIsOneNamedNode_data() { return rowsOfKinds() }
-    function test_aGaugeIsOneNamedNode(data) {
-        const g = gaugeOf(data.kind)
         g.value = 42
         compare(g.Accessible.name, "Test: " + g.valueText + " u")
         g.value = 90

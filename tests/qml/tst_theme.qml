@@ -18,47 +18,24 @@ TestCase {
         verify(Qt.colorEqual(actual, expected), what + ": " + actual + ", expected " + expected)
     }
 
-    function test_linkColor_data() {
+    function test_linkState_data() {
         return [
-            { tag: "ok",           state: "ok",           color: Theme.success },
-            { tag: "quiet",        state: "quiet",        color: Theme.warning },
-            { tag: "refused",      state: "refused",      color: Theme.warning },
-            { tag: "requests",     state: "requests",     color: Theme.warning },
-            { tag: "stopped",      state: "stopped",      color: Theme.warning },
-            { tag: "disconnected", state: "disconnected", color: Theme.textDim },
-            { tag: "fault",        state: "fault",        color: Theme.danger },
-            { tag: "degraded",     state: "degraded",     color: Theme.danger },
-            { tag: "unknown",      state: "a later state", color: Theme.danger },
+            { tag: "ok",           state: "ok",           color: Theme.success, label: "Session active", word: "Live" },
+            { tag: "quiet",        state: "quiet",        color: Theme.warning, label: "Link quiet", word: "Quiet" },
+            { tag: "refused",      state: "refused",      color: Theme.warning, label: "Nothing to read" },
+            { tag: "requests",     state: "requests",     color: Theme.warning, label: "Requests failing", word: "Failing" },
+            { tag: "stopped",      state: "stopped",      color: Theme.warning, label: "Replay stopped", word: "Stopped" },
+            { tag: "disconnected", state: "disconnected", color: Theme.textDim, label: "No session", word: "No session" },
+            { tag: "fault",        state: "fault",        color: Theme.danger, label: "Adapter fault", word: "Fault" },
+            { tag: "degraded",     state: "degraded",     color: Theme.danger, label: "Link degraded", word: "Degraded" },
+            { tag: "unknown",      state: "a later state", color: Theme.danger, label: "Link degraded", word: "Degraded" },
         ]
     }
-    function test_linkColor(data) {
+    function test_linkState(data) {
         sameColor(Theme.linkColor(data.state), data.color, data.state)
-    }
-
-    function test_linkLabel_data() {
-        return [
-            { tag: "ok",           state: "ok",           label: "Session active" },
-            { tag: "quiet",        state: "quiet",        label: "Link quiet" },
-            { tag: "refused",      state: "refused",      label: "Nothing to read" },
-            { tag: "requests",     state: "requests",     label: "Requests failing" },
-            { tag: "stopped",      state: "stopped",      label: "Replay stopped" },
-            { tag: "disconnected", state: "disconnected", label: "No session" },
-            { tag: "fault",        state: "fault",        label: "Adapter fault" },
-            { tag: "degraded",     state: "degraded",     label: "Link degraded" },
-            { tag: "unknown",      state: "a later state", label: "Link degraded" },
-        ]
-    }
-    function test_linkLabel(data) {
         compare(Theme.linkLabel(data.state), data.label)
-    }
-
-    // The one word a tight header shows in the pill
-    function test_linkShortLabel() {
-        const words = { ok: "Live", fault: "Fault", requests: "Failing", quiet: "Quiet",
-                        stopped: "Stopped", disconnected: "No session", degraded: "Degraded",
-                        "a later state": "Degraded" }
-        for (const state of Object.keys(words))
-            compare(Theme.linkShortLabel(state), words[state], state)
+        if (data.word !== undefined)
+            compare(Theme.linkShortLabel(data.state), data.word, data.state)
     }
 
     // The stale age is core's, through the bridge
@@ -69,17 +46,7 @@ TestCase {
         compare(Bridge.valueStaleMs, 3000)
     }
 
-    function test_seriesColorsAreDistinct() {
-        const colors = Theme.seriesColors
-        verify(colors.length > 1)
-        for (let i = 0; i < colors.length; ++i) {
-            for (let j = i + 1; j < colors.length; ++j)
-                verify(!Qt.colorEqual(colors[i], colors[j]),
-                       "series colors " + i + " and " + j + " are both " + colors[i])
-        }
-    }
-
-    // A trace in the danger color would read as an alarm, so in a look no
+    // The series colors differ; a trace in the danger color would read as an alarm, so in a look no
     // series color is a saturated hue within 20 degrees of it (the night
     // palettes are warm by design)
     function test_seriesColorsLeaveOutTheDangerHue_data() {
@@ -87,6 +54,13 @@ TestCase {
     }
     function test_seriesColorsLeaveOutTheDangerHue(data) {
         usePalette(data.name)
+        const colors = Theme.seriesColors
+        verify(colors.length > 1)
+        for (let i = 0; i < colors.length; ++i) {
+            for (let j = i + 1; j < colors.length; ++j)
+                verify(!Qt.colorEqual(colors[i], colors[j]),
+                       "series colors " + i + " and " + j + " are both " + colors[i] + " in " + data.name)
+        }
         const danger = Qt.color(Theme.danger).hsvHue
         for (const c of Theme.seriesColors) {
             const color = Qt.color(c)
@@ -188,9 +162,10 @@ TestCase {
 
     // The label on a primary fill: the page color in a look, the text color
     // at night; a hairline is the outline at 55 % over the surface; two radii
-    function test_textOnPrimaryAndTheHairlinePerPalette_data() {
+    function paletteRows() {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
+    function test_textOnPrimaryAndTheHairlinePerPalette_data() { return paletteRows() }
     function test_textOnPrimaryAndTheHairlinePerPalette(data) {
         usePalette(data.name)
         const night = Theme.nightPalettes.indexOf(data.name) >= 0
@@ -201,14 +176,11 @@ TestCase {
         verify(Math.abs(h.r - mix(o.r, s.r)) < 0.01 && Math.abs(h.g - mix(o.g, s.g)) < 0.01
                && Math.abs(h.b - mix(o.b, s.b)) < 0.01, "hairline is " + Theme.hairline)
     }
-    function test_theRadiiAreFourAndSix() {
-        compare(Theme.radius, 4)
-        compare(Theme.radiusCard, 6)
-    }
 
-    function test_everyThemeDefinesEveryRole_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
+    // Every role defined and opaque; distinct where they must be (the
+    // gauge's zones and what it sits on, the surfaces a panel is read
+    // against); the two stretch roles apart and no series color's twin
+    function test_everyThemeDefinesEveryRole_data() { return paletteRows() }
     function test_everyThemeDefinesEveryRole(data) {
         usePalette(data.name)
         for (const r of roles) {
@@ -216,15 +188,8 @@ TestCase {
             verify(c !== undefined && c !== null, r + " is defined in " + data.name)
             verify(Qt.color(c).a === 1, r + " is opaque in " + data.name)
         }
-    }
-
-    // Distinct where they must be: the gauge's zones and what it sits on,
-    // and the surfaces a panel is read against
-    function test_theRolesAreDistinctWhereTheyMustBe_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
-    function test_theRolesAreDistinctWhereTheyMustBe(data) {
-        usePalette(data.name)
+        compare(Theme.radius, 4)
+        compare(Theme.radiusCard, 6)
         const pairs = [["gaugeValue", "gaugeWarn"], ["gaugeValue", "gaugeDanger"],
                        ["gaugeWarn", "gaugeDanger"], ["surface", "gaugeReadout"],
                        ["surface", "gaugeNeedle"], ["surface", "gaugeTick"],
@@ -234,14 +199,24 @@ TestCase {
         for (const [a, b] of pairs)
             verify(!Qt.colorEqual(Theme[a], Theme[b]), a + " and " + b + " are both " + Theme[a]
                    + " in " + data.name)
+        verify(!Qt.colorEqual(Theme.stretchPull, Theme.stretchCruise), "pull and cruise differ")
+        const sa = Qt.color(Theme.stretchPull), sb = Qt.color(Theme.stretchCruise)
+        const apart = Math.abs(sa.r - sb.r) + Math.abs(sa.g - sb.g) + Math.abs(sa.b - sb.b)
+        verify(apart > 0.25, "pull and cruise are " + apart.toFixed(2) + " apart in " + data.name)
+        for (const c of Theme.seriesColors) {
+            verify(!Qt.colorEqual(Theme.stretchPull, c) && !Qt.colorEqual(Theme.stretchCruise, c),
+                   "a stretch role is a series color in " + data.name)
+        }
     }
 
     // The two night themes are warm: no green or blue in the gauge roles
     // (hue 0 to 60 degrees, red to amber), so they keep a driver's night
-    // vision; the cold-zone info color is warm there too
-    function test_theNightThemesAreWarm_data() {
+    // vision; the cold-zone info color is warm there too; the readout is the
+    // text color, so nothing outshines the text
+    function nightRows() {
         return [{ tag: "nightAmber", name: "nightAmber" }, { tag: "nightRed", name: "nightRed" }]
     }
+    function test_theNightThemesAreWarm_data() { return nightRows() }
     function test_theNightThemesAreWarm(data) {
         usePalette(data.name)
         for (const r of ["primary", "textOnPrimary", "hairline", "text", "textDim", "success", "warning", "danger", "info",
@@ -251,6 +226,8 @@ TestCase {
             const h = Qt.color(Theme[r]).hsvHue * 360
             verify(h >= 0 && h <= 60, r + " is " + Theme[r] + ", hue " + h.toFixed(0) + " in " + data.name)
         }
+        verify(lum(Theme.gaugeReadout) <= lum(Theme.text) + 1e-9, "no brighter than the text")
+        sameColor(Theme.gaugeReadout, Theme.text, "the text color")
     }
 
     // Night Red has one red: danger alone is full red, and success is a
@@ -280,9 +257,7 @@ TestCase {
     // theme: the readouts against the card or panel, the zone
     // colors a readout takes, the page text against the page, the status
     // and cold-zone colors on a panel, and a caption over a secondary fill
-    function test_textContrastIsAtLeast4_5_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
+    function test_textContrastIsAtLeast4_5_data() { return paletteRows() }
     function test_textContrastIsAtLeast4_5(data) {
         usePalette(data.name)
         const rows = [["text", "bg"], ["text", "surface"], ["text", "elevated"],
@@ -320,9 +295,7 @@ TestCase {
     // An alert's band stands off the page and the panel it lies over, 3:1
     // in every theme; at night it is no brighter than the text, since
     // nothing outshines it there
-    function test_alertFillsStandOffTheirPages_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
+    function test_alertFillsStandOffTheirPages_data() { return paletteRows() }
     function test_alertFillsStandOffTheirPages(data) {
         usePalette(data.name)
         for (const fill of ["alertWarnFill", "alertDangerFill"]) {
@@ -336,29 +309,10 @@ TestCase {
         }
     }
 
-    // The two stretch roles tell apart in every theme, and neither is a
-    // series color's twin: a band's edge beside a trace must not read as it
-    function test_theStretchRolesAreTwoAndTellApart_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
-    function test_theStretchRolesAreTwoAndTellApart(data) {
-        usePalette(data.name)
-        verify(!Qt.colorEqual(Theme.stretchPull, Theme.stretchCruise), "pull and cruise differ")
-        const a = Qt.color(Theme.stretchPull), b = Qt.color(Theme.stretchCruise)
-        const apart = Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b)
-        verify(apart > 0.25, "pull and cruise are " + apart.toFixed(2) + " apart in " + data.name)
-        for (const c of Theme.seriesColors) {
-            verify(!Qt.colorEqual(Theme.stretchPull, c) && !Qt.colorEqual(Theme.stretchCruise, c),
-                   "a stretch role is a series color in " + data.name)
-        }
-    }
-
     // The chart traces' palette is the theme's: ten colors a theme, told
     // apart (3:1 against the chart's surface and page, and no two within 38
     // of each other in RGB), warm in the night themes
-    function test_theSeriesPaletteIsPerTheme_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
+    function test_theSeriesPaletteIsPerTheme_data() { return paletteRows() }
     function test_theSeriesPaletteIsPerTheme(data) {
         usePalette(data.name)
         const colors = Theme.seriesColors
@@ -436,16 +390,6 @@ TestCase {
         if (scheme === 0)
             skip("this platform ignores the color scheme override")
         compare(scheme, data.scheme)
-    }
-
-    // At night the readout is the text color, so nothing outshines the text
-    function test_theReadoutIsTheTextAtNight_data() {
-        return [{ tag: "nightAmber", name: "nightAmber" }, { tag: "nightRed", name: "nightRed" }]
-    }
-    function test_theReadoutIsTheTextAtNight(data) {
-        usePalette(data.name)
-        verify(lum(Theme.gaugeReadout) <= lum(Theme.text) + 1e-9, "no brighter than the text")
-        sameColor(Theme.gaugeReadout, Theme.text, "the text color")
     }
 
     Component {
@@ -664,6 +608,9 @@ TestCase {
 
     // The tick follows the schedule with no tap at all
     function test_theTickFollowsTheClock() {
+        verify(Theme.ticker.running, "the timer runs")
+        compare(Theme.ticker.interval, 30000)
+        verify(Theme.ticker.repeat)
         schedule("19:00", "07:00")
         setClock(at(12, 0))
         Theme.ticker.triggered()
@@ -671,11 +618,6 @@ TestCase {
         setClock(at(19, 0))
         Theme.ticker.triggered()
         compare(Theme.nightActive, true)
-    }
-    function test_theTickRuns() {
-        verify(Theme.ticker.running, "the timer runs")
-        compare(Theme.ticker.interval, 30000)
-        verify(Theme.ticker.repeat)
     }
 
     // The app coming back to the front shows the time it is
@@ -742,7 +684,7 @@ TestCase {
                        nightOverride: "", nightOverrideUntil: 0, theme: "" }
         Theme.loadStored(Object.assign(base, over))
     }
-    function test_theOldThemeIsReadOnceAndNeverNeeded() {
+    function test_theLoadReadsTheOldThemeOnceAndClamps() {
         loaded({ theme: "lowGlare" })
         compare(Theme.night, "on")
         compare(Theme.nightStyle, "amber")
@@ -756,8 +698,6 @@ TestCase {
         loaded({ theme: "night", night: "off", nightStyle: "amber", look: "dark" })
         compare(Theme.night, "off")
         compare(Theme.active, "dark")
-    }
-    function test_theLoadClampsAndKeepsTheSchedule() {
         loaded({ night: "nonsense", nightStyle: "nonsense", look: "nonsense", nightFrom: "20:00", nightUntil: "06:00" })
         compare(Theme.night, "off")
         compare(Theme.nightStyle, "amber")
@@ -773,8 +713,6 @@ TestCase {
         compare(Theme.active, "daylight")
         loaded({ look: "nonsense" })
         compare(Theme.look, "dark", "an unknown one is Dark")
-    }
-    function test_anOverrideIsReadBackAndAnExpiredOneDropped() {
         setClock(at(18, 0))
         loaded({ night: "schedule", nightOverride: "on", nightOverrideUntil: at(19, 0).getTime() })
         compare(Theme.nightOverride, "on", "kept across a restart")

@@ -80,10 +80,16 @@ SettingsKit {
         verify(find(page, "profile_default").checked)
     }
 
-    // A DID edit changes did= only; keys typed by hand stay where they were
-    function test_didEditsKeepTheOtherKeys() {
+    // diagnose= (ADR-0037) is a key the mock takes too: it survives the
+    // move from an adapter to the simulated car
+    function test_diagnoseOffCrossesToTheMock() {
         const page = createPage()
         const uri = find(page, "uriField")
+        type(uri, "j2534://V?identify=0&diagnose=0")
+        press(page, "preset_mock")
+        compare(uri.text, "mock://demo?diagnose=0")
+
+        // A DID edit changes did= only; keys typed by hand stay where they were
         const did = find(page, "didField")
         type(uri, "j2534://V?identify=0&profile=uds-generic&did=1E1C")
         compare(did.text, "1E1C")
@@ -94,16 +100,6 @@ SettingsKit {
         press(page, "preset_mock")
         compare(uri.text, "mock://demo?profile=uds-generic",
                 "a new scheme keeps the keys it takes: the mock takes no identify=")
-    }
-
-    // diagnose= (ADR-0037) is a key the mock takes too: it survives the
-    // move from an adapter to the simulated car
-    function test_diagnoseOffCrossesToTheMock() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-        type(uri, "j2534://V?identify=0&diagnose=0")
-        press(page, "preset_mock")
-        compare(uri.text, "mock://demo?diagnose=0")
     }
 
     // The vehicle run sheet's URIs, typed, pass through untouched
@@ -207,26 +203,13 @@ SettingsKit {
 
     // A restart gets back the Record switch. Recording is switched on only
     // after any connect, so no session here records
-    function test_theRecordSwitchComesBack() {
-        let page = createPage()
-        Bridge.recording = true
-        verify(find(page, "recordBox").checked)
-
-        // The page's store writes when the page goes, as at a quit
-        page.destroy()
-        wait(10)
-        Bridge.recording = false   // a fresh bridge starts with it off
-
-        page = createPage()
-        verify(Bridge.recording, "the Record switch comes back")
-        verify(find(page, "recordBox").checked)
-    }
-
     // Keep-awake: on by default; switched off it sets the bridge at once
     // and comes back off; the desktop's words name the computer and the lid
     // (the phone's are Theme.mobile's, which only a phone build reads)
     function test_theKeepAwakeSwitchComesBack() {
         let page = createPage()
+        Bridge.recording = true
+        verify(find(page, "recordBox").checked)
         let box = find(page, "keepAwakeBox")
         verify(Bridge.keepAwake, "on by default")
         verify(box.checked)
@@ -240,8 +223,11 @@ SettingsKit {
         page.destroy()
         wait(10)
         Bridge.keepAwake = true   // a fresh bridge starts with it on
+        Bridge.recording = false   // a fresh bridge starts with it off
 
         page = createPage()
+        verify(Bridge.recording, "the Record switch comes back")
+        verify(find(page, "recordBox").checked)
         verify(!Bridge.keepAwake, "the switch comes back off")
         verify(!find(page, "keepAwakeBox").checked)
         Bridge.keepAwake = true
@@ -323,13 +309,12 @@ SettingsKit {
         sameList(page.connectFromPart.parseRecentUris('["a",3,"",null]', ""), ["a"], "strings only")
         sameList(page.connectFromPart.parseRecentUris('["a","b","c","d","e","f"]', ""), ["a", "b", "c", "d", "e"],
                  "at most five")
-    }
-
-    function test_aFirstRunWithAnOlderUriSeedsTheList() {
+        // A first run with an older URI is seeded from what session/uri holds
+        page.destroy()
+        wait(10)
         stored.setValue("uri", "elm327://COM1?profile=obd2")
         stored.sync()
-        const page = createPage()
-        sameList(page.connectFromPart.recentUris, ["elm327://COM1?profile=obd2"], "what session/uri holds")
+        sameList(createPage().connectFromPart.recentUris, ["elm327://COM1?profile=obd2"], "what session/uri holds")
     }
 
     // Only a connect that succeeded is written, the newest first, and the
@@ -668,17 +653,11 @@ SettingsKit {
         tryVerify(() => { uiStore.sync(); return uiStore.value("driveOrientation", "") === "upright" }, 3000, "and the orientation")
     }
 
-    function test_theDriveViewsSettingsStartAtFourSecondsAndFollow() {
-        const page = createPage()
-        page.open("display")
-        const stored = find(page, "driveSettings")
-        compare(stored.driveHideMs, 4000)
-        compare(stored.driveOrientation, "follow")
-    }
-
     function test_theDriveSettingsAreAPhonesAndTheLockWhereThereIsOne() {
         const page = createPage()
         page.open("display")
+        compare(find(page, "driveSettings").driveHideMs, 4000, "the Drive view's hide starts at four seconds")
+        compare(find(page, "driveSettings").driveOrientation, "follow")
         const row = find(page, "driveHideRow")
         const display = row.parent
         const lock = find(page, "driveOrientationRow")

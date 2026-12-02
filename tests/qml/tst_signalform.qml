@@ -34,7 +34,7 @@ TestCase {
         compare(SignalForm.valuesText({ "0": "Park", "1": "Reverse" }), "0=Park, 1=Reverse")
     }
 
-    function test_aNumberTakesItsKeysAndLeavesTheDefaultsOut() {
+    function test_aDraftTakesItsKeysAndOnlyWhatItsKindNeeds() {
         compare(SignalForm.draft(fields({ name: " Trans Temp ", number: "1e1c", bits: "16" })),
                 { key: "trans_temp", name: "Trans Temp",
                   read: { service: "22", number: "1E1C" }, field: { byte: 0, bits: 16 } })
@@ -45,9 +45,6 @@ TestCase {
                 { key: "trim", name: "Trim", read: { service: "01", number: "06" },
                   field: { byte: 1, bits: 16, bit: 3, order: "le", signed: true },
                   scale: 0.0078125, offset: -40, unit: "%", decimals: 1, group: "fuel" })
-    }
-
-    function test_eachKindTakesItsOwnKeys() {
         compare(SignalForm.draft(fields({ name: "Part", kind: "text", number: "F187", bytes: "",
                                           scale: "2", unit: "x" })),
                 { key: "part", name: "Part", kind: "text", read: { service: "22", number: "F187" },
@@ -58,15 +55,9 @@ TestCase {
                                           signed: true, values: "3=Drive" })),
                 { key: "gear", name: "Gear", kind: "enum", read: { service: "22", number: "D101" },
                   field: { byte: 0, bits: 8 }, values: { "3": "Drive" } }, "never signed")
-    }
-
-    // A typed word stays text, so the loader says which key isn't a number
-    function test_whatIsntANumberStaysAsTyped() {
+        // A typed word stays text, so the loader says which key isn't a number
         compare(SignalForm.draft(fields({ name: "A", number: "D100", byte: "two" })).field.byte, "two")
         compare(SignalForm.draft(fields({ name: "A", number: "D100", byte: "" })).field.byte, "")
-    }
-
-    function test_theModulesEntry() {
         compare(SignalForm.moduleOf(fields({ rx: " 7e9 " })), { rx: "7E9" })
         compare(SignalForm.moduleOf(fields({ rx: "7b8", tx: "7b0" })), { rx: "7B8", tx: "7B0" })
     }
@@ -167,16 +158,13 @@ TestCase {
         compare(SignalForm.keyFor([{ key: "a_b_c", name: "x" }], "a b c", ""), "a_b_c_2")
     }
 
-    function test_aDamagedCopyIsNoFile() {
-        compare(SignalForm.parseFile("{"), null)
-        compare(SignalForm.parseFile("{\"signals\": []}"), null)
-        verify(SignalForm.parseFile(JSON.stringify(SignalForm.emptyFile("V"))) !== null)
-    }
-
     // A file written by hand may leave a signal's ECU out, which the
     // loader reads as the file's first: read so, an edit keeps that ECU
     // and the list names it
     function test_aSignalWithNoEcuReadsTheFilesFirst() {
+        compare(SignalForm.parseFile("{"), null, "a damaged copy is no file")
+        compare(SignalForm.parseFile("{\"signals\": []}"), null)
+        verify(SignalForm.parseFile(JSON.stringify(SignalForm.emptyFile("V"))) !== null)
         const file = SignalForm.parseFile(JSON.stringify({
             havne_signals: 1, name: "By hand", source: { name: "t" },
             ecus: [{ id: "pcm", rx: "7E8" }, { id: "tcm", rx: "7E9" }],
@@ -206,16 +194,13 @@ TestCase {
         compare(f.unit, "kPa")
         compare(f.number, "")
         compare(SignalForm.describe(file, file.signals[1]), "computed from a * 2")
-    }
-
-    // A renamed computed signal takes the place of the one it was, under the
-    // key it had; a new one goes at the end
-    function test_aComputedSaveReplacesTheKeyItWasEditedUnder() {
-        const file = { signals: [{ key: "user.a", name: "A", kind: "computed", expr: "1" },
+        // A renamed computed signal takes the place of the one it was, under
+        // the key it had; a new one goes at the end
+        const pair = { signals: [{ key: "user.a", name: "A", kind: "computed", expr: "1" },
                                  { key: "user.b", name: "B", kind: "computed", expr: "2" }], ecus: [] }
-        const renamed = SignalForm.withComputed(file, { key: "user.c", name: "C", kind: "computed", expr: "3" }, "user.a")
+        const renamed = SignalForm.withComputed(pair, { key: "user.c", name: "C", kind: "computed", expr: "3" }, "user.a")
         compare(renamed.signals.map(s => s.key).join(), "user.c,user.b")
-        const added = SignalForm.withComputed(file, { key: "user.c", name: "C", kind: "computed", expr: "3" }, "")
+        const added = SignalForm.withComputed(pair, { key: "user.c", name: "C", kind: "computed", expr: "3" }, "")
         compare(added.signals.map(s => s.key).join(), "user.a,user.b,user.c")
     }
 
@@ -235,20 +220,17 @@ TestCase {
         return reads[e] || []
     }
 
-    function test_needsAreTheNamesNoOwnKeyNorObd2Has() {
+    function test_needsAreTheNamesNoOwnKeyNorObd2HasAndTheLastReaderTakesItAway() {
         compare(SignalForm.needsOf(["boost", "obd2.baro", "gear", "boost", "gear"], ["boost"]), ["gear"])
         const r = SignalForm.withSaveNeeds(ownWith([did("boost", "Boost", "D100"),
                                                     computed("c", "C", "boost - obd2.baro + gear")]),
                                            names, [])
         compare(r.refused, "")
         compare(r.doc.needs, ["gear"])
-    }
-
-    function test_theLastReaderTakesItsNeedAway() {
         const file = ownWith([did("a", "A", "D100"), computed("c", "C", "a * 2")], 3)
         file.needs = ["gear"]
-        const r = SignalForm.withSaveNeeds(file, names, [])
-        compare(r.doc.needs, undefined, "no reader, no need")
+        const last = SignalForm.withSaveNeeds(file, names, [])
+        compare(last.doc.needs, undefined, "no reader, no need")
         compare(file.needs, ["gear"], "the argument is unchanged")
         compare(SignalForm.withNeeds(file, []).needs, undefined)
         compare(SignalForm.withNeeds(file, ["x"]).needs, ["x"])

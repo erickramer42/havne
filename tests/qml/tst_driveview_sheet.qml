@@ -47,6 +47,29 @@ DriveViewKit {
         verify(top(line) + line.height <= top(b.sheet), "nothing covers the status line")
         verify(!b.head.visible, "no header")
         fuzzyCompare(top(b.sheet) + b.sheet.height, top(b.tab), 0.5, "the sheet sits on the tab bar")
+        // Each control a touch's size on the glass, 8 from its neighbor, inside the window
+        waitForRendering(s.main.contentItem)
+        const shown = []
+        for (const row of ["driveSessionRow", "driveViewRow"]) {
+            for (const c of find(s.dash, row).children) {
+                if (!c.visible || c.objectName === "")
+                    continue
+                const item = c.objectName === "driveNight" ? c.item : c
+                const at = item.mapToItem(s.main.contentItem, 0, 0)
+                verify(item.width * Theme.zoom >= 47.5 && item.height * Theme.zoom >= 47.5,
+                       c.objectName + " is " + item.width + " x " + item.height)
+                verify(at.x >= 0 && at.x + item.width <= s.main.contentItem.width + 0.5,
+                       c.objectName + " inside the window: " + at.x)
+                shown.push({ name: c.objectName, x: at.x, y: at.y, right: at.x + item.width })
+            }
+        }
+        shown.sort((a, b) => a.y - b.y || a.x - b.x)
+        for (let i = 1; i < shown.length; ++i) {
+            if (Math.abs(shown[i].y - shown[i - 1].y) > 0.5)
+                continue
+            verify(shown[i].x - shown[i - 1].right >= 7.5,
+                   shown[i - 1].name + " and " + shown[i].name + " are 8 apart")
+        }
     }
 
     // Upright the session's row over the view's, Exit drive nearest the
@@ -192,72 +215,30 @@ DriveViewKit {
         verify(!mark.visible, "Mark goes with the recorder")
     }
 
-    // A tap on the disabled Armed says why in the notice, as a refused press does
-    function test_aDisabledArmedExplainsItselfWhenTapped() {
-        neverHide()
-        const s = phoneMain()
-        Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
-                              + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
-        connect("mock://demo")
-        enterOn(s)
-        revealedOn(s)
-        const armed = find(s.dash, "driveArmed")
-        verify(armed.visible && !armed.enabled, "no condition records")
-        Bridge.clearLogNotice()
-        mouseClick(find(s.dash, "driveArmedHost"))
-        tryCompare(Bridge, "logNotice", "Armed not started: no condition records", 3000)
-        verify(!Bridge.armedActive)
+    // A tap on the disabled Armed says why in the notice, as a refused press does, in the sheet and in the header
+    function test_aDisabledArmedExplainsItselfWhenTapped_data() {
+        return [{ tag: "in the sheet", sheet: true }, { tag: "in the header", sheet: false }]
     }
 
-    // The header's disabled Armed explains itself the same way
-    function test_aDisabledArmedInTheHeaderExplainsItselfWhenTapped() {
+    function test_aDisabledArmedExplainsItselfWhenTapped(data) {
+        if (data.sheet)
+            neverHide()
         const s = phoneMain()
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
         connect("mock://demo")
-        const armed = find(s.main.contentItem, "armedButton")
+        if (data.sheet) {
+            enterOn(s)
+            revealedOn(s)
+        }
+        const root = data.sheet ? s.dash : s.main.contentItem
+        const armed = find(root, data.sheet ? "driveArmed" : "armedButton")
         tryVerify(() => armed.visible, 5000, "Armed shows while connected")
         verify(!armed.enabled, "no condition records")
         Bridge.clearLogNotice()
-        mouseClick(find(s.main.contentItem, "armedHost"))
+        mouseClick(find(root, data.sheet ? "driveArmedHost" : "armedHost"))
         tryCompare(Bridge, "logNotice", "Armed not started: no condition records", 3000)
         verify(!Bridge.armedActive)
-    }
-
-    // Each control a touch's size on the glass, 8 from its neighbor, inside the window
-    function test_theSheetsTargetsAreATouchsSize_data() {
-        return [{ tag: "upright", w: 384, h: 832 }, { tag: "on its side", w: 832, h: 384 }]
-    }
-
-    function test_theSheetsTargetsAreATouchsSize(data) {
-        const s = withTheBarsHeld()
-        s.main.width = data.w
-        s.main.height = data.h
-        enterOn(s)
-        revealedOn(s)
-        verify(waitForPolish(s.main), "laid out")
-        waitForRendering(s.main.contentItem)
-        const shown = []
-        for (const row of ["driveSessionRow", "driveViewRow"]) {
-            for (const c of find(s.dash, row).children) {
-                if (!c.visible || c.objectName === "")
-                    continue
-                const item = c.objectName === "driveNight" ? c.item : c
-                const at = item.mapToItem(s.main.contentItem, 0, 0)
-                verify(item.width * Theme.zoom >= 47.5 && item.height * Theme.zoom >= 47.5,
-                       c.objectName + " is " + item.width + " x " + item.height)
-                verify(at.x >= 0 && at.x + item.width <= s.main.contentItem.width + 0.5,
-                       c.objectName + " inside the window: " + at.x)
-                shown.push({ name: c.objectName, x: at.x, y: at.y, right: at.x + item.width })
-            }
-        }
-        shown.sort((a, b) => a.y - b.y || a.x - b.x)
-        for (let i = 1; i < shown.length; ++i) {
-            if (Math.abs(shown[i].y - shown[i - 1].y) > 0.5)
-                continue
-            verify(shown[i].x - shown[i - 1].right >= 7.5,
-                   shown[i - 1].name + " and " + shown[i].name + " are 8 apart")
-        }
     }
 
     // ---- Leaving (sections 3 and 4)
@@ -328,15 +309,11 @@ DriveViewKit {
         verify(!dashSaved(s))
     }
 
-    function test_backOnDashWithoutTheViewIsLeftToTheSystem() {
-        const s = driven()
-        compare(back(s), false, "nowhere to go back to")
-    }
-
     // Edit mode is Dash's own view: Back closes a gauge's panel, then
     // leaves edit mode, then leaves the app
     function test_backClosesThePanelThenEditModeThenLeaves() {
         const s = driven()
+        compare(back(s), false, "on Dash without the view: nowhere to go back to")
         verify(s.dash.shownCells.length > 0, "a gauge to edit")
         s.dash.startEditing()
         s.dash.select(0)

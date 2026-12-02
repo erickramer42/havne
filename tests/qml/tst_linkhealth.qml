@@ -127,35 +127,30 @@ TestCase {
     function test_disconnected() {
         const main = createMain()
         checkSurfaces(main, "disconnected", "")
-    }
-
-    function test_ok() {
-        const main = createMain()
         connect("mock://demo")
         checkSurfaces(main, "ok", "")
         wait(300)   // a few health polls: a healthy mock session stays ok
         checkSurfaces(main, "ok", "")
     }
 
-    function test_quiet() {
-        requireFake()
-        Harness.armFakeKnob("ECUIO_FAKE_READ_STATUS", "9")   // ERR_TIMEOUT
-        const main = createMain()
-        connect(fakeUri("?profile=raw&filter=0x7E8"))
-        tryCompare(Bridge, "linkState", "quiet", 5000)
-        checkSurfaces(main, "quiet", "Vehicle not responding: quiet bus; check the ignition")
-        verify(activityLog(main).includes("Link: vehicle not responding"), "quiet log line")
+    function test_aReadThatFailsIsQuietOrAFault_data() {
+        return [{ tag: "quiet", status: "9", episodes: false,   // ERR_TIMEOUT
+                  banner: "Vehicle not responding: quiet bus; check the ignition",
+                  log: "Link: vehicle not responding" },
+                { tag: "fault", status: "7", episodes: true,   // ERR_FAILED
+                  banner: "Adapter fault: 1 episode, retrying with backoff",
+                  log: "Link: adapter fault (1 episode(s))" }]
     }
-
-    function test_fault() {
+    function test_aReadThatFailsIsQuietOrAFault(data) {
         requireFake()
-        Harness.armFakeKnob("ECUIO_FAKE_READ_STATUS", "7")   // ERR_FAILED
+        Harness.armFakeKnob("ECUIO_FAKE_READ_STATUS", data.status)
         const main = createMain()
         connect(fakeUri("?profile=raw&filter=0x7E8"))
-        tryCompare(Bridge, "linkState", "fault", 5000)
-        compare(Bridge.errorEpisodes, 1, "one episode while the failure lasts")
-        checkSurfaces(main, "fault", "Adapter fault: 1 episode, retrying with backoff")
-        verify(activityLog(main).includes("Link: adapter fault (1 episode(s))"), "fault log line")
+        tryCompare(Bridge, "linkState", data.tag, 5000)
+        if (data.episodes)
+            compare(Bridge.errorEpisodes, 1, "one episode while the failure lasts")
+        checkSurfaces(main, data.tag, data.banner)
+        verify(activityLog(main).includes(data.log), data.tag + " log line")
     }
 
     // A bare j2534:// URI runs the obd2 scheduler, which writes every cycle

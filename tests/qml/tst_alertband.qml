@@ -86,12 +86,6 @@ TestCase {
         verify(Qt.colorEqual(actual, expected), what + ": " + actual + ", expected " + expected)
     }
 
-    function test_noAlertShowsNoBand() {
-        const t = made([row("a", "warning"), row("b", "danger")])
-        verify(!t.band.shown, "nothing is ON")
-        verify(!t.band.visible, "and nothing is drawn")
-    }
-
     function test_dangerStandsAboveWarningThenTheNewest() {
         const t = made([row("w1", "warning"), row("d", "danger"), row("w2", "warning")])
         fire(t, 0)
@@ -110,6 +104,8 @@ TestCase {
 
     function test_moreCountsTheOtherAlerts() {
         const t = made([row("a", "warning"), row("b", "warning"), row("c", "danger")])
+        verify(!t.band.shown, "nothing is ON")
+        verify(!t.band.visible, "and nothing is drawn")
         fire(t, 0)
         const more = find(t.band, "alertBandMore")
         verify(!more.visible, "one alert: no count")
@@ -137,6 +133,11 @@ TestCase {
         t.band.recompute()
         verify(!t.band.shown, "gone at 3 s from the firing")
         verify(!timer.running)
+        fire(t, 0)
+        clock += 60000
+        t.band.recompute()
+        verify(t.band.shown, "ON a minute on, still shown")
+        verify(!timer.running, "no floor to wait for while ON")
     }
 
     // A state that turns ON before its row reads live (one change bringing
@@ -156,15 +157,6 @@ TestCase {
         clock += 1000
         off(t, 0)
         verify(t.band.shown, "OFF a second on: inside the floor of the ON it went live in")
-    }
-
-    function test_anAlertStaysWhileOn() {
-        const t = made([row("a", "warning")])
-        fire(t, 0)
-        clock += 60000
-        t.band.recompute()
-        verify(t.band.shown, "ON a minute on, still shown")
-        verify(!find(t.band, "alertFloorTimer").running, "no floor to wait for while ON")
     }
 
     function test_aStaleAlertSaysNothingNewRead() {

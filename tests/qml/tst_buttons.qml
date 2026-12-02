@@ -59,6 +59,16 @@ TestCase {
         verify(Qt.colorEqual(actual, expected), what + ": " + actual + ", expected " + expected)
     }
 
+    function usePalette(name) {
+        const night = Theme.nightPalettes.indexOf(name) >= 0
+        Theme.night = night ? "on" : "off"
+        if (night)
+            Theme.nightStyle = name === "nightRed" ? "red" : "amber"
+        else
+            Theme.look = name
+        return host(0)
+    }
+
     function test_theRanksDrawTheirFills() {
         const h = host(0)
         sameColor(h.secondary.background.color, Theme.elevated, "secondary fill")
@@ -71,6 +81,10 @@ TestCase {
         h.state = true
         sameColor(h.chosen.background.color, Theme.elevatedLight, "a chosen choice's fill")
         sameColor(h.chosen.contentItem.color, Theme.text, "a chosen choice's text")
+        h.quiet.hoverEnabled = true
+        mouseMove(h.quiet, 5, 5)
+        tryVerify(() => h.quiet.hovered)
+        sameColor(h.quiet.background.color, Theme.elevated, "a hovered quiet button")
     }
 
     // The ranks' fills follow the palette: Dark's light primary, Light's
@@ -79,13 +93,7 @@ TestCase {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
     function test_theRanksDrawTheirFillsInEveryPalette(data) {
-        const night = Theme.nightPalettes.indexOf(data.name) >= 0
-        Theme.night = night ? "on" : "off"
-        if (night)
-            Theme.nightStyle = data.name === "nightRed" ? "red" : "amber"
-        else
-            Theme.look = data.name
-        const h = host(0)
+        const h = usePalette(data.name)
         sameColor(h.secondary.background.color, Theme.elevated, "secondary fill")
         sameColor(h.primary.background.color, Theme.primary, "primary fill")
         sameColor(h.primary.contentItem.color, Theme.textOnPrimary, "primary text")
@@ -107,13 +115,7 @@ TestCase {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
     function test_aDisabledPrimaryDrawsAsADisabledSecondary(data) {
-        const night = Theme.nightPalettes.indexOf(data.name) >= 0
-        Theme.night = night ? "on" : "off"
-        if (night)
-            Theme.nightStyle = data.name === "nightRed" ? "red" : "amber"
-        else
-            Theme.look = data.name
-        const h = host(0)
+        const h = usePalette(data.name)
         h.primary.enabled = false
         sameColor(h.primary.background.color, Theme.elevated, "a disabled primary's fill")
         sameColor(h.primary.contentItem.color, Theme.text, "its text")
@@ -127,14 +129,6 @@ TestCase {
         Theme.night = "off"
         Theme.nightStyle = "amber"
         Theme.look = "dark"
-    }
-
-    function test_aQuietButtonFillsOnHover() {
-        const h = host(0)
-        h.quiet.hoverEnabled = true
-        mouseMove(h.quiet, 5, 5)
-        tryVerify(() => h.quiet.hovered)
-        sameColor(h.quiet.background.color, Theme.elevated, "hovered")
     }
 
     function test_aSelectionWinsOverTheOtherRanks() {
@@ -152,6 +146,10 @@ TestCase {
     // is checked while the page's state is, however it is pressed
     function test_aClickOnTheChosenOneLeavesItChosen() {
         const h = host(0)
+        compare(h.chosen.checked, false)
+        mouseClick(h.chosen)
+        compare(h.state, true, "another choice is checked through the page's onClicked")
+        compare(h.chosen.checked, true)
         h.state = true
         mouseClick(h.chosen)
         compare(h.chosen.checked, true)
@@ -159,14 +157,6 @@ TestCase {
         compare(h.chosen.checked, true, "still chosen after a second click")
         h.state = false
         compare(h.chosen.checked, false, "the binding still drives it")
-    }
-
-    function test_aClickOnAnotherChoiceChecksItThroughThePage() {
-        const h = host(0)
-        compare(h.chosen.checked, false)
-        mouseClick(h.chosen)
-        compare(h.state, true, "the page's onClicked ran")
-        compare(h.chosen.checked, true)
     }
 
     function test_everyRankKeepsTheTouchSize() {

@@ -523,10 +523,6 @@ TestCase {
         const half = stubEcu("unasked", "unasked", false)
         half.lists[0].outcome = "answered"
         compare(page.ecuState(half), "Read", "a list read is a read")
-    }
-
-    function test_aModuleNotReadNeverSaysReading() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
         const closed = stubEcu("unasked", "unasked", true)
         compare(page.milText(closed), "Readiness: not asked")
         closed.complete = false
@@ -567,33 +563,18 @@ TestCase {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         readEnhanced(page)
         compare(find(page, "enhancedHeading").text, "Enhanced codes")
-        verify(find(page, "enhancedCode_P0128-00") !== null)
-        verify(find(page, "enhancedCode_U1123-45") !== null)
-        verify(find(page, "enhancedCode_B1A01-1C") !== null)
-    }
-
-    function test_enhanced_codes_two_part_status() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        readEnhanced(page)
-        compare(find(find(page, "enhancedCode_P0128-00"), "enhancedStatus").text, "Not now, history")
-        compare(find(find(page, "enhancedCode_U1123-45"), "enhancedStatus").text, "Not now, pending")
-        compare(find(find(page, "enhancedCode_B1A01-1C"), "enhancedStatus").text, "Active, stored")
-        compare(find(find(page, "enhancedCode_B1A01-1C"), "enhancedNotes").text, "warning lamp requested")
-    }
-
-    function test_enhanced_codes_emissions_mark() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        readEnhanced(page)
-        compare(find(find(page, "enhancedCode_P0301-00"), "enhancedNotes").text,
-                "also an emissions code (stored)")
-        verify(!find(find(page, "enhancedCode_P0128-00"), "enhancedNotes").visible)
-    }
-
-    function test_enhanced_stored_code_matches_the_standard_section() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        readEnhanced(page)
+        const row = key => find(page, "enhancedCode_" + key)
+        verify(row("P0128-00") !== null)
+        verify(row("U1123-45") !== null)
+        verify(row("B1A01-1C") !== null)
+        compare(find(row("P0128-00"), "enhancedStatus").text, "Not now, history")
+        compare(find(row("U1123-45"), "enhancedStatus").text, "Not now, pending")
+        compare(find(row("B1A01-1C"), "enhancedStatus").text, "Active, stored")
+        compare(find(row("B1A01-1C"), "enhancedNotes").text, "warning lamp requested")
+        compare(find(row("P0301-00"), "enhancedNotes").text, "also an emissions code (stored)")
+        verify(!find(row("P0128-00"), "enhancedNotes").visible)
         verify(find(page, "codes_stored").text.indexOf("P0301") >= 0)
-        compare(find(find(page, "enhancedCode_P0301-00"), "enhancedStatus").text, "Not now, stored")
+        compare(find(row("P0301-00"), "enhancedStatus").text, "Not now, stored")
     }
 
     function test_enhanced_status_words_are_stored_pending_history() {

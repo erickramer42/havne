@@ -11,6 +11,12 @@ SettingsKit {
     id: testCase
     name: "SettingsListObdb"
 
+    function newVehiclePage() {
+        const page = createPage()
+        press(page, "vehicleNew")
+        return page
+    }
+
     // An adapter's URI on every platform: havne-cli's ELM327 emulator on
     // loopback (Harness), since the mock and a replay are never kept. A
     // tree with havne-cli fails when it won't start, never skips
@@ -145,8 +151,7 @@ SettingsKit {
     // text, before the connect; one that fails is kept nowhere. The
     // address here is a closed TCP port, an adapter's on every platform
     function test_aListConnectFillsTheFieldWithTheProfileItReads() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "D100", true))
         const field = find(page, "uriField")
         field.text = "mock://other"
@@ -184,8 +189,7 @@ SettingsKit {
     // address without it, so each connect adds the set of the vehicle
     // picked then, and another vehicle reads its own
     function test_aListConnectOnAnAdapterReadsTheVehiclesSetAndKeepsTheRowsAddress() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
         const uri = emulatorUri()
         const composed = uri + "?profile=" + page.picksPart.together.profile
@@ -223,8 +227,7 @@ SettingsKit {
     // The recent list keeps the row's address too; an address typed
     // after it is kept as typed
     function test_aListConnectKeepsTheRowsAddressInTheRecentList() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
         const uri = emulatorUri()
         find(page, "uriField").text = ""
@@ -245,8 +248,7 @@ SettingsKit {
     // reads it for a vehicle that picks the plugin; for another it drops
     // the profile, so the plugin is never remembered as that vehicle's
     function test_aRowNamingAPluginReadsItOnlyForAVehicleThatPicksIt() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
         const uri = emulatorUri()
         const composed = uri + "?profile=plugin.plus.base"
@@ -370,8 +372,7 @@ SettingsKit {
     }
 
     function test_anObdbSetDiscardedIsNotKept() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         page.open("signals")
         verify(obdbRead(page, ""))
         verify(find(page, "obdbReport").visible)
@@ -447,8 +448,7 @@ SettingsKit {
     // VIN's year fills the field and names no variant; one that isn't a
     // year is refused, and the set waits for another
     function test_theObdbYearComesFromAVin() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         page.open("signals")
         compare(page.importPart.obdbVinYear(), 0)
         find(page, "vinLookupField").text = "1FAFAKE10M0000001"
@@ -494,33 +494,12 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.vehicle-1-obdb.base"], "a VIN's year names no variant")
     }
 
-    // A model year typed digit by digit refuses nothing until its fourth
-    // digit or the field's end, and meanwhile no report waits to be kept
-    function test_aModelYearTypedIsJudgedWhole() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(obdbRead(page, "2019"))
-        const field = find(page, "obdbYearField")
-        field.text = ""
-        for (const t of ["2", "20", "202"]) {
-            field.text = t
-            compare(find(page, "signalProblem").text, "", t + " is a year on its way")
-            verify(!find(page, "obdbReport").visible, "no report waits beside " + t)
-            verify(!find(page, "obdbKeep").visible, "nor Keep")
-        }
-        field.editingFinished()
-        compare(find(page, "signalProblem").text, "A model year is 1980 to 2039, or empty for none")
-        field.text = "2021"
-        compare(find(page, "signalProblem").text, "")
-        compare(page.importPart.obdbReport.year, 2021)
-    }
-
     // The year in the field is the waiting set's: it goes with a discard
-    // and with the vehicle, so one vehicle's year never converts another's
+    // and with the vehicle, so one vehicle's year never converts another's;
+    // a year typed digit by digit refuses nothing until its fourth digit or
+    // the field's end, and meanwhile no report waits to be kept
     function test_theObdbYearGoesWithItsSet() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         page.open("signals")
         find(page, "vinLookupField").text = "1FAFAKE10M0000001"
         verify(obdbRead(page, ""))
@@ -537,12 +516,26 @@ SettingsKit {
         compare(find(page, "obdbYearField").text, "", "the last vehicle's year isn't this one's")
         verify(obdbRead(page, ""))
         compare(page.importPart.obdbReport.year, 0)
+
+        verify(obdbRead(page, "2019"))
+        const field = find(page, "obdbYearField")
+        field.text = ""
+        for (const t of ["2", "20", "202"]) {
+            field.text = t
+            compare(find(page, "signalProblem").text, "", t + " is a year on its way")
+            verify(!find(page, "obdbReport").visible, "no report waits beside " + t)
+            verify(!find(page, "obdbKeep").visible, "nor Keep")
+        }
+        field.editingFinished()
+        compare(find(page, "signalProblem").text, "A model year is 1980 to 2039, or empty for none")
+        field.text = "2021"
+        compare(find(page, "signalProblem").text, "")
+        compare(page.importPart.obdbReport.year, 2021)
     }
 
     // A long report shows a list's first rows and counts the rest
     function test_aLongObdbReportCountsWhatItDoesNotShow() {
-        const page = createPage()
-        press(page, "vehicleNew")
+        const page = newVehiclePage()
         const commands = [{ hdr: "7E0", rax: "7E8", cmd: { "22": "D100" }, freq: 1,
                             signals: [{ id: "KEPT", name: "Kept", fmt: { len: 8, unit: "scalar" } }] }]
         for (let i = 0; i < 120; ++i)

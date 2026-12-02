@@ -129,19 +129,16 @@ TestCase {
     }
 
     // The session card names a plugin's profile by the plugin's name
-    function test_theSessionsProfileIsAPluginsName() {
+    function test_theSessionDetailNamesTheVehicleAndPlugin() {
         const page = createPage(1280, 720)
         page.profileNames = { "plugin.daily-extras.base": "Daily driver extras" }
         compare(page.profileOf("elm327://COM3?profile=plugin.daily-extras.base"), "Daily driver extras")
         compare(page.profileOf("elm327://COM3?poll=0C&profile=raw"), "raw", "any other by its own")
         compare(page.profileOf("elm327://COM3?profile=plugin.gone.base"), "plugin.gone.base")
         compare(page.profileOf("mock://demo"), "default")
-    }
 
-    // A plugin's session reads as the vehicle then the plugin; any other
-    // keeps "Profile X" and the vehicle after it
-    function test_theSessionDetailNamesTheVehicleAndPlugin() {
-        const page = createPage(1280, 720)
+        // A plugin's session reads as the vehicle then the plugin; any other
+        // keeps "Profile X" and the vehicle after it
         const card = find(page, "homeSession")
         const detail = find(card, "homeSessionDetail")
         page.profileNames = { "mock": "Daily driver extras" }

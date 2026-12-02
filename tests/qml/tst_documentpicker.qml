@@ -65,11 +65,39 @@ TestCase {
         return s
     }
 
-    function test_theDesktopUsesQtsDialog() {
+    // A desktop dialog opens Qt's FileDialog, and its answer (an open's, a
+    // save's with its filter) is the dialog's
+    function test_theDesktopUsesQtsDialogs() {
         verify(!DocumentPicker.available, "the system's picker is Android's")
         const d = createTemporaryObject(plainComponent, testCase)
         verify(d)
         verify(!d.usePicker, "a desktop dialog opens Qt's FileDialog")
+        let accepted = 0
+        let rejected = 0
+        d.accepted.connect(() => accepted++)
+        d.rejected.connect(() => rejected++)
+        // A file that exists: Qt's dialog refuses one that doesn't
+        const url = Harness.writeScratchFile("qt-dialog (1).json", "{}")
+        d.fileDialog.selectedFile = url
+        d.fileDialog.accepted()
+        compare(accepted, 1)
+        compare(d.selectedFile, url, "the dialog's pick")
+        compare(d.selectedName, "qt-dialog (1).json")
+        d.fileDialog.rejected()
+        compare(rejected, 1)
+        compare(accepted, 1, "a cancel accepts nothing")
+        const save = createTemporaryObject(plainSaveComponent, testCase)
+        verify(save)
+        verify(!save.usePicker)
+        let saved = 0
+        save.accepted.connect(() => saved++)
+        const target = Harness.writeScratchFile("qt-save.json", "{}")
+        save.fileDialog.selectedFile = target
+        save.fileDialog.accepted()
+        compare(saved, 1)
+        compare(save.selectedFile, target)
+        compare(save.selectedName, "qt-save.json")
+        compare(save.selectedNameFilter.index, save.fileDialog.selectedNameFilter.index)
     }
 
     function test_aPickReachesTheDialogWithItsUrlAsItCame() {
@@ -83,11 +111,7 @@ TestCase {
         compare(s.d.selectedFile, Qt.url(providerUri), "the URI as it came")
         compare(s.d.selectedName, "name (1).json", "the picker's name for it")
         compare(s.d.request, 0, "answered")
-    }
-
-    // Downloads names a document by an id: the provider's name is the one shown
-    function test_theProvidersNameIsShownAndTheUrlsLastPartWithoutOne() {
-        const s = spied()
+        // Downloads names a document by an id: the provider's name is the one shown
         s.d.open()
         DocumentPicker.deliver(s.d.request, ok,
                                "content://com.android.providers.downloads.documents/document/msf%3A1000000034",
@@ -108,14 +132,10 @@ TestCase {
         compare(s.accepted, 1, "no second accept")
         compare(s.failed, [])
         compare(s.d.selectedFile, Qt.url(providerUri), "the last pick stays as it was")
-    }
-
-    function test_aPickerThatReturnsNoDocumentSaysSo() {
-        const s = spied()
         s.d.open()
         DocumentPicker.deliver(s.d.request, ok, "", "")
         compare(s.failed, ["The picker returned no document"])
-        compare(s.accepted, 0)
+        compare(s.accepted, 1, "a pick with no document accepts nothing")
     }
 
     // Two pages each hold an importDialog: an answer is the asking dialog's alone
@@ -203,39 +223,6 @@ TestCase {
         compare(DocumentPicker.requestOfCode(DocumentPicker.requestCodeOf(newer)), 0, "answered: no pick under way")
     }
 
-    // Elsewhere the dialog is Qt's FileDialog, and its answer is the dialog's
-    function test_qtsDialogsAnswerIsTheDialogs() {
-        const d = createTemporaryObject(plainComponent, testCase)
-        verify(d)
-        let accepted = 0
-        let rejected = 0
-        d.accepted.connect(() => accepted++)
-        d.rejected.connect(() => rejected++)
-        // A file that exists: Qt's dialog refuses one that doesn't
-        const url = Harness.writeScratchFile("qt-dialog (1).json", "{}")
-        d.fileDialog.selectedFile = url
-        d.fileDialog.accepted()
-        compare(accepted, 1)
-        compare(d.selectedFile, url, "the dialog's pick")
-        compare(d.selectedName, "qt-dialog (1).json")
-        d.fileDialog.rejected()
-        compare(rejected, 1)
-        compare(accepted, 1, "a cancel accepts nothing")
-    }
-
-    // A failure that can't start is the newest pick's alone: an older
-    // dialog's queued words are dropped
-    function test_aStaleFailureIsDropped() {
-        DocumentPicker.setPickerForTesting(false)
-        const a = spied()
-        const b = spied()
-        a.d.open()
-        b.d.open()
-        tryVerify(() => b.failed.length === 1)
-        wait(0)
-        compare(a.failed, [], "the older pick's words are dropped")
-    }
-
     // A dialog gone with its pick out: the next dialog's pick starts and is
     // answered, and the gone one's late answer reaches no one
     function test_aDialogGoneWithItsPickOutHoldsNothingUp() {
@@ -254,19 +241,6 @@ TestCase {
         DocumentPicker.deliver(request, ok, providerUri, "late.json")
         compare(pickedSpy.count, 1, "the late answer is dropped")
         compare(s.accepted, 1)
-    }
-
-    // Off Android with no stand-in, a pick fails in words; they come after
-    // open() has the request, so the dialog takes them
-    function test_aPickThatCantStartSaysWhyToTheDialog() {
-        DocumentPicker.setPickerForTesting(false)
-        const s = spied()
-        s.d.open()
-        verify(s.d.request > 0)
-        compare(s.failed, [], "not before the dialog knows its request")
-        tryVerify(() => s.failed.length === 1)
-        compare(s.failed[0], "This build has no document picker")
-        compare(s.d.request, 0)
     }
 
     // A save's dialog and a tally of its answers
@@ -334,19 +308,16 @@ TestCase {
                 "a name the page set before the open")
     }
 
-    function test_aSavesTypeFollowsItsSuffix() {
+    function test_aSaveAsksThePlatformsTypeForItsSuffix() {
         compare(DocumentPicker.mimeTypeOf("json"), "application/json")
         compare(DocumentPicker.mimeTypeOf("JSON"), "application/json")
         compare(DocumentPicker.mimeTypeOf("csv"), "text/csv")
         compare(DocumentPicker.mimeTypeOf("txt"), "text/plain")
         compare(DocumentPicker.mimeTypeOf("pcapng"), "application/octet-stream")
         compare(DocumentPicker.mimeTypeOf(""), "application/octet-stream")
-    }
-
-    // A save asks the platform's own type for its suffix, so the picker
-    // offers the documents of that suffix to replace; with none named, the
-    // app's own
-    function test_aSaveAsksThePlatformsTypeForItsSuffix() {
+        // A save asks the platform's own type for its suffix, so the picker
+        // offers the documents of that suffix to replace; with none named, the
+        // app's own
         DocumentPicker.setPlatformTypesForTesting({ csv: "text/comma-separated-values" })
         compare(DocumentPicker.saveTypeOf("csv"), "text/comma-separated-values")
         compare(DocumentPicker.saveTypeOf("CSV"), "text/comma-separated-values")
@@ -406,31 +377,22 @@ TestCase {
     }
 
     // The verdict is noted under the name the save opens the document by: a
-    // refused save on the dialog's own URL takes it
-    function test_aRefusedSaveTakesItsPicksVerdict() {
-        const uri = "content://com.android.externalstorage.documents/document/"
-                    + "primary%3ADownload%2Fa%20(1).json"
-        const s = saving()
-        s.d.open()
-        DocumentPicker.deliver(s.d.request, ok, uri, "a (1).json",
-                               DocumentPicker.launchedMsForTesting() + 50)
-        compare(DocumentPicker.verdictOfForTesting(uri), 1, "made by the pick")
-        verify(!Bridge.saveLayoutFile("", s.d.selectedFile).ok)
-        compare(DocumentPicker.verdictOfForTesting(uri), 0, "the save took it")
+    // refused save on the dialog's own URL takes it, also for a URI Qt's URL
+    // writes back another way (lower-case hex, an unreserved letter encoded)
+    function test_aRefusedSaveTakesItsPicksVerdict_data() {
+        return [{ tag: "as it came", name: "a (1).json",
+                  uri: "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fa%20(1).json" },
+                { tag: "written back another way", name: "Ab.json",
+                  uri: "content://com.android.externalstorage.documents/document/primary%3aDownload%2F%41b.json" }]
     }
-
-    // A URI Qt's URL writes back another way (lower-case hex, an unreserved
-    // letter encoded): the verdict is still the save's to take
-    function test_aVerdictIsKeyedAsTheSaveNamesTheDocument() {
-        const uri = "content://com.android.externalstorage.documents/document/"
-                    + "primary%3aDownload%2F%41b.json"
+    function test_aRefusedSaveTakesItsPicksVerdict(data) {
         const s = saving()
         s.d.open()
-        DocumentPicker.deliver(s.d.request, ok, uri, "Ab.json",
+        DocumentPicker.deliver(s.d.request, ok, data.uri, data.name,
                                DocumentPicker.launchedMsForTesting() + 50)
-        compare(DocumentPicker.verdictOfForTesting(uri), 1, "made by the pick")
+        compare(DocumentPicker.verdictOfForTesting(data.uri), 1, "made by the pick")
         verify(!Bridge.saveLayoutFile("", s.d.selectedFile).ok)
-        compare(DocumentPicker.verdictOfForTesting(uri), 0, "the save took it")
+        compare(DocumentPicker.verdictOfForTesting(data.uri), 0, "the save took it")
     }
 
     // A refused save pick writes nothing: no answer, no verdict
@@ -461,28 +423,28 @@ TestCase {
         compare(s.accepted, 1)
     }
 
-    function test_aSavePickThatCantStartSaysWhy() {
+    // Off Android with no stand-in, a pick fails in words; they come after
+    // open() has the request, so the dialog takes them; a failure that can't
+    // start is the newest pick's alone: an older dialog's queued words are dropped
+    function test_aPickThatCantStartSaysWhyToTheDialog() {
         DocumentPicker.setPickerForTesting(false)
-        const s = saving()
+        const s = spied()
         s.d.open()
+        verify(s.d.request > 0)
+        compare(s.failed, [], "not before the dialog knows its request")
         tryVerify(() => s.failed.length === 1)
         compare(s.failed[0], "This build has no document picker")
-    }
-
-    // Elsewhere the save is Qt's FileDialog: its answer and filter are the
-    // dialog's
-    function test_qtsSaveDialogsAnswerIsTheDialogs() {
-        const d = createTemporaryObject(plainSaveComponent, testCase)
-        verify(d)
-        verify(!d.usePicker)
-        let accepted = 0
-        d.accepted.connect(() => accepted++)
-        const url = Harness.writeScratchFile("qt-save.json", "{}")
-        d.fileDialog.selectedFile = url
-        d.fileDialog.accepted()
-        compare(accepted, 1)
-        compare(d.selectedFile, url)
-        compare(d.selectedName, "qt-save.json")
-        compare(d.selectedNameFilter.index, d.fileDialog.selectedNameFilter.index)
+        compare(s.d.request, 0)
+        const save = saving()
+        save.d.open()
+        tryVerify(() => save.failed.length === 1)
+        compare(save.failed[0], "This build has no document picker")
+        const a = spied()
+        const b = spied()
+        a.d.open()
+        b.d.open()
+        tryVerify(() => b.failed.length === 1)
+        wait(0)
+        compare(a.failed, [], "the older pick's words are dropped")
     }
 }

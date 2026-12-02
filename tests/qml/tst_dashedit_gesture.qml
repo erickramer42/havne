@@ -415,7 +415,9 @@ DashEditKit {
 
     function test_copyAndPasteAfterACell() {
         const a = cellOf("A", "digital")
-        const page = pageOf({}, docOf([a, cellOf("B")]))
+        const d = docOf([a, cellOf("B")])
+        d.pages.push({ name: "P2", cells: [] })
+        const page = pageOf({}, d)
         page.startEditing()
         verify(!find(page, "dashPasteCell_0").visible, "nothing to paste yet")
         press(find(page, "dashCell_0_0"))
@@ -431,17 +433,17 @@ DashEditKit {
         page.select(1)
         type(find(page, "panelLabel"), "Copy")
         compare(labels(page), ["A", "Copy", "B"], "the pasted cell is its own")
-    }
 
-    function test_theSlotKeepsWhatWasCopied() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        click(page, "panelCopy")
+        page.select(0)
         type(find(page, "panelLabel"), "Changed")
-        compare(labels(page), ["Changed", "B"])
+        compare(labels(page), ["Changed", "Copy", "B"])
         click(page, "dashPasteCell_0")
-        compare(labels(page), ["Changed", "B", "A"], "Paste appends what was copied")
+        compare(labels(page), ["Changed", "Copy", "B", "A"], "Paste appends what was copied")
+
+        page.goTo(1)
+        tryCompare(page, "pageIndex", 1)
+        click(page, "dashPasteCell_1")
+        compare(page.doc.pages[1].cells.map(c => c.label), ["A"], "the slot survives a page change")
     }
 
     function test_pasteOutsideEditModeThroughTheMenu() {
@@ -452,19 +454,6 @@ DashEditKit {
         click(page, "panelPaste")
         compare(labels(page), ["A", "A", "B"])
         compare(page.editing, false)
-    }
-
-    function test_theSlotSurvivesAPageChange() {
-        const d = docOf([cellOf("A")])
-        d.pages.push({ name: "P2", cells: [] })
-        const page = pageOf({}, d)
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
-        click(page, "panelCopy")
-        page.goTo(1)
-        tryCompare(page, "pageIndex", 1)
-        click(page, "dashPasteCell_1")
-        compare(page.doc.pages[1].cells.map(c => c.label), ["A"])
     }
 
     function test_aFullPageRefusesAPaste() {
@@ -548,19 +537,12 @@ DashEditKit {
         verify(hint.text.startsWith("Click a gauge to change it"))
         press(find(page, "dashCell_0_0"))
         verify(!hint.visible, "a panel is open")
-    }
-
-    // The panel's head draws the cell it edits, live
-    function test_thePanelShowsTheCellItEdits() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
         const preview = find(page, "panelPreview")
         verify(preview.visible)
         compare(preview.kind, "analog")
         compare(preview.to, find(page, "dashCell_0_0").to)
         type(find(page, "panelTo"), "5000")
-        compare(preview.to, 5000, "follows an edit")
+        compare(preview.to, 5000, "the panel's head follows an edit")
     }
 
     // Close takes the page back to the cell the panel edited

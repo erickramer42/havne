@@ -120,17 +120,6 @@ DashEditKit {
         compare(page.historyPart.redoWords, "changed A's label")
     }
 
-    function test_aNewStepClearsRedo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
-        page.editsPart.removeCell(0)
-        page.historyPart.undo()
-        verify(page.historyPart.canRedo)
-        page.editsPart.removeCell(1)
-        verify(!page.historyPart.canRedo, "a new step after an undo")
-        compare(labels(page), ["A", "C", "T"])
-    }
-
     // A SpinBox stepped is one undo; another cell, quiet past the group's
     // time or a typed field's commits end the run
     function test_aRunOfStepsIsOneUndo() {
@@ -236,11 +225,8 @@ DashEditKit {
         compare(page.historyPart.undoLine, "")
         page.visible = true
         verify(!page.historyPart.canUndo, "and still none when it comes back")
-    }
 
-    // Edit mode stays open while the page is hidden, so its history does too
-    function test_leavingTheDashboardMidEditKeepsTheHistory() {
-        const page = storedPageOf({}, twoPages())
+        // Edit mode stays open while the page is hidden, so its history does too
         page.startEditing()
         page.select(0)
         click(page, "panelLater")
@@ -280,6 +266,10 @@ DashEditKit {
         compare(DashboardBook.serialize(page.doc), builtIn, "the built-in layout shows")
         page.historyPart.redo()
         compare(storedText(page), DashboardBook.serialize(page.doc), "the change stored again")
+        page.historyPart.undo()
+        verify(page.historyPart.canRedo)
+        page.editsPart.removeCell(1)
+        verify(!page.historyPart.canRedo, "a new step after an undo")
     }
 
     // The cell panel follows its cell through an undo, and closes rather
@@ -481,17 +471,7 @@ DashEditKit {
         compare(redo.Accessible.name, "Redo: removed A")
         compare(find(page, "dashAdd").text, "Add gauge")
 
-        const narrow = storedPageOf({ form: "phone", width: 384, height: 832 }, twoPages())
-        narrow.startEditing()
-        const add = find(narrow, "dashAdd")
-        compare(add.text, "Add")
-        compare(add.Accessible.name, "Add a gauge")
-    }
-
-    // Paste is the "+" cell's second half while a copy exists, and appends
-    function test_pasteIsInThePlusCell() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        // Paste is the "+" cell's second half while a copy exists, and appends
         verify(!findChild(page, "dashPaste"), "not on the bar")
         const box = find(page, "dashAddCellBox_0")
         const plus = find(page, "dashAddCell_0")
@@ -507,6 +487,12 @@ DashEditKit {
         click(page, "dashPasteCell_0")
         compare(labels(page), ["A", "B", "C", "T", "A"], "appended")
         compare(page.historyPart.undoWords, "pasted A")
+
+        const narrow = storedPageOf({ form: "phone", width: 384, height: 832 }, twoPages())
+        narrow.startEditing()
+        const add = find(narrow, "dashAdd")
+        compare(add.text, "Add")
+        compare(add.Accessible.name, "Add a gauge")
     }
 
     // ---- The desktop edits the phone's layout (B1)

@@ -97,15 +97,11 @@ TestCase {
         verify(small.field.height >= Theme.touchTarget, "at the theme's own target: " + small.field.height)
         const phone = host(48)
         verify(phone.field.height >= 48, "a page that asks for 48: " + phone.field.height)
+        small.field.enabled = false
+        compare(small.field.opacity, 0.45, "a disabled field is dimmed")
     }
 
-    function test_aDisabledFieldIsDimmed() {
-        const h = host(0)
-        h.field.enabled = false
-        compare(h.field.opacity, 0.45)
-    }
-
-    function test_aCheckBoxIndicatorIsDrawnFromItsState() {
+    function test_aCheckBoxDrawsItsStateAndItsKeyboardRing() {
         const h = host(0)
         const ind = h.box.indicator
         compare(ind.width, 20)
@@ -117,12 +113,9 @@ TestCase {
         sameColor(ind.color, Theme.primary, "checked fill")
         compare(ind.children[0].visible, true, "the mark")
         sameColor(ind.children[0].data[0].strokeColor, Theme.textOnPrimary, "the mark's color")
-    }
-
-    // The ring follows the keyboard focus, as a button's does; a pointer
-    // click leaves it off
-    function test_aCheckBoxShowsAFocusRingForTheKeyboardOnly() {
-        const h = host(0)
+        h.box.checked = false
+        // The ring follows the keyboard focus, as a button's does; a pointer
+        // click leaves it off
         compare(h.box.indicator.border.width, 1)
         sameColor(h.box.indicator.border.color, Theme.outline, "at rest")
         h.box.forceActiveFocus(Qt.TabFocusReason)
@@ -137,10 +130,6 @@ TestCase {
         const h = host(0)
         verify(h.bare.width >= Theme.touchTarget, "bare width " + h.bare.width)
         verify(h.box.width > 0 && h.box.contentItem.text !== "", "a box with text keeps its own")
-    }
-
-    function test_aClickTogglesTheBoxAndItsRowOfTextIsTheTargetToo() {
-        const h = host(0)
         mouseClick(h.box, h.box.width - 4, h.box.height / 2)
         compare(h.box.checked, true, "a click on the text")
         mouseClick(h.box, 10, h.box.height / 2)
