@@ -794,3 +794,8 @@ same date): `manylinux_2_35_x86_64` on Ubuntu 22.04, and
 Note of 2026-12-01: `QueueTest.AReplayThatDropsFramesStillEnds` and
 `.ALoopingReplayEndsOnlyAtTheClose` are the two parts of
 `.AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose`.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`CoreTest.WorkersAllocateNothingPerFrameIntoQueues` is part of
+`CoreTest.WorkersAllocateNothingPerFrame`.

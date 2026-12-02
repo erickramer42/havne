@@ -41,112 +41,48 @@ Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
 
 } // namespace
 
-/* A wait until a time ends at a stop within a piece: a second's wait
- * stopped 20 ms in returns long before the second (judged against half
- * of it, which load stretches only toward the stop), and one never
- * stopped waits it out, never ending early */
 TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
 {
-    ecuio_precise_wait w;
-    std::atomic<bool> stop{false};
-    const auto from = std::chrono::steady_clock::now();
-    std::thread stopper([&stop] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        stop.store(true);
-    });
-    const bool stopped = w.sleep_until(from + std::chrono::seconds(1), stop);
-    const auto took = std::chrono::steady_clock::now() - from;
-    stopper.join();
-    EXPECT_TRUE(stopped);
-    EXPECT_LT(took, std::chrono::milliseconds(500))
-        << "the stop waited the second out";
+    {
+        SCOPED_TRACE("a precise wait until ends at a stop");
+        ecuio_precise_wait w;
+        std::atomic<bool> stop{false};
+        const auto from = std::chrono::steady_clock::now();
+        std::thread stopper([&stop] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            stop.store(true);
+        });
+        const bool stopped =
+            w.sleep_until(from + std::chrono::seconds(1), stop);
+        const auto took = std::chrono::steady_clock::now() - from;
+        stopper.join();
+        EXPECT_TRUE(stopped);
+        EXPECT_LT(took, std::chrono::milliseconds(500))
+            << "the stop waited the second out";
 
-    std::atomic<bool> never{false};
-    const auto start = std::chrono::steady_clock::now();
-    EXPECT_FALSE(w.sleep_until(start + std::chrono::milliseconds(50), never));
-    EXPECT_GE(std::chrono::steady_clock::now() - start,
-              std::chrono::milliseconds(50))
-        << "a wait ended early";
-    EXPECT_TRUE(w.sleep_until(start, stop))
-        << "a stop already set ends it at once";
-}
-
-/* Where the flag is refused (built here by asking for none), the wait is
- * a plain sleep: at the system's step, never shorter than asked, and
- * nothing for a wait of nothing */
-TEST(CoreTest, APreciseWaitsFallbackNeverEndsEarly)
-{
-    ecuio_precise_wait w(false);
-    EXPECT_FALSE(w.high_resolution());
-    const Waited got = wait_n(w, std::chrono::milliseconds(2), 5);
-    EXPECT_GE(got.shortest_us, 2000) << "a wait ended early";
-    RecordProperty("mean_us", static_cast<int>(got.mean_us));
-    const auto from = std::chrono::steady_clock::now();
-    w.sleep_for(std::chrono::microseconds(0));
-    w.sleep_for(std::chrono::microseconds(-5));
-    EXPECT_LT(std::chrono::steady_clock::now() - from,
-              std::chrono::milliseconds(1));
-}
-
-TEST(CoreTest, ClockNeverGoesBackAndKeepsPace)
-{
-    uint64_t last = ecuio_clock_us();
-    uint64_t slept = ecuio_clock_slept_us();
-    for (int i = 0; i < 10000; ++i) {
-        const uint64_t now = ecuio_clock_us();
-        ASSERT_GE(now, last);
-        last = now;
-        const uint64_t s = ecuio_clock_slept_us();
-        ASSERT_GE(s, slept);
-        slept = s;
+        std::atomic<bool> never{false};
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_FALSE(
+            w.sleep_until(start + std::chrono::milliseconds(50), never));
+        EXPECT_GE(std::chrono::steady_clock::now() - start,
+                  std::chrono::milliseconds(50))
+            << "a wait ended early";
+        EXPECT_TRUE(w.sleep_until(start, stop))
+            << "a stop already set ends it at once";
     }
-    const uint64_t c0 = ecuio_clock_us();
-    const auto s0 = std::chrono::steady_clock::now();
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    const uint64_t elapsed = ecuio_clock_us() - c0;
-    const auto steady = std::chrono::duration_cast<std::chrono::microseconds>(
-                            std::chrono::steady_clock::now() - s0)
-                            .count();
-    EXPECT_GE(elapsed, 50000u);
-    EXPECT_NEAR(static_cast<double>(elapsed), static_cast<double>(steady),
-                1000.0);
-}
-
-/* It is the platform's clock that counts sleep, read between two reads of
- * that clock. Where that clock and the one that stops in sleep agree (a
- * machine that hasn't slept since it started, as a CI runner), this can't
- * tell them apart; a real sleep is the bench's (BENCH prep #27) */
-TEST(CoreTest, ClockIsThePlatformsSleepCountingClock)
-{
-#if defined(__linux__)
-    const auto platform = []() {
-        timespec ts;
-        clock_gettime(CLOCK_BOOTTIME, &ts);
-        return static_cast<uint64_t>(ts.tv_sec) * 1000000u +
-               static_cast<uint64_t>(ts.tv_nsec) / 1000u;
-    };
-    const uint64_t slack = 0;
-#elif defined(__APPLE__)
-    const auto platform = []() {
-        return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000u;
-    };
-    const uint64_t slack = 0;
-#else
-    /* MSVC's steady_clock is QueryPerformanceCounter, to nanoseconds by
-     * its own rounding: a microsecond either way */
-    const auto platform = []() {
-        return static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now().time_since_epoch())
-                .count());
-    };
-    const uint64_t slack = 1;
-#endif
-    const uint64_t before = platform();
-    const uint64_t clock = ecuio_clock_us();
-    const uint64_t after = platform();
-    EXPECT_LE(before, clock + slack);
-    EXPECT_LE(clock, after + slack);
+    {
+        SCOPED_TRACE("a precise waits fallback never ends early");
+        ecuio_precise_wait w(false);
+        EXPECT_FALSE(w.high_resolution());
+        const Waited got = wait_n(w, std::chrono::milliseconds(2), 5);
+        EXPECT_GE(got.shortest_us, 2000) << "a wait ended early";
+        RecordProperty("mean_us", static_cast<int>(got.mean_us));
+        const auto from = std::chrono::steady_clock::now();
+        w.sleep_for(std::chrono::microseconds(0));
+        w.sleep_for(std::chrono::microseconds(-5));
+        EXPECT_LT(std::chrono::steady_clock::now() - from,
+                  std::chrono::milliseconds(1));
+    }
 }
 
 namespace {
@@ -169,28 +105,83 @@ void clock_capture_cb(const ecuio_frame_t* frame, void* user_data)
 
 } // namespace
 
-/* A session's time is ecuio_clock_us since its attach, the clock the app
- * stamps a recording's host_us with: each frame's clock less its stamp
- * lands between the reads around create, give or take its dispatch */
 TEST(CoreTest, SessionTimeRunsOnTheClock)
 {
-    ecuio_session_t* session = nullptr;
-    const uint64_t before = ecuio_clock_us();
-    ASSERT_EQ(ecuio_session_create("mock://clock", &session), ECUIO_OK);
-    const uint64_t after = ecuio_clock_us();
-    ClockCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, &clock_capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    wait_for([&]() { return cap.count.load() >= 8; }, 10000);
-    ecuio_session_close(session);
-    ecuio_session_destroy(session);
+    {
+        SCOPED_TRACE("clock never goes back and keeps pace");
+        uint64_t last = ecuio_clock_us();
+        uint64_t slept = ecuio_clock_slept_us();
+        for (int i = 0; i < 10000; ++i) {
+            const uint64_t now = ecuio_clock_us();
+            ASSERT_GE(now, last);
+            last = now;
+            const uint64_t s = ecuio_clock_slept_us();
+            ASSERT_GE(s, slept);
+            slept = s;
+        }
+        const uint64_t c0 = ecuio_clock_us();
+        const auto s0 = std::chrono::steady_clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const uint64_t elapsed = ecuio_clock_us() - c0;
+        const auto steady =
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - s0)
+                .count();
+        EXPECT_GE(elapsed, 50000u);
+        EXPECT_NEAR(static_cast<double>(elapsed), static_cast<double>(steady),
+                    1000.0);
+    }
+    {
+        SCOPED_TRACE("clock is the platforms sleep counting clock");
+#if defined(__linux__)
+        const auto platform = []() {
+            timespec ts;
+            clock_gettime(CLOCK_BOOTTIME, &ts);
+            return static_cast<uint64_t>(ts.tv_sec) * 1000000u +
+                   static_cast<uint64_t>(ts.tv_nsec) / 1000u;
+        };
+        const uint64_t slack = 0;
+#elif defined(__APPLE__)
+        const auto platform = []() {
+            return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1000u;
+        };
+        const uint64_t slack = 0;
+#else
+        const auto platform = []() {
+            return static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+        };
+        const uint64_t slack = 1;
+#endif
+        const uint64_t before = platform();
+        const uint64_t clock = ecuio_clock_us();
+        const uint64_t after = platform();
+        EXPECT_LE(before, clock + slack);
+        EXPECT_LE(clock, after + slack);
+    }
+    {
+        SCOPED_TRACE("session time runs on the clock");
+        ecuio_session_t* session = nullptr;
+        const uint64_t before = ecuio_clock_us();
+        ASSERT_EQ(ecuio_session_create("mock://clock", &session), ECUIO_OK);
+        const uint64_t after = ecuio_clock_us();
+        ClockCapture cap;
+        ASSERT_EQ(
+            ecuio_register_frame_callback(session, &clock_capture_cb, &cap),
+            ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
+        wait_for([&]() { return cap.count.load() >= 8; }, 10000);
+        ecuio_session_close(session);
+        ecuio_session_destroy(session);
 
-    ASSERT_GE(cap.count.load(), 8);
-    for (int i = 0; i < 8; ++i) {
-        const uint64_t epoch = cap.clock[i] - cap.stamp[i];
-        EXPECT_GE(epoch, before) << "frame " << i;
-        EXPECT_LE(epoch, after + 20000) << "frame " << i;
+        ASSERT_GE(cap.count.load(), 8);
+        for (int i = 0; i < 8; ++i) {
+            const uint64_t epoch = cap.clock[i] - cap.stamp[i];
+            EXPECT_GE(epoch, before) << "frame " << i;
+            EXPECT_LE(epoch, after + 20000) << "frame " << i;
+        }
     }
 }
 
@@ -260,46 +251,6 @@ TEST(CoreTest, ProfileAnUnknownMergedNameSaysWhatItIs)
               ECUIO_ERR_UNKNOWN_PROFILE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "no profile is named 'user.merged.x'");
-}
-
-TEST(CoreTest, ProfileLookupRejectsNullArguments) {
-    const ecuio_signal_set_t* set = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup(nullptr, &set), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_profile_lookup("raw", nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_profile_register(nullptr, nullptr, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-}
-
-TEST(CoreTest, ProfileRegisterValidatesNameAndSet) {
-    /* The registry is the plugin surface (ADR-0013), so it checks what
-     * it's handed: a set that fails validation, or a name no URI could
-     * select, is refused and leaves nothing registered. */
-    ecuio_signal_def_t bad_def = {}; /* bit_length 0 */
-    ecuio_signal_set_t bad = {};
-    bad.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    bad.count = 1;
-    bad.defs = &bad_def;
-    const ecuio_signal_set_t* got = nullptr;
-    EXPECT_EQ(ecuio_profile_register("test-bad-set", &bad, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_profile_lookup("test-bad-set", &got), ECUIO_ERR_UNKNOWN_PROFILE);
-
-    /* A set written for an earlier layout carries 1 or 2 where
-     * layout_version sits, so it's refused instead of decoding garbage. */
-    ecuio_signal_set_t old_layout = *ecuio_mock_signal_set();
-    old_layout.layout_version = 2;
-    EXPECT_EQ(ecuio_profile_register("test-old-layout", &old_layout, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_profile_lookup("test-old-layout", &got), ECUIO_ERR_UNKNOWN_PROFILE);
-
-    for (const char* name : {"", "Upper", "has space", "a&b", "a=b", "q?x"}) {
-        EXPECT_EQ(ecuio_profile_register(name, nullptr, nullptr),
-                  ECUIO_ERR_INVALID_ARGUMENT) << "'" << name << "'";
-    }
-    const std::string name64(ECUIO_PROFILE_NAME_MAX + 1, 'q');
-    EXPECT_EQ(ecuio_profile_register(name64.c_str(), nullptr, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_profile_register("ok-name_1.2", nullptr, nullptr), ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_unregister("ok-name_1.2"), ECUIO_OK);
 }
 
 TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
@@ -390,39 +341,90 @@ TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
     }
 }
 
-TEST(CoreTest, ProfileBuiltInsCannotBeReplacedOrRemoved) {
-    /* A URI naming a built-in always means the same set. */
-    for (const char* name : {"mock", "raw", "obd2"}) {
-        EXPECT_EQ(ecuio_profile_register(name, ecuio_mock_signal_set(), nullptr),
-                  ECUIO_ERR_INVALID_ARGUMENT) << name;
-        EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_ERR_INVALID_ARGUMENT) << name;
+TEST(CoreTest, ProfileRegisterValidatesNameAndSet)
+{
+    {
+        SCOPED_TRACE("profile lookup rejects null arguments");
+        const ecuio_signal_set_t* set = nullptr;
+        EXPECT_EQ(ecuio_profile_lookup(nullptr, &set), ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_profile_lookup("raw", nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_profile_register(nullptr, nullptr, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
     }
-    const ecuio_signal_set_t* set = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &set), ECUIO_OK);
-    EXPECT_EQ(set, ecuio_obd2_signal_set());
-    ASSERT_EQ(ecuio_profile_lookup("raw", &set), ECUIO_OK);
-    EXPECT_EQ(set, nullptr);
-}
+    {
+        SCOPED_TRACE("profile register validates name and set");
+        ecuio_signal_def_t bad_def = {};
+        ecuio_signal_set_t bad = {};
+        bad.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        bad.count = 1;
+        bad.defs = &bad_def;
+        const ecuio_signal_set_t* got = nullptr;
+        EXPECT_EQ(ecuio_profile_register("test-bad-set", &bad, nullptr),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_profile_lookup("test-bad-set", &got),
+                  ECUIO_ERR_UNKNOWN_PROFILE);
 
-TEST(CoreTest, ProfileUnregisterKeepsExistingSessionsOnTheirSet) {
-    /* Unregister removes the name for new sessions only: a session
-     * keeps the set it was created with (the profile.h lifetime rule). */
-    static const ecuio_signal_set_t mine = *ecuio_mock_signal_set();
-    ASSERT_EQ(ecuio_profile_register("test-unregister", &mine, nullptr), ECUIO_OK);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://x?profile=test-unregister", &session),
-              ECUIO_OK);
+        ecuio_signal_set_t old_layout = *ecuio_mock_signal_set();
+        old_layout.layout_version = 2;
+        EXPECT_EQ(
+            ecuio_profile_register("test-old-layout", &old_layout, nullptr),
+            ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_profile_lookup("test-old-layout", &got),
+                  ECUIO_ERR_UNKNOWN_PROFILE);
 
-    EXPECT_EQ(ecuio_profile_unregister("test-unregister"), ECUIO_OK);
-    EXPECT_EQ(ecuio_profile_unregister("test-unregister"), ECUIO_OK);     /* idempotent */
-    EXPECT_EQ(ecuio_profile_unregister(nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_signal_set(session), &mine);
+        for (const char* name :
+             {"", "Upper", "has space", "a&b", "a=b", "q?x"}) {
+            EXPECT_EQ(ecuio_profile_register(name, nullptr, nullptr),
+                      ECUIO_ERR_INVALID_ARGUMENT)
+                << "'" << name << "'";
+        }
+        const std::string name64(ECUIO_PROFILE_NAME_MAX + 1, 'q');
+        EXPECT_EQ(ecuio_profile_register(name64.c_str(), nullptr, nullptr),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_profile_register("ok-name_1.2", nullptr, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_profile_unregister("ok-name_1.2"), ECUIO_OK);
+    }
+    {
+        SCOPED_TRACE("profile built ins cannot be replaced or removed");
+        for (const char* name : {"mock", "raw", "obd2"}) {
+            EXPECT_EQ(
+                ecuio_profile_register(name, ecuio_mock_signal_set(), nullptr),
+                ECUIO_ERR_INVALID_ARGUMENT)
+                << name;
+            EXPECT_EQ(ecuio_profile_unregister(name),
+                      ECUIO_ERR_INVALID_ARGUMENT)
+                << name;
+        }
+        const ecuio_signal_set_t* set = nullptr;
+        ASSERT_EQ(ecuio_profile_lookup("obd2", &set), ECUIO_OK);
+        EXPECT_EQ(set, ecuio_obd2_signal_set());
+        ASSERT_EQ(ecuio_profile_lookup("raw", &set), ECUIO_OK);
+        EXPECT_EQ(set, nullptr);
+    }
+    {
+        SCOPED_TRACE("profile unregister keeps existing sessions on their set");
+        static const ecuio_signal_set_t mine = *ecuio_mock_signal_set();
+        ASSERT_EQ(ecuio_profile_register("test-unregister", &mine, nullptr),
+                  ECUIO_OK);
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(
+            ecuio_session_create("mock://x?profile=test-unregister", &session),
+            ECUIO_OK);
 
-    ecuio_session_t* second = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://x?profile=test-unregister", &second),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(second, nullptr);
-    ecuio_session_destroy(session);
+        EXPECT_EQ(ecuio_profile_unregister("test-unregister"), ECUIO_OK);
+        EXPECT_EQ(ecuio_profile_unregister("test-unregister"), ECUIO_OK);
+        EXPECT_EQ(ecuio_profile_unregister(nullptr), ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_session_signal_set(session), &mine);
+
+        ecuio_session_t* second = nullptr;
+        EXPECT_EQ(
+            ecuio_session_create("mock://x?profile=test-unregister", &second),
+            ECUIO_ERR_UNKNOWN_PROFILE);
+        EXPECT_EQ(second, nullptr);
+        ecuio_session_destroy(session);
+    }
 }
 
 TEST(CoreTest, MockUriQueryIsStrict) {

@@ -296,73 +296,6 @@ TEST(CoreTest, AChannelThatLearnedNothingHasNoUnsupportedSignals)
     ecuio_session_destroy(session);
 }
 
-
-
-/* The mock answers Service 01 from its drive cycle under a profile that
- * reads PIDs: its ECU's supported-PID walk lists what it answers before
- * the session is handed out, and core lists the set's other Service 01
- * signals as its ECU not sending them (ADR-0039 section 6); Boost, whose
- * MAP and baro it sends, isn't among them. With diagnostics on or off,
- * before start and after close. */
-TEST(CoreTest, TheMockSendsTheDemoCarsPidsAndDisclaimsTheRest)
-{
-    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
-    std::vector<uint16_t> others;
-    uint32_t requests = 0;
-    uint32_t answered = 0;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
-            continue;
-        }
-        const uint8_t pid = static_cast<uint8_t>(d.mux_key);
-        const bool sent = std::find(kDemoPids.begin(), kDemoPids.end(), pid) !=
-                          kDemoPids.end();
-        if (!sent) {
-            others.push_back(d.id);
-        }
-        /* a request per PID: its first field's def */
-        bool first = true;
-        for (uint32_t k = 0; k < i && first; ++k) {
-            first = set->defs[k].mux_key != d.mux_key ||
-                    (set->defs[k].flags & ECUIO_DEF_FLAG_COMPUTED) != 0;
-        }
-        requests += first ? 1u : 0u;
-        answered += (first && sent) ? 1u : 0u;
-    }
-    ASSERT_GE(answered, 15u) << "the set holds the drive cycle's PIDs";
-
-    for (const char* uri :
-         {"mock://a?profile=obd2&diagnose=0", "mock://a?profile=obd2"}) {
-        SCOPED_TRACE(uri);
-        ecuio_session_t* session = nullptr;
-        ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-        ecuio_channel_support_t s{};
-        ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &s), ECUIO_OK);
-        EXPECT_EQ(s.rx_id, 0x7E8u);
-        EXPECT_NE(s.generation, 0u) << "learned before start";
-        EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
-        EXPECT_EQ(s.ranges, 0x07u) << "00, 20 and 40: the last PID is 5C";
-        EXPECT_EQ(s.pids_supported, kDemoPids.size());
-        EXPECT_EQ(s.pids_through, 0x60u);
-        EXPECT_EQ(s.requests, requests);
-        EXPECT_EQ(s.dropped, requests - answered) << "the rest, by the bitmaps";
-        EXPECT_EQ(s.dropped_list[0].reason, ECUIO_DROP_BITMAP);
-        EXPECT_EQ(s.scan_total, 0u);
-        EXPECT_EQ(unsupported_ids(session), others);
-
-        ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-        std::this_thread::sleep_for(std::chrono::milliseconds(120));
-        ecuio_channel_support_t later{};
-        ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &later),
-                  ECUIO_OK);
-        EXPECT_EQ(later.generation, s.generation) << "nothing asked again";
-        ecuio_session_close(session);
-        EXPECT_EQ(unsupported_ids(session), others) << "readable after close";
-        ecuio_session_destroy(session);
-    }
-}
-
 /* The ids a values callback saw */
 struct SeenValues {
     std::mutex m;
@@ -388,231 +321,284 @@ void see_frames(const ecuio_frame_t* frame, void* user)
     }
 }
 
-/* The mock reads a signal of no declared ECU as its engine ECU's, where
- * registration counted it for the set's first ECU. A set that registers
- * can so ask the mock's engine ECU more than a module's most: create
- * refuses it as the address's, in words, never as out of memory. */
-TEST(CoreTest, TheMockRefusesInWordsASetThatOverfillsItsEngineEcu)
+TEST(CoreTest, TheMockSendsTheDemoCarsPidsAndDisclaimsTheRest)
 {
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    constexpr uint32_t kOwn = 1000;  /* the engine ECU's DIDs */
-    constexpr uint32_t kStray = 100; /* DIDs on an ID no ECU declares */
-    static_assert(kOwn + 1 <= ECUIO_MODULE_MAX_REQUESTS &&
-                      kOwn + 1 + kStray > ECUIO_MODULE_MAX_REQUESTS,
-                  "the engine ECU's own fit, and not with the stray ones");
-    static ecuio_channel_decl_t other_first[2] = {{0x7E9, 0x7E1, 0, 0, {}},
-                                                  {0x7E8, 0x7E0, 0, 0, {}}};
-    static ecuio_signal_def_t defs[kOwn + kStray + 1];
-    for (uint32_t i = 0; i < kOwn + kStray; ++i) {
-        defs[i] = obd2->defs[0];
-        defs[i].id = static_cast<uint16_t>(100 + i);
-        defs[i].message_id = i < kOwn ? 0x7E8u : 0x7EAu;
-        defs[i].byte_order = ECUIO_BYTE_ORDER_BE;
-        defs[i].start_byte = 3;
-        defs[i].bit_length = 8;
-        defs[i].mux_length = 3;
-        defs[i].mux_key = 0x620000u | (0x1000u + i);
-        std::snprintf(defs[i].name, sizeof defs[i].name, "Signal %u", i);
-    }
-    /* One Service 01 signal, so the mock walks the PIDs */
-    defs[kOwn + kStray] = obd2->defs[0];
-    ASSERT_EQ(defs[kOwn + kStray].mux_length, 2u);
-    ASSERT_EQ(defs[kOwn + kStray].mux_key >> 8, 0x41u);
-    ASSERT_EQ(defs[kOwn + kStray].message_id, 0x7E8u);
-    static ecuio_signal_set_t set = {};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = kOwn + kStray + 1;
-    set.defs = defs;
-    set.channel_count = 2;
-    set.channels = other_first;
-
-    ecuio_validation_t v;
-    ASSERT_EQ(ecuio_profile_register("test-stray", &set, &v), ECUIO_OK)
-        << v.code << " at " << v.index;
-    ecuio_session_t* session = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://a?profile=test-stray", &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the profile asks the mock's engine ECU (0x7E8) more than 1024 "
-              "requests: the mock reads the signals of no declared ECU as "
-              "the engine ECU's");
-    ecuio_session_destroy(session);
-
-    /* Without the stray ones it connects */
-    set.count = kOwn;
-    defs[kOwn - 1] = defs[kOwn + kStray];
-    session = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://a?profile=test-stray", &session),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_destroy(session);
-    EXPECT_EQ(ecuio_profile_unregister("test-stray"), ECUIO_OK);
-}
-
-/* A set that declares another ECU: the mock declares its channel after
- * the engine ECU's, and that ECU answers the supported-PID walk with
- * bitmaps listing no data PID, so a Service 01 signal read there is listed
- * as not sent while the same PID on the engine ECU is sent. A set whose
- * ECUs, with the engine ECU's first, pass ECUIO_MAX_CHANNELS is refused. */
-TEST(CoreTest, TheMockDeclaresTheSetsOtherEcusWhichSupportNoPid)
-{
-    static const char kTwoEcus[] =
-        R"({"havne_signals":1,"name":"Two ECUs","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9"}],)"
-        R"("signals":[)"
-        R"({"key":"rpm","name":"Engine RPM","ecu":"pcm",)"
-        R"("read":{"service":"01","number":"0C"},)"
-        R"("field":{"byte":0,"bits":16,"order":"be"}},)"
-        R"({"key":"tcm_rpm","name":"TCM RPM","ecu":"tcm",)"
-        R"("read":{"service":"01","number":"0C"},)"
-        R"("field":{"byte":0,"bits":16,"order":"be"}}]})";
-    ecuio_signal_file_t* file = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(kTwoEcus, sizeof kTwoEcus - 1, &file),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    const char* profile = ecuio_signal_file_profile(file);
-    ASSERT_EQ(
-        ecuio_profile_register(profile, ecuio_signal_file_set(file), nullptr),
-        ECUIO_OK);
-    const uint16_t engine_rpm = ecuio_signal_file_find(file, "rpm")->id;
-    const uint16_t tcm_rpm = ecuio_signal_file_find(file, "tcm_rpm")->id;
-
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create(
-            (std::string("mock://two?diagnose=0&profile=") + profile).c_str(),
-            &session),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    ASSERT_EQ(info.channel_count, 2u);
-    EXPECT_EQ(info.rx_ids[0], 0x7E8u);
-    EXPECT_EQ(info.tx_ids[0], 0x7E0u);
-    EXPECT_EQ(info.rx_ids[1], 0x7E9u);
-    EXPECT_EQ(info.tx_ids[1], 0x7E1u);
-
-    ecuio_channel_support_t engine{};
-    ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &engine), ECUIO_OK);
-    EXPECT_EQ(engine.rx_id, 0x7E8u);
-    EXPECT_EQ(engine.pids_supported, kDemoPids.size());
-    ecuio_channel_support_t tcm{};
-    ASSERT_EQ(ecuio_session_get_channel_support(session, 1, &tcm), ECUIO_OK);
-    EXPECT_EQ(tcm.rx_id, 0x7E9u);
-    EXPECT_NE(tcm.generation, 0u) << "walked before start";
-    EXPECT_EQ(tcm.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
-    EXPECT_EQ(tcm.ranges, 0xFFu) << "every bitmap answered, each linking on";
-    EXPECT_EQ(tcm.pids_supported, 0u);
-    EXPECT_EQ(tcm.requests, 1u);
-    EXPECT_EQ(tcm.dropped, 1u);
-    EXPECT_EQ(unsupported_ids(session), std::vector<uint16_t>{tcm_rpm});
-
-    /* The engine ECU's 0C is sent; nothing on 0x7E9 */
-    SeenValues seen;
-    ASSERT_EQ(ecuio_register_values_callback(session, see_values, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    ecuio_session_close(session);
     {
-        std::lock_guard<std::mutex> lock(seen.m);
-        EXPECT_NE(std::find(seen.ids.begin(), seen.ids.end(), engine_rpm),
-                  seen.ids.end());
-        EXPECT_EQ(std::find(seen.ids.begin(), seen.ids.end(), tcm_rpm),
-                  seen.ids.end());
-    }
-    ecuio_session_destroy(session);
-    ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
-    ecuio_signal_file_free(file);
+        SCOPED_TRACE(
+            "the mock sends the demo cars pids and disclaims the rest");
+        const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+        std::vector<uint16_t> others;
+        uint32_t requests = 0;
+        uint32_t answered = 0;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            const ecuio_signal_def_t& d = set->defs[i];
+            if ((d.flags & ECUIO_DEF_FLAG_COMPUTED) != 0) {
+                continue;
+            }
+            const uint8_t pid = static_cast<uint8_t>(d.mux_key);
+            const bool sent = std::find(kDemoPids.begin(), kDemoPids.end(),
+                                        pid) != kDemoPids.end();
+            if (!sent) {
+                others.push_back(d.id);
+            }
+            bool first = true;
+            for (uint32_t k = 0; k < i && first; ++k) {
+                first = set->defs[k].mux_key != d.mux_key ||
+                        (set->defs[k].flags & ECUIO_DEF_FLAG_COMPUTED) != 0;
+            }
+            requests += first ? 1u : 0u;
+            answered += (first && sent) ? 1u : 0u;
+        }
+        ASSERT_GE(answered, 15u) << "the set holds the drive cycle's PIDs";
 
-    /* A profile with no channel of its own, or with only the engine ECU's,
-     * has the one */
-    for (const char* uri : {"mock://a?diagnose=0", "mock://a?profile=obd2",
-                            "mock://a?profile=raw"}) {
-        SCOPED_TRACE(uri);
-        ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+        for (const char* uri :
+             {"mock://a?profile=obd2&diagnose=0", "mock://a?profile=obd2"}) {
+            SCOPED_TRACE(uri);
+            ecuio_session_t* session = nullptr;
+            ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+            ecuio_channel_support_t s{};
+            ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &s),
+                      ECUIO_OK);
+            EXPECT_EQ(s.rx_id, 0x7E8u);
+            EXPECT_NE(s.generation, 0u) << "learned before start";
+            EXPECT_EQ(s.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
+            EXPECT_EQ(s.ranges, 0x07u) << "00, 20 and 40: the last PID is 5C";
+            EXPECT_EQ(s.pids_supported, kDemoPids.size());
+            EXPECT_EQ(s.pids_through, 0x60u);
+            EXPECT_EQ(s.requests, requests);
+            EXPECT_EQ(s.dropped, requests - answered)
+                << "the rest, by the bitmaps";
+            EXPECT_EQ(s.dropped_list[0].reason, ECUIO_DROP_BITMAP);
+            EXPECT_EQ(s.scan_total, 0u);
+            EXPECT_EQ(unsupported_ids(session), others);
+
+            ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+            ecuio_channel_support_t later{};
+            ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &later),
+                      ECUIO_OK);
+            EXPECT_EQ(later.generation, s.generation) << "nothing asked again";
+            ecuio_session_close(session);
+            EXPECT_EQ(unsupported_ids(session), others)
+                << "readable after close";
+            ecuio_session_destroy(session);
+        }
+    }
+    {
+        SCOPED_TRACE(
+            "the mock refuses in words a set that overfills its engine ecu");
+        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
+        constexpr uint32_t kOwn = 1000;
+        constexpr uint32_t kStray = 100;
+        static_assert(kOwn + 1 <= ECUIO_MODULE_MAX_REQUESTS &&
+                          kOwn + 1 + kStray > ECUIO_MODULE_MAX_REQUESTS,
+                      "the engine ECU's own fit, and not with the stray ones");
+        static ecuio_channel_decl_t other_first[2] = {{0x7E9, 0x7E1, 0, 0, {}},
+                                                      {0x7E8, 0x7E0, 0, 0, {}}};
+        static ecuio_signal_def_t defs[kOwn + kStray + 1];
+        for (uint32_t i = 0; i < kOwn + kStray; ++i) {
+            defs[i] = obd2->defs[0];
+            defs[i].id = static_cast<uint16_t>(100 + i);
+            defs[i].message_id = i < kOwn ? 0x7E8u : 0x7EAu;
+            defs[i].byte_order = ECUIO_BYTE_ORDER_BE;
+            defs[i].start_byte = 3;
+            defs[i].bit_length = 8;
+            defs[i].mux_length = 3;
+            defs[i].mux_key = 0x620000u | (0x1000u + i);
+            std::snprintf(defs[i].name, sizeof defs[i].name, "Signal %u", i);
+        }
+        defs[kOwn + kStray] = obd2->defs[0];
+        ASSERT_EQ(defs[kOwn + kStray].mux_length, 2u);
+        ASSERT_EQ(defs[kOwn + kStray].mux_key >> 8, 0x41u);
+        ASSERT_EQ(defs[kOwn + kStray].message_id, 0x7E8u);
+        static ecuio_signal_set_t set = {};
+        set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        set.count = kOwn + kStray + 1;
+        set.defs = defs;
+        set.channel_count = 2;
+        set.channels = other_first;
+
+        ecuio_validation_t v;
+        ASSERT_EQ(ecuio_profile_register("test-stray", &set, &v), ECUIO_OK)
+            << v.code << " at " << v.index;
+        ecuio_session_t* session = nullptr;
+        EXPECT_EQ(ecuio_session_create("mock://a?profile=test-stray", &session),
+                  ECUIO_ERR_BAD_URI);
+        EXPECT_EQ(session, nullptr);
+        EXPECT_EQ(
+            std::string(ecuio_last_error_detail()),
+            "the profile asks the mock's engine ECU (0x7E8) more than 1024 "
+            "requests: the mock reads the signals of no declared ECU as "
+            "the engine ECU's");
+        ecuio_session_destroy(session);
+
+        set.count = kOwn;
+        defs[kOwn - 1] = defs[kOwn + kStray];
+        session = nullptr;
+        EXPECT_EQ(ecuio_session_create("mock://a?profile=test-stray", &session),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_session_destroy(session);
+        EXPECT_EQ(ecuio_profile_unregister("test-stray"), ECUIO_OK);
+    }
+    {
+        SCOPED_TRACE(
+            "the mock declares the sets other ecus which support no pid");
+        static const char kTwoEcus[] =
+            R"({"havne_signals":1,"name":"Two ECUs","source":{"name":"t"},)"
+            R"("ecus":[{"id":"pcm","rx":"7E8"},{"id":"tcm","rx":"7E9"}],)"
+            R"("signals":[)"
+            R"({"key":"rpm","name":"Engine RPM","ecu":"pcm",)"
+            R"("read":{"service":"01","number":"0C"},)"
+            R"("field":{"byte":0,"bits":16,"order":"be"}},)"
+            R"({"key":"tcm_rpm","name":"TCM RPM","ecu":"tcm",)"
+            R"("read":{"service":"01","number":"0C"},)"
+            R"("field":{"byte":0,"bits":16,"order":"be"}}]})";
+        ecuio_signal_file_t* file = nullptr;
+        ASSERT_EQ(ecuio_signal_file_load(kTwoEcus, sizeof kTwoEcus - 1, &file),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const char* profile = ecuio_signal_file_profile(file);
+        ASSERT_EQ(ecuio_profile_register(profile, ecuio_signal_file_set(file),
+                                         nullptr),
+                  ECUIO_OK);
+        const uint16_t engine_rpm = ecuio_signal_file_find(file, "rpm")->id;
+        const uint16_t tcm_rpm = ecuio_signal_file_find(file, "tcm_rpm")->id;
+
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(ecuio_session_create(
+                      (std::string("mock://two?diagnose=0&profile=") + profile)
+                          .c_str(),
+                      &session),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_session_info_t info{};
         ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-        EXPECT_EQ(info.channel_count, 1u);
+        ASSERT_EQ(info.channel_count, 2u);
         EXPECT_EQ(info.rx_ids[0], 0x7E8u);
+        EXPECT_EQ(info.tx_ids[0], 0x7E0u);
+        EXPECT_EQ(info.rx_ids[1], 0x7E9u);
+        EXPECT_EQ(info.tx_ids[1], 0x7E1u);
+
+        ecuio_channel_support_t engine{};
+        ASSERT_EQ(ecuio_session_get_channel_support(session, 0, &engine),
+                  ECUIO_OK);
+        EXPECT_EQ(engine.rx_id, 0x7E8u);
+        EXPECT_EQ(engine.pids_supported, kDemoPids.size());
+        ecuio_channel_support_t tcm{};
+        ASSERT_EQ(ecuio_session_get_channel_support(session, 1, &tcm),
+                  ECUIO_OK);
+        EXPECT_EQ(tcm.rx_id, 0x7E9u);
+        EXPECT_NE(tcm.generation, 0u) << "walked before start";
+        EXPECT_EQ(tcm.flags, ECUIO_SUPPORT_PROBED | ECUIO_SUPPORT_COMPLETE);
+        EXPECT_EQ(tcm.ranges, 0xFFu)
+            << "every bitmap answered, each linking on";
+        EXPECT_EQ(tcm.pids_supported, 0u);
+        EXPECT_EQ(tcm.requests, 1u);
+        EXPECT_EQ(tcm.dropped, 1u);
+        EXPECT_EQ(unsupported_ids(session), std::vector<uint16_t>{tcm_rpm});
+
+        SeenValues seen;
+        ASSERT_EQ(ecuio_register_values_callback(session, see_values, &seen),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ecuio_session_close(session);
+        {
+            std::lock_guard<std::mutex> lock(seen.m);
+            EXPECT_NE(std::find(seen.ids.begin(), seen.ids.end(), engine_rpm),
+                      seen.ids.end());
+            EXPECT_EQ(std::find(seen.ids.begin(), seen.ids.end(), tcm_rpm),
+                      seen.ids.end());
+        }
+        ecuio_session_destroy(session);
+        ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
+        ecuio_signal_file_free(file);
+
+        for (const char* uri : {"mock://a?diagnose=0", "mock://a?profile=obd2",
+                                "mock://a?profile=raw"}) {
+            SCOPED_TRACE(uri);
+            ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+            ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
+            EXPECT_EQ(info.channel_count, 1u);
+            EXPECT_EQ(info.rx_ids[0], 0x7E8u);
+            ecuio_session_destroy(session);
+        }
+
+        const auto others = [](uint32_t n) {
+            std::string uri = "mock://a?diagnose=0&profile=uds-generic&did=";
+            for (uint32_t i = 0; i < n; ++i) {
+                char item[16];
+                std::snprintf(item, sizeof item, "%s%03X:D100",
+                              i > 0 ? "," : "", 0x700u + i);
+                uri += item;
+            }
+            return uri;
+        };
+        session = nullptr;
+        EXPECT_EQ(
+            ecuio_session_create(others(ECUIO_MAX_CHANNELS).c_str(), &session),
+            ECUIO_ERR_BAD_URI);
+        EXPECT_EQ(session, nullptr);
+        EXPECT_EQ(
+            std::string(ecuio_last_error_detail()),
+            "the profile declares 32 ECUs and none is the mock's engine "
+            "ECU (0x7E8): with it they are one more than the 32 a session "
+            "reads");
+        const std::string full = others(ECUIO_MAX_CHANNELS - 1);
+        ASSERT_EQ(ecuio_session_create(full.c_str(), &session), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
+        ASSERT_EQ(info.module_count, uint32_t{ECUIO_MAX_CHANNELS});
+        ASSERT_EQ(info.channel_count,
+                  uint32_t{ECUIO_SESSION_INFO_MAX_CHANNELS});
+        for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
+            const uint32_t want = c == 0 ? 0x7E8u : 0x700u + c - 1;
+            ecuio_channel_decl_t m{};
+            ASSERT_EQ(ecuio_session_get_module(session, c, &m), ECUIO_OK) << c;
+            EXPECT_EQ(m.rx_id, want) << c;
+            if (c < ECUIO_SESSION_INFO_MAX_CHANNELS) {
+                EXPECT_EQ(info.rx_ids[c], want) << c;
+            }
+            ecuio_channel_support_t s{};
+            ASSERT_EQ(ecuio_session_get_channel_support(session, c, &s),
+                      ECUIO_OK);
+            EXPECT_EQ(s.rx_id, want);
+            EXPECT_EQ(s.generation, 0u) << "no PID to walk for";
+        }
         ecuio_session_destroy(session);
     }
-
-    /* As many other ECUs as a set holds: with the engine ECU's channel
-     * they are one too many, said in words; one fewer and each has its
-     * channel after the engine ECU's */
-    const auto others = [](uint32_t n) {
-        std::string uri = "mock://a?diagnose=0&profile=uds-generic&did=";
-        for (uint32_t i = 0; i < n; ++i) {
-            char item[16];
-            std::snprintf(item, sizeof item, "%s%03X:D100", i > 0 ? "," : "",
-                          0x700u + i);
-            uri += item;
+    {
+        SCOPED_TRACE("the demo car under obd2 sends its values");
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(ecuio_session_create("mock://demo?profile=obd2&diagnose=0",
+                                       &session),
+                  ECUIO_OK);
+        SeenValues seen;
+        ASSERT_EQ(ecuio_register_values_callback(session, see_values, &seen),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_register_frame_callback(session, see_frames, &seen),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ecuio_session_close(session);
+        std::lock_guard<std::mutex> lock(seen.m);
+        for (const uint16_t id :
+             {uint16_t{ECUIO_OBD2_SIG_RPM_ID},
+              uint16_t{ECUIO_OBD2_SIG_SPEED_ID},
+              uint16_t{ECUIO_OBD2_SIG_BATTERY_V_ID},
+              static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(0x0B, 0)),
+              static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(0x33, 0)),
+              uint16_t{ECUIO_OBD2_SIG_BOOST_ID}}) {
+            EXPECT_NE(std::find(seen.ids.begin(), seen.ids.end(), id),
+                      seen.ids.end())
+                << id;
         }
-        return uri;
-    };
-    session = nullptr;
-    EXPECT_EQ(ecuio_session_create(others(ECUIO_MAX_CHANNELS).c_str(),
-                                   &session),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the profile declares 32 ECUs and none is the mock's engine "
-              "ECU (0x7E8): with it they are one more than the 32 a session "
-              "reads");
-    const std::string full = others(ECUIO_MAX_CHANNELS - 1);
-    ASSERT_EQ(ecuio_session_create(full.c_str(), &session), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    ASSERT_EQ(info.module_count, uint32_t{ECUIO_MAX_CHANNELS});
-    ASSERT_EQ(info.channel_count, uint32_t{ECUIO_SESSION_INFO_MAX_CHANNELS});
-    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
-        const uint32_t want = c == 0 ? 0x7E8u : 0x700u + c - 1;
-        ecuio_channel_decl_t m{};
-        ASSERT_EQ(ecuio_session_get_module(session, c, &m), ECUIO_OK) << c;
-        EXPECT_EQ(m.rx_id, want) << c;
-        if (c < ECUIO_SESSION_INFO_MAX_CHANNELS) {
-            EXPECT_EQ(info.rx_ids[c], want) << c;
+        ASSERT_FALSE(seen.frame_flags.empty());
+        for (const uint32_t flags : seen.frame_flags) {
+            EXPECT_EQ(flags, ECUIO_FRAME_FLAG_REASSEMBLED);
         }
-        ecuio_channel_support_t s{};
-        ASSERT_EQ(ecuio_session_get_channel_support(session, c, &s), ECUIO_OK);
-        EXPECT_EQ(s.rx_id, want);
-        EXPECT_EQ(s.generation, 0u) << "no PID to walk for";
+        ecuio_session_destroy(session);
     }
-    ecuio_session_destroy(session);
-}
-
-/* A running demo car under obd2 sends each PID it answers as a whole
- * reply on 0x7E8, and Boost is worked out from its MAP and baro */
-TEST(CoreTest, TheDemoCarUnderObd2SendsItsValues)
-{
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create("mock://demo?profile=obd2&diagnose=0", &session),
-        ECUIO_OK);
-    SeenValues seen;
-    ASSERT_EQ(ecuio_register_values_callback(session, see_values, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_register_frame_callback(session, see_frames, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    ecuio_session_close(session);
-    std::lock_guard<std::mutex> lock(seen.m);
-    for (const uint16_t id :
-         {uint16_t{ECUIO_OBD2_SIG_RPM_ID}, uint16_t{ECUIO_OBD2_SIG_SPEED_ID},
-          uint16_t{ECUIO_OBD2_SIG_BATTERY_V_ID},
-          static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(0x0B, 0)),
-          static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(0x33, 0)),
-          uint16_t{ECUIO_OBD2_SIG_BOOST_ID}}) {
-        EXPECT_NE(std::find(seen.ids.begin(), seen.ids.end(), id),
-                  seen.ids.end())
-            << id;
-    }
-    ASSERT_FALSE(seen.frame_flags.empty());
-    for (const uint32_t flags : seen.frame_flags) {
-        EXPECT_EQ(flags, ECUIO_FRAME_FLAG_REASSEMBLED);
-    }
-    ecuio_session_destroy(session);
 }
 

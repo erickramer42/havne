@@ -1128,3 +1128,10 @@ follows its base, is closed by the same section: a plugin's variant is
 read beside the others, `obd2` among them, with no format that names
 another plugin's variant. This replaces Q5's recommendation above and Q8's
 "goes to v0.9.0" sentence.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`PluginWrapTest.APutKeepsAHigherRequiresAndRaisesALowerOne` is part of
+`PluginWrapTest.EachRowsInputNeedsItsCore`;
+`PluginWrapTest.AWrapRequiresTheLeastCoreThatReadsIt` is part of
+`PluginWrapTest.EachRowsInputNeedsItsCore`.

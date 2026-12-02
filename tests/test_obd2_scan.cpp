@@ -17,146 +17,151 @@ ecuio_reply answer_did(ecuio_request_engine* e, uint32_t c, uint16_t did,
 
 } // namespace
 
-/* ?scan=first: while DIDs are left to scan, the scan sends every turn and
- * the rotation, the listed DID and the ones found, waits; once the last is
- * asked, the rotation runs. */
-TEST(RequestEngineTest, ScanFirstAsksEveryDidBeforeTheRotation) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    e.scan_first = true;
-    const uint8_t did_c[3] = {0x22, 0x1E, 0x1C};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, did_c, 3), ecuio_engine_add_result::added);
-    for (uint16_t d = 0x1E20; d < 0x1E24; ++d) {
-        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, d));
-    }
-
-    int64_t now = 0;
-    for (uint16_t d = 0x1E20; d < 0x1E24; ++d) {
-        ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, d, now))
-            << "the scan's turn, back to back";
-        if (d == 0x1E21) {
-            EXPECT_EQ(answer_did(&e, 0, d, now + 4 * kMs), ecuio_reply::positive);
-        } else {
-            EXPECT_EQ(answer_negative(&e, 0, 0x22, 0x31, now + 4 * kMs),
-                      ecuio_reply::negative);
-        }
-        now += ECUIO_ENGINE_GAP_US;
-    }
-    EXPECT_EQ(e.chans[0].requests, 2u) << "the found DID joined the rotation";
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now)) << "the scan is over";
-    EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + 4 * kMs), ecuio_reply::positive);
-    now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 1, now));
-
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
-    EXPECT_EQ(s.scan_found, 1u);
-    EXPECT_EQ(s.scan_refused, 3u);
-}
-
-/* A long reply can come after its wait: a positive reply naming a
- * scanned DID left unanswered answers it, whether another request is
- * out or none, so it's found and polled and the scan completes. The
- * request out when it lands keeps waiting for its own. */
-TEST(RequestEngineTest, ALateReplyStillAnswersItsScannedDid) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E20));
-    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E21));
-
-    int64_t now = 0;
-    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E20, now));
-    now += ECUIO_ENGINE_WAIT_US;
-    EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_UNANSWERED);
-    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E21, now));
-    EXPECT_EQ(answer_did(&e, 0, 0x1E20, now + 4 * kMs), ecuio_reply::none)
-        << "1E21's request still waits";
-    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
-    EXPECT_EQ(e.scan[0].polled, 1u);
-    EXPECT_EQ(e.chans[0].outstanding, ECUIO_ENGINE_ONCE);
-
-    now += ECUIO_ENGINE_WAIT_US;
-    EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
-    EXPECT_EQ(e.scan[1].outcome, ECUIO_SCAN_UNASKED)
-        << "the round's last: asked once more, since 1E20 answered";
-    EXPECT_EQ(e.chans[0].outstanding, ECUIO_ENGINE_NONE);
-    EXPECT_EQ(answer_did(&e, 0, 0x1E21, now + 4 * kMs), ecuio_reply::none);
-    EXPECT_EQ(e.scan[1].outcome, ECUIO_SCAN_FOUND);
-
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
-    EXPECT_EQ(s.scan_found, 2u);
-    EXPECT_EQ(s.scan_polled, 2u);
-    EXPECT_EQ(e.count, 2u);
-}
-
-/* A found DID is counted even when the table is full; it just isn't
- * polled, which the report says. */
-TEST(RequestEngineTest, ScanFoundWithAFullTableIsCountedButNotPolled) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    /* DIDs 0x2000 on, one apart, so the table fills whatever its size */
-    for (uint32_t i = 0; i < ECUIO_PROFILE_MAX_REQUESTS; ++i) {
-        const uint16_t did = static_cast<uint16_t>(0x2000 + i);
-        const uint8_t req[3] = {0x22, static_cast<uint8_t>(did >> 8),
-                                static_cast<uint8_t>(did)};
-        ASSERT_EQ(ecuio_engine_add(&e, 0, req, 3),
+TEST(RequestEngineTest, ScanFirstAsksEveryDidBeforeTheRotation)
+{
+    {
+        SCOPED_TRACE("scan first asks every did before the rotation");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        e.scan_first = true;
+        const uint8_t did_c[3] = {0x22, 0x1E, 0x1C};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, did_c, 3),
                   ecuio_engine_add_result::added);
+        for (uint16_t d = 0x1E20; d < 0x1E24; ++d) {
+            ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, d));
+        }
+
+        int64_t now = 0;
+        for (uint16_t d = 0x1E20; d < 0x1E24; ++d) {
+            ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, d, now))
+                << "the scan's turn, back to back";
+            if (d == 0x1E21) {
+                EXPECT_EQ(answer_did(&e, 0, d, now + 4 * kMs),
+                          ecuio_reply::positive);
+            } else {
+                EXPECT_EQ(answer_negative(&e, 0, 0x22, 0x31, now + 4 * kMs),
+                          ecuio_reply::negative);
+            }
+            now += ECUIO_ENGINE_GAP_US;
+        }
+        EXPECT_EQ(e.chans[0].requests, 2u)
+            << "the found DID joined the rotation";
+        ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now))
+            << "the scan is over";
+        EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + 4 * kMs),
+                  ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+        ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 1, now));
+
+        ecuio_channel_support_t s;
+        ecuio_engine_support(&e, 0, &s);
+        EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
+        EXPECT_EQ(s.scan_found, 1u);
+        EXPECT_EQ(s.scan_refused, 3u);
     }
-    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
-    int64_t now = 0;
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
-    EXPECT_EQ(answer_did(&e, 0, 0x2000, now + kMs), ecuio_reply::positive);
-    now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E1C, now));
-    EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
-    EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
-    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
-    EXPECT_EQ(e.scan[0].polled, 0u);
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.scan_found, 1u);
-    EXPECT_EQ(s.scan_polled, 0u);
-    EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
+    {
+        SCOPED_TRACE("a late reply still answers its scanned did");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E20));
+        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E21));
+
+        int64_t now = 0;
+        ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E20, now));
+        now += ECUIO_ENGINE_WAIT_US;
+        EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+        EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_UNANSWERED);
+        ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E21, now));
+        EXPECT_EQ(answer_did(&e, 0, 0x1E20, now + 4 * kMs), ecuio_reply::none)
+            << "1E21's request still waits";
+        EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
+        EXPECT_EQ(e.scan[0].polled, 1u);
+        EXPECT_EQ(e.chans[0].outstanding, ECUIO_ENGINE_ONCE);
+
+        now += ECUIO_ENGINE_WAIT_US;
+        EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+        EXPECT_EQ(e.scan[1].outcome, ECUIO_SCAN_UNASKED)
+            << "the round's last: asked once more, since 1E20 answered";
+        EXPECT_EQ(e.chans[0].outstanding, ECUIO_ENGINE_NONE);
+        EXPECT_EQ(answer_did(&e, 0, 0x1E21, now + 4 * kMs), ecuio_reply::none);
+        EXPECT_EQ(e.scan[1].outcome, ECUIO_SCAN_FOUND);
+
+        ecuio_channel_support_t s;
+        ecuio_engine_support(&e, 0, &s);
+        EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
+        EXPECT_EQ(s.scan_found, 2u);
+        EXPECT_EQ(s.scan_polled, 2u);
+        EXPECT_EQ(e.count, 2u);
+    }
 }
 
-/* A found DID the table already polls adds no second request: one DID,
- * one row, as uds-generic's set has one def for it */
 TEST(RequestEngineTest, ScanFindingAPolledDidAddsNoSecondRequest)
 {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    const uint8_t req[3] = {0x22, 0x1E, 0x1C};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, req, 3), ecuio_engine_add_result::added);
-    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
-    int64_t now = 0;
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
-    EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
-    now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E1C, now));
-    EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
-    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
-    EXPECT_EQ(e.scan[0].polled, 1u) << "its request is the one polled";
-    EXPECT_EQ(e.count, 1u);
-}
-
-TEST(RequestEngineTest, ScanAddKeepsADidOncePerChannelAndStopsAtItsLimit) {
-    ecuio_request_engine e;
-    ecuio_engine_init(&e, 2);
-    EXPECT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
-    EXPECT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C)) << "kept once";
-    EXPECT_EQ(e.scan_count, 1u);
-    EXPECT_TRUE(ecuio_engine_scan_add(&e, 1, 0x1E1C)) << "another ECU";
-    EXPECT_EQ(e.scan_count, 2u);
-    EXPECT_FALSE(ecuio_engine_scan_add(&e, 2, 0x1E1C)) << "past the channels";
-    for (uint32_t d = 0; e.scan_count < ECUIO_ENGINE_SCAN_MAX; ++d) {
-        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, static_cast<uint16_t>(0x2000 + d)));
+    {
+        SCOPED_TRACE("scan found with a full table is counted but not polled");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        for (uint32_t i = 0; i < ECUIO_PROFILE_MAX_REQUESTS; ++i) {
+            const uint16_t did = static_cast<uint16_t>(0x2000 + i);
+            const uint8_t req[3] = {0x22, static_cast<uint8_t>(did >> 8),
+                                    static_cast<uint8_t>(did)};
+            ASSERT_EQ(ecuio_engine_add(&e, 0, req, 3),
+                      ecuio_engine_add_result::added);
+        }
+        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
+        int64_t now = 0;
+        ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
+        EXPECT_EQ(answer_did(&e, 0, 0x2000, now + kMs), ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+        ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E1C, now));
+        EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
+        EXPECT_EQ(e.count, ECUIO_PROFILE_MAX_REQUESTS);
+        EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
+        EXPECT_EQ(e.scan[0].polled, 0u);
+        ecuio_channel_support_t s;
+        ecuio_engine_support(&e, 0, &s);
+        EXPECT_EQ(s.scan_found, 1u);
+        EXPECT_EQ(s.scan_polled, 0u);
+        EXPECT_EQ(s.flags, ECUIO_SUPPORT_SCAN_COMPLETE);
     }
-    EXPECT_FALSE(ecuio_engine_scan_add(&e, 0, 0x3000)) << "the scan is full";
-    EXPECT_EQ(e.chans[0].scan_pending, ECUIO_ENGINE_SCAN_MAX - 1);
+    {
+        SCOPED_TRACE("scan finding a polled did adds no second request");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        const uint8_t req[3] = {0x22, 0x1E, 0x1C};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, req, 3),
+                  ecuio_engine_add_result::added);
+        ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
+        int64_t now = 0;
+        ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
+        EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+        ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0x1E1C, now));
+        EXPECT_EQ(answer_did(&e, 0, 0x1E1C, now + kMs), ecuio_reply::positive);
+        EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_FOUND);
+        EXPECT_EQ(e.scan[0].polled, 1u) << "its request is the one polled";
+        EXPECT_EQ(e.count, 1u);
+    }
+    {
+        SCOPED_TRACE(
+            "scan add keeps a did once per channel and stops at its limit");
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 2);
+        EXPECT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C));
+        EXPECT_TRUE(ecuio_engine_scan_add(&e, 0, 0x1E1C)) << "kept once";
+        EXPECT_EQ(e.scan_count, 1u);
+        EXPECT_TRUE(ecuio_engine_scan_add(&e, 1, 0x1E1C)) << "another ECU";
+        EXPECT_EQ(e.scan_count, 2u);
+        EXPECT_FALSE(ecuio_engine_scan_add(&e, 2, 0x1E1C))
+            << "past the channels";
+        for (uint32_t d = 0; e.scan_count < ECUIO_ENGINE_SCAN_MAX; ++d) {
+            ASSERT_TRUE(ecuio_engine_scan_add(
+                &e, 0, static_cast<uint16_t>(0x2000 + d)));
+        }
+        EXPECT_FALSE(ecuio_engine_scan_add(&e, 0, 0x3000))
+            << "the scan is full";
+        EXPECT_EQ(e.chans[0].scan_pending, ECUIO_ENGINE_SCAN_MAX - 1);
+    }
 }
 
 /* ---------- uds-generic: the ?did= grammar and the set it builds ---------- */
@@ -192,72 +197,74 @@ uint32_t derived_requests(const ecuio_uds_session& u)
 
 } // namespace
 
-TEST(UdsGenericTest, TypesSetTheKindAndWidth) {
-    const struct {
-        const char* name;
-        uint8_t kind;
-        uint8_t bits;
-    } kCases[] = {
-        {"hex", ECUIO_VALUE_HEX, 0},   {"text", ECUIO_VALUE_TEXT, 0},
-        {"u8", ECUIO_VALUE_UINT, 8},   {"u16", ECUIO_VALUE_UINT, 16},
-        {"u24", ECUIO_VALUE_UINT, 24}, {"u32", ECUIO_VALUE_UINT, 32},
-        {"i8", ECUIO_VALUE_INT, 8},    {"i16", ECUIO_VALUE_INT, 16},
-        {"i24", ECUIO_VALUE_INT, 24},  {"i32", ECUIO_VALUE_INT, 32},
-    };
-    for (const auto& c : kCases) {
+TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
+{
+    {
+        SCOPED_TRACE("types set the kind and width");
+        const struct {
+            const char* name;
+            uint8_t kind;
+            uint8_t bits;
+        } kCases[] = {
+            {"hex", ECUIO_VALUE_HEX, 0},   {"text", ECUIO_VALUE_TEXT, 0},
+            {"u8", ECUIO_VALUE_UINT, 8},   {"u16", ECUIO_VALUE_UINT, 16},
+            {"u24", ECUIO_VALUE_UINT, 24}, {"u32", ECUIO_VALUE_UINT, 32},
+            {"i8", ECUIO_VALUE_INT, 8},    {"i16", ECUIO_VALUE_INT, 16},
+            {"i24", ECUIO_VALUE_INT, 24},  {"i32", ECUIO_VALUE_INT, 32},
+        };
+        for (const auto& c : kCases) {
+            ecuio_uds_session u;
+            ASSERT_EQ(build_uds(std::string("did=1e1c:") + c.name, &u),
+                      ECUIO_OK)
+                << c.name;
+            ASSERT_EQ(u.set.count, 1u) << c.name;
+            const ecuio_signal_def_t& d = u.set.defs[0];
+            EXPECT_EQ(d.kind, c.kind) << c.name;
+            EXPECT_EQ(d.bit_length, c.bits) << c.name;
+            EXPECT_EQ(d.byte_order, ECUIO_BYTE_ORDER_BE) << c.name;
+            EXPECT_EQ(d.start_byte, 3u) << c.name;
+            EXPECT_EQ(d.mux_key, 0x621E1Cu) << c.name;
+            EXPECT_EQ(ecuio_validate_signal_set(&u.set, nullptr),
+                      ECUIO_VALIDATE_OK)
+                << c.name;
+        }
+
         ecuio_uds_session u;
-        ASSERT_EQ(build_uds(std::string("did=1e1c:") + c.name, &u), ECUIO_OK)
-            << c.name;   /* hex digits in either case */
-        ASSERT_EQ(u.set.count, 1u) << c.name;
-        const ecuio_signal_def_t& d = u.set.defs[0];
-        EXPECT_EQ(d.kind, c.kind) << c.name;
-        EXPECT_EQ(d.bit_length, c.bits) << c.name;
-        EXPECT_EQ(d.byte_order, ECUIO_BYTE_ORDER_BE) << c.name;
-        EXPECT_EQ(d.start_byte, 3u) << c.name;
-        EXPECT_EQ(d.mux_key, 0x621E1Cu) << c.name;
-        EXPECT_EQ(ecuio_validate_signal_set(&u.set, nullptr), ECUIO_VALIDATE_OK)
-            << c.name;
+        ASSERT_EQ(build_uds("did=1E1C:u16,1E1D:i8", &u), ECUIO_OK);
+        const uint8_t word[5] = {0x62, 0x1E, 0x1C, 0x12, 0x34};
+        double v = 0.0;
+        ASSERT_EQ(ecuio_decode_signal(&u.set.defs[0], word, sizeof(word), &v),
+                  ECUIO_DECODE_OK);
+        EXPECT_EQ(v, 0x1234);
+        const uint8_t byte[4] = {0x62, 0x1E, 0x1D, 0xFF};
+        ASSERT_EQ(ecuio_decode_signal(&u.set.defs[1], byte, sizeof(byte), &v),
+                  ECUIO_DECODE_OK);
+        EXPECT_EQ(v, -1.0);
     }
-
-    /* Big-endian, raw: 12 34 reads 0x1234 as u16, and FF reads -1 as i8 */
-    ecuio_uds_session u;
-    ASSERT_EQ(build_uds("did=1E1C:u16,1E1D:i8", &u), ECUIO_OK);
-    const uint8_t word[5] = {0x62, 0x1E, 0x1C, 0x12, 0x34};
-    double v = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&u.set.defs[0], word, sizeof(word), &v),
-              ECUIO_DECODE_OK);
-    EXPECT_EQ(v, 0x1234);
-    const uint8_t byte[4] = {0x62, 0x1E, 0x1D, 0xFF};
-    ASSERT_EQ(ecuio_decode_signal(&u.set.defs[1], byte, sizeof(byte), &v),
-              ECUIO_DECODE_OK);
-    EXPECT_EQ(v, -1.0);
-}
-
-/* A range is scanned, a lone DID polled, and a DID listed both ways is
- * polled. Polled defs come first, each group in the order its DIDs first
- * appeared, so the transport can derive the rotation from the head of
- * the set. */
-TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce) {
-    ecuio_uds_session u;
-    ASSERT_EQ(build_uds("did=1E1A-1E1D,1E1C,1E1C&did=1E1B,1E1F-1E1F", &u),
-              ECUIO_OK);
-    ASSERT_EQ(u.set.count, 5u);
-    EXPECT_EQ(u.polled, 2u);
-    EXPECT_STREQ(u.set.defs[0].name, "DID 1E1B");
-    EXPECT_STREQ(u.set.defs[1].name, "DID 1E1C");
-    EXPECT_STREQ(u.set.defs[2].name, "DID 1E1A");
-    EXPECT_STREQ(u.set.defs[3].name, "DID 1E1D");
-    EXPECT_STREQ(u.set.defs[4].name, "DID 1E1F") << "a range of one scans";
-    for (uint32_t i = 0; i < u.set.count; ++i) {
-        EXPECT_EQ(u.set.defs[i].id, ECUIO_UDS_GENERIC_SIG_ID_BASE + i) << i;
+    {
+        SCOPED_TRACE("ranges are scanned and repeats kept once");
+        ecuio_uds_session u;
+        ASSERT_EQ(build_uds("did=1E1A-1E1D,1E1C,1E1C&did=1E1B,1E1F-1E1F", &u),
+                  ECUIO_OK);
+        ASSERT_EQ(u.set.count, 5u);
+        EXPECT_EQ(u.polled, 2u);
+        EXPECT_STREQ(u.set.defs[0].name, "DID 1E1B");
+        EXPECT_STREQ(u.set.defs[1].name, "DID 1E1C");
+        EXPECT_STREQ(u.set.defs[2].name, "DID 1E1A");
+        EXPECT_STREQ(u.set.defs[3].name, "DID 1E1D");
+        EXPECT_STREQ(u.set.defs[4].name, "DID 1E1F") << "a range of one scans";
+        for (uint32_t i = 0; i < u.set.count; ++i) {
+            EXPECT_EQ(u.set.defs[i].id, ECUIO_UDS_GENERIC_SIG_ID_BASE + i) << i;
+        }
+        ASSERT_EQ(u.scan.size(), 3u);
+        EXPECT_EQ(u.scan[0].did, 0x1E1Au);
+        EXPECT_EQ(u.scan[0].rx_id, 0x7E8u);
+        EXPECT_EQ(u.scan[1].did, 0x1E1Du);
+        EXPECT_EQ(u.scan[2].did, 0x1E1Fu);
+        EXPECT_EQ(ecuio_validate_signal_set(&u.set, nullptr),
+                  ECUIO_VALIDATE_OK);
+        EXPECT_EQ(derived_requests(u), 2u) << "the scanned DIDs enrol nothing";
     }
-    ASSERT_EQ(u.scan.size(), 3u);
-    EXPECT_EQ(u.scan[0].did, 0x1E1Au);
-    EXPECT_EQ(u.scan[0].rx_id, 0x7E8u);
-    EXPECT_EQ(u.scan[1].did, 0x1E1Du);
-    EXPECT_EQ(u.scan[2].did, 0x1E1Fu);
-    EXPECT_EQ(ecuio_validate_signal_set(&u.set, nullptr), ECUIO_VALIDATE_OK);
-    EXPECT_EQ(derived_requests(u), 2u) << "the scanned DIDs enrol nothing";
 }
 
 TEST(UdsGenericTest, RefusalsNameTheirCause) {

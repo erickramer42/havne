@@ -180,50 +180,47 @@ TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
               packed_hex(made.json()));
 }
 
-// The rule in plugin_fingerprint.cpp, worked out in Python's hashlib and
-// json over the files on disk, so a change of form is a deliberate one:
-//   W(v): json text, two spaces a level, ", " never, ": " after a key,
-//         "\n" line ends and one after the root, strings escaped as JSON
-//         must and UTF-8 kept
-//   h = sha256(b"havne-plugin-fingerprint 1\n")
-//   h.update(W(manifest without "files" and "fixtures"))
-//   for path in sorted(files, key=bytes): h.update(path + b"\n" +
-//       sha256(W(json) or the module's bytes).digest())
-// example-car and the pages fixture name their files out of path order;
-// conversation.json carries the module.
 TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
 {
-    const std::map<std::string, std::string> pinned = {
-        {ECUIO_PLUGINS_DIR + "/example-sim",
-         "ea7ac290ececdd41d3cb38b2047279a73dbe48c9932cca4f41b284f54bf03fd0"},
-        {ECUIO_PLUGINS_DIR + "/example-car",
-         "e41fd24ee10c2a4371ce92cfda18dc539d046f7957e77147bb1abae6aab9afdf"},
-        {ECUIO_TEST_FIXTURES + "/plugins/pages",
-         "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88bf"},
-    };
-    for (const auto& [root, want] : pinned) {
-        DiskFolder folder{root, {}, {}};
-        EXPECT_EQ(hex_of(folder.load()), want) << root;
+    {
+        SCOPED_TRACE("the pinned values are worked out apart from core");
+        const std::map<std::string, std::string> pinned = {
+            {ECUIO_PLUGINS_DIR + "/example-sim",
+             "ea7ac290ececdd41d3cb38b2047279a73dbe48c9932cca4f41b284f54bf03fd"
+             "0"},
+            {ECUIO_PLUGINS_DIR + "/example-car",
+             "e41fd24ee10c2a4371ce92cfda18dc539d046f7957e77147bb1abae6aab9afd"
+             "f"},
+            {ECUIO_TEST_FIXTURES + "/plugins/pages",
+             "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88b"
+             "f"},
+        };
+        for (const auto& [root, want] : pinned) {
+            DiskFolder folder{root, {}, {}};
+            EXPECT_EQ(hex_of(folder.load()), want) << root;
+        }
+        EXPECT_EQ(
+            packed_hex(
+                read_file(ECUIO_TEST_FIXTURES + "/plugins/conversation.json")),
+            "23cac2cf723f2eecd98bc783aa3de88373590d076b2b5e4679d0f442aab60e3a");
     }
-    EXPECT_EQ(
-        packed_hex(read_file(ECUIO_TEST_FIXTURES + "/plugins/conversation.json")),
-        "23cac2cf723f2eecd98bc783aa3de88373590d076b2b5e4679d0f442aab60e3a");
+    {
+        SCOPED_TRACE("the getter refuses what it cant fill");
+        const Made made;
+        const Plugin p = conversation_test::load_packed(made.json());
+        ASSERT_NE(p, nullptr);
+        ecuio_plugin_fingerprint_t f;
+        std::memset(&f, 0xA5, sizeof f);
+        f.struct_size = sizeof f;
+        EXPECT_EQ(ecuio_plugin_fingerprint(nullptr, &f),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_plugin_fingerprint(p.get(), nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        f.struct_size = sizeof f - 1;
+        EXPECT_EQ(ecuio_plugin_fingerprint(p.get(), &f),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(f.struct_size, sizeof f - 1);
+        EXPECT_EQ(f.fingerprint[0], 0xA5);
+    }
 }
 
-TEST(PluginFingerprintTest, TheGetterRefusesWhatItCantFill)
-{
-    const Made made;
-    const Plugin p = conversation_test::load_packed(made.json());
-    ASSERT_NE(p, nullptr);
-    ecuio_plugin_fingerprint_t f;
-    std::memset(&f, 0xA5, sizeof f);
-    f.struct_size = sizeof f;
-    EXPECT_EQ(ecuio_plugin_fingerprint(nullptr, &f), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_plugin_fingerprint(p.get(), nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    f.struct_size = sizeof f - 1;
-    EXPECT_EQ(ecuio_plugin_fingerprint(p.get(), &f),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(f.struct_size, sizeof f - 1);
-    EXPECT_EQ(f.fingerprint[0], 0xA5);
-}

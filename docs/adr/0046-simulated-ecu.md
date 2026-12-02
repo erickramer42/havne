@@ -566,3 +566,10 @@ date), so a session bound to the gateway reads the modules behind it
 once it unlocks the gateway.
 `ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`
 steps a bound session's worker half against the unbound sim.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`SimEcuTest.PendingIsEveryNthReplyAndEachModuleCountsItsOwn` is part of
+`SimEcuTest.TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest`;
+`SimEcuTest.TheKeyOnWithTheEngineStopped` is part of
+`SimEcuTest.DriveValuesAreTheDriveCyclesThroughTheObd2Defs`.

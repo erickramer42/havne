@@ -207,122 +207,114 @@ TEST(RecorderTest, AFileThatCantBeMadeLeavesNoFolder)
 }
 #endif
 
-/* Recorders attach and close one after another while the session
- * streams, each attach and close answering OK: the lifetime under the
- * worker's pins, for a sanitizer to judge */
 TEST(RecorderTest, RecordersComeAndGoWhileTheSessionStreams)
 {
-    Root root;
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://churn", &s), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    ecuio_record_options_t o{};
-    const std::string keep = root.utf8();
-    o.root_utf8 = keep.c_str();
-    for (int i = 0; i < 12; ++i) {
-        ecuio_recorder_t* rec = nullptr;
-        ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK) << i;
-        ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK)
-            << i << ": " << ecuio_last_error_detail();
-        if (i % 3 == 1)
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        EXPECT_EQ(ecuio_recorder_close(rec, "churn"), ECUIO_OK) << i;
+    {
+        SCOPED_TRACE("recorders come and go while the session streams");
+        Root root;
+        ecuio_session_t* s = nullptr;
+        ASSERT_EQ(ecuio_session_create("mock://churn", &s), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
+        ecuio_record_options_t o{};
+        const std::string keep = root.utf8();
+        o.root_utf8 = keep.c_str();
+        for (int i = 0; i < 12; ++i) {
+            ecuio_recorder_t* rec = nullptr;
+            ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK) << i;
+            ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK)
+                << i << ": " << ecuio_last_error_detail();
+            if (i % 3 == 1)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            EXPECT_EQ(ecuio_recorder_close(rec, "churn"), ECUIO_OK) << i;
+        }
+        ecuio_session_destroy(s);
     }
-    ecuio_session_destroy(s);
-}
+    {
+        SCOPED_TRACE("a closed recorder never detaches its successor");
+        register_profile();
+        Root root;
+        Recording rec(root, "mock://successor?profile=rec-test");
+        ASSERT_NE(rec.recorder, nullptr);
+        ecuio_record_link& link = *rec.session->record_link;
+        ecuio_record_detach(link);
+        EXPECT_EQ(link.active.load(), nullptr);
 
-/* A recorder's close lets go of the link only while the link is its
- * own: one detached earlier (the session's side) and closed after a
- * successor attached leaves the successor taking frames */
-TEST(RecorderTest, AClosedRecorderNeverDetachesItsSuccessor)
-{
-    register_profile();
-    Root root;
-    Recording rec(root, "mock://successor?profile=rec-test");
-    ASSERT_NE(rec.recorder, nullptr);
-    ecuio_record_link& link = *rec.session->record_link;
-    ecuio_record_detach(link);
-    EXPECT_EQ(link.active.load(), nullptr);
+        ecuio_record_options_t o{};
+        const std::string keep = root.utf8();
+        o.root_utf8 = keep.c_str();
+        ecuio_recorder_t* second = nullptr;
+        ASSERT_EQ(ecuio_recorder_open(&o, &second), ECUIO_OK);
+        ASSERT_EQ(ecuio_session_record(rec.session, second), ECUIO_OK);
+        EXPECT_EQ(ecuio_recorder_close(rec.recorder, "the first"), ECUIO_OK);
+        rec.recorder = nullptr;
+        EXPECT_EQ(link.active.load(), second) << "the first's close left it";
 
-    ecuio_record_options_t o{};
-    const std::string keep = root.utf8();
-    o.root_utf8 = keep.c_str();
-    ecuio_recorder_t* second = nullptr;
-    ASSERT_EQ(ecuio_recorder_open(&o, &second), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_record(rec.session, second), ECUIO_OK);
-    EXPECT_EQ(ecuio_recorder_close(rec.recorder, "the first"), ECUIO_OK);
-    rec.recorder = nullptr;
-    EXPECT_EQ(link.active.load(), second) << "the first's close left it";
+        dispatch(rec.session, kNumberId, std::string("\x02", 1));
+        ecuio_recorder_state_t st{};
+        EXPECT_TRUE(eventually(
+            [&] {
+                ecuio_recorder_get_state(second, &st);
+                return st.frame_rows == 1;
+            },
+            2000))
+            << st.frame_rows << " frame rows";
+        char buf[1024];
+        uint32_t len = 0;
+        ASSERT_EQ(ecuio_recorder_get_folder(second, buf, sizeof buf, &len),
+                  ECUIO_OK);
+        ecuio_session_destroy(rec.session);
+        rec.session = nullptr;
+        EXPECT_EQ(ecuio_recorder_close(second, "the second"), ECUIO_OK);
+        EXPECT_EQ(lines_of(read_text(fs::u8path(buf) / "frames.csv")).size(),
+                  2u);
+        EXPECT_NE(rec.file("events.log").find("  end  the first: 0 frames, "),
+                  std::string::npos)
+            << rec.file("events.log");
+    }
+    {
+        SCOPED_TRACE("a recording begun mid session opens in the reader");
+        Root root;
+        Recording rec(root, "mock://mid", 0, nullptr, {}, 0, false);
+        ASSERT_NE(rec.recorder, nullptr);
+        ASSERT_EQ(ecuio_session_start(rec.session), ECUIO_OK);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        const uint64_t before = ecuio_clock_us();
+        rec.attach();
+        ecuio_recorder_state_t st{};
+        ASSERT_TRUE(eventually(
+            [&] {
+                ecuio_recorder_get_state(rec.recorder, &st);
+                return st.value_rows >= 2;
+            },
+            5000))
+            << st.value_rows << " value rows";
+        ASSERT_EQ(rec.finish(), ECUIO_OK);
+        const uint64_t after = ecuio_clock_us();
 
-    dispatch(rec.session, kNumberId, std::string("\x02", 1));
-    ecuio_recorder_state_t st{};
-    EXPECT_TRUE(eventually(
-        [&] {
-            ecuio_recorder_get_state(second, &st);
-            return st.frame_rows == 1;
-        },
-        2000))
-        << st.frame_rows << " frame rows";
-    char buf[1024];
-    uint32_t len = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(second, buf, sizeof buf, &len),
-              ECUIO_OK);
-    ecuio_session_destroy(rec.session);
-    rec.session = nullptr;
-    EXPECT_EQ(ecuio_recorder_close(second, "the second"), ECUIO_OK);
-    EXPECT_EQ(lines_of(read_text(fs::u8path(buf) / "frames.csv")).size(), 2u);
-    EXPECT_NE(rec.file("events.log").find("  end  the first: 0 frames, "),
-              std::string::npos)
-        << rec.file("events.log");
-}
-
-/* A recording begun mid-session opens in the reader as any other: its
- * times run from the attach (the duration fits the test's clock reads
- * around it), its signals carry samples */
-TEST(RecorderTest, ARecordingBegunMidSessionOpensInTheReader)
-{
-    Root root;
-    Recording rec(root, "mock://mid", 0, nullptr, {}, 0, false);
-    ASSERT_NE(rec.recorder, nullptr);
-    ASSERT_EQ(ecuio_session_start(rec.session), ECUIO_OK);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-    const uint64_t before = ecuio_clock_us();
-    rec.attach();
-    ecuio_recorder_state_t st{};
-    ASSERT_TRUE(eventually(
-        [&] {
-            ecuio_recorder_get_state(rec.recorder, &st);
-            return st.value_rows >= 2;
-        },
-        5000))
-        << st.value_rows << " value rows";
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-    const uint64_t after = ecuio_clock_us();
-
-    ecuio_recording_t* r = nullptr;
-    ASSERT_EQ(ecuio_recording_open(rec.folder.c_str(), nullptr, nullptr, &r),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_recording_info_t info{};
-    ASSERT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
-    EXPECT_EQ(info.flags, 0u) << "the summary is there";
-    /* events.log's times are rounded to the nearest millisecond, so the
-     * duration reads up to 500 us past the span the clock saw */
-    EXPECT_LE(info.duration_us, after - before + 500)
-        << "the recording's clock starts at the attach";
-    ASSERT_GE(info.signal_count, 1u);
-    std::vector<uint32_t> ids(info.signal_count);
-    std::vector<ecuio_recording_column_t> cols(info.signal_count);
-    for (uint32_t k = 0; k < info.signal_count; ++k)
-        ids[k] = k;
-    ASSERT_EQ(ecuio_recording_query(r, ids.data(), info.signal_count, 0,
-                                    info.duration_us + 1, cols.data(), 1),
-              ECUIO_OK);
-    uint64_t samples = 0;
-    for (const ecuio_recording_column_t& c : cols)
-        samples += c.samples;
-    EXPECT_GE(samples, 2u);
-    ecuio_recording_close(r);
+        ecuio_recording_t* r = nullptr;
+        ASSERT_EQ(
+            ecuio_recording_open(rec.folder.c_str(), nullptr, nullptr, &r),
+            ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_recording_info_t info{};
+        ASSERT_EQ(ecuio_recording_get_info(r, &info), ECUIO_OK);
+        EXPECT_EQ(info.flags, 0u) << "the summary is there";
+        EXPECT_LE(info.duration_us, after - before + 500)
+            << "the recording's clock starts at the attach";
+        ASSERT_GE(info.signal_count, 1u);
+        std::vector<uint32_t> ids(info.signal_count);
+        std::vector<ecuio_recording_column_t> cols(info.signal_count);
+        for (uint32_t k = 0; k < info.signal_count; ++k)
+            ids[k] = k;
+        ASSERT_EQ(ecuio_recording_query(r, ids.data(), info.signal_count, 0,
+                                        info.duration_us + 1, cols.data(), 1),
+                  ECUIO_OK);
+        uint64_t samples = 0;
+        for (const ecuio_recording_column_t& c : cols)
+            samples += c.samples;
+        EXPECT_GE(samples, 2u);
+        ecuio_recording_close(r);
+    }
 }
 
 /* A replay's recording writes its source's frame flags line, so a
