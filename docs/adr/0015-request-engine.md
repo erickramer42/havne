@@ -659,3 +659,6 @@ session ([ADR-0060](0060-extended-session-reads.md)'s appendix of
 `RequestTurnsTest.AStandInKeepsEachTurnWholeUntilItsSessionIsUrgent`,
 `.ADueKeepAliveEndsATurnOnceUrgent`, `.AnUrgentSessionEndsAWalk`,
 `.AKeepAliveWithNothingElseGivesWayToADueRow` (test_obd2).
+
+Note of 2026-12-01: `RequestEngineTest.RecoveryWalkWaitsForTheItemOut`
+holds `.RecoveryWalkWaitsForAnUnsentItem` as a row.

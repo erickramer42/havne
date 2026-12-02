@@ -444,3 +444,11 @@ Note of 2026-12-01:
 `Elm327SessionTest.TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001`
 holds `.TheCloseWaitsForTheReplyUnderWayBefore1001` and
 `.AReplyStillRunningAtTheCloseIsStoppedBefore1001` as its rows.
+
+Note of 2026-12-01: `SessionControlTest.ADidRefusedInTheSessionIsDroppedAlone`
+holds `.ADidRefusedInTheSessionWithTheProbeOffCostsOneEntry`,
+`.AModuleWhoseReadsAllRefuseStillFallsBack` and
+`.AReadAskedAgainAfterAnEntryCountsOnceTowardTheSweep` as rows;
+`SessionControlTest.SeveralHeldDidsEachDropAlone` holds
+`.TheEngineNeverSendsASessionItsListRefuses` and
+`.TheClosesWaitIsTheRequestsDeadlineWithinItsBound`.
