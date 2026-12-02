@@ -154,7 +154,9 @@ CASE_ROW(closing_step, a_closing_routine_is_skipped_outside_the_runs_session, b)
     EXPECT_LT(routine, at_of(x.sent, kClear)) << "in the extended session";
 }
 
-void a_closing_steps_answer_is_logged_and_an_unsent_one_stops_the_rest(Bench&)
+CASE_ROW(closing_step,
+         a_closing_steps_answer_is_logged_and_an_unsent_one_stops_the_rest,
+         fixture)
 {
     for (const uint8_t nrc : {uint8_t{0x21}, uint8_t{0x7E}}) {
         Bench b;
