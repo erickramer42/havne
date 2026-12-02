@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstdarg>
+#include <cstddef>
+#include <cstdio>
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 4, 5)))
+#endif
+inline void ecuio_append_text(char* out, size_t cap, size_t& at,
+                              const char* format, ...)
+{
+    if (cap == 0 || at >= cap - 1) {
+        return;
+    }
+    va_list args;
+    va_start(args, format);
+    const int n = std::vsnprintf(out + at, cap - at, format, args);
+    va_end(args);
+    if (n < 0) {
+        out[at] = '\0';
+        return;
+    }
+    const size_t room = cap - 1 - at;
+    at += static_cast<size_t>(n) < room ? static_cast<size_t>(n) : room;
+}
