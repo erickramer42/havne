@@ -15,6 +15,7 @@
 #include "conversation_session_support.h"
 #include "dump_file_support.h"
 #include "operation_plan_support.h"
+#include "plugin_kernel_support.h"
 #include "sim_memory_support.h"
 
 #include "../core/src/operation_session.h"
@@ -449,6 +450,47 @@ struct Bench {
 private:
     size_t sent_at_ = 0;
 };
+
+inline conversation_test::Made kernel_made(const kernel_test::Kernel& k = {})
+{
+    conversation_test::Made m = made();
+    m.operations = k.json();
+    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
+                    conversation_test::base64(k.blob) + "\"}";
+    return m;
+}
+
+/* A module whose begin leaves it in the default session */
+inline conversation_test::Made from_default(const PlanShape& plan,
+                                            uint8_t flip = 0)
+{
+    GuestShape g;
+    g.begin = 0;
+    g.flip = flip;
+    return made(g, plan);
+}
+
+/* A kernel read the simulated ECU serves, its helper the sim's own */
+inline kernel_test::Kernel sim_kernel(const std::string& plan_extra = "")
+{
+    kernel_test::Kernel k;
+    k.blob.resize(2000);
+    EXPECT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
+    k.plan_extra = plan_extra;
+    return k;
+}
+
+inline std::vector<std::string> closing_lines(const ecuio_session_t* s)
+{
+    std::vector<std::string> out;
+    for (uint32_t i = 0; i < s->run_lines.count; ++i) {
+        const std::string line = s->run_lines.text[i];
+        if (line.rfind("run closing", 0) == 0) {
+            out.push_back(line);
+        }
+    }
+    return out;
+}
 
 } // namespace session_operation
 

@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
 
@@ -18,6 +19,8 @@ using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
 using session_operation::Beside;
+using session_operation::closing_lines;
+using session_operation::sim_kernel;
 
 const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
 const Bytes kObdClear = {0x04};
@@ -49,22 +52,17 @@ conversation_test::Made made_of(uint32_t n, bool no_reads,
                                 const char* functional = nullptr,
                                 uint32_t hold_ms = 0)
 {
-    kernel_test::Kernel k;
+    kernel_test::Kernel k = sim_kernel();
     if (functional != nullptr) {
         k.functional = functional;
     }
-    k.blob.resize(2000);
-    (void)ecuio_sim_kernel_image(k.blob.data(), 2000);
     k.plan_extra =
         R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
         R"(, "closing": )" + closing +
         (hold_ms == 0 ? std::string()
                       : R"(, "closing_hold_ms": )" + std::to_string(hold_ms));
-    conversation_test::Made m = session_operation::made();
+    conversation_test::Made m = session_operation::kernel_made(k);
     m.ecus = ecus_of(n, no_reads);
-    m.operations = k.json();
-    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
-                    conversation_test::base64(k.blob) + "\"}";
     return m;
 }
 
@@ -78,17 +76,6 @@ ecuio_status_t begin(Bench& b)
     const ecuio_operation_request_t q = session_operation::request(
         ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
     return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
-}
-
-std::vector<std::string> closing_lines(const ecuio_session_t* s)
-{
-    std::vector<std::string> out;
-    for (uint32_t i = 0; i < s->run_lines.count; ++i) {
-        if (std::string(s->run_lines.text[i]).rfind("run closing", 0) == 0) {
-            out.emplace_back(s->run_lines.text[i]);
-        }
-    }
-    return out;
 }
 
 std::string joined(const std::vector<std::string>& lines)
@@ -127,11 +114,10 @@ int64_t left_at(const Bench& b)
     return b.s->operation->closing_left_us;
 }
 
-} // namespace
+CASE_ROWS(all_modules, Bench);
 
-TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
+CASE_ROW(all_modules, an_all_modules_clear_reaches_every_module_in_turn, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(16);
     for (Beside& m : b.beside) {
@@ -528,9 +514,9 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
     }
 }
 
-TEST(SessionOperationTest, ASilentModuleHoldsTheWakeAndTheOthersStillReadBack)
+CASE_ROW(all_modules,
+         a_silent_module_holds_the_wake_and_the_others_still_read_back, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(2);
     b.beside[0].lost = true;
@@ -552,9 +538,8 @@ TEST(SessionOperationTest, ASilentModuleHoldsTheWakeAndTheOthersStillReadBack)
     EXPECT_FALSE(m.lost);
 }
 
-TEST(SessionOperationTest, AModulesRefusalOrSilenceStopsNoneOfTheRest)
+CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(7);
     b.beside[0].answer = [&b](const Bytes& q, Answer* a) {
@@ -607,9 +592,8 @@ TEST(SessionOperationTest, AModulesRefusalOrSilenceStopsNoneOfTheRest)
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);
 }
 
-TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
+CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(3);
     for (Beside& m : b.beside) {
@@ -668,7 +652,7 @@ TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
     EXPECT_EQ(count_of(g.beside[0], kRead), 0u);
 }
 
-TEST(SessionOperationTest, EveryEndClearsTheModules)
+CASE_ROW(all_modules, every_end_clears_the_modules, fixture)
 {
     for (int row = 0; row < 3; ++row) {
         Bench b;
@@ -703,12 +687,8 @@ TEST(SessionOperationTest, EveryEndClearsTheModules)
     }
 }
 
-/* The setup marks a module that reads false: no identification, no
- * diagnostics, and the worker's take leaves it closed whatever reads the
- * table or the probe found; a signal-less module beside it reads as any */
-TEST(SessionOperationTest, AModuleThatReadsFalseIsNeitherAskedNorOpened)
+CASE_ROW(all_modules, a_module_that_reads_false_is_neither_asked_nor_opened, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     conversation_test::Made m = made_of(0, false, kEvery, 0);
     m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "m0", "rx": "608", )"
@@ -741,11 +721,8 @@ TEST(SessionOperationTest, AModuleThatReadsFalseIsNeitherAskedNorOpened)
     }
 }
 
-/* A module the hold caught closing (its 10 01 owed) still takes its
- * clear, and the run ends */
-TEST(SessionOperationTest, AModuleCaughtClosingStillTakesItsClear)
+CASE_ROW(all_modules, a_module_caught_closing_still_takes_its_clear, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(1);
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, kModules, 0)));
@@ -758,9 +735,7 @@ TEST(SessionOperationTest, AModuleCaughtClosingStillTakesItsClear)
     EXPECT_EQ(count_of(b.beside[0], kClear), 1u);
 }
 
-/* In the quiet a module in its session is due nothing, and the worker
- * isn't woken for its keep-alive either */
-TEST(SessionOperationTest, TheQuietWakesTheWorkerForNoSession)
+CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
@@ -773,3 +748,10 @@ TEST(SessionOperationTest, TheQuietWakesTheWorkerForNoSession)
     EXPECT_EQ(ecuio_engine_due(e.get(), 0, now), ECUIO_ENGINE_NONE);
     EXPECT_GT(ecuio_engine_next_event_us(e.get(), now), 0);
 }
+
+TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
+{
+    CASE_ROWS_RUN(all_modules);
+}
+
+} // namespace
