@@ -46,101 +46,89 @@ isotp_tx& fresh_tx()
     return t;
 }
 
-/* ---- The receiver ---------------------------------------------------- */
-
-TEST(IsoTpTest, SingleFramesOfNoLengthOrPastSevenAreMalformed)
+TEST(IsoTpTest, TheReceiverCountsWhatItDropsAndWhatItCantParse)
 {
-    isotp_rx& r = fresh_rx(true);
     isotp_message m;
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x00, 1, 2, 3, 4, 5, 6, 7}), 0, &m),
-              isotp_result::malformed);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x08, 1, 2, 3, 4, 5, 6, 7}), 0, &m),
-              isotp_result::malformed);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {}), 0, &m), isotp_result::malformed);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x40, 0, 0, 0, 0, 0, 0, 0}), 0, &m),
-              isotp_result::malformed);
-    EXPECT_EQ(r.malformed, 4u);
-}
-
-TEST(IsoTpTest, AGapInTheSequenceDropsTheMessage)
-{
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 7, 8, 9, 10, 11, 12, 13}), 0, &m),
-              isotp_result::dropped);
-    /* what follows has no message to join */
-    EXPECT_EQ(
-        isotp_take(r, can(0x7E8, {0x23, 14, 15, 16, 17, 18, 19, 20}), 0, &m),
-        isotp_result::malformed);
-    EXPECT_EQ(r.dropped, 1u);
-    EXPECT_EQ(r.malformed, 1u);
-    EXPECT_EQ(r.completed, 0u);
-}
-
-TEST(IsoTpTest, AConsecutiveFrameShortOfItsShareDropsTheMessage)
-{
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9}), 0, &m),
-              isotp_result::dropped);
-    EXPECT_EQ(r.dropped, 1u);
-}
-
-// A receiver of fewer slots (a simulated module's: its request ID and the
-// functional one) keeps the same rules at its own size
-TEST(IsoTpTest, AReceiverOfTwoSlotsEvictsAtItsThird)
-{
-    isotp_rx_of<2> r;
-    r.timed = true;
-    isotp_message m;
-    for (uint32_t id : {0x7E0u, 0x7DFu, 0x7E1u}) {
-        ASSERT_EQ(isotp_take(r, can(id, {0x10, 0x09, 1, 2, 3, 4, 5, 6}), 0, &m),
-                  isotp_result::first);
+    {
+        isotp_rx& r = fresh_rx(true);
+        for (const auto& f :
+             {can(0x7E8, {0x00, 1, 2, 3, 4, 5, 6, 7}),
+              can(0x7E8, {0x08, 1, 2, 3, 4, 5, 6, 7}), can(0x7E8, {}),
+              can(0x7E8, {0x40, 0, 0, 0, 0, 0, 0, 0})}) {
+            EXPECT_EQ(isotp_take(r, f, 0, &m), isotp_result::malformed);
+        }
+        EXPECT_EQ(r.malformed, 4u);
     }
-    EXPECT_EQ(r.dropped, 1u);
-    EXPECT_EQ(isotp_take(r, can(0x7E0, {0x21, 7, 8, 9}), 0, &m),
-              isotp_result::malformed);
-    EXPECT_EQ(isotp_take(r, can(0x7DF, {0x21, 7, 8, 9}), 0, &m),
-              isotp_result::complete);
-    EXPECT_EQ(isotp_expire(r, ECUIO_ISOTP_N_CR_US + 1), 1u);
+    {
+        isotp_rx& r = fresh_rx(true);
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(
+            isotp_take(r, can(0x7E8, {0x22, 7, 8, 9, 10, 11, 12, 13}), 0, &m),
+            isotp_result::dropped);
+        EXPECT_EQ(
+            isotp_take(r, can(0x7E8, {0x23, 14, 15, 16, 17, 18, 19, 20}), 0, &m),
+            isotp_result::malformed)
+            << "no message to join";
+        EXPECT_EQ(r.dropped, 1u);
+        EXPECT_EQ(r.malformed, 1u);
+        EXPECT_EQ(r.completed, 0u);
+    }
+    {
+        isotp_rx& r = fresh_rx(true);
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9}), 0, &m),
+                  isotp_result::dropped)
+            << "short of its share";
+        EXPECT_EQ(r.dropped, 1u);
+    }
+    {
+        isotp_rx& r = fresh_rx(true);
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        ASSERT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
+                             ECUIO_ISOTP_N_CR_US, &m),
+                  isotp_result::pending);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 14, 15, 16, 17, 18, 19, 20}),
+                             2 * ECUIO_ISOTP_N_CR_US + 1, &m),
+                  isotp_result::dropped)
+            << "later than N_Cr";
+        EXPECT_EQ(r.dropped, 1u);
+    }
+    {
+        isotp_rx& r = fresh_rx(false);
+        ASSERT_EQ(
+            isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
+            isotp_result::first);
+        EXPECT_EQ(isotp_expire(r, 10 * ECUIO_ISOTP_N_CR_US), 0u);
+        EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
+                             10 * ECUIO_ISOTP_N_CR_US, &m),
+                  isotp_result::pending)
+            << "an untimed receiver waits for the end of a reply";
+        EXPECT_EQ(isotp_end_all(r), 1u);
+        EXPECT_EQ(r.dropped, 1u);
+    }
+    {
+        isotp_rx_of<2> r;
+        r.timed = true;
+        for (uint32_t id : {0x7E0u, 0x7DFu, 0x7E1u}) {
+            ASSERT_EQ(
+                isotp_take(r, can(id, {0x10, 0x09, 1, 2, 3, 4, 5, 6}), 0, &m),
+                isotp_result::first);
+        }
+        EXPECT_EQ(r.dropped, 1u) << "two slots evict at the third";
+        EXPECT_EQ(isotp_take(r, can(0x7E0, {0x21, 7, 8, 9}), 0, &m),
+                  isotp_result::malformed);
+        EXPECT_EQ(isotp_take(r, can(0x7DF, {0x21, 7, 8, 9}), 0, &m),
+                  isotp_result::complete);
+        EXPECT_EQ(isotp_expire(r, ECUIO_ISOTP_N_CR_US + 1), 1u);
+    }
 }
 
-TEST(IsoTpTest, AConsecutiveFrameLaterThanNcrDropsTheMessage)
-{
-    isotp_rx& r = fresh_rx(true);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
-                         ECUIO_ISOTP_N_CR_US, &m),
-              isotp_result::pending);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x22, 14, 15, 16, 17, 18, 19, 20}),
-                         2 * ECUIO_ISOTP_N_CR_US + 1, &m),
-              isotp_result::dropped);
-    EXPECT_EQ(r.dropped, 1u);
-}
-
-TEST(IsoTpTest, AnUntimedReceiverWaitsForTheEndOfAReply)
-{
-    isotp_rx& r = fresh_rx(false);
-    isotp_message m;
-    ASSERT_EQ(isotp_take(r, can(0x7E8, {0x10, 0x14, 1, 2, 3, 4, 5, 6}), 0, &m),
-              isotp_result::first);
-    EXPECT_EQ(isotp_expire(r, 10 * ECUIO_ISOTP_N_CR_US), 0u);
-    EXPECT_EQ(isotp_take(r, can(0x7E8, {0x21, 7, 8, 9, 10, 11, 12, 13}),
-                         10 * ECUIO_ISOTP_N_CR_US, &m),
-              isotp_result::pending);
-    EXPECT_EQ(isotp_end_all(r), 1u);
-    EXPECT_EQ(r.dropped, 1u);
-}
-
-/* A functional request's Flow Control goes on the physical request ID
- * paired with the replying ECU's (ISO 15765-4 section 6.3.2.1); any other
- * request's on the request ID itself */
 TEST(IsoTpTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
 {
     EXPECT_EQ(isotp_flow_control_id(0x7E8, 0x7DF), 0x7E0u);
@@ -153,10 +141,7 @@ TEST(IsoTpTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
     EXPECT_EQ(isotp_flow_control_id(0x18DAF110u, 0x18DA10F1u), 0x18DA10F1u);
     EXPECT_EQ(isotp_flow_control_id(0x5, 0x7DF), 0x7DFu)
         << "no physical request ID below 9";
-}
 
-TEST(IsoTpTest, TheReceiversFlowControlFrameIsClearToSendAtOnce)
-{
     const isotp_can f = isotp_flow_control(0x7E0);
     EXPECT_EQ(f.id, 0x7E0u);
     ASSERT_EQ(f.len, 8u);
@@ -171,22 +156,19 @@ TEST(IsoTpTest, TheReceiversFlowControlFrameIsClearToSendAtOnce)
     EXPECT_EQ(std::memcmp(f.data, want, 8), 0);
 }
 
-/* ---- The sender ------------------------------------------------------ */
-
-TEST(IsoTpTest, ASendRefusesNoBytesTooManyAndOneUnderWay)
+TEST(IsoTpTest, TheSenderRefusesWhatItCantCarryAndKeepsItsPaceAndWaitCount)
 {
-    isotp_tx& t = fresh_tx();
-    const std::vector<uint8_t> msg = counting(ECUIO_ISOTP_MAX + 1);
-    isotp_can f;
-    EXPECT_FALSE(isotp_tx_start(t, 0x7E0, msg.data(), 0, 0, &f));
-    EXPECT_FALSE(
-        isotp_tx_start(t, 0x7E0, msg.data(), ECUIO_ISOTP_MAX + 1, 0, &f));
-    ASSERT_TRUE(isotp_tx_start(t, 0x7E0, msg.data(), 20, 0, &f));
-    EXPECT_FALSE(isotp_tx_start(t, 0x7E0, msg.data(), 2, 0, &f));
-}
+    {
+        isotp_tx& t = fresh_tx();
+        const std::vector<uint8_t> msg = counting(ECUIO_ISOTP_MAX + 1);
+        isotp_can f;
+        EXPECT_FALSE(isotp_tx_start(t, 0x7E0, msg.data(), 0, 0, &f));
+        EXPECT_FALSE(
+            isotp_tx_start(t, 0x7E0, msg.data(), ECUIO_ISOTP_MAX + 1, 0, &f));
+        ASSERT_TRUE(isotp_tx_start(t, 0x7E0, msg.data(), 20, 0, &f));
+        EXPECT_FALSE(isotp_tx_start(t, 0x7E0, msg.data(), 2, 0, &f));
+    }
 
-TEST(IsoTpTest, SeparationTimesInMicrosecondsAndReservedValues)
-{
     EXPECT_EQ(isotp_stmin_us(0x00), 0);
     EXPECT_EQ(isotp_stmin_us(0x7F), 127000);
     EXPECT_EQ(isotp_stmin_us(0xF1), 100);
@@ -194,10 +176,7 @@ TEST(IsoTpTest, SeparationTimesInMicrosecondsAndReservedValues)
     for (int b : {0x80, 0xF0, 0xFA, 0xFF}) {
         EXPECT_EQ(isotp_stmin_us(static_cast<uint8_t>(b)), 127000) << b;
     }
-}
 
-TEST(IsoTpTest, AClearToSendResetsTheWaitCount)
-{
     isotp_tx& t = fresh_tx();
     const std::vector<uint8_t> msg = counting(6 + 7 * 4);
     isotp_can f;

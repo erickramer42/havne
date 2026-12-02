@@ -239,6 +239,20 @@ TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
         EXPECT_EQ(rx.dropped, 0u) << n;
         EXPECT_EQ(rx.malformed, 0u) << n;
     }
+    {
+        /* slower than N_Cr (150 ms): dropped */
+        vcan_bus::Fd k = peer(0, 0, 200u * 1000u * 1000u);
+        vcan_bus::Fd raw = tester();
+        ASSERT_TRUE(k.ok() && raw.ok());
+        isotp_rx& rx = fresh_rx();
+        const std::vector<uint8_t> msg = counting(20);
+        const steady::time_point t0 = steady::now();
+        ASSERT_EQ(::write(k.get(), msg.data(), msg.size()),
+                  static_cast<ssize_t>(msg.size()));
+        EXPECT_TRUE(receive_from_kernel(raw.get(), rx, t0).empty());
+        EXPECT_EQ(rx.dropped, 1u);
+        EXPECT_EQ(rx.completed, 0u);
+    }
 }
 
 /* The kernel's receiver asks for blocks and a separation time; core's
@@ -281,21 +295,4 @@ TEST_F(IsoTpConformanceTest, CoresSenderKeepsTheKernelsBlockSizeAndStmin)
         EXPECT_EQ(blocks, c.bs == 0 ? 1u : (cfs + c.bs - 1) / c.bs)
             << "bs " << int(c.bs);
     }
-}
-
-/* A sender slower than N_Cr (150 ms between Consecutive Frames, ISO
- * 15765-4): core's timed receiver drops the message */
-TEST_F(IsoTpConformanceTest, ASenderSlowerThanNcrIsDropped)
-{
-    vcan_bus::Fd k = peer(0, 0, 200u * 1000u * 1000u);
-    vcan_bus::Fd raw = tester();
-    ASSERT_TRUE(k.ok() && raw.ok());
-    isotp_rx& rx = fresh_rx();
-    const std::vector<uint8_t> msg = counting(20);
-    const steady::time_point t0 = steady::now();
-    ASSERT_EQ(::write(k.get(), msg.data(), msg.size()),
-              static_cast<ssize_t>(msg.size()));
-    EXPECT_TRUE(receive_from_kernel(raw.get(), rx, t0).empty());
-    EXPECT_EQ(rx.dropped, 1u);
-    EXPECT_EQ(rx.completed, 0u);
 }
