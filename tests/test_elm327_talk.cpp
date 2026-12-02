@@ -306,10 +306,6 @@ TEST_F(Elm327TalkTest, NothingIsTypedBetweenASeedAndItsKey)
     EXPECT_EQ(state, ECUIO_OK) << "a window's quiet is no quiet link";
 }
 
-/* A key offered after its seed's window is refused at the door, and what
- * is typed next is the channel's row, held back meanwhile and standing in
- * for tester present. */
-
 /* While the link isn't OK no window stands: a key offered across a
  * port's failure is refused. */
 TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
@@ -400,9 +396,3 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
             << c << " was typed";
     }
 }
-
-/* The session's own read of a DID whose reply the count digit cut is
- * taken back and asked again, and again when the ECU, still sending the
- * rest, answers NO DATA. A talk for the same DID that gets in ahead of
- * the read's next turn meets that NO DATA and is never taken back: it
- * was typed, so it ends unanswered, not unsent. */

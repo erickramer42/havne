@@ -93,9 +93,6 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
 
 } // namespace
 
-/* ?packframes=1: every pack's reply is one Single Frame, so every pack is
- * typed with the digit 1, and the report says packs were answered */
-
 /* The VX in ELM mode prints its prompt late after a reply of more than
  * one frame (the fake's multi_frame_prompt_ms): packs of six wait it out
  * each time, one-frame packs never do */

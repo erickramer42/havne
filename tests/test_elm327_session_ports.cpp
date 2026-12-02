@@ -364,9 +364,6 @@ private:
 
 } // namespace
 
-/* A whole session through the OS's opener and a real socket: setup,
- * requests and values, and the wire log says what it runs over */
-
 /* The far side closing is a failed read: a hard failure, the socket
  * connected again on the backoff and the setup run, with no reconnect */
 TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
@@ -402,10 +399,6 @@ TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
     s.state(&episodes);
     EXPECT_EQ(episodes, 1u);
 }
-
-/* The port's reads over a socket: nothing within the timeout returns 0
- * after about that long; the far side closing is a failure, not a
- * timeout */
 
 /* Nothing listening is a refusal, said as one and within the connect's
  * limit (Windows' SYN retries cut to two, ADR-0026's appendix) */

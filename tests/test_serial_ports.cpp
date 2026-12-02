@@ -143,8 +143,4 @@ TEST(SerialPortsTest, NullArgumentsAreRefused)
     EXPECT_EQ(ecuio_serial_ports(nullptr, 0, &count), ECUIO_OK);
 }
 
-/* The machine's own ports, whatever they are (most CI runners have
- * none): each a name elm327:// takes, terminated, in order, once, with
- * nothing written past the count */
-
 } // namespace

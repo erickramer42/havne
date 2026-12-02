@@ -1072,3 +1072,5 @@ Note of 2026-12-01: the count digit's cases are folded into tables.
 `.AReplyLongerThanJ1979SaysTakesThePidOffTheCountDigit` as its rows;
 `.AScannedDidTakesTheCountDigitUntilItsReplySpansFrames` holds
 `.AScannedDidHeldPendingIsAskedAgainWithoutTheDigit` as its second part.
+`.ACutDidIsAskedAgainOnceTheEcuHasSentTheRest` holds
+`.ACutDidAnsweredNoDataIsHeldAgainLonger` as its 15 ms row.

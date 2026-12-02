@@ -163,9 +163,6 @@ TEST(Elm327StreamTest, TheRegistryRefusesWhatItCantTake)
     EXPECT_EQ(ecuio_stream_unregister(again), ECUIO_OK);
 }
 
-/* Bytes past the buffer can't be resynchronized: the next read is a
- * failed link, the session hard-fails, opens again and recovers */
-
 /* The port itself: reads time out and carry what the app pushed; pushes
  * outside an open are discarded; one session at a time; a failure ends
  * reads and writes */

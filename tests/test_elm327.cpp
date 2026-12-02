@@ -169,9 +169,6 @@ TEST(Elm327ProtocolTest, AnOverlongLineIsFlaggedAndTheNextIsWhole)
     }
 }
 
-/* The same reply gives the same messages however its bytes arrive: in
- * one piece, a byte at a time, and split in two at every position. */
-
 /* Spaces off, linefeeds on (the OBDX's default), upper or lower case:
  * the same messages. */
 TEST(Elm327ProtocolTest, SpacesLinefeedsAndCaseDontMatter)
@@ -336,9 +333,6 @@ TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
     EXPECT_EQ(iso.malformed, 3u);
     EXPECT_EQ(iso.dropped, 0u);
 }
-
-/* A message across the sequence's wrap (21 ... 2F, 20, 21, ...): the
- * longest a classic CAN reply carries, 4095 bytes, whole. */
 
 /* A message that can't finish is dropped, counted once: a sequence gap, a
  * repeated frame, a Consecutive Frame too short for what's left, a new

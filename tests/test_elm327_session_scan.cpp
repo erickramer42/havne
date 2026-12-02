@@ -7,7 +7,8 @@
 namespace {
 
 /* A uds-generic session over dids, started, and its scan run to its end */
-void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup)
+void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup,
+                     int ms = 3000)
 {
     ASSERT_EQ(s.create(uri(std::string("?profile=uds-generic&did=") + dids +
                            "&identify=0&diagnose=0")),
@@ -19,7 +20,7 @@ void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup)
             return ecuio_session_get_channel_support(s.s, 0, sup) == ECUIO_OK &&
                    (sup->flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
         },
-        3000))
+        ms))
         << "scan: " << sup->scan_done << " done of " << sup->scan_total;
 }
 
@@ -91,51 +92,35 @@ TEST_F(Elm327SessionTest, AScannedDidTakesTheCountDigitUntilItsReplySpansFrames)
 /* A reply the digit cut goes on on the bus, and the ECU takes no request
  * until it's sent (the test car's engine ECU, 8 ms a Consecutive Frame):
  * the DID is asked again once the rest has gone, not into NO DATA, so the
- * scan completes with it found */
+ * scan completes with it found. An ECU slower than the hold allows (15 ms
+ * a frame): the DID asked again gets NO DATA, and is held again, longer,
+ * and found */
 TEST_F(Elm327SessionTest, ACutDidIsAskedAgainOnceTheEcuHasSentTheRest)
 {
-    set_knobs([](fake_elm327::knobs& k) { k.cut_gap_ms = 8; });
-    Session s;
-    ecuio_channel_support_t sup{};
-    ASSERT_NO_FATAL_FAILURE(scan_to_its_end(s, "F19E-F1A0", &sup));
-    EXPECT_EQ(sup.scan_found, 1u);
-    EXPECT_EQ(sup.scan_refused, 2u);
-    EXPECT_EQ(sup.scan_done, 3u) << "nothing unanswered";
-    EXPECT_EQ(fake_count("22F1A01"), 1u) << "the digit once";
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("62 F1 A0") >= 1; }, 3000));
-    EXPECT_EQ(s.state(), ECUIO_OK);
+    const struct {
+        int gap_ms;
+        const char* dids;
+        uint32_t refused;
+        uint32_t asked; /* 22F1A0 at least, the digit's ask among them */
+    } rows[] = {{8, "F19E-F1A0", 2, 1}, {15, "F19F-F1A0", 1, 2}};
+    for (const auto& r : rows) {
+        SCOPED_TRACE(r.gap_ms);
+        fake_elm327::installed fresh;
+        set_knobs([&](fake_elm327::knobs& k) { k.cut_gap_ms = r.gap_ms; });
+        Session s;
+        ecuio_channel_support_t sup{};
+        ASSERT_NO_FATAL_FAILURE(scan_to_its_end(s, r.dids, &sup, 4000));
+        EXPECT_EQ(sup.scan_found, 1u);
+        EXPECT_EQ(sup.scan_refused, r.refused);
+        EXPECT_EQ(sup.scan_done, r.refused + 1) << "nothing unanswered";
+        EXPECT_EQ(fake_count("22F1A01"), 1u) << "the digit once";
+        EXPECT_GE(fake_count("22F1A0"), r.asked)
+            << "NO DATA once, then the answer";
+        ASSERT_TRUE(
+            wait_for([&] { return s.cap.count("62 F1 A0") >= 1; }, 3000));
+        EXPECT_EQ(s.state(), ECUIO_OK);
+    }
 }
-
-/* An ECU slower than the hold allows (15 ms a frame): the DID asked again
- * gets NO DATA, and is held again, longer, and found */
-TEST_F(Elm327SessionTest, ACutDidAnsweredNoDataIsHeldAgainLonger)
-{
-    set_knobs([](fake_elm327::knobs& k) { k.cut_gap_ms = 15; });
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=F19F-F1A0&identify=0"
-                           "&diagnose=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.s, 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
-        },
-        4000))
-        << "scan: " << sup.scan_done << " done of " << sup.scan_total;
-    EXPECT_EQ(sup.scan_found, 1u) << "found after the second hold";
-    EXPECT_EQ(sup.scan_done, 2u) << "nothing unanswered";
-    EXPECT_EQ(fake_count("22F1A01"), 1u) << "the digit once";
-    EXPECT_GE(fake_count("22F1A0"), 2u) << "NO DATA once, then the answer";
-    EXPECT_EQ(s.state(), ECUIO_OK);
-}
-
-/* An ECU still sending a cut reply long after the hold (5 s a frame):
- * the DID asked again gets NO DATA, is held again twice, then left to
- * the engine's wait, with no third hold */
 
 /* ?scan=first: every scanned DID is asked before the listed one's
  * second poll, where the turns would alternate them */
@@ -219,44 +204,43 @@ TEST_F(Elm327SessionTest, NothingLeftToAskGoesQuiet)
         << "nothing more is asked";
 }
 
-/* CAN ERROR (no node acknowledges): requests failing, one episode; the
- * bus's return clears it */
+/* CAN ERROR (no node acknowledges), or a request the adapter answers '?'
+ * (it never reached the bus either): requests failing, one episode,
+ * however many requests fail; the bus's return, or the request taken
+ * again, clears it */
 TEST_F(Elm327SessionTest, CanErrorIsRequestsFailingUntilTheBusAnswers)
 {
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-    set_knobs([](fake_elm327::knobs& k) { k.can_error = true; });
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_REQUEST_FAILED; }, 3000));
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    uint32_t episodes = 0;
-    EXPECT_EQ(s.state(&episodes), ECUIO_ERR_REQUEST_FAILED);
-    EXPECT_EQ(episodes, 1u) << "one episode, however many requests fail";
-    set_knobs([](fake_elm327::knobs& k) { k.can_error = false; });
-    EXPECT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 8000));
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 1u);
-}
-
-/* A request the adapter answers '?' never reached the bus, as CAN ERROR's
- * didn't: requests failing, one episode, OK once it is taken again */
-TEST_F(Elm327SessionTest, ARequestTheAdapterRefusesIsRequestsFailing)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
-    ASSERT_GE(fake_count("010C1"), 1u) << "the request as typed";
-    set_knobs([](fake_elm327::knobs& k) { k.refuse = "010C1"; });
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_REQUEST_FAILED; }, 3000));
-    set_knobs([](fake_elm327::knobs& k) { k.refuse = nullptr; });
-    EXPECT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 8000));
-    uint32_t episodes = 0;
-    (void)s.state(&episodes);
-    EXPECT_EQ(episodes, 1u);
+    using knobs_fn = void (*)(fake_elm327::knobs&);
+    const struct {
+        const char* why;
+        knobs_fn fail;
+        knobs_fn clear;
+    } rows[] = {
+        {"CAN ERROR", [](fake_elm327::knobs& k) { k.can_error = true; },
+         [](fake_elm327::knobs& k) { k.can_error = false; }},
+        {"refused", [](fake_elm327::knobs& k) { k.refuse = "010C1"; },
+         [](fake_elm327::knobs& k) { k.refuse = nullptr; }},
+    };
+    for (const auto& r : rows) {
+        SCOPED_TRACE(r.why);
+        fake_elm327::installed fresh;
+        Session s;
+        ASSERT_EQ(s.create(uri("?poll=0x0C")), ECUIO_OK);
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 1; }, 3000));
+        ASSERT_GE(fake_count("010C1"), 1u) << "the request as typed";
+        set_knobs(r.fail);
+        ASSERT_TRUE(wait_for(
+            [&] { return s.state() == ECUIO_ERR_REQUEST_FAILED; }, 3000));
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        uint32_t episodes = 0;
+        EXPECT_EQ(s.state(&episodes), ECUIO_ERR_REQUEST_FAILED);
+        EXPECT_EQ(episodes, 1u) << "one episode, however many requests fail";
+        set_knobs(r.clear);
+        EXPECT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 8000));
+        (void)s.state(&episodes);
+        EXPECT_EQ(episodes, 1u);
+    }
 }
 
 namespace {
@@ -286,10 +270,6 @@ TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
     EXPECT_EQ(s.state(&episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u);
 }
-
-/* A header refused mid-session (AT SH answered '?') is taken as a reset:
- * the setup runs again at each refusal, with no failure, and the module
- * is answered once the adapter takes its header again */
 
 /* A walk that timed out (every request answered NO DATA) is asked again
  * once the ECU answers: the recovery's probe resumes it to its end */
