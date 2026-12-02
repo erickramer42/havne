@@ -1,5 +1,5 @@
 // File/layer: app/qml/ThemedCheckBox.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.fields, QmlTest.settings (test_qml)
+// Testing: QML: QmlTest.components, QmlTest.settings (test_qml)
 // A CheckBox with a drawn indicator, a phone's touch size inside a page that asks for one
 
 import QtQuick
