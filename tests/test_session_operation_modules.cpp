@@ -659,7 +659,7 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
             m.lost = true;
         }
         b.now = row == end::no_closing ? 20000 * kMs : 0;
-        b.functional_late = row == end::cancel_burst;
+        b.functional_a_step_late = row == end::cancel_burst;
         b.script = [row](const Bytes& q, size_t, Answer* a) {
             if (row == end::refused && q == Bytes{0x10, 0x02}) {
                 a->frames = {Bytes{0x7F, 0x10, 0x22}};
@@ -735,7 +735,8 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
             late += b.functional_at[i] > canceled && q == kQuiet ? 1u : 0u;
             EXPECT_FALSE(b.functional_after[i] > wake && q == kKeep)
                 << "the keep-alive stops at the run's 10 01 " << at;
-            EXPECT_FALSE(b.functional_left[i] && (q == kQuiet || q == kKeep))
+            EXPECT_FALSE(b.functional_after_leave[i] &&
+                         (q == kQuiet || q == kKeep))
                 << "nothing functional of the run's on the wire after the "
                    "leave "
                 << at;
