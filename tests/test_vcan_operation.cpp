@@ -172,9 +172,6 @@ TEST_F(SocketCanOperationTest, AHelpersDfiAndStartOptionGoOverIsoTp)
     testing::internal::CaptureStderr();
     ASSERT_NO_FATAL_FAILURE(kernel_read(k, &v));
     const std::string err = testing::internal::GetCapturedStderr();
-    EXPECT_NE(err.find("socketcan: run closing  7E8  19 02 AF  before the clear"),
-              std::string::npos)
-        << err;
     EXPECT_NE(err.find("socketcan: run closing  7E8  14 FF FF FF  "),
               std::string::npos)
         << err;

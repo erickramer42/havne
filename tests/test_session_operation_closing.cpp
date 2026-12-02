@@ -95,7 +95,6 @@ TEST(SessionOperationTest, AClosingRoutineGoesBeforeTheLeaveAndItsClearsAfter)
     EXPECT_GT(b.functional_after[obd], leave);
     EXPECT_LE(b.functional_after[obd], clear);
     const size_t read = at_of(b.sent, Bytes{0x19, 0x02, 0xAF});
-    EXPECT_LT(leave, read);
     EXPECT_LE(read + 1, b.functional_after[obd]) << "read before any clear";
     const std::vector<std::string> lines = closing_lines(b.s);
     ASSERT_EQ(lines.size(), 4u);

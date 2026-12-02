@@ -74,9 +74,7 @@ struct Answer {
 struct Beside {
     static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
-    bool held = false;
-    int64_t kept_us = 0;
-    int64_t default_us = -1;
+    int64_t held_us = -1, default_us = -1;
     uint32_t sets_again = 0;
     bool no_reads = false;
     std::function<bool(const Bytes& request)> unsent;
@@ -120,8 +118,7 @@ struct Bench {
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
-    int64_t restart_ms = 0; /* the run's module silent from the leave */
-    int64_t restart_after_ms = 0;
+    int64_t restart_ms = 0, restart_after_ms = 0;
     ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
@@ -228,53 +225,30 @@ struct Bench {
                                          e->aside_len);
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
-            const bool keep =
-                e->aside_len == 2 && e->aside[0] == 0x3E && e->aside[1] == 0x80;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
-                lapse(b);
-                b.held = b.held || burst;
-                b.kept_us = b.held && (burst || keep) ? now : b.kept_us;
+                const bool held = b.held_us >= 0 && b.default_us < 0 &&
+                                  now - b.held_us < Beside::kS3Us;
+                b.held_us = burst || held ? now : b.held_us;
             }
         }
     }
 
-    void lapse(Beside& b) const
+    int64_t silent_from() const
     {
-        if (b.held && now - b.kept_us >= Beside::kS3Us) {
-            b.held = false;
-            b.default_us = b.kept_us + Beside::kS3Us;
-        }
-    }
-
-    bool restarting() const
-    {
-        const ecuio_operation::session_run* o = s->operation.get();
-        const int64_t from =
-            o == nullptr ? 0
-                         : o->closing_left_us +
-                               restart_after_ms * engine_talk_test::kMs;
-        return o != nullptr && o->closing_left_us != 0 && now >= from &&
-               now - from < restart_ms * engine_talk_test::kMs;
+        const int64_t left = s->operation ? s->operation->closing_left_us : 0;
+        return left == 0 ? INT64_MAX
+                         : left + restart_after_ms * engine_talk_test::kMs;
     }
 
     /* a module beside back in default while the run's module is silent */
-    bool beside_live_in_silence()
+    bool beside_live_in_silence() const
     {
-        const ecuio_operation::session_run* o = s->operation.get();
-        if (o == nullptr || o->closing_left_us == 0 || restart_ms == 0) {
-            return false;
-        }
-        const int64_t back =
-            o->closing_left_us +
-            (restart_after_ms + restart_ms) * engine_talk_test::kMs;
-        for (Beside& b : beside) {
-            lapse(b);
+        const int64_t back = silent_from() + restart_ms * engine_talk_test::kMs;
+        for (const Beside& b : beside) {
             const int64_t at =
-                b.default_us >= 0 ? b.default_us
-                : b.held          ? b.kept_us + Beside::kS3Us
-                                  : -1;
-            if (at >= 0 && at < back) {
+                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
+            if (restart_ms != 0 && b.held_us >= 0 && at < back) {
                 return true;
             }
         }
@@ -314,9 +288,8 @@ struct Bench {
         ecuio_engine_sent(e.get(), c, r, written, now);
         b.heard.push_back(q);
         b.heard_at.push_back(now);
-        lapse(b);
-        if (written && b.held && q == Bytes{0x10, 0x01}) {
-            b.held = false;
+        if (written && q == Bytes{0x10, 0x01} && b.held_us >= 0 &&
+            b.default_us < 0 && now - b.held_us < Beside::kS3Us) {
             b.default_us = now;
         }
         Answer a;
@@ -356,7 +329,10 @@ struct Bench {
             ecuio_engine_sent(e.get(), 0, r, written, now);
             sent.push_back(q);
             sent_at.push_back(now);
-            const Answer a = written && !restarting() ? answer(q) : Answer();
+            const bool restarting =
+                now >= silent_from() &&
+                now - silent_from() < restart_ms * engine_talk_test::kMs;
+            const Answer a = written && !restarting ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
             }

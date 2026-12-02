@@ -300,7 +300,7 @@ inline void closing_woken(session_run& o, int64_t now_us)
 inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
                                 const ecuio_request_engine* e)
 {
-    char what[120];
+    char what[80];
     int at = std::snprintf(what, sizeof what,
                            "never came back: nothing read or cleared:");
     uint32_t more = 0;
@@ -308,7 +308,7 @@ inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
         if (!closing_looks_at(o, e, m) || module_part_written(s, o, e, m)) {
             continue;
         }
-        if (at + 8 >= static_cast<int>(sizeof what)) {
+        if (at + 20 >= static_cast<int>(sizeof what)) {
             ++more;
             continue;
         }
