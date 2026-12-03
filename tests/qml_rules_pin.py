@@ -5,15 +5,16 @@ from pathlib import Path
 
 FILE_DIALOG_HOMES = {"DocumentOpenDialog.qml", "DocumentSaveDialog.qml"}
 
-LISTED = re.compile(r"qml/([\w/]+\.qml)")
+LISTED = re.compile(r"qml/([\w/.-]+\.qml)")
 ON_PROPERTY = re.compile(r"\bproperty\s+[\w.<>]+\s+(on[A-Z]\w*)\b")
 PAGE_INLINE = re.compile(r"(?<![\w.])(\w+Page)\.([A-Z]\w*)\s*\{")
 FILE_DIALOG = re.compile(r"(?<![\w.])(?:\w+\.)*FileDialog\s*\{")
 CONTEXT = re.compile(r"setContextProperty|contextProperty\(")
 
 
-STR = r"Q(?:\\.|[^Q\\])*Q?"
-TOKEN = re.compile("|".join([STR.replace("Q", q) for q in "\"'`"] + [r"//[^\n]*", r"/\*.*?(?:\*/|$)"]), re.S)
+STR = r"Q(?:\\.|[^Q\\@])*Q"
+TOKEN = re.compile("|".join([STR.replace("Q", q).replace("@", "" if q == "`" else r"\n") for q in "\"'`"]
+                            + [r"//[^\n]*", r"/\*.*?(?:\*/|$)"]), re.S)
 
 
 def strip(src):
@@ -34,7 +35,7 @@ def scan_qml(name, src):
         out.append("%s:%d: %s.%s makes the page's inline component: a cyclic dependency "
                    "qmllint does not report; give the component its own file"
                    % (name, line(clean, m.start()), m.group(1), m.group(2)))
-    if name.rsplit("/", 1)[-1] not in FILE_DIALOG_HOMES:
+    if name not in FILE_DIALOG_HOMES:
         for m in FILE_DIALOG.finditer(clean):
             out.append("%s:%d: FileDialog used directly; use DocumentOpenDialog or "
                        "DocumentSaveDialog (Android's FileDialog refuses names with parentheses "
@@ -70,7 +71,7 @@ def scan_root(root):
         return ["no QML files under %s/app/qml" % root]
     out = []
     for f in qml:
-        out += scan_qml(rel(root, f), f.read_text(encoding="utf-8"))
+        out += scan_qml(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
     out += scan_unlisted([rel(root, f) for f in qml],
                          (root / "app" / "CMakeLists.txt").read_text(encoding="utf-8"))
     for f in sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm")):
@@ -97,20 +98,18 @@ def selftest():
         ("Item { required property RecordingsPage host }", 0),
         ("FileDialog { }", 1),
         ("Dialogs.FileDialog { }", 1),
-        ("FileDialog { }", 0, "d/DocumentOpenDialog.qml"),
+        ("FileDialog { }", 0, "DocumentOpenDialog.qml"),
+        ("FileDialog { }", 1, "d/DocumentOpenDialog.qml"),
         ("DocumentOpenDialog { }", 0),
         ("Qt.labs.FileDialog { }", 1),
     ]:
         assert n(src, *name) == want, src
-    assert scan_unlisted(["A.qml", "B.qml"], "qml/A.qml") == [
-        "B.qml: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, "
-        "or its type never registers"]
-    assert len(scan_context("m.cpp", "e.rootContext()->setContextProperty(a, b);")) == 1
-    assert scan_context("m.cpp", "int contextual;") == []
-    assert scan_context("m.cpp", "// setContextProperty(a)\n") == []
-    for cmake, want in [("qml/s/A.qml", 0), ("# qml/s/A.qml\n", 1), ("#[[ x\nqml/s/A.qml\n]] ", 1),
-                        ('f("#x" qml/s/A.qml)', 0), ('f("a" # qml/s/A.qml)', 1)]:
-        assert len(scan_unlisted(["s/A.qml"], cmake)) == want, cmake
+    for src, want in [("e.rootContext()->setContextProperty(a, b);", 1), ("int contextual;", 0),
+                      ("// setContextProperty(a)\n", 0), ("#error don't\nx->setContextProperty(a, b);", 1)]:
+        assert len(scan_context("m.cpp", src)) == want, src
+    for cmake, want in [("qml/a-b.c/A.qml", 0), ("# qml/a-b.c/A.qml\n", 1), ("#[[ x\nqml/a-b.c/A.qml\n]] ", 1),
+                        ('f("#x" qml/a-b.c/A.qml)', 0), ('f("a" # qml/a-b.c/A.qml)', 1)]:
+        assert len(scan_unlisted(["a-b.c/A.qml", "B.qml"], cmake)) == want + 1, cmake
     print("ok")
 
 
