@@ -25,13 +25,6 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
-Bytes leave_of(const Bench& b)
-{
-    EXPECT_GE(b.sent.size(), 2u);
-    EXPECT_EQ(b.sent.back(), kCodesRead) << "the codes after the leave";
-    return b.sent.size() < 2 ? Bytes{} : b.sent[b.sent.size() - 2];
-}
-
 struct Span {
     uint32_t address;
     uint32_t bytes;
@@ -214,9 +207,7 @@ CASE_ROWS(module_lost, Bench);
 
 CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
 {
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    arm(b, f);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -448,9 +439,7 @@ CASE_ROW(module_lost, a_copy_older_than_the_modules_last_flash_is_refused, b)
 TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
 {
     Bench b;
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);

@@ -47,35 +47,12 @@ ecuio_dump_file::record sim_record()
     return r;
 }
 
-std::string copy_of(Bench& b,
-                    const std::function<void(ecuio_dump_file::record&)>& change,
-                    const Bytes& bytes = image_two_sectors())
+std::string
+copy_of(Bench& b,
+        const std::function<void(ecuio_dump_file::record&)>& change = {},
+        const Bytes& bytes = image_two_sectors())
 {
-    ecuio_dump_file::record r = sim_record();
-    ecuio_dump_file::range code;
-    code.name = "code";
-    code.step = ECUIO_DUMP_STEP_UPLOAD;
-    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-    code.address = kCode;
-    code.bytes = 2 * kSector;
-    r.ranges = {code};
-    r.plugin_id = "talker";
-    r.operation = "dump-code";
-    std::memcpy(r.fingerprint, b.s->conversation->fingerprint,
-                sizeof r.fingerprint);
-    if (change) {
-        change(r);
-    }
-    const std::string file =
-        ecuio_dump_file::build(r, bytes.data(), bytes.size());
-    const std::string name = dump_file_test::name_for(file);
-    std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
-    return name;
-}
-
-std::string copy_of(Bench& b)
-{
-    return copy_of(b, {});
+    return session_flash::copy_of(b, bytes, change, sim_record());
 }
 
 conversation_test::Made
@@ -89,26 +66,6 @@ identified_restore(const char* idents = R"({"did": "D220", )"
         std::string(R"(, "leave": "reset", "ident": [)") + idents + "]";
     return flash_made(f);
 }
-
-ecuio_status_t restore(Bench& b, const std::string& image,
-                       uint32_t flags = kFlags)
-{
-    const ecuio_operation_request_t q = request(flags);
-    return ecuio_session_operation_restore(b.s, &q, b.folder.str().c_str(),
-                                           image.c_str(), nullptr);
-}
-
-/* A bus a car may be on: consent applied, the test door shut */
-struct CarLink {
-    explicit CarLink(Bench& b)
-    {
-        b.s->consent_applied = true;
-        g_ecuio_conversation_door.store(false);
-    }
-    ~CarLink() { g_ecuio_conversation_door.store(true); }
-    CarLink(const CarLink&) = delete;
-    CarLink& operator=(const CarLink&) = delete;
-};
 
 /* The session's identification of the car: a VIN, or 09 02's outcome */
 void identified(Bench& b, const char* vin,
@@ -192,9 +149,7 @@ TEST(SessionIdentityTest, AHardwareIdLeftUnreadEndsWhereACarMayBe)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
 CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
@@ -212,12 +167,8 @@ CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
                      "can't be matched to the module: this Havne restores it "
                      "only on a bus no car is on");
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-        const std::string raw = b.folder.str() + "/image.bin";
-        const Bytes image = image_two_sectors();
-        std::ofstream(raw, std::ios::binary)
-            .write(reinterpret_cast<const char*>(image.data()),
-                   static_cast<std::streamsize>(image.size()));
-        EXPECT_EQ(restore(b, raw, kFlags | ECUIO_OPERATION_RAW_IMAGE),
+        const std::string raw = raw_of(b, image_two_sectors());
+        EXPECT_EQ(restore(b, raw, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
                   ECUIO_ERR_NOT_IMPLEMENTED);
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "a raw image holds no record to match the module by, so "
@@ -226,9 +177,7 @@ CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
 CASE_ROW(only_what, only_what_the_plan_calls_hardware_is_compared, b)
@@ -299,9 +248,7 @@ CASE_ROW(only_what,
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
 CASE_ROW(only_what, a_flashs_copy_of_another_module_ends_before_the_floor, b)
@@ -354,9 +301,7 @@ CASE_ROW(only_what, a_flashs_copy_left_unchecked_says_so, b)
     ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
     ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
         << "the copy's hardware id went unread";
 
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -369,9 +314,7 @@ CASE_ROW(only_what, a_flashs_copy_left_unchecked_says_so, b)
 CASE_ROW(only_what, a_restore_is_recovered_where_a_car_may_be_only_if_matched,
          b)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(b);
     const CarLink car(b);
@@ -388,13 +331,14 @@ CASE_ROW(only_what, a_restore_is_recovered_where_a_car_may_be_only_if_matched,
     const std::string path =
         ecuio_operation::journal_path(b.folder.str(), 0x7E8);
     std::ofstream(path, std::ios::binary) << unmatched;
-    EXPECT_EQ(restore(b, copy, kFlags | ECUIO_OPERATION_RECOVER),
+    EXPECT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the image wasn't matched to the module when it began, so "
                  "this Havne recovers it only on a bus no car is on");
     std::ofstream(path, std::ios::binary) << matched;
-    ASSERT_EQ(restore(b, copy, kFlags | ECUIO_OPERATION_RECOVER), ECUIO_OK)
+    ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_OK)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
@@ -405,9 +349,7 @@ CASE_ROW(only_what, a_restore_is_recovered_where_a_car_may_be_only_if_matched,
 CASE_ROW(only_what, an_unchecked_restore_recovers_only_where_no_car_is, b)
 {
     const char* idents = R"({"did": "D2FF", "role": "hardware"})";
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents)));
     const std::string copy = copy_of(
         b, [](ecuio_dump_file::record& r) { r.idents[0].did = 0xD2FF; });
@@ -418,7 +360,7 @@ CASE_ROW(only_what, an_unchecked_restore_recovers_only_where_no_car_is, b)
     EXPECT_EQ(journal_file(b).find("\"identity\""), std::string::npos)
         << journal_file(b);
     const CarLink car(b);
-    EXPECT_EQ(restore(b, copy, kFlags | ECUIO_OPERATION_RECOVER),
+    EXPECT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the image wasn't matched to the module when it began, so "

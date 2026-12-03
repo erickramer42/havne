@@ -23,12 +23,15 @@ using session_operation::closing_lines;
 using session_operation::sim_kernel;
 
 const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
+const Bytes kOwnClear = {0x14, 0xC1, 0x21, 0x87};
 const Bytes kObdClear = {0x04};
 const Bytes kWake = {0x10, 0x01};
 const Bytes kRead = {0x19, 0x02, 0xAF};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
 const Bytes kQuiet = {0x10, 0x82};
 const Bytes kKeep = {0x3E, 0x80};
+constexpr uint32_t kMayClear =
+    ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR;
 constexpr int64_t kMs = engine_talk_test::kMs;
 
 std::string rx_text(uint32_t i, uint32_t less = 0)
@@ -75,13 +78,6 @@ const char* const kEvery = R"([{"request": "04", "functional": true},)"
                            R"( {"request": "14 FF FF FF", "modules": "all"}])";
 const char* const kModules =
     R"([{"request": "14 FF FF FF", "modules": "all"}])";
-
-ecuio_status_t begin(Bench& b)
-{
-    const ecuio_operation_request_t q = session_operation::request(
-        ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
-    return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
-}
 
 std::string joined(const std::vector<std::string>& lines)
 {
@@ -144,7 +140,11 @@ std::string heard_of(const Beside& m)
 {
     std::string out;
     for (const Bytes& q : m.heard) {
-        out += q == kRead ? 'R' : q == kClear ? 'C' : q == kWake ? 'W' : '?';
+        out += q == kRead       ? 'R'
+               : q == kClear    ? 'C'
+               : q == kOwnClear ? '1'
+               : q == kWake     ? 'W'
+                                : '?';
     }
     return out;
 }
@@ -175,7 +175,7 @@ CASE_ROW(all_modules, an_all_modules_clear_reaches_every_module_in_turn, b)
     };
     b.restart_ms = 6600;
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(16, true, kEvery, 30000)));
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_STREQ(v.words, "");
@@ -247,7 +247,7 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
         return false;
     };
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(2, false, kEvery, 6000)));
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     ecuio_engine_channel& kept = b.e->chans[1];
     kept.session_asked = ECUIO_SESSION_EXTENDED;
     kept.session_step = ECUIO_SESSION_STATE_ENTERED;
@@ -283,7 +283,7 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
             R"(, {"request": "14 FF FF FF"}])",
         kModules, "[" + f + "]", "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
-    const char* const heard[] = {"RRR?R", "RRCRRR", "RRCRRR", "RRCRRR", "RR"};
+    const char* const heard[] = {"RRR1R", "RRCRRR", "RRCRRR", "RRCRRR", "RR"};
     for (int row = 0; row < 5; ++row) {
         Bench c;
         c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
@@ -292,7 +292,7 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
         ASSERT_NO_FATAL_FAILURE(
             c.start(row == 0 ? made_of(1, false, closings[row], 0)
                              : made_of(1, false, closings[row], 0, no_burst)));
-        ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(c.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
         EXPECT_EQ(heard_of(c.beside[0]), heard[row])
             << "every module read before a functional 04 " << row;
@@ -348,7 +348,7 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         };
         ASSERT_NO_FATAL_FAILURE(b.start(
             made_of(1, false, kModules, row.settle_ms, nullptr, row.hold_ms)));
-        ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         if (row.cancel_ms != 0) {
             for (int i = 0;
                  i < 20000 &&
@@ -496,7 +496,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
             return q == kClear && unsent-- > 0;
         };
         ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, kModules, 0)));
-        ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
         EXPECT_STREQ(v.words, row.words) << row.line;
@@ -523,7 +523,7 @@ CASE_ROW(all_modules,
     b.beside[0].answer = [](const Bytes&, Answer*) { return true; };
     b.beside[1].lost = true;
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(2, false, kModules, 3000)));
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     b.e->chans[2].module_state = ECUIO_MODULE_STATE_CLOSING;
     b.e->chans[2].session_asked = ECUIO_SESSION_EXTENDED;
     b.e->chans[2].session_step = ECUIO_SESSION_STATE_ENTERED;
@@ -569,7 +569,7 @@ CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
     for (size_t i = 0; i < b.beside.size(); ++i) {
         b.e->chans[i + 1].no_reads = true;
     }
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const uint8_t held[3] = {0x22, 0xF1, 0x90};
     ecuio_talk_request q;
     q.pdu = held;
@@ -604,7 +604,7 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
         m.no_reads = true;
     }
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(3, true, kModules, 0)));
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     b.e->chans[2].part_written = true;
     b.s->part_written.fetch_or(1u << 2);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
@@ -623,7 +623,7 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
     f.beside[0].no_reads = true;
     f.filters = 1;
     ASSERT_NO_FATAL_FAILURE(f.start(made_of(1, true, kModules, 0)));
-    ASSERT_EQ(begin(f), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(f.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = f.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
     EXPECT_LT(f.now, s3_at(f) + 5000 * kMs) << "no ceiling waited for";
@@ -648,7 +648,7 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
         return false;
     };
     ASSERT_NO_FATAL_FAILURE(g.start(made_of(1, true, kModules, 0)));
-    ASSERT_EQ(begin(g), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(g.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t w = g.until_ended(20000);
     EXPECT_EQ(w.end, ECUIO_OPERATION_END_SAVED);
     EXPECT_STREQ(w.words, "the closing: not read back: 608; codes the run "
@@ -713,7 +713,7 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
                           burst, 0,
                           row == end::cancel_settle ? R"(, "settle_ms": 3000)"
                                                     : "")));
-        ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         if (row == end::cancel_first) {
             ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         }
@@ -841,6 +841,88 @@ CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
     const int64_t now = 3 * ECUIO_ENGINE_KEEPALIVE_US;
     EXPECT_EQ(ecuio_engine_due(e.get(), 0, now), ECUIO_ENGINE_NONE);
     EXPECT_GT(ecuio_engine_next_event_us(e.get(), now), 0);
+}
+
+CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
+         fixture)
+{
+    enum class kind { cleared, whole, left, silent, no_consent, own_silent };
+    struct Row {
+        kind k;
+        const char* heard;
+        uint32_t outcome, flags, checks;
+        bool lost;
+        const char* words;
+    };
+    const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
+    const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
+    const Row rows[] = {
+        {kind::cleared, "RR1R", ECUIO_OPERATION_CODE_CLEARED, 0, caused, false,
+         "codes the run caused: 1 cleared"},
+        {kind::whole, "RR1CR", ECUIO_OPERATION_CODE_CLEARED,
+         ECUIO_OPERATION_CODE_MODULE_CLEARED, caused, false,
+         "codes the run caused: 1 cleared"},
+        {kind::left, "RR1R", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
+         "codes the run caused: left: 608 U0121-87"},
+        {kind::silent, nullptr, ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
+         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         "codes the run caused: not read after: 608"},
+        {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
+         "codes the run caused: left with no consent to clear: 608 "
+         "U0121-87"},
+        {kind::own_silent, "R", ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
+         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         "codes the run caused: not read after: 7E8"},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(static_cast<int>(row.k));
+        Bench b;
+        b.restart_ms = row.k == kind::own_silent ? 40000 : 0;
+        b.node.s.kernel.on = true;
+        b.beside.resize(1);
+        Beside& m = b.beside[0];
+        m.sets_again = row.k == kind::left ? 9u : 0u;
+        m.answer = [&b, &m, row](const Bytes& q, Answer* a) {
+            const bool after = b.s->operation->closing_left_us != 0;
+            if (row.k == kind::silent && after && q == kRead) {
+                return true;
+            }
+            if (row.k == kind::whole && q == kOwnClear) {
+                a->frames = {Bytes{0x7F, 0x14, 0x31}};
+                return true;
+            }
+            return false;
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "", 0)));
+        ASSERT_EQ(b.begin(row.k == kind::no_consent ? ECUIO_OPERATION_MAY_UNLOCK
+                                                    : kMayClear),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_STREQ(v.words, row.words);
+        const std::string heard = heard_of(m);
+        if (row.heard == nullptr) {
+            EXPECT_GT(heard.size(), 2u) << "asked again to the ceiling";
+            EXPECT_EQ(heard, std::string(heard.size(), 'R'));
+        } else {
+            EXPECT_EQ(heard, row.heard);
+        }
+        EXPECT_EQ(m.lost, row.lost);
+        EXPECT_EQ(v.checks & (left | ECUIO_OPERATION_CHECK_CODES_UNREAD),
+                  row.checks);
+        ASSERT_EQ(v.codes, 1u);
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
+        const bool silent = row.k == kind::silent || row.k == kind::own_silent;
+        EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u);
+        EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
+        EXPECT_EQ(c.outcome, row.outcome);
+        EXPECT_EQ(c.flags, row.flags);
+        EXPECT_EQ(ecuio_session_get_operation_code(b.s, 1, &c),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+    }
 }
 
 TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
