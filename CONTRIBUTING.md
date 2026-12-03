@@ -20,7 +20,7 @@ document that holds the detail. Then, by what you want to do:
 | You want to... | Read |
 |---|---|
 | Know what works, what's broken and what's planned | [STATUS.md](STATUS.md): "At a glance", "Known issues", the roadmap |
-| Find something to work on | STATUS.md's [backlog](STATUS.md#backlog) (sized **S**, **M** or **L**; an **S** item is the gentlest start) and [docs/testing.md's gaps](docs/testing-inventory.md#gaps-in-detail) |
+| Find something to work on | STATUS.md's [backlog](STATUS.md#backlog) (sized **S**, **M** or **L**; an **S** item is the gentlest start) and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
 | Build it and run the tests | [docs/development.md](docs/development.md): "Toolchain", "Build configurations", "Running tests", "Troubleshooting" |
 | Understand why something is built the way it is | The [ADR index](docs/adr/README.md). Search it before proposing a change: the decision, and the alternatives it turned down, may already be written up |
 | Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/0007-uri-selected-transports.md) (transports by URI) and [ADR-0016](docs/adr/0016-signal-definition-layout.md) (the def layout) |
@@ -308,8 +308,10 @@ Keep commits terse: the subject line says what, a short body says why, and
 ## Pull requests
 
 1. Discuss anything non-trivial in an issue first.
-2. Branch from `main` (or `dev` if it has moved ahead), keep the diff small:
-   a PR that mixes refactors with behavior changes will be asked to split.
+2. Branch from `main`, one topic branch for each related batch of work, and
+   keep the diff small: a PR that mixes refactors with behavior changes will
+   be asked to split. Work that isn't finished merges behind a flag that is
+   off by default.
 3. Keep code comments to the minimum: none unless the code cannot say it
    (a trap, a constraint, a non-obvious reason), and then one line. Don't
    add file headers.
@@ -319,8 +321,8 @@ Keep commits terse: the subject line says what, a short body says why, and
    change taught a lesson. Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
    defs and the fakes' canned replies in `tests/fake_ecu.h`).
-5. Rebase onto the target branch before requesting review; merge commits are
-   squashed unless the history itself is the point.
+5. Rebase onto `main` before requesting review. PRs are squash-merged, so
+   the PR's title and description become the commit.
 
 PRs from forks get a human review; there is one maintainer, so allow time.
 

@@ -10,6 +10,7 @@
 // and the row helpers it alone calls, kept in its unit so a frame's
 // row inlines them.
 
+#include "bounded_text.h"
 #include "access_cut.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
@@ -40,14 +41,13 @@ constexpr uint64_t kSleepLineUs = 1000000;
 std::string cut_text(uint32_t id, const uint8_t* p, uint16_t n, size_t kept)
 {
     char text[ECUIO_ACCESS_CUT_TEXT + 32];
-    int at = std::snprintf(text, sizeof text, "0x%X", id);
+    size_t at = 0;
+    ecuio_append_text(text, sizeof text, at, "0x%X", id);
     for (size_t i = 0; i < kept; ++i) {
-        at += std::snprintf(text + at, sizeof text - static_cast<size_t>(at),
-                            " %02X", p[i]);
+        ecuio_append_text(text, sizeof text, at, " %02X", p[i]);
     }
-    at += std::snprintf(text + at, sizeof text - static_cast<size_t>(at), ": ");
-    ecuio_capture_cut_text(p, n, kept, text + at,
-                           sizeof text - static_cast<size_t>(at));
+    ecuio_append_text(text, sizeof text, at, ": ");
+    ecuio_capture_cut_text(p, n, kept, text + at, sizeof text - at);
     return text;
 }
 

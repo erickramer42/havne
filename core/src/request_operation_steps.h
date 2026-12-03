@@ -270,6 +270,11 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     record_line(s, o, end);
     char closing[sizeof o.view.words];
     closing_summary(s, o, closing, sizeof closing);
+    if (o.held_awake) {
+        o.held_awake = false;
+        (void)ecuio_awake_core_hold(s, false);
+    }
+    o.src = restore_source{};
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         ecuio_operation_state_t& v = o.view;
@@ -294,13 +299,9 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
         std::snprintf(v.words, sizeof v.words, "%s%s%s", words,
                       words[0] != '\0' && closing[0] != '\0' ? "; " : "",
                       closing);
+        /* trap: a caller that sees the end may start the next run at once */
+        o.stage.store(kStageEnded, std::memory_order_release);
     }
-    if (o.held_awake) {
-        o.held_awake = false;
-        (void)ecuio_awake_core_hold(s, false);
-    }
-    o.src = restore_source{};
-    o.stage.store(kStageEnded, std::memory_order_release);
 }
 
 inline void let_settle(ecuio_bound_channel& b)

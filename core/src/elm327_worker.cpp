@@ -7,6 +7,7 @@
 // the header switch, a reply's lines into frames, a cut reply's hold.
 // The whole requesting path is in this file and the header.
 
+#include "bounded_text.h"
 #include "elm327_transport.h"
 
 #include "request_setup.h"
@@ -138,14 +139,15 @@ void log_line(transport* t, const char* sent, const elm327_reader& r)
         h.add(r.line, r.len);
         uint8_t d[32];
         h.finish(d);
-        int n = std::snprintf(
-            text, sizeof text,
+        size_t n = 0;
+        ecuio_append_text(
+            text, sizeof text, n,
             "(a security access's line, cut: %u characters, SHA-256 ",
             static_cast<unsigned>(r.len));
         for (uint8_t b : d) {
-            n += std::snprintf(text + n, sizeof text - n, "%02x", b);
+            ecuio_append_text(text, sizeof text, n, "%02x", b);
         }
-        std::snprintf(text + n, sizeof text - n, ")");
+        ecuio_append_text(text, sizeof text, n, ")");
     } else {
         elm327_log_text(r.line, r.len, text, sizeof(text));
     }

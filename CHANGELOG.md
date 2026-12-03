@@ -57,6 +57,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 
 ### Changed
 
+- **Contributions go as topic PRs to `main`:** each related batch of work is one branch with one PR, squash-merged; there is no `dev` branch ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
 - **The Linux deb, tarball and wheel run on glibc 2.35 or later** for x86_64 and 64-bit ARM (Ubuntu 22.04, Debian 12), as does the x86_64 AppImage; the 64-bit ARM AppImage needs 2.39. The AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
 
 ### Fixed

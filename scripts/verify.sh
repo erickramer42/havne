@@ -62,7 +62,7 @@
 # and c_abi, a single test. A name that matches no test fails.
 #
 # --changed [base] picks the steps from what changed since base (default
-# the merge-base with origin/dev), uncommitted and untracked files
+# the merge-base with origin/main), uncommitted and untracked files
 # included, by scripts/verify_scope.py's table: docs and markdown only run
 # nothing, QML only runs build and QmlTest.* (only the files that read a
 # changed tests/qml file, when that is all that changed), a change the table
@@ -201,11 +201,11 @@ if [ "$changed" = 1 ]; then
         git rev-parse -q --verify "$base^{commit}" > /dev/null \
             || usage_error "--changed: no commit named $base"
     else
-        base=$(git merge-base HEAD origin/dev 2> /dev/null)
+        base=$(git merge-base HEAD origin/main 2> /dev/null)
     fi
     if [ -z "$base" ] || ! classify "$base"; then
         plan=full
-        plan_reason="the changed files can't be read (no origin/dev, or no Python)"
+        plan_reason="the changed files can't be read (no origin/main, or no Python)"
     fi
     case "$plan" in
         none)
@@ -255,8 +255,8 @@ note() { printf '%-11s %s\n' "$1" "$2"; }
 tidy_line() {
     if [ -z "$tidy" ]; then
         local b
-        b=$(git merge-base HEAD origin/dev 2> /dev/null)
-        [ -n "$b" ] && classify "$b" || { note tidy "unknown: no origin/dev to compare with"; return; }
+        b=$(git merge-base HEAD origin/main 2> /dev/null)
+        [ -n "$b" ] && classify "$b" || { note tidy "unknown: no origin/main to compare with"; return; }
     fi
     if [ "$tidy" = yes ]; then note tidy "applies: $tidy_why"
     else note tidy "doesn't apply: $tidy_why"; fi
