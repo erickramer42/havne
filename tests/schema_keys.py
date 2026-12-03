@@ -63,7 +63,6 @@ CALLS = {
     ("plugin_conversation.cpp", '"a security level"', 1):
         ("plugin-manifest", "/$defs/securityLevel"),
     ("plugin_conversation.cpp", '"a binary file"', 1): ("plugin-manifest", "/$defs/binaryFile"),
-    ("plugin_conversation.cpp", '"a binary file"', 2): ("plugin-manifest", "/$defs/binaryFile"),
     ("plugin_publisher.cpp", '"\\"publisher\\""', 1): ("plugin-manifest", "/$defs/publisher"),
     ("plugin_operations.cpp", '"an operation"', 1): ("plugin-manifest", "/$defs/operation"),
     ("plugin_operations.cpp", '"an identification"', 1):
