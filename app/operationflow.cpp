@@ -323,7 +323,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
 {
     const uint32_t index = ask.value(QStringLiteral("index")).toUInt();
     const bool clears =
-        (confirmOf(m_plugin, index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+        (confirmOf(m_plugin, index) &
+         (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
+          ECUIO_CONFIRM_CLEAR_MODULES)) != 0;
     const uint32_t flags =
         ECUIO_OPERATION_MAY_UNLOCK |
         (ask.value(QStringLiteral("parked")).toBool() ? ECUIO_OPERATION_PARKED

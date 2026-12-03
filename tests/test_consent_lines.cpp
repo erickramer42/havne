@@ -399,7 +399,7 @@ CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
     for (const uint32_t c : {0u, 7u, ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_REPEAT,
                              ECUIO_CONFIRM_RESTORE_FILE | ECUIO_CONFIRM_REPEAT,
-                             ECUIO_CONFIRM_FLASH | 0x2000u}) {
+                             ECUIO_CONFIRM_FLASH | 0x8000u}) {
         EXPECT_EQ(ecuio_confirm_line(c, 0, &l), ECUIO_ERR_INVALID_ARGUMENT)
             << c;
     }

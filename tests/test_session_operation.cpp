@@ -41,8 +41,8 @@ const std::vector<std::string> kNoFiles;
 bool of_the_run(const Bytes& q)
 {
     return q != kRow &&
-           (q[0] == 0x01 || q[0] == 0x27 || q[0] == 0x22 || q[0] == 0x23 ||
-            q[0] == 0x35 || q[0] == 0x36 || q[0] == 0x37);
+           (q[0] == 0x01 || q[0] == 0x19 || q[0] == 0x27 || q[0] == 0x22 ||
+            q[0] == 0x23 || q[0] == 0x35 || q[0] == 0x36 || q[0] == 0x37);
 }
 
 CASE_ROWS(run_keeps, Bench);
@@ -132,14 +132,16 @@ CASE_ROW(run_keeps, a_run_holds_everything_else_off_the_wire, b)
     ASSERT_GT(run.size(), 8u);
     EXPECT_EQ(run[0], (Bytes{0x01, 0x0C}));
     EXPECT_EQ(run[1], (Bytes{0x01, 0x0D}));
-    EXPECT_EQ(run[2], (Bytes{0x27, 0x01}));
-    EXPECT_EQ(run[3][0], 0x27);
-    EXPECT_EQ(run[3][1], 0x02);
-    EXPECT_EQ(run[4], sim_memory_test::kHardware);
-    EXPECT_EQ(run[5], sim_memory_test::kSoftware);
-    EXPECT_EQ(run[6], sim_memory_test::read_of(kLowAt, 256));
-    EXPECT_EQ(run[run.size() - 2], sim_memory_test::kHardware);
-    EXPECT_EQ(run.back(), sim_memory_test::kSoftware);
+    EXPECT_EQ(run[2], session_operation::kCodesRead) << "the codes before";
+    EXPECT_EQ(run[3], (Bytes{0x27, 0x01}));
+    EXPECT_EQ(run[4][0], 0x27);
+    EXPECT_EQ(run[4][1], 0x02);
+    EXPECT_EQ(run[5], sim_memory_test::kHardware);
+    EXPECT_EQ(run[6], sim_memory_test::kSoftware);
+    EXPECT_EQ(run[7], sim_memory_test::read_of(kLowAt, 256));
+    EXPECT_EQ(run[run.size() - 3], sim_memory_test::kHardware);
+    EXPECT_EQ(run[run.size() - 2], sim_memory_test::kSoftware);
+    EXPECT_EQ(run.back(), session_operation::kCodesRead) << "and after";
     EXPECT_EQ(b.count(0x27, from), 2u) << "one seed and its key";
     EXPECT_EQ(b.count(0x23, from), kLowBytes / 256);
     EXPECT_EQ(b.count(0x35, from), 1u) << "the upload opened once";

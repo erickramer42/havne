@@ -58,7 +58,6 @@ extern "C" {
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
 /* The person confirmed a flash with no copy: they hold their own restore */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
-/* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
 
 /* A run's phase: closed, append-only */
@@ -138,6 +137,17 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
 #define ECUIO_OPERATION_CHECK_IDENT_MATCHED   0x2000u /* the module's ids */
 #define ECUIO_OPERATION_CHECK_OWN_RESTORE     0x4000u
+#define ECUIO_OPERATION_CHECK_CODES_CAUSED    0x8000u
+#define ECUIO_OPERATION_CHECK_CODES_LEFT      0x10000u
+#define ECUIO_OPERATION_CHECK_CODES_UNREAD    0x20000u
+
+#define ECUIO_OPERATION_CODE_CLEARED      1u
+#define ECUIO_OPERATION_CODE_LEFT         2u
+#define ECUIO_OPERATION_CODE_NO_CONSENT   3u
+#define ECUIO_OPERATION_CODE_SILENT_AFTER 4u
+#define ECUIO_OPERATION_CODE_NOT_JUDGED   5u
+
+#define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -159,7 +169,7 @@ typedef struct ecuio_operation_state {
                                code, 0 for none */
     uint8_t routine_status; /* the helper's start's status byte */
     uint8_t routine_status_given; /* 1 when its answer carried one */
-    uint8_t reserved0[1];         /* zero */
+    uint8_t codes;
     uint64_t bytes_done;    /* handed over so far */
     uint64_t bytes_total;   /* the image's */
     uint64_t differ_offset; /* unused: 0 */
@@ -177,7 +187,22 @@ typedef struct ecuio_operation_state {
     uint16_t sectors_done; /* and those written whole */
 } ecuio_operation_state_t;
 
+typedef struct ecuio_operation_code {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t rx;
+    uint32_t dtc;
+    uint32_t outcome;
+    uint32_t reserved[3];
+} ecuio_operation_code_t;
+
 #if defined(__cplusplus)
+static_assert(sizeof(ecuio_operation_code_t) == 32,
+              "ecuio_operation_code_t size is ABI");
+static_assert(offsetof(ecuio_operation_code_t, outcome) == 16,
+              "operation code outcome offset is ABI");
+static_assert(offsetof(ecuio_operation_state_t, codes) == 31,
+              "operation state codes offset is ABI");
 static_assert(sizeof(ecuio_operation_request_t) == 32,
               "ecuio_operation_request_t size is ABI");
 static_assert(sizeof(ecuio_operation_state_t) == 336,
@@ -360,6 +385,10 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);
  */
 ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
                                            ecuio_operation_state_t* out);
+
+ecuio_status_t ecuio_session_get_operation_code(const ecuio_session_t* session,
+                                                uint32_t index,
+                                                ecuio_operation_code_t* out);
 
 #if defined(__cplusplus)
 }

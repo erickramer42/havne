@@ -145,10 +145,12 @@ ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
 ECUIO_CONFIRM_CLEAR = 0x200
+ECUIO_CONFIRM_CLEAR_CAUSED = 0x2000
 ECUIO_CONFIRM_CLEAR_EVERY = 0x400
 ECUIO_CONFIRM_CLEAR_MODULES = 0x1000
 ECUIO_CONFIRM_DUMP = 2
 ECUIO_CONFIRM_FLASH = 3
+ECUIO_CONFIRM_NO_WAY_BACK = 0x4000
 ECUIO_CONFIRM_RECOVERY = 6
 ECUIO_CONFIRM_REPEAT = 0x100
 ECUIO_CONFIRM_RESTORE_COPY = 4
@@ -164,6 +166,7 @@ ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
 ECUIO_CONSENT_LINE_ALLOW_READ = 33
 ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
+ECUIO_CONSENT_LINE_CLEAR_CAUSED = 43
 ECUIO_CONSENT_LINE_CLEAR_EVERY = 40
 ECUIO_CONSENT_LINE_CLEAR_MODULE = 39
 ECUIO_CONSENT_LINE_CLEAR_MODULES = 42
@@ -184,6 +187,7 @@ ECUIO_CONSENT_LINE_LOCKOUT_COUNT = 27
 ECUIO_CONSENT_LINE_MONITORS = 10
 ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION = 7
 ECUIO_CONSENT_LINE_NO_UNDO = 14
+ECUIO_CONSENT_LINE_NO_WAY_BACK = 44
 ECUIO_CONSENT_LINE_OWN_RISK = 26
 ECUIO_CONSENT_LINE_POWER = 15
 ECUIO_CONSENT_LINE_POWER_READ = 16
@@ -423,6 +427,9 @@ ECUIO_OBDB_NOTE_CONVERTED = 0
 ECUIO_OBDB_NOTE_FILE = 3
 ECUIO_OBDB_NOTE_SKIPPED = 2
 ECUIO_OPERATION_BATTERY_SUPPORT = 4
+ECUIO_OPERATION_CHECK_CODES_CAUSED = 0x8000
+ECUIO_OPERATION_CHECK_CODES_LEFT = 0x10000
+ECUIO_OPERATION_CHECK_CODES_UNREAD = 0x20000
 ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION = 0x800
 ECUIO_OPERATION_CHECK_DFI_CLAIMED = 0x400
 ECUIO_OPERATION_CHECK_IDENT_MATCHED = 0x2000
@@ -442,6 +449,12 @@ ECUIO_OPERATION_CLASS_READ = 1
 ECUIO_OPERATION_CLASS_WRITE = 2
 ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
 ECUIO_OPERATION_CLOSING_MODULES = 2
+ECUIO_OPERATION_CODE_CLEARED = 1
+ECUIO_OPERATION_CODE_LEFT = 2
+ECUIO_OPERATION_CODE_MODULE_CLEARED = 1
+ECUIO_OPERATION_CODE_NOT_JUDGED = 5
+ECUIO_OPERATION_CODE_NO_CONSENT = 3
+ECUIO_OPERATION_CODE_SILENT_AFTER = 4
 ECUIO_OPERATION_END_BAD_REPLY = 11
 ECUIO_OPERATION_END_CANCELED = 2
 ECUIO_OPERATION_END_CHECK_FAILED = 17
@@ -1013,6 +1026,9 @@ class ecuio_obdb_note_t(Structure):
     pass
 
 class ecuio_obdb_options_t(Structure):
+    pass
+
+class ecuio_operation_code_t(Structure):
     pass
 
 class ecuio_operation_request_t(Structure):
@@ -1814,6 +1830,14 @@ ecuio_obdb_options_t._fields_ = [
     ('url', c_char_p),
     ('commit', c_char_p),
 ]
+ecuio_operation_code_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('rx', c_uint32),
+    ('dtc', c_uint32),
+    ('outcome', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_operation_request_t._fields_ = [
     ('struct_size', c_uint32),
     ('operation', c_uint32),
@@ -1831,7 +1855,7 @@ ecuio_operation_state_t._fields_ = [
     ('nrc', c_uint8),
     ('routine_status', c_uint8),
     ('routine_status_given', c_uint8),
-    ('reserved0', (c_uint8 * 1)),
+    ('codes', c_uint8),
     ('bytes_done', c_uint64),
     ('bytes_total', c_uint64),
     ('differ_offset', c_uint64),
@@ -2643,6 +2667,7 @@ FUNCTIONS = {
     'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
     'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
+    'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h
