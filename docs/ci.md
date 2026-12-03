@@ -244,6 +244,14 @@ on.
 not-found warnings, and missing Vulkan headers. These come from
 optional Quick plugins this app never uses.
 
+### Retries and canceled runs
+
+Every ctest step but the sanitizers' runs `scripts/ctest_retry.sh`: when 1 to 5
+cases fail, it runs those cases once more, and a case that passes the second
+time is named in a warning and the step summary as flaky; more than 5
+failures, or a second failure, fail the step. A newer run on a PR or a topic
+branch cancels the older one; main's runs are never canceled.
+
 ### Mutants
 
 `mutants.yml` runs only on demand and holds no secrets: `gh workflow run
