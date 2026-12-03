@@ -917,7 +917,9 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
             }
             if (q == kClear && (row.k == kind::refused ||
                                 (row.k == kind::busy && count_of(m, q) == 1))) {
-                a->frames = {Bytes{0x7F, 0x14, row.k == kind::busy ? 0x21 : 0x31}};
+                a->frames = {
+                    Bytes{0x7F, 0x14,
+                          row.k == kind::busy ? uint8_t{0x21} : uint8_t{0x31}}};
                 return true;
             }
             if ((row.k == kind::many || row.k == kind::stored ||
