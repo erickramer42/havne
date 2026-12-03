@@ -2938,6 +2938,35 @@ by S3, after the run's module is back. So:
   | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
   | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
 
+**Note (2026-12-03): the codes a run caused.**
+Every dump and flash reads each module's codes (`19 02 AF`) before its
+first request and again after its closing. A code new afterwards was the
+run's, and two decisions settle what happens to it:
+
+- **A whole clear, after the codes are recorded.** A module with a new
+  code gets `14 FF FF FF`, the clear this appendix already allows, then a
+  read back; never a `14` naming the code. Each code is written to the
+  run's lines and to `ecuio_session_get_operation_code` before the
+  clear, so the person keeps what the module held. A module the plan's
+  closing cleared is not cleared again; a module whose clear is refused
+  or never goes out keeps its code, reported as left. `04` is not used
+  here.
+- **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
+  allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
+  clear and implies nothing more. Without it a new code is reported with
+  no consent to clear. The app's run question, havne-cli's `--may-clear`
+  and Python's `clear_caused` set it; its confirmation line is
+  `ECUIO_CONSENT_LINE_CLEAR_CAUSED` under `ECUIO_CONFIRM_CLEAR_CAUSED`.
+- **What a run keeps.** 16 codes a read and 64 caused codes a run: a read
+  past 16 reports its module as not judged, and codes past 64 are counted
+  in the end's words and set the caused and left checks.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_MAY_CLEAR_CAUSED` | Additive | 0x80, a new request flag |
+  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*`, `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes |
+  | `ECUIO_CONFIRM_CLEAR_CAUSED`, `ECUIO_CONSENT_LINE_CLEAR_CAUSED` | Additive | A confirmation line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
