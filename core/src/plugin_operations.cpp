@@ -561,17 +561,20 @@ void read_target(const Value& op, const conversation& c, plan& out)
     }
 }
 
-/* A programming plan's "leave": "default" when left out, or "reset". An
- * extended plan takes none: its session stays after the run. */
 void read_leave(const Value& op, plan& out)
 {
+    static_assert(ECUIO_OPERATION_LEAVE_RESET == 2 &&
+                      ECUIO_OPERATION_LEAVE_ROUTINE == 3,
+                  "the words' order is the leaves'");
     const std::string what = "operation " + q(out.id);
     const Value* leave = op.find("leave");
+    const char* const words =
+        " isn't one of \"default\" (10 01), \"reset\" (11 01) and "
+        "\"routine\" (the closing routine)";
     if (out.has_flash) {
         if (leave != nullptr &&
-            word_of(*leave, {"default", "reset"}, what + "'s leave",
-                    " isn't one of \"default\" (10 01) and \"reset\" "
-                    "(11 01)") != ECUIO_OPERATION_LEAVE_RESET) {
+            word_of(*leave, {"default", "reset", "routine"}, what + "'s leave",
+                    words) != ECUIO_OPERATION_LEAVE_RESET) {
             refuse(*leave, what + " is a flash, which ends with \"reset\" "
                                   "(11 01)");
         }
@@ -588,9 +591,18 @@ void read_leave(const Value& op, plan& out)
     }
     out.leave = leave == nullptr
                     ? ECUIO_OPERATION_LEAVE_DEFAULT
-                    : word_of(*leave, {"default", "reset"}, what + "'s leave",
-                              " isn't one of \"default\" (10 01) and "
-                              "\"reset\" (11 01)");
+                    : word_of(*leave, {"default", "reset", "routine"},
+                              what + "'s leave", words);
+}
+
+void judge_routine_leave(const Value& op, const plan& out)
+{
+    if (out.leave == ECUIO_OPERATION_LEAVE_ROUTINE &&
+        !ecuio_operation::closing_routine_of(out)) {
+        refuse(*op.find("leave"),
+               "operation " + q(out.id) +
+                   "'s leave is its closing routine: its closing lists none");
+    }
 }
 
 void read_pauses(const Value& op, plan& out)
@@ -797,6 +809,7 @@ plan read_operation(const Value& op, const conversation& c)
     if (const Value* list = op.find("closing")) {
         read_closing(*list, out);
     }
+    judge_routine_leave(op, out);
     return out;
 }
 

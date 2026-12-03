@@ -153,6 +153,16 @@ inline bool routine_fits(const closing_step& c)
            !(c.bytes[2] == 0xFF && (c.bytes[3] == 0x00 || c.bytes[3] == 0x01));
 }
 
+inline bool closing_routine_of(const plan& p)
+{
+    for (const closing_step& c : p.closing) {
+        if (routine_fits(c)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline uint32_t clear_confirm_of(const plan& p)
 {
     uint32_t c = 0;

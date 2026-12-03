@@ -775,6 +775,9 @@ def plan_manifests():
         "packed_dump": dump,
         "packed_dump_programming": f.changed(dump, op, programming),
         "packed_dump_reset": f.changed(f.changed(dump, op, programming), f.OP + ["leave"], "reset"),
+        "packed_dump_routine": f.changed(
+            f.changed(f.changed(dump, op, programming), f.OP + ["leave"], "routine"),
+            f.OP + ["closing"], [{"request": "31 01 02 00"}]),
         "packed_kernel_read": kernel,
         "packed_kernel_read_unquiet": f.changed(kernel, kn + ["functional"], f.DELETE),
         "packed_kernel_read_not_staying": f.changed(kernel, kn + ["stays"], False),
