@@ -137,6 +137,10 @@ inline void closing_looked(ecuio_session_t* s, session_run& o, uint32_t m,
     log_closing_at(s, c, module_rx_of(s, m), what);
 }
 
+inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
+                       closing_ask a, const ecuio_talk_result& r,
+                       int64_t now_us);
+
 inline void closing_told(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
 {
@@ -151,6 +155,10 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
         e->chans[o.talk_at].closing_visit = false;
         if (a == closing_ask::look) {
             closing_looked(s, o, o.talk_at, r);
+            return;
+        }
+        if (a >= closing_ask::before) {
+            codes_told(s, o, o.talk_at, a, r, now_us);
             return;
         }
         closing_module_told(o, o.talk_at, a, r, now_us);
@@ -172,8 +180,11 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
 
 inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
 {
-    if ((o.ask != closing_ask::read && o.ask != closing_ask::look) || len < 3 ||
-        b[0] != 0x59 || b[1] != 0x02) {
+    const bool reads =
+        o.ask == closing_ask::read || o.ask == closing_ask::look ||
+        o.ask == closing_ask::before || o.ask == closing_ask::after ||
+        o.ask == closing_ask::reread;
+    if (!reads || len < 3 || b[0] != 0x59 || b[1] != 0x02) {
         return;
     }
     o.got_read = true;
@@ -182,7 +193,7 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
         if ((b[at + 3] & ECUIO_MODULE_CODES_MASK_DEFAULT) == 0) {
             continue;
         }
-        if (o.got_found < kClosingCodesKept) {
+        if (o.got_found < kCodesKept) {
             o.got_codes[o.got_found] = (uint32_t{b[at]} << 16) |
                                        (uint32_t{b[at + 1]} << 8) | b[at + 2];
         }

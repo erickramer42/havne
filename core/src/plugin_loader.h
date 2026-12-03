@@ -217,6 +217,10 @@ private:
     void read_blobs(const Value& root, ecuio_plugin& p);
     void read_blob(const Value& file, const std::string& path,
                    const uint8_t* sha256, std::vector<uint8_t>& blob);
+    const Value& packed_entry(const Value& file, const std::string& path,
+                              const std::string& name);
+    static void packed_base64(const Value& entry, const std::string& name,
+                              std::vector<uint8_t>* out);
     void packed_binary(const Value& file, const std::string& path,
                        const char* kind, std::vector<uint8_t>* out);
     void check_binaries() const;

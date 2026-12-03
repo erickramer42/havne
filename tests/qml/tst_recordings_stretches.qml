@@ -308,28 +308,13 @@ RecordingsKit {
         compare(storedViews(), before, "no entry, no write")
     }
 
-    // A pull's end chosen with a bad number typed asks nothing and keeps the
-    // end in force
-    function test_aPullEndWithABadNumberKeepsTheEndInForce() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
-        const lift = find(page, "pullEnd_lift")
-        const top = find(page, "pullEnd_topSpeed")
-        find(page, "rule_pullRise").text = "abc"
-        top.clicked()
-        verify(lift.selected && !top.selected, "the end in force stays selected")
-        verify(find(page, "stretchesPanel").typedProblem.indexOf("must be a number") >= 0)
-        verify(page.stretchList !== null, "nothing was asked")
-        compare(page.stretchRules.pullEnd, undefined)
+    // A pull's end chosen while a rule is typed wrong (a bad number, or a
+    // level core refuses) asks nothing and keeps the end in force
+    function test_aPullEndWithABadRuleKeepsTheEndInForce_data() {
+        return [{ tag: "a bad number", rule: "rule_pullRise", text: "abc" },
+                { tag: "a level core refuses", rule: "rule_pullLevel", text: "150" }]
     }
-
-    // A pull's end chosen while a level core refuses is typed keeps the end
-    // in force, with the refusal's words showing
-    function test_aPullEndWithALevelCoreRefusesKeepsTheEndInForce() {
+    function test_aPullEndWithABadRuleKeepsTheEndInForce(data) {
         const page = createPage()
         page.recordings = [twiceRow]
         openRow(page, twiceRow)
@@ -338,10 +323,15 @@ RecordingsKit {
         verify(waitForPolish(page.Window.window), "laid out")
         const lift = find(page, "pullEnd_lift")
         const top = find(page, "pullEnd_topSpeed")
-        find(page, "rule_pullLevel").text = "150"
+        find(page, data.rule).text = data.text
         top.clicked()
         verify(lift.selected && !top.selected, "the end in force stays selected")
-        verify(page.rulesProblem !== "", "core's refusal is said")
+        if (data.tag === "a bad number") {
+            verify(find(page, "stretchesPanel").typedProblem.indexOf("must be a number") >= 0)
+            verify(page.stretchList !== null, "nothing was asked")
+        } else {
+            verify(page.rulesProblem !== "", "core's refusal is said")
+        }
         compare(page.stretchRules.pullEnd, undefined)
     }
 

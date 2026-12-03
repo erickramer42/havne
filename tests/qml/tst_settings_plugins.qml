@@ -13,61 +13,6 @@ SettingsKit {
 
     // ---- The one store's list and Import (ADR-0064) ----
 
-    // A signal file of one DID on the engine ECU; with obd2, one that
-    // reads all of obd2 too
-    function signalFileText(name, did, obd2) {
-        const doc = {
-            havne_signals: 1, name: name, source: { name: "t" },
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [{ key: "a", name: "A", read: { service: "22", number: did || "D100" },
-                        field: { byte: 0, bits: 8 } }]
-        }
-        if (obd2)
-            doc.extends = "obd2"
-        return JSON.stringify(doc)
-    }
-
-    // A signal file read through Import and kept as a new plugin
-    function importFile(page, fileName, name, did, obd2) {
-        const url = Harness.writeScratchFile(fileName, signalFileText(name, did, obd2))
-        verify(url.toString() !== "", "the scratch file is written")
-        return page.importPart.importFile(url) && page.importPart.keepPending("", "")
-    }
-
-    // The example plugin's package read through Import, under version
-    // when given
-    function importExample(page, version) {
-        const url = version === undefined
-            ? Harness.writeExamplePlugin("example-sim.havne-plugin.json")
-            : Harness.writeExamplePlugin("example-sim-" + version + ".havne-plugin.json", version)
-        verify(url.toString() !== "", "the example plugin is packed")
-        return page.importPart.importFile(url)
-    }
-
-    // The list's row for a profile: what the page holds, and its item
-    function rowData(page, profile) {
-        const r = page.picksPart.variantRows.find(e => e.profile === profile)
-        verify(r !== undefined, profile + " is listed")
-        return r
-    }
-
-    function rowOf(page, profile) {
-        const i = page.picksPart.variantRows.findIndex(e => e.profile === profile)
-        verify(i >= 0, profile + " is listed")
-        return find(page, "signalRow_" + i)
-    }
-
-    // A press on a row: picked for the vehicle, or its pick undone
-    function pressRow(page, profile) {
-        const b = find(rowOf(page, profile), "rowPick")
-        verify(b.enabled, "the row takes a press")
-        b.clicked()
-    }
-
-    function signalsRow(page) {
-        return page.pageList.find(r => r.key === "signals")
-    }
-
     // On a phone the removal's question is drawn where Remove was pressed:
     // the last plugin of a list longer than the page asks inside the
     // page's view, never at the top of a page whose controls then all read
@@ -653,14 +598,4 @@ SettingsKit {
 
     // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
 
-    // The OBDb fixture read through Import under the year typed
-    function obdbRead(page, year) {
-        if (!page.importPart.importFile(Harness.obdbFixture))
-            return false
-        if (year !== "") {
-            find(page, "obdbYearField").text = ""   // a year typed, even the one a VIN gave
-            find(page, "obdbYearField").text = year
-        }
-        return page.importPart.obdbReport !== null
-    }
 }

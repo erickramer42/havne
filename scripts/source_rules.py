@@ -1,0 +1,440 @@
+import os
+import re
+import sys
+import tempfile
+
+USAGE = "usage: source_rules.py check [<root>] | selftest"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCE_DIRS = ("core", "cli", "surrogate", "app", "tests", "fuzz")
+QT_FREE_DIRS = ("core", "cli", "surrogate", "fuzz")
+PRODUCT_DIRS = ("core", "cli", "surrogate", "app")
+EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
+
+QT_INCLUDE = re.compile(r"Qt\w*(/|$)|Q[A-Z]\w*$")
+HEX = "0123456789abcdefABCDEF"
+
+INTERNAL_HEADERS = {"internal.h", "j2534_surrogate.h", "j2534_ptypes.h", "surrogate_protocol.h"}
+GENERATED_PUBLIC = {"version.h"}
+SURROGATE_WIRE = {"j2534_ptypes.h", "surrogate_protocol.h"}
+SURROGATE_ECUIO = SURROGATE_WIRE | {"j2534.h", "sur_fingerprint.h"}
+SURROGATE_CORE = {"core/src/access_cut.h"}
+
+WRITERS = {
+    "core/src/folder_files.h": "the partial-and-rename helpers and the lock file",
+    "core/src/recorder_text.cpp": "a recording's files, written as it records into its own new folder",
+    "core/src/elm327_log.cpp": "the wire log, appended as the session runs",
+    "core/src/j2534_surrogate_log.cpp": "the surrogate's session log, appended as the session runs",
+    "core/src/elm327_port.cpp": "a serial port, not a file",
+}
+LOCALE_FREE = {"core/src/recording_rows.h": "parse_number's C-locale fallback"}
+
+PATH_A_APIS = (
+    "CreateFile", "CreateFile2", "LoadLibrary", "LoadLibraryEx", "GetModuleFileName",
+    "GetModuleHandle", "GetModuleHandleEx", "CreateProcess", "FindFirstFile", "FindFirstFileEx",
+    "FindNextFile", "DeleteFile", "MoveFile", "MoveFileEx", "ReplaceFile", "CopyFile", "CopyFileEx",
+    "GetFileAttributes", "GetFileAttributesEx", "SetFileAttributes", "CreateDirectory",
+    "RemoveDirectory", "GetFullPathName", "GetTempPath", "GetTempFileName",
+    "GetCurrentDirectory", "SetCurrentDirectory", "ShellExecute", "ShellExecuteEx",
+    "GetLongPathName", "GetShortPathName", "SearchPath", "CreateHardLink", "CreateSymbolicLink",
+    "GetDiskFreeSpaceEx", "GetVolumeInformation", "SetDllDirectory", "AddDllDirectory",
+    "CreateNamedPipe", "WaitNamedPipe", "CallNamedPipe", "GetPrivateProfileString",
+    "WritePrivateProfileString",
+)
+
+FIX = {
+    "cli-include": "havne-cli includes only core/CMakeLists.txt's ECUIO_PUBLIC_HEADERS, "
+                   "its own files and system headers: make what it needs public, or move it into cli/",
+    "core-include": "core never includes Qt or app/: keep it in app/, or hand core's part over the C ABI",
+    "surrogate-include": "the surrogate includes only " + ", ".join(sorted(SURROGATE_ECUIO))
+                         + " and " + ", ".join(sorted(SURROGATE_CORE))
+                         + ": a header both trees read for the pipe joins SURROGATE_WIRE here and "
+                           "_app_shared_headers in the root CMakeLists.txt",
+    "fingerprint": "the root CMakeLists.txt's _app_shared_headers and SURROGATE_WIRE here list "
+                   "the same headers, so the fingerprint covers every header on the pipe",
+    "header-list": "a header in core/include/ecuio is public (ECUIO_PUBLIC_HEADERS in "
+                   "core/CMakeLists.txt: plain C, every declaration exported) or internal "
+                   "(INTERNAL_HEADERS here), never both or neither",
+    "bare-name": "prefix it ECUIO_ (public) or name it kLikeThis (internal): "
+                 "bare QT_, MOCK_ and OBD2_ names meet Qt's and the profiles'",
+    "whole-file": "write a whole file as folder_files.h does (partial_name, then rename_to); "
+                  "a file written as it goes joins WRITERS here with its reason",
+    "locale": "parse numbers without the locale (recording_rows.h's parse_number, "
+              "std::from_chars for integers): the app's Qt sets the process's locale",
+    "a-api": "call the W form with a UTF-16 path (win_utf8.h): an A call reads the "
+             "ANSI code page",
+}
+
+
+def blank(text, keep_strings):
+    """Comments (and strings unless kept) as spaces, newlines kept"""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            i = j
+        elif c == "R" and text.startswith('R"', i) and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")
+                                                        or text[i - 1] in "uUL8"):
+            k = text.find("(", i + 2)
+            delim = text[i + 2:k] if k >= 0 else ""
+            end = text.find(")" + delim + '"', k)
+            j = n if k < 0 or end < 0 else end + len(delim) + 2
+            piece = text[i:j]
+            out.append(piece if keep_strings else re.sub(r"[^\n]", " ", piece))
+            i = j
+        elif c == "'" and 0 < i < n - 1 and text[i - 1] in HEX and text[i + 1] in HEX:
+            out.append(c)
+            i += 1
+        elif c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c and text[j] != "\n":
+                j += 2 if text[j] == "\\" else 1
+            j = min(j, n)
+            closed = j < n and text[j] == c
+            j += closed
+            piece = text[i:j]
+            tail = c if closed else ""
+            out.append(piece if keep_strings else c + re.sub(r"[^\n]", " ", piece[1:len(piece) - len(tail)]) + tail)
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def line_of(text, at):
+    return text.count("\n", 0, at) + 1
+
+
+def call_args(text, at):
+    """The text between the "(" at at and its match"""
+    depth, i = 0, at
+    while i < len(text):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return text[at + 1:i]
+        i += 1
+    return text[at + 1:]
+
+
+class Tree:
+    def __init__(self, root):
+        self.root = root
+        self.public = self._public()
+
+    def path(self, rel):
+        return os.path.join(self.root, *rel.split("/"))
+
+    def read(self, rel):
+        with open(self.path(rel), encoding="utf-8", errors="replace") as f:
+            return f.read()
+
+    def _public(self):
+        try:
+            cmake = self.read("core/CMakeLists.txt")
+        except OSError:
+            return set()
+        m = re.search(r"set\(ECUIO_PUBLIC_HEADERS(.*?)\)", cmake, re.S)
+        return set(re.findall(r"include/ecuio/(\w+\.h)\b", m.group(1))) if m else set()
+
+    def sources(self):
+        for top in SOURCE_DIRS:
+            for base, dirs, names in os.walk(self.path(top)):
+                dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "android-build")
+                for name in sorted(names):
+                    if name.endswith(EXTENSIONS):
+                        yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
+
+
+def resolve(tree, rel, target):
+    """target's path from the root when rel's folder holds it, else None"""
+    full = os.path.normpath(os.path.join(os.path.dirname(tree.path(rel)), target))
+    if not os.path.isfile(full):
+        return None
+    return os.path.relpath(full, tree.root).replace(os.sep, "/")
+
+
+def includes(code):
+    for m in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]', code, re.M):
+        yield m.start(), m.group(1) == '"', m.group(2).strip()
+
+
+def judge_include(tree, rel, quoted, target):
+    """The rule an include breaks, or None"""
+    top = rel.split("/", 1)[0]
+    if not quoted and top in ("cli", "surrogate") and (
+            QT_INCLUDE.match(target) or target.split("/")[0] in SOURCE_DIRS):
+        return top + "-include"
+    ecuio = target[len("ecuio/"):] if target.startswith("ecuio/") else None
+    local = resolve(tree, rel, target) if quoted else None
+    if top == "core":
+        if QT_INCLUDE.match(target) or (local or target).split("/")[0] == "app" \
+                or "/app/" in "/" + target:
+            return "core-include"
+    elif top == "cli":
+        if ecuio is not None and local is None:
+            return None if ecuio in tree.public or ecuio in GENERATED_PUBLIC else "cli-include"
+        if quoted and (local is None or not local.startswith("cli/")):
+            return "cli-include"
+    elif top == "surrogate":
+        if ecuio is not None and local is None:
+            return None if ecuio in SURROGATE_ECUIO else "surrogate-include"
+        if quoted and (local is None or not (local.startswith("surrogate/") or local in SURROGATE_CORE)):
+            return "surrogate-include"
+    return None
+
+
+def split_args(args):
+    out, depth, quote, cur, i = [], 0, "", [], 0
+    while i < len(args):
+        c = args[i]
+        if quote:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(args):
+                i += 1
+                cur.append(args[i])
+            elif c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+            cur.append(c)
+        elif c == "," and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            depth += (c in "([{") - (c in ")]}")
+            cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return out
+
+
+def mode_argument(name, args):
+    """An fopen-style call's mode argument; empty for open-style calls, judged by their flags"""
+    if not re.search(r"fs?open|freopen", name):
+        return ""
+    parts = split_args(args)
+    at = 2 if name.endswith("_s") else 1
+    return parts[at] if at < len(parts) else ""
+
+
+def check_file(tree, rel, found):
+    text = tree.read(rel)
+    code = blank(text, keep_strings=True)
+    bare = blank(text, keep_strings=False)
+    top = rel.split("/", 1)[0]
+
+    for at, quoted, target in includes(code):
+        rule = judge_include(tree, rel, quoted, target)
+        if rule:
+            found.append((rel, line_of(code, at), rule, f"#include {target}"))
+
+    names = r"(?:QT|MOCK|OBD2)" if top in QT_FREE_DIRS else r"(?:MOCK|OBD2)"
+    for m in re.finditer(r"\b" + names + r"_[A-Z0-9_]*[A-Z0-9]\b", bare):
+        found.append((rel, line_of(bare, m.start()), "bare-name", m.group(0)))
+    if top not in QT_FREE_DIRS:
+        for m in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+(QT_\w+)", bare, re.M):
+            found.append((rel, line_of(bare, m.start()), "bare-name", m.group(1)))
+
+    if top in PRODUCT_DIRS:
+        for m in re.finditer(r"\b(" + "|".join(PATH_A_APIS) + r")A\s*\(", bare):
+            found.append((rel, line_of(bare, m.start()), "a-api", m.group(1) + "A"))
+
+    if top != "core":
+        return
+    if rel not in LOCALE_FREE:
+        for m in re.finditer(r"(?<![\w.>])(?:std::)?(strtod|strtof|strtold|atof|stod|stof|stold|sscanf|swscanf)\s*\(",
+                             bare):
+            found.append((rel, line_of(bare, m.start()), "locale", m.group(1)))
+    if rel not in WRITERS:
+        for m in re.finditer(r"\b(?:std::)?w?(?:ofstream|fstream)\b", bare):
+            found.append((rel, line_of(bare, m.start()), "whole-file", m.group(0)))
+        opener = (r"(?:(?<![\w.>])(?:::)?(?:fopen|_wfopen|_wfsopen|_fsopen|fopen_s|_wfopen_s|freopen|_wfreopen"
+                  r"|open|_open|_wopen|_sopen_s|_wsopen_s|CreateFileW|CreateFile2)\s*)\(")
+        for m in re.finditer(opener, bare):
+            args = call_args(code, m.end() - 1)
+            call = re.sub(r"\W", "", bare[m.start():m.end() - 1])
+            modes = re.findall(r'L?"([^"]*)"', mode_argument(call, args))
+            if any(re.search(r"[wa+]", s) for s in modes) or re.search(
+                    r"\b_?O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)\b|\bGENERIC_(?:WRITE|ALL)\b"
+                    r"|\bFILE_(?:WRITE|APPEND)_DATA\b", args):
+                found.append((rel, line_of(bare, m.start()), "whole-file", bare[m.start():m.end() - 1].strip()))
+
+
+def check_lists(tree, found):
+    folder = tree.path("core/include/ecuio")
+    present = {n for n in os.listdir(folder) if n.endswith(".h")} if os.path.isdir(folder) else set()
+    for name in sorted(present - tree.public - INTERNAL_HEADERS):
+        found.append((f"core/include/ecuio/{name}", 1, "header-list", "neither public nor internal"))
+    for name in sorted(tree.public & INTERNAL_HEADERS):
+        found.append(("core/CMakeLists.txt", 1, "header-list", f"{name} is public and internal"))
+    for name in sorted((tree.public | INTERNAL_HEADERS) - present):
+        found.append(("core/CMakeLists.txt", 1, "header-list", f"{name} is listed but missing"))
+    try:
+        root = tree.read("CMakeLists.txt")
+    except OSError:
+        return
+    m = re.search(r"set\(_app_shared_headers(.*?)\)", root, re.S)
+    hashed = set(re.findall(r"include/ecuio/(\w+\.h)\b", m.group(1))) if m else set()
+    if hashed != SURROGATE_WIRE:
+        found.append(("CMakeLists.txt", line_of(root, m.start()) if m else 1, "fingerprint",
+                      f"hashes {sorted(hashed)}, the pipe's headers are {sorted(SURROGATE_WIRE)}"))
+
+
+def check(root=ROOT):
+    tree = Tree(root)
+    found = []
+    check_lists(tree, found)
+    for rel in tree.sources():
+        check_file(tree, rel, found)
+    return found
+
+
+def report(found):
+    for rel, line, rule, what in found:
+        print(f"{rel}:{line}: {rule}: {what}")
+    for rule in sorted({f[2] for f in found}):
+        print(f"fix ({rule}): {FIX[rule]}")
+
+
+SELFTEST_FILES = {
+    "CMakeLists.txt": "set(_app_shared_headers\n  core/include/ecuio/j2534_ptypes.h\n"
+                      "  core/include/ecuio/surrogate_protocol.h\n)\n",
+    "core/CMakeLists.txt": "set(ECUIO_PUBLIC_HEADERS\n    include/ecuio/core.h\n    include/ecuio/j2534.h\n)\n",
+    "core/include/ecuio/core.h": "#define ECUIO_X 1\n",
+    "core/include/ecuio/internal.h": "",
+    "core/include/ecuio/j2534.h": "",
+    "core/include/ecuio/j2534_ptypes.h": "",
+    "core/include/ecuio/j2534_surrogate.h": "",
+    "core/include/ecuio/surrogate_protocol.h": "",
+    "core/src/access_cut.h": "",
+    "core/src/sha256.h": "",
+    "core/src/recording_rows.h": "double d = std::strtod(t, nullptr);\n",
+    "core/src/folder_files.h": 'int fd = open(p, O_WRONLY | O_CREAT);\n',
+    "cli/own.h": "",
+}
+
+SELFTEST_CLEAN = {
+    "core/src/clean.cpp": (
+        '#include "ecuio/core.h"\n#include "sha256.h"\n'
+        '// QT_X MOCK_Y fopen(p, "w") strtod( CreateFileA(\n'
+        'const char* s = "MOCK_Y fopen(p, \\"w\\")";\n'
+        'auto r = R"x(OBD2_Z strtod()x";\n'
+        'constexpr int kMockDiagId = 1; int ECUIO_MOCK_SIG_RPM_ID_2 = 0;\n'
+        'FILE* f = std::fopen(p, "rb"); FILE* g = fopen_s_wrapper(p);\n'
+        'FILE* d = fopen("data.csv", "r"); FILE* e = fopen_s(&h, "data.csv", "rb");\n'
+        'int fd = open(p, O_RDONLY);\nowners().open(a, "w"); j.open(k, \'w\');\n'
+        'long n = std::strtoul(t, nullptr, 10); double x = parse_number(t);\n'
+        'HANDLE e = CreateEventA(nullptr, TRUE, FALSE, nullptr);\n'
+        'DWORD v = GetEnvironmentVariableA("X", b, 4);\n'
+        'HANDLE h = CreateFileW(w, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);\n'),
+    "cli/clean.cpp": '#include "own.h"\n#include "ecuio/core.h"\n#include <ecuio/version.h>\n'
+                     '#include <windows.h>\n#include <vector>\n',
+    "surrogate/main.cpp": '#include "ecuio/j2534.h"\n#include "ecuio/j2534_ptypes.h"\n'
+                          '#include "ecuio/surrogate_protocol.h"\n#include "ecuio/sur_fingerprint.h"\n'
+                          '#include "../core/src/access_cut.h"\n#include <windows.h>\n',
+    "app/clean.cpp": '#include <QString>\nQT_BEGIN_NAMESPACE\nint x = QT_VERSION_CHECK(6, 12, 0);\n',
+    "tests/clean.cpp": '#include "../core/src/sha256.h"\nqputenv("QT_FORCE_STDERR_LOGGING", "1");\n',
+}
+
+SELFTEST_BROKEN = {
+    "cli/a.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n'
+                  '#include <ecuio/j2534_ptypes.h>\n#include "nowhere.h"\n#include <QString>\n'
+                  '#include <core/src/sha256.h>\n#include <QtCore>\n',
+                  ["cli-include"] * 7),
+    "core/src/a.cpp": ('#include <QString>\n#include <QtCore/QObject>\n#include <QtGui>\n#include "../../app/x.h"\n'
+                       'constexpr int MOCK_DIAG_ID = 1;\n#define QT_THING 2\nint y = OBD2_Z;\n'
+                       'FILE* f = std::fopen(p, "wb");\nFILE* g = _wfsopen(w, L"a+", 0);\nFILE* q = fopen_s(&h, "data.csv", "w");\n'
+                       'int fd = open(p,\n    O_WRONLY | O_CREAT, 0600);\n'
+                       'HANDLE h = CreateFileW(w,\n  GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);\n'
+                       'std::ofstream out(p);\ndouble d = std::strtod(t, nullptr);\ndouble e = atof(t);\n'
+                       'int k = sscanf(t, "%lf", &d);\nHMODULE m = LoadLibraryA(p);\n'
+                       'HANDLE c = ::CreateFileA(p, 0, 0, 0, 0, 0, 0);\n',
+                       ["core-include"] * 4 + ["bare-name"] * 3 + ["whole-file"] * 6 + ["locale"] * 3
+                       + ["a-api"] * 2),
+    "surrogate/b.cpp": ('#include "ecuio/core.h"\n#include "../core/src/sha256.h"\n#include "own.h"\n#include <QtWidgets>\n',
+                        ["surrogate-include"] * 4),
+    "app/b.cpp": ('#define QT_MINE 1\nint MOCK_A = 0;\nint z = GetFileAttributesA(p);\n',
+                  ["bare-name", "bare-name", "a-api"]),
+    "core/include/ecuio/stray.h": ("", ["header-list"]),
+    "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
+}
+
+
+def blank_checks():
+    fails = []
+    for text in ("int a = 0xFF'FF;\nint b;\n", "int a = 1'000;\nint b;\n", "char c = 'x'; char d = '\'';\nint b;\n",
+                 "const char* s = \"open\n;\nint b;\n", "char c = 'x\nint b;\n"):
+        for keep in (True, False):
+            out = blank(text, keep)
+            if len(out) != len(text) or [i for i, c in enumerate(out) if c == "\n"] != \
+                    [i for i, c in enumerate(text) if c == "\n"]:
+                fails.append(f"blank({text!r}, {keep}) moved a newline: {out!r}")
+    return fails
+
+
+def write_tree(root, files):
+    for rel, text in files.items():
+        full = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+
+def selftest():
+    fails = blank_checks()
+    with tempfile.TemporaryDirectory() as root:
+        write_tree(root, {**SELFTEST_FILES, **SELFTEST_CLEAN})
+        for f in check(root):
+            fails.append(f"clean tree: {f}")
+        write_tree(root, {rel: text for rel, (text, _) in SELFTEST_BROKEN.items()})
+        got = {}
+        for rel, _, rule, _ in check(root):
+            got.setdefault(rel, []).append(rule)
+        for rel, (_, want) in SELFTEST_BROKEN.items():
+            have = sorted(got.pop(rel, []))
+            if have != sorted(want):
+                fails.append(f"{rel}: got {have}, want {sorted(want)}")
+        for rel, rules in got.items():
+            fails.append(f"{rel}: unexpected {rules}")
+        write_tree(root, {"CMakeLists.txt": "set(_app_shared_headers\n  core/include/ecuio/j2534_ptypes.h\n)\n",
+                          "core/CMakeLists.txt": "set(ECUIO_PUBLIC_HEADERS\n include/ecuio/core.h\n include/ecuio/j2534.h\n"
+                                                 " include/ecuio/internal.h\n include/ecuio/gone.h\n)\n"})
+        lists = sorted((rel, rule, what) for rel, _, rule, what in check(root)
+                       if rule in ("fingerprint", "header-list") and rel != "core/include/ecuio/stray.h")
+        want = [("CMakeLists.txt", "fingerprint",
+                 "hashes ['j2534_ptypes.h'], the pipe's headers are ['j2534_ptypes.h', 'surrogate_protocol.h']"),
+                ("core/CMakeLists.txt", "header-list", "gone.h is listed but missing"),
+                ("core/CMakeLists.txt", "header-list", "internal.h is public and internal")]
+        if lists != want:
+            fails.append(f"lists: got {lists}, want {want}")
+    for f in fails:
+        print("FAIL", f)
+    print("selftest:", "failed" if fails else "ok")
+    return 1 if fails else 0
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == "selftest":
+        return selftest()
+    if len(argv) >= 2 and argv[1] == "check":
+        found = check(argv[2] if len(argv) > 2 else ROOT)
+        report(found)
+        print(f"source rules: {len(found)} finding{'s' if len(found) != 1 else ''}")
+        return 1 if found else 0
+    print(USAGE, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

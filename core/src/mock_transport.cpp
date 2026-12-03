@@ -26,7 +26,7 @@ namespace {
 /* One drive-cycle step per frame, so the interval must match
  * ecuio_mock::kTickS. */
 constexpr uint32_t DEFAULT_FRAME_INTERVAL_MS = 50;
-constexpr uint32_t MOCK_DIAG_ID = 0x18FF0C00u;
+constexpr uint32_t kMockDiagId = 0x18FF0C00u;
 
 } // namespace
 
@@ -259,7 +259,7 @@ void mock_worker(ecuio_mock_transport* t)
          * is gated on message ID, it proves unrelated IDs are rejected. */
         if ((t->frame_counter % 16) == 0) {
             frame.flags = ECUIO_FRAME_FLAG_EXTENDED | ECUIO_FRAME_FLAG_FD;
-            frame.arbitration_id = MOCK_DIAG_ID;
+            frame.arbitration_id = kMockDiagId;
         } else {
             frame.flags = ECUIO_FRAME_FLAG_FD;
             frame.arbitration_id = ECUIO_MOCK_TELEMETRY_ARB_ID;

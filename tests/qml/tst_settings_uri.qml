@@ -597,12 +597,6 @@ SettingsKit {
         compare(Bridge.currentUri, uri.text)
     }
 
-    // A URI the page didn't compose: typed, pasted or set from outside
-    // (UI Automation's SetValue is a plain set, as this is)
-    function type(uri, text) {
-        uri.text = text
-    }
-
     // The extended session is a box under uds-generic's DID field, composed
     // as did= is: on adds session=03, off takes it away, and a typed
     // session=03 ticks it

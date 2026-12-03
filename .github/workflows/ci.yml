@@ -1,8 +1,8 @@
 name: CI
 
-# A topic PR to main is the gate, and the push its squash makes to main is
-# the run the release job's CI gate reads (and the only one that saves the
-# iOS kit's cache). Topic branches get no push run: a manual run is light.
+# A topic PR runs the light jobs (every job with a safety or abi label; a draft
+# runs none); the push its squash makes to main runs every job, and that run is
+# the one the release job's CI gate reads.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
 # links; every other job is skipped and the run still ends green.
@@ -11,6 +11,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   # Actions > CI > Run workflow, or: gh workflow run ci.yml --ref <branch>
   # [-f ios_smoke=true | -f smoke_only=true] [-f all=true]. A manual run skips the
   # 20-minute iOS simulator smoke unless
@@ -83,7 +84,7 @@ on:
       deep:
         description: >-
           Also run macOS, iOS, Android, the Linux packages, the sanitizers
-          and fuzz on a lane branch (main and pull requests always do)
+          and fuzz on a lane branch (main always does; a pull request only with the safety or abi label)
         type: boolean
         default: false
       test_growth:
@@ -139,6 +140,7 @@ jobs:
   # manual run whose diff stays in the app, its tests and QML also skips
   # core-and-tests, core-sanitizers and fuzz (core == 'no').
   scope:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -201,7 +203,7 @@ jobs:
 
   test-size:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -240,9 +242,29 @@ jobs:
             exit "$status"
           fi
 
+  source-rules:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Refuse includes, names, file writes and calls outside the source rules
+        shell: bash
+        run: |
+          status=0
+          out=$(python3 -P scripts/source_rules.py check) || status=$?
+          echo "$out"
+          { echo "### Source rules"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then
+            echo "::error::the tree breaks a source rule; each finding's fix line says what to do"
+            exit 1
+          fi
+
   core-and-tests:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # actions: read lists and downloads main's seed artifact
@@ -380,7 +402,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -533,7 +555,7 @@ jobs:
   # barely leaves the JSON reader. The others start empty.
   fuzz:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -688,7 +710,7 @@ jobs:
   clang-tidy:
     name: clang-tidy (${{ matrix.shard }}/3)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 25
     # actions: read lists and downloads the result caches of earlier runs
@@ -811,7 +833,7 @@ jobs:
   win-build:
     name: win-build (${{ matrix.shard }}/4)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 60
     # actions: read lists and downloads main's seed artifact; actions: write
@@ -1083,7 +1105,7 @@ jobs:
   win-load:
     name: win-load
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 30
     # actions: read lists and downloads main's seed artifact
@@ -1248,7 +1270,7 @@ jobs:
 
   win-cross:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -1293,7 +1315,7 @@ jobs:
   # when asked (-f vs_build=true): its uncached build is CI's longest job
   build-vs:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || inputs.vs_build) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || inputs.vs_build) }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1360,7 +1382,7 @@ jobs:
     needs: scope
     # main's pushes; a lane branch's run only when asked
     # (-f coverage=true): its coverage is main's once it merges
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.coverage) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.coverage) }}
     runs-on: windows-latest
     timeout-minutes: 45
     # Three runners share the run, each with its own build: the gtest
@@ -1533,7 +1555,7 @@ jobs:
   macos-build:
     name: macos-build (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep || inputs.macos_repeat != '') }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -1723,7 +1745,7 @@ jobs:
   linux-build:
     name: linux-build (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -1953,7 +1975,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2074,7 +2096,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2153,7 +2175,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2346,7 +2368,7 @@ jobs:
   # ios job calls it too). Only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
@@ -2356,7 +2378,7 @@ jobs:
   # launches the zip.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened
@@ -2369,7 +2391,7 @@ jobs:
   # about two minutes beside the app's build.
   macos-smoke:
     needs: [scope, macos-app]
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.macos-app.result == 'success' && needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: macos-latest
     defaults:
       run:
@@ -2474,7 +2496,7 @@ jobs:
   ios-simulator-smoke:
     needs: scope
     if: >-
-      needs.scope.outputs.docs_only != 'true' &&
+      needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' &&
       ((github.event_name == 'workflow_dispatch' &&
       (inputs.ios_smoke || inputs.smoke_only)) ||
       (github.event_name == 'push' &&
@@ -2596,7 +2618,7 @@ jobs:
           if-no-files-found: ignore
 
   ci-result:
-    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, test-size, source-rules, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke]
