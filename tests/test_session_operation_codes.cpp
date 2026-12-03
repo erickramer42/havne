@@ -37,7 +37,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         withdrawn,
         unsent,
         over,
-        unread_back
+        unread_back,
+        untaken
     };
     struct Row {
         kind k;
@@ -107,6 +108,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::over, "RRCR", held, unknown, left | unread, false, unsure, 2},
         {kind::unread_back, "RRCRRR", held, unknown, left | unread, false,
          unsure},
+        {kind::untaken, "RRR", held, 0, left, true, kept},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -130,6 +132,12 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         m.answer = [&](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
             const size_t clears = count_of(m, kClear);
+            if (row.k == kind::untaken && q == kRead) {
+                const size_t reads = count_of(m, kRead);
+                b.e->pdu_max = reads == 2 ? 3 : b.e->pdu_max;
+                a->frames.assign(reads > 2, moved);
+                return reads > 2;
+            }
             if (q == kRead && clears > 0 &&
                 ((row.k == kind::withdrawn && offered) ||
                  row.k == kind::unread_back)) {

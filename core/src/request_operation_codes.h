@@ -646,8 +646,9 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
             return true;
         }
         ecuio_talk_result r;
-        r.end = got == reach::unopened ? ecuio_talk_end::unanswered
-                                       : ecuio_talk_end::unsent;
+        r.end = a == closing_ask::caused       ? ecuio_talk_end::lapsed
+                : got == reach::unopened ? ecuio_talk_end::unanswered
+                                         : ecuio_talk_end::unsent;
         codes_told(s, o, m, a, r, now_us);
         left = left || d.at != codes_next::done;
     }
