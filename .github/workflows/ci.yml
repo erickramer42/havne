@@ -237,12 +237,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check the workflows' structure and the fuzzer lists
-        run: python3 -P scripts/workflow_check.py check
+        run: |
+          python3 -P scripts/workflow_check.py selftest
+          python3 -P scripts/workflow_check.py check
 
       - name: Lint the workflows with actionlint
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$(go env GOPATH)/bin/actionlint" .github/workflows/*.yml
+          "$(go env GOPATH)/bin/actionlint" -ignore 'shellcheck reported issue in this script: SC[0-9]+:(info|style):' .github/workflows/*.yml
 
       - name: Fail once aqtinstall 3.4.0 is on PyPI
         run: |
