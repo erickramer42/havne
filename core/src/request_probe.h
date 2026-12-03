@@ -16,12 +16,12 @@
 #ifndef ECUIO_REQUEST_PROBE_H
 #define ECUIO_REQUEST_PROBE_H
 
+#include "bounded_text.h"
 #include "ecuio/signals.h"
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 
 constexpr uint32_t ECUIO_PROBE_TX_11 = 0x7DF;
 constexpr uint32_t ECUIO_PROBE_TX_29 = 0x18DB33F1u;
@@ -163,19 +163,19 @@ inline uint32_t ecuio_probe_range(const ecuio_probe& p, const uint32_t* rx_ids,
 /* The session log's line: the requests, the time, the answerers */
 inline void ecuio_probe_describe(const ecuio_probe& p, char* out, size_t cap)
 {
-    int n = std::snprintf(out, cap,
-                          "emissions probe: %u functional 01 00 in %lld ms, ",
-                          static_cast<unsigned>(p.requests),
-                          static_cast<long long>(p.took_us / 1000));
+    size_t at = 0;
+    ecuio_append_text(out, cap, at,
+                      "emissions probe: %u functional 01 00 in %lld ms, ",
+                      static_cast<unsigned>(p.requests),
+                      static_cast<long long>(p.took_us / 1000));
     if (p.answered_count == 0) {
-        (void)std::snprintf(out + n, cap - static_cast<size_t>(n), "no answer");
+        ecuio_append_text(out, cap, at, "no answer");
         return;
     }
-    n += std::snprintf(out + n, cap - static_cast<size_t>(n), "answered by");
-    for (uint32_t k = 0;
-         k < p.answered_count && n > 0 && static_cast<size_t>(n) < cap; ++k) {
-        n += std::snprintf(out + n, cap - static_cast<size_t>(n), " %X",
-                           static_cast<unsigned>(p.answered[k]));
+    ecuio_append_text(out, cap, at, "answered by");
+    for (uint32_t k = 0; k < p.answered_count && at + 1 < cap; ++k) {
+        ecuio_append_text(out, cap, at, " %X",
+                          static_cast<unsigned>(p.answered[k]));
     }
 }
 
