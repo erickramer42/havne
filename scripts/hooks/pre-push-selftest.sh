@@ -26,6 +26,9 @@ res 0 split 0 fail;    want 1 "$sha" "failed verify: refused"
 res 1 split 0 ok;      want 1 "$sha" "dirty tree: refused"
 res 0 tests 1 ok;      want 1 "$sha" "scoped tests: refused"
 res 0 split 0 ok;      want 1 "$(printf 'b%.0s' $(seq 40))" "result for another sha: refused"
+rm -f Testing/verify/result; mkdir -p Testing/land/merged; : > "Testing/land/merged/$sha"; want 1 "$sha" "land record, no result: refused"
+res 0 changed 0 ok;    want 1 "$sha" "land record, --changed verify: refused"
+rm -rf Testing/land
 printf 'refs/heads/main %s refs/heads/main %s
 ' "$zero" "$sha" | sh "$hook" > /dev/null 2>&1 && { echo "FAIL  deletion"; fails=1; } || echo "ok    deletion of main: refused"
 printf 'refs/heads/feat/x %s refs/heads/feat/x %s\n' "$sha" "$zero" | sh "$hook" > /dev/null 2>&1 && echo "ok    other branch: accepted" || { echo "FAIL  other branch"; fails=1; }
