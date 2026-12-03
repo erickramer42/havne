@@ -182,6 +182,9 @@ TestCase {
         tryVerify(() => page.held >= 0, 10000, "the hold completes")
     }
 
+    // Set on the held cell alone, just before its press (a reflow can replace
+    // the delegate); other cells' taps keep the platform's interval
+    readonly property int shortHoldMs: 200
     function shortHold(cell) {
         find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
     }

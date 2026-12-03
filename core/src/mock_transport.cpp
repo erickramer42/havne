@@ -1,6 +1,7 @@
 // File/layer: core/src/mock_transport.cpp | C++17, Qt-free, CI-validated headless build
 // Testing: UNIT: CoreTest (test_core)
 
+#include "bounded_text.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "session.h"
@@ -25,7 +26,7 @@ namespace {
 /* One drive-cycle step per frame, so the interval must match
  * ecuio_mock::kTickS. */
 constexpr uint32_t DEFAULT_FRAME_INTERVAL_MS = 50;
-constexpr uint32_t MOCK_DIAG_ID = 0x18FF0C00u;
+constexpr uint32_t kMockDiagId = 0x18FF0C00u;
 
 } // namespace
 
@@ -258,7 +259,7 @@ void mock_worker(ecuio_mock_transport* t)
          * is gated on message ID, it proves unrelated IDs are rejected. */
         if ((t->frame_counter % 16) == 0) {
             frame.flags = ECUIO_FRAME_FLAG_EXTENDED | ECUIO_FRAME_FLAG_FD;
-            frame.arbitration_id = MOCK_DIAG_ID;
+            frame.arbitration_id = kMockDiagId;
         } else {
             frame.flags = ECUIO_FRAME_FLAG_FD;
             frame.arbitration_id = ECUIO_MOCK_TELEMETRY_ARB_ID;
@@ -367,11 +368,12 @@ void answer_dids(ecuio_mock_transport* t, uint64_t timestamp_us)
         const uint64_t tick = t->frame_counter;
         uint16_t n = 3;
         if (d.kind == ECUIO_VALUE_TEXT) {
-            n = static_cast<uint16_t>(n + std::snprintf(
-                reinterpret_cast<char*>(frame.data + n),
-                sizeof(frame.data) - n, "MOCK %04X #%llu",
-                static_cast<unsigned>(d.mux_key & 0xFFFFu),
-                static_cast<unsigned long long>(tick)));
+            size_t at = n;
+            ecuio_append_text(reinterpret_cast<char*>(frame.data),
+                              sizeof(frame.data), at, "MOCK %04X #%llu",
+                              static_cast<unsigned>(d.mux_key & 0xFFFFu),
+                              static_cast<unsigned long long>(tick));
+            n = static_cast<uint16_t>(at);
         } else {
             const uint32_t bytes = (d.kind == ECUIO_VALUE_HEX) ? 4u
                                  : (d.bit_length + 7u) / 8u;

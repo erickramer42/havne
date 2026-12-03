@@ -124,13 +124,7 @@ inline std::string sha256_hex(const uint8_t* p, size_t n)
 {
     uint8_t d[32] = {};
     ecuio_sha256_digest(p, n, d);
-    static const char digits[] = "0123456789abcdef";
-    std::string out;
-    for (const uint8_t b : d) {
-        out += digits[b >> 4];
-        out += digits[b & 0xF];
-    }
-    return out;
+    return hex_text(d, sizeof d);
 }
 
 inline std::string lower_hex(const char* text)

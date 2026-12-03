@@ -14,9 +14,6 @@ DashEditKit {
     id: testCase
     name: "DashboardEdit"
 
-    // Set on the held cell alone, just before its press (a reflow can replace
-    // the delegate); other cells' taps keep the platform's interval
-    readonly property int shortHoldMs: 200
     function test_editAndDone() {
         // B's dial shows its peak, so its gauge takes taps too
         const peaked = cellOf("B", "analog")
