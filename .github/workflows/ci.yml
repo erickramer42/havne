@@ -1076,7 +1076,7 @@ jobs:
         shell: bash
         run: |
           python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} 4 build/shard-cases.txt
-          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file build/shard-cases.txt
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
