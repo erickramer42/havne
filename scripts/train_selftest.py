@@ -15,9 +15,15 @@ FAKE_GH = r"""#!/usr/bin/env bash
 f=$FAKE
 echo "$*" >> "$f/log"
 case "$1 $2" in
-"pr view") cat "$f/pr/$3/$5" 2>/dev/null ;;
+"pr view")
+    if [ "$5" = mergeCommit ] && [ -f "$f/slow_commit" ]; then
+        rm "$f/slow_commit"
+        exit 0
+    fi
+    cat "$f/pr/$3/$5" 2>/dev/null ;;
 "pr edit") echo "$5" > "$f/pr/$3/baseRefName" ;;
 "pr merge")
+    [ ! -f "$f/merge_fails" ] || exit 1
     [ "$6" = "$(cat "$f/pr/$3/headRefOid")" ] || exit 1
     m="$f/merger"
     git -C "$m" fetch -q origin main "refs/pull/$3/head:refs/pr/$3" || exit 1
@@ -33,6 +39,7 @@ case "$1 $2" in
         git -C "$m" push -q origin HEAD:main
     fi ;;
 "run list") cat "$f/runs" 2>/dev/null ;;
+"run view") cat "$f/jobs" 2>/dev/null ;;
 "api -X"|"workflow run") ;;
 *) exit 9 ;;
 esac
@@ -64,7 +71,7 @@ class World:
             fh.write(FAKE_GH)
         os.chmod(gh, 0o755)
         self.env = dict(os.environ, FAKE=self.fake.replace("\\", "/"), TRAIN_GH=gh.replace("\\", "/"),
-                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@invalid",
+                        TRAIN_RETRY_S="0", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@invalid",
                         GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@invalid")
         self.git(d, "init", "-q", "--bare", "-b", "main", self.origin)
         self.git(d, "clone", "-q", self.origin, self.repo)
@@ -117,9 +124,13 @@ class World:
         out = self.git(self.d, "ls-remote", self.origin, ref)
         return out.split()[0] if out else ""
 
-    def run_is(self, status, conclusion, name="train/%s-1" % DAY):
+    def run_is(self, state, name="train/%s-1" % DAY):
         with open(os.path.join(self.fake, "runs"), "w", newline="\n") as fh:
-            fh.write("%s %s %s https://ci/run/1\n" % (self.remote("refs/heads/" + name), status, conclusion))
+            fh.write("%s %s workflow_dispatch 7 https://ci/run/7\n" % (self.remote("refs/heads/" + name), state))
+
+    def flag(self, name, text=""):
+        with open(os.path.join(self.fake, name), "w", newline="\n") as fh:
+            fh.write(text)
 
     def main_moves(self):
         self.git(self.repo, "checkout", "-q", "--detach", "origin/main")
@@ -135,8 +146,13 @@ def expect(cond, what, out=""):
         FAILS.append(what + ("\n    " + out.replace("\n", "\n    ") if out else ""))
 
 
-def posted(w):
-    return [x.split("statuses/")[1].split()[0] for x in w.log() if x.startswith("api -X POST")]
+def posted(w, state="success"):
+    return [x.split("statuses/")[1].split()[0] for x in w.log()
+            if x.startswith("api -X POST") and "state=" + state in x]
+
+
+def head_of(w, n):
+    return open(os.path.join(w.fake, "pr", str(n), "headRefOid")).read().strip()
 
 
 def merges(w):
@@ -174,12 +190,13 @@ def build_drops(w):
     expect(rows.split() == ["2", "1"], "the train holds #1 then #2", rows)
     expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true" % DAY in w.log(),
            "a safety label dispatches every job", "\n".join(w.log()))
+    w.git(w.repo, "push", "-q", "origin", "origin/main:refs/heads/train/%s-5" % DAY)
     rc, out = w.train("build", "3")
-    expect(rc == 0 and "train/%s-2" % DAY in out, "the next train of the day is -2", out)
+    expect(rc == 0 and "train/%s-6" % DAY in out, "the next train is past the day's highest", out)
 
 
-def built(w, n=2, stacked=False):
-    w.pr(1, {"a.txt": "a1\n"})
+def built(w, n=2, stacked=False, labels=""):
+    w.pr(1, {"a.txt": "a1\n"}, labels=labels)
     w.pr(2, {"b.txt": "b2\n"}, base=1 if stacked else "main")
     rc, out = w.train("build", *[str(i) for i in range(1, n + 1)])
     assert rc == 0, out
@@ -188,13 +205,12 @@ def built(w, n=2, stacked=False):
 def land_refusals(w):
     built(w)
     rc, out = w.train("land", "%s-1" % DAY)
-    expect(rc == 1 and "no ci.yml run" in out, "land refuses with no run", out)
-    for status, conclusion, words in (("in_progress", "", "is in_progress"),
-                                      ("completed", "failure", "ended failure")):
-        w.run_is(status, conclusion)
+    expect(rc == 1 and "no dispatched ci.yml run" in out, "land refuses with no run", out)
+    for state in ("in_progress/", "completed/failure"):
+        w.run_is(state)
         rc, out = w.train("land", "%s-1" % DAY)
-        expect(rc == 1 and words in out, "land refuses a run that " + words, out)
-    w.run_is("completed", "success")
+        expect(rc == 1 and "is " + state in out, "land refuses a run that is " + state, out)
+    w.run_is("completed/success")
     w.main_moves()
     rc, out = w.train("land", "%s-1" % DAY)
     expect(rc == 1 and "main moved since" in out, "land refuses once main moved", out)
@@ -205,17 +221,29 @@ def land_foreign(w):
     built(w)
     w.git(w.repo, "fetch", "-q")
     w.git(w.repo, "checkout", "-q", "--detach", "origin/train/%s-1" % DAY)
-    w.git(w.repo, "commit", "-q", "--allow-empty", "-m", "by hand")
+    w.git(w.repo, "commit", "-q", "--allow-empty", "-m", "by hand",
+          "-m", "Train-PR: 2\nTrain-Head: %s" % head_of(w, 2))
     w.git(w.repo, "push", "-q", "origin", "HEAD:refs/heads/train/%s-1" % DAY)
-    w.run_is("completed", "success")
+    w.run_is("completed/success")
     rc, out = w.train("land", "%s-1" % DAY)
-    expect(rc == 1 and "did not make" in out and posted(w) == [], "land refuses a commit it did not make", out)
+    expect(rc == 1 and "not the one train.sh pushed" in out, "land refuses a tip it did not push", out)
+    os.remove(os.path.join(w.repo, ".git", "train", "%s-1" % DAY))
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "not built from this clone" in out, "land refuses a train built elsewhere", out)
+    expect(posted(w) == [], "no refusal posts")
 
 
 def land_lands(w):
-    built(w, stacked=True)
-    heads = [open(os.path.join(w.fake, "pr", n, "headRefOid")).read().strip() for n in "12"]
-    w.run_is("completed", "success")
+    built(w, stacked=True, labels="abi")
+    heads = [head_of(w, 1), head_of(w, 2)]
+    w.run_is("completed/success")
+    w.flag("jobs", "success core-and-tests\nsuccess core-sanitizers (1/2)\nskipped fuzz\n")
+    rc, out = w.train("land", "train/%s-1" % DAY)
+    expect(rc == 1 and "fuzz did not pass" in out and posted(w) == [],
+           "an abi PR needs every job to have run", out)
+    w.flag("jobs", "success core-and-tests\nsuccess core-sanitizers (1/2)\nsuccess fuzz\n"
+           "success macos-build (1/2)\n")
+    w.flag("slow_commit")
     rc, out = w.train("land", "train/%s-1" % DAY)
     expect(rc == 0 and "landed train/%s-1: #1 #2" % DAY in out, "land merges each PR", out)
     expect(posted(w) == heads, "ci-result goes on each built head, in order", "\n".join(w.log()))
@@ -226,7 +254,7 @@ def land_lands(w):
 
 def land_head_moved(w):
     built(w)
-    w.run_is("completed", "success")
+    w.run_is("completed/success")
     w.set(2, "headRefOid", "0" * 40)
     rc, out = w.train("land", "%s-1" % DAY)
     expect(rc == 1 and "#2's head changed" in out, "land refuses a head that changed", out)
@@ -235,16 +263,36 @@ def land_head_moved(w):
 
 def land_main_moved_between(w):
     built(w)
-    w.run_is("completed", "success")
-    open(os.path.join(w.fake, "push_after_merge"), "w").close()
+    w.run_is("completed/success")
+    w.flag("push_after_merge")
     rc, out = w.train("land", "%s-1" % DAY)
     expect(rc == 1 and "main moved during the train (landed: #1)" in out,
            "land refuses when main moves between merges", out)
     expect(merges(w) == ["1"] and len(posted(w)) == 1, "nothing is posted after main moved")
 
 
+def land_base_elsewhere(w):
+    built(w)
+    w.run_is("completed/success")
+    w.set(2, "baseRefName", "elsewhere")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "based on elsewhere, which this train did not land" in out,
+           "land refuses a base the train did not land", out)
+    expect(merges(w) == ["1"] and "pr edit 2 --base main" not in w.log(), "#2 is left as it was")
+
+
+def land_merge_fails(w):
+    built(w)
+    w.run_is("completed/success")
+    w.flag("merge_fails")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "#1's merge failed" in out, "a failed merge stops the train", out)
+    expect(posted(w, "failure") == [head_of(w, 1)], "its ci-result is set back to failure",
+           "\n".join(w.log()))
+
+
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
-         land_main_moved_between]
+         land_main_moved_between, land_base_elsewhere, land_merge_fails]
 
 
 def run_case(case, bash):

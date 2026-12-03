@@ -4,6 +4,8 @@ set -uo pipefail
 GH=${TRAIN_GH:-gh}
 REMOTE=${TRAIN_REMOTE:-origin}
 MOST=4
+EVERY_JOB='core-and-tests core-sanitizers fuzz macos-build'
+RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
 usage() {
@@ -15,11 +17,14 @@ train.sh: approved PRs share one CI run, then land one by one.
                              first, a stack in its order); a PR that conflicts
                              is dropped and named, and so is one stacked on a
                              dropped PR. Pushes the train and dispatches ci.yml.
-  train.sh land <train>      the train's run green on its tip and main still
-                             its base: for each PR in order, with main where
-                             the last merge left it and the PR's head the one
+  train.sh land <train>      a train this clone built and pushed, its
+                             dispatched run green on that tip (every job when
+                             a PR is labeled safety or abi) and main still its
+                             base: for each PR in order, with main where the
+                             last merge left it and the PR's head the one
                              built, posts ci-result on that head and
-                             squash-merges it.
+                             squash-merges it. A stop after a post sets that
+                             head's ci-result back to failure.
   train.sh status [<train>]  each train's base, PRs, heads and run.
 
 Exit 0 ok, 1 refused, 2 failed.
@@ -87,11 +92,24 @@ scope_flags() {
     done
 }
 
-next_name() {
-    local day count
+record_of() { echo "$(git rev-parse --git-common-dir)/$1"; }
+
+push_new() {
+    local wt=$1 day last i name
     day=$(date +%Y%m%d)
-    count=$(git ls-remote --heads "$REMOTE" "train/$day-*" | wc -l)
-    echo "train/$day-$((count + 1))"
+    last=$(git ls-remote --heads "$REMOTE" "train/$day-*" |
+        sed -n "s|.*refs/heads/train/$day-\([0-9]*\)$|\1|p" | sort -n | tail -1)
+    for i in 1 2 3 4 5; do
+        name="train/$day-$((${last:-0} + i))"
+        if git -C "$wt" push -q --force-with-lease="refs/heads/$name:" "$REMOTE" \
+            "HEAD:refs/heads/$name" 2>/dev/null; then
+            mkdir -p "$(dirname "$(record_of "$name")")"
+            git -C "$wt" rev-parse HEAD >"$(record_of "$name")"
+            echo "$name"
+            return
+        fi
+    done
+    fail "build: can't push a train named after train/$day-${last:-0}"
 }
 
 squash_one() {
@@ -140,8 +158,7 @@ build() {
         fi
     done
     [ ${#kept[@]} -gt 0 ] || refuse "build: every PR was dropped; nothing pushed"
-    name=$(next_name)
-    git -C "$WT" push -q "$REMOTE" "HEAD:refs/heads/$name" || fail "build: can't push $name"
+    name=$(push_new "$WT") || exit $?
     # shellcheck disable=SC2046
     "$GH" workflow run ci.yml --ref "$name" $(scope_flags "${kept[@]}") ||
         fail "build: $name pushed, but ci.yml was not dispatched"
@@ -150,61 +167,105 @@ build() {
 
 train_rows() { git log --reverse --format="$TRAILERS" "$1..$2"; }
 
+runs_of() {
+    "$GH" run list --workflow ci.yml --branch "$1" --limit 20 \
+        --json headSha,status,conclusion,event,databaseId,url --jq "$RUNS"
+}
+
+every_job_passed() {
+    local id=$1 url=$2 jobs job
+    jobs=$("$GH" run view "$id" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"') ||
+        fail "land: can't read the jobs of $url"
+    for job in $EVERY_JOB; do
+        grep -q "^success $job" <<<"$jobs" ||
+            refuse "land: a safety or abi PR rides, but $job did not pass in $url"
+    done
+}
+
 green_run() {
-    local name=$1 tip=$2 sha status conclusion url
-    while read -r sha status conclusion url; do
-        [ "$sha" = "$tip" ] || continue
-        [ "$status" = completed ] || refuse "land: the run on $name is $status: $url"
-        [ "$conclusion" = success ] || refuse "land: the run on $name ended $conclusion: $url"
+    local name=$1 tip=$2 every=$3 sha state event id url
+    while read -r sha state event id url; do
+        [ "$sha" = "$tip" ] && [ "$event" = workflow_dispatch ] || continue
+        [ "$state" = completed/success ] || refuse "land: the run on $name is $state: $url"
+        [ -z "$every" ] || every_job_passed "$id" "$url"
         echo "$url"
         return
-    done < <("$GH" run list --workflow ci.yml --branch "$name" --limit 20 \
-        --json headSha,status,conclusion,url \
-        --jq '.[] | "\(.headSha) \(.status) \(.conclusion) \(.url)"')
-    refuse "land: no ci.yml run on $name's tip ${tip:0:8}"
+    done < <(runs_of "$name")
+    refuse "land: no dispatched ci.yml run on $name's tip ${tip:0:8}"
+}
+
+post() {
+    "$GH" api -X POST "repos/{owner}/{repo}/statuses/$1" -f state="$2" \
+        -f context=ci-result -f target_url="$3" -f description="$4" >/dev/null
+}
+
+retract() {
+    [ -n "$POSTED" ] || return 0
+    post "$POSTED" failure "$URL" "$NAME stopped before this head merged" ||
+        echo "failed: ci-result on ${POSTED:0:8} still says success; set it by hand" >&2
+}
+
+merge_commit() {
+    local i sha
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        sha=$(pr_field "$1" mergeCommit .mergeCommit.oid)
+        if [ -n "$sha" ] && [ "$sha" != null ]; then
+            echo "$sha"
+            return
+        fi
+        sleep "${TRAIN_RETRY_S:-3}"
+    done
+    fail "land: #$1 merged, but its commit can't be read"
 }
 
 land_one() {
-    local name=$1 n=$2 head=$3 url=$4 now base
+    local n=$1 head=$2 expect=$3 now base
     [ "$(pr_field "$n" state .state)" = OPEN ] || refuse "land: #$n is no longer open"
     now=$(pr_field "$n" headRefOid .headRefOid)
-    [ "$now" = "$head" ] || refuse "land: #$n's head changed since $name was built (${head:0:8}, now ${now:0:8})"
+    [ "$now" = "$head" ] || refuse "land: #$n's head changed since $NAME was built (${head:0:8}, now ${now:0:8})"
     [ "$(pr_field "$n" reviewDecision .reviewDecision)" = APPROVED ] || refuse "land: #$n is no longer approved"
     base=$(pr_field "$n" baseRefName .baseRefName)
     if [ "$base" != main ]; then
+        [[ "$LANDED" == *" $base "* ]] || refuse "land: #$n is based on $base, which this train did not land"
         "$GH" pr edit "$n" --base main >/dev/null || fail "land: can't point #$n at main"
     fi
-    "$GH" api -X POST "repos/{owner}/{repo}/statuses/$head" -f state=success \
-        -f context=ci-result -f target_url="$url" -f description="$name" >/dev/null ||
-        fail "land: can't post ci-result on #$n's head"
-    "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null ||
-        fail "land: #$n's merge failed (its ci-result is posted)"
+    post "$head" success "$URL" "$NAME" || fail "land: can't post ci-result on #$n's head"
+    POSTED=$head
+    [ "$(remote_main)" = "$expect" ] || refuse "land: main moved while #$n's ci-result was posted"
+    "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null || fail "land: #$n's merge failed"
+    POSTED=""
+    LANDED="$LANDED$(pr_field "$n" headRefName .headRefName) "
 }
 
 land() {
     [ $# -eq 1 ] || refuse "land: one train"
-    local name main tip url rows n head expect merged=""
-    name=$(train_name "$1")
-    git fetch -q "$REMOTE" main "+refs/heads/$name:refs/remotes/$REMOTE/$name" ||
-        refuse "land: no branch $name on $REMOTE"
+    local main tip rows n head expect every="" merged=""
+    NAME=$(train_name "$1")
+    git fetch -q "$REMOTE" main "+refs/heads/$NAME:refs/remotes/$REMOTE/$NAME" ||
+        refuse "land: no branch $NAME on $REMOTE"
     main=$(git rev-parse "$REMOTE/main")
-    tip=$(git rev-parse "$REMOTE/$name")
+    tip=$(git rev-parse "$REMOTE/$NAME")
+    [ -f "$(record_of "$NAME")" ] || refuse "land: $NAME was not built from this clone"
+    [ "$(cat "$(record_of "$NAME")")" = "$tip" ] || refuse "land: $NAME's tip is not the one train.sh pushed"
     [ "$(git merge-base "$main" "$tip")" = "$main" ] ||
-        refuse "land: main moved since $name was built; rebuild it"
+        refuse "land: main moved since $NAME was built; rebuild it"
     rows=$(train_rows "$main" "$tip")
-    [ -n "$rows" ] || refuse "land: $name holds no PR"
-    ! grep -qvE '^[0-9]+ [0-9a-f]{40}$' <<<"$rows" || refuse "land: $name holds a commit train.sh did not make"
-    url=$(green_run "$name" "$tip") || exit $?
+    [ -n "$rows" ] || refuse "land: $NAME holds no PR"
+    ! grep -qvE '^[0-9]+ [0-9a-f]{40}$' <<<"$rows" || refuse "land: $NAME holds a commit train.sh did not make"
+    # shellcheck disable=SC2046
+    [ -z "$(scope_flags $(cut -d' ' -f1 <<<"$rows"))" ] || every=yes
+    URL=$(green_run "$NAME" "$tip" "$every") || exit $?
+    POSTED="" LANDED=" "
+    trap retract EXIT
     expect=$main
     while read -r n head <&3; do
         [ "$(remote_main)" = "$expect" ] ||
             refuse "land: main moved during the train (landed:${merged:- none}); rebuild the rest"
-        land_one "$name" "$n" "$head" "$url"
+        land_one "$n" "$head" "$expect"
         merged="$merged #$n"
-        expect=$(pr_field "$n" mergeCommit .mergeCommit.oid)
-        [ -n "$expect" ] || fail "land: #$n merged, but its commit can't be read"
+        expect=$(merge_commit "$n") || exit $?
     done 3<<<"$rows"
-    echo "landed $name:$merged"
+    echo "landed $NAME:$merged"
 }
 
 status_one() {
@@ -216,9 +277,7 @@ status_one() {
     else
         echo "$name: main moved since it was built"
     fi
-    run=$("$GH" run list --workflow ci.yml --branch "$name" --limit 20 \
-        --json headSha,status,conclusion,url \
-        --jq '.[] | "\(.headSha) \(.status) \(.conclusion) \(.url)"' | grep "^$tip " | head -1)
+    run=$(runs_of "$name" | grep "^$tip " | head -1)
     echo "  run: ${run#* }"
     while read -r n head <&3; do
         now=$(pr_field "$n" headRefOid .headRefOid)
