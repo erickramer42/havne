@@ -40,6 +40,8 @@ namespace session_operation {
 using conversation_session::Bound;
 using engine_talk_test::Bytes;
 
+inline const Bytes kCodesRead = {0x19, 0x02, 0xAF};
+
 inline ecuio_channel_conversation_t conversation_of(ecuio_session_t* s)
 {
     ecuio_channel_conversation_t c{};
@@ -270,7 +272,8 @@ struct Bench {
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
     {
-        if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF}) {
+        if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF} ||
+            q == Bytes{0x14, 0xC1, 0x21, 0x87}) {
             b.lost = b.sets_again > 0;
             b.sets_again -= b.sets_again > 0 ? 1u : 0u;
             return {Bytes{0x54}};

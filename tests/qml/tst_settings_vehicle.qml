@@ -15,48 +15,7 @@ SettingsKit {
 
     // ---- The one store's list and Import (ADR-0064) ----
 
-    // A signal file of one DID on the engine ECU; with obd2, one that
-    // reads all of obd2 too
-    function signalFileText(name, did, obd2) {
-        const doc = {
-            havne_signals: 1, name: name, source: { name: "t" },
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [{ key: "a", name: "A", read: { service: "22", number: did || "D100" },
-                        field: { byte: 0, bits: 8 } }]
-        }
-        if (obd2)
-            doc.extends = "obd2"
-        return JSON.stringify(doc)
-    }
-
-    // A signal file read through Import and kept as a new plugin
-    function importFile(page, fileName, name, did, obd2) {
-        const url = Harness.writeScratchFile(fileName, signalFileText(name, did, obd2))
-        verify(url.toString() !== "", "the scratch file is written")
-        return page.importPart.importFile(url) && page.importPart.keepPending("", "")
-    }
-
-    // The list's row for a profile: what the page holds, and its item
-    function rowData(page, profile) {
-        const r = page.picksPart.variantRows.find(e => e.profile === profile)
-        verify(r !== undefined, profile + " is listed")
-        return r
-    }
-
-    function rowOf(page, profile) {
-        const i = page.picksPart.variantRows.findIndex(e => e.profile === profile)
-        verify(i >= 0, profile + " is listed")
-        return find(page, "signalRow_" + i)
-    }
-
     // ---- The vehicle's own signals (ADR-0051's form) ----
-
-    function typeSignal(page, name, number, bits) {
-        find(page, "formName").text = name
-        find(page, "formNumber").text = number
-        if (bits !== undefined)
-            find(page, "formBits").text = bits
-    }
 
     function ownText(page, i) {
         return find(find(page, "ownSignal_" + i), "ownSignalText").text

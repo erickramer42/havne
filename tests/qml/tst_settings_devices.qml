@@ -11,12 +11,6 @@ SettingsKit {
     id: testCase
     name: "SettingsDevices"
 
-    // A URI the page didn't compose: typed, pasted or set from outside
-    // (UI Automation's SetValue is a plain set, as this is)
-    function type(uri, text) {
-        uri.text = text
-    }
-
     // The vehicle, signals and recording pages say why they are dim, and
     // what a vehicle is for
     function test_thePagesSayWhyTheyAreLockedAndWhatAVehicleIsFor() {
@@ -234,17 +228,6 @@ SettingsKit {
         verify(find(page, "keepAwakeBox").checked, "bound to the bridge")
     }
 
-    // An adapter's URI on every platform: havne-cli's ELM327 emulator on
-    // loopback (Harness), since the mock and a replay are never kept. A
-    // tree with havne-cli fails when it won't start, never skips
-    function emulatorUri() {
-        if (!Harness.hasHavneCli())
-            skip("needs havne-cli, which this tree doesn't build")
-        const uri = Harness.startElm327Emulator()
-        verify(uri !== "", Harness.emulatorWhy())
-        return uri
-    }
-
     // Connects the field's URI and disconnects. The emulator serves one
     // host at a time, so this waits until it has seen the host go
     function connectAndLeave(page, uri) {
@@ -277,10 +260,6 @@ SettingsKit {
         compare(find(page, "uriField").text, emu + "?profile=raw",
                 "the URI that connected, not the refused one")
         verify(find(page, "profile_raw").checked, "read back into the row")
-    }
-
-    function sameList(a, b, what) {
-        compare(JSON.stringify(a), JSON.stringify(b), what)
     }
 
     // The recent addresses: newest first, a duplicate moved to the top, at
@@ -573,50 +552,6 @@ SettingsKit {
     }
 
     // ---- The one store's list and Import (ADR-0064) ----
-
-    // A signal file of one DID on the engine ECU; with obd2, one that
-    // reads all of obd2 too
-    function signalFileText(name, did, obd2) {
-        const doc = {
-            havne_signals: 1, name: name, source: { name: "t" },
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [{ key: "a", name: "A", read: { service: "22", number: did || "D100" },
-                        field: { byte: 0, bits: 8 } }]
-        }
-        if (obd2)
-            doc.extends = "obd2"
-        return JSON.stringify(doc)
-    }
-
-    // A signal file read through Import and kept as a new plugin
-    function importFile(page, fileName, name, did, obd2) {
-        const url = Harness.writeScratchFile(fileName, signalFileText(name, did, obd2))
-        verify(url.toString() !== "", "the scratch file is written")
-        return page.importPart.importFile(url) && page.importPart.keepPending("", "")
-    }
-
-    // The example plugin's package read through Import, under version
-    // when given
-    function importExample(page, version) {
-        const url = version === undefined
-            ? Harness.writeExamplePlugin("example-sim.havne-plugin.json")
-            : Harness.writeExamplePlugin("example-sim-" + version + ".havne-plugin.json", version)
-        verify(url.toString() !== "", "the example plugin is packed")
-        return page.importPart.importFile(url)
-    }
-
-    function rowOf(page, profile) {
-        const i = page.picksPart.variantRows.findIndex(e => e.profile === profile)
-        verify(i >= 0, profile + " is listed")
-        return find(page, "signalRow_" + i)
-    }
-
-    // A press on a row: picked for the vehicle, or its pick undone
-    function pressRow(page, profile) {
-        const b = find(rowOf(page, profile), "rowPick")
-        verify(b.enabled, "the row takes a press")
-        b.clicked()
-    }
 
     // The drive view's settings (ADR-0059 section 9), a phone's: stored at
     // once and read back, each value one segment

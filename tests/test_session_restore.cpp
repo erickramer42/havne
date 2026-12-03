@@ -25,71 +25,12 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
-/* A copy of bytes as the code region's, read by this session's plugin */
-std::string
-copy_of(Bench& b, const Bytes& bytes,
-        const std::function<void(ecuio_dump_file::record&)>& change = {})
-{
-    ecuio_dump_file::record r = dump_file_test::record_of();
-    ecuio_dump_file::range code;
-    code.name = "code";
-    code.step = ECUIO_DUMP_STEP_UPLOAD;
-    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-    code.address = kCode;
-    code.bytes = bytes.size();
-    r.ranges = {code};
-    r.plugin_id = "talker";
-    r.operation = "dump-code";
-    r.utc = static_cast<uint64_t>(std::time(nullptr));
-    std::memcpy(r.fingerprint, b.s->conversation->fingerprint,
-                sizeof r.fingerprint);
-    if (change) {
-        change(r);
-    }
-    const std::string file =
-        ecuio_dump_file::build(r, bytes.data(), bytes.size());
-    const std::string name = dump_file_test::name_for(file);
-    std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
-    return name;
-}
-
-std::string raw_of(Bench& b, const Bytes& bytes)
-{
-    const std::string path = b.folder.str() + "/image.bin";
-    std::ofstream(path, std::ios::binary)
-        .write(reinterpret_cast<const char*>(bytes.data()),
-               static_cast<std::streamsize>(bytes.size()));
-    return path;
-}
-
-ecuio_status_t restore(Bench& b, const std::string& image,
-                       const char* current = nullptr, uint32_t flags = kFlags)
-{
-    const ecuio_operation_request_t q = request(flags);
-    return ecuio_session_operation_restore(b.s, &q, b.folder.str().c_str(),
-                                           image.c_str(), current);
-}
-
 ecuio_operation::journal_record journal_record_of(const Bench& b)
 {
     ecuio_operation::journal_record j;
     std::string why;
     (void)ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why);
     return j;
-}
-
-std::string journal_text_of(const Bench& b)
-{
-    std::ifstream f(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                    std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(f), {});
-}
-
-void put_journal(const Bench& b, const ecuio_operation::journal_record& j)
-{
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary)
-        << ecuio_operation::journal_text(j.head, j.mark);
 }
 
 std::vector<std::string> hashes_of(const Bytes& bytes)
@@ -102,20 +43,10 @@ size_t image_held(const Bench& b)
     return b.s->operation->src.bytes.capacity();
 }
 
-uint32_t recovery_flags_of(const Bench& b)
-{
-    ecuio_module_recovery_t r{};
-    r.struct_size = sizeof r;
-    EXPECT_EQ(ecuio_session_get_module_recovery(b.s, 0, &r), ECUIO_OK);
-    return r.flags;
-}
-
 /* Stopped past the floor with sector 0 marked written; still silent */
 std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     b.start(flash_made(f));
     *before = b.region(kCode, 2 * kSector);
     (*before)[0] ^= 0x01;
@@ -126,7 +57,7 @@ std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
     ecuio_operation::journal_record j = journal_record_of(b);
     j.mark.written = 1;
     j.mark.erased = 2;
-    put_journal(b, j);
+    put_journal(b, j.head, j.mark);
     return pinned;
 }
 
@@ -175,10 +106,10 @@ CASE_ROW(restore_writes, a_restore_writes_the_copy_back_through_the_flashs_run,
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, 0u);
     EXPECT_EQ(b.region(kCode, 2 * kSector), original);
     EXPECT_EQ(b.count(0x34, before), 2u);
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01}));
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}));
     EXPECT_EQ(image_held(b), 0u) << "the run's end lets the image go";
 
-    const std::string j = journal_text_of(b);
+    const std::string j = journal_file(b);
     EXPECT_NE(j.find("\"state\": \"done\""), std::string::npos) << j;
     EXPECT_NE(j.find("\"restore\": {\"copy\": \"" + copy + "\"}"),
               std::string::npos)
@@ -292,9 +223,9 @@ CASE_ROW(restore_writes, a_raw_restore_is_judged_by_its_current_copy, b)
         ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 1u) << "the current copy judges the sectors";
-    EXPECT_NE(journal_text_of(b).find("\"copy\": \"" + current + "\""),
+    EXPECT_NE(journal_file(b).find("\"copy\": \"" + current + "\""),
               std::string::npos)
-        << journal_text_of(b);
+        << journal_file(b);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
@@ -351,7 +282,7 @@ CASE_ROW(restore_writes, a_raw_image_is_the_plans_ranges_end_to_end, b)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
     EXPECT_EQ(b.region(kCode, 2 * kSector), image);
-    EXPECT_NE(journal_text_of(b).find(
+    EXPECT_NE(journal_file(b).find(
                   "\"restore\": {\"raw\": \"" +
                   ecuio_sha256::hex_of(image.data(), image.size()) + "\"}"),
               std::string::npos);
@@ -436,9 +367,7 @@ CASE_ROW(restore_writes, a_restore_runs_under_the_writes_envelope, b)
 CASE_ROW(restore_writes,
          a_restore_stopped_past_the_floor_is_recovered_with_its_image, b)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     b.journals = true;
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const std::string copy = copy_of(b, image_two_sectors());
@@ -446,7 +375,7 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(journal_record_of(b).head.restore, copy);
-    EXPECT_EQ(recovery_flags_of(b), ECUIO_RECOVERY_RESTORE);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE);
     EXPECT_EQ(restore(b, copy), ECUIO_ERR_IN_USE);
 
     b.node.s.flash.faults.silent = false;
@@ -476,8 +405,7 @@ CASE_ROW(restore_writes,
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
-    EXPECT_NE(journal_text_of(b).find("\"state\": \"done\""),
-              std::string::npos);
+    EXPECT_NE(journal_file(b).find("\"state\": \"done\""), std::string::npos);
 }
 
 CASE_ROW(restore_writes,
@@ -489,7 +417,7 @@ CASE_ROW(restore_writes,
     const std::string pinned = stopped_with_copy(b, f, &before);
     ASSERT_FALSE(::testing::Test::HasFailure());
     speak(b);
-    EXPECT_EQ(recovery_flags_of(b), ECUIO_RECOVERY_COPY_PINNED);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_COPY_PINNED);
 
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     const std::string other = copy_of(b, image_two_sectors());
@@ -508,7 +436,7 @@ CASE_ROW(restore_writes,
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
     EXPECT_NE(
-        journal_text_of(b).find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
+        journal_file(b).find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
         std::string::npos);
 }
 
@@ -526,7 +454,7 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    EXPECT_EQ(recovery_flags_of(b), ECUIO_RECOVERY_RESTORE);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE);
 
     speak(b);
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
@@ -549,7 +477,7 @@ CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
     ecuio_operation::journal_record restoring = j;
     restoring.head.restore = pinned;
     restoring.head.images = hashes_of(before);
-    put_journal(b, restoring);
+    put_journal(b, restoring.head, restoring.mark);
     EXPECT_EQ(restore(b, pinned, nullptr, flags), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "this plan writes no copy back: its plugin declares no "
@@ -558,7 +486,7 @@ CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
     ecuio_operation::journal_record other = j;
     other.head.copy =
         copy_of(b, Bytes(before.begin(), before.begin() + kSector));
-    put_journal(b, other);
+    put_journal(b, other.head, other.mark);
     EXPECT_EQ(restore(b, other.head.copy, nullptr, flags),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_NE(
@@ -567,7 +495,7 @@ CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
         std::string::npos)
         << ecuio_last_error_detail();
 
-    put_journal(b, j);
+    put_journal(b, j.head, j.mark);
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -578,9 +506,7 @@ CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
 CASE_ROW(restore_writes,
          a_flash_that_pinned_no_copy_is_recovered_by_its_images_alone, b)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const std::string copy = copy_of(b, b.region(kCode, 2 * kSector));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();

@@ -31,6 +31,7 @@ using session_operation::TempStore;
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
+using session_operation::kCodesRead;
 using session_operation::kHighAt;
 using session_operation::kHighBytes;
 using session_operation::kLowAt;
@@ -354,7 +355,7 @@ CASE_ROW(end_that, a_session_never_entered_ends_the_run_at_its_bound, b)
     ASSERT_NO_FATAL_FAILURE(b.start());
     bool lost = false;
     b.while_out = [&lost](Bench& bench) {
-        if (!lost && bench.sent.back() == Bytes{0x01, 0x0D}) {
+        if (!lost && bench.sent.back() == kCodesRead) {
             lost = true;
             ecuio_engine_session_step(bench.e->chans[0],
                                       ECUIO_SESSION_STATE_ENTERING);
@@ -380,7 +381,7 @@ CASE_ROW(end_that, a_session_never_entered_ends_the_run_at_its_bound, b)
         b.now += 1000000;
         b.frame(nrc(0x10, 0x78));
     }
-    const ecuio_operation_state_t v = b.until_ended(400);
+    const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(b.count(0x10, from), 1u);
     EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);

@@ -14,13 +14,6 @@ DashEditKit {
     id: testCase
     name: "DashboardEditColor"
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
-    // A scratch file a layout is written to and read back from
-    function layoutUrl(name) {
-        return Harness.writeScratchFile(name, "")
-    }
-
     // ---- A gauge's color
 
     function relativeLuminance(c) {

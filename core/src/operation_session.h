@@ -69,7 +69,18 @@ enum class own_step : uint8_t {
     tried /* the leave still goes */
 };
 
-enum class closing_ask : uint8_t { none, wake, look, clear, read, hold };
+enum class closing_ask : uint8_t {
+    none,
+    wake,
+    look,
+    clear,
+    read,
+    hold,
+    before,
+    after,
+    caused,
+    reread
+};
 
 enum class closing_next : uint8_t {
     wake,
@@ -90,6 +101,29 @@ enum class closing_kind : uint8_t {
 };
 
 constexpr uint32_t kClosingCodesKept = 3;
+constexpr uint32_t kCodesKept = 16;
+constexpr uint32_t kCausedMost = 64;
+
+enum class codes_stage : uint8_t { off, before, live, after, done };
+
+enum class codes_next : uint8_t { before, live, after, clear, read, done };
+
+struct module_codes {
+    codes_next at = codes_next::before;
+    bool before_read = false;
+    bool before_more = false;
+    bool whole = false;
+    bool whole_due = false;
+    uint8_t before_n = 0;
+    uint8_t asks = 0;
+    uint8_t clears = 0;
+    uint8_t caused_at = 0;
+    uint8_t first = 0;
+    uint8_t count = 0;
+    uint8_t pdu[4] = {};
+    uint32_t before[kCodesKept] = {};
+    int64_t due_us = 0;
+};
 
 struct module_closing {
     closing_next at = closing_next::wake;
@@ -190,8 +224,16 @@ struct session_run {
     bool closing_woken = false;
     bool got_read = false;
     uint8_t got_found = 0;
-    uint32_t got_codes[kClosingCodesKept] = {};
+    uint32_t got_codes[kCodesKept] = {};
     module_closing mods[ECUIO_MAX_CHANNELS];
+    bool may_clear = false;
+    bool codes_own_silent = false;
+    codes_stage codes = codes_stage::off;
+    uint8_t codes_n = 0;
+    uint32_t codes_checks = 0;
+    int64_t codes_from_us = 0;
+    module_codes cmods[ECUIO_MAX_CHANNELS];
+    ecuio_operation_code_t codes_list[kCausedMost] = {};
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
@@ -215,6 +257,7 @@ struct session_run {
 
     /* What the getter reads, under the session's support mutex */
     ecuio_operation_state_t view{};
+    ecuio_operation_code_t codes_view[kCausedMost] = {};
 };
 
 } // namespace ecuio_operation

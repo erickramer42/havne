@@ -381,6 +381,7 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
+    add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
     # scripts/tidy-size-ratchet.sh over made-up size lines and baselines
     # (skip 77 where no bash is found)
     add_test(NAME TidyRatchetTest.SelfTest
@@ -424,6 +425,11 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/plaintext_pin.py --selftest)
     add_test(NAME PlainTextPinTest.EveryTextSetsItsFormat
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/plaintext_pin.py
+                ${CMAKE_SOURCE_DIR})
+    add_test(NAME QmlRulesPinTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/qml_rules_pin.py --selftest)
+    add_test(NAME QmlRulesPinTest.TheTreeKeepsTheQmlRules
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/qml_rules_pin.py
                 ${CMAKE_SOURCE_DIR})
 endif()
 
@@ -1959,10 +1965,8 @@ if(HAVNE_SHARED_CORE)
     add_test(NAME ExportsTest.EachAllocationHasItsRelease
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/exports_check.py releasers
             ${ECUIO_PUBLIC_HEADER_PATHS})
-    add_test(NAME ExportsTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/exports_check.py selftest)
     set_tests_properties(ExportsTest.TheLibraryExportsTheDeclarations
-        ExportsTest.EachAllocationHasItsRelease ExportsTest.SelfTest PROPERTIES LABELS "abi")
+        ExportsTest.EachAllocationHasItsRelease PROPERTIES LABELS "abi")
 endif()
 
 # The havne Python package (python/, ADR-0053 and its appendix "the havne

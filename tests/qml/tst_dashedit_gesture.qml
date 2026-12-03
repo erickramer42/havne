@@ -18,16 +18,6 @@ DashEditKit {
     // and nothing was waiting to be saved
     // ---- The gesture (ADR-0057's appendix, section 4)
 
-    // The finger down on a cell until the page lifts it, after a short
-    // hold unless the case asks for the platform's
-    function hold(page, cell, platformHold) {
-        tryVerify(() => cell.width > 0, 3000, "laid out")
-        verify(waitForPolish(page.Window.window), "laid out")
-        if (!platformHold)
-            shortHold(cell)
-        mousePress(cell)
-        tryVerify(() => page.held >= 0, 10000, "the hold completes")
-    }
     // An item's middle, in the page's coordinates
     function centerOf(page, item) {
         return item.mapToItem(page, item.width / 2, item.height / 2)
@@ -35,10 +25,6 @@ DashEditKit {
     // Set on the held cell alone, just before its press (a reflow can replace
     // the delegate); other cells' taps keep the platform's interval
     readonly property int shortHoldMs: 200
-    function shortHold(cell) {
-        find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
-    }
-
     // A release after the hold opens the cell's menu, on both forms and
     // in or out of edit mode, and leaves the mode as it was
     function test_aHoldThenReleaseOpensTheMenu_data() {
