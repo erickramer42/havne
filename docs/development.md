@@ -325,7 +325,7 @@ the x86 DLL. Its line adds `x86 core N/N`, the cases it ran in
 needs the plain run. `--suite` takes suite names (`Bridge` for
 `BridgeTest.*`, and a single test such as `c_abi` by its whole name) and
 fails on a name that matches no test. `--changed` compares the working
-tree, untracked files included, with its merge-base with `origin/dev`
+tree, untracked files included, with its merge-base with `origin/main`
 (or a base named after it) and goes by `scripts/verify_scope.py`'s table:
 
 | What changed | What runs |

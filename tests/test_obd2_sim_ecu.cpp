@@ -3,6 +3,7 @@
 //             transport)
 // Testing: UNIT (test_obd2): this file's suites
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 namespace {
@@ -23,18 +24,9 @@ std::vector<std::string> dtcs(const std::vector<uint8_t>& reply)
 
 using Codes = std::vector<std::string>;
 
-class FakeEcuTest : public ::testing::Test
-{
-protected:
-    void SetUp() override { fake_ecu::reset_diagnostics(); }
-    void TearDown() override { fake_ecu::reset_diagnostics(); }
-};
+CASE_ROWS(clear_empties, DiagnosticsFx);
 
-} // namespace
-
-/* The lists cover all four categories; three stored DTCs make an
- * 8-byte reply, past a Single Frame */
-TEST_F(FakeEcuTest, TheDtcListsAndTheMilBeforeAClear)
+CASE_ROW(clear_empties, the_dtc_lists_and_the_mil_before_a_clear, fixture)
 {
     const Bytes stored = ecu({0x03});
     ASSERT_EQ(stored.size(), 8u);
@@ -59,9 +51,8 @@ TEST_F(FakeEcuTest, TheDtcListsAndTheMilBeforeAClear)
     EXPECT_EQ(ecu({0x01, 0x4E}), (Bytes{0x41, 0x4E, 0x0B, 0xB8}));
 }
 
-/* What J1979 lists a clear as resetting, reset; the permanent DTC
- * stays */
-TEST_F(FakeEcuTest, AClearEmptiesTheListsAndResetsTheMonitors)
+CASE_ROW(clear_empties, a_clear_empties_the_lists_and_resets_the_monitors,
+         fixture)
 {
     EXPECT_EQ(ecu({0x04}), (Bytes{0x44}));
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
@@ -85,13 +76,20 @@ TEST_F(FakeEcuTest, AClearEmptiesTheListsAndResetsTheMonitors)
         << "live data stays";
 }
 
-TEST_F(FakeEcuTest, ARefusedClearChangesNothing)
+CASE_ROW(clear_empties, a_refused_clear_changes_nothing, fixture)
 {
     fake_ecu::diagnostics().clear_nrc = 0x22; /* conditionsNotCorrect */
     EXPECT_EQ(ecu({0x04}), (Bytes{0x7F, 0x04, 0x22}));
     EXPECT_FALSE(fake_ecu::diagnostics().cleared.load());
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
     EXPECT_EQ(dtcs(ecu({0x03})).size(), 3u);
+}
+
+} // namespace
+
+TEST(FakeEcuTest, AClearEmptiesTheListsAndResetsTheMonitors)
+{
+    CASE_ROWS_RUN(clear_empties);
 }
 
 /* ---------- the simulated ECU's answers (ADR-0046) ---------- */

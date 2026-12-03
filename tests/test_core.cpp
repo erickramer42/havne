@@ -1,6 +1,7 @@
 // File/layer: tests/test_core.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "new_counter.h"   /* tests: operator new counted per thread */
 
 #include "core_test_support.h"
@@ -340,11 +341,9 @@ TEST(CoreTest, MockDiagnoseOffReportsNone)
     EXPECT_STREQ(ecuio_last_error_detail(), "?diagnose= needs 0 or 1, not '2'");
 }
 
-/* ADR-0038 on the simulated ECU, no worker: at an engine speed the
- * drive cycle could give it, a clear asks 01 0C and stops there while
- * the engine turns; with it stopped, 04 clears the ECU and the list read
- * again is the fake's cleared report */
-TEST(CoreTest, MockEcuClearsOnlyWithTheEngineStopped)
+CASE_ROWS(mock_ecu, case_rows::None);
+
+CASE_ROW(mock_ecu, mock_ecu_clears_only_with_the_engine_stopped, no_fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ecuio_engine_init(e.get(), 1);
@@ -373,11 +372,8 @@ TEST(CoreTest, MockEcuClearsOnlyWithTheEngineStopped)
     fake_diagnostics::expect_cleared_report(d);
 }
 
-/* The caller's word (ecuio_session_clear_diagnostics_with's flags) on
- * the simulated ECU, no worker: moving, the word on the engine stops at
- * 01 0D with the drive cycle's speed; the word on a moving vehicle too
- * clears it, which the mock never refuses */
-TEST(CoreTest, MockEcuClearsAMovingCarOnlyWithTheCallersWord)
+CASE_ROW(mock_ecu, mock_ecu_clears_a_moving_car_only_with_the_callers_word,
+         no_fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ecuio_engine_init(e.get(), 1);
@@ -409,10 +405,7 @@ TEST(CoreTest, MockEcuClearsAMovingCarOnlyWithTheCallersWord)
     fake_diagnostics::expect_cleared_report(d);
 }
 
-/* Through the worker: the flags reach the mock's engine. At its start
- * the engine is stopped and the car stands, so the word on the engine
- * clears it, both speeds read */
-TEST(CoreTest, TheCallersWordReachesTheWorker)
+CASE_ROW(mock_ecu, the_callers_word_reaches_the_worker, no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
@@ -436,11 +429,7 @@ TEST(CoreTest, TheCallersWordReachesTheWorker)
     ecuio_session_destroy(s);
 }
 
-/* Through the worker: a session starts with the key on and the engine
- * stopped, so a clear of the report saved at create empties it on an
- * early tick, and that generation is gone; a new connect starts
- * uncleared */
-TEST(CoreTest, MockClearsTheReportLikeTheFakeEcu)
+CASE_ROW(mock_ecu, mock_clears_the_report_like_the_fake_ecu, no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
@@ -470,10 +459,7 @@ TEST(CoreTest, MockClearsTheReportLikeTheFakeEcu)
     ecuio_session_destroy(s);
 }
 
-/* ADR-0038: a clear names the report the caller saved, so anything else
- * is refused before a request could go: a stale generation, a channel
- * past the count, a session reading no diagnostics, a closed session */
-TEST(CoreTest, AClearNeedsTheReportTheCallerSaved)
+CASE_ROW(mock_ecu, a_clear_needs_the_report_the_caller_saved, no_fixture)
 {
     EXPECT_EQ(ecuio_session_clear_diagnostics(nullptr, 0, 0),
               ECUIO_ERR_NULL_ARGUMENT);
@@ -501,6 +487,11 @@ TEST(CoreTest, AClearNeedsTheReportTheCallerSaved)
               ECUIO_ERR_REPORT_CHANGED)
         << "nothing read, so nothing saved";
     ecuio_session_destroy(s);
+}
+
+TEST(CoreTest, MockEcuClearsOnlyWithTheEngineStopped)
+{
+    CASE_ROWS_RUN(mock_ecu);
 }
 
 TEST(CoreTest, StatusStringValidValues) {

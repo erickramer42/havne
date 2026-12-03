@@ -6,6 +6,7 @@
 // on the wire while it runs, the start's refusals in their order, the
 // unlock it makes or doesn't, and what every other end leaves (nothing).
 
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <ecuio/dump.h>
@@ -44,15 +45,15 @@ bool of_the_run(const Bytes& q)
             q[0] == 0x35 || q[0] == 0x36 || q[0] == 0x37);
 }
 
-TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
+CASE_ROWS(run_keeps, Bench);
+
+CASE_ROW(run_keeps, a_run_keeps_the_copy_its_record_describes, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.generation, 0u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_NONE);
-    /* Readings first, for less than the node's S3: the bench answers
-     * the rotation itself, so the node hears none of it */
+    /* the bench answers the rotation itself: stay under the node's S3 */
     for (int i = 0; i < 3; ++i) {
         b.now += 1000000;
         b.pass();
@@ -106,20 +107,14 @@ TEST(SessionOperationTest, ARunKeepsTheCopyItsRecordDescribes)
     EXPECT_GT(ident.length, 0u);
 }
 
-/* The record's seconds are the run's own, from its start */
-/* While a run is under way the session sends the run's requests and its
- * keep-alive, nothing else; the readings go on after it */
-TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)
+CASE_ROW(run_keeps, a_run_holds_everything_else_off_the_wire, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     EXPECT_GT(b.count(0x22), 0u) << "the rotation reads before the run";
     const size_t from = b.sent.size();
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    /* From the start to the run's last request (the hold ends there,
-     * while the copy is sealed) */
     size_t to = from;
     for (size_t i = from; i < b.sent.size(); ++i) {
         to = of_the_run(b.sent[i]) ? i + 1 : to;
@@ -128,8 +123,6 @@ TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)
         const Bytes& q = b.sent[i];
         EXPECT_TRUE(of_the_run(q) || q == kKeep) << "request " << i;
     }
-    /* The order: the engine's and the vehicle's speed, one unlock, the
-     * identifiers, each range once, the identifiers again */
     std::vector<Bytes> run;
     for (size_t i = from; i < to; ++i) {
         if (of_the_run(b.sent[i])) {
@@ -155,11 +148,8 @@ TEST(SessionOperationTest, ARunHoldsEverythingElseOffTheWire)
     EXPECT_EQ(b.sent.back(), kRow) << "the rotation goes on after the run";
 }
 
-/* Each refusal of the start, in the order the checks run, with nothing
- * left in the folder and nothing sent for it */
-TEST(SessionOperationTest, TheStartRefusesInWords)
+CASE_ROW(run_keeps, the_start_refuses_in_words, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ecuio_session_t* s = b.s;
     const std::string folder = b.folder.str();
@@ -205,7 +195,6 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
     refused(ECUIO_ERR_INVALID_ARGUMENT,
             "the operation's module isn't one this session talks to");
     s->module_tx[0] = 0x7E0;
-    /* Bound behind the door and the door shut since: no consent stands */
     ecuio_test_conversation_binding(0);
     refused(ECUIO_ERR_CONSENT_REQUIRED,
             "no consent was given to the plugin whose plan this is");
@@ -215,7 +204,6 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
             "confirm the vehicle is parked first: ignition on, not Ready; "
             "engine off by the key, not by start-stop; in P or neutral with "
             "the parking brake on");
-    /* With a consent and no door, a start goes past the gates */
     q = request(0);
     refused(ECUIO_ERR_INVALID_ARGUMENT, "unlock level 01 first, or start the "
                                         "run with the unlock allowed");
@@ -226,7 +214,6 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
     refused(ECUIO_ERR_INVALID_ARGUMENT, "unlock level 01 first, or start the "
                                         "run with the unlock allowed");
     q.flags = ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED;
-    /* A folder that isn't there: no path in the words */
     EXPECT_EQ(ecuio_session_operation_start(s, &q, b.folder.at("none").c_str()),
               ECUIO_ERR_LOAD_FAILED);
     const std::string words = ecuio_last_error_detail();
@@ -236,7 +223,6 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
     b.passes(4);
     EXPECT_EQ(b.count(0x27), 0u) << "no refusal asked a seed";
     EXPECT_GE(b.sent.size(), sent);
-    /* One run at a time */
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.begin(), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -244,14 +230,12 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
     b.passes(3);
     EXPECT_EQ(b.begin(), ECUIO_ERR_IN_USE);
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
-    /* A closed session */
     EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
     EXPECT_EQ(ecuio_session_operation_start(s, &q, folder.c_str()),
               ECUIO_ERR_SESSION_CLOSED);
     EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_SAVED)
         << "the last run's end stays readable";
 
-    /* Before the worker has run the module's begin, no code talks yet */
     Bench early;
     ASSERT_NO_FATAL_FAILURE(
         early.start(made(), ECUIO_ENGINE_PDU_MAX, nullptr, false));
@@ -262,10 +246,9 @@ TEST(SessionOperationTest, TheStartRefusesInWords)
     EXPECT_EQ(early.state().generation, 0u);
 }
 
-/* A request the adapter can't send whole is refused before any seed */
-TEST(SessionOperationTest, ARequestTooLongForTheAdapterIsRefusedBeforeASeed)
+CASE_ROW(run_keeps, a_request_too_long_for_the_adapter_is_refused_before_a_seed,
+         b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(made(), ECUIO_ENGINE_PDU_SINGLE));
     EXPECT_EQ(b.begin(), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -275,8 +258,6 @@ TEST(SessionOperationTest, ARequestTooLongForTheAdapterIsRefusedBeforeASeed)
     EXPECT_EQ(b.count(0x27), 0u);
     EXPECT_EQ(b.files(), kNoFiles);
 
-    /* An upload's first request is a byte longer than a read's of the
-     * same numbers: 35, the data format, then the read's bytes */
     Bench ten;
     ASSERT_NO_FATAL_FAILURE(ten.start(made(), 10));
     EXPECT_EQ(ten.begin(), ECUIO_ERR_INVALID_ARGUMENT);
@@ -288,7 +269,6 @@ TEST(SessionOperationTest, ARequestTooLongForTheAdapterIsRefusedBeforeASeed)
     EXPECT_EQ(eleven.begin(), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(eleven.until_ended().end, ECUIO_OPERATION_END_SAVED);
 
-    /* One that fits a frame runs there */
     Bench fits;
     ASSERT_NO_FATAL_FAILURE(
         fits.start(made(session_operation::GuestShape(),
@@ -298,6 +278,11 @@ TEST(SessionOperationTest, ARequestTooLongForTheAdapterIsRefusedBeforeASeed)
     const ecuio_operation_state_t v = fits.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_EQ(fits.count(0x23), kLowBytes / 128);
+}
+
+TEST(SessionOperationTest, TheRunKeepsItsCopyAndTheWireToItsPlan)
+{
+    CASE_ROWS_RUN(run_keeps);
 }
 
 } // namespace

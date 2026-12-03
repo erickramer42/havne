@@ -10,11 +10,13 @@
 // The consent gate's bus: vcan binds a format 3 plugin with no consent,
 // and a link judged a car's doesn't.
 
+#include "case_rows.h"
 #include "conversation_session_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -42,25 +44,12 @@ ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
     return c;
 }
 
-class SocketCanConversationTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SocketCanConversationTest : public vcan_bus::RequireBus
+{};
 
-} // namespace
+CASE_ROWS(modules_key, case_rows::None);
 
-TEST_F(SocketCanConversationTest, TheModulesKeyUnlocksTheSimulatedEcu)
+CASE_ROW(modules_key, the_modules_key_unlocks_the_simulated_ecu, no_fixture)
 {
     ecuio_sim_t* sim = nullptr;
     ASSERT_EQ(ecuio_sim_create_with("mock://sim?values=canned",
@@ -115,8 +104,6 @@ TEST_F(SocketCanConversationTest, TheModulesKeyUnlocksTheSimulatedEcu)
     ecuio_sim_destroy(sim);
 }
 
-namespace {
-
 /* vcan judged a car's link for a case's life */
 struct VcanAsCan {
     VcanAsCan() { ecuio_socketcan_test_vcan_as_can(1); }
@@ -150,9 +137,8 @@ bool binds(const char* profile, uint32_t* wanted,
     return bound;
 }
 
-} // namespace
-
-TEST_F(SocketCanConversationTest, VcanBindsWithoutConsentAndACarsLinkDoesnt)
+CASE_ROW(modules_key, vcan_binds_without_consent_and_a_cars_link_doesnt,
+         no_fixture)
 {
     ecuio_sim_t* sim = nullptr;
     ASSERT_EQ(ecuio_sim_create_with("mock://sim?values=canned",
@@ -180,3 +166,10 @@ TEST_F(SocketCanConversationTest, VcanBindsWithoutConsentAndACarsLinkDoesnt)
     EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
     ecuio_sim_destroy(sim);
 }
+
+TEST_F(SocketCanConversationTest, TheModulesKeyUnlocksTheSimulatedEcu)
+{
+    CASE_ROWS_RUN(modules_key);
+}
+
+} // namespace

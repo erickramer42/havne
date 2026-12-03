@@ -11,10 +11,12 @@
 // gateway's reply ID silences the sim; and a requesting socketcan://
 // session lists the gated DID refused 33.
 
+#include "case_rows.h"
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_sim.h"
 
 #include <gtest/gtest.h>
@@ -93,27 +95,13 @@ Bytes made_up_key(const Bytes& seed_reply)
     return key;
 }
 
-class SimGatewayBusTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SimGatewayBusTest : public vcan_bus::RequireBus
+{};
 
-} // namespace
+CASE_ROWS(refusal_single, case_rows::None);
 
-// The gateway's refusal is one Single Frame on the module's reply ID, as
-// a module's own would be: nothing on the wire says the gateway wrote it
-TEST_F(SimGatewayBusTest, ARefusalIsASingleFrameOnTheModulesId)
+CASE_ROW(refusal_single, a_refusal_is_a_single_frame_on_the_modules_id,
+         no_fixture)
 {
     Fd raw = vcan_bus::open_raw();
     ASSERT_TRUE(raw.ok());
@@ -133,9 +121,8 @@ TEST_F(SimGatewayBusTest, ARefusalIsASingleFrameOnTheModulesId)
     EXPECT_EQ(sim.gateway().forwarded, 1u);
 }
 
-// silent: no frame on the module's reply ID, while the gateway answers
-// on its own
-TEST_F(SimGatewayBusTest, ASilentRouteSendsNothingWhileTheGatewayAnswers)
+CASE_ROW(refusal_single, a_silent_route_sends_nothing_while_the_gateway_answers,
+         no_fixture)
 {
     Fd raw = vcan_bus::open_raw();
     ASSERT_TRUE(raw.ok());
@@ -152,10 +139,7 @@ TEST_F(SimGatewayBusTest, ASilentRouteSendsNothingWhileTheGatewayAnswers)
     EXPECT_EQ(sim.stats().flags, 0u);
 }
 
-// The 16-byte level: the seed comes segmented (the tester's Flow
-// Control), its 18-byte key goes segmented (the gateway's Flow
-// Control), and the gated module answers once unlocked
-TEST_F(SimGatewayBusTest, ASixteenByteSeedsKeyOpensTheModule)
+CASE_ROW(refusal_single, a_sixteen_byte_seeds_key_opens_the_module, no_fixture)
 {
     Sim sim(kBase + "&sa=key&route=reads:gated");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
@@ -171,10 +155,7 @@ TEST_F(SimGatewayBusTest, ASixteenByteSeedsKeyOpensTheModule)
     EXPECT_EQ(sim.gateway().unlocked_level, 0x03);
 }
 
-// sa_delay on the bus: the third wrong key locks it out, a 27 inside the
-// delay is 37 (counted too early), one after it is answered; under never
-// the right key after the delay is one more wrong key, locking again
-TEST_F(SimGatewayBusTest, TheLockoutsDelayRunsOnTheBus)
+CASE_ROW(refusal_single, the_lockouts_delay_runs_on_the_bus, no_fixture)
 {
     for (const bool never : {false, true}) {
         SCOPED_TRACE(never);
@@ -206,9 +187,8 @@ TEST_F(SimGatewayBusTest, TheLockoutsDelayRunsOnTheBus)
     }
 }
 
-// A frame from another node on the gateway's reply ID silences the sim
-// for good: a gateway already answers there
-TEST_F(SimGatewayBusTest, AnotherNodeOnTheGatewaysReplyIdYields)
+CASE_ROW(refusal_single, another_node_on_the_gateways_reply_id_yields,
+         no_fixture)
 {
     Fd raw = vcan_bus::open_raw();
     ASSERT_TRUE(raw.ok());
@@ -221,9 +201,7 @@ TEST_F(SimGatewayBusTest, AnotherNodeOnTheGatewaysReplyIdYields)
     EXPECT_TRUE(frames_on(raw.get(), kGwReply, 200).empty());
 }
 
-// A requesting socketcan:// session on the module behind a locked gateway
-// lists its gated DID refused 33 (a security access drop)
-TEST_F(SimGatewayBusTest, ASessionListsTheGatedDidAsRefused)
+CASE_ROW(refusal_single, a_session_lists_the_gated_did_as_refused, no_fixture)
 {
     static ecuio_signal_def_t def{};
     def.id = 9100;
@@ -274,3 +252,10 @@ TEST_F(SimGatewayBusTest, ASessionListsTheGatedDidAsRefused)
     EXPECT_EQ(sup.dropped_list[0].nrc, 0x33);
     EXPECT_GE(sim.gateway().refused, 1u);
 }
+
+TEST_F(SimGatewayBusTest, ARefusalIsASingleFrameOnTheModulesId)
+{
+    CASE_ROWS_RUN(refusal_single);
+}
+
+} // namespace

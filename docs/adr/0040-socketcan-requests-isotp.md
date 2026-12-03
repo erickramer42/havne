@@ -440,3 +440,8 @@ overflow or a Flow Control that can't be followed is the module's answer
 and counts nothing. One function, `socketcan_send_failed`, applies it.
 `SocketCanSendTest.AFailedSendSaysWhy`, `.AFailedSendCountsByItsReason`,
 `SocketCanTalkTest.NoFlowControlFromOneModuleLeavesTheLinkOk`.
+
+Note of 2026-12-01: `SimBusTest.AClearClearsTheSimulatedCar` holds
+`.AFunctionalRequestsSegmentedReplyCompletes` as a row, and
+`SocketCanTalkTest.NoFlowControlFromOneModuleLeavesTheLinkOk` holds
+`.AFlowControlProvesTheRateSoTheSendGoesOn`.

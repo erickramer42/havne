@@ -1,6 +1,7 @@
 #ifndef ECUIO_REQUEST_OPERATION_CLOSING_MODULES_H
 #define ECUIO_REQUEST_OPERATION_CLOSING_MODULES_H
 
+#include "bounded_text.h"
 #include "diagnostics.h"
 #include "request_operation_closing.h"
 
@@ -93,16 +94,17 @@ constexpr uint8_t kClosingRead[3] = {0x19, 0x02,
 inline void closing_codes_text(const char* head, uint8_t found,
                                const uint32_t* codes, char* out, size_t cap)
 {
-    int at = std::snprintf(out, cap, "%s", head);
+    size_t at = 0;
+    ecuio_append_text(out, cap, at, "%s", head);
     for (uint32_t i = 0; i < found && i < kClosingCodesKept; ++i) {
         char dtc[6];
         ecuio_dtc_text(static_cast<uint16_t>(codes[i] >> 8), dtc);
-        at += std::snprintf(out + at, cap - static_cast<size_t>(at), " %s-%02X",
-                            dtc, static_cast<unsigned>(codes[i] & 0xFFu));
+        ecuio_append_text(out, cap, at, " %s-%02X", dtc,
+                          static_cast<unsigned>(codes[i] & 0xFFu));
     }
     if (found > kClosingCodesKept) {
-        std::snprintf(out + at, cap - static_cast<size_t>(at), " and %u more",
-                      static_cast<unsigned>(found - kClosingCodesKept));
+        ecuio_append_text(out, cap, at, " and %u more",
+                          static_cast<unsigned>(found - kClosingCodesKept));
     }
 }
 
@@ -233,9 +235,13 @@ inline bool closing_wakes(const session_run& o, uint32_t m)
 
 inline int64_t closing_s3_us(const session_run& o)
 {
-    const int64_t kept =
-        o.closing_keep_us != 0 ? o.closing_keep_us : o.closing_left_us;
-    return kept + kClosingS3FloorUs;
+    return o.closing_left_us + kClosingS3FloorUs;
+}
+
+inline bool closing_burst_held(const session_run& o, int64_t now_us)
+{
+    return o.closing_burst &&
+           (o.closing_left_us == 0 || now_us < closing_s3_us(o));
 }
 
 inline bool closing_held_by_burst(const session_run& o, int64_t now_us)

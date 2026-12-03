@@ -7,6 +7,7 @@
 // does to a read and to an upload, and the key through the unbound sim
 // and the fakes' knob.
 
+#include "case_rows.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "sim_memory_support.h"
@@ -48,7 +49,9 @@ std::string refusal_of(const std::string& text)
     return why;
 }
 
-TEST(SimMemoryTest, TheMemKeyNamesEachFaultAndItsNumber)
+CASE_ROWS(relock_takes, case_rows::None);
+
+CASE_ROW(relock_takes, the_mem_key_names_each_fault_and_its_number, no_fixture)
 {
     const ecuio_sim_memory_faults f = faults_of(
         "short:2,flip:3,relock:4,seq:5,refuse:6,ident:7,volatile:1F,block:82");
@@ -89,7 +92,7 @@ TEST(SimMemoryTest, TheMemKeyNamesEachFaultAndItsNumber)
     EXPECT_FALSE(c.memory.given);
 }
 
-TEST(SimMemoryTest, AMemRefusalNamesItsItemAndTheGrammar)
+CASE_ROW(relock_takes, a_mem_refusal_names_its_item_and_the_grammar, no_fixture)
 {
     for (const char* bad :
          {"flip", "flip:", "flip:0", "flip:10001", "flip:2x", "flip:-1",
@@ -131,7 +134,8 @@ TEST(SimMemoryTest, AMemRefusalNamesItsItemAndTheGrammar)
         << why;
 }
 
-TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
+CASE_ROW(relock_takes, relock_takes_the_unlock_once_the_nth_data_reply_is_made,
+         no_fixture)
 {
     Ecu e;
     e.m.faults.relock = 3;
@@ -155,7 +159,8 @@ TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
     EXPECT_EQ(u.ask({0x36, 0x02}), nrc(0x36, 0x33));
 }
 
-TEST(SimMemoryTest, RefuseAnswersEveryNthDataReplyConditionsNotCorrect)
+CASE_ROW(relock_takes,
+         refuse_answers_every_nth_data_reply_conditions_not_correct, no_fixture)
 {
     Ecu e;
     e.m.faults.refuse = 2;
@@ -186,7 +191,8 @@ TEST(SimMemoryTest, RefuseAnswersEveryNthDataReplyConditionsNotCorrect)
     EXPECT_EQ(both.s.unlocked, 0);
 }
 
-TEST(SimMemoryTest, IdentChangesTheSoftwareDidFromTheNthDataReply)
+CASE_ROW(relock_takes, ident_changes_the_software_did_from_the_nth_data_reply,
+         no_fixture)
 {
     Node n;
     n.s.memory.faults.ident = 2;
@@ -205,9 +211,9 @@ TEST(SimMemoryTest, IdentChangesTheSoftwareDidFromTheNthDataReply)
         << "a new session doesn't put it back";
 }
 
-/* ---------- through the unbound sim ---------- */
-
-TEST(SimMemoryTest, AMemKeyIsRefusedWhereAProfileAnswersForTheEngineEcu)
+CASE_ROW(relock_takes,
+         a_mem_key_is_refused_where_a_profile_answers_for_the_engine_ecu,
+         no_fixture)
 {
     /* A set whose one module is the engine ECU's pair: its node answers
      * the set's DIDs and has no security access, so no memory */
@@ -251,6 +257,9 @@ TEST(SimMemoryTest, AMemKeyIsRefusedWhereAProfileAnswersForTheEngineEcu)
     EXPECT_EQ(ecuio_profile_unregister("sim-memory-engine"), ECUIO_OK);
 }
 
-/* ---------- the fakes' ECU (tests/fake_ecus.h) ---------- */
+TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
+{
+    CASE_ROWS_RUN(relock_takes);
+}
 
 } // namespace

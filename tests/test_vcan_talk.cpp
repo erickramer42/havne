@@ -8,11 +8,13 @@
 // never sent again, and nothing is on the bus between a seed and its key
 // (both ECUs strict: any request between spends the seed).
 
+#include "case_rows.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
 #include "sim_security.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -237,43 +239,30 @@ const char* const kOneModule =
 const char* const kScanOnly =
     "?profile=uds-generic&did=D200-D201&identify=0&diagnose=0";
 
-class SocketCanTalkTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
+struct Clean {
+    Clean()
     {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-        clean();
+        reset();
         fake_ecu::security_strict() = true;
     }
-    void TearDown() override { clean(); }
-
-    static void clean()
+    ~Clean() { reset(); }
+    Clean(const Clean&) = delete;
+    Clean& operator=(const Clean&) = delete;
+    static void reset()
     {
         fake_ecu::reset_sessions();
         fake_ecu::reset_security();
         fake_ecu::security_strict() = false;
     }
-
-    /* The whole unlock through a session, of an ECU that is strict: the
-     * seed of the 16-byte level, its key (18 bytes, so a First Frame, the
-     * ECU's Flow Control and two Consecutive Frames), then the gated DID */
-
 };
 
-} // namespace
+class SocketCanTalkTest : public vcan_bus::RequireBus
+{};
 
-/* One module silent at a long request, three times over: each ends
- * unsent and counts no failed write, the link stays OK, and the engine
- * ECU is asked on. */
-TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
+CASE_ROWS(flow_control, Clean);
+
+CASE_ROW(flow_control, no_flow_control_from_one_module_leaves_the_link_ok,
+         fixture)
 {
     vcan_bus::Ecu ecu; /* the engine ECU; nothing answers for 0x7E9 */
     Session s("?profile=uds-generic&did=1E1C:u16,7E9:D201:u16"
@@ -297,11 +286,7 @@ TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
     }
 }
 
-/* An ECU that refuses a long request straight after its First Frame: the
- * talk settles refused and the send ends with it. Its Flow Control,
- * should one still come, brings no Consecutive Frame: that frame would
- * put a one-shot out with no talk behind it. */
-TEST_F(SocketCanTalkTest, ARefusalAfterTheFirstFrameEndsTheSend)
+CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
 {
     const Bytes request = long_request();
     /* A run whose refusal came after N_Bs (the case was starved) tests
@@ -368,11 +353,8 @@ TEST_F(SocketCanTalkTest, ARefusalAfterTheFirstFrameEndsTheSend)
     }
 }
 
-/* On a link not yet proven, the ECU's Flow Control is an ECU answering
- * at this rate: the request's Consecutive Frames follow it at once, where
- * an echo alone would have them wait the quiet time out, past any ECU's
- * wait for the next frame. */
-TEST_F(SocketCanTalkTest, AFlowControlProvesTheRateSoTheSendGoesOn)
+CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
+         fixture)
 {
     Unproven unproven(2000000);
     for (int run = 0; run < 3; ++run) { /* a starved run again, as above */
@@ -414,3 +396,10 @@ TEST_F(SocketCanTalkTest, AFlowControlProvesTheRateSoTheSendGoesOn)
         return;
     }
 }
+
+TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
+{
+    CASE_ROWS_RUN(flow_control);
+}
+
+} // namespace
