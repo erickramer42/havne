@@ -5,7 +5,7 @@
 #include "host_awake.h"
 #include "operation_session.h"
 #include "recorder.h"
-#include "request_operation_closing_modules.h"
+#include "request_operation_codes.h"
 #include "request_engine.h"
 #include "session.h"
 
@@ -197,7 +197,8 @@ inline uint32_t flash_phase_of(const session_run& o)
 inline uint32_t checks_of(const session_run& o)
 {
     const volts& v = o.v;
-    return o.start_checks | (o.k.has_rpm ? ECUIO_OPERATION_CHECK_RPM : 0u) |
+    return o.start_checks | o.codes_checks |
+           (o.k.has_rpm ? ECUIO_OPERATION_CHECK_RPM : 0u) |
            (o.k.has_kmh ? ECUIO_OPERATION_CHECK_KMH : 0u) |
            (v.has ? ECUIO_OPERATION_CHECK_VOLTS : 0u) |
            (v.from_ecu ? ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU : 0u) |
@@ -270,6 +271,8 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     record_line(s, o, end);
     char closing[sizeof o.view.words];
     closing_summary(s, o, closing, sizeof closing);
+    char caused[sizeof o.view.words];
+    codes_summary(o, caused, sizeof caused);
     if (o.held_awake) {
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);
@@ -296,9 +299,17 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
         if (end == ECUIO_OPERATION_END_SAVED) {
             std::memcpy(v.name, o.sink->name(), sizeof v.name);
         }
-        std::snprintf(v.words, sizeof v.words, "%s%s%s", words,
-                      words[0] != '\0' && closing[0] != '\0' ? "; " : "",
-                      closing);
+        size_t at = 0;
+        for (const char* part : {words, static_cast<const char*>(closing),
+                                 static_cast<const char*>(caused)}) {
+            if (part[0] != '\0') {
+                ecuio_append_text(v.words, sizeof v.words, at, "%s%s",
+                                  at == 0 ? "" : "; ", part);
+            }
+        }
+        v.words[at] = '\0';
+        v.codes = o.codes_n;
+        std::memcpy(o.codes_view, o.codes_list, sizeof o.codes_view);
         /* trap: a caller that sees the end may start the next run at once */
         o.stage.store(kStageEnded, std::memory_order_release);
     }
@@ -333,6 +344,17 @@ inline void drop_word(ecuio_bound_channel& b, session_run& o)
     r.unlock = ecuio_unlock_state::ended;
     r.nrc = 0;
     ++r.words_ended;
+}
+
+/* trap: a start right after the end must see the dropped word told */
+inline bool word_owed(ecuio_session_t* s, session_run& o)
+{
+    ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    if (b == nullptr) {
+        return false;
+    }
+    drop_word(*b, o);
+    return b->conversation.report.words_ended != b->ends_seen;
 }
 
 inline bool retry_left(session_run& o, int64_t now_us)
@@ -824,7 +846,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
     if ((o.own == own_step::none || o.own == own_step::left) &&
-        closing_done(o) && !closing_burst_held(o, now_us)) {
+        closing_done(o) && !closing_burst_held(o, now_us) && codes_settled(o)) {
         e->operation_hold = false;
         e->closing_quiet = false;
     }
@@ -838,16 +860,14 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.closing_left_us == 0 && e->aside_due) {
         return;
     }
-    if (closing_due(s, o, e, now_us) || closing_burst_held(o, now_us)) {
+    if (closing_due(s, o, e, now_us) || closing_burst_held(o, now_us) ||
+        codes_after(s, o, e, now_us) || word_owed(s, o)) {
         return;
     }
     ecuio_engine_session_returned(e, o.channel);
     e->chans[o.channel].run_entry = false;
     e->operation_hold = false;
     e->closing_quiet = false;
-    if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
-        drop_word(*b, o);
-    }
     if (o.r.result != run_end::complete) {
         if (!o.closed_sink) {
             o.sink->abandon();

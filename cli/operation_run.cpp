@@ -255,6 +255,10 @@ bool said_yes(const char* asked)
     return false;
 }
 
+constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
+                                ECUIO_CONFIRM_CLEAR_EVERY |
+                                ECUIO_CONFIRM_CLEAR_MODULES;
+
 uint32_t closing_confirm(uint32_t index)
 {
     return cli::plan_closing(g_plugin, index);
@@ -263,7 +267,7 @@ uint32_t closing_confirm(uint32_t index)
 uint32_t run_flags(const OperationArgs& a)
 {
     const bool clears =
-        (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+        (closing_confirm(a.index) & kClearBits) != 0;
     return ECUIO_OPERATION_MAY_UNLOCK |
            (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
            (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
@@ -286,7 +290,7 @@ int check_run_words(const OperationArgs& a, bool write)
     }
     if (!a.yes) {
         const bool clears =
-            (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+            (closing_confirm(a.index) & kClearBits) != 0;
         std::fprintf(stderr,
                      "havne-cli: the run shows its confirmation lines once "
                      "the module talks%s: give --yes to accept them\n",

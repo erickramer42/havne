@@ -158,6 +158,17 @@ constexpr line_row kLines[] = {
      "emissions readiness monitors start over. The vehicle may fail an "
      "inspection until it has been driven enough for them to complete "
      "again."},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, 0, kAction, "clear-caused", "",
+     "Havne reads every module's trouble codes before the run and again "
+     "after it. A code that is new afterwards is cleared by its number; a "
+     "module that refuses that is cleared whole, and its earlier codes and "
+     "their freeze frames go too. What couldn't be cleared is listed when "
+     "the run ends."},
+    {ECUIO_CONSENT_LINE_NO_WAY_BACK, 0, kAction, "no-way-back", "",
+     "This plan holds the vehicle's modules in a special session and has "
+     "no closing step to bring them back. If a run of it stops early, a "
+     "module may stay silent, with warning lamps lit, until the engine is "
+     "started."},
     {ECUIO_CONSENT_LINE_MONITORS, 0, kAction, "monitors", "",
      "A write usually resets the vehicle's emissions readiness monitors. The "
      "vehicle may fail an inspection until it has been driven enough for "
@@ -244,6 +255,10 @@ constexpr confirm_row kConfirm[] = {
      ECUIO_CONFIRM_CLEAR_EVERY},
     {ECUIO_CONSENT_LINE_CLEAR_MODULES, kDump | kWrites,
      ECUIO_CONFIRM_CLEAR_MODULES},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kDump | kWrites,
+     ECUIO_CONFIRM_CLEAR_CAUSED},
+    {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
+     ECUIO_CONFIRM_NO_WAY_BACK},
     {ECUIO_CONSENT_LINE_MONITORS, kWrites},
     {ECUIO_CONSENT_LINE_EMISSIONS, kWrites},
     {ECUIO_CONSENT_LINE_STABILITY, kWrites},
@@ -421,7 +436,9 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     const uint32_t clear =
         confirm & (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
                    ECUIO_CONFIRM_CLEAR_MODULES);
-    const uint32_t routine = confirm & ECUIO_CONFIRM_ROUTINE;
+    const uint32_t routine =
+        confirm & (ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR_CAUSED |
+                   ECUIO_CONFIRM_NO_WAY_BACK);
     const uint32_t kind = confirm & ~(ECUIO_CONFIRM_REPEAT | clear | routine);
     const bool repeat = (confirm & ECUIO_CONFIRM_REPEAT) != 0;
     if (kind < ECUIO_CONFIRM_UNLOCK || kind > ECUIO_CONFIRM_RECOVERY ||
@@ -440,7 +457,9 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     for (const confirm_row& c : kConfirm) {
         const line_row& row = row_of(c.id);
         const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
-                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES;
+                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES ||
+                         c.needs == ECUIO_CONFIRM_CLEAR_CAUSED ||
+                         c.needs == ECUIO_CONFIRM_NO_WAY_BACK;
         if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0) ||
             (own && (confirm & c.needs) == 0) ||
             (c.needs != 0 && !own && c.needs != shown)) {

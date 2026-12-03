@@ -8,7 +8,7 @@ from ctypes import (CFUNCTYPE, POINTER, Structure, Union, c_bool, c_char, c_char
                     c_size_t, c_uint, c_uint8, c_uint16, c_uint32, c_uint64,
                     c_void_p)
 
-HEADERS = ('conditions.h', 'core.h', 'dump.h', 'j2534.h', 'obdb.h', 'operation.h', 'plugin.h', 'profile.h', 'queue.h', 'recording.h', 'serial.h', 'signals.h', 'sim.h', 'socketcan.h', 'stream.h', 'vin.h',)
+HEADERS = ('conditions.h', 'core.h', 'dump.h', 'j2534.h', 'obdb.h', 'operation.h', 'plugin.h', 'profile.h', 'queue.h', 'recording.h', 'serial.h', 'signal_sets.h', 'signals.h', 'sim.h', 'socketcan.h', 'stream.h', 'vin.h',)
 
 # --- constants: the ECUIO_ macros, then the enumerators ---------------
 ECUIO_ABSENT_AFTER_FRAMES = 3
@@ -145,10 +145,12 @@ ECUIO_CONDITION_WHY_NO_LINK = 6
 ECUIO_CONDITION_WHY_NO_SIGNAL = 2
 ECUIO_CONDITION_WHY_UNIT = 3
 ECUIO_CONFIRM_CLEAR = 0x200
+ECUIO_CONFIRM_CLEAR_CAUSED = 0x2000
 ECUIO_CONFIRM_CLEAR_EVERY = 0x400
 ECUIO_CONFIRM_CLEAR_MODULES = 0x1000
 ECUIO_CONFIRM_DUMP = 2
 ECUIO_CONFIRM_FLASH = 3
+ECUIO_CONFIRM_NO_WAY_BACK = 0x4000
 ECUIO_CONFIRM_RECOVERY = 6
 ECUIO_CONFIRM_REPEAT = 0x100
 ECUIO_CONFIRM_RESTORE_COPY = 4
@@ -164,6 +166,7 @@ ECUIO_CONSENT_LINE_ALLOW_CONVERSATION = 32
 ECUIO_CONSENT_LINE_ALLOW_READ = 33
 ECUIO_CONSENT_LINE_ALLOW_WRITE = 34
 ECUIO_CONSENT_LINE_BRICKED = 13
+ECUIO_CONSENT_LINE_CLEAR_CAUSED = 43
 ECUIO_CONSENT_LINE_CLEAR_EVERY = 40
 ECUIO_CONSENT_LINE_CLEAR_MODULE = 39
 ECUIO_CONSENT_LINE_CLEAR_MODULES = 42
@@ -184,6 +187,7 @@ ECUIO_CONSENT_LINE_LOCKOUT_COUNT = 27
 ECUIO_CONSENT_LINE_MONITORS = 10
 ECUIO_CONSENT_LINE_NOT_A_CONFIRMATION = 7
 ECUIO_CONSENT_LINE_NO_UNDO = 14
+ECUIO_CONSENT_LINE_NO_WAY_BACK = 44
 ECUIO_CONSENT_LINE_OWN_RISK = 26
 ECUIO_CONSENT_LINE_POWER = 15
 ECUIO_CONSENT_LINE_POWER_READ = 16
@@ -384,6 +388,21 @@ ECUIO_MAX_CHANNELS = 32
 ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
 ECUIO_MERGE_MAX_PARTS = 16
+ECUIO_MOCK_SIG_BARO_ID = 0x2ee1
+ECUIO_MOCK_SIG_BATTERY_V_ID = 0x36b1
+ECUIO_MOCK_SIG_BOOST_ID = 0x32c9
+ECUIO_MOCK_SIG_COOLANT_ID = 0x7d1
+ECUIO_MOCK_SIG_IAT_ID = 0x1389
+ECUIO_MOCK_SIG_LAMBDA_ID = 0x2711
+ECUIO_MOCK_SIG_LOAD_ID = 0x1771
+ECUIO_MOCK_SIG_MAF_ID = 0x1f41
+ECUIO_MOCK_SIG_MAP_ID = 0x2af9
+ECUIO_MOCK_SIG_OIL_ID = 0x2329
+ECUIO_MOCK_SIG_RPM_ID = 0x3e9
+ECUIO_MOCK_SIG_SPEED_ID = 0xbb9
+ECUIO_MOCK_SIG_THROTTLE_ID = 0xfa1
+ECUIO_MOCK_TELEMETRY_ARB_ID = 192
+ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN = 16
 ECUIO_MODULE_BASE = 1
 ECUIO_MODULE_CLEAR_ALL = 0xffffff
 ECUIO_MODULE_CODES_ASKABLE = 1
@@ -416,6 +435,20 @@ ECUIO_NOTE_SESSION_OVERRULED = 9
 ECUIO_NOTE_SESSION_STANDARD = 10
 ECUIO_NOTE_SIGNAL_LEFT_OUT = 8
 ECUIO_NOTE_TEXT_LEN = 0x180
+ECUIO_OBD2_ECU_ARB_ID = 0x7e8
+ECUIO_OBD2_ECU_ARB_ID_29BIT = 0x18daf110
+ECUIO_OBD2_SIG_BATTERY_V_ID = 0x1b60
+ECUIO_OBD2_SIG_BOOST_ID = 0x1b63
+ECUIO_OBD2_SIG_COOLANT_TEMP_ID = 0x1b5a
+ECUIO_OBD2_SIG_ENGINE_LOAD_ID = 0x1b59
+ECUIO_OBD2_SIG_FUEL_LEVEL_ID = 0x1b5f
+ECUIO_OBD2_SIG_IAT_ID = 0x1b5d
+ECUIO_OBD2_SIG_MAF_ID = 0x1b61
+ECUIO_OBD2_SIG_OIL_TEMP_ID = 0x1b62
+ECUIO_OBD2_SIG_RPM_ID = 0x1b5b
+ECUIO_OBD2_SIG_SPEED_ID = 0x1b5c
+ECUIO_OBD2_SIG_THROTTLE_ID = 0x1b5e
+ECUIO_OBD2_TESTER_ARB_ID = 0x7e0
 ECUIO_OBDB_ALONE = 1
 ECUIO_OBDB_MAX_BYTES = 0x100000
 ECUIO_OBDB_NOTE_CHANGED = 1
@@ -423,6 +456,9 @@ ECUIO_OBDB_NOTE_CONVERTED = 0
 ECUIO_OBDB_NOTE_FILE = 3
 ECUIO_OBDB_NOTE_SKIPPED = 2
 ECUIO_OPERATION_BATTERY_SUPPORT = 4
+ECUIO_OPERATION_CHECK_CODES_CAUSED = 0x8000
+ECUIO_OPERATION_CHECK_CODES_LEFT = 0x10000
+ECUIO_OPERATION_CHECK_CODES_UNREAD = 0x20000
 ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION = 0x800
 ECUIO_OPERATION_CHECK_DFI_CLAIMED = 0x400
 ECUIO_OPERATION_CHECK_IDENT_MATCHED = 0x2000
@@ -442,6 +478,12 @@ ECUIO_OPERATION_CLASS_READ = 1
 ECUIO_OPERATION_CLASS_WRITE = 2
 ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
 ECUIO_OPERATION_CLOSING_MODULES = 2
+ECUIO_OPERATION_CODE_CLEARED = 1
+ECUIO_OPERATION_CODE_LEFT = 2
+ECUIO_OPERATION_CODE_MODULE_CLEARED = 1
+ECUIO_OPERATION_CODE_NOT_JUDGED = 5
+ECUIO_OPERATION_CODE_NO_CONSENT = 3
+ECUIO_OPERATION_CODE_SILENT_AFTER = 4
 ECUIO_OPERATION_END_BAD_REPLY = 11
 ECUIO_OPERATION_END_CANCELED = 2
 ECUIO_OPERATION_END_CHECK_FAILED = 17
@@ -737,6 +779,7 @@ ECUIO_TIMING_LATENCY_P99 = 1
 ECUIO_TIMING_LATENCY_P999 = 2
 ECUIO_TIMING_P999_SAMPLES = 0x3e8
 ECUIO_TIMING_P99_SAMPLES = 100
+ECUIO_UDS_GENERIC_SIG_ID_BASE = 0x4e20
 ECUIO_UNITS_IMPERIAL = 1
 ECUIO_UNITS_METRIC = 0
 ECUIO_UNLOCK_ALREADY_UNLOCKED = 12
@@ -754,6 +797,7 @@ ECUIO_UNLOCK_SEED = 2
 ECUIO_UNLOCK_UNLOCKED = 4
 ECUIO_UNLOCK_WAITING = 1
 ECUIO_URI_PROFILE_RECORDED = 1
+ECUIO_USER_SIG_ID_BASE = 0x7530
 ECUIO_VALIDATE_ERR_BIG_ENDIAN = 12
 ECUIO_VALIDATE_ERR_BIT_LENGTH = 3
 ECUIO_VALIDATE_ERR_BIT_OFFSET = 4
@@ -1013,6 +1057,9 @@ class ecuio_obdb_note_t(Structure):
     pass
 
 class ecuio_obdb_options_t(Structure):
+    pass
+
+class ecuio_operation_code_t(Structure):
     pass
 
 class ecuio_operation_request_t(Structure):
@@ -1814,6 +1861,14 @@ ecuio_obdb_options_t._fields_ = [
     ('url', c_char_p),
     ('commit', c_char_p),
 ]
+ecuio_operation_code_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('rx', c_uint32),
+    ('dtc', c_uint32),
+    ('outcome', c_uint32),
+    ('reserved', (c_uint32 * 3)),
+]
 ecuio_operation_request_t._fields_ = [
     ('struct_size', c_uint32),
     ('operation', c_uint32),
@@ -1831,7 +1886,7 @@ ecuio_operation_state_t._fields_ = [
     ('nrc', c_uint8),
     ('routine_status', c_uint8),
     ('routine_status_given', c_uint8),
-    ('reserved0', (c_uint8 * 1)),
+    ('codes', c_uint8),
     ('bytes_done', c_uint64),
     ('bytes_total', c_uint64),
     ('differ_offset', c_uint64),
@@ -2643,6 +2698,7 @@ FUNCTIONS = {
     'ecuio_session_get_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_codes_t)]),  # core.h
     'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
+    'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h

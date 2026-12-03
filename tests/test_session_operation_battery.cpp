@@ -82,18 +82,23 @@ CASE_ROW(battery_read, a_drop_under_eleven_volts_warns_and_the_read_goes_on,
             << "the start's warning is its own";
         EXPECT_EQ(v.volts_min_mv, low);
         EXPECT_EQ(b.files().size(), 1u);
-        const ecuio_run_lines& l = b.s->run_lines;
-        ASSERT_GE(l.count, 1u);
-        EXPECT_EQ(std::string(l.text[0]),
-                  "run envelope  7E8  battery 12600 mV  rpm 0  km/h 0  "
-                  "checks " +
-                      std::string(v.checks & 0x40u ? "47" : "7"));
+        std::vector<std::string> l;
+        for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
+            const std::string line = b.s->run_lines.text[i];
+            if (line.rfind("run codes", 0) != 0) {
+                l.push_back(line);
+            }
+        }
+        ASSERT_GE(l.size(), 1u);
+        EXPECT_EQ(l[0], "run envelope  7E8  battery 12600 mV  rpm 0  km/h 0  "
+                        "checks " +
+                            std::string(v.checks & 0x40u ? "47" : "7"));
         if (low < 11000u) {
-            ASSERT_EQ(l.count, 2u) << "the sag's line once";
-            EXPECT_STREQ(l.text[1], "run battery  10999 mV, under 11000 mV: "
-                                    "the read goes on");
+            ASSERT_EQ(l.size(), 2u) << "the sag's line once";
+            EXPECT_EQ(l[1], "run battery  10999 mV, under 11000 mV: "
+                            "the read goes on");
         } else {
-            EXPECT_EQ(l.count, 1u);
+            EXPECT_EQ(l.size(), 1u);
         }
     }
 }

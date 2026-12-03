@@ -102,10 +102,11 @@ CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_EQ(v.checks & kSpeeds, 0u);
         const std::vector<Bytes> sent = run_sent(b, from);
-        ASSERT_GT(sent.size(), 3u);
+        ASSERT_GT(sent.size(), 4u);
         EXPECT_EQ(sent[0], kRpm);
         EXPECT_EQ(sent[1], kKmh);
-        EXPECT_EQ(sent[2], (Bytes{0x27, 0x01}));
+        EXPECT_EQ(sent[2], session_operation::kCodesRead);
+        EXPECT_EQ(sent[3], (Bytes{0x27, 0x01}));
     }
 }
 
@@ -170,7 +171,7 @@ CASE_ROW(checks_judge,
         b.now += 1000000;
         b.frame(sim_memory_test::nrc(0x10, 0x78));
     }
-    const ecuio_operation_state_t v = b.until_ended(400);
+    const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(v.checks & kSpeeds, 0u);
     EXPECT_EQ(b.count(0x01, from), 0u);

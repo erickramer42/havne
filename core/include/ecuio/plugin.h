@@ -355,6 +355,8 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_CLEAR_EVERY          40u
 #define ECUIO_CONSENT_LINE_CLOSING_ROUTINE      41u
 #define ECUIO_CONSENT_LINE_CLEAR_MODULES        42u
+#define ECUIO_CONSENT_LINE_CLEAR_CAUSED         43u
+#define ECUIO_CONSENT_LINE_NO_WAY_BACK          44u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size
@@ -422,6 +424,8 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 /* Not UNLOCK: the plan ends with a routine on its module */
 #define ECUIO_CONFIRM_ROUTINE 0x800u
 #define ECUIO_CONFIRM_CLEAR_MODULES 0x1000u
+#define ECUIO_CONFIRM_CLEAR_CAUSED  0x2000u
+#define ECUIO_CONFIRM_NO_WAY_BACK   0x4000u
 
 /* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
