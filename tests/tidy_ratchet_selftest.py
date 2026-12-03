@@ -1,5 +1,5 @@
 # File/layer: tests/tidy_ratchet_selftest.py | test-only, Python 3.8+, no packages
-# Testing: UNIT, over made-up size.txt and baseline files (ctest TidyRatchetTest.SelfTest)
+# Testing: UNIT, over made-up size.txt and baseline files (ctest ShellScriptsTest.SelfTest)
 #
 # Runs scripts/tidy-size-ratchet.sh over fixtures and checks its exit code:
 # a clean run, a function the baseline doesn't list, a repeated name with too
@@ -208,4 +208,5 @@ def cases(bash):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    train = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "train_selftest.py"), "selftest"])
+    sys.exit(max(main(), train.returncode))
