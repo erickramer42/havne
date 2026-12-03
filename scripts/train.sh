@@ -4,9 +4,11 @@ set -uo pipefail
 GH=${TRAIN_GH:-gh}
 REMOTE=${TRAIN_REMOTE:-origin}
 MOST=4
-EVERY_JOB='core-and-tests core-sanitizers fuzz macos-build'
+EVERY_JOB='scope test-size core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
+    win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
+    macos-app macos-smoke ci-result'
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
-TRAILERS='%(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
+TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
 usage() {
     cat <<'EOF'
@@ -86,9 +88,10 @@ check_bases() {
 }
 
 scope_flags() {
-    local n
+    local n labels
     for n in "$@"; do
-        if pr_field "$n" labels '.labels[].name' | grep -qxE 'safety|abi'; then
+        labels=$(pr_field "$n" labels '.labels[].name') || fail "can't read #$n's labels"
+        if grep -qxE 'safety|abi' <<<"$labels"; then
             echo "-f all=true -f deep=true"
             return
         fi
@@ -142,7 +145,7 @@ build() {
     check_bases "$@"
     sweep
     git fetch -q "$REMOTE" main || fail "build: can't fetch main"
-    local kept=() dropped=" " base head name start
+    local kept=() dropped=" " base head name start flags
     start=$(git rev-parse "$REMOTE/main")
     WT=$(mktemp -d)
     git worktree add -q --detach "$WT" "$start" || fail "build: can't make a worktree"
@@ -162,9 +165,10 @@ build() {
         fi
     done
     [ ${#kept[@]} -gt 0 ] || refuse "build: every PR was dropped; nothing pushed"
+    flags=$(scope_flags "${kept[@]}") || exit $?
     name=$(push_new "$WT") || exit $?
-    # shellcheck disable=SC2046
-    "$GH" workflow run ci.yml --ref "$name" $(scope_flags "${kept[@]}") ||
+    # shellcheck disable=SC2086
+    "$GH" workflow run ci.yml --ref "$name" $flags ||
         fail "build: $name pushed, but ci.yml was not dispatched"
     echo "built $name on main ${start:0:8}: #${kept[*]}"
 }
@@ -181,7 +185,8 @@ every_job_passed() {
     jobs=$("$GH" run view "$id" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"') ||
         fail "land: can't read the jobs of $url"
     for job in $EVERY_JOB; do
-        legs=$(awk -v j="$job" '{ c = $1; sub(/^[^ ]* /, "") } $0 == j || index($0, j " (") == 1 { print c }' <<<"$jobs")
+        legs=$(awk -v j="$job" '{ c = $1; sub(/^[^ ]* /, "") }
+            $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print c }' <<<"$jobs")
         [ -n "$legs" ] && ! grep -qvx success <<<"$legs" ||
             refuse "land: a safety or abi PR rides, but $job did not pass in every leg of $url"
     done
@@ -213,17 +218,21 @@ retract() {
 }
 
 sweep() {
-    local n head state description
+    local me prs n head latest state creator description
+    me=$("$GH" api user --jq .login) || fail "sweep: can't read this token's user"
+    prs=$("$GH" pr list --state open --limit 200 --json number,headRefOid \
+        --jq '.[] | "\(.number) \(.headRefOid)"') || fail "sweep: can't list the open PRs"
     while read -r n head <&3; do
-        state="" description=""
-        read -r state description < <("$GH" api "repos/{owner}/{repo}/commits/$head/status" \
-            --jq '.statuses[] | select(.context == "ci-result") | "\(.state) \(.description)"')
-        [ "$state" = success ] && [[ "$description" == train/* ]] || continue
+        [ -n "$n" ] || continue
+        latest=$("$GH" api "repos/{owner}/{repo}/commits/$head/statuses" --jq \
+            'first(.[] | select(.context == "ci-result")) | "\(.state) \(.creator.login) \(.description)"') ||
+            fail "sweep: can't read #$n's statuses"
+        read -r state creator description <<<"$latest"
+        [ "$state" = success ] && [ "$creator" = "$me" ] && [[ "$description" == train/* ]] || continue
         post "$head" failure "" "$description did not merge this head" </dev/null ||
             fail "sweep: #$n's head still passes from $description; set it by hand"
         echo "swept #$n: ci-result from $description set to failure"
-    done 3< <("$GH" pr list --state open --limit 200 --json number,headRefOid \
-        --jq '.[] | "\(.number) \(.headRefOid)"')
+    done 3<<<"$prs"
 }
 
 merge_commit() {
@@ -252,7 +261,7 @@ land_one() {
     fi
     POSTED=$head
     post "$head" success "$URL" "$NAME" || fail "land: can't post ci-result on #$n's head"
-    [ "$(remote_main)" = "$expect" ] || refuse "land: main moved while #$n's ci-result was posted"
+    [ "$(remote_main)" = "$expect" ] || refuse "land: main moved before #$n's merge"
     "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null || fail "land: #$n's merge failed"
     POSTED=""
     LANDED="$LANDED$(pr_field "$n" headRefName .headRefName) "
@@ -260,7 +269,7 @@ land_one() {
 
 land() {
     [ $# -eq 1 ] || refuse "land: one train"
-    local main tip rows n head expect every="" merged=""
+    local main tip rows commit n head landed expect every="" merged=""
     NAME=$(train_name "$1")
     sweep
     git fetch -q "$REMOTE" main "+refs/heads/$NAME:refs/remotes/$REMOTE/$NAME" ||
@@ -273,29 +282,32 @@ land() {
         refuse "land: main moved since $NAME was built; rebuild it"
     rows=$(train_rows "$main" "$tip")
     [ -n "$rows" ] || refuse "land: $NAME holds no PR"
-    ! grep -qvE '^[0-9]+ [0-9a-f]{40}$' <<<"$rows" || refuse "land: $NAME holds a commit train.sh did not make"
+    ! grep -qvE '^[0-9a-f]{40} [0-9]+ [0-9a-f]{40}$' <<<"$rows" ||
+        refuse "land: $NAME holds a commit train.sh did not make"
     # shellcheck disable=SC2046
-    [ -z "$(scope_flags $(cut -d' ' -f1 <<<"$rows"))" ] || every=yes
+    every=$(scope_flags $(cut -d' ' -f2 <<<"$rows")) || exit $?
     URL=$(green_run "$NAME" "$tip" "$every") || exit $?
     POSTED="" LANDED=" "
     trap retract EXIT
     expect=$main
-    while read -r n head <&3; do
+    while read -r commit n head <&3; do
         [ "$(remote_main)" = "$expect" ] ||
             refuse "land: main moved during the train (landed:${merged:- none}); rebuild the rest"
         land_one "$n" "$head" "$expect"
         merged="$merged #$n"
-        head=$(merge_commit "$n") || exit $?
+        landed=$(merge_commit "$n") || exit $?
         git fetch -q "$REMOTE" main || fail "land: can't fetch main after #$n"
-        [ "$(git rev-parse "$head^")" = "$expect" ] ||
+        [ "$(git rev-parse "$landed^")" = "$expect" ] ||
             refuse "land: #$n landed on a main that moved under its merge (landed:$merged); rebuild the rest"
-        expect=$head
+        [ "$(git rev-parse "$landed^{tree}")" = "$(git rev-parse "$commit^{tree}")" ] ||
+            refuse "land: #$n landed a tree other than the train's (landed:$merged); check main"
+        expect=$landed
     done 3<<<"$rows"
     echo "landed $NAME:$merged"
 }
 
 status_one() {
-    local name=$1 main tip run n head now
+    local name=$1 main tip run commit n head now
     tip=$(git rev-parse -q --verify "$REMOTE/$name") || refuse "status: no branch $name"
     main=$(git rev-parse "$REMOTE/main")
     if [ "$(git merge-base "$main" "$tip")" = "$main" ]; then
@@ -305,7 +317,7 @@ status_one() {
     fi
     run=$(runs_of "$name" | grep "^$tip " | head -1)
     echo "  run: ${run#* }"
-    while read -r n head <&3; do
+    while read -r commit n head <&3; do
         now=$(pr_field "$n" headRefOid .headRefOid)
         if [ "$now" = "$head" ]; then
             echo "  #$n ${head:0:8} $(pr_field "$n" state .state)"

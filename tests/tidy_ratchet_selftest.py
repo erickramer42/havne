@@ -209,4 +209,4 @@ def cases(bash):
 
 if __name__ == "__main__":
     codes = {main(), subprocess.run([sys.executable, ROOT + "/scripts/train_selftest.py", "selftest"]).returncode}
-    sys.exit(1 if codes - {0, 77} else max(codes))
+    sys.exit(1 if codes - {0, 77} else min(codes))

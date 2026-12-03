@@ -20,6 +20,7 @@ case "$1 $2" in
         rm "$f/slow_commit"
         exit 0
     fi
+    [ "$5" != labels ] || [ ! -f "$f/labels_fail" ] || exit 1
     cat "$f/pr/$3/$5" 2>/dev/null ;;
 "pr edit") echo "$5" > "$f/pr/$3/baseRefName" ;;
 "pr merge")
@@ -34,6 +35,11 @@ case "$1 $2" in
         git -C "$m" push -q origin HEAD:main
     fi
     git -C "$m" merge -q --squash "refs/pr/$3" >/dev/null || exit 1
+    if [ -f "$f/merge_extra" ]; then
+        rm "$f/merge_extra"
+        echo extra > "$m/extra.txt"
+        git -C "$m" add extra.txt
+    fi
     git -C "$m" commit -q -m "$(cat "$f/pr/$3/title") (#$3)" || exit 1
     git -C "$m" push -q origin HEAD:main || exit 1
     git -C "$m" rev-parse HEAD > "$f/pr/$3/mergeCommit"
@@ -46,13 +52,17 @@ case "$1 $2" in
 "run list") cat "$f/runs" 2>/dev/null ;;
 "run view") cat "$f/jobs" 2>/dev/null ;;
 "pr list")
+    [ ! -f "$f/list_fails" ] || exit 1
     for d in "$f"/pr/*; do
         [ "$(cat "$d/state")" != OPEN ] || echo "${d##*/} $(cat "$d/headRefOid")"
     done ;;
+"api user") echo trainer ;;
 "api repos/"*)
     sha=${2#*commits/}
-    line=$(grep "^api -X POST repos/{owner}/{repo}/statuses/${sha%/status} " "$f/log" | tail -1)
-    [ -z "$line" ] || echo "$(sed -n 's/.* -f state=\([^ ]*\) .*/\1/p' <<<"$line") ${line##* -f description=}" ;;
+    sha=${sha%/statuses}
+    line=$(grep "^api -X POST repos/{owner}/{repo}/statuses/$sha " "$f/log" | tail -1)
+    by=$(cat "$f/creator_$sha" 2>/dev/null || echo trainer)
+    [ -z "$line" ] || echo "$(sed -n 's/.* -f state=\([^ ]*\) .*/\1/p' <<<"$line") $by ${line##* -f description=}" ;;
 "api -X") [ ! -f "$f/post_errors" ] || [[ "$*" != *state=success* ]] || exit 1 ;;
 "workflow run") ;;
 *) exit 9 ;;
@@ -251,16 +261,19 @@ def land_lands(w):
     built(w, stacked=True, labels="abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
-    for jobs in ("success core-and-tests\nsuccess core-sanitizers (1/2)\n"
-                 "success fuzz-extra\nsuccess macos-build (1/2)\n",
-                 "success core-and-tests\nsuccess core-sanitizers (1/2)\nsuccess fuzz\n"
-                 "success macos-build (1/2)\nfailure macos-build (2/2)\n"):
-        w.flag("jobs", jobs)
+    every = ("scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
+             "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
+             "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
+             "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")
+    jobs = "".join("success %s\n" % j for j in every) + "skipped win-coverage (gtest, gtest)\n"
+    for bad in (jobs.replace("success fuzz\n", "success fuzz-extra\n"),
+                jobs.replace("success macos-build (2/2)", "failure macos-build (2/2)"),
+                jobs.replace("success ios-build / build\n", "")):
+        w.flag("jobs", bad)
         rc, out = w.train("land", "train/%s-1" % DAY)
         expect(rc == 1 and "did not pass in every leg" in out and posted(w) == [],
                "an abi PR needs every leg of every job to pass", out)
-    w.flag("jobs", "success core-and-tests\nsuccess core-sanitizers (1/2)\nsuccess fuzz\n"
-           "success macos-build (1/2)\n")
+    w.flag("jobs", jobs)
     w.flag("slow_commit")
     rc, out = w.train("land", "train/%s-1" % DAY)
     expect(rc == 0 and "landed train/%s-1: #1 #2" % DAY in out, "land merges each PR", out)
@@ -309,6 +322,26 @@ def sweep_sets_back(w):
     expect(posted(w, "failure") == [head_of(w, 2)], "on that head alone", "\n".join(w.log()))
     rc, out = w.train("status")
     expect("swept" not in out and len(posted(w, "failure")) == 1, "a swept head stays swept", out)
+    w.flag("log", "api -X POST repos/{owner}/{repo}/statuses/%s -f state=success -f context=ci-result "
+           "-f description=train/%s-9@n" % (head_of(w, 1), DAY))
+    w.flag("creator_" + head_of(w, 1), "someone")
+    rc, out = w.train("status")
+    expect(rc == 0 and "swept" not in out, "another user's pass is left alone", out)
+    w.flag("list_fails")
+    rc, out = w.train("status")
+    expect(rc == 2 and "can't list the open PRs" in out, "a sweep that can't read stops", out)
+
+
+def land_other_tree(w):
+    built(w)
+    w.run_is("completed/success")
+    w.flag("merge_extra")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "#1 landed a tree other than the train's" in out, "land checks the landed tree", out)
+    expect(merges(w) == ["1"], "and stops there")
+    w.flag("labels_fail")
+    rc, out = w.train("build", "2")
+    expect(rc == 2 and "can't read #2's labels" in out, "a label that can't be read stops a build", out)
 
 
 def land_base_elsewhere(w):
@@ -339,7 +372,7 @@ def land_merge_fails(w):
 
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
          land_main_moved_between, land_main_moved_under_merge, sweep_sets_back, land_base_elsewhere,
-         land_merge_fails]
+         land_merge_fails, land_other_tree]
 
 
 def run_case(case, bash):
