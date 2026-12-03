@@ -135,6 +135,9 @@ struct module_closing {
     bool back = false;
     bool up = false;
     bool gone = false;
+    uint8_t missed = 0;
+    uint8_t polls = 0;
+    uint8_t answers = 0;
     uint8_t look_unsent = 0;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;

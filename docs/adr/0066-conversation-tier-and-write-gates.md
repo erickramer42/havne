@@ -2979,14 +2979,17 @@ So:
   when the module restarts.
 - **Back means gone, then back.** After a routine leave the run's module
   is asked `10 01` every 0.5 s, first 0.5 s after the routine's answer,
-  and is back only at an answer that follows an unanswered poll. One
-  that answers every poll to the ceiling didn't restart: its line is
-  `run closing  <rx>  10 01  answered throughout: it didn't restart`,
-  the end words say "the closing: <rx> answered throughout, so it didn't
-  restart: turn the ignition off and on, then read the codes", and the
-  run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`. The read before the
-  clear and the clears still go: the module is up, and the read says
-  what the run left. The wait is the routine leave's own, with or
+  and is back only at an answer that follows two unanswered polls in a
+  row: one lost poll is no restart, and the third dump's module dropped
+  exactly one. One that never drops out by the ceiling didn't restart:
+  its line is `run closing  <rx>  10 01  answered <n> of <m> polls: it
+  didn't restart`, the end words say "the closing: <rx> never dropped
+  out, so it didn't restart: turn the ignition off and on, then read
+  the codes", and the run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`.
+  The read before the clear and the clears still go: the module is up,
+  and the read says what the run left. Core judges by the polls alone,
+  with no clock; the capture's pass list also asks where the silence
+  begins. The wait is the routine leave's own, with or
   without a clear in the closing, and the run's hold stands through it.
 - **No module is held while the run's module restarts.** With a routine
   leave the functional keep-alive ends with the plan's last transfer

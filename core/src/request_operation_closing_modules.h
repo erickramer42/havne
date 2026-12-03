@@ -70,8 +70,13 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     if (a == closing_ask::wake) {
         const bool heard = r.end == ecuio_talk_end::answered ||
                            r.end == ecuio_talk_end::refused;
+        const bool missed = r.end == ecuio_talk_end::unanswered;
         d.up = d.up || heard;
-        d.gone = d.gone || r.end == ecuio_talk_end::unanswered;
+        d.polls = static_cast<uint8_t>(d.polls + (d.polls < UINT8_MAX ? 1 : 0));
+        d.answers = static_cast<uint8_t>(d.answers + (heard ? 1 : 0));
+        d.missed = heard ? uint8_t{0}
+                         : static_cast<uint8_t>(d.missed + (missed ? 1 : 0));
+        d.gone = d.gone || d.missed >= kClosingGonePolls;
         d.back = heard && (d.gone || !o.left_by_routine);
         d.at = d.back ? closing_next::woken : closing_next::wake;
         d.due_us = now_us + kClosingAgainUs;
@@ -358,8 +363,11 @@ inline void closing_never_back(ecuio_session_t* s, session_run& o,
         closing_step c;
         std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
         c.len = sizeof kClosingWake;
-        log_closing_at(s, c, module_rx_of(s, o.channel),
-                       "answered throughout: it didn't restart");
+        char what[64];
+        std::snprintf(
+            what, sizeof what, "answered %u of %u polls: it didn't restart",
+            static_cast<unsigned>(d.answers), static_cast<unsigned>(d.polls));
+        log_closing_at(s, c, module_rx_of(s, o.channel), what);
         return;
     }
     o.closing_silent = true;
@@ -634,7 +642,7 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
     }
     if (o.closing_unrestarted) {
         ecuio_append_text(out, cap, at,
-                          "the closing: %X answered throughout, so it didn't "
+                          "the closing: %X never dropped out, so it didn't "
                           "restart: turn the ignition off and on, then read "
                           "the codes",
                           static_cast<unsigned>(module_rx_of(s, o.channel)));

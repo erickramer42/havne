@@ -167,14 +167,16 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     EXPECT_NE(std::string(v.words).find(
-                  "the closing: 7E8 answered throughout, so it didn't "
+                  "the closing: 7E8 never dropped out, so it didn't "
                   "restart: turn the ignition off and on, then read the "
                   "codes"),
               std::string::npos)
         << v.words;
+    const std::vector<int64_t> wakes = wakes_after_routine(b);
+    const std::string polls = std::to_string(wakes.size());
     EXPECT_NE(joined(closing_lines(b.s))
-                  .find("run closing  7E8  10 01  answered throughout: it "
-                        "didn't restart"),
+                  .find("run closing  7E8  10 01  answered " + polls + " of " +
+                        polls + " polls: it didn't restart"),
               std::string::npos)
         << joined(closing_lines(b.s));
     EXPECT_FALSE(b.beside[0].lost) << "the read and the clears still go";
@@ -258,6 +260,32 @@ TEST(SessionOperationTest, ARoutineWithNoAnswerIsFollowedByTheLeave)
         EXPECT_EQ(polls_at_back, 2u) << "the leave, then its first poll";
         EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     }
+}
+
+TEST(SessionOperationTest, OneDroppedPollIsNoRestart)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.never = true;
+    r.short_us = 1000 * kMs;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(r.short_restarts, 1u) << "the first poll sent it the short way";
+    size_t dropped = 0;
+    for (const int64_t at : wakes_after_routine(b)) {
+        dropped += ecuio_sim_restart_gone(r, at) ? 1u : 0u;
+    }
+    EXPECT_EQ(dropped, 1u);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    EXPECT_NE(joined(closing_lines(b.s)).find("polls: it didn't restart"),
+              std::string::npos)
+        << joined(closing_lines(b.s));
 }
 
 TEST(SessionOperationTest, ARoutineLeavesModuleThatStaysGoneNeverCameBack)
