@@ -10,16 +10,13 @@ while read -r lref lsha rref rsha; do
         exit 1
     fi
     [ "$lsha" = "$rsha" ] && continue
-    rec() { [ "$(sed -n 's/^sha=//p' "$1" 2>/dev/null | head -n 1)" = "$lsha" ] && [ "$(sed -n 's/^status=//p' "$1" 2>/dev/null | head -n 1)" = ok ]; }
-    rec "$common/Testing/land/merged/$lsha" && continue
-    rec "$top/Testing/land/merged/$lsha" && continue
     get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
     why=""
-    if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh) and no land.sh merge record for $lsha"
+    if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh)"
     elif [ "$(get status)" != ok ]; then why="the last verify-turn run said status=$(get status), rc=$(get rc), mode=$(get mode)"
-    elif [ "$(get sha)" != "$lsha" ]; then why="the last verify-turn run was for $(get sha), not $lsha, and land.sh merge left no record for it"
+    elif [ "$(get sha)" != "$lsha" ]; then why="the last verify-turn run was for $(get sha), not $lsha"
     elif [ "$(get dirty)" != 0 ]; then why="the last verify-turn run had uncommitted changes"
-    elif [ "$(get mode)" != split ] && [ "$(get mode)" != whole ]; then why="mode=$(get mode) is not a full verify; a merge built by land.sh is accepted through its record"
+    elif [ "$(get mode)" != split ] && [ "$(get mode)" != whole ]; then why="mode=$(get mode) is not a full verify"
     elif [ "$(get scoped)" != 0 ]; then why="the last verify-turn run was scoped (mode=$(get mode))"
     fi
     if [ -n "$why" ]; then
