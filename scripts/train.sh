@@ -26,7 +26,9 @@ train.sh: approved PRs share one CI run, then land one by one.
                              last merge left it and the PR's head the one
                              built, posts ci-result on that head and
                              squash-merges it. A stop after a post sets that
-                             head's ci-result back to failure.
+                             head's ci-result back to failure. A merge that
+                             landed on another main or another tree stops
+                             the train (exit 2) and prints its revert.
   train.sh status [<train>]  each train's base, PRs, heads and run.
 
 Each command first sets back to failure any ci-result pass train.sh left on
@@ -145,7 +147,7 @@ build() {
     check_bases "$@"
     sweep
     git fetch -q "$REMOTE" main || fail "build: can't fetch main"
-    local kept=() dropped=" " base head name start flags
+    local kept="" dropped=" " base head name start flags
     start=$(git rev-parse "$REMOTE/main")
     WT=$(mktemp -d)
     git worktree add -q --detach "$WT" "$start" || fail "build: can't make a worktree"
@@ -159,18 +161,19 @@ build() {
             continue
         fi
         if squash_one "$WT" "$n" "$(pr_field "$n" headRefOid .headRefOid)"; then
-            kept+=("$n")
+            kept="$kept $n"
         else
             dropped="$dropped$head "
         fi
     done
-    [ ${#kept[@]} -gt 0 ] || refuse "build: every PR was dropped; nothing pushed"
-    flags=$(scope_flags "${kept[@]}") || exit $?
+    [ -n "$kept" ] || refuse "build: every PR was dropped; nothing pushed"
+    # shellcheck disable=SC2086
+    flags=$(scope_flags $kept) || exit $?
     name=$(push_new "$WT") || exit $?
     # shellcheck disable=SC2086
     "$GH" workflow run ci.yml --ref "$name" $flags ||
         fail "build: $name pushed, but ci.yml was not dispatched"
-    echo "built $name on main ${start:0:8}: #${kept[*]}"
+    echo "built $name on main ${start:0:8}:${kept// / #}"
 }
 
 train_rows() { git log --reverse --format="$TRAILERS" "$1..$2"; }
@@ -215,10 +218,10 @@ green_run() {
 }
 
 post() {
-    local url=()
-    [ -z "$3" ] || url=(-f target_url="$3")
-    "$GH" api -X POST "repos/{owner}/{repo}/statuses/$1" -f state="$2" -f context=ci-result \
-        "${url[@]}" -f description="$4" >/dev/null
+    local sha=$1 state=$2 url=$3 description=$4
+    set -- -f state="$state" -f context=ci-result
+    [ -z "$url" ] || set -- "$@" -f target_url="$url"
+    "$GH" api -X POST "repos/{owner}/{repo}/statuses/$sha" "$@" -f description="$description" >/dev/null
 }
 
 retract() {
@@ -254,7 +257,7 @@ undo() {
     echo "land: #$1 $3; the train stops. To take #$1 back out of main:" >&2
     echo "  git fetch $REMOTE main && git switch -c revert-$1 $REMOTE/main && git revert --no-edit $2" >&2
     echo "  git push -u $REMOTE revert-$1 && $GH pr create --base main --head revert-$1 --fill" >&2
-    refuse "land: #$1 $3"
+    fail "land: #$1 $3"
 }
 
 merge_commit() {
@@ -283,7 +286,8 @@ land_one() {
     fi
     POSTED=$head
     post "$head" success "$URL" "$NAME" || fail "land: can't post ci-result on #$n's head"
-    [ "$(remote_main)" = "$expect" ] || refuse "land: main moved before #$n's merge"
+    now=$(remote_main) && [ -n "$now" ] || fail "land: can't read main before #$n's merge"
+    [ "$now" = "$expect" ] || refuse "land: main moved before #$n's merge"
     if ! "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null; then
         now=$(pr_field "$n" state .state) || fail "land: #$n's merge errored and its state can't be read"
         [ "$now" = MERGED ] || fail "land: #$n's merge failed"

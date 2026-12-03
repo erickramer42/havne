@@ -21,7 +21,8 @@ case "$1 $2" in
         exit 0
     fi
     [ "$5" != labels ] || [ ! -f "$f/labels_fail" ] || exit 1
-    [ "$5" != headRefName ] || [ ! -f "$f/headname_fails" ] || exit 1
+    [ "$5" != headRefName ] || [ ! -f "$f/headname_fails" ] || exit 0
+    [ "$5" != baseRefName ] || [ ! -f "$f/base_fails" ] || exit 0
     cat "$f/pr/$3/$5" 2>/dev/null ;;
 "pr edit") echo "$5" > "$f/pr/$3/baseRefName" ;;
 "pr merge")
@@ -68,7 +69,18 @@ case "$1 $2" in
     [ -z "$line" ] || echo "$(sed -n 's/.* -f state=\([^ ]*\) .*/\1/p' <<<"$line") $by ${line##* -f description=}" ;;
 "api -X")
     [ ! -f "$f/post_errors" ] || [[ "$*" != *state=success* ]] || exit 1
-    [ ! -f "$f/failure_post_errors" ] || [[ "$*" != *state=failure* ]] || exit 1 ;;
+    [ ! -f "$f/failure_post_errors" ] || [[ "$*" != *state=failure* ]] || exit 1
+    if [ -f "$f/failure_post_errors_once" ] && [[ "$*" == *state=failure* ]]; then
+        rm "$f/failure_post_errors_once"
+        exit 1
+    fi
+    if [ -f "$f/post_moves_main" ] && [[ "$*" == *state=success* ]]; then
+        rm "$f/post_moves_main"
+        m="$f/merger"
+        git -C "$m" fetch -q origin main && git -C "$m" reset -q --hard origin/main
+        git -C "$m" commit -q --allow-empty -m "someone else's"
+        git -C "$m" push -q origin HEAD:main
+    fi ;;
 "workflow run") ;;
 *) exit 9 ;;
 esac
@@ -320,9 +332,21 @@ def land_main_moved_under_merge(w):
     w.run_is("completed/success")
     w.flag("push_before_merge")
     rc, out = w.train("land", "%s-1" % DAY)
-    expect(rc == 1 and "#1 landed on a main that moved under its merge" in out,
-           "land stops when main moved under a merge", out)
+    landed = open(os.path.join(w.fake, "pr", "1", "mergeCommit")).read().strip()
+    expect(rc == 2 and "#1 landed on a main that moved under its merge" in out
+           and "git revert --no-edit " + landed in out,
+           "land stops when main moved under a merge and says how to take it out", out)
     expect(merges(w) == ["1"] and posted(w) == [head_of(w, 1)], "nothing more is posted or merged")
+
+
+def land_main_moved_after_post(w):
+    built(w)
+    w.run_is("completed/success")
+    w.flag("post_moves_main")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "main moved before #1's merge" in out, "land reads main right before a merge", out)
+    expect(merges(w) == [] and posted(w, "failure") == [head_of(w, 1)],
+           "nothing merges and the post is set back", "\n".join(w.log()))
 
 
 def sweep_sets_back(w):
@@ -350,7 +374,7 @@ def land_other_tree(w):
     w.run_is("completed/success")
     w.flag("merge_extra")
     rc, out = w.train("land", "%s-1" % DAY)
-    expect(rc == 1 and "#1 landed a tree other than the train's" in out and "git revert --no-edit" in out,
+    expect(rc == 2 and "#1 landed a tree other than the train's" in out and "git revert --no-edit" in out,
            "land checks the landed tree and says how to take it out", out)
     expect(merges(w) == ["1"], "and stops there")
     w.flag("labels_fail")
@@ -388,8 +412,18 @@ def land_merge_fails(w):
     rc, out = w.train("land", "%s-1" % DAY)
     expect(rc == 2 and "ci-result on %s still says success" % head_of(w, 1) in out,
            "a set-back that keeps failing stops naming the head", out)
-    for name in ("merge_fails", "failure_post_errors"):
-        os.remove(os.path.join(w.fake, name))
+    os.remove(os.path.join(w.fake, "failure_post_errors"))
+    w.flag("failure_post_errors_once")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "#1's merge failed" in out and "still says success" not in out,
+           "a set-back that fails once is tried again", out)
+    os.remove(os.path.join(w.fake, "merge_fails"))
+    w.flag("base_fails")
+    tried = len(merges(w))
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "can't read #1's base" in out and len(merges(w)) == tried,
+           "a base that can't be read stops before any merge", out)
+    os.remove(os.path.join(w.fake, "base_fails"))
     w.flag("headname_fails")
     rc, out = w.train("land", "%s-1" % DAY)
     expect(rc == 2 and "#1 merged, but its branch name can't be read" in out,
@@ -397,8 +431,8 @@ def land_merge_fails(w):
 
 
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
-         land_main_moved_between, land_main_moved_under_merge, sweep_sets_back, land_base_elsewhere,
-         land_merge_fails, land_other_tree]
+         land_main_moved_between, land_main_moved_under_merge, land_main_moved_after_post,
+         sweep_sets_back, land_base_elsewhere, land_merge_fails, land_other_tree]
 
 
 def run_case(case, bash):
