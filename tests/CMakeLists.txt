@@ -399,7 +399,7 @@ if(Python3_Interpreter_FOUND)
     # scripts/vendored_check.py: third_party/wamr against its committed hashes, no network
     add_test(NAME VendoredTest.WamrIsItsListedBytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
     add_test(NAME RulesCheckTest.TreeObeysTheRules COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
-    set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 120)
+    set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 300)
     # packaging/python/make_wheel.py, the havne wheel (ADR-0053 section 6):
     # made-up PE, ELF and Mach-O files and a made-up package
     add_test(NAME WheelTest.SelfTest

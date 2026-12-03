@@ -37,8 +37,12 @@ def scheme_keys(text, scheme):
 
 
 def scan_request_keys(params, transports, scrub, qml):
+    keys = request_keys(params)
+    if not keys:
+        return ["no request keys found in core/src/request_params.h: the pattern stopped matching, "
+                "so the check would pass on nothing"]
     out = []
-    for key in request_keys(params):
+    for key in keys:
         for name, text in transports.items():
             if key not in transport_keys(text, TRANSPORTS[name][1]):
                 out.append("request key '%s' is read in core/src/request_params.h but missing "
@@ -70,6 +74,9 @@ def scan_head_lines(rows_text, recorder_text, export_text):
     m = re.search(r"::head_line\(.*?\n\}\n", export_text, re.S)
     body = m.group(0) if m else ""
     words, literals = recorder_head_words(rows_text, recorder_text)
+    if not words or not literals or not body:
+        return ["no header lines found in the recorder or recording_export::head_line: a pattern "
+                "stopped matching, so the check would pass on nothing"]
     out = []
     for const in sorted(words):
         if const not in body and ('"%s  "' % words[const]) not in body:
@@ -216,9 +223,12 @@ def tracked_files():
 
 
 def scan_tool_names():
-    names = tracked_files()
-    if names is None:
-        return []
+    return scan_tool_names_from(tracked_files())
+
+
+def scan_tool_names_from(names):
+    if not names:
+        return ["git ls-files failed or listed nothing: the tool-name scan could not run"]
     out = []
     for n in names:
         p = ROOT / n
@@ -235,17 +245,26 @@ def check():
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
     out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
-    for p in sorted((ROOT / "tests").rglob("CMakeLists.txt")) + sorted((ROOT / "cmake").glob("*")):
+    cmake_files = [p for p in sorted((ROOT / "tests").rglob("CMakeLists.txt")) +
+                   sorted((ROOT / "cmake").glob("*")) if p.is_file()]
+    if not cmake_files:
+        out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read")
+    for p in cmake_files:
         if p.is_file():
             rel = p.relative_to(ROOT).as_posix()
             out += scan_definition_paths(rel, read(rel))
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
-    for p in sorted((ROOT / "cli").glob("*.cpp")):
+    cli_sources = sorted((ROOT / "cli").glob("*.cpp"))
+    if not cli_sources or not headers:
+        out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read")
+    for p in cli_sources:
         out += scan_cli_linkage("cli/" + p.name, p.read_text(encoding="utf-8", errors="replace"),
                                 headers)
     out += scan_cross_regex(read("scripts/verify.sh"), read("docs/development.md"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
+    if not files:
+        out.append("no tests/qml/*.qml files found: the kit scan has nothing to read")
     out += scan_kits(files, roots)
     return out
 
@@ -284,6 +303,10 @@ def selftest():
     planted = ('DIR = "/" + ".%s" + "%s" + "/"' % (NEEDLE[:2].decode(), NEEDLE[2:].decode())).encode()
     bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted))
     bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
+    bad += need("empty request keys", scan_request_keys("", transports, scrub, qml))
+    bad += need("empty head lines", scan_head_lines("", "", ""))
+    bad += need("tool names without git", scan_tool_names_from(None))
+    bad += need("tool names empty list", scan_tool_names_from([]))
     return 1 if bad else 0
 
 
