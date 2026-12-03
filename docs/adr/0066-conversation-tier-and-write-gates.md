@@ -2957,9 +2957,11 @@ run's, and two decisions settle what happens to it:
   no consent to clear. The app's run question, havne-cli's `--may-clear`
   and Python's `clear_caused` set it; its confirmation line is
   `ECUIO_CONSENT_LINE_CLEAR_CAUSED` under `ECUIO_CONFIRM_CLEAR_CAUSED`.
-- **What a run keeps.** 16 codes a read and 64 caused codes a run: a read
-  past 16 reports its module as not judged, and codes past 64 are counted
-  in the end's words and set the caused and left checks.
+- **What a run keeps.** 16 codes a read and 64 caused codes a run. A
+  module is cleared only when every code it reported was recorded: a read
+  past 16 reports its module as not judged and its new codes as left, and
+  codes past 64 are counted in the end's words, set the caused and left
+  checks and leave their module uncleared.
 
   | Change | ABI | Notes |
   |---|---|---|
