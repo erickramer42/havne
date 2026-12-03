@@ -2957,10 +2957,15 @@ run's, and two decisions settle what happens to it:
   here. The clear goes in the pass of the read it follows; when anything
   delays it (another module's request, a busy answer, a later pass) the
   module is read again first, and a read that changed leaves it
-  uncleared. A clear that may have gone out unanswered is judged by that
-  read; with no read after it, the module's codes carry
-  `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN`. A `59 02` reply whose records
-  don't end on a 4-byte boundary is no read.
+  uncleared. When a clear went unanswered, unsent or busy and the read
+  after it changed or never came, the module's codes stay as they were
+  and carry `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN`; a refused or withdrawn
+  clear never reached the module. A `59 02` reply whose records don't
+  end on a 4-byte boundary is no read; ISO-TP gives the whole length, so
+  one cut at a boundary can't be told from a shorter reply. Every record
+  a caused-codes read returns is kept whatever its status, and only one
+  whose status matches the default mask counts as caused, so `14 FF FF
+  FF` erases nothing unrecorded.
 - **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
   allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
   clear and implies nothing more. Without it a new code is reported with

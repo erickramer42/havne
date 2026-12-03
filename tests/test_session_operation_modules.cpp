@@ -839,7 +839,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
 {
     enum class kind {
         cleared, refused, left, silent, no_consent, own_silent, many, busy,
-        stored, torn, gone
+        stored, torn, gone, faint
     };
     struct Row {
         kind k;
@@ -860,38 +860,41 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
     many.insert(many.end(), {0xC1, 0x31, 0x87, 9});
     const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
     const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
+    const uint32_t unread = ECUIO_OPERATION_CHECK_CODES_UNREAD;
+    const uint32_t silent_after = ECUIO_OPERATION_CODE_SILENT_AFTER;
+    const uint32_t cleared = ECUIO_OPERATION_CODE_CLEARED;
+    const char* const one = "codes the run caused: 1 cleared";
     const Row rows[] = {
-        {kind::cleared, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
-         false, "codes the run caused: 1 cleared"},
+        {kind::cleared, "RRCR", cleared, whole, caused, false, one},
         {kind::refused, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
          "codes the run caused: left: 608 U0121-87"},
         {kind::left, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
          "codes the run caused: left: 608 U0121-87"},
-        {kind::silent, nullptr, ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
-         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+        {kind::silent, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
         {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
          "codes the run caused: left with no consent to clear: 608 "
          "U0121-87"},
-        {kind::own_silent, "R", ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
-         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+        {kind::own_silent, "R", silent_after, 0, unread, true,
          "codes the run caused: not read after: 7E8"},
         {kind::many, "RR", ECUIO_OPERATION_CODE_LEFT, 0,
-         left | ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         left | unread, true,
          "codes the run caused: left: 608 U0121-87; not judged, so not "
          "cleared: 608",
          2},
-        {kind::busy, "RRCRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
-         false, "codes the run caused: 1 cleared"},
-        {kind::stored, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
-         false,
+        {kind::busy, "RRCRCR", cleared, whole, caused, false, one},
+        {kind::stored, "RRCR", cleared, whole, caused, false,
          "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
          16},
-        {kind::torn, nullptr, ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
-         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+        {kind::torn, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
-        {kind::gone, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
-         false, "codes the run caused: 1 cleared"},
+        {kind::gone, "RRCR", ECUIO_OPERATION_CODE_LEFT,
+         ECUIO_OPERATION_CODE_CLEAR_UNKNOWN, left | unread, false,
+         "codes the run caused: cleared or not, the clear unanswered: 608 "
+         "U0121-87"},
+        {kind::faint, "RRCR", cleared, whole, caused, false,
+         "codes the run caused: 1 cleared; 1 earlier codes cleared with them",
+         2},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -917,9 +920,13 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 a->frames = {Bytes{0x7F, 0x14, row.k == kind::busy ? 0x21 : 0x31}};
                 return true;
             }
-            if ((row.k == kind::many || row.k == kind::stored) &&
+            if ((row.k == kind::many || row.k == kind::stored ||
+                 (row.k == kind::faint && m.lost)) &&
                 q == kRead && count_of(m, kClear) == 0) {
-                a->frames = {!m.lost                ? old
+                a->frames = {row.k == kind::faint
+                                 ? Bytes{0x59, 2, 0xFF, 0xC1, 0x21, 0x87, 9,
+                                         0xC1, 0x22, 0x87, 0x10}
+                             : !m.lost             ? old
                              : row.k == kind::many ? many
                                                    : sixteen};
                 return true;
@@ -941,24 +948,23 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
                              : std::string((std::max)(heard.size(), size_t{3}), 'R'))
             << "a silent module is asked again to the ceiling";
         EXPECT_EQ(m.lost, row.lost);
-        EXPECT_EQ(v.checks & (left | ECUIO_OPERATION_CHECK_CODES_UNREAD),
-                  row.checks);
+        EXPECT_EQ(v.checks & (left | unread), row.checks);
         ASSERT_EQ(v.codes, row.n);
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
-        const bool silent = row.outcome == ECUIO_OPERATION_CODE_SILENT_AFTER;
+        const bool silent = row.outcome == silent_after;
         EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u);
         EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
         EXPECT_EQ(c.outcome, row.outcome);
         EXPECT_EQ(c.flags, row.flags);
         EXPECT_EQ(c.status, silent ? 0u : 9u);
-        for (uint32_t i = 1; row.k == kind::stored && i < row.n; ++i) {
+        for (uint32_t i = 1; row.k != kind::many && i < row.n; ++i) {
             ASSERT_EQ(ecuio_session_get_operation_code(b.s, i, &c), ECUIO_OK);
             EXPECT_EQ(c.dtc, 0xC12187u + (i << 8)) << i;
             EXPECT_EQ(c.outcome, ECUIO_OPERATION_CODE_STORED) << i;
             EXPECT_EQ(c.flags, whole) << i;
-            EXPECT_EQ(c.status, 9u) << i;
+            EXPECT_EQ(c.status, row.k == kind::faint ? 0x10u : 9u) << i;
         }
         EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
                   ECUIO_ERR_INVALID_ARGUMENT);

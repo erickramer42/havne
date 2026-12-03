@@ -472,19 +472,31 @@ CASE_ROW(recovery_writes,
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
 }
 
-CASE_ROW(recovery_writes, a_recovery_lost_past_the_floor_needs_another,
+CASE_ROW(recovery_writes, a_recovery_lost_or_closed_keeps_the_journal,
          no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, silent()));
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
-    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_EQ(recovery_of(b).attempts, 1u);
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    for (const bool closed : {false, true}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            reconnect(b, j, 0, closed ? ecuio_sim_flash_faults{} : silent()));
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        if (closed) {
+            ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+            const ecuio_operation_state_t v = b.state();
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED);
+            EXPECT_STREQ(v.words, "the session closed before the recovery "
+                                  "began writing: the module is still "
+                                  "part-written");
+        } else {
+            EXPECT_EQ(b.until_ended(20000).end,
+                      ECUIO_OPERATION_END_RECOVERY_NEEDED);
+            EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+            EXPECT_EQ(recovery_of(b).attempts, 1u) << "a lost one needs another";
+            EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+        }
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    }
 }
 
 CASE_ROW(close_after, a_flash_failed_in_the_session_is_recovered_in_it, b)
@@ -504,21 +516,6 @@ CASE_ROW(close_after, a_flash_failed_in_the_session_is_recovered_in_it, b)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
-}
-
-CASE_ROW(recovery_writes, a_close_before_the_recovery_writes_keeps_the_journal,
-         no_fixture)
-{
-    const ecuio_operation::journal_record j = silent_record();
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
-    const ecuio_operation_state_t v = b.state();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED);
-    EXPECT_STREQ(v.words, "the session closed before the recovery began "
-                          "writing: the module is still part-written");
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
 CASE_ROW(recovery_writes,

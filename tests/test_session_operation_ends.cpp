@@ -120,21 +120,37 @@ CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
     EXPECT_EQ(info_of(b, v).unlocks, 1u);
 }
 
-CASE_ROW(run_enters, a_word_refused_for_an_open_level_counts_no_attempt, b)
+CASE_ROW(run_enters, a_level_open_or_locked_again_at_the_run_is_judged_anew,
+         fixture)
 {
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_security::module_access& access =
-        ecuio_bound_channel_of(b.s, 0)->conversation.access;
-    const uint32_t k = ecuio_security::find_level(access, 0x01);
-    ASSERT_LT(k, access.count);
-    access.levels[k].unlocked = true;
-    b.node.s.security.unlocked = 0x01;
-    const size_t from = b.sent.size();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(b.count(0x27, from), 0u);
-    EXPECT_EQ(info_of(b, v).unlocks, 0u);
+    for (const bool open : {true, false}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        if (!open) {
+            ASSERT_NO_FATAL_FAILURE(unlock_01(b));
+        }
+        ASSERT_EQ(b.begin(open ? ECUIO_OPERATION_MAY_UNLOCK : 0), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_security::module_access& access =
+            ecuio_bound_channel_of(b.s, 0)->conversation.access;
+        const uint32_t k = ecuio_security::find_level(access, 0x01);
+        ASSERT_LT(k, access.count);
+        access.levels[k].unlocked = open;
+        b.node.s.security.unlocked = open ? 0x01 : 0;
+        const size_t from = b.sent.size();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(b.count(0x27, from), 0u) << "a word refused counts nothing";
+        if (open) {
+            ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+            EXPECT_EQ(info_of(b, v).unlocks, 0u);
+            continue;
+        }
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_UNLOCK_REFUSED) << v.words;
+        EXPECT_STREQ(v.words,
+                     "the module's level stayed locked: nothing was read");
+        EXPECT_EQ(b.count(0x23, from), 0u);
+        EXPECT_EQ(b.files(), kNoFiles);
+    }
 }
 
 CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
@@ -166,25 +182,6 @@ CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_STREQ(info_of(b, v).vin, row.kept);
     }
-}
-
-CASE_ROW(run_enters, a_level_locked_again_before_the_run_is_not_entered, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_NO_FATAL_FAILURE(unlock_01(b));
-    ASSERT_EQ(b.begin(0), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_security::module_access& access =
-        ecuio_bound_channel_of(b.s, 0)->conversation.access;
-    const uint32_t k = ecuio_security::find_level(access, 0x01);
-    ASSERT_LT(k, access.count);
-    access.levels[k].unlocked = false;
-    b.node.s.security.unlocked = 0;
-    const size_t from = b.sent.size();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_UNLOCK_REFUSED) << v.words;
-    EXPECT_STREQ(v.words, "the module's level stayed locked: nothing was read");
-    EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);
-    EXPECT_EQ(b.files(), kNoFiles);
 }
 
 CASE_ROW(run_enters, another_levels_unlock_is_not_the_plans, fixture)
