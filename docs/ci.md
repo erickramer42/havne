@@ -4,10 +4,11 @@
 `main`, and on demand (Actions > CI > Run workflow, on any branch, or
 `gh workflow run ci.yml --ref <branch>`). The PR is the gate: each topic branch (a related batch of work, sized by the topic) takes one
 PR, squash-merged, and a push to its branch cancels the PR's run it
-supersedes. A PR runs the light tier; with the `safety` or `abi` label it
-runs every job but `macos-app`, `macos-smoke` and `ios-build` (a draft runs
-none until it is marked ready), and
-its `ci-result` is the required check. The push its squash makes to `main`
+supersedes. A PR runs the light tier; the `safety` or `abi` label adds
+`core-sanitizers`, `fuzz`, `macos-build`, `android-build` and the Linux
+packages. `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`,
+`ios-build` and `ios-simulator-smoke` never run on a PR, and a draft runs
+none until it is marked ready. A PR's `ci-result` is the required check. The push its squash makes to `main`
 runs every job, that run is the one the release job reads, and its compiler-cache
 saves seed the topic branches' runs. A push to a topic branch gets no
 run: a manual run on one is the light tier, which skips macOS, iOS,

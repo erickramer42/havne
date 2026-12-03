@@ -1,8 +1,9 @@
 name: CI
 
-# A topic PR runs the light jobs (with a safety or abi label, every job but the
-# macOS app, its smoke and the iOS build; a draft runs none); the push its
-# squash makes to main runs every job, and that run is
+# A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
+# fuzz, macos-build, Android and the Linux packages. build-vs, win-coverage,
+# the macOS app, iOS and their smokes never run on a PR; a draft runs none.
+# The push its squash makes to main runs every job, and that run is
 # the one the release job's CI gate reads.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
