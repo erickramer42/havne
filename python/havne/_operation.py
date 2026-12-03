@@ -8,6 +8,7 @@ from collections import namedtuple
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
 from .errors import Error
+from .lookup import dtc_format_uds
 
 OperationState = namedtuple("OperationState", "generation operation phase end reading step "
                             "nrc bytes_done bytes_total differ_offset name words volts_mv "
@@ -15,6 +16,11 @@ OperationState = namedtuple("OperationState", "generation operation phase end re
 OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing\", "
                           "\"written\"; end \"none\" while it runs), name the saved copy's, "
                           "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
+
+OperationCode = namedtuple("OperationCode", "rx_id code outcome module_cleared")
+OperationCode.__doc__ = ("A code the run caused: code as \"U0121-87\" (None for a module "
+                         "not read after or before), outcome \"cleared\", \"left\", "
+                         "\"no_consent\", \"not_read_after\" or \"not_read_before\"")
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
@@ -30,6 +36,11 @@ def _words(prefix):
 
 _PHASES = _words("ECUIO_OPERATION_PHASE_")
 _ENDS = _words("ECUIO_OPERATION_END_")
+_CODE_OUTCOMES = {e.ECUIO_OPERATION_CODE_CLEARED: "cleared",
+                  e.ECUIO_OPERATION_CODE_LEFT: "left",
+                  e.ECUIO_OPERATION_CODE_NO_CONSENT: "no_consent",
+                  e.ECUIO_OPERATION_CODE_SILENT_AFTER: "not_read_after",
+                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_read_before"}
 _PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
                      "module if it fails")
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
@@ -70,6 +81,26 @@ class Operation:
                               s.bytes_total, s.differ_offset, text(s.name), text(s.words),
                               s.volts_mv, s.volts_min_mv, s.checks, s.waiting_ms, s.rpm,
                               s.kmh, s.sectors, s.sectors_done)
+
+    def codes(self):
+        """The codes the last run caused, as OperationCode, once it has ended"""
+        s = e.ecuio_operation_state_t()
+        s.struct_size = ctypes.sizeof(s)
+        check(lib.ecuio_session_get_operation(self._session._handle(), ctypes.byref(s)),
+              "ecuio_session_get_operation")
+        out = []
+        for i in range(s.codes):
+            c = e.ecuio_operation_code_t()
+            c.struct_size = ctypes.sizeof(c)
+            check(lib.ecuio_session_get_operation_code(self._session._handle(), i,
+                                                       ctypes.byref(c)),
+                  "ecuio_session_get_operation_code")
+            outcome = _CODE_OUTCOMES.get(c.outcome, str(c.outcome))
+            code = (None if outcome in ("not_read_after", "not_read_before")
+                    else dtc_format_uds(c.dtc))
+            out.append(OperationCode(c.rx, code, outcome,
+                                     bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED)))
+        return out
 
     def wait(self, timeout_s=None, poll_s=0.05):
         """The state once the run has ended; TimeoutError past timeout_s"""

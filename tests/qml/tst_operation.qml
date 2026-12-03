@@ -88,6 +88,10 @@ TestCase {
         verify(ask.own)
         verify(ask.parked)
         verify(ask.confirmed)
+        verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
+        find(p, "operationClearCaused").checked = true
+        start.clicked()
+        verify(spy.signalArguments[1][0].clearCaused)
     }
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {

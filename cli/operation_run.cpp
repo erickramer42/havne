@@ -106,6 +106,22 @@ void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
     }
 }
 
+void show_caused(Output& out, const ecuio_session_t* session,
+                 const ecuio_operation_state_t& s)
+{
+    for (uint32_t i = 0; i < s.codes; ++i) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_session_get_operation_code(session, i, &c) != ECUIO_OK) {
+            return;
+        }
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        write_line(out, l);
+    }
+}
+
 void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
     if (s.phase == w->phase && s.step == w->step && s.pass == w->pass) {
@@ -259,15 +275,16 @@ constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
                                 ECUIO_CONFIRM_CLEAR_EVERY |
                                 ECUIO_CONFIRM_CLEAR_MODULES;
 
-uint32_t closing_confirm(uint32_t index)
+uint32_t closing_confirm(const OperationArgs& a)
 {
-    return cli::plan_closing(g_plugin, index);
+    return cli::plan_closing(g_plugin, a.index) |
+           (a.may_clear ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u);
 }
 
 uint32_t run_flags(const OperationArgs& a)
 {
     const bool clears =
-        (closing_confirm(a.index) & kClearBits) != 0;
+        (closing_confirm(a) & (kClearBits | ECUIO_CONFIRM_CLEAR_CAUSED)) != 0;
     return ECUIO_OPERATION_MAY_UNLOCK |
            (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
            (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
@@ -290,7 +307,7 @@ int check_run_words(const OperationArgs& a, bool write)
     }
     if (!a.yes) {
         const bool clears =
-            (closing_confirm(a.index) & kClearBits) != 0;
+            (closing_confirm(a) & kClearBits) != 0;
         std::fprintf(stderr,
                      "havne-cli: the run shows its confirmation lines once "
                      "the module talks%s: give --yes to accept them\n",
@@ -310,7 +327,7 @@ void write_run_lines(Output& out, const ecuio_session_t* session,
     ecuio_session_get_channel_conversation(session, channel, &c);
     const uint32_t attempts = plan_at(a.index, &o) ? o.unlock_sessions : 0u;
     write_confirm(out, cli::confirm_lines(kind, attempts, c.failed,
-                                          closing_confirm(a.index)));
+                                          closing_confirm(a)));
 }
 
 bool ask_run(OperationArgs* a, bool write)
@@ -465,6 +482,7 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         out.flush();
         if (s.phase == ECUIO_OPERATION_PHASE_DONE ||
             s.end != ECUIO_OPERATION_END_NONE) {
+            show_caused(out, session, s);
             return s;
         }
         std::this_thread::sleep_for(kPoll);

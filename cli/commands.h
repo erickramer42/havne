@@ -93,6 +93,7 @@ struct OperationArgs {
     bool parked = false;
     bool battery = false;
     bool yes = false;
+    bool may_clear = false;
     const char* consent_store = nullptr;
     const char* security_store = nullptr;
     const char* vehicle = nullptr;

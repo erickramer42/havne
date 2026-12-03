@@ -173,8 +173,10 @@ def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop
                 s.dump("copy", folder, parked=True, may_unlock=True)
             assert "confirm the clear first" in unconfirmed.value.detail
             words = {"parked": True, "may_unlock": True, "may_clear": True}
-            saved = s.dump("copy", folder, **words).wait(60)
+            dump = s.dump("copy", folder, **words)
+            saved = dump.wait(60)
             assert saved.end == "saved" and (folder / saved.name).is_file(), saved.words
+            assert dump.codes() == [], saved.words
             run = s.dump("copy", folder, **words)
             run.cancel()
             assert run.wait(60).end == "canceled"

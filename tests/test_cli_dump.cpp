@@ -57,6 +57,40 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
                  "unknown");
 }
 
+TEST(CliDumpLineTest, ACausedLineNamesItsModuleCodeAndEnd)
+{
+    struct Row {
+        uint32_t outcome, flags;
+        const char* line;
+    };
+    const Row rows[] = {
+        {ECUIO_OPERATION_CODE_CLEARED, ECUIO_OPERATION_CODE_MODULE_CLEARED,
+         R"({"type":"caused","rx":"608","outcome":"cleared",)"
+         R"("code":"U0121-87","module_cleared":true})"},
+        {ECUIO_OPERATION_CODE_NO_CONSENT, 0,
+         R"({"type":"caused","rx":"608","outcome":"no_consent",)"
+         R"("code":"U0121-87","module_cleared":false})"},
+        {ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
+         R"({"type":"caused","rx":"608","outcome":"not_read_after",)"
+         R"("module_cleared":false})"},
+        {99, 0,
+         R"({"type":"caused","rx":"608","outcome":"unknown",)"
+         R"("code":"U0121-87","module_cleared":false})"},
+    };
+    for (const Row& row : rows) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        c.rx = 0x608;
+        c.dtc = 0xC12187;
+        c.outcome = row.outcome;
+        c.flags = row.flags;
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        EXPECT_EQ(std::string(l.data(), l.size()), row.line);
+    }
+}
+
 TEST(CliDumpLineTest, EachWarningSaysItsReading)
 {
     ecuio_operation_state_t s = state();

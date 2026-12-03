@@ -57,7 +57,8 @@ Rectangle {
     }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
-                    battery: batteryBox.checked, confirmed: true }
+                    battery: batteryBox.checked, clearCaused: clearCausedBox.checked,
+                    confirmed: true }
         if (kind === "flash") {
             a.own = source.key === "own"
             if (source.key === "copy")
@@ -162,6 +163,13 @@ Rectangle {
             visible: !root.running && root.kind !== "dump"
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
+        }
+        ThemedCheckBox {
+            id: clearCausedBox
+            objectName: "operationClearCaused"
+            visible: !root.running
+            Layout.fillWidth: true
+            text: qsTr("Clear the trouble codes this run sets (a module that refuses is cleared whole, its earlier codes too)")
         }
         Label {
             textFormat: Text.PlainText
