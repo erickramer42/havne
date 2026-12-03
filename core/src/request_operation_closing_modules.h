@@ -307,23 +307,24 @@ inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
                                 const ecuio_request_engine* e)
 {
     char what[80];
-    int at = std::snprintf(what, sizeof what,
-                           "never came back: nothing read or cleared:");
+    size_t at = 0;
+    ecuio_append_text(what, sizeof what, at,
+                      "never came back: nothing read or cleared:");
     uint32_t more = 0;
     for (uint32_t m = 0; m < e->chan_count; ++m) {
         if (!closing_looks_at(o, e, m) || module_part_written(s, o, e, m)) {
             continue;
         }
-        if (at + 20 >= static_cast<int>(sizeof what)) {
+        if (at + 20 >= sizeof what) {
             ++more;
             continue;
         }
-        at += std::snprintf(what + at, sizeof what - static_cast<size_t>(at),
-                            " %X", static_cast<unsigned>(module_rx_of(s, m)));
+        ecuio_append_text(what, sizeof what, at, " %X",
+                          static_cast<unsigned>(module_rx_of(s, m)));
     }
     if (more != 0) {
-        std::snprintf(what + at, sizeof what - static_cast<size_t>(at),
-                      " and %u more", static_cast<unsigned>(more));
+        ecuio_append_text(what, sizeof what, at, " and %u more",
+                          static_cast<unsigned>(more));
     }
     closing_step c;
     std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
