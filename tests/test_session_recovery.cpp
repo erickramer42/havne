@@ -4,7 +4,6 @@
 #include "../core/src/folder_files.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/security_store.h"
-#include "../core/src/session.h"
 
 #include <gtest/gtest.h>
 
@@ -161,10 +160,9 @@ CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const ecuio_module_recovery_t r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_UNREADABLE);
-    constexpr const char* kWords =
-        "the flash journal 000007E8-0000000000000000.havnejournal isn't one "
-        "this Havne reads: the module may be "
-        "mid-flash";
+    constexpr const char* kWords = "the flash journal 000007E8.havnejournal "
+                                   "isn't one this Havne reads: the module "
+                                   "may be mid-flash";
     EXPECT_STREQ(r.words, kWords);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(), kWords);
@@ -345,16 +343,6 @@ CASE_ROW(recovery_writes, the_journals_pins_must_be_the_sessions, no_fixture)
         {"the flash was begun by another plan: recover the module with the "
          "plan that began it",
          [](ecuio_operation::journal_head& h) { h.operation = "other"; }},
-        {"the flash was begun with other images: recover the module with "
-         "the images it began with",
-         [](ecuio_operation::journal_head& h) {
-             h.images[0] = std::string(64, 'd');
-         }},
-        {"the flash was begun with other images: recover the module with "
-         "the images it began with",
-         [](ecuio_operation::journal_head& h) {
-             h.images.push_back(h.images[0]);
-         }},
         {"the journal's sectors aren't this plan's",
          [](ecuio_operation::journal_head& h) {
              h.sectors[0].address = 0x00010000;
@@ -666,41 +654,12 @@ CASE_ROW(recovery_writes, a_second_session_cant_write_a_journal_another_holds,
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-Bench* g_arming = nullptr;
-
-void vin_in_while_armed()
-{
-    identified(*g_arming, "ZZZFAKE11M0000001");
-    g_arming->passes(1);
-}
-
-CASE_ROW(recovery_writes, a_recovery_begun_before_the_vin_is_in_keeps_its_hold,
+CASE_ROW(recovery_writes, a_recovery_out_of_memory_leaves_its_journal_and_claim,
          no_fixture)
 {
-    ecuio_operation::journal_record j = silent_record();
-    j.head.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000002");
+    const ecuio_operation::journal_record j = silent_record();
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    g_arming = &b;
-    ecuio_operation::journal_test_claimed = vin_in_while_armed;
-    const ecuio_status_t st = recover(b);
-    ecuio_operation::journal_test_claimed = nullptr;
-    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-    b.passes(8);
-    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
-        << "a module a run took is judged by the run's end, not the VIN";
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-}
-
-CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
-         no_fixture)
-{
-    ecuio_operation::journal_record j = silent_record();
-    j.head.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000002");
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    const uint32_t held = b.s->journal_held.load();
-    ASSERT_NE(held, 0u);
     const ecuio_operation_request_t q =
         request(kFlags | ECUIO_OPERATION_RECOVER);
     const std::string folder = b.folder.str();
@@ -713,15 +672,13 @@ CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
                                                 nullptr);
         fail_new_on_this_thread(0);
         out += st == ECUIO_ERR_OUT_OF_MEMORY ? 1u : 0u;
-        ASSERT_EQ(b.s->journal_held.load(), st == ECUIO_OK ? 0u : held)
-            << n << ": " << ecuio_last_error_detail();
         ecuio_files::file_lock other;
         std::string why;
         ASSERT_EQ(ecuio_files::lock_file(folder + "/000007E8.havnejournal.lock",
                                          0, &other, &why),
                   st == ECUIO_OK ? ecuio_files::lock_got::busy
                                  : ecuio_files::lock_got::locked)
-            << n << ": the claim outlived the refused start";
+            << n << ": the claim outlived the refused start: " << why;
         if (st != ECUIO_OK) {
             ASSERT_EQ(journal_file(b), kept) << n;
         }
@@ -729,34 +686,6 @@ CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
     ASSERT_EQ(st, ECUIO_OK);
     EXPECT_GT(out, 0u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-}
-
-CASE_ROW(recovery_writes, a_no_car_journal_recovered_carries_no_cars_flash,
-         no_fixture)
-{
-    const ecuio_operation::journal_record j = silent_record();
-    ASSERT_EQ(j.head.vehicle, 0u);
-    Bench b;
-    journal_head theirs = j.head;
-    theirs.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000001");
-    journal_mark done;
-    done.state = journal_state::done;
-    done.ended = 1795000500;
-    put_journal(b, theirs, done);
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    ASSERT_NO_FATAL_FAILURE(identified(b, "ZZZFAKE11M0000001"));
-    b.passes(8);
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    const std::string unnamed = [&b] {
-        std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                         std::ios::binary);
-        return std::string(std::istreambuf_iterator<char>(in), {});
-    }();
-    EXPECT_NE(unnamed.find("\"recoveries\": 1"), std::string::npos);
-    EXPECT_EQ(unnamed.find("\"flashed\""), std::string::npos)
-        << "the car's own last flash went into a journal every car's bears on";
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
 }
 
 CASE_ROW(close_after, a_close_after_the_flash_began_writing_says_recover, b)

@@ -246,6 +246,7 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     journal_mark m;
     if (o.recover) {
         m = o.recover_before.mark;
+        m.matched = o.recover_matched;
     } else {
         for (uint32_t i = 0; i < o.p->idents.size(); ++i) {
             if (o.r.ident_size[i] == 0) {

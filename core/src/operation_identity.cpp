@@ -1,6 +1,5 @@
 #include "operation_identity.h"
 
-#include "operation_journal.h"
 #include "request_engine_ident.h"
 #include "session.h"
 
@@ -27,8 +26,11 @@ bool record_vin(const char* text)
     return n == 17;
 }
 
-vin_state vin_read(const ecuio_session* s, char (&out)[ECUIO_VIN_TEXT_LEN])
+} // namespace
+
+car_vin car_vin_of(const ecuio_session* s)
 {
+    car_vin out;
     bool asked = false;
     bool refused = true;
     const std::lock_guard<std::mutex> lock(s->support_mutex);
@@ -36,8 +38,9 @@ vin_state vin_read(const ecuio_session* s, char (&out)[ECUIO_VIN_TEXT_LEN])
         const ecuio_channel_identity_t& id = s->identity[k];
         const ecuio_ident_vin v = ecuio_identity_vin_of(id);
         if (v.in && record_vin(v.text)) {
-            std::memcpy(out, v.text, sizeof out);
-            return vin_state::in;
+            out.state = vin_state::in;
+            out.text = v.text;
+            return out;
         }
         const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
                                    ? id.items
@@ -50,24 +53,8 @@ vin_state vin_read(const ecuio_session* s, char (&out)[ECUIO_VIN_TEXT_LEN])
             }
         }
     }
-    return asked && refused ? vin_state::none : vin_state::unread;
-}
-
-} // namespace
-
-car_vin car_vin_of(const ecuio_session* s)
-{
-    car_vin out;
-    char text[ECUIO_VIN_TEXT_LEN] = "";
-    out.state = vin_read(s, text);
-    out.text = text;
+    out.state = asked && refused ? vin_state::none : vin_state::unread;
     return out;
-}
-
-uint64_t car_key_of(const ecuio_session* s)
-{
-    char text[ECUIO_VIN_TEXT_LEN] = "";
-    return vin_read(s, text) == vin_state::in ? journal_vehicle_of(text) : 0;
 }
 
 bool another_car(const module_ids& m, const car_vin& v)

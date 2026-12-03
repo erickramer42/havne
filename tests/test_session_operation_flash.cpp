@@ -246,9 +246,8 @@ CASE_ROW(module_lost, an_unfinished_journal_refuses_the_flash, b)
     put_journal(b, h, m);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the flash journal 000007E8-0000000000000000.havnejournal "
-                 "says a flash of this module didn't "
-                 "finish: the module may be mid-flash");
+                 "the flash journal 000007E8.havnejournal says a flash of "
+                 "this module didn't finish: the module may be mid-flash");
     EXPECT_EQ(b.count(0x10), 1u) << "only the bench's own entry; nothing sent";
 }
 

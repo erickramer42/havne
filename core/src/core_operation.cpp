@@ -491,14 +491,16 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     const bool own_file = !o.restore && copy != nullptr &&
                           (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
                           (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
-    std::string own;
+    ecuio_operation::own_file own;
+    own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if (own_file) {
         ecuio_operation::restore_source file;
         st = ecuio_operation::raw_open(p, copy, "your restore file", &file);
         if (st != ECUIO_OK) {
             return st;
         }
-        own = file.name;
+        own.sha256 = file.name;
+        own.path = file.path;
     } else if (copy != nullptr) {
         st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
         if (st != ECUIO_OK) {
@@ -508,8 +510,7 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     uint32_t sectors = 0;
     uint64_t bytes = 0;
     st = ecuio_operation::flash_journal(
-        s, o, p, folder, own_file ? nullptr : copy,
-        (flags & ECUIO_OPERATION_OWN_RESTORE) != 0, own, &sectors, &bytes);
+        s, o, p, folder, own_file ? nullptr : copy, own, &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -624,27 +625,17 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
     return st;
 }
 
-/* The run's files and its mark; a recovery takes the module's journal hold
- * off for its claim, and a refusal or a throw gives it back */
 ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
                         ecuio_bound_channel& b, uint32_t channel,
                         const char* folder, const char* copy, uint32_t flags,
                         bool open, std::unique_ptr<dump_sink>* sink)
 {
-    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
-    const uint32_t bit = channel < ECUIO_MAX_CHANNELS ? 1u << channel : 0u;
-    const uint32_t judged =
-        recover ? s->journal_held.fetch_and(~bit) & bit : 0u;
-    const auto give_back = [&] {
-        s->journal_held.fetch_or(judged);
-        o.src = ecuio_operation::restore_source{};
-    };
     ecuio_status_t st = ECUIO_OK;
     try {
         st = open_files(s, o, p, b, folder, copy, flags, sink);
         st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
     } catch (...) {
-        give_back();
+        o.src = ecuio_operation::restore_source{};
         if (o.recover) {
             o.journal.close_as(o.recover_before);
         } else {
@@ -653,7 +644,7 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
         throw;
     }
     if (st != ECUIO_OK) {
-        give_back();
+        o.src = ecuio_operation::restore_source{};
     }
     return st;
 }
@@ -691,14 +682,23 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
     if (image == nullptr) {
         return ECUIO_OK;
     }
-    const ecuio_status_t st = ecuio_operation::restore_open(
-        *s->conversation, p, folder, image,
-        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
-        (flags & ECUIO_OPERATION_RECOVER) != 0, src);
-    return st == ECUIO_OK
-               ? ecuio_operation::restore_identity(
-                     s, p, (flags & ECUIO_OPERATION_RECOVER) != 0, src)
-               : st;
+    const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
+    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
+    const bool journaled = raw && recover && image[0] == 0;
+    std::string path;
+    ecuio_status_t st =
+        journaled ? ecuio_operation::flash_journal_file(p, folder, &path)
+                  : ECUIO_OK;
+    st = st == ECUIO_OK
+             ? ecuio_operation::restore_open(*s->conversation, p, folder,
+                                             journaled ? path.c_str() : image,
+                                             raw, recover, src)
+             : st;
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    src->journal_file = journaled;
+    return ecuio_operation::restore_identity(s, p, recover, src);
 }
 
 session_run* run_of(ecuio_session_t* s)

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace ecuio_operation {
@@ -110,9 +111,30 @@ bool copy_covers(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
     return true;
 }
 
+std::vector<std::string> plan_images(const plan& p)
+{
+    std::vector<std::string> images;
+    for (const step& st : p.steps) {
+        images.push_back(ecuio_sha256::hex(st.sha256));
+    }
+    return images;
+}
+
+std::vector<sector> plan_sectors(const plan& p)
+{
+    std::vector<sector> all;
+    for (const sector& c : p.writes.sectors) {
+        flash_sector f;
+        uint64_t flat = 0;
+        if (flash_locate(p, c, &f, &flat)) {
+            all.push_back(c);
+        }
+    }
+    return all;
+}
+
 ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
-                             const journal_head& h,
-                             const std::vector<std::string>& images)
+                             const journal_head& h)
 {
     if (h.fingerprint != ecuio_sha256::hex(s->conversation->fingerprint)) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -124,28 +146,16 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
                       "the flash was begun by another plan: recover the "
                       "module with the plan that began it");
     }
-    if (!h.restore.empty() && h.images != images) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the restore was begun with another image: recover the "
-                      "module with " +
-                          h.restore);
-    }
-    if (h.images != images) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the flash was begun with other images: recover the "
-                      "module with the images it began with");
-    }
-    const std::vector<sector>& plan_sectors = p.writes.sectors;
+    const std::vector<sector>& of_plan = p.writes.sectors;
     size_t k = 0;
     for (const sector& c : h.sectors) {
-        while (k < plan_sectors.size() &&
-               (plan_sectors[k].address != c.address ||
-                plan_sectors[k].bytes != c.bytes)) {
+        while (k < of_plan.size() && (of_plan[k].address != c.address ||
+                                      of_plan[k].bytes != c.bytes)) {
             ++k;
         }
         flash_sector f;
         uint64_t flat = 0;
-        if (k == plan_sectors.size() || !flash_locate(p, c, &f, &flat)) {
+        if (k == of_plan.size() || !flash_locate(p, c, &f, &flat)) {
             return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                           "the journal's sectors aren't this plan's");
         }
@@ -154,43 +164,78 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
     return ECUIO_OK;
 }
 
-/* A flash's recovery by the copy it pinned: the copy over every sector the
- * journal names, which from then on is the restore's */
-ecuio_status_t pinned_copy(const session_run& o, const journal_head& h)
+enum class recovery_by : uint8_t { same, pinned, other };
+
+recovery_by recovery_choice(const session_run& o, const journal_head& h,
+                            const std::vector<std::string>& images)
 {
-    if (!h.own.empty()) {
-        return o.src.raw && o.src.name == h.own
-                   ? ECUIO_OK
-                   : refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                            "the flash pinned your restore file " +
-                                h.own.substr(0, 12) +
-                                "...: recover the module with that file");
+    if (!h.restore.empty() || !o.restore) {
+        return o.restore == !h.restore.empty() && h.images == images
+                   ? recovery_by::same
+                   : recovery_by::other;
     }
-    if (h.copy.empty()) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the flash pinned no copy: recover the module by "
-                      "sending its images again");
-    }
-    if (o.src.raw || o.src.name != h.copy) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the flash pinned the copy " + h.copy +
-                          ": recover the module with that copy");
+    const bool pinned = o.src.raw ? !h.own.empty() && o.src.name == h.own
+                                  : !h.copy.empty() && o.src.name == h.copy;
+    return pinned ? recovery_by::pinned : recovery_by::other;
+}
+
+ecuio_status_t copy_is_the_modules(const module_ids& ids, const journal_mark& m,
+                                   bool* matched)
+{
+    for (const ecuio_dump_ident_t& c : ids.idents) {
+        for (uint32_t k = 0; k < m.ident_count; ++k) {
+            const journal_ident& d = m.idents[k];
+            if (c.role != ECUIO_DUMP_ROLE_HARDWARE ||
+                d.role != ECUIO_DUMP_ROLE_HARDWARE || c.did != d.did) {
+                continue;
+            }
+            if (c.length != d.size ||
+                std::memcmp(c.value, d.value, d.size) != 0) {
+                return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                              "the copy " + ids.name +
+                                  " was read from a module with another "
+                                  "hardware id: it isn't this module's");
+            }
+            *matched = true;
+        }
     }
     return ECUIO_OK;
 }
 
-ecuio_status_t unmatched_on_car(const std::string& own)
+ecuio_status_t recovery_image_judged(const session_run& o,
+                                     const journal_mark& m, recovery_by by,
+                                     bool* matched)
 {
-    return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
-                  !own.empty()
-                      ? "your restore file " + own.substr(0, 12) +
-                            "... can't be matched to the module, so this "
-                            "Havne writes it back only on a bus no car is "
-                            "on: recover the module by sending its images "
-                            "again"
-                      : std::string("the image wasn't matched to the module "
-                                    "when it began, so this Havne recovers "
-                                    "it only on a bus no car is on"));
+    *matched = m.matched;
+    if (by != recovery_by::other) {
+        return ECUIO_OK;
+    }
+    if (o.src.journal_file) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the file the journal names has changed since the "
+                      "flash: name the file to recover the module with");
+    }
+    *matched = false;
+    return o.restore && !o.src.raw ? copy_is_the_modules(o.src.ids, m, matched)
+                                   : ECUIO_OK;
+}
+
+void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
+                       std::vector<std::string> images, bool matched,
+                       journal_record* j)
+{
+    journal_head& h = j->head;
+    if (by == recovery_by::other) {
+        h.sectors = plan_sectors(p);
+        j->mark.erased =
+            j->mark.erased == 0 ? 0 : static_cast<uint32_t>(h.sectors.size());
+        j->mark.matched = matched;
+    }
+    h.images = std::move(images);
+    h.restore = o.restore ? o.src.name : std::string();
+    h.raw = o.restore && o.src.raw;
+    h.path = h.raw ? o.src.path : std::string();
+    j->mark.written = 0;
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
@@ -198,54 +243,10 @@ ecuio_status_t recovery_found(const journal_view& v)
     if (v.found == journal_found::failed) {
         return refuse(ECUIO_ERR_IN_USE, v.why);
     }
-    if (v.found == journal_found::none && v.another) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the folder's unfinished flash of the module at this "
-                      "address is another car's (" +
-                          journal_car(v.another_vehicle) +
-                          "): this car's module has nothing to recover");
-    }
     if (v.found == journal_found::none) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the folder holds no unfinished flash of this module: "
                       "there is nothing to recover");
-    }
-    return ECUIO_OK;
-}
-
-ecuio_status_t recovery_judged(const ecuio_session* s, const session_run& o,
-                               const plan& p, const journal_record& j,
-                               bool by_copy)
-{
-    if (!o.restore && !j.head.restore.empty()) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the module was being restored from " + j.head.restore +
-                          ": recover it with the restore and that image");
-    }
-    if (by_copy && pinned_copy(o, j.head) != ECUIO_OK) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (o.restore && !by_copy && !p.writes.restore) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "this plan writes no copy back: its plugin declares no "
-                      "\"restore\"");
-    }
-    std::vector<std::string> images;
-    if (by_copy) {
-        images = j.head.images;
-    } else if (o.restore) {
-        images = o.src.images;
-    } else {
-        for (const step& st : p.steps) {
-            images.push_back(ecuio_sha256::hex(st.sha256));
-        }
-    }
-    const ecuio_status_t st = recovery_pins(s, p, j.head, images);
-    if (st != ECUIO_OK) {
-        return st;
-    }
-    if (o.restore && !j.mark.matched && car_link(s)) {
-        return unmatched_on_car(by_copy ? j.head.own : std::string());
     }
     return ECUIO_OK;
 }
@@ -258,25 +259,35 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
 {
     std::string why;
     journal_view found;
-    if (!o.journal.claim(folder, p.rx_id, car_key_of(s), &found, &why)) {
+    if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
         return refuse(
             o.journal.busy() ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED, why);
     }
     journal_record& j = found.record;
-    const bool by_copy = o.restore && j.head.restore.empty();
     ecuio_status_t st = recovery_found(found);
-    st = st == ECUIO_OK ? recovery_judged(s, o, p, j, by_copy) : st;
+    st = st == ECUIO_OK ? recovery_pins(s, p, j.head) : st;
+    std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
+    const recovery_by by = recovery_choice(o, j.head, images);
+    bool matched = false;
+    st = st == ECUIO_OK ? recovery_image_judged(o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {
         o.journal.close(false);
         return st;
     }
-    o.src.checks |= o.restore && !j.mark.matched
-                        ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
-                        : 0u;
+    o.src.checks |=
+        o.restore && !matched ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED : 0u;
     o.verdict = identity::unchecked;
     o.current_expect = journal_expect(p, j.mark);
-    const uint32_t from =
-        p.writes.overwrite_safe && !by_copy ? j.mark.written : 0;
+    o.recover_before = j;
+    ++j.head.recoveries;
+    uint32_t from = 0;
+    if (by == recovery_by::same) {
+        from = p.writes.overwrite_safe ? j.mark.written : 0;
+        j.head.path = j.head.raw ? o.src.path : j.head.path;
+    } else {
+        recovery_retarget(o, p, by, std::move(images), matched, &j);
+    }
+    o.recover_matched = j.mark.matched;
     o.recover_sectors.assign(j.head.sectors.begin() + from,
                              j.head.sectors.end());
     *bytes = 0;
@@ -284,24 +295,60 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
         *bytes += c.bytes;
     }
     *sectors = static_cast<uint32_t>(o.recover_sectors.size());
-    o.recover_before = j;
-    ++j.head.recoveries;
-    if (by_copy) {
-        j.head.images = o.src.images;
-        j.head.restore = o.src.name;
-        j.head.raw = o.src.raw;
-        j.mark.written = 0;
-    }
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;
-    o.recovery_flags = journal_flags(j.head);
+    o.recovery_flags = journal_flags(j.head) | ECUIO_RECOVERY_FILE_AT_HAND;
     o.recovery_image = journal_image(j.head);
     if (!o.journal.begin(std::move(j.head), &why, j.mark)) {
         return refuse(ECUIO_ERR_LOAD_FAILED, why);
     }
     o.recover = true;
     return ECUIO_OK;
+}
+
+ecuio_status_t flash_journal_file(const plan& p, const std::string& folder,
+                                  std::string* path)
+{
+    const journal_view v = journal_judge(folder, p.rx_id);
+    const ecuio_status_t st = recovery_found(v);
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    if (v.record.head.path.empty()) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the journal names no file by its path: name the file "
+                      "to recover the module with");
+    }
+    *path = v.record.head.path;
+    return ECUIO_OK;
+}
+
+bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
+                        const journal_head& h)
+{
+    const ecuio_conversation_part* part = s->conversation.get();
+    const plan* p = nullptr;
+    for (size_t i = 0; part != nullptr && i < part->operations.size(); ++i) {
+        const plan& at = part->operations[i];
+        p = at.id == h.operation && at.rx_id == h.rx ? &at : p;
+    }
+    if (p == nullptr || !p->has_flash ||
+        h.fingerprint != ecuio_sha256::hex(part->fingerprint)) {
+        return false;
+    }
+    if (h.restore.empty()) {
+        return h.images == plan_images(*p);
+    }
+    if (h.raw && h.path.empty()) {
+        return false;
+    }
+    restore_source src;
+    const ecuio_status_t st = restore_open(
+        *part, *p, folder, h.raw ? h.path.c_str() : h.restore.c_str(), h.raw,
+        true, &src);
+    ecuio_detail_clear();
+    return st == ECUIO_OK && src.images == h.images;
 }
 
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
@@ -427,8 +474,7 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
     ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
     st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
     const int64_t written =
-        st == ECUIO_OK ? journal_judge(folder, p.rx_id, car_key_of(s)).flashed
-                       : 0;
+        st == ECUIO_OK ? journal_judge(folder, p.rx_id).flashed : 0;
     if (st == ECUIO_OK && written > 0 &&
         info.utc < static_cast<uint64_t>(written)) {
         st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -452,18 +498,16 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
 
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, bool own_restore,
-                             const std::string& own, uint32_t* sectors,
-                             uint64_t* bytes)
+                             const char* copy, const own_file& own,
+                             uint32_t* sectors, uint64_t* bytes)
 {
     std::string why;
     journal_view found;
-    const uint64_t vehicle = car_key_of(s);
-    if (!o.journal.claim(folder, p.rx_id, vehicle, &found, &why)) {
+    if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
         return refuse(
             o.journal.busy() ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED, why);
     }
-    if (found.found != journal_found::none || found.outdated) {
+    if (found.found != journal_found::none) {
         o.journal.close(false);
         return refuse(ECUIO_ERR_IN_USE, found.why);
     }
@@ -481,18 +525,17 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
-    h.vehicle = vehicle;
     h.copy = copy != nullptr ? copy : "";
-    h.own_restore = own_restore;
-    h.own = own;
+    h.own_restore = own.confirmed;
+    h.own = own.sha256;
+    h.path = own.path;
     if (o.restore) {
         h.images = o.src.images;
         h.restore = o.src.name;
         h.raw = o.src.raw;
+        h.path = o.src.raw ? o.src.path : std::string();
     } else {
-        for (const step& st : p.steps) {
-            h.images.push_back(ecuio_sha256::hex(st.sha256));
-        }
+        h.images = plan_images(p);
     }
     *bytes = 0;
     for (uint32_t i = 0; i < n; ++i) {
@@ -506,7 +549,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     o.journal_base = 0;
     o.journal_sectors = n;
     o.attempts = 0;
-    o.recovery_flags = journal_flags(h);
+    o.recovery_flags = journal_flags(h) | ECUIO_RECOVERY_FILE_AT_HAND;
     o.recovery_image = journal_image(h);
     if (!o.journal.begin(std::move(h), &why)) {
         return refuse(ECUIO_ERR_LOAD_FAILED, why);

@@ -3089,71 +3089,70 @@ part of `WamrBuildTest.TheLimitCountsEveryInstruction`;
 `SandboxTest.AnInstructionTheBudgetCantCountIsRefused` is part of
 `SandboxTest.ABranchToABlockAlreadyFoundCostsNothing`.
 
-### Appendix: a flash journal is one car's (2026-12-03)
+### Appendix: a flash journal is its module's (2026-12-03)
 
-One backups folder serves every car, and most cars answer at the same
-reply ID, so a journal is bound to the car and the module it was written
-for, and it keeps the module's last whole flash through every later
-start.
+A journal is kept for a module's reply ID in the backups folder
+(`<reply ID>.havnejournal`, format 1). It records the file being flashed
+and how far the write got, and it keeps the module's last whole flash
+through every later start. It is bound to no car.
 
-- **The car's number** is 64 bits of the SHA-256 of `vin:` and the VIN
-  the session read, as the security store keeps a vehicle; 0 stands for
-  a car whose VIN is not read. The journal's file is
-  `<reply ID>-<number>.havnejournal`, both in hex, and its `"vehicle"`
-  member repeats the number (`null` for 0). No VIN is in a file name, a
-  journal or the words: a car is named by the start of its number
-  (`car 3FA91C02`). A journal whose member is not its name's number
-  reads as no journal of this Havne.
-- **Which journals bear on a session:** one that names the session's
-  car, and one that names no car. One that names another car does not:
-  it holds nothing, refuses no flash, and a recovery finds "another
-  car's" in words that give its number's start. A session whose VIN is
-  not read can rule no journal out, so every journal at the reply ID
-  bears on it, and two unfinished ones from different cars refuse both
-  the flash and the recovery until the VIN tells them apart.
-- **The hold at start** comes before the session's first request, so
-  before any VIN: every unfinished or unreadable journal at a module's
-  reply ID holds it, each for the car its name gives. The start also
-  judges the report each car it names would get. The worker judges the
-  hold once the car's VIN is in (from any module), with no file read: a
-  module held only by journals that name other cars is let go and its
-  report says whose they are; one held by this car's journal keeps the
-  hold and reports that car's judgment, and one held by a journal that
-  names no car keeps it too and, with none of its own car's, reports
-  that journal's judgment. A recovery's start takes the
-  module out of the worker's judgment before it reads the journals and
-  puts it back if the start fails, out of memory included. A held
-  module is asked nothing, its VIN included, so a session whose only
-  VIN source is the held module stays held; a recovery there is pinned
-  as before to the plugin, the plan, the images and the bootloader's
-  hardware ids.
+- **The file being flashed** is named by what it is: the plan's images
+  by each one's SHA-256, a copy by its name in the folder, a raw file by
+  its SHA-256 and, in a `"path"` member, the path it was named by. A
+  flash on the person's own restore file records that file's path the
+  same way. The path stays in the journal: no report, word or log line
+  carries it.
+- **After a failed flash the module stays held** in that session and in
+  every later one that names the folder, and the person is never held to
+  the file that failed, since it may be the reason. A recovery takes:
+  - the journal's own file again, over the sectors the journal names
+    (those not yet written where the plan is overwrite-safe). The report's
+    `ECUIO_RECOVERY_FILE_AT_HAND` says the file is still there and its
+    SHA-256 matches; a restore with RECOVER, RAW_IMAGE and an empty image
+    takes the raw file at the journaled path, and is refused when the file
+    is gone or changed;
+  - the copy or the own restore file the flash pinned, over every sector
+    the journal names;
+  - any other flashable file: the plan's images where the journal is a
+    restore's, another copy from the folder (an earlier version, a dump),
+    or a raw file the person picks. It is written over every sector of
+    the plan, because the journal's sector list fits only the image it
+    was chosen for, and the journal names the new file from then on.
+- **What guards the file picked:** the plugin and the plan are the
+  journal's; a raw file holds the plan's ranges exactly; a copy is this
+  module's and this plugin's, verifies, and is refused when a hardware id
+  in its record differs from the one the journal read from the module. A
+  file that can't be held to those ids (a raw file, a copy that shares
+  none) is written on any bus, a car's included, with
+  `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED` set: the recovery's
+  confirmation is the person's. The run itself still holds the
+  bootloader's hardware ids to the journal's before it writes.
+- **A held module is asked nothing**, its VIN included: after a failed
+  flash it answers as a bootloader only.
 - **The last whole flash** lives in the journal itself: a `done`
-  journal's `ended`, and in every journal written after it a
-  `"flashed"` member that carries the second on. A start judges a copy
-  by the latest over every journal that bears on it, and carries on
-  only the latest of its own car's journal and of those that name no
-  car, so a session whose VIN is not read makes no other car's last
-  flash every car's. A journal that names no car, one a recovery writes
-  included, carries only the latest of those that name no car, for the
-  same reason. A journal that carries
-  one is never removed: a start that fails before its floor, a refused
-  attempt mark and a close before the floor leave it `ready`. A journal
-  with none is removed there, as nothing began, and so is one the start
-  itself made: the flash it carries stays in the journal it came from.
+  journal's `ended`, and in every journal written after it a `"flashed"`
+  member that carries the second on. A start refuses a copy read before
+  it. A journal that carries one is never removed: a start that fails
+  before its floor, a refused attempt mark and a close before the floor
+  leave it `ready`. A journal with none is removed there, as nothing
+  began.
 - **One claim a module:** `<reply ID>.havnejournal.lock` is taken before
-  the journals are read, and the judgment and the first write happen
-  under it, so no journal another process wrote in between is written
-  over. A new flash's `ready` never goes over a journal the claim found
+  the journal is read, and the judgment and the first write happen under
+  it, so no journal another process wrote in between is written over. A
+  new flash's `ready` never goes over a journal the claim found
   unfinished or unreadable, and only the writer that wrote a journal
-  under its claim removes it. A start that fails after the claim lets
-  it go, out of memory included, and leaves the journal as a refusal
-  would.
-- **Format 2.** A format 1 journal (`<reply ID>.havnejournal`) names no
-  car: left `writing` it holds the module and refuses the flash and the
-  recovery in words that send the person to the Havne that wrote it; at
-  rest it holds nothing and refuses the next flash until it is removed,
-  since whose last flash it records can't be told.
+  under its claim removes it. The writer's thread starts before its
+  first write, so a start that can't have one leaves the journal as it
+  was. A start that fails after the claim lets it go, out of memory
+  included, and leaves the journal as a refusal would.
+- **The optional copy and the own-restore confirmation** are as before:
+  a flash with no copy needs `ECUIO_OPERATION_OWN_RESTORE` and waits for
+  no dump.
 
-What stays open: reading the VIN of a module a journal holds (one
-read-only request to a module that may be in its bootloader) would let
-a single-module session tell the cars apart; it is not sent.
+Dated note, 2026-12-03: a journal bound to the car (a number made from
+its VIN in the file's name, a hold judged again once the VIN was read)
+was built first and dropped before it merged. One backups folder serves
+every car, so a journal can hold the module at the same reply ID in
+another car; the person recovers it or moves the journal out of the
+folder. The flash file usually is the restore, or enough of one, so the
+weight went to recording that file and to recovering with any file.

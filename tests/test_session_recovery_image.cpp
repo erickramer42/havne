@@ -107,29 +107,14 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     const std::string text = journal_file(b);
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
-    Bytes other = mine;
-    other[0] ^= 0xFF;
-    const std::string wrong = raw_of(b, other, "other.bin");
-    EXPECT_EQ(restore(b, wrong, nullptr, kFlags | kRaw),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the flash pinned your restore file " +
-                  sha_of(mine).substr(0, 12) +
-                  "...: recover the module with that file");
-
-    {
-        const CarLink car(b);
-        EXPECT_EQ(restore(b, file, nullptr, kFlags | kRaw),
-                  ECUIO_ERR_NOT_IMPLEMENTED);
-        EXPECT_EQ(std::string(ecuio_last_error_detail()),
-                  "your restore file " + sha_of(mine).substr(0, 12) +
-                      "... can't be matched to the module, so this Havne "
-                      "writes it back only on a bus no car is on: recover "
-                      "the module by sending its images again");
-    }
-    ASSERT_EQ(restore(b, file, nullptr, kFlags | kRaw), ECUIO_OK)
+    EXPECT_NE(text.find("\"path\": "), std::string::npos) << text;
+    const CarLink car(b);
+    ASSERT_EQ(restore(b, "", nullptr, kFlags | kRaw), ECUIO_OK)
+        << "the journal's file, where a car may be too: "
         << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u);
     EXPECT_EQ(b.region(kCode, 2 * kSector), mine);
     r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_RECOVERED);
@@ -147,6 +132,16 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_OWN_RESTORE);
     EXPECT_EQ(std::string(r.image), sha_of(mine)) << "read at connect";
+    EXPECT_NE(r.flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
+        << "the plugin's images can go again";
+    Bytes other = mine;
+    other[0] ^= 0xFF;
+    (void)raw_of(b, other, "mine.bin");
+    EXPECT_EQ(restore(again, "", nullptr, kFlags | kRaw),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the file the journal names has changed since the flash: "
+                 "name the file to recover the module with");
     ASSERT_EQ(
         restore(again, raw_of(again, mine, "mine.bin"), nullptr, kFlags | kRaw),
         ECUIO_OK)

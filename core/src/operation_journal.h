@@ -22,7 +22,6 @@ class file_lock;
 namespace ecuio_operation {
 
 constexpr size_t kJournalMax = 64 * 1024;
-constexpr uint32_t kJournalHolders = 4;
 
 struct journal_head {
     std::string operation;
@@ -37,7 +36,7 @@ struct journal_head {
     std::string own; /* the person's restore file's SHA-256, "" unnamed */
     int64_t utc = 0;
     uint32_t recoveries = 0;
-    uint64_t vehicle = 0;
+    std::string path;
     int64_t flashed = 0;
 };
 
@@ -82,54 +81,38 @@ inline const std::string& journal_image(const journal_head& h)
     return !h.restore.empty() ? h.restore : !h.copy.empty() ? h.copy : h.own;
 }
 
-uint64_t journal_vehicle_of(const char* vin);
-
-std::string journal_car(uint64_t vehicle);
-
-std::string journal_path(const std::string& folder, uint32_t rx,
-                         uint64_t vehicle = 0);
+std::string journal_path(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);
 
 struct journal_view {
     journal_found found = journal_found::none;
     journal_record record;
-    bool another = false;
-    uint64_t another_vehicle = 0;
-    bool outdated = false;
     int64_t flashed = 0;
-    int64_t carried = 0;
-    int64_t unnamed = 0;
-    uint64_t holders[kJournalHolders] = {};
-    uint32_t holder_count = 0;
-    bool sticky = false;
     std::string why;
 };
 
-journal_view journal_judge(const std::string& folder, uint32_t rx,
-                           uint64_t vehicle, bool unnamed = false);
+journal_view journal_judge(const std::string& folder, uint32_t rx);
 
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
 inline journal_found journal_find(const std::string& folder, uint32_t rx,
-                                  std::string* why, uint64_t vehicle = 0)
+                                  std::string* why)
 {
-    journal_view v = journal_judge(folder, rx, vehicle);
+    journal_view v = journal_judge(folder, rx);
     *why = std::move(v.why);
     return v.found;
 }
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
 inline journal_found journal_load(const std::string& folder, uint32_t rx,
-                                  journal_record* out, std::string* why,
-                                  uint64_t vehicle = 0)
+                                  journal_record* out, std::string* why)
 {
-    journal_view v = journal_judge(folder, rx, vehicle);
+    journal_view v = journal_judge(folder, rx);
     *out = std::move(v.record);
     *why = std::move(v.why);
     return v.found;
 }
 
-/* TEST-ONLY: called under the claim, before the journals are judged */
 inline std::atomic<void (*)()> journal_test_claimed{nullptr};
 
 /* TEST-ONLY: the step of the next write that fails, once (store_file's) */
@@ -145,8 +128,8 @@ public:
     journal_writer& operator=(const journal_writer&) = delete;
     ~journal_writer();
 
-    bool claim(const std::string& folder, uint32_t rx, uint64_t vehicle,
-               journal_view* view, std::string* why);
+    bool claim(const std::string& folder, uint32_t rx, journal_view* view,
+               std::string* why);
     bool begin(journal_head head, std::string* why,
                const journal_mark& first = journal_mark{});
     void post(const journal_mark& m);
@@ -168,15 +151,13 @@ private:
 
     void join();
     void release();
-    bool removable() const { return wrote_ && (head_.flashed == 0 || made_); }
+    bool removable() const { return wrote_ && head_.flashed == 0; }
 
     std::string folder_;
     std::string path_;
     journal_head head_;
     int64_t flashed_ = 0;
-    int64_t unnamed_ = 0;
     bool wrote_ = false;
-    bool made_ = false;
     bool unfinished_ = false;
     journal_state on_disk_ = journal_state::ready;
     std::mutex mutex_;

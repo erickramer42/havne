@@ -23,7 +23,6 @@
 #define ECUIO_REQUEST_CONVERSATION_H
 
 #include "conversation_bind.h"
-#include "recovery_open.h"
 #include "request_engine.h"
 #include "request_operation.h"
 #include "session.h"
@@ -184,24 +183,9 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
     }
 }
 
-inline void ecuio_journals_identified(ecuio_session_t* s,
-                                      ecuio_request_engine* e)
-{
-    if (s->journal_held.load(std::memory_order_relaxed) == 0) {
-        return;
-    }
-    const uint32_t freed = ecuio_recovery_identified(s);
-    for (uint32_t c = 0; c < e->chan_count && c < ECUIO_MAX_CHANNELS; ++c) {
-        if (((freed >> c) & 1u) != 0) {
-            e->chans[c].part_written = false;
-        }
-    }
-}
-
 inline void ecuio_step_conversations(ecuio_session_t* s,
                                      ecuio_request_engine* e, int64_t now_us)
 {
-    ecuio_journals_identified(s, e);
     ecuio_operation::take_armed(s, e, now_us);
     ecuio_session_talk* t = s->talk.get();
     for (uint32_t k = 0; t != nullptr && k < t->count; ++k) {

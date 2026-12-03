@@ -322,14 +322,6 @@ struct ecuio_session {
     std::atomic<uint32_t> part_written{0};
     /* ecuio_session_journal_folder's, set before start */
     std::string journal_folder;
-    std::atomic<uint32_t> journal_held{0};
-    struct journal_holding {
-        uint64_t vehicle[4] = {};
-        uint32_t count = 0;
-        bool sticky = false;
-        std::vector<ecuio_module_recovery_t> reports;
-    };
-    journal_holding journal_holders[ECUIO_MAX_CHANNELS] = {};
     /* each module's, under support_mutex */
     ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
     /* The URI create was given, for a recording's header */
