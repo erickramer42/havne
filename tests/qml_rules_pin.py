@@ -13,8 +13,31 @@ CONTEXT = re.compile(r"setContextProperty|contextProperty\(")
 
 
 def strip(src):
-    src = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), src, flags=re.S)
-    return re.sub(r'//[^\n"]*(?=\n)', "", src)
+    out = []
+    i = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        two = src[i:i + 2]
+        if c in "\"'`":
+            j = i + 1
+            while j < n and src[j] != c:
+                j += 2 if src[j] == "\\" else 1
+            j = min(j + 1, n)
+            out.append(src[i:j])
+            i = j
+        elif two == "//":
+            j = src.find(chr(10), i)
+            i = n if j < 0 else j
+        elif two == "/*":
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(re.sub(r"[^\n]", " ", src[i:j]))
+            i = j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def line(src, pos):
@@ -74,6 +97,10 @@ def selftest():
     assert n("Item { readonly property color textOnPrimary: x; property bool online: y }") == 0
     assert n("Item { onClicked: f() }") == 0
     assert n("Item { // property color onX: 1\n}") == 0
+    assert n('Item { color: "red" // say "hi" property color onX: 1\n}') == 0
+    assert n('Item { // "quoted" FileDialog { }\n}') == 0
+    assert n('Item { url: "http://x" } FileDialog { }') == 1
+    assert n('Item { /* "q" */ property color onX: 1 }') == 1
     assert n("RecordingsPage.Row { }") == 1
     assert n("Item { required property RecordingsPage host }") == 0
     assert n("FileDialog { }") == 1
