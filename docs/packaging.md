@@ -211,21 +211,21 @@ provenance over every file.
    phone and run, the AppImage on the distributions) as steps the final
    tag waits on, so no line needs a second commit once the dry run has
    run; its result goes in the release page's text.
-2. Make that commit on `dev`, after the review's fixes and the docs,
-   and push it; open the PR from `dev` to `main` (or push to the open
-   one). Once the PR's CI run passes, merge it with a merge commit, and
-   wait for the merge's CI run on `main` to pass: the release job
+2. Make that commit on a topic branch, after the review's fixes and the
+   docs, and push it; open its PR to `main` (or push to the open
+   one). Once the PR's CI run passes, squash-merge it, and
+   wait for the squash's CI run on `main` to pass: the release job
    refuses a commit whose CI hasn't. A tag pushed first fails the job
    at its CI gate; once CI on the commit passes, rerun the failed job
    (`gh run rerun <run id>`), which keeps the tag's ref and so the
    provenance's signer.
    A correction to the notes (or to any docs) after that merge is a
-   commit of docs alone: it goes through a `hotfix/*` PR whose CI run
+   commit of docs alone: it goes through a topic PR whose CI run
    is the `scope` job's link check, and the release job's gate takes
    it ([The release job's CI gate](#the-release-jobs-ci-gate)). The
    release page's own text is `gh release edit <tag> --notes-file
-   docs/releases/<tag>.md`; the repo's copy reaches `main` with the
-   next release's PR.
+   docs/releases/<tag>.md`; the repo's copy reaches `main` through the
+   correction's own PR.
    For a dry run, tag that commit `vX.Y.Z-rc1` and push the tag. The
    workflow publishes a pre-release. Download its zip, run it on a PC
    without Visual Studio if one is available, install its APK on a
@@ -245,7 +245,7 @@ provenance over every file.
   same notes.
 - **`gate`: CI.** ci.yml never runs on tags, so the job reads the newest
   `push` run of ci.yml on the tagged commit (`gh run list --commit`),
-  the merge's run on `main`, and fails unless it has completed with
+  the squash's run on `main`, and fails unless it has completed with
   `success` and its `core-and-tests` job passed: a tag pushed before CI
   finished, or on a commit whose CI failed, publishes nothing. A run
   that skipped the tests (a docs-only change) doesn't count as testing
