@@ -559,6 +559,10 @@ CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
     op.extra = R"(, "leave": "routine")";
     EXPECT_EQ(why(op), "operation 'dump-calibration''s leave is its closing "
                        "routine: its closing lists none");
+    op.extra = R"(, "leave": "routine", "closing": [{"request": )"
+               R"("31 01 02 00"}, {"request": "31 01 02 01"}])";
+    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave is its closing "
+                       "routine: its closing lists more than one");
 
     op.extra = R"(, "leave": "exit")";
     EXPECT_EQ(why(op), "operation 'dump-calibration''s leave 'exit' isn't one "

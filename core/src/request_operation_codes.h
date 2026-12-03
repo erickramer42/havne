@@ -151,6 +151,7 @@ inline void codes_before_told(ecuio_session_t* s, session_run& o, uint32_t m,
         d.due_us = now_us + kClosingAgainUs;
         return;
     } else {
+        d.before_silent = why == nullptr && r.end == ecuio_talk_end::unanswered;
         codes_why("before:", r, why, what, sizeof what);
     }
     d.at = codes_next::live;

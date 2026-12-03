@@ -597,11 +597,22 @@ void read_leave(const Value& op, plan& out)
 
 void judge_routine_leave(const Value& op, const plan& out)
 {
-    if (out.leave == ECUIO_OPERATION_LEAVE_ROUTINE &&
-        !ecuio_operation::closing_routine_of(out)) {
+    if (out.leave != ECUIO_OPERATION_LEAVE_ROUTINE) {
+        return;
+    }
+    const uint32_t routines = ecuio_operation::closing_routines_of(out);
+    if (routines != 1) {
         refuse(*op.find("leave"),
                "operation " + q(out.id) +
-                   "'s leave is its closing routine: its closing lists none");
+                   "'s leave is its closing routine: its closing lists " +
+                   (routines == 0 ? "none" : "more than one"));
+    }
+    if (out.has_kernel && !out.idents.empty()) {
+        refuse(*op.find("leave"),
+               "operation " + q(out.id) +
+                   "'s leave is its closing routine: a kernel read's "
+                   "identifiers can't be read again while its module "
+                   "restarts");
     }
 }
 

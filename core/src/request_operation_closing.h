@@ -31,6 +31,24 @@ inline void aside(const ecuio_session_t* s, const session_run& o,
     aside_bytes(s, o, e, two, 2);
 }
 
+inline void aside_kept(const ecuio_session_t* s, session_run& o,
+                       ecuio_request_engine* e, uint8_t sid, uint8_t sub)
+{
+    aside(s, o, e, sid, sub);
+    o.kept_out = true;
+}
+
+inline bool routine_leaves(const session_run& o)
+{
+    return o.p->leave == ECUIO_OPERATION_LEAVE_ROUTINE;
+}
+
+inline bool beside_held(const session_run& o, int64_t now_us)
+{
+    return o.kept_out || (o.kept_last_us != 0 &&
+                          now_us - o.kept_last_us < ECUIO_ENGINE_S3_US);
+}
+
 /* A line for the transport's own log; one past the slot's room is lost */
 inline char* log_slot(ecuio_session_t* s)
 {
@@ -57,7 +75,9 @@ constexpr uint8_t kClosingCleanReads = 2;
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !o.closing_out && (o.p->closing_hold_ms == 0 || o.closing_hold_done);
+           !o.closing_out &&
+           (o.p->closing_hold_ms == 0 || o.closing_hold_done) &&
+           (!o.left_by_routine || o.closing_woken);
 }
 
 inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,
@@ -99,17 +119,24 @@ inline bool module_held(const session_run& o, const ecuio_request_engine* e)
     return o.closing_held || e->chans[o.channel].part_written;
 }
 
+inline bool closing_routine_due(const session_run& o,
+                                const ecuio_request_engine* e)
+{
+    return o.closing_at < o.p->closing.size() && !o.closing_stopped &&
+           !clears(o.p->closing[o.closing_at]) && !module_held(o, e);
+}
+
 /* true while a routine goes before the leave */
 inline bool closing_routine(session_run& o, ecuio_request_engine* e,
                             int64_t now_us)
 {
-    if (o.closing_at >= o.p->closing.size() || o.closing_stopped ||
-        clears(o.p->closing[o.closing_at]) || module_held(o, e)) {
+    if (!closing_routine_due(o, e)) {
         return false;
     }
     if (offer_closing(o, e, o.p->closing[o.closing_at], now_us) !=
         ecuio_talk_offer::taken) {
         o.closing_stopped = true;
+        o.routine_answered = false;
         return false;
     }
     return true;

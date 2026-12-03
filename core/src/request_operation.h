@@ -57,7 +57,7 @@ inline void quiet_begin(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, const run_request& q,
                         int64_t now_us)
 {
-    aside(s, o, e, q.bytes[0], q.bytes[1]);
+    aside_kept(s, o, e, q.bytes[0], q.bytes[1]);
     o.closing_burst = true;
     o.quiet_out = true;
     o.quiet_first_us = now_us;

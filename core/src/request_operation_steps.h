@@ -205,6 +205,7 @@ inline uint32_t checks_of(const session_run& o)
            (v.low_warn ? ECUIO_OPERATION_CHECK_VOLTS_LOW : 0u) |
            (v.high_warn ? ECUIO_OPERATION_CHECK_VOLTS_HIGH : 0u) |
            (v.sagged ? ECUIO_OPERATION_CHECK_VOLTS_SAG : 0u) |
+           (o.closing_unrestarted ? ECUIO_OPERATION_CHECK_NOT_RESTARTED : 0u) |
            (o.r.ident_unread && !o.p->has_flash
                 ? ECUIO_OPERATION_CHECK_IDENT_UNREAD
                 : 0u) |
@@ -426,14 +427,26 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
 }
 
 /* The own session left at the run's end, whatever the end: the plan's
- * leave once nothing else is out, its answer not judged. True once
- * nothing is left to leave. */
+ * leave once nothing else is out, its answer not judged; a routine leave
+ * is its routine's positive answer. True once nothing is left to leave. */
 inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
-    if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
-        return false;
+    const bool routine = routine_leaves(o);
+    if (o.own == own_step::entered && closing_routine_due(o, e)) {
+        if (routine && beside_held(o, now_us)) {
+            return false;
+        }
+        if (closing_routine(o, e, now_us)) {
+            e->closing_quiet = e->closing_quiet || routine;
+            return false;
+        }
     }
-    if (o.own == own_step::entered || o.own == own_step::tried) {
+    if (o.own == own_step::entered && routine && o.routine_answered) {
+        o.own = own_step::leaving;
+        o.left_by_routine = true;
+        o.mods[o.channel].due_us = now_us + kClosingAgainUs;
+        e->closing_quiet = true;
+    } else if (o.own == own_step::entered || o.own == own_step::tried) {
         const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
         if (offer_own(o, e, reset ? kEcuReset : ECUIO_SESSION_CONTROL,
                       reset ? kHardReset : ECUIO_SESSION_DEFAULT, now_us)) {
@@ -903,7 +916,8 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 }
 
 /* The quieter written settles the machine and starts the keep-alive,
- * which goes every keepalive_ms until the run's end */
+ * which goes every keepalive_ms until the run's end, or with a routine
+ * leave until the plan's last block */
 inline void functional_step(const ecuio_session_t* s, session_run& o,
                             ecuio_request_engine* e, int64_t now_us)
 {
@@ -911,6 +925,10 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     const int64_t every_us = int64_t{k.keepalive_ms} * 1000;
     const int64_t again_us = int64_t{k.quiet_every_ms} * 1000;
     const int64_t settle_us = int64_t{o.p->settle_ms} * 1000;
+    if (o.kept_out && !e->aside_due) {
+        o.kept_out = false;
+        o.kept_last_us = now_us;
+    }
     const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
                       o.own == own_step::left;
     if (o.quiet_out && (over || o.r.canceled)) {
@@ -922,7 +940,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     } else if (o.quiet_out && !e->aside_due && o.quiet_next_us != 0 &&
                now_us - o.quiet_first_us < int64_t{k.quiet_for_ms} * 1000) {
         if (now_us >= o.quiet_next_us) {
-            aside(s, o, e, 0x10, k.quiet_session);
+            aside_kept(s, o, e, 0x10, k.quiet_session);
             o.quiet_next_us =
                 (std::max)(o.quiet_next_us + again_us, now_us + 1);
         }
@@ -935,11 +953,11 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     }
     /* a frame sent while a block's reply streams in can be lost */
     const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
-    if (over) {
+    if (over || (routine_leaves(o) && data_over(o.r))) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
                !e->aside_due) {
-        aside(s, o, e, 0x3E, k.quiet_keepalive);
+        aside_kept(s, o, e, 0x3E, k.quiet_keepalive);
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }

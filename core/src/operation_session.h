@@ -97,7 +97,8 @@ enum class closing_kind : uint8_t {
     codes_left,
     unanswered,
     unread,
-    skipped
+    skipped,
+    silent_before
 };
 
 constexpr uint32_t kClosingCodesKept = 3;
@@ -111,6 +112,7 @@ enum class codes_next : uint8_t { before, live, after, clear, read, done };
 struct module_codes {
     codes_next at = codes_next::before;
     bool before_read = false;
+    bool before_silent = false;
     bool before_more = false;
     bool whole = false;
     bool whole_due = false;
@@ -131,6 +133,8 @@ struct module_closing {
     bool begun = false;
     bool looked = false;
     bool back = false;
+    bool up = false;
+    bool gone = false;
     uint8_t look_unsent = 0;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
@@ -208,7 +212,12 @@ struct session_run {
     bool closing_reading = false;
     bool closing_looked = false;
     bool closing_silent = false;
+    bool closing_unrestarted = false;
     bool closing_burst = false;
+    bool routine_answered = false;
+    bool left_by_routine = false;
+    bool kept_out = false;
+    int64_t kept_last_us = 0;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;

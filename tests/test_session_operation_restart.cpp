@@ -125,7 +125,7 @@ TEST(SessionOperationTest, TheFirstAnswerWakesADefaultLeave)
     EXPECT_EQ(b.node.s.boot.restart.restarts, 0u);
 }
 
-TEST(SessionOperationTest, DISABLED_ARoutineLeaveLetsTheModuleRestart)
+TEST(SessionOperationTest, ARoutineLeaveLetsTheModuleRestart)
 {
     Bench b;
     b.node.s.kernel.on = true;
@@ -153,7 +153,7 @@ TEST(SessionOperationTest, DISABLED_ARoutineLeaveLetsTheModuleRestart)
               std::string::npos);
 }
 
-TEST(SessionOperationTest, DISABLED_ARoutineLeavesModuleThatNeverRestartsIsSaid)
+TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
 {
     Bench b;
     b.node.s.kernel.on = true;
@@ -180,7 +180,7 @@ TEST(SessionOperationTest, DISABLED_ARoutineLeavesModuleThatNeverRestartsIsSaid)
     EXPECT_FALSE(b.beside[0].lost) << "the read and the clears still go";
 }
 
-TEST(SessionOperationTest, DISABLED_NoModuleIsHeldWhileTheRunsModuleRestarts)
+TEST(SessionOperationTest, NoModuleIsHeldWhileTheRunsModuleRestarts)
 {
     Bench b;
     b.node.s.kernel.on = true;
@@ -208,6 +208,120 @@ TEST(SessionOperationTest, DISABLED_NoModuleIsHeldWhileTheRunsModuleRestarts)
     }
     EXPECT_GE(b.sent_at[routine] - kept, ECUIO_SIM_S3_US)
         << "the routine goes S3 after the last functional keep-alive";
+    const Beside& m = b.beside[0];
+    const size_t clear =
+        static_cast<size_t>(std::find(m.heard.begin(), m.heard.end(),
+                                      Bytes{0x14, 0xFF, 0xFF, 0xFF}) -
+                            m.heard.begin());
+    ASSERT_LT(clear, m.heard.size());
+    EXPECT_GE(m.heard_at[clear] - kept, Beside::kS3Us)
+        << "the floor counts from the last functional keep-alive";
+    EXPECT_LT(m.heard_at[clear] - b.sent_at[routine], Beside::kS3Us)
+        << "not from the leave";
+}
+
+TEST(SessionOperationTest, ARoutineWithNoAnswerIsFollowedByTheLeave)
+{
+    struct Row {
+        const char* name;
+        std::vector<Bytes> frames;
+    };
+    const Row rows[] = {{"refused", {Bytes{0x7F, 0x31, 0x22}}}, {"silent", {}}};
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.beside.resize(1);
+        b.script = [&row](const Bytes& q, size_t,
+                          session_operation::Answer* a) {
+            a->frames = row.frames;
+            return q == kRoutine;
+        };
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(1, kRoutineThenModules, "routine")));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        size_t polls_at_back = 0;
+        for (int i = 0; i < 20000 && b.state().end == ECUIO_OPERATION_END_NONE;
+             ++i) {
+            b.pass();
+            const ecuio_operation::session_run& o = *b.s->operation;
+            if (polls_at_back == 0 && o.closing_left_us != 0 &&
+                o.mods[o.channel].back) {
+                polls_at_back = wakes_after_routine(b).size();
+            }
+        }
+        const ecuio_operation_state_t v = b.state();
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        const size_t at = routine_at(b);
+        ASSERT_LT(at + 1, b.sent.size());
+        EXPECT_EQ(b.sent[at + 1], kWake) << "the 10 01 leave";
+        EXPECT_EQ(polls_at_back, 2u) << "the leave, then its first poll";
+        EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    }
+}
+
+TEST(SessionOperationTest, ARoutineLeavesModuleThatStaysGoneNeverCameBack)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.down_us = 60000 * kMs;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    EXPECT_NE(std::string(v.words).find("7E8 never came back"),
+              std::string::npos)
+        << v.words;
+}
+
+TEST(SessionOperationTest, ARoutineLeaveWaitsForTheModuleWithNoClear)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.restart.on = true;
+    b.node.s.boot.restart.never = true;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(0, R"([{"request": "31 01 02 00"}])", "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    const std::vector<int64_t> wakes = wakes_after_routine(b);
+    ASSERT_FALSE(wakes.empty());
+    EXPECT_GE(wakes.front() - b.node.s.boot.restart.answered_us, 500 * kMs);
+}
+
+TEST(SessionOperationTest, AModuleTheClosingHearsIsNeverAnsweredNotSilent)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    size_t reads = 0;
+    b.beside[0].answer = [&reads](const Bytes& q,
+                                  session_operation::Answer* a) {
+        const bool read = q == session_operation::kCodesRead;
+        reads += read ? 1u : 0u;
+        if (read && reads > 1) {
+            a->frames = {Bytes{0x59, 0x02, 0xFF}};
+        }
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, kRoutineThenModules, nullptr)));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    const std::string lines = joined(closing_lines(b.s));
+    EXPECT_NE(lines.find("run closing  608  14 FF FF FF  never answered"),
+              std::string::npos)
+        << lines;
+    EXPECT_NE(std::string(v.words).find("never answered: 608"),
+              std::string::npos)
+        << v.words;
 }
 
 } // namespace

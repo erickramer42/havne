@@ -2969,11 +2969,14 @@ So:
 
 - **A routine can be the leave.** `"leave": "routine"`
   (`ECUIO_OPERATION_LEAVE_ROUTINE`, 3) is for a programming plan whose
-  closing has a routine and no flash. The routine's positive answer is
-  the leave: nothing more goes to the module then, no `10 01` and no
-  poll at once. A routine refused, unanswered or unsent is followed by
-  the `10 01` leave. The `default` and `reset` leaves still follow a
-  routine at once.
+  closing has exactly one routine and no flash. The routine's positive
+  answer is the leave: nothing more goes to the module then, no `10 01`
+  and no poll at once. A routine refused, unanswered or unsent is followed by
+  the `10 01` leave, and the first answer then wakes it, as after a
+  `default` leave. The `default` and `reset` leaves still follow a
+  routine at once. A kernel read that lists identifiers is refused the
+  routine leave: they are read again right after the leave, which is
+  when the module restarts.
 - **Back means gone, then back.** After a routine leave the run's module
   is asked `10 01` every 0.5 s, first 0.5 s after the routine's answer,
   and is back only at an answer that follows an unanswered poll. One
@@ -2983,18 +2986,22 @@ So:
   restart: turn the ignition off and on, then read the codes", and the
   run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`. The read before the
   clear and the clears still go: the module is up, and the read says
-  what the run left.
+  what the run left. The wait is the routine leave's own, with or
+  without a clear in the closing, and the run's hold stands through it.
 - **No module is held while the run's module restarts.** With a routine
   leave the functional keep-alive ends with the plan's last transfer
   block, before the transfer's exit, and the routine goes no sooner than
-  S3 (5 s, ISO 14229's) after the last functional keep-alive. The run's
-  module's own S3 counts from its last answer, which is later, so the
-  wait never outlasts it; on the test car the exit's pending answers
-  cover it. The 16 s floor counts from the last functional keep-alive,
-  as the first 2026-11-30 note says, not from the leave.
-- **Silent before is not the closing's.** A module that neither the read
-  before the run nor the closing heard ends `silent before the run`,
-  outside "never answered", the end words and the run's checks.
+  S3 (5 s, ISO 14229's) after the last functional request was written,
+  the burst's `10 82` or a keep-alive. The engine's own `3E 00` keeps
+  the run's module in its session through the wait; on the test car the
+  exit's pending answers cover it. With a routine leave the 16 s floor
+  counts from that last functional request too, as the first 2026-11-30
+  note says, not from the leave.
+- **Silent before is not the closing's.** A module that left the read
+  before the run unanswered, and that nothing in the closing heard, ends
+  `silent before the run`, outside "never answered", the end words and
+  the run's checks. One the read before the clear hears is still "never
+  answered" when its clear is.
 - **Unchanged.** The modules beside stay passive; the read before the
   clear, the functional `04`, its 2 s floor, one `14` at a time, the
   read-backs, the hold, and the stop when the run's module never came
@@ -3016,10 +3023,10 @@ So:
 
   | Change | ABI | Notes |
   |---|---|---|
-  | `ECUIO_OPERATION_LEAVE_ROUTINE` (3), `"leave": "routine"` | Additive | `plugin.h`; refused on a flash, an extended plan and a closing with no routine |
+  | `ECUIO_OPERATION_LEAVE_ROUTINE` (3), `"leave": "routine"` | Additive | `plugin.h`; refused on a flash, an extended plan, a closing with no routine or more than one, and a kernel read with identifiers |
   | `ECUIO_OPERATION_CHECK_NOT_RESTARTED` | Additive | `operation.h`, the next free check bit |
-  | The functional keep-alive with a routine leave | Meaning | Ends with the last transfer block; the routine waits S3 after it |
-  | The 16 s floor's start | Meaning | The last functional keep-alive, where it was the leave |
+  | The functional keep-alive with a routine leave | Meaning | Ends with the last transfer block; the routine waits S3 after the last functional request |
+  | The 16 s floor's start with a routine leave | Meaning | The last functional request, where it was the leave |
   | `never answered` in the closing | Meaning | Not said of a module silent before the run; its line is `silent before the run` |
 
 ### Appendix: a dump reads once (2026-11-30)
