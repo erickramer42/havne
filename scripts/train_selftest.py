@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(ROOT, "scripts", "train.sh")
+DAY = time.strftime("%Y%m%d")
+
+FAKE_GH = r"""#!/usr/bin/env bash
+f=$FAKE
+echo "$*" >> "$f/log"
+case "$1 $2" in
+"pr view") cat "$f/pr/$3/$5" 2>/dev/null ;;
+"pr edit") echo "$5" > "$f/pr/$3/baseRefName" ;;
+"pr merge")
+    [ "$6" = "$(cat "$f/pr/$3/headRefOid")" ] || exit 1
+    m="$f/merger"
+    git -C "$m" fetch -q origin main "refs/pull/$3/head:refs/pr/$3" || exit 1
+    git -C "$m" reset -q --hard origin/main
+    git -C "$m" merge -q --squash "refs/pr/$3" >/dev/null || exit 1
+    git -C "$m" commit -q -m "$(cat "$f/pr/$3/title") (#$3)" || exit 1
+    git -C "$m" push -q origin HEAD:main || exit 1
+    git -C "$m" rev-parse HEAD > "$f/pr/$3/mergeCommit"
+    echo MERGED > "$f/pr/$3/state"
+    if [ -f "$f/push_after_merge" ]; then
+        rm "$f/push_after_merge"
+        git -C "$m" commit -q --allow-empty -m "someone else's"
+        git -C "$m" push -q origin HEAD:main
+    fi ;;
+"run list") cat "$f/runs" 2>/dev/null ;;
+"api -X"|"workflow run") ;;
+*) exit 9 ;;
+esac
+"""
+
+
+def find_bash():
+    if os.name == "nt":
+        git = shutil.which("git")
+        d = os.path.dirname(git) if git else ""
+        while d and d != os.path.dirname(d):
+            cand = os.path.join(d, "bin", "bash.exe")
+            if os.path.isfile(cand):
+                return cand
+            d = os.path.dirname(d)
+        return None
+    return shutil.which("bash")
+
+
+class World:
+    def __init__(self, d, bash):
+        self.d, self.bash = d, bash
+        self.fake = os.path.join(d, "fake")
+        self.origin = os.path.join(d, "origin.git")
+        self.repo = os.path.join(d, "repo")
+        os.makedirs(os.path.join(self.fake, "pr"))
+        gh = os.path.join(self.fake, "gh")
+        with open(gh, "w", newline="\n") as fh:
+            fh.write(FAKE_GH)
+        os.chmod(gh, 0o755)
+        self.env = dict(os.environ, FAKE=self.fake.replace("\\", "/"), TRAIN_GH=gh.replace("\\", "/"),
+                        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@invalid",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@invalid")
+        self.git(d, "init", "-q", "--bare", "-b", "main", self.origin)
+        self.git(d, "clone", "-q", self.origin, self.repo)
+        self.write("a.txt", "a\n")
+        self.write("b.txt", "b\n")
+        self.git(self.repo, "add", ".")
+        self.git(self.repo, "commit", "-q", "-m", "start")
+        self.git(self.repo, "push", "-q", "origin", "HEAD:main")
+        self.git(d, "clone", "-q", self.origin, os.path.join(self.fake, "merger"))
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, env=getattr(self, "env", None), check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def write(self, name, text):
+        with open(os.path.join(self.repo, name), "w", newline="\n") as fh:
+            fh.write(text)
+
+    def pr(self, n, files, base="main", review="APPROVED", draft="false", state="OPEN", labels=""):
+        self.git(self.repo, "checkout", "-q", "--detach", "origin/" + base if base == "main" else "pr-%d" % base)
+        for name, text in files.items():
+            self.write(name, text)
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-qm", "pr %d" % n)
+        self.git(self.repo, "branch", "-qf", "pr-%d" % n)
+        self.git(self.repo, "push", "-qf", "origin", "HEAD:refs/heads/pr-%d" % n, "HEAD:refs/pull/%d/head" % n)
+        fields = dict(state=state, isDraft=draft, reviewDecision=review, title="fix(x): change %d" % n,
+                      baseRefName=base if base == "main" else "pr-%d" % base,
+                      headRefName="pr-%d" % n, headRefOid=self.git(self.repo, "rev-parse", "HEAD"),
+                      labels=labels)
+        os.makedirs(os.path.join(self.fake, "pr", str(n)), exist_ok=True)
+        for k, v in fields.items():
+            with open(os.path.join(self.fake, "pr", str(n), k), "w", newline="\n") as fh:
+                fh.write(v + "\n" if v else "")
+
+    def set(self, n, field, value):
+        with open(os.path.join(self.fake, "pr", str(n), field), "w", newline="\n") as fh:
+            fh.write(value + "\n")
+
+    def train(self, *args):
+        p = subprocess.run([self.bash, SCRIPT, *args], cwd=self.repo, env=self.env,
+                           capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    def log(self):
+        path = os.path.join(self.fake, "log")
+        return open(path).read().splitlines() if os.path.exists(path) else []
+
+    def remote(self, ref):
+        out = self.git(self.d, "ls-remote", self.origin, ref)
+        return out.split()[0] if out else ""
+
+    def run_is(self, status, conclusion, name="train/%s-1" % DAY):
+        with open(os.path.join(self.fake, "runs"), "w", newline="\n") as fh:
+            fh.write("%s %s %s https://ci/run/1\n" % (self.remote("refs/heads/" + name), status, conclusion))
+
+    def main_moves(self):
+        self.git(self.repo, "checkout", "-q", "--detach", "origin/main")
+        self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+        self.git(self.repo, "push", "-q", "origin", "HEAD:main")
+
+
+FAILS = []
+
+
+def expect(cond, what, out=""):
+    if not cond:
+        FAILS.append(what + ("\n    " + out.replace("\n", "\n    ") if out else ""))
+
+
+def posted(w):
+    return [x.split("statuses/")[1].split()[0] for x in w.log() if x.startswith("api -X POST")]
+
+
+def merges(w):
+    return [x.split()[2] for x in w.log() if x.startswith("pr merge")]
+
+
+def build_refusals(w):
+    w.pr(1, {"a.txt": "a1\n"})
+    w.pr(2, {"b.txt": "b2\n"}, review="REVIEW_REQUIRED")
+    w.pr(3, {"b.txt": "b3\n"}, draft="true")
+    w.pr(4, {"b.txt": "b4\n"}, state="CLOSED")
+    w.pr(5, {"c.txt": "c5\n"}, base=1)
+    for args, words in ((("build",), "one to 4"), (("build", "1", "1"), "named twice"),
+                        (("build", "x"), "not a PR number"),
+                        (("build", "1", "5", "6", "7", "8"), "at most 4"),
+                        (("build", "2"), "not approved"), (("build", "3"), "a draft"),
+                        (("build", "4"), "not open"), (("build", "5"), "stacked on pr-1"),
+                        (("build", "5", "1"), "stacked on pr-1")):
+        rc, out = w.train(*args)
+        expect(rc == 1 and words in out, "build %s refuses: %s" % (args[1:], words), out)
+    expect(w.git(w.d, "ls-remote", w.origin, "refs/heads/train/*") == "", "no refusal pushes a train")
+    expect(not any(x.startswith("workflow") for x in w.log()), "no refusal dispatches")
+
+
+def build_drops(w):
+    w.pr(1, {"a.txt": "a1\n"})
+    w.pr(2, {"b.txt": "b2\n"}, labels="safety")
+    w.pr(3, {"a.txt": "a3\n"})
+    w.pr(4, {"c.txt": "c4\n"}, base=3)
+    rc, out = w.train("build", "1", "2", "3", "4")
+    expect(rc == 0 and "dropped #3: it conflicts" in out and "dropped #4: it is stacked" in out,
+           "a conflict drops its PR and the PR stacked on it", out)
+    rows = w.git(w.repo, "log", "--format=%(trailers:key=Train-PR,valueonly,separator=)",
+                 "origin/main..%s" % w.remote("refs/heads/train/%s-1" % DAY))
+    expect(rows.split() == ["2", "1"], "the train holds #1 then #2", rows)
+    expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true" % DAY in w.log(),
+           "a safety label dispatches every job", "\n".join(w.log()))
+    rc, out = w.train("build", "3")
+    expect(rc == 0 and "train/%s-2" % DAY in out, "the next train of the day is -2", out)
+
+
+def built(w, n=2, stacked=False):
+    w.pr(1, {"a.txt": "a1\n"})
+    w.pr(2, {"b.txt": "b2\n"}, base=1 if stacked else "main")
+    rc, out = w.train("build", *[str(i) for i in range(1, n + 1)])
+    assert rc == 0, out
+
+
+def land_refusals(w):
+    built(w)
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "no ci.yml run" in out, "land refuses with no run", out)
+    for status, conclusion, words in (("in_progress", "", "is in_progress"),
+                                      ("completed", "failure", "ended failure")):
+        w.run_is(status, conclusion)
+        rc, out = w.train("land", "%s-1" % DAY)
+        expect(rc == 1 and words in out, "land refuses a run that " + words, out)
+    w.run_is("completed", "success")
+    w.main_moves()
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "main moved since" in out, "land refuses once main moved", out)
+    expect(posted(w) == [] and merges(w) == [], "no refusal posts or merges")
+
+
+def land_foreign(w):
+    built(w)
+    w.git(w.repo, "fetch", "-q")
+    w.git(w.repo, "checkout", "-q", "--detach", "origin/train/%s-1" % DAY)
+    w.git(w.repo, "commit", "-q", "--allow-empty", "-m", "by hand")
+    w.git(w.repo, "push", "-q", "origin", "HEAD:refs/heads/train/%s-1" % DAY)
+    w.run_is("completed", "success")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "did not make" in out and posted(w) == [], "land refuses a commit it did not make", out)
+
+
+def land_lands(w):
+    built(w, stacked=True)
+    heads = [open(os.path.join(w.fake, "pr", n, "headRefOid")).read().strip() for n in "12"]
+    w.run_is("completed", "success")
+    rc, out = w.train("land", "train/%s-1" % DAY)
+    expect(rc == 0 and "landed train/%s-1: #1 #2" % DAY in out, "land merges each PR", out)
+    expect(posted(w) == heads, "ci-result goes on each built head, in order", "\n".join(w.log()))
+    expect(merges(w) == ["1", "2"], "the merges go in the train's order")
+    expect("pr edit 2 --base main" in w.log(), "a stacked PR is pointed at main first")
+    expect(w.git(w.origin, "show", "main:a.txt") == "a1", "main holds #1")
+
+
+def land_head_moved(w):
+    built(w)
+    w.run_is("completed", "success")
+    w.set(2, "headRefOid", "0" * 40)
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "#2's head changed" in out, "land refuses a head that changed", out)
+    expect(merges(w) == ["1"] and len(posted(w)) == 1, "the PR before it lands, nothing is posted on it")
+
+
+def land_main_moved_between(w):
+    built(w)
+    w.run_is("completed", "success")
+    open(os.path.join(w.fake, "push_after_merge"), "w").close()
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "main moved during the train (landed: #1)" in out,
+           "land refuses when main moves between merges", out)
+    expect(merges(w) == ["1"] and len(posted(w)) == 1, "nothing is posted after main moved")
+
+
+CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
+         land_main_moved_between]
+
+
+def run_case(case, bash):
+    d = tempfile.mkdtemp()
+    try:
+        case(World(d, bash))
+    except (AssertionError, subprocess.CalledProcessError) as e:
+        FAILS.append("%s: %s %s" % (case.__name__, e, getattr(e, "stderr", "")))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def main():
+    if sys.argv[1:] != ["selftest"]:
+        print("usage: train_selftest.py selftest", file=sys.stderr)
+        return 2
+    bash = find_bash()
+    if not bash or not shutil.which("git"):
+        print("skipped: no bash or git")
+        return 77
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda case: run_case(case, bash), CASES))
+    for f in FAILS:
+        print("FAIL " + f)
+    print("train.sh: %d cases, %d failures" % (len(CASES), len(FAILS)))
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
