@@ -17,7 +17,7 @@ res() { mkdir -p Testing/verify; printf 'sha=%s\ndirty=%s\nmode=%s\nscoped=%s\ns
 rm -f Testing/verify/result
 want 1 "$sha" "no result, no record: refused"
 res 0 split 0 ok;      want 0 "$sha" "ok full verify: accepted"
-res 0 changed 1 ok;    want 0 "$sha" "ok --changed verify: accepted"
+res 0 changed 0 ok;    want 1 "$sha" "--changed verify: refused"
 res 0 build 0 ok;      want 1 "$sha" "mode=build: refused"
 res 0 run 0 ok;        want 1 "$sha" "mode=run: refused"
 res 0 tests 0 ok;      want 1 "$sha" "mode=tests: refused"
