@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install: cp scripts/hooks/pre-push "$(git rev-parse --git-common-dir)/hooks/pre-push"
-# A push of dev needs, for the pushed commit, either an ok Testing/verify/result (written by
+# A push of main needs, for the pushed commit, either an ok Testing/verify/result (written by
 # Testing/verify-turn.sh) on a clean tree, or a record Testing/land/merged/<sha> written by
 # `land.sh merge` once it built that merge or found its branch had dev's tip and a passing CI run.
 # `git push --no-verify` skips it.
@@ -8,8 +8,11 @@ top=$(git rev-parse --show-toplevel)
 common=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 res="$top/Testing/verify/result"
 while read -r lref lsha rref rsha; do
-    [ "$rref" = refs/heads/dev ] || continue
-    [ "$lsha" = 0000000000000000000000000000000000000000 ] && continue
+    [ "$rref" = refs/heads/main ] || continue
+    if [ "$lsha" = 0000000000000000000000000000000000000000 ]; then
+        echo "pre-push: main not deleted: deleting main is the owner's" >&2
+        exit 1
+    fi
     [ -f "$common/Testing/land/merged/$lsha" ] && continue
     get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
     why=""
@@ -17,11 +20,11 @@ while read -r lref lsha rref rsha; do
     elif [ "$(get status)" != ok ]; then why="the last verify-turn run said status=$(get status), rc=$(get rc), mode=$(get mode)"
     elif [ "$(get sha)" != "$lsha" ]; then why="the last verify-turn run was for $(get sha), not $lsha, and land.sh merge left no record for it"
     elif [ "$(get dirty)" != 0 ]; then why="the last verify-turn run had uncommitted changes"
+    elif [ "$(get mode)" != split ] && [ "$(get mode)" != whole ] && [ "$(get mode)" != changed ]; then why="mode=$(get mode) is not a full verify; a merge built by land.sh is accepted through its record"
     elif [ "$(get scoped)" != 0 ] && [ "$(get mode)" != changed ]; then why="the last verify-turn run was scoped (mode=$(get mode))"
-    elif [ "$(get mode)" = run ] || [ "$(get mode)" = build ]; then why="mode=$(get mode) is not a verify; a merge built by land.sh is accepted through its record"
     fi
     if [ -n "$why" ]; then
-        echo "pre-push: dev not pushed: $why" >&2
+        echo "pre-push: main not pushed: $why" >&2
         exit 1
     fi
 done

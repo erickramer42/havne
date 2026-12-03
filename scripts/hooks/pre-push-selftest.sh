@@ -8,7 +8,7 @@ cd "$t" && git init -q . && git -c user.name=t -c user.email=t@t commit -q --all
 sha=$(git rev-parse HEAD)
 zero=0000000000000000000000000000000000000000
 fails=0
-push() { printf 'refs/heads/dev %s refs/heads/dev %s\n' "$1" "$zero" | sh "$hook" > /dev/null 2>&1; }
+push() { printf 'refs/heads/main %s refs/heads/main %s\n' "$1" "$zero" | sh "$hook" > /dev/null 2>&1; }
 want() {
     push "$2"; rc=$?
     if [ "$rc" = "$1" ]; then echo "ok    $3"; else echo "FAIL  $3 (rc=$rc, wanted $1)"; fails=1; fi
@@ -19,6 +19,10 @@ want 1 "$sha" "no result, no record: refused"
 res 0 split 0 ok;      want 0 "$sha" "ok full verify: accepted"
 res 0 changed 1 ok;    want 0 "$sha" "ok --changed verify: accepted"
 res 0 build 0 ok;      want 1 "$sha" "mode=build: refused"
+res 0 run 0 ok;        want 1 "$sha" "mode=run: refused"
+res 0 tests 0 ok;      want 1 "$sha" "mode=tests: refused"
+res 0 cross 0 ok;      want 1 "$sha" "mode=cross: refused"
+res 0 whole 0 ok;      want 0 "$sha" "ok whole verify: accepted"
 res 0 split 0 fail;    want 1 "$sha" "failed verify: refused"
 res 1 split 0 ok;      want 1 "$sha" "dirty tree: refused"
 res 0 tests 1 ok;      want 1 "$sha" "scoped tests: refused"
@@ -27,5 +31,7 @@ res 0 build 0 fail
 mkdir -p Testing/land/merged; echo "sha=$sha" > Testing/land/merged/$sha
 want 0 "$sha" "land.sh merge record for the sha: accepted"
 want 1 "$(printf 'c%.0s' $(seq 40))" "record for another sha: refused"
+printf 'refs/heads/main %s refs/heads/main %s
+' "$zero" "$sha" | sh "$hook" > /dev/null 2>&1 && { echo "FAIL  deletion"; fails=1; } || echo "ok    deletion of main: refused"
 printf 'refs/heads/feat/x %s refs/heads/feat/x %s\n' "$sha" "$zero" | sh "$hook" > /dev/null 2>&1 && echo "ok    other branch: accepted" || { echo "FAIL  other branch"; fails=1; }
 exit $fails

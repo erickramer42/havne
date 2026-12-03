@@ -11,13 +11,13 @@ STMT = r"[^;&|\n]*"
 
 def shell_denies(cmd):
     out = []
-    if re.search(r"(?<![\w-])verify\.sh\b", cmd) or re.search(CMD + r"(?:\S*[/\\])?ctest(?:\.exe)?\b", cmd, re.M):
+    if re.search(CMD + r"(?:(?:bash|sh)\s+)?(?:\S*[/\\])?verify\.sh\b", cmd, re.M) or re.search(CMD + r"(?:\S*[/\\])?ctest(?:\.exe)?\b", cmd, re.M):
         out.append("builds and tests go through Testing/verify-turn.sh (it takes the build slot): bash Testing/verify-turn.sh [--tests-only -R '^Suite[.]']")
     if re.search(r"\bgit\b" + STMT + r"\bpush\b", cmd):
         if re.search(r"(?<![\w-])(?:--force(?:-with-lease)?(?:=\S*)?|-f)(?![\w-])|\s\+\S", cmd):
             out.append("no force push; rebase or merge instead")
-        if re.search(r"(?:^|[\s:/])main(?:\s|$)|--tags|--follow-tags|refs/tags|--delete\s+(?:main|dev)\b", cmd):
-            out.append("no push of main, tags or a deleted dev or main: those are the owner's")
+        if re.search(r"(?:^|[\s:+]|refs/heads/)main(?:\s|$)|--tags|--follow-tags|refs/tags|--delete\s+(?:\S+\s+)?main\b", cmd):
+            out.append("no push of main, tags or a deleted main: those are the owner's")
     if re.search(r"\bgit\b" + STMT + r"--no-verify\b", cmd):
         out.append("never --no-verify; fix what the hook refused")
     if re.search(r"(?:Stop-Process|taskkill|pkill|killall)\b" + STMT + r"\bhavne(?:\.exe)?(?![\w-])", cmd, re.I):
