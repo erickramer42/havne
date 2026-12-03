@@ -41,18 +41,20 @@ def messages_of(frames):
     return out
 
 
-def judge(lines, rx):
+def judge(lines, rx, closing=None):
     tx = rx - 8
+    want = b"\x31\x01" + (closing or b"")
     msgs = messages_of(frames_of(lines))
     results = []
 
     def result(name, ok, detail):
         results.append((name, ok, detail))
 
-    routine = next((m for m in msgs if m[1] == tx and m[2][:2] == b"\x31\x01"), None)
-    if routine is None:
-        result("routine", False, "no 31 01 to %X" % tx)
+    sent = [m for m in msgs if m[1] == tx and (m[2] == want if closing else m[2][:2] == want)]
+    if not sent:
+        result("routine", False, "no %s to %X" % (want.hex(" ").upper(), tx))
         return results
+    routine = sent[-1]
     answer = next((m for m in msgs if m[1] == rx and m[0] >= routine[0] and m[2][:2] == b"\x71\x01"), None)
     result("routine", answer is not None,
            "31 01 %s at %.3f, answered %s" % (routine[2][2:4].hex().upper(), routine[0],
@@ -121,10 +123,14 @@ def sf(t, can_id, data):
     return frame(t, can_id, ("%02X" % len(data)) + data.hex().upper())
 
 
-def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0):
+def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0, kernel=False):
     lines = [sf(0.0, 0x7E0, b"\x19\x02\xaf"), sf(0.01, 0x7E8, b"\x59\x02\xff"),
-             sf(0.02, 0x600, b"\x19\x02\xaf"), sf(0.03, 0x608, b"\x59\x02\xff"),
-             sf(10.0 - keep_s, FUNCTIONAL, b"\x3e\x80"),
+             sf(0.02, 0x600, b"\x19\x02\xaf"), sf(0.03, 0x608, b"\x59\x02\xff")]
+    if kernel:
+        lines += [sf(1.0, 0x7E0, b"\x31\x01\x03\x01"), sf(1.004, 0x7E8, b"\x71\x01\x03\x01"),
+                  sf(1.2, 0x7E0, b"\x10\x01"), sf(1.204, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"),
+                  sf(1.5, FUNCTIONAL, b"\x3e\x80")]
+    lines += [sf(10.0 - keep_s, FUNCTIONAL, b"\x3e\x80"),
              sf(10.0, 0x7E0, b"\x31\x01\x02\x00"), sf(10.004, 0x7E8, b"\x71\x01\x02\x00")]
     t = 10.004 + first_poll_s
     while t < 20.0:
@@ -149,8 +155,8 @@ def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0):
 
 
 def selftest():
-    def failed(lines):
-        return sorted(name for name, ok, _ in judge(lines, 0x7E8) if not ok)
+    def failed(lines, closing=None):
+        return sorted(name for name, ok, _ in judge(lines, 0x7E8, closing) if not ok)
 
     cases = [
         ("a clean close", capture(), []),
@@ -161,6 +167,10 @@ def selftest():
         ("a code left", capture(codes=b"\xc4\x01\x00\x09"), ["codes 608"]),
         ("two codes left", capture(codes=b"\xc4\x01\x00\x09\xc1\x00\x00\x09"), ["codes 608"]),
         ("an engine start", capture(rpm=700), ["engine"]),
+        ("a kernel's start routine ahead of the closing one", capture(kernel=True), []),
+        ("a kernel read's keep-alive up to the closing routine",
+         capture(kernel=True, keep_s=0.001), ["keep-alive"]),
+        ("a kernel read's code left", capture(kernel=True, codes=b"\xc4\x01\x00\x09"), ["codes 608"]),
     ]
     bad = 0
     for name, lines, want in cases:
@@ -175,14 +185,24 @@ def selftest():
     if judge(["no frames"], 0x7E8) != [("routine", False, "no 31 01 to 7E0")]:
         bad += 1
         print("selftest: an empty capture")
-    print("selftest: %d of %d failed" % (bad, len(cases) + 2))
+    named = dict((n, d) for n, _, d in judge(capture(kernel=True), 0x7E8, b"\x02\x00"))
+    if failed(capture(kernel=True), b"\x02\x00") or not named["routine"].startswith("31 01 0200 at 10.000"):
+        bad += 1
+        print("selftest: the closing routine named: %r" % named.get("routine"))
+    if judge(capture(kernel=True), 0x7E8, b"\x03\x04") != [("routine", False, "no 31 01 03 04 to 7E0")]:
+        bad += 1
+        print("selftest: a closing routine never sent")
+    print("selftest: %d of %d failed" % (bad, len(cases) + 4))
     return 1 if bad else 0
 
 
 def main(argv):
     p = argparse.ArgumentParser(
-        description="Judge a candump log of a closing routine's close against the pass list: "
-                    "the last functional 3E 80 at least 5 s before the routine, one 10 01 every "
+        description="Judge a candump log of a closing routine's close against the pass list. "
+                    "The closing routine is the last 31 01 sent to the run's module (a kernel "
+                    "read starts its kernel with an earlier one), or the last one with "
+                    "--routine's two bytes. The list: the last functional 3E 80 at least 5 s "
+                    "before that routine, one 10 01 every "
                     "0.5 s and none within 0.5 s of the routine's answer, the module unanswered "
                     "for polls from about 2 s after the routine and then back, no code after "
                     "the run on any module whose codes were read before it, no engine start.")
@@ -190,12 +210,16 @@ def main(argv):
     check = sub.add_parser("check", help="judge a candump -L log; exit 1 on any FAIL")
     check.add_argument("log")
     check.add_argument("--rx", default="7E8", help="the run's module's reply ID (hex)")
+    check.add_argument("--routine", help="the plan's closing routine, two bytes (hex, as 0304)")
     sub.add_parser("selftest")
     args = p.parse_args(argv)
     if args.command == "selftest":
         return selftest()
+    closing = bytes.fromhex(args.routine) if args.routine else None
+    if closing is not None and len(closing) != 2:
+        p.error("--routine is two bytes")
     with open(args.log, encoding="utf-8", errors="replace") as f:
-        return report(judge(f, int(args.rx, 16)))
+        return report(judge(f, int(args.rx, 16), closing))
 
 
 if __name__ == "__main__":
