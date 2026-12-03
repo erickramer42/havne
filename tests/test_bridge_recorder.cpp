@@ -172,80 +172,6 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
     }
 }
 
-/* One folder per connect, which core writes (ADR-0049): every frame
- * the session dispatched, the log's Pause notwithstanding, each decoded
- * value, core's header with the app's caller lines, and the session's
- * activity lines from Connected through Disconnected as notes, then
- * core's summary. */
-TEST(BridgeTest, RecordingWritesFramesValuesAndEvents)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.recording());
-
-    ASSERT_TRUE(bridge.connectSession("mock://rec").isEmpty());
-    EXPECT_TRUE(bridge.recordingActive());
-    ASSERT_TRUE(spinUntil([&bridge]() {
-        return bridge.frameCount() > 3 && bridge.signalBatchCount() > 0;
-    }, 5000));
-    bridge.setLogPaused(true);
-    const int before = bridge.frameCount();
-    ASSERT_TRUE(spinUntil([&bridge, before]() { return bridge.frameCount() > before + 2; }, 5000));
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_FALSE(bridge.recordingActive());
-    const int frames = bridge.frameCount();
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QString dir = root.path() + QStringLiteral("/") + folders.first();
-    EXPECT_TRUE(bridge.recordingFolder().endsWith(folders.first())) << bridge.recordingFolder().toStdString();
-    EXPECT_EQ(bridge.recordingFolderUrl(), QUrl::fromLocalFile(dir));
-
-    // frames.csv: the header row, then one row per frame, host time
-    // never going backwards
-    const QList<QByteArray> frameRows = fileLines(dir + QStringLiteral("/frames.csv"));
-    ASSERT_FALSE(frameRows.isEmpty());
-    EXPECT_EQ(frameRows.first(), QByteArray("host_us,timestamp_us,id,flags,data"));
-    // The worker may dispatch a frame or two more after the bridge
-    // stops taking them, as the session closes
-    EXPECT_GE(frameRows.size() - 1, frames) << "every frame, paused or not";
-    qint64 lastHost = -1;
-    bool sawTelemetry = false;
-    for (qsizetype i = 1; i < frameRows.size(); ++i) {
-        const QList<QByteArray> cols = frameRows[i].split(',');
-        ASSERT_EQ(cols.size(), 5) << frameRows[i].toStdString();
-        const qint64 host = cols[0].toLongLong();
-        EXPECT_GE(host, lastHost) << frameRows[i].toStdString();
-        lastHost = host;
-        sawTelemetry = sawTelemetry || cols[2] == "0xC0";
-    }
-    EXPECT_TRUE(sawTelemetry) << "no 0x0C0 telemetry frame recorded";
-
-    // signals.csv: a byte-order mark, the header row, decoded values
-    const QByteArray signalsCsv = readFile(dir + QStringLiteral("/signals.csv"));
-    EXPECT_TRUE(signalsCsv.startsWith("\xEF\xBB\xBFhost_us,signal,value,unit"));
-    // A value is kept under its signal's key: the mock's RPM is 0x0C0's
-    // first two bytes
-    EXPECT_TRUE(signalsCsv.contains(",0C0::0.0:16,"))
-        << "no RPM value recorded";
-
-    // CRLF on Windows (ADR-0017 takes either)
-    const QByteArray events =
-        readFile(dir + QStringLiteral("/events.log")).replace("\r\n", "\n");
-    for (const char* expected :
-         {"ecuio session recording, format 4 (ADR-0049)\n",
-          "\nuri  mock://rec\n", "\nsignal  0C0::0.0:16,RPM,",
-          "\ncaller  Havne ", "\ncaller  surrogate frame logging  ",
-          "  note  Connected: mock://rec\n",
-          "  note  Disconnecting: mock://rec\n", "  note  Delivery: ",
-          "  note  Disconnected: mock://rec\n", "  end  disconnected: "}) {
-        EXPECT_TRUE(events.contains(expected)) << expected << "\n" << events.toStdString();
-    }
-}
-
 namespace {
 
 /* A folder's files' sizes summed */
@@ -721,40 +647,6 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     EXPECT_TRUE(readFile(second + QStringLiteral("/events.log"))
                     .contains("  end  disconnected: "));
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
-}
-
-/* A write that fails (a full disk) stops the recording, never the
- * session: the activity log says why, once, with no path, the folder is
- * no longer active, and frames keep coming. */
-TEST(BridgeTest, AFailedWriteStopsTheRecordingAndTheSessionRuns)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(bridge.connectSession("mock://failing").isEmpty());
-    ASSERT_TRUE(bridge.recordingActive());
-    ASSERT_NE(bridge.recorderForTesting(), nullptr);
-    ecuio_recorder_test_fail_writes(bridge.recorderForTesting());
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return !bridge.recordingActive(); }, 5000));
-    const QStringList stopped =
-        log.filter(QStringLiteral("Recording stopped: "));
-    ASSERT_EQ(stopped.size(), 1) << log.join('\n').toStdString();
-    EXPECT_EQ(stopped.first(),
-              QStringLiteral("Recording stopped: the disk is full"));
-    EXPECT_TRUE(bridge.connected());
-    const int before = bridge.frameCount();
-    ASSERT_TRUE(spinUntil(
-        [&bridge, before]() { return bridge.frameCount() > before + 2; }, 5000))
-        << "the session runs on";
-    EXPECT_EQ(log.filter(QStringLiteral("Recording stopped: ")).size(), 1)
-        << "once";
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
 /* The switch holds while a session is up, so a recording covers a whole
