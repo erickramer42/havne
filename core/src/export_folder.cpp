@@ -153,49 +153,14 @@ bool recording_export::write_frames(const std::string& folder)
     if (!rows_in.open(folder)) {
         return false;
     }
-    reassembly rs;
-    any_id_messages any;
-    std::vector<message_end> ends;
-    uint64_t index = 0;
-    int got = 0;
     written_ = 0;
-    while ((got = rows_in.next()) == 1) {
-        if (canceled()) {
-            return false;
-        }
-        const ecuio_frame_t& f = rows_in.frame();
-        const seg s{index++, rows_in.host_us()};
-        const bool wire = reassembly::on_the_wire(f);
-        if (wire) {
-            ends.clear();
-            (void)rs.take(s, f, ends);
-            if (!check_ends(ends)) {
-                return false;
-            }
-        }
-        const bool written = in_range(s.host_us) && !is_dropped(s.index);
-        if (!wire && !check_joined(any, &f, written)) {
-            return false;
-        }
-        if (!written) {
-            continue;
-        }
-        if (!wire && !check_message(f.data, f.data_length)) {
-            return false;
-        }
-        buf_ += rows_in.line();
-        buf_ += '\n';
-        ++written_;
-        if (!flush(false)) {
-            return false;
-        }
-    }
-    if (got < 0) {
-        return false;
-    }
-    ends.clear();
-    rs.finish(ends);
-    if (!check_ends(ends) || !check_joined(any, nullptr, false)) {
+    const bool walked =
+        walk_frames(rows_in, [&](const ecuio_frame_t&, uint64_t) {
+            buf_ += rows_in.line();
+            buf_ += '\n';
+            ++written_;
+        });
+    if (!walked) {
         return false;
     }
     if (written_ != r_.frames) {
