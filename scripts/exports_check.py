@@ -1,7 +1,7 @@
 # File/layer: scripts/exports_check.py | Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest ExportsTest.SelfTest);
+# Testing: UNIT, its own self-test, which ExportsTest.EachAllocationHasItsRelease runs first;
 #          INTEGRATION, ExportsTest.TheLibraryExportsTheDeclarations and
-#          ExportsTest.EachAllocationHasItsRelease (tests/CMakeLists.txt,
+#          that case (tests/CMakeLists.txt,
 #          where HAVNE_SHARED_CORE builds the library)
 #
 # The shared core's two promises (ADR-0053's appendix "the shared core
@@ -334,6 +334,8 @@ def main(argv):
             findings = exports_findings(library_exports(library, fmt, tool), names, fmt)
             what = f"{len(names)} declared functions exported, nothing else"
         elif argv[1:2] == ["releasers"] and len(argv) >= 3:
+            if selftest():
+                return 1
             findings = check_releasers(argv[2:])
             what = f"everything {len(argv) - 2} headers hand out has its release"
         else:
