@@ -180,7 +180,7 @@ def scan_kits(files, roots):
         if root != "TestCase" and root not in kit_names:
             out.append("tests/qml/%s: its root is %s, not TestCase or a kit in tests/qml" % (n, root))
         elif root != "TestCase":
-            stem = n[4:-4].split("_")[0]
+            stem = n[4:-4].split("_")[0].lower()
             if not root[:-3].lower().startswith(stem) and not stem.startswith(root[:-3].lower()):
                 out.append("tests/qml/%s: derives %s, whose name does not share the file's prefix "
                            "'%s': name the kit for its tests" % (n, root, stem))
@@ -235,9 +235,10 @@ def check():
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
     out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
-    for rel in [Path("tests/CMakeLists.txt")] + sorted((ROOT / "cmake").glob("*")):
-        if (ROOT / rel).is_file():
-            out += scan_definition_paths(rel.as_posix(), read(rel.as_posix()))
+    for p in sorted((ROOT / "tests").rglob("CMakeLists.txt")) + sorted((ROOT / "cmake").glob("*")):
+        if p.is_file():
+            rel = p.relative_to(ROOT).as_posix()
+            out += scan_definition_paths(rel, read(rel))
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
     for p in sorted((ROOT / "cli").glob("*.cpp")):
@@ -277,6 +278,9 @@ def selftest():
     bad += need("cross regex", scan_cross_regex(verify, docs.replace("Conversation|Modules", "Conversation")))
     bad += need("kit name", scan_kits(files + ["Helper.qml"], roots))
     bad += need("kit prefix", scan_kits(files, dict(roots, **{"tst_theme.qml": "SettingsKit"})))
+    if scan_kits(["ThemeKit.qml", "tst_Theme.qml"], {"tst_Theme.qml": "ThemeKit"}):
+        print("selftest: kit stem: a capitalized stem was compared against a lowercased root")
+        bad += 1
     planted = ('DIR = "/" + ".%s" + "%s" + "/"' % (NEEDLE[:2].decode(), NEEDLE[2:].decode())).encode()
     bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted))
     bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
