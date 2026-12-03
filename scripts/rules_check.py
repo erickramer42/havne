@@ -237,6 +237,22 @@ def scan_tool_names_from(names):
     return out
 
 
+def cmake_inputs(root):
+    return [p for p in sorted((root / "tests").rglob("CMakeLists.txt")) +
+            sorted((root / "cmake").glob("*")) if p.is_file()]
+
+
+def scan_sets_empty(root):
+    out = []
+    if not cmake_inputs(root):
+        out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read")
+    if not list((root / "cli").glob("*.cpp")) or not list((root / "cli").glob("*.h")):
+        out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read")
+    if not list((root / "tests" / "qml").glob("*.qml")):
+        out.append("no tests/qml/*.qml files found: the kit scan has nothing to read")
+    return out
+
+
 def check():
     out = []
     out += scan_tool_names()
@@ -245,10 +261,8 @@ def check():
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
     out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
-    cmake_files = [p for p in sorted((ROOT / "tests").rglob("CMakeLists.txt")) +
-                   sorted((ROOT / "cmake").glob("*")) if p.is_file()]
-    if not cmake_files:
-        out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read")
+    out += scan_sets_empty(ROOT)
+    cmake_files = cmake_inputs(ROOT)
     for p in cmake_files:
         if p.is_file():
             rel = p.relative_to(ROOT).as_posix()
@@ -256,15 +270,11 @@ def check():
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
     cli_sources = sorted((ROOT / "cli").glob("*.cpp"))
-    if not cli_sources or not headers:
-        out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read")
     for p in cli_sources:
         out += scan_cli_linkage("cli/" + p.name, p.read_text(encoding="utf-8", errors="replace"),
                                 headers)
     out += scan_cross_regex(read("scripts/verify.sh"), read("docs/development.md"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
-    if not files:
-        out.append("no tests/qml/*.qml files found: the kit scan has nothing to read")
     out += scan_kits(files, roots)
     return out
 
@@ -305,6 +315,12 @@ def selftest():
     bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
     bad += need("empty request keys", scan_request_keys("", transports, scrub, qml))
     bad += need("empty head lines", scan_head_lines("", "", ""))
+    import tempfile
+    with tempfile.TemporaryDirectory() as empty:
+        got = scan_sets_empty(Path(empty))
+        if len(got) != 3:
+            print("selftest: empty scan sets: %d of 3 missing directories reported" % len(got))
+            bad += 1
     bad += need("tool names without git", scan_tool_names_from(None))
     bad += need("tool names empty list", scan_tool_names_from([]))
     return 1 if bad else 0
