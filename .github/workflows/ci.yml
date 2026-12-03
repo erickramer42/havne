@@ -1,7 +1,7 @@
 name: CI
 
 # A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
-# fuzz, macos-build, Android and the Linux packages. build-vs, win-coverage,
+# fuzz, macos-build, Android, the AppImage and the Linux packages. build-vs, win-coverage,
 # the macOS app, iOS and their smokes never run on a PR; a draft runs none.
 # The push its squash makes to main runs every job, and that run is
 # the one the release job's CI gate reads.
