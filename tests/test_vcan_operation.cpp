@@ -8,6 +8,7 @@
 // a frame, the upload's blocks come back segmented, and the copy saved is
 // the simulated memory's bytes.
 
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
@@ -15,6 +16,7 @@
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
 #include "sim_kernel.h" /* core/src */
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -33,21 +35,8 @@ using session_operation::kLowBytes;
 /* The simulated ECU's VIN with values=parked */
 constexpr char kSimVin[] = "ZZZFAKE11M0000001";
 
-class SocketCanOperationTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SocketCanOperationTest : public vcan_bus::RequireBus
+{};
 
 /* A kernel read of k on vcan, no car's bus: the simulated ECU's code
  * region read through the helper it downloads and starts */
@@ -99,14 +88,15 @@ void kernel_read(const kernel_test::Kernel& k, ecuio_operation_state_t* out)
 kernel_test::Kernel sim_helper()
 {
     kernel_test::Kernel k;
+    k.functional = "";
     k.blob.resize(2000);
     EXPECT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
     return k;
 }
 
-} // namespace
+CASE_ROWS(run_copies, case_rows::None);
 
-TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
+CASE_ROW(run_copies, a_run_copies_the_simulated_ecus_memory, no_fixture)
 {
     ecuio_sim_t* sim = nullptr;
     ASSERT_EQ(ecuio_sim_create_with("mock://sim?values=parked",
@@ -154,10 +144,9 @@ TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
     ecuio_sim_destroy(sim);
 }
 
-/* 31 01 <rid> and a 4-byte option is 8 bytes: an ISO-TP send of two
- * frames, and the start's answer carries its status */
-TEST_F(SocketCanOperationTest, AHelpersDfiAndStartOptionGoOverIsoTp)
+CASE_ROW(run_copies, a_helpers_dfi_and_start_option_go_over_iso_tp, no_fixture)
 {
+    /* 31 01 <rid> and a 4-byte option is 8 bytes: an ISO-TP send of two frames */
     ecuio_operation_state_t plain{};
     ASSERT_NO_FATAL_FAILURE(kernel_read(sim_helper(), &plain));
     EXPECT_EQ(plain.routine_status_given, 0);
@@ -179,3 +168,10 @@ TEST_F(SocketCanOperationTest, AHelpersDfiAndStartOptionGoOverIsoTp)
     EXPECT_EQ(v.routine_status_given, 1);
     EXPECT_EQ(v.routine_status, ECUIO_SIM_KERNEL_STATUS);
 }
+
+TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
+{
+    CASE_ROWS_RUN(run_copies);
+}
+
+} // namespace

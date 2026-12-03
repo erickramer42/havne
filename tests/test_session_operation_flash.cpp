@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "session_flash_support.h"
 
@@ -60,11 +61,10 @@ write_copy(Bench& b, const std::vector<Span>& spans = {{kCode, 2 * kSector}},
     return name;
 }
 
-} // namespace
+CASE_ROWS(flash_erases, Bench);
 
-TEST(SessionOperationTest, AFlashErasesWritesChecksAndResets)
+CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     std::vector<ecuio_operation::journal_found> at_erase;
@@ -100,10 +100,8 @@ TEST(SessionOperationTest, AFlashErasesWritesChecksAndResets)
         << "the start of writing, each sector's end, the end: never a block";
 }
 
-
-TEST(SessionOperationTest, ARefusedEraseIsACleanAbort)
+CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
 {
-    Bench b;
     ecuio_sim_flash_faults f;
     f.erase = true;
     arm(b, f);
@@ -206,9 +204,10 @@ TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
     }
 }
 
-TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
+CASE_ROWS(module_lost, Bench);
+
+CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
 {
-    Bench b;
     ecuio_sim_flash_faults f;
     f.silent = true;
     arm(b, f);
@@ -253,9 +252,8 @@ TEST(SessionOperationTest, AnUnfinishedJournalRefusesTheFlash)
     EXPECT_EQ(b.count(0x10), 1u) << "only the bench's own entry; nothing sent";
 }
 
-TEST(SessionOperationTest, AFailedCheckEndsInItsOwnWords)
+CASE_ROW(flash_erases, a_failed_check_ends_in_its_own_words, b)
 {
-    Bench b;
     ecuio_sim_flash_faults f;
     f.check = true;
     arm(b, f);
@@ -268,8 +266,7 @@ TEST(SessionOperationTest, AFailedCheckEndsInItsOwnWords)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
-
-TEST(SessionOperationTest, ABlockAnsweredBusyIsSentAgainAsItWas)
+CASE_ROW(flash_erases, a_block_answered_busy_is_sent_again_as_it_was, fixture)
 {
     for (const bool counter : {false, true}) {
         Bench b;
@@ -303,9 +300,8 @@ TEST(SessionOperationTest, ABlockAnsweredBusyIsSentAgainAsItWas)
     }
 }
 
-TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
+CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
 {
-    Bench elm;
     elm.uri = "elm327://bench";
     ASSERT_NO_FATAL_FAILURE(elm.start(flash_made()));
     EXPECT_EQ(start(elm), ECUIO_ERR_NOT_IMPLEMENTED);
@@ -359,6 +355,11 @@ TEST(SessionOperationTest, AFlashsStartIsRefusedInWords)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "this plan carries no image: it only restores a copy");
     EXPECT_TRUE(restorer.files().empty());
+}
+
+TEST(SessionOperationTest, AFlashErasesWritesChecksAndResets)
+{
+    CASE_ROWS_RUN(flash_erases);
 }
 
 TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
@@ -416,9 +417,8 @@ TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
                  "read is plain: restore an image already in that form");
 }
 
-TEST(SessionOperationTest, ACopyOlderThanTheModulesLastFlashIsRefused)
+CASE_ROW(module_lost, a_copy_older_than_the_modules_last_flash_is_refused, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -597,9 +597,8 @@ TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
     }
 }
 
-TEST(SessionOperationTest, AJournalThatCantBeWrittenRefusesTheStart)
+CASE_ROW(module_lost, a_journal_that_cant_be_written_refuses_the_start, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ecuio_operation::journal_test_fail_at = 1;
@@ -638,9 +637,9 @@ TEST(SessionOperationTest, AJournalThatFailsPastTheFloorLeavesItUnfinished)
         << "the journal says what it last could";
 }
 
-TEST(SessionOperationTest, AFlashClosedWithItsEraseOutNeedsTheFlashAgain)
+CASE_ROW(module_lost, a_flash_closed_with_its_erase_out_needs_the_flash_again,
+         b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ecuio_operation_state_t v{};
@@ -664,9 +663,9 @@ TEST(SessionOperationTest, AFlashClosedWithItsEraseOutNeedsTheFlashAgain)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
-TEST(SessionOperationTest, AFlashClosedBeforeItWritesSaysNothingWasWritten)
+CASE_ROW(module_lost, a_flash_closed_before_it_writes_says_nothing_was_written,
+         b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -702,9 +701,8 @@ TEST(SessionOperationTest, AFailedCheckWithNothingWrittenSaysSo)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
-TEST(SessionOperationTest, AWrittenFlashWhoseJournalCantCloseSaysSo)
+CASE_ROW(module_lost, a_written_flash_whose_journal_cant_close_says_so, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     b.script = [&](const Bytes& q, size_t, Answer*) {
@@ -725,7 +723,7 @@ TEST(SessionOperationTest, AWrittenFlashWhoseJournalCantCloseSaysSo)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 
-TEST(SessionOperationTest, ADumpAfterAFlashCountsNoSectors)
+CASE_ROW(module_lost, a_dump_after_a_flash_counts_no_sectors, fixture)
 {
     conversation_test::Made m = flash_made();
     const std::string dump = made().operations;
@@ -746,9 +744,9 @@ TEST(SessionOperationTest, ADumpAfterAFlashCountsNoSectors)
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
 }
 
-TEST(SessionOperationTest, AFlashReadsItsIdentifiersInExtendedBeforeItsSession)
+CASE_ROW(module_lost,
+         a_flash_reads_its_identifiers_in_extended_before_its_session, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     std::string at_erase;
@@ -774,3 +772,10 @@ TEST(SessionOperationTest, AFlashReadsItsIdentifiersInExtendedBeforeItsSession)
     EXPECT_NE(at_erase.find(hardware_line()), std::string::npos) << at_erase;
     EXPECT_EQ(at_erase.find("D2FF"), std::string::npos) << at_erase;
 }
+
+TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
+{
+    CASE_ROWS_RUN(module_lost);
+}
+
+} // namespace

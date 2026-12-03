@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <ecuio/dump.h>
@@ -12,6 +13,7 @@ namespace {
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
+using session_operation::from_default;
 using session_operation::made;
 using session_operation::PlanShape;
 using sim_memory_test::nrc;
@@ -28,14 +30,6 @@ PlanShape programming_plan(const std::string& extra = "")
     p.upload = false;
     p.extra = extra;
     return p;
-}
-
-/* A module whose begin leaves it in the default session */
-conversation_test::Made in_default(const PlanShape& plan)
-{
-    session_operation::GuestShape g;
-    g.begin = 0;
-    return made(g, plan);
 }
 
 bool has(const std::vector<Bytes>& sent, const Bytes& q)
@@ -59,10 +53,11 @@ Bytes last_session(const std::vector<Bytes>& sent)
     return {};
 }
 
-TEST(SessionOperationTest, AProgrammingPlanFromDefaultNeverSends1003)
+CASE_ROWS(programming_entry, Bench);
+
+CASE_ROW(programming_entry, a_programming_plan_from_default_never_sends_1003, b)
 {
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start(in_default(programming_plan())));
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
     EXPECT_FALSE(b.node.s.extended);
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
@@ -87,11 +82,10 @@ TEST(SessionOperationTest, AProgrammingPlanFromDefaultNeverSends1003)
         << "each range keeps its step's session";
 }
 
-TEST(SessionOperationTest, AProgrammingPlanLeavesByTheResetItNames)
+CASE_ROW(programming_entry, a_programming_plan_leaves_by_the_reset_it_names, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(
-        b.start(in_default(programming_plan(R"("leave": "reset", )"))));
+        b.start(from_default(programming_plan(R"("leave": "reset", )"))));
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
@@ -100,12 +94,11 @@ TEST(SessionOperationTest, AProgrammingPlanLeavesByTheResetItNames)
     EXPECT_FALSE(b.node.s.programming);
 }
 
-TEST(SessionOperationTest, ACancelInTheProgrammingSessionLeavesIt)
+CASE_ROW(programming_entry, a_cancel_in_the_programming_session_leaves_it, b)
 {
-    Bench b;
     PlanShape plan = programming_plan();
     plan.ident = false; /* a run's own reads alone, past the cancel */
-    ASSERT_NO_FATAL_FAILURE(b.start(in_default(plan)));
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(plan)));
     for (uint16_t did = 0xD300; did < 0xD308; ++did) {
         ASSERT_TRUE(ecuio_engine_scan_add(b.e.get(), 0, did)); /* held */
     }
@@ -131,10 +124,10 @@ TEST(SessionOperationTest, ACancelInTheProgrammingSessionLeavesIt)
     EXPECT_EQ(b.files(), std::vector<std::string>{});
 }
 
-TEST(SessionOperationTest, AProgrammingSessionLostIsNeverEnteredAgain)
+CASE_ROW(programming_entry, a_programming_session_lost_is_never_entered_again,
+         b)
 {
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start(in_default(programming_plan())));
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
     size_t reads = 0;
     b.script = [&reads](const Bytes& q, size_t, Answer* a) {
         if (q[0] == 0x23 && ++reads == 2) {
@@ -153,9 +146,8 @@ TEST(SessionOperationTest, AProgrammingSessionLostIsNeverEnteredAgain)
     EXPECT_EQ(b.files(), std::vector<std::string>{});
 }
 
-/* An entry refused or unanswered ends the run unread, and its leave
- * still goes: the module may be in the session all the same */
-TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
+CASE_ROW(programming_entry,
+         a_programming_entry_refused_or_unanswered_ends_and_leaves, fixture)
 {
     const struct {
         bool silent;
@@ -167,7 +159,7 @@ TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
     };
     for (const auto& row : rows) {
         Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start(in_default(programming_plan())));
+        ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
         b.node.s.boot.entry_unanswered = row.silent;
         if (!row.silent) {
             b.script = [](const Bytes& q, size_t, Answer* a) {
@@ -203,7 +195,7 @@ TEST(SessionOperationTest, AnExtendedEntryUnansweredOrRefusedEndsInItsOwnWords)
     };
     for (const auto& f : entries) {
         Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start(in_default(PlanShape{})));
+        ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
         b.script = [&f](const Bytes& q, size_t, Answer* a) {
             a->frames = f.frames;
             return q == Bytes{0x10, 0x03};
@@ -218,11 +210,8 @@ TEST(SessionOperationTest, AnExtendedEntryUnansweredOrRefusedEndsInItsOwnWords)
     }
 }
 
-/* A level open in the extended session is locked by the programming
- * session: the start wants the unlock allowed, and the run asks it there */
-TEST(SessionOperationTest, AProgrammingPlanUnlocksInItsOwnSession)
+CASE_ROW(programming_entry, a_programming_plan_unlocks_in_its_own_session, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(made({}, programming_plan())));
     ecuio_bound_channel* bound = ecuio_bound_channel_of(b.s, 0);
     ecuio_security::module_access& access = bound->conversation.access;
@@ -251,9 +240,9 @@ TEST(SessionOperationTest, AProgrammingPlanUnlocksInItsOwnSession)
     EXPECT_EQ(info.unlocks, 1u);
 }
 
-TEST(SessionOperationTest, AnExtendedConversationGoesBackToItsSessionAfter)
+CASE_ROW(programming_entry,
+         an_extended_conversation_goes_back_to_its_session_after, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(made({}, programming_plan())));
     ASSERT_TRUE(b.node.s.extended);
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
@@ -271,6 +260,11 @@ TEST(SessionOperationTest, AnExtendedConversationGoesBackToItsSessionAfter)
     }
     EXPECT_TRUE(entered) << "the module's own session is entered again";
     EXPECT_TRUE(b.node.s.extended);
+}
+
+TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
+{
+    CASE_ROWS_RUN(programming_entry);
 }
 
 } // namespace

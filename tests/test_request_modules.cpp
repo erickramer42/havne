@@ -4,6 +4,7 @@
 //          request_engine_modules.h; ADR-0065 step 5), RequestQuietTest's and
 //          RequestTurnsTest's closed-module cases
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 #include "../core/src/request_turns.h"
@@ -90,13 +91,10 @@ struct Modules {
     uint8_t state(uint32_t c) const { return e.chans[c].module_state; }
 };
 
-} // namespace
+CASE_ROWS(module_stays, Modules);
 
-/* A closed module's frame is no reply: it answers nothing and marks the
- * module neither answering nor heard */
-TEST(RequestModulesTest, AClosedModulesFrameIsNotTaken)
+CASE_ROW(module_stays, a_closed_modules_frame_is_not_taken, m)
 {
-    Modules m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
     ASSERT_NO_FATAL_FAILURE(m.row(1, 0x0C));
     ecuio_engine_module_want(&m.e, 1, 0);
@@ -108,9 +106,8 @@ TEST(RequestModulesTest, AClosedModulesFrameIsNotTaken)
     EXPECT_FALSE(m.e.chans[1].heard);
 }
 
-TEST(RequestModulesTest, ReasonsAddUpAndEachDropClosesOnlyTheLast)
+CASE_ROW(module_stays, reasons_add_up_and_each_drop_closes_only_the_last, m)
 {
-    Modules m;
     ASSERT_NO_FATAL_FAILURE(m.make(1));
     ASSERT_NO_FATAL_FAILURE(m.row(0, 0x0C));
     ecuio_engine_module_want(&m.e, 0, kRange);
@@ -123,12 +120,9 @@ TEST(RequestModulesTest, ReasonsAddUpAndEachDropClosesOnlyTheLast)
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_OPEN);
 }
 
-/* A clear holds its module through its steps and the read after it (44,
- * then the list again): closed only once that read is complete */
-TEST(RequestModulesTest, AModuleStaysOpenWhileItsClearRuns)
+CASE_ROW(module_stays, a_module_stays_open_while_its_clear_runs, m)
 {
     fake_ecu::reset_diagnostics();
-    Modules m;
     ASSERT_NO_FATAL_FAILURE(m.make(1));
     m.respond = [](uint32_t, const Bytes& q) {
         return q == Bytes{0x01, 0x0C} ? Bytes{0x41, 0x0C, 0x00, 0x00}
@@ -159,12 +153,9 @@ TEST(RequestModulesTest, AModuleStaysOpenWhileItsClearRuns)
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_CLOSED);
 }
 
-/* A module closing in its session leaves it (10 01) before it closes; a
- * reopen enters it again only for a read (L10 makes the entry follow
- * READ), never for RANGE alone */
-TEST(RequestModulesTest, AClosingModuleLeavesItsSessionAndOnlyAReadEntersIt)
+CASE_ROW(module_stays,
+         a_closing_module_leaves_its_session_and_only_a_read_enters_it, m)
 {
-    Modules m;
     ASSERT_NO_FATAL_FAILURE(m.make(1));
     ASSERT_NO_FATAL_FAILURE(m.row(0, 0x0C));
     m.respond = [](uint32_t, const Bytes& q) {
@@ -190,4 +181,11 @@ TEST(RequestModulesTest, AClosingModuleLeavesItsSessionAndOnlyAReadEntersIt)
     ASSERT_EQ(m.state(0), ECUIO_MODULE_STATE_CLOSED);
     ecuio_engine_module_want(&m.e, 0, kRange | kRead);
     EXPECT_EQ(m.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
+}
+
+} // namespace
+
+TEST(RequestModulesTest, AModuleStaysOpenWhileItsClearRuns)
+{
+    CASE_ROWS_RUN(module_stays);
 }

@@ -6,6 +6,7 @@
 // before the seal, what each failing step leaves on the disk (nothing),
 // and a ring that is full.
 
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "operation_sink.h"
 
@@ -170,7 +171,10 @@ struct Fed {
     }
 };
 
-TEST(DumpWriterTest, ASealedCopyIsTheFileItsRecordDescribes)
+CASE_ROWS(sealed_copy, case_rows::None);
+
+CASE_ROW(sealed_copy, a_sealed_copy_is_the_file_its_record_describes,
+         no_fixture)
 {
     Fed d;
     ASSERT_EQ(d.open(), ECUIO_OK);
@@ -200,9 +204,7 @@ TEST(DumpWriterTest, ASealedCopyIsTheFileItsRecordDescribes)
     EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{name});
 }
 
-/* Until the seal the file is a partial with no header: nothing that reads
- * it takes it for a copy, however much of it is written and compared */
-TEST(DumpWriterTest, NothingReadsAsACopyBeforeTheSeal)
+CASE_ROW(sealed_copy, nothing_reads_as_a_copy_before_the_seal, no_fixture)
 {
     Fed d;
     ASSERT_EQ(d.open(), ECUIO_OK);
@@ -226,9 +228,7 @@ TEST(DumpWriterTest, NothingReadsAsACopyBeforeTheSeal)
         << "a close before the seal keeps nothing";
 }
 
-/* The seal reads the whole file back against what it wrote: a byte the
- * disk gives back changed, wherever it is, or one more, is no copy */
-TEST(DumpWriterTest, TheSealReadsTheWholeFileBack)
+CASE_ROW(sealed_copy, the_seal_reads_the_whole_file_back, no_fixture)
 {
     for (const int change :
          {ecuio_operation::kSinkChangeHeader, ecuio_operation::kSinkChangeImage,
@@ -247,9 +247,7 @@ TEST(DumpWriterTest, TheSealReadsTheWholeFileBack)
     }
 }
 
-/* A step that fails, while the ranges are written or at the seal, ends
- * the copy in words and leaves neither a partial nor a copy */
-TEST(DumpWriterTest, AFailingStepLeavesNothing)
+CASE_ROW(sealed_copy, a_failing_step_leaves_nothing, no_fixture)
 {
     const struct {
         int step;
@@ -292,8 +290,7 @@ TEST(DumpWriterTest, AFailingStepLeavesNothing)
     }
 }
 
-/* A seal is only for a copy whose every byte came, in order */
-TEST(DumpWriterTest, ASealNeedsEveryByteInOrder)
+CASE_ROW(sealed_copy, a_seal_needs_every_byte_in_order, no_fixture)
 {
     Fed once;
     ASSERT_EQ(once.open(), ECUIO_OK);
@@ -331,8 +328,6 @@ TEST(DumpWriterTest, ASealNeedsEveryByteInOrder)
     EXPECT_EQ(again.settle(), sink_state::failed) << "a range read again";
     EXPECT_STREQ(again.sink.words(), order);
 
-    /* A record no reader would take, or one too long to seal, is refused
-     * at the start, before a byte is asked of the module */
     Fed wordy;
     wordy.known.adapter.assign(ECUIO_DUMP_RECORD_MAX - 2000, 'a');
     std::string why;
@@ -350,8 +345,6 @@ TEST(DumpWriterTest, ASealNeedsEveryByteInOrder)
         << why;
     EXPECT_EQ(names_in(odd.f.str()), std::vector<std::string>{});
 
-    /* Nothing is sealed that a reader would refuse: here a record whose
-     * identifiers were never read */
     Fed bare;
     ASSERT_EQ(bare.open(), ECUIO_OK);
     bare.read(0);
@@ -371,10 +364,8 @@ TEST(DumpWriterTest, ASealNeedsEveryByteInOrder)
     EXPECT_EQ(names_in(abandoned.f.str()), std::vector<std::string>{});
 }
 
-/* A writer that takes nothing fills the ring: room() says so, nothing
- * handed over before that is lost, and what is handed over all the same
- * ends the copy in words */
-TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
+CASE_ROW(sealed_copy, a_full_ring_holds_the_reader_and_drops_nothing,
+         no_fixture)
 {
     Fed d;
     d.p.steps[1].bytes = 600000; /* more than the ring holds */
@@ -394,7 +385,6 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     EXPECT_GE(fed, dump_sink::kRingBytes - 3 * 4096) << "the ring's worth";
     EXPECT_LT(fed, dump_sink::kRingBytes);
     dump_test_hold_writer = false;
-    /* The rest, each piece waiting for its room: all of it arrives */
     for (; fed < 600000; fed += 4000) {
         for (int i = 0; i < 5000 && !d.sink.room(4000); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -412,8 +402,6 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
               ECUIO_OK);
     EXPECT_EQ(last, Bytes(d.image.end() - 4000, d.image.end()));
 
-    /* Room is kept for what asks for none: with no room left for a
-     * byte of data, the identifiers and the run's end still arrive */
     Fed full;
     full.p.steps[0].bytes = 600000;
     full.p.steps[1].address = 0x00200000; /* past the longer range */
@@ -434,7 +422,6 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     dump_test_hold_writer = false;
     EXPECT_EQ(full.settle(), sink_state::dropped) << full.sink.words();
 
-    /* Handed over with no room asked: the copy ends, nothing is torn */
     Fed over;
     over.p.steps[0].bytes = 600000;
     over.p.steps[1].address = 0x00200000;
@@ -451,9 +438,7 @@ TEST(DumpWriterTest, AFullRingHoldsTheReaderAndDropsNothing)
     EXPECT_EQ(names_in(over.f.str()), std::vector<std::string>{});
 }
 
-/* Two equal reads in one UTC second are one file: the second seal finds
- * its own bytes under its name and keeps that file */
-TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
+CASE_ROW(sealed_copy, a_second_equal_copy_keeps_the_first_file, no_fixture)
 {
     Fed first;
     ASSERT_EQ(first.open(), ECUIO_OK);
@@ -475,10 +460,7 @@ TEST(DumpWriterTest, ASecondEqualCopyKeepsTheFirstFile)
         << "a close keeps the file the seal found";
 }
 
-/* A file under the name that is not the copy (another file, one that
- * differs by a byte, its bytes and one more, or but its last) is never
- * replaced: the seal fails in words naming no path and leaves it */
-TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
+CASE_ROW(sealed_copy, another_file_under_the_name_is_not_the_copy, no_fixture)
 {
     Fed first;
     ASSERT_EQ(first.open(), ECUIO_OK);
@@ -505,9 +487,7 @@ TEST(DumpWriterTest, AnotherFileUnderTheNameIsNotTheCopy)
     }
 }
 
-/* An open that fails, for want of a folder or of memory at any
- * allocation, leaves nothing and starts no writer */
-TEST(DumpWriterTest, AnOpenThatFailsLeavesNothing)
+CASE_ROW(sealed_copy, an_open_that_fails_leaves_nothing, no_fixture)
 {
     {
         Fed d;
@@ -551,9 +531,7 @@ void fail_on_the_writer()
     }
 }
 
-/* Each allocation the writer makes, failing in turn: the copy ends in
- * words with nothing on the disk, the placed file included */
-TEST(DumpWriterTest, AWriterOutOfMemoryLeavesNothing)
+CASE_ROW(sealed_copy, a_writer_out_of_memory_leaves_nothing, no_fixture)
 {
     bool saved = false;
     unsigned long failed = 0;
@@ -579,6 +557,11 @@ TEST(DumpWriterTest, AWriterOutOfMemoryLeavesNothing)
     }
     EXPECT_TRUE(saved);
     EXPECT_GT(failed, 8u) << "the identifiers', the record's, the name's";
+}
+
+TEST(DumpWriterTest, ASealedCopyIsTheFileItsRecordDescribes)
+{
+    CASE_ROWS_RUN(sealed_copy);
 }
 
 } // namespace

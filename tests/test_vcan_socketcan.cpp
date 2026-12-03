@@ -6,6 +6,7 @@
 #include "ecuio/recording.h"
 #include "ecuio/socketcan.h"
 #include "new_counter.h"
+#include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
 #include <gtest/gtest.h>
@@ -189,21 +190,8 @@ bool wait_for(Pred pred, std::chrono::milliseconds limit = 3000ms)
     return true;
 }
 
-class SocketCanBusTest : public ::testing::Test
-{
-protected:
-    void SetUp() override
-    {
-        std::string why;
-        if (!vcan_bus::available(&why)) {
-            const char* required = std::getenv("ECUIO_VCAN_REQUIRED");
-            if (required != nullptr && std::string(required) == "1") {
-                FAIL() << "ECUIO_VCAN_REQUIRED=1, but " << why;
-            }
-            GTEST_SKIP() << why;
-        }
-    }
-};
+class SocketCanBusTest : public vcan_bus::RequireBus
+{};
 
 } // namespace
 

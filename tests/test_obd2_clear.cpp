@@ -3,13 +3,10 @@
 //             transport)
 // Testing: UNIT (test_obd2): this file's suites
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 namespace {
-
-/* ADR-0038: the clear's gate and steps, against the fake ECU */
-class ClearTest : public DiagnosticsTest
-{};
 
 /* The fake ECU with its engine stopped: 01 0C reads 0 rpm */
 Bytes stopped_engine(const Bytes& req)
@@ -47,12 +44,9 @@ const std::vector<Bytes> kReadAfterAClear = {
     {0x02, 0x00, 0x00}, {0x02, 0x02, 0x00},
 };
 
-} // namespace
+CASE_ROWS(clear_gates, DiagnosticsFx);
 
-/* At 0 rpm the clear sends 04 and reads the report again: the fake's
- * stored and pending codes and its freeze frame gone, the MIL off, its
- * catalyst-side monitors incomplete, the permanent code kept */
-TEST_F(ClearTest, AStoppedEngineIsClearedAndReadAgain)
+CASE_ROW(clear_gates, a_stopped_engine_is_cleared_and_read_again, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -95,9 +89,7 @@ TEST_F(ClearTest, AStoppedEngineIsClearedAndReadAgain)
     EXPECT_EQ(incomplete, 5u) << "byte C's monitors start over";
 }
 
-/* A turning engine ends the clear before 04, with the speed it read
- * (the fake's 2000 rpm); the codes stay as they were */
-TEST_F(ClearTest, ARunningEngineIsNotCleared)
+CASE_ROW(clear_gates, a_running_engine_is_not_cleared, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -116,9 +108,7 @@ TEST_F(ClearTest, ARunningEngineIsNotCleared)
     fake_diagnostics::expect_report(d);
 }
 
-/* A speed that turns at all is running: 1 count (0.25 rpm) reads 1 rpm,
- * never 0 */
-TEST_F(ClearTest, TheSlowestTurningEngineIsRunning)
+CASE_ROW(clear_gates, the_slowest_turning_engine_is_running, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -134,8 +124,7 @@ TEST_F(ClearTest, TheSlowestTurningEngineIsRunning)
     EXPECT_EQ(d.clear_rpm, 1u);
 }
 
-/* No speed, refused or unanswered, sends nothing more */
-TEST_F(ClearTest, NoEngineSpeedSendsNothing)
+CASE_ROW(clear_gates, no_engine_speed_sends_nothing, fixture)
 {
     const std::pair<Bytes, uint8_t> kAnswers[] = {
         {Bytes{}, 0x00},                 /* silence */
@@ -162,10 +151,7 @@ TEST_F(ClearTest, NoEngineSpeedSendsNothing)
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
 }
 
-/* The caller's word on a running engine (ADR-0038's appendix of
- * 2026-11-01): the fake's 2000 rpm is recorded, not a gate; its 0 km/h
- * sends 04, and the report reads again as at a stopped engine */
-TEST_F(ClearTest, ARunningEngineClearsWithTheCallersWord)
+CASE_ROW(clear_gates, a_running_engine_clears_with_the_callers_word, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -189,10 +175,8 @@ TEST_F(ClearTest, ARunningEngineClearsWithTheCallersWord)
     fake_diagnostics::expect_cleared_report(d);
 }
 
-/* Moving, the caller's word on the engine isn't enough: the clear ends
- * at 01 0D with the speed it read, nothing sent; the word on a moving
- * vehicle, at the report's new generation, then clears */
-TEST_F(ClearTest, AMovingVehicleNeedsTheCallersWordOnItToo)
+CASE_ROW(clear_gates, a_moving_vehicle_needs_the_callers_word_on_it_too,
+         fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -226,9 +210,8 @@ TEST_F(ClearTest, AMovingVehicleNeedsTheCallersWordOnItToo)
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
 }
 
-/* No vehicle speed, refused, unanswered or cut short, is no word that the
- * vehicle stands: nothing is sent, unless the caller allowed it moving */
-TEST_F(ClearTest, NoVehicleSpeedSendsNothingWithoutTheCallersWord)
+CASE_ROW(clear_gates, no_vehicle_speed_sends_nothing_without_the_callers_word,
+         fixture)
 {
     const std::pair<Bytes, uint8_t> kAnswers[] = {
         {Bytes{}, 0x00},                 /* silence */
@@ -264,10 +247,7 @@ TEST_F(ClearTest, NoVehicleSpeedSendsNothingWithoutTheCallersWord)
     }
 }
 
-/* Under the caller's word on the engine, an ECU that gives no engine
- * speed (a transmission's, say) is asked the vehicle speed and cleared;
- * the report says no engine speed was read */
-TEST_F(ClearTest, NoEngineSpeedClearsWithTheCallersWord)
+CASE_ROW(clear_gates, no_engine_speed_clears_with_the_callers_word, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -287,9 +267,14 @@ TEST_F(ClearTest, NoEngineSpeedClearsWithTheCallersWord)
     EXPECT_TRUE(d.flags & ECUIO_DIAG_CLEAR_KMH);
 }
 
-/* A refusal (7F 04 22: the engine's conditions) changed nothing, so
- * nothing is read again */
-TEST_F(ClearTest, ARefusedClearReadsNothingAgain)
+TEST(ClearTest, TheClearGatesOnTheEngineThenTheVehicle)
+{
+    CASE_ROWS_RUN(clear_gates);
+}
+
+CASE_ROWS(clears_outcome, DiagnosticsFx);
+
+CASE_ROW(clears_outcome, a_refused_clear_reads_nothing_again, fixture)
 {
     fake_ecu::diagnostics().clear_nrc = 0x22;
     static ecuio_request_engine e;
@@ -304,9 +289,7 @@ TEST_F(ClearTest, ARefusedClearReadsNothingAgain)
     fake_diagnostics::expect_report(d);
 }
 
-/* 04 unanswered may still have cleared: the report is read again, which
- * here shows the codes kept */
-TEST_F(ClearTest, AnUnansweredClearReadsTheReportAgain)
+CASE_ROW(clears_outcome, an_unanswered_clear_reads_the_report_again, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -324,10 +307,7 @@ TEST_F(ClearTest, AnUnansweredClearReadsTheReportAgain)
     fake_diagnostics::expect_report(d);
 }
 
-/* Only the report the caller saw is cleared: one never read, one mid-
- * read, or another generation records REPORT_CHANGED and sends nothing;
- * a channel past the count, or one already clearing, is left as it is */
-TEST_F(ClearTest, OnlyTheReportTheCallerSawIsCleared)
+CASE_ROW(clears_outcome, only_the_report_the_caller_saw_is_cleared, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -373,9 +353,7 @@ TEST_F(ClearTest, OnlyTheReportTheCallerSawIsCleared)
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
 }
 
-/* A Read again waits for a clear under way, and a later one keeps the
- * last clear's outcome while the report starts over */
-TEST_F(ClearTest, ReadAgainKeepsTheLastClear)
+CASE_ROW(clears_outcome, read_again_keeps_the_last_clear, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -397,10 +375,7 @@ TEST_F(ClearTest, ReadAgainKeepsTheLastClear)
     fake_diagnostics::expect_report(d);
 }
 
-/* A rescan (the link back to ok) leaves a clearing channel's report as
- * the caller saved it: an item left unanswered isn't asked again until
- * the clear ends */
-TEST_F(ClearTest, ARescanWaitsForTheClear)
+CASE_ROW(clears_outcome, a_rescan_waits_for_the_clear, fixture)
 {
     static ecuio_request_engine e;
     int64_t now = 0;
@@ -424,3 +399,10 @@ TEST_F(ClearTest, ARescanWaitsForTheClear)
     EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
     EXPECT_EQ(d.lists[ECUIO_DIAG_PENDING].outcome, ECUIO_DIAG_UNANSWERED);
 }
+
+TEST(ClearTest, TheClearsOutcomeDecidesWhatIsReadAgain)
+{
+    CASE_ROWS_RUN(clears_outcome);
+}
+
+} // namespace

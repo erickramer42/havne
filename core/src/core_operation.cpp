@@ -405,7 +405,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_hold_asked = o.closing_hold_answered = 0;
     o.closing_visit_until_us = 0;
     o.closing_left_us = 0;
-    o.closing_keep_us = 0;
+    o.closing_burst = false;
     o.closing_floor_us = 0;
     o.closing_hold_from_us = o.closing_hold_next_us = 0;
     o.closing_hold_done = false;

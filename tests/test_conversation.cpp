@@ -3,6 +3,7 @@
 //          scripted table, the engine and the strict simulated ECU
 //          stepped with the time passed in): the unlock and its ends
 
+#include "case_rows.h"
 #include "conversation_support.h"
 
 using namespace conversation_run;
@@ -58,14 +59,11 @@ bool talk_free(const Bench& b)
     return !t.offered && !t.out && t.result.end == ecuio_talk_end::none;
 }
 
-} // namespace
+CASE_ROWS(unlock_seed2, Bench);
 
-/* The caller's word is the whole unlock: the seed, the module's key
- * straight after it with nothing between, and the gated read the
- * module asks once the level is open */
-TEST(ConversationTest, AnUnlockIsTheSeedTheModulesKeyAndTheGatedRead)
+CASE_ROW(unlock_seed2, an_unlock_is_the_seed_the_modules_key_and_the_gated_read,
+         b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x03));
     EXPECT_EQ(b.v->report.unlock, conv_unlock::waiting);
@@ -97,7 +95,6 @@ TEST(ConversationTest, AnUnlockIsTheSeedTheModulesKeyAndTheGatedRead)
     EXPECT_EQ(replies[0], (Bytes{0x62, 0xD2, 0x10, 0x4B, 0x2D}));
     EXPECT_EQ(b.v->report.requests, 1u);
 
-    /* the level stays open: a second word sends nothing */
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x03));
     const size_t out = b.sent.size();
     b.until_word_ended(4);
@@ -108,11 +105,9 @@ TEST(ConversationTest, AnUnlockIsTheSeedTheModulesKeyAndTheGatedRead)
               0u);
 }
 
-/* A wrong key is one failed attempt with its code, and the level's delay
- * refuses the next word with what is left of it, sending nothing */
-TEST(ConversationTest, AWrongKeyCountsAndItsDelayRefusesTheNextWord)
+CASE_ROW(unlock_seed2, a_wrong_key_counts_and_its_delay_refuses_the_next_word,
+         b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.guest.wrong_key = true;
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
@@ -138,9 +133,9 @@ TEST(ConversationTest, AWrongKeyCountsAndItsDelayRefusesTheNextWord)
     }
 }
 
-/* Every end of a key that was offered but 67 counts: unanswered, and a
- * write that failed (it may have reached the module) */
-TEST(ConversationTest, AKeyUnansweredOrUnsentCountsOneFailure)
+CASE_ROWS(unlock_seed, case_rows::None);
+
+CASE_ROW(unlock_seed, a_key_unanswered_or_unsent_counts_one_failure, no_fixture)
 {
     for (const bool unsent : {false, true}) {
         SCOPED_TRACE(unsent ? "unsent" : "unanswered");
@@ -155,11 +150,8 @@ TEST(ConversationTest, AKeyUnansweredOrUnsentCountsOneFailure)
     }
 }
 
-/* The module's time is bounded by its window: a key computed after the
- * window closed never touches the bus, and nothing is counted */
-TEST(ConversationTest, AKeyPastItsWindowNeverGoesAndCountsNothing)
+CASE_ROW(unlock_seed2, a_key_past_its_window_never_goes_and_counts_nothing, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.guest.on_seed = [&b] { b.now += 1500 * kMs; };
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
@@ -173,11 +165,8 @@ TEST(ConversationTest, AKeyPastItsWindowNeverGoesAndCountsNothing)
               std::vector<Bytes>{unlock_end(0x01, ECUIO_GUEST_ENDED)});
 }
 
-/* A key's window closed before the step that offers it (the link's
- * windows ended, the session left, the step itself late) is the
- * session's doing, not the module's: the attempt ends with nothing
- * counted and the module talks on */
-TEST(ConversationTest, AKeyWhoseWindowClosedBeforeItsStepEndsTheAttempt)
+CASE_ROW(unlock_seed,
+         a_key_whose_window_closed_before_its_step_ends_the_attempt, no_fixture)
 {
     for (int cause = 0; cause < 3; ++cause) {
         SCOPED_TRACE(cause);
@@ -209,10 +198,8 @@ TEST(ConversationTest, AKeyWhoseWindowClosedBeforeItsStepEndsTheAttempt)
     }
 }
 
-/* A key the door refuses while its window is open is fault window */
-TEST(ConversationTest, AKeyTheDoorRefusesInsideItsWindowIsAFault)
+CASE_ROW(unlock_seed2, a_key_the_door_refuses_inside_its_window_is_a_fault, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
     b.e->chans[0].key.seed = 0x03; /* the window is another seed's */
@@ -227,11 +214,8 @@ TEST(ConversationTest, AKeyTheDoorRefusesInsideItsWindowIsAFault)
     EXPECT_EQ(b.lvl(0x01).failed, 0u);
 }
 
-/* A seed of zeroes is the level open already: no key goes, the window
- * ends, nothing is counted */
-TEST(ConversationTest, ASeedOfZeroesUnlocksWithNoKey)
+CASE_ROW(unlock_seed2, a_seed_of_zeroes_unlocks_with_no_key, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.ecu.security.unlocked = 0x01;
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
@@ -244,11 +228,8 @@ TEST(ConversationTest, ASeedOfZeroesUnlocksWithNoKey)
     EXPECT_TRUE(b.guest.of_kind(ECUIO_GUEST_SEED).empty());
 }
 
-/* A seed refused ends the attempt with nothing counted; 7F 27 37 (the
- * module's own delay) starts the level's delay */
-TEST(ConversationTest, ASeedRefusedCountsNothing)
+CASE_ROW(unlock_seed2, a_seed_refused_counts_nothing, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.ecu.security.delayed = true;
     b.ecu.security.delay_until_us = INT64_MAX;
@@ -262,12 +243,10 @@ TEST(ConversationTest, ASeedRefusedCountsNothing)
               std::vector<Bytes>{unlock_end(0x01, ECUIO_GUEST_ENDED, 0x37)});
 }
 
-/* The session entered again locks the level: after an unlock, the gated
- * read is refused once more; mid-attempt, a key lost with the session is
- * one failure */
-TEST(ConversationTest, ASessionEnteredAgainLocksTheLevel)
+CASE_ROWS(seed_waiting2, Bench);
+
+CASE_ROW(seed_waiting2, a_session_entered_again_locks_the_level, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     b.until_word_ended();
@@ -297,12 +276,8 @@ TEST(ConversationTest, ASessionEnteredAgainLocksTheLevel)
     EXPECT_EQ(k.e->chans[0].session_lost, 1u);
 }
 
-/* A session lost while the word's seed waits its turn ends the attempt and
- * takes the seed back: none goes for it, so no answer to it (a 36 or 37)
- * goes untold, and the next word's seed is the only one */
-TEST(ConversationTest, ASeedWaitingWhenTheSessionIsLostNeverGoes)
+CASE_ROW(seed_waiting2, a_seed_waiting_when_the_session_is_lost_never_goes, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
@@ -320,10 +295,10 @@ TEST(ConversationTest, ASeedWaitingWhenTheSessionIsLostNeverGoes)
     EXPECT_EQ(heard(b, {0x27, 0x01}), 1u);
 }
 
-/* A seed on the wire when the session is lost (a link's recovery asks
- * 10 03 again) and then refused 36 or 37 still starts the level's delay:
- * the next word's seed waits it out, and nothing more is counted */
-TEST(ConversationTest, ASeedRefusedAfterItsSessionWasLostStartsTheDelay)
+CASE_ROWS(seed_waiting, case_rows::None);
+
+CASE_ROW(seed_waiting,
+         a_seed_refused_after_its_session_was_lost_starts_the_delay, no_fixture)
 {
     for (const uint8_t nrc : {uint8_t{0x36}, uint8_t{0x37}}) {
         Bench b;
@@ -354,11 +329,9 @@ TEST(ConversationTest, ASeedRefusedAfterItsSessionWasLostStartsTheDelay)
     }
 }
 
-/* The module's own request waiting as the session lapses still goes, in
- * the session entered again, and its reply reaches the module */
-TEST(ConversationTest, AModulesRequestWaitingWhenTheSessionIsLostStillGoes)
+CASE_ROW(seed_waiting2,
+         a_modules_request_waiting_when_the_session_is_lost_still_goes, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes read = {0x22, 0xD3, 0x00};
     b.guest.requests.push_back(read);
@@ -370,11 +343,8 @@ TEST(ConversationTest, AModulesRequestWaitingWhenTheSessionIsLostStillGoes)
     EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_REPLY).size(), 1u);
 }
 
-/* The engine giving a loss back (a refusal that was the request's own)
- * is no loss: a level unlocked since stays open */
-TEST(ConversationTest, ALossGivenBackLeavesTheLevelOpen)
+CASE_ROW(seed_waiting2, a_loss_given_back_leaves_the_level_open, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.lose_on = kRow;
     for (int i = 0; i < 10 && !b.lose_on.empty(); ++i) {
@@ -396,12 +366,8 @@ TEST(ConversationTest, ALossGivenBackLeavesTheLevelOpen)
     EXPECT_EQ(b.v->report.unlock, conv_unlock::lost);
 }
 
-/* A fault while the seed's talk is offered or out lets the talk go: an
- * offered seed never reaches the bus, one out is taken at its settle,
- * and the channel's talk is free for the next offer either way */
-TEST(ConversationTest, AFaultLetsTheChannelsTalkGo)
+CASE_ROW(unlock_seed2, a_fault_lets_the_channels_talk_go, offered)
 {
-    Bench offered;
     ASSERT_NO_FATAL_FAILURE(offered.start());
     offered.guest.fault_kind = ECUIO_GUEST_UNLOCK;
     offered.guest.accept_fault = ecuio_guest_fault::trap;
@@ -436,10 +402,8 @@ TEST(ConversationTest, AFaultLetsTheChannelsTalkGo)
     EXPECT_EQ(out.guest.of_kind(ECUIO_GUEST_SEED).size(), 0u);
 }
 
-/* A session abandoned counts no loss: the level is locked all the same */
-TEST(ConversationTest, ASessionLeftWithoutALossLocksTheLevel)
+CASE_ROW(seed_waiting2, a_session_left_without_a_loss_locks_the_level, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     b.until_word_ended();
@@ -452,11 +416,14 @@ TEST(ConversationTest, ASessionLeftWithoutALossLocksTheLevel)
     EXPECT_EQ(b.v->report.unlock, conv_unlock::lost);
 }
 
-/* One word is one attempt: a second while the first runs is busy, and the
- * first goes on to its end */
-TEST(ConversationTest, AWordWhileAnAttemptRunsIsBusy)
+TEST(ConversationTest, ASeedWaitingWhenTheSessionIsLostNeverGoes)
 {
-    Bench b;
+    CASE_ROWS_RUN(seed_waiting);
+    CASE_ROWS_RUN(seed_waiting2);
+}
+
+CASE_ROW(unlock_seed2, a_word_while_an_attempt_runs_is_busy, b)
+{
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x03));
     EXPECT_FALSE(ecuio_conversation_unlock(b.v.get(), 0x01)); /* one waits */
@@ -477,11 +444,8 @@ TEST(ConversationTest, AWordWhileAnAttemptRunsIsBusy)
     EXPECT_EQ(heard(b, {0x27, 0x01}), 0u);
 }
 
-/* The word waits for the module's own request to settle; the seed and its
- * key then go together */
-TEST(ConversationTest, AWordWaitsForTheModulesOwnRequest)
+CASE_ROW(unlock_seed2, a_word_waits_for_the_modules_own_request, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes read = {0x22, 0xD3, 0x00};
     b.guest.requests.push_back(read);
@@ -499,12 +463,9 @@ TEST(ConversationTest, AWordWaitsForTheModulesOwnRequest)
     EXPECT_EQ(b.guest.accepted[1].kind, ECUIO_GUEST_SEED);
 }
 
-/* The word's refusals send nothing: a level the module doesn't declare,
- * and a seed the engine won't take while a functional channel has a
- * session */
-TEST(ConversationTest, AWordForNoLevelOrWithAFunctionalSessionSendsNothing)
+CASE_ROW(unlock_seed2,
+         a_word_for_no_level_or_with_a_functional_session_sends_nothing, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x05));
     b.until_word_ended(4);
@@ -528,6 +489,12 @@ TEST(ConversationTest, AWordForNoLevelOrWithAFunctionalSessionSendsNothing)
     EXPECT_EQ(v->report.words_ended, 1u);
     EXPECT_FALSE(e->chans[0].talk.offered);
     EXPECT_EQ(v->access.at, ecuio_security::phase::idle);
+}
+
+TEST(ConversationTest, AnUnlockIsTheSeedTheModulesKeyAndTheGatedRead)
+{
+    CASE_ROWS_RUN(unlock_seed);
+    CASE_ROWS_RUN(unlock_seed2);
 }
 
 /* Two modules' conversations share only an unlock's rejoin: one's
@@ -631,3 +598,5 @@ TEST(ConversationTest, TwoModulesConversationsShareOnlyTheRejoin)
         << "a second level of an open module brings nothing back";
     EXPECT_EQ(e->requests[1].dropped, ECUIO_DROP_ACCESS) << "7F stays out";
 }
+
+} // namespace

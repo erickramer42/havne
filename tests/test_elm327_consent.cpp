@@ -7,6 +7,7 @@
 // an adapter set up to listen at attach is probed and set up again at
 // start once a consent made the session ask.
 
+#include "case_rows.h"
 #include "test_elm327_support.h"
 
 #include "conversation_session_support.h"
@@ -72,9 +73,9 @@ size_t index_of(const std::vector<std::string>& v, const std::string& what,
     return static_cast<size_t>(at - v.begin());
 }
 
-} // namespace
+CASE_ROWS(wire_log, fake_elm327::installed);
 
-TEST_F(Elm327SessionTest, TheWireLogNamesAConsentAppliedAtStart)
+CASE_ROW(wire_log, the_wire_log_names_a_consent_applied_at_start, fixture)
 {
     Registered r(made3());
     ASSERT_NE(r.plugin, nullptr);
@@ -88,7 +89,7 @@ TEST_F(Elm327SessionTest, TheWireLogNamesAConsentAppliedAtStart)
     EXPECT_EQ(log.find("consent withheld"), std::string::npos) << log;
 }
 
-TEST_F(Elm327SessionTest, TheSessionSaysWhetherAPartWantsConsent)
+CASE_ROW(wire_log, the_session_says_whether_a_part_wants_consent, fixture)
 {
     for (const bool consented : {false, true}) {
         Registered r(made3());
@@ -110,10 +111,15 @@ TEST_F(Elm327SessionTest, TheSessionSaysWhetherAPartWantsConsent)
     }
 }
 
-/* Attach set the adapter up to listen (flow control off); the consent
- * applied after it makes the session ask, so start sets it up again
- * before the module's first request */
-TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupSetsTheAdapterUpAgain)
+TEST_F(Elm327SessionTest, TheWireLogNamesAConsentAppliedAtStart)
+{
+    CASE_ROWS_RUN(wire_log);
+}
+
+CASE_ROWS(consent_after, fake_elm327::installed);
+
+CASE_ROW(consent_after,
+         a_consent_after_a_passive_setup_sets_the_adapter_up_again, fixture)
 {
     Registered r(made3(true));
     ASSERT_NE(r.plugin, nullptr);
@@ -138,9 +144,8 @@ TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupSetsTheAdapterUpAgain)
     ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
 }
 
-/* Such a session's start probe runs at start, before the setup again,
- * and its line follows the consent's in the wire log */
-TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupProbesAtStart)
+CASE_ROW(consent_after, a_consent_after_a_passive_setup_probes_at_start,
+         fixture)
 {
     Registered r(made3(true));
     ASSERT_NE(r.plugin, nullptr);
@@ -173,6 +178,11 @@ TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupProbesAtStart)
     EXPECT_NE(log.find("] emissions probe: 1 functional 01 00 in ", consent),
               std::string::npos)
         << log;
+}
+
+TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupProbesAtStart)
+{
+    CASE_ROWS_RUN(consent_after);
 }
 
 /* A passive plugin over two modules: the engine ECU and one the probe
@@ -279,3 +289,5 @@ TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
     EXPECT_EQ(log.find("emissions probe"), std::string::npos) << log;
     EXPECT_EQ(log.find("start's probe"), std::string::npos) << log;
 }
+
+} // namespace

@@ -8,6 +8,7 @@
 // asks once a consent binds; the test door unchanged; the recording's
 // consent line.
 
+#include "case_rows.h"
 #include "conversation_session_support.h"
 #include "core_test_support.h"
 
@@ -53,11 +54,10 @@ ecuio_status_t unlock(ecuio_session_t* s)
     return ecuio_session_security_unlock(s, 0, 0x01, r.generation, nullptr);
 }
 
-} // namespace
+CASE_ROWS(consent_applied, case_rows::None);
 
-/* No consent: nothing binds, the bind says why, the unlock says what is
- * missing, nothing is sent */
-TEST(ConsentSessionTest, NoConsentBindsNothingAndTheUnlockSaysWhy)
+CASE_ROW(consent_applied, no_consent_binds_nothing_and_the_unlock_says_why,
+         no_fixture)
 {
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made3()));
@@ -72,8 +72,9 @@ TEST(ConsentSessionTest, NoConsentBindsNothingAndTheUnlockSaysWhy)
                  "this channel");
 }
 
-/* A record applied: the module binds and unlocks the gated level */
-TEST(ConsentSessionTest, AConsentAppliedBindsAndTheUnlockOpensTheGatedLevel)
+CASE_ROW(consent_applied,
+         a_consent_applied_binds_and_the_unlock_opens_the_gated_level,
+         no_fixture)
 {
     Store store("consent-session-binds.json");
     Bound b;
@@ -106,7 +107,8 @@ TEST(ConsentSessionTest, AConsentAppliedBindsAndTheUnlockOpensTheGatedLevel)
     EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
 }
 
-TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
+CASE_ROW(consent_applied, apply_refuses_what_is_not_this_plugins_consent,
+         no_fixture)
 {
     Store store("consent-session-refuses.json");
     Bound b;
@@ -114,13 +116,11 @@ TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
     const std::string print = print_of(b.plugin.get());
     ecuio_session_t* s = b.session.get();
 
-    /* No record */
     EXPECT_EQ(ecuio_session_apply_consent(s, store.store, bytes_of(print)),
               ECUIO_ERR_CONSENT_REQUIRED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the consent store holds no consent to plugin talker 1.2.0");
 
-    /* Another plugin's fingerprint, though the store holds it */
     conversation_test::Made other = made3();
     other.group.budget = "1000";
     const conversation_test::Plugin p2 =
@@ -133,7 +133,6 @@ TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the fingerprint isn't plugin talker 1.2.0's");
 
-    /* After start */
     ASSERT_EQ(ecuio_consent_store_give(store.store, b.plugin.get(), kUtc),
               ECUIO_OK);
     s->started = true;
@@ -150,7 +149,6 @@ TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
     EXPECT_EQ(ecuio_session_apply_consent(s, store.store, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* A format 2 plugin names no publisher: no consent can name it */
     Bound two;
     ASSERT_NO_FATAL_FAILURE(make_session(&two, made()));
     EXPECT_EQ(ecuio_session_apply_consent(two.session.get(), store.store,
@@ -161,14 +159,12 @@ TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
                  "plugin talker's conversation part isn't in use: not "
                  "enabled");
 
-    /* A session over no plugin's set */
     ecuio_session_t* plain = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://x", &plain), ECUIO_OK);
     EXPECT_EQ(ecuio_session_apply_consent(plain, store.store, bytes_of(print)),
               ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_session_destroy(plain);
 
-    /* mock:// takes the consent and still binds nothing */
     Bound mock;
     ASSERT_NO_FATAL_FAILURE(make_session(&mock, made3(), "mock://x"));
     ASSERT_EQ(ecuio_session_apply_consent(mock.session.get(), store.store,
@@ -178,9 +174,7 @@ TEST(ConsentSessionTest, ApplyRefusesWhatIsNotThisPluginsConsent)
     EXPECT_EQ(mock.session->talk, nullptr);
 }
 
-/* A session that asked nothing at create asks from start once a consent
- * would bind its module */
-TEST(ConsentSessionTest, AConsentMakesAPassiveSessionAsk)
+CASE_ROW(consent_applied, a_consent_makes_a_passive_session_ask, no_fixture)
 {
     Store store("consent-session-passive.json");
     Bound b;
@@ -201,7 +195,7 @@ TEST(ConsentSessionTest, AConsentMakesAPassiveSessionAsk)
     EXPECT_EQ(none.session->info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
 }
 
-TEST(ConsentSessionTest, OutOfMemoryInAnApplyIsAnswered)
+CASE_ROW(consent_applied, out_of_memory_in_an_apply_is_answered, no_fixture)
 {
     Store store("consent-session-memory.json");
     Bound b;
@@ -218,8 +212,6 @@ TEST(ConsentSessionTest, OutOfMemoryInAnApplyIsAnswered)
     }
     EXPECT_TRUE(b.session->consent_applied);
 }
-
-namespace {
 
 namespace fs = std::filesystem;
 
@@ -269,12 +261,8 @@ std::string recorded_events(Bound& b, const char* name,
     return events;
 }
 
-} // namespace
-
-/* A consented session's header says what was consented to and when,
- * after the conversation line; the reader opens it and a folder export
- * keeps it */
-TEST(ConsentSessionTest, AConsentedSessionsHeaderSaysWhatAndWhen)
+CASE_ROW(consent_applied, a_consented_sessions_header_says_what_and_when,
+         no_fixture)
 {
     Store store("consent-session-header.json");
     Bound b;
@@ -297,8 +285,7 @@ TEST(ConsentSessionTest, AConsentedSessionsHeaderSaysWhatAndWhen)
     EXPECT_NE(copied.find("\n" + line), std::string::npos) << copied;
 }
 
-/* Behind the door, or with no consent, no consent line */
-TEST(ConsentSessionTest, TheDoorWritesNoConsentLine)
+CASE_ROW(consent_applied, the_door_writes_no_consent_line, no_fixture)
 {
     {
         DoorOpen open;
@@ -314,9 +301,8 @@ TEST(ConsentSessionTest, TheDoorWritesNoConsentLine)
               std::string::npos);
 }
 
-/* A recorder attached first has written its header without the consent:
- * apply is refused while it is attached, and taken once it has closed */
-TEST(ConsentSessionTest, ApplyIsRefusedWhileARecorderIsAttached)
+CASE_ROW(consent_applied, apply_is_refused_while_a_recorder_is_attached,
+         no_fixture)
 {
     Store store("consent-session-recorder.json");
     Bound b;
@@ -350,7 +336,8 @@ TEST(ConsentSessionTest, ApplyIsRefusedWhileARecorderIsAttached)
               std::string::npos);
 }
 
-TEST(ConsentSessionTest, TheSessionSaysWhetherAPartWantsConsent)
+CASE_ROW(consent_applied, the_session_says_whether_a_part_wants_consent,
+         no_fixture)
 {
     using conversation_session::wants_consent;
     Store store("consent-session-wants.json");
@@ -394,6 +381,11 @@ TEST(ConsentSessionTest, TheSessionSaysWhetherAPartWantsConsent)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+TEST(ConsentSessionTest, AConsentAppliedBindsAndTheUnlockOpensTheGatedLevel)
+{
+    CASE_ROWS_RUN(consent_applied);
+}
+
 /* A data plugin of format 3 that declares its second module extended */
 conversation_test::Made declaring()
 {
@@ -416,7 +408,11 @@ uint32_t channel_of(const ecuio_session_t* s, uint32_t rx)
     return UINT32_MAX;
 }
 
-TEST(ConsentSessionTest, AConsentToTheDeclaringPluginAllowsItsModulesSession)
+CASE_ROWS(consent_own, case_rows::None);
+
+CASE_ROW(consent_own,
+         a_consent_to_the_declaring_plugin_allows_its_modules_session,
+         no_fixture)
 {
     Store store("consent-session-declared.json");
     Bound b;
@@ -481,7 +477,8 @@ TEST(ConsentSessionTest, AConsentToTheDeclaringPluginAllowsItsModulesSession)
     EXPECT_FALSE(s->consent_applied) << "no conversation was consented to";
 }
 
-TEST(ConsentSessionTest, AConsentToAnOwnFilesBytesAllowsItsModulesSession)
+CASE_ROW(consent_own,
+         a_consent_to_an_own_files_bytes_allows_its_modules_session, no_fixture)
 {
     const std::string text =
         R"({"havne_signals": 1, "name": "Own declared", "source": {"name": "t"},)"
@@ -519,3 +516,10 @@ TEST(ConsentSessionTest, AConsentToAnOwnFilesBytesAllowsItsModulesSession)
     EXPECT_EQ(ecuio_profile_unregister("user.own-declared"), ECUIO_OK);
     ecuio_signal_file_free(f);
 }
+
+TEST(ConsentSessionTest, AConsentToAnOwnFilesBytesAllowsItsModulesSession)
+{
+    CASE_ROWS_RUN(consent_own);
+}
+
+} // namespace

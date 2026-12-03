@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "case_rows.h"
 #include "plugin_conversation_support.h"
 
 /* test_core.cpp's, over tests/new_counter.h */
@@ -212,7 +213,9 @@ void expect_the_default(const ecuio_plugin_t* p)
     EXPECT_EQ(d.role, ECUIO_DUMP_ROLE_SOFTWARE);
 }
 
-TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
+CASE_ROWS(plan_reads, case_rows::None);
+
+CASE_ROW(plan_reads, a_plan_reads_back_packed_and_from_a_folder, no_fixture)
 {
     const Made m = made();
     ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
@@ -225,7 +228,7 @@ TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
     expect_the_default(folder.get());
 }
 
-TEST(PluginOperationTest, TheGettersCheckTheirArguments)
+CASE_ROW(plan_reads, the_getters_check_their_arguments, no_fixture)
 {
     const Plugin p = load_packed(made().json());
     ASSERT_NE(p, nullptr);
@@ -254,7 +257,6 @@ TEST(PluginOperationTest, TheGettersCheckTheirArguments)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_operation_ident(p.get(), 0, 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
-    /* At or past each count, and a struct too small: out untouched */
     EXPECT_EQ(ecuio_plugin_operation(p.get(), 1, &o),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_operation_step(p.get(), 1, 0, &s),
@@ -278,7 +280,6 @@ TEST(PluginOperationTest, TheGettersCheckTheirArguments)
     EXPECT_EQ(s.kind, 0xA5A5A5A5u);
     EXPECT_EQ(d.did, 0xA5A5A5A5u);
 
-    /* A plugin without the tier has no operation */
     const Plugin plain = load_packed(Made().json());
     ASSERT_NE(plain, nullptr);
     count = 99;
@@ -289,7 +290,7 @@ TEST(PluginOperationTest, TheGettersCheckTheirArguments)
               ECUIO_ERR_INVALID_ARGUMENT);
 }
 
-TEST(PluginOperationTest, TheTierItsGroupAndItsFormatGoTogether)
+CASE_ROW(plan_reads, the_tier_its_group_and_its_format_go_together, no_fixture)
 {
     Made m = made();
     m.operations.clear();
@@ -306,7 +307,6 @@ TEST(PluginOperationTest, TheTierItsGroupAndItsFormatGoTogether)
     m.tiers = R"(["data", "conversation"])";
     EXPECT_EQ(why(m), "\"operations\" is format 3's: its manifest starts with "
                       "\"havne_plugin\": 3");
-    /* Without the conversation tier a plan has no ECU and no unlock */
     m = made();
     m.tiers = R"(["data", "operation"])";
     m.has_group = false;
@@ -320,9 +320,8 @@ TEST(PluginOperationTest, TheTierItsGroupAndItsFormatGoTogether)
     EXPECT_EQ(why(m), "\"operations\" lists 1 to 8");
 }
 
-TEST(PluginOperationTest, EachCountsBoundIsHeld)
+CASE_ROW(plan_reads, each_counts_bound_is_held, no_fixture)
 {
-    /* 8 operations, and one more */
     std::string list;
     for (int i = 0; i < 9; ++i) {
         Op op;
@@ -335,7 +334,6 @@ TEST(PluginOperationTest, EachCountsBoundIsHeld)
     }
     EXPECT_EQ(why(made("[" + list + "]")), "\"operations\" lists 1 to 8");
 
-    /* 64 steps, and one more */
     std::string steps;
     for (int i = 0; i < 65; ++i) {
         char address[16];
@@ -359,7 +357,6 @@ TEST(PluginOperationTest, EachCountsBoundIsHeld)
     op.steps = "[]";
     EXPECT_EQ(why(op), "an operation's steps lists 1 to 64");
 
-    /* 8 identification DIDs, and one more */
     std::string ident;
     for (int i = 0; i < 9; ++i) {
         if (i == 8) {
@@ -375,16 +372,16 @@ TEST(PluginOperationTest, EachCountsBoundIsHeld)
     op = Op();
     op.ident = "[" + ident + "]";
     EXPECT_EQ(why(op), "an operation's ident lists more than 8");
-    /* None at all is a plan too */
     op.ident.clear();
     const Plugin none = load_packed(made(op).json());
     ASSERT_NE(none, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(operation_of(none.get(), 0).ident_count, 0u);
 }
 
-TEST(PluginOperationTest, EachOperationRuleRefusesInItsWords)
+CASE_ROWS(plan_reads2, Op);
+
+CASE_ROW(plan_reads2, each_operation_rule_refuses_in_its_words, op)
 {
-    Op op;
     op.extra = ", \"class\": \"read\"";
     EXPECT_EQ(why(op), "unknown key 'class' in an operation")
         << "the class is derived, never declared";
@@ -424,11 +421,9 @@ TEST(PluginOperationTest, EachOperationRuleRefusesInItsWords)
                   std::string::npos)
             << key << ": " << why(op);
     }
-    /* Two of one id */
     EXPECT_EQ(why(made("[" + Op().json() + ", " + Op().json() + "]")),
               "operation 'dump-calibration' is given twice");
 
-    /* The identification */
     op = Op();
     op.ident = R"([{"did": "D220", "role": "serial"}])";
     EXPECT_EQ(why(op), "an identification's role 'serial' isn't one of "
@@ -447,9 +442,8 @@ TEST(PluginOperationTest, EachOperationRuleRefusesInItsWords)
                       "conversation's services");
 }
 
-TEST(PluginOperationTest, EachStepRuleRefusesInItsWords)
+CASE_ROW(plan_reads, each_step_rule_refuses_in_its_words, no_fixture)
 {
-    /* A kind a later Havne runs is refused by its name */
     for (const char* kind : {"reset", "write"}) {
         EXPECT_EQ(step_why(read_with("step", std::string("\"") + kind + "\"")),
                   std::string("step '") + kind +
@@ -486,7 +480,6 @@ TEST(PluginOperationTest, EachStepRuleRefusesInItsWords)
                   std::string::npos)
             << key << ": " << step_why(read_with(key, ""));
     }
-    /* Each number fits the bytes that carry it */
     EXPECT_EQ(step_why(read_with("address_bytes", "2")),
               "step 'calibration': its last address doesn't fit its "
               "address_bytes");
@@ -496,7 +489,6 @@ TEST(PluginOperationTest, EachStepRuleRefusesInItsWords)
               "step 'calibration': its last address doesn't fit its "
               "address_bytes")
         << "past the 32-bit addresses";
-    /* A read takes no dfi, an upload no chunk and no dfi but 00 */
     std::string s = kRead;
     s.insert(s.size() - 1, ", \"dfi\": \"00\"");
     EXPECT_EQ(step_why(s), "step 'calibration' is a read, which takes no "
@@ -518,7 +510,6 @@ TEST(PluginOperationTest, EachStepRuleRefusesInItsWords)
     s.insert(s.size() - 1, ", \"length\": 1");
     EXPECT_EQ(step_why(s), "unknown key 'length' in a step");
 
-    /* Two steps of one name, and two that share an address */
     Op op;
     op.steps = std::string("[") + kRead + ", " + kRead + "]";
     EXPECT_EQ(why(op), "step 'calibration' is given twice");
@@ -533,8 +524,8 @@ TEST(PluginOperationTest, EachStepRuleRefusesInItsWords)
         << "end to start is no overlap: " << ecuio_last_error_detail();
 }
 
-/* The steps' bytes add to at most what a copy holds */
-TEST(PluginOperationTest, AProgrammingPlanNamesHowItsSessionIsLeft)
+CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
+         no_fixture)
 {
     const auto programming = [](std::string step) {
         const std::string from = "\"session\": \"extended\"";
@@ -581,9 +572,8 @@ TEST(PluginOperationTest, AProgrammingPlanNamesHowItsSessionIsLeft)
                              "names none");
 }
 
-TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
+CASE_ROW(plan_reads2, a_plans_waits_read_back_in_their_bounds, op)
 {
-    Op op;
     op.steps = "[" + std::string(kRead) + "]";
     const std::string from = "\"session\": \"extended\"";
     op.steps.replace(op.steps.find(from), from.size(),
@@ -643,7 +633,7 @@ TEST(PluginOperationTest, APlansWaitsReadBackInTheirBounds)
     }
 }
 
-TEST(PluginOperationTest, APlansImageFitsACopy)
+CASE_ROW(plan_reads, a_plans_image_fits_a_copy, no_fixture)
 {
     const auto step = [](const char* name, const char* address,
                          uint64_t bytes) {
@@ -692,13 +682,8 @@ TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
     EXPECT_GT(refused, 50u) << "a load allocates";
 }
 
-} // namespace
-
-/* A plan's closing steps read back in their order; a routine goes to the
- * plan's module before the leave, the clears after it */
-TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
+CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
 {
-    Op op;
     op.extra = R"(, "closing_settle_ms": 16000,)"
                R"( "closing": [{"request": "31 01 FF 02"},)"
                R"( {"request": "04", "functional": true},)"
@@ -832,3 +817,11 @@ TEST(PluginOperationTest, APlansClosingStepsReadBackAndAreJudged)
         R"(, "closing_settle_ms": 60001, "closing": [{"request": "04"}])";
     EXPECT_NE(why(op).find("closing_settle_ms"), std::string::npos);
 }
+
+TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
+{
+    CASE_ROWS_RUN(plan_reads);
+    CASE_ROWS_RUN(plan_reads2);
+}
+
+} // namespace

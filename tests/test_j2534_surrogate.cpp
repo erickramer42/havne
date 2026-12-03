@@ -393,7 +393,7 @@ TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-/* A mid-session vendor call that outlives the client's 3s transact
+/* A mid-session vendor call that outlives the client's transact
  * timeout leaves its response in flight. The NEXT request must
  * recover (consume the stale response), not desync against it.
  * Without that, this second, valid ioctl fails on a request-ID
@@ -402,16 +402,17 @@ TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
  * restored before any later test spawns. */
 TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
 {
-    SetEnvironmentVariableA("ECUIO_FAKE_IOCTL_DELAY_MS", "3500");
+    SetEnvironmentVariableA("ECUIO_FAKE_IOCTL_DELAY_MS", "3000");
     ecuio_j2534_sur_handle_t* h = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
     SetEnvironmentVariableA("ECUIO_FAKE_IOCTL_DELAY_MS", nullptr);
+    ecuio_j2534_sur_set_transact_ms(h, 2000);
 
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-    /* Vendor ioctl sleeps 3.5s: 0.5s past the 3s transact timeout:
-     * parent gives up at ~3s, response lands at ~3.5s. */
+    /* The ioctl sleeps 3 s: the parent gives up at 2 s, the response lands
+     * at 3 s. */
     unsigned char out[8] = {};
     uint32_t out_len = 0;
     EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
