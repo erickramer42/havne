@@ -28,6 +28,11 @@ case "$1 $2" in
     m="$f/merger"
     git -C "$m" fetch -q origin main "refs/pull/$3/head:refs/pr/$3" || exit 1
     git -C "$m" reset -q --hard origin/main
+    if [ -f "$f/push_before_merge" ]; then
+        rm "$f/push_before_merge"
+        git -C "$m" commit -q --allow-empty -m "someone else's"
+        git -C "$m" push -q origin HEAD:main
+    fi
     git -C "$m" merge -q --squash "refs/pr/$3" >/dev/null || exit 1
     git -C "$m" commit -q -m "$(cat "$f/pr/$3/title") (#$3)" || exit 1
     git -C "$m" push -q origin HEAD:main || exit 1
@@ -40,7 +45,16 @@ case "$1 $2" in
     fi ;;
 "run list") cat "$f/runs" 2>/dev/null ;;
 "run view") cat "$f/jobs" 2>/dev/null ;;
-"api -X"|"workflow run") ;;
+"pr list")
+    for d in "$f"/pr/*; do
+        [ "$(cat "$d/state")" != OPEN ] || echo "${d##*/} $(cat "$d/headRefOid")"
+    done ;;
+"api repos/"*)
+    sha=${2#*commits/}
+    line=$(grep "^api -X POST repos/{owner}/{repo}/statuses/${sha%/status} " "$f/log" | tail -1)
+    [ -z "$line" ] || echo "$(sed -n 's/.* -f state=\([^ ]*\) .*/\1/p' <<<"$line") ${line##* -f description=}" ;;
+"api -X") [ ! -f "$f/post_errors" ] || [[ "$*" != *state=success* ]] || exit 1 ;;
+"workflow run") ;;
 *) exit 9 ;;
 esac
 """
@@ -237,10 +251,14 @@ def land_lands(w):
     built(w, stacked=True, labels="abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
-    w.flag("jobs", "success core-and-tests\nsuccess core-sanitizers (1/2)\nskipped fuzz\n")
-    rc, out = w.train("land", "train/%s-1" % DAY)
-    expect(rc == 1 and "fuzz did not pass" in out and posted(w) == [],
-           "an abi PR needs every job to have run", out)
+    for jobs in ("success core-and-tests\nsuccess core-sanitizers (1/2)\n"
+                 "success fuzz-extra\nsuccess macos-build (1/2)\n",
+                 "success core-and-tests\nsuccess core-sanitizers (1/2)\nsuccess fuzz\n"
+                 "success macos-build (1/2)\nfailure macos-build (2/2)\n"):
+        w.flag("jobs", jobs)
+        rc, out = w.train("land", "train/%s-1" % DAY)
+        expect(rc == 1 and "did not pass in every leg" in out and posted(w) == [],
+               "an abi PR needs every leg of every job to pass", out)
     w.flag("jobs", "success core-and-tests\nsuccess core-sanitizers (1/2)\nsuccess fuzz\n"
            "success macos-build (1/2)\n")
     w.flag("slow_commit")
@@ -271,6 +289,28 @@ def land_main_moved_between(w):
     expect(merges(w) == ["1"] and len(posted(w)) == 1, "nothing is posted after main moved")
 
 
+def land_main_moved_under_merge(w):
+    built(w)
+    w.run_is("completed/success")
+    w.flag("push_before_merge")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 1 and "#1 landed on a main that moved under its merge" in out,
+           "land stops when main moved under a merge", out)
+    expect(merges(w) == ["1"] and posted(w) == [head_of(w, 1)], "nothing more is posted or merged")
+
+
+def sweep_sets_back(w):
+    built(w)
+    w.flag("log", "api -X POST repos/{owner}/{repo}/statuses/%s -f state=success -f context=ci-result "
+           "-f description=train/%s-9\n" % (head_of(w, 2), DAY))
+    rc, out = w.train("status")
+    expect(rc == 0 and "swept #2: ci-result from train/%s-9 set to failure" % DAY in out,
+           "status sets a left pass back to failure", out)
+    expect(posted(w, "failure") == [head_of(w, 2)], "on that head alone", "\n".join(w.log()))
+    rc, out = w.train("status")
+    expect("swept" not in out and len(posted(w, "failure")) == 1, "a swept head stays swept", out)
+
+
 def land_base_elsewhere(w):
     built(w)
     w.run_is("completed/success")
@@ -289,10 +329,17 @@ def land_merge_fails(w):
     expect(rc == 2 and "#1's merge failed" in out, "a failed merge stops the train", out)
     expect(posted(w, "failure") == [head_of(w, 1)], "its ci-result is set back to failure",
            "\n".join(w.log()))
+    os.remove(os.path.join(w.fake, "merge_fails"))
+    w.flag("post_errors")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "can't post ci-result on #1's head" in out, "a post gh reports failed stops", out)
+    expect(posted(w, "failure") == [head_of(w, 1)] * 2, "and is set back to failure too",
+           "\n".join(w.log()))
 
 
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
-         land_main_moved_between, land_base_elsewhere, land_merge_fails]
+         land_main_moved_between, land_main_moved_under_merge, sweep_sets_back, land_base_elsewhere,
+         land_merge_fails]
 
 
 def run_case(case, bash):
