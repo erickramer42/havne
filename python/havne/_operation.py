@@ -171,7 +171,11 @@ class _Run:
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
              may_clear=False, clear_caused=False):
-        """Starts a dump plan into folder; returns its Operation"""
+        """Starts a dump plan into folder; returns its Operation. clear_caused=True
+        allows clearing whole each module where the run set a code, once its
+        codes are recorded: every stored code and freeze frame goes and its
+        emissions readiness monitors start over (flash, restore and recover
+        take it too)"""
         q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear,
                                        clear_caused))
         check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),

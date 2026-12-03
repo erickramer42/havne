@@ -169,7 +169,7 @@ Rectangle {
             objectName: "operationClearCaused"
             visible: !root.running
             Layout.fillWidth: true
-            text: qsTr("Clear the trouble codes this run sets: each module with a new code has all its stored codes cleared, after they are recorded")
+            text: qsTr("Clear the trouble codes this run sets: each module with a new code, once its codes are recorded, has every stored code and freeze frame cleared and its emissions readiness monitors start over")
         }
         Label {
             textFormat: Text.PlainText

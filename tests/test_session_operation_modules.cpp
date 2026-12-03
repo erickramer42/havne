@@ -852,10 +852,13 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         uint32_t n = 1;
     };
     const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
-    Bytes many = {0x59, 0x02, 0xFF};
-    for (uint8_t i = 0; i < 17; ++i) {
-        many.insert(many.end(), {0xC1, static_cast<uint8_t>(0x21 + i), 0x87, 9});
+    Bytes old = {0x59, 0x02, 0xFF};
+    for (uint8_t i = 0; i < 15; ++i) {
+        old.insert(old.end(), {0xC1, static_cast<uint8_t>(0x22 + i), 0x87, 9});
     }
+    Bytes many = {0x59, 0x02, 0xFF, 0xC1, 0x21, 0x87, 9};
+    many.insert(many.end(), old.begin() + 3, old.end());
+    many.insert(many.end(), {0xC1, 0x31, 0x87, 9});
     const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
     const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
     const Row rows[] = {
@@ -874,9 +877,11 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::own_silent, "R", ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
          ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
          "codes the run caused: not read after: 7E8"},
-        {kind::many, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole,
-         caused | ECUIO_OPERATION_CHECK_CODES_UNREAD, false,
-         "codes the run caused: 16 cleared; not judged: 608", 17},
+        {kind::many, "RR", ECUIO_OPERATION_CODE_LEFT, 0,
+         left | ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         "codes the run caused: left: 608 U0121-87; not judged, so not "
+         "cleared: 608",
+         2},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -886,7 +891,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         b.beside.resize(1);
         Beside& m = b.beside[0];
         m.sets_again = row.k == kind::left ? 9u : 0u;
-        m.answer = [&b, &m, &many, row](const Bytes& q, Answer* a) {
+        m.answer = [&b, &m, &many, &old, row](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
             if (row.k == kind::silent && after && q == kRead) {
                 return true;
@@ -895,8 +900,8 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 a->frames = {Bytes{0x7F, 0x14, 0x31}};
                 return true;
             }
-            if (row.k == kind::many && m.lost && q == kRead) {
-                a->frames = {many};
+            if (row.k == kind::many && q == kRead) {
+                a->frames = {m.lost ? many : old};
                 return true;
             }
             return false;
