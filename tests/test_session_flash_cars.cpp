@@ -177,6 +177,45 @@ CASE_ROW(one_cars, another_cars_journal_holds_nothing_once_the_vin_is_in, b)
         << "a journal holds no VIN";
 }
 
+CASE_ROW(one_cars, another_cars_unreadable_journal_holds_nothing_either, b)
+{
+    const uint64_t theirs = journal_vehicle_of(kOtherCar);
+    b.journals = true;
+    put_journal(b, "{", theirs);
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_UNREADABLE);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    b.passes(8);
+    EXPECT_EQ(std::string(recovery_of(b).words),
+              kAnother + ecuio_operation::journal_car(theirs) +
+                  "): this car's module isn't held");
+    b.now += 10 * 1000000;
+    b.passes(50);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
+}
+
+CASE_ROW(one_cars, the_vin_picks_its_own_of_two_cars_journals_to_report, b)
+{
+    b.journals = true;
+    put_journal(b, head_for(kOtherCar), writing());
+    journal_head mine = head_for(kThisCar);
+    mine.copy = "mine.havnedump";
+    put_journal(b, mine, writing());
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_UNREADABLE);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    b.passes(8);
+    const ecuio_module_recovery_t r = recovery_of(b);
+    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED) << r.words;
+    EXPECT_EQ(r.flags, ECUIO_RECOVERY_COPY_PINNED);
+    EXPECT_STREQ(r.image, "mine.havnedump");
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "the module is still held";
+}
+
 CASE_ROW(one_cars, the_cars_own_journal_holds_it_with_the_vin_in, b)
 {
     ASSERT_NO_FATAL_FAILURE(held_from_the_start(b, head_for(kThisCar)));

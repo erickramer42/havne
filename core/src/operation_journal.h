@@ -97,6 +97,7 @@ struct journal_view {
     uint64_t another_vehicle = 0;
     bool outdated = false;
     int64_t flashed = 0;
+    int64_t carried = 0;
     uint64_t holders[kJournalHolders] = {};
     uint32_t holder_count = 0;
     bool sticky = false;

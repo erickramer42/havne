@@ -327,6 +327,7 @@ struct ecuio_session {
         uint64_t vehicle[4] = {};
         uint32_t count = 0;
         bool sticky = false;
+        std::vector<ecuio_module_recovery_t> reports;
     };
     journal_holding journal_holders[ECUIO_MAX_CHANNELS] = {};
     /* each module's, under support_mutex */

@@ -533,6 +533,14 @@ struct judging {
     std::string outdated;
 };
 
+void hold(uint64_t vehicle, journal_view* v)
+{
+    if (v->holder_count < kJournalHolders) {
+        v->holders[v->holder_count++] = vehicle;
+    }
+    v->sticky = v->sticky || vehicle == 0 || v->holder_count == kJournalHolders;
+}
+
 void take(entry& e, judging* j, journal_view* v)
 {
     if (j->vehicle != 0 && e.vehicle != 0 && e.vehicle != j->vehicle) {
@@ -543,13 +551,16 @@ void take(entry& e, judging* j, journal_view* v)
         return;
     }
     v->flashed = e.flashed > v->flashed ? e.flashed : v->flashed;
+    if (e.vehicle == j->vehicle || e.vehicle == 0) {
+        v->carried = e.flashed > v->carried ? e.flashed : v->carried;
+    }
     if (e.outdated) {
         v->outdated = true;
         j->outdated = e.why;
     }
     if (e.found == journal_found::failed) {
         v->found = journal_found::failed;
-        v->sticky = true;
+        hold(e.vehicle, v);
         v->record = journal_record{};
         v->why = e.why;
         return;
@@ -557,11 +568,7 @@ void take(entry& e, judging* j, journal_view* v)
     if (e.found != journal_found::unfinished) {
         return;
     }
-    if (v->holder_count < kJournalHolders) {
-        v->holders[v->holder_count++] = e.vehicle;
-    }
-    v->sticky =
-        v->sticky || e.vehicle == 0 || v->holder_count == kJournalHolders;
+    hold(e.vehicle, v);
     if (v->found == journal_found::failed) {
         return;
     }
@@ -687,7 +694,7 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         }
         *view = journal_judge(folder, rx, vehicle);
         folder_ = folder;
-        flashed_ = view->flashed;
+        flashed_ = view->carried;
         unfinished_ = view->found != journal_found::none;
         return true;
     } catch (const std::exception&) {

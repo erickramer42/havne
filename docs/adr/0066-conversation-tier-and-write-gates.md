@@ -3112,18 +3112,26 @@ start.
   bears on it, and two unfinished ones from different cars refuse both
   the flash and the recovery until the VIN tells them apart.
 - **The hold at start** comes before the session's first request, so
-  before any VIN: every unfinished journal at a module's reply ID holds
-  it. The worker judges the hold once the car's VIN is in (from any
-  module), with no file read: a module held only by journals that name
-  other cars is let go and its report says whose they are. A held
+  before any VIN: every unfinished or unreadable journal at a module's
+  reply ID holds it, each for the car its name gives. The start also
+  judges the report each car it names would get. The worker judges the
+  hold once the car's VIN is in (from any module), with no file read: a
+  module held only by journals that name other cars is let go and its
+  report says whose they are; one held by this car's journal keeps the
+  hold and reports that car's judgment. A recovery's start takes the
+  module out of the worker's judgment before it reads the journals and
+  puts it back if the start fails. A held
   module is asked nothing, its VIN included, so a session whose only
   VIN source is the held module stays held; a recovery there is pinned
   as before to the plugin, the plan, the images and the bootloader's
   hardware ids.
 - **The last whole flash** lives in the journal itself: a `done`
   journal's `ended`, and in every journal written after it a
-  `"flashed"` member that carries the second on. A start takes the
-  latest over every journal that bears on it. A journal that carries
+  `"flashed"` member that carries the second on. A start judges a copy
+  by the latest over every journal that bears on it, and carries on
+  only the latest of its own car's journal and of those that name no
+  car, so a session whose VIN is not read makes no other car's last
+  flash every car's. A journal that carries
   one is never removed: a start that fails before its floor, a refused
   attempt mark and a close before the floor leave it `ready`. A journal
   with none is removed there, as nothing began.

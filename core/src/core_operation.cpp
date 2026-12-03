@@ -737,15 +737,18 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     o->restore = restore;
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
+    const uint32_t bit = channel < ECUIO_MAX_CHANNELS ? 1u << channel : 0u;
+    const uint32_t judged =
+        recover ? s->journal_held.fetch_and(~bit) & bit : 0u;
     st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
     st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel) : st;
     if (st != ECUIO_OK) {
+        s->journal_held.fetch_or(judged);
         o->src = ecuio_operation::restore_source{};
         return st;
     }
     checks |= o->src.checks;
     if (recover && channel < ECUIO_MAX_CHANNELS) {
-        s->journal_held.fetch_and(~(1u << channel));
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         s->recovery[channel].attempts = o->attempts;
     }

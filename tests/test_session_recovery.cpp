@@ -661,6 +661,14 @@ CASE_ROW(recovery_writes, a_second_session_cant_write_a_journal_another_holds,
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
+Bench* g_arming = nullptr;
+
+void vin_in_while_armed()
+{
+    identified(*g_arming, "ZZZFAKE11M0000001");
+    g_arming->passes(1);
+}
+
 CASE_ROW(recovery_writes, a_recovery_begun_before_the_vin_is_in_keeps_its_hold,
          no_fixture)
 {
@@ -668,8 +676,11 @@ CASE_ROW(recovery_writes, a_recovery_begun_before_the_vin_is_in_keeps_its_hold,
     j.head.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000002");
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_NO_FATAL_FAILURE(identified(b, "ZZZFAKE11M0000001"));
+    g_arming = &b;
+    ecuio_operation::journal_test_claimed = vin_in_while_armed;
+    const ecuio_status_t st = recover(b);
+    ecuio_operation::journal_test_claimed = nullptr;
+    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
     b.passes(8);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "a module a run took is judged by the run's end, not the VIN";

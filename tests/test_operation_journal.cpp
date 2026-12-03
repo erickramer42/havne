@@ -541,10 +541,11 @@ CASE_ROW(own_restore, the_last_whole_flash_outlives_the_journals_after_it, f)
               last);
 
     ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
-    EXPECT_NE(read_all(journal_path(folder, 0x7E8)).find(kept),
+    EXPECT_EQ(read_all(journal_path(folder, 0x7E8)).find("\"flashed\""),
               std::string::npos)
-        << "a session with no VIN takes every car's last flash for its own";
+        << "a session with no VIN carries no car's last flash into its own";
     j.close(false);
+    EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8, kOther).flashed, 0);
 }
 
 std::string g_claimed_path;
