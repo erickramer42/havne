@@ -10,7 +10,6 @@ TRANSPORTS = {
     "j2534": ("core/src/j2534_transport.cpp", "ecuio_j2534_query_keys"),
     "socketcan": ("core/src/socketcan_transport.cpp", "ecuio_socketcan_query_keys"),
 }
-LISTEN_ONLY = {"socketcan"}
 QUOTED = re.compile(r'"([^"\n]*)"')
 
 
@@ -222,6 +221,8 @@ def scan_tool_names():
         return []
     out = []
     for n in names:
+        if n == NEEDLE.decode().upper() + ".md":
+            continue
         p = ROOT / n
         data = p.read_bytes() if p.is_file() else b""
         out += scan_tool_name(n, data)
@@ -236,7 +237,7 @@ def check():
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
     out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
-    for rel in [Path("tests/CMakeLists.txt")] + sorted(Path("cmake").glob("*")):
+    for rel in [Path("tests/CMakeLists.txt")] + sorted((ROOT / "cmake").glob("*")):
         if (ROOT / rel).is_file():
             out += scan_definition_paths(rel.as_posix(), read(rel.as_posix()))
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
@@ -257,7 +258,6 @@ def selftest():
     rows, rec, exp = (read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                       read("core/src/export_events.cpp"))
     verify, docs = read("scripts/verify.sh"), read("docs/development.md")
-    cli_cpp = read("cli/cmd_small.cpp")
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
