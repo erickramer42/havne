@@ -217,10 +217,6 @@ struct session_run {
     bool closing_silent = false;
     bool closing_unrestarted = false;
     bool closing_burst = false;
-    bool routine_answered = false;
-    bool left_by_routine = false;
-    bool kept_out = false;
-    int64_t kept_last_us = 0;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
     int64_t closing_visit_until_us = 0;
@@ -230,8 +226,12 @@ struct session_run {
     int64_t closing_floor_us = 0;
     int64_t closing_hold_from_us = 0;
     int64_t closing_hold_next_us = 0;
+    int64_t kept_last_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
+    bool routine_answered = false;
+    bool left_by_routine = false;
+    bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;
     uint32_t got_codes[kCodesKept] = {};

@@ -38,7 +38,7 @@ conversation_test::Made made_of(uint32_t beside, const std::string& closing,
     conversation_test::Made m = session_operation::kernel_made(k);
     std::string ecus = R"([{"id": "pcm", "rx": "7E8"})";
     for (uint32_t i = 0; i < beside; ++i) {
-        char rx[8], tx[8];
+        char rx[12], tx[12];
         std::snprintf(rx, sizeof rx, "%X", 0x608u + 0x10u * i);
         std::snprintf(tx, sizeof tx, "%X", 0x600u + 0x10u * i);
         ecus += R"(, {"id": "m)" + std::to_string(i) + R"(", "rx": ")" + rx +
