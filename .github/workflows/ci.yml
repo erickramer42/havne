@@ -1427,7 +1427,7 @@ jobs:
       # discovery must skip.
       - name: Register the fake DLL as a Pass-Thru device
         run: |
-          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\fake_j2534.dll'
+          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\RelWithDebInfo\fake_j2534.dll'
           foreach ($view in '64', '32') {
             reg add "HKLM\SOFTWARE\PassThruSupport.04.04\Havne fake" /v FUNCTIONLIBRARY /t REG_EXPAND_SZ /d $dll /reg:$view /f
             if ($LASTEXITCODE -ne 0) { exit 1 }
