@@ -17,6 +17,7 @@ namespace {
 using engine_talk_test::Bytes;
 using session_operation::Bench;
 using session_operation::request;
+using session_operation::HostPower;
 
 constexpr uint32_t kMay =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_BATTERY_SUPPORT;
@@ -27,26 +28,6 @@ struct WriteClass {
     ~WriteClass() { ecuio_test_operation_write_class(0); }
     WriteClass(const WriteClass&) = delete;
     WriteClass& operator=(const WriteClass&) = delete;
-};
-
-/* The host's power as a case sets it */
-struct HostPower {
-    static inline std::atomic<int> state{1};
-    static inline std::atomic<int> percent{-1};
-    HostPower(int s, int p)
-    {
-        state = s;
-        percent = p;
-        ecuio_test_set_host_power(&read);
-    }
-    ~HostPower() { ecuio_test_set_host_power(nullptr); }
-    HostPower(const HostPower&) = delete;
-    HostPower& operator=(const HostPower&) = delete;
-    static int read(int* out)
-    {
-        *out = percent;
-        return state;
-    }
 };
 
 ecuio_status_t start_write(Bench& b, uint32_t flags = kMay)
@@ -226,7 +207,7 @@ CASE_ROW(write_needs, a_writes_sag_through_the_run_goes_on, fixture)
 CASE_ROW(write_needs, the_hosts_power_stops_a_write_and_warns_a_dump, fixture)
 {
     {
-        const HostPower power(0, 9);
+        const HostPower power(9, 0);
         const WriteClass write;
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
@@ -236,7 +217,7 @@ CASE_ROW(write_needs, the_hosts_power_stops_a_write_and_warns_a_dump, fixture)
         EXPECT_EQ(b.state().generation, 0u);
     }
     {
-        const HostPower power(0, 10);
+        const HostPower power(10, 0);
         const WriteClass write;
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
@@ -246,7 +227,7 @@ CASE_ROW(write_needs, the_hosts_power_stops_a_write_and_warns_a_dump, fixture)
         EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_ON_BATTERY, 0u);
     }
     for (const int state : {0, -1, 1}) {
-        const HostPower power(state, 5);
+        const HostPower power(5, state);
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();

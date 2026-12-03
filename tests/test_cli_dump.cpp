@@ -55,29 +55,19 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
                  "recovered");
     EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_IDENTITY_UNMATCHED + 1),
                  "unknown");
-}
-
-TEST(CliDumpLineTest, ACausedLineNamesItsModuleCodeAndEnd)
-{
-    struct Row {
+    const struct {
         uint32_t outcome, flags;
-        const char* line;
-    };
-    const Row rows[] = {
+        const char* tail;
+    } caused[] = {
         {ECUIO_OPERATION_CODE_CLEARED, ECUIO_OPERATION_CODE_MODULE_CLEARED,
-         R"({"type":"caused","rx":"608","outcome":"cleared",)"
-         R"("code":"U0121-87","module_cleared":true})"},
+         R"(cleared","code":"U0121-87","module_cleared":true})"},
         {ECUIO_OPERATION_CODE_NO_CONSENT, 0,
-         R"({"type":"caused","rx":"608","outcome":"no_consent",)"
-         R"("code":"U0121-87","module_cleared":false})"},
+         R"(no_consent","code":"U0121-87","module_cleared":false})"},
         {ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
-         R"({"type":"caused","rx":"608","outcome":"not_read_after",)"
-         R"("module_cleared":false})"},
-        {99, 0,
-         R"({"type":"caused","rx":"608","outcome":"unknown",)"
-         R"("code":"U0121-87","module_cleared":false})"},
+         R"(not_read_after","module_cleared":false})"},
+        {99, 0, R"(unknown","code":"U0121-87","module_cleared":false})"},
     };
-    for (const Row& row : rows) {
+    for (const auto& row : caused) {
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         c.rx = 0x608;
@@ -87,7 +77,9 @@ TEST(CliDumpLineTest, ACausedLineNamesItsModuleCodeAndEnd)
         char buf[cli::kDumpLineBytes];
         cli::Line l(buf, sizeof buf);
         cli::caused_line(l, c);
-        EXPECT_EQ(std::string(l.data(), l.size()), row.line);
+        EXPECT_EQ(std::string(l.data(), l.size()),
+                  R"({"type":"caused","rx":"608","outcome":")" +
+                      std::string(row.tail));
     }
 }
 

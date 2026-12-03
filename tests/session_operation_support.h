@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -269,8 +270,7 @@ struct Bench {
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
     {
-        if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF} ||
-            q == Bytes{0x14, 0xC1, 0x21, 0x87}) {
+        if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF}) {
             b.lost = b.sets_again > 0;
             b.sets_again -= b.sets_again > 0 ? 1u : 0u;
             return {Bytes{0x54}};
@@ -327,6 +327,23 @@ struct Bench {
     }
 
     /* One pass as a worker's: the step, channel 0's request answered */
+    void pending_entry(int seconds, uint32_t phase)
+    {
+        for (int second = 0; second < seconds; ++second) {
+            ecuio_step_conversations(s, e.get(), now);
+            const int32_t r = ecuio_engine_due(e.get(), 0, now);
+            if (r != ECUIO_ENGINE_NONE) {
+                sent.push_back(engine_talk_test::wire(e.get(), 0, r));
+                ecuio_engine_sent(e.get(), 0, r, true, now);
+            }
+            if (second == 9) {
+                EXPECT_EQ(state().phase, phase) << "inside the bound";
+            }
+            now += 1000000;
+            frame(sim_memory_test::nrc(0x10, 0x78));
+        }
+    }
+
     void pass()
     {
         serve_battery();
@@ -519,6 +536,26 @@ inline conversation_test::Made from_default(const PlanShape& plan,
 }
 
 /* A kernel read the simulated ECU serves, its helper the sim's own */
+/* The host's power as a case sets it: its percent and the seam's state */
+struct HostPower {
+    static inline std::atomic<int> state{0};
+    static inline std::atomic<int> percent{-1};
+    explicit HostPower(int p, int s = 0)
+    {
+        state = s;
+        percent = p;
+        ecuio_test_set_host_power(&read);
+    }
+    ~HostPower() { ecuio_test_set_host_power(nullptr); }
+    HostPower(const HostPower&) = delete;
+    HostPower& operator=(const HostPower&) = delete;
+    static int read(int* out)
+    {
+        *out = percent;
+        return state;
+    }
+};
+
 inline kernel_test::Kernel sim_kernel(const std::string& plan_extra = "")
 {
     kernel_test::Kernel k;
