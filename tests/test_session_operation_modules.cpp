@@ -882,7 +882,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         b.beside.resize(1);
         Beside& m = b.beside[0];
         m.sets_again = row.k == kind::left ? 9u : 0u;
-        m.answer = [&b, &m, row](const Bytes& q, Answer* a) {
+        m.answer = [&b, row](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
             if (row.k == kind::silent && after && q == kRead) {
                 return true;
