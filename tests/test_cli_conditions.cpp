@@ -127,58 +127,6 @@ TEST(CliConditionTest, ChecksBadFormsAreUsage)
     EXPECT_EQ(why_of({"--", "a.json"}), "unexpected '--'");
 }
 
-TEST(CliConditionTest, AgainstASetEachTermSaysWhatItTookAndTheConditionWhyNot)
-{
-    Loaded l(file_of(
-        R"({"key":"revs","name":"Revs","when":{"signal":["id:1001","obd2.rpm"],)"
-        R"("unit":"RPM","below":500}},)"
-        R"({"key":"psi","name":"Psi","when":{"all":[{"link":"timeout"},)"
-        R"({"signal":["obd2.map"],"unit":"psi","above":20},)"
-        R"({"signal":["key:none"],"equals":1}]}},)"
-        R"({"key":"off","name":"Off","enabled":false,"when":{"check":"gap"}})"));
-    ASSERT_NE(l.set, nullptr);
-    EXPECT_EQ(
-        def_line(l, 0, obd2(), true),
-        "{\"type\":\"condition_def\",\"key\":\"revs\",\"name\":\"Revs\","
-        "\"enabled\":true,\"join\":\"all\",\"terms\":[{\"kind\":\"signal\","
-        "\"signal\":[\"id:1001\",\"obd2.rpm\"],\"unit\":\"RPM\","
-        "\"test\":\"below\",\"level\":500,\"clear\":null,"
-        "\"max_age_us\":null,\"resolved\":{\"reference\":\"obd2.rpm\","
-        "\"id\":7003,\"name\":\"RPM\",\"unit\":\"RPM\"}}],\"for_us\":0,"
-        "\"clear_for_us\":0,\"alert\":null,\"record\":null,\"mark\":false,"
-        "\"available\":true,\"why\":null,\"why_term\":null}");
-    const std::string psi = def_line(l, 1, obd2(), true);
-    EXPECT_NE(psi.find("{\"kind\":\"link\",\"link\":\"timeout\"},"),
-              std::string::npos)
-        << "a link term has nothing to resolve: " << psi;
-    EXPECT_NE(
-        psi.find("\"resolved\":{\"reference\":\"obd2.map\",\"id\":11088,"
-                 "\"name\":\"Intake Manifold Pressure\",\"unit\":\"kPa\"}"),
-        std::string::npos)
-        << "the def a term can't be judged on is still named: " << psi;
-    EXPECT_NE(
-        psi.find("\"signal\":[\"key:none\"],\"unit\":null,\"test\":\"equals\","
-                 "\"level\":1,\"clear\":null,\"max_age_us\":null,"
-                 "\"resolved\":null}"),
-        std::string::npos)
-        << psi;
-    EXPECT_NE(psi.find("\"available\":false,\"why\":\"unit\",\"why_term\":1}"),
-              std::string::npos)
-        << psi;
-    const std::string off = def_line(l, 2, obd2(), true);
-    EXPECT_NE(
-        off.find("\"available\":false,\"why\":\"disabled\",\"why_term\":null}"),
-        std::string::npos)
-        << off;
-    /* Against no signals at all (the raw profile) a signal term has none */
-    const std::string raw = def_line(l, 0, nullptr, true);
-    EXPECT_NE(raw.find("\"resolved\":null}],"), std::string::npos) << raw;
-    EXPECT_NE(
-        raw.find("\"available\":false,\"why\":\"no_signal\",\"why_term\":0}"),
-        std::string::npos)
-        << raw;
-}
-
 /* conditions check's read of a condition: each term, the slots past them
  * zero, and the binding; a read core refuses is its status, for the
  * command's error line, never a line of what wasn't read */

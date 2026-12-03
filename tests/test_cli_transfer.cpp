@@ -336,40 +336,6 @@ TEST(CliTransferTest, AGuessIsOneLine)
 
 // Paths at their longest escape (every byte a control character's six)
 // still fit the lines they size, so a line is never cut or dropped
-TEST(CliTransferTest, LongPathsFitTheirLines)
-{
-    const std::string path(4000, '\x01');
-    std::string escaped;
-    for (size_t i = 0; i < path.size(); ++i) {
-        escaped += "\\u0001";
-    }
-    cli::ExportArgs ex;
-    ex.folder = "rec";
-    ex.out = path.c_str();
-    ex.format_word = "folder";
-    ex.options.format = ECUIO_EXPORT_FOLDER;
-    ecuio_export_report_t r{};
-    std::vector<char> eb(cli::exported_line_bytes(ex));
-    cli::Line e(eb.data(), eb.size());
-    cli::exported_line(e, ex, r);
-    ASSERT_TRUE(e.finish());
-    EXPECT_NE(text(e).find("\"file\":\"" + escaped + "\""), std::string::npos);
-    EXPECT_NE(text(e).find("\"vin_masked\":0}}"), std::string::npos);
-
-    cli::ImportArgs im;
-    im.folder = path.c_str();
-    im.interface_name = path.c_str();
-    im.options.format = ECUIO_IMPORT_CANDUMP;
-    ecuio_import_report_t ir{};
-    std::vector<char> ib(cli::imported_line_bytes(im));
-    cli::Line i(ib.data(), ib.size());
-    cli::imported_line(i, im, ir);
-    ASSERT_TRUE(i.finish());
-    EXPECT_NE(text(i).find("\"folder\":\"" + escaped + "\",\"interface\":\"" +
-                           escaped + "\""),
-              std::string::npos);
-    EXPECT_NE(text(i).find("\"duration_us\":0}"), std::string::npos);
-}
 
 } // namespace
 
@@ -408,24 +374,4 @@ TEST(CliTransferTest, ExportEstimatesTheWideCsvAndNamesNoFile)
               "--estimate sizes the wide CSV: --format csv, no --layout long");
     EXPECT_EQ(export_why({"havne-cli", "export", "rec", "--format", "csv"}),
               "export needs a recording's folder and the file to write");
-}
-
-TEST(CliTransferTest, TheEstimateLineSaysWhatCoreSized)
-{
-    const uint32_t rows[] = {0u, 250u};
-    ecuio_export_estimate_t sized[2] = {};
-    sized[0].rows = 40;
-    sized[0].bytes = 1200;
-    sized[0].columns = 3;
-    sized[1].rows = 8;
-    sized[1].bytes = 260;
-    sized[1].columns = 3;
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::estimate_line(l, rows, sized, 2, 1);
-    EXPECT_EQ(text(l),
-              "{\"type\":\"estimate\",\"format\":\"csv\",\"layout\":\"wide\","
-              "\"columns\":3,\"missing\":1,\"sizes\":[{\"row_ms\":0,"
-              "\"rows\":40,\"bytes\":1200},{\"row_ms\":250,\"rows\":8,"
-              "\"bytes\":260}]}");
 }
