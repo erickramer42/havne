@@ -3120,7 +3120,7 @@ start.
   report says whose they are; one held by this car's journal keeps the
   hold and reports that car's judgment. A recovery's start takes the
   module out of the worker's judgment before it reads the journals and
-  puts it back if the start fails. A held
+  puts it back if the start fails, out of memory included. A held
   module is asked nothing, its VIN included, so a session whose only
   VIN source is the held module stays held; a recovery there is pinned
   as before to the plugin, the plan, the images and the bootloader's
@@ -3134,7 +3134,8 @@ start.
   flash every car's. A journal that carries
   one is never removed: a start that fails before its floor, a refused
   attempt mark and a close before the floor leave it `ready`. A journal
-  with none is removed there, as nothing began.
+  with none is removed there, as nothing began, and so is one the start
+  itself made: the flash it carries stays in the journal it came from.
 - **One claim a module:** `<reply ID>.havnejournal.lock` is taken before
   the journals are read, and the judgment and the first write happen
   under it, so no journal another process wrote in between is written

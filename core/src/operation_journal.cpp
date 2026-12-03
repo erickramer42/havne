@@ -662,6 +662,7 @@ void journal_writer::release()
     path_.clear();
     folder_.clear();
     wrote_ = false;
+    made_ = false;
     unfinished_ = false;
     flashed_ = 0;
     if (claim_ != nullptr) {
@@ -719,6 +720,7 @@ bool journal_writer::begin(journal_head head, std::string* why,
     try {
         head.flashed = flashed_ > head.flashed ? flashed_ : head.flashed;
         path_ = journal_path(folder_, head.rx, head.vehicle);
+        made_ = !ecuio_files::exists(path_);
         head_ = std::move(head);
         if (!write(first, why)) {
             release();
@@ -733,8 +735,7 @@ bool journal_writer::begin(journal_head head, std::string* why,
         thread_ = std::thread(&journal_writer::loop, this);
         return true;
     } catch (const std::exception&) {
-        if (wrote_ && first.state == journal_state::ready &&
-            head_.flashed == 0) {
+        if (first.state == journal_state::ready && removable()) {
             ecuio_files::remove_file(path_);
         }
         release();
@@ -799,7 +800,7 @@ void journal_writer::join()
 void journal_writer::close(bool remove)
 {
     join();
-    if (remove && wrote_ && head_.flashed == 0) {
+    if (remove && removable()) {
         ecuio_files::remove_file(path_);
     } else if (remove && wrote_ && on_disk_ != journal_state::ready) {
         std::string why;

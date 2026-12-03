@@ -167,12 +167,14 @@ private:
 
     void join();
     void release();
+    bool removable() const { return wrote_ && (head_.flashed == 0 || made_); }
 
     std::string folder_;
     std::string path_;
     journal_head head_;
     int64_t flashed_ = 0;
     bool wrote_ = false;
+    bool made_ = false;
     bool unfinished_ = false;
     journal_state on_disk_ = journal_state::ready;
     std::mutex mutex_;

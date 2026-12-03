@@ -624,6 +624,35 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
     return st;
 }
 
+/* The run's files and its mark; a recovery takes the module's journal hold
+ * off for its claim, and a refusal or a throw gives it back */
+ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
+                        ecuio_bound_channel& b, uint32_t channel,
+                        const char* folder, const char* copy, uint32_t flags,
+                        bool open, std::unique_ptr<dump_sink>* sink)
+{
+    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
+    const uint32_t bit = channel < ECUIO_MAX_CHANNELS ? 1u << channel : 0u;
+    const uint32_t judged =
+        recover ? s->journal_held.fetch_and(~bit) & bit : 0u;
+    const auto give_back = [&] {
+        s->journal_held.fetch_or(judged);
+        o.src = ecuio_operation::restore_source{};
+    };
+    ecuio_status_t st = ECUIO_OK;
+    try {
+        st = open_files(s, o, p, b, folder, copy, flags, sink);
+        st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
+    } catch (...) {
+        give_back();
+        throw;
+    }
+    if (st != ECUIO_OK) {
+        give_back();
+    }
+    return st;
+}
+
 /* The module talking, its requests fitting the adapter, its level open or
  * the unlock allowed */
 ecuio_status_t judge_module(ecuio_session_t* s, const plan& p,
@@ -737,14 +766,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     o->restore = restore;
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
-    const uint32_t bit = channel < ECUIO_MAX_CHANNELS ? 1u << channel : 0u;
-    const uint32_t judged =
-        recover ? s->journal_held.fetch_and(~bit) & bit : 0u;
-    st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
-    st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel) : st;
+    st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {
-        s->journal_held.fetch_or(judged);
-        o->src = ecuio_operation::restore_source{};
         return st;
     }
     checks |= o->src.checks;

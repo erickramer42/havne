@@ -126,10 +126,15 @@ CASE_ROW(last_flash, a_flash_whose_mark_cant_be_saved_keeps_the_last_flash, b)
     const std::string store = b.folder.str() + "/security.json";
     ASSERT_NO_FATAL_FAILURE(flashed(b, store.c_str()));
     const std::string stale = copy_read(b, 100);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
     ecuio_security::store_test_fail_at = 1;
     const ecuio_status_t marked = start(b);
     ecuio_security::store_test_fail_at = 0;
     ASSERT_EQ(marked, ECUIO_ERR_LOAD_FAILED) << ecuio_last_error_detail();
+    const std::string own =
+        journal_path(b.folder.str(), 0x7E8, journal_vehicle_of(kThisCar));
+    EXPECT_FALSE(std::ifstream(own).good())
+        << "the car's journal it began carrying the no-car one's flash";
     judged_by_the_last_flash(b, stale);
 }
 

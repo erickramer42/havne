@@ -3,6 +3,7 @@
 
 #include "../core/src/operation_journal.h"
 #include "../core/src/security_store.h"
+#include "../core/src/session.h"
 
 #include <gtest/gtest.h>
 
@@ -16,6 +17,9 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+/* test_core.cpp's, over tests/new_counter.h */
+void fail_new_on_this_thread(unsigned long n);
 
 namespace {
 
@@ -684,6 +688,34 @@ CASE_ROW(recovery_writes, a_recovery_begun_before_the_vin_is_in_keeps_its_hold,
     b.passes(8);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
         << "a module a run took is judged by the run's end, not the VIN";
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
+CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
+         no_fixture)
+{
+    ecuio_operation::journal_record j = silent_record();
+    j.head.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000002");
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    const uint32_t held = b.s->journal_held.load();
+    ASSERT_NE(held, 0u);
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    const std::string folder = b.folder.str();
+    unsigned long out = 0;
+    ecuio_status_t st = ECUIO_ERR_OUT_OF_MEMORY;
+    for (unsigned long n = 1; n < 4000 && st != ECUIO_OK; ++n) {
+        fail_new_on_this_thread(n);
+        st = ecuio_session_operation_start_from(b.s, &q, folder.c_str(),
+                                                nullptr);
+        fail_new_on_this_thread(0);
+        out += st == ECUIO_ERR_OUT_OF_MEMORY ? 1u : 0u;
+        ASSERT_EQ(b.s->journal_held.load(), st == ECUIO_OK ? 0u : held)
+            << n << ": " << ecuio_last_error_detail();
+    }
+    ASSERT_EQ(st, ECUIO_OK);
+    EXPECT_GT(out, 0u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
