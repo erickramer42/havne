@@ -2353,20 +2353,21 @@ jobs:
           retention-days: 14
 
   # The unsigned iOS .ipa, built and checked by ios-ipa.yml (release.yml's
-  # ios job calls it too). Only main's pushes save the iOS kit's cache.
+  # ios job calls it too). Main's pushes and deep runs only, never a pull
+  # request; only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
   # The macOS app for Apple silicon, built, ad hoc signed and checked by
   # macos-app.yml (release.yml's macos-app job calls it too); macos-smoke
-  # launches the zip.
+  # launches the zip. Main's pushes and deep runs only, never a pull request.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened
