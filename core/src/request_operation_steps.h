@@ -340,6 +340,13 @@ inline void drop_word(ecuio_bound_channel& b, session_run& o)
     ++r.words_ended;
 }
 
+inline bool word_out(ecuio_session_t* s, const session_run& o)
+{
+    const ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    return b != nullptr && o.marked && o.word_given &&
+           b->conversation.report.words_ended == o.ends_at;
+}
+
 inline bool retry_left(session_run& o, int64_t now_us)
 {
     if (o.busy_since_us == 0) {
@@ -838,7 +845,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         e->operation_hold = false;
         e->closing_quiet = false;
     }
-    if (o.out) {
+    if (o.out || word_out(s, o)) {
         return; /* a talk given up is taken first: the slot is left free */
     }
     closing_told(s, o, e, now_us);

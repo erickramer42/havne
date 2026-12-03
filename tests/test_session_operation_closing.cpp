@@ -15,6 +15,7 @@ namespace {
 using engine_talk_test::Bytes;
 using session_operation::Bench;
 using session_operation::closing_lines;
+using session_operation::conversation_of;
 using session_operation::made;
 using session_operation::PlanShape;
 
@@ -295,6 +296,11 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a run is under way in this session");
     EXPECT_EQ(ecuio_session_clear_module_codes(b.s, &own, 1, 0),
+              ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "a run is under way in this session");
+    EXPECT_EQ(ecuio_session_security_unlock(
+                  b.s, 0, 0x01, conversation_of(b.s).generation, nullptr),
               ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a run is under way in this session");

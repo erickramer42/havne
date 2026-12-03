@@ -471,15 +471,26 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         uint8_t service; /* the cancel comes once this is the last sent */
         uint32_t pass;   /* 1 while reading; 0 at once */
         size_t exits;    /* the 37s the canceled run sends */
+        bool key_pending; /* the worker steps while the key is out */
     } places[] = {
-        {"at once", 0, 0, 0},
-        {"unlocking", 0x27, 0, 0},
-        {"reading", 0x23, 1, 0},
-        {"in an upload", 0x36, 1, 1},
+        {"at once", 0, 0, 0, false},         {"unlocking", 0x27, 0, 0, false},
+        {"its key out", 0x27, 0, 0, true},   {"reading", 0x23, 1, 0, false},
+        {"in an upload", 0x36, 1, 1, false},
     };
     for (const auto& place : places) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
+        if (place.key_pending) {
+            b.steps_while_out = true;
+            b.script = [&b](const Bytes& q, size_t, Answer* a) {
+                if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
+                    return false;
+                }
+                a->frames = {nrc(0x27, 0x78), b.node.ask(q)};
+                a->pending_us = 300 * engine_talk_test::kMs;
+                return true;
+            };
+        }
         const uint32_t words = conversation_of(b.s).words_ended;
         EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK)
             << "with no run under way";
@@ -496,6 +507,7 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         uint32_t at_end = UINT32_MAX;
         b.after_step = [&at_end](Bench& bench) {
+            bench.writer_idle();
             if (at_end == UINT32_MAX &&
                 bench.state().end != ECUIO_OPERATION_END_NONE) {
                 at_end = conversation_of(bench.s).words_ended;
