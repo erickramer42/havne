@@ -154,6 +154,7 @@ struct session_run {
     bool orphan = false;     /* the machine gave it up: its settle is dropped */
     bool word_given = false; /* the owed word went to the conversation */
     bool word_again = false;
+    bool word_late = false;
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
     uint8_t closing_at = 0;
@@ -195,6 +196,7 @@ struct session_run {
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
     int64_t pause_until_us = 0;
+    int64_t word_wait_us = 0;
     int64_t pending_us = 0;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;

@@ -275,6 +275,13 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     }
     char closing[sizeof o.view.words];
     closing_summary(s, o, closing, sizeof closing);
+    if (o.word_late) {
+        const size_t at = std::strlen(closing);
+        std::snprintf(closing + at, sizeof closing - at,
+                      "%sthe unlock never ended: the module takes no other "
+                      "until it does",
+                      at != 0 ? "; " : "");
+    }
     if (o.held_awake) {
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);
@@ -345,6 +352,21 @@ inline bool word_out(ecuio_session_t* s, const session_run& o)
     const ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
     return b != nullptr && o.marked && o.word_given &&
            b->conversation.report.words_ended == o.ends_at;
+}
+
+constexpr int64_t kWordLongestUs =
+    2 * ECUIO_ENGINE_PENDING_WAIT_US + ECUIO_KEY_WINDOW_MAX_US;
+
+inline bool word_waits(ecuio_session_t* s, session_run& o, int64_t now_us)
+{
+    if (!word_out(s, o)) {
+        return false;
+    }
+    if (o.word_wait_us == 0) {
+        o.word_wait_us = now_us;
+    }
+    o.word_late = now_us - o.word_wait_us >= kWordLongestUs;
+    return !o.word_late;
 }
 
 inline bool retry_left(session_run& o, int64_t now_us)
@@ -840,12 +862,13 @@ inline void check_step(ecuio_session_t* s, session_run& o,
 inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
+    const bool word = word_waits(s, o, now_us);
     if ((o.own == own_step::none || o.own == own_step::left) &&
-        closing_done(o) && !closing_burst_held(o, now_us)) {
+        closing_done(o) && !closing_burst_held(o, now_us) && !word) {
         e->operation_hold = false;
         e->closing_quiet = false;
     }
-    if (o.out || word_out(s, o)) {
+    if (o.out || word) {
         return; /* a talk given up is taken first: the slot is left free */
     }
     closing_told(s, o, e, now_us);

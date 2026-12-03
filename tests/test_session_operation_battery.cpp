@@ -63,6 +63,7 @@ CASE_ROW(battery_read,
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << c.mv << ": " << v.words;
         EXPECT_EQ(v.checks, kSpeeds | kVolts | c.warning) << c.mv;
         EXPECT_EQ(v.volts_min_mv, std::min(c.mv, 12600u)) << c.mv;
+        EXPECT_EQ(v.volts_mv, 12600u) << c.mv;
     }
 }
 
