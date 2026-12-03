@@ -117,16 +117,9 @@ CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
     ASSERT_EQ(start(b), ECUIO_OK) << "and a flash may start again";
     ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
     const uint32_t words = conversation_of(b.s).words_ended;
-    uint32_t at_end = UINT32_MAX;
-    b.after_step = [&at_end](Bench& bench) {
-        if (at_end == UINT32_MAX &&
-            bench.state().end != ECUIO_OPERATION_END_NONE) {
-            at_end = conversation_of(bench.s).words_ended;
-        }
-    };
     const ecuio_operation_state_t again = b.until_ended();
     EXPECT_EQ(again.end, ECUIO_OPERATION_END_CANCELED) << again.words;
-    EXPECT_EQ(at_end, words + 1)
+    EXPECT_EQ(b.words_at_end, words + 1)
         << "the word owed is settled when the end shows: the next start "
            "judges it";
 }

@@ -101,7 +101,8 @@ struct Bench {
     Script script;
     std::function<bool(const Bytes&)> unsent; /* the adapter takes it not */
     std::function<void(Bench&)> while_out; /* a request is on the wire */
-    std::function<void(Bench&)> after_step;
+    uint32_t words_at_end = 0;    /* words ended when the last end showed */
+    uint32_t ended_run = 0;       /* the generation it showed in */
     bool steps_while_out = false; /* the worker passes between frames */
     bool waits_for_writer = true;
     /* The adapter's battery: the nth reading's millivolts, 0 none */
@@ -376,8 +377,10 @@ struct Bench {
     void step()
     {
         ecuio_step_conversations(s, e.get(), now);
-        if (after_step) {
-            after_step(*this);
+        const ecuio_operation_state_t v = state();
+        if (v.end != ECUIO_OPERATION_END_NONE && v.generation != ended_run) {
+            words_at_end = conversation_of(s).words_ended;
+            ended_run = v.generation;
         }
     }
 

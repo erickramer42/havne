@@ -46,6 +46,7 @@ CASE_ROW(battery_read,
         uint32_t mv;
         uint32_t warning;
     } cases[] = {
+        {10900, ECUIO_OPERATION_CHECK_VOLTS_LOW},
         {11799, ECUIO_OPERATION_CHECK_VOLTS_LOW},
         {11800, 0},
         {15000, 0},
@@ -56,12 +57,12 @@ CASE_ROW(battery_read,
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         const uint32_t mv = c.mv;
-        b.battery = [mv](uint32_t) { return mv; };
+        b.battery = [mv](uint32_t nth) { return nth == 1 ? mv : 12600u; };
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << c.mv << ": " << v.words;
         EXPECT_EQ(v.checks, kSpeeds | kVolts | c.warning) << c.mv;
-        EXPECT_EQ(v.volts_mv, c.mv);
+        EXPECT_EQ(v.volts_min_mv, std::min(c.mv, 12600u)) << c.mv;
     }
 }
 
@@ -112,17 +113,6 @@ CASE_ROW(battery_read, a_line_past_the_logs_room_is_lost, b)
     EXPECT_EQ(std::string(l.text[ecuio_run_lines::kMost - 1])
                   .rfind("run envelope  7E8  ", 0),
               0u);
-}
-
-CASE_ROW(battery_read, a_start_under_the_floor_only_warns, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.battery = [](uint32_t nth) { return nth == 1 ? 10900u : 12600u; };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_LOW, 0u);
-    EXPECT_EQ(v.volts_min_mv, 10900u);
 }
 
 CASE_ROW(battery_read, no_adapter_reading_asks_the_engine_modules_own, fixture)
