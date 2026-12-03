@@ -310,7 +310,7 @@ function(app_check_warnings dir)
             get_filename_component(_app_source ${_app_source} ABSOLUTE BASE_DIR ${_app_source_dir})
             file(RELATIVE_PATH _app_rel ${CMAKE_SOURCE_DIR} ${_app_source})
             string(FIND "${_app_source}" "${CMAKE_BINARY_DIR}/" _app_built)
-            if(_app_source MATCHES "[.](c|cc|cpp|mm)$" AND NOT _app_rel MATCHES "^([.][.]|third_party/)"
+            if(_app_source MATCHES "[.](c|cc|cpp|cxx|m|mm|C)$" AND NOT _app_rel MATCHES "^([.][.]|third_party/)"
                     AND NOT _app_built EQUAL 0)
                 message(FATAL_ERROR "${_app_target} compiles ${_app_rel} without the project's "
                     "warnings: call app_enable_warnings(${_app_target}) after it is made")

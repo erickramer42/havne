@@ -130,7 +130,9 @@ class Model:
             with open(os.path.join(tree, "core", "include", "ecuio", h), encoding="utf-8") as f:
                 text = f.read()
             d = api_check.declarations(text)
-            self.function_like.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(", text, re.M))
+            live = re.sub(r"^[ \t]*#[ \t]*if[ \t]+0\b.*?^[ \t]*#[ \t]*endif\b", "",
+                          api_check.strip_comments(text), flags=re.M | re.S)
+            self.function_like.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(", live, re.M))
             for kind, into in (("macro", self.macros), ("struct", self.structs),
                                ("enum", self.enums), ("typedef", self.typedefs),
                                ("function", self.functions)):

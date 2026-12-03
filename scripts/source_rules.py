@@ -163,6 +163,9 @@ def includes(code):
 def judge_include(tree, rel, quoted, target):
     """The rule an include breaks, or None"""
     top = rel.split("/", 1)[0]
+    if not quoted and top in ("cli", "surrogate") and (
+            re.match(r"Qt\w*/|Q[A-Z]\w*$", target) or target.split("/")[0] in SOURCE_DIRS):
+        return top + "-include"
     ecuio = target[len("ecuio/"):] if target.startswith("ecuio/") else None
     local = resolve(tree, rel, target) if quoted else None
     if top == "core":
@@ -180,6 +183,40 @@ def judge_include(tree, rel, quoted, target):
         if quoted and (local is None or not (local.startswith("surrogate/") or local in SURROGATE_CORE)):
             return "surrogate-include"
     return None
+
+
+def split_args(args):
+    out, depth, quote, cur, i = [], 0, "", [], 0
+    while i < len(args):
+        c = args[i]
+        if quote:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(args):
+                i += 1
+                cur.append(args[i])
+            elif c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+            cur.append(c)
+        elif c == "," and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            depth += (c in "([{") - (c in ")]}")
+            cur.append(c)
+        i += 1
+    out.append("".join(cur))
+    return out
+
+
+def mode_argument(name, args):
+    """An fopen-style call's mode argument; empty for open-style calls, judged by their flags"""
+    if not re.search(r"fs?open|freopen", name):
+        return ""
+    parts = split_args(args)
+    at = 2 if name.endswith("_s") else 1
+    return parts[at] if at < len(parts) else ""
 
 
 def check_file(tree, rel, found):
@@ -217,7 +254,8 @@ def check_file(tree, rel, found):
                   r"|open|_open|_wopen|_sopen_s|_wsopen_s|CreateFileW|CreateFile2)\s*)\(")
         for m in re.finditer(opener, bare):
             args = call_args(code, m.end() - 1)
-            modes = re.findall(r'L?"([^"]*)"', args)
+            call = re.sub(r"\W", "", bare[m.start():m.end() - 1])
+            modes = re.findall(r'L?"([^"]*)"', mode_argument(call, args))
             if any(re.search(r"[wa+]", s) for s in modes) or re.search(
                     r"\b_?O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)\b|\bGENERIC_(?:WRITE|ALL)\b"
                     r"|\bFILE_(?:WRITE|APPEND)_DATA\b", args):
@@ -285,6 +323,7 @@ SELFTEST_CLEAN = {
         'auto r = R"x(OBD2_Z strtod()x";\n'
         'constexpr int kMockDiagId = 1; int ECUIO_MOCK_SIG_RPM_ID_2 = 0;\n'
         'FILE* f = std::fopen(p, "rb"); FILE* g = fopen_s_wrapper(p);\n'
+        'FILE* d = fopen("data.csv", "r"); FILE* e = fopen_s(&h, "data.csv", "rb");\n'
         'int fd = open(p, O_RDONLY);\nowners().open(a, "w"); j.open(k, \'w\');\n'
         'long n = std::strtoul(t, nullptr, 10); double x = parse_number(t);\n'
         'HANDLE e = CreateEventA(nullptr, TRUE, FALSE, nullptr);\n'
@@ -301,17 +340,18 @@ SELFTEST_CLEAN = {
 
 SELFTEST_BROKEN = {
     "cli/a.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n'
-                  '#include <ecuio/j2534_ptypes.h>\n#include "nowhere.h"\n',
-                  ["cli-include"] * 4),
+                  '#include <ecuio/j2534_ptypes.h>\n#include "nowhere.h"\n#include <QString>\n'
+                  '#include <core/src/sha256.h>\n',
+                  ["cli-include"] * 6),
     "core/src/a.cpp": ('#include <QString>\n#include <QtCore/QObject>\n#include "../../app/x.h"\n'
                        'constexpr int MOCK_DIAG_ID = 1;\n#define QT_THING 2\nint y = OBD2_Z;\n'
-                       'FILE* f = std::fopen(p, "wb");\nFILE* g = _wfsopen(w, L"a+", 0);\n'
+                       'FILE* f = std::fopen(p, "wb");\nFILE* g = _wfsopen(w, L"a+", 0);\nFILE* q = fopen_s(&h, "data.csv", "w");\n'
                        'int fd = open(p,\n    O_WRONLY | O_CREAT, 0600);\n'
                        'HANDLE h = CreateFileW(w,\n  GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);\n'
                        'std::ofstream out(p);\ndouble d = std::strtod(t, nullptr);\ndouble e = atof(t);\n'
                        'int k = sscanf(t, "%lf", &d);\nHMODULE m = LoadLibraryA(p);\n'
                        'HANDLE c = ::CreateFileA(p, 0, 0, 0, 0, 0, 0);\n',
-                       ["core-include"] * 3 + ["bare-name"] * 3 + ["whole-file"] * 5 + ["locale"] * 3
+                       ["core-include"] * 3 + ["bare-name"] * 3 + ["whole-file"] * 6 + ["locale"] * 3
                        + ["a-api"] * 2),
     "surrogate/b.cpp": ('#include "ecuio/core.h"\n#include "../core/src/sha256.h"\n#include "own.h"\n',
                         ["surrogate-include"] * 3),
