@@ -221,8 +221,6 @@ def scan_tool_names():
         return []
     out = []
     for n in names:
-        if n == NEEDLE.decode().upper() + ".md":
-            continue
         p = ROOT / n
         data = p.read_bytes() if p.is_file() else b""
         out += scan_tool_name(n, data)
