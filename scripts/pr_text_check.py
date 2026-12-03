@@ -3,10 +3,8 @@ import os
 import re
 import sys
 
-# trap: [c] keeps this source from matching the docs lint's own check for the name
 PATTERN = re.compile(
-    r"generated with|co-authored-by|[c]laude\.ai/code|[c]laude-session|\U0001F916",
-    re.IGNORECASE)
+    r"generated with|co-authored-by|\.ai/code/session|-session:|\U0001F916", re.IGNORECASE)
 
 
 def findings(label, text):
@@ -39,14 +37,12 @@ def check_file(path):
 
 
 def selftest():
-    name = "Cl" "aude"
-    for text in ("Generated with [" + name + " Code](https://example.com)",
-                 "GENERATED WITH a tool", "Co-Authored-By" + ": A <a@example.com>",
-                 "https://" + name.lower() + ".ai/code/session_1", name + "-Session: abc",
-                 "done \U0001F916"):
+    for text in ("Generated with [a tool](https://example.com/x)", "GENERATED WITH a tool",
+                 "Co-Authored-By" + ": A <a@example.com>", "https://example.ai/code/session_1",
+                 "Some-Session: abc", "done \U0001F916"):
         assert findings("body", text), text
     for text in ("", None, "Fix the generated code path", "Adds a co-author field",
-                 "session ids stay out"):
+                 "session ids stay out", "a session: none"):
         assert not findings("body", text), text
     got = findings("body", "ok\r\nfine\r\n\r\nCo-Authored-By x\r\n")
     assert got == [("body", 4, "Co-Authored-By x")], got
