@@ -419,6 +419,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.codes_n = 0;
     o.codes_checks = 0;
     o.codes_from_us = 0;
+    o.codes_own_silent = false;
     for (ecuio_operation::module_codes& m : o.cmods) {
         m = ecuio_operation::module_codes{};
     }

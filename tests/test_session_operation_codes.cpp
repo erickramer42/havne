@@ -32,7 +32,7 @@ std::string heard_of(const Beside& m)
 
 TEST(SessionOperationTest, TheRunClearsTheCodesItCausedAndNamesTheRest)
 {
-    enum class kind { cleared, whole, left, silent, no_consent };
+    enum class kind { cleared, whole, left, silent, no_consent, own_silent };
     struct Row {
         kind k;
         const char* heard;
@@ -56,9 +56,13 @@ TEST(SessionOperationTest, TheRunClearsTheCodesItCausedAndNamesTheRest)
         {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
          "codes the run caused: left with no consent to clear: 608 "
          "U0121-87"},
+        {kind::own_silent, "R", ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
+         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         "codes the run caused: not read after: 7E8"},
     };
     for (const Row& row : rows) {
         Bench b;
+        b.restart_ms = row.k == kind::own_silent ? 40000 : 0;
         b.node.s.kernel.on = true;
         b.beside.resize(1);
         Beside& m = b.beside[0];
@@ -105,8 +109,9 @@ TEST(SessionOperationTest, TheRunClearsTheCodesItCausedAndNamesTheRest)
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
-        EXPECT_EQ(c.rx, 0x608u) << at;
-        EXPECT_EQ(c.dtc, row.k == kind::silent ? 0u : 0xC12187u) << at;
+        const bool silent = row.k == kind::silent || row.k == kind::own_silent;
+        EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u) << at;
+        EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u) << at;
         EXPECT_EQ(c.outcome, row.outcome) << at;
         EXPECT_EQ(c.flags, row.flags) << at;
         EXPECT_EQ(ecuio_session_get_operation_code(b.s, 1, &c),
