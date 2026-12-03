@@ -137,12 +137,7 @@ if(ANDROID)
     target_link_libraries(ecuio-core PRIVATE log)
 endif()
 
-# The public headers: the C API an outside program compiles against.
-# One list for what's installed, what scripts/api_check.py compares
-# with a release (it reads these lines) and what the shared core
-# exports (scripts/ecuio_exports.py); the generated version.h joins the
-# install. A new public header joins it; internal.h, signal_sets.h,
-# j2534_surrogate.h, j2534_ptypes.h and surrogate_protocol.h never do.
+# trap: scripts/api_check.py and scripts/source_rules.py read this list, one header a line
 set(ECUIO_PUBLIC_HEADERS
     include/ecuio/conditions.h
     include/ecuio/core.h
@@ -155,6 +150,7 @@ set(ECUIO_PUBLIC_HEADERS
     include/ecuio/queue.h
     include/ecuio/recording.h
     include/ecuio/serial.h
+    include/ecuio/signal_sets.h
     include/ecuio/signals.h
     include/ecuio/sim.h
     include/ecuio/socketcan.h

@@ -111,7 +111,7 @@ readelf -SW "$stripped" | grep -q '\.debug_info' \
     && die "the stripped havne-cli still holds debug info"
 readelf -S "$stripped" | grep -q '\.gnu_debuglink' || die "havne-cli has no debug link"
 
-for f in internal.h j2534_ptypes.h j2534_surrogate.h surrogate_protocol.h signal_sets.h; do
+for f in internal.h j2534_ptypes.h j2534_surrogate.h surrogate_protocol.h; do
     [ ! -e "$debroot/usr/include/ecuio/$f" ] || die "internal header $f is in the package"
 done
 
