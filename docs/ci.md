@@ -44,7 +44,7 @@ table for `verify.sh --changed`, which also takes any `.md` outside
 `scope` also checks that every relative link in the docs resolves (no
 committed docs lint runs in CI: the full checker is local), and every
 other job is skipped by its `if`, so the run ends green: a skipped job
-reports as passed to branch protection, which requires no check today.
+reports as passed to branch protection, which requires only `ci-result`.
 A job that is a matrix and is skipped appears under its unexpanded name
 (`win-build (${{ matrix.shard }}/4)`), so a rule that requires a shard
 by name would wait forever on a docs-only run; require `scope` instead,
@@ -322,3 +322,20 @@ comes out once that release is tagged and becomes the base. The rules
 were checked against mutants of the headers (2026-10-29; the headers'
 half 2026-11-04, `ApiCheckTest.SelfTest` pins its rules): every break
 above fails, and the passes pass.
+
+### Merging to main
+
+The `main` ruleset takes a squash merge only, with a green `ci-result` and
+one approval from the code owner (`.github/CODEOWNERS`, the LLMOrc
+review account), given after the last push; a push dismisses it. Force
+pushes and deletion are refused. The ruleset has no bypass and the
+classic protection applies to admins, so the owner's merges pass the
+same gate.
+
+**Break glass.** When the review account or its token is down and a fix
+can't wait: the owner (repo admin) adds a temporary bypass for the
+admin role to the `main` ruleset (Settings, Rules, or
+`gh api -X PUT repos/<owner>/<repo>/rulesets/<id>`), merges that one PR,
+removes the bypass at once, and adds a line to
+`docs/engineering-log.md` with the PR, the reason and the time the
+bypass was open. The PR gets its review once the account is back.
