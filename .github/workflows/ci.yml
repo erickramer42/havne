@@ -1302,7 +1302,7 @@ jobs:
   # generator, the multi-config layout and /Zi in CI: core, the shared
   # library, the surrogate and the app, in a runner of its own so win-build's
   # shards don't wait on it. It restores Qt as win-build does and never saves.
-  # main's pushes and PRs to main; a lane branch's run only
+  # main's pushes only, never a PR; a lane branch's manual run only
   # when asked (-f vs_build=true): its uncached build is CI's longest job
   build-vs:
     needs: scope
