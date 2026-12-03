@@ -69,6 +69,11 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 - **With `?session=03`, a module is entered again** when its keep-alive would arrive near its S3 timeout, or when it wakes after its session request went unanswered, so its extended-session signals keep reading.
 - A one-row button's word no longer wraps on a scaled screen.
 - **Python:** a J2534 session no longer loses sync when the host redirects stderr (pytest's capture, for one); the client writes its lines to the session log only. A request the pipe hands to the surrogate in pieces is assembled, and a close names the exit code of a child that ended first.
+- **The ELM327 wire log keeps a security access's key cut in every line that names it,** where a key that went unanswered, met a port failure or spanned the machine's sleep was written whole.
+- **Windows: a J2534 adapter whose reply claims more bytes than it holds no longer ends the link while frames are recorded;** the frame log reads only the message.
+- **C API: `ecuio_dump_verify` and `ecuio_dump_import` refuse a name buffer of capacity 0** with `ECUIO_ERR_INVALID_ARGUMENT`, where they wrote past it.
+- **A plan's closing clear of every module goes on after one module is left part-written,** skipping only that module, whether it is written `"modules": "all"` or as a functional `14 FF FF FF`; and a closing step that went unsent stops a modules sweep after it too.
+- **A folder copy's export line says a scrubbed copy's marker labels have their VIN-shaped tokens masked** (`masks.txt` counts them), where it said the labels were as typed; `havne-cli`'s usage says the same.
 
 ## [0.9.0] - 2026-11-21
 
