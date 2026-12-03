@@ -11,7 +11,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
   # Actions > CI > Run workflow, or: gh workflow run ci.yml --ref <branch>
   # [-f ios_smoke=true | -f smoke_only=true] [-f all=true]. A manual run skips the
   # 20-minute iOS simulator smoke unless
@@ -150,6 +150,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # both ends of the diff
+
+      - name: Fail on attribution in the pull request title or body
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 -P scripts/pr_text_check.py env
 
       - name: Judge the diff, and check the docs when it is docs alone
         id: scope
