@@ -102,6 +102,7 @@ struct Modules {
 
 struct Unbound {
     ecuio_sim_t* sim = nullptr;
+    int64_t t = ECUIO_SIM_NOW;
     explicit Unbound(const std::string& uri)
     {
         EXPECT_EQ(ecuio_sim_create_unbound(uri.c_str(), 0, &sim), ECUIO_OK)
@@ -116,9 +117,8 @@ struct Unbound {
         std::vector<ecuio_sim_reply_t> out(ECUIO_SIM_MAX_REPLIES);
         uint32_t n = 0;
         EXPECT_EQ(ecuio_sim_ask(sim, id, q.data(),
-                                static_cast<uint32_t>(q.size()), ECUIO_SIM_NOW,
-                                out.data(), static_cast<uint32_t>(out.size()),
-                                &n),
+                                static_cast<uint32_t>(q.size()), t, out.data(),
+                                static_cast<uint32_t>(out.size()), &n),
                   ECUIO_OK)
             << ecuio_last_error_detail();
         out.resize(n);
@@ -147,11 +147,22 @@ TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
     EXPECT_EQ(b.p2_ms, 25u);
     EXPECT_EQ(b.p2star_ms, 4000u);
     EXPECT_EQ(b.early_us, 300000);
+    EXPECT_FALSE(b.restart.on);
+    const ecuio_sim_boot r =
+        parsed("mock://sim?boot=restart:1500,down:4000,short:200").boot;
+    EXPECT_TRUE(r.restart.on);
+    EXPECT_FALSE(r.restart.never);
+    EXPECT_EQ(r.restart.up_us, 1500000);
+    EXPECT_EQ(r.restart.down_us, 4000000);
+    EXPECT_EQ(r.restart.short_us, 200000);
+    EXPECT_TRUE(parsed("mock://sim?boot=norestart").boot.restart.never);
     const std::string words =
         "boot takes 1, or burst:<n>, gap:<ms>, switch:<ms>, p2:<ms>, "
-        "p2star:<ms> (in tens) and early:<ms>, comma-separated";
-    for (const char* bad : {"mock://sim?boot=p2star:4005",
-                            "mock://sim?boot=burst:0", "mock://sim?boot=on"}) {
+        "p2star:<ms> (in tens), early:<ms>, restart:<ms>, down:<ms>, "
+        "short:<ms> and norestart, comma-separated";
+    for (const char* bad :
+         {"mock://sim?boot=p2star:4005", "mock://sim?boot=burst:0",
+          "mock://sim?boot=on", "mock://sim?boot=down:0"}) {
         EXPECT_EQ(refusal(bad), words) << bad;
     }
     const ecuio_sim_faults f =
@@ -426,4 +437,72 @@ TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
     EXPECT_EQ(Bytes(routine[0].data, routine[0].data + routine[0].length),
               (Bytes{0x71, 0x01, 0xFF, 0x02}))
         << "the bootloader's closing routine";
+}
+
+TEST(SimAskTest, ABootloaderRestartsAfterItsClosingRoutine)
+{
+    const Bytes wake = {0x10, 0x01};
+    const Bytes routine = {0x31, 0x01, 0x02, 0x00};
+    const auto answered = [](const std::vector<ecuio_sim_reply_t>& r) {
+        return !r.empty() && r[0].length > 0 && r[0].data[0] != 0x7F;
+    };
+    const auto stored = [](Unbound& u, uint32_t id) {
+        const std::vector<ecuio_sim_reply_t> r = u.ask(id, {0x19, 0x02, 0xFF});
+        const Bytes d =
+            r.empty() ? Bytes{} : Bytes(r[0].data, r[0].data + r[0].length);
+        for (size_t i = 3; i + 3 <= d.size(); i += 4) {
+            if (d[i] == 0xC4 && d[i + 1] == 0x02 && d[i + 2] == 0x00) {
+                return true;
+            }
+        }
+        return false;
+    };
+    struct Row {
+        const char* boot;
+        int64_t left_ms;
+        std::vector<std::pair<int64_t, bool>> polls;
+        bool left;
+        bool stored;
+    };
+    const Row rows[] = {
+        {"restart:1000,down:3000,short:200",
+         500,
+         {{1200, false}, {3900, false}, {4200, true}},
+         false,
+         true},
+        {"restart:1000,down:3000,short:200",
+         500,
+         {{1200, false}, {4200, true}},
+         true,
+         false},
+        {"restart:1000,down:3000,short:200",
+         150,
+         {{200, false}, {800, true}, {1200, true}, {4200, true}},
+         false,
+         true},
+        {"norestart", 150, {{1200, true}, {4200, true}}, false, false},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.boot);
+        Unbound u(std::string("mock://sim?modules=2&boot=burst:1,switch:0,") +
+                  row.boot);
+        u.t = 0;
+        (void)u.ask(0x7DF, {0x10, 0x82});
+        if (row.left) {
+            (void)u.ask(0x7E1, wake);
+        }
+        u.t = 100000;
+        const std::vector<ecuio_sim_reply_t> r = u.ask(0x7E0, routine);
+        ASSERT_EQ(r.size(), 1u);
+        EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length),
+                  (Bytes{0x71, 0x01, 0x02, 0x00}));
+        u.t = row.left_ms * 1000;
+        EXPECT_TRUE(answered(u.ask(0x7E0, wake)));
+        for (const auto& poll : row.polls) {
+            u.t = poll.first * 1000;
+            EXPECT_EQ(answered(u.ask(0x7E0, wake)), poll.second) << poll.first;
+        }
+        u.t += 1000;
+        EXPECT_EQ(stored(u, 0x7E1), row.stored);
+    }
 }
