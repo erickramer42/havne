@@ -488,8 +488,8 @@ def land_reads_fail(w):
 
 FRESH = [build_drops]
 BUILT = [land_lands, build_refusals, land_merge_fails, land_set_back_fails, land_reads_fail, build_names,
-         land_refusals, land_foreign, land_head_moved, land_main_moved_between, land_main_moved_under_merge, land_main_moved_after_post,
-         land_main_unread, sweep_sets_back, land_base_elsewhere, land_other_tree]
+         land_refusals, land_foreign, land_head_moved, land_main_moved_between, land_main_moved_under_merge,
+         land_main_moved_after_post, land_main_unread, sweep_sets_back, land_base_elsewhere, land_other_tree]
 
 
 def run_case(case, bash, like):
