@@ -22,9 +22,6 @@ DashEditKit {
     function centerOf(page, item) {
         return item.mapToItem(page, item.width / 2, item.height / 2)
     }
-    // Set on the held cell alone, just before its press (a reflow can replace
-    // the delegate); other cells' taps keep the platform's interval
-    readonly property int shortHoldMs: 200
     // A release after the hold opens the cell's menu, on both forms and
     // in or out of edit mode, and leaves the mode as it was
     function test_aHoldThenReleaseOpensTheMenu_data() {
