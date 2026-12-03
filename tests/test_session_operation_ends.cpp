@@ -494,14 +494,21 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         }
         ASSERT_EQ(b.state().end, ECUIO_OPERATION_END_NONE) << place.what;
         EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        uint32_t at_end = UINT32_MAX;
+        b.after_step = [&at_end](Bench& bench) {
+            if (at_end == UINT32_MAX &&
+                bench.state().end != ECUIO_OPERATION_END_NONE) {
+                at_end = conversation_of(bench.s).words_ended;
+            }
+        };
         const ecuio_operation_state_t v = b.until_ended();
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << place.what;
         EXPECT_STREQ(v.words, "the read was stopped: nothing was kept");
         EXPECT_EQ(b.count(0x37), place.exits) << place.what;
+        EXPECT_EQ(at_end, words + 1)
+            << place.what << ": the run's word is settled when its end shows";
         const size_t run = b.count(0x23) + b.count(0x36) + b.count(0x35);
         b.passes(6);
-        EXPECT_EQ(conversation_of(b.s).words_ended, words + 1)
-            << place.what << ": the run's word is settled, given or not";
         EXPECT_EQ(b.count(0x23) + b.count(0x36) + b.count(0x35), run)
             << place.what << ": nothing after";
         EXPECT_EQ(b.files(), kNoFiles) << place.what;

@@ -264,7 +264,7 @@ ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint8_t level,
                          "did=7E7: with session=03): leave one of them out");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    if (b.words_given != r.words_ended) {
+    if (b.words_given.load() != r.words_ended) {
         ecuio_detail_set("an unlock is under way on this module");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }

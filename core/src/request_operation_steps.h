@@ -2,6 +2,7 @@
 #define ECUIO_REQUEST_OPERATION_STEPS_H
 
 #include "conversation_bind.h"
+#include "conversation_publish.h"
 #include "host_awake.h"
 #include "operation_session.h"
 #include "recorder.h"
@@ -265,9 +266,13 @@ inline void record_line(ecuio_session_t* s, const session_run& o, uint32_t end)
 
 /* The run's end to the view, and the run back to the caller */
 inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
-                    const char* words)
+                    const char* words, int64_t now_us)
 {
     record_line(s, o, end);
+    ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    if (b != nullptr) {
+        ecuio_conversation_publish(s, *s->talk, *b, now_us);
+    }
     char closing[sizeof o.view.words];
     closing_summary(s, o, closing, sizeof closing);
     if (o.held_awake) {
@@ -467,6 +472,7 @@ inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
     } else if (ecuio_conversation_seed_retried(r) && retry_left(o, now_us) &&
                retry_left(o, seed_again_us(b, o, now_us))) {
         o.word_given = false;
+        o.word_again = true;
         o.pause_until_us = seed_again_us(b, o, now_us);
     } else {
         let_settle(b);
@@ -501,6 +507,10 @@ inline void give_word(ecuio_bound_channel& b, session_run& o, int64_t now_us)
         b.word_taken = o.p->level;
         b.hold_settle = true;
         o.word_given = true;
+        if (o.word_again) {
+            o.word_again = false;
+            b.words_given.fetch_add(1);
+        }
     } else {
         o.word_given = false;
         drop_word(b, o);
@@ -863,7 +873,8 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                 end == ECUIO_OPERATION_END_FILE &&
                         o.sink->state() == sink_state::failed
                     ? o.sink->words()
-                    : words);
+                    : words,
+                now_us);
         return;
     }
     if (!o.closed_sink) {
@@ -876,9 +887,9 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     const sink_state w = o.sink->state();
     if (w == sink_state::saved) {
-        end_run(s, o, ECUIO_OPERATION_END_SAVED, "");
+        end_run(s, o, ECUIO_OPERATION_END_SAVED, "", now_us);
     } else if (w != sink_state::writing) {
-        end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words());
+        end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words(), now_us);
     }
 }
 

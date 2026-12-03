@@ -153,6 +153,7 @@ struct session_run {
     bool fed = false;        /* its answer reached the machine with its frame */
     bool orphan = false;     /* the machine gave it up: its settle is dropped */
     bool word_given = false; /* the owed word went to the conversation */
+    bool word_again = false;
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
     uint8_t closing_at = 0;

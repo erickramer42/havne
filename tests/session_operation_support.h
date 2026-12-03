@@ -101,6 +101,7 @@ struct Bench {
     Script script;
     std::function<bool(const Bytes&)> unsent; /* the adapter takes it not */
     std::function<void(Bench&)> while_out; /* a request is on the wire */
+    std::function<void(Bench&)> after_step;
     bool steps_while_out = false; /* the worker passes between frames */
     bool waits_for_writer = true;
     /* The adapter's battery: the nth reading's millivolts, 0 none */
@@ -330,7 +331,7 @@ struct Bench {
         if (!beside.empty()) {
             (void)ecuio_take_modules(s, e.get(), seen, now);
         }
-        ecuio_step_conversations(s, e.get(), now);
+        step();
         serve_functional();
         const int32_t r = ecuio_engine_due(e.get(), 0, now);
         if (r != ECUIO_ENGINE_NONE) {
@@ -368,8 +369,16 @@ struct Bench {
         }
         now += ECUIO_ENGINE_GAP_US;
         serve_battery();
-        ecuio_step_conversations(s, e.get(), now);
+        step();
         serve_functional();
+    }
+
+    void step()
+    {
+        ecuio_step_conversations(s, e.get(), now);
+        if (after_step) {
+            after_step(*this);
+        }
     }
 
     void wait(int64_t us)
@@ -377,7 +386,7 @@ struct Bench {
         const int64_t end = now + us;
         while (steps_while_out && now + 100 * engine_talk_test::kMs < end) {
             now += 100 * engine_talk_test::kMs;
-            ecuio_step_conversations(s, e.get(), now);
+            step();
             serve_functional();
         }
         now = end;
