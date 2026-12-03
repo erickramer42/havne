@@ -360,6 +360,7 @@ constexpr int64_t kWordLongestUs =
 inline bool word_waits(ecuio_session_t* s, session_run& o, int64_t now_us)
 {
     if (!word_out(s, o)) {
+        o.word_late = false;
         return false;
     }
     if (o.word_wait_us == 0) {
