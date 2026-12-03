@@ -8,10 +8,21 @@ USAGE = "usage: append_text_check.py check [<root>] | selftest"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRS = ("core", "cli")
 EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
-PATTERN = re.compile(r"(?:\+=|[A-Za-z_][\w.]*\s*\+)\s*(?:static_cast\s*<[^>]*>\s*\(\s*)?"
-                     r"(?:(?:std\s*)?::\s*)?v?snprintf\s*\(")
+CAST = r"(?:static_cast\s*<[^>]*>\s*\(\s*|\(\s*[A-Za-z_][\w\s]*\)\s*)?"
+CALL = CAST + r"(?:::\s*)?(?:std\s*::\s*)?_?v?snprintf(?:_s)?\s*\("
+PATTERN = re.compile(r"(?:\+=|[A-Za-z_][\w.]*\s*\+)\s*" + CALL)
+HELD = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*" + CALL)
 FIX = ("an offset that adds up snprintf's returns runs past the buffer once a write truncates: "
        "append with ecuio_append_text (core/src/bounded_text.h)")
+
+
+def block_end(text, start):
+    depth = 0
+    for i in range(start, len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if depth < 0:
+            return i
+    return len(text)
 
 
 def findings(root):
@@ -26,8 +37,13 @@ def findings(root):
                 with open(path, encoding="utf-8", errors="replace") as f:
                     text = f.read()
                 rel = os.path.relpath(path, root).replace(os.sep, "/")
-                for m in PATTERN.finditer(text):
-                    found.append((rel, text.count("\n", 0, m.start()) + 1))
+                spans = [m.start() for m in PATTERN.finditer(text)]
+                for h in HELD.finditer(text):
+                    tail = text[h.end():block_end(text, h.end())]
+                    sums = re.finditer(r"\+=\s*" + CAST + re.escape(h.group(1)) + r"\b", tail)
+                    spans += [h.end() + m.start() for m in sums]
+                for line in sorted({text.count("\n", 0, at) + 1 for at in spans}):
+                    found.append((rel, line))
     return found
 
 
@@ -50,18 +66,27 @@ def selftest():
                               '    at +=\n        snprintf(t + at, cap - at, "%d", 1);\n'
                               '    at += vsnprintf(t + at, cap - at, "x", ap);\n'
                               '    at += static_cast<int>(::snprintf(t + at, cap - at, "y"));\n'
-                              '    at = static_cast<int>(at + std::snprintf(t + at, cap - at, "z"));\n}\n',
+                              '    at = static_cast<int>(at + std::snprintf(t + at, cap - at, "z"));\n'
+                              '    at += (int)snprintf(t + at, cap - at, "a");\n'
+                              '    at += ::std::snprintf(t + at, cap - at, "b");\n'
+                              '    at += _snprintf(t + at, cap - at, "c");\n'
+                              '    at += snprintf_s(t + at, cap - at, "d");\n}\n',
+        "core/src/held.cpp": 'void k(char* t, size_t cap, size_t at) {\n'
+                             '    const int w = snprintf(t, cap, "x");\n'
+                             '    at += static_cast<size_t>(w);\n}\n',
         "cli/clean.cpp": 'void h(char* out, size_t cap) {\n'
                          '    size_t at = 0;\n'
                          '    ecuio_append_text(out, cap, at, "%d", 1);\n'
                          '    const int w = std::snprintf(out, cap, "x");\n'
-                         '    at += static_cast<size_t>(w);\n'
+                         '    if (w < 0) return;\n'
                          '    const int need = 1 + std::snprintf(nullptr, 0, "x");\n}\n',
         "cli/notes.txt": 'n += snprintf(out + n, cap - n, "x");\n',
         "app/elsewhere.cpp": 'n += snprintf(out + n, cap - n, "x");\n',
     }
-    want = [("core/src/chain.h", 3), ("core/src/split.cpp", 2), ("core/src/split.cpp", 4),
-            ("core/src/split.cpp", 5), ("core/src/split.cpp", 6)]
+    want = [("core/src/chain.h", 3), ("core/src/held.cpp", 3), ("core/src/split.cpp", 2),
+            ("core/src/split.cpp", 4), ("core/src/split.cpp", 5), ("core/src/split.cpp", 6),
+            ("core/src/split.cpp", 7), ("core/src/split.cpp", 8), ("core/src/split.cpp", 9),
+            ("core/src/split.cpp", 10)]
     with tempfile.TemporaryDirectory() as root:
         for rel, text in files.items():
             path = os.path.join(root, *rel.split("/"))

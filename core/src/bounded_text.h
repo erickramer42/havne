@@ -1,6 +1,7 @@
 #ifndef ECUIO_BOUNDED_TEXT_H
 #define ECUIO_BOUNDED_TEXT_H
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
@@ -28,7 +29,7 @@ inline void ecuio_append_text(char* out, size_t cap, size_t& at,
         return;
     }
     const size_t room = cap - 1 - at;
-    at += static_cast<size_t>(n) < room ? static_cast<size_t>(n) : room;
+    at += std::min(static_cast<size_t>(n), room);
 }
 
 #endif /* ECUIO_BOUNDED_TEXT_H */
