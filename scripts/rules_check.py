@@ -291,6 +291,9 @@ def main():
         return 2
     if sys.argv[1] == "selftest":
         return selftest()
+    bad = selftest()
+    if bad:
+        return bad
     found = check()
     for line in found:
         print(line)
