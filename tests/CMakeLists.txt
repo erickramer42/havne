@@ -379,6 +379,9 @@ if(Python3_Interpreter_FOUND)
     # scripts/docs_only.py, which diffs CI runs and the release gate takes as docs alone
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
+    # scripts/ctest_shard.py, which deals win-build's cases out to its four runners by cost
+    add_test(NAME CtestShardTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ctest_shard.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
