@@ -13,11 +13,14 @@ namespace {
 
 using engine_talk_test::Bytes;
 using session_operation::Bench;
+using session_operation::Beside;
+using session_operation::closing_lines;
 using session_operation::sim_kernel;
 
 const Bytes kWake = {0x10, 0x01};
 const Bytes kReset = {0x11, 0x01};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
+const Bytes kKeep = {0x3E, 0x80};
 constexpr uint32_t kMayClear =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR;
 constexpr int64_t kMs = engine_talk_test::kMs;
@@ -58,6 +61,15 @@ std::vector<int64_t> wakes_after_routine(const Bench& b)
         if (b.sent[i] == kWake) {
             out.push_back(b.sent_at[i]);
         }
+    }
+    return out;
+}
+
+std::string joined(const std::vector<std::string>& lines)
+{
+    std::string out;
+    for (const std::string& l : lines) {
+        out += l + '\n';
     }
     return out;
 }
@@ -111,6 +123,91 @@ TEST(SessionOperationTest, TheFirstAnswerWakesADefaultLeave)
     EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_SAVED);
     EXPECT_EQ(polls_at_back, 2u) << "the leave, then its first poll";
     EXPECT_EQ(b.node.s.boot.restart.restarts, 0u);
+}
+
+TEST(SessionOperationTest, DISABLED_ARoutineLeaveLetsTheModuleRestart)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.short_us = 300 * kMs;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(r.short_restarts, 0u) << "no 10 01 inside the short window";
+    EXPECT_EQ(r.restarts, 1u) << "the routine's own restart";
+    const std::vector<int64_t> wakes = wakes_after_routine(b);
+    ASSERT_FALSE(wakes.empty());
+    EXPECT_GE(wakes.front() - r.answered_us, 500 * kMs)
+        << "the first poll one interval after the routine's answer";
+    bool gone = false;
+    for (const int64_t at : wakes) {
+        gone = gone || ecuio_sim_restart_gone(r, at);
+    }
+    EXPECT_TRUE(gone) << "a poll the restart left unanswered";
+    EXPECT_EQ(joined(closing_lines(b.s)).find("never came back"),
+              std::string::npos);
+}
+
+TEST(SessionOperationTest, DISABLED_ARoutineLeavesModuleThatNeverRestartsIsSaid)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.restart.on = true;
+    b.node.s.boot.restart.never = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    EXPECT_NE(std::string(v.words).find(
+                  "the closing: 7E8 answered throughout, so it didn't "
+                  "restart: turn the ignition off and on, then read the "
+                  "codes"),
+              std::string::npos)
+        << v.words;
+    EXPECT_NE(joined(closing_lines(b.s))
+                  .find("run closing  7E8  10 01  answered throughout: it "
+                        "didn't restart"),
+              std::string::npos)
+        << joined(closing_lines(b.s));
+    EXPECT_FALSE(b.beside[0].lost) << "the read and the clears still go";
+}
+
+TEST(SessionOperationTest, DISABLED_NoModuleIsHeldWhileTheRunsModuleRestarts)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.up_us = 500 * kMs;
+    r.down_us = 1000 * kMs;
+    b.beside.resize(1);
+    b.beside[0].stores = true;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_EQ(r.restarts, 1u);
+    EXPECT_FALSE(b.beside[0].stored)
+        << "the run's module came back while the burst's session held it";
+    const size_t routine = routine_at(b);
+    ASSERT_LT(routine, b.sent.size());
+    int64_t kept = -1;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        if (b.functional[i].second == kKeep &&
+            b.functional_at[i] <= b.sent_at[routine]) {
+            kept = b.functional_at[i];
+        }
+    }
+    EXPECT_GE(b.sent_at[routine] - kept, ECUIO_SIM_S3_US)
+        << "the routine goes S3 after the last functional keep-alive";
 }
 
 } // namespace
