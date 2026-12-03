@@ -327,15 +327,18 @@ ecuio_session_operation_start(ecuio_session_t* session,
  * NULL with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
  * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
  * its path, the plan's images in size, its SHA-256 journaled. The journal
- * (<reply ID>.havnejournal) is written in the folder before the call
- * returns. Beside the start's refusals:
+ * (<reply ID>-<car>.havnejournal, the car a number made from its VIN,
+ * zeros while none is read) is written in the folder before the call
+ * returns. A journal is one car's: a session whose VIN names another car
+ * is neither held nor recovered by it. Beside the start's refusals:
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
  *     copy for a plan that is no flash, one that doesn't hold every byte
  *     of the images, doesn't verify, wasn't read by this plugin from this
  *     module, or is older than the module's last flash; a transport whose
  *     writes can't carry the flash's requests.
- *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
- *     didn't finish, or can't be read.
+ *   ECUIO_ERR_IN_USE, with words: a journal that may be this car's says
+ *     a flash of the module didn't finish, can't be read, or is an older
+ *     Havne's that names no car; another session holds the module's claim.
  *   ECUIO_ERR_LOAD_FAILED, with words: the journal can't be written.
  */
 ecuio_status_t ecuio_session_operation_start_from(

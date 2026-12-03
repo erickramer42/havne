@@ -5,15 +5,12 @@
 #include "../core/src/consent_gate.h"
 #include "../core/src/operation_journal.h"
 
-#include <ecuio/internal.h>
-
 #include <gtest/gtest.h>
 
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <functional>
-#include <mutex>
 #include <string>
 
 namespace {
@@ -65,31 +62,6 @@ identified_restore(const char* idents = R"({"did": "D220", )"
     f.op_extra =
         std::string(R"(, "leave": "reset", "ident": [)") + idents + "]";
     return flash_made(f);
-}
-
-/* The session's identification of the car: a VIN, or 09 02's outcome */
-void identified(Bench& b, const char* vin,
-                uint8_t outcome = ECUIO_IDENTITY_REFUSED)
-{
-    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
-    ASSERT_GT(b.s->support_count, 0u);
-    ecuio_channel_identity_t& id = b.s->identity[0];
-    id = ecuio_channel_identity_t{};
-    id.flags = ECUIO_IDENTITY_COMPLETE;
-    id.items = 1;
-    ecuio_identity_item_t& it = id.list[0];
-    it.request[0] = 0x09;
-    it.request[1] = 0x02;
-    it.length = 2;
-    if (vin == nullptr) {
-        it.outcome = outcome;
-        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
-        return;
-    }
-    id.flags |= ECUIO_IDENTITY_VIN;
-    it.outcome = ECUIO_IDENTITY_ANSWERED;
-    std::snprintf(it.text, sizeof it.text, "%s", vin);
-    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
 }
 
 bool erased(const Bench& b)
@@ -328,8 +300,7 @@ CASE_ROW(only_what, a_restore_is_recovered_where_a_car_may_be_only_if_matched,
     ASSERT_NE(at, std::string::npos) << matched;
     std::string unmatched = matched;
     unmatched.erase(at, mark.size());
-    const std::string path =
-        ecuio_operation::journal_path(b.folder.str(), 0x7E8);
+    const std::string path = journal_at(b);
     std::ofstream(path, std::ios::binary) << unmatched;
     EXPECT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_ERR_NOT_IMPLEMENTED);

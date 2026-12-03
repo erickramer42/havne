@@ -140,9 +140,7 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
 
     Bench again;
     again.journals = true;
-    std::ofstream(ecuio_operation::journal_path(again.folder.str(), 0x7E8),
-                  std::ios::binary)
-        << text;
+    put_journal(again, text);
     arm(again);
     ASSERT_NO_FATAL_FAILURE(again.start(flash_made()));
     r = recovery_of(again);

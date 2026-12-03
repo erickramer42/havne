@@ -1,0 +1,165 @@
+#include "case_rows.h"
+#include "session_flash_support.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace {
+
+using namespace session_operation;
+using namespace session_flash;
+using ecuio_operation::journal_head;
+using ecuio_operation::journal_mark;
+using ecuio_operation::journal_path;
+using ecuio_operation::journal_state;
+using ecuio_operation::journal_vehicle_of;
+
+constexpr char kThisCar[] = "ZZZFAKE11M0000001";
+constexpr char kOtherCar[] = "ZZZFAKE11M0000002";
+constexpr char kAnother[] = "the folder's unfinished flash of the module at "
+                            "this address is another car's (";
+
+journal_head head_for(const char* vin)
+{
+    journal_head h;
+    h.operation = "flash-code";
+    h.fingerprint = std::string(64, 'a');
+    h.rx = 0x7E8;
+    h.vehicle = journal_vehicle_of(vin);
+    h.images = {std::string(64, 'b')};
+    h.sectors = {{kCode, kSector}, {kCode + kSector, kSector}};
+    h.utc = 1795000000;
+    return h;
+}
+
+journal_mark writing()
+{
+    journal_mark m;
+    m.state = journal_state::writing;
+    m.erased = 2;
+    m.written = 1;
+    return m;
+}
+
+ecuio_status_t recover(Bench& b)
+{
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
+                                              nullptr);
+}
+
+std::string file_at(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+void held_from_the_start(Bench& b, const journal_head& h)
+{
+    b.journals = true;
+    put_journal(b, h, writing());
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "before a VIN is in, no journal at the address is ruled out";
+    ASSERT_TRUE(b.sent.empty());
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    b.passes(8);
+}
+
+} // namespace
+
+CASE_ROWS(one_cars, Bench);
+
+CASE_ROW(one_cars, another_cars_journal_holds_nothing_once_the_vin_is_in, b)
+{
+    const journal_head h = head_for(kOtherCar);
+    ASSERT_NO_FATAL_FAILURE(held_from_the_start(b, h));
+    const std::string folder = b.folder.str();
+    const std::string theirs = file_at(journal_path(folder, 0x7E8, h.vehicle));
+    const std::string whose = ecuio_operation::journal_car(h.vehicle);
+    const ecuio_module_recovery_t r = recovery_of(b);
+    EXPECT_EQ(r.state, ECUIO_RECOVERY_NONE);
+    EXPECT_EQ(std::string(r.words),
+              kAnother + whose + "): this car's module isn't held");
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              kAnother + whose + "): this car's module has nothing to recover");
+    b.now += 10 * 1000000;
+    b.passes(50);
+    EXPECT_FALSE(b.sent.empty()) << "the module is asked as any other";
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_EQ(file_at(journal_path(folder, 0x7E8, h.vehicle)), theirs)
+        << "the other car's journal is as it was";
+    const std::string own =
+        file_at(journal_path(folder, 0x7E8, journal_vehicle_of(kThisCar)));
+    EXPECT_NE(own.find("\"state\": \"done\""), std::string::npos) << own;
+    EXPECT_EQ(own.find(kThisCar), std::string::npos)
+        << "a journal holds no VIN";
+}
+
+CASE_ROW(one_cars, the_cars_own_journal_holds_it_with_the_vin_in, b)
+{
+    ASSERT_NO_FATAL_FAILURE(held_from_the_start(b, head_for(kThisCar)));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    b.now += 10 * 1000000;
+    b.passes(50);
+    EXPECT_TRUE(b.sent.empty());
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+}
+
+CASE_ROW(one_cars, a_journal_of_no_named_car_holds_every_car, b)
+{
+    ASSERT_NO_FATAL_FAILURE(held_from_the_start(b, head_for("")));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+}
+
+CASE_ROW(one_cars, an_older_havnes_unfinished_journal_holds_in_its_words, b)
+{
+    b.journals = true;
+    std::ofstream(b.folder.str() + "/000007E8.havnejournal", std::ios::binary)
+        << R"({"havne_journal": 1, "state": "writing"})";
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    b.passes(8);
+    constexpr const char* kWords =
+        "the flash journal 000007E8.havnejournal is an older Havne's and "
+        "names no car: recover the module with the Havne that wrote it";
+    const ecuio_module_recovery_t r = recovery_of(b);
+    EXPECT_EQ(r.state, ECUIO_RECOVERY_UNREADABLE);
+    EXPECT_STREQ(r.words, kWords);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(), kWords);
+    EXPECT_EQ(recover(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(), kWords);
+}
+
+CASE_ROW(one_cars, an_older_havnes_journal_at_rest_refuses_the_next_flash, b)
+{
+    b.journals = true;
+    std::ofstream(b.folder.str() + "/000007E8.havnejournal", std::ios::binary)
+        << R"({"havne_journal": 1, "state": "done", "utc": 1795000000})";
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the flash journal 000007E8.havnejournal is an older "
+                 "Havne's and names no car: remove it, then copy the "
+                 "module's memory again");
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT)
+        << "nothing of it is recovered";
+}
+
+TEST(SessionRecoveryTest, AJournalIsOneCars)
+{
+    CASE_ROWS_RUN(one_cars);
+}

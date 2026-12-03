@@ -156,9 +156,10 @@ CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const ecuio_module_recovery_t r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_UNREADABLE);
-    constexpr const char* kWords = "the flash journal 000007E8.havnejournal "
-                                   "isn't one this Havne reads: the module "
-                                   "may be mid-flash";
+    constexpr const char* kWords =
+        "the flash journal 000007E8-0000000000000000.havnejournal isn't one "
+        "this Havne reads: the module may be "
+        "mid-flash";
     EXPECT_STREQ(r.words, kWords);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(), kWords);
@@ -657,6 +658,21 @@ CASE_ROW(recovery_writes, a_second_session_cant_write_a_journal_another_holds,
     ASSERT_EQ(ecuio_session_close(a.s), ECUIO_OK);
     ASSERT_EQ(recover(b), ECUIO_OK)
         << "a's close lets the claim go: " << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
+CASE_ROW(recovery_writes, a_recovery_begun_before_the_vin_is_in_keeps_its_hold,
+         no_fixture)
+{
+    ecuio_operation::journal_record j = silent_record();
+    j.head.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000002");
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_NO_FATAL_FAILURE(identified(b, "ZZZFAKE11M0000001"));
+    b.passes(8);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "a module a run took is judged by the run's end, not the VIN";
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 

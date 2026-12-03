@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ecuio_files {
@@ -21,6 +22,7 @@ class file_lock;
 namespace ecuio_operation {
 
 constexpr size_t kJournalMax = 64 * 1024;
+constexpr uint32_t kJournalHolders = 4;
 
 struct journal_head {
     std::string operation;
@@ -35,6 +37,8 @@ struct journal_head {
     std::string own; /* the person's restore file's SHA-256, "" unnamed */
     int64_t utc = 0;
     uint32_t recoveries = 0;
+    uint64_t vehicle = 0;
+    int64_t flashed = 0;
 };
 
 enum class journal_state : uint8_t { ready, writing, done };
@@ -78,20 +82,53 @@ inline const std::string& journal_image(const journal_head& h)
     return !h.restore.empty() ? h.restore : !h.copy.empty() ? h.copy : h.own;
 }
 
-std::string journal_path(const std::string& folder, uint32_t rx);
+uint64_t journal_vehicle_of(const char* vin);
+
+std::string journal_car(uint64_t vehicle);
+
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         uint64_t vehicle = 0);
 std::string journal_text(const journal_head& h, const journal_mark& m);
+
+struct journal_view {
+    journal_found found = journal_found::none;
+    journal_record record;
+    bool another = false;
+    uint64_t another_vehicle = 0;
+    bool outdated = false;
+    int64_t flashed = 0;
+    uint64_t holders[kJournalHolders] = {};
+    uint32_t holder_count = 0;
+    bool sticky = false;
+    std::string why;
+};
+
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           uint64_t vehicle);
 
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
-journal_found journal_find(const std::string& folder, uint32_t rx,
-                           std::string* why);
-
-/* The second a "done" journal was written, 0 for none */
-int64_t journal_written_utc(const std::string& folder, uint32_t rx);
+inline journal_found journal_find(const std::string& folder, uint32_t rx,
+                                  std::string* why, uint64_t vehicle = 0)
+{
+    journal_view v = journal_judge(folder, rx, vehicle);
+    *why = std::move(v.why);
+    return v.found;
+}
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
-journal_found journal_load(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why);
+inline journal_found journal_load(const std::string& folder, uint32_t rx,
+                                  journal_record* out, std::string* why,
+                                  uint64_t vehicle = 0)
+{
+    journal_view v = journal_judge(folder, rx, vehicle);
+    *out = std::move(v.record);
+    *why = std::move(v.why);
+    return v.found;
+}
+
+/* TEST-ONLY: called under the claim, before the journals are judged */
+inline std::atomic<void (*)()> journal_test_claimed{nullptr};
 
 /* TEST-ONLY: the step of the next write that fails, once (store_file's) */
 inline std::atomic<int> journal_test_fail_at{0};
@@ -106,8 +143,10 @@ public:
     journal_writer& operator=(const journal_writer&) = delete;
     ~journal_writer();
 
-    bool open(const std::string& folder, journal_head head, std::string* why,
-              const journal_mark& first = journal_mark{});
+    bool claim(const std::string& folder, uint32_t rx, uint64_t vehicle,
+               journal_view* view, std::string* why);
+    bool begin(journal_head head, std::string* why,
+               const journal_mark& first = journal_mark{});
     void post(const journal_mark& m);
     uint32_t posted() const { return posted_.load(std::memory_order_acquire); }
     uint32_t flushed() const
@@ -115,18 +154,26 @@ public:
         return flushed_.load(std::memory_order_acquire);
     }
     bool failed() const { return failed_.load(std::memory_order_acquire); }
-    /* open refused: another writer holds the journal's claim */
     bool busy() const { return busy_; }
     const char* words() const { return words_; }
     void close(bool remove);
+    void close_as(const journal_record& r);
     bool is_open() const { return thread_.joinable(); }
 
 private:
     void loop();
     bool write(const journal_mark& m, std::string* why);
 
+    void join();
+    void release();
+
+    std::string folder_;
     std::string path_;
     journal_head head_;
+    int64_t flashed_ = 0;
+    bool wrote_ = false;
+    bool unfinished_ = false;
+    journal_state on_disk_ = journal_state::ready;
     std::mutex mutex_;
     std::condition_variable wake_;
     journal_mark pending_;

@@ -26,8 +26,8 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                              ecuio_dump_info_t* info = nullptr,
                              module_ids* ids = nullptr);
 
-/* The journal refused for a module that may be mid-flash, then written
- * "ready" for this run */
+/* Under the module's claim: the journal refused for a module that may be
+ * mid-flash, then written "ready" for this run and the session's car */
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
                              const char* copy, bool own_restore,

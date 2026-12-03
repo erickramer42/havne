@@ -609,8 +609,7 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
 /* The attempt's mark; a recovery's attempt is counted only with it, so a
  * refused mark puts the journal back as it was */
 ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
-                         ecuio_bound_channel& b, uint32_t channel,
-                         const char* folder)
+                         ecuio_bound_channel& b, uint32_t channel)
 {
     const ecuio_status_t st =
         ecuio_session_unlock_mark(s, b, channel, p.level, nullptr);
@@ -620,12 +619,7 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
         }
         return st;
     }
-    o.journal.close(false);
-    std::string why;
-    if (o.journal.open(folder, o.recover_before.head, &why,
-                       o.recover_before.mark)) {
-        o.journal.close(false);
-    }
+    o.journal.close_as(o.recover_before);
     o.attempts = o.recover_before.head.recoveries;
     return st;
 }
@@ -744,14 +738,14 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
     st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
-    st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
-                                 : st;
+    st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel) : st;
     if (st != ECUIO_OK) {
         o->src = ecuio_operation::restore_source{};
         return st;
     }
     checks |= o->src.checks;
     if (recover && channel < ECUIO_MAX_CHANNELS) {
+        s->journal_held.fetch_and(~(1u << channel));
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         s->recovery[channel].attempts = o->attempts;
     }

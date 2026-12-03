@@ -8,13 +8,17 @@
 #include "../core/src/consent_gate.h"
 #include "../core/src/operation_journal.h"
 
+#include <ecuio/internal.h>
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <string>
 
 namespace session_flash {
@@ -122,10 +126,25 @@ inline Flash identified_flash()
     return f;
 }
 
+inline std::string journal_at(const Bench& b)
+{
+    std::string found;
+    std::error_code ec;
+    for (const auto& e :
+         std::filesystem::directory_iterator(b.folder.path, ec)) {
+        const std::string name = e.path().filename().u8string();
+        if (name.rfind("000007E8", 0) == 0 && name.size() > 13 &&
+            name.compare(name.size() - 13, 13, ".havnejournal") == 0) {
+            EXPECT_TRUE(found.empty()) << found << " and " << name;
+            found = b.folder.str() + "/" + name;
+        }
+    }
+    return found;
+}
+
 inline std::string journal_file(const Bench& b)
 {
-    std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                     std::ios::binary);
+    std::ifstream in(journal_at(b), std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
@@ -220,23 +239,55 @@ inline ecuio_sim_flash_faults silent()
     return f;
 }
 
-inline void put_journal(const Bench& b, const std::string& text)
+inline void put_journal(const Bench& b, const std::string& text,
+                        uint64_t vehicle = 0)
 {
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary)
+    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8, vehicle),
+                  std::ios::binary | std::ios::trunc)
         << text;
 }
 
 inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
                         const ecuio_operation::journal_mark& m)
 {
-    put_journal(b, ecuio_operation::journal_text(h, m));
+    put_journal(b, ecuio_operation::journal_text(h, m), h.vehicle);
 }
 
 inline uint32_t ident_of(const ecuio_operation_state_t& v)
 {
     return v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
                        ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+}
+
+/* The session's identification of the car: a VIN, or 09 02's outcome */
+inline void identified(Bench& b, const char* vin,
+                       uint8_t outcome = ECUIO_IDENTITY_REFUSED)
+{
+    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
+    ASSERT_GT(b.s->support_count, 0u);
+    ecuio_channel_identity_t& id = b.s->identity[0];
+    id = ecuio_channel_identity_t{};
+    id.flags = ECUIO_IDENTITY_COMPLETE;
+    id.items = 1;
+    ecuio_identity_item_t& it = id.list[0];
+    it.request[0] = 0x09;
+    it.request[1] = 0x02;
+    it.length = 2;
+    if (vin == nullptr) {
+        it.outcome = outcome;
+        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
+        return;
+    }
+    id.flags |= ECUIO_IDENTITY_VIN;
+    it.outcome = ECUIO_IDENTITY_ANSWERED;
+    std::snprintf(it.text, sizeof it.text, "%s", vin);
+    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
+}
+
+inline void same_folder(Bench& next, const Bench& first)
+{
+    next.folder.path = first.folder.path;
+    next.journals = true;
 }
 
 } // namespace session_flash

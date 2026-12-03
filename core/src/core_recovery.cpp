@@ -3,6 +3,7 @@
 
 #include "conversation_registry.h"
 #include "error_detail.h"
+#include "operation_identity.h"
 #include "session.h"
 
 #include <cstdio>
@@ -29,6 +30,11 @@ uint32_t plan_index(const ecuio_session* s, const std::string& id, uint32_t rx)
     }
     return UINT32_MAX;
 }
+
+static_assert(sizeof(ecuio_session::journal_holding::vehicle) /
+                      sizeof(uint64_t) ==
+                  ecuio_operation::kJournalHolders,
+              "a session keeps every holder a judgment names");
 
 void unreadable(ecuio_session* s, uint32_t c, const std::string& why)
 {
@@ -71,26 +77,63 @@ void ecuio_recovery_open(ecuio_session* s) noexcept
                          : size_t{ECUIO_MAX_CHANNELS};
     for (uint32_t c = 0; c < n; ++c) {
         try {
-            ecuio_operation::journal_record j;
-            std::string why;
-            const ecuio_operation::journal_found found =
-                ecuio_operation::journal_load(s->journal_folder,
-                                              s->module_rx[c], &j, &why);
-            if (found == ecuio_operation::journal_found::none) {
+            const ecuio_operation::journal_view v =
+                ecuio_operation::journal_judge(s->journal_folder,
+                                               s->module_rx[c], 0);
+            if (v.found == ecuio_operation::journal_found::none) {
                 continue;
             }
-            if (found == ecuio_operation::journal_found::failed) {
-                unreadable(s, c, why);
+            ecuio_session::journal_holding& h = s->journal_holders[c];
+            h.count = v.holder_count;
+            h.sticky = v.sticky;
+            std::memcpy(h.vehicle, v.holders, sizeof h.vehicle);
+            if (v.found == ecuio_operation::journal_found::failed) {
+                unreadable(s, c, v.why);
             } else {
                 const std::lock_guard<std::mutex> lock(s->support_mutex);
-                ecuio_recovery_needed(s, c, j);
+                ecuio_recovery_needed(s, c, v.record);
             }
         } catch (const std::bad_alloc&) {
+            s->journal_holders[c].sticky = true;
             unreadable(s, c,
                        "the flash journal couldn't be read: out of memory");
         }
         s->part_written.fetch_or(1u << c);
+        s->journal_held.fetch_or(1u << c);
     }
+}
+
+uint32_t ecuio_recovery_identified(ecuio_session* s) noexcept
+{
+    const uint32_t held = s->journal_held.load();
+    const uint64_t car = held != 0 ? ecuio_operation::car_key_of(s) : 0;
+    uint32_t freed = 0;
+    for (uint32_t c = 0; car != 0 && c < ECUIO_MAX_CHANNELS; ++c) {
+        const uint32_t bit = 1u << c;
+        if ((held & bit) == 0 || (s->journal_held.fetch_and(~bit) & bit) == 0) {
+            continue;
+        }
+        const ecuio_session::journal_holding& h = s->journal_holders[c];
+        bool own = h.sticky || h.count == 0;
+        for (uint32_t k = 0; k < h.count; ++k) {
+            own = own || h.vehicle[k] == car;
+        }
+        if (own) {
+            continue;
+        }
+        freed |= bit;
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        ecuio_module_recovery_t& r = s->recovery[c];
+        r = ecuio_module_recovery_t{};
+        r.operation = UINT32_MAX;
+        std::snprintf(r.words, sizeof r.words,
+                      "the folder's unfinished flash of the module at this "
+                      "address is another car's (car %08X): this car's module "
+                      "isn't held",
+                      static_cast<unsigned>(h.vehicle[0] >> 32));
+    }
+    s->part_written.fetch_and(~freed);
+    return freed;
 }
 
 extern "C" {

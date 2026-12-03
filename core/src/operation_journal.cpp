@@ -2,6 +2,7 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "sha256.h"
 #include "store_file.h"
 
 #include <chrono>
@@ -53,6 +54,12 @@ std::string hex_of(uint64_t v, int digits)
 }
 
 const char* const kRoles[] = {"hardware", "software", "base"};
+constexpr char kSuffix[] = ".havnejournal";
+
+std::string name_of(uint32_t rx, uint64_t vehicle)
+{
+    return hex_of(rx, 8) + "-" + hex_of(vehicle, 16) + kSuffix;
+}
 
 std::string idents_text(const journal_mark& m)
 {
@@ -72,18 +79,43 @@ std::string idents_text(const journal_mark& m)
 
 } // namespace
 
-std::string journal_path(const std::string& folder, uint32_t rx)
+uint64_t journal_vehicle_of(const char* vin)
 {
-    return folder + "/" + hex_of(rx, 8) + ".havnejournal";
+    if (vin == nullptr || vin[0] == '\0') {
+        return 0;
+    }
+    ecuio_sha256::hasher h;
+    h.add("vin:", 4);
+    h.add(vin, std::strlen(vin));
+    uint8_t digest[32];
+    h.finish(digest);
+    uint64_t vehicle = 0;
+    for (int i = 0; i < 8; ++i) {
+        vehicle = (vehicle << 8) | digest[i];
+    }
+    return vehicle != 0 ? vehicle : 1;
+}
+
+std::string journal_car(uint64_t vehicle)
+{
+    return "car " + hex_of(vehicle >> 32, 8);
+}
+
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         uint64_t vehicle)
+{
+    return folder + "/" + name_of(rx, vehicle);
 }
 
 std::string journal_text(const journal_head& h, const journal_mark& m)
 {
-    std::string t = "{\n  \"havne_journal\": 1,\n  \"state\": \"";
+    std::string t = "{\n  \"havne_journal\": 2,\n  \"state\": \"";
     t += state_word(m.state);
     t += "\",\n  \"operation\": " + text(h.operation);
     t += ",\n  \"plugin\": " + text(h.fingerprint);
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
+    t += ",\n  \"vehicle\": ";
+    t += h.vehicle != 0 ? "\"" + hex_of(h.vehicle, 16) + "\"" : "null";
     t += ",\n  \"copy\": ";
     t += h.copy.empty() ? std::string("null") : text(h.copy);
     if (!h.restore.empty()) {
@@ -98,6 +130,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += ",\n  \"utc\": " + std::to_string(h.utc);
     if (m.state == journal_state::done && m.ended > 0) {
         t += ",\n  \"ended\": " + std::to_string(m.ended);
+    }
+    if (h.flashed > 0) {
+        t += ",\n  \"flashed\": " + std::to_string(h.flashed);
     }
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
@@ -298,16 +333,19 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     const Value* plugin = root.find("plugin");
     const Value* copy = root.find("copy");
     const Value* recoveries = root.find("recoveries");
+    const Value* flashed = root.find("flashed");
     uint64_t at_rx = 0;
     uint64_t utc = 0;
     uint64_t n = 0;
+    uint64_t last = 0;
     if (operation == nullptr || operation->type != Type::string ||
         plugin == nullptr || plugin->type != Type::string ||
         plugin->text.size() != 64 || !hex_value(root.find("rx"), 8, &at_rx) ||
         at_rx != rx || copy == nullptr ||
         (copy->type != Type::string && copy->type != Type::null) ||
         !whole(root.find("utc"), INT64_MAX, &utc) ||
-        (recoveries != nullptr && !whole(recoveries, UINT32_MAX, &n))) {
+        (recoveries != nullptr && !whole(recoveries, UINT32_MAX, &n)) ||
+        (flashed != nullptr && !whole(flashed, INT64_MAX, &last))) {
         return false;
     }
     journal_head& h = out->head;
@@ -317,6 +355,7 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.copy = copy->type == Type::string ? copy->text : "";
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
+    h.flashed = static_cast<int64_t>(last);
     if (!restore_of(root.find("restore"), &h) ||
         !own_of(root.find("own"), &h) || !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
@@ -340,24 +379,112 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     return true;
 }
 
-journal_found journal_read(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why,
-                           int64_t* done_utc = nullptr)
+struct entry {
+    std::string name;
+    uint64_t vehicle = 0;
+    bool old = false;
+    bool outdated = false;
+    journal_found found = journal_found::none;
+    int64_t flashed = 0;
+    journal_record record;
+    std::string why;
+};
+
+bool name_hex(const std::string& name, size_t from, size_t digits,
+              uint64_t* out)
+{
+    uint64_t n = 0;
+    for (size_t i = from; i < from + digits; ++i) {
+        const char c = name[i];
+        const int d = c >= '0' && c <= '9'   ? c - '0'
+                      : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                      : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                                             : -1;
+        if (d < 0) {
+            return false;
+        }
+        n = (n << 4) | static_cast<uint64_t>(d);
+    }
+    *out = n;
+    return true;
+}
+
+bool named(const std::string& name, uint32_t rx, entry* out)
+{
+    const size_t suffix = sizeof kSuffix - 1;
+    const bool old = name.size() == 8 + suffix;
+    uint64_t at = 0;
+    if ((!old && name.size() != 8 + 1 + 16 + suffix) ||
+        name.compare(name.size() - suffix, suffix, kSuffix) != 0 ||
+        !name_hex(name, 0, 8, &at) || at != rx ||
+        (!old && (name[8] != '-' || !name_hex(name, 9, 16, &out->vehicle)))) {
+        return false;
+    }
+    out->old = old;
+    out->name = name;
+    return true;
+}
+
+bool vehicle_is(const Value& root, uint64_t vehicle)
+{
+    const Value* v = root.find("vehicle");
+    uint64_t in = 0;
+    if (v != nullptr && v->type == Type::null) {
+        return vehicle == 0;
+    }
+    return hex_value(v, 16, &in) && v->text.size() == 16 && in != 0 &&
+           in == vehicle;
+}
+
+void failed_entry(entry* e, std::string why)
+{
+    e->found = journal_found::failed;
+    e->record = journal_record{};
+    e->why = std::move(why);
+}
+
+void old_entry(const std::string& state, entry* e)
+{
+    const std::string head = "the flash journal " + e->name +
+                             " is an older Havne's and names no car: ";
+    if (state == "ready" || state == "done") {
+        e->outdated = true;
+        e->why = head + "remove it, then copy the module's memory again";
+        return;
+    }
+    failed_entry(e, head + "recover the module with the Havne that wrote it");
+}
+
+void rest_entry(const Value& root, bool done, const std::string& unread,
+                entry* e)
+{
+    const Value* flashed = root.find("flashed");
+    uint64_t utc = 0;
+    if (flashed != nullptr && !whole(flashed, INT64_MAX, &utc)) {
+        failed_entry(e, unread);
+        return;
+    }
+    if (done && !whole(root.find("ended"), INT64_MAX, &utc)) {
+        (void)whole(root.find("utc"), INT64_MAX, &utc);
+    }
+    e->flashed = static_cast<int64_t>(utc);
+}
+
+void read_entry(const std::string& folder, uint32_t rx, entry* e)
 {
     std::string bytes;
     std::string read_why;
     const ecuio_store_file::file_read r = ecuio_store_file::read_file(
-        journal_path(folder, rx), kJournalMax, 0, &bytes, &read_why);
+        folder + "/" + e->name, kJournalMax, 0, &bytes, &read_why);
     if (r == ecuio_store_file::file_read::none) {
-        return journal_found::none;
+        return;
     }
-    const std::string name = hex_of(rx, 8) + ".havnejournal";
     if (r == ecuio_store_file::file_read::failed) {
-        *why = "the flash journal " + name + " " + read_why;
-        return journal_found::failed;
+        failed_entry(e, "the flash journal " + e->name + " " + read_why);
+        return;
     }
     const std::string unread =
-        "the flash journal " + name +
+        "the flash journal " + e->name +
         " isn't one this Havne reads: the module may be mid-flash";
     Value root;
     ecuio_json::Error error;
@@ -371,61 +498,121 @@ journal_found journal_read(const std::string& folder, uint32_t rx,
         state = root.find("state");
         format = root.find("havne_journal");
     }
-    const bool known = format != nullptr && state != nullptr &&
-                       format->type == Type::number && format->number == 1 &&
-                       state->type == Type::string;
-    if (!known) {
-        *why = unread;
-        return journal_found::failed;
+    if (format == nullptr || state == nullptr || format->type != Type::number ||
+        state->type != Type::string || format->number != (e->old ? 1 : 2)) {
+        failed_entry(e, unread);
+        return;
     }
-    if (state->text == "writing") {
-        if (out != nullptr && !head_of(root, rx, out)) {
-            *out = journal_record{};
-            *why = unread;
-            return journal_found::failed;
+    if (e->old) {
+        old_entry(state->text, e);
+        return;
+    }
+    const bool writing = state->text == "writing";
+    if (!vehicle_is(root, e->vehicle) ||
+        (!writing && state->text != "ready" && state->text != "done") ||
+        (writing && !head_of(root, rx, &e->record))) {
+        failed_entry(e, unread);
+        return;
+    }
+    if (!writing) {
+        rest_entry(root, state->text == "done", unread, e);
+        return;
+    }
+    e->record.head.vehicle = e->vehicle;
+    e->record.mark.state = journal_state::writing;
+    e->found = journal_found::unfinished;
+    e->why = "the flash journal " + e->name +
+             " says a flash of this module didn't finish: the module may be "
+             "mid-flash";
+}
+
+struct judging {
+    uint64_t vehicle = 0;
+    bool mine = false;
+    bool several = false;
+    std::string outdated;
+};
+
+void take(entry& e, judging* j, journal_view* v)
+{
+    if (j->vehicle != 0 && e.vehicle != 0 && e.vehicle != j->vehicle) {
+        if (e.found == journal_found::unfinished && !v->another) {
+            v->another = true;
+            v->another_vehicle = e.vehicle;
         }
-        if (out != nullptr) {
-            out->mark.state = journal_state::writing;
-        }
-        *why = "the flash journal " + name +
-               " says a flash of this module didn't finish: the module may "
-               "be mid-flash";
-        return journal_found::unfinished;
+        return;
     }
-    if (state->text != "ready" && state->text != "done") {
-        *why = unread;
-        return journal_found::failed;
+    v->flashed = e.flashed > v->flashed ? e.flashed : v->flashed;
+    if (e.outdated) {
+        v->outdated = true;
+        j->outdated = e.why;
     }
-    uint64_t utc = 0;
-    if (done_utc != nullptr && state->text == "done" &&
-        (whole(root.find("ended"), INT64_MAX, &utc) ||
-         whole(root.find("utc"), INT64_MAX, &utc))) {
-        *done_utc = static_cast<int64_t>(utc);
+    if (e.found == journal_found::failed) {
+        v->found = journal_found::failed;
+        v->sticky = true;
+        v->record = journal_record{};
+        v->why = e.why;
+        return;
     }
-    return journal_found::none;
+    if (e.found != journal_found::unfinished) {
+        return;
+    }
+    if (v->holder_count < kJournalHolders) {
+        v->holders[v->holder_count++] = e.vehicle;
+    }
+    v->sticky =
+        v->sticky || e.vehicle == 0 || v->holder_count == kJournalHolders;
+    if (v->found == journal_found::failed) {
+        return;
+    }
+    const bool exact = j->vehicle != 0 && e.vehicle == j->vehicle;
+    if (v->found == journal_found::none || (exact && !j->mine)) {
+        v->found = journal_found::unfinished;
+        v->record = std::move(e.record);
+        v->why = e.why;
+        j->mine = exact;
+        j->several = false;
+    } else if (!j->mine) {
+        j->several = true;
+    }
 }
 
 } // namespace
 
-int64_t journal_written_utc(const std::string& folder, uint32_t rx)
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           uint64_t vehicle)
 {
-    int64_t utc = 0;
-    std::string why;
-    (void)journal_read(folder, rx, nullptr, &why, &utc);
-    return utc;
-}
-
-journal_found journal_find(const std::string& folder, uint32_t rx,
-                           std::string* why)
-{
-    return journal_read(folder, rx, nullptr, why);
-}
-
-journal_found journal_load(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why)
-{
-    *out = journal_record{};
-    return journal_read(folder, rx, out, why);
+    journal_view v;
+    std::vector<std::string> names;
+    if (!ecuio_files::list_folder(folder, &names)) {
+        if (ecuio_files::exists(folder)) {
+            v.found = journal_found::failed;
+            v.sticky = true;
+            v.why = "the flash journals' folder can't be read: a module may "
+                    "be mid-flash";
+        }
+        return v;
+    }
+    judging j;
+    j.vehicle = vehicle;
+    for (const std::string& name : names) {
+        entry e;
+        if (named(name, rx, &e)) {
+            read_entry(folder, rx, &e);
+            take(e, &j, &v);
+        }
+    }
+    if (v.found == journal_found::unfinished && j.several) {
+        v.found = journal_found::failed;
+        v.record = journal_record{};
+        v.why = "the folder holds unfinished flashes of the module at this "
+                "address from more than one car: this car's VIN tells which "
+                "is its own";
+    }
+    if (v.found == journal_found::none && v.outdated) {
+        v.why = j.outdated;
+    }
+    return v;
 }
 
 journal_writer::journal_writer() = default;
@@ -450,39 +637,88 @@ bool journal_writer::write(const journal_mark& m, std::string* why)
                             .count();
     }
     try {
-        return ecuio_store_file::replace_whole(
-            path_, journal_text(head_, stamped), fail, nullptr, &renamed, why);
+        if (!ecuio_store_file::replace_whole(path_,
+                                             journal_text(head_, stamped), fail,
+                                             nullptr, &renamed, why)) {
+            return false;
+        }
+        on_disk_ = m.state;
+        return true;
     } catch (const std::bad_alloc&) {
         *why = "out of memory";
         return false;
     }
 }
 
-bool journal_writer::open(const std::string& folder, journal_head head,
-                          std::string* why, const journal_mark& first)
+void journal_writer::release()
 {
+    path_.clear();
+    folder_.clear();
+    wrote_ = false;
+    unfinished_ = false;
+    flashed_ = 0;
+    if (claim_ != nullptr) {
+        claim_->release();
+    }
+}
+
+bool journal_writer::claim(const std::string& folder, uint32_t rx,
+                           uint64_t vehicle, journal_view* view,
+                           std::string* why)
+{
+    close(false);
     try {
         busy_ = false;
-        path_ = journal_path(folder, head.rx);
         if (claim_ == nullptr) {
             claim_ = std::make_unique<ecuio_files::file_lock>();
         }
-        const ecuio_files::lock_got got =
-            ecuio_files::lock_file(path_ + ".lock", 0, claim_.get(), why);
+        const ecuio_files::lock_got got = ecuio_files::lock_file(
+            folder + "/" + hex_of(rx, 8) + kSuffix + ".lock", 0, claim_.get(),
+            why);
         if (got != ecuio_files::lock_got::locked) {
             busy_ = got == ecuio_files::lock_got::busy;
             *why = busy_ ? "another session is flashing or recovering this "
                            "module from this folder"
                          : "the flash journal can't be claimed: " + *why;
-            path_.clear();
             return false;
         }
+        if (void (*hook)() = journal_test_claimed.load()) {
+            hook();
+        }
+        *view = journal_judge(folder, rx, vehicle);
+        folder_ = folder;
+        flashed_ = view->flashed;
+        unfinished_ = view->found != journal_found::none;
+        return true;
+    } catch (const std::exception&) {
+        release();
+        *why = "the flash journal can't be claimed";
+        return false;
+    }
+}
+
+bool journal_writer::begin(journal_head head, std::string* why,
+                           const journal_mark& first)
+{
+    if (folder_.empty() || thread_.joinable()) {
+        *why = "the flash journal isn't claimed";
+        return false;
+    }
+    if (unfinished_ && first.state == journal_state::ready) {
+        release();
+        *why = "the module's journal isn't one a new flash writes over";
+        return false;
+    }
+    try {
+        head.flashed = flashed_ > head.flashed ? flashed_ : head.flashed;
+        path_ = journal_path(folder_, head.rx, head.vehicle);
         head_ = std::move(head);
         if (!write(first, why)) {
-            claim_->release();
+            release();
             *why = "the flash journal can't be written: " + *why;
             return false;
         }
+        wrote_ = true;
         posted_.store(0);
         flushed_.store(0);
         failed_.store(false);
@@ -490,12 +726,11 @@ bool journal_writer::open(const std::string& folder, journal_head head,
         thread_ = std::thread(&journal_writer::loop, this);
         return true;
     } catch (const std::exception&) {
-        if (first.state == journal_state::ready) {
+        if (wrote_ && first.state == journal_state::ready &&
+            head_.flashed == 0) {
             ecuio_files::remove_file(path_);
         }
-        if (claim_ != nullptr) {
-            claim_->release();
-        }
+        release();
         *why = "the flash journal's writer can't start";
         return false;
     }
@@ -542,7 +777,7 @@ void journal_writer::loop()
     }
 }
 
-void journal_writer::close(bool remove)
+void journal_writer::join()
 {
     if (thread_.joinable()) {
         {
@@ -552,13 +787,29 @@ void journal_writer::close(bool remove)
         wake_.notify_one();
         thread_.join();
     }
-    if (remove && !path_.empty()) {
+}
+
+void journal_writer::close(bool remove)
+{
+    join();
+    if (remove && wrote_ && head_.flashed == 0) {
         ecuio_files::remove_file(path_);
+    } else if (remove && wrote_ && on_disk_ != journal_state::ready) {
+        std::string why;
+        (void)write(journal_mark{}, &why);
     }
-    path_.clear();
-    if (claim_ != nullptr) {
-        claim_->release();
+    release();
+}
+
+void journal_writer::close_as(const journal_record& r)
+{
+    join();
+    if (wrote_) {
+        std::string why;
+        head_ = r.head;
+        (void)write(r.mark, &why);
     }
+    release();
 }
 
 } // namespace ecuio_operation

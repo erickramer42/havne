@@ -30,6 +30,8 @@ struct car_vin {
 
 car_vin car_vin_of(const ecuio_session* s);
 
+uint64_t car_key_of(const ecuio_session* s);
+
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {
     bool on = false;

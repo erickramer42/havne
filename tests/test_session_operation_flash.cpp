@@ -239,13 +239,17 @@ TEST(SessionOperationTest, AnUnfinishedJournalRefusesTheFlash)
     Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary)
-        << R"({"havne_journal": 1, "state": "writing"})";
+    ecuio_operation::journal_head h;
+    h.fingerprint = std::string(64, 'a');
+    h.rx = 0x7E8;
+    ecuio_operation::journal_mark m;
+    m.state = ecuio_operation::journal_state::writing;
+    put_journal(b, h, m);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the flash journal 000007E8.havnejournal says a flash of "
-                 "this module didn't finish: the module may be mid-flash");
+                 "the flash journal 000007E8-0000000000000000.havnejournal "
+                 "says a flash of this module didn't "
+                 "finish: the module may be mid-flash");
     EXPECT_EQ(b.count(0x10), 1u) << "only the bench's own entry; nothing sent";
 }
 
@@ -449,9 +453,7 @@ TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
     ASSERT_NE(at, std::string::npos) << text;
     const size_t end = text.find(',', at);
     text.replace(at, end - at, "\"utc\": " + std::to_string(now - 100));
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary | std::ios::trunc)
-        << text;
+    put_journal(b, text);
     const std::string between =
         write_copy(b, {{kCode, 2 * kSector}}, [&](ecuio_dump_file::record& r) {
             r.utc = static_cast<uint64_t>(now - 50);
