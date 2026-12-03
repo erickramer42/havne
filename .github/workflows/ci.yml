@@ -228,6 +228,14 @@ jobs:
             exit "$status"
           fi
 
+  source-rules:
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Refuse includes, names, file writes and calls outside the source rules
         shell: bash
         run: |
@@ -2596,7 +2604,7 @@ jobs:
           if-no-files-found: ignore
 
   ci-result:
-    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, test-size, source-rules, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke]
