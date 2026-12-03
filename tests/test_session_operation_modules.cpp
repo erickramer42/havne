@@ -614,8 +614,7 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone,
         b.s->part_written.fetch_or(1u << 2);
         EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
         lines = closing_lines(b.s);
-        ASSERT_EQ(lines.size(), 7u) << closing << "
-" << joined(lines);
+        ASSERT_EQ(lines.size(), 7u) << closing << '\n' << joined(lines);
         EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear") << closing;
         EXPECT_EQ(line_of(lines, "618"),
                   "skipped: the module was left part-written");

@@ -200,9 +200,10 @@ CASE_ROW(closing_step,
 
     Bench m;
     m.unsent = [](const Bytes& q) { return q == kRoutine; };
-    ASSERT_NO_FATAL_FAILURE(m.start(made_of(plan_of(
-        "programming", R"("closing": [{"request": "31 01 FF 02"},)"
-                       R"( {"request": "14 FF FF FF", "modules": "all"}], )"))));
+    ASSERT_NO_FATAL_FAILURE(m.start(made_of(
+        plan_of("programming",
+                R"("closing": [{"request": "31 01 FF 02"},)"
+                R"( {"request": "14 FF FF FF", "modules": "all"}], )"))));
     ASSERT_EQ(m.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     m.until_ended();
     EXPECT_EQ(at_of(m.sent, kClear), m.sent.size()) << "the sweep went";

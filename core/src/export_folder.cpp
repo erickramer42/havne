@@ -81,8 +81,8 @@ std::string recording_export::export_line() const
         static_cast<unsigned long long>(r_.values),
         static_cast<unsigned long long>(vi),
         static_cast<unsigned long long>(vt),
-        static_cast<unsigned long long>(
-            markers_.empty() ? 0 : markers_.size() - 1),
+        static_cast<unsigned long long>(markers_.empty() ? 0
+                                                         : markers_.size() - 1),
         raw_ ? "as typed" : kLabelsScrubbed,
         static_cast<unsigned long long>(events_left_), r_.files_left_out);
     return buf;

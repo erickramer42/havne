@@ -318,9 +318,9 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
             (left < ELM327_READ_SLICE_MS) ? left : ELM327_READ_SLICE_MS);
         if (n < 0) {
             if (!say_sleep(t, sent, "the port failed on the wake")) {
-                elm327_log_write(
-                    t->log, "the port failed (reading the reply to %s)",
-                    said(t, sent));
+                elm327_log_write(t->log,
+                                 "the port failed (reading the reply to %s)",
+                                 said(t, sent));
             }
             return elm327_io::failed;
         }

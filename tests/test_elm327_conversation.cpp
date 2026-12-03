@@ -251,5 +251,6 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     ASSERT_NE(echo, std::string::npos) << log;
     EXPECT_NE(log.find("2702 (4 bytes cut, SHA-256 ", echo + 1),
               std::string::npos)
-        << "the timeout's line doesn't name the key cut:\n" << log;
+        << "the timeout's line doesn't name the key cut:\n"
+        << log;
 }
