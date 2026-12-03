@@ -1948,3 +1948,5 @@ keeps the usage wire, `CliTransferTest` the refusal words of each form, and
 `CliTransferRunTest.csv-import` the refused map (exit 3, the key named, no folder).
 
 Note of 2026-12-01 (second): the `CliTransferRunTest` cases named above are modes of three cases, each a script run over a list of modes with its own `ok`, `FAIL` or `skip` line: `CliTransferRunTest.exports` (`tests/cli_transfer.py`: `roundtrip`, `refusals`, `tshark`, `csv`, `folder`), `.imports` (`tests/cli_transfer_import.py`: `csv-import`, `csv-guess`) and `.interrupts` (`tests/cli_transfer_interrupt.py`: `interrupt`, `interrupt-twice`, `interrupt-late`); `.candump` (Linux) stays alone. A mode runs alone as `<script> <mode> <havne-cli> ...`.
+
+Note of 2026-12-03: a scrubbed folder copy's export line says its markers' labels are "as typed but for VIN-shaped tokens, masked (masks.txt counts them)", and `havne-cli`'s usage says the same; a raw copy's line keeps "as typed". The labels are masked as the note of 2026-11-22 says, and the line is written into events.log before markers.csv is, so the count stays in masks.txt.
