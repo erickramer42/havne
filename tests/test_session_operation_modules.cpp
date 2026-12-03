@@ -23,7 +23,6 @@ using session_operation::closing_lines;
 using session_operation::sim_kernel;
 
 const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
-const Bytes kOwnClear = {0x14, 0xC1, 0x21, 0x87};
 const Bytes kObdClear = {0x04};
 const Bytes kWake = {0x10, 0x01};
 const Bytes kRead = {0x19, 0x02, 0xAF};
@@ -140,11 +139,7 @@ std::string heard_of(const Beside& m)
 {
     std::string out;
     for (const Bytes& q : m.heard) {
-        out += q == kRead       ? 'R'
-               : q == kClear    ? 'C'
-               : q == kOwnClear ? '1'
-               : q == kWake     ? 'W'
-                                : '?';
+        out += q == kRead ? 'R' : q == kClear ? 'C' : q == kWake ? 'W' : '?';
     }
     return out;
 }
@@ -283,7 +278,7 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
             R"(, {"request": "14 FF FF FF"}])",
         kModules, "[" + f + "]", "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
-    const char* const heard[] = {"RRR1R", "RRCRRR", "RRCRRR", "RRCRRR", "RR"};
+    const char* const heard[] = {"RRRCR", "RRCRRR", "RRCRRR", "RRCRRR", "RR"};
     for (int row = 0; row < 5; ++row) {
         Bench c;
         c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
@@ -586,13 +581,13 @@ CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
     EXPECT_EQ(line_of(lines, "618"), "refused 22, not read back");
     EXPECT_EQ(line_of(lines, "628"), "never answered");
     EXPECT_EQ(line_of(lines, "638"), "never answered");
-    EXPECT_EQ(count_of(b.beside[3], kClear), 1u);
+    EXPECT_EQ(count_of(closing_part(b, b.beside[3]), kClear), 1u);
     EXPECT_EQ(line_of(lines, "648"), "clean after 1 clear");
     EXPECT_EQ(line_of(lines, "658"), "never answered");
     EXPECT_EQ(line_of(lines, "668"), "cleared, not read back");
     EXPECT_STREQ(v.words, "the closing: never answered: 628, 638, 658; not "
-                          "read back: 618, 668; codes the run caused: 1 "
-                          "cleared");
+                          "read back: 618, 668; codes the run caused: left: "
+                          "638 U0121-87");
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);
 }
 
@@ -846,23 +841,28 @@ CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
 CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          fixture)
 {
-    enum class kind { cleared, whole, left, silent, no_consent, own_silent };
+    enum class kind { cleared, refused, left, silent, no_consent, own_silent, many };
     struct Row {
         kind k;
         const char* heard;
         uint32_t outcome, flags, checks;
         bool lost;
         const char* words;
+        uint32_t n = 1;
     };
+    const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
+    Bytes many = {0x59, 0x02, 0xFF};
+    for (uint8_t i = 0; i < 17; ++i) {
+        many.insert(many.end(), {0xC1, static_cast<uint8_t>(0x21 + i), 0x87, 9});
+    }
     const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
     const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
     const Row rows[] = {
-        {kind::cleared, "RR1R", ECUIO_OPERATION_CODE_CLEARED, 0, caused, false,
-         "codes the run caused: 1 cleared"},
-        {kind::whole, "RR1CR", ECUIO_OPERATION_CODE_CLEARED,
-         ECUIO_OPERATION_CODE_MODULE_CLEARED, caused, false,
-         "codes the run caused: 1 cleared"},
-        {kind::left, "RR1R", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
+        {kind::cleared, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
+         false, "codes the run caused: 1 cleared"},
+        {kind::refused, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
+         "codes the run caused: left: 608 U0121-87"},
+        {kind::left, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
          "codes the run caused: left: 608 U0121-87"},
         {kind::silent, nullptr, ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
          ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
@@ -873,6 +873,9 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::own_silent, "R", ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
          ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
          "codes the run caused: not read after: 7E8"},
+        {kind::many, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole,
+         caused | ECUIO_OPERATION_CHECK_CODES_UNREAD, false,
+         "codes the run caused: 16 cleared; not judged: 608", 17},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -882,13 +885,17 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         b.beside.resize(1);
         Beside& m = b.beside[0];
         m.sets_again = row.k == kind::left ? 9u : 0u;
-        m.answer = [&b, row](const Bytes& q, Answer* a) {
+        m.answer = [&b, &m, &many, row](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
             if (row.k == kind::silent && after && q == kRead) {
                 return true;
             }
-            if (row.k == kind::whole && q == kOwnClear) {
+            if (row.k == kind::refused && q == kClear) {
                 a->frames = {Bytes{0x7F, 0x14, 0x31}};
+                return true;
+            }
+            if (row.k == kind::many && m.lost && q == kRead) {
+                a->frames = {many};
                 return true;
             }
             return false;
@@ -911,7 +918,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         EXPECT_EQ(m.lost, row.lost);
         EXPECT_EQ(v.checks & (left | ECUIO_OPERATION_CHECK_CODES_UNREAD),
                   row.checks);
-        ASSERT_EQ(v.codes, 1u);
+        ASSERT_EQ(v.codes, row.n);
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
@@ -920,7 +927,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
         EXPECT_EQ(c.outcome, row.outcome);
         EXPECT_EQ(c.flags, row.flags);
-        EXPECT_EQ(ecuio_session_get_operation_code(b.s, 1, &c),
+        EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
                   ECUIO_ERR_INVALID_ARGUMENT);
     }
 }

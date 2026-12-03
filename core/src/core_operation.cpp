@@ -417,6 +417,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     }
     o.codes = ecuio_operation::codes_stage::before;
     o.codes_n = 0;
+    o.codes_over = 0;
     o.codes_checks = 0;
     o.codes_from_us = 0;
     o.codes_own_silent = false;

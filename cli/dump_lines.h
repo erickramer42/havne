@@ -75,7 +75,7 @@ inline const char* caused_word(uint32_t outcome)
     case ECUIO_OPERATION_CODE_SILENT_AFTER:
         return "not_read_after";
     case ECUIO_OPERATION_CODE_NOT_JUDGED:
-        return "not_read_before";
+        return "not_judged";
     default:
         return "unknown";
     }

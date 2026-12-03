@@ -20,7 +20,7 @@ OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing
 OperationCode = namedtuple("OperationCode", "rx_id code outcome module_cleared")
 OperationCode.__doc__ = ("A code the run caused: code as \"U0121-87\" (None for a module "
                          "not read after or before), outcome \"cleared\", \"left\", "
-                         "\"no_consent\", \"not_read_after\" or \"not_read_before\"")
+                         "\"no_consent\", \"not_read_after\" or \"not_judged\"")
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
@@ -40,7 +40,7 @@ _CODE_OUTCOMES = {e.ECUIO_OPERATION_CODE_CLEARED: "cleared",
                   e.ECUIO_OPERATION_CODE_LEFT: "left",
                   e.ECUIO_OPERATION_CODE_NO_CONSENT: "no_consent",
                   e.ECUIO_OPERATION_CODE_SILENT_AFTER: "not_read_after",
-                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_read_before"}
+                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_judged"}
 _PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
                      "module if it fails")
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
@@ -96,7 +96,7 @@ class Operation:
                                                        ctypes.byref(c)),
                   "ecuio_session_get_operation_code")
             outcome = _CODE_OUTCOMES.get(c.outcome, str(c.outcome))
-            code = (None if outcome in ("not_read_after", "not_read_before")
+            code = (None if outcome in ("not_read_after", "not_judged")
                     else dtc_format_uds(c.dtc))
             out.append(OperationCode(c.rx, code, outcome,
                                      bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED)))

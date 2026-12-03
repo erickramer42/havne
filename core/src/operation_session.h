@@ -113,14 +113,11 @@ struct module_codes {
     bool before_read = false;
     bool before_more = false;
     bool whole = false;
-    bool whole_due = false;
     uint8_t before_n = 0;
     uint8_t asks = 0;
     uint8_t clears = 0;
-    uint8_t caused_at = 0;
     uint8_t first = 0;
     uint8_t count = 0;
-    uint8_t pdu[4] = {};
     uint32_t before[kCodesKept] = {};
     int64_t due_us = 0;
 };
@@ -228,6 +225,7 @@ struct session_run {
     bool codes_own_silent = false;
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
+    uint32_t codes_over = 0;
     uint32_t codes_checks = 0;
     int64_t codes_from_us = 0;
     module_codes cmods[ECUIO_MAX_CHANNELS];

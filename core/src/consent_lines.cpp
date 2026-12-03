@@ -160,10 +160,9 @@ constexpr line_row kLines[] = {
      "again."},
     {ECUIO_CONSENT_LINE_CLEAR_CAUSED, 0, kAction, "clear-caused", "",
      "Havne reads every module's trouble codes before the run and again "
-     "after it. A code that is new afterwards is cleared by its number; a "
-     "module that refuses that is cleared whole, and its earlier codes and "
-     "their freeze frames go too. What couldn't be cleared is listed when "
-     "the run ends."},
+     "after it. A module with a code that is new afterwards is cleared "
+     "whole, so its earlier codes and their freeze frames go too. What "
+     "couldn't be cleared is listed when the run ends."},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, 0, kAction, "no-way-back", "",
      "This plan holds the vehicle's modules in a special session and has "
      "no closing step to bring them back. If a run of it stops early, a "
