@@ -528,6 +528,7 @@ void read_entry(const std::string& folder, uint32_t rx, entry* e)
 
 struct judging {
     uint64_t vehicle = 0;
+    bool unnamed = false;
     bool mine = false;
     bool several = false;
     std::string outdated;
@@ -543,7 +544,8 @@ void hold(uint64_t vehicle, journal_view* v)
 
 void take(entry& e, judging* j, journal_view* v)
 {
-    if (j->vehicle != 0 && e.vehicle != 0 && e.vehicle != j->vehicle) {
+    if ((j->vehicle != 0 || j->unnamed) && e.vehicle != 0 &&
+        e.vehicle != j->vehicle) {
         if (e.found == journal_found::unfinished && !v->another) {
             v->another = true;
             v->another_vehicle = e.vehicle;
@@ -553,6 +555,9 @@ void take(entry& e, judging* j, journal_view* v)
     v->flashed = e.flashed > v->flashed ? e.flashed : v->flashed;
     if (e.vehicle == j->vehicle || e.vehicle == 0) {
         v->carried = e.flashed > v->carried ? e.flashed : v->carried;
+    }
+    if (e.vehicle == 0) {
+        v->unnamed = e.flashed > v->unnamed ? e.flashed : v->unnamed;
     }
     if (e.outdated) {
         v->outdated = true;
@@ -587,7 +592,7 @@ void take(entry& e, judging* j, journal_view* v)
 } // namespace
 
 journal_view journal_judge(const std::string& folder, uint32_t rx,
-                           uint64_t vehicle)
+                           uint64_t vehicle, bool unnamed)
 {
     journal_view v;
     std::vector<std::string> names;
@@ -602,6 +607,7 @@ journal_view journal_judge(const std::string& folder, uint32_t rx,
     }
     judging j;
     j.vehicle = vehicle;
+    j.unnamed = unnamed;
     for (const std::string& name : names) {
         entry e;
         if (named(name, rx, &e)) {
@@ -665,6 +671,7 @@ void journal_writer::release()
     made_ = false;
     unfinished_ = false;
     flashed_ = 0;
+    unnamed_ = 0;
     if (claim_ != nullptr) {
         claim_->release();
     }
@@ -696,6 +703,7 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         *view = journal_judge(folder, rx, vehicle);
         folder_ = folder;
         flashed_ = view->carried;
+        unnamed_ = view->unnamed;
         unfinished_ = view->found != journal_found::none;
         return true;
     } catch (const std::exception&) {
@@ -718,30 +726,29 @@ bool journal_writer::begin(journal_head head, std::string* why,
         return false;
     }
     try {
-        head.flashed = flashed_ > head.flashed ? flashed_ : head.flashed;
+        const int64_t carry = head.vehicle == 0 ? unnamed_ : flashed_;
+        head.flashed = carry > head.flashed ? carry : head.flashed;
         path_ = journal_path(folder_, head.rx, head.vehicle);
         made_ = !ecuio_files::exists(path_);
         head_ = std::move(head);
-        if (!write(first, why)) {
-            release();
-            *why = "the flash journal can't be written: " + *why;
-            return false;
-        }
-        wrote_ = true;
         posted_.store(0);
         flushed_.store(0);
         failed_.store(false);
         stop_ = false;
         thread_ = std::thread(&journal_writer::loop, this);
-        return true;
     } catch (const std::exception&) {
-        if (first.state == journal_state::ready && removable()) {
-            ecuio_files::remove_file(path_);
-        }
         release();
         *why = "the flash journal's writer can't start";
         return false;
     }
+    if (!write(first, why)) {
+        join();
+        release();
+        *why = "the flash journal can't be written: " + *why;
+        return false;
+    }
+    wrote_ = true;
+    return true;
 }
 
 void journal_writer::post(const journal_mark& m)
@@ -812,10 +819,15 @@ void journal_writer::close(bool remove)
 void journal_writer::close_as(const journal_record& r)
 {
     join();
-    if (wrote_) {
-        std::string why;
-        head_ = r.head;
-        (void)write(r.mark, &why);
+    try {
+        if (wrote_) {
+            std::string why;
+            head_ = r.head;
+            (void)write(r.mark, &why);
+        }
+    } catch (const std::bad_alloc&) {
+        release();
+        throw;
     }
     release();
 }

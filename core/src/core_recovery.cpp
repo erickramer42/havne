@@ -76,17 +76,24 @@ void reports_by_car(ecuio_session* s, uint32_t c)
     ecuio_session::journal_holding& h = s->journal_holders[c];
     h.reports.resize(h.count);
     for (uint32_t k = 0; k < h.count; ++k) {
-        if (h.vehicle[k] == 0) {
-            continue;
-        }
-        const ecuio_operation::journal_view v = ecuio_operation::journal_judge(
-            s->journal_folder, s->module_rx[c], h.vehicle[k]);
+        const ecuio_operation::journal_view v =
+            ecuio_operation::journal_judge(s->journal_folder, s->module_rx[c],
+                                           h.vehicle[k], h.vehicle[k] == 0);
         h.reports[k] = v.found == ecuio_operation::journal_found::unfinished
                            ? needed_report(s, v.record)
                        : v.found == ecuio_operation::journal_found::failed
                            ? unreadable_report(v.why)
                            : ecuio_module_recovery_t{};
     }
+}
+
+uint32_t holder_of(const ecuio_session::journal_holding& h, uint64_t car)
+{
+    uint32_t k = 0;
+    while (k < h.count && h.vehicle[k] != car) {
+        ++k;
+    }
+    return k;
 }
 
 } // namespace
@@ -146,13 +153,12 @@ uint32_t ecuio_recovery_identified(ecuio_session* s) noexcept
             continue;
         }
         const ecuio_session::journal_holding& h = s->journal_holders[c];
-        uint32_t k = 0;
-        while (k < h.count && h.vehicle[k] != car) {
-            ++k;
-        }
-        if (k < h.reports.size() && h.reports[k].state != ECUIO_RECOVERY_NONE) {
+        const uint32_t k = holder_of(h, car);
+        const uint32_t judged = k < h.count ? k : holder_of(h, 0);
+        if (judged < h.reports.size() &&
+            h.reports[judged].state != ECUIO_RECOVERY_NONE) {
             const std::lock_guard<std::mutex> lock(s->support_mutex);
-            s->recovery[c] = h.reports[k];
+            s->recovery[c] = h.reports[judged];
         }
         if (k < h.count || h.sticky || h.count == 0) {
             continue;

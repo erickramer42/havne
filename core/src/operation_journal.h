@@ -98,6 +98,7 @@ struct journal_view {
     bool outdated = false;
     int64_t flashed = 0;
     int64_t carried = 0;
+    int64_t unnamed = 0;
     uint64_t holders[kJournalHolders] = {};
     uint32_t holder_count = 0;
     bool sticky = false;
@@ -105,7 +106,7 @@ struct journal_view {
 };
 
 journal_view journal_judge(const std::string& folder, uint32_t rx,
-                           uint64_t vehicle);
+                           uint64_t vehicle, bool unnamed = false);
 
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
@@ -173,6 +174,7 @@ private:
     std::string path_;
     journal_head head_;
     int64_t flashed_ = 0;
+    int64_t unnamed_ = 0;
     bool wrote_ = false;
     bool made_ = false;
     bool unfinished_ = false;

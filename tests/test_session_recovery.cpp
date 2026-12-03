@@ -1,6 +1,7 @@
 #include "case_rows.h"
 #include "session_flash_support.h"
 
+#include "../core/src/folder_files.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/security_store.h"
 #include "../core/src/session.h"
@@ -703,6 +704,7 @@ CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
     const ecuio_operation_request_t q =
         request(kFlags | ECUIO_OPERATION_RECOVER);
     const std::string folder = b.folder.str();
+    const std::string kept = journal_file(b);
     unsigned long out = 0;
     ecuio_status_t st = ECUIO_ERR_OUT_OF_MEMORY;
     for (unsigned long n = 1; n < 4000 && st != ECUIO_OK; ++n) {
@@ -713,10 +715,48 @@ CASE_ROW(recovery_writes, a_recovery_out_of_memory_gives_its_hold_back,
         out += st == ECUIO_ERR_OUT_OF_MEMORY ? 1u : 0u;
         ASSERT_EQ(b.s->journal_held.load(), st == ECUIO_OK ? 0u : held)
             << n << ": " << ecuio_last_error_detail();
+        ecuio_files::file_lock other;
+        std::string why;
+        ASSERT_EQ(ecuio_files::lock_file(folder + "/000007E8.havnejournal.lock",
+                                         0, &other, &why),
+                  st == ECUIO_OK ? ecuio_files::lock_got::busy
+                                 : ecuio_files::lock_got::locked)
+            << n << ": the claim outlived the refused start";
+        if (st != ECUIO_OK) {
+            ASSERT_EQ(journal_file(b), kept) << n;
+        }
     }
     ASSERT_EQ(st, ECUIO_OK);
     EXPECT_GT(out, 0u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
+CASE_ROW(recovery_writes, a_no_car_journal_recovered_carries_no_cars_flash,
+         no_fixture)
+{
+    const ecuio_operation::journal_record j = silent_record();
+    ASSERT_EQ(j.head.vehicle, 0u);
+    Bench b;
+    journal_head theirs = j.head;
+    theirs.vehicle = ecuio_operation::journal_vehicle_of("ZZZFAKE11M0000001");
+    journal_mark done;
+    done.state = journal_state::done;
+    done.ended = 1795000500;
+    put_journal(b, theirs, done);
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, "ZZZFAKE11M0000001"));
+    b.passes(8);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    const std::string unnamed = [&b] {
+        std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                         std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }();
+    EXPECT_NE(unnamed.find("\"recoveries\": 1"), std::string::npos);
+    EXPECT_EQ(unnamed.find("\"flashed\""), std::string::npos)
+        << "the car's own last flash went into a journal every car's bears on";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
 }
 
 CASE_ROW(close_after, a_close_after_the_flash_began_writing_says_recover, b)

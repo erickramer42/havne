@@ -645,6 +645,11 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
         st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
     } catch (...) {
         give_back();
+        if (o.recover) {
+            o.journal.close_as(o.recover_before);
+        } else {
+            o.journal.close(p.has_flash);
+        }
         throw;
     }
     if (st != ECUIO_OK) {

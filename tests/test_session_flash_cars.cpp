@@ -75,6 +75,25 @@ void held_from_the_start(Bench& b, const journal_head& h)
     b.passes(8);
 }
 
+void reported_for_the_vin(Bench& b, const char* mine_vin)
+{
+    b.journals = true;
+    put_journal(b, head_for(kOtherCar), writing());
+    journal_head mine = head_for(mine_vin);
+    mine.copy = "mine.havnedump";
+    put_journal(b, mine, writing());
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_UNREADABLE);
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
+    b.passes(8);
+    const ecuio_module_recovery_t r = recovery_of(b);
+    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED) << r.words;
+    EXPECT_EQ(r.flags, ECUIO_RECOVERY_COPY_PINNED);
+    EXPECT_STREQ(r.image, "mine.havnedump");
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "the module is still held";
+}
+
 std::string copy_read(Bench& b, int64_t seconds_ago)
 {
     const auto utc = static_cast<uint64_t>(std::time(nullptr) - seconds_ago);
@@ -204,21 +223,12 @@ CASE_ROW(one_cars, another_cars_unreadable_journal_holds_nothing_either, b)
 
 CASE_ROW(one_cars, the_vin_picks_its_own_of_two_cars_journals_to_report, b)
 {
-    b.journals = true;
-    put_journal(b, head_for(kOtherCar), writing());
-    journal_head mine = head_for(kThisCar);
-    mine.copy = "mine.havnedump";
-    put_journal(b, mine, writing());
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_UNREADABLE);
-    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
-    b.passes(8);
-    const ecuio_module_recovery_t r = recovery_of(b);
-    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED) << r.words;
-    EXPECT_EQ(r.flags, ECUIO_RECOVERY_COPY_PINNED);
-    EXPECT_STREQ(r.image, "mine.havnedump");
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "the module is still held";
+    reported_for_the_vin(b, kThisCar);
+}
+
+CASE_ROW(one_cars, the_vin_reports_a_no_car_journal_beside_another_cars, b)
+{
+    reported_for_the_vin(b, "");
 }
 
 CASE_ROW(one_cars, the_cars_own_journal_holds_it_with_the_vin_in, b)

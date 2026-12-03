@@ -3118,7 +3118,9 @@ start.
   hold once the car's VIN is in (from any module), with no file read: a
   module held only by journals that name other cars is let go and its
   report says whose they are; one held by this car's journal keeps the
-  hold and reports that car's judgment. A recovery's start takes the
+  hold and reports that car's judgment, and one held by a journal that
+  names no car keeps it too and, with none of its own car's, reports
+  that journal's judgment. A recovery's start takes the
   module out of the worker's judgment before it reads the journals and
   puts it back if the start fails, out of memory included. A held
   module is asked nothing, its VIN included, so a session whose only
@@ -3131,7 +3133,9 @@ start.
   by the latest over every journal that bears on it, and carries on
   only the latest of its own car's journal and of those that name no
   car, so a session whose VIN is not read makes no other car's last
-  flash every car's. A journal that carries
+  flash every car's. A journal that names no car, one a recovery writes
+  included, carries only the latest of those that name no car, for the
+  same reason. A journal that carries
   one is never removed: a start that fails before its floor, a refused
   attempt mark and a close before the floor leave it `ready`. A journal
   with none is removed there, as nothing began, and so is one the start
@@ -3141,7 +3145,9 @@ start.
   under it, so no journal another process wrote in between is written
   over. A new flash's `ready` never goes over a journal the claim found
   unfinished or unreadable, and only the writer that wrote a journal
-  under its claim removes it.
+  under its claim removes it. A start that fails after the claim lets
+  it go, out of memory included, and leaves the journal as a refusal
+  would.
 - **Format 2.** A format 1 journal (`<reply ID>.havnejournal`) names no
   car: left `writing` it holds the module and refuses the flash and the
   recovery in words that send the person to the Havne that wrote it; at
