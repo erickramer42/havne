@@ -5,10 +5,10 @@ from pathlib import Path
 
 FILE_DIALOG_HOMES = {"DocumentOpenDialog.qml", "DocumentSaveDialog.qml"}
 
-LISTED = re.compile(r"qml/(\w+\.qml)")
-ON_PROPERTY = re.compile(r"\bproperty\s+[\w.<>]+\s+(on[A-Z]\w*)\s*:")
+LISTED = re.compile(r"qml/([\w/]+\.qml)")
+ON_PROPERTY = re.compile(r"\bproperty\s+[\w.<>]+\s+(on[A-Z]\w*)\b")
 PAGE_INLINE = re.compile(r"(?<![\w.])(\w+Page)\.([A-Z]\w*)\s*\{")
-FILE_DIALOG = re.compile(r"(?<![\w.])FileDialog\s*\{")
+FILE_DIALOG = re.compile(r"(?<![\w.])(?:\w+\.)*FileDialog\s*\{")
 CONTEXT = re.compile(r"setContextProperty|contextProperty\(")
 
 
@@ -24,7 +24,7 @@ def strip(src):
             while j < n and src[j] != c:
                 j += 2 if src[j] == "\\" else 1
             j = min(j + 1, n)
-            out.append(src[i:j])
+            out.append(c + re.sub(r"[^\n]", " ", src[i + 1:j - 1]) + c if j - i > 1 else c)
             i = j
         elif two == "//":
             j = src.find(chr(10), i)
@@ -54,7 +54,7 @@ def scan_qml(name, src):
         out.append("%s:%d: %s.%s makes the page's inline component: a cyclic dependency "
                    "qmllint does not report; give the component its own file"
                    % (name, line(clean, m.start()), m.group(1), m.group(2)))
-    if name not in FILE_DIALOG_HOMES:
+    if name.rsplit("/", 1)[-1] not in FILE_DIALOG_HOMES:
         for m in FILE_DIALOG.finditer(clean):
             out.append("%s:%d: FileDialog used directly; use DocumentOpenDialog or "
                        "DocumentSaveDialog (Android's FileDialog refuses names with parentheses "
@@ -64,28 +64,33 @@ def scan_qml(name, src):
 
 
 def scan_unlisted(files, cmake_text):
-    listed = set(LISTED.findall(cmake_text))
+    listed = set(LISTED.findall(re.sub(r"#[^\n]*", "", cmake_text)))
     return ["%s: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, or its type "
             "never registers" % f for f in files if f not in listed]
 
 
 def scan_context(name, src):
+    src = strip(src)
     return ["%s:%d: a context property is invisible to qmllint; register a singleton "
             "(app/bridgesingleton.h)" % (name, line(src, m.start())) for m in CONTEXT.finditer(src)]
 
 
+def rel(root, f):
+    return f.relative_to(root / "app" / "qml" if f.suffix == ".qml" else root / "app").as_posix()
+
+
 def scan_root(root):
     root = Path(root)
-    qml = sorted((root / "app" / "qml").glob("*.qml"))
+    qml = sorted((root / "app" / "qml").rglob("*.qml"))
     if not qml:
         return ["no QML files under %s/app/qml" % root]
     out = []
     for f in qml:
-        out += scan_qml(f.name, f.read_text(encoding="utf-8"))
-    out += scan_unlisted([f.name for f in qml],
+        out += scan_qml(rel(root, f), f.read_text(encoding="utf-8"))
+    out += scan_unlisted([rel(root, f) for f in qml],
                          (root / "app" / "CMakeLists.txt").read_text(encoding="utf-8"))
-    for f in sorted((root / "app").glob("*.cpp")) + sorted((root / "app").glob("*.h")):
-        out += scan_context(f.name, f.read_text(encoding="utf-8"))
+    for f in sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm")):
+        out += scan_context(rel(root, f), f.read_text(encoding="utf-8"))
     return out
 
 
@@ -106,12 +111,17 @@ def selftest():
     assert n("FileDialog { }") == 1
     assert n("FileDialog { }", "DocumentOpenDialog.qml") == 0
     assert n("DocumentOpenDialog { }") == 0
-    assert n("Qt.labs.FileDialog { }") == 0
+    assert n("Dialogs.FileDialog { }") == 1
+    assert n('Item { s: "FileDialog { }" }') == 0
+    assert n("Item { property color onX }") == 1
     assert scan_unlisted(["A.qml", "B.qml"], "qml/A.qml") == [
         "B.qml: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, "
         "or its type never registers"]
     assert len(scan_context("m.cpp", "e.rootContext()->setContextProperty(a, b);")) == 1
     assert scan_context("m.cpp", "int contextual;") == []
+    assert scan_context("m.cpp", "// setContextProperty(a)\n") == []
+    assert scan_unlisted(["s/A.qml"], "# qml/s/A.qml\n") != []
+    assert scan_unlisted(["s/A.qml"], "qml/s/A.qml") == []
     print("ok")
 
 
