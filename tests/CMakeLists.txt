@@ -425,6 +425,11 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME PlainTextPinTest.EveryTextSetsItsFormat
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/plaintext_pin.py
                 ${CMAKE_SOURCE_DIR})
+    add_test(NAME QmlRulesPinTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/qml_rules_pin.py --selftest)
+    add_test(NAME QmlRulesPinTest.TheTreeKeepsTheQmlRules
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/qml_rules_pin.py
+                ${CMAKE_SOURCE_DIR})
 endif()
 
 # --- havne-cli (ADR-0031): Qt-free, every desktop platform ---
