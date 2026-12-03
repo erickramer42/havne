@@ -155,9 +155,9 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         ASSERT_EQ(r.op()->plans().size(), 1);
         EXPECT_EQ(r.op()->plans().first().toMap().value("kind").toString(),
                   kind);
-        EXPECT_TRUE(keysOf(r.op()->confirmFor(0, kind))
-                        .contains(QString::fromLatin1(row.line)))
-            << row.kind;
+        const QStringList keys = keysOf(r.op()->confirmFor(0, kind));
+        EXPECT_TRUE(keys.contains(QString::fromLatin1(row.line))) << row.kind;
+        EXPECT_TRUE(keys.contains(QStringLiteral("clear-caused"))) << row.kind;
         QVariantMap unconfirmed = r.ask(kind);
         unconfirmed.remove(QStringLiteral("confirmed"));
         EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());

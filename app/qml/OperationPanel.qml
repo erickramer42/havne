@@ -32,6 +32,7 @@ Rectangle {
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
+    readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
     readonly property bool needsSource: kind === "flash" || kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
@@ -57,7 +58,7 @@ Rectangle {
     }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
-                    battery: batteryBox.checked, clearCaused: clearCausedBox.checked,
+                    battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     confirmed: true }
         if (kind === "flash") {
             a.own = source.key === "own"
@@ -103,7 +104,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines
+            model: root.lines.filter(l => l.key !== "clear-caused")
             Label {
                 id: line
                 required property var modelData
@@ -167,9 +168,9 @@ Rectangle {
         ThemedCheckBox {
             id: clearCausedBox
             objectName: "operationClearCaused"
-            visible: !root.running
+            visible: !root.running && root.causedLine !== null
             Layout.fillWidth: true
-            text: qsTr("Clear the trouble codes this run sets: each module with a new code, once its codes are recorded, has every stored code and freeze frame cleared and its emissions readiness monitors start over")
+            text: root.causedLine?.words ?? ""
         }
         Label {
             textFormat: Text.PlainText

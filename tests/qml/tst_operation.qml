@@ -17,7 +17,8 @@ TestCase {
                                         image: "", words: "" })
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: false },
-        { key: "road-use", words: "Don't drive it until it ends.", action: true }
+        { key: "road-use", words: "Don't drive it until it ends.", action: true },
+        { key: "clear-caused", words: "It may fail an inspection.", action: true }
     ]
 
     Component {
@@ -89,6 +90,8 @@ TestCase {
         verify(ask.parked)
         verify(ask.confirmed)
         verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
+        compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
+        verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
         find(p, "operationClearCaused").checked = true
         start.clicked()
         verify(spy.signalArguments[1][0].clearCaused)

@@ -275,7 +275,8 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
     QVariantList lines;
     for (const cli::ConfirmLine& l : cli::confirm_lines(
              c, o.unlock_sessions, r.failed,
-             confirmOf(m_plugin, static_cast<uint32_t>(index)))) {
+             confirmOf(m_plugin, static_cast<uint32_t>(index)) |
+                 ECUIO_CONFIRM_CLEAR_CAUSED)) {
         lines.append(QVariantMap{
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
