@@ -180,15 +180,25 @@ runs_of() {
         --json headSha,status,conclusion,event,databaseId,url --jq "$RUNS"
 }
 
+jobs_of() { "$GH" run view "$1" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"'; }
+
+legs_of() {
+    awk -v j="$1" '{ c = $1; sub(/^[^ ]* /, "") }
+        $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print c }' <<<"$2"
+}
+
 every_job_passed() {
-    local id=$1 url=$2 jobs job legs
-    jobs=$("$GH" run view "$id" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"') ||
-        fail "land: can't read the jobs of $url"
+    local id=$1 url=$2 jobs ref main_id job legs want
+    jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
+    main_id=$("$GH" run list --workflow ci.yml --branch main --event push --status success --limit 1 \
+        --json databaseId --jq '.[0].databaseId') && [ -n "$main_id" ] ||
+        fail "land: can't find main's last green run"
+    ref=$(jobs_of "$main_id") || fail "land: can't read the jobs of main's run $main_id"
     for job in $EVERY_JOB; do
-        legs=$(awk -v j="$job" '{ c = $1; sub(/^[^ ]* /, "") }
-            $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print c }' <<<"$jobs")
-        [ -n "$legs" ] && ! grep -qvx success <<<"$legs" ||
-            refuse "land: a safety or abi PR rides, but $job did not pass in every leg of $url"
+        legs=$(legs_of "$job" "$jobs")
+        want=$(legs_of "$job" "$ref" | grep -c .)
+        [ -n "$legs" ] && ! grep -qvx success <<<"$legs" && [ "$(grep -c . <<<"$legs")" -ge "$want" ] ||
+            refuse "land: a safety or abi PR rides, but $job did not pass in every leg ($want on main) of $url"
     done
 }
 
@@ -213,8 +223,13 @@ post() {
 
 retract() {
     [ -n "$POSTED" ] || return 0
-    post "$POSTED" failure "$URL" "$NAME stopped before this head merged" ||
-        echo "failed: ci-result on ${POSTED:0:8} still says success; set it by hand" >&2
+    local i
+    for i in 1 2 3; do
+        post "$POSTED" failure "$URL" "$NAME stopped before this head merged" && return 0
+        sleep $((${TRAIN_RETRY_S:-3} * i))
+    done
+    echo "failed: ci-result on $POSTED still says success; set it to failure by hand" >&2
+    exit 2
 }
 
 sweep() {
@@ -224,15 +239,22 @@ sweep() {
         --jq '.[] | "\(.number) \(.headRefOid)"') || fail "sweep: can't list the open PRs"
     while read -r n head <&3; do
         [ -n "$n" ] || continue
-        latest=$("$GH" api "repos/{owner}/{repo}/commits/$head/statuses" --jq \
+        latest=$("$GH" api "repos/{owner}/{repo}/commits/$head/statuses" --paginate --jq \
             'first(.[] | select(.context == "ci-result")) | "\(.state) \(.creator.login) \(.description)"') ||
             fail "sweep: can't read #$n's statuses"
-        read -r state creator description <<<"$latest"
+        read -r state creator description <<<"${latest%%$'\n'*}"
         [ "$state" = success ] && [ "$creator" = "$me" ] && [[ "$description" == train/* ]] || continue
         post "$head" failure "" "$description did not merge this head" </dev/null ||
             fail "sweep: #$n's head still passes from $description; set it by hand"
         echo "swept #$n: ci-result from $description set to failure"
     done 3<<<"$prs"
+}
+
+undo() {
+    echo "land: #$1 $3; the train stops. To take #$1 back out of main:" >&2
+    echo "  git fetch $REMOTE main && git switch -c revert-$1 $REMOTE/main && git revert --no-edit $2" >&2
+    echo "  git push -u $REMOTE revert-$1 && $GH pr create --base main --head revert-$1 --fill" >&2
+    refuse "land: #$1 $3"
 }
 
 merge_commit() {
@@ -254,7 +276,7 @@ land_one() {
     now=$(pr_field "$n" headRefOid .headRefOid)
     [ "$now" = "$head" ] || refuse "land: #$n's head changed since $NAME was built (${head:0:8}, now ${now:0:8})"
     [ "$(pr_field "$n" reviewDecision .reviewDecision)" = APPROVED ] || refuse "land: #$n is no longer approved"
-    base=$(pr_field "$n" baseRefName .baseRefName)
+    base=$(pr_field "$n" baseRefName .baseRefName) && [ -n "$base" ] || fail "land: can't read #$n's base"
     if [ "$base" != main ]; then
         [[ "$LANDED" == *" $base "* ]] || refuse "land: #$n is based on $base, which this train did not land"
         "$GH" pr edit "$n" --base main >/dev/null || fail "land: can't point #$n at main"
@@ -262,9 +284,15 @@ land_one() {
     POSTED=$head
     post "$head" success "$URL" "$NAME" || fail "land: can't post ci-result on #$n's head"
     [ "$(remote_main)" = "$expect" ] || refuse "land: main moved before #$n's merge"
-    "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null || fail "land: #$n's merge failed"
+    if ! "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null; then
+        now=$(pr_field "$n" state .state) || fail "land: #$n's merge errored and its state can't be read"
+        [ "$now" = MERGED ] || fail "land: #$n's merge failed"
+        echo "land: #$n's merge errored, but it merged; checking what landed" >&2
+    fi
     POSTED=""
-    LANDED="$LANDED$(pr_field "$n" headRefName .headRefName) "
+    now=$(pr_field "$n" headRefName .headRefName) && [ -n "$now" ] ||
+        fail "land: #$n merged, but its branch name can't be read (landed:$MERGED #$n)"
+    LANDED="$LANDED$now "
 }
 
 land() {
@@ -293,14 +321,15 @@ land() {
     while read -r commit n head <&3; do
         [ "$(remote_main)" = "$expect" ] ||
             refuse "land: main moved during the train (landed:${merged:- none}); rebuild the rest"
+        MERGED=$merged
         land_one "$n" "$head" "$expect"
         merged="$merged #$n"
         landed=$(merge_commit "$n") || exit $?
         git fetch -q "$REMOTE" main || fail "land: can't fetch main after #$n"
         [ "$(git rev-parse "$landed^")" = "$expect" ] ||
-            refuse "land: #$n landed on a main that moved under its merge (landed:$merged); rebuild the rest"
+            undo "$n" "$landed" "landed on a main that moved under its merge (landed:$merged)"
         [ "$(git rev-parse "$landed^{tree}")" = "$(git rev-parse "$commit^{tree}")" ] ||
-            refuse "land: #$n landed a tree other than the train's (landed:$merged); check main"
+            undo "$n" "$landed" "landed a tree other than the train's (landed:$merged)"
         expect=$landed
     done 3<<<"$rows"
     echo "landed $NAME:$merged"

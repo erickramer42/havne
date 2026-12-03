@@ -21,6 +21,7 @@ case "$1 $2" in
         exit 0
     fi
     [ "$5" != labels ] || [ ! -f "$f/labels_fail" ] || exit 1
+    [ "$5" != headRefName ] || [ ! -f "$f/headname_fails" ] || exit 1
     cat "$f/pr/$3/$5" 2>/dev/null ;;
 "pr edit") echo "$5" > "$f/pr/$3/baseRefName" ;;
 "pr merge")
@@ -44,13 +45,14 @@ case "$1 $2" in
     git -C "$m" push -q origin HEAD:main || exit 1
     git -C "$m" rev-parse HEAD > "$f/pr/$3/mergeCommit"
     echo MERGED > "$f/pr/$3/state"
+    [ ! -f "$f/merge_errors_after" ] || { rm "$f/merge_errors_after"; exit 1; }
     if [ -f "$f/push_after_merge" ]; then
         rm "$f/push_after_merge"
         git -C "$m" commit -q --allow-empty -m "someone else's"
         git -C "$m" push -q origin HEAD:main
     fi ;;
-"run list") cat "$f/runs" 2>/dev/null ;;
-"run view") cat "$f/jobs" 2>/dev/null ;;
+"run list") if [[ "$*" == *"--branch main "* ]]; then echo 99; else cat "$f/runs" 2>/dev/null; fi ;;
+"run view") if [ "$3" = 99 ]; then cat "$f/main_jobs"; else cat "$f/jobs"; fi 2>/dev/null ;;
 "pr list")
     [ ! -f "$f/list_fails" ] || exit 1
     for d in "$f"/pr/*; do
@@ -58,12 +60,15 @@ case "$1 $2" in
     done ;;
 "api user") echo trainer ;;
 "api repos/"*)
+    [[ "$*" == *--paginate* ]] || exit 1
     sha=${2#*commits/}
     sha=${sha%/statuses}
     line=$(grep "^api -X POST repos/{owner}/{repo}/statuses/$sha " "$f/log" | tail -1)
     by=$(cat "$f/creator_$sha" 2>/dev/null || echo trainer)
     [ -z "$line" ] || echo "$(sed -n 's/.* -f state=\([^ ]*\) .*/\1/p' <<<"$line") $by ${line##* -f description=}" ;;
-"api -X") [ ! -f "$f/post_errors" ] || [[ "$*" != *state=success* ]] || exit 1 ;;
+"api -X")
+    [ ! -f "$f/post_errors" ] || [[ "$*" != *state=success* ]] || exit 1
+    [ ! -f "$f/failure_post_errors" ] || [[ "$*" != *state=failure* ]] || exit 1 ;;
 "workflow run") ;;
 *) exit 9 ;;
 esac
@@ -261,6 +266,11 @@ def land_lands(w):
     built(w, stacked=True, labels="abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
+    w.flag("main_jobs", "".join("success %s\n" % j for j in (
+        "scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
+        "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
+        "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
+        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")))
     every = ("scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
              "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
              "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
@@ -268,15 +278,18 @@ def land_lands(w):
     jobs = "".join("success %s\n" % j for j in every) + "skipped win-coverage (gtest, gtest)\n"
     for bad in (jobs.replace("success fuzz\n", "success fuzz-extra\n"),
                 jobs.replace("success macos-build (2/2)", "failure macos-build (2/2)"),
-                jobs.replace("success ios-build / build\n", "")):
+                jobs.replace("success ios-build / build\n", ""),
+                jobs.replace("success macos-build (2/2)\n", "")):
         w.flag("jobs", bad)
         rc, out = w.train("land", "train/%s-1" % DAY)
         expect(rc == 1 and "did not pass in every leg" in out and posted(w) == [],
                "an abi PR needs every leg of every job to pass", out)
     w.flag("jobs", jobs)
     w.flag("slow_commit")
+    w.flag("merge_errors_after")
     rc, out = w.train("land", "train/%s-1" % DAY)
     expect(rc == 0 and "landed train/%s-1: #1 #2" % DAY in out, "land merges each PR", out)
+    expect("errored, but it merged" in out, "a merge that errored but landed goes on", out)
     expect(posted(w) == heads, "ci-result goes on each built head, in order", "\n".join(w.log()))
     expect(merges(w) == ["1", "2"], "the merges go in the train's order")
     expect("pr edit 2 --base main" in w.log(), "a stacked PR is pointed at main first")
@@ -337,7 +350,8 @@ def land_other_tree(w):
     w.run_is("completed/success")
     w.flag("merge_extra")
     rc, out = w.train("land", "%s-1" % DAY)
-    expect(rc == 1 and "#1 landed a tree other than the train's" in out, "land checks the landed tree", out)
+    expect(rc == 1 and "#1 landed a tree other than the train's" in out and "git revert --no-edit" in out,
+           "land checks the landed tree and says how to take it out", out)
     expect(merges(w) == ["1"], "and stops there")
     w.flag("labels_fail")
     rc, out = w.train("build", "2")
@@ -368,6 +382,18 @@ def land_merge_fails(w):
     expect(rc == 2 and "can't post ci-result on #1's head" in out, "a post gh reports failed stops", out)
     expect(posted(w, "failure") == [head_of(w, 1)] * 2, "and is set back to failure too",
            "\n".join(w.log()))
+    os.remove(os.path.join(w.fake, "post_errors"))
+    w.flag("merge_fails")
+    w.flag("failure_post_errors")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "ci-result on %s still says success" % head_of(w, 1) in out,
+           "a set-back that keeps failing stops naming the head", out)
+    for name in ("merge_fails", "failure_post_errors"):
+        os.remove(os.path.join(w.fake, name))
+    w.flag("headname_fails")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "#1 merged, but its branch name can't be read" in out,
+           "a branch name that can't be read stops", out)
 
 
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
