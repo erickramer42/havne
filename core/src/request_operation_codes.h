@@ -292,19 +292,24 @@ inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
         d.due_us = now_us + kClosingAgainUs;
         return;
     }
+    const bool unsure =
+        read && !d.whole && d.maybe &&
+        (o.got_found != d.after_n ||
+         !std::equal(d.after, d.after + d.after_n, o.got_codes));
     char what[100];
     size_t at = 0;
     ecuio_append_text(what, sizeof what, at, "%s",
-                      read ? "caused:" : "not read back:");
+                      !read    ? "not read back:"
+                      : unsure ? "changed, cleared or not:"
+                               : "caused:");
     const uint32_t kept =
         (std::min)(static_cast<uint32_t>(o.got_found), kCodesKept);
     const uint32_t end = uint32_t{d.first} + d.count;
     for (uint32_t i = d.first; i < end; ++i) {
         ecuio_operation_code_t& c = o.codes_list[i];
-        const bool back =
-            !read || o.got_found > kCodesKept ||
-            std::find(o.got_codes, o.got_codes + kept, c.dtc) !=
-                o.got_codes + kept;
+        const bool back = !read || unsure || o.got_found > kCodesKept ||
+                          std::find(o.got_codes, o.got_codes + kept, c.dtc) !=
+                              o.got_codes + kept;
         c.flags |= d.whole && !back ? ECUIO_OPERATION_CODE_MODULE_CLEARED : 0u;
         if (c.outcome != ECUIO_OPERATION_CODE_LEFT) {
             continue;
@@ -318,7 +323,7 @@ inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
         }
     }
     codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
-    if (!read && (d.whole || d.maybe)) {
+    if (unsure || (!read && (d.whole || d.maybe))) {
         codes_unknown(o, d);
     }
     d.at = codes_next::done;

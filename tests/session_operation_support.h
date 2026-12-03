@@ -83,6 +83,7 @@ struct Beside {
     bool no_reads = false;
     std::function<bool(const Bytes& request)> unsent;
     std::function<bool(const Bytes& request, Answer* out)> answer;
+    std::function<bool()> idle; /* takes nothing from the engine */
     std::vector<Bytes> heard;
     std::vector<int64_t> heard_at;
 };
@@ -291,6 +292,9 @@ struct Bench {
     void serve_beside(uint32_t c)
     {
         Beside& b = beside[c - 1];
+        if (b.idle && b.idle()) {
+            return;
+        }
         const int32_t r = ecuio_engine_due(e.get(), c, now);
         if (r == ECUIO_ENGINE_NONE) {
             return;
