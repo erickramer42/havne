@@ -348,11 +348,9 @@ void loader::check_binaries() const
 
 constexpr const char* kBinaryKinds[] = {"wasm", "bin"};
 
-/* A packed package's binary file of kind at path, its base64 decoded */
-void loader::packed_binary(const Value& file, const std::string& path,
-                           const char* kind, std::vector<uint8_t>* out)
+const Value& loader::packed_entry(const Value& file, const std::string& path,
+                                  const std::string& name)
 {
-    const std::string name = "file " + q(path);
     binary_file* found = nullptr;
     for (binary_file& b : binaries_) {
         if (b.path == path) {
@@ -365,6 +363,30 @@ void loader::packed_binary(const Value& file, const std::string& path,
     found->read = true;
     const Value& entry = *found->root;
     only_keys(entry, {"kind", "base64"}, "a binary file");
+    return entry;
+}
+
+void loader::packed_base64(const Value& entry, const std::string& name,
+                           std::vector<uint8_t>* out)
+{
+    const Value& text =
+        needed(entry, "base64", "a binary file needs \"base64\": its bytes");
+    expect(text, Type::string, "a binary file's base64");
+    if (text.text.size() > kBase64Max) {
+        refuse(text, name + " is over 1 MiB");
+    }
+    if (!ecuio_base64_decode(text.text.data(), text.text.size(), out)) {
+        refuse(text, name + "'s base64 isn't RFC 4648's: A-Z, a-z, 0-9, "
+                            "+ and /, padded with =, nothing else");
+    }
+}
+
+/* A packed package's binary file of kind at path, its base64 decoded */
+void loader::packed_binary(const Value& file, const std::string& path,
+                           const char* kind, std::vector<uint8_t>* out)
+{
+    const std::string name = "file " + q(path);
+    const Value& entry = packed_entry(file, path, name);
     const Value& k = *entry.find("kind");
     expect(k, Type::string, "a binary file's kind");
     bool known = false;
@@ -379,16 +401,7 @@ void loader::packed_binary(const Value& file, const std::string& path,
         refuse(k, name + "'s kind is " + q(k.text) + ": its step reads \"" +
                       kind + "\"");
     }
-    const Value& text =
-        needed(entry, "base64", "a binary file needs \"base64\": its bytes");
-    expect(text, Type::string, "a binary file's base64");
-    if (text.text.size() > kBase64Max) {
-        refuse(text, name + " is over 1 MiB");
-    }
-    if (!ecuio_base64_decode(text.text.data(), text.text.size(), out)) {
-        refuse(text, name + "'s base64 isn't RFC 4648's: A-Z, a-z, 0-9, "
-                            "+ and /, padded with =, nothing else");
-    }
+    packed_base64(entry, name, out);
 }
 
 /* A packed package's module: the binary file at path, its base64 decoded */
@@ -396,34 +409,14 @@ void loader::packed_code(const Value& file, const std::string& path,
                          conversation& c)
 {
     const std::string name = "file " + q(path);
-    binary_file* found = nullptr;
-    for (binary_file& b : binaries_) {
-        if (b.path == path) {
-            found = &b;
-        }
-    }
-    if (found == nullptr) {
-        refuse(file, name + " isn't a binary file in \"files\"");
-    }
-    found->read = true;
-    const Value& entry = *found->root;
-    only_keys(entry, {"kind", "base64"}, "a binary file");
+    const Value& entry = packed_entry(file, path, name);
     const Value& kind = *entry.find("kind");
     expect(kind, Type::string, "a binary file's kind");
     if (kind.text != "wasm") {
         refuse(kind, "a binary file's kind " + q(kind.text) +
                          " isn't one this Havne reads: only \"wasm\"");
     }
-    const Value& text =
-        needed(entry, "base64", "a binary file needs \"base64\": its bytes");
-    expect(text, Type::string, "a binary file's base64");
-    if (text.text.size() > kBase64Max) {
-        refuse(text, name + " is over 1 MiB");
-    }
-    if (!ecuio_base64_decode(text.text.data(), text.text.size(), &c.code)) {
-        refuse(text, name + "'s base64 isn't RFC 4648's: A-Z, a-z, 0-9, "
-                            "+ and /, padded with =, nothing else");
-    }
+    packed_base64(entry, name, &c.code);
 }
 
 /* A folder's module: its bytes through the host's callback, counted into
