@@ -197,8 +197,40 @@ def qml_roots(directory):
     return files, roots
 
 
+NEEDLE = bytes([99, 108, 97, 117, 100, 101])
+NON_ALNUM = re.compile(rb"[^a-z0-9]+")
+
+
+def scan_tool_name(name, data):
+    if NEEDLE in NON_ALNUM.sub(b"", name.encode("utf-8").lower()) or             NEEDLE in NON_ALNUM.sub(b"", data.lower()):
+        return ["%s: names the assistant or its config folder (a split or joined string counts): "
+                "keep tool config local, uncommitted" % name]
+    return []
+
+
+def tracked_files():
+    import subprocess
+    run = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True)
+    if run.returncode != 0:
+        return None
+    return [n for n in run.stdout.decode("utf-8").split(chr(0)) if n]
+
+
+def scan_tool_names():
+    names = tracked_files()
+    if names is None:
+        return []
+    out = []
+    for n in names:
+        p = ROOT / n
+        data = p.read_bytes() if p.is_file() else b""
+        out += scan_tool_name(n, data)
+    return out
+
+
 def check():
     out = []
+    out += scan_tool_names()
     transports = {n: read(p) for n, (p, _) in TRANSPORTS.items()}
     out += scan_request_keys(read("core/src/request_params.h"), transports,
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
@@ -247,6 +279,9 @@ def selftest():
     bad += need("cross regex", scan_cross_regex(verify, docs.replace("Conversation|Modules", "Conversation")))
     bad += need("kit name", scan_kits(files + ["Helper.qml"], roots))
     bad += need("kit prefix", scan_kits(files, dict(roots, **{"tst_theme.qml": "SettingsKit"})))
+    planted = ('DIR = "/" + ".%s" + "%s" + "/"' % (NEEDLE[:2].decode(), NEEDLE[2:].decode())).encode()
+    bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted))
+    bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
     return 1 if bad else 0
 
 
