@@ -190,17 +190,34 @@ legs_of() {
         $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print c }' <<<"$2"
 }
 
+legs_pass() {
+    local legs
+    legs=$(legs_of "$1" "$2")
+    [ -n "$legs" ] && ! grep -qvx success <<<"$legs" && [ "$(grep -c . <<<"$legs")" -ge "${3:-1}" ]
+}
+
+full_run_jobs() {
+    local ids id ref job
+    ids=$("$GH" run list --workflow ci.yml --branch main --event push --status success --limit 10 \
+        --json databaseId --jq '.[].databaseId') || fail "land: can't list main's green runs"
+    for id in $ids; do
+        ref=$(jobs_of "$id") || fail "land: can't read the jobs of main's run $id"
+        for job in $EVERY_JOB; do
+            legs_pass "$job" "$ref" || continue 2
+        done
+        echo "$ref"
+        return
+    done
+    fail "land: none of main's last green runs ran every job"
+}
+
 every_job_passed() {
-    local id=$1 url=$2 jobs ref main_id job legs want
+    local id=$1 url=$2 jobs ref job want
     jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
-    main_id=$("$GH" run list --workflow ci.yml --branch main --event push --status success --limit 1 \
-        --json databaseId --jq '.[0].databaseId') && [ -n "$main_id" ] ||
-        fail "land: can't find main's last green run"
-    ref=$(jobs_of "$main_id") || fail "land: can't read the jobs of main's run $main_id"
+    ref=$(full_run_jobs) || exit $?
     for job in $EVERY_JOB; do
-        legs=$(legs_of "$job" "$jobs")
         want=$(legs_of "$job" "$ref" | grep -c .)
-        [ -n "$legs" ] && ! grep -qvx success <<<"$legs" && [ "$(grep -c . <<<"$legs")" -ge "$want" ] ||
+        legs_pass "$job" "$jobs" "$want" ||
             refuse "land: a safety or abi PR rides, but $job did not pass in every leg ($want on main) of $url"
     done
 }
@@ -273,6 +290,15 @@ merge_commit() {
     fail "land: #$1 merged, but its commit can't be read"
 }
 
+merged_late() {
+    local i state=""
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        state=$(pr_field "$1" state .state) && [ -n "$state" ] && [ "$state" != OPEN ] && break
+        sleep "${TRAIN_RETRY_S:-3}"
+    done
+    echo "$state"
+}
+
 land_one() {
     local n=$1 head=$2 expect=$3 now base
     [ "$(pr_field "$n" state .state)" = OPEN ] || refuse "land: #$n is no longer open"
@@ -289,8 +315,8 @@ land_one() {
     now=$(remote_main) && [ -n "$now" ] || fail "land: can't read main before #$n's merge"
     [ "$now" = "$expect" ] || refuse "land: main moved before #$n's merge"
     if ! "$GH" pr merge "$n" --squash --match-head-commit "$head" >/dev/null; then
-        now=$(pr_field "$n" state .state) || fail "land: #$n's merge errored and its state can't be read"
-        [ "$now" = MERGED ] || fail "land: #$n's merge failed"
+        now=$(merged_late "$n")
+        [ "$now" = MERGED ] || fail "land: #$n's merge failed (state ${now:-unreadable})"
         echo "land: #$n's merge errored, but it merged; checking what landed" >&2
     fi
     POSTED=""

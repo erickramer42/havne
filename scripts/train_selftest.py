@@ -20,6 +20,12 @@ case "$1 $2" in
         rm "$f/slow_commit"
         exit 0
     fi
+    if [ "$5" = state ] && [ -s "$f/pr/$3/states" ]; then
+        head -1 "$f/pr/$3/states"
+        tail -n +2 "$f/pr/$3/states" > "$f/pr/$3/states.next"
+        mv "$f/pr/$3/states.next" "$f/pr/$3/states"
+        exit 0
+    fi
     [ "$5" != labels ] || [ ! -f "$f/labels_fail" ] || exit 1
     [ "$5" != headRefName ] || [ ! -f "$f/headname_fails" ] || exit 0
     [ "$5" != baseRefName ] || [ ! -f "$f/base_fails" ] || exit 0
@@ -46,14 +52,23 @@ case "$1 $2" in
     git -C "$m" push -q origin HEAD:main || exit 1
     git -C "$m" rev-parse HEAD > "$f/pr/$3/mergeCommit"
     echo MERGED > "$f/pr/$3/state"
-    [ ! -f "$f/merge_errors_after" ] || { rm "$f/merge_errors_after"; exit 1; }
+    if [ -f "$f/merge_lands_late" ]; then
+        rm "$f/merge_lands_late"
+        printf '\nOPEN\n' > "$f/pr/$3/states"
+        exit 1
+    fi
     if [ -f "$f/push_after_merge" ]; then
         rm "$f/push_after_merge"
         git -C "$m" commit -q --allow-empty -m "someone else's"
         git -C "$m" push -q origin HEAD:main
     fi ;;
-"run list") if [[ "$*" == *"--branch main "* ]]; then echo 99; else cat "$f/runs" 2>/dev/null; fi ;;
-"run view") if [ "$3" = 99 ]; then cat "$f/main_jobs"; else cat "$f/jobs"; fi 2>/dev/null ;;
+"run list") if [[ "$*" == *"--branch main "* ]]; then echo 98; echo 99; else cat "$f/runs" 2>/dev/null; fi ;;
+"run view")
+    case "$3" in
+    98) cat "$f/main_jobs_docs" ;;
+    99) cat "$f/main_jobs" ;;
+    *) cat "$f/jobs" ;;
+    esac 2>/dev/null ;;
 "pr list")
     [ ! -f "$f/list_fails" ] || exit 1
     for d in "$f"/pr/*; do
@@ -73,6 +88,10 @@ case "$1 $2" in
     if [ -f "$f/failure_post_errors_once" ] && [[ "$*" == *state=failure* ]]; then
         rm "$f/failure_post_errors_once"
         exit 1
+    fi
+    if [ -f "$f/post_empties_main" ] && [[ "$*" == *state=success* ]]; then
+        rm "$f/post_empties_main"
+        git --git-dir="$f/../origin.git" update-ref -d refs/heads/main
     fi
     if [ -f "$f/post_moves_main" ] && [[ "$*" == *state=success* ]]; then
         rm "$f/post_moves_main"
@@ -278,6 +297,8 @@ def land_lands(w):
     built(w, stacked=True, labels="abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
+    w.flag("main_jobs_docs", "success scope\nsuccess test-size\nskipped core-sanitizers (${{ matrix.shard }}/2)\n"
+           "skipped macos-build (${{ matrix.shard }}/2)\nsuccess ci-result\n")
     w.flag("main_jobs", "".join("success %s\n" % j for j in (
         "scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
         "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
@@ -298,7 +319,7 @@ def land_lands(w):
                "an abi PR needs every leg of every job to pass", out)
     w.flag("jobs", jobs)
     w.flag("slow_commit")
-    w.flag("merge_errors_after")
+    w.flag("merge_lands_late")
     rc, out = w.train("land", "train/%s-1" % DAY)
     expect(rc == 0 and "landed train/%s-1: #1 #2" % DAY in out, "land merges each PR", out)
     expect("errored, but it merged" in out, "a merge that errored but landed goes on", out)
@@ -337,6 +358,17 @@ def land_main_moved_under_merge(w):
            and "git revert --no-edit " + landed in out,
            "land stops when main moved under a merge and says how to take it out", out)
     expect(merges(w) == ["1"] and posted(w) == [head_of(w, 1)], "nothing more is posted or merged")
+
+
+def land_main_unread(w):
+    built(w)
+    w.run_is("completed/success")
+    w.flag("post_empties_main")
+    rc, out = w.train("land", "%s-1" % DAY)
+    expect(rc == 2 and "can't read main before #1's merge" in out and "main moved" not in out,
+           "a main that can't be read before a merge stops on its own message", out)
+    expect(merges(w) == [] and posted(w, "failure") == [head_of(w, 1)],
+           "nothing merges and the post is set back", "\n".join(w.log()))
 
 
 def land_main_moved_after_post(w):
@@ -432,7 +464,7 @@ def land_merge_fails(w):
 
 CASES = [build_refusals, build_drops, land_refusals, land_foreign, land_lands, land_head_moved,
          land_main_moved_between, land_main_moved_under_merge, land_main_moved_after_post,
-         sweep_sets_back, land_base_elsewhere, land_merge_fails, land_other_tree]
+         land_main_unread, sweep_sets_back, land_base_elsewhere, land_merge_fails, land_other_tree]
 
 
 def run_case(case, bash):
