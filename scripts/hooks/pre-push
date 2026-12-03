@@ -1,5 +1,4 @@
 #!/bin/sh
-# trap: install with cp to "$(git rev-parse --git-common-dir)/hooks/pre-push"; git push --no-verify skips it
 top=$(git rev-parse --show-toplevel)
 common=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 res="$top/Testing/verify/result"
@@ -11,8 +10,9 @@ while read -r lref lsha rref rsha; do
         exit 1
     fi
     [ "$lsha" = "$rsha" ] && continue
-    [ -f "$common/Testing/land/merged/$lsha" ] && continue
-    [ -f "$top/Testing/land/merged/$lsha" ] && continue
+    rec() { [ "$(sed -n 's/^sha=//p' "$1" 2>/dev/null | head -n 1)" = "$lsha" ] && [ "$(sed -n 's/^status=//p' "$1" 2>/dev/null | head -n 1)" = ok ]; }
+    rec "$common/Testing/land/merged/$lsha" && continue
+    rec "$top/Testing/land/merged/$lsha" && continue
     get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
     why=""
     if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh) and no land.sh merge record for $lsha"
