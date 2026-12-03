@@ -153,7 +153,6 @@ v0.9.0, the whole car's groundwork, is the latest release. Next:
 | [docs/architecture.md](docs/architecture.md) | How the parts fit together and why, and a map of the other docs |
 | [docs/adr/](docs/adr/README.md) | The architecture decision records |
 | [docs/testing.md](docs/testing.md) | Test tiers, which areas each reaches, and what isn't verified |
-| [docs/testing-inventory.md](docs/testing-inventory.md) | What each test pins, by area, with the evidence |
 | [docs/performance.md](docs/performance.md) | Measured costs: per frame, a recording, reply timing, a connect |
 | [docs/signal-files.md](docs/signal-files.md) | Writing your own signals: the format, what's refused at load, using a file, importing an OBDb set |
 | [docs/condition-files.md](docs/condition-files.md) | Writing conditions: tests of a signal or the link, alerts, armed recording |
