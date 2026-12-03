@@ -4,7 +4,8 @@ import re
 import sys
 
 PATTERN = re.compile(
-    r"generated with|co-authored-by|\.ai/code/session|-session:|\U0001F916", re.IGNORECASE)
+    r"generated with \[[^\]]*\]\(|^\s*co-authored-by\s*:|\.ai/code/session|^\s*[\w.-]*-session\s*:|\U0001F916",
+    re.IGNORECASE)
 
 
 def findings(label, text):
@@ -37,20 +38,22 @@ def check_file(path):
 
 
 def selftest():
-    for text in ("Generated with [a tool](https://example.com/x)", "GENERATED WITH a tool",
-                 "Co-Authored-By" + ": A <a@example.com>", "https://example.ai/code/session_1",
+    for text in ("Generated with [a tool](https://example.com/x)", "Co-Authored-By" + ": A <a@example.com>",
+                 "  co-authored-by" + ": A <a@example.com>", "https://example.ai/code/session_1",
                  "Some-Session: abc", "done \U0001F916"):
         assert findings("body", text), text
     for text in ("", None, "Fix the generated code path", "Adds a co-author field",
-                 "session ids stay out", "a session: none"):
+                 "Titles generated with scripts/dtc_titles.py", "Rows generated with `a.py`: 3",
+                 "Fixes the co-authored-by handling", "session ids stay out", "a session: none",
+                 "the multi-session: case"):
         assert not findings("body", text), text
-    got = findings("body", "ok\r\nfine\r\n\r\nCo-Authored-By x\r\n")
-    assert got == [("body", 4, "Co-Authored-By x")], got
+    got = findings("body", "ok\r\nfine\r\n\r\nCo-Authored-By" + ": x\r\n")
+    assert got == [("body", 4, "Co-Authored-By" + ": x")], got
     assert findings("title", "feat: robot \U0001F916") == [("title", 1, "feat: robot \U0001F916")]
     assert escape("a%b\nc\r") == "a%25b%0Ac%0D"
     os.environ["PR_TITLE"], os.environ["PR_BODY"] = "fix(ci): add a check", "Body.\nMore."
     assert check_env() == 0
-    os.environ["PR_BODY"] = "Body.\nGenerated with x"
+    os.environ["PR_BODY"] = "Body.\nGenerated with [x](y)"
     assert check_env() == 1
     print("pr_text_check selftest: ok")
     return 0
