@@ -7,6 +7,7 @@ MOST=4
 EVERY_JOB='scope test-size core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
     macos-app macos-smoke ci-result'
+PUSH_SKIPS=' test-size '
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
@@ -218,6 +219,8 @@ every_job_passed() {
     ref=$(full_run_jobs) || exit $?
     for job in $EVERY_JOB; do
         want=$(legs_of "$job" "$ref" | grep -cx success)
+        [ "$want" -gt 0 ] || [[ "$PUSH_SKIPS" == *" $job "* ]] ||
+            refuse "land: main's reference run passed no leg of $job, so its leg count is unknown"
         legs_pass "$job" "$jobs" "$want" ||
             refuse "land: a safety or abi PR rides, but $job did not pass in every leg ($want on main) of $url"
     done

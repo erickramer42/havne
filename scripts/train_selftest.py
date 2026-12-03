@@ -318,6 +318,12 @@ def land_lands(w):
         expect(rc == 1 and "did not pass in every leg" in out and posted(w) == [],
                "an abi PR needs every leg of every job to pass", out)
     w.flag("jobs", jobs)
+    docs = open(os.path.join(w.fake, "main_jobs_docs")).read()
+    w.flag("main_jobs_docs", docs.replace("${{ matrix.shard }}", "1"))
+    rc, out = w.train("land", "train/%s-1" % DAY)
+    expect(rc == 1 and "passed no leg of core-and-tests" in out and posted(w) == [],
+           "a reference run that passed no leg of a job refuses", out)
+    w.flag("main_jobs_docs", docs)
     w.flag("slow_commit")
     w.flag("merge_lands_late")
     rc, out = w.train("land", "train/%s-1" % DAY)
