@@ -1,6 +1,7 @@
 #include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
+#include "session_modules_support.h"
 
 #include "../core/src/request_setup.h"
 
@@ -22,52 +23,7 @@ using session_operation::Beside;
 using session_operation::closing_lines;
 using session_operation::sim_kernel;
 
-const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
-const Bytes kObdClear = {0x04};
-const Bytes kWake = {0x10, 0x01};
-const Bytes kRead = {0x19, 0x02, 0xAF};
-const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
-const Bytes kQuiet = {0x10, 0x82};
-const Bytes kKeep = {0x3E, 0x80};
-constexpr uint32_t kMayClear = ECUIO_OPERATION_MAY_UNLOCK |
-                               ECUIO_OPERATION_MAY_CLEAR |
-                               ECUIO_OPERATION_MAY_CLEAR_CAUSED;
-constexpr int64_t kMs = engine_talk_test::kMs;
-
-std::string rx_text(uint32_t i, uint32_t less = 0)
-{
-    char t[8];
-    std::snprintf(t, sizeof t, "%X", 0x608u + 0x10u * i - less);
-    return t;
-}
-
-conversation_test::Made made_of(uint32_t n, bool no_reads,
-                                const std::string& closing, uint32_t settle_ms,
-                                const char* functional = nullptr,
-                                uint32_t hold_ms = 0, const char* more = "")
-{
-    kernel_test::Kernel k = sim_kernel();
-    if (functional != nullptr) {
-        k.functional = functional;
-    }
-    k.plan_extra =
-        more + (closing.empty()
-                    ? std::string()
-                    : R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
-                          R"(, "closing": )" + closing +
-                          (hold_ms == 0 ? std::string()
-                                        : R"(, "closing_hold_ms": )" +
-                                              std::to_string(hold_ms)));
-    conversation_test::Made m = session_operation::kernel_made(k);
-    m.ecus = R"([{"id": "pcm", "rx": "7E8"})";
-    for (uint32_t i = 0; i < n; ++i) {
-        m.ecus += R"(, {"id": "m)" + std::to_string(i) + R"(", "rx": ")" +
-                  rx_text(i) + R"(", "tx": ")" + rx_text(i, 8) + "\"" +
-                  (no_reads ? R"(, "reads": false)" : "") + "}";
-    }
-    m.ecus += "]";
-    return m;
-}
+using namespace session_modules;
 
 const char* const kEvery = R"([{"request": "04", "functional": true},)"
                            R"( {"request": "14 FF FF FF", "modules": "all"}])";
@@ -100,11 +56,6 @@ int64_t first_at(const Beside& m, const Bytes& q)
     return at == m.heard.end() ? -1 : m.heard_at[at - m.heard.begin()];
 }
 
-size_t count_of(const Beside& m, const Bytes& q)
-{
-    return static_cast<size_t>(std::count(m.heard.begin(), m.heard.end(), q));
-}
-
 int64_t left_at(const Bench& b)
 {
     return b.s->operation->closing_left_us;
@@ -127,15 +78,6 @@ Beside closing_part(const Bench& b, const Beside& m)
             out.heard.push_back(m.heard[i]);
             out.heard_at.push_back(m.heard_at[i]);
         }
-    }
-    return out;
-}
-
-std::string heard_of(const Beside& m)
-{
-    std::string out;
-    for (const Bytes& q : m.heard) {
-        out += q == kRead ? 'R' : q == kClear ? 'C' : q == kWake ? 'W' : '?';
     }
     return out;
 }
@@ -832,145 +774,6 @@ CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
     const int64_t now = 3 * ECUIO_ENGINE_KEEPALIVE_US;
     EXPECT_EQ(ecuio_engine_due(e.get(), 0, now), ECUIO_ENGINE_NONE);
     EXPECT_GT(ecuio_engine_next_event_us(e.get(), now), 0);
-}
-
-CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
-         fixture)
-{
-    enum class kind {
-        cleared, refused, left, silent, no_consent, own_silent, many, busy,
-        stored, torn, gone, faint
-    };
-    struct Row {
-        kind k;
-        const char* heard;
-        uint32_t outcome, flags, checks;
-        bool lost;
-        const char* words;
-        uint32_t n = 1;
-    };
-    const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
-    Bytes old = {0x59, 0x02, 0xFF};
-    for (uint8_t i = 0; i < 15; ++i) {
-        old.insert(old.end(), {0xC1, static_cast<uint8_t>(0x22 + i), 0x87, 9});
-    }
-    Bytes many = {0x59, 0x02, 0xFF, 0xC1, 0x21, 0x87, 9};
-    many.insert(many.end(), old.begin() + 3, old.end());
-    const Bytes sixteen = many;
-    many.insert(many.end(), {0xC1, 0x31, 0x87, 9});
-    const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
-    const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
-    const uint32_t unread = ECUIO_OPERATION_CHECK_CODES_UNREAD;
-    const uint32_t silent_after = ECUIO_OPERATION_CODE_SILENT_AFTER;
-    const uint32_t cleared = ECUIO_OPERATION_CODE_CLEARED;
-    const char* const one = "codes the run caused: 1 cleared";
-    const Row rows[] = {
-        {kind::cleared, "RRCR", cleared, whole, caused, false, one},
-        {kind::refused, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
-         "codes the run caused: left: 608 U0121-87"},
-        {kind::left, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
-         "codes the run caused: left: 608 U0121-87"},
-        {kind::silent, nullptr, silent_after, 0, unread, true,
-         "codes the run caused: not read after: 608"},
-        {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
-         "codes the run caused: left with no consent to clear: 608 "
-         "U0121-87"},
-        {kind::own_silent, "R", silent_after, 0, unread, true,
-         "codes the run caused: not read after: 7E8"},
-        {kind::many, "RR", ECUIO_OPERATION_CODE_LEFT, 0,
-         left | unread, true,
-         "codes the run caused: left: 608 U0121-87; not judged, so not "
-         "cleared: 608",
-         2},
-        {kind::busy, "RRCRCR", cleared, whole, caused, false, one},
-        {kind::stored, "RRCR", cleared, whole, caused, false,
-         "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
-         16},
-        {kind::torn, nullptr, silent_after, 0, unread, true,
-         "codes the run caused: not read after: 608"},
-        {kind::gone, "RRCR", ECUIO_OPERATION_CODE_LEFT,
-         ECUIO_OPERATION_CODE_CLEAR_UNKNOWN, left | unread, false,
-         "codes the run caused: cleared or not, the clear unanswered: 608 "
-         "U0121-87"},
-        {kind::faint, "RRCR", cleared, whole, caused, false,
-         "codes the run caused: 1 cleared; 1 earlier codes cleared with them",
-         2},
-    };
-    for (const Row& row : rows) {
-        SCOPED_TRACE(static_cast<int>(row.k));
-        Bench b;
-        b.restart_ms = row.k == kind::own_silent ? 40000 : 0;
-        b.node.s.kernel.on = true;
-        b.beside.resize(1);
-        Beside& m = b.beside[0];
-        m.sets_again = row.k == kind::left ? 9u : 0u;
-        m.answer = [&](const Bytes& q, Answer* a) {
-            const bool after = b.s->operation->closing_left_us != 0;
-            if ((row.k == kind::silent || row.k == kind::torn) && after &&
-                q == kRead) {
-                a->frames.assign(row.k == kind::torn, Bytes{0x59, 2, 0xFF, 1});
-                return true;
-            }
-            if (row.k == kind::gone && q == kClear) {
-                m.lost = false;
-                return true;
-            }
-            if (q == kClear && (row.k == kind::refused ||
-                                (row.k == kind::busy && count_of(m, q) == 1))) {
-                a->frames = {
-                    Bytes{0x7F, 0x14,
-                          row.k == kind::busy ? uint8_t{0x21} : uint8_t{0x31}}};
-                return true;
-            }
-            if ((row.k == kind::many || row.k == kind::stored ||
-                 (row.k == kind::faint && m.lost)) &&
-                q == kRead && count_of(m, kClear) == 0) {
-                a->frames = {row.k == kind::faint
-                                 ? Bytes{0x59, 2, 0xFF, 0xC1, 0x21, 0x87, 9,
-                                         0xC1, 0x22, 0x87, 0x10}
-                             : !m.lost             ? old
-                             : row.k == kind::many ? many
-                                                   : sixteen};
-                return true;
-            }
-            return false;
-        };
-        ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "", 0)));
-        ASSERT_EQ(b.begin(row.k == kind::no_consent
-                              ? kMayClear & ~ECUIO_OPERATION_MAY_CLEAR_CAUSED
-                              : kMayClear),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_STREQ(v.words, row.words);
-        const std::string heard = heard_of(m);
-        EXPECT_EQ(heard, row.heard != nullptr
-                             ? std::string(row.heard)
-                             : std::string((std::max)(heard.size(), size_t{3}), 'R'))
-            << "a silent module is asked again to the ceiling";
-        EXPECT_EQ(m.lost, row.lost);
-        EXPECT_EQ(v.checks & (left | unread), row.checks);
-        ASSERT_EQ(v.codes, row.n);
-        ecuio_operation_code_t c{};
-        c.struct_size = sizeof c;
-        ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
-        const bool silent = row.outcome == silent_after;
-        EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u);
-        EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
-        EXPECT_EQ(c.outcome, row.outcome);
-        EXPECT_EQ(c.flags, row.flags);
-        EXPECT_EQ(c.status, silent ? 0u : 9u);
-        for (uint32_t i = 1; row.k != kind::many && i < row.n; ++i) {
-            ASSERT_EQ(ecuio_session_get_operation_code(b.s, i, &c), ECUIO_OK);
-            EXPECT_EQ(c.dtc, 0xC12187u + (i << 8)) << i;
-            EXPECT_EQ(c.outcome, ECUIO_OPERATION_CODE_STORED) << i;
-            EXPECT_EQ(c.flags, whole) << i;
-            EXPECT_EQ(c.status, row.k == kind::faint ? 0x10u : 9u) << i;
-        }
-        EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
-                  ECUIO_ERR_INVALID_ARGUMENT);
-    }
 }
 
 TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
