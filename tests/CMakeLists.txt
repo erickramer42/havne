@@ -403,6 +403,12 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py selftest)
     add_test(NAME VendoredTest.WamrIsItsListedBytes
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
+    # scripts/rules_check.py: the rules files' cross-file lists (URI request
+    # keys, recorder header lines, cli linkage, cross-arch regex, QML kits)
+    add_test(NAME RulesCheckTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py selftest)
+    add_test(NAME RulesCheckTest.TreeObeysTheRules
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
     # packaging/python/make_wheel.py, the havne wheel (ADR-0053 section 6):
     # made-up PE, ELF and Mach-O files and a made-up package
     add_test(NAME WheelTest.SelfTest
