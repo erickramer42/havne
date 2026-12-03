@@ -119,6 +119,8 @@ if [ "$devices" = 1 ]; then
     export ECUIO_EXPECT_J2534_DEVICES=1
 fi
 root=$(cygpath -w "$PWD")
+export HAVNE_TEST_SOURCE_DIR="$root"
+export FAKE_J2534_DLL_PATH="$(cygpath -w "$PWD/$bindir/fake_j2534.dll")"
 ctest_args=(--test-dir "$TREE" -C RelWithDebInfo --output-on-failure --no-tests=error)
 [ -n "$regex" ] && ctest_args+=(-R "$regex")
 rm -rf "$LOGDIR/html" "$LOGDIR"/rc-* "$LOGDIR"/raw*.xml "$LOGDIR"/cover-*.log "$LOGDIR/cobertura.xml"
