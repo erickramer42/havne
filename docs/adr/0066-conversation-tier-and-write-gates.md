@@ -2938,6 +2938,90 @@ by S3, after the run's module is back. So:
   | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
   | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
 
+**Note (2026-12-03): a routine can be the leave, and back means gone, then back.**
+A third dump on the test car, closed as the notes above say, left two
+engine codes no clear took and chassis codes that returned after their
+clears; every one was already stored at the read before the clear. Its
+capture corrects the 2026-12-01 note's premise: the run's module never
+restarted. In a commercial datalogger's read close of the same car the
+module answers `10 01` for 2.1 s after the closing routine's answer, is
+then silent for 7.1 s, and no code is left. In ours it answered 32 of 33
+polls over 16 s: `50 01` 2 ms after the leave, the next poll dropped,
+then every poll from 0.6 s on. Its `50 01` reads the same before and
+after a restart, so an answer showed nothing. Two differences on the
+wire can explain it, and a capture at the diagnostic connector, which
+carries no broadcast frames, cannot tell them apart:
+
+- **The leave came at once, twice.** The `10 01` leave went 7 to 11 ms
+  after the routine's answer (the datalogger's first: 84 ms) and the
+  wake's first poll 8 to 13 ms after that. The module left its
+  bootloader the short way, and the restart the routine asks for never
+  came. A run that ended with the leave alone, no routine sent, left the
+  same codes.
+- **The keep-alive ran to the routine.** The functional `3E 80` went
+  until 1 ms before the routine (the datalogger's last: 6.3 s before, at
+  the transfer's end), so every module beside was still held in the
+  burst's session when the run's module came back. This dump, the first
+  to ask the modules beside nothing, alone added an immobilizer code and
+  two more chassis codes.
+
+So:
+
+- **A routine can be the leave.** `"leave": "routine"`
+  (`ECUIO_OPERATION_LEAVE_ROUTINE`, 3) is for a programming plan whose
+  closing has a routine and no flash. The routine's positive answer is
+  the leave: nothing more goes to the module then, no `10 01` and no
+  poll at once. A routine refused, unanswered or unsent is followed by
+  the `10 01` leave. The `default` and `reset` leaves still follow a
+  routine at once.
+- **Back means gone, then back.** After a routine leave the run's module
+  is asked `10 01` every 0.5 s, first 0.5 s after the routine's answer,
+  and is back only at an answer that follows an unanswered poll. One
+  that answers every poll to the ceiling didn't restart: its line is
+  `run closing  <rx>  10 01  answered throughout: it didn't restart`,
+  the end words say "the closing: <rx> answered throughout, so it didn't
+  restart: turn the ignition off and on, then read the codes", and the
+  run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`. The read before the
+  clear and the clears still go: the module is up, and the read says
+  what the run left.
+- **No module is held while the run's module restarts.** With a routine
+  leave the functional keep-alive ends with the plan's last transfer
+  block, before the transfer's exit, and the routine goes no sooner than
+  S3 (5 s, ISO 14229's) after the last functional keep-alive. The run's
+  module's own S3 counts from its last answer, which is later, so the
+  wait never outlasts it; on the test car the exit's pending answers
+  cover it. The 16 s floor counts from the last functional keep-alive,
+  as the first 2026-11-30 note says, not from the leave.
+- **Silent before is not the closing's.** A module that neither the read
+  before the run nor the closing heard ends `silent before the run`,
+  outside "never answered", the end words and the run's checks.
+- **Unchanged.** The modules beside stay passive; the read before the
+  clear, the functional `04`, its 2 s floor, one `14` at a time, the
+  read-backs, the hold, and the stop when the run's module never came
+  back.
+- **The bench** gives the run's module the restart seen on the wire:
+  after the routine's answer it answers on, drops out, and returns. Its
+  faults: a module that never restarts; one that restarts the short way
+  at a `10 01` soon after the routine's answer; and a module beside that
+  stores a code when the run's module returns while the burst's session
+  still holds it. The close as it was trips each.
+- **Not proven by the sim:** that the module restarts and no code is
+  set. The next dump's capture passes when the last functional `3E 80`
+  is at least 5 s before the routine; one `10 01` goes every 0.5 s, none
+  within 0.5 s of the routine's answer; the run's module leaves polls
+  unanswered from about 2 s after the routine, then answers; the read
+  after the run shows no code on any module heard before it; and no
+  engine was started. If the module still answers throughout, the end
+  says so, and the next step is no `10 01` until S3 after the routine.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_LEAVE_ROUTINE` (3), `"leave": "routine"` | Additive | `plugin.h`; refused on a flash, an extended plan and a closing with no routine |
+  | `ECUIO_OPERATION_CHECK_NOT_RESTARTED` | Additive | `operation.h`, the next free check bit |
+  | The functional keep-alive with a routine leave | Meaning | Ends with the last transfer block; the routine waits S3 after it |
+  | The 16 s floor's start | Meaning | The last functional keep-alive, where it was the leave |
+  | `never answered` in the closing | Meaning | Not said of a module silent before the run; its line is `silent before the run` |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
