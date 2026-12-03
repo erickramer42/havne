@@ -124,6 +124,22 @@ int64_t s3_at(const Bench& b)
     return left_at(b) + 16000 * kMs;
 }
 
+Beside closing_part(const Bench& b, const Beside& m)
+{
+    const int64_t from = left_at(b);
+    const int64_t after = b.s->operation->codes_from_us;
+    const int64_t to = after > from ? after : INT64_MAX;
+    Beside out;
+    out.lost = m.lost;
+    for (size_t i = 0; i < m.heard.size(); ++i) {
+        if (m.heard_at[i] >= from && m.heard_at[i] < to) {
+            out.heard.push_back(m.heard[i]);
+            out.heard_at.push_back(m.heard_at[i]);
+        }
+    }
+    return out;
+}
+
 std::string heard_of(const Beside& m)
 {
     std::string out;
@@ -186,7 +202,7 @@ CASE_ROW(all_modules, an_all_modules_clear_reaches_every_module_in_turn, b)
     int64_t cleared = b.sent_at[own_clear - b.sent.begin()];
     EXPECT_GE(cleared, obd + 2000 * kMs);
     for (uint32_t i = 0; i < 16; ++i) {
-        const Beside& m = b.beside[i];
+        const Beside m = closing_part(b, b.beside[i]);
         EXPECT_FALSE(m.lost) << i;
         EXPECT_EQ(heard_of(m), i == 0 ? "RCCRR" : "RCRR") << i;
         EXPECT_GE(first_at(m, kRead), s3_at(b)) << i;
@@ -202,10 +218,15 @@ CASE_ROW(all_modules, an_all_modules_clear_reaches_every_module_in_turn, b)
     const auto own_read = std::find(own_clear, b.sent.end(), kRead);
     ASSERT_NE(own_read, b.sent.end());
     EXPECT_GT(b.sent_at[own_read - b.sent.begin()], cleared);
-    const auto own_last = std::find(b.sent.rbegin(), b.sent.rend(), kRead);
-    int64_t before = b.sent_at[b.sent.rend() - own_last - 1];
+    int64_t before = 0;
+    for (size_t i = 0; i < b.sent.size(); ++i) {
+        if (b.sent[i] == kRead &&
+            b.sent_at[i] < b.s->operation->codes_from_us) {
+            before = b.sent_at[i];
+        }
+    }
     for (uint32_t i = 0; i < 16; ++i) {
-        const Beside& m = b.beside[i];
+        const Beside m = closing_part(b, b.beside[i]);
         EXPECT_GT(m.heard_at[m.heard.size() - 2], before)
             << "read back in turn " << i;
         before = m.heard_at.back();
@@ -262,7 +283,7 @@ TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
             R"(, {"request": "14 FF FF FF"}])",
         kModules, "[" + f + "]", "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
-    const char* const heard[] = {"R", "RCRR", "RCRR", "RCRR", ""};
+    const char* const heard[] = {"RRR?R", "RRCRRR", "RRCRRR", "RRCRRR", "RR"};
     for (int row = 0; row < 5; ++row) {
         Bench c;
         c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
@@ -345,10 +366,11 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         EXPECT_EQ(b.beside_live_in_silence(), row.own_silent_ms > 16000)
             << row.own_silent_ms;
         if (row.line[0] == '(') {
-            EXPECT_EQ(heard_of(m) + v.words,
-                      "the closing: 7E8 never came back, so no module was read "
-                      "or cleared: turn the ignition off and on, then clear "
-                      "the codes");
+            EXPECT_EQ(
+                heard_of(m) + v.words,
+                "Rthe closing: 7E8 never came back, so no module was read "
+                "or cleared: turn the ignition off and on, then clear "
+                "the codes");
             EXPECT_TRUE(has(b, "10 01  never came back: nothing read or "
                                "cleared: 7E8 608"));
             continue;
@@ -371,9 +393,13 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         EXPECT_LE(own_wakes, row.polls_most) << "not past the ceiling";
         const int64_t held = b.s->operation->closing_hold_from_us;
         const uint32_t hold = row.cancel_ms == 0 ? row.hold_ms : 0;
+        int64_t swept = 0;
+        for (const int64_t at : m.heard_at) {
+            swept = at < held ? at : swept;
+        }
         size_t holds = 0;
         for (size_t i = 0; i < b.sent.size(); ++i) {
-            if (hold != 0 && b.sent_at[i] > m.heard_at.back() &&
+            if (hold != 0 && b.sent_at[i] > swept &&
                 b.sent_at[i] < held + int64_t{hold} * kMs) {
                 EXPECT_EQ(b.sent[i], kWake) << "nothing else under the hold";
                 ++holds;
@@ -418,7 +444,9 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         {9, false, 0, 0, 0, 0, none, none, "RCRCRCR", "codes left: U0121-87",
          left},
         {9, false, 0, 0, 0, 0, four, none, "RCRCRCR",
-         "codes left: U0121-87 U0122-87 U0123-87 and 1 more", left},
+         "codes left: U0121-87 U0122-87 U0123-87 and 1 more",
+         "the closing: codes left on 608; codes the run caused: left: 608 "
+         "U0122-87, 608 U0123-87, 608 U0124-87"},
         {0, false, 0x22, 1, 0, 0, none, none, "RCCRR", "clean after 2 clears",
          ""},
         {0, false, 0x31, 9, 0, 0, none, none, "RCRR",
@@ -472,11 +500,12 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
         EXPECT_STREQ(v.words, row.words) << row.line;
-        EXPECT_EQ(heard_of(m), row.heard) << row.line;
+        const Beside c = closing_part(b, m);
+        EXPECT_EQ(heard_of(c), row.heard) << row.line;
         EXPECT_EQ(line_of(closing_lines(b.s), "608"), row.line);
-        const std::string heard = heard_of(m);
+        const std::string heard = heard_of(c);
         for (size_t i = 1; i < heard.size(); ++i) {
-            const int64_t gap = (m.heard_at[i] - m.heard_at[i - 1]) / kMs;
+            const int64_t gap = (c.heard_at[i] - c.heard_at[i - 1]) / kMs;
             const std::string two = heard.substr(i - 1, 2);
             EXPECT_TRUE(two == "RC" ? gap < 500
                                     : gap >= (two == "CC" ? 500 : 1000))
@@ -506,7 +535,7 @@ CASE_ROW(all_modules,
     EXPECT_EQ(line_of(lines, "618"), "clean after 1 clear");
     EXPECT_EQ(count_of(b.beside[0], kClear), 1u)
         << "no re-ask past the ceiling";
-    const Beside& m = b.beside[1];
+    const Beside m = closing_part(b, b.beside[1]);
     EXPECT_EQ(heard_of(m), "RCRR");
     EXPECT_GE(first_at(m, kClear), s3_at(b));
     EXPECT_FALSE(m.lost);
@@ -562,7 +591,8 @@ CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
     EXPECT_EQ(line_of(lines, "658"), "never answered");
     EXPECT_EQ(line_of(lines, "668"), "cleared, not read back");
     EXPECT_STREQ(v.words, "the closing: never answered: 628, 638, 658; not "
-                          "read back: 618, 668");
+                          "read back: 618, 668; codes the run caused: 1 "
+                          "cleared");
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);
 }
 
@@ -621,10 +651,12 @@ CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
     ASSERT_EQ(begin(g), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t w = g.until_ended(20000);
     EXPECT_EQ(w.end, ECUIO_OPERATION_END_SAVED);
-    EXPECT_STREQ(w.words, "the closing: not read back: 608");
+    EXPECT_STREQ(w.words, "the closing: not read back: 608; codes the run "
+                          "caused: not read after: 608");
     EXPECT_EQ(line_of(closing_lines(g.s), "608"), "cleared, not read back")
         << joined(closing_lines(g.s));
-    EXPECT_EQ(count_of(g.beside[0], kRead), 1u) << "before the clear alone";
+    EXPECT_EQ(count_of(g.beside[0], kRead), 2u)
+        << "the run's codes and before the clear alone";
 }
 
 CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
@@ -758,7 +790,7 @@ CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
         for (const Beside& m : b.beside) {
             EXPECT_EQ(m.lost, !clears) << at;
             EXPECT_EQ(count_of(m, kClear), clears ? 1u : 0u) << at;
-            EXPECT_EQ(count_of(m, kRead), clears ? 2u : 0u)
+            EXPECT_EQ(count_of(closing_part(b, m), kRead), clears ? 2u : 0u)
                 << "no read before the clear " << at;
         }
     }

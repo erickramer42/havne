@@ -58,7 +58,6 @@ extern "C" {
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
 /* The person confirmed a flash with no copy: they hold their own restore */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
-/* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
 
 /* A run's phase: closed, append-only */
@@ -170,7 +169,7 @@ typedef struct ecuio_operation_state {
                                code, 0 for none */
     uint8_t routine_status; /* the helper's start's status byte */
     uint8_t routine_status_given; /* 1 when its answer carried one */
-    uint8_t codes; /* ecuio_session_get_operation_code's count */
+    uint8_t codes;
     uint64_t bytes_done;    /* handed over so far */
     uint64_t bytes_total;   /* the image's */
     uint64_t differ_offset; /* unused: 0 */
@@ -190,10 +189,10 @@ typedef struct ecuio_operation_state {
 
 typedef struct ecuio_operation_code {
     uint32_t struct_size;
-    uint32_t flags; /* ECUIO_OPERATION_CODE_MODULE_CLEARED */
+    uint32_t flags;
     uint32_t rx;
-    uint32_t dtc;     /* three bytes, the failure type lowest */
-    uint32_t outcome; /* ECUIO_OPERATION_CODE_* */
+    uint32_t dtc;
+    uint32_t outcome;
     uint32_t reserved[3];
 } ecuio_operation_code_t;
 
@@ -387,7 +386,6 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);
 ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
                                            ecuio_operation_state_t* out);
 
-/* A getter by index over the last run's codes (the state's codes) */
 ecuio_status_t ecuio_session_get_operation_code(const ecuio_session_t* session,
                                                 uint32_t index,
                                                 ecuio_operation_code_t* out);

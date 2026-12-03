@@ -424,10 +424,8 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
 /* Not UNLOCK: the plan ends with a routine on its module */
 #define ECUIO_CONFIRM_ROUTINE 0x800u
 #define ECUIO_CONFIRM_CLEAR_MODULES 0x1000u
-/* Not UNLOCK: a front end's own word that the run may clear what it causes */
-#define ECUIO_CONFIRM_CLEAR_CAUSED 0x2000u
-/* The plan holds modules in a session with no closing step to undo it */
-#define ECUIO_CONFIRM_NO_WAY_BACK 0x4000u
+#define ECUIO_CONFIRM_CLEAR_CAUSED  0x2000u
+#define ECUIO_CONFIRM_NO_WAY_BACK   0x4000u
 
 /* Action lines in full, others by heading; refusals as ecuio_consent_line's */
 ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,

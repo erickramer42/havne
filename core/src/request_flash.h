@@ -368,7 +368,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     } else if (o.recover) {
         s->part_written.fetch_and(~(1u << o.channel));
     }
-    if (closing_due(s, o, e, now_us)) {
+    if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us)) {
         return;
     }
     flash_report(s, o, written, held);
@@ -426,6 +426,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     own_settle(o, e, now_us);
     flash_busy(o, now_us);
     drop_check(o, e, now_us);
+    codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
     const bool flash_held = r.at == run_stage::flash && (o.f.floor || o.out);
     if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done &&
@@ -437,9 +438,11 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
     }
+    const bool reading_codes =
+        !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
     no_sink none;
-    while (!o.checking && r.at != run_stage::done && !o.out && !t.offered &&
-           !t.out && t.result.end == ecuio_talk_end::none) {
+    while (!reading_codes && !o.checking && r.at != run_stage::done && !o.out &&
+           !t.offered && !t.out && t.result.end == ecuio_talk_end::none) {
         if (r.before && !o.identity_judged) {
             o.identity_judged = true;
             judge_identity(o);

@@ -415,6 +415,13 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     for (ecuio_operation::module_closing& m : o.mods) {
         m = ecuio_operation::module_closing{};
     }
+    o.codes = ecuio_operation::codes_stage::before;
+    o.codes_n = 0;
+    o.codes_checks = 0;
+    o.codes_from_us = 0;
+    for (ecuio_operation::module_codes& m : o.cmods) {
+        m = ecuio_operation::module_codes{};
+    }
     o.checking = false;
     o.status_logged = 0;
     o.talk_at = channel;
@@ -748,6 +755,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         s->recovery[channel].attempts = o->attempts;
     }
     claim.on = false;
+    o->may_clear = (q.flags & ECUIO_OPERATION_MAY_CLEAR) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;

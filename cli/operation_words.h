@@ -62,6 +62,9 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, "ident_unchecked"},
     {ECUIO_OPERATION_CHECK_IDENT_MATCHED, "ident_matched"},
     {ECUIO_OPERATION_CHECK_OWN_RESTORE, "own_restore"},
+    {ECUIO_OPERATION_CHECK_CODES_CAUSED, "codes_caused"},
+    {ECUIO_OPERATION_CHECK_CODES_LEFT, "codes_left"},
+    {ECUIO_OPERATION_CHECK_CODES_UNREAD, "codes_unread"},
 };
 
 constexpr char kPastFloorWords[] =
@@ -128,6 +131,13 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_OWN_RESTORE:
         return "no copy covers the flash and you hold your own restore: "
                "every sector is written";
+    case ECUIO_OPERATION_CHECK_CODES_CAUSED:
+        return "the run set new trouble codes: the end names them";
+    case ECUIO_OPERATION_CHECK_CODES_LEFT:
+        return "a trouble code the run set is still stored: clear it, or "
+               "turn the ignition off and on and read the codes again";
+    case ECUIO_OPERATION_CHECK_CODES_UNREAD:
+        return "a module's codes couldn't be read after the run";
     default:
         return "";
     }

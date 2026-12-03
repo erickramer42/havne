@@ -25,6 +25,13 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
+Bytes leave_of(const Bench& b)
+{
+    EXPECT_GE(b.sent.size(), 2u);
+    EXPECT_EQ(b.sent.back(), kCodesRead) << "the codes after the leave";
+    return b.sent.size() < 2 ? Bytes{} : b.sent[b.sent.size() - 2];
+}
+
 struct Span {
     uint32_t address;
     uint32_t bytes;
@@ -89,8 +96,7 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_EQ(count_routine(b, 0xFF01), 1u);
     EXPECT_EQ(b.count(0x34), 2u);
     EXPECT_EQ(b.count(0x37), 2u);
-    ASSERT_FALSE(b.sent.empty());
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01})) << "the flash's leave";
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01})) << "the flash's leave";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     EXPECT_EQ(at_erase, (std::vector<ecuio_operation::journal_found>{
                             ecuio_operation::journal_found::unfinished,
@@ -111,7 +117,7 @@ CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_REFUSED);
     EXPECT_EQ(v.nrc, 0x22);
     EXPECT_STREQ(v.words, "the module refused a request: nothing was written");
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01}))
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}))
         << "before the floor the leave goes";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     ASSERT_EQ(start(b), ECUIO_OK) << "and a flash may start again";
@@ -697,7 +703,7 @@ TEST(SessionOperationTest, AFailedCheckWithNothingWrittenSaysSo)
                           "failed: what it holds isn't the images, so flash "
                           "it without a copy");
     EXPECT_EQ(b.count(0x34), 0u);
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01}));
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}));
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
