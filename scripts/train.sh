@@ -4,6 +4,7 @@ set -uo pipefail
 GH=${TRAIN_GH:-gh}
 REMOTE=${TRAIN_REMOTE:-origin}
 MOST=4
+TRIES=${TRAIN_TRIES:-10}
 EVERY_JOB='scope test-size core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
     macos-app macos-smoke ci-result'
@@ -50,7 +51,13 @@ fail() {
 
 pr_field() { "$GH" pr view "$1" --json "$2" --jq "$3"; }
 
-remote_main() { git ls-remote "$REMOTE" refs/heads/main | cut -f1; }
+pr_fields() { "$GH" pr view "$1" --json "$2" --jq "[.${2//,/,.}] | map(tostring) | join(\"|\")"; }
+
+remote_main() {
+    local out
+    out=$(git ls-remote "$REMOTE" refs/heads/main) || return
+    echo "${out%%[[:space:]]*}"
+}
 
 train_name() {
     case "$1" in
@@ -71,40 +78,40 @@ check_numbers() {
 }
 
 check_ready() {
-    local n=$1 state draft review
-    state=$(pr_field "$n" state .state) || fail "build: gh can't read #$n"
+    local n=$1 row state draft review
+    row=$(pr_fields "$n" state,isDraft,reviewDecision) || fail "build: gh can't read #$n"
+    IFS='|' read -r state draft review <<<"$row"
     [ "$state" = OPEN ] || refuse "build: #$n is ${state:-unknown}, not open"
-    draft=$(pr_field "$n" isDraft .isDraft)
     [ "$draft" = false ] || refuse "build: #$n is a draft"
-    review=$(pr_field "$n" reviewDecision .reviewDecision)
     [ "$review" = APPROVED ] || refuse "build: #$n is not approved (${review:-no review})"
 }
 
 check_bases() {
-    local branches=" " n base
+    local branches=" " n row base head
     for n in "$@"; do
-        base=$(pr_field "$n" baseRefName .baseRefName)
+        row=$(pr_fields "$n" baseRefName,headRefName) || fail "build: gh can't read #$n"
+        IFS='|' read -r base head <<<"$row"
         [ "$base" = main ] || [[ "$branches" == *" $base "* ]] ||
             refuse "build: #$n is stacked on $base, which no earlier PR in the train is"
-        branches="$branches$(pr_field "$n" headRefName .headRefName) "
+        branches="$branches$head "
     done
 }
 
 scope_flags() {
-    local n labels
+    local n labels every="" growth=""
     for n in "$@"; do
         labels=$(pr_field "$n" labels '.labels[].name') || fail "can't read #$n's labels"
-        if grep -qxE 'safety|abi' <<<"$labels"; then
-            echo "-f all=true -f deep=true"
-            return
-        fi
+        ! grep -qxE 'safety|abi' <<<"$labels" || every="-f all=true -f deep=true"
+        ! grep -qx test-growth <<<"$labels" || growth="-f test_growth=true"
     done
+    [ -z "$every" ] || [ -z "$growth" ] || every="$every "
+    echo "$every$growth"
 }
 
 record_of() { echo "$(git rev-parse --git-common-dir)/$1"; }
 
 push_new() {
-    local wt=$1 day last i name
+    local wt=$1 day last i name record
     day=$(date +%Y%m%d)
     last=$(git ls-remote --heads "$REMOTE" "train/$day-*" |
         sed -n "s|.*refs/heads/train/$day-\([0-9]*\)$|\1|p" | sort -n | tail -1)
@@ -112,8 +119,9 @@ push_new() {
         name="train/$day-$((${last:-0} + i))"
         if git -C "$wt" push -q --force-with-lease="refs/heads/$name:" "$REMOTE" \
             "HEAD:refs/heads/$name" 2>/dev/null; then
-            mkdir -p "$(dirname "$(record_of "$name")")"
-            git -C "$wt" rev-parse HEAD >"$(record_of "$name")"
+            record=$(record_of "$name")
+            mkdir -p "${record%/*}"
+            git -C "$wt" rev-parse HEAD >"$record"
             echo "$name"
             return
         fi
@@ -148,20 +156,20 @@ build() {
     check_bases "$@"
     sweep
     git fetch -q "$REMOTE" main || fail "build: can't fetch main"
-    local kept="" dropped=" " base head name start flags
+    local kept="" dropped=" " row base head oid name start flags
     start=$(git rev-parse "$REMOTE/main")
     WT=$(mktemp -d)
     git worktree add -q --detach "$WT" "$start" || fail "build: can't make a worktree"
     trap 'git worktree remove --force "$WT" >/dev/null 2>&1' EXIT
     for n in "$@"; do
-        base=$(pr_field "$n" baseRefName .baseRefName)
-        head=$(pr_field "$n" headRefName .headRefName)
+        row=$(pr_fields "$n" baseRefName,headRefName,headRefOid) || fail "build: gh can't read #$n"
+        IFS='|' read -r base head oid <<<"$row"
         if [ "$base" != main ] && [[ "$dropped" == *" $base "* ]]; then
             echo "dropped #$n: it is stacked on a dropped PR's $base"
             dropped="$dropped$head "
             continue
         fi
-        if squash_one "$WT" "$n" "$(pr_field "$n" headRefOid .headRefOid)"; then
+        if squash_one "$WT" "$n" "$oid"; then
             kept="$kept $n"
         else
             dropped="$dropped$head "
@@ -186,44 +194,56 @@ runs_of() {
 
 jobs_of() { "$GH" run view "$1" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"'; }
 
-legs_of() {
-    awk -v j="$1" -v what="${3:-conclusion}" '{ c = $1; sub(/^[^ ]* /, "") }
-        $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print (what == "name" ? $0 : c) }' <<<"$2"
+leg_counts() {
+    awk -v list="${EVERY_JOB//$'\n'/ }" '
+        BEGIN { n = split(list, js, / +/) }
+        {
+            c = $1
+            sub(/^[^ ]* /, "")
+            for (i = 1; i <= n; i++) {
+                j = js[i]
+                if (j == "" || ($0 != j && index($0, j " (") != 1 && index($0, j " / ") != 1)) continue
+                if (c == "success") ok[j]++
+                else bad[j]++
+                if (index($0, "${{")) unexpanded[j]++
+            }
+        }
+        END {
+            for (i = 1; i <= n; i++)
+                if (js[i] != "") print js[i], ok[js[i]] + 0, bad[js[i]] + 0, unexpanded[js[i]] + 0
+        }
+    ' <<<"$1"
 }
 
-legs_pass() {
-    local legs
-    legs=$(legs_of "$1" "$2")
-    [ -n "$legs" ] && ! grep -qvx success <<<"$legs" && [ "$(grep -c . <<<"$legs")" -ge "${3:-1}" ]
-}
-
-full_run_jobs() {
-    local ids id ref job
+full_run_counts() {
+    local ids id ref counts
     ids=$("$GH" run list --workflow ci.yml --branch main --event push --status success --limit 10 \
         --json databaseId --jq '.[].databaseId') || fail "land: can't list main's green runs"
     for id in $ids; do
         ref=$(jobs_of "$id") || fail "land: can't read the jobs of main's run $id"
-        for job in $EVERY_JOB; do
-            # shellcheck disable=SC2016
-            if legs_of "$job" "$ref" name | grep -qF '${{'; then continue 2; fi
-        done
-        echo "$ref"
+        counts=$(leg_counts "$ref")
+        awk '$4 > 0 { exit 1 }' <<<"$counts" || continue
+        echo "$counts"
         return
     done
     fail "land: none of main's last green runs expanded every job's matrix"
 }
 
 every_job_passed() {
-    local id=$1 url=$2 jobs ref job want
+    local id=$1 url=$2 jobs ref verdict
     jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
-    ref=$(full_run_jobs) || exit $?
-    for job in $EVERY_JOB; do
-        want=$(legs_of "$job" "$ref" | grep -cx success)
-        [ "$want" -gt 0 ] || [[ "$PUSH_SKIPS" == *" $job "* ]] ||
-            refuse "land: main's reference run passed no leg of $job, so its leg count is unknown"
-        legs_pass "$job" "$jobs" "$want" ||
-            refuse "land: a safety or abi PR rides, but $job did not pass in every leg ($want on main) of $url"
-    done
+    ref=$(full_run_counts) || exit $?
+    verdict=$(printf '%s\n--\n%s\n' "$ref" "$(leg_counts "$jobs")" | awk -v skips="$PUSH_SKIPS" '
+        $0 == "--" { run = 1; next }
+        !run { want[$1] = $2; next }
+        want[$1] == 0 && index(skips, " " $1 " ") == 0 { print "unknown", $1; exit }
+        $2 == 0 || $3 > 0 || $2 < want[$1] { print "short", $1, want[$1]; exit }')
+    # shellcheck disable=SC2086
+    set -- $verdict
+    case "${1:-}" in
+        unknown) refuse "land: main's reference run passed no leg of $2, so its leg count is unknown" ;;
+        short) refuse "land: a safety or abi PR rides, but $2 did not pass in every leg ($3 on main) of $url" ;;
+    esac
 }
 
 green_run() {
@@ -283,7 +303,7 @@ undo() {
 
 merge_commit() {
     local i sha
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for ((i = 0; i < TRIES; i++)); do
         sha=$(pr_field "$1" mergeCommit .mergeCommit.oid)
         if [ -n "$sha" ] && [ "$sha" != null ]; then
             echo "$sha"
@@ -296,7 +316,7 @@ merge_commit() {
 
 merged_late() {
     local i state=""
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for ((i = 0; i < TRIES; i++)); do
         state=$(pr_field "$1" state .state) && [ -n "$state" ] && [ "$state" != OPEN ] && break
         sleep "${TRAIN_RETRY_S:-3}"
     done
@@ -304,12 +324,13 @@ merged_late() {
 }
 
 land_one() {
-    local n=$1 head=$2 expect=$3 now base
-    [ "$(pr_field "$n" state .state)" = OPEN ] || refuse "land: #$n is no longer open"
-    now=$(pr_field "$n" headRefOid .headRefOid)
+    local n=$1 head=$2 expect=$3 row state now review base
+    row=$(pr_fields "$n" state,headRefOid,reviewDecision,baseRefName) || fail "land: gh can't read #$n"
+    IFS='|' read -r state now review base <<<"$row"
+    [ "$state" = OPEN ] || refuse "land: #$n is no longer open"
     [ "$now" = "$head" ] || refuse "land: #$n's head changed since $NAME was built (${head:0:8}, now ${now:0:8})"
-    [ "$(pr_field "$n" reviewDecision .reviewDecision)" = APPROVED ] || refuse "land: #$n is no longer approved"
-    base=$(pr_field "$n" baseRefName .baseRefName) && [ -n "$base" ] || fail "land: can't read #$n's base"
+    [ "$review" = APPROVED ] || refuse "land: #$n is no longer approved"
+    [ -n "$base" ] || fail "land: can't read #$n's base"
     if [ "$base" != main ]; then
         [[ "$LANDED" == *" $base "* ]] || refuse "land: #$n is based on $base, which this train did not land"
         "$GH" pr edit "$n" --base main >/dev/null || fail "land: can't point #$n at main"
@@ -331,15 +352,17 @@ land_one() {
 
 land() {
     [ $# -eq 1 ] || refuse "land: one train"
-    local main tip rows commit n head landed expect every="" merged=""
+    local main tip record pushed rows commit n head landed expect every="" merged=""
     NAME=$(train_name "$1")
     sweep
     git fetch -q "$REMOTE" main "+refs/heads/$NAME:refs/remotes/$REMOTE/$NAME" ||
         refuse "land: no branch $NAME on $REMOTE"
     main=$(git rev-parse "$REMOTE/main")
     tip=$(git rev-parse "$REMOTE/$NAME")
-    [ -f "$(record_of "$NAME")" ] || refuse "land: $NAME was not built from this clone"
-    [ "$(cat "$(record_of "$NAME")")" = "$tip" ] || refuse "land: $NAME's tip is not the one train.sh pushed"
+    record=$(record_of "$NAME")
+    [ -f "$record" ] || refuse "land: $NAME was not built from this clone"
+    read -r pushed <"$record"
+    [ "$pushed" = "$tip" ] || refuse "land: $NAME's tip is not the one train.sh pushed"
     [ "$(git merge-base "$main" "$tip")" = "$main" ] ||
         refuse "land: main moved since $NAME was built; rebuild it"
     rows=$(train_rows "$main" "$tip")
@@ -348,6 +371,7 @@ land() {
         refuse "land: $NAME holds a commit train.sh did not make"
     # shellcheck disable=SC2046
     every=$(scope_flags $(cut -d' ' -f2 <<<"$rows")) || exit $?
+    [[ "$every" == *all=true* ]] || every=""
     URL=$(green_run "$NAME" "$tip" "$every") || exit $?
     POSTED="" LANDED=" "
     trap retract EXIT
@@ -404,6 +428,7 @@ status() {
     done
 }
 
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 case "${1:-}" in
     build | land | status)
         cmd=$1
