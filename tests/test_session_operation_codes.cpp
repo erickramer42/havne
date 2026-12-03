@@ -23,9 +23,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          fixture)
 {
     enum class kind {
-        cleared,
         refused,
-        left,
         silent,
         no_consent,
         own_silent,
@@ -36,8 +34,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         gone,
         faint,
         late,
-        refused_moved,
-        withdrawn
+        withdrawn,
+        unsent,
+        over,
+        unread_back
     };
     struct Row {
         kind k;
@@ -46,6 +46,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         bool lost;
         const char* words;
         uint32_t n = 1;
+        uint32_t earlier = 0;
     };
     const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
     Bytes old = {0x59, 0x02, 0xFF};
@@ -63,17 +64,21 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
     const uint32_t cleared = ECUIO_OPERATION_CODE_CLEARED;
     const char* const one = "codes the run caused: 1 cleared";
     const char* const kept = "codes the run caused: left: 608 U0121-87";
-    const char* const unsure = "codes the run caused: cleared or not, the "
-                               "clear unanswered: 608 U0121-87";
+    const char* const unsure = "codes the run caused: cleared or not: 608 "
+                               "U0121-87";
     const uint32_t unknown = ECUIO_OPERATION_CODE_CLEAR_UNKNOWN;
+    const uint32_t held = ECUIO_OPERATION_CODE_LEFT;
     const Bytes faint = {0x59, 2,    0xFF, 0xC1, 0x21, 0x87,
                          9,    0xC1, 0x22, 0x87, 0x10};
+    const Bytes moved = {0x59, 2,    0xFF, 0xC1, 0x21, 0x87,
+                         9,    0xC1, 0x23, 0x87, 9};
+    Bytes over = {0x59, 2, 0xFF, 0xC1, 0x22, 0x87, 0x10};
+    for (uint8_t i = 0; i < 16; ++i) {
+        over.insert(over.end(),
+                    {0xC1, static_cast<uint8_t>(0x40 + i), 0x87, 9});
+    }
     const Row rows[] = {
-        {kind::cleared, "RRCR", cleared, whole, caused, false, one},
-        {kind::refused, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
-         "codes the run caused: left: 608 U0121-87"},
-        {kind::left, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
-         "codes the run caused: left: 608 U0121-87"},
+        {kind::refused, "RRCR", held, 0, left, true, kept},
         {kind::silent, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
         {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
@@ -88,21 +93,20 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::busy, "RRCRCR", cleared, whole, caused, false, one},
         {kind::stored, "RRCR", cleared, whole, caused, false,
          "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
-         16},
+         16, whole},
         {kind::torn, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
-        {kind::gone, "RRCR", ECUIO_OPERATION_CODE_LEFT,
-         ECUIO_OPERATION_CODE_CLEAR_UNKNOWN, left | unread, false,
-         "codes the run caused: cleared or not, the clear unanswered: 608 "
-         "U0121-87"},
+        {kind::gone, "RRCR", held, unknown, left | unread, false, unsure},
         {kind::faint, "RRCR", cleared, whole, caused, false,
          "codes the run caused: 1 cleared; 1 earlier codes cleared with them",
-         2},
-        {kind::late, "RRCRCRCR", ECUIO_OPERATION_CODE_LEFT, unknown,
-         left | unread, false, unsure, 2},
-        {kind::refused_moved, "RRCR", ECUIO_OPERATION_CODE_LEFT, 0, left, true,
-         kept},
-        {kind::withdrawn, "RR", ECUIO_OPERATION_CODE_LEFT, 0, left, true, kept},
+         2, whole},
+        {kind::late, "RRCRCRCR", held, unknown, left | unread, false, unsure, 2,
+         unknown},
+        {kind::withdrawn, "RR", held, 0, left, true, kept},
+        {kind::unsent, "RRCR", held, unknown, left | unread, true, unsure},
+        {kind::over, "RRCR", held, unknown, left | unread, false, unsure, 2},
+        {kind::unread_back, "RRCRRR", held, unknown, left | unread, false,
+         unsure},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -111,31 +115,39 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         b.node.s.kernel.on = true;
         b.beside.resize(1);
         Beside& m = b.beside[0];
-        m.sets_again = row.k == kind::left ? 9u : 0u;
         bool offered = false;
         m.idle = [&] {
             const bool clear =
                 row.k == kind::withdrawn && b.s->operation &&
                 b.s->operation->ask == ecuio_operation::closing_ask::caused;
             offered = offered || clear;
-            b.now += clear ? 200 * kMs : 0;
+            b.now += clear ? 1000 * kMs : 0;
             return clear;
+        };
+        m.unsent = [&](const Bytes& q) {
+            return row.k == kind::unsent && q == kClear;
         };
         m.answer = [&](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
-            if (row.k == kind::withdrawn && offered && q == kRead) {
+            const size_t clears = count_of(m, kClear);
+            if (q == kRead && clears > 0 &&
+                ((row.k == kind::withdrawn && offered) ||
+                 row.k == kind::unread_back)) {
                 return true;
             }
-            if (row.k == kind::late &&
-                (q == kClear || (m.lost && q == kRead))) {
-                m.lost = m.lost && count_of(m, kClear) < 3;
-                a->frames.assign(q == kRead, faint);
+            if (row.k == kind::late && q == kClear) {
+                m.lost = m.lost && clears < 3;
+                a->frames.assign(clears == 3, Bytes{0x7F, 0x14, 0x31});
                 return true;
             }
-            if (row.k == kind::refused_moved && q == kRead &&
-                count_of(m, kClear) > 0) {
-                a->frames = {Bytes{0x59, 2, 0xFF, 0xC1, 0x21, 0x87, 9, 0xC1,
-                                   0x23, 0x87, 9}};
+            if (q == kRead && clears > 0 &&
+                (row.k == kind::refused || row.k == kind::unsent ||
+                 row.k == kind::over)) {
+                a->frames = {row.k == kind::over ? over : moved};
+                return true;
+            }
+            if (row.k == kind::late && q == kRead && m.lost) {
+                a->frames = {faint};
                 return true;
             }
             if ((row.k == kind::silent || row.k == kind::torn) && after &&
@@ -147,19 +159,18 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 m.lost = false;
                 return true;
             }
-            if (q == kClear &&
-                (row.k == kind::refused || row.k == kind::refused_moved ||
-                 (row.k == kind::busy && count_of(m, q) == 1))) {
+            if (q == kClear && (row.k == kind::refused ||
+                                (row.k == kind::busy && clears == 1))) {
                 a->frames = {
                     Bytes{0x7F, 0x14,
                           row.k == kind::busy ? uint8_t{0x21} : uint8_t{0x31}}};
                 return true;
             }
             if ((row.k == kind::many || row.k == kind::stored ||
-                 (row.k == kind::faint && m.lost)) &&
-                q == kRead && count_of(m, kClear) == 0) {
-                a->frames = {row.k == kind::faint  ? faint
-                             : !m.lost             ? old
+                 ((row.k == kind::faint || row.k == kind::over) && m.lost)) &&
+                q == kRead && clears == 0) {
+                a->frames = {row.k == kind::faint || row.k == kind::over ? faint
+                             : !m.lost                                   ? old
                              : row.k == kind::many ? many
                                                    : sixteen};
                 return true;
@@ -197,10 +208,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             ASSERT_EQ(ecuio_session_get_operation_code(b.s, i, &c), ECUIO_OK);
             EXPECT_EQ(c.dtc, 0xC12187u + (i << 8)) << i;
             EXPECT_EQ(c.outcome, ECUIO_OPERATION_CODE_STORED) << i;
-            EXPECT_EQ(c.flags, row.flags) << i;
-            EXPECT_EQ(c.status,
-                      row.k == kind::faint || row.k == kind::late ? 0x10u : 9u)
-                << i;
+            EXPECT_EQ(c.flags, row.earlier) << i;
+            EXPECT_EQ(c.status, row.k == kind::stored ? 9u : 0x10u) << i;
         }
         EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
                   ECUIO_ERR_INVALID_ARGUMENT);
@@ -210,6 +219,73 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
 TEST(SessionOperationTest, TheRunClearsTheCodesItCausedAndNamesTheRest)
 {
     CASE_ROWS_RUN(caused_codes);
+}
+
+TEST(SessionOperationTest, OneTableSettlesEachCodeByItsClearAndReadBack)
+{
+    using ecuio_operation::codes_clear;
+    using ecuio_operation::codes_read;
+    struct Cell {
+        codes_clear clear;
+        codes_read read;
+        uint32_t caused, caused_flags, gone_flags, kept_flags;
+    };
+    const uint32_t l = ECUIO_OPERATION_CODE_LEFT;
+    const uint32_t mc = ECUIO_OPERATION_CODE_MODULE_CLEARED;
+    const uint32_t uk = ECUIO_OPERATION_CODE_CLEAR_UNKNOWN;
+    const codes_read same = codes_read::unchanged;
+    const codes_read changed = codes_read::changed;
+    const codes_read over = codes_read::over;
+    const codes_read unread = codes_read::unread;
+    const Cell cells[] = {
+        {codes_clear::none, same, l, 0, 0, 0},
+        {codes_clear::none, changed, l, 0, 0, 0},
+        {codes_clear::none, over, l, 0, 0, 0},
+        {codes_clear::none, unread, l, 0, 0, 0},
+        {codes_clear::whole, same, l, 0, 0, 0},
+        {codes_clear::whole, changed, ECUIO_OPERATION_CODE_CLEARED, mc, mc, 0},
+        {codes_clear::whole, over, l, uk, uk, 0},
+        {codes_clear::whole, unread, l, uk, uk, uk},
+        {codes_clear::busy, same, l, 0, 0, 0},
+        {codes_clear::busy, changed, l, uk, uk, uk},
+        {codes_clear::busy, over, l, uk, uk, uk},
+        {codes_clear::busy, unread, l, uk, uk, uk},
+        {codes_clear::unanswered, same, l, 0, 0, 0},
+        {codes_clear::unanswered, changed, l, uk, uk, uk},
+        {codes_clear::unanswered, over, l, uk, uk, uk},
+        {codes_clear::unanswered, unread, l, uk, uk, uk},
+        {codes_clear::unsent, same, l, 0, 0, 0},
+        {codes_clear::unsent, changed, l, uk, uk, uk},
+        {codes_clear::unsent, over, l, uk, uk, uk},
+        {codes_clear::unsent, unread, l, uk, uk, uk},
+        {codes_clear::refused, same, l, 0, 0, 0},
+        {codes_clear::refused, changed, l, 0, 0, 0},
+        {codes_clear::refused, over, l, 0, 0, 0},
+        {codes_clear::refused, unread, l, 0, 0, 0},
+        {codes_clear::withdrawn, same, l, 0, 0, 0},
+        {codes_clear::withdrawn, changed, l, 0, 0, 0},
+        {codes_clear::withdrawn, over, l, 0, 0, 0},
+        {codes_clear::withdrawn, unread, l, 0, 0, 0},
+    };
+    for (const Cell& cell : cells) {
+        SCOPED_TRACE(std::to_string(static_cast<int>(cell.clear)) + " " +
+                     std::to_string(static_cast<int>(cell.read)));
+        const auto verdict =
+            ecuio_operation::codes_verdict_of(cell.clear, cell.read);
+        ecuio_operation_code_t c[3] = {};
+        c[0].outcome = l;
+        c[1].outcome = c[2].outcome = ECUIO_OPERATION_CODE_STORED;
+        for (uint32_t i = 0; i < 3; ++i) {
+            const bool present =
+                cell.read == same || (cell.read != unread && i == 2);
+            ecuio_operation::codes_settle(c[i], verdict, present);
+        }
+        EXPECT_EQ(c[0].outcome, cell.caused);
+        EXPECT_EQ(c[0].flags, cell.caused_flags);
+        EXPECT_EQ(c[1].outcome, ECUIO_OPERATION_CODE_STORED);
+        EXPECT_EQ(c[1].flags, cell.gone_flags);
+        EXPECT_EQ(c[2].flags, cell.kept_flags);
+    }
 }
 
 } // namespace

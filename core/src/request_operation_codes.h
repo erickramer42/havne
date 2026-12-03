@@ -247,6 +247,29 @@ inline void codes_to_read(module_codes& d, int64_t now_us)
     d.due_us = now_us + kClosingReadFloorUs;
 }
 
+inline codes_clear codes_clear_of(const ecuio_talk_result& r)
+{
+    switch (r.end) {
+    case ecuio_talk_end::answered:
+        return codes_clear::whole;
+    case ecuio_talk_end::refused:
+        return r.nrc == 0x21 || r.nrc == 0x22 ? codes_clear::busy
+                                              : codes_clear::refused;
+    case ecuio_talk_end::unanswered:
+        return codes_clear::unanswered;
+    case ecuio_talk_end::unsent:
+        return codes_clear::unsent;
+    default:
+        return codes_clear::withdrawn;
+    }
+}
+
+inline bool codes_maybe(codes_clear c)
+{
+    return c == codes_clear::busy || c == codes_clear::unanswered ||
+           c == codes_clear::unsent;
+}
+
 inline void codes_caused_told(ecuio_session_t* s, session_run& o, uint32_t m,
                               const ecuio_talk_result& r, int64_t now_us)
 {
@@ -256,110 +279,154 @@ inline void codes_caused_told(ecuio_session_t* s, session_run& o, uint32_t m,
               what, sizeof what);
     codes_line(s, module_rx_of(s, m), kCodesClearWhole,
                sizeof kCodesClearWhole, what + 1);
-    const bool refused = r.end == ecuio_talk_end::refused;
-    const bool busy = refused && (r.nrc == 0x21 || r.nrc == 0x22);
-    const bool again =
-        (busy || (r.end != ecuio_talk_end::answered && !refused)) &&
-        ++d.clears < kClosingClearsMost;
-    d.maybe = d.maybe || busy || r.end == ecuio_talk_end::unanswered ||
-              r.end == ecuio_talk_end::unsent;
+    const codes_clear now = codes_clear_of(r);
+    const bool sticks =
+        codes_maybe(d.clear) && !codes_maybe(now) && now != codes_clear::whole;
+    d.clear = sticks ? d.clear : now;
+    const bool again = now != codes_clear::whole &&
+                       now != codes_clear::refused &&
+                       ++d.clears < kClosingClearsMost;
     if (again) {
         d.at = codes_next::check;
         d.due_us = now_us + kClosingAgainUs;
         return;
     }
     d.clears = 0;
-    d.whole = r.end == ecuio_talk_end::answered;
     codes_to_read(d, now_us);
 }
 
-inline void codes_unknown(session_run& o, const module_codes& d)
+enum class codes_read : uint8_t { unchanged, changed, over, unread };
+
+enum class codes_verdict : uint8_t { left, seen, hidden, unknown };
+
+constexpr codes_verdict kCodesVerdicts[7][4] = {
+    {codes_verdict::left, codes_verdict::left, codes_verdict::left,
+     codes_verdict::left},
+    {codes_verdict::left, codes_verdict::seen, codes_verdict::hidden,
+     codes_verdict::unknown},
+    {codes_verdict::left, codes_verdict::unknown, codes_verdict::unknown,
+     codes_verdict::unknown},
+    {codes_verdict::left, codes_verdict::unknown, codes_verdict::unknown,
+     codes_verdict::unknown},
+    {codes_verdict::left, codes_verdict::unknown, codes_verdict::unknown,
+     codes_verdict::unknown},
+    {codes_verdict::left, codes_verdict::left, codes_verdict::left,
+     codes_verdict::left},
+    {codes_verdict::left, codes_verdict::left, codes_verdict::left,
+     codes_verdict::left},
+};
+static_assert(static_cast<int>(codes_clear::withdrawn) == 6 &&
+                  static_cast<int>(codes_read::unread) == 3,
+              "kCodesVerdicts is one row a clear and one column a read");
+
+inline codes_verdict codes_verdict_of(codes_clear c, codes_read r)
 {
+    return kCodesVerdicts[static_cast<size_t>(c)][static_cast<size_t>(r)];
+}
+
+inline void codes_settle(ecuio_operation_code_t& c, codes_verdict v,
+                         bool present)
+{
+    const bool held = c.outcome == ECUIO_OPERATION_CODE_LEFT ||
+                      c.outcome == ECUIO_OPERATION_CODE_STORED;
+    if (!held || v == codes_verdict::left ||
+        (present && v != codes_verdict::unknown)) {
+        return;
+    }
+    if (v != codes_verdict::seen) {
+        c.flags |= ECUIO_OPERATION_CODE_CLEAR_UNKNOWN;
+        return;
+    }
+    c.flags |= ECUIO_OPERATION_CODE_MODULE_CLEARED;
+    c.outcome = c.outcome == ECUIO_OPERATION_CODE_LEFT
+                    ? ECUIO_OPERATION_CODE_CLEARED
+                    : c.outcome;
+}
+
+inline codes_read codes_read_of(const session_run& o, const module_codes& d,
+                                const ecuio_talk_result& r)
+{
+    if (r.end != ecuio_talk_end::answered || !o.got_read) {
+        return codes_read::unread;
+    }
+    if (o.got_found > kCodesKept) {
+        return codes_read::over;
+    }
+    const bool same = o.got_found == d.after_n &&
+                      std::equal(d.after, d.after + d.after_n, o.got_codes);
+    return same ? codes_read::unchanged : codes_read::changed;
+}
+
+inline void codes_settle_module(ecuio_session_t* s, session_run& o, uint32_t m,
+                                codes_read read, const char* head)
+{
+    module_codes& d = o.cmods[m];
+    const codes_verdict v = codes_verdict_of(d.clear, read);
+    const uint32_t kept =
+        (std::min)(static_cast<uint32_t>(o.got_found), kCodesKept);
+    char what[100];
+    size_t at = 0;
+    ecuio_append_text(what, sizeof what, at, "%s", head);
     for (uint32_t i = d.first; i < uint32_t{d.first} + d.count; ++i) {
         ecuio_operation_code_t& c = o.codes_list[i];
-        const bool held = c.outcome == ECUIO_OPERATION_CODE_LEFT ||
-                          c.outcome == ECUIO_OPERATION_CODE_STORED;
-        c.flags |= held ? ECUIO_OPERATION_CODE_CLEAR_UNKNOWN : 0u;
+        const bool caused = c.outcome == ECUIO_OPERATION_CODE_LEFT;
+        codes_settle(c, v,
+                     read != codes_read::unread &&
+                         std::find(o.got_codes, o.got_codes + kept, c.dtc) !=
+                             o.got_codes + kept);
+        if (caused && at + 32 < sizeof what) {
+            codes_dtc(what, sizeof what, at, c.dtc);
+            ecuio_append_text(
+                what, sizeof what, at, "%s",
+                c.outcome == ECUIO_OPERATION_CODE_CLEARED ? " cleared"
+                : (c.flags & ECUIO_OPERATION_CODE_CLEAR_UNKNOWN) != 0
+                    ? " cleared or not"
+                    : " left");
+        }
     }
+    codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
+    d.at = codes_next::done;
 }
 
 inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
                               const ecuio_talk_result& r, int64_t now_us)
 {
     module_codes& d = o.cmods[m];
-    const bool read = r.end == ecuio_talk_end::answered && o.got_read;
-    if (!read && ++d.asks < kClosingClearsMost) {
+    const codes_read read = codes_read_of(o, d, r);
+    if (read == codes_read::unread && ++d.asks < kClosingClearsMost) {
         d.due_us = now_us + kClosingAgainUs;
         return;
     }
-    const bool unsure =
-        read && !d.whole && d.maybe &&
-        (o.got_found != d.after_n ||
-         !std::equal(d.after, d.after + d.after_n, o.got_codes));
-    char what[100];
-    size_t at = 0;
-    ecuio_append_text(what, sizeof what, at, "%s",
-                      !read    ? "not read back:"
-                      : unsure ? "changed, cleared or not:"
-                               : "caused:");
-    const uint32_t kept =
-        (std::min)(static_cast<uint32_t>(o.got_found), kCodesKept);
-    const uint32_t end = uint32_t{d.first} + d.count;
-    for (uint32_t i = d.first; i < end; ++i) {
-        ecuio_operation_code_t& c = o.codes_list[i];
-        const bool back = !read || unsure || o.got_found > kCodesKept ||
-                          std::find(o.got_codes, o.got_codes + kept, c.dtc) !=
-                              o.got_codes + kept;
-        c.flags |= d.whole && !back ? ECUIO_OPERATION_CODE_MODULE_CLEARED : 0u;
-        if (c.outcome != ECUIO_OPERATION_CODE_LEFT) {
-            continue;
-        }
-        c.outcome =
-            back ? ECUIO_OPERATION_CODE_LEFT : ECUIO_OPERATION_CODE_CLEARED;
-        if (at + 24 < sizeof what) {
-            codes_dtc(what, sizeof what, at, c.dtc);
-            ecuio_append_text(what, sizeof what, at, "%s",
-                              back ? " left" : " cleared");
-        }
-    }
-    codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
-    if (unsure || (!read && (d.whole || d.maybe))) {
-        codes_unknown(o, d);
-    }
-    d.at = codes_next::done;
+    codes_settle_module(s, o, m, read,
+                        read == codes_read::unread ? "not read back:"
+                                                   : "caused:");
 }
 
 inline void codes_check_told(ecuio_session_t* s, session_run& o, uint32_t m,
                              const ecuio_talk_result& r, int64_t now_us)
 {
     module_codes& d = o.cmods[m];
-    const bool same =
-        r.end == ecuio_talk_end::answered && o.got_read &&
-        o.got_found == d.after_n &&
-        std::equal(d.after, d.after + d.after_n, o.got_codes);
+    const codes_read read = codes_read_of(o, d, r);
     char what[100];
-    if (r.end == ecuio_talk_end::answered && o.got_read) {
-        codes_text(same       ? "again:"
-                   : d.maybe ? "again, changed, cleared or not:"
-                             : "again, changed, not cleared:",
-                   o.got_found, o.got_codes, what, sizeof what);
-    } else {
-        codes_why("again:", r, nullptr, what, sizeof what);
-    }
-    codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
-    const bool unread = r.end != ecuio_talk_end::answered || !o.got_read;
-    if (!same && d.maybe &&
-        (!unread || d.clears + 1 >= kClosingClearsMost)) {
-        codes_unknown(o, d);
-    }
-    if (same) {
+    if (read == codes_read::unchanged) {
+        codes_text("again:", o.got_found, o.got_codes, what, sizeof what);
+        codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead,
+                   what);
         d.at = codes_next::clear;
         d.read_us = now_us;
+        d.due_us = now_us;
         o.codes_first = static_cast<uint8_t>(m);
-    } else if (!unread || ++d.clears >= kClosingClearsMost) {
-        d.at = codes_next::done;
+        return;
     }
-    d.due_us = now_us + (same ? 0 : kClosingAgainUs);
+    d.due_us = now_us + kClosingAgainUs;
+    codes_why("again:", r, nullptr, what, sizeof what);
+    if (read == codes_read::unread && ++d.clears < kClosingClearsMost) {
+        codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead,
+                   what);
+        return;
+    }
+    codes_settle_module(s, o, m, read,
+                        read == codes_read::unread ? what : "again, changed:");
 }
 
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
@@ -622,8 +689,7 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
         ECUIO_OPERATION_CODE_LEFT};
     static const char* const heads[5] = {
         "left: ", "left with no consent to clear: ", "not read after: ",
-        "not judged, so not cleared: ",
-        "cleared or not, the clear unanswered: "};
+        "not judged, so not cleared: ", "cleared or not: "};
     for (uint32_t k = 0; k < 5; ++k) {
         const char* sep = heads[k];
         for (uint32_t i = 0; i < o.codes_n; ++i) {

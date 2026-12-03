@@ -2957,10 +2957,9 @@ run's, and two decisions settle what happens to it:
   here. The clear goes in the pass of the read it follows; when anything
   delays it (another module's request, a busy answer, a later pass) the
   module is read again first, and a read that changed leaves it
-  uncleared. When a clear went unanswered, unsent or busy and the read
-  after it changed or never came, the module's codes stay as they were
-  and carry `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN`; a refused or withdrawn
-  clear never reached the module. A `59 02` reply whose records don't
+  uncleared. What the clear and the read after it leave each code is one
+  table, `kCodesVerdicts` in `request_operation_codes.h` (below).
+  A `59 02` reply whose records don't
   end on a 4-byte boundary is no read; ISO-TP gives the whole length, so
   one cut at a boundary can't be told from a shorter reply. Every record
   a caused-codes read returns is kept whatever its status, and only one
@@ -2978,6 +2977,33 @@ run's, and two decisions settle what happens to it:
   codes past 64 are counted in the end's words, set the caused and left
   checks and leave their module uncleared; a silence or a not-judged
   entry past 64 sets the unread check.
+- **One table judges a cleared module.** A row is how the module's clear
+  ended: none (a delayed clear's read again, before any clear went),
+  whole (`54`), busy (`7F 14 21` or `22`), unanswered, unsent (the write
+  not confirmed on the bus), refused (any other `7F 14`), withdrawn (taken
+  back before the bus). Busy, unanswered and unsent may have reached the
+  module, and a later refused or withdrawn clear keeps that row. A column
+  is the read after it against the read before the clear: unchanged,
+  changed, over (more than 16 codes) or unread (no answer after its
+  asks). Between tries an unchanged read sends the clear again; any
+  other read, and the read after the last try, is judged by the table.
+
+  | Clear | Unchanged | Changed | Over | Unread |
+  |---|---|---|---|---|
+  | none | left | left | left | left |
+  | whole | left | seen | hidden | unknown |
+  | busy | left | unknown | unknown | unknown |
+  | unanswered | left | unknown | unknown | unknown |
+  | unsent | left | unknown | unknown | unknown |
+  | refused | left | left | left | left |
+  | withdrawn | left | left | left | left |
+
+  | Verdict | A caused code | An earlier code |
+  |---|---|---|
+  | left | `LEFT`, no flag | `STORED`, no flag |
+  | seen | read back: `LEFT`, no flag; gone: `CLEARED` with `MODULE_CLEARED` | read back: no flag; gone: `MODULE_CLEARED` |
+  | hidden | among the 16 read: `LEFT`, no flag; else `LEFT` with `CLEAR_UNKNOWN` | among the 16 read: no flag; else `CLEAR_UNKNOWN` |
+  | unknown | `LEFT` with `CLEAR_UNKNOWN` | `STORED` with `CLEAR_UNKNOWN` |
 
   | Change | ABI | Notes |
   |---|---|---|

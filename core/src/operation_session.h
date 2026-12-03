@@ -109,12 +109,21 @@ enum class codes_stage : uint8_t { off, before, live, after, done };
 
 enum class codes_next : uint8_t { before, live, after, clear, check, read, done };
 
+enum class codes_clear : uint8_t {
+    none,
+    whole,
+    busy,
+    unanswered,
+    unsent,
+    refused,
+    withdrawn
+};
+
 struct module_codes {
     codes_next at = codes_next::before;
+    codes_clear clear = codes_clear::none;
     bool before_read = false;
     bool before_more = false;
-    bool whole = false;
-    bool maybe = false;
     uint8_t before_n = 0;
     uint8_t asks = 0;
     uint8_t clears = 0;
