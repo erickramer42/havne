@@ -224,7 +224,9 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
     /* Deliver the queue head */
     const fake_j2534::FrameSlot& slot = fake_j2534::g_queue[0];
     memcpy(pMsg->Data, slot.data, slot.size);
-    pMsg->DataSize      = slot.size;
+    pMsg->DataSize      = fake_j2534::knob_on("ECUIO_FAKE_DATASIZE_PAST")
+                              ? 0x7FFFFFF0ul
+                              : slot.size;
     pMsg->ProtocolID    = ECUIO_PT_PROTOCOL_ISO15765;
     pMsg->RxStatus      = slot.rx_status;
     pMsg->Timestamp     = slot.timestamp_us;
