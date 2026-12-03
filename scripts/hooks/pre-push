@@ -7,13 +7,16 @@
 top=$(git rev-parse --show-toplevel)
 common=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 res="$top/Testing/verify/result"
+[ -f "$res" ] || res="$common/Testing/verify/result"
 while read -r lref lsha rref rsha; do
     [ "$rref" = refs/heads/main ] || continue
     if [ "$lsha" = 0000000000000000000000000000000000000000 ]; then
         echo "pre-push: main not deleted: deleting main is the owner's" >&2
         exit 1
     fi
+    [ "$lsha" = "$rsha" ] && continue
     [ -f "$common/Testing/land/merged/$lsha" ] && continue
+    [ -f "$top/Testing/land/merged/$lsha" ] && continue
     get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
     why=""
     if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh) and no land.sh merge record for $lsha"

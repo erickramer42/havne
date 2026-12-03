@@ -34,4 +34,31 @@ want 1 "$(printf 'c%.0s' $(seq 40))" "record for another sha: refused"
 printf 'refs/heads/main %s refs/heads/main %s
 ' "$zero" "$sha" | sh "$hook" > /dev/null 2>&1 && { echo "FAIL  deletion"; fails=1; } || echo "ok    deletion of main: refused"
 printf 'refs/heads/feat/x %s refs/heads/feat/x %s\n' "$sha" "$zero" | sh "$hook" > /dev/null 2>&1 && echo "ok    other branch: accepted" || { echo "FAIL  other branch"; fails=1; }
+printf 'refs/heads/main %s refs/heads/main %s
+' "$sha" "$sha" | sh "$hook" > /dev/null 2>&1 && echo "ok    unchanged main: accepted" || { echo "FAIL  unchanged main"; fails=1; }
+rm -rf Testing
+git -c user.name=t -c user.email=t@t commit -q --allow-empty -m b
+sha=$(git rev-parse HEAD)
+git worktree add -q "$t/wt" -b wt > /dev/null 2>&1
+cd "$t/wt"
+want 1 "$sha" "worktree, no records: refused"
+mkdir -p "$t/Testing/land/merged"; echo "sha=$sha" > "$t/Testing/land/merged/$sha"
+want 0 "$sha" "worktree, land record in the main checkout: accepted"
+rm -rf "$t/Testing"
+mkdir -p "$t/Testing/verify"; printf 'sha=%s
+dirty=0
+mode=split
+scoped=0
+status=ok
+rc=0
+' "$sha" > "$t/Testing/verify/result"
+want 0 "$sha" "worktree, verify result in the main checkout: accepted"
+mkdir -p Testing/verify; printf 'sha=%s
+dirty=0
+mode=split
+scoped=0
+status=fail
+rc=1
+' "$sha" > Testing/verify/result
+want 1 "$sha" "worktree result wins over the main checkout's: refused"
 exit $fails
