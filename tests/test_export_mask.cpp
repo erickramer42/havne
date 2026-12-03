@@ -10,6 +10,7 @@
 // identification value a mask would make, still fail it; a raw export masks
 // nothing. The VINs are made up.
 
+#include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
@@ -27,9 +28,10 @@ std::string masked_vin(std::string s)
     return s;
 }
 
-TEST(CsvExportTest, AVinShapedNameIsMaskedInEveryRow)
+CASE_ROWS(vin_shaped, Folder);
+
+CASE_ROW(vin_shaped, a_vin_shaped_name_is_masked_in_every_row, f)
 {
-    Folder f;
     recording(f, "",
               "1000," + kName + ",5,rpm\n2000,RPM,1726,rpm\n3000," + kName +
                   ",6,rpm\n4000," + std::string(kVin) + ",7,\n");
@@ -46,7 +48,6 @@ TEST(CsvExportTest, AVinShapedNameIsMaskedInEveryRow)
     EXPECT_EQ(e.report.failed_class, 0u);
     EXPECT_EQ(e.bytes.find(kVin), std::string::npos);
 
-    /* the same export again: the same bytes */
     CsvExported again(f, 0, 0, 0, "again.csv");
     ASSERT_EQ(again.rc, ECUIO_OK) << again.detail;
     EXPECT_EQ(again.bytes, e.bytes);
@@ -57,12 +58,8 @@ TEST(CsvExportTest, AVinShapedNameIsMaskedInEveryRow)
     EXPECT_EQ(raw.report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_MASKED], 0u);
 }
 
-/* A file of several 64 KiB write chunks: the name masked in every row,
- * every row counted */
-
-TEST(CsvExportTest, WideAVinShapedNameIsMaskedInItsHead)
+CASE_ROW(vin_shaped, wide_a_vin_shaped_name_is_masked_in_its_head, f)
 {
-    Folder f;
     recording(f, "",
               "1000," + kName + ",5,rpm\n1500,RPM,1726,rpm\n2000," + kName +
                   ",6,rpm\n2500,RPM,1730,rpm\n");
@@ -75,11 +72,8 @@ TEST(CsvExportTest, WideAVinShapedNameIsMaskedInItsHead)
     EXPECT_EQ(e.bytes.find(kVin), std::string::npos);
 }
 
-/* The recording's own VIN is its identity value, and fails the export
- * wherever it stands: a mask never hides one */
-TEST(CsvExportTest, TheRecordingsOwnVinInANameStillFails)
+CASE_ROW(vin_shaped, the_recordings_own_vin_in_a_name_still_fails, f)
 {
-    Folder f;
     recording(f, row(1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)),
               "2000," + kName + ",5,rpm\n");
     CsvExported e(f);
@@ -90,11 +84,8 @@ TEST(CsvExportTest, TheRecordingsOwnVinInANameStillFails)
     expect_no_file(f, "out.csv");
 }
 
-/* An identification value a mask would make (stars where a VIN stood)
- * fails the export too: the check reads the bytes as written */
-TEST(CsvExportTest, AnIdentityValueAMaskWouldMakeFails)
+CASE_ROW(vin_shaped, an_identity_value_a_mask_would_make_fails, f)
 {
-    Folder f;
     recording(f,
               row(1000, 0x7E8, kWhole,
                   text_bytes({0x62, 0xF1, 0x8C}, kMaskedName)),
@@ -105,6 +96,11 @@ TEST(CsvExportTest, AnIdentityValueAMaskWouldMakeFails)
     EXPECT_EQ(e.detail, "the check found an identification reply's value in "
                         "the export's file: nothing was written");
     expect_no_file(f, "out.csv");
+}
+
+TEST(CsvExportTest, AVinShapedNameIsMaskedInEveryRow)
+{
+    CASE_ROWS_RUN(vin_shaped);
 }
 
 std::string signals_json(const std::string& name)
@@ -159,11 +155,9 @@ void named_recording(const Folder& f)
     f.write("rec/conditions.json", conditions);
 }
 
-/* Every file of a user's text masked alike, so the copy's names agree;
- * its JSON files' hashes in events.log are the copy's own, so it opens
- * with them; the note says what the masks are; exported again, the copy
- * masks nothing more and keeps the note */
-TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
+CASE_ROWS(masked_copy, case_rows::None);
+
+CASE_ROW(masked_copy, a_masked_copy_opens_and_its_names_agree, no_fixture)
 {
     Folder f;
     named_recording(f);
@@ -173,7 +167,6 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
     for (const auto& file : e.files) {
         EXPECT_EQ(file.second.find(kVin), std::string::npos) << file.first;
     }
-    /* events.log's signal line, two rows, a label, the two JSON names */
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_VIN_MASKED], 6u);
     EXPECT_EQ(e.report.files, 7u);
     EXPECT_EQ(e.files["signals.csv"], std::string(kBomHeader) + "1000000," +
@@ -224,7 +217,6 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
     EXPECT_EQ(ecuio_signal_file_set(loaded)->defs[0].name, kMaskedName);
     ecuio_signal_file_free(loaded);
 
-    /* the copy exported again: nothing more to mask, the note kept */
     ecuio_export_options_t o{};
     o.format = ECUIO_EXPORT_FOLDER;
     const std::string again = f.utf8("again");
@@ -241,11 +233,8 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
               std::string::npos);
 }
 
-/* A copy with nothing to mask has no note */
-
-/* A signal file whose masks would stop it loading refuses the copy: two
- * names the masks make one */
-TEST(FolderExportTest, ASignalFileThatWouldNotLoadMaskedRefusesTheCopy)
+CASE_ROW(masked_copy, a_signal_file_that_would_not_load_masked_refuses_the_copy,
+         no_fixture)
 {
     Folder f;
     named_recording(f);
@@ -271,7 +260,8 @@ TEST(FolderExportTest, ASignalFileThatWouldNotLoadMaskedRefusesTheCopy)
     EXPECT_FALSE(partial_left(f.path, "copy"));
 }
 
-TEST(FolderExportTest, AVinWithAnEscapedCharacterRefusesTheCopy)
+CASE_ROW(masked_copy, a_vin_with_an_escaped_character_refuses_the_copy,
+         no_fixture)
 {
     const std::string vin(kVin);
     const std::string escaped =
@@ -292,6 +282,11 @@ TEST(FolderExportTest, AVinWithAnEscapedCharacterRefusesTheCopy)
         EXPECT_FALSE(fs::exists(f.path / "copy"));
         EXPECT_FALSE(partial_left(f.path, "copy"));
     }
+}
+
+TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
+{
+    CASE_ROWS_RUN(masked_copy);
 }
 
 } // namespace

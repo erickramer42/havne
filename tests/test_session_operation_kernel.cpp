@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
 
@@ -13,15 +14,6 @@ namespace {
 using namespace session_operation;
 using kernel_test::Kernel;
 
-conversation_test::Made kernel_made(const Kernel& k = {})
-{
-    conversation_test::Made m = made();
-    m.operations = k.json();
-    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
-                    conversation_test::base64(k.blob) + "\"}";
-    return m;
-}
-
 ecuio_status_t start_kernel(Bench& b,
                             uint32_t flags = ECUIO_OPERATION_MAY_UNLOCK)
 {
@@ -29,11 +21,10 @@ ecuio_status_t start_kernel(Bench& b,
     return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
 }
 
-} // namespace
+CASE_ROWS(kernel_read, Bench);
 
-TEST(SessionOperationTest, AKernelReadNeedsJ2534OrVcan)
+CASE_ROW(kernel_read, a_kernel_read_needs_j2534_or_vcan, elm)
 {
-    Bench elm;
     elm.uri = "elm327://bench";
     ASSERT_NO_FATAL_FAILURE(elm.start(kernel_made()));
     EXPECT_EQ(start_kernel(elm), ECUIO_ERR_NOT_IMPLEMENTED);
@@ -67,9 +58,8 @@ TEST(SessionOperationTest, AKernelReadNeedsJ2534OrVcan)
     EXPECT_EQ(dump.until_ended().end, ECUIO_OPERATION_END_SAVED);
 }
 
-TEST(SessionOperationTest, AKernelReadNeedsNoBatterySupportNorASource)
+CASE_ROW(kernel_read, a_kernel_read_needs_no_battery_support_nor_a_source, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
     b.s->battery.source = false;
     b.battery_source = false;
@@ -79,9 +69,8 @@ TEST(SessionOperationTest, AKernelReadNeedsNoBatterySupportNorASource)
     EXPECT_TRUE(b.files().empty());
 }
 
-TEST(SessionOperationTest, TheQuieterAndItsKeepAliveGoToTheFunctionalId)
+CASE_ROW(kernel_read, the_quieter_and_its_keep_alive_go_to_the_functional_id, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
     ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
     for (int i = 0; i < 4000 && b.functional.size() < 3 &&
@@ -114,9 +103,8 @@ TEST(SessionOperationTest, TheQuieterAndItsKeepAliveGoToTheFunctionalId)
     EXPECT_EQ(b.functional.size(), heard) << "none once the run has ended";
 }
 
-TEST(SessionOperationTest, AKernelReadGoesOnWithNoReadingAtTheAdapter)
+CASE_ROW(kernel_read, a_kernel_read_goes_on_with_no_reading_at_the_adapter, b)
 {
-    Bench b;
     b.battery = [](uint32_t) { return 0u; };
     ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
     ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -132,9 +120,8 @@ TEST(SessionOperationTest, AKernelReadGoesOnWithNoReadingAtTheAdapter)
     (void)b.until_ended();
 }
 
-/* The worker's half of the functional sends, stepped by hand: the
- * quieter written, then the keep-alive every keepalive_ms */
-TEST(SessionOperationTest, TheKeepAliveGoesEveryKeepaliveMsUntilTheEnd)
+CASE_ROW(kernel_read, the_keep_alive_goes_every_keepalive_ms_until_the_end,
+         fixture)
 {
     for (const uint32_t tx : {0x7E0u, 0x18DA10F1u}) {
         Bench b;
@@ -181,11 +168,9 @@ TEST(SessionOperationTest, TheKeepAliveGoesEveryKeepaliveMsUntilTheEnd)
     }
 }
 
-TEST(SessionOperationTest, AKernelReadDownloadsStartsCopiesAndLeaves)
+CASE_ROW(kernel_read, a_kernel_read_downloads_starts_copies_and_leaves, fixture)
 {
-    Kernel k;
-    k.blob.resize(2000);
-    ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
+    Kernel k = sim_kernel();
     Bench b;
     b.node.s.kernel.on = true;
     ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(k)));
@@ -214,11 +199,10 @@ TEST(SessionOperationTest, AKernelReadDownloadsStartsCopiesAndLeaves)
         << "the code region, read through the helper";
 }
 
-TEST(SessionOperationTest, AHelpersDfiIsAClaimAndItsStartsStatusIsShown)
+CASE_ROW(kernel_read, a_helpers_dfi_is_a_claim_and_its_starts_status_is_shown,
+         fixture)
 {
-    Kernel k;
-    k.blob.resize(2000);
-    ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
+    Kernel k = sim_kernel();
     ecuio_sim_kernel_scramble(k.blob.data(), 2000);
     k.download_extra = R"(, "dfi": "01")";
     k.routine_extra = R"(, "option": "A55A0FF0")";
@@ -242,9 +226,7 @@ TEST(SessionOperationTest, AHelpersDfiIsAClaimAndItsStartsStatusIsShown)
 
     Bench plain;
     plain.node.s.kernel.on = true;
-    Kernel bare;
-    bare.blob.resize(2000);
-    ASSERT_EQ(ecuio_sim_kernel_image(bare.blob.data(), 2000), 2000u);
+    const Kernel bare = sim_kernel();
     ASSERT_NO_FATAL_FAILURE(plain.start(kernel_made(bare)));
     ASSERT_EQ(start_kernel(plain), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t w = plain.until_ended();
@@ -260,7 +242,8 @@ TEST(SessionOperationTest, AHelpersDfiIsAClaimAndItsStartsStatusIsShown)
     }
 }
 
-TEST(SessionOperationTest, AStartLongerThanTheAdaptersWritesIsRefused)
+CASE_ROW(kernel_read, a_start_longer_than_the_adapters_writes_is_refused,
+         fixture)
 {
     Kernel k;
     k.routine_extra = R"(, "option": "00112233445566778899AABBCCDDEEFF")";
@@ -275,11 +258,10 @@ TEST(SessionOperationTest, AStartLongerThanTheAdaptersWritesIsRefused)
                  "carries no write that long");
 }
 
-TEST(SessionOperationTest, EachStartOfAHelperThatEndsShowsAndLogsItsStatus)
+CASE_ROW(kernel_read,
+         each_start_of_a_helper_that_ends_shows_and_logs_its_status, fixture)
 {
-    Kernel k;
-    k.blob.resize(2000);
-    ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
+    Kernel k = sim_kernel();
     k.stays = "false";
     k.ranges += R"(, {"step": "upload", "name": "more", "session": )"
                 R"("programming", "address": "00084000", "bytes": 1024, )"
@@ -345,3 +327,10 @@ TEST(SessionOperationTest, EachStartOfAHelperThatEndsShowsAndLogsItsStatus)
     EXPECT_EQ(w.routine_status, 0x20)
         << "the second start's, though nothing else moved before the end";
 }
+
+TEST(SessionOperationTest, AKernelReadKeepsToItsLinkItsQuietAndItsStarts)
+{
+    CASE_ROWS_RUN(kernel_read);
+}
+
+} // namespace

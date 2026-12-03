@@ -17,6 +17,7 @@
 // one that can't be read; the reader's forms of its first line. Files
 // go to a folder of their own under TEMP/TMPDIR, removed at the end.
 
+#include "case_rows.h"
 #include "test_health_support.h"
 
 namespace {
@@ -214,9 +215,9 @@ TEST(HealthTest, WithNoModelYearTheInspectionSaysWhichRule)
         << text;
 }
 
-/* A value equal to an identification text (an ECU serial read as a
- * number signal) fails the report: nothing is written */
-TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
+CASE_ROWS(identity_text, case_rows::None);
+
+CASE_ROW(identity_text, an_identity_text_in_the_report_fails_it, no_fixture)
 {
     Folder f;
     Car car;
@@ -234,7 +235,6 @@ TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
     EXPECT_FALSE(fs::exists(f.path / "health.txt"));
     EXPECT_FALSE(partial_left(f.path, "health.txt"));
 
-    /* Without the echo it's written, and a second time refused */
     Car plain;
     ecuio_health_report_t ok{};
     ecuio_scrub::values ids;
@@ -247,10 +247,9 @@ TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
               "the file exists already");
 }
 
-/* A name taken after the exists check (another process wrote it) is
- * never replaced, and the report's own file is removed, not left beside
- * it */
-TEST(HealthTest, ANameTakenBeforeTheRenameLeavesTheOthersFileAndNoPartial)
+CASE_ROW(identity_text,
+         a_name_taken_before_the_rename_leaves_the_others_file_and_no_partial,
+         no_fixture)
 {
     static fs::path taken;
     Folder f;
@@ -271,6 +270,11 @@ TEST(HealthTest, ANameTakenBeforeTheRenameLeavesTheOthersFileAndNoPartial)
         << ecuio_last_error_detail();
     EXPECT_EQ(read_file(taken), "another's");
     EXPECT_FALSE(partial_left(f.path, "health.txt"));
+}
+
+TEST(HealthTest, AnIdentityTextInTheReportFailsIt)
+{
+    CASE_ROWS_RUN(identity_text);
 }
 
 TEST(HealthTest, NumbersAndTimesAreWrittenWithoutTheLocale)

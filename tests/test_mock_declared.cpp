@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "core_test_support.h"
 
 #include "../core/src/session.h"
@@ -138,12 +139,11 @@ void expect_refused(const ecuio_channel_support_t& s, uint8_t idle)
     EXPECT_EQ(s.dropped_list[0].nrc, 0x31);
 }
 
-} // namespace
+CASE_ROWS(with_consent, Declared);
 
-TEST(DeclaredSessionTest,
-     TheMockHoldsAnAllowedModulesSessionAndReadsItsGatedDid)
+CASE_ROW(with_consent,
+         the_mock_holds_an_allowed_modules_session_and_reads_its_gated_did, d)
 {
-    Declared d;
     ASSERT_NO_FATAL_FAILURE(d.create(""));
     ASSERT_NO_FATAL_FAILURE(d.allow());
     ASSERT_NO_FATAL_FAILURE(d.run());
@@ -162,9 +162,9 @@ TEST(DeclaredSessionTest,
     EXPECT_EQ(d.support(0x7EA).session_source, ECUIO_SESSION_SOURCE_NONE);
 }
 
-TEST(DeclaredSessionTest, WithNoConsentTheMockRefusesTheGatedDidAsACarWould)
+CASE_ROW(with_consent,
+         with_no_consent_the_mock_refuses_the_gated_did_as_a_car_would, d)
 {
-    Declared d;
     ASSERT_NO_FATAL_FAILURE(d.create(""));
     ASSERT_NO_FATAL_FAILURE(d.run());
     EXPECT_EQ(d.heard.gated.load(), 0);
@@ -173,9 +173,8 @@ TEST(DeclaredSessionTest, WithNoConsentTheMockRefusesTheGatedDidAsACarWould)
     EXPECT_EQ(d.support(0x7EA).dropped, 0u);
 }
 
-TEST(DeclaredSessionTest, Session01ReadsTheMocksDeclaredModuleInDefault)
+CASE_ROW(with_consent, session_01_reads_the_mocks_declared_module_in_default, d)
 {
-    Declared d;
     ASSERT_NO_FATAL_FAILURE(d.create("&session=01"));
     ASSERT_NO_FATAL_FAILURE(d.allow());
     ASSERT_NO_FATAL_FAILURE(d.run());
@@ -190,4 +189,11 @@ TEST(DeclaredSessionTest, Session01ReadsTheMocksDeclaredModuleInDefault)
                  "?session= needs 01 (mock:// enters only a declared session, "
                  "and only with consent), not '03'");
     EXPECT_EQ(s, nullptr);
+}
+
+} // namespace
+
+TEST(DeclaredSessionTest, WithNoConsentTheMockRefusesTheGatedDidAsACarWould)
+{
+    CASE_ROWS_RUN(with_consent);
 }

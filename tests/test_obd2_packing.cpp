@@ -3,6 +3,7 @@
 //             transport)
 // Testing: UNIT (test_obd2): this file's suites
 
+#include "case_rows.h"
 #include "test_obd2_support.h"
 
 /* ---------- a packed reply's records (obd2_reply.h) ---------- */
@@ -58,13 +59,9 @@ Bytes packed_fake_reply(const Bytes& req)
     return packed_from(fake_reply)(req);
 }
 
-} // namespace
+CASE_ROWS(packing_resumes, case_rows::None);
 
-/* A pack's reply length is its records' at the lengths their own
- * replies showed, a short one (the test car's PID 55) included; a PID
- * whose own reply was longer than J1979's is never packed, since the
- * split can't tell it from a packed reply */
-TEST(RequestEngineTest, APackIsSizedByItsPidsOwnReplies)
+CASE_ROW(packing_resumes, a_pack_is_sized_by_its_pids_own_replies, no_fixture)
 {
     ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(packing_engine(&e));
@@ -102,13 +99,7 @@ TEST(RequestEngineTest, APackIsSizedByItsPidsOwnReplies)
     EXPECT_EQ(fc.pack.reply_len, reply);
 }
 
-/* Silence, a negative reply or one record, three packs in a row, puts
- * the channel back to one PID per request; one answered in between
- * starts the count again; a pending reply only extends the wait */
-/* An ECU that goes quiet (the ignition off) leaves its packs unanswered
- * along with everything else, so the channel unpacks; once the link
- * recovers (the driver's rescan) packing is judged again and resumes */
-TEST(RequestEngineTest, PackingResumesOnceTheLinkRecovers)
+CASE_ROW(packing_resumes, packing_resumes_once_the_link_recovers, no_fixture)
 {
     ecuio_request_engine e;
     ASSERT_NO_FATAL_FAILURE(packing_engine(&e));
@@ -144,7 +135,8 @@ TEST(RequestEngineTest, PackingResumesOnceTheLinkRecovers)
     EXPECT_TRUE(s.flags & ECUIO_SUPPORT_PACKED);
 }
 
-TEST(RequestEngineTest, ThreeFailedPacksEndPackingOnTheChannel)
+CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
+         no_fixture)
 {
     for (const char* how : {"silence", "negative", "first PID only"}) {
         SCOPED_TRACE(how);
@@ -210,6 +202,13 @@ TEST(RequestEngineTest, ThreeFailedPacksEndPackingOnTheChannel)
     EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US + kMs))
         << "the pending wait";
     EXPECT_EQ(e.chans[0].pack_failures, 0u);
+}
+
+} // namespace
+
+TEST(RequestEngineTest, PackingResumesOnceTheLinkRecovers)
+{
+    CASE_ROWS_RUN(packing_resumes);
 }
 
 /* Out of step, after a pack's wait ended with nothing, the request

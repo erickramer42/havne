@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "session_operation_support.h"
 
 #include <gtest/gtest.h>
@@ -45,9 +46,11 @@ Bench::Script answering(const Bytes& q, const Bytes& reply)
     };
 }
 
-TEST(SessionOperationTest, AnEngineRunningEndsTheRunWithOnlyItsSpeedAsked)
+CASE_ROWS(checks_judge, Bench);
+
+CASE_ROW(checks_judge, an_engine_running_ends_the_run_with_only_its_speed_asked,
+         b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.script = answering(kRpm, {0x41, 0x0C, 0x0D, 0x48});
     const size_t from = b.sent.size();
@@ -62,9 +65,8 @@ TEST(SessionOperationTest, AnEngineRunningEndsTheRunWithOnlyItsSpeedAsked)
     EXPECT_TRUE(b.files().empty());
 }
 
-TEST(SessionOperationTest, AMovingVehicleEndsTheRunBeforeTheUnlock)
+CASE_ROW(checks_judge, a_moving_vehicle_ends_the_run_before_the_unlock, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.script = answering(kKmh, {0x41, 0x0D, 0x0C});
     const size_t from = b.sent.size();
@@ -80,9 +82,7 @@ TEST(SessionOperationTest, AMovingVehicleEndsTheRunBeforeTheUnlock)
     EXPECT_TRUE(b.files().empty());
 }
 
-/* No answer is no reading, never a zero: the parked confirmation stands
- * for it */
-TEST(SessionOperationTest, SpeedsUnansweredOrRefusedLetTheRunGoOn)
+CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
 {
     for (const Bytes& reply : {Bytes{}, Bytes{0x7F, 0x01, 0x12}}) {
         Bench b;
@@ -109,9 +109,8 @@ TEST(SessionOperationTest, SpeedsUnansweredOrRefusedLetTheRunGoOn)
     }
 }
 
-TEST(SessionOperationTest, AnEnvelopeWithNothingReadLogsADashForEach)
+CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.battery_source = false;
     b.script = [](const Bytes& q, size_t, Answer*) {
@@ -130,9 +129,8 @@ TEST(SessionOperationTest, AnEnvelopeWithNothingReadLogsADashForEach)
     EXPECT_STREQ(l.text[0], want);
 }
 
-TEST(SessionOperationTest, ACancelDuringTheChecksSendsNothingMore)
+CASE_ROW(checks_judge, a_cancel_during_the_checks_sends_nothing_more, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.script = answering(kRpm, {});
     b.while_out = [](Bench& bench) {
@@ -148,12 +146,9 @@ TEST(SessionOperationTest, ACancelDuringTheChecksSendsNothingMore)
     EXPECT_TRUE(b.files().empty());
 }
 
-/* A session entry sent before the run and pending without end holds the
- * checks' talk off the wire: it is given up at the bound, the speeds
- * unread, and the entry's own bound ends the run */
-TEST(SessionOperationTest, AChecksTalkThatNeverGoesOutIsGivenUpAtTheBound)
+CASE_ROW(checks_judge,
+         a_checks_talk_that_never_goes_out_is_given_up_at_the_bound, b)
 {
-    Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     ecuio_engine_session_step(b.e->chans[0], ECUIO_SESSION_STATE_ENTERING);
     const int32_t entry = ecuio_engine_due(b.e.get(), 0, b.now);
@@ -181,6 +176,11 @@ TEST(SessionOperationTest, AChecksTalkThatNeverGoesOutIsGivenUpAtTheBound)
     EXPECT_EQ(b.count(0x01, from), 0u);
     EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);
     EXPECT_TRUE(b.files().empty());
+}
+
+TEST(SessionOperationTest, TheChecksJudgeTheSpeedsBeforeAnythingIsRead)
+{
+    CASE_ROWS_RUN(checks_judge);
 }
 
 } // namespace

@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "operation_plan_support.h"
 #include "plugin_flash_support.h"
 #include "sha256.h"
@@ -205,9 +206,9 @@ uint32_t set_of(const std::string& json)
     return set;
 }
 
-} // namespace
+CASE_ROWS(words_move, case_rows::None);
 
-TEST(ConsentLinesTest, EachSetsLinesAreInTheirOrder)
+CASE_ROW(words_move, each_sets_lines_are_in_their_order, no_fixture)
 {
     EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_CONVERSATION), kConversation);
     EXPECT_EQ(ids_of(ECUIO_CONSENT_SET_READ), kRead);
@@ -243,7 +244,7 @@ TEST(ConsentLinesTest, EachSetsLinesAreInTheirOrder)
         << "the count's sentences are lockout-count's, never consent's";
 }
 
-TEST(ConsentLinesTest, AnUnknownSetOrAShortStructIsRefused)
+CASE_ROW(words_move, an_unknown_set_or_a_short_struct_is_refused, no_fixture)
 {
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
@@ -269,7 +270,7 @@ TEST(ConsentLinesTest, AnUnknownSetOrAShortStructIsRefused)
     }
 }
 
-TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
+CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
 {
     const uint32_t es = ECUIO_CONSENT_LINE_ENGINE_STATE;
     const uint32_t lo = ECUIO_CONSENT_LINE_LOCKOUT;
@@ -370,7 +371,7 @@ TEST(ConsentLinesTest, EachConfirmationShowsItsLinesInOrder)
     }
 }
 
-TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
+CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
 {
     const std::vector<uint32_t> repeat = {
         ECUIO_CONSENT_LINE_ENGINE_STATE,   ECUIO_CONSENT_LINE_LOCKOUT,
@@ -410,7 +411,7 @@ TEST(ConsentLinesTest, ARepeatFlashShowsItsActionLinesAlone)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
+CASE_ROW(words_move, every_line_id_has_its_text_on_a_screen, no_fixture)
 {
     std::set<uint32_t> shown;
     for (const ecuio_consent_line_t& l : every_line()) {
@@ -424,7 +425,8 @@ TEST(ConsentLinesTest, EveryLineIdHasItsTextOnAScreen)
     }
 }
 
-TEST(ConsentLinesTest, ATitleAndAnAllowLineWordTheWidestClass)
+CASE_ROW(words_move, a_title_and_an_allow_line_word_the_widest_class,
+         no_fixture)
 {
     const auto id_of = [](uint32_t set, uint32_t part) {
         ecuio_consent_line_t l;
@@ -471,7 +473,8 @@ TEST(ConsentLinesTest, ATitleAndAnAllowLineWordTheWidestClass)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(ConsentLinesTest, APluginsSetFollowsItsTierAndItsPlansClasses)
+CASE_ROW(words_move, a_plugins_set_follows_its_tier_and_its_plans_classes,
+         no_fixture)
 {
     EXPECT_EQ(set_of(conversation_session::made3().json()),
               ECUIO_CONSENT_SET_CONVERSATION);
@@ -496,7 +499,7 @@ TEST(ConsentLinesTest, APluginsSetFollowsItsTierAndItsPlansClasses)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
+CASE_ROW(words_move, every_line_is_plain_keyboard_text, no_fixture)
 {
     /* The docs lint's British spellings that could reach these words,
      * split so the lint passes this list by */
@@ -557,7 +560,7 @@ TEST(ConsentLinesTest, EveryLineIsPlainKeyboardText)
     }
 }
 
-TEST(ConsentLinesTest, AFillPutsEachValueInItsPlaceholder)
+CASE_ROW(words_move, a_fill_puts_each_value_in_its_placeholder, no_fixture)
 {
     const char* text = "{name} {version}: [K] of [N], {name} again";
     size_t n = 0;
@@ -594,9 +597,7 @@ TEST(ConsentLinesTest, AFillPutsEachValueInItsPlaceholder)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-/* The version tracks what a consent shows; a confirmation's own lines
- * move no record's words, so they are pinned apart */
-TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
+CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
 {
     std::map<uint32_t, ecuio_consent_line_t> shown;
     for (const ecuio_consent_line_t& l : consent_lines()) {
@@ -612,4 +613,11 @@ TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
         hashed(confirm_lines(), shown),
         "dee5b7d73cd9a64cbab201d3a47ef8e81cb1025304517f890756cc64969ae830")
         << "a confirmation's own words";
+}
+
+} // namespace
+
+TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)
+{
+    CASE_ROWS_RUN(words_move);
 }

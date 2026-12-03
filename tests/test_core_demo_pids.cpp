@@ -1,6 +1,7 @@
 // File/layer: tests/test_core_demo_pids.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
@@ -23,10 +24,10 @@ void see_one(const ecuio_value_batch_t* batch, void* user)
     }
 }
 
-/* A clear on the demo car zeroes what it counts since a clear in its
- * Service 01 values, as its diagnostics report does: the distance with
- * the MIL on reads the fakes' 42 km before and 0 after */
-TEST(CoreTest, TheDemoCarsCountsSinceAClearFollowTheClear)
+CASE_ROWS(demo_cars, case_rows::None);
+
+CASE_ROW(demo_cars, the_demo_cars_counts_since_a_clear_follow_the_clear,
+         no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://demo?profile=obd2", &s), ECUIO_OK);
@@ -106,9 +107,7 @@ uint16_t pid_id(uint8_t pid, uint8_t field = 0)
     return static_cast<uint16_t>(ECUIO_OBD2_PID_SIG_ID(pid, field));
 }
 
-/* Diagnostics: the counts since a clear, the fakes' before one and 0
- * after, as the diagnostics report says */
-TEST(MockPidsTest, TheDiagnosticsGroupFollowsAClear)
+CASE_ROW(demo_cars, the_diagnostics_group_follows_a_clear, no_fixture)
 {
     const DemoReplies before(kDrivingTicks);
     EXPECT_EQ(before.at(pid_id(0x21)), 42.0);
@@ -121,6 +120,11 @@ TEST(MockPidsTest, TheDiagnosticsGroupFollowsAClear)
                               uint8_t{0x4D}, uint8_t{0x4E}}) {
         EXPECT_EQ(after.at(pid_id(pid)), 0.0) << std::hex << int(pid);
     }
+}
+
+TEST(CoreTest, TheDemoCarsCountsSinceAClearFollowTheClear)
+{
+    CASE_ROWS_RUN(demo_cars);
 }
 
 /* A profile with no Service 01 signal learns nothing and lists none:
