@@ -119,7 +119,10 @@ inline bool codes_add(const ecuio_session_t* s, session_run& o, uint32_t m,
 {
     module_codes& d = o.cmods[m];
     if (o.codes_n >= kCausedMost) {
-        ++o.codes_over;
+        const bool caused = outcome == ECUIO_OPERATION_CODE_LEFT ||
+                            outcome == ECUIO_OPERATION_CODE_NO_CONSENT;
+        o.codes_over += caused ? 1u : 0u;
+        o.codes_unkept = o.codes_unkept || !caused;
         return false;
     }
     if (d.count == 0) {
@@ -202,6 +205,11 @@ inline void codes_after_told(ecuio_session_t* s, session_run& o, uint32_t m,
                    what);
         codes_judge(s, o, m);
         d.due_us = now_us;
+        d.read_us = now_us;
+        d.after_n = static_cast<uint8_t>(
+            (std::min)(static_cast<uint32_t>(o.got_found), kCodesKept));
+        std::memcpy(d.after, o.got_codes, sizeof d.after);
+        o.codes_first = static_cast<uint8_t>(m);
         return;
     }
     const bool again = d.before_read && r.end != ecuio_talk_end::refused &&
@@ -241,6 +249,7 @@ inline void codes_caused_told(ecuio_session_t* s, session_run& o, uint32_t m,
         (busy || (r.end != ecuio_talk_end::answered && !refused)) &&
         ++d.clears < kClosingClearsMost;
     if (again) {
+        d.at = codes_next::check;
         d.due_us = now_us + kClosingAgainUs;
         return;
     }
@@ -287,6 +296,33 @@ inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
     d.at = codes_next::done;
 }
 
+inline void codes_check_told(ecuio_session_t* s, session_run& o, uint32_t m,
+                             const ecuio_talk_result& r, int64_t now_us)
+{
+    module_codes& d = o.cmods[m];
+    const bool same =
+        r.end == ecuio_talk_end::answered && o.got_read &&
+        o.got_found == d.after_n &&
+        std::equal(d.after, d.after + d.after_n, o.got_codes);
+    char what[100];
+    if (r.end == ecuio_talk_end::answered && o.got_read) {
+        codes_text(same ? "again:" : "again, changed, not cleared:",
+                   o.got_found, o.got_codes, what, sizeof what);
+    } else {
+        codes_why("again:", r, nullptr, what, sizeof what);
+    }
+    codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
+    const bool unread = r.end != ecuio_talk_end::answered || !o.got_read;
+    if (same) {
+        d.at = codes_next::clear;
+        d.read_us = now_us;
+        o.codes_first = static_cast<uint8_t>(m);
+    } else if (!unread || ++d.clears >= kClosingClearsMost) {
+        d.at = codes_next::done;
+    }
+    d.due_us = now_us + (same ? 0 : kClosingAgainUs);
+}
+
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
                        closing_ask a, const ecuio_talk_result& r,
                        int64_t now_us)
@@ -297,6 +333,8 @@ inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
         codes_after_told(s, o, m, r, nullptr, now_us);
     } else if (a == closing_ask::caused) {
         codes_caused_told(s, o, m, r, now_us);
+    } else if (a == closing_ask::check) {
+        codes_check_told(s, o, m, r, now_us);
     } else {
         codes_reread_told(s, o, m, r, now_us);
     }
@@ -311,6 +349,8 @@ inline closing_ask codes_ask_of(codes_next at)
         return closing_ask::after;
     case codes_next::clear:
         return closing_ask::caused;
+    case codes_next::check:
+        return closing_ask::check;
     default:
         return closing_ask::reread;
     }
@@ -424,6 +464,7 @@ inline uint32_t codes_checks_of(const session_run& o)
                  : 0u;
         c |= caused ? 0u : ECUIO_OPERATION_CHECK_CODES_UNREAD;
     }
+    c |= o.codes_unkept ? ECUIO_OPERATION_CHECK_CODES_UNREAD : 0u;
     return c | (o.codes_over != 0 ? ECUIO_OPERATION_CHECK_CODES_CAUSED |
                                         ECUIO_OPERATION_CHECK_CODES_LEFT
                                   : 0u);
@@ -459,10 +500,18 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
     }
     bool left = false;
     for (uint32_t k = 0; k < e->chan_count; ++k) {
-        const uint32_t m = (o.channel + k) % e->chan_count;
+        const uint32_t m = (o.codes_first + k) % e->chan_count;
         module_codes& d = o.cmods[m];
         if (d.at == codes_next::done || d.at == codes_next::before) {
             continue;
+        }
+        if (d.at == codes_next::clear && d.read_us != now_us) {
+            d.at = ++d.clears < kClosingClearsMost ? codes_next::check
+                                                   : codes_next::done;
+            d.due_us = now_us;
+            if (d.at == codes_next::done) {
+                continue;
+            }
         }
         if (m != o.channel && o.cmods[o.channel].at == codes_next::after) {
             left = true;

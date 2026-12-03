@@ -183,7 +183,7 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
     const bool reads =
         o.ask == closing_ask::read || o.ask == closing_ask::look ||
         o.ask == closing_ask::before || o.ask == closing_ask::after ||
-        o.ask == closing_ask::reread;
+        o.ask == closing_ask::reread || o.ask == closing_ask::check;
     if (!reads || len < 3 || b[0] != 0x59 || b[1] != 0x02) {
         return;
     }

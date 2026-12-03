@@ -79,7 +79,8 @@ enum class closing_ask : uint8_t {
     before,
     after,
     caused,
-    reread
+    reread,
+    check
 };
 
 enum class closing_next : uint8_t {
@@ -106,7 +107,7 @@ constexpr uint32_t kCausedMost = 64;
 
 enum class codes_stage : uint8_t { off, before, live, after, done };
 
-enum class codes_next : uint8_t { before, live, after, clear, read, done };
+enum class codes_next : uint8_t { before, live, after, clear, check, read, done };
 
 struct module_codes {
     codes_next at = codes_next::before;
@@ -118,8 +119,11 @@ struct module_codes {
     uint8_t clears = 0;
     uint8_t first = 0;
     uint8_t count = 0;
+    uint8_t after_n = 0;
     uint32_t before[kCodesKept] = {};
+    uint32_t after[kCodesKept] = {};
     int64_t due_us = 0;
+    int64_t read_us = 0;
 };
 
 struct module_closing {
@@ -226,6 +230,8 @@ struct session_run {
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
     uint32_t codes_over = 0;
+    bool codes_unkept = false;
+    uint8_t codes_first = 0;
     uint32_t codes_checks = 0;
     int64_t codes_from_us = 0;
     module_codes cmods[ECUIO_MAX_CHANNELS];

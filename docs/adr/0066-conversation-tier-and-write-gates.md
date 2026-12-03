@@ -2950,7 +2950,10 @@ run's, and two decisions settle what happens to it:
   clear, so the person keeps what the module held. A module the plan's
   closing cleared is not cleared again; a module whose clear is refused
   or never goes out keeps its code, reported as left. `04` is not used
-  here.
+  here. The clear goes in the pass of the read it follows; when anything
+  delays it (another module's request, a busy answer, a later pass) the
+  module is read again first, and a read that changed leaves it
+  uncleared.
 - **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
   allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
   clear and implies nothing more. Without it a new code is reported with
@@ -2961,7 +2964,8 @@ run's, and two decisions settle what happens to it:
   module is cleared only when every code it reported was recorded: a read
   past 16 reports its module as not judged and its new codes as left, and
   codes past 64 are counted in the end's words, set the caused and left
-  checks and leave their module uncleared.
+  checks and leave their module uncleared; a silence or a not-judged
+  entry past 64 sets the unread check.
 
   | Change | ABI | Notes |
   |---|---|---|

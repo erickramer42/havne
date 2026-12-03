@@ -41,17 +41,6 @@ std::string rx_text(uint32_t i, uint32_t less = 0)
     return t;
 }
 
-std::string ecus_of(uint32_t n, bool no_reads)
-{
-    std::string out = R"([{"id": "pcm", "rx": "7E8"})";
-    for (uint32_t i = 0; i < n; ++i) {
-        out += R"(, {"id": "m)" + std::to_string(i) + R"(", "rx": ")" +
-               rx_text(i) + R"(", "tx": ")" + rx_text(i, 8) + "\"" +
-               (no_reads ? R"(, "reads": false)" : "") + "}";
-    }
-    return out + "]";
-}
-
 conversation_test::Made made_of(uint32_t n, bool no_reads,
                                 const std::string& closing, uint32_t settle_ms,
                                 const char* functional = nullptr,
@@ -70,7 +59,13 @@ conversation_test::Made made_of(uint32_t n, bool no_reads,
                                         : R"(, "closing_hold_ms": )" +
                                               std::to_string(hold_ms)));
     conversation_test::Made m = session_operation::kernel_made(k);
-    m.ecus = ecus_of(n, no_reads);
+    m.ecus = R"([{"id": "pcm", "rx": "7E8"})";
+    for (uint32_t i = 0; i < n; ++i) {
+        m.ecus += R"(, {"id": "m)" + std::to_string(i) + R"(", "rx": ")" +
+                  rx_text(i) + R"(", "tx": ")" + rx_text(i, 8) + "\"" +
+                  (no_reads ? R"(, "reads": false)" : "") + "}";
+    }
+    m.ecus += "]";
     return m;
 }
 
@@ -842,7 +837,7 @@ CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
 CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          fixture)
 {
-    enum class kind { cleared, refused, left, silent, no_consent, own_silent, many };
+    enum class kind { cleared, refused, left, silent, no_consent, own_silent, many, busy };
     struct Row {
         kind k;
         const char* heard;
@@ -882,6 +877,8 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "codes the run caused: left: 608 U0121-87; not judged, so not "
          "cleared: 608",
          2},
+        {kind::busy, "RRCRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
+         false, "codes the run caused: 1 cleared"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -896,8 +893,9 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
             if (row.k == kind::silent && after && q == kRead) {
                 return true;
             }
-            if (row.k == kind::refused && q == kClear) {
-                a->frames = {Bytes{0x7F, 0x14, 0x31}};
+            if (q == kClear && (row.k == kind::refused ||
+                                (row.k == kind::busy && count_of(m, q) == 1))) {
+                a->frames = {Bytes{0x7F, 0x14, row.k == kind::busy ? 0x21 : 0x31}};
                 return true;
             }
             if (row.k == kind::many && q == kRead) {
