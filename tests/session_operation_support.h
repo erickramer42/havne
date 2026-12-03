@@ -15,6 +15,7 @@
 #include "conversation_session_support.h"
 #include "dump_file_support.h"
 #include "operation_plan_support.h"
+#include "plugin_kernel_support.h"
 #include "sim_memory_support.h"
 
 #include "../core/src/operation_session.h"
@@ -72,7 +73,9 @@ struct Answer {
 
 /* U0100 from a functional 10 82, as the sim's boot= modules */
 struct Beside {
+    static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
+    int64_t held_us = -1, default_us = -1;
     uint32_t sets_again = 0;
     bool no_reads = false;
     std::function<bool(const Bytes& request)> unsent;
@@ -113,9 +116,12 @@ struct Bench {
     std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
     std::vector<int64_t> functional_at;
     std::vector<size_t> functional_after; /* the requests sent before */
+    std::vector<bool> functional_after_leave;
+    bool functional_a_step_late = false;
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
+    int64_t restart_ms = 0, restart_after_ms = 0;
     ecuio_modules_seen seen;
 
     /* The session bound, the engine made and the module's begin past:
@@ -212,20 +218,51 @@ struct Bench {
     /* As a transport writes it, after the step */
     void serve_functional()
     {
+        if (e->aside_due && functional_a_step_late && !aside_seen_) {
+            aside_seen_ = true;
+            return;
+        }
         if (e->aside_due) {
+            aside_seen_ = false;
             e->aside_due = false;
             functional.emplace_back(e->aside_tx,
                                     Bytes(e->aside, e->aside + e->aside_len));
             functional_at.push_back(now);
             functional_after.push_back(sent.size());
+            functional_after_leave.push_back(
+                s->operation && s->operation->closing_left_us != 0);
             ecuio_sim_session_functional(node.s, true, now, e->aside,
                                          e->aside_len);
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
+                const bool held = b.held_us >= 0 && b.default_us < 0 &&
+                                  now - b.held_us < Beside::kS3Us;
+                b.held_us = burst || held ? now : b.held_us;
             }
         }
+    }
+
+    int64_t silent_from() const
+    {
+        const int64_t left = s->operation ? s->operation->closing_left_us : 0;
+        return left == 0 ? INT64_MAX
+                         : left + restart_after_ms * engine_talk_test::kMs;
+    }
+
+    /* a module beside back in default while the run's module is silent */
+    bool beside_live_in_silence() const
+    {
+        const int64_t back = silent_from() + restart_ms * engine_talk_test::kMs;
+        for (const Beside& b : beside) {
+            const int64_t at =
+                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
+            if (restart_ms != 0 && b.held_us >= 0 && at < back) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
@@ -261,6 +298,10 @@ struct Bench {
         ecuio_engine_sent(e.get(), c, r, written, now);
         b.heard.push_back(q);
         b.heard_at.push_back(now);
+        if (written && q == Bytes{0x10, 0x01} && b.held_us >= 0 &&
+            b.default_us < 0 && now - b.held_us < Beside::kS3Us) {
+            b.default_us = now;
+        }
         Answer a;
         if (written && !(b.answer && b.answer(q, &a))) {
             a.frames = beside_answer(b, q);
@@ -298,7 +339,10 @@ struct Bench {
             ecuio_engine_sent(e.get(), 0, r, written, now);
             sent.push_back(q);
             sent_at.push_back(now);
-            const Answer a = written ? answer(q) : Answer();
+            const bool restarting =
+                now >= silent_from() &&
+                now - silent_from() < restart_ms * engine_talk_test::kMs;
+            const Answer a = written && !restarting ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
             }
@@ -389,7 +433,8 @@ struct Bench {
             pass();
             const ecuio_operation::session_run* o = s->operation.get();
             const bool closing = o != nullptr && o->closing_left_us != 0 &&
-                                 o->closing_at < o->p->closing.size();
+                                 (o->closing_at < o->p->closing.size() ||
+                                  ecuio_operation::closing_burst_held(*o, now));
             if (!closing && (v.phase == ECUIO_OPERATION_PHASE_SAVING ||
                              sent_at_ == sent.size())) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -448,7 +493,49 @@ struct Bench {
 
 private:
     size_t sent_at_ = 0;
+    bool aside_seen_ = false;
 };
+
+inline conversation_test::Made kernel_made(const kernel_test::Kernel& k = {})
+{
+    conversation_test::Made m = made();
+    m.operations = k.json();
+    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
+                    conversation_test::base64(k.blob) + "\"}";
+    return m;
+}
+
+/* A module whose begin leaves it in the default session */
+inline conversation_test::Made from_default(const PlanShape& plan,
+                                            uint8_t flip = 0)
+{
+    GuestShape g;
+    g.begin = 0;
+    g.flip = flip;
+    return made(g, plan);
+}
+
+/* A kernel read the simulated ECU serves, its helper the sim's own */
+inline kernel_test::Kernel sim_kernel(const std::string& plan_extra = "")
+{
+    kernel_test::Kernel k;
+    k.blob.resize(2000);
+    EXPECT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
+    k.plan_extra = plan_extra;
+    return k;
+}
+
+inline std::vector<std::string> closing_lines(const ecuio_session_t* s)
+{
+    std::vector<std::string> out;
+    for (uint32_t i = 0; i < s->run_lines.count; ++i) {
+        const std::string line = s->run_lines.text[i];
+        if (line.rfind("run closing", 0) == 0) {
+            out.push_back(line);
+        }
+    }
+    return out;
+}
 
 } // namespace session_operation
 

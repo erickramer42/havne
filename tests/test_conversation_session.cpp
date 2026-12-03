@@ -8,6 +8,7 @@
 // read once the gateway is unlocked, and the store's mark before the seed
 // and settle after.
 
+#include "case_rows.h"
 #include "conversation_session_support.h"
 #include "core_test_support.h"
 #include "sim_gateway_support.h"
@@ -245,12 +246,9 @@ struct GatewayBench {
     }
 };
 
-} // namespace
+CASE_ROWS(mark_goes, case_rows::None);
 
-/* The door shut: a session over the plugin's set binds nothing, runs no
- * byte of the module and says why; mock:// says the simulated source
- * asks nothing, the door open or not */
-TEST(ConversationSessionTest, TheDoorShutBindsNothingAndSaysWhy)
+CASE_ROW(mark_goes, the_door_shut_binds_nothing_and_says_why, no_fixture)
 {
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
@@ -273,11 +271,10 @@ TEST(ConversationSessionTest, TheDoorShutBindsNothingAndSaysWhy)
                  "simulated source asks nothing");
 }
 
-/* Start refuses a module it can't run, in words, with nothing bound: an
- * ecuio_abi() of 2, a buffer outside its memory */
-TEST(ConversationSessionTest, StartRefusesAModuleItCantRun)
+CASE_ROWS(mark_goes2, DoorOpen);
+
+CASE_ROW(mark_goes2, start_refuses_a_module_it_cant_run, fixture)
 {
-    DoorOpen open;
     struct Row {
         GuestShape shape;
         const char* words;
@@ -400,11 +397,8 @@ TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
     }
 }
 
-/* begin's 0: the module keeps the default session, and a built-in
- * ?session=03 step is never run on its channel */
-TEST(ConversationSessionTest, NoBuiltInSessionStepRunsOnABoundChannel)
+CASE_ROW(mark_goes2, no_built_in_session_step_runs_on_a_bound_channel, fixture)
 {
-    DoorOpen open;
     GuestShape stays;
     stays.begin = 0;
     Bound b;
@@ -423,12 +417,8 @@ TEST(ConversationSessionTest, NoBuiltInSessionStepRunsOnABoundChannel)
     EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
 }
 
-/* The mark is on the disk before the seed is asked; a refused key's end
- * reaches the file through the owner's writer, the worker calling no
- * store step: one failure counted, the delay dated, no mark left */
-TEST(ConversationSessionTest, TheMarkGoesBeforeTheSeedAndTheWriterSettles)
+CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
 {
-    DoorOpen open;
     TempStore file("conversation_session_store.json");
     GuestShape wrong;
     wrong.flip = 0x01;
@@ -518,11 +508,8 @@ TEST(ConversationSessionTest, OutOfMemoryAnywhereInTheBindIsAnswered)
     EXPECT_GT(refused, 0u);
 }
 
-/* A channel whose rx is one of the part's ECUs and whose tx isn't binds
- * nothing: the match is by both IDs */
-TEST(ConversationSessionTest, AChannelMatchesByBothIds)
+CASE_ROW(mark_goes2, a_channel_matches_by_both_ids, fixture)
 {
-    DoorOpen open;
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
     b.session->module_tx[0] = 0x7E1;
@@ -533,11 +520,8 @@ TEST(ConversationSessionTest, AChannelMatchesByBothIds)
                  "of the session is one of its ECUs");
 }
 
-/* A mark the store can't save is the word's refusal, in the store's
- * words: no word given, no seed asked */
-TEST(ConversationSessionTest, NoWordIsGivenWithoutItsMark)
+CASE_ROW(mark_goes2, no_word_is_given_without_its_mark, fixture)
 {
-    DoorOpen open;
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
     const std::string path =
@@ -560,9 +544,7 @@ TEST(ConversationSessionTest, NoWordIsGivenWithoutItsMark)
     EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::none);
 }
 
-/* A mark saves every box's posted end first: a settle saved after the
- * next mark on its key would take that mark away */
-TEST(ConversationSessionTest, AMarkSavesThePostedSettlesFirst)
+CASE_ROW(mark_goes, a_mark_saves_the_posted_settles_first, no_fixture)
 {
     TempStore file("conversation_session_drain.json");
     ecuio_security::store_ref owner;
@@ -590,11 +572,8 @@ TEST(ConversationSessionTest, AMarkSavesThePostedSettlesFirst)
     owner->detach(&box);
 }
 
-/* Each call into the module runs under the manifest's budget, never the
- * sandbox's own: a begin of about 100,000 units faults under 1,000 */
-TEST(ConversationSessionTest, ACallRunsUnderTheManifestsBudget)
+CASE_ROW(mark_goes2, a_call_runs_under_the_manifests_budget, fixture)
 {
-    DoorOpen open;
     GuestShape spins;
     spins.begin_spins = true;
     for (const char* budget : {"1000", "1000000"}) {
@@ -615,11 +594,9 @@ TEST(ConversationSessionTest, ACallRunsUnderTheManifestsBudget)
     }
 }
 
-/* A request's length past the exchange buffer is judged before a byte
- * is read from the module: a fault, and the module's bytes never copied */
-TEST(ConversationSessionTest, ALengthPastTheBufferIsJudgedBeforeAnyRead)
+CASE_ROW(mark_goes2, a_length_past_the_buffer_is_judged_before_any_read,
+         fixture)
 {
-    DoorOpen open;
     GuestShape longer;
     longer.long_request = true;
     Bound b;
@@ -640,12 +617,8 @@ TEST(ConversationSessionTest, ALengthPastTheBufferIsJudgedBeforeAnyRead)
         << "the module's bytes were read";
 }
 
-/* A frame on another channel never reaches the bound channel's
- * conversation: the seed's reply told of channel 5 leaves the seed
- * unanswered to the module, and no key goes */
-TEST(ConversationSessionTest, TheFrameHookTellsOnlyItsChannel)
+CASE_ROW(mark_goes2, the_frame_hook_tells_only_its_channel, fixture)
 {
-    DoorOpen open;
     Bound b;
     ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
     ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
@@ -661,10 +634,8 @@ TEST(ConversationSessionTest, TheFrameHookTellsOnlyItsChannel)
     EXPECT_EQ(bench.heard({0x27, 0x02}) + bench.ecu.security.unlocked, 0u);
 }
 
-/* The close calls a talking module's end, and never a faulted one's */
-TEST(ConversationSessionTest, TheEndIsCalledUnlessTheModuleFaulted)
+CASE_ROW(mark_goes2, the_end_is_called_unless_the_module_faulted, fixture)
 {
-    DoorOpen open;
     for (const uint8_t begin : {uint8_t{3}, uint8_t{7}}) {
         SCOPED_TRACE(int{begin});
         GuestShape marks;
@@ -690,3 +661,11 @@ TEST(ConversationSessionTest, TheEndIsCalledUnlessTheModuleFaulted)
         }
     }
 }
+
+TEST(ConversationSessionTest, TheMarkGoesBeforeTheSeedAndTheWriterSettles)
+{
+    CASE_ROWS_RUN(mark_goes);
+    CASE_ROWS_RUN(mark_goes2);
+}
+
+} // namespace

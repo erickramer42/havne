@@ -2,6 +2,7 @@
 
 #include "../core/src/request_engine.h"
 #include "../core/src/request_turns.h"
+#include "case_rows.h"
 
 #include <cstdint>
 #include <set>
@@ -227,9 +228,9 @@ bool back_in(const ecuio_engine_channel& ch)
            ch.diag_pending == 0;
 }
 
-} // namespace
+CASE_ROWS(opens_obd, case_rows::None);
 
-TEST(DeclaredSessionTest, TheOpensObdItemsGoBeforeTheEntry)
+CASE_ROW(opens_obd, the_opens_obd_items_go_before_the_entry, no_fixture)
 {
     for (const bool diagnose : {true, false}) {
         SCOPED_TRACE(diagnose ? "both lists" : "identification alone");
@@ -245,7 +246,7 @@ TEST(DeclaredSessionTest, TheOpensObdItemsGoBeforeTheEntry)
     }
 }
 
-TEST(DeclaredSessionTest, AReopenedModulesItemsGoBeforeItsEntry)
+CASE_ROW(opens_obd, a_reopened_modules_items_go_before_its_entry, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -264,7 +265,8 @@ TEST(DeclaredSessionTest, AReopenedModulesItemsGoBeforeItsEntry)
     EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
-TEST(DeclaredSessionTest, AReadAgainOnAHeldModuleLeavesTheSessionFirst)
+CASE_ROW(opens_obd, a_read_again_on_a_held_module_leaves_the_session_first,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -287,7 +289,8 @@ TEST(DeclaredSessionTest, AReadAgainOnAHeldModuleLeavesTheSessionFirst)
     EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
-TEST(DeclaredSessionTest, ARescansAndAWakesObdItemsWaitForTheNextPassOut)
+CASE_ROW(opens_obd, a_rescans_and_a_wakes_obd_items_wait_for_the_next_pass_out,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -321,7 +324,7 @@ TEST(DeclaredSessionTest, ARescansAndAWakesObdItemsWaitForTheNextPassOut)
     EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
-TEST(DeclaredSessionTest, AReadAgainTakesTheWaitingItemsOut)
+CASE_ROW(opens_obd, a_read_again_takes_the_waiting_items_out, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -343,7 +346,8 @@ TEST(DeclaredSessionTest, AReadAgainTakesTheWaitingItemsOut)
     EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
-TEST(DeclaredSessionTest, NoReEntryBetweenTheClearsJudgmentAndItsZeroFour)
+CASE_ROW(opens_obd, no_re_entry_between_the_clears_judgment_and_its_zero_four,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -365,7 +369,8 @@ TEST(DeclaredSessionTest, NoReEntryBetweenTheClearsJudgmentAndItsZeroFour)
     EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
-TEST(DeclaredSessionTest, ARefusedReEntryAfterAClearIsTriedOnceMore)
+CASE_ROW(opens_obd, a_refused_re_entry_after_a_clear_is_tried_once_more,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -394,7 +399,7 @@ TEST(DeclaredSessionTest, ARefusedReEntryAfterAClearIsTriedOnceMore)
     EXPECT_EQ(e.chans[1].session_lost, 0u) << "the first refusal is no loss";
 }
 
-TEST(DeclaredSessionTest, ARefusalAtTheRetryCountsAsALoss)
+CASE_ROW(opens_obd, a_refusal_at_the_retry_counts_as_a_loss, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -422,7 +427,8 @@ TEST(DeclaredSessionTest, ARefusalAtTheRetryCountsAsALoss)
     EXPECT_EQ(b.held.count(kEnter), 1u + ECUIO_SESSION_LOSSES_MAX);
 }
 
-TEST(DeclaredSessionTest, TheHeldSignalsWaitAndAreNotDroppedAcrossTheLeave)
+CASE_ROW(opens_obd, the_held_signals_wait_and_are_not_dropped_across_the_leave,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -440,7 +446,7 @@ TEST(DeclaredSessionTest, TheHeldSignalsWaitAndAreNotDroppedAcrossTheLeave)
     EXPECT_NE(b.held.at(kRow, entry), SIZE_MAX);
 }
 
-TEST(DeclaredSessionTest, AClosingModuleLeavesBeforeItsRead)
+CASE_ROW(opens_obd, a_closing_module_leaves_before_its_read, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -455,7 +461,8 @@ TEST(DeclaredSessionTest, AClosingModuleLeavesBeforeItsRead)
     EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
-TEST(DeclaredSessionTest, AnUnansweredReEntryAfterAClearIsTriedOnceMore)
+CASE_ROW(opens_obd, an_unanswered_re_entry_after_a_clear_is_tried_once_more,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -481,7 +488,7 @@ TEST(DeclaredSessionTest, AnUnansweredReEntryAfterAClearIsTriedOnceMore)
     EXPECT_EQ(b.held.count(kEnter), 2u);
 }
 
-TEST(DeclaredSessionTest, AnUntickLetsGoOfARetryAtOnce)
+CASE_ROW(opens_obd, an_untick_lets_go_of_a_retry_at_once, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -500,7 +507,7 @@ TEST(DeclaredSessionTest, AnUntickLetsGoOfARetryAtOnce)
     EXPECT_EQ(b.held.count(kEnter), 1u) << "no retry once nothing is read";
 }
 
-TEST(DeclaredSessionTest, AModuleClosedInItsRetryForgetsIt)
+CASE_ROW(opens_obd, a_module_closed_in_its_retry_forgets_it, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -536,7 +543,7 @@ TEST(DeclaredSessionTest, AModuleClosedInItsRetryForgetsIt)
     EXPECT_EQ(mid.chans[1].session_source, ECUIO_SESSION_SOURCE_NONE);
 }
 
-TEST(DeclaredSessionTest, AClearWhileEnteringIsRetriedAfterToo)
+CASE_ROW(opens_obd, a_clear_while_entering_is_retried_after_too, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -557,7 +564,7 @@ TEST(DeclaredSessionTest, AClearWhileEnteringIsRetriedAfterToo)
     EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
-TEST(DeclaredSessionTest, NoLeaveUnderAnOperationsHold)
+CASE_ROW(opens_obd, no_leave_under_an_operations_hold, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -571,7 +578,8 @@ TEST(DeclaredSessionTest, NoLeaveUnderAnOperationsHold)
     EXPECT_EQ(b.held.at(kLeave), 0u);
 }
 
-TEST(DeclaredSessionTest, ARunsSessionIsNeitherLeftNorEnteredForObdItems)
+CASE_ROW(opens_obd, a_runs_session_is_neither_left_nor_entered_for_obd_items,
+         no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -596,7 +604,7 @@ TEST(DeclaredSessionTest, ARunsSessionIsNeitherLeftNorEnteredForObdItems)
     EXPECT_EQ(m.held.count(kEnter), 0u);
 }
 
-TEST(DeclaredSessionTest, AConversationsEntryWaitsForTheObdItems)
+CASE_ROW(opens_obd, a_conversations_entry_waits_for_the_obd_items, no_fixture)
 {
     static ecuio_request_engine e;
     Bench b(&e);
@@ -626,9 +634,7 @@ TEST(DeclaredSessionTest, AConversationsEntryWaitsForTheObdItems)
     EXPECT_EQ(r.idle(), ECUIO_SESSION_IDLE_NONE);
 }
 
-/* A module's own 14 is no OBD item: it goes inside the declared session,
- * and only the J1979 read after it leaves */
-TEST(DeclaredSessionTest, AModulesOwnClearGoesInsideTheSession)
+CASE_ROW(opens_obd, a_modules_own_clear_goes_inside_the_session, no_fixture)
 {
     static ecuio_request_engine engine;
     Bench b(&engine);
@@ -648,4 +654,11 @@ TEST(DeclaredSessionTest, AModulesOwnClearGoesInsideTheSession)
     ASSERT_NE(at, SIZE_MAX);
     EXPECT_TRUE(b.held.heard[at].inside);
     EXPECT_GT(b.held.at(kLeave), at) << "the read after leaves";
+}
+
+} // namespace
+
+TEST(DeclaredSessionTest, TheOpensObdItemsGoBeforeTheEntry)
+{
+    CASE_ROWS_RUN(opens_obd);
 }

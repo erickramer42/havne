@@ -28,42 +28,42 @@ ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
 
 } // namespace
 
-/* The fixtures are the fuzz target's seeds (fuzz/seeds.py) and the
- * CLI's goldens' inputs: each loads, but the one written to be refused */
 TEST(ConditionFileTest, EveryFixtureLoadsButTheOneWrittenToBeRefused)
 {
-    namespace fs = std::filesystem;
-    int loaded = 0;
-    int refused = 0;
-    for (const fs::directory_entry& e :
-         fs::directory_iterator(fs::path(ECUIO_TEST_FIXTURES) / "conditions")) {
-        const std::string name = e.path().filename().string();
-        const std::string json = fixture(fs::path("conditions") / name);
-        ecuio_status_t st = ECUIO_OK;
-        Set s = load(json, &st);
-        if (name == "refused.json") {
-            EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << name;
-            ++refused;
-        } else {
-            EXPECT_EQ(st, ECUIO_OK)
-                << name << ": " << ecuio_last_error_detail();
-            ++loaded;
+    {
+        SCOPED_TRACE("every fixture loads but the one written to be refused");
+        namespace fs = std::filesystem;
+        int loaded = 0;
+        int refused = 0;
+        for (const fs::directory_entry& e : fs::directory_iterator(
+                 fs::path(ECUIO_TEST_FIXTURES) / "conditions")) {
+            const std::string name = e.path().filename().string();
+            const std::string json = fixture(fs::path("conditions") / name);
+            ecuio_status_t st = ECUIO_OK;
+            Set s = load(json, &st);
+            if (name == "refused.json") {
+                EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << name;
+                ++refused;
+            } else {
+                EXPECT_EQ(st, ECUIO_OK)
+                    << name << ": " << ecuio_last_error_detail();
+                ++loaded;
+            }
         }
+        EXPECT_GE(loaded, 3);
+        EXPECT_EQ(refused, 1);
     }
-    EXPECT_GE(loaded, 3);
-    EXPECT_EQ(refused, 1);
-}
-
-TEST(ConditionFileTest, ARefusalOnALaterLineNamesIt)
-{
-    EXPECT_EQ(
-        refusal("{\n  \"havne_conditions\": 1,\n  \"conditions\": [\n"
-                "    { \"key\": \"pull\", \"name\": \"Pull\",\n"
-                "      \"when\": { \"signal\": [\"obd2.rpm\"],\n"
-                "                \"abov\": 2500 } }\n  ]\n}\n"),
-        "line 6, column 17: unknown key 'abov' in condition 'pull''s when");
-    EXPECT_EQ(refusal("{\"havne_conditions\":1,\n\"conditions\":[],}"),
-              "line 2, column 17: a trailing comma before '}'");
+    {
+        SCOPED_TRACE("a refusal on a later line names it");
+        EXPECT_EQ(
+            refusal("{\n  \"havne_conditions\": 1,\n  \"conditions\": [\n"
+                    "    { \"key\": \"pull\", \"name\": \"Pull\",\n"
+                    "      \"when\": { \"signal\": [\"obd2.rpm\"],\n"
+                    "                \"abov\": 2500 } }\n  ]\n}\n"),
+            "line 6, column 17: unknown key 'abov' in condition 'pull''s when");
+        EXPECT_EQ(refusal("{\"havne_conditions\":1,\n\"conditions\":[],}"),
+                  "line 2, column 17: a trailing comma before '}'");
+    }
 }
 
 TEST(ConditionFileTest, NullsAndTheLoadersBounds)
@@ -199,156 +199,157 @@ TEST(ConditionFileTest, TheGettersRefuseWhatTheyMustAndLeaveOutAlone)
 
 TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
 {
-    File f = signals();
-    ASSERT_NE(f, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const auto why = [&](const std::string& term, uint32_t* id = nullptr) {
-        Set s = load(when(term));
-        EXPECT_NE(s, nullptr);
-        const ecuio_condition_binding_t b = resolve(s, 0, set, f.get());
-        if (id != nullptr) {
-            *id = b.signal_id[0];
-        }
-        EXPECT_EQ(b.why_term,
-                  b.why == ECUIO_CONDITION_WHY_NONE ? UINT32_MAX : 0u);
-        return b.why;
-    };
-    const auto id_of = [&](const char* key) {
-        return uint32_t{ecuio_signal_file_find(f.get(), key)->id};
-    };
+    {
+        SCOPED_TRACE("a term binds to a number in its own unit");
+        File f = signals();
+        ASSERT_NE(f, nullptr);
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        const auto why = [&](const std::string& term, uint32_t* id = nullptr) {
+            Set s = load(when(term));
+            EXPECT_NE(s, nullptr);
+            const ecuio_condition_binding_t b = resolve(s, 0, set, f.get());
+            if (id != nullptr) {
+                *id = b.signal_id[0];
+            }
+            EXPECT_EQ(b.why_term,
+                      b.why == ECUIO_CONDITION_WHY_NONE ? UINT32_MAX : 0u);
+            return b.why;
+        };
+        const auto id_of = [&](const char* key) {
+            return uint32_t{ecuio_signal_file_find(f.get(), key)->id};
+        };
 
-    uint32_t id = 0;
-    EXPECT_EQ(
-        why(R"({"signal":["key:oil_pressure"],"unit":"psi","below":10})", &id),
-        ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(id, id_of("oil_pressure"));
+        uint32_t id = 0;
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"psi","below":10})",
+                &id),
+            ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(id, id_of("oil_pressure"));
 
-    /* The unit, byte for byte; the def is still named */
-    EXPECT_EQ(
-        why(R"({"signal":["key:oil_pressure"],"unit":"kPa","below":10})", &id),
-        ECUIO_CONDITION_WHY_UNIT);
-    EXPECT_EQ(id, id_of("oil_pressure"));
-    EXPECT_EQ(why(R"({"signal":["key:oil_pressure"],"unit":"PSI","below":10})"),
-              ECUIO_CONDITION_WHY_UNIT);
-    EXPECT_EQ(
-        why(R"({"signal":["key:oil_pressure"],"unit":"psi ","below":10})"),
-        ECUIO_CONDITION_WHY_UNIT);
-    EXPECT_EQ(why(R"({"signal":["key:oil_pressure"],"unit":"","below":10})"),
-              ECUIO_CONDITION_WHY_UNIT);
-    EXPECT_EQ(why(R"({"signal":["key:oil_pressure"],"equals":10})"),
-              ECUIO_CONDITION_WHY_UNIT)
-        << "equals with no unit reads as the unit \"\"";
-    EXPECT_EQ(
-        why(R"({"signal":["key:oil_pressure"],"unit":"psi","equals":10})"),
-        ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(why(R"({"signal":["obd2.coolant"],"unit":"C","above":100})"),
-              ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"kPa","below":10})",
+                &id),
+            ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(id, id_of("oil_pressure"));
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"PSI","below":10})"),
+            ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"psi ","below":10})"),
+            ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"","below":10})"),
+            ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(why(R"({"signal":["key:oil_pressure"],"equals":10})"),
+                  ECUIO_CONDITION_WHY_UNIT)
+            << "equals with no unit reads as the unit \"\"";
+        EXPECT_EQ(
+            why(R"({"signal":["key:oil_pressure"],"unit":"psi","equals":10})"),
+            ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(why(R"({"signal":["obd2.coolant"],"unit":"C","above":100})"),
+                  ECUIO_CONDITION_WHY_UNIT);
 
-    /* A number with no unit takes a level under the unit "" */
-    EXPECT_EQ(why(R"({"signal":["key:count"],"unit":"","above":3})"),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(why(R"({"signal":["key:count"],"differs":3})"),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(why(R"({"signal":["key:count"],"unit":"psi","above":3})"),
-              ECUIO_CONDITION_WHY_UNIT);
+        EXPECT_EQ(why(R"({"signal":["key:count"],"unit":"","above":3})"),
+                  ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(why(R"({"signal":["key:count"],"differs":3})"),
+                  ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(why(R"({"signal":["key:count"],"unit":"psi","above":3})"),
+                  ECUIO_CONDITION_WHY_UNIT);
 
-    /* An enumeration has no order; text has nothing to compare */
-    EXPECT_EQ(why(R"({"signal":["key:gear"],"equals":1})"),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(why(R"({"signal":["key:gear"],"differs":0})"),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","above":1})", &id),
-              ECUIO_CONDITION_WHY_ENUM_ORDER);
-    EXPECT_EQ(id, id_of("gear"));
-    EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","below":1})"),
-              ECUIO_CONDITION_WHY_ENUM_ORDER);
-    EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"psi","above":1})"),
-              ECUIO_CONDITION_WHY_ENUM_ORDER)
-        << "the kind is judged before the unit";
-    EXPECT_EQ(why(R"({"signal":["key:part"],"equals":1})"),
-              ECUIO_CONDITION_WHY_NOT_A_NUMBER);
-    EXPECT_EQ(why(R"({"signal":["key:part"],"unit":"psi","above":1})"),
-              ECUIO_CONDITION_WHY_NOT_A_NUMBER);
+        EXPECT_EQ(why(R"({"signal":["key:gear"],"equals":1})"),
+                  ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(why(R"({"signal":["key:gear"],"differs":0})"),
+                  ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","above":1})", &id),
+                  ECUIO_CONDITION_WHY_ENUM_ORDER);
+        EXPECT_EQ(id, id_of("gear"));
+        EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","below":1})"),
+                  ECUIO_CONDITION_WHY_ENUM_ORDER);
+        EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"psi","above":1})"),
+                  ECUIO_CONDITION_WHY_ENUM_ORDER)
+            << "the kind is judged before the unit";
+        EXPECT_EQ(why(R"({"signal":["key:part"],"equals":1})"),
+                  ECUIO_CONDITION_WHY_NOT_A_NUMBER);
+        EXPECT_EQ(why(R"({"signal":["key:part"],"unit":"psi","above":1})"),
+                  ECUIO_CONDITION_WHY_NOT_A_NUMBER);
 
-    /* A computed signal is a number */
-    EXPECT_EQ(why(R"({"signal":["key:ratio"],"unit":"","above":1})", &id),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(id, id_of("ratio"));
+        EXPECT_EQ(why(R"({"signal":["key:ratio"],"unit":"","above":1})", &id),
+                  ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(id, id_of("ratio"));
 
-    /* The first reference the set provides is taken, right or not */
-    EXPECT_EQ(
-        why(R"({"signal":["key:none","key:part","key:count"],"equals":1})",
-            &id),
-        ECUIO_CONDITION_WHY_NOT_A_NUMBER);
-    EXPECT_EQ(id, id_of("part"));
-    EXPECT_EQ(why(R"({"signal":["key:none","id:9"],"equals":1})", &id),
-              ECUIO_CONDITION_WHY_NO_SIGNAL);
-    EXPECT_EQ(id, UINT32_MAX);
+        EXPECT_EQ(
+            why(R"({"signal":["key:none","key:part","key:count"],"equals":1})",
+                &id),
+            ECUIO_CONDITION_WHY_NOT_A_NUMBER);
+        EXPECT_EQ(id, id_of("part"));
+        EXPECT_EQ(why(R"({"signal":["key:none","id:9"],"equals":1})", &id),
+                  ECUIO_CONDITION_WHY_NO_SIGNAL);
+        EXPECT_EQ(id, UINT32_MAX);
 
-    /* The base's defs by id, through the file's set */
-    EXPECT_EQ(why(R"({"signal":["obd2.rpm"],"unit":"RPM","above":6500})", &id),
-              ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(id, uint32_t{ECUIO_OBD2_SIG_RPM_ID});
+        EXPECT_EQ(
+            why(R"({"signal":["obd2.rpm"],"unit":"RPM","above":6500})", &id),
+            ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(id, uint32_t{ECUIO_OBD2_SIG_RPM_ID});
 
-    /* A key names nothing without the file */
-    Set keyed = load(when(R"({"signal":["key:count"],"differs":3})"));
-    ASSERT_NE(keyed, nullptr);
-    EXPECT_EQ(resolve(keyed, 0, set).why, ECUIO_CONDITION_WHY_NO_SIGNAL);
-    EXPECT_EQ(resolve(keyed, 0, set, f.get()).why, ECUIO_CONDITION_WHY_NONE);
-}
-
-TEST(ConditionFileTest, AnIdNumberedByOrderNamesNothing)
-{
-    File f = signals();
-    ASSERT_NE(f, nullptr);
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    const ecuio_signal_def_t* count = ecuio_signal_file_find(f.get(), "count");
-    ASSERT_NE(count, nullptr);
-    ASSERT_GE(count->id, ECUIO_USER_SIG_ID_BASE);
-    Set s = load(when(R"({"signal":["id:)" + std::to_string(count->id) +
-                      R"("],"differs":3})"));
-    ASSERT_NE(s, nullptr);
-    const ecuio_condition_binding_t b = resolve(s, 0, set, f.get());
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NO_SIGNAL)
-        << "a file's own signal goes by its key";
-    EXPECT_EQ(b.signal_id[0], UINT32_MAX);
-
-    /* The bound is uds-generic's band: its ids are the URI's order */
-    ecuio_signal_def_t defs[2] = {};
-    for (int i = 0; i < 2; ++i) {
-        defs[i].kind = ECUIO_VALUE_UINT;
-        defs[i].bit_length = 8;
-        defs[i].scale = 1.0;
-        defs[i].message_id = 0x7E8;
+        Set keyed = load(when(R"({"signal":["key:count"],"differs":3})"));
+        ASSERT_NE(keyed, nullptr);
+        EXPECT_EQ(resolve(keyed, 0, set).why, ECUIO_CONDITION_WHY_NO_SIGNAL);
+        EXPECT_EQ(resolve(keyed, 0, set, f.get()).why,
+                  ECUIO_CONDITION_WHY_NONE);
     }
-    defs[0].id = ECUIO_UDS_GENERIC_SIG_ID_BASE - 1;
-    defs[1].id = ECUIO_UDS_GENERIC_SIG_ID_BASE;
-    ecuio_signal_set_t two{};
-    two.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    two.defs = defs;
-    two.count = 2;
-    Set below = load(when(R"({"signal":["id:19999"],"differs":3})"));
-    Set at = load(when(R"({"signal":["id:20000"],"differs":3})"));
-    ASSERT_NE(below, nullptr);
-    ASSERT_NE(at, nullptr);
-    EXPECT_EQ(resolve(below, 0, &two).why, ECUIO_CONDITION_WHY_NONE);
-    EXPECT_EQ(resolve(below, 0, &two).signal_id[0], 19999u);
-    EXPECT_EQ(resolve(at, 0, &two).why, ECUIO_CONDITION_WHY_NO_SIGNAL);
+    {
+        SCOPED_TRACE("an id numbered by order names nothing");
+        File f = signals();
+        ASSERT_NE(f, nullptr);
+        const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
+        const ecuio_signal_def_t* count =
+            ecuio_signal_file_find(f.get(), "count");
+        ASSERT_NE(count, nullptr);
+        ASSERT_GE(count->id, ECUIO_USER_SIG_ID_BASE);
+        Set s = load(when(R"({"signal":["id:)" + std::to_string(count->id) +
+                          R"("],"differs":3})"));
+        ASSERT_NE(s, nullptr);
+        const ecuio_condition_binding_t b = resolve(s, 0, set, f.get());
+        EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_NO_SIGNAL)
+            << "a file's own signal goes by its key";
+        EXPECT_EQ(b.signal_id[0], UINT32_MAX);
+
+        ecuio_signal_def_t defs[2] = {};
+        for (int i = 0; i < 2; ++i) {
+            defs[i].kind = ECUIO_VALUE_UINT;
+            defs[i].bit_length = 8;
+            defs[i].scale = 1.0;
+            defs[i].message_id = 0x7E8;
+        }
+        defs[0].id = ECUIO_UDS_GENERIC_SIG_ID_BASE - 1;
+        defs[1].id = ECUIO_UDS_GENERIC_SIG_ID_BASE;
+        ecuio_signal_set_t two{};
+        two.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+        two.defs = defs;
+        two.count = 2;
+        Set below = load(when(R"({"signal":["id:19999"],"differs":3})"));
+        Set at = load(when(R"({"signal":["id:20000"],"differs":3})"));
+        ASSERT_NE(below, nullptr);
+        ASSERT_NE(at, nullptr);
+        EXPECT_EQ(resolve(below, 0, &two).why, ECUIO_CONDITION_WHY_NONE);
+        EXPECT_EQ(resolve(below, 0, &two).signal_id[0], 19999u);
+        EXPECT_EQ(resolve(at, 0, &two).why, ECUIO_CONDITION_WHY_NO_SIGNAL);
+    }
+    {
+        SCOPED_TRACE("a disabled condition says so and still resolves");
+        Set s = load(file_of(
+            R"({"key":"off","name":"Off","enabled":false,"when":{"any":[)"
+            R"({"signal":["id:9"],"equals":1},)"
+            R"({"signal":["obd2.rpm"],"unit":"RPM","above":1}]}},)"
+            R"({"key":"on","name":"On","enabled":true,"when":{"link":"timeout"}})"));
+        ASSERT_NE(s, nullptr);
+        const ecuio_condition_binding_t b = resolve(s, 0, profile("obd2"));
+        EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_DISABLED);
+        EXPECT_EQ(b.why_term, UINT32_MAX);
+        EXPECT_EQ(b.signal_id[0], UINT32_MAX);
+        EXPECT_EQ(b.signal_id[1], uint32_t{ECUIO_OBD2_SIG_RPM_ID});
+        EXPECT_EQ(info_of(s, 1).flags, 0u);
+        EXPECT_EQ(resolve(s, 1, profile("obd2")).why, ECUIO_CONDITION_WHY_NONE);
+    }
 }
 
-TEST(ConditionFileTest, ADisabledConditionSaysSoAndStillResolves)
-{
-    Set s = load(file_of(
-        R"({"key":"off","name":"Off","enabled":false,"when":{"any":[)"
-        R"({"signal":["id:9"],"equals":1},)"
-        R"({"signal":["obd2.rpm"],"unit":"RPM","above":1}]}},)"
-        R"({"key":"on","name":"On","enabled":true,"when":{"link":"timeout"}})"));
-    ASSERT_NE(s, nullptr);
-    const ecuio_condition_binding_t b = resolve(s, 0, profile("obd2"));
-    EXPECT_EQ(b.why, ECUIO_CONDITION_WHY_DISABLED);
-    EXPECT_EQ(b.why_term, UINT32_MAX);
-    EXPECT_EQ(b.signal_id[0], UINT32_MAX);
-    EXPECT_EQ(b.signal_id[1], uint32_t{ECUIO_OBD2_SIG_RPM_ID});
-    EXPECT_EQ(info_of(s, 1).flags, 0u);
-    EXPECT_EQ(resolve(s, 1, profile("obd2")).why, ECUIO_CONDITION_WHY_NONE);
-}

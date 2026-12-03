@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
 
@@ -18,12 +19,16 @@ using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
 using session_operation::Beside;
+using session_operation::closing_lines;
+using session_operation::sim_kernel;
 
 const Bytes kClear = {0x14, 0xFF, 0xFF, 0xFF};
 const Bytes kObdClear = {0x04};
 const Bytes kWake = {0x10, 0x01};
 const Bytes kRead = {0x19, 0x02, 0xAF};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
+const Bytes kQuiet = {0x10, 0x82};
+const Bytes kKeep = {0x3E, 0x80};
 constexpr int64_t kMs = engine_talk_test::kMs;
 
 std::string rx_text(uint32_t i, uint32_t less = 0)
@@ -47,24 +52,22 @@ std::string ecus_of(uint32_t n, bool no_reads)
 conversation_test::Made made_of(uint32_t n, bool no_reads,
                                 const std::string& closing, uint32_t settle_ms,
                                 const char* functional = nullptr,
-                                uint32_t hold_ms = 0)
+                                uint32_t hold_ms = 0, const char* more = "")
 {
-    kernel_test::Kernel k;
+    kernel_test::Kernel k = sim_kernel();
     if (functional != nullptr) {
         k.functional = functional;
     }
-    k.blob.resize(2000);
-    (void)ecuio_sim_kernel_image(k.blob.data(), 2000);
     k.plan_extra =
-        R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
-        R"(, "closing": )" + closing +
-        (hold_ms == 0 ? std::string()
-                      : R"(, "closing_hold_ms": )" + std::to_string(hold_ms));
-    conversation_test::Made m = session_operation::made();
+        more + (closing.empty()
+                    ? std::string()
+                    : R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
+                          R"(, "closing": )" + closing +
+                          (hold_ms == 0 ? std::string()
+                                        : R"(, "closing_hold_ms": )" +
+                                              std::to_string(hold_ms)));
+    conversation_test::Made m = session_operation::kernel_made(k);
     m.ecus = ecus_of(n, no_reads);
-    m.operations = k.json();
-    m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
-                    conversation_test::base64(k.blob) + "\"}";
     return m;
 }
 
@@ -78,17 +81,6 @@ ecuio_status_t begin(Bench& b)
     const ecuio_operation_request_t q = session_operation::request(
         ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
     return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
-}
-
-std::vector<std::string> closing_lines(const ecuio_session_t* s)
-{
-    std::vector<std::string> out;
-    for (uint32_t i = 0; i < s->run_lines.count; ++i) {
-        if (std::string(s->run_lines.text[i]).rfind("run closing", 0) == 0) {
-            out.emplace_back(s->run_lines.text[i]);
-        }
-    }
-    return out;
 }
 
 std::string joined(const std::vector<std::string>& lines)
@@ -127,11 +119,29 @@ int64_t left_at(const Bench& b)
     return b.s->operation->closing_left_us;
 }
 
-} // namespace
-
-TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
+int64_t s3_at(const Bench& b)
 {
-    Bench b;
+    return left_at(b) + 16000 * kMs;
+}
+
+std::string heard_of(const Beside& m)
+{
+    std::string out;
+    for (const Bytes& q : m.heard) {
+        out += q == kRead ? 'R' : q == kClear ? 'C' : q == kWake ? 'W' : '?';
+    }
+    return out;
+}
+
+bool has(const Bench& b, const std::string& text)
+{
+    return joined(closing_lines(b.s)).find(text) != std::string::npos;
+}
+
+CASE_ROWS(all_modules, Bench);
+
+CASE_ROW(all_modules, an_all_modules_clear_reaches_every_module_in_turn, b)
+{
     b.node.s.kernel.on = true;
     b.beside.resize(16);
     for (Beside& m : b.beside) {
@@ -147,40 +157,40 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
         a->frames = {Bytes{0x7F, 0x14, 0x21}};
         return true;
     };
-    b.script = [&b](const Bytes& q, size_t, Answer*) {
-        return q == kWake && left_at(b) != 0 && b.now - left_at(b) < 6600 * kMs;
-    };
+    b.restart_ms = 6600;
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(16, true, kEvery, 30000)));
     ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     EXPECT_STREQ(v.words, "");
+    EXPECT_FALSE(b.beside_live_in_silence());
     const std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 18u) << joined(lines);
-    EXPECT_EQ(lines[0], "run closing  7E8  04  sent to every module");
+    ASSERT_EQ(lines.size(), 35u) << joined(lines);
+    EXPECT_EQ(lines[0],
+              "run closing  7E8  19 02 AF  before the clear: no codes");
+    EXPECT_EQ(lines[1],
+              "run closing  608  19 02 AF  before the clear: U0121-87");
+    EXPECT_EQ(lines[17], "run closing  7E8  04  sent to every module");
     EXPECT_NE(line_of(lines, "7E8"), "(no line)");
     ASSERT_FALSE(b.functional.empty());
     EXPECT_EQ(b.functional.back().second, kObdClear);
     const int64_t obd = b.functional_at.back();
     const Bytes reset = {0x11, 0x01};
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), reset), 0);
-    EXPECT_GE(std::count(b.sent.begin(), b.sent.end(), kWake), 1 + 6600 / 700)
-        << "the leave, then the poll back until it answers";
-    EXPECT_GE(obd - left_at(b), 6600 * kMs);
+    EXPECT_GE(std::count(b.sent.begin(), b.sent.end(), kWake), 1 + 15000 / 700)
+        << "the leave, then the poll to the S3 floor";
+    EXPECT_LT(first_at(b.beside[0], kRead), s3_at(b) + 600 * kMs)
+        << "the poll after the S3 floor";
     const auto own_clear = std::find(b.sent.begin(), b.sent.end(), kClear);
     ASSERT_NE(own_clear, b.sent.end());
     int64_t cleared = b.sent_at[own_clear - b.sent.begin()];
     EXPECT_GE(cleared, obd + 2000 * kMs);
     for (uint32_t i = 0; i < 16; ++i) {
         const Beside& m = b.beside[i];
-        EXPECT_EQ(count_of(m, reset), 0u) << i;
         EXPECT_FALSE(m.lost) << i;
-        std::vector<Bytes> heard = {kWake, kClear, kRead, kRead};
-        if (i == 0) {
-            heard.insert(heard.begin() + 1, kClear);
-        }
-        EXPECT_EQ(m.heard, heard) << i;
-        EXPECT_LT(first_at(m, kWake), obd) << i;
+        EXPECT_EQ(heard_of(m), i == 0 ? "RCCRR" : "RCRR") << i;
+        EXPECT_GE(first_at(m, kRead), s3_at(b)) << i;
+        EXPECT_LT(first_at(m, kRead), obd) << i;
         EXPECT_GT(first_at(m, kClear), cleared) << "the clears in turn " << i;
         cleared = m.heard_at[i == 0 ? 2 : 1];
         EXPECT_EQ(line_of(lines, rx_text(i)),
@@ -189,19 +199,20 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
     }
     EXPECT_LT(cleared - left_at(b), 30000 * kMs)
         << "every clear in the ceiling";
-    const auto own_read = std::find(b.sent.begin(), b.sent.end(), kRead);
+    const auto own_read = std::find(own_clear, b.sent.end(), kRead);
     ASSERT_NE(own_read, b.sent.end());
     EXPECT_GT(b.sent_at[own_read - b.sent.begin()], cleared);
     const auto own_last = std::find(b.sent.rbegin(), b.sent.rend(), kRead);
     int64_t before = b.sent_at[b.sent.rend() - own_last - 1];
     for (uint32_t i = 0; i < 16; ++i) {
         const Beside& m = b.beside[i];
-        EXPECT_GT(first_at(m, kRead), before) << "read back in turn " << i;
+        EXPECT_GT(m.heard_at[m.heard.size() - 2], before)
+            << "read back in turn " << i;
         before = m.heard_at.back();
     }
 }
 
-TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
+TEST(SessionOperationTest, OnlyThePollAndTheReadGoBetweenTheLeaveAndTheClears)
 {
     Bench b;
     b.node.s.kernel.on = true;
@@ -229,7 +240,8 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
         ASSERT_GE(first_at(m, kClear), 0);
         cleared = (std::min)(cleared, first_at(m, kClear));
     }
-    EXPECT_LT(cleared - left, 6000 * kMs) << "the ceiling isn't waited for";
+    EXPECT_GE(cleared, s3_at(b) + 2000 * kMs) << "the S3 floor, then the 04's";
+    EXPECT_LT(cleared, s3_at(b) + 3000 * kMs);
     for (size_t i = 0; i < b.functional.size(); ++i) {
         if (b.functional_at[i] > left) {
             EXPECT_EQ(b.functional[i].second, kObdClear) << i;
@@ -238,7 +250,7 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
     for (const Beside& m : b.beside) {
         for (size_t i = 0; i < m.heard.size(); ++i) {
             if (m.heard_at[i] >= left && m.heard_at[i] < cleared) {
-                EXPECT_EQ(m.heard[i], kWake) << "a request before the clears";
+                EXPECT_EQ(m.heard[i], kRead) << "a request before the clears";
             }
         }
     }
@@ -246,10 +258,11 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
     const char* const no_burst = R"([{"request": "3E 80", "every_ms": 2000}])";
     const std::string f = R"({"request": "14 FF FF FF", "functional": true})";
     const std::string closings[] = {
-        R"([{"request": "14 FF FF FF"}])", kModules, "[" + f + "]",
-        "[" + f + "," + (kModules + 1),
+        "[" + std::string(R"({"request": "04", "functional": true})") +
+            R"(, {"request": "14 FF FF FF"}])",
+        kModules, "[" + f + "]", "[" + f + "," + (kModules + 1),
         R"([{"request": "31 01 02 00"},)" + f + "]"};
-    const std::vector<Bytes> none, swept = {kClear, kRead, kRead};
+    const char* const heard[] = {"R", "RCRR", "RCRR", "RCRR", ""};
     for (int row = 0; row < 5; ++row) {
         Bench c;
         c.unsent = [row](const Bytes& q) { return row == 4 && q == kRoutine; };
@@ -260,13 +273,14 @@ TEST(SessionOperationTest, OnlyTheWakeGoesBetweenTheLeaveAndTheClears)
                              : made_of(1, false, closings[row], 0, no_burst)));
         ASSERT_EQ(begin(c), ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_EQ(c.until_ended(20000).end, ECUIO_OPERATION_END_SAVED) << row;
-        EXPECT_EQ(c.beside[0].heard, row % 4 == 0 ? none : swept) << row;
+        EXPECT_EQ(heard_of(c.beside[0]), heard[row])
+            << "every module read before a functional 04 " << row;
         EXPECT_EQ(std::count(c.sent.begin(), c.sent.end(), kClear), row < 4)
             << row;
         EXPECT_NE(c.functional.empty() ? 0 : c.functional.back().second[0],
                   0x14)
             << row;
-        EXPECT_EQ(closing_lines(c.s).size(), row == 0 ? 1u : 2u) << row;
+        EXPECT_EQ(closing_lines(c.s).size(), row == 4 ? 2u : 4u) << row;
     }
 }
 
@@ -275,37 +289,30 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
     struct Row {
         int64_t silent_ms;
         uint32_t settle_ms;
-        bool refuses_wake;
         int64_t cancel_ms;
         const char* line;
         int64_t clear_from_ms, clear_before_ms;
-        size_t wakes_least, wakes_most;
+        size_t polls_least, polls_most;
         int64_t own_silent_ms;
         uint32_t hold_ms;
         uint8_t busy;
     };
     const Row rows[] = {
-        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0, 0},
-        {20000, 0, false, 0, "clean after 1 clear", 20000, 21000, 30, 41, 0, 0,
-         0},
-        {20000, 16000, false, 0, "never answered", 16000, 17000, 25, 33, 0, 0,
-         0},
-        {0, 0, true, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 0, 0},
-        {20000, 0, false, 2000, "never answered", 15000, 17000, 3, 5, 0, 3000,
-         0},
-        {10000, 3000, false, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0, 0,
-         0},
-        {0, 0, false, 0, "clean after 1 clear", 6000, 7500, 1, 1, 6000, 0, 0},
-        {0, 0, false, 0, "clean after 1 clear", 0, 1000, 1, 1, 0, 3000, 0},
-        {10000, 3000, false, 0, "clean after 2 clears", 15000, 17000, 4, 7, 0,
-         0, 0x21},
+        {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 0, 0, 0},
+        {20000, 0, 0, "never answered", 15000, 17000, 21, 33, 0, 0, 0},
+        {0, 0, 0, "clean after 1 clear", 20000, 21000, 28, 41, 20000, 0, 0},
+        {0, 16000, 0, "(no line)", 0, 0, 0, 0, 20000, 0, 0},
+        {20000, 0, 2000, "never answered", 15000, 17000, 3, 9, 3000, 3000, 0},
+        {10000, 3000, 0, "clean after 1 clear", 15000, 17000, 4, 7, 0, 0, 0},
+        {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 6000, 0, 0},
+        {0, 0, 0, "clean after 1 clear", 15000, 17000, 21, 33, 0, 3000, 0},
+        {10000, 3000, 0, "clean after 2 clears", 15000, 17000, 4, 7, 0, 0,
+         0x21},
     };
     for (const Row& row : rows) {
         Bench b;
-        b.script = [&b, row](const Bytes& q, size_t, Answer*) {
-            return q == kWake && left_at(b) != 0 &&
-                   b.now - left_at(b) < row.own_silent_ms * kMs;
-        };
+        b.restart_ms = row.own_silent_ms;
+        b.restart_after_ms = row.line[0] == '(' ? 1000 : 0;
         b.node.s.kernel.on = true;
         b.beside.resize(1);
         b.beside[0].lost = true;
@@ -314,10 +321,6 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
             if (row.busy != 0 && q == kClear &&
                 first_at(b.beside[0], kClear) == b.now) {
                 a->frames = {Bytes{0x7F, 0x14, row.busy}};
-                return true;
-            }
-            if (row.refuses_wake && q == kWake) {
-                a->frames = {Bytes{0x7F, 0x10, 0x22}};
                 return true;
             }
             return left != 0 && b.now - left < row.silent_ms * kMs;
@@ -339,25 +342,33 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         const Beside& m = b.beside[0];
         EXPECT_EQ(line_of(closing_lines(b.s), "608"), row.line)
             << row.silent_ms << " " << row.settle_ms;
-        const size_t wakes = count_of(m, kWake);
-        EXPECT_GE(wakes, row.wakes_least)
-            << row.silent_ms << " " << row.settle_ms;
-        EXPECT_LE(wakes, row.wakes_most)
-            << row.silent_ms << " " << row.settle_ms;
-        for (size_t i = 1; i < m.heard.size(); ++i) {
-            if (m.heard[i] == kWake) {
-                EXPECT_GE(m.heard_at[i] - m.heard_at[i - 1], 500 * kMs) << i;
-            }
+        EXPECT_EQ(b.beside_live_in_silence(), row.own_silent_ms > 16000)
+            << row.own_silent_ms;
+        if (row.line[0] == '(') {
+            EXPECT_EQ(heard_of(m) + v.words,
+                      "the closing: 7E8 never came back, so no module was read "
+                      "or cleared: turn the ignition off and on, then clear "
+                      "the codes");
+            EXPECT_TRUE(has(b, "10 01  never came back: nothing read or "
+                               "cleared: 7E8 608"));
+            continue;
         }
         const int64_t clear = first_at(m, kClear) - left_at(b);
         EXPECT_GE(clear, row.clear_from_ms * kMs) << row.settle_ms;
         EXPECT_LT(clear, row.clear_before_ms * kMs) << row.settle_ms;
         size_t own_wakes = 0;
+        int64_t polled = 0;
         for (size_t i = 0; i < b.sent.size(); ++i) {
-            own_wakes += b.sent[i] == kWake && b.sent_at[i] >= left_at(b);
+            if (b.sent[i] == kWake && b.sent_at[i] >= left_at(b) &&
+                b.sent_at[i] < left_at(b) + clear) {
+                EXPECT_GE(b.sent_at[i] - polled, 500 * kMs) << i;
+                polled = b.sent_at[i];
+                ++own_wakes;
+            }
         }
-        EXPECT_GE(own_wakes, static_cast<size_t>(row.own_silent_ms / 700 + 1))
+        EXPECT_GE(own_wakes, row.polls_least)
             << "the run's own module is polled back";
+        EXPECT_LE(own_wakes, row.polls_most) << "not past the ceiling";
         const int64_t held = b.s->operation->closing_hold_from_us;
         const uint32_t hold = row.cancel_ms == 0 ? row.hold_ms : 0;
         size_t holds = 0;
@@ -393,81 +404,31 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         int unsents;
         int silent_read;
         Bytes read_lost, read_clean;
-        std::vector<Bytes> heard;
+        const char* heard;
         const char* line;
         const char* words;
     };
     const Bytes none;
-    const std::vector<Bytes> clean_once = {kWake, kClear, kRead, kRead};
-    const std::vector<Bytes> thrice = {kWake, kClear, kRead, kClear,
-                                       kRead, kClear, kRead};
+    const char* const left = "the closing: codes left on 608";
     const Row rows[] = {
-        {1,
-         false,
-         0,
-         0,
-         false,
-         0,
-         none,
-         none,
-         {kWake, kClear, kRead, kClear, kRead, kRead},
-         "clean after 2 clears",
+        {1, false, 0, 0, 0, 0, none, none, "RCRCRR", "clean after 2 clears",
          ""},
-        {0,
-         true,
-         0,
-         0,
-         false,
-         0,
-         none,
-         none,
-         {kWake, kClear, kRead, kRead, kClear, kRead, kRead},
-         "clean after 2 clears",
+        {0, true, 0, 0, 0, 0, none, none, "RCRRCRR", "clean after 2 clears",
          ""},
-        {9, false, 0, 0, false, 0, none, none, thrice, "codes left: U0121-87",
-         "the closing: codes left on 608"},
-        {9, false, 0, 0, false, 0, four, none, thrice,
-         "codes left: U0121-87 U0122-87 U0123-87 and 1 more",
-         "the closing: codes left on 608"},
-        {0,
-         false,
-         0x22,
-         1,
-         false,
-         0,
-         none,
-         none,
-         {kWake, kClear, kClear, kRead, kRead},
-         "clean after 2 clears",
+        {9, false, 0, 0, 0, 0, none, none, "RCRCRCR", "codes left: U0121-87",
+         left},
+        {9, false, 0, 0, 0, 0, four, none, "RCRCRCR",
+         "codes left: U0121-87 U0122-87 U0123-87 and 1 more", left},
+        {0, false, 0x22, 1, 0, 0, none, none, "RCCRR", "clean after 2 clears",
          ""},
-        {0, false, 0x31, 9, false, 0, none, none, clean_once,
+        {0, false, 0x31, 9, 0, 0, none, none, "RCRR",
          "no codes read back, clear refused 31", ""},
-        {0,
-         false,
-         0,
-         0,
-         1,
-         0,
-         none,
-         none,
-         {kWake, kClear, kClear, kRead, kRead},
-         "clean after 1 clear",
-         ""},
-        {0,
-         false,
-         0,
-         0,
-         9,
-         0,
-         none,
-         none,
-         {kWake, kClear, kClear, kClear},
-         "never answered",
+        {0, false, 0, 0, 1, 0, none, none, "RCCRR", "clean after 1 clear", ""},
+        {0, false, 0, 0, 9, 0, none, none, "RCCC", "never answered",
          "the closing: never answered: 608"},
-        {0, false, 0, 0, false, 0, none, stale, clean_once,
-         "clean after 1 clear", ""},
-        {0, false, 0, 0, false, 2, none, none, clean_once,
-         "cleared, not read back", "the closing: not read back: 608"},
+        {0, false, 0, 0, 0, 0, none, stale, "RCRR", "clean after 1 clear", ""},
+        {0, false, 0, 0, 0, 2, none, none, "RCRR", "cleared, not read back",
+         "the closing: not read back: 608"},
     };
     for (const Row& row : rows) {
         Bench b;
@@ -484,7 +445,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
                 a->frames = {Bytes{0x7F, 0x14, row.refusal}};
                 return true;
             }
-            if (q != kRead) {
+            if (q != kRead || count_of(m, kClear) == 0) {
                 return false;
             }
             m.lost = m.lost && row.refusals != 9;
@@ -511,26 +472,22 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
         EXPECT_STREQ(v.words, row.words) << row.line;
-        EXPECT_EQ(m.heard, row.heard) << row.line;
+        EXPECT_EQ(heard_of(m), row.heard) << row.line;
         EXPECT_EQ(line_of(closing_lines(b.s), "608"), row.line);
-        for (size_t i = 1; i < m.heard.size(); ++i) {
-            const int64_t gap = m.heard_at[i] - m.heard_at[i - 1];
-            if (m.heard[i] == kRead) {
-                EXPECT_GE(gap, 1000 * kMs) << row.line << " " << i;
-            }
-            if (m.heard[i] == kClear && m.heard[i - 1] == kClear) {
-                EXPECT_GE(gap, 500 * kMs) << row.line << " " << i;
-            }
-            if (m.heard[i] == kClear && m.heard[i - 1] == kRead) {
-                EXPECT_LT(gap, 500 * kMs) << row.line << " " << i;
-            }
+        const std::string heard = heard_of(m);
+        for (size_t i = 1; i < heard.size(); ++i) {
+            const int64_t gap = (m.heard_at[i] - m.heard_at[i - 1]) / kMs;
+            const std::string two = heard.substr(i - 1, 2);
+            EXPECT_TRUE(two == "RC" ? gap < 500
+                                    : gap >= (two == "CC" ? 500 : 1000))
+                << row.line << " " << i;
         }
     }
 }
 
-TEST(SessionOperationTest, ASilentModuleHoldsTheWakeAndTheOthersStillReadBack)
+CASE_ROW(all_modules,
+         a_silent_module_ends_alone_and_the_others_still_read_back, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(2);
     b.beside[0].lost = true;
@@ -538,6 +495,9 @@ TEST(SessionOperationTest, ASilentModuleHoldsTheWakeAndTheOthersStillReadBack)
     b.beside[1].lost = true;
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(2, false, kModules, 3000)));
     ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
+    b.e->chans[2].module_state = ECUIO_MODULE_STATE_CLOSING;
+    b.e->chans[2].session_asked = ECUIO_SESSION_EXTENDED;
+    b.e->chans[2].session_step = ECUIO_SESSION_STATE_ENTERED;
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
     EXPECT_STREQ(v.words, "the closing: never answered: 608");
@@ -547,14 +507,13 @@ TEST(SessionOperationTest, ASilentModuleHoldsTheWakeAndTheOthersStillReadBack)
     EXPECT_EQ(count_of(b.beside[0], kClear), 1u)
         << "no re-ask past the ceiling";
     const Beside& m = b.beside[1];
-    EXPECT_EQ(m.heard, (std::vector<Bytes>{kWake, kClear, kRead, kRead}));
-    EXPECT_GE(first_at(m, kClear) - left_at(b), 3000 * kMs);
+    EXPECT_EQ(heard_of(m), "RCRR");
+    EXPECT_GE(first_at(m, kClear), s3_at(b));
     EXPECT_FALSE(m.lost);
 }
 
-TEST(SessionOperationTest, AModulesRefusalOrSilenceStopsNoneOfTheRest)
+CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(7);
     b.beside[0].answer = [&b](const Bytes& q, Answer* a) {
@@ -585,15 +544,15 @@ TEST(SessionOperationTest, AModulesRefusalOrSilenceStopsNoneOfTheRest)
     const uint8_t held[3] = {0x22, 0xF1, 0x90};
     ecuio_talk_request q;
     q.pdu = held;
-    q.len = 3;
-    q.echo = 3;
+    q.len = q.echo = 3;
     ASSERT_EQ(ecuio_engine_offer_talk(b.e.get(), 6, q, b.now),
               ecuio_talk_offer::taken)
         << "a talk nobody takes leaves the channel's talk busy";
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
     const std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 9u) << joined(lines);
+    ASSERT_EQ(lines.size(), 17u) << joined(lines);
+    EXPECT_TRUE(has(b, "618  19 02 AF  before the clear: refused 11"));
     EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear");
     EXPECT_EQ(line_of(lines, "618"), "refused 22, not read back");
     EXPECT_EQ(line_of(lines, "628"), "never answered");
@@ -607,9 +566,8 @@ TEST(SessionOperationTest, AModulesRefusalOrSilenceStopsNoneOfTheRest)
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);
 }
 
-TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
+CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     b.beside.resize(3);
     for (Beside& m : b.beside) {
@@ -621,7 +579,7 @@ TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
     b.s->part_written.fetch_or(1u << 2);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
     std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 4u) << joined(lines);
+    ASSERT_EQ(lines.size(), 7u) << joined(lines);
     EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear");
     EXPECT_EQ(line_of(lines, "618"),
               "skipped: the module was left part-written");
@@ -638,10 +596,11 @@ TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
     ASSERT_EQ(begin(f), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = f.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
-    EXPECT_LT(f.now - left_at(f), 5000 * kMs) << "no ceiling waited for";
+    EXPECT_LT(f.now, s3_at(f) + 5000 * kMs) << "no ceiling waited for";
     EXPECT_STREQ(v.words, "the closing: never answered: 608");
     lines = closing_lines(f.s);
-    ASSERT_EQ(lines.size(), 2u) << joined(lines);
+    ASSERT_EQ(lines.size(), 4u) << joined(lines);
+    EXPECT_TRUE(has(f, "608  19 02 AF  before the clear: not opened"));
     EXPECT_EQ(line_of(lines, "608"),
               "skipped: it couldn't be opened for the clear");
     EXPECT_TRUE(f.beside[0].heard.empty());
@@ -665,12 +624,33 @@ TEST(SessionOperationTest, APartWrittenOrUnopenedModuleIsSkippedAlone)
     EXPECT_STREQ(w.words, "the closing: not read back: 608");
     EXPECT_EQ(line_of(closing_lines(g.s), "608"), "cleared, not read back")
         << joined(closing_lines(g.s));
-    EXPECT_EQ(count_of(g.beside[0], kRead), 0u);
+    EXPECT_EQ(count_of(g.beside[0], kRead), 1u) << "before the clear alone";
 }
 
-TEST(SessionOperationTest, EveryEndClearsTheModules)
+CASE_ROW(all_modules, every_end_closes_under_the_quiet_to_the_floor, fixture)
 {
-    for (int row = 0; row < 3; ++row) {
+    const char* const burst =
+        R"([{"request": "10 82", "every_ms": 100, "for_ms": 300},)"
+        R"( {"request": "3E 80", "every_ms": 2000}])";
+    const char* const routine = R"([{"request": "31 01 02 00"}])";
+    enum class end {
+        saved,
+        cancel_first,
+        cancel_closing,
+        cancel_burst,
+        refused,
+        no_closing,
+        slow_leave,
+        cancel_settle
+    };
+    const end rows[] = {end::cancel_first, end::cancel_closing, end::saved,
+                        end::cancel_burst, end::refused,        end::no_closing,
+                        end::slow_leave,   end::cancel_settle};
+    const std::vector<Bytes> plan = {kWake, kRead, kClear, kObdClear, kRoutine};
+    for (const end row : rows) {
+        const bool clears =
+            row == end::cancel_first || row == end::cancel_closing;
+        const int at = static_cast<int>(row);
         Bench b;
         b.node.s.kernel.on = true;
         b.beside.resize(2);
@@ -678,37 +658,114 @@ TEST(SessionOperationTest, EveryEndClearsTheModules)
             m.no_reads = true;
             m.lost = true;
         }
-        ASSERT_NO_FATAL_FAILURE(b.start(made_of(2, true, kEvery, 5000)));
+        b.now = row == end::no_closing ? 20000 * kMs : 0;
+        b.functional_a_step_late = row == end::cancel_burst;
+        b.script = [row](const Bytes& q, size_t, Answer* a) {
+            if (row == end::refused && q == Bytes{0x10, 0x02}) {
+                a->frames = {Bytes{0x7F, 0x10, 0x22}};
+            } else if (row == end::slow_leave && q == kRoutine) {
+                a->frames = {Bytes{0x7F, 0x31, 0x78},
+                             Bytes{0x71, 0x01, 0x02, 0x00}};
+                a->pending_us = 3000 * kMs;
+            } else if (row == end::slow_leave && q == kWake) {
+                a->frames = {Bytes{0x7F, 0x10, 0x78},
+                             Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}};
+                a->pending_us = 3000 * kMs;
+            }
+            return !a->frames.empty();
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(
+            clears
+                ? made_of(2, true, kEvery, 5000)
+                : made_of(2, true, row == end::no_closing ? "" : routine, 5000,
+                          burst, 0,
+                          row == end::cancel_settle ? R"(, "settle_ms": 3000)"
+                                                    : "")));
         ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
-        if (row == 1) {
+        if (row == end::cancel_first) {
             ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         }
-        if (row == 2) {
+        if (row == end::cancel_closing) {
             for (int i = 0; i < 20000 && left_at(b) == 0; ++i) {
                 b.pass();
             }
             ASSERT_NE(left_at(b), 0);
             (void)ecuio_session_operation_cancel(b.s);
         }
+        int64_t canceled = INT64_MAX;
+        if (row == end::cancel_burst || row == end::no_closing) {
+            for (int i = 0;
+                 i < 200 && !(row == end::cancel_burst ? b.e->aside_due
+                                                       : !b.functional.empty());
+                 ++i) {
+                b.pass();
+            }
+            ASSERT_FALSE(row == end::no_closing && b.functional.empty());
+            ASSERT_FALSE(row == end::cancel_burst && !b.e->aside_due);
+            canceled = b.now;
+            ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
+        if (row == end::cancel_settle) {
+            const ecuio_operation::session_run& o = *b.s->operation;
+            for (int i = 0; i < 400 && o.pause_until_us <= b.now + 1000 * kMs;
+                 ++i) {
+                b.pass();
+            }
+            ASSERT_GT(o.pause_until_us, b.now) << "inside the settle";
+            ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
         const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_EQ(v.end, row == 0   ? ECUIO_OPERATION_END_SAVED
-                         : row == 1 ? ECUIO_OPERATION_END_CANCELED
-                                    : v.end)
-            << row << ": " << v.words;
+        if (row == end::saved || row == end::slow_leave) {
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        } else if (row != end::cancel_closing) {
+            EXPECT_EQ(v.end, row == end::refused ? ECUIO_OPERATION_END_REFUSED
+                                                 : ECUIO_OPERATION_END_CANCELED)
+                << at << ": " << v.words;
+        }
+        const int64_t s3 = s3_at(b);
+        const int64_t after = (std::max)(s3, b.now) + 2000 * kMs;
+        for (int i = 0; i < 20000 && b.now < after; ++i) {
+            b.pass();
+        }
+        const size_t wake = static_cast<size_t>(
+            std::find(b.sent.begin(), b.sent.end(), kWake) - b.sent.begin());
+        size_t late = 0;
+        for (size_t i = 0; i < b.functional.size(); ++i) {
+            const Bytes& q = b.functional[i].second;
+            late += b.functional_at[i] > canceled && q == kQuiet ? 1u : 0u;
+            EXPECT_FALSE(b.functional_after[i] > wake && q == kKeep)
+                << "the keep-alive stops at the run's 10 01 " << at;
+            EXPECT_FALSE(b.functional_after_leave[i] &&
+                         (q == kQuiet || q == kKeep))
+                << "nothing functional of the run's on the wire after the "
+                   "leave "
+                << at;
+        }
+        EXPECT_LE(late, row == end::cancel_burst ? 1u : 0u)
+            << "the burst ends at the cancel, the one queued before it "
+               "written "
+            << at;
+        bool back = false;
+        for (size_t i = 0; i < b.sent.size(); ++i) {
+            const bool held = b.sent_at[i] >= left_at(b) && b.sent_at[i] < s3;
+            EXPECT_TRUE(!held || std::find(plan.begin(), plan.end(),
+                                           b.sent[i]) != plan.end())
+                << "nothing but the plan's own before the floor " << at;
+            back = back ||
+                   (b.sent_at[i] >= s3 && b.sent[i] == engine_talk_test::kRow);
+        }
+        EXPECT_TRUE(back) << "the engine's rotation after the floor " << at;
         for (const Beside& m : b.beside) {
-            EXPECT_FALSE(m.lost) << row;
-            EXPECT_EQ(count_of(m, kClear), 1u) << row;
-            EXPECT_EQ(count_of(m, kRead), 2u) << row;
+            EXPECT_EQ(m.lost, !clears) << at;
+            EXPECT_EQ(count_of(m, kClear), clears ? 1u : 0u) << at;
+            EXPECT_EQ(count_of(m, kRead), clears ? 2u : 0u)
+                << "no read before the clear " << at;
         }
     }
 }
 
-/* The setup marks a module that reads false: no identification, no
- * diagnostics, and the worker's take leaves it closed whatever reads the
- * table or the probe found; a signal-less module beside it reads as any */
-TEST(SessionOperationTest, AModuleThatReadsFalseIsNeitherAskedNorOpened)
+CASE_ROW(all_modules, a_module_that_reads_false_is_neither_asked_nor_opened, b)
 {
-    Bench b;
     b.node.s.kernel.on = true;
     conversation_test::Made m = made_of(0, false, kEvery, 0);
     m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "m0", "rx": "608", )"
@@ -719,8 +776,7 @@ TEST(SessionOperationTest, AModuleThatReadsFalseIsNeitherAskedNorOpened)
     const ecuio_signal_set_t* set = ecuio_session_signal_set(b.s);
     request_params params;
     auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
+    bool probe = false, identify = false;
     ASSERT_EQ(ecuio_build_requests(b.s, set, params, b.s->module_rx.data(),
                                    b.s->module_tx.data(), 3, e.get(), &probe,
                                    &identify),
@@ -741,26 +797,7 @@ TEST(SessionOperationTest, AModuleThatReadsFalseIsNeitherAskedNorOpened)
     }
 }
 
-/* A module the hold caught closing (its 10 01 owed) still takes its
- * clear, and the run ends */
-TEST(SessionOperationTest, AModuleCaughtClosingStillTakesItsClear)
-{
-    Bench b;
-    b.node.s.kernel.on = true;
-    b.beside.resize(1);
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, kModules, 0)));
-    ASSERT_EQ(begin(b), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_engine_channel& ch = b.e->chans[1];
-    ch.module_state = ECUIO_MODULE_STATE_CLOSING;
-    ch.session_asked = ECUIO_SESSION_EXTENDED;
-    ch.session_step = ECUIO_SESSION_STATE_ENTERED;
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
-    EXPECT_EQ(count_of(b.beside[0], kClear), 1u);
-}
-
-/* In the quiet a module in its session is due nothing, and the worker
- * isn't woken for its keep-alive either */
-TEST(SessionOperationTest, TheQuietWakesTheWorkerForNoSession)
+CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
@@ -773,3 +810,10 @@ TEST(SessionOperationTest, TheQuietWakesTheWorkerForNoSession)
     EXPECT_EQ(ecuio_engine_due(e.get(), 0, now), ECUIO_ENGINE_NONE);
     EXPECT_GT(ecuio_engine_next_event_us(e.get(), now), 0);
 }
+
+TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
+{
+    CASE_ROWS_RUN(all_modules);
+}
+
+} // namespace

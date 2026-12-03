@@ -1,27 +1,8 @@
 // File/layer: tests/test_vcan_requests.cpp | test-only, C++17, Qt-free, Linux only
 // Testing: HARNESS: SocketCanRequestTest (test_vcan)
 
+#include "case_rows.h"
 #include "test_vcan_requests_support.h"
-
-/* Identification's replies span frames (the VIN's 20 bytes: a First
- * Frame and two Consecutive Frames): the kernel's ISO-TP sends the rest
- * only after core's Flow Control */
-TEST_F(SocketCanRequestTest, IdentificationReadsTheVinAcrossFrames)
-{
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&probe=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_report(
-        ecuio_session_get_channel_identity, s.get(), id,
-        [](const auto& x) { return (x.flags & ECUIO_IDENTITY_COMPLETE) != 0; },
-        8000ms));
-    ASSERT_GT(id.items, 0u);
-    EXPECT_EQ(id.list[0].request[0], 0x09);
-    EXPECT_EQ(id.list[0].request[1], 0x02);
-    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_STREQ(id.list[0].text, fake_ecu::kVin);
-}
 
 /* ADR-0065 section 3: a session on a set that derives more requests than
  * a rotation holds says so, puts nothing on the bus until a focus picks
@@ -455,11 +436,30 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(asked.size(), before) << "nothing was asked to end it";
 }
 
-/* The start's probe (request_probe.h) on the bus: the engine ECU answers
- * the functional 01 00 on a socket of the probe's own, so a set that
- * doesn't declare it gains it as a module, open for RANGE; ?filter=
- * joins nothing */
-TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)
+namespace {
+
+CASE_ROWS(undeclared_answerer, case_rows::None);
+
+CASE_ROW(undeclared_answerer, identification_reads_the_vin_across_frames,
+         no_fixture)
+{
+    vcan_bus::Ecu ecu;
+    Session s("?profile=obd2&probe=0&diagnose=0");
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    ecuio_channel_identity_t id{};
+    ASSERT_TRUE(wait_report(
+        ecuio_session_get_channel_identity, s.get(), id,
+        [](const auto& x) { return (x.flags & ECUIO_IDENTITY_COMPLETE) != 0; },
+        8000ms));
+    ASSERT_GT(id.items, 0u);
+    EXPECT_EQ(id.list[0].request[0], 0x09);
+    EXPECT_EQ(id.list[0].request[1], 0x02);
+    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
+    EXPECT_STREQ(id.list[0].text, fake_ecu::kVin);
+}
+
+CASE_ROW(undeclared_answerer, an_undeclared_answerer_joins_the_table,
+         no_fixture)
 {
     vcan_bus::Ecu engine;
     ASSERT_TRUE(engine.ok());
@@ -483,4 +483,11 @@ TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(f.get(), &info), ECUIO_OK);
     EXPECT_EQ(info.module_count, 1u);
+}
+
+} // namespace
+
+TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)
+{
+    CASE_ROWS_RUN(undeclared_answerer);
 }

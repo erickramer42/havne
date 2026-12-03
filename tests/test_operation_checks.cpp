@@ -1,5 +1,6 @@
 #include "../core/src/operation_checks.h"
 #include "../core/src/request_talk.h"
+#include "case_rows.h"
 
 #include <gtest/gtest.h>
 
@@ -115,9 +116,10 @@ TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsThreeRequestsAlone)
         << "a session request is never the guest's";
 }
 
-TEST(OperationChecksTest, TheEngineModuleIsAskedBeforeTheTarget)
+CASE_ROWS(engine_module, checks);
+
+CASE_ROW(engine_module, the_engine_module_is_asked_before_the_target, k)
 {
-    checks k;
     check_begin(k, 3, 1, false);
     EXPECT_EQ(next_of(k), std::make_pair(3u, uint8_t{0x0C}));
     check_silence(k);
@@ -143,9 +145,8 @@ TEST(OperationChecksTest, TheTargetAloneWhenItIsTheEngineModule)
     }
 }
 
-TEST(OperationChecksTest, AnyEngineSpeedAboveZeroIsRunning)
+CASE_ROW(engine_module, any_engine_speed_above_zero_is_running, k)
 {
-    checks k;
     check_begin(k, UINT32_MAX, 0, false);
     reply(k, {0x41, 0x0C, 0x00, 0x01});
     EXPECT_EQ(k.result, check_end::engine_running);
@@ -159,9 +160,8 @@ TEST(OperationChecksTest, AnyEngineSpeedAboveZeroIsRunning)
     EXPECT_EQ(k.kmh, 1u);
 }
 
-TEST(OperationChecksTest, AnAnswerOfTheWrongShapeIsNoReading)
+CASE_ROW(engine_module, an_answer_of_the_wrong_shape_is_no_reading, k)
 {
-    checks k;
     check_begin(k, UINT32_MAX, 0, false);
     reply(k, {0x41, 0x0C, 0x05});
     EXPECT_FALSE(k.has_rpm);
@@ -171,9 +171,8 @@ TEST(OperationChecksTest, AnAnswerOfTheWrongShapeIsNoReading)
     EXPECT_EQ(k.result, check_end::none);
 }
 
-TEST(OperationChecksTest, TheEcusVoltageIsAskedOnlyWhereItIsListed)
+CASE_ROW(engine_module, the_ecus_voltage_is_asked_only_where_it_is_listed, k)
 {
-    checks k;
     check_begin(k, 2, 0, true);
     reply(k, {0x41, 0x0C, 0x00, 0x00});
     reply(k, {0x41, 0x0D, 0x00});
@@ -189,9 +188,8 @@ TEST(OperationChecksTest, TheEcusVoltageIsAskedOnlyWhereItIsListed)
     EXPECT_EQ(next_of(k).second, 0xFF);
 }
 
-TEST(OperationChecksTest, AVoltageUnansweredAsksTheNextModulesList)
+CASE_ROW(engine_module, a_voltage_unanswered_asks_the_next_modules_list, k)
 {
-    checks k;
     check_begin(k, 2, 0, true);
     reply(k, {0x41, 0x0C, 0x00, 0x00});
     reply(k, {0x41, 0x0D, 0x00});
@@ -202,6 +200,11 @@ TEST(OperationChecksTest, AVoltageUnansweredAsksTheNextModulesList)
     check_silence(k);
     EXPECT_EQ(next_of(k).second, 0xFF);
     EXPECT_FALSE(k.has_volts);
+}
+
+TEST(OperationChecksTest, TheEngineModuleIsAskedBeforeTheTarget)
+{
+    CASE_ROWS_RUN(engine_module);
 }
 
 } // namespace

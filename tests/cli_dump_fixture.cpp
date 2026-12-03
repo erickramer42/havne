@@ -91,7 +91,7 @@ int main(int argc, char** argv)
     const std::string plain =
         session_operation::made({}, session_operation::one_frame_plan()).json();
     bool ok = write_text(argv[1], plain) &&
-              write_text(argv[2], kernel_package()) &&
+              write_text(argv[2], kernel_package(nullptr, "")) &&
               write_text(argv[3], kernel_package(nullptr, nullptr, true));
     if (argc == 6) {
         ok = ok && write_text(argv[4], kernel_package("16384")) &&

@@ -1636,3 +1636,10 @@ plugin carries"). Core checks only a page's envelope; its cells are the
 reading rules of "the layout file" above, in the app and in `havne-cli
 layout check`. A page added from a plugin is the user's copy, and its
 gauges bind by their references as any cell's do.
+
+Note of 2026-12-01: the cases this record names were folded into fewer
+cases, each old case a block of the new one under its own trace:
+`Obd2SetTest.EveryValueTheFakesAnswerIsInsideItsDefsRange` is part of
+`Obd2TableTest.EveryObd2DefMatchesItsRow`;
+`CoreTest.MockDriveCycleEveryTickRoundTripsThroughTheMockSet` is part of
+`CoreTest.MockDriveCycleSignalsStayPhysical`.

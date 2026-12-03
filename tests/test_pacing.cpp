@@ -75,54 +75,6 @@ pacing::bench_config one_pid(pacing::adapter kind)
 
 } // namespace
 
-/* The draw is the simulated car's: AS241's inverse at known points, and
- * each module's generator its own, so one module's draws don't move
- * with another's */
-TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
-{
-    EXPECT_DOUBLE_EQ(pacing::inverse_normal(0.5), 0.0);
-    EXPECT_NEAR(pacing::inverse_normal(0.75), 0.6744897501960817, 1e-14);
-    EXPECT_NEAR(pacing::inverse_normal(0.9), 1.2815515655446004, 1e-14);
-    EXPECT_NEAR(pacing::inverse_normal(0.975), 1.959963984540054, 1e-14);
-    EXPECT_NEAR(pacing::inverse_normal(0.99), 2.326347874040841, 1e-14);
-    EXPECT_NEAR(pacing::inverse_normal(1e-10), -6.361340902404056, 1e-12);
-    EXPECT_NEAR(pacing::inverse_normal(1e-300), -37.0471, 1e-3);
-
-    const pacing::sim_timing t = car_idle();
-    auto a = pacing::sim_timing_rng(t.seed, 0x7E8);
-    auto b = pacing::sim_timing_rng(t.seed, 0x7E8);
-    auto other = pacing::sim_timing_rng(t.seed, 0x7E9);
-    const int64_t first = pacing::sim_timing_draw(t, a);
-    EXPECT_EQ(first, pacing::sim_timing_draw(t, b));
-    EXPECT_NE(first, pacing::sim_timing_draw(t, other));
-
-    /* The draws' median and 99th percentile are the timing's */
-    std::vector<int64_t> d;
-    auto rng = pacing::sim_timing_rng(t.seed, 0x7E8);
-    for (int i = 0; i < 20000; ++i) {
-        d.push_back(pacing::sim_timing_draw(t, rng));
-    }
-    std::sort(d.begin(), d.end());
-    EXPECT_NEAR(static_cast<double>(d[10000]), 3460.0, 3460.0 * 0.03);
-    EXPECT_NEAR(static_cast<double>(d[19800]), 10930.0, 10930.0 * 0.06);
-
-    pacing::sim_timing none;
-    auto r = pacing::sim_timing_rng(none.seed, 0x7E8);
-    EXPECT_EQ(pacing::sim_timing_draw(none, r), 0);
-
-    /* A P99 far above its P50 reaches the 60 s cap (z past about 2.6,
-     * about 1 draw in 200) and never passes it, as the simulated car's */
-    pacing::sim_timing wide;
-    wide.p50_us = 1;
-    wide.p99_us = 10000000;
-    auto w = pacing::sim_timing_rng(wide.seed, 0x7E8);
-    int64_t most = 0;
-    for (int i = 0; i < 20000; ++i) {
-        most = std::max(most, pacing::sim_timing_draw(wide, w));
-    }
-    EXPECT_EQ(most, 60000000);
-}
-
 pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
 {
     pacing::bench_config cfg = one_pid(pacing::adapter::elm327);
@@ -354,143 +306,167 @@ TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
     EXPECT_GE(r.timeouts + 1, r.lost);
 }
 
-/* The hold's prediction for D11's shape, the model's alone: no car run
- * has measured it. With the hold on the second module loses next to
- * nothing, and the engine ECU's rate falls to about two thirds of the
- * run without it, as each segmented reply waits out the other's */
 TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
 {
-    const TwoDids profile;
-    pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-    cfg.profile = TwoDids::kName;
-    cfg.picks.clear();
-    cfg.seconds = 60;
-    cfg.model.lost_under_segments = true;
-    const pacing::bench_result held = run(cfg);
-    cfg.model.hold = false;
-    const pacing::bench_result plain = run(cfg);
-    EXPECT_EQ(held.lost, 0u);
-    EXPECT_GT(static_cast<double>(held.answered[1]),
-              0.99 * static_cast<double>(held.asked[1]));
-    const double kept = static_cast<double>(held.answered[0]) /
-                        static_cast<double>(plain.answered[0]);
-    EXPECT_GT(kept, 0.55);
-    EXPECT_LT(kept, 0.75);
-}
+    {
+        SCOPED_TRACE("the holds prediction for two modules through the vx");
+        const TwoDids profile;
+        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+        cfg.profile = TwoDids::kName;
+        cfg.picks.clear();
+        cfg.seconds = 60;
+        cfg.model.lost_under_segments = true;
+        const pacing::bench_result held = run(cfg);
+        cfg.model.hold = false;
+        const pacing::bench_result plain = run(cfg);
+        EXPECT_EQ(held.lost, 0u);
+        EXPECT_GT(static_cast<double>(held.answered[1]),
+                  0.99 * static_cast<double>(held.asked[1]));
+        const double kept = static_cast<double>(held.answered[0]) /
+                            static_cast<double>(plain.answered[0]);
+        EXPECT_GT(kept, 0.55);
+        EXPECT_LT(kept, 0.75);
+    }
+    {
+        SCOPED_TRACE("the hold takes turns between two modules");
+        const TwoDids profile;
+        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+        cfg.profile = TwoDids::kName;
+        cfg.picks.clear();
+        cfg.seconds = 60;
+        cfg.model.lost_under_segments = true;
+        const pacing::bench_result held = run(cfg);
+        cfg.model.hold = false;
+        const pacing::bench_result plain = run(cfg);
+        EXPECT_EQ(held.lost, 0u);
+        EXPECT_GE(static_cast<double>(held.answered[1]),
+                  4.0 * static_cast<double>(plain.answered[1]))
+            << held.answered[1] << " held, " << plain.answered[1]
+            << " with ?hold=0";
 
-/* The hold's rules on the bench, D11's shape with lost_under_segments on:
- * no channel asks while another's segmented request is out, and a
- * segmented request waits out the other's Single Frame, so no reply is
- * lost (the first ask too: its def's 10 bytes take two frames).
- * The second module is answered at least 4x as often as with ?hold=0,
- * and the Single Frame module goes first at each segmented exchange's
- * end, so both are asked in every second */
-TEST(PacingTest, TheHoldTakesTurnsBetweenTwoModules)
-{
-    const TwoDids profile;
-    pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-    cfg.profile = TwoDids::kName;
-    cfg.picks.clear();
-    cfg.seconds = 60;
-    cfg.model.lost_under_segments = true;
-    const pacing::bench_result held = run(cfg);
-    cfg.model.hold = false;
-    const pacing::bench_result plain = run(cfg);
-    EXPECT_EQ(held.lost, 0u);
-    EXPECT_GE(static_cast<double>(held.answered[1]),
-              4.0 * static_cast<double>(plain.answered[1]))
-        << held.answered[1] << " held, " << plain.answered[1]
-        << " with ?hold=0";
-
-    ASSERT_EQ(held.sent_chan.size(), held.sent_us.size());
-    ASSERT_FALSE(held.sent_us.empty());
-    const int64_t from = held.sent_us.front();
-    std::vector<uint32_t> asked(static_cast<size_t>(cfg.seconds), 0u);
-    for (size_t i = 0; i < held.sent_us.size(); ++i) {
-        const auto s = static_cast<size_t>((held.sent_us[i] - from) / 1000000);
-        if (s < asked.size()) {
-            asked[s] |= 1u << held.sent_chan[i];
+        ASSERT_EQ(held.sent_chan.size(), held.sent_us.size());
+        ASSERT_FALSE(held.sent_us.empty());
+        const int64_t from = held.sent_us.front();
+        std::vector<uint32_t> asked(static_cast<size_t>(cfg.seconds), 0u);
+        for (size_t i = 0; i < held.sent_us.size(); ++i) {
+            const auto s =
+                static_cast<size_t>((held.sent_us[i] - from) / 1000000);
+            if (s < asked.size()) {
+                asked[s] |= 1u << held.sent_chan[i];
+            }
+        }
+        for (size_t s = 0; s + 1 < asked.size(); ++s) {
+            EXPECT_EQ(asked[s], 3u) << "second " << s;
         }
     }
-    /* the last second may end before the run's */
-    for (size_t s = 0; s + 1 < asked.size(); ++s) {
-        EXPECT_EQ(asked[s], 3u) << "second " << s;
-    }
 }
 
-/* Without a segmented reply the hold changes nothing: two modules'
- * one-frame DIDs, identification and diagnostics off (the VIN's reply is
- * segmented), lost_under_segments on. The run is the one with ?hold=0
- * and nothing is lost; a reply not seen yet counted segmented would hold
- * the first asks */
-TEST(PacingTest, TheHoldChangesNothingWithoutASegmentedReply)
-{
-    const TwoModules profile;
-    pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-    cfg.profile = TwoModules::kName;
-    cfg.params.identify = false;
-    cfg.params.diagnose = false;
-    cfg.picks.clear();
-    cfg.model.lost_under_segments = true;
-    const pacing::bench_result held = run(cfg);
-    cfg.model.hold = false;
-    const pacing::bench_result plain = run(cfg);
-    ASSERT_GT(held.sent_us.size(), 1000u);
-    EXPECT_EQ(held.sent_us, plain.sent_us);
-    EXPECT_EQ(held.sent_chan, plain.sent_chan);
-    EXPECT_EQ(held.lost + plain.lost, 0u);
-    EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-}
-
-/* The J2534 model's pass is the worker's (j2534_hold_pass), the hold on by
- * default: while the engine ECU's three-frame reply is out the other
- * module isn't asked, so two modules ask fewer requests a second than
- * with ?hold=0, and nothing times out either way */
 TEST(PacingTest, J2534TakesTurnsAroundALongReplyByDefault)
 {
-    const TwoModulesOneLong profile;
-    pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-    cfg.profile = TwoModulesOneLong::kName;
-    cfg.params.identify = false;
-    cfg.params.diagnose = false;
-    cfg.picks.clear();
-    const pacing::bench_result held = run(cfg);
-    cfg.model.hold = false;
-    const pacing::bench_result plain = run(cfg);
-    const cli::SummaryFigures f = cli::summary_figures(held.tally, {});
-    EXPECT_EQ(f.signals, 4u);
-    EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-    ASSERT_GT(plain.requests_per_s(), 0.0);
-    EXPECT_LT(held.requests_per_s(), 0.75 * plain.requests_per_s())
-        << held.requests_per_s() << " held, " << plain.requests_per_s()
-        << " with ?hold=0";
+    {
+        SCOPED_TRACE("the hold changes nothing without a segmented reply");
+        const TwoModules profile;
+        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+        cfg.profile = TwoModules::kName;
+        cfg.params.identify = false;
+        cfg.params.diagnose = false;
+        cfg.picks.clear();
+        cfg.model.lost_under_segments = true;
+        const pacing::bench_result held = run(cfg);
+        cfg.model.hold = false;
+        const pacing::bench_result plain = run(cfg);
+        ASSERT_GT(held.sent_us.size(), 1000u);
+        EXPECT_EQ(held.sent_us, plain.sent_us);
+        EXPECT_EQ(held.sent_chan, plain.sent_chan);
+        EXPECT_EQ(held.lost + plain.lost, 0u);
+        EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
+    }
+    {
+        SCOPED_TRACE("j2534 takes turns around a long reply by default");
+        const TwoModulesOneLong profile;
+        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+        cfg.profile = TwoModulesOneLong::kName;
+        cfg.params.identify = false;
+        cfg.params.diagnose = false;
+        cfg.picks.clear();
+        const pacing::bench_result held = run(cfg);
+        cfg.model.hold = false;
+        const pacing::bench_result plain = run(cfg);
+        const cli::SummaryFigures f = cli::summary_figures(held.tally, {});
+        EXPECT_EQ(f.signals, 4u);
+        EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
+        ASSERT_GT(plain.requests_per_s(), 0.0);
+        EXPECT_LT(held.requests_per_s(), 0.75 * plain.requests_per_s())
+            << held.requests_per_s() << " held, " << plain.requests_per_s()
+            << " with ?hold=0";
+    }
 }
 
-/* The draw's fixed vectors, pinned on both sides (SimTimingTest pins the
- * same five in the simulated car): seed 1, the module on 0x7E8, P50
- * 3,460 us and P99 10,930 us */
-TEST(PacingTest, TheDrawsFixedVectors)
+TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
 {
-    const pacing::sim_timing t = car_idle();
-    auto rng = pacing::sim_timing_rng(1, 0x7E8);
-    std::vector<int64_t> got;
-    for (int i = 0; i < 5; ++i) {
-        got.push_back(pacing::sim_timing_draw(t, rng));
-    }
-    EXPECT_EQ(got, (std::vector<int64_t>{6352, 6622, 2326, 1854, 2248}));
+    {
+        SCOPED_TRACE("the draw is the simulated cars own");
+        EXPECT_DOUBLE_EQ(pacing::inverse_normal(0.5), 0.0);
+        EXPECT_NEAR(pacing::inverse_normal(0.75), 0.6744897501960817, 1e-14);
+        EXPECT_NEAR(pacing::inverse_normal(0.9), 1.2815515655446004, 1e-14);
+        EXPECT_NEAR(pacing::inverse_normal(0.975), 1.959963984540054, 1e-14);
+        EXPECT_NEAR(pacing::inverse_normal(0.99), 2.326347874040841, 1e-14);
+        EXPECT_NEAR(pacing::inverse_normal(1e-10), -6.361340902404056, 1e-12);
+        EXPECT_NEAR(pacing::inverse_normal(1e-300), -37.0471, 1e-3);
 
-    /* another module's generator, and another seed */
-    const auto five = [&t](uint64_t seed, uint32_t reply_id) {
-        auto g = pacing::sim_timing_rng(seed, reply_id);
-        std::vector<int64_t> v;
-        for (int i = 0; i < 5; ++i) {
-            v.push_back(pacing::sim_timing_draw(t, g));
+        const pacing::sim_timing t = car_idle();
+        auto a = pacing::sim_timing_rng(t.seed, 0x7E8);
+        auto b = pacing::sim_timing_rng(t.seed, 0x7E8);
+        auto other = pacing::sim_timing_rng(t.seed, 0x7E9);
+        const int64_t first = pacing::sim_timing_draw(t, a);
+        EXPECT_EQ(first, pacing::sim_timing_draw(t, b));
+        EXPECT_NE(first, pacing::sim_timing_draw(t, other));
+
+        std::vector<int64_t> d;
+        auto rng = pacing::sim_timing_rng(t.seed, 0x7E8);
+        for (int i = 0; i < 20000; ++i) {
+            d.push_back(pacing::sim_timing_draw(t, rng));
         }
-        return v;
-    };
-    EXPECT_EQ(five(1, 0x7E9),
-              (std::vector<int64_t>{7344, 1638, 2645, 4478, 2293}));
-    EXPECT_EQ(five(7, 0x7E8),
-              (std::vector<int64_t>{2689, 6248, 4034, 5173, 2489}));
+        std::sort(d.begin(), d.end());
+        EXPECT_NEAR(static_cast<double>(d[10000]), 3460.0, 3460.0 * 0.03);
+        EXPECT_NEAR(static_cast<double>(d[19800]), 10930.0, 10930.0 * 0.06);
+
+        pacing::sim_timing none;
+        auto r = pacing::sim_timing_rng(none.seed, 0x7E8);
+        EXPECT_EQ(pacing::sim_timing_draw(none, r), 0);
+
+        pacing::sim_timing wide;
+        wide.p50_us = 1;
+        wide.p99_us = 10000000;
+        auto w = pacing::sim_timing_rng(wide.seed, 0x7E8);
+        int64_t most = 0;
+        for (int i = 0; i < 20000; ++i) {
+            most = std::max(most, pacing::sim_timing_draw(wide, w));
+        }
+        EXPECT_EQ(most, 60000000);
+    }
+    {
+        SCOPED_TRACE("the draws fixed vectors");
+        const pacing::sim_timing t = car_idle();
+        auto rng = pacing::sim_timing_rng(1, 0x7E8);
+        std::vector<int64_t> got;
+        for (int i = 0; i < 5; ++i) {
+            got.push_back(pacing::sim_timing_draw(t, rng));
+        }
+        EXPECT_EQ(got, (std::vector<int64_t>{6352, 6622, 2326, 1854, 2248}));
+
+        const auto five = [&t](uint64_t seed, uint32_t reply_id) {
+            auto g = pacing::sim_timing_rng(seed, reply_id);
+            std::vector<int64_t> v;
+            for (int i = 0; i < 5; ++i) {
+                v.push_back(pacing::sim_timing_draw(t, g));
+            }
+            return v;
+        };
+        EXPECT_EQ(five(1, 0x7E9),
+                  (std::vector<int64_t>{7344, 1638, 2645, 4478, 2293}));
+        EXPECT_EQ(five(7, 0x7E8),
+                  (std::vector<int64_t>{2689, 6248, 4034, 5173, 2489}));
+    }
 }
 

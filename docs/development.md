@@ -325,7 +325,7 @@ the x86 DLL. Its line adds `x86 core N/N`, the cases it ran in
 needs the plain run. `--suite` takes suite names (`Bridge` for
 `BridgeTest.*`, and a single test such as `c_abi` by its whole name) and
 fails on a name that matches no test. `--changed` compares the working
-tree, untracked files included, with its merge-base with `origin/dev`
+tree, untracked files included, with its merge-base with `origin/main`
 (or a base named after it) and goes by `scripts/verify_scope.py`'s table:
 
 | What changed | What runs |
@@ -659,8 +659,10 @@ default, so a GCC or Clang warning in first-party code fails the job
 off unless the variable is set (`export HAVNE_WARNINGS_AS_ERRORS=ON`
 before the first configure, or `-DHAVNE_WARNINGS_AS_ERRORS=ON`). A
 warning that is wrong for one line gets a pragma there with the reason,
-never a flag for the whole tree. MSVC isn't gated: `scripts/verify.sh`
-prints the count per build step; keep it at 0.
+never a flag for the whole tree. MSVC fails only on an unused internal
+function (C4505 and C5245 as errors, so Windows catches what GCC's and
+Clang's `-Wunused-function` reject); `scripts/verify.sh` prints the
+warning count per build step: keep it at 0.
 
 **Formatting:** `.clang-format` (clang-format 13 or later) describes
 the house style. The tree wasn't reformatted when it was added, so

@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "dump_file_support.h"
 #include "session_flash_support.h"
 
@@ -152,11 +153,11 @@ struct HostPower {
     }
 };
 
-} // namespace
+CASE_ROWS(restore_writes, Bench);
 
-TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)
+CASE_ROW(restore_writes, a_restore_writes_the_copy_back_through_the_flashs_run,
+         b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const Bytes original = b.region(kCode, 2 * kSector);
@@ -189,10 +190,9 @@ TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)
         << j;
 }
 
-TEST(SessionRestoreTest,
-     AgainstTheCurrentCopyOnlyTheSectorsThatDifferAreWritten)
+CASE_ROW(restore_writes,
+         against_the_current_copy_only_differing_sectors_are_written, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const Bytes original = b.region(kCode, 2 * kSector);
@@ -221,9 +221,9 @@ TEST(SessionRestoreTest,
     EXPECT_EQ(image_held(b), 0u) << "a close lets the image go";
 }
 
-TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
+CASE_ROW(restore_writes, a_copy_that_isnt_the_plans_or_the_plugins_is_refused,
+         b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const Bytes original = b.region(kCode, 2 * kSector);
@@ -274,9 +274,8 @@ TEST(SessionRestoreTest, ACopyThatIsntThePlansOrThePluginsIsRefused)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, 0u);
 }
 
-TEST(SessionRestoreTest, ARawRestoreIsJudgedByItsCurrentCopy)
+CASE_ROW(restore_writes, a_raw_restore_is_judged_by_its_current_copy, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
@@ -300,9 +299,8 @@ TEST(SessionRestoreTest, ARawRestoreIsJudgedByItsCurrentCopy)
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
 
-TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)
+CASE_ROW(restore_writes, a_packed_plan_takes_a_raw_image_alone, b)
 {
-    Bench b;
     arm(b);
     Flash f = restoring_flash();
     f.images[0].extra = R"(, "dfi": "11")";
@@ -329,9 +327,8 @@ TEST(SessionRestoreTest, APackedPlanTakesARawImageAlone)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_DFI_CLAIMED, 0u);
 }
 
-TEST(SessionRestoreTest, ARawImageIsThePlansRangesEndToEnd)
+CASE_ROW(restore_writes, a_raw_image_is_the_plans_ranges_end_to_end, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const uint32_t raw = kFlags | ECUIO_OPERATION_RAW_IMAGE;
@@ -360,9 +357,8 @@ TEST(SessionRestoreTest, ARawImageIsThePlansRangesEndToEnd)
               std::string::npos);
 }
 
-TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
+CASE_ROW(restore_writes, a_restore_is_a_plan_that_declares_it, plain)
 {
-    Bench plain;
     arm(plain);
     ASSERT_NO_FATAL_FAILURE(plain.start(flash_made()));
     const std::string copy = copy_of(plain, plain.region(kCode, 2 * kSector));
@@ -392,9 +388,8 @@ TEST(SessionRestoreTest, ARestoreIsAPlanThatDeclaresIt)
     EXPECT_EQ(only.region(kCode, 2 * kSector), image);
 }
 
-TEST(SessionRestoreTest, ARestoreRunsUnderTheWritesEnvelope)
+CASE_ROW(restore_writes, a_restore_runs_under_the_writes_envelope, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const Bytes original = b.region(kCode, 2 * kSector);
@@ -438,9 +433,9 @@ TEST(SessionRestoreTest, ARestoreRunsUnderTheWritesEnvelope)
     EXPECT_EQ(b.region(kCode, 2 * kSector), original);
 }
 
-TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorIsRecoveredWithItsImage)
+CASE_ROW(restore_writes,
+         a_restore_stopped_past_the_floor_is_recovered_with_its_image, b)
 {
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -485,14 +480,14 @@ TEST(SessionRestoreTest, ARestoreStoppedPastTheFloorIsRecoveredWithItsImage)
               std::string::npos);
 }
 
-TEST(SessionRestoreTest, AFlashLeftPartWrittenIsRecoveredByTheCopyItPinned)
+CASE_ROW(restore_writes,
+         a_flash_left_part_written_is_recovered_by_the_copy_it_pinned, b)
 {
-    Bench b;
     Flash f = restoring_flash();
     f.flash_extra += R"(, "overwrite_safe": true)";
     Bytes before;
     const std::string pinned = stopped_with_copy(b, f, &before);
-    ASSERT_FALSE(HasFailure());
+    ASSERT_FALSE(::testing::Test::HasFailure());
     speak(b);
     EXPECT_EQ(recovery_flags_of(b), ECUIO_RECOVERY_COPY_PINNED);
 
@@ -517,14 +512,14 @@ TEST(SessionRestoreTest, AFlashLeftPartWrittenIsRecoveredByTheCopyItPinned)
         std::string::npos);
 }
 
-TEST(SessionRestoreTest, ARecoveryByThePinnedCopyStoppedIsRecoveredByItAgain)
+CASE_ROW(restore_writes,
+         a_recovery_by_the_pinned_copy_stopped_is_recovered_again, b)
 {
-    Bench b;
     Flash f = restoring_flash();
     f.flash_extra += R"(, "overwrite_safe": true)";
     Bytes before;
     const std::string pinned = stopped_with_copy(b, f, &before);
-    ASSERT_FALSE(HasFailure());
+    ASSERT_FALSE(::testing::Test::HasFailure());
     b.node.s.flash.dead = false;
     b.node.s.flash.blocks = 0;
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
@@ -542,12 +537,11 @@ TEST(SessionRestoreTest, ARecoveryByThePinnedCopyStoppedIsRecoveredByItAgain)
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
 }
 
-TEST(SessionRestoreTest, APlainFlashIsRecoveredByTheCopyItPinned)
+CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
 {
-    Bench b;
     Bytes before;
     const std::string pinned = stopped_with_copy(b, sim_flash(), &before);
-    ASSERT_FALSE(HasFailure());
+    ASSERT_FALSE(::testing::Test::HasFailure());
     speak(b);
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     const ecuio_operation::journal_record j = journal_record_of(b);
@@ -581,9 +575,9 @@ TEST(SessionRestoreTest, APlainFlashIsRecoveredByTheCopyItPinned)
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
 }
 
-TEST(SessionRestoreTest, AFlashThatPinnedNoCopyIsRecoveredByItsImagesAlone)
+CASE_ROW(restore_writes,
+         a_flash_that_pinned_no_copy_is_recovered_by_its_images_alone, b)
 {
-    Bench b;
     ecuio_sim_flash_faults silent;
     silent.silent = true;
     arm(b, silent);
@@ -596,4 +590,11 @@ TEST(SessionRestoreTest, AFlashThatPinnedNoCopyIsRecoveredByItsImagesAlone)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the flash pinned no copy: recover the module by sending its "
                  "images again");
+}
+
+} // namespace
+
+TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)
+{
+    CASE_ROWS_RUN(restore_writes);
 }

@@ -1,6 +1,7 @@
 // File/layer: tests/test_vcan_requests_simbus.cpp | test-only, C++17, Qt-free, Linux only
 // Testing: HARNESS: SimBusTest (test_vcan)
 
+#include "case_rows.h"
 #include "test_vcan_requests_support.h"
 
 /* ---- The simulated ECU on the bus (ADR-0046) ---- */
@@ -114,11 +115,12 @@ TEST_F(SimBusTest, AnObd2SessionReadsTheSimulatedCar)
     EXPECT_EQ(e, ECUIO_OK);
 }
 
-/* A functional session (?txid=0x7DF): the VIN, a segmented reply from
- * 0x7E8, completes because core sends its Flow Control on 0x7E0, the
- * physical request ID, where the simulated ECU waits for it (ISO 15765-4
- * section 6.3.2.1); on 0x7DF the ECU would never send the rest */
-TEST_F(SimBusTest, AFunctionalRequestsSegmentedReplyCompletes)
+namespace {
+
+CASE_ROWS(clear_clears, case_rows::None);
+
+CASE_ROW(clear_clears, a_functional_requests_segmented_reply_completes,
+         no_fixture)
 {
     Sim sim("mock://sim");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
@@ -138,9 +140,7 @@ TEST_F(SimBusTest, AFunctionalRequestsSegmentedReplyCompletes)
     EXPECT_EQ(sim.stats().unflowed, 0u) << "a reply waited for Flow Control";
 }
 
-/* A clear at the key on (0 rpm): 04 obeyed, the report read again
- * cleared */
-TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
+CASE_ROW(clear_clears, a_clear_clears_the_simulated_car, no_fixture)
 {
     Sim sim("mock://sim");
     ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
@@ -162,6 +162,13 @@ TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
         8000ms));
     fake_diagnostics::expect_cleared_report(d);
     EXPECT_EQ(sim.stats().clears, 1u);
+}
+
+} // namespace
+
+TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
+{
+    CASE_ROWS_RUN(clear_clears);
 }
 
 /* Another node on 0x7E8, the reply ID, means an ECU answers there

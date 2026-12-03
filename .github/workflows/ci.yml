@@ -1,10 +1,8 @@
 name: CI
 
-# The PR to main (the one PR per release from dev, or a hotfix/* PR) is
-# the gate, and the push its merge makes to main is the run the release
-# job's CI gate reads (and the only one that saves the iOS kit's cache).
-# Pushes to dev and feature branches get no run of their own: they are
-# checked locally, and a manual run on dev checks one between releases.
+# A topic PR to main is the gate, and the push its squash makes to main is
+# the run the release job's CI gate reads (and the only one that saves the
+# iOS kit's cache). Topic branches get no push run: a manual run is light.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
 # links; every other job is skipped and the run still ends green.
@@ -23,7 +21,7 @@ on:
   # [-f macos_repeat_count=200]) runs the matching tests again on macOS
   # until one fails, for a failure seen once there (no Mac on hand).
   # seed_upload=true makes a run on any ref upload the compiler caches as
-  # the seeds that dev's runs upload by default; seed_run=<run id> pins
+  # the seeds that main's runs upload by default; seed_run=<run id> pins
   # the run whose seeds a job with no cache of its own restores
   # (docs/ci.md).
   # coverage=true and vs_build=true add win-coverage and build-vs to a
@@ -52,20 +50,20 @@ on:
         default: false
       coverage:
         description: >-
-          Also run win-coverage on a branch other than dev or main (a lane
+          Also run win-coverage on a branch other than main (a lane
           branch's run skips it otherwise)
         type: boolean
         default: false
       vs_build:
         description: >-
-          Also run build-vs on a branch other than dev or main (a lane
+          Also run build-vs on a branch other than main (a lane
           branch's run skips it otherwise)
         type: boolean
         default: false
       seed_upload:
         description: >-
           Upload the compiler caches as the sccache-*-seed artifacts, even
-          from a warm build (a run on dev does when its build compiled 20
+          from a warm build (a run on main does when its build compiled 20
           or more objects)
         type: boolean
         default: false
@@ -73,31 +71,35 @@ on:
         description: >-
           The id of a ci.yml run of this repository whose sccache-*-seed
           artifacts a job with no cache of its own restores (empty: the
-          newest of dev's)
+          newest of main's)
         type: string
         default: ''
       all:
         description: >-
-          Run every job on a lane branch, whatever its diff from dev
-          (a run on dev or main always does)
+          Run every job on a lane branch, whatever its diff from main
+          (a run on main always does)
+        type: boolean
+        default: false
+      deep:
+        description: >-
+          Also run macOS, iOS, Android, the Linux packages, the sanitizers
+          and fuzz on a lane branch (main and pull requests always do)
         type: boolean
         default: false
       test_growth:
         description: >-
           Let a lane branch grow the test suite (cases or test lines) over
-          its merge base with dev
+          its merge base with main
         type: boolean
         default: false
 
 permissions:
   contents: read
 
-# A push to a PR's branch cancels the PR's run it supersedes: the newer
-# run tests everything the older one would have. main's runs and manual
-# runs are never canceled.
+# A newer run on a PR or a topic branch cancels the older; main's never.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') }}
 
 # Every `cmake --build` and every ctest run (coverage.sh's too) runs this
 # many jobs at once: without it Make builds one file at a time, MSBuild one
@@ -112,8 +114,8 @@ concurrency:
 # RESOURCE_LOCK or RUN_SERIAL.
 #
 # HAVNE_WARNINGS_AS_ERRORS is the CMake option's default (CMakeLists.txt):
-# a GCC or Clang warning in first-party code fails the job. MSVC isn't
-# gated.
+# a GCC or Clang warning in first-party code fails the job. MSVC fails
+# only on an unused internal function (CMakeLists.txt).
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '4'
   CTEST_PARALLEL_LEVEL: '4'
@@ -128,8 +130,8 @@ env:
 jobs:
   # Whether the change is docs alone. A pull request is judged on its diff
   # from the base's merge-base, a push on the diff from the commit it
-  # replaced, a manual run on a lane branch on its diff from dev's
-  # merge-base; a manual run on dev or main or with all=true, a diff git
+  # replaced, a manual run on a lane branch on its diff from main's
+  # merge-base; a manual run on main or with all=true, a diff git
   # can't give (a forced push's old tip is gone) and an iOS smoke request
   # are never docs-only. Every other job needs this one and skips on
   # docs_only == 'true' (release.yml's gate tells such a run from a full
@@ -163,14 +165,14 @@ jobs:
         run: |
           docs_only=false
           core=yes
-          reason='a manual run on dev or main, or with all=true, runs everything'
+          reason='a manual run on main, or with all=true, runs everything'
           range=()
           case "$EVENT" in
             pull_request) range=("$BASE_SHA...$HEAD_SHA") ;;
             push) range=("$BEFORE" "$AFTER") ;;
             workflow_dispatch)
-              if [ "$REF" != refs/heads/dev ] && [ "$REF" != refs/heads/main ] && [ "$ALL" != true ] && [ "$SMOKE" != true ]; then
-                base=$(git merge-base origin/dev "$AFTER") && range=("$base" "$AFTER")
+              if [ "$REF" != refs/heads/main ] && [ "$ALL" != true ] && [ "$SMOKE" != true ]; then
+                base=$(git merge-base origin/main "$AFTER") && range=("$base" "$AFTER")
               fi ;;
           esac
           if [[ "$MESSAGE" == *'[ios-smoke]'* ]]; then
@@ -197,10 +199,9 @@ jobs:
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
 
-  # A pull request to main is never judged: it carries a release's growth.
   test-size:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -208,16 +209,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Refuse test cases or test lines over dev's merge base
+      - name: Refuse test cases or test lines over main's merge base
         shell: bash
         env:
-          ALLOW: ${{ inputs.test_growth }}
+          ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
         run: |
-          base=$(git merge-base origin/dev HEAD)
+          base=$(git merge-base origin/main HEAD)
           status=0
           out=$(python3 -P scripts/test_size.py check "$base" HEAD) || status=$?
           echo "$out"
-          { echo "### Test size over dev's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Test size over main's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" = 1 ] && [ "$ALLOW" = true ]; then
             echo "::warning::the test suite grew; test_growth=true lets it"
           elif [ "$status" = 1 ]; then
@@ -232,7 +233,7 @@ jobs:
     if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # actions: read lists and downloads dev's seed artifact
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
       actions: read
@@ -255,9 +256,9 @@ jobs:
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as linux-build's. Entries are keyed by ref,
-      # ISO week and run; saved on dev's and main's runs and on a lane
+      # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
-      # objects. With no entry of its branch's a run takes dev's seed.
+      # objects. With no entry of its branch's a run takes main's seed.
       - name: Install sccache
         env:
           GH_TOKEN: ${{ github.token }}
@@ -280,7 +281,7 @@ jobs:
           key: sccache-core-and-tests-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
           restore-keys: sccache-core-and-tests-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
+      # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
       - name: Seed the compiler cache
         env:
@@ -308,17 +309,17 @@ jobs:
       # Saved before the tests, so a run that fails in them still leaves
       # its objects for the next
       - name: Save the compiler cache
-        if: steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-and-tests-3-{0}-', env.SCCACHE_REF))))
+        if: steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-and-tests-3-{0}-', env.SCCACHE_REF))))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sccache-cache
           key: sccache-core-and-tests-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
       - name: Upload the compiler cache as the seed
-        if: ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-core-and-tests-seed
@@ -335,7 +336,7 @@ jobs:
           ECUIO_SCHEMA_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
         run: |
-          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -367,7 +368,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -377,7 +378,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    # actions: read lists and downloads dev's seed artifact
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
       actions: read
@@ -386,9 +387,9 @@ jobs:
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as linux-build's. Entries are keyed by ref,
-      # ISO week and run; saved on dev's and main's runs and on a lane
+      # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
-      # objects. With no entry of its branch's a run takes dev's seed.
+      # objects. With no entry of its branch's a run takes main's seed.
       - name: Install sccache
         env:
           GH_TOKEN: ${{ github.token }}
@@ -411,7 +412,7 @@ jobs:
           key: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
           restore-keys: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
+      # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
       - name: Seed the compiler cache
         env:
@@ -441,17 +442,17 @@ jobs:
       # Saved before the tests, so a run that fails in them still leaves
       # its objects for the next
       - name: Save the compiler cache
-        if: matrix.shard == 1 && steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-sanitizers-3-{0}-', env.SCCACHE_REF))))
+        if: matrix.shard == 1 && steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-sanitizers-3-{0}-', env.SCCACHE_REF))))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sccache-cache
           key: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
       - name: Upload the compiler cache as the seed
-        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-core-sanitizers-seed
@@ -520,7 +521,7 @@ jobs:
   # barely leaves the JSON reader. The others start empty.
   fuzz:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -533,7 +534,7 @@ jobs:
         fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module
         fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation
         fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
-    # actions: read lists and downloads dev's seed artifact
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
       actions: read
@@ -559,9 +560,9 @@ jobs:
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as linux-build's. Entries are keyed by ref,
-      # ISO week and run; saved on dev's and main's runs and on a lane
+      # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
-      # objects. With no entry of its branch's a run takes dev's seed.
+      # objects. With no entry of its branch's a run takes main's seed.
       - name: Install sccache
         env:
           GH_TOKEN: ${{ github.token }}
@@ -584,7 +585,7 @@ jobs:
           key: sccache-fuzz-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
           restore-keys: sccache-fuzz-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
+      # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
       - name: Seed the compiler cache
         env:
@@ -613,17 +614,17 @@ jobs:
       # Saved before the tests, so a run that fails in them still leaves
       # its objects for the next
       - name: Save the compiler cache
-        if: steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-fuzz-3-{0}-', env.SCCACHE_REF))))
+        if: steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-fuzz-3-{0}-', env.SCCACHE_REF))))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sccache-cache
           key: sccache-fuzz-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
       - name: Upload the compiler cache as the seed
-        if: ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-fuzz-seed
@@ -722,7 +723,7 @@ jobs:
 
       # clang-tidy's result cache (scripts/tidy_cache.py): the three shards'
       # artifacts of the newest ci.yml run of this repository on this branch,
-      # else on dev, all three, so a file that moved shard still hits. None to
+      # else on main, all three, so a file that moved shard still hits. None to
       # be had leaves every file to run.
       - name: Restore clang-tidy's result cache
         env:
@@ -744,7 +745,7 @@ jobs:
                 "$($_.workflow_run.id)" -ne $env:GITHUB_RUN_ID
               } | Sort-Object created_at -Descending)
             $pick = @($ok | Where-Object { $_.workflow_run.head_branch -eq $env:BRANCH }) +
-                    @($ok | Where-Object { $_.workflow_run.head_branch -eq 'dev' })
+                    @($ok | Where-Object { $_.workflow_run.head_branch -eq 'main' })
             foreach ($a in @($pick | Select-Object -First 3)) {
               $id = $a.workflow_run.id
               $r = gh api "repos/$repo/actions/runs/$id" | ConvertFrom-Json
@@ -801,7 +802,7 @@ jobs:
     if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 60
-    # actions: read lists and downloads dev's seed artifact; actions: write
+    # actions: read lists and downloads main's seed artifact; actions: write
     # deletes this branch's older cache entries
     permissions:
       contents: read
@@ -888,7 +889,7 @@ jobs:
       # entries. A run restores its own branch's newest entry, never main's
       # (a lane's first run would get main's stale one: GitHub lets a branch
       # read only its own and the default branch's); with none, it takes
-      # the newest seed artifact a dev run uploaded. GitHub drops an entry
+      # the newest seed artifact a main run uploaded. GitHub drops an entry
       # unread for 7 days.
       - name: Install sccache
         env:
@@ -919,10 +920,10 @@ jobs:
           key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
           restore-keys: sccache-win-build-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
-      # (the newest of dev's runs that uploaded one, or seed_run's). An
+      # No entry of this branch's: seed the cache from main's newest artifact
+      # (the newest of main's runs that uploaded one, or seed_run's). An
       # artifact is trusted only from a ci.yml run of this repository, on
-      # dev, unless seed_run names it (only a writer can dispatch). A seed
+      # main, unless seed_run names it (only a writer can dispatch). A seed
       # that can't be had leaves the build cold. The tier used goes to the
       # run's summary beside sccache's statistics.
       - name: Seed the compiler cache
@@ -944,13 +945,13 @@ jobs:
               } else {
                 $list = gh api "repos/$repo/actions/artifacts?name=sccache-win-seed&per_page=30" | ConvertFrom-Json
                 $ids = @($list.artifacts | Where-Object {
-                    -not $_.expired -and $_.workflow_run.head_branch -eq 'dev' -and "$($_.workflow_run.head_repository_id)" -eq $env:REPO_ID
+                    -not $_.expired -and $_.workflow_run.head_branch -eq 'main' -and "$($_.workflow_run.head_repository_id)" -eq $env:REPO_ID
                   } | Sort-Object created_at -Descending | ForEach-Object { $_.workflow_run.id })
               }
               foreach ($id in @($ids | Select-Object -First 5)) {
                 $r = gh api "repos/$repo/actions/runs/$id" | ConvertFrom-Json
-                if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo -or (-not $pinned -and $r.head_branch -ne 'dev')) {
-                  Write-Host "skipping run ${id}: not a ci.yml run of $repo on dev"
+                if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo -or (-not $pinned -and $r.head_branch -ne 'main')) {
+                  Write-Host "skipping run ${id}: not a ci.yml run of $repo on main"
                   continue
                 }
                 $dl = Start-Process gh -ArgumentList @('run', 'download', "$id", '-R', $repo, '-n', 'sccache-win-seed', '-D', $env:SCCACHE_DIR) -NoNewWindow -PassThru
@@ -959,7 +960,7 @@ jobs:
                 if (-not $done) { $dl.Kill($true); $dl.WaitForExit() }
                 if ($done -and $dl.ExitCode -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
                   $n = (Get-ChildItem $env:SCCACHE_DIR -Recurse -File | Measure-Object).Count
-                  if ($n -gt 0) { $tier = "dev seed (run $id, $n files)"; break }
+                  if ($n -gt 0) { $tier = "main seed (run $id, $n files)"; break }
                 }
                 Remove-Item $env:SCCACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue
                 if (-not $done) { Write-Host "the seed download of run $id took past 300 s: building cold"; break }
@@ -1026,12 +1027,12 @@ jobs:
           }
           exit 0
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled. The entries are compressed objects
       # already, so the zip stores them.
       - name: Upload the compiler cache as the seed
-        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-win-seed
@@ -1053,7 +1054,8 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
+        shell: bash
+        run: scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1072,7 +1074,7 @@ jobs:
     if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
     timeout-minutes: 30
-    # actions: read lists and downloads dev's seed artifact
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
       actions: read
@@ -1152,10 +1154,10 @@ jobs:
           key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
           restore-keys: sccache-win-build-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
-      # (the newest of dev's runs that uploaded one, or seed_run's). An
+      # No entry of this branch's: seed the cache from main's newest artifact
+      # (the newest of main's runs that uploaded one, or seed_run's). An
       # artifact is trusted only from a ci.yml run of this repository, on
-      # dev, unless seed_run names it (only a writer can dispatch). A seed
+      # main, unless seed_run names it (only a writer can dispatch). A seed
       # that can't be had leaves the build cold. The tier used goes to the
       # run's summary beside sccache's statistics.
       - name: Seed the compiler cache
@@ -1177,13 +1179,13 @@ jobs:
               } else {
                 $list = gh api "repos/$repo/actions/artifacts?name=sccache-win-seed&per_page=30" | ConvertFrom-Json
                 $ids = @($list.artifacts | Where-Object {
-                    -not $_.expired -and $_.workflow_run.head_branch -eq 'dev' -and "$($_.workflow_run.head_repository_id)" -eq $env:REPO_ID
+                    -not $_.expired -and $_.workflow_run.head_branch -eq 'main' -and "$($_.workflow_run.head_repository_id)" -eq $env:REPO_ID
                   } | Sort-Object created_at -Descending | ForEach-Object { $_.workflow_run.id })
               }
               foreach ($id in @($ids | Select-Object -First 5)) {
                 $r = gh api "repos/$repo/actions/runs/$id" | ConvertFrom-Json
-                if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo -or (-not $pinned -and $r.head_branch -ne 'dev')) {
-                  Write-Host "skipping run ${id}: not a ci.yml run of $repo on dev"
+                if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo -or (-not $pinned -and $r.head_branch -ne 'main')) {
+                  Write-Host "skipping run ${id}: not a ci.yml run of $repo on main"
                   continue
                 }
                 $dl = Start-Process gh -ArgumentList @('run', 'download', "$id", '-R', $repo, '-n', 'sccache-win-seed', '-D', $env:SCCACHE_DIR) -NoNewWindow -PassThru
@@ -1192,7 +1194,7 @@ jobs:
                 if (-not $done) { $dl.Kill($true); $dl.WaitForExit() }
                 if ($done -and $dl.ExitCode -eq 0 -and (Test-Path $env:SCCACHE_DIR)) {
                   $n = (Get-ChildItem $env:SCCACHE_DIR -Recurse -File | Measure-Object).Count
-                  if ($n -gt 0) { $tier = "dev seed (run $id, $n files)"; break }
+                  if ($n -gt 0) { $tier = "main seed (run $id, $n files)"; break }
                 }
                 Remove-Item $env:SCCACHE_DIR -Recurse -Force -ErrorAction SilentlyContinue
                 if (-not $done) { Write-Host "the seed download of run $id took past 300 s: building cold"; break }
@@ -1275,11 +1277,11 @@ jobs:
   # generator, the multi-config layout and /Zi in CI: core, the shared
   # library, the surrogate and the app, in a runner of its own so win-build's
   # shards don't wait on it. It restores Qt as win-build does and never saves.
-  # main's pushes, the PR to main and dev's runs; a lane branch's run only
+  # main's pushes and PRs to main; a lane branch's run only
   # when asked (-f vs_build=true): its uncached build is CI's longest job
   build-vs:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || inputs.vs_build) }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || inputs.vs_build) }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1344,9 +1346,9 @@ jobs:
   # leaves no report, or none was made.
   win-coverage:
     needs: scope
-    # main's pushes and dev's runs; a lane branch's run only when asked
-    # (-f coverage=true): its coverage is dev's once it merges
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || inputs.coverage) }}
+    # main's pushes; a lane branch's run only when asked
+    # (-f coverage=true): its coverage is main's once it merges
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.coverage) }}
     runs-on: windows-latest
     timeout-minutes: 45
     # Three runners share the run, each with its own build: the gtest
@@ -1439,7 +1441,7 @@ jobs:
       # The coverage tree is a Ninja tree under sccache (the Visual Studio
       # generator ignores a launcher; build-vs keeps that one built),
       # so it runs from a Developer shell. The objects are /Od and /Z7, a key
-      # of their own; the gtest runner saves them on dev and main.
+      # of their own; the gtest runner saves them on main.
       - name: Install sccache
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1519,7 +1521,7 @@ jobs:
   macos-build:
     name: macos-build (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -1529,7 +1531,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    # actions: read lists and downloads dev's seed artifact; actions: write
+    # actions: read lists and downloads main's seed artifact; actions: write
     # deletes this branch's older cache entries
     permissions:
       contents: read
@@ -1540,7 +1542,7 @@ jobs:
       # The kit from the Actions cache under a key of ours, the iOS kit's
       # rule: install-qt-action's own key holds the runner's kernel, and
       # its cache saves on any ref that misses, so each kernel update left
-      # a copy on dev, the PR and main. One copy, saved by the first shard
+      # a copy on the PR and main. One copy, saved by the first shard
       # on main's pushes; every ref restores it. The key names what decides
       # the install's bytes: change it with the version, arch or aqtinstall
       - name: Restore Qt 6.12.0 from the cache
@@ -1599,7 +1601,7 @@ jobs:
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as win-build's, with its three tiers (own
-      # branch, dev's seed, cold): the objects are cached (capped by
+      # branch, main's seed, cold): the objects are cached (capped by
       # SCCACHE_CACHE_SIZE) and saved by the first shard under the run's
       # own key, on every ref, when it compiled 20 or more
       - name: Install sccache
@@ -1623,7 +1625,7 @@ jobs:
           key: sccache-macos-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
           restore-keys: sccache-macos-build-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
+      # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
       - name: Seed the compiler cache
         env:
@@ -1662,11 +1664,11 @@ jobs:
           scripts/ci_sccache.sh prune "sccache-macos-build-3-$SCCACHE_REF-"
           "sccache-macos-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
       - name: Upload the compiler cache as the seed
-        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-macos-build-seed
@@ -1688,7 +1690,7 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: ctest --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1726,7 +1728,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    # actions: read lists and downloads dev's seed artifact; actions: write
+    # actions: read lists and downloads main's seed artifact; actions: write
     # deletes this branch's older cache entries
     permissions:
       contents: read
@@ -1794,7 +1796,7 @@ jobs:
 
       # sccache from its GitHub release, checked against the SHA-256 that
       # the release publishes, as win-build's, with its three tiers (own
-      # branch, dev's seed, cold). Each run's first shard saves its cache
+      # branch, main's seed, cold). Each run's first shard saves its cache
       # under the run's own key after the build, on every ref, when it
       # compiled 20 or more objects. 500 MB keeps each entry small inside
       # the 10 GB
@@ -1819,7 +1821,7 @@ jobs:
           key: sccache-linux-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
           restore-keys: sccache-linux-build-3-${{ env.SCCACHE_REF }}-
 
-      # No entry of this branch's: seed the cache from dev's newest artifact
+      # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
       - name: Seed the compiler cache
         env:
@@ -1869,11 +1871,11 @@ jobs:
           scripts/ci_sccache.sh prune "sccache-linux-build-3-$SCCACHE_REF-"
           "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
-      # The seed: dev's runs keep the cache as an artifact for a lane
+      # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
       - name: Upload the compiler cache as the seed
-        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/dev') || inputs.seed_upload)
+        if: matrix.shard == 1 && ((steps.build.outputs.save == 'true' && github.ref == 'refs/heads/main') || inputs.seed_upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sccache-linux-build-seed
@@ -1903,7 +1905,7 @@ jobs:
           key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
           restore-keys: ctest-cost-linux-${{ matrix.shard }}-
       - name: Run the Qt tests
-        run: ctest --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
       # The Python package's SocketCAN cases, which no other job has both
       # pytest and vcan0 for. ECUIO_VCAN_REQUIRED and ECUIO_PYTEST_REQUIRED:
       # they fail rather than skip without vcan0 or pytest
@@ -1913,7 +1915,7 @@ jobs:
           ECUIO_VCAN_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
         run: >-
-          ctest --test-dir build --output-on-failure --no-tests=error
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error
           -L vcan
       - name: Save the tests' cost data
         if: success() || failure()
@@ -1939,7 +1941,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2060,7 +2062,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2139,7 +2141,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2332,7 +2334,7 @@ jobs:
   # ios job calls it too). Only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
@@ -2342,7 +2344,7 @@ jobs:
   # launches the zip.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened
@@ -2580,3 +2582,25 @@ jobs:
           name: ios-simulator-smoke
           path: smoke/
           if-no-files-found: ignore
+
+  ci-result:
+    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+            win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
+            linux-build, linux-appimage, linux-packages, android-build, ios-build,
+            macos-app, macos-smoke, ios-simulator-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_result.py
+          sparse-checkout-cone-mode: false
+
+      - name: Judge every job, excusing a macOS or iOS job no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result

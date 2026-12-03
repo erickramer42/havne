@@ -154,15 +154,6 @@ inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
 }
 
-inline uint64_t flash_bytes(const flash_run& r)
-{
-    uint64_t n = 0;
-    for (uint32_t i = 0; i < r.chosen; ++i) {
-        n += r.sectors[i].bytes;
-    }
-    return n;
-}
-
 inline void flash_stop(flash_run& r, flash_end e, uint8_t nrc = 0)
 {
     r.at = flash_stage::done;

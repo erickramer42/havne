@@ -3,6 +3,7 @@
 //          memory, the reader's rules and words, a vehicle's number; the
 //          file's cases are in test_security_store_file.cpp)
 
+#include "case_rows.h"
 #include "security_store.h"
 
 #include "security_store_support.h"
@@ -15,7 +16,12 @@
 
 using namespace security_store_test;
 
-TEST(SecurityStoreTest, AnEntryIsFoundByItsVehicleAddressAndLevel)
+namespace {
+
+CASE_ROWS(entry_found, case_rows::None);
+
+CASE_ROW(entry_found, an_entry_is_found_by_its_vehicle_address_and_level,
+         no_fixture)
 {
     store s;
     EXPECT_EQ(store_find(s, kCar, kRx, 0x01), nullptr);
@@ -41,33 +47,28 @@ TEST(SecurityStoreTest, AnEntryIsFoundByItsVehicleAddressAndLevel)
     EXPECT_EQ(store_find(s, kCar, kRx, 0x01)->failed, 4u);
 }
 
-/* The mark before the seed, and each end of the attempt */
-TEST(SecurityStoreTest, AnAttemptsMarkAndItsEnds)
+CASE_ROW(entry_found, an_attempts_mark_and_its_ends, no_fixture)
 {
     store_entry e = entry(kRx, 0x01, 2, kUtc);
     store_attempt_began(e, kUtc + 100);
     EXPECT_EQ(e.pending_utc, kUtc + 100);
     EXPECT_EQ(e.failed, 2u) << "nothing counted yet";
     EXPECT_EQ(e.last_utc, kUtc);
-    /* Nothing counted, no delay: as before the attempt */
     store_entry quiet = e;
     store_attempt_ended(quiet, false, false, kUtc + 101);
     EXPECT_EQ(quiet.pending_utc, 0);
     EXPECT_EQ(quiet.failed, 2u);
     EXPECT_EQ(quiet.last_utc, kUtc);
-    /* A seed's 36 or 37: the delay runs, nothing counted */
     store_entry delayed = e;
     store_attempt_ended(delayed, false, true, kUtc + 101);
     EXPECT_EQ(delayed.pending_utc, 0);
     EXPECT_EQ(delayed.failed, 2u);
     EXPECT_EQ(delayed.last_utc, kUtc + 101);
-    /* A failed key: one more, dated */
     store_entry failed = e;
     store_attempt_ended(failed, true, false, kUtc + 101);
     EXPECT_EQ(failed.pending_utc, 0);
     EXPECT_EQ(failed.failed, 3u);
     EXPECT_EQ(failed.last_utc, kUtc + 101) << "a failure's delay always runs";
-    /* The right key */
     store_unlocked(e);
     EXPECT_EQ(e.failed, 0u);
     EXPECT_EQ(e.last_utc, 0);
@@ -86,9 +87,8 @@ TEST(SecurityStoreTest, AnAttemptsMarkAndItsEnds)
     EXPECT_EQ(top.last_utc, kStoreMaxUtc);
 }
 
-/* A file that doesn't read is refused in its words at its place, never
- * taken as empty: here the store's own shape */
-TEST(SecurityStoreTest, AStoreOfAnotherShapeIsRefusedInItsWords)
+CASE_ROW(entry_found, a_store_of_another_shape_is_refused_in_its_words,
+         no_fixture)
 {
     const std::string e = kEntry;
     EXPECT_FALSE(refusal("").empty()) << "an empty file isn't an empty store";
@@ -140,9 +140,7 @@ TEST(SecurityStoreTest, AStoreOfAnotherShapeIsRefusedInItsWords)
         << "two vehicles with one address and level";
 }
 
-/* An rx has one spelling: upper-case hex with no leading zero, 1 to
- * 1FFFFFFF */
-TEST(SecurityStoreTest, AnEntrysRxIsOneSpellingOfAnId)
+CASE_ROW(entry_found, an_entrys_rx_is_one_spelling_of_an_id, no_fixture)
 {
     expect_refused({
         {entry_with("\"7E8\"", "2024"),
@@ -171,9 +169,8 @@ TEST(SecurityStoreTest, AnEntrysRxIsOneSpellingOfAnId)
     EXPECT_EQ(refusal(entry_with("\"7E8\"", "\"1\"")), "");
 }
 
-/* A level is a seed request's sub-function inside the ceiling; a count
- * and each second have the file's bounds */
-TEST(SecurityStoreTest, AnEntrysLevelCountAndSecondsHaveTheirBounds)
+CASE_ROW(entry_found, an_entrys_level_count_and_seconds_have_their_bounds,
+         no_fixture)
 {
     expect_refused({
         {entry_with("\"level\": 1,", "\"level\": 2,"),
@@ -213,9 +210,7 @@ TEST(SecurityStoreTest, AnEntrysLevelCountAndSecondsHaveTheirBounds)
     EXPECT_EQ(refusal(entry_with("\"level\": 1,", "\"level\": 125,")), "");
 }
 
-/* The reader's bounds: a list one past the store's most, a file one byte
- * past its longest, a value nested past the file's own depth */
-TEST(SecurityStoreTest, AStorePastItsBoundsIsRefused)
+CASE_ROW(entry_found, a_store_past_its_bounds_is_refused, no_fixture)
 {
     std::string list;
     for (size_t k = 0; k <= kStoreMaxEntries; ++k) {
@@ -248,8 +243,7 @@ TEST(SecurityStoreTest, AStorePastItsBoundsIsRefused)
         << "a list where a store holds a value";
 }
 
-/* A vehicle is 16 hex digits, each one written: one spelling for a number */
-TEST(SecurityStoreTest, AnEntrysVehicleIsSixteenHexDigits)
+CASE_ROW(entry_found, an_entrys_vehicle_is_sixteen_hex_digits, no_fixture)
 {
     const char* const was = "\"0123456789ABCDEF\"";
     expect_refused({
@@ -284,10 +278,7 @@ TEST(SecurityStoreTest, AnEntrysVehicleIsSixteenHexDigits)
               std::string::npos);
 }
 
-/* The number a file keeps for a vehicle is 64 bits of its identity's
- * SHA-256 (the two the standard's own examples give), and the identity's
- * text reaches no file */
-TEST(SecurityStoreTest, AVehiclesNumberIsItsIdentitysHash)
+CASE_ROW(entry_found, a_vehicles_number_is_its_identitys_hash, no_fixture)
 {
     EXPECT_EQ(store_vehicle_of("abc"), 0xBA7816BF8F01CFEAu);
     EXPECT_EQ(store_vehicle_of(""), 0xE3B0C44298FC1C14u);
@@ -304,3 +295,10 @@ TEST(SecurityStoreTest, AVehiclesNumberIsItsIdentitysHash)
     EXPECT_EQ(text.find("blue"), std::string::npos) << text;
     EXPECT_EQ(refusal(text), "") << "and what it writes reads";
 }
+
+TEST(SecurityStoreTest, AnEntryIsFoundByItsVehicleAddressAndLevel)
+{
+    CASE_ROWS_RUN(entry_found);
+}
+
+} // namespace

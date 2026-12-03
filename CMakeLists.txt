@@ -144,13 +144,15 @@ endif()
 # shouldn't stop for it. CI's workflow sets the environment variable, so
 # every GCC and Clang job fails on a warning; a runner image's new
 # compiler that warns gets the code fixed, or a pragma at the one line
-# with the reason. MSVC builds at /W4 with no warnings and isn't gated.
+# with the reason. MSVC builds at /W4 with no warnings; only an unused
+# internal function fails it, as on GCC and Clang (C4505 misses one in an
+# anonymous namespace, C5245 catches it).
 option(HAVNE_WARNINGS_AS_ERRORS
     "Fail the build on a GCC or Clang warning in first-party code"
     "$ENV{HAVNE_WARNINGS_AS_ERRORS}")
 function(app_enable_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /guard:cf)
+        target_compile_options(${target} PRIVATE /W4 /guard:cf -we4505 -we5245)
         # /GS is on by default in MSVC
     else()
         target_compile_options(${target} PRIVATE

@@ -1,5 +1,5 @@
 // File/layer: app/qml/DigitalGauge.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.accessibility,
+// Testing: QML: QmlTest.kinds, QmlTest.gauges,
 //          QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit;
 //          manual smoke: DashboardPage under mock://demo
 

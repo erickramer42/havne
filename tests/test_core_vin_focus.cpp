@@ -1,14 +1,16 @@
 // File/layer: tests/test_core_vin_focus.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest (test_core)
 
+#include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
 
-/* The focus call clears the thread's detail on entry, so a refusal that
- * sets none (a NULL, a closed session) or a success leaves no stale
- * words from an earlier call */
-TEST(CoreTest, SetFocusClearsAStaleDetail)
+namespace {
+
+CASE_ROWS(set_focus, case_rows::None);
+
+CASE_ROW(set_focus, set_focus_clears_a_stale_detail, no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://focus", &s), ECUIO_OK);
@@ -29,8 +31,6 @@ TEST(CoreTest, SetFocusClearsAStaleDetail)
     EXPECT_STREQ(ecuio_last_error_detail(), "");
     ecuio_session_destroy(s);
 }
-
-namespace {
 
 /* The id of set's first def whose request is bytes[0..len) */
 uint16_t focus_id_of(const ecuio_signal_set_t* set,
@@ -578,11 +578,8 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ecuio_signal_file_free(sf);
 }
 
-/* ADR-0056 section 4: the call's refusals, each changing nothing, and
- * the minimum reaching the engine with the focus at the worker's take;
- * the focus's end takes it away. A default pick (ECUIO_FOCUS_DEFAULT_PICK)
- * is taken as any focus and needs picks; another flag is refused. */
-TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
+CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
+         no_fixture)
 {
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
@@ -639,7 +636,6 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_EQ(e->min_sweep_us, 250000);
 
-    /* A default pick is taken as any focus, its flag the session's */
     const auto in_rotation = [&] {
         uint32_t n = 0;
         for (uint32_t k = 0; k < e->count; ++k) {
@@ -655,7 +651,6 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     EXPECT_EQ(in_rotation(), 1u);
     EXPECT_EQ(s->focus_flags, ECUIO_FOCUS_DEFAULT_PICK);
 
-    /* The plain call is the same focus with none, and no flag */
     ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_TRUE(e->focused);
@@ -674,6 +669,11 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     EXPECT_EQ(ecuio_session_set_focus_with(s, &rpm, 1, 250, 0),
               ECUIO_ERR_SESSION_CLOSED);
     ecuio_session_destroy(s);
+}
+
+TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
+{
+    CASE_ROWS_RUN(set_focus);
 }
 
 /* A scanned DID found under a focus with a minimum time between sweeps

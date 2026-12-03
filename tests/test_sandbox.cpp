@@ -104,57 +104,6 @@ void warm()
     ASSERT_EQ(first.status, ECUIO_OK) << first.why;
 }
 
-TEST(SandboxTest, AnEndlessLoopEndsAtItsBudgetAndTheInstanceIsDead)
-{
-    Made m(everything(), kAll, kAllCount);
-    ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-    EXPECT_EQ(m.call(SPIN).end, call_end::budget);
-    EXPECT_TRUE(ecuio_wasm::instance_dead(m.i));
-    EXPECT_NE(
-        std::string(ecuio_wasm::instance_trap(m.i)).find("instruction limit"),
-        std::string::npos);
-    /* Nothing runs in it again: a call into a stopped instance is what
-     * WAMR's tracker reports as corrupting it */
-    EXPECT_EQ(m.call(ADD, {1, 2}).end, call_end::dead);
-    EXPECT_EQ(m.call(SPIN).end, call_end::dead);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0, 1), nullptr);
-}
-
-TEST(SandboxTest, ACallThatDoesntFitItsExportRunsNothing)
-{
-    Made m(everything(), kAll, kAllCount);
-    ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-    EXPECT_EQ(m.call(kAllCount).end, call_end::no_function);
-    EXPECT_EQ(m.call(ADD, {1}).end, call_end::no_function)
-        << "one argument of two";
-    EXPECT_EQ(m.call(SPIN, {1}).end, call_end::no_function);
-    EXPECT_FALSE(ecuio_wasm::instance_dead(m.i));
-    EXPECT_EQ(m.call(ADD, {1, 2}).value, 3u);
-}
-
-TEST(SandboxTest, TheMemoryIsReadAndWrittenInsideItsBounds)
-{
-    Made m(everything(), kAll, kAllCount);
-    ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-    const uint32_t page = 65536;
-    uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, page);
-    ASSERT_NE(base, nullptr);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page - 4, 4), base + page - 4);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 0), base + page);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 1, page), nullptr);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 1), nullptr);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page + 1, 0), nullptr);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0xFFFFFFFFu, 2), nullptr);
-    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 2, 0xFFFFFFFFu), nullptr);
-
-    /* The host's write is the guest's read, and the guest's the host's */
-    const uint8_t word[4] = {0x78, 0x56, 0x34, 0x12};
-    std::memcpy(base, word, sizeof word);
-    EXPECT_EQ(m.call(PEEK).value, 0x12345678u);
-    EXPECT_EQ(m.call(POKE).end, call_end::returned);
-    EXPECT_EQ(base[0], 7);
-}
-
 /* Sixteen pages, the most a module's memory may be */
 module largest()
 {
@@ -164,23 +113,46 @@ module largest()
     return m;
 }
 
-/* A new instance never sees what an earlier one, or the host, left in
- * the heap: the runtime leaves a module's memory as the allocator gave it */
 TEST(SandboxTest, AnInstancesMemoryStartsZeroed)
 {
-    const uint32_t size = ecuio_wasm::MEMORY_MAX_PAGES * 65536u;
-    for (int round = 0; round < 3; ++round) {
-        Made m(largest(), kAll, kAllCount);
+    {
+        SCOPED_TRACE("the memory is read and written inside its bounds");
+        Made m(everything(), kAll, kAllCount);
         ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-        uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, size);
+        const uint32_t page = 65536;
+        uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, page);
         ASSERT_NE(base, nullptr);
-        size_t nonzero = 0;
-        for (uint32_t k = 0; k < size; ++k) {
-            nonzero += base[k] != 0;
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page - 4, 4),
+                  base + page - 4);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 0), base + page);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 1, page), nullptr);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 1), nullptr);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page + 1, 0), nullptr);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0xFFFFFFFFu, 2), nullptr);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 2, 0xFFFFFFFFu), nullptr);
+
+        const uint8_t word[4] = {0x78, 0x56, 0x34, 0x12};
+        std::memcpy(base, word, sizeof word);
+        EXPECT_EQ(m.call(PEEK).value, 0x12345678u);
+        EXPECT_EQ(m.call(POKE).end, call_end::returned);
+        EXPECT_EQ(base[0], 7);
+    }
+    {
+        SCOPED_TRACE("an instances memory starts zeroed");
+        const uint32_t size = ecuio_wasm::MEMORY_MAX_PAGES * 65536u;
+        for (int round = 0; round < 3; ++round) {
+            Made m(largest(), kAll, kAllCount);
+            ASSERT_EQ(m.status, ECUIO_OK) << m.why;
+            uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, size);
+            ASSERT_NE(base, nullptr);
+            size_t nonzero = 0;
+            for (uint32_t k = 0; k < size; ++k) {
+                nonzero += base[k] != 0;
+            }
+            EXPECT_EQ(nonzero, 0u) << "round " << round;
+            EXPECT_EQ(m.call(PEEK).value, 0u);
+            std::memset(base, 0xA5, size);
         }
-        EXPECT_EQ(nonzero, 0u) << "round " << round;
-        EXPECT_EQ(m.call(PEEK).value, 0u);
-        std::memset(base, 0xA5, size); /* for the next round's block */
     }
 }
 
@@ -231,23 +203,6 @@ TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), before);
 }
 
-/* The check's refusal comes before the runtime is asked anything */
-TEST(SandboxTest, AModuleTheCheckRefusesNeverReachesTheRuntime)
-{
-    warm();
-    const uint64_t before = ecuio_wasm::runtime_allocations();
-    module m = everything();
-    m.funcs.push_back(spin_func(""));
-    m.start = static_cast<int32_t>(m.funcs.size() - 1);
-    Made refused(m, kAll, kAllCount);
-    EXPECT_EQ(refused.status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(refused.i, nullptr);
-    EXPECT_STREQ(refused.why,
-                 "the module has a start function, which would run "
-                 "before any limit is set");
-    EXPECT_EQ(ecuio_wasm::runtime_allocations(), before);
-}
-
 /* A function may declare nearly 2^32 locals, and the runtime asks for a
  * block that large: refused whole, on a core whose sizes are 32 bits too,
  * where the block's size plus its head wraps to a few bytes. Which count
@@ -274,166 +229,201 @@ TEST(SandboxTest, AFunctionDeclaringFourGibOfLocalsIsOutOfMemory)
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), before);
 }
 
-/* The runtime writes a call's results over its argument cells, as many as
- * the export's type has, so a want is held to what a call carries */
-TEST(SandboxTest, AWantedTypeACallCantCarryIsRefused)
+TEST(SandboxTest, AnEndlessLoopEndsAtItsBudgetAndTheInstanceIsDead)
 {
-    warm();
-    const uint64_t before = ecuio_wasm::runtime_allocations();
-    for (const char* type :
-         {":ii", ":I", "I:", "f:", "ii:F", "iiiii:", "ii", ":iiiii", "iI:i"}) {
-        const wanted_export wants[] = {{"add", type}};
-        Made refused(good(), wants, 1);
-        EXPECT_EQ(refused.status, ECUIO_ERR_INVALID_ARGUMENT) << type;
-        EXPECT_EQ(refused.i, nullptr) << type;
-        EXPECT_STREQ(refused.why,
-                     "wanted export 0 has a type a call can't carry")
-            << type;
+    {
+        SCOPED_TRACE(
+            "an endless loop ends at its budget and the instance is dead");
+        Made m(everything(), kAll, kAllCount);
+        ASSERT_EQ(m.status, ECUIO_OK) << m.why;
+        EXPECT_EQ(m.call(SPIN).end, call_end::budget);
+        EXPECT_TRUE(ecuio_wasm::instance_dead(m.i));
+        EXPECT_NE(std::string(ecuio_wasm::instance_trap(m.i))
+                      .find("instruction limit"),
+                  std::string::npos);
+        EXPECT_EQ(m.call(ADD, {1, 2}).end, call_end::dead);
+        EXPECT_EQ(m.call(SPIN).end, call_end::dead);
+        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0, 1), nullptr);
     }
-    const wanted_export second[] = {{"add", "ii:i"}, {"add", ":ii"}};
-    Made refused(good(), second, 2);
-    EXPECT_EQ(refused.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(refused.why, "wanted export 1 has a type a call can't carry");
-    EXPECT_EQ(ecuio_wasm::runtime_allocations(), before)
-        << "judged before the module";
+    {
+        SCOPED_TRACE("a call that doesnt fit its export runs nothing");
+        Made m(everything(), kAll, kAllCount);
+        ASSERT_EQ(m.status, ECUIO_OK) << m.why;
+        EXPECT_EQ(m.call(kAllCount).end, call_end::no_function);
+        EXPECT_EQ(m.call(ADD, {1}).end, call_end::no_function)
+            << "one argument of two";
+        EXPECT_EQ(m.call(SPIN, {1}).end, call_end::no_function);
+        EXPECT_FALSE(ecuio_wasm::instance_dead(m.i));
+        EXPECT_EQ(m.call(ADD, {1, 2}).value, 3u);
+    }
+    {
+        SCOPED_TRACE("a wanted type a call cant carry is refused");
+        warm();
+        const uint64_t before = ecuio_wasm::runtime_allocations();
+        for (const char* type : {":ii", ":I", "I:", "f:", "ii:F",
+                                 "iiiii:", "ii", ":iiiii", "iI:i"}) {
+            const wanted_export wants[] = {{"add", type}};
+            Made refused(good(), wants, 1);
+            EXPECT_EQ(refused.status, ECUIO_ERR_INVALID_ARGUMENT) << type;
+            EXPECT_EQ(refused.i, nullptr) << type;
+            EXPECT_STREQ(refused.why,
+                         "wanted export 0 has a type a call can't carry")
+                << type;
+        }
+        const wanted_export second[] = {{"add", "ii:i"}, {"add", ":ii"}};
+        Made refused(good(), second, 2);
+        EXPECT_EQ(refused.status, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_STREQ(refused.why,
+                     "wanted export 1 has a type a call can't carry");
+        EXPECT_EQ(ecuio_wasm::runtime_allocations(), before)
+            << "judged before the module";
 
-    module four = good();
-    func wide;
-    wide.params = {I32, I32, I32, I32};
-    wide.results = {I32};
-    wide.body = {LOCAL_GET, 3};
-    wide.exported = "last";
-    four.funcs.push_back(wide);
-    const wanted_export most[] = {{"last", "iiii:i"}};
-    Made made(four, most, 1);
-    ASSERT_EQ(made.status, ECUIO_OK) << made.why;
-    EXPECT_EQ(made.call(0, {1, 2, 3, 4}).value, 4u) << "ARGS_MAX is allowed";
+        module four = good();
+        func wide;
+        wide.params = {I32, I32, I32, I32};
+        wide.results = {I32};
+        wide.body = {LOCAL_GET, 3};
+        wide.exported = "last";
+        four.funcs.push_back(wide);
+        const wanted_export most[] = {{"last", "iiii:i"}};
+        Made made(four, most, 1);
+        ASSERT_EQ(made.status, ECUIO_OK) << made.why;
+        EXPECT_EQ(made.call(0, {1, 2, 3, 4}).value, 4u)
+            << "ARGS_MAX is allowed";
+    }
 }
 
-/* The runtime knows a module's exported malloc and free and would run
- * them, with no limit, to allocate in the guest for the host. Core never
- * asks it to: these two never return, so a call of either at the making
- * or around an export's call hangs the case. */
 TEST(SandboxTest, AnExportedMallocAndFreeAreNeverRun)
 {
-    module m = everything();
-    func endless_malloc =
-        spin_func("malloc"); /* (i32) -> i32, as the runtime looks for */
-    endless_malloc.params = {I32};
-    endless_malloc.results = {I32};
-    endless_malloc.body.insert(endless_malloc.body.end(), {I32_CONST, 0});
-    func endless_free = spin_func("free"); /* (i32) -> () */
-    endless_free.params = {I32};
-    m.funcs.push_back(endless_malloc);
-    m.funcs.push_back(endless_free);
-
-    Made made(m, kAll, kAllCount);
-    ASSERT_EQ(made.status, ECUIO_OK) << made.why;
-    const ecuio_wasm::call_result sum = made.call(ADD, {40, 2});
-    EXPECT_EQ(sum.end, call_end::returned);
-    EXPECT_EQ(sum.value, 42u);
-    EXPECT_EQ(made.call(COUNTDOWN, {100}).end, call_end::returned);
-    EXPECT_EQ(made.call(POKE).end, call_end::returned);
-    EXPECT_EQ(made.call(PEEK).value, 7u);
-    EXPECT_FALSE(ecuio_wasm::instance_dead(made.i));
-}
-
-/* The runtime writes its warnings to standard output. None reaches it:
- * a front end's output is its own (havne-cli's is lines of JSON). The
- * first module has a custom section with a NUL in its name: the check
- * reads no custom section, and the runtime warns of the name and
- * refuses it. */
-TEST(SandboxTest, NothingAModuleDoesPrints)
-{
-    warm();
-    module named = good();
-    named.tail = raw_section(0, {0x03, 'a', 0x00, 'b'});
-    const module too_costly = costly();
-
-    testing::internal::CaptureStdout();
-    testing::internal::CaptureStderr();
-    ecuio_status_t named_status = ECUIO_OK;
-    std::string named_why;
-    ecuio_status_t costly_status = ECUIO_OK;
-    call_end ends[4] = {};
     {
-        Made refused(named, kAdd, 1);
-        named_status = refused.status;
-        named_why = refused.why;
-        Made starved(too_costly, kAdd, 1);
-        costly_status = starved.status;
-        size_t n = 0;
-        for (size_t which : {SPIN, TRAP, OUTSIDE, RECURSE}) {
-            Made m(everything(), kAll, kAllCount);
-            ends[n++] = m.call(which).end;
-        }
+        SCOPED_TRACE("a module the check refuses never reaches the runtime");
+        warm();
+        const uint64_t before = ecuio_wasm::runtime_allocations();
+        module m = everything();
+        m.funcs.push_back(spin_func(""));
+        m.start = static_cast<int32_t>(m.funcs.size() - 1);
+        Made refused(m, kAll, kAllCount);
+        EXPECT_EQ(refused.status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(refused.i, nullptr);
+        EXPECT_STREQ(refused.why,
+                     "the module has a start function, which would run "
+                     "before any limit is set");
+        EXPECT_EQ(ecuio_wasm::runtime_allocations(), before);
     }
-    const std::string out = testing::internal::GetCapturedStdout();
-    const std::string err = testing::internal::GetCapturedStderr();
+    {
+        SCOPED_TRACE("an exported malloc and free are never run");
+        module m = everything();
+        func endless_malloc = spin_func("malloc");
+        endless_malloc.params = {I32};
+        endless_malloc.results = {I32};
+        endless_malloc.body.insert(endless_malloc.body.end(), {I32_CONST, 0});
+        func endless_free = spin_func("free");
+        endless_free.params = {I32};
+        m.funcs.push_back(endless_malloc);
+        m.funcs.push_back(endless_free);
 
-    EXPECT_EQ(out, "");
-    EXPECT_EQ(err, "");
-    EXPECT_EQ(named_status, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(named_why.rfind("the runtime refused the module: ", 0), 0u)
-        << "the runtime, not the check, met the name: " << named_why;
-    EXPECT_EQ(costly_status, ECUIO_ERR_OUT_OF_MEMORY);
-    EXPECT_EQ(ends[0], call_end::budget);
-    EXPECT_EQ(ends[1], call_end::trapped);
-    EXPECT_EQ(ends[2], call_end::trapped);
-    EXPECT_EQ(ends[3], call_end::trapped);
-}
+        Made made(m, kAll, kAllCount);
+        ASSERT_EQ(made.status, ECUIO_OK) << made.why;
+        const ecuio_wasm::call_result sum = made.call(ADD, {40, 2});
+        EXPECT_EQ(sum.end, call_end::returned);
+        EXPECT_EQ(sum.value, 42u);
+        EXPECT_EQ(made.call(COUNTDOWN, {100}).end, call_end::returned);
+        EXPECT_EQ(made.call(POKE).end, call_end::returned);
+        EXPECT_EQ(made.call(PEEK).value, 7u);
+        EXPECT_FALSE(ecuio_wasm::instance_dead(made.i));
+    }
+    {
+        SCOPED_TRACE("nothing a module does prints");
+        warm();
+        module named = good();
+        named.tail = raw_section(0, {0x03, 'a', 0x00, 'b'});
+        const module too_costly = costly();
 
-/* Instances of two modules: two sessions' workers */
-TEST(SandboxTest, TwoInstancesOfTwoModulesRunAtOnce)
-{
-    Made a(everything(), kAll, kAllCount);
-    Made b(everything(), kAll, kAllCount);
-    ASSERT_EQ(a.status, ECUIO_OK) << a.why;
-    ASSERT_EQ(b.status, ECUIO_OK) << b.why;
-    uint32_t sums[2] = {};
-    auto run = [&](Made& m, uint32_t* sum) {
-        for (uint32_t k = 0; k < 2000; ++k) {
-            *sum += m.call(ADD, {k, 1}).value;
-            m.call(COUNTDOWN, {50});
+        testing::internal::CaptureStdout();
+        testing::internal::CaptureStderr();
+        ecuio_status_t named_status = ECUIO_OK;
+        std::string named_why;
+        ecuio_status_t costly_status = ECUIO_OK;
+        call_end ends[4] = {};
+        {
+            Made refused(named, kAdd, 1);
+            named_status = refused.status;
+            named_why = refused.why;
+            Made starved(too_costly, kAdd, 1);
+            costly_status = starved.status;
+            size_t n = 0;
+            for (size_t which : {SPIN, TRAP, OUTSIDE, RECURSE}) {
+                Made m(everything(), kAll, kAllCount);
+                ends[n++] = m.call(which).end;
+            }
         }
-    };
-    std::thread first(run, std::ref(a), &sums[0]);
-    std::thread second(run, std::ref(b), &sums[1]);
-    first.join();
-    second.join();
-    EXPECT_EQ(sums[0], 2000u * 2001u / 2u);
-    EXPECT_EQ(sums[1], sums[0]);
+        const std::string out = testing::internal::GetCapturedStdout();
+        const std::string err = testing::internal::GetCapturedStderr();
+
+        EXPECT_EQ(out, "");
+        EXPECT_EQ(err, "");
+        EXPECT_EQ(named_status, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(named_why.rfind("the runtime refused the module: ", 0), 0u)
+            << "the runtime, not the check, met the name: " << named_why;
+        EXPECT_EQ(costly_status, ECUIO_ERR_OUT_OF_MEMORY);
+        EXPECT_EQ(ends[0], call_end::budget);
+        EXPECT_EQ(ends[1], call_end::trapped);
+        EXPECT_EQ(ends[2], call_end::trapped);
+        EXPECT_EQ(ends[3], call_end::trapped);
+    }
 }
 
-/* The instances of one module share its code alone: each its own memory
- * and its own globals */
 TEST(SandboxTest, TwoInstancesOfOneModuleShareNoMemoryOrGlobal)
 {
-    module m = everything();
-    m.i32_globals = 1;
-    m.funcs.push_back(plain_func("bump", {GLOBAL_GET, 0, I32_CONST, 1, I32_ADD,
-                                          GLOBAL_SET, 0, GLOBAL_GET, 0}));
-    const wanted_export wants[] = {
-        {"poke", ":"}, {"peek", ":i"}, {"bump", ":i"}};
-    enum : size_t { POKED, PEEKED, BUMPED };
-    Loaded l(m, wants, 3);
-    ASSERT_EQ(l.status, ECUIO_OK) << l.why;
-    Made a(l);
-    Made b(l);
-    ASSERT_EQ(a.status, ECUIO_OK) << a.why;
-    ASSERT_EQ(b.status, ECUIO_OK) << b.why;
-    EXPECT_EQ(a.call(BUMPED).value, 1u);
-    EXPECT_EQ(a.call(BUMPED).value, 2u);
-    EXPECT_EQ(a.call(BUMPED).value, 3u);
-    EXPECT_EQ(b.call(BUMPED).value, 1u) << "the global is each instance's";
-    EXPECT_EQ(a.call(POKED).end, call_end::returned);
-    EXPECT_EQ(a.call(PEEKED).value, 7u);
-    EXPECT_EQ(b.call(PEEKED).value, 0u) << "and the memory";
-    uint8_t* mine = ecuio_wasm::instance_memory(a.i, 0, 4);
-    uint8_t* theirs = ecuio_wasm::instance_memory(b.i, 0, 4);
-    ASSERT_NE(mine, nullptr);
-    ASSERT_NE(theirs, nullptr);
-    EXPECT_NE(mine, theirs);
+    {
+        SCOPED_TRACE("two instances of two modules run at once");
+        Made a(everything(), kAll, kAllCount);
+        Made b(everything(), kAll, kAllCount);
+        ASSERT_EQ(a.status, ECUIO_OK) << a.why;
+        ASSERT_EQ(b.status, ECUIO_OK) << b.why;
+        uint32_t sums[2] = {};
+        auto run = [&](Made& m, uint32_t* sum) {
+            for (uint32_t k = 0; k < 2000; ++k) {
+                *sum += m.call(ADD, {k, 1}).value;
+                m.call(COUNTDOWN, {50});
+            }
+        };
+        std::thread first(run, std::ref(a), &sums[0]);
+        std::thread second(run, std::ref(b), &sums[1]);
+        first.join();
+        second.join();
+        EXPECT_EQ(sums[0], 2000u * 2001u / 2u);
+        EXPECT_EQ(sums[1], sums[0]);
+    }
+    {
+        SCOPED_TRACE("two instances of one module share no memory or global");
+        module m = everything();
+        m.i32_globals = 1;
+        m.funcs.push_back(
+            plain_func("bump", {GLOBAL_GET, 0, I32_CONST, 1, I32_ADD,
+                                GLOBAL_SET, 0, GLOBAL_GET, 0}));
+        const wanted_export wants[] = {
+            {"poke", ":"}, {"peek", ":i"}, {"bump", ":i"}};
+        enum : size_t { POKED, PEEKED, BUMPED };
+        Loaded l(m, wants, 3);
+        ASSERT_EQ(l.status, ECUIO_OK) << l.why;
+        Made a(l);
+        Made b(l);
+        ASSERT_EQ(a.status, ECUIO_OK) << a.why;
+        ASSERT_EQ(b.status, ECUIO_OK) << b.why;
+        EXPECT_EQ(a.call(BUMPED).value, 1u);
+        EXPECT_EQ(a.call(BUMPED).value, 2u);
+        EXPECT_EQ(a.call(BUMPED).value, 3u);
+        EXPECT_EQ(b.call(BUMPED).value, 1u) << "the global is each instance's";
+        EXPECT_EQ(a.call(POKED).end, call_end::returned);
+        EXPECT_EQ(a.call(PEEKED).value, 7u);
+        EXPECT_EQ(b.call(PEEKED).value, 0u) << "and the memory";
+        uint8_t* mine = ecuio_wasm::instance_memory(a.i, 0, 4);
+        uint8_t* theirs = ecuio_wasm::instance_memory(b.i, 0, 4);
+        ASSERT_NE(mine, nullptr);
+        ASSERT_NE(theirs, nullptr);
+        EXPECT_NE(mine, theirs);
+    }
 }
 
 /* The most functions a module of `pages` pages holds while its load and

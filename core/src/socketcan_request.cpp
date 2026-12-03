@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 
 using namespace ecuio_socketcan;
@@ -711,9 +712,19 @@ void read_pass(ecuio_socketcan_transport* t, worker_state& w, int ready)
     (void)isotp_expire(w.iso, newest >= 0 ? newest : now_us(t));
 }
 
+void serve_run_lines(ecuio_session_t* s)
+{
+    ecuio_run_lines& l = s->run_lines;
+    for (uint32_t i = 0; i < l.count; ++i) {
+        std::fprintf(stderr, "socketcan: %s\n", l.text[i]);
+    }
+    l.count = 0;
+}
+
 void serve_session(ecuio_socketcan_transport* t, worker_state& w)
 {
     ecuio_session_t* s = w.s;
+    serve_run_lines(s);
     ecuio_request_engine& e = w.e;
     link_health& h = w.h;
     if (h.recovered) {
@@ -806,6 +817,7 @@ void request_worker(ecuio_socketcan_transport* t)
         read_pass(t, w, ready);
         serve_session(t, w);
     }
+    serve_run_lines(w.s);
     end_worker(t, w);
 }
 

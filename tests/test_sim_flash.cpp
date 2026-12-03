@@ -1,3 +1,4 @@
+#include "case_rows.h"
 #include "sim_memory_support.h"
 
 #include "../core/src/sim_session.h"
@@ -103,9 +104,10 @@ Bytes read_back(Node& n, uint32_t address, uint32_t size)
     return got;
 }
 
-} // namespace
+CASE_ROWS(erased_sector, case_rows::None);
 
-TEST(SimFlashTest, AnErasedSectorLeftUnwrittenFailsTheCheck)
+CASE_ROW(erased_sector, an_erased_sector_left_unwritten_fails_the_check,
+         no_fixture)
 {
     {
         Node n = flash_node();
@@ -132,7 +134,9 @@ TEST(SimFlashTest, AnErasedSectorLeftUnwrittenFailsTheCheck)
     EXPECT_EQ(n.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x00}));
 }
 
-TEST(SimFlashTest, TheRefusalsComeInTheirOrder)
+CASE_ROWS(refusals_come, case_rows::None);
+
+CASE_ROW(refusals_come, the_refusals_come_in_their_order, no_fixture)
 {
     Node off;
     ASSERT_TRUE(ecuio_sim_flash_arm(off.s.flash, off.s.memory, {}));
@@ -166,7 +170,7 @@ TEST(SimFlashTest, TheRefusalsComeInTheirOrder)
         << "a check under a download fails";
 }
 
-TEST(SimFlashTest, EachFaultStrikesWhereItIsNamed)
+CASE_ROW(refusals_come, each_fault_strikes_where_it_is_named, no_fixture)
 {
     const std::vector<uint8_t> img = image_of(kSector);
     ecuio_sim_flash_faults f;
@@ -226,7 +230,7 @@ TEST(SimFlashTest, EachFaultStrikesWhereItIsNamed)
     EXPECT_EQ(check.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x01}));
 }
 
-TEST(SimFlashTest, TheUrisFlashKeyTakesItsWords)
+CASE_ROW(refusals_come, the_uris_flash_key_takes_its_words, no_fixture)
 {
     ecuio_sim_config c;
     char why[256] = {};
@@ -266,7 +270,14 @@ TEST(SimFlashTest, TheUrisFlashKeyTakesItsWords)
         << "a replay ECU has no memory to write";
 }
 
-TEST(SimFlashTest, APartWrittenModuleAnswersAsItsBootloaderUntilChecked)
+TEST(SimFlashTest, TheRefusalsComeInTheirOrder)
+{
+    CASE_ROWS_RUN(refusals_come);
+}
+
+CASE_ROW(erased_sector,
+         a_part_written_module_answers_as_its_bootloader_until_checked,
+         no_fixture)
 {
     ecuio_sim_flash_faults f;
     f.boot = true;
@@ -305,7 +316,9 @@ TEST(SimFlashTest, APartWrittenModuleAnswersAsItsBootloaderUntilChecked)
     EXPECT_EQ(app[0], 0x41) << "the application runs again";
 }
 
-TEST(SimFlashTest, ABootloaderUnderBootidAnswersTheHardwareIdInProgramming)
+CASE_ROW(erased_sector,
+         a_bootloader_under_bootid_answers_the_hardware_id_in_programming,
+         no_fixture)
 {
     ecuio_sim_flash_faults f;
     f.boot = true;
@@ -330,7 +343,8 @@ TEST(SimFlashTest, ABootloaderUnderBootidAnswersTheHardwareIdInProgramming)
     EXPECT_EQ(plain.ask(ask), (Bytes{0x7F, 0x22, 0x11}));
 }
 
-TEST(SimFlashTest, AnEraseLeavesTheBootloaderUntilACheckPasses)
+CASE_ROW(erased_sector, an_erase_leaves_the_bootloader_until_a_check_passes,
+         no_fixture)
 {
     Node n = flash_node();
     ASSERT_EQ(n.ask(erase_of(kCode, kSector)), (Bytes{0x71, 0x01, 0xFF, 0x00}));
@@ -338,7 +352,8 @@ TEST(SimFlashTest, AnEraseLeavesTheBootloaderUntilACheckPasses)
     EXPECT_EQ(n.ask({0x01, 0x00}), (Bytes{0x7F, 0x01, 0x11}));
 }
 
-TEST(SimFlashTest, APendingModuleAnswersOnlyStillWorkingForItsTime)
+CASE_ROW(erased_sector,
+         a_pending_module_answers_only_still_working_for_its_time, no_fixture)
 {
     ecuio_sim_flash_faults f;
     f.pending_ms = 300;
@@ -351,3 +366,10 @@ TEST(SimFlashTest, APendingModuleAnswersOnlyStillWorkingForItsTime)
     n.now += 1;
     EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
 }
+
+TEST(SimFlashTest, AnErasedSectorLeftUnwrittenFailsTheCheck)
+{
+    CASE_ROWS_RUN(erased_sector);
+}
+
+} // namespace

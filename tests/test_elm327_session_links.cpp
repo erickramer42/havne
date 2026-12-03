@@ -584,64 +584,65 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(episodes, 1u) << "the adapter's drop, and nothing since";
 }
 
-/* An adapter that drops and comes back while nothing is picked: the
- * hard failure ends once the adapter reads again, though nothing is
- * asked that a reply could answer */
-TEST_F(Elm327SessionTest,
-       AnUnpickedSessionLeavesAHardFailureOnceTheAdapterIsBack)
-{
-    const CarProfile profile("elm327-drop-car");
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=elm327-drop-car")), ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
-    ASSERT_EQ(s.state(), ECUIO_OK);
-    ASSERT_TRUE(goes_quiet(adapter_requests, 200, 5000));
-    const auto resets = [] {
-        return on_fake<uint32_t>(
-            [](fake_elm327::adapter& a) { return a.resets; });
-    };
-    const uint32_t before = resets();
-    const uint32_t asked = adapter_requests();
-    set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
-    ASSERT_TRUE(wait_for(
-        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
-    set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
-    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000))
-        << "the adapter is back and the state never left the failure";
-    int32_t last = -1;
-    uint32_t episodes = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(s.s, &last, &episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, 1u);
-    EXPECT_EQ(adapter_requests(), asked) << "nothing was asked to end it";
-    EXPECT_GT(resets(), before) << "the setup ran again";
-}
-
-/* A healthy car with nothing picked: once identification and
- * diagnostics are in, the adapter is sent nothing at all, command or
- * request, for as long as nothing is picked */
 TEST_F(Elm327SessionTest, AHealthyUnpickedSessionSendsNothingMore)
 {
-    const CarProfile profile("elm327-idle-car");
-    const CheckEvery checks(kCheckMs);
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=elm327-idle-car")), ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
-    ASSERT_TRUE(goes_quiet(adapter_commands, 300, 5000));
-    const uint32_t commands = adapter_commands();
-    const uint32_t requests = adapter_requests();
-    uint32_t episodes_before = 0;
-    ASSERT_EQ(s.state(&episodes_before), ECUIO_OK);
-    /* One and a half of the intervals a check would take */
-    ASSERT_TRUE(goes_quiet(adapter_requests, 3 * kCheckMs / 2, 3 * kCheckMs));
-    uint32_t episodes = 0;
-    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
-    EXPECT_EQ(episodes, episodes_before) << "no error episode in the window";
-    EXPECT_EQ(adapter_requests(), requests);
-    EXPECT_EQ(adapter_commands(), commands);
+    {
+        SCOPED_TRACE("an unpicked session leaves a hard failure once the "
+                     "adapter is back");
+        fake_elm327::installed fresh_fake;
+        const CarProfile profile("elm327-drop-car");
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=elm327-drop-car")), ECUIO_OK)
+            << ecuio_last_error_detail();
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
+        ASSERT_EQ(s.state(), ECUIO_OK);
+        ASSERT_TRUE(goes_quiet(adapter_requests, 200, 5000));
+        const auto resets = [] {
+            return on_fake<uint32_t>(
+                [](fake_elm327::adapter& a) { return a.resets; });
+        };
+        const uint32_t before = resets();
+        const uint32_t asked = adapter_requests();
+        set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
+        ASSERT_TRUE(wait_for(
+            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
+            10000));
+        set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
+        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000))
+            << "the adapter is back and the state never left the failure";
+        int32_t last = -1;
+        uint32_t episodes = 0;
+        ASSERT_EQ(ecuio_session_get_error_state(s.s, &last, &episodes),
+                  ECUIO_OK);
+        EXPECT_EQ(episodes, 1u);
+        EXPECT_EQ(adapter_requests(), asked) << "nothing was asked to end it";
+        EXPECT_GT(resets(), before) << "the setup ran again";
+    }
+    {
+        SCOPED_TRACE("a healthy unpicked session sends nothing more");
+        fake_elm327::installed fresh_fake;
+        const CarProfile profile("elm327-idle-car");
+        const CheckEvery checks(kCheckMs);
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=elm327-idle-car")), ECUIO_OK)
+            << ecuio_last_error_detail();
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
+        ASSERT_TRUE(goes_quiet(adapter_commands, 300, 5000));
+        const uint32_t commands = adapter_commands();
+        const uint32_t requests = adapter_requests();
+        uint32_t episodes_before = 0;
+        ASSERT_EQ(s.state(&episodes_before), ECUIO_OK);
+        ASSERT_TRUE(
+            goes_quiet(adapter_requests, 3 * kCheckMs / 2, 3 * kCheckMs));
+        uint32_t episodes = 0;
+        EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+        EXPECT_EQ(episodes, episodes_before)
+            << "no error episode in the window";
+        EXPECT_EQ(adapter_requests(), requests);
+        EXPECT_EQ(adapter_commands(), commands);
+    }
 }
 
 /* ?filter= asks every signal of one ECU: on a set whose modules together
