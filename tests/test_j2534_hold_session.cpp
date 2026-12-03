@@ -24,6 +24,7 @@ struct Variant {
     bool entering;
     uint8_t sid; /* what goes out, 0 held */
     int64_t keepalive_us = ECUIO_ENGINE_KEEPALIVE_US;
+    bool part_written = false;
 };
 
 /* Channel 1's session as v has it, in its extended session at 3 s with
@@ -59,6 +60,7 @@ void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
     ch.scanning = v.taken == 3;
     ch.clearing = v.taken == 4;
     ch.talk.out = v.taken == 5;
+    ch.part_written = v.part_written;
     if (v.taken >= 7) {
         ch.sessioning = true;
         ch.once.bytes[0] = 0x3E;
@@ -128,6 +130,10 @@ TEST(J2534HoldTest, AHeldChannelsSessionRequestGoesThroughOnlyNearS3)
         {"a key past its window, 3E 00 taken, S3 near", near_s3, 7, false,
          0x3E},
         {"3E 00 taken", keepalive, 8, false, 0},
+        {"part-written, S3 near", near_s3, 0, false, 0,
+         ECUIO_ENGINE_KEEPALIVE_US, true},
+        {"part-written, S3 passed", past_s3, 0, false, 0,
+         ECUIO_ENGINE_KEEPALIVE_US, true},
     };
     for (const Variant& v : variants) {
         int32_t r = 0;
@@ -135,7 +141,9 @@ TEST(J2534HoldTest, AHeldChannelsSessionRequestGoesThroughOnlyNearS3)
         uint32_t held = 0;
         ASSERT_NO_FATAL_FAILURE(
             next_beside_a_segmented_reply(v, &r, &sid, &held));
-        if (v.sid != 0) {
+        if (v.part_written) {
+            EXPECT_EQ(r, ECUIO_ENGINE_NONE) << v.name << ": asked nothing";
+        } else if (v.sid != 0) {
             ASSERT_EQ(r, ECUIO_ENGINE_ONCE) << v.name;
             EXPECT_EQ(sid, v.sid) << v.name;
             EXPECT_EQ(held, 0u) << v.name;

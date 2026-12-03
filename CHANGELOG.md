@@ -69,6 +69,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 - **With `?session=03`, a module is entered again** when its keep-alive would arrive near its S3 timeout, or when it wakes after its session request went unanswered, so its extended-session signals keep reading.
 - A one-row button's word no longer wraps on a scaled screen.
 - **Python:** a J2534 session no longer loses sync when the host redirects stderr (pytest's capture, for one); the client writes its lines to the session log only. A request the pipe hands to the surrogate in pieces is assembled, and a close names the exit code of a child that ended first.
+- **A quit or disconnect after a flash or recovery was written and checked ends WRITTEN or RECOVERED,** while its leave or closing steps still ran, where it said RECOVERY_NEEDED and the next recovery was refused as having nothing to recover. A module a flash left part-written is asked nothing more: no `10 01` at the close, no J2534 keep-alive beside another module, and a clear with that engine module held ends without its engine speed instead of waiting for good. A module's declared session waits out a run's hold before its `10 01`.
 
 ## [0.9.0] - 2026-11-21
 
