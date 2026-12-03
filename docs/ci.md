@@ -13,7 +13,7 @@ runs every job, that run is the one the release job reads, and its compiler-cach
 saves seed the topic branches' runs. A push to a topic branch gets no
 run: a manual run on one is the light tier, which skips macOS, iOS,
 Android, the Linux packages, the sanitizers and fuzz unless
-`-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` follows the same PRs and pushes. `repro-windows.yml`
+`-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` is described below. `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`; the zips are reported). It runs on a
@@ -210,10 +210,12 @@ desktop Qt with `--autodesktop`.
 
 `scorecard.yml` runs the OpenSSF Scorecard. Actions are pinned to
 full commit SHAs with a `# vX.Y.Z` comment, and Dependabot bumps them
-weekly. `codeql.yml` runs CodeQL on pull requests to `main`, pushes to
-`main` and a weekly schedule: C++ from a Windows core-only build
+weekly. `codeql.yml` runs CodeQL on pushes to `main`, a weekly schedule and
+dispatch: C++ from a Windows core-only build
 (core, the J2534 layer and the surrogate; not the app or QML) and the
-workflows; `paths-ignore` doesn't apply to the compiled analysis, so a step
+workflows. A pull request to `main` gets the workflow analysis only (about a
+minute, no build), which keeps Scorecard's SAST check scoring every recent merged
+PR; `paths-ignore` doesn't apply to the compiled analysis, so a step
 filters `third_party/wamr` out of the SARIF before `upload-sarif`. Results
 land in the repository's code-scanning dashboard,
 which needs CodeQL's default setup off (Settings to Code security),
