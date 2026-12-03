@@ -1,7 +1,8 @@
 name: CI
 
-# A topic PR runs the light jobs (every job with a safety or abi label; a draft
-# runs none); the push its squash makes to main runs every job, and that run is
+# A topic PR runs the light jobs (with a safety or abi label, every job but the
+# macOS app, its smoke and the iOS build; a draft runs none); the push its
+# squash makes to main runs every job, and that run is
 # the one the release job's CI gate reads.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
@@ -84,7 +85,8 @@ on:
       deep:
         description: >-
           Also run macOS, iOS, Android, the Linux packages, the sanitizers
-          and fuzz on a lane branch (main always does; a pull request only with the safety or abi label)
+          and fuzz on a lane branch (main always does; a pull request with the safety or abi label
+          runs all but the macOS app, its smoke and the iOS build)
         type: boolean
         default: false
       test_growth:
