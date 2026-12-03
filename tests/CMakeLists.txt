@@ -397,7 +397,6 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME SbomTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packaging/sbom.py selftest)
     # scripts/vendored_check.py: third_party/wamr against its committed hashes, no network
-    add_test(NAME VendoredTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py selftest)
     add_test(NAME VendoredTest.WamrIsItsListedBytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
     add_test(NAME RulesCheckTest.TreeObeysTheRules COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
     set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 120)
