@@ -17,12 +17,14 @@ OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing
                           "\"written\"; end \"none\" while it runs), name the saved copy's, "
                           "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
 
-OperationCode = namedtuple("OperationCode", "rx_id code outcome module_cleared status")
+OperationCode = namedtuple("OperationCode",
+                           "rx_id code outcome module_cleared status clear_unknown")
 OperationCode.__doc__ = ("A code the run caused, or one a module held before its whole "
                          "clear: code as \"U0121-87\" (None for a module not read after "
                          "or not judged), outcome \"cleared\", \"left\", \"no_consent\", "
                          "\"not_read_after\", \"not_judged\" or \"stored\", status the "
-                         "code's status byte")
+                         "code's status byte, clear_unknown True when a clear may have "
+                         "gone out and no read after it settled whether")
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
@@ -104,7 +106,8 @@ class Operation:
                     else dtc_format_uds(c.dtc))
             out.append(OperationCode(c.rx, code, outcome,
                                      bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED),
-                                     c.status))
+                                     c.status,
+                                     bool(c.flags & e.ECUIO_OPERATION_CODE_CLEAR_UNKNOWN)))
         return out
 
     def wait(self, timeout_s=None, poll_s=0.05):

@@ -114,6 +114,7 @@ struct module_codes {
     bool before_read = false;
     bool before_more = false;
     bool whole = false;
+    bool maybe = false;
     uint8_t before_n = 0;
     uint8_t asks = 0;
     uint8_t clears = 0;

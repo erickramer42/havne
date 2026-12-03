@@ -200,7 +200,6 @@ void OperationFlow::readPlans()
             const bool flash =
                 o.kind == ECUIO_OPERATION_KIND_FLASH &&
                 ecuio_plugin_operation_flash(m_plugin, i, &f) == ECUIO_OK;
-            const uint32_t confirm = confirmOf(m_plugin, i);
             m_plans.append(QVariantMap{
                 {QStringLiteral("index"), i},
                 {QStringLiteral("id"),
@@ -216,8 +215,6 @@ void OperationFlow::readPlans()
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0},
                 {QStringLiteral("restoreOnly"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) != 0},
-                {QStringLiteral("clears"),
-                 (confirm & ~ECUIO_CONFIRM_ROUTINE) != 0},
             });
         }
     }

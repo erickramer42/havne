@@ -10,9 +10,9 @@ TestCase {
     height: 1600
 
     readonly property var dumpPlan: ({ index: 0, id: "copy", title: "Copy the calibration", kind: "dump",
-                                       ecu: "0x7E8", restores: false, restoreOnly: false, clears: false })
+                                       ecu: "0x7E8", restores: false, restoreOnly: false })
     readonly property var flashPlan: ({ index: 1, id: "write", title: "Write the calibration", kind: "flash",
-                                        ecu: "0x7E8", restores: true, restoreOnly: false, clears: false })
+                                        ecu: "0x7E8", restores: true, restoreOnly: false })
     readonly property var heldEntry: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
                                         image: "", words: "" })
     readonly property var lines: [

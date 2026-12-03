@@ -124,28 +124,23 @@ CASE_ROW(close_after, a_restores_journal_says_it_is_recovered_by_its_image,
               ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW);
 }
 
-CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, b)
+CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, fixture)
 {
-    b.journals = true;
-    put_journal(b, head_of(), writing(1, 0));
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    const ecuio_module_recovery_t r = recovery_of(b);
-    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_EQ(r.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
-}
-
-CASE_ROW(close_after, a_journal_with_no_erase_count_reads_as_erased, b)
-{
-    b.journals = true;
     std::string t = ecuio_operation::journal_text(head_of(), writing(0, 0));
     const std::string field = ",\n  \"erased\": 0";
     ASSERT_NE(t.find(field), std::string::npos);
     t.erase(t.find(field), field.size());
-    put_journal(b, t);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    const ecuio_module_recovery_t r = recovery_of(b);
-    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_EQ(r.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
+    for (const std::string& text :
+         {ecuio_operation::journal_text(head_of(), writing(1, 0)), t}) {
+        Bench b;
+        b.journals = true;
+        put_journal(b, text);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        const ecuio_module_recovery_t r = recovery_of(b);
+        EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
+        EXPECT_EQ(r.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u)
+            << "no erase count reads as erased too";
+    }
 }
 
 CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,

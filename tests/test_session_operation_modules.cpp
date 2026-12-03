@@ -839,7 +839,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
 {
     enum class kind {
         cleared, refused, left, silent, no_consent, own_silent, many, busy,
-        stored
+        stored, torn, gone
     };
     struct Row {
         kind k;
@@ -887,6 +887,11 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          false,
          "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
          16},
+        {kind::torn, nullptr, ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
+         ECUIO_OPERATION_CHECK_CODES_UNREAD, true,
+         "codes the run caused: not read after: 608"},
+        {kind::gone, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
+         false, "codes the run caused: 1 cleared"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -898,7 +903,13 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         m.sets_again = row.k == kind::left ? 9u : 0u;
         m.answer = [&](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
-            if (row.k == kind::silent && after && q == kRead) {
+            if ((row.k == kind::silent || row.k == kind::torn) && after &&
+                q == kRead) {
+                a->frames.assign(row.k == kind::torn, Bytes{0x59, 2, 0xFF, 1});
+                return true;
+            }
+            if (row.k == kind::gone && q == kClear) {
+                m.lost = false;
                 return true;
             }
             if (q == kClear && (row.k == kind::refused ||
@@ -925,12 +936,10 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_STREQ(v.words, row.words);
         const std::string heard = heard_of(m);
-        if (row.heard == nullptr) {
-            EXPECT_GT(heard.size(), 2u) << "asked again to the ceiling";
-            EXPECT_EQ(heard, std::string(heard.size(), 'R'));
-        } else {
-            EXPECT_EQ(heard, row.heard);
-        }
+        EXPECT_EQ(heard, row.heard != nullptr
+                             ? std::string(row.heard)
+                             : std::string((std::max)(heard.size(), size_t{3}), 'R'))
+            << "a silent module is asked again to the ceiling";
         EXPECT_EQ(m.lost, row.lost);
         EXPECT_EQ(v.checks & (left | ECUIO_OPERATION_CHECK_CODES_UNREAD),
                   row.checks);
@@ -938,7 +947,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
-        const bool silent = row.k == kind::silent || row.k == kind::own_silent;
+        const bool silent = row.outcome == ECUIO_OPERATION_CODE_SILENT_AFTER;
         EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u);
         EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
         EXPECT_EQ(c.outcome, row.outcome);

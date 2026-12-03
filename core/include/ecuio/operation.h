@@ -152,6 +152,7 @@ extern "C" {
 #define ECUIO_OPERATION_CODE_STORED       6u
 
 #define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
+#define ECUIO_OPERATION_CODE_CLEAR_UNKNOWN  0x2u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -206,6 +207,8 @@ static_assert(sizeof(ecuio_operation_code_t) == 32,
               "ecuio_operation_code_t size is ABI");
 static_assert(offsetof(ecuio_operation_code_t, outcome) == 16,
               "operation code outcome offset is ABI");
+static_assert(offsetof(ecuio_operation_code_t, status) == 20,
+              "operation code status offset is ABI");
 static_assert(offsetof(ecuio_operation_state_t, codes) == 31,
               "operation state codes offset is ABI");
 static_assert(sizeof(ecuio_operation_request_t) == 32,

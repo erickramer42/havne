@@ -258,6 +258,7 @@ inline void codes_caused_told(ecuio_session_t* s, session_run& o, uint32_t m,
     const bool again =
         (busy || (r.end != ecuio_talk_end::answered && !refused)) &&
         ++d.clears < kClosingClearsMost;
+    d.maybe = d.maybe || r.end != ecuio_talk_end::unsent;
     if (again) {
         d.at = codes_next::check;
         d.due_us = now_us + kClosingAgainUs;
@@ -266,6 +267,16 @@ inline void codes_caused_told(ecuio_session_t* s, session_run& o, uint32_t m,
     d.clears = 0;
     d.whole = r.end == ecuio_talk_end::answered;
     codes_to_read(d, now_us);
+}
+
+inline void codes_unknown(session_run& o, const module_codes& d)
+{
+    for (uint32_t i = d.first; i < uint32_t{d.first} + d.count; ++i) {
+        ecuio_operation_code_t& c = o.codes_list[i];
+        const bool held = c.outcome == ECUIO_OPERATION_CODE_LEFT ||
+                          c.outcome == ECUIO_OPERATION_CODE_STORED;
+        c.flags |= held ? ECUIO_OPERATION_CODE_CLEAR_UNKNOWN : 0u;
+    }
 }
 
 inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
@@ -303,6 +314,9 @@ inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
         }
     }
     codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
+    if (!read && (d.whole || d.maybe)) {
+        codes_unknown(o, d);
+    }
     d.at = codes_next::done;
 }
 
@@ -323,6 +337,14 @@ inline void codes_check_told(ecuio_session_t* s, session_run& o, uint32_t m,
     }
     codes_line(s, module_rx_of(s, m), kClosingRead, sizeof kClosingRead, what);
     const bool unread = r.end != ecuio_talk_end::answered || !o.got_read;
+    if (!same && !unread && d.maybe) {
+        d.whole = true;
+        codes_reread_told(s, o, m, r, now_us);
+        return;
+    }
+    if (unread && d.maybe && d.clears + 1 >= kClosingClearsMost) {
+        codes_unknown(o, d);
+    }
     if (same) {
         d.at = codes_next::clear;
         d.read_us = now_us;
@@ -472,7 +494,9 @@ inline uint32_t codes_checks_of(const session_run& o)
                      out == ECUIO_OPERATION_CODE_NO_CONSENT
                  ? ECUIO_OPERATION_CHECK_CODES_LEFT
                  : 0u;
-        c |= caused || out == ECUIO_OPERATION_CODE_STORED
+        c |= (caused || out == ECUIO_OPERATION_CODE_STORED) &&
+                     (o.codes_list[i].flags &
+                      ECUIO_OPERATION_CODE_CLEAR_UNKNOWN) == 0
                  ? 0u
                  : ECUIO_OPERATION_CHECK_CODES_UNREAD;
     }
@@ -584,22 +608,27 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
                           lead, static_cast<unsigned>(stored));
         lead = "; ";
     }
-    static const uint32_t kinds[4] = {
+    static const uint32_t kinds[5] = {
         ECUIO_OPERATION_CODE_LEFT, ECUIO_OPERATION_CODE_NO_CONSENT,
-        ECUIO_OPERATION_CODE_SILENT_AFTER, ECUIO_OPERATION_CODE_NOT_JUDGED};
-    static const char* const heads[4] = {
+        ECUIO_OPERATION_CODE_SILENT_AFTER, ECUIO_OPERATION_CODE_NOT_JUDGED,
+        ECUIO_OPERATION_CODE_LEFT};
+    static const char* const heads[5] = {
         "left: ", "left with no consent to clear: ", "not read after: ",
-        "not judged, so not cleared: "};
-    for (uint32_t k = 0; k < 4; ++k) {
+        "not judged, so not cleared: ",
+        "cleared or not, unread after the clear: "};
+    for (uint32_t k = 0; k < 5; ++k) {
         const char* sep = heads[k];
         for (uint32_t i = 0; i < o.codes_n; ++i) {
             const ecuio_operation_code_t& c = o.codes_list[i];
-            if (c.outcome != kinds[k]) {
+            const bool unknown =
+                (c.flags & ECUIO_OPERATION_CODE_CLEAR_UNKNOWN) != 0;
+            if (c.outcome != kinds[k] || (k == 0 && unknown) ||
+                (k == 4 && !unknown)) {
                 continue;
             }
             ecuio_append_text(out, cap, at, "%s%s%X", lead, sep,
                               static_cast<unsigned>(c.rx));
-            if (k < 2) {
+            if (k < 2 || k == 4) {
                 codes_dtc(out, cap, at, c.dtc);
             }
             lead = "";

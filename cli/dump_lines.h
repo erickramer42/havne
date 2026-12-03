@@ -111,6 +111,10 @@ inline void caused_line(Line& l, const ecuio_operation_code_t& c)
     l.key("module_cleared");
     l.raw((c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0 ? "true"
                                                                : "false");
+    if ((c.flags & ECUIO_OPERATION_CODE_CLEAR_UNKNOWN) != 0) {
+        l.key("clear_unknown");
+        l.raw("true");
+    }
     l.ch('}');
 }
 

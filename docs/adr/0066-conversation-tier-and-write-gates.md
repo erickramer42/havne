@@ -2957,7 +2957,10 @@ run's, and two decisions settle what happens to it:
   here. The clear goes in the pass of the read it follows; when anything
   delays it (another module's request, a busy answer, a later pass) the
   module is read again first, and a read that changed leaves it
-  uncleared.
+  uncleared. A clear that may have gone out unanswered is judged by that
+  read; with no read after it, the module's codes carry
+  `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN`. A `59 02` reply whose records
+  don't end on a 4-byte boundary is no read.
 - **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
   allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
   clear and implies nothing more. Without it a new code is reported with
@@ -2974,7 +2977,7 @@ run's, and two decisions settle what happens to it:
   | Change | ABI | Notes |
   |---|---|---|
   | `ECUIO_OPERATION_MAY_CLEAR_CAUSED` | Additive | 0x80, a new request flag |
-  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*` (`_STORED` among them), `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes with each code's `status` |
+  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*` (`_STORED` among them), `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes with each code's `status`; `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN` is 0x2 |
   | `ECUIO_CONFIRM_CLEAR_CAUSED`, `ECUIO_CONSENT_LINE_CLEAR_CAUSED` | Additive | A confirmation line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
 
 ### Appendix: a dump reads once (2026-11-30)
