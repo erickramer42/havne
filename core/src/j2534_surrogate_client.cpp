@@ -24,6 +24,7 @@
 #include <cwchar>
 
 #include "win_utf8.h"
+#include "bounded_text.h"
 #include "error_detail.h"
 #include "j2534_sur_reply.h"
 #include "j2534_surrogate_client.h"
@@ -141,13 +142,16 @@ bool make_pipe_name(LONG seq, char* out, size_t cap)
                                         BCRYPT_USE_SYSTEM_PREFERRED_RNG))) {
         return false;
     }
-    int n = snprintf(out, cap, "\\\\.\\pipe\\ecuio-j2534-%lu-%ld-",
-                     GetCurrentProcessId(), seq);
+    size_t at = 0;
+    ecuio_append_text(out, cap, at, "\\\\.\\pipe\\ecuio-j2534-%lu-%ld-",
+                      GetCurrentProcessId(), seq);
     for (uint8_t b : rnd) {
-        if (n < 0 || static_cast<size_t>(n) + 3 > cap) return false;
-        n += snprintf(out + n, cap - static_cast<size_t>(n), "%02x", b);
+        if (at + 3 > cap) {
+            return false;
+        }
+        ecuio_append_text(out, cap, at, "%02x", b);
     }
-    return n > 0;
+    return at > 0;
 }
 
 /* Decode the child's exit code (surrogate.md "Child exit codes") so a spawn

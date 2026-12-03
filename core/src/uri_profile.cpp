@@ -1,5 +1,6 @@
 #include "uri_profile.h"
 
+#include "bounded_text.h"
 #include "error_detail.h"
 
 #include <cctype>
@@ -40,11 +41,7 @@ void join_keys(const char* const* keys, char* out, size_t cap)
     out[0] = '\0';
     for (size_t i = 0; i < n && used < cap; ++i) {
         const char* sep = (i == 0) ? "" : (i + 1 == n) ? " and " : ", ";
-        const int w = snprintf(out + used, cap - used, "%s%s", sep, keys[i]);
-        if (w < 0) {
-            break;
-        }
-        used += static_cast<size_t>(w);
+        ecuio_append_text(out, cap, used, "%s%s", sep, keys[i]);
     }
 }
 
