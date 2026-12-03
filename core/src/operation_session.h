@@ -182,13 +182,13 @@ struct session_run {
     int64_t volts_at_us = 0;
     uint32_t volts_step = 0;
     bool checking = false;
+    bool word_again = false;
+    bool word_late = false;
     uint32_t talk_at = 0;    /* the channel the run's talk is offered on */
     bool out = false;        /* that channel's talk is the run's */
     bool fed = false;        /* its answer reached the machine with its frame */
     bool orphan = false;     /* the machine gave it up: its settle is dropped */
     bool word_given = false; /* the owed word went to the conversation */
-    bool word_again = false;
-    bool word_late = false;
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
     uint8_t closing_at = 0;
