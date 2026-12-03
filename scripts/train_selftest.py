@@ -297,13 +297,13 @@ def land_lands(w):
     built(w, stacked=True, labels="abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
-    w.flag("main_jobs_docs", "success scope\nsuccess test-size\nskipped core-sanitizers (${{ matrix.shard }}/2)\n"
+    w.flag("main_jobs_docs", "success scope\nskipped test-size\nskipped core-sanitizers (${{ matrix.shard }}/2)\n"
            "skipped macos-build (${{ matrix.shard }}/2)\nsuccess ci-result\n")
     w.flag("main_jobs", "".join("success %s\n" % j for j in (
-        "scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
+        "scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
         "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
         "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")))
+        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")) + "skipped test-size\n")
     every = ("scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
              "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
              "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"

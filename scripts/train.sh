@@ -186,8 +186,8 @@ runs_of() {
 jobs_of() { "$GH" run view "$1" --json jobs --jq '.jobs[] | "\(.conclusion) \(.name)"'; }
 
 legs_of() {
-    awk -v j="$1" '{ c = $1; sub(/^[^ ]* /, "") }
-        $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print c }' <<<"$2"
+    awk -v j="$1" -v what="${3:-conclusion}" '{ c = $1; sub(/^[^ ]* /, "") }
+        $0 == j || index($0, j " (") == 1 || index($0, j " / ") == 1 { print (what == "name" ? $0 : c) }' <<<"$2"
 }
 
 legs_pass() {
@@ -203,12 +203,13 @@ full_run_jobs() {
     for id in $ids; do
         ref=$(jobs_of "$id") || fail "land: can't read the jobs of main's run $id"
         for job in $EVERY_JOB; do
-            legs_pass "$job" "$ref" || continue 2
+            # shellcheck disable=SC2016
+            if legs_of "$job" "$ref" name | grep -qF '${{'; then continue 2; fi
         done
         echo "$ref"
         return
     done
-    fail "land: none of main's last green runs ran every job"
+    fail "land: none of main's last green runs expanded every job's matrix"
 }
 
 every_job_passed() {
@@ -216,7 +217,7 @@ every_job_passed() {
     jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
     ref=$(full_run_jobs) || exit $?
     for job in $EVERY_JOB; do
-        want=$(legs_of "$job" "$ref" | grep -c .)
+        want=$(legs_of "$job" "$ref" | grep -cx success)
         legs_pass "$job" "$jobs" "$want" ||
             refuse "land: a safety or abi PR rides, but $job did not pass in every leg ($want on main) of $url"
     done
