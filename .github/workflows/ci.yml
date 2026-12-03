@@ -1302,8 +1302,9 @@ jobs:
   # generator, the multi-config layout and /Zi in CI: core, the shared
   # library, the surrogate and the app, in a runner of its own so win-build's
   # shards don't wait on it. It restores Qt as win-build does and never saves.
-  # main's pushes only, never a PR; a lane branch's manual run only
-  # when asked (-f vs_build=true): its uncached build is CI's longest job
+  # every run on main (its pushes and manual runs), never a PR; a lane
+  # branch's manual run only when asked (-f vs_build=true): its uncached
+  # build is CI's longest job
   build-vs:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || inputs.vs_build) }}
