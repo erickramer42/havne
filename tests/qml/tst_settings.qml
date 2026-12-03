@@ -240,23 +240,6 @@ SettingsKit {
             verify(!find(page, name).visible, name + " gone again")
     }
 
-    // The visible buttons under item, by their size. Only what has down
-    // and checkable is measured (a Button, CheckBox or Switch): a MouseArea
-    // row or a TapHandler is not
-    function buttonsUnder(item, out) {
-        for (let i = 0; i < item.children.length; ++i) {
-            const child = item.children[i]
-            if (!child.visible)
-                continue
-            // A button, or a ComboBox, which has no checkable
-            if (child.down !== undefined
-                    && (child.checkable !== undefined || child.popup !== undefined))
-                out.push(child)
-            buttonsUnder(child, out)
-        }
-        return out
-    }
-
     // Density on a phone (qml.md): every page of Settings at 384 x 832,
     // 100 %, has buttons and choice boxes a touch's size and nothing past 320 px
     function test_everyPageMeetsAPhonesDensity_data() {
@@ -713,10 +696,4 @@ SettingsKit {
 
     // ---- The vehicle's own signals (ADR-0051's form) ----
 
-    function typeSignal(page, name, number, bits) {
-        find(page, "formName").text = name
-        find(page, "formNumber").text = number
-        if (bits !== undefined)
-            find(page, "formBits").text = bits
-    }
 }
