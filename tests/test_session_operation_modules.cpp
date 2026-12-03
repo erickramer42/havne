@@ -596,26 +596,33 @@ CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);
 }
 
-CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone, b)
+CASE_ROW(all_modules, a_part_written_or_unopened_module_is_skipped_alone,
+         fixture)
 {
-    b.node.s.kernel.on = true;
-    b.beside.resize(3);
-    for (Beside& m : b.beside) {
-        m.no_reads = true;
+    std::vector<std::string> lines;
+    for (const char* const closing :
+         {kModules, R"([{"request": "14 FF FF FF", "functional": true}])"}) {
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.beside.resize(3);
+        for (Beside& m : b.beside) {
+            m.no_reads = true;
+        }
+        ASSERT_NO_FATAL_FAILURE(b.start(made_of(3, true, closing, 0)));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        b.e->chans[2].part_written = true;
+        b.s->part_written.fetch_or(1u << 2);
+        EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+        lines = closing_lines(b.s);
+        ASSERT_EQ(lines.size(), 7u) << closing << "
+" << joined(lines);
+        EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear") << closing;
+        EXPECT_EQ(line_of(lines, "618"),
+                  "skipped: the module was left part-written");
+        EXPECT_EQ(line_of(lines, "628"), "clean after 1 clear") << closing;
+        EXPECT_TRUE(b.beside[1].heard.empty());
+        EXPECT_FALSE(b.beside[0].lost || b.beside[2].lost);
     }
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(3, true, kModules, 0)));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    b.e->chans[2].part_written = true;
-    b.s->part_written.fetch_or(1u << 2);
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
-    std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 7u) << joined(lines);
-    EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear");
-    EXPECT_EQ(line_of(lines, "618"),
-              "skipped: the module was left part-written");
-    EXPECT_EQ(line_of(lines, "628"), "clean after 1 clear");
-    EXPECT_TRUE(b.beside[1].heard.empty());
-    EXPECT_FALSE(b.beside[0].lost || b.beside[2].lost);
 
     Bench f;
     f.node.s.kernel.on = true;
