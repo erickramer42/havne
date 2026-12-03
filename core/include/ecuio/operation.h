@@ -4,9 +4,11 @@
  *
  * An operation run in a session (ADR-0066 section 4): one plan of the
  * session's plugin (ecuio/plugin.h's ecuio_plugin_operation), run by core
- * on the session's worker. This Havne runs one kind, a dump: a module's
- * memory read once, each block checked, and kept as a copy (ecuio/dump.h)
- * in a folder the caller names.
+ * on the session's worker. A dump reads a module's memory once, each
+ * block checked, and keeps it as a copy (ecuio/dump.h) in a folder the
+ * caller names; a flash writes the plan's images, a restore writes a copy
+ * or the person's own image back, and a recovery runs a flash or restore
+ * that didn't finish again from its journal.
  *
  * What a run is held to:
  *   - Core makes every request, from the plan the manifest declares and

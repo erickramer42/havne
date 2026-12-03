@@ -3,10 +3,13 @@
 **This software may damage your vehicle's control modules.**
 
 Havne is a cross-platform ECU reader and logger in early development.
-It reads, and it can clear trouble codes; writing and flashing are on
-the [roadmap](STATUS.md#roadmap). Clearing already changes the car.
-Errors in this software, its configuration, or your use of it, in
-clearing now and in writing if it is added, may result in:
+It reads, and it can clear trouble codes. It can also copy, flash,
+restore and recover a module, but only by the plans of a plugin you
+imported and consented to, behind its safety gates and confirmations
+(see [Plugins](#plugins)); writes have been proven against Havne's
+simulated ECU only. Clearing and writing both change the car. Errors in
+this software, its configuration, a plugin, or your use of them, in
+clearing or in writing, may result in:
 
 - Corrupted firmware or calibration ("bricked" modules)
 - Engine or transmission damage

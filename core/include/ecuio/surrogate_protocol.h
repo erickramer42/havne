@@ -34,7 +34,9 @@
  * vendor's J2534 status, or STATUS_FAILED when the child refused the
  * request before calling the vendor (a length over a wire limit, a
  * non-whitelisted ioctl, an unknown opcode). A non-success status never
- * ends the child (ADR-0014); only a broken pipe or OP_SHUTDOWN does.
+ * ends the child (ADR-0014); only a broken pipe or OP_SHUTDOWN does, and
+ * a WRITE_LONG whose data_len is 0 or past ECUIO_SUR_LONG_MSG_MAX is
+ * a broken pipe: its bytes can't be skipped, so the child ends unanswered.
  *
  *   OPEN          u.open: the client's ECUIO_SUR_FINGERPRINT, a hash of
  *                 this header and j2534_ptypes.h generated at configure
@@ -94,7 +96,8 @@
 #define ECUIO_SUR_OP_STOP_FILTER   10
 #define ECUIO_SUR_OP_GET_LAST_ERROR 11
 #define ECUIO_SUR_OP_READ_VERSION  12
-/* u.write_long, its data_len bytes right after the request */
+/* u.write_long, its data_len bytes right after the request (1 to
+ * ECUIO_SUR_LONG_MSG_MAX; any other ends the child) */
 #define ECUIO_SUR_OP_WRITE_LONG    13
 
 typedef struct ecuio_sur_request {
