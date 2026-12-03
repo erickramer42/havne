@@ -283,12 +283,12 @@ uint32_t closing_confirm(const OperationArgs& a)
 
 uint32_t run_flags(const OperationArgs& a)
 {
-    const bool clears =
-        (closing_confirm(a) & (kClearBits | ECUIO_CONFIRM_CLEAR_CAUSED)) != 0;
+    const bool clears = (closing_confirm(a) & kClearBits) != 0;
     return ECUIO_OPERATION_MAY_UNLOCK |
            (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
            (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
-           (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u);
+           (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
+           (a.yes && a.may_clear ? ECUIO_OPERATION_MAY_CLEAR_CAUSED : 0u);
 }
 
 int check_run_words(const OperationArgs& a, bool write)

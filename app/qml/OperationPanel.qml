@@ -169,7 +169,7 @@ Rectangle {
             objectName: "operationClearCaused"
             visible: !root.running
             Layout.fillWidth: true
-            text: qsTr("Clear the trouble codes this run sets (a module that refuses is cleared whole, its earlier codes too)")
+            text: qsTr("Clear the trouble codes this run sets: each module with a new code has all its stored codes cleared, after they are recorded")
         }
         Label {
             textFormat: Text.PlainText

@@ -29,8 +29,9 @@ const Bytes kRead = {0x19, 0x02, 0xAF};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
 const Bytes kQuiet = {0x10, 0x82};
 const Bytes kKeep = {0x3E, 0x80};
-constexpr uint32_t kMayClear =
-    ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR;
+constexpr uint32_t kMayClear = ECUIO_OPERATION_MAY_UNLOCK |
+                               ECUIO_OPERATION_MAY_CLEAR |
+                               ECUIO_OPERATION_MAY_CLEAR_CAUSED;
 constexpr int64_t kMs = engine_talk_test::kMs;
 
 std::string rx_text(uint32_t i, uint32_t less = 0)
@@ -901,8 +902,9 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
             return false;
         };
         ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "", 0)));
-        ASSERT_EQ(b.begin(row.k == kind::no_consent ? ECUIO_OPERATION_MAY_UNLOCK
-                                                    : kMayClear),
+        ASSERT_EQ(b.begin(row.k == kind::no_consent
+                              ? kMayClear & ~ECUIO_OPERATION_MAY_CLEAR_CAUSED
+                              : kMayClear),
                   ECUIO_OK)
             << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);

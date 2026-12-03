@@ -333,8 +333,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
         (ask.value(QStringLiteral("battery")).toBool()
              ? ECUIO_OPERATION_BATTERY_SUPPORT
              : 0u) |
-        (clears || ask.value(QStringLiteral("clearCaused")).toBool()
-             ? ECUIO_OPERATION_MAY_CLEAR
+        (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
+        (ask.value(QStringLiteral("clearCaused")).toBool()
+             ? ECUIO_OPERATION_MAY_CLEAR_CAUSED
              : 0u);
     ecuio_session_t* s = m_session;
     const QByteArray folder = OperationFlow::folder().toUtf8();

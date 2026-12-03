@@ -148,7 +148,8 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
     if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
                      ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
                      ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
-                     ECUIO_OPERATION_MAY_CLEAR)) != 0) {
+                     ECUIO_OPERATION_MAY_CLEAR |
+                     ECUIO_OPERATION_MAY_CLEAR_CAUSED)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -757,7 +758,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         s->recovery[channel].attempts = o->attempts;
     }
     claim.on = false;
-    o->may_clear = (q.flags & ECUIO_OPERATION_MAY_CLEAR) != 0;
+    o->may_clear = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;

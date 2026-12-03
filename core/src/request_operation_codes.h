@@ -423,7 +423,9 @@ inline uint32_t codes_checks_of(const session_run& o)
                  : 0u;
         c |= caused ? 0u : ECUIO_OPERATION_CHECK_CODES_UNREAD;
     }
-    return c;
+    return c | (o.codes_over != 0 ? ECUIO_OPERATION_CHECK_CODES_CAUSED |
+                                        ECUIO_OPERATION_CHECK_CODES_LEFT
+                                  : 0u);
 }
 
 inline void codes_start_after(session_run& o, int64_t now_us)

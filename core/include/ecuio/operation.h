@@ -58,8 +58,10 @@ extern "C" {
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
 /* The person confirmed a flash with no copy: they hold their own restore */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
-/* The person confirmed clearing codes: the plan's and a run's new ones */
+/* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
+/* The person confirmed clearing whole each module where the run set a code */
+#define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
