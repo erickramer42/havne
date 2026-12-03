@@ -278,10 +278,9 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
     closing_summary(s, o, closing, sizeof closing);
     char caused[sizeof o.view.words];
     codes_summary(o, caused, sizeof caused);
-    const char* late = o.word_late
-                           ? "the unlock never ended: the module "
-                             "takes no other until it does"
-                           : "";
+    const char* late = o.word_late ? "the unlock never ended: the module "
+                                     "takes no other until it does"
+                                   : "";
     if (o.held_awake) {
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);
@@ -309,8 +308,8 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
             std::memcpy(v.name, o.sink->name(), sizeof v.name);
         }
         size_t at = 0;
-        for (const char* part : {words, static_cast<const char*>(closing),
-                                 late, static_cast<const char*>(caused)}) {
+        for (const char* part : {words, static_cast<const char*>(closing), late,
+                                 static_cast<const char*>(caused)}) {
             if (part[0] != '\0') {
                 ecuio_append_text(v.words, sizeof v.words, at, "%s%s",
                                   at == 0 ? "" : "; ", part);

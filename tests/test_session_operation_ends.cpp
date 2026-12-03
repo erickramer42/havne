@@ -541,13 +541,16 @@ CASE_ROW(end_that, a_word_past_its_bound_is_told_as_it_stands_at_the_end,
         ASSERT_NO_FATAL_FAILURE(
             b.start(programming ? from_default(plan) : made()));
         b.steps_while_out = true;
+        const int64_t last_us =
+            programming ? kBoundUs
+                        : kBoundUs + ecuio_operation::kClosingLookBudgetUs;
         int64_t canceled_at = 0;
-        b.script = [&b](const Bytes& q, size_t, Answer* a) {
+        b.script = [&b, last_us](const Bytes& q, size_t, Answer* a) {
             if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
                 return false;
             }
             const int64_t pending = ECUIO_ENGINE_PENDING_WAIT_US / 2;
-            const int64_t n = kBoundUs / pending + 2;
+            const int64_t n = last_us / pending + 2;
             a->frames.assign(static_cast<size_t>(n), nrc(0x27, 0x78));
             a->frames.push_back(b.node.ask(q));
             a->pending_us = pending;
@@ -575,7 +578,8 @@ CASE_ROW(end_that, a_word_past_its_bound_is_told_as_it_stands_at_the_end,
         } else {
             EXPECT_EQ(b.words_at_end, words) << "the end shows with it out";
             EXPECT_TRUE(told) << v.words;
-            EXPECT_LT(b.ended_at - canceled_at, kBoundUs + 3 * kStepUs);
+            EXPECT_LT(b.ended_at - canceled_at, last_us + 5 * kStepUs)
+                << "the codes read waits on the key's slot to its ceiling";
         }
         b.passes(2);
         EXPECT_EQ(conversation_of(b.s).words_ended, words + 1) << programming;
