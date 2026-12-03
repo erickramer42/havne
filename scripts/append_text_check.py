@@ -9,8 +9,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRS = ("core", "cli")
 EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
 CAST = r"(?:static_cast\s*<[^>]*>\s*\(\s*|\(\s*[A-Za-z_][\w\s]*\)\s*)?"
-CALL = CAST + r"(?:::\s*)?(?:std\s*::\s*)?_?v?snprintf(?:_s)?\s*\("
-PATTERN = re.compile(r"(?:\+=|[A-Za-z_][\w.]*\s*\+)\s*" + CALL)
+CALL = CAST + r"(?:::\s*)?(?:std\s*::\s*)?_?v?snprintf(?:_s)?\s*\((?!\s*(?:nullptr|NULL|0)\s*,\s*0\s*,)"
+PATTERN = re.compile(r"(?:\+=|[A-Za-z_][\w.]*(?:\[[^\]]*\])?\s*\+)\s*" + CALL)
 HELD = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*" + CALL)
 FIX = ("an offset that adds up snprintf's returns runs past the buffer once a write truncates: "
        "append with ecuio_append_text (core/src/bounded_text.h)")
@@ -40,8 +40,11 @@ def findings(root):
                 spans = [m.start() for m in PATTERN.finditer(text)]
                 for h in HELD.finditer(text):
                     tail = text[h.end():block_end(text, h.end())]
-                    sums = re.finditer(r"\+=\s*" + CAST + re.escape(h.group(1)) + r"\b", tail)
-                    spans += [h.end() + m.start() for m in sums]
+                    w = re.escape(h.group(1))
+                    for use in (r"\+=\s*\(?\s*" + CAST + w + r"\b",
+                                r"\b(\w+)\s*=\s*\1\s*\+\s*" + CAST + w + r"\b",
+                                r"\b(\w+)\s*=\s*" + CAST + w + r"\s*\+\s*\1\b"):
+                        spans += [h.end() + m.start() for m in re.finditer(use, tail)]
                 for line in sorted({text.count("\n", 0, at) + 1 for at in spans}):
                     found.append((rel, line))
     return found
@@ -73,17 +76,24 @@ def selftest():
                               '    at += snprintf_s(t + at, cap - at, "d");\n}\n',
         "core/src/held.cpp": 'void k(char* t, size_t cap, size_t at) {\n'
                              '    const int w = snprintf(t, cap, "x");\n'
-                             '    at += static_cast<size_t>(w);\n}\n',
+                             '    at += static_cast<size_t>(w);\n'
+                             '    at = at + w;\n'
+                             '    at = w + at;\n'
+                             '    at += (w > 0) ? w : 0;\n'
+                             '    a[i] + snprintf(t, cap, "y");\n}\n',
         "cli/clean.cpp": 'void h(char* out, size_t cap) {\n'
                          '    size_t at = 0;\n'
                          '    ecuio_append_text(out, cap, at, "%d", 1);\n'
                          '    const int w = std::snprintf(out, cap, "x");\n'
                          '    if (w < 0) return;\n'
+                         '    at += put(out, cap);\n'
+                         '    const size_t len = 1 + snprintf(nullptr, 0, "x");\n'
                          '    const int need = 1 + std::snprintf(nullptr, 0, "x");\n}\n',
         "cli/notes.txt": 'n += snprintf(out + n, cap - n, "x");\n',
         "app/elsewhere.cpp": 'n += snprintf(out + n, cap - n, "x");\n',
     }
-    want = [("core/src/chain.h", 3), ("core/src/held.cpp", 3), ("core/src/split.cpp", 2),
+    want = [("core/src/chain.h", 3), ("core/src/held.cpp", 3), ("core/src/held.cpp", 4),
+            ("core/src/held.cpp", 5), ("core/src/held.cpp", 6), ("core/src/held.cpp", 7), ("core/src/split.cpp", 2),
             ("core/src/split.cpp", 4), ("core/src/split.cpp", 5), ("core/src/split.cpp", 6),
             ("core/src/split.cpp", 7), ("core/src/split.cpp", 8), ("core/src/split.cpp", 9),
             ("core/src/split.cpp", 10)]
