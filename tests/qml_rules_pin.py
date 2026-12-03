@@ -12,32 +12,12 @@ FILE_DIALOG = re.compile(r"(?<![\w.])(?:\w+\.)*FileDialog\s*\{")
 CONTEXT = re.compile(r"setContextProperty|contextProperty\(")
 
 
+STR = r"Q(?:\\.|[^Q\\])*Q?"
+TOKEN = re.compile("|".join([STR.replace("Q", q) for q in "\"'`"] + [r"//[^\n]*", r"/\*.*?(?:\*/|$)"]), re.S)
+
+
 def strip(src):
-    out = []
-    i = 0
-    n = len(src)
-    while i < n:
-        c = src[i]
-        two = src[i:i + 2]
-        if c in "\"'`":
-            j = i + 1
-            while j < n and src[j] != c:
-                j += 2 if src[j] == "\\" else 1
-            j = min(j + 1, n)
-            out.append(c + re.sub(r"[^\n]", " ", src[i + 1:j - 1]) + c if j - i > 1 else c)
-            i = j
-        elif two == "//":
-            j = src.find(chr(10), i)
-            i = n if j < 0 else j
-        elif two == "/*":
-            j = src.find("*/", i + 2)
-            j = n if j < 0 else j + 2
-            out.append(re.sub(r"[^\n]", " ", src[i:j]))
-            i = j
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+    return TOKEN.sub(lambda m: "" if m.group(0)[:2] == "//" else re.sub(r"[^\n\"'`]", " ", m.group(0)), src)
 
 
 def line(src, pos):
@@ -98,22 +78,25 @@ def selftest():
     def n(src, name="a.qml"):
         return len(scan_qml(name, src))
 
-    assert n("Item { property color onPrimary: x }") == 1
-    assert n("Item { readonly property color textOnPrimary: x; property bool online: y }") == 0
-    assert n("Item { onClicked: f() }") == 0
-    assert n("Item { // property color onX: 1\n}") == 0
-    assert n('Item { color: "red" // say "hi" property color onX: 1\n}') == 0
-    assert n('Item { // "quoted" FileDialog { }\n}') == 0
-    assert n('Item { url: "http://x" } FileDialog { }') == 1
-    assert n('Item { /* "q" */ property color onX: 1 }') == 1
-    assert n("RecordingsPage.Row { }") == 1
-    assert n("Item { required property RecordingsPage host }") == 0
-    assert n("FileDialog { }") == 1
-    assert n("FileDialog { }", "DocumentOpenDialog.qml") == 0
-    assert n("DocumentOpenDialog { }") == 0
-    assert n("Dialogs.FileDialog { }") == 1
-    assert n('Item { s: "FileDialog { }" }') == 0
-    assert n("Item { property color onX }") == 1
+    for src, want, *name in [
+        ("Item { property color onPrimary: x }", 1),
+        ("Item { property color onX }", 1),
+        ("Item { readonly property color textOnPrimary: x; property bool online: y }", 0),
+        ("Item { onClicked: f() }", 0),
+        ("Item { // property color onX: 1\n}", 0),
+        ('Item { color: "red" // say "hi" property color onX: 1\n}', 0),
+        ('Item { // "quoted" FileDialog { }\n}', 0),
+        ('Item { url: "http://x" } FileDialog { }', 1),
+        ('Item { s: "FileDialog { }" }', 0),
+        ('Item { /* "q" */ property color onX: 1 }', 1),
+        ("RecordingsPage.Row { }", 1),
+        ("Item { required property RecordingsPage host }", 0),
+        ("FileDialog { }", 1),
+        ("Dialogs.FileDialog { }", 1),
+        ("FileDialog { }", 0, "d/DocumentOpenDialog.qml"),
+        ("DocumentOpenDialog { }", 0),
+    ]:
+        assert n(src, *name) == want, src
     assert scan_unlisted(["A.qml", "B.qml"], "qml/A.qml") == [
         "B.qml: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, "
         "or its type never registers"]
