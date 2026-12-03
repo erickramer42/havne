@@ -17,10 +17,12 @@ OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing
                           "\"written\"; end \"none\" while it runs), name the saved copy's, "
                           "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
 
-OperationCode = namedtuple("OperationCode", "rx_id code outcome module_cleared")
-OperationCode.__doc__ = ("A code the run caused: code as \"U0121-87\" (None for a module "
-                         "not read after or before), outcome \"cleared\", \"left\", "
-                         "\"no_consent\", \"not_read_after\" or \"not_judged\"")
+OperationCode = namedtuple("OperationCode", "rx_id code outcome module_cleared status")
+OperationCode.__doc__ = ("A code the run caused, or one a module held before its whole "
+                         "clear: code as \"U0121-87\" (None for a module not read after "
+                         "or not judged), outcome \"cleared\", \"left\", \"no_consent\", "
+                         "\"not_read_after\", \"not_judged\" or \"stored\", status the "
+                         "code's status byte")
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
@@ -40,7 +42,8 @@ _CODE_OUTCOMES = {e.ECUIO_OPERATION_CODE_CLEARED: "cleared",
                   e.ECUIO_OPERATION_CODE_LEFT: "left",
                   e.ECUIO_OPERATION_CODE_NO_CONSENT: "no_consent",
                   e.ECUIO_OPERATION_CODE_SILENT_AFTER: "not_read_after",
-                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_judged"}
+                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_judged",
+                  e.ECUIO_OPERATION_CODE_STORED: "stored"}
 _PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
                      "module if it fails")
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
@@ -100,7 +103,8 @@ class Operation:
             code = (None if outcome in ("not_read_after", "not_judged")
                     else dtc_format_uds(c.dtc))
             out.append(OperationCode(c.rx, code, outcome,
-                                     bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED)))
+                                     bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED),
+                                     c.status))
         return out
 
     def wait(self, timeout_s=None, poll_s=0.05):

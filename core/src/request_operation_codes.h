@@ -115,7 +115,7 @@ inline bool codes_holds(const module_codes& d, uint32_t code)
 }
 
 inline bool codes_add(const ecuio_session_t* s, session_run& o, uint32_t m,
-                      uint32_t dtc, uint32_t outcome)
+                      uint32_t dtc, uint32_t outcome, uint8_t status = 0)
 {
     module_codes& d = o.cmods[m];
     if (o.codes_n >= kCausedMost) {
@@ -134,6 +134,7 @@ inline bool codes_add(const ecuio_session_t* s, session_run& o, uint32_t m,
     c.rx = module_rx_of(s, m);
     c.dtc = dtc;
     c.outcome = outcome;
+    c.status = status;
     ++d.count;
     return true;
 }
@@ -170,6 +171,7 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
     const bool judged = d.before_read && !d.before_more;
     bool recorded = o.got_found <= kCodesKept;
     bool any = false;
+    uint32_t stored = 0;
     for (uint32_t i = 0; i < kept; ++i) {
         const uint32_t code = o.got_codes[i];
         if (!judged) {
@@ -177,16 +179,24 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
             break;
         }
         if (codes_holds(d, code)) {
+            ++stored;
             continue;
         }
         const uint32_t outcome = o.may_clear
                                      ? ECUIO_OPERATION_CODE_LEFT
                                      : ECUIO_OPERATION_CODE_NO_CONSENT;
-        recorded = codes_add(s, o, m, code, outcome) && recorded;
+        recorded = codes_add(s, o, m, code, outcome, o.got_status[i]) && recorded;
         any = any || (outcome == ECUIO_OPERATION_CODE_LEFT && !o.mods[m].cleared);
     }
     if (judged && o.got_found > kCodesKept) {
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
+    }
+    recorded = recorded && o.codes_n + stored <= kCausedMost;
+    for (uint32_t i = 0; recorded && any && i < kept; ++i) {
+        if (codes_holds(d, o.got_codes[i])) {
+            (void)codes_add(s, o, m, o.got_codes[i],
+                            ECUIO_OPERATION_CODE_STORED, o.got_status[i]);
+        }
     }
     d.at = recorded && any ? codes_next::clear : codes_next::done;
     d.clears = 0;
@@ -462,7 +472,9 @@ inline uint32_t codes_checks_of(const session_run& o)
                      out == ECUIO_OPERATION_CODE_NO_CONSENT
                  ? ECUIO_OPERATION_CHECK_CODES_LEFT
                  : 0u;
-        c |= caused ? 0u : ECUIO_OPERATION_CHECK_CODES_UNREAD;
+        c |= caused || out == ECUIO_OPERATION_CODE_STORED
+                 ? 0u
+                 : ECUIO_OPERATION_CHECK_CODES_UNREAD;
     }
     c |= o.codes_unkept ? ECUIO_OPERATION_CHECK_CODES_UNREAD : 0u;
     return c | (o.codes_over != 0 ? ECUIO_OPERATION_CHECK_CODES_CAUSED |
@@ -550,9 +562,13 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
 
 inline void codes_summary(const session_run& o, char* out, size_t cap)
 {
-    uint32_t n[6] = {};
+    uint32_t n[7] = {};
+    uint32_t stored = 0;
     for (uint32_t i = 0; i < o.codes_n; ++i) {
-        ++n[(std::min)(o.codes_list[i].outcome, 5u)];
+        const ecuio_operation_code_t& c = o.codes_list[i];
+        ++n[(std::min)(c.outcome, 6u)];
+        stored += c.outcome == ECUIO_OPERATION_CODE_STORED &&
+                  (c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0;
     }
     out[0] = '\0';
     size_t at = 0;
@@ -561,6 +577,11 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
         ecuio_append_text(
             out, cap, at, "%s%u cleared", lead,
             static_cast<unsigned>(n[ECUIO_OPERATION_CODE_CLEARED]));
+        lead = "; ";
+    }
+    if (stored != 0) {
+        ecuio_append_text(out, cap, at, "%s%u earlier codes cleared with them",
+                          lead, static_cast<unsigned>(stored));
         lead = "; ";
     }
     static const uint32_t kinds[4] = {

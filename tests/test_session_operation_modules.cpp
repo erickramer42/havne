@@ -837,7 +837,10 @@ CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
 CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          fixture)
 {
-    enum class kind { cleared, refused, left, silent, no_consent, own_silent, many, busy };
+    enum class kind {
+        cleared, refused, left, silent, no_consent, own_silent, many, busy,
+        stored
+    };
     struct Row {
         kind k;
         const char* heard;
@@ -853,6 +856,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
     }
     Bytes many = {0x59, 0x02, 0xFF, 0xC1, 0x21, 0x87, 9};
     many.insert(many.end(), old.begin() + 3, old.end());
+    const Bytes sixteen = many;
     many.insert(many.end(), {0xC1, 0x31, 0x87, 9});
     const uint32_t caused = ECUIO_OPERATION_CHECK_CODES_CAUSED;
     const uint32_t left = caused | ECUIO_OPERATION_CHECK_CODES_LEFT;
@@ -879,6 +883,10 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
          2},
         {kind::busy, "RRCRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
          false, "codes the run caused: 1 cleared"},
+        {kind::stored, "RRCR", ECUIO_OPERATION_CODE_CLEARED, whole, caused,
+         false,
+         "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
+         16},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -888,7 +896,7 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         b.beside.resize(1);
         Beside& m = b.beside[0];
         m.sets_again = row.k == kind::left ? 9u : 0u;
-        m.answer = [&b, &m, &many, &old, row](const Bytes& q, Answer* a) {
+        m.answer = [&](const Bytes& q, Answer* a) {
             const bool after = b.s->operation->closing_left_us != 0;
             if (row.k == kind::silent && after && q == kRead) {
                 return true;
@@ -898,8 +906,11 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 a->frames = {Bytes{0x7F, 0x14, row.k == kind::busy ? 0x21 : 0x31}};
                 return true;
             }
-            if (row.k == kind::many && q == kRead) {
-                a->frames = {m.lost ? many : old};
+            if ((row.k == kind::many || row.k == kind::stored) &&
+                q == kRead && count_of(m, kClear) == 0) {
+                a->frames = {!m.lost                ? old
+                             : row.k == kind::many ? many
+                                                   : sixteen};
                 return true;
             }
             return false;
@@ -932,6 +943,14 @@ CASE_ROW(all_modules, the_run_clears_the_codes_it_caused_and_names_the_rest,
         EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
         EXPECT_EQ(c.outcome, row.outcome);
         EXPECT_EQ(c.flags, row.flags);
+        EXPECT_EQ(c.status, silent ? 0u : 9u);
+        for (uint32_t i = 1; row.k == kind::stored && i < row.n; ++i) {
+            ASSERT_EQ(ecuio_session_get_operation_code(b.s, i, &c), ECUIO_OK);
+            EXPECT_EQ(c.dtc, 0xC12187u + (i << 8)) << i;
+            EXPECT_EQ(c.outcome, ECUIO_OPERATION_CODE_STORED) << i;
+            EXPECT_EQ(c.flags, whole) << i;
+            EXPECT_EQ(c.status, 9u) << i;
+        }
         EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
                   ECUIO_ERR_INVALID_ARGUMENT);
     }

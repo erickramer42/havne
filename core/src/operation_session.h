@@ -224,6 +224,7 @@ struct session_run {
     bool got_read = false;
     uint8_t got_found = 0;
     uint32_t got_codes[kCodesKept] = {};
+    uint8_t got_status[kCodesKept] = {};
     module_closing mods[ECUIO_MAX_CHANNELS];
     bool may_clear = false;
     bool codes_own_silent = false;

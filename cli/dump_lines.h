@@ -76,6 +76,8 @@ inline const char* caused_word(uint32_t outcome)
         return "not_read_after";
     case ECUIO_OPERATION_CODE_NOT_JUDGED:
         return "not_judged";
+    case ECUIO_OPERATION_CODE_STORED:
+        return "stored";
     default:
         return "unknown";
     }
@@ -101,6 +103,10 @@ inline void caused_line(Line& l, const ecuio_operation_code_t& c)
                       static_cast<unsigned>(c.dtc & 0xFFu));
         l.key("code");
         l.string(code, std::strlen(code));
+        std::snprintf(code, sizeof code, "%02X",
+                      static_cast<unsigned>(c.status & 0xFFu));
+        l.key("status");
+        l.string(code, 2);
     }
     l.key("module_cleared");
     l.raw((c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0 ? "true"

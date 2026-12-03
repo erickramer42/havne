@@ -82,6 +82,7 @@ private:
                   const QVariantMap& r);
     void readPlans();
     void readHeld();
+    void logCodes();
     void finish();
     void log(const QString& line);
     void copyJob(const QString& what, const std::function<QVariantMap()>& job);

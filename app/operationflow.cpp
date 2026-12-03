@@ -440,9 +440,27 @@ void OperationFlow::poll()
     }
 }
 
+void OperationFlow::logCodes()
+{
+    for (uint32_t i = 0; m_session != nullptr && i < m_last.codes; ++i) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_session_get_operation_code(m_session, i, &c) != ECUIO_OK) {
+            return;
+        }
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        log(QStringLiteral("Operation %1 code: %2")
+                .arg(m_plan, QString::fromUtf8(l.data(),
+                                               static_cast<int>(l.size()))));
+    }
+}
+
 void OperationFlow::finish()
 {
     m_running = false;
+    logCodes();
     const QString end = m_state.value(QStringLiteral("end")).toString();
     const QString words = m_state.value(QStringLiteral("words")).toString();
     log(words.isEmpty()

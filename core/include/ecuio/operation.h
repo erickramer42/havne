@@ -149,6 +149,7 @@ extern "C" {
 #define ECUIO_OPERATION_CODE_NO_CONSENT   3u
 #define ECUIO_OPERATION_CODE_SILENT_AFTER 4u
 #define ECUIO_OPERATION_CODE_NOT_JUDGED   5u
+#define ECUIO_OPERATION_CODE_STORED       6u
 
 #define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
 
@@ -196,7 +197,8 @@ typedef struct ecuio_operation_code {
     uint32_t rx;
     uint32_t dtc;
     uint32_t outcome;
-    uint32_t reserved[3];
+    uint32_t status;
+    uint32_t reserved[2];
 } ecuio_operation_code_t;
 
 #if defined(__cplusplus)

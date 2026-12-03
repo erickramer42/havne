@@ -60,18 +60,22 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
         const char* tail;
     } caused[] = {
         {ECUIO_OPERATION_CODE_CLEARED, ECUIO_OPERATION_CODE_MODULE_CLEARED,
-         R"(cleared","code":"U0121-87","module_cleared":true})"},
+         R"(cleared","code":"U0121-87","status":"09","module_cleared":true})"},
+        {ECUIO_OPERATION_CODE_STORED, 0,
+         R"(stored","code":"U0121-87","status":"09","module_cleared":false})"},
         {ECUIO_OPERATION_CODE_NO_CONSENT, 0,
-         R"(no_consent","code":"U0121-87","module_cleared":false})"},
+         R"(no_consent","code":"U0121-87","status":"09","module_cleared":false})"},
         {ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
          R"(not_read_after","module_cleared":false})"},
-        {99, 0, R"(unknown","code":"U0121-87","module_cleared":false})"},
+        {99, 0,
+         R"(unknown","code":"U0121-87","status":"09","module_cleared":false})"},
     };
     for (const auto& row : caused) {
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         c.rx = 0x608;
         c.dtc = 0xC12187;
+        c.status = 9;
         c.outcome = row.outcome;
         c.flags = row.flags;
         char buf[cli::kDumpLineBytes];

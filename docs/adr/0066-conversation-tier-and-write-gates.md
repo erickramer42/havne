@@ -2945,9 +2945,13 @@ run's, and two decisions settle what happens to it:
 
 - **A whole clear, after the codes are recorded.** A module with a new
   code gets `14 FF FF FF`, the clear this appendix already allows, then a
-  read back; never a `14` naming the code. Each code is written to the
-  run's lines and to `ecuio_session_get_operation_code` before the
-  clear, so the person keeps what the module held. A module the plan's
+  read back; never a `14` naming the code. Before the clear every code the
+  module reported goes into the run's code list
+  (`ecuio_session_get_operation_code`) with its status byte, the earlier
+  ones as `ECUIO_OPERATION_CODE_STORED`; a module whose codes don't all
+  fit is not cleared. The list, not the run's text lines, is the record:
+  havne-cli writes each entry as a `caused` line, the app logs each at the
+  run's end and Python's `Operation.codes()` returns them. A module the plan's
   closing cleared is not cleared again; a module whose clear is refused
   or never goes out keeps its code, reported as left. `04` is not used
   here. The clear goes in the pass of the read it follows; when anything
@@ -2970,7 +2974,7 @@ run's, and two decisions settle what happens to it:
   | Change | ABI | Notes |
   |---|---|---|
   | `ECUIO_OPERATION_MAY_CLEAR_CAUSED` | Additive | 0x80, a new request flag |
-  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*`, `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes |
+  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*` (`_STORED` among them), `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes with each code's `status` |
   | `ECUIO_CONFIRM_CLEAR_CAUSED`, `ECUIO_CONSENT_LINE_CLEAR_CAUSED` | Additive | A confirmation line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
 
 ### Appendix: a dump reads once (2026-11-30)

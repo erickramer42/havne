@@ -196,6 +196,7 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
         if (o.got_found < kCodesKept) {
             o.got_codes[o.got_found] = (uint32_t{b[at]} << 16) |
                                        (uint32_t{b[at + 1]} << 8) | b[at + 2];
+            o.got_status[o.got_found] = b[at + 3];
         }
         if (o.got_found < UINT8_MAX) {
             ++o.got_found;
