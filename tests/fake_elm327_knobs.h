@@ -14,6 +14,7 @@
 //   no_data      every request answered NO DATA
 //   can_error    every request answered CAN ERROR (no node to ACK)
 //   silent       requests get nothing at all, not even the prompt
+//   silent_on    the same for requests typed with this prefix ("2702")
 //   pending      each request's reply follows 7F <service> 78 in the same
 //                read, as an STN prints and listens past it;
 //                pending_count of them, pending_gap_ms apart (an ECU
@@ -92,6 +93,7 @@ struct knobs {
     bool no_data = false;
     bool can_error = false;
     bool silent = false;
+    const char* silent_on = nullptr;
     bool pending = false;
     uint32_t pending_count = 1;
     uint32_t pending_gap_ms = 0;

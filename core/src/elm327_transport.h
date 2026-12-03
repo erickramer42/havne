@@ -240,6 +240,12 @@ bool take_bytes(transport* t, const char* sent, OnLine& on_line, bool* line)
     return false;
 }
 
+/* sent as the wire log may show it: a security access's key cut */
+inline const char* said(const transport* t, const char* sent)
+{
+    return t->cutting ? t->cut_sent : sent;
+}
+
 /* Logs the machine's sleep since sent was typed, when there was one, with
  * what became of the reply; false when there was none. */
 inline bool say_sleep(transport* t, const char* sent, const char* then)
@@ -250,7 +256,7 @@ inline bool say_sleep(transport* t, const char* sent, const char* then)
     }
     const unsigned long long tenths = slept / 100000;
     elm327_log_write(t->log, "the machine slept %llu.%llu s with %s out: %s",
-                     tenths / 10, tenths % 10, sent, then);
+                     tenths / 10, tenths % 10, said(t, sent), then);
     return true;
 }
 
@@ -284,7 +290,7 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
             by = (by < t->close_by) ? by : t->close_by;
             if (now >= by) {
                 elm327_log_write(t->log, "no prompt for %s by the close's wait",
-                                 sent);
+                                 said(t, sent));
                 return elm327_io::silent;
             }
             left = static_cast<uint32_t>(
@@ -301,7 +307,7 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
                 if (!say_sleep(t, sent, "its reply is lost")) {
                     elm327_log_write(t->log,
                                      "no line and no prompt for %s (%s)",
-                                     words_of(timeout).text, sent);
+                                     words_of(timeout).text, said(t, sent));
                 }
                 return elm327_io::silent;
             }
@@ -313,7 +319,8 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
         if (n < 0) {
             if (!say_sleep(t, sent, "the port failed on the wake")) {
                 elm327_log_write(
-                    t->log, "the port failed (reading the reply to %s)", sent);
+                    t->log, "the port failed (reading the reply to %s)",
+                    said(t, sent));
             }
             return elm327_io::failed;
         }
@@ -339,7 +346,7 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     bare_command(cmd, sent);
     cut_command(t, sent);
     if (logging(t)) {
-        elm327_log_write(t->log, "> %s", t->cutting ? t->cut_sent : sent);
+        elm327_log_write(t->log, "> %s", said(t, sent));
     }
     t->sent_at = std::chrono::steady_clock::now();
     t->slept_at = slept_us();

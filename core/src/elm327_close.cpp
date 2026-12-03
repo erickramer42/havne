@@ -79,13 +79,14 @@ elm327_io leave_one(transport* t, uint32_t c, const char* cmd)
 bool finish_owed(transport* t)
 {
     auto skip = [](const elm327_reader&) {};
-    elm327_log_write(t->log, "the close waits for %s's prompt", t->owed_cmd);
+    elm327_log_write(t->log, "the close waits for %s's prompt",
+                     said(t, t->owed_cmd));
     const elm327_io io = reply_to(t, t->owed_cmd, skip);
     if (io != elm327_io::silent) {
         return io == elm327_io::prompt;
     }
     elm327_log_write(t->log, "the close stops %s's reply with a space",
-                     t->owed_cmd);
+                     said(t, t->owed_cmd));
     t->sent_at = std::chrono::steady_clock::now();
     const uint8_t stop = ' ';
     if (!t->port.ops->write(t->port.impl, &stop, 1)) {

@@ -755,7 +755,8 @@ private:
             }
             req[i] = static_cast<uint8_t>(v);
         }
-        if (k.silent) {
+        if (k.silent || (k.silent_on != nullptr &&
+                         strncmp(cmd, k.silent_on, strlen(k.silent_on)) == 0)) {
             return;
         }
         const int64_t at = now + int64_t{k.reply_delay_ms} * 1000;
