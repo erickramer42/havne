@@ -43,8 +43,12 @@ def scan_qml(name, src):
     return out
 
 
+CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|"(?:\\.|[^"\\])*"|#[^\n]*', re.S)
+
+
 def scan_unlisted(files, cmake_text):
-    listed = set(LISTED.findall(re.sub(r"#[^\n]*", "", cmake_text)))
+    text = CMAKE_TOKEN.sub(lambda m: m.group(0) if m.group(0)[0] == '"' else "", cmake_text)
+    listed = set(LISTED.findall(text))
     return ["%s: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, or its type "
             "never registers" % f for f in files if f not in listed]
 
@@ -70,7 +74,7 @@ def scan_root(root):
     out += scan_unlisted([rel(root, f) for f in qml],
                          (root / "app" / "CMakeLists.txt").read_text(encoding="utf-8"))
     for f in sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm")):
-        out += scan_context(rel(root, f), f.read_text(encoding="utf-8"))
+        out += scan_context(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
     return out
 
 
@@ -95,6 +99,7 @@ def selftest():
         ("Dialogs.FileDialog { }", 1),
         ("FileDialog { }", 0, "d/DocumentOpenDialog.qml"),
         ("DocumentOpenDialog { }", 0),
+        ("Qt.labs.FileDialog { }", 1),
     ]:
         assert n(src, *name) == want, src
     assert scan_unlisted(["A.qml", "B.qml"], "qml/A.qml") == [
@@ -103,8 +108,9 @@ def selftest():
     assert len(scan_context("m.cpp", "e.rootContext()->setContextProperty(a, b);")) == 1
     assert scan_context("m.cpp", "int contextual;") == []
     assert scan_context("m.cpp", "// setContextProperty(a)\n") == []
-    assert scan_unlisted(["s/A.qml"], "# qml/s/A.qml\n") != []
-    assert scan_unlisted(["s/A.qml"], "qml/s/A.qml") == []
+    for cmake, want in [("qml/s/A.qml", 0), ("# qml/s/A.qml\n", 1), ("#[[ x\nqml/s/A.qml\n]] ", 1),
+                        ('f("#x" qml/s/A.qml)', 0), ('f("a" # qml/s/A.qml)', 1)]:
+        assert len(scan_unlisted(["s/A.qml"], cmake)) == want, cmake
     print("ok")
 
 
