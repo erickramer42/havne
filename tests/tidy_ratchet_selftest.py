@@ -208,6 +208,6 @@ def cases(bash):
 
 
 if __name__ == "__main__":
-    train = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "train_selftest.py"), "selftest"])
-    codes = {main(), train.returncode}
+    codes = {main(), subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "train_selftest.py"),
+                                     "selftest"]).returncode}
     sys.exit(1 if codes - {0, 77} else max(codes))
