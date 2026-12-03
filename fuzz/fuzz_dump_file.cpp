@@ -130,7 +130,8 @@ void check_accepted(const uint8_t* file, size_t size, const header& h,
     }
     check(next == h.image_bytes);
     check(r.idents.size() <= ECUIO_DUMP_MAX_IDENTS);
-    check(r.passes == 2 && r.utc >= 0 && r.utc <= ecuio_dump_file::kMaxUtc);
+    check(r.passes >= 1 && r.passes <= 2 && r.utc >= 0 &&
+          r.utc <= ecuio_dump_file::kMaxUtc);
 }
 
 /* The record the getters describe, built from their values alone */

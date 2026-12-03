@@ -304,7 +304,7 @@ section 4, is the next).
     non-const `T*` return needs a function in the same header taking
     `T*` first; a `const` one is borrowed. Thirteen hand-outs on this
     date, each with its release.
-  - `ExportsTest.SelfTest`, the rules' own cases.
+  - The rules' own cases run first in `ExportsTest.EachAllocationHasItsRelease` (2026-12-02: `ExportsTest.SelfTest` folded into it).
   - `c_abi_shared`: `tests/test_c_abi.c` linked against the library,
     the calls it doesn't export (`internal.h`'s test hooks, the
     surrogate client's log path) left out.

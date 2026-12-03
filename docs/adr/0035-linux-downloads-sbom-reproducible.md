@@ -368,3 +368,12 @@ each a matrix over the two):
 - **The name:** `havne-X.Y.Z-x86_64.AppImage` and
   `havne-X.Y.Z-aarch64.AppImage`, AppImage's Name-Version-arch
   convention; the deb, the tarballs and the wheels keep theirs.
+
+## Appendix: signal_sets.h public (2026-12-02)
+
+`signal_sets.h` is plain C (the built-in sets' signal IDs and arbitration
+IDs, as macros), so it joins `ECUIO_PUBLIC_HEADERS`: the core packages
+install it, and `havne-cli` includes it as an outside program would. The
+internal headers that stay out are `internal.h`, `j2534_ptypes.h`,
+`j2534_surrogate.h` and `surrogate_protocol.h`. `scripts/source_rules.py`
+fails a header in `core/include/ecuio/` that is in neither list.
