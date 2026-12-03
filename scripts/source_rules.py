@@ -10,6 +10,9 @@ QT_FREE_DIRS = ("core", "cli", "surrogate", "fuzz")
 PRODUCT_DIRS = ("core", "cli", "surrogate", "app")
 EXTENSIONS = (".c", ".cc", ".cpp", ".h", ".hpp", ".mm")
 
+QT_INCLUDE = re.compile(r"Qt\w*(/|$)|Q[A-Z]\w*$")
+HEX = "0123456789abcdefABCDEF"
+
 INTERNAL_HEADERS = {"internal.h", "j2534_surrogate.h", "j2534_ptypes.h", "surrogate_protocol.h"}
 GENERATED_PUBLIC = {"version.h"}
 SURROGATE_WIRE = {"j2534_ptypes.h", "surrogate_protocol.h"}
@@ -86,13 +89,19 @@ def blank(text, keep_strings):
             piece = text[i:j]
             out.append(piece if keep_strings else re.sub(r"[^\n]", " ", piece))
             i = j
+        elif c == "'" and 0 < i < n - 1 and text[i - 1] in HEX and text[i + 1] in HEX:
+            out.append(c)
+            i += 1
         elif c in "\"'":
             j = i + 1
             while j < n and text[j] != c and text[j] != "\n":
                 j += 2 if text[j] == "\\" else 1
-            j = min(j + 1, n)
+            j = min(j, n)
+            closed = j < n and text[j] == c
+            j += closed
             piece = text[i:j]
-            out.append(piece if keep_strings else c + " " * max(0, len(piece) - 2) + c)
+            tail = c if closed else ""
+            out.append(piece if keep_strings else c + re.sub(r"[^\n]", " ", piece[1:len(piece) - len(tail)]) + tail)
             i = j
         else:
             out.append(c)
@@ -164,12 +173,12 @@ def judge_include(tree, rel, quoted, target):
     """The rule an include breaks, or None"""
     top = rel.split("/", 1)[0]
     if not quoted and top in ("cli", "surrogate") and (
-            re.match(r"Qt\w*/|Q[A-Z]\w*$", target) or target.split("/")[0] in SOURCE_DIRS):
+            QT_INCLUDE.match(target) or target.split("/")[0] in SOURCE_DIRS):
         return top + "-include"
     ecuio = target[len("ecuio/"):] if target.startswith("ecuio/") else None
     local = resolve(tree, rel, target) if quoted else None
     if top == "core":
-        if re.match(r"Qt\w*/|Q[A-Z]\w*$", target) or (local or target).split("/")[0] == "app" \
+        if QT_INCLUDE.match(target) or (local or target).split("/")[0] == "app" \
                 or "/app/" in "/" + target:
             return "core-include"
     elif top == "cli":
@@ -341,9 +350,9 @@ SELFTEST_CLEAN = {
 SELFTEST_BROKEN = {
     "cli/a.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n'
                   '#include <ecuio/j2534_ptypes.h>\n#include "nowhere.h"\n#include <QString>\n'
-                  '#include <core/src/sha256.h>\n',
-                  ["cli-include"] * 6),
-    "core/src/a.cpp": ('#include <QString>\n#include <QtCore/QObject>\n#include "../../app/x.h"\n'
+                  '#include <core/src/sha256.h>\n#include <QtCore>\n',
+                  ["cli-include"] * 7),
+    "core/src/a.cpp": ('#include <QString>\n#include <QtCore/QObject>\n#include <QtGui>\n#include "../../app/x.h"\n'
                        'constexpr int MOCK_DIAG_ID = 1;\n#define QT_THING 2\nint y = OBD2_Z;\n'
                        'FILE* f = std::fopen(p, "wb");\nFILE* g = _wfsopen(w, L"a+", 0);\nFILE* q = fopen_s(&h, "data.csv", "w");\n'
                        'int fd = open(p,\n    O_WRONLY | O_CREAT, 0600);\n'
@@ -351,14 +360,27 @@ SELFTEST_BROKEN = {
                        'std::ofstream out(p);\ndouble d = std::strtod(t, nullptr);\ndouble e = atof(t);\n'
                        'int k = sscanf(t, "%lf", &d);\nHMODULE m = LoadLibraryA(p);\n'
                        'HANDLE c = ::CreateFileA(p, 0, 0, 0, 0, 0, 0);\n',
-                       ["core-include"] * 3 + ["bare-name"] * 3 + ["whole-file"] * 6 + ["locale"] * 3
+                       ["core-include"] * 4 + ["bare-name"] * 3 + ["whole-file"] * 6 + ["locale"] * 3
                        + ["a-api"] * 2),
-    "surrogate/b.cpp": ('#include "ecuio/core.h"\n#include "../core/src/sha256.h"\n#include "own.h"\n',
-                        ["surrogate-include"] * 3),
+    "surrogate/b.cpp": ('#include "ecuio/core.h"\n#include "../core/src/sha256.h"\n#include "own.h"\n#include <QtWidgets>\n',
+                        ["surrogate-include"] * 4),
     "app/b.cpp": ('#define QT_MINE 1\nint MOCK_A = 0;\nint z = GetFileAttributesA(p);\n',
                   ["bare-name", "bare-name", "a-api"]),
     "core/include/ecuio/stray.h": ("", ["header-list"]),
+    "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
 }
+
+
+def blank_checks():
+    fails = []
+    for text in ("int a = 0xFF'FF;\nint b;\n", "int a = 1'000;\nint b;\n", "char c = 'x'; char d = '\'';\nint b;\n",
+                 "const char* s = \"open\n;\nint b;\n", "char c = 'x\nint b;\n"):
+        for keep in (True, False):
+            out = blank(text, keep)
+            if len(out) != len(text) or [i for i, c in enumerate(out) if c == "\n"] != \
+                    [i for i, c in enumerate(text) if c == "\n"]:
+                fails.append(f"blank({text!r}, {keep}) moved a newline: {out!r}")
+    return fails
 
 
 def write_tree(root, files):
@@ -370,7 +392,7 @@ def write_tree(root, files):
 
 
 def selftest():
-    fails = []
+    fails = blank_checks()
     with tempfile.TemporaryDirectory() as root:
         write_tree(root, {**SELFTEST_FILES, **SELFTEST_CLEAN})
         for f in check(root):
