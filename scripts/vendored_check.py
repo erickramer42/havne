@@ -1,6 +1,6 @@
 # File/layer: scripts/vendored_check.py | Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest VendoredTest.SelfTest); ctest
-#          VendoredTest.WamrIsItsListedBytes runs check
+# Testing: UNIT, its own self-test; ctest
+#          VendoredTest.WamrIsItsListedBytes runs it, then check
 #
 # A vendored folder against its committed list of hashes, with no network:
 # third_party/wamr against third_party/wamr.sha256. scripts/vendor_wamr.sh
@@ -163,7 +163,7 @@ def main(argv):
     if len(argv) in (2, 4) and argv[1] in ("check", "write"):
         folder, path = (argv[2], argv[3]) if len(argv) == 4 else (FOLDER, LIST)
         if argv[1] == "check":
-            return check(folder, path)
+            return (selftest() if len(argv) == 2 else 0) or check(folder, path)
         print("ok    %s: %d files listed" % (os.path.basename(path), write_list(folder, path)))
         return 0
     print("usage: vendored_check.py check|write [<folder> <list>] | selftest", file=sys.stderr)
