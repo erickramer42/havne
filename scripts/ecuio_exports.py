@@ -1,6 +1,6 @@
 # File/layer: scripts/ecuio_exports.py | Python 3.8+, no packages
-# Testing: UNIT, ExportsTest.SelfTest (scripts/exports_check.py's
-#          self-test runs its cases); INTEGRATION, ExportsTest.
+# Testing: UNIT, scripts/exports_check.py's self-test, run by
+#          ExportsTest.EachAllocationHasItsRelease; INTEGRATION, ExportsTest.
 #          TheLibraryExportsTheDeclarations, over the library built
 #          from its lists; run by scripts/abi-check.sh
 #

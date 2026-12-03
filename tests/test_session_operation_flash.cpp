@@ -89,8 +89,7 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_EQ(count_routine(b, 0xFF01), 1u);
     EXPECT_EQ(b.count(0x34), 2u);
     EXPECT_EQ(b.count(0x37), 2u);
-    ASSERT_FALSE(b.sent.empty());
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01})) << "the flash's leave";
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01})) << "the flash's leave";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     EXPECT_EQ(at_erase, (std::vector<ecuio_operation::journal_found>{
                             ecuio_operation::journal_found::unfinished,
@@ -111,7 +110,7 @@ CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_REFUSED);
     EXPECT_EQ(v.nrc, 0x22);
     EXPECT_STREQ(v.words, "the module refused a request: nothing was written");
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01}))
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}))
         << "before the floor the leave goes";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     ASSERT_EQ(start(b), ECUIO_OK) << "and a flash may start again";
@@ -208,9 +207,7 @@ CASE_ROWS(module_lost, Bench);
 
 CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
 {
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    arm(b, f);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -442,9 +439,7 @@ CASE_ROW(module_lost, a_copy_older_than_the_modules_last_flash_is_refused, b)
 TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
 {
     Bench b;
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
@@ -697,7 +692,7 @@ TEST(SessionOperationTest, AFailedCheckWithNothingWrittenSaysSo)
                           "failed: what it holds isn't the images, so flash "
                           "it without a copy");
     EXPECT_EQ(b.count(0x34), 0u);
-    EXPECT_EQ(b.sent.back(), (Bytes{0x11, 0x01}));
+    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}));
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 

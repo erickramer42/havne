@@ -139,4 +139,116 @@ TestCase {
         }
         return out
     }
+
+    // A signal file of one DID on the engine ECU; with obd2, one that
+    // reads all of obd2 too
+    function signalFileText(name, did, obd2) {
+        const doc = {
+            havne_signals: 1, name: name, source: { name: "t" },
+            ecus: [{ id: "pcm", rx: "7E8" }],
+            signals: [{ key: "a", name: "A", read: { service: "22", number: did || "D100" },
+                        field: { byte: 0, bits: 8 } }]
+        }
+        if (obd2)
+            doc.extends = "obd2"
+        return JSON.stringify(doc)
+    }
+
+    // A signal file read through Import and kept as a new plugin
+    function importFile(page, fileName, name, did, obd2) {
+        const url = Harness.writeScratchFile(fileName, signalFileText(name, did, obd2))
+        verify(url.toString() !== "", "the scratch file is written")
+        return page.importPart.importFile(url) && page.importPart.keepPending("", "")
+    }
+
+    // The example plugin's package read through Import, under version
+    // when given
+    function importExample(page, version) {
+        const url = version === undefined
+            ? Harness.writeExamplePlugin("example-sim.havne-plugin.json")
+            : Harness.writeExamplePlugin("example-sim-" + version + ".havne-plugin.json", version)
+        verify(url.toString() !== "", "the example plugin is packed")
+        return page.importPart.importFile(url)
+    }
+
+    function rowOf(page, profile) {
+        const i = page.picksPart.variantRows.findIndex(e => e.profile === profile)
+        verify(i >= 0, profile + " is listed")
+        return find(page, "signalRow_" + i)
+    }
+
+    // The list's row for a profile: what the page holds, and its item
+    function rowData(page, profile) {
+        const r = page.picksPart.variantRows.find(e => e.profile === profile)
+        verify(r !== undefined, profile + " is listed")
+        return r
+    }
+
+    // A press on a row: picked for the vehicle, or its pick undone
+    function pressRow(page, profile) {
+        const b = find(rowOf(page, profile), "rowPick")
+        verify(b.enabled, "the row takes a press")
+        b.clicked()
+    }
+
+    // The OBDb fixture read through Import under the year typed
+    function obdbRead(page, year) {
+        if (!page.importPart.importFile(Harness.obdbFixture))
+            return false
+        if (year !== "") {
+            find(page, "obdbYearField").text = ""   // a year typed, even the one a VIN gave
+            find(page, "obdbYearField").text = year
+        }
+        return page.importPart.obdbReport !== null
+    }
+
+    function signalsRow(page) {
+        return page.pageList.find(r => r.key === "signals")
+    }
+
+    function typeSignal(page, name, number, bits) {
+        find(page, "formName").text = name
+        find(page, "formNumber").text = number
+        if (bits !== undefined)
+            find(page, "formBits").text = bits
+    }
+
+    // An adapter's URI on every platform: havne-cli's ELM327 emulator on
+    // loopback (Harness), since the mock and a replay are never kept. A
+    // tree with havne-cli fails when it won't start, never skips
+    function emulatorUri() {
+        if (!Harness.hasHavneCli())
+            skip("needs havne-cli, which this tree doesn't build")
+        const uri = Harness.startElm327Emulator()
+        verify(uri !== "", Harness.emulatorWhy())
+        return uri
+    }
+
+    function sameList(a, b, what) {
+        compare(JSON.stringify(a), JSON.stringify(b), what)
+    }
+
+    // A URI the page didn't compose: typed, pasted or set from outside
+    // (UI Automation's SetValue is a plain set, as this is)
+    function type(uri, text) {
+        uri.text = text
+    }
+
+    // The visible buttons under item, by their size. Only what has down
+    // and checkable is measured (a Button, CheckBox or Switch): a MouseArea
+    // row or a TapHandler is not
+    function buttonsUnder(item, out) {
+        for (let i = 0; i < item.children.length; ++i) {
+            const child = item.children[i]
+            if (!child.visible)
+                continue
+            // A button, or a ComboBox, which has no checkable
+            if (child.down !== undefined
+                    && (child.checkable !== undefined || child.popup !== undefined))
+                out.push(child)
+            buttonsUnder(child, out)
+        }
+        return out
+    }
+
 }

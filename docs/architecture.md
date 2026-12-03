@@ -563,7 +563,7 @@ values. Each part links to the doc that holds its detail.
 
 The fake emits only what a test injected or what it echoes, so J2534
 tests assert exact counts. Tests against the timed mock assert ranges.
-Detail and gaps: [testing.md](testing.md), with each test in [testing-inventory.md](testing-inventory.md).
+Detail and gaps: [testing.md](testing.md).
 
 ## Where to find what
 
@@ -586,7 +586,6 @@ Detail and gaps: [testing.md](testing.md), with each test in [testing-inventory.
 | How to install Havne on an iPhone for testing, and what works there | [ios.md](ios.md) |
 | What each page looks like, on the desktop and the phone, in Dark and in Night's amber and red | [screenshots.md](screenshots.md) |
 | Which areas each verification tier reaches, and the known gaps | [testing.md](testing.md) |
-| What is verified, by which test, with the evidence | [testing-inventory.md](testing-inventory.md) |
 | What the stack costs: per frame, a recording, a connect, with how each was measured | [performance.md](performance.md) |
 | Why the design and checks are enough for what Havne does, and where they stop | [security-assurance.md](security-assurance.md) |
 | What changed in each release | [CHANGELOG.md](../CHANGELOG.md) |

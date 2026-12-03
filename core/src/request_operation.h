@@ -87,6 +87,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         stop(r, run_end::file);
     }
     drop_check(o, e, now_us);
+    codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
     if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done) {
         o.orphan = o.out && !o.fed;
@@ -98,13 +99,15 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     functional_step(s, o, e, now_us);
     session_kept(o, e);
+    const bool reading_codes =
+        !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
     const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
     if (!paused) {
         o.pause_until_us = 0;
     }
-    while (!paused && !o.checking && r.at != run_stage::done && !o.out &&
-           !o.quiet_out && !t.offered && !t.out &&
-           t.result.end == ecuio_talk_end::none) {
+    while (!paused && !reading_codes && !o.checking &&
+           r.at != run_stage::done && !o.out && !o.quiet_out && !t.offered &&
+           !t.out && t.result.end == ecuio_talk_end::none) {
         if (o.resend) {
             resend(o, e, now_us);
             continue;

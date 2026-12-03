@@ -201,9 +201,7 @@ CASE_ROW(closing_step,
 
 CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)
 {
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    session_flash::arm(b, f);
+    session_flash::arm(b, session_flash::silent());
     session_flash::Flash flash = session_flash::sim_flash();
     flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
                      R"( {"request": "14 FF FF FF"}])";
@@ -250,9 +248,7 @@ CASE_ROW(closing_step, each_run_closes_from_its_first_step_under_the_hold,
 
 CASE_ROW(closing_step, a_recovery_that_ends_held_sends_no_routine, b)
 {
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    session_flash::arm(b, f);
+    session_flash::arm(b, session_flash::silent());
     session_flash::Flash flash = session_flash::sim_flash();
     flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
                      R"( {"request": "14 FF FF FF"}])";

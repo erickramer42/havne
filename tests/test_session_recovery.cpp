@@ -40,18 +40,6 @@ journal_head head_of()
     return h;
 }
 
-void put_journal(const Bench& b, const std::string& text)
-{
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary)
-        << text;
-}
-
-void put_journal(const Bench& b, const journal_head& h, const journal_mark& m)
-{
-    put_journal(b, ecuio_operation::journal_text(h, m));
-}
-
 journal_mark writing(uint32_t erased, uint32_t written)
 {
     journal_mark m;
@@ -59,14 +47,6 @@ journal_mark writing(uint32_t erased, uint32_t written)
     m.erased = erased;
     m.written = written;
     return m;
-}
-
-ecuio_module_recovery_t recovery_of(const Bench& b, uint32_t channel = 0)
-{
-    ecuio_module_recovery_t r{};
-    r.struct_size = sizeof r;
-    EXPECT_EQ(ecuio_session_get_module_recovery(b.s, channel, &r), ECUIO_OK);
-    return r;
 }
 
 CASE_ROWS(close_after, Bench);
@@ -241,13 +221,6 @@ TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
     EXPECT_STREQ(ecuio_last_error_detail(), "") << "cleared on entry";
 }
 
-std::string read_journal(const Bench& b)
-{
-    std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                     std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
 /* The journal a flash on the bench left, as the next connect reads it */
 ecuio_operation::journal_record
 record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash())
@@ -268,9 +241,7 @@ record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash())
 
 ecuio_operation::journal_record silent_record(const Flash& f = sim_flash())
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    return record_after(silent, f);
+    return record_after(silent(), f);
 }
 
 /* A bench that connects to a module left part-written, its journal put
@@ -316,9 +287,9 @@ CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
     ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(recovery_of(b).attempts, 1u);
-    EXPECT_NE(read_journal(b).find("\"recoveries\": 1"), std::string::npos)
+    EXPECT_NE(journal_file(b).find("\"recoveries\": 1"), std::string::npos)
         << "counted before anything is sent";
-    EXPECT_NE(read_journal(b).find("\"state\": \"writing\""),
+    EXPECT_NE(journal_file(b).find("\"state\": \"writing\""),
               std::string::npos);
     EXPECT_EQ(b.state().sectors, 2u);
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -401,7 +372,7 @@ CASE_ROW(recovery_writes, the_journals_pins_must_be_the_sessions, no_fixture)
         EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT) << c.words;
         EXPECT_STREQ(ecuio_last_error_detail(), c.words);
         EXPECT_EQ(recovery_of(b).attempts, 0u) << "nothing counted";
-        EXPECT_EQ(read_journal(b).find("recoveries"), std::string::npos);
+        EXPECT_EQ(journal_file(b).find("recoveries"), std::string::npos);
     }
 }
 
@@ -451,8 +422,8 @@ CASE_ROW(recovery_writes,
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "still held";
     EXPECT_EQ(recover(b), ECUIO_ERR_TOO_SOON) << "the lockout's delay runs";
     EXPECT_EQ(recovery_of(b).attempts, 1u) << "a refused start counts none";
-    EXPECT_NE(read_journal(b).find("\"recoveries\": 1,"), std::string::npos)
-        << read_journal(b);
+    EXPECT_NE(journal_file(b).find("\"recoveries\": 1,"), std::string::npos)
+        << journal_file(b);
 
     ecuio_operation::journal_record again;
     std::string why;
@@ -492,10 +463,8 @@ CASE_ROW(recovery_writes, a_recovery_lost_past_the_floor_needs_another,
          no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
     Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, silent));
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, silent()));
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
@@ -507,9 +476,7 @@ CASE_ROW(recovery_writes, a_recovery_lost_past_the_floor_needs_another,
 
 CASE_ROW(close_after, a_flash_failed_in_the_session_is_recovered_in_it, b)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
@@ -559,19 +526,19 @@ CASE_ROW(recovery_writes,
         b.script = [&](const Bytes& q, size_t, Answer*) {
             if (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00) {
                 left.push_back({"erase " + std::to_string(erases),
-                                read_journal(b), true, erases});
+                                journal_file(b), true, erases});
                 ++erases;
             } else if (q.size() == 4 && q[0] == 0x31 && q[2] == 0xFF &&
                        q[3] == 0x01) {
                 left.push_back(
-                    {"check", read_journal(b), true, ECUIO_SIM_FLASH_SECTORS});
+                    {"check", journal_file(b), true, ECUIO_SIM_FLASH_SECTORS});
             }
             return false;
         };
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-        left.insert(left.begin(), {"opened", read_journal(b), false, 0});
+        left.insert(left.begin(), {"opened", journal_file(b), false, 0});
         ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
-        left.push_back({"done", read_journal(b), false, 0});
+        left.push_back({"done", journal_file(b), false, 0});
     }
     ASSERT_EQ(left.size(), 5u);
     for (const Left& l : left) {
@@ -636,12 +603,12 @@ CASE_ROW(recovery_writes, a_mark_that_cant_be_saved_counts_no_attempt,
     Bench b;
     const std::string store = b.folder.str() + "/security.json";
     ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, {}, sim_flash(), store.c_str()));
-    const std::string before = read_journal(b);
+    const std::string before = journal_file(b);
     ecuio_security::store_test_fail_at = 1;
     EXPECT_EQ(recover(b), ECUIO_ERR_LOAD_FAILED) << ecuio_last_error_detail();
     ecuio_security::store_test_fail_at = 0;
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
-    EXPECT_EQ(read_journal(b), before) << "put back as it was";
+    EXPECT_EQ(journal_file(b), before) << "put back as it was";
     EXPECT_EQ(recovery_of(b).attempts, 0u);
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(recovery_of(b).attempts, 1u);
@@ -724,10 +691,8 @@ CASE_ROW(recovery_writes,
     ecuio_operation::journal_record j = silent_record(f);
     j.mark.written = 1;
     j.mark.erased = 2;
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
     Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1, silent, f));
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1, silent(), f));
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     const ecuio_module_recovery_t r = recovery_of(b);
@@ -750,9 +715,7 @@ TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
 
 CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals, b)
 {
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
@@ -778,9 +741,7 @@ CASE_ROW(close_after,
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D220", "role": "hardware", "boot": true}, )"
                  R"({"did": "D221", "role": "software"}])";
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
@@ -834,9 +795,7 @@ CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
                  R"({"did": "D220", "role": "hardware", "boot": true}])";
-    ecuio_sim_flash_faults silent;
-    silent.silent = true;
-    arm(b, silent);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
@@ -846,9 +805,7 @@ CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
-                          ECUIO_OPERATION_CHECK_IDENT_UNCHECKED),
-              ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
     EXPECT_NE(std::find(b.sent.begin() + static_cast<std::ptrdiff_t>(from),
                         b.sent.end(), Bytes{0x22, 0xD2, 0x20}),
               b.sent.end())

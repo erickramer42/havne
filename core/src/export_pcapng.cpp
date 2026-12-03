@@ -156,13 +156,7 @@ bool recording_export::read_text_values(const std::string& folder)
         if (line == 1) {
             continue; /* the header */
         }
-        const char* bad = nullptr;
-        if (too_long ||
-            !rows::parse_signal_row(buf.data(), std::strlen(buf.data()),
-                                    row, &bad)) {
-            ecuio_detail_set("signals.csv line %llu: %s",
-                             static_cast<unsigned long long>(line),
-                             too_long ? "the row is too long" : bad);
+        if (!signal_row_at(buf, too_long, line, row)) {
             return false;
         }
         double v = 0.0;
@@ -523,51 +517,15 @@ bool recording_export::write(const std::string& folder)
     if (!rows_in.open(folder)) {
         return false;
     }
-    reassembly rs;
-    any_id_messages any;
-    std::vector<message_end> ends;
-    uint64_t index = 0;
-    int got = 0;
-    while ((got = rows_in.next()) == 1) {
-        if (canceled()) {
-            return false;
-        }
-        const ecuio_frame_t& f = rows_in.frame();
-        const seg s{index++, rows_in.host_us()};
-        const bool wire = reassembly::on_the_wire(f);
-        if (wire) {
-            ends.clear();
-            (void)rs.take(s, f, ends);
-            if (!check_ends(ends)) {
-                return false;
+    const bool walked =
+        walk_frames(rows_in, [this](const ecuio_frame_t& f, uint64_t host_us) {
+            if ((f.flags & ECUIO_FRAME_FLAG_REASSEMBLED) != 0) {
+                re_segment(f, host_us);
+            } else {
+                put(f, host_us, nullptr);
             }
-        }
-        const bool written = in_range(s.host_us) && !is_dropped(s.index);
-        if (!wire && !check_joined(any, &f, written)) {
-            return false;
-        }
-        if (!written) {
-            continue;
-        }
-        if (!wire && !check_message(f.data, f.data_length)) {
-            return false;
-        }
-        if ((f.flags & ECUIO_FRAME_FLAG_REASSEMBLED) != 0) {
-            re_segment(f, s.host_us);
-        } else {
-            put(f, s.host_us, nullptr);
-        }
-        if (!flush(false)) {
-            return false;
-        }
-    }
-    if (got < 0) {
-        return false;
-    }
-    ends.clear();
-    rs.finish(ends);
-    if (!check_ends(ends) || !check_joined(any, nullptr, false) ||
-        !flush(true)) {
+        });
+    if (!walked || !flush(true)) {
         return false;
     }
     if (written_ != r_.frames) {

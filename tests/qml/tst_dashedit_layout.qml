@@ -18,11 +18,6 @@ DashEditKit {
     // and nothing was waiting to be saved
     // ---- The layout file (ADR-0057's appendix on the layout file)
 
-    // A scratch file a layout is written to and read back from
-    function layoutUrl(name) {
-        return Harness.writeScratchFile(name, "")
-    }
-
     function test_aLayoutRoundTripsAndLoadsAsOneUndoStep() {
         const first = docOf([cellOf("A", "analog"), cellOf("B")])
         const url = layoutUrl("layout-roundtrip.json")
