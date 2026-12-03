@@ -346,6 +346,17 @@ inline void drop_word(ecuio_bound_channel& b, session_run& o)
     ++r.words_ended;
 }
 
+/* trap: a start right after the end must see the dropped word told */
+inline bool word_owed(ecuio_session_t* s, session_run& o)
+{
+    ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    if (b == nullptr) {
+        return false;
+    }
+    drop_word(*b, o);
+    return b->conversation.report.words_ended != b->ends_seen;
+}
+
 inline bool retry_left(session_run& o, int64_t now_us)
 {
     if (o.busy_since_us == 0) {
@@ -850,16 +861,13 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         return;
     }
     if (closing_due(s, o, e, now_us) || closing_burst_held(o, now_us) ||
-        codes_after(s, o, e, now_us)) {
+        codes_after(s, o, e, now_us) || word_owed(s, o)) {
         return;
     }
     ecuio_engine_session_returned(e, o.channel);
     e->chans[o.channel].run_entry = false;
     e->operation_hold = false;
     e->closing_quiet = false;
-    if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
-        drop_word(*b, o);
-    }
     if (o.r.result != run_end::complete) {
         if (!o.closed_sink) {
             o.sink->abandon();

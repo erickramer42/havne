@@ -368,7 +368,8 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     } else if (o.recover) {
         s->part_written.fetch_and(~(1u << o.channel));
     }
-    if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us)) {
+    if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us) ||
+        word_owed(s, o)) {
         return;
     }
     flash_report(s, o, written, held);
@@ -377,9 +378,6 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     e->operation_hold = false;
     e->closing_quiet = false;
-    if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
-        drop_word(*b, o);
-    }
     const uint32_t end = flash_end_code(o);
     char words[sizeof o.view.words];
     flash_words(o, end, words, sizeof words);

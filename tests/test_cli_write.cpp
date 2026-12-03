@@ -326,7 +326,7 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         {cli::Confirm::dump, fixture_closing(0), {}},
         {cli::Confirm::dump,
          fixture_closing(1),
-         {"closing-routine", "clear-every", "clear-modules"}},
+         {"closing-routine", "clear-every", "clear-modules", "clear-caused"}},
     };
     for (const auto& row : rows) {
         const std::vector<std::string> plain = keys_of(row.kind);
