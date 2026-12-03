@@ -9,6 +9,7 @@
 #
 #   python3 scripts/verify_scope.py classify < paths      one path per line
 #   python3 scripts/verify_scope.py ci < paths            core=yes|no for CI
+#   python3 scripts/verify_scope.py own < paths           own_<group>=yes|no for CI
 #   python3 scripts/verify_scope.py suite Bridge,Qml,c_abi
 #   python3 scripts/verify_scope.py selftest
 #
@@ -355,6 +356,29 @@ def ci_core(paths):
     return "no", "only the app, its tests, QML and docs changed"
 
 
+CI_FILES = (".github/workflows/ci.yml", "scripts/verify_scope.py")
+OWN_TABLE = [
+    ("cross", r"surrogate/|core/src/(j2534_|surrogate_log_names\.h)|core/include/ecuio/(j2534|surrogate_protocol)"
+              r"|tests/\w*j2534|scripts/verify\.sh$"),
+    ("fuzz", r"fuzz/|core/include/"),
+    ("packages", r"packaging/"),
+]
+
+
+def ci_own(paths):
+    """{group: yes|no}: whether a change touches the files of a job a plain PR skips"""
+    out = {}
+    for group, pattern in OWN_TABLE:
+        hit = any(
+            (is_build_file(p) and not p.startswith(("docs/", "tests/")))
+            or p in CI_FILES
+            or re.match(pattern, p)
+            for p in paths
+        )
+        out[group] = "yes" if hit else "no"
+    return out
+
+
 def classify_text(text, root=None):
     # By line feed alone: splitlines() also splits on what a path may hold
     lines = (line.rstrip("\r") for line in text.split("\n"))
@@ -419,6 +443,23 @@ def selftest():
         ([], "no"),
     ]:
         check(f"ci {paths}", ci_core(paths)[0], want)
+    none = dict(cross="no", fuzz="no", packages="no")
+    everything = {group: "yes" for group in none}
+    for paths, want in [
+        (["app/qml/Main.qml", "docs/ci.md"], none),
+        (["surrogate/main.cpp"], {**none, "cross": "yes"}),
+        (["core/src/j2534_loader.cpp"], {**none, "cross": "yes"}),
+        (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
+        (["core/include/ecuio/ecuio.h"], {**none, "fuzz": "yes"}),
+        (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes"}),
+        (["packaging/windows/installer.nsi"], {**none, "packages": "yes"}),
+        (["app/ios/Info.plist.in"], none),
+        (["CMakeLists.txt"], everything),
+        ([".github/workflows/ci.yml"], everything),
+        (["tests/CMakeLists.txt"], none),
+        ([], none),
+    ]:
+        check(f"own {paths}", ci_own(paths), want)
     for path, want in [
         ("docs/testing.md", NONE),
         ("docs/bench-sessions/2026-10-20/wire.log", NONE),
@@ -645,6 +686,12 @@ def main(argv):
         paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
         core, why = ci_core(paths)
         sys.stdout.write(f"core={core}\nreason={why}\n")
+        return 0
+    if command == "own" and len(argv) == 2:
+        data = sys.stdin.buffer.read().decode("utf-8", "replace")
+        paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
+        for group, value in ci_own(paths).items():
+            sys.stdout.write(f"own_{group}={value}\n")
         return 0
     if command == "suite" and len(argv) == 3:
         try:
