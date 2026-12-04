@@ -1,19 +1,52 @@
 #!/usr/bin/env python3
 import json
+import re
 import subprocess
 import sys
+import time
 
-USAGE = "usage: ci_result.py <run id> [--skip <job name>]"
+USAGE = "usage: ci_result.py <run id> [--skip <job name>] | selftest"
 APPLE_PREFIXES = ("macos-", "ios-")
+RETRY_DELAYS = (8, 16, 32, 64)
+TRANSIENT = re.compile(
+    r"HTTP 5\d\d|timeout|timed out|connection (reset|refused|closed)|EOF|dial tcp"
+    r"|no such host|could not resolve|TLS handshake|temporary failure|network is unreachable",
+    re.IGNORECASE)
+
+
+class GhError(Exception):
+    pass
+
+
+def jobs_path(run_id):
+    return f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+
+
+def gh_argv(path):
+    return ["gh", "api", "--paginate", path, "--jq", ".jobs[]"]
+
+
+def run_gh(path):
+    return subprocess.run(gh_argv(path), capture_output=True, text=True)
+
+
+def gh_api(path):
+    for tries, delay in enumerate(RETRY_DELAYS + (None,), start=1):
+        done = run_gh(path)
+        if done.returncode == 0:
+            return done.stdout
+        err = " ".join(done.stderr.split()) or f"exit {done.returncode}"
+        if not TRANSIENT.search(err):
+            raise GhError(err)
+        if delay is None:
+            raise GhError(f"GitHub still failing after {tries} tries: {err}")
+        print(f"ci_result: {err}; try {tries + 1} of {len(RETRY_DELAYS) + 1} in {delay}s",
+              file=sys.stderr)
+        time.sleep(delay)
 
 
 def jobs_of(run_id):
-    out = subprocess.run(
-        ["gh", "api", "--paginate",
-         f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs?filter=latest&per_page=100",
-         "--jq", ".jobs[]"],
-        capture_output=True, text=True, check=True).stdout
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [json.loads(line) for line in gh_api(jobs_path(run_id)).splitlines() if line.strip()]
 
 
 def never_ran(job):
@@ -29,14 +62,81 @@ def verdict(job):
     return "bad"
 
 
+def selftest():
+    import contextlib
+    import io
+    from unittest import mock
+
+    def done(code, out="", err=""):
+        return subprocess.CompletedProcess([], code, out, err)
+
+    def run(replies):
+        sleeps, seen = [], []
+        replies = list(replies)
+
+        def fake_gh(path):
+            seen.append(path)
+            return replies.pop(0)
+
+        with mock.patch.object(sys.modules[__name__], "run_gh", fake_gh), \
+                mock.patch.object(time, "sleep", sleeps.append),                 contextlib.redirect_stderr(io.StringIO()):
+            try:
+                return gh_api("p"), None, sleeps, seen
+            except GhError as e:
+                return None, str(e), sleeps, seen
+
+    bad502 = done(1, err="gh: Bad Gateway (HTTP 502)")
+    ok = done(0, out="{}\n")
+    failures = []
+
+    def check(name, cond):
+        if not cond:
+            failures.append(name)
+
+    out, err, sleeps, _ = run([bad502, ok])
+    check("a 502 then success returns the output after one wait", out == "{}\n" and sleeps == [8])
+    out, err, sleeps, seen = run([bad502] * 5)
+    check("persistent 502s fail after 5 tries", out is None and len(seen) == 5)
+    check("the failure names the tries and the status",
+          err == "GitHub still failing after 5 tries: gh: Bad Gateway (HTTP 502)")
+    check("the waits total about two minutes", sleeps == [8, 16, 32, 64])
+    out, err, sleeps, _ = run([done(1, err='Get "https://api.github.com": dial tcp: i/o timeout'), ok])
+    check("a connection error is retried", out == "{}\n" and sleeps == [8])
+    out, err, sleeps, seen = run([done(1, err="gh: Not Found (HTTP 404)"), ok])
+    check("a 404 fails at once", err == "gh: Not Found (HTTP 404)" and not sleeps and len(seen) == 1)
+    out, err, sleeps, seen = run([done(1, err="gh: API rate limit exceeded (HTTP 403)"), ok])
+    check("a 403 fails at once", out is None and not sleeps)
+    out, err, sleeps, seen = run([done(1), ok])
+    check("a silent failure fails at once", err == "exit 1" and not sleeps)
+    check("jobs are read 100 a page through every page",
+          "per_page=100" in jobs_path(1) and "--paginate" in gh_argv(jobs_path(1)))
+
+    def job(name, concl, runner="r", steps=("s",)):
+        return {"name": name, "conclusion": concl, "runner_name": runner, "steps": list(steps)}
+
+    check("success and skipped pass", verdict(job("a", "success")) == "ok" == verdict(job("a", "skipped")))
+    check("a failure fails", verdict(job("a", "failure")) == "bad")
+    check("an Apple job canceled before a runner is excused",
+          verdict(job("macos-build", "canceled", "", ())) == "excused")
+    check("an Apple job canceled after a runner fails", verdict(job("macos-build", "canceled")) == "bad")
+    check("a Linux job canceled before a runner fails",
+          verdict(job("linux-build", "canceled", "", ())) == "bad")
+    for name in failures:
+        print(f"FAIL: {name}", file=sys.stderr)
+    print("ci_result selftest: " + ("failed" if failures else "ok"))
+    return 1 if failures else 0
+
+
 def main(argv):
+    if argv[1:] == ["selftest"]:
+        return selftest()
     if len(argv) < 2 or not argv[1].isdigit():
         print(USAGE, file=sys.stderr)
         return 2
     skip = argv[argv.index("--skip") + 1] if "--skip" in argv else None
     try:
         jobs = [j for j in jobs_of(argv[1]) if j["name"] != skip]
-    except (subprocess.CalledProcessError, OSError, ValueError) as e:
+    except (GhError, OSError, ValueError) as e:
         print(f"ci_result: can't read run {argv[1]}'s jobs: {e}", file=sys.stderr)
         return 2
     if not jobs:

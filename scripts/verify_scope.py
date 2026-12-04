@@ -359,7 +359,7 @@ def ci_core(paths):
 CI_FILES = (".github/workflows/ci.yml", "scripts/verify_scope.py")
 OWN_TABLE = [
     ("cross", r"surrogate/|core/src/(j2534_|surrogate_log_names\.h)|core/include/ecuio/(j2534|surrogate_protocol)"
-              r"|tests/\w*j2534|scripts/verify\.sh$"),
+              r"|core/include/|tests/\w*j2534|scripts/verify\.sh$"),
     ("fuzz", r"fuzz/|core/include/"),
     ("packages", r"packaging/"),
 ]
@@ -450,7 +450,7 @@ def selftest():
         (["surrogate/main.cpp"], {**none, "cross": "yes"}),
         (["core/src/j2534_loader.cpp"], {**none, "cross": "yes"}),
         (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
-        (["core/include/ecuio/ecuio.h"], {**none, "fuzz": "yes"}),
+        (["core/include/ecuio/ecuio.h"], {**none, "cross": "yes", "fuzz": "yes"}),
         (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes"}),
         (["packaging/windows/installer.nsi"], {**none, "packages": "yes"}),
         (["app/ios/Info.plist.in"], none),

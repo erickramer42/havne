@@ -198,7 +198,7 @@ jobs:
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
-              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$(sed 's/=no/=yes/' <<< "$own")
+              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes'
               echo "$own"
             fi
             if [ "$EVENT" = workflow_dispatch ] && [ "$docs_only" = false ]; then
