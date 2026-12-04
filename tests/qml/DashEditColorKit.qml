@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_color.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_color (test_qml)
+// File/layer: tests/qml/DashEditColorKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtCore
 import QtQuick

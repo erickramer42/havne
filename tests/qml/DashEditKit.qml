@@ -1,5 +1,5 @@
 // File/layer: tests/qml/DashEditKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_dashedit* files (test_qml); not a test itself
+// Testing: QML: the base of the DashEdit*Kit files (test_qml); not a test itself
 
 import QtCore
 import QtQuick

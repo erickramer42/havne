@@ -229,8 +229,21 @@ def group_of(name):
 def qml_files(root, word):
     """The QmlTest names (file stems) whose file mentions word"""
     d = os.path.join(root, "tests", "qml")
+    kits = {fn[:-4]: read(root, "tests/qml/" + fn) for fn in os.listdir(d) if fn.endswith("Kit.qml")}
+
+    def text(fn):
+        own = read(root, "tests/qml/" + fn)
+        seen, todo, out = set(), [own], [own]
+        while todo:
+            cur = todo.pop()
+            for n, t in kits.items():
+                if n not in seen and re.search(r"\b" + n + r"\s*\{", cur):
+                    seen.add(n)
+                    out.append(t)
+                    todo.append(t)
+        return "".join(out)
     return sorted(fn[4:-4] for fn in os.listdir(d) if fn.startswith("tst_") and fn.endswith(".qml")
-                  and word.lower() in read(root, "tests/qml/" + fn).lower())
+                  and word.lower() in text(fn).lower())
 
 
 def areas_regex(root, specs):
@@ -635,8 +648,16 @@ def selftest():
     check("one QML test file runs its own test", (kind, regex, cross), (QML, r"^QmlTest\.(" + some[4:-4] + ")$", False))
     check("a QML test is anchored", bool(re.search(regex, "QmlTest." + some[4:-4] + "_more")), False)
     kit = "PhoneKit"
-    users = sorted(fn[4:-4] for fn in os.listdir(tests_dir) if fn.startswith("tst_")
-                   and re.search(r"\b" + kit + r"\s*\{", read(root, "tests/qml/" + fn)))
+    files = {fn: read(root, "tests/qml/" + fn) for fn in os.listdir(tests_dir)}
+    derived, todo = {kit}, [kit]
+    while todo:
+        k = todo.pop()
+        for fn, text in files.items():
+            if fn.endswith("Kit.qml") and fn[:-4] not in derived and re.search(r"\b" + k + r"\s*\{", text):
+                derived.add(fn[:-4])
+                todo.append(fn[:-4])
+    users = sorted(fn[4:-4] for fn, text in files.items() if fn.startswith("tst_")
+                   and any(re.search(r"\b" + k + r"\s*\{", text) for k in derived))
     check("a kit runs the files that derive from it", plan(["tests/qml/" + kit + ".qml"], root)[2],
           r"^QmlTest\.(" + "|".join(users) + ")$")
     with tempfile.TemporaryDirectory() as tmp:
@@ -647,6 +668,11 @@ def selftest():
             with open(os.path.join(tmp, "tests", "qml", fn), "w", encoding="utf-8") as f:
                 f.write(text)
         check("a kit reaches a kit's files", qml_tests_named(tmp, ["tests/qml/AKit.qml"]), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase { property string w: 'deepword'; BKit {} }")
+        check("a word in a nested kit reaches the test, cycles end", qml_files(tmp, "deepword"), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase {}")
         check("a test file alone", qml_tests_named(tmp, ["tests/qml/tst_three.qml"]), ["three"])
         check("a kit nobody derives from", qml_tests_named(tmp, ["tests/qml/tst_three.qml", "tests/qml/BKit.qml"]),
               ["one", "three"])
