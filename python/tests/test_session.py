@@ -350,7 +350,8 @@ def test_a_clear_without_the_script_s_saved_report_is_refused(monkeypatch):
         first, second = s.diagnostics(0), s.diagnostics(1)
         assert first.rx_id == 0x7E8 and second.rx_id == 0x7E9
         for channel, report in ((0, None), (0, first.generation), (0, s.module_codes(0)),
-                                ([0, 1], [first]), ([0, 1], first), (0, second)):
+                                ([0, 1], [first]), ([0, 1], first), (0, second),
+                                (["0"], [first])):
             with pytest.raises(ValueError):
                 s.clear(channel, report, confirm=True)
         first.rx_id, second.rx_id = second.rx_id, first.rx_id

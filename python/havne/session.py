@@ -885,7 +885,7 @@ class Session(_Talk, _Run):
                              "channel" % call)
         for c, r in zip(channels, saved):
             if getattr(r, "_read_from", None) != (self._mark, c):
-                raise ValueError("%s(): the report given for channel %d isn't this session's "
+                raise ValueError("%s(): the report given for channel %r isn't this session's "
                                  "read of it" % (call, c))
         return channels, [r.generation for r in saved]
 
