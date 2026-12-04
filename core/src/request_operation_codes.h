@@ -103,9 +103,10 @@ inline void codes_why(const char* head, const ecuio_talk_result& r,
                       static_cast<unsigned>(r.nrc));
     } else {
         std::snprintf(out, cap, "%s %s", head,
-                      r.end == ecuio_talk_end::unsent   ? "unsent"
-                      : r.end == ecuio_talk_end::lapsed ? "withdrawn"
-                                                        : "never answered");
+                      r.end == ecuio_talk_end::unsent     ? "unsent"
+                      : r.end == ecuio_talk_end::lapsed   ? "withdrawn"
+                      : r.end == ecuio_talk_end::answered ? "not a code list"
+                                                          : "never answered");
     }
 }
 
@@ -352,8 +353,9 @@ inline codes_read codes_read_of(const session_run& o, const module_codes& d,
     if (o.got_found > kCodesKept) {
         return codes_read::over;
     }
-    const bool same = o.got_found == d.after_n &&
-                      std::equal(d.after, d.after + d.after_n, o.got_codes);
+    const bool same =
+        o.got_found == d.after_n &&
+        std::is_permutation(d.after, d.after + d.after_n, o.got_codes);
     return same ? codes_read::unchanged : codes_read::changed;
 }
 
@@ -621,6 +623,9 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
                                                    : codes_next::done;
             d.due_us = now_us;
             if (d.at == codes_next::done) {
+                codes_line(s, module_rx_of(s, m), kCodesClearWhole,
+                           sizeof kCodesClearWhole, "not sent");
+                codes_settle_module(s, o, m, codes_read::unread, "caused:");
                 continue;
             }
         }

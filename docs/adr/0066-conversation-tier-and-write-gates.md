@@ -2983,10 +2983,12 @@ run's, and two decisions settle what happens to it:
   not confirmed on the bus), refused (any other `7F 14`), withdrawn (taken
   back before the bus). Busy, unanswered and unsent may have reached the
   module, and a later refused or withdrawn clear keeps that row. A column
-  is the read after it against the read before the clear: unchanged,
-  changed, over (more than 16 codes) or unread (no answer after its
-  asks). Between tries an unchanged read sends the clear again; any
-  other read, and the read after the last try, is judged by the table.
+  is the read after it against the read before the clear: unchanged
+  (the same codes in any order), changed, over (more than 16 codes) or
+  unread (no whole code list after its asks). Between tries an unchanged
+  read sends the clear again; any other read, and the read after the
+  last try, is judged by the table. A clear that never went out between
+  its read and its last try is judged unread, with a line saying so.
 
   | Clear | Unchanged | Changed | Over | Unread |
   |---|---|---|---|---|
