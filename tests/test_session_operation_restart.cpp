@@ -287,6 +287,61 @@ TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
         << joined(closing_lines(b.s));
 }
 
+TEST(SessionOperationTest, ACancelWhileTheModuleIsGoneReturnsNoModuleBeside)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.restart.on = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation::session_run& o = *b.s->operation;
+    for (int i = 0; i < 20000 && !o.mods[o.channel].gone; ++i) {
+        b.pass();
+    }
+    ASSERT_TRUE(o.mods[o.channel].gone);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    for (int i = 0; i < 20000 && !o.mods[o.channel].back &&
+                    b.state().end == ECUIO_OPERATION_END_NONE;
+         ++i) {
+        b.pass();
+    }
+    EXPECT_TRUE(o.mods[o.channel].back) << "it answered again after the cancel";
+    EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
+    const std::vector<Bytes>& heard = b.beside[0].heard;
+    EXPECT_EQ(std::count(heard.begin(), heard.end(), kWake), 0)
+        << "a cancel sends the modules beside none";
+}
+
+TEST(SessionOperationTest, ACancelSendsTheRoutineWithoutTheS3Wait)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.restart.on = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation::session_run& o = *b.s->operation;
+    for (int i = 0; i < 20000 && o.r.at != ecuio_operation::run_stage::leave;
+         ++i) {
+        b.pass();
+    }
+    ASSERT_TRUE(o.r.at == ecuio_operation::run_stage::leave);
+    ASSERT_EQ(routine_at(b), b.sent.size()) << "the routine waits S3";
+    const int64_t kept = o.kept_last_us;
+    ASSERT_NE(kept, 0);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    for (int i = 0; i < 20000 && routine_at(b) == b.sent.size(); ++i) {
+        b.pass();
+    }
+    ASSERT_LT(routine_at(b), b.sent.size());
+    EXPECT_LT(b.sent_at[routine_at(b)] - kept, ECUIO_ENGINE_S3_US)
+        << "a cancel ends the wait for S3";
+    EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
+}
+
 TEST(SessionOperationTest, NoModuleIsHeldWhileTheRunsModuleRestarts)
 {
     Bench b;
@@ -363,6 +418,14 @@ TEST(SessionOperationTest, ARoutineWithNoAnswerIsFollowedByTheLeave)
         ASSERT_LT(at + 1, b.sent.size());
         EXPECT_EQ(b.sent[at + 1], kWake) << "the 10 01 leave";
         EXPECT_EQ(polls_at_back, 2u) << "the leave, then its first poll";
+        const Beside& m = b.beside[0];
+        const size_t clear =
+            static_cast<size_t>(std::find(m.heard.begin(), m.heard.end(),
+                                          Bytes{0x14, 0xFF, 0xFF, 0xFF}) -
+                                m.heard.begin());
+        ASSERT_LT(clear, m.heard.size());
+        EXPECT_GE(m.heard_at[clear] - b.sent_at[at + 1], Beside::kS3Us)
+            << "the floor counts from the 10 01 leave, as a default leave's";
         EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     }
 }

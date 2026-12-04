@@ -463,8 +463,11 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
 inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
     const bool routine = routine_leaves(o);
+    const bool whole =
+        !o.cancel.load(std::memory_order_relaxed) &&
+        (o.r.at != run_stage::done || o.r.result == run_end::complete);
     if (o.own == own_step::entered && closing_routine_due(o, e)) {
-        if (routine && beside_held(o, now_us)) {
+        if (routine && whole && beside_held(o, now_us)) {
             return false;
         }
         if (closing_routine(o, e, now_us)) {

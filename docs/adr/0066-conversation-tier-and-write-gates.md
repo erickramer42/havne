@@ -3005,9 +3005,12 @@ So:
   S3 (5 s, ISO 14229's) after the last functional request was written,
   the burst's `10 82` or a keep-alive. The engine's own `3E 00` keeps
   the run's module in its session through the wait; on the test car the
-  exit's pending answers cover it. With a routine leave the 16 s floor
-  counts from that last functional request too, as the first 2026-11-30
-  note says, not from the leave.
+  exit's pending answers cover it. Only a whole run waits: a cancel, or
+  any end but a complete one, sends the routine at once. With a routine
+  leave the 16 s floor counts from that last functional request too, as
+  the first 2026-11-30 note says, not from the leave; a routine refused
+  or unanswered, whose `10 01` leave goes instead, counts it from that
+  leave, as a default leave does.
 - **The modules beside return at the restart.** On the test car the
   engine module sets codes when its application runs more than about
   2.5 s while the modules beside stay silent, and those leave the

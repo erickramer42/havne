@@ -269,7 +269,7 @@ inline bool closing_wakes(const session_run& o, uint32_t m)
 
 inline int64_t closing_s3_us(const session_run& o)
 {
-    const bool kept = routine_leaves(o) && o.kept_last_us != 0;
+    const bool kept = o.left_by_routine && o.kept_last_us != 0;
     return (kept ? o.kept_last_us : o.closing_left_us) + kClosingS3FloorUs;
 }
 
@@ -470,6 +470,11 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
                            ecuio_request_engine* e, int64_t now_us)
 {
     if (o.closing_restarted_us == 0 || o.closing_returned || !o.closing_burst) {
+        return false;
+    }
+    if (o.cancel.load(std::memory_order_relaxed)) {
+        o.closing_returned = true;
+        closing_return_line(s, o, e, now_us);
         return false;
     }
     for (uint32_t m = 0; m < e->chan_count; ++m) {
