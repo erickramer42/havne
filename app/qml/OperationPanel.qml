@@ -55,6 +55,10 @@ Rectangle {
         default: return qsTr("Recover ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         }
     }
+    function clearAnswers() {
+        parkedBox.checked = false
+        batteryBox.checked = false
+    }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
                     battery: batteryBox.checked, confirmed: true }
