@@ -11,6 +11,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
 #include "sim_ecu.h"
+#include "test_paths.h"
 
 #include <gtest/gtest.h>
 
@@ -271,6 +272,71 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
         ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_sim_destroy(sim);
+}
+
+// A fault is refused where it never strikes: the session faults on a
+// recording or the gateway, the counts on any module but mock://'s engine
+// ECU; given to every module, each takes only those it can
+TEST(SimAskTest, AFaultIsRefusedWhereItNeverStrikes)
+{
+    const std::string session_faults =
+        "acts only on a module with an extended session";
+    const std::string replay = std::string("replay://") +
+                               ECUIO_REPLAY_FIXTURES +
+                               "/2026-10-25-engine-start";
+    const struct {
+        std::string uri;
+        std::string why;
+    } rows[] = {
+        {replay + "?faults=sessionlost:1",
+         "faults: sessionlost " + session_faults +
+             ", and the simulated car has none"},
+        {"mock://ask?gateway=1&faults=sessionrefused:1@6F8",
+         "faults: sessionrefused:1@6F8 aims at a module it never strikes: "
+         "sessionrefused " +
+             session_faults},
+        {"mock://ask?modules=2&faults=busyrepeat:2@7E9",
+         "faults: busyrepeat:2@7E9 aims at a module it never strikes: "
+         "busyrepeat acts only on mock://'s own engine ECU"},
+    };
+    for (const auto& row : rows) {
+        ecuio_sim_t* sim = nullptr;
+        EXPECT_EQ(ecuio_sim_create_unbound(row.uri.c_str(), 0, &sim),
+                  ECUIO_ERR_BAD_URI)
+            << row.uri;
+        EXPECT_EQ(sim, nullptr);
+        EXPECT_EQ(ecuio_last_error_detail(), row.why) << row.uri;
+    }
+    Unbound u("mock://ask?modules=2&faults=seeddelay:1");
+    ASSERT_NE(u.sim, nullptr);
+    const std::vector<ecuio_sim_reply_t> r = u.ask(0x7E1, {0x27, 0x01});
+    ASSERT_EQ(r.size(), 1u);
+    EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length),
+              (Bytes{0x7F, 0x27, 0x11}))
+        << "the module has no security access to delay";
+}
+
+// The count faults reach the engine ECU from the URI: its first 10 02
+// enters unanswered, its first seed in a session is 7F 27 37, and its
+// first other request in programming 7F <service> 21
+TEST(SimAskTest, TheCountFaultsComeFromTheUri)
+{
+    Unbound u("mock://ask?faults=entryunanswered:1,seeddelay:1,busyrepeat:1");
+    ASSERT_NE(u.sim, nullptr);
+    const auto reply = [&u](const Bytes& q) {
+        const std::vector<ecuio_sim_reply_t> r = u.ask(0x7E0, q);
+        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
+                             : Bytes{};
+    };
+    EXPECT_EQ(reply({0x27, 0x01}), (Bytes{0x7F, 0x27, 0x7F}))
+        << "outside a session the delay waits";
+    EXPECT_EQ(reply({0x10, 0x02}), Bytes{}) << "entered unanswered";
+    EXPECT_EQ(reply({0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}));
+    const Bytes seed = reply({0x27, 0x01});
+    ASSERT_GE(seed.size(), 2u);
+    EXPECT_EQ(seed[0], 0x67);
+    EXPECT_EQ(reply({0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x21}));
+    EXPECT_EQ(reply({0x10, 0x02}).size(), 6u) << "the count spent";
 }
 
 // sessions=1 gives a profile's modules the extended session: 10 03

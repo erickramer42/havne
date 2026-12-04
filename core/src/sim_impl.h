@@ -146,6 +146,7 @@ struct ecuio_sim {
 namespace ecuio_sim_impl {
 
 void sent(ecuio_sim* s, const sim_sending& r);
+ecuio_sim_fault_reach reach(const ecuio_sim* s, const sim_node& n);
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out);
 ecuio_sim_fate decide(ecuio_sim* s, sim_node& n, const uint8_t* req,

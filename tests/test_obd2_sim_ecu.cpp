@@ -509,11 +509,15 @@ TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
         ecuio_sim_counts e, m;
         const uint8_t pid[2] = {0x01, 0x0C};
         const uint8_t bitmap[2] = {0x01, 0x20};
+        const uint8_t packed[4] = {0x01, 0x0C, 0x00, 0x40};
         const uint8_t did[3] = {0x22, 0xD1, 0x00};
         std::vector<ecuio_sim_fate> engine, module;
         for (int i = 0; i < 3; ++i) {
             EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
                       ecuio_sim_fate::intact);
+            EXPECT_EQ(ecuio_sim_next_fate(f, e, packed, 4, 14),
+                      ecuio_sim_fate::intact)
+                << "a bitmap asked packed";
             engine.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
         }
         module.push_back(ecuio_sim_next_fate(f, m, did, 3, 4));
@@ -526,6 +530,7 @@ TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
         EXPECT_EQ(module, third) << "the module's own third reply, not the "
                                     "engine ECU's sixth";
         EXPECT_EQ(e.singles, 3u);
+        EXPECT_EQ(e.segmented, 0u);
         EXPECT_EQ(m.singles, 3u);
     }
     {

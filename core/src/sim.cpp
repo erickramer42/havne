@@ -67,17 +67,27 @@ static uint32_t answer_gateway(ecuio_sim* s, sim_node& n, const uint8_t* req,
     return m;
 }
 
+/* sessions=1's modules take 10 03 but have no security access */
+ecuio_sim_fault_reach reach(const ecuio_sim* s, const sim_node& n)
+{
+    ecuio_sim_fault_reach r;
+    r.reply_id = n.reply_id;
+    const bool engine = n.role == sim_role::engine && !n.from_set;
+    r.extended =
+        s->ecu.recording == nullptr &&
+        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    r.programs = r.extended && engine && n.session.memory.vin != nullptr;
+    return r;
+}
+
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out)
 {
     if (n.role == sim_role::gateway) {
         return functional ? 0 : answer_gateway(s, n, req, len, out);
     }
-    /* sessions=1's modules take 10 03 but have no security access */
     const bool engine = n.role == sim_role::engine && !n.from_set;
-    const bool has_extended =
-        s->ecu.recording == nullptr &&
-        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    const bool has_extended = reach(s, n).extended;
     if (s->ecu.recording == nullptr) {
         n.session.security.strict = s->strict.load(std::memory_order_relaxed);
     }
@@ -373,8 +383,9 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
     }
     for (int i = 0; i < s->node_count; ++i) {
         sim_node& n = s->nodes[i];
-        n.faults =
-            ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id);
+        n.faults = ecuio_sim_faults_taken(
+            ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id),
+            reach(s, n));
         n.session.boot.entry_unanswered = n.faults.entry_unanswered;
         n.session.boot.seed_delay = n.faults.seed_delay;
         n.session.boot.busy = n.faults.busy;
@@ -436,6 +447,17 @@ ecuio_status_t build_sim(sim_plan& p, std::unique_ptr<ecuio_sim>* out)
     s->bus_frame_us = ecuio_sim_timing::frame_us(config.timing.bus_kbps);
     if (!build_nodes(s.get(), p)) {
         return ECUIO_ERR_OUT_OF_MEMORY;
+    }
+    ecuio_sim_fault_reach nodes[ECUIO_SIM_NODES_MAX];
+    for (int i = 0; i < s->node_count; ++i) {
+        nodes[i] = ecuio_sim_impl::reach(s.get(), s->nodes[i]);
+    }
+    char why[256] = {};
+    if (!ecuio_sim_faults_reach(config.faults, config.aimed, nodes,
+                                static_cast<uint32_t>(s->node_count), why,
+                                sizeof why)) {
+        ecuio_detail_set("%s", why);
+        return ECUIO_ERR_BAD_URI;
     }
     if (s->gateway >= 0) {
         publish_gateway(s.get());

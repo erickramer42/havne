@@ -71,9 +71,10 @@ inline ecuio_sim_fate ecuio_sim_next_fate(const ecuio_sim_faults& f,
                                           const uint8_t* req, uint32_t req_len,
                                           uint32_t reply_len)
 {
-    if (req_len == 2 && req[0] == 0x01 &&
-        ecuio_sim_detail::bitmap_pid(req[1])) {
-        return ecuio_sim_fate::intact;
+    for (uint32_t i = 1; i < req_len && req_len <= 7 && req[0] == 0x01; ++i) {
+        if (ecuio_sim_detail::bitmap_pid(req[i])) {
+            return ecuio_sim_fate::intact;
+        }
     }
     const bool segmented = reply_len > 7;
     const uint32_t k = ++(segmented ? c.segmented : c.singles);
