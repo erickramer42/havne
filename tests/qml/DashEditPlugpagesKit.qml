@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_plugpages.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_plugpages (test_qml)
+// File/layer: tests/qml/DashEditPlugpagesKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtQuick
 import QtQuick.Controls
