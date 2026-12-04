@@ -5,15 +5,17 @@
 `gh workflow run ci.yml --ref <branch>`). The PR is the gate: each topic branch (a related batch of work, sized by the topic) takes one
 PR, squash-merged, and a push to its branch cancels the PR's run it
 supersedes. A PR runs the light tier; the `safety` or `abi` label adds
-`core-sanitizers`, `fuzz`, `macos-build`, `android-build`, `linux-appimage`
-and `linux-packages`. `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`,
+`core-sanitizers`, `fuzz`, `win-cross`, `macos-build`, `android-build`,
+`linux-appimage` and `linux-packages`, and a diff that touches the files of
+`win-cross`, `fuzz`, `linux-appimage` or `linux-packages` (below) runs that
+job too. `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`,
 `ios-build` and `ios-simulator-smoke` never run on a PR, and a draft runs
 none until it is marked ready. A PR's `ci-result` is the required check. The push its squash makes to `main`
 runs every job, that run is the one the release job reads, and its compiler-cache
 saves seed the topic branches' runs. A push to a topic branch gets no
 run: a manual run on one is the light tier, which skips macOS, iOS,
 Android, the Linux packages, the sanitizers and fuzz unless
-`-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` follows the same PRs and pushes. `pr-text.yml`, a one-job workflow of its own so an edited title or body never re-runs `ci.yml`, runs `scripts/pr_text_check.py` on a pull request when it is opened, edited, reopened or pushed to: the title and body come through env, never inline, and a line shaped like a tool's footer (a link on a "generated with" line, the robot emoji, a trailer or a session link) fails it, naming the line. It gates merging only once the ruleset lists its `attribution` check as required. `repro-windows.yml`
+`-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` is described below. `pr-text.yml`, a one-job workflow of its own so an edited title or body never re-runs `ci.yml`, runs `scripts/pr_text_check.py` on a pull request when it is opened, edited, reopened or pushed to: the title and body come through env, never inline, and a line shaped like a tool's footer (a link on a "generated with" line, the robot emoji, a trailer or a session link) fails it, naming the line. It gates merging only once the ruleset lists its `attribution` check as required. `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`; the zips are reported). It runs on a
@@ -51,6 +53,19 @@ A job that is a matrix and is skipped appears under its unexpanded name
 (`win-build (${{ matrix.shard }}/4)`), so a rule that requires a shard
 by name would wait forever on a docs-only run; require `scope` instead,
 or add a job that always runs.
+
+**A plain PR skips the slow, rarely breaking jobs unless its diff touches their
+files.** On a pull request that isn't docs alone, `scope` asks
+`scripts/verify_scope.py own` which of three groups the changed paths touch and
+publishes `own_cross`, `own_fuzz` and `own_packages`. A
+group's jobs run on the PR when its output is `yes` (as they do for the `safety`
+or `abi` label, on pushes to `main` and on manual runs asked for them):
+`win-cross` (J2534 and surrogate paths, the public headers, the cross-arch script), `fuzz` (`fuzz/`,
+the public headers), and `linux-appimage` and `linux-packages` (`packaging/`).
+Every group also takes a build file outside `docs/` and `tests/`, this workflow
+and `verify_scope.py`. A failure of the script turns every group on. The jobs
+that never run on a PR (above) take no group. `ci-result`
+counts a skipped job as ok.
 
 **A topic branch's change to the app alone skips core's jobs.** On a
 manual run that isn't docs alone, `scope` also asks
@@ -170,7 +185,7 @@ minutes cold on a busy runner, and less with a warm cache):
 | `clang-tidy` | Windows, MSVC's headers | Installs the hash-pinned clang-tidy wheel, installs Qt as `win-build` does, and in a Developer shell runs `scripts/tidy.sh --qt` (a Ninja tree with Qt) over core, the J2534 layer, the surrogate, `havne-cli` and the desktop app, the whole tree in one runner (three runners' startup cost more than the work they split). Any warning fails it, and so does a baselined function whose lines or complexity grew. It also runs `scripts/filelength_check.py` through `scripts/tidy.sh`: a new source file past 1,000 lines, or a listed file that grew, fails. Only the app's moc output is built. It starts from the result cache (`scripts/tidy_cache.py`) of the newest earlier run on its branch, else on main: its `tidy-cache-1` artifact (and the `-2` and `-3` of runs from before it was one job), kept 5 days, holding only the entries that run used; the tier goes to the job summary. |
 | `win-build` (1/4 to 4/4) | Windows, MSVC 2022 | Builds the full app with Ninja and sccache, then runs its quarter of ctest, dealt out by case cost (`scripts/ctest_shard.py` over `scripts/ctest_costs.txt`, the cases that took 1 s or more in a run's log, the rest at a flat guess; every shard computes the same deal from the same committed file, so a case runs once whatever the order the runners start in; regenerate the file from a run's four shards' logs when the slow cases change; each shard runs the script's selftest first, as no ctest case does; the bridge, J2534 and QML suites included). sccache caches the build because the reproducible compile options are spelled `-Brepro` and `-d1trimfile:` (a `/` spelling reads as a second input file and nothing is cached). Its ctest's Python is a venv with pytest, so `PythonTest.*` run. `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. |
 | `win-load` | Windows, MSVC 2022 | Builds only `bench_bridge` (`--target bench_bridge`) in the same Ninja tree settings as `win-build`, under the same compiler cache tiers (it restores the cache and never saves it), and runs the load test (`bench_bridge --load`): its table goes to the run's summary, and the step fails on a broken invariant, a bound far below the dev machine's figures, or one of two ratios that compare the run with itself (decode at 1,000 defs against 9, looping with decoding against without) ([performance.md](performance.md#load-test-the-replay-fixture-through-the-bridge)). It installs no pytest: no ctest case runs there. |
-| `win-cross` | Windows, MSVC 2022 | Configures two core-only trees with the Visual Studio generator, `build-win32` (`-A Win32`, an x86 Python with pytest from `.github/pytest-requirements.txt`) and `build` (`-A x64`), and runs `scripts/verify.sh --cross-only`: the x64 J2534 suites against the x86 surrogate and fake, then `build-win32`'s computed machine, WAMR and sandbox suites, `c_abi_shared`, the x86 DLL's exports and `PythonTest.*` against the x86 core. It runs wherever core's jobs run. No compiler cache: the generator ignores a launcher, and `verify.sh` reads its multi-config layout. The step's lines go to the run's summary and its logs upload as `win-cross-logs`. |
+| `win-cross` | Windows, MSVC 2022 | Configures two core-only trees with the Visual Studio generator, `build-win32` (`-A Win32`, an x86 Python with pytest from `.github/pytest-requirements.txt`) and `build` (`-A x64`), and runs `scripts/verify.sh --cross-only`: the x64 J2534 suites against the x86 surrogate and fake, then `build-win32`'s computed machine, WAMR and sandbox suites, `c_abi_shared`, the x86 DLL's exports and `PythonTest.*` against the x86 core. It runs on pushes to `main`, on manual runs and on a pull request that carries the `safety` or `abi` label or touches J2534, the surrogate, the public headers under `core/include/` or the cross-arch script. No compiler cache: the generator ignores a launcher, and `verify.sh` reads its multi-config layout. The step's lines go to the run's summary and its logs upload as `win-cross-logs`. |
 | `build-vs` | Windows, MSVC 2022 | Builds core, the shared library, the surrogate and the app with the Visual Studio generator, which `release.yml` builds with (no sccache, Qt restored as `win-build` does and never saved). It needs the scope job and skips a docs-only change. Runs on every `main` run (its pushes and manual runs), and on another branch only in a manual run with `-f vs_build=true`; never on a pull request: its uncached build is CI's longest job. |
 | `macos-build` (1/2, 2/2) | macOS (arm64), AppleClang | Builds the full app, then runs its half of ctest. The QML suites' link-state cases skip without the fake. A manual run's `macos_repeat` then runs the matching tests again until one fails (above). Its ctest's Python is a venv with pytest, so `PythonTest.*` run. `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. |
 | `win-coverage` (gtest, ctest-1, ctest-2) | Windows, MSVC 2022 | On pushes to `main`, and on another branch only with `-f coverage=true`, never pull requests: installs Qt as `win-build` does and OpenCppCoverage from its GitHub release (SHA-256 pinned), registers the fake DLL as a Pass-Thru device with three broken entries beside it, runs its leg of `scripts/coverage.sh` (`--part`: the gtest binaries, or one of two slices of ctest's other cases) and uploads the report to Codecov, which merges the three ([testing.md](testing.md#coverage)). |
@@ -208,10 +223,12 @@ desktop Qt with `--autodesktop`.
 
 `scorecard.yml` runs the OpenSSF Scorecard. Actions are pinned to
 full commit SHAs with a `# vX.Y.Z` comment, and Dependabot bumps them
-weekly. `codeql.yml` runs CodeQL on pull requests to `main`, pushes to
-`main` and a weekly schedule: C++ from a Windows core-only build
+weekly. `codeql.yml` runs CodeQL on pushes to `main`, a weekly schedule and
+dispatch: C++ from a Windows core-only build
 (core, the J2534 layer and the surrogate; not the app or QML) and the
-workflows; `paths-ignore` doesn't apply to the compiled analysis, so a step
+workflows. A pull request to `main` gets the workflow analysis only (about a
+minute, no build), which keeps Scorecard's SAST check scoring every recent merged
+PR; `paths-ignore` doesn't apply to the compiled analysis, so a step
 filters `third_party/wamr` out of the SARIF before `upload-sarif`. Results
 land in the repository's code-scanning dashboard,
 which needs CodeQL's default setup off (Settings to Code security),
