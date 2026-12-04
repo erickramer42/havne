@@ -587,6 +587,7 @@ inline void ecuio_engine_judge_speed(ecuio_request_engine* e, uint8_t nrc)
     for (uint32_t k = 0; k <= e->chan_count; ++k) {
         const uint32_t c = k == 0 ? m : k - 1;
         if (c >= e->chan_count || ((e->speed_asked >> c) & 1u) != 0 ||
+            e->chans[c].part_written ||
             !ecuio_engine_module_hears(e->chans[c]) ||
             (k > 0 && e->chans[c].clear_step != ECUIO_CLEAR_STEP_WAIT)) {
             continue;
