@@ -330,7 +330,6 @@ struct Bench {
         }
     }
 
-    /* One pass as a worker's: the step, channel 0's request answered */
     void pending_entry(int seconds, uint32_t phase)
     {
         for (int second = 0; second < seconds; ++second) {
@@ -348,6 +347,7 @@ struct Bench {
         }
     }
 
+    /* One pass as a worker's: the step, channel 0's request answered */
     void pass()
     {
         serve_battery();
@@ -539,7 +539,6 @@ inline conversation_test::Made from_default(const PlanShape& plan,
     return made(g, plan);
 }
 
-/* A kernel read the simulated ECU serves, its helper the sim's own */
 /* The host's power as a case sets it: its percent and the seam's state */
 struct HostPower {
     static inline std::atomic<int> state{0};
@@ -560,6 +559,7 @@ struct HostPower {
     }
 };
 
+/* A kernel read the simulated ECU serves, its helper the sim's own */
 inline kernel_test::Kernel sim_kernel(const std::string& plan_extra = "")
 {
     kernel_test::Kernel k;
