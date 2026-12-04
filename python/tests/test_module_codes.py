@@ -177,7 +177,11 @@ def test_a_module_clear_of_several_leaves_a_moved_report_out(monkeypatch):
         saved = [s._read_here(codes(channel), channel) for channel in (0, 1, 2)]
         monkeypatch.setattr(s, "module_codes", codes)
         assert s.clear_module_codes([0, 1, 2], saved, confirm=True) == [5, None, 7]
-    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]
+        reports.update({0: 6, 2: 8})
+        with pytest.raises(havne.Error) as e:
+            s.clear_module_codes([0, 1, 2], saved, confirm=True)
+        assert e.value.name == "REPORT_CHANGED"
+    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)], [(0, 5), (1, 9), (2, 7)]]
 
 
 def test_a_module_clear_of_the_simulated_car_takes_its_codes():

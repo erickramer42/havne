@@ -795,8 +795,8 @@ class Session(_Talk, _Run):
         field says what became of it. In a list, a channel whose report
         moved before the request is left out and the rest asked again,
         as havne-cli and the app ask: None stands in its place, nothing
-        asked of it (read it again and clear again). The package's tests
-        clear only the simulated car."""
+        asked of it (read it again and clear again), REPORT_CHANGED when
+        every one moved. The package's tests clear only the simulated car."""
         if not confirm:
             raise ValueError("clear() erases the car's trouble codes: pass confirm=True")
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
@@ -813,7 +813,7 @@ class Session(_Talk, _Run):
             if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channel, int):
                 still = [at for at in asked
                          if self._report_still(channels[at], generations[at])]
-                if len(still) < len(asked):
+                if still and len(still) < len(asked):
                     for at in set(asked) - set(still):
                         generations[at] = None
                     asked = still
@@ -838,9 +838,9 @@ class Session(_Talk, _Run):
         clear()'s are), with engine_running and moving as clear()'s. Returns at once with
         each saved report's generation (one for a channel, a list for a
         list, None for a channel whose report moved before the request and
-        was left out); each report's `clear` and `clear_nrc` say what became
-        of it, and after a 54 or no answer its codes are read again. The
-        package's tests clear only the simulated car."""
+        was left out, REPORT_CHANGED when every one moved); each report's
+        `clear` and `clear_nrc` say what became of it, and after a 54 or no
+        answer its codes are read again. The package's tests clear only the simulated car."""
         if not confirm:
             raise ValueError("clear_module_codes() erases the module's trouble codes: "
                              "pass confirm=True")
@@ -860,7 +860,7 @@ class Session(_Talk, _Run):
             if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channels, int):
                 still = [at for at in asked
                          if self._codes_still(listed[at], generations[at])]
-                if len(still) < len(asked):
+                if still and len(still) < len(asked):
                     for at in set(asked) - set(still):
                         generations[at] = None
                     asked = still
