@@ -457,9 +457,11 @@ with its tests in `python/tests/`.
   signal file to read `frames.csv` through), `Sim` (on a Linux virtual
   bus, or `Sim.unbound(uri).ask(request)` on every platform),
   `Session.info`, `.support`, `.identity`, `.vin` and `.diagnostics`.
-  `Session.clear(confirm=True)` passes the engine's and the vehicle's
-  state to core's gate (ADR-0038), which judges it as for every front
-  end; the tests clear only the simulated car.
+  `Session.clear(channel, report, confirm=True)` clears at the
+  generation of the report the script read and kept, and refuses
+  without one; it passes the engine's and the vehicle's state to core's
+  gate (ADR-0038), which judges it as for every front end; the tests
+  clear only the simulated car.
 - **Tests:** each `python/tests/test_*.py` is a ctest of its own,
   `PythonTest.<file>` (label `python`), under pytest through
   `python/tests/run.py`: exit 77, ctest's skip, without pytest or when
