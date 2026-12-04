@@ -77,11 +77,14 @@ def judge(lines, rx, closing=None):
     def answered(at):
         return any(at < r <= at + ANSWER_S for r in replies)
 
-    run, most, back = 0, 0, None
+    run, most, back, seen, heard = 0, 0, None, 0, 0
     for p in polls:
         if p - answer[0] < GONE_FROM_S:
             continue
-        if not answered(p):
+        seen += 1
+        got = answered(p)
+        heard += got
+        if not got:
             run += 1
             most = max(most, run)
         elif run >= GONE_POLLS:
@@ -91,7 +94,8 @@ def judge(lines, rx, closing=None):
             run = 0
     result("restart", back is not None,
            "%X back at %.3f after %d unanswered polls" % (rx, back, most) if back is not None
-           else "%X answered throughout: it didn't restart" % rx if most == 0
+           else "%X answered %d of %d polls: it didn't restart" % (rx, heard, seen)
+           if most < GONE_POLLS
            else "%X never came back (%d unanswered polls)" % (rx, most))
     before, after = {}, {}
     for t, can_id, data in msgs:
@@ -164,6 +168,7 @@ def selftest():
         ("a poll at once", capture(first_poll_s=0.01), ["poll"]),
         ("a module that never restarts", capture(gone=(0, 0)), ["restart"]),
         ("a module that never came back", capture(gone=(2.0, 99.0)), ["restart"]),
+        ("one poll unanswered, then answered again", capture(gone=(2.0, 2.5)), ["restart"]),
         ("a code left", capture(codes=b"\xc4\x01\x00\x09"), ["codes 608"]),
         ("two codes left", capture(codes=b"\xc4\x01\x00\x09\xc1\x00\x00\x09"), ["codes 608"]),
         ("an engine start", capture(rpm=700), ["engine"]),
@@ -182,6 +187,10 @@ def selftest():
     if detail.get("codes 608") != "C40100":
         bad += 1
         print("selftest: the code's words: %r" % detail.get("codes 608"))
+    one = dict((n, d) for n, _, d in judge(capture(gone=(2.0, 2.5)), 0x7E8))
+    if not one["restart"].startswith("7E8 answered 16 of 17 polls: it didn't restart"):
+        bad += 1
+        print("selftest: one poll unanswered: %r" % one["restart"])
     if judge(["no frames"], 0x7E8) != [("routine", False, "no 31 01 to 7E0")]:
         bad += 1
         print("selftest: an empty capture")
@@ -192,7 +201,7 @@ def selftest():
     if judge(capture(kernel=True), 0x7E8, b"\x03\x04") != [("routine", False, "no 31 01 03 04 to 7E0")]:
         bad += 1
         print("selftest: a closing routine never sent")
-    print("selftest: %d of %d failed" % (bad, len(cases) + 4))
+    print("selftest: %d of %d failed" % (bad, len(cases) + 5))
     return 1 if bad else 0
 
 
