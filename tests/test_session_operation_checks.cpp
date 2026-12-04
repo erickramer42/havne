@@ -157,20 +157,7 @@ CASE_ROW(checks_judge,
     ecuio_engine_sent(b.e.get(), 0, entry, true, b.now);
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const size_t from = b.sent.size();
-    for (int second = 0; second < 24; ++second) {
-        ecuio_step_conversations(b.s, b.e.get(), b.now);
-        const int32_t r = ecuio_engine_due(b.e.get(), 0, b.now);
-        if (r != ECUIO_ENGINE_NONE) {
-            b.sent.push_back(engine_talk_test::wire(b.e.get(), 0, r));
-            ecuio_engine_sent(b.e.get(), 0, r, true, b.now);
-        }
-        if (second == 9) {
-            EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_PRECONDITIONS)
-                << "still waited for inside the bound";
-        }
-        b.now += 1000000;
-        b.frame(sim_memory_test::nrc(0x10, 0x78));
-    }
+    b.pending_entry(24, ECUIO_OPERATION_PHASE_PRECONDITIONS);
     const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(v.checks & kSpeeds, 0u);

@@ -191,3 +191,66 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     EXPECT_NE(log.find("< (a security access's line, cut: "), std::string::npos)
         << log;
 }
+
+/* A key the ECU never answers: every log line naming it keeps it cut,
+ * the timeout's and the close's as well as the echo */
+TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
+{
+    conversation_session::DoorOpen open;
+    conversation_test::Plugin plugin =
+        conversation_test::load_packed(conversation_session::made().json());
+    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
+              ECUIO_OK);
+    const std::string store = testing::TempDir() + temp_name("elm327_mute");
+    std::remove(store.c_str());
+    const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const LogDir logs("elm327-conversation-mute");
+    const ShortTimeouts quick(300, 0);
+    set_knobs([](fake_elm327::knobs& k) { k.silent_on = "2702"; });
+    {
+        ecuio_session_t* raw = nullptr;
+        const std::string uri = std::string("elm327://") + kPort +
+                                "?profile=" + name +
+                                "&identify=0&diagnose=0&gap=100";
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
+            << ecuio_last_error_detail();
+        conversation_session::Session s(raw);
+        ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_channel_conversation_t c =
+            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
+                return r.state == ECUIO_CONVERSATION_TALKING;
+            });
+        ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
+        uint32_t wait = 0;
+        ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
+        for (int i = 0; i < 100 && rc == ECUIO_ERR_REPORT_CHANGED; ++i) {
+            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
+                      ECUIO_OK);
+            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
+                                               &wait);
+        }
+        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
+        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
+            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
+                   r.unlock == ECUIO_UNLOCK_FAILED ||
+                   r.unlock == ECUIO_UNLOCK_ENDED;
+        });
+        EXPECT_NE(c.unlock, ECUIO_UNLOCK_UNLOCKED);
+        ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
+    }
+    set_knobs([](fake_elm327::knobs& k) { k.silent_on = nullptr; });
+    std::remove(store.c_str());
+    const std::string log = logs.only_log();
+    EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
+    const size_t echo = log.find("> 2702 (4 bytes cut, SHA-256 ");
+    ASSERT_NE(echo, std::string::npos) << log;
+    EXPECT_NE(log.find("2702 (4 bytes cut, SHA-256 ", echo + 1),
+              std::string::npos)
+        << "the timeout's line doesn't name the key cut:\n"
+        << log;
+}

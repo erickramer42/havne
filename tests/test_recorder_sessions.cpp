@@ -93,29 +93,6 @@ std::vector<std::string> header_sessions(const fs::path& folder)
 
 } // namespace
 
-TEST(RecorderSessionTest, EachChangeIsOneTimedLine)
-{
-    SessionsRecorded m;
-    ASSERT_NE(m.recorder, nullptr);
-    m.at(1, ECUIO_SESSION_STATE_ENTERING);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED);
-    m.at(1, ECUIO_SESSION_STATE_ENTERING, 0, 1);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 1);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 2);
-    m.at(0, ECUIO_SESSION_STATE_REFUSED, 0x22);
-    m.at(1, ECUIO_SESSION_STATE_UNANSWERED, 0, 2);
-    m.at(1, ECUIO_SESSION_STATE_ABANDONED, 0x7F, 2);
-    m.at(0, ECUIO_SESSION_STATE_NOT_ASKED);
-    m.close();
-    EXPECT_EQ(
-        kind_lines(m.folder, "session"),
-        (std::vector<std::string>{
-            "0x7E9,entering", "0x7E9,entered", "0x7E9,lost", "0x7E9,entering",
-            "0x7E9,entered", "0x7E9,lost", "0x7E9,entered", "0x7E8,refused,22",
-            "0x7E9,unanswered", "0x7E9,abandoned,7F", "0x7E8,left"}));
-}
-
 TEST(RecorderSessionTest, AFullRingCarriesEachModulesLatestState)
 {
     SessionsRecorded m(4096);

@@ -36,7 +36,7 @@ int c_abi_operation(void)
          offsetof(ecuio_operation_code_t, rx) == 8u &&
          offsetof(ecuio_operation_code_t, dtc) == 12u &&
          offsetof(ecuio_operation_code_t, outcome) == 16u &&
-         offsetof(ecuio_operation_code_t, reserved) == 20u &&
+         offsetof(ecuio_operation_code_t, status) == 20u &&
          ECUIO_OPERATION_CHECK_CODES_CAUSED == 0x8000u &&
          ECUIO_OPERATION_CHECK_CODES_LEFT == 0x10000u &&
          ECUIO_OPERATION_CHECK_CODES_UNREAD == 0x20000u &&
@@ -46,7 +46,10 @@ int c_abi_operation(void)
          ECUIO_OPERATION_CODE_NO_CONSENT == 3u &&
          ECUIO_OPERATION_CODE_SILENT_AFTER == 4u &&
          ECUIO_OPERATION_CODE_NOT_JUDGED == 5u &&
+         ECUIO_OPERATION_CODE_STORED == 6u &&
+         ECUIO_OPERATION_MAY_CLEAR_CAUSED == 0x80u &&
          ECUIO_OPERATION_CODE_MODULE_CLEARED == 1u &&
+         ECUIO_OPERATION_CODE_CLEAR_UNKNOWN == 2u &&
          ECUIO_OPERATION_CHECK_DFI_CLAIMED == 0x400u &&
          offsetof(ecuio_operation_state_t, bytes_done) == 32u &&
          offsetof(ecuio_operation_state_t, bytes_total) == 40u &&

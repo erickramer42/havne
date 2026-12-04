@@ -178,61 +178,6 @@ TEST(HealthTest, AnIdentityReplyOutsideTheRangeIsStillChecked)
     EXPECT_TRUE(later.bytes.empty());
 }
 
-/* The text of a small recording, byte for byte */
-TEST(HealthTest, TheTextOfARecordingIsByteForByte)
-{
-    Folder f;
-    f.write("small/events.log", "ecuio session recording, format 2 (ADR-0049)\n"
-                                "uri  mock://Weekend car\n"
-                                "profile  mock\n"
-                                "\n");
-    f.write(
-        "small/frames.csv",
-        "host_us,timestamp_us,id,flags,data\n" +
-            row(500000, 0x7E8, kWhole, {0x41, 0x01, 0x00, 0x01, 0x00, 0x00}) +
-            row(600000, 0x7E8, kWhole, {0x43, 0x00}) +
-            row(2500000, 0x7E8, kWhole, {0x7F, 0x0A, 0x11}));
-    const Reported rep(f, f.utf8("small"), ECUIO_HEALTH_TEXT);
-    ASSERT_EQ(rep.status, ECUIO_OK) << rep.detail;
-    const std::string misfire = ecuio_monitor_name(0, 0);
-    EXPECT_EQ(rep.bytes,
-              std::string("Havne ") + ecuio_version_string() +
-                  ": a scrubbed health report (ADR-0054)\n"
-                  "Source: a recording, mock://<label> (mock), profile "
-                  "mock\n"
-                  "Range: 0.000 s to 2.500 s\n"
-                  "Time: 2026-11-06T14:22:33Z\n"
-                  "Units: metric\n"
-                  "\n"
-                  "Vehicle (from its VIN, which is left out)\n"
-                  "  No VIN was read.\n"
-                  "\n"
-                  "Inspection (40 CFR 85.2222)\n"
-                  "  Verdict: ready, ready: the incomplete monitors are "
-                  "within what the rule allows\n"
-                  "  No model year: one incomplete monitor passes either "
-                  "model year's rule, two pass only 1996-2000's, three or "
-                  "more pass neither\n"
-                  "  Incomplete: none\n"
-                  "  Reports counted: 1\n"
-                  "\n"
-                  "ECU 0x7E8 (recorded)\n"
-                  "  Readiness: answered, MIL off, 0 confirmed codes\n"
-                  "    " +
-                  misfire +
-                  ": complete\n"
-                  "  Stored codes: answered, none\n"
-                  "  Pending codes: not recorded\n"
-                  "  Permanent codes: refused (7F 0A 11)\n"
-                  "  Freeze frame: not recorded\n"
-                  "\n"
-                  "Key values (the profile's ranked signals)\n"
-                  "  The profile ranks no signals.\n"
-                  "\n"
-                  "Left out: 0 identification texts (the VIN, calibration "
-                  "IDs, serials and the like)\n");
-}
-
 CASE_ROWS(since_cleared, case_rows::None);
 
 CASE_ROW(since_cleared, a_since_cleared_value_no_ecu_takes_is_a_key_value,
@@ -302,35 +247,6 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
     CASE_ROWS_RUN(since_cleared);
 }
 
-/* A recording older than the REASSEMBLED flag holds whole replies with
- * flags 0; they're taken whole, as the reader decodes them, but only on a
- * reply ID: another ID's frame that opens like a reply makes no ECU */
-TEST(HealthTest, AnOlderRecordingsWholeRowsGiveItsEcu)
-{
-    Folder f;
-    f.write("rec/events.log", "ecuio session recording, format 2 (ADR-0049)\n"
-                              "profile  obd2\n"
-                              "\n");
-    f.write(
-        "rec/frames.csv",
-        "host_us,timestamp_us,id,flags,data\n" +
-            row(1000, 0x7E8, 0, {0x41, 0x01, 0x82, 0x07, 0xE5, 0x00}) +
-            row(1100, 0x7E8, 0, {0x43, 0x02, 0x03, 0x01, 0x04, 0x20}) +
-            row(1200, 0x3E8, 0, {0x41, 0x01, 0x82, 0x07, 0xE5, 0x00}) +
-            row(1300, 0x3E8, 0, {0x43, 0x01, 0x01, 0x71}) +
-            row(1400, 0x7E8, ECUIO_FRAME_FLAG_ERROR, {0x43, 0x01, 0x01, 0x71}));
-    const Reported json(f, f.utf8("rec"), ECUIO_HEALTH_JSON);
-    ASSERT_EQ(json.status, ECUIO_OK) << json.detail;
-    EXPECT_EQ(json.r.ecus, 1u);
-    EXPECT_EQ(json.r.codes, 2u);
-    const ecuio_json::Value v = parsed(json.bytes);
-    ASSERT_EQ(v.find("ecus")->items.size(), 1u);
-    const ecuio_json::Value& ecu = v.find("ecus")->items[0];
-    EXPECT_EQ(ecu.find("ecu")->text, "0x7E8");
-    EXPECT_TRUE(ecu.find("readiness")->find("mil")->boolean);
-    EXPECT_EQ(ecu.find("stored")->find("codes")->items.size(), 2u);
-}
-
 /* The JSON is UTF-8 whatever bytes its source held: valid sequences as
  * they are, a byte no sequence holds as U+FFFD */
 TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
@@ -348,17 +264,6 @@ TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
                         "d\xC3\xA9\xEF\xBF\xBD\xEF\xBF\xBD"),
               facts.end())
         << json;
-}
-
-/* An age past what milliseconds can round to saturates, never wraps */
-TEST(HealthTest, AnAgeNearItsLimitSaturates)
-{
-    Car car;
-    car.values[0].age_us = UINT64_MAX;
-    const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON));
-    const ecuio_json::Value& k = v.find("key_values")->items.at(0);
-    EXPECT_EQ(k.find("age_ms")->whole, static_cast<int64_t>(UINT64_MAX / 1000));
-    EXPECT_TRUE(k.find("stale")->boolean);
 }
 
 /* An enumeration's value that isn't a raw value a table holds (negative,

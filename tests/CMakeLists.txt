@@ -91,7 +91,8 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_identity.cpp
     test_session_operation_held.cpp test_session_operation_opening.cpp
     test_session_operation_closing.cpp test_session_operation_modules.cpp
-    test_session_operation_restart.cpp)
+    test_session_operation_restart.cpp
+    test_session_operation_codes.cpp)
 
 # core/src for mock_drive_cycle.h and link_health.h, which are internal
 # (test_obd2 precedent).
@@ -385,6 +386,9 @@ if(Python3_Interpreter_FOUND)
     # scripts/pr_text_check.py, which fails a pull request whose title or body carries attribution
     add_test(NAME PrTextCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
+    # scripts/test_size.py, the test-growth label's verdict and the growth rule
+    add_test(NAME TestSizeTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
     # scripts/ci_result.py, the ci-result job's judge: its GitHub retries and verdicts
     add_test(NAME CiResultTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)

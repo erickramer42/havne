@@ -1,14 +1,16 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 
 import pytest
 
 import havne
+from havne import _conversation
 
-from conftest import PLUGINS, ROOT, Emulator, havne_cli, until
+from conftest import PLUGINS, ROOT, Emulator, havne_cli, skip_or_fail, until
 
 TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
@@ -145,7 +147,7 @@ def test_the_lines_are_cores_words_by_class():
 def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
     if not writer or not os.path.exists(writer):
-        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+        skip_or_fail("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
     dump, flash = tmp_path / "dump.json", tmp_path / "flash.json"
     assert subprocess.run([writer, str(dump), str(tmp_path / "k.json"),
                            str(tmp_path / "c.json")]).returncode == 0
@@ -300,7 +302,7 @@ def test_an_ecu_is_named_by_the_plugins_id_or_a_channel_number(tmp_path, emulato
 def unlock_plugins(tmp_path):
     writer = os.environ.get("HAVNE_UNLOCK_FIXTURE")
     if not writer or not os.path.exists(writer):
-        pytest.skip("no cli_unlock_fixture (HAVNE_UNLOCK_FIXTURE)")
+        skip_or_fail("no cli_unlock_fixture (HAVNE_UNLOCK_FIXTURE)")
     right, wrong = tmp_path / "right.json", tmp_path / "wrong.json"
     done = subprocess.run([writer, str(right), str(wrong)], capture_output=True)
     assert done.returncode == 0, done.stderr
@@ -328,10 +330,26 @@ def session_with_consent(emu, plugin, tmp_path, name):
     store = havne.ConsentStore(tmp_path / f"{name}-consent.json")
     store.give(plugin, plugin.terms)
     s = havne.Session(emu.uri("talker"), plugin=plugin)
-    s.security_store(str(tmp_path / f"{name}-security.json"), "bench")
+    s.security_store(tmp_path / f"{name}-security.json", "bench")
     s.apply_consent(store)
     store.close()
     return s
+
+
+def test_the_security_store_is_named_by_a_path_object(tmp_path):
+    with havne.Session("mock://py") as s:
+        s.security_store(tmp_path / "security.json", "bench")
+
+
+def test_each_conversation_state_of_the_header_has_its_word():
+    with open(os.path.join(ROOT, "core", "include", "ecuio", "core.h"), encoding="utf-8") as f:
+        header = f.read()
+    block = header.split("ecuio_channel_conversation_t's state", 1)[1].split(
+        "ecuio_channel_conversation_t's flags", 1)[0]
+    states = {int(v): n.lower()
+              for n, v in re.findall(r"#define ECUIO_CONVERSATION_(\w+)\s+(\d+)u", block)}
+    assert len(states) == 6
+    assert _conversation._STATES == states
 
 
 def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator):

@@ -508,11 +508,11 @@ TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
         f.pending = 3;
         ecuio_sim_counts e, m;
         const uint8_t pid[2] = {0x01, 0x0C};
-        const uint8_t bitmap[2] = {0x01, 0x20};
+        const uint8_t bitmap[4] = {0x01, 0x0C, 0x00, 0x40};
         const uint8_t did[3] = {0x22, 0xD1, 0x00};
         std::vector<ecuio_sim_fate> engine, module;
         for (int i = 0; i < 3; ++i) {
-            EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
+            EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 4, 14),
                       ecuio_sim_fate::intact);
             engine.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
         }

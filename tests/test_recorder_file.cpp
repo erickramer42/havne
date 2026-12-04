@@ -114,18 +114,6 @@ struct FileRecording {
     fs::path path(const char* name) const { return fs::u8path(folder) / name; }
 };
 
-ecuio_recording_signals_t signals_of(const std::string& folder)
-{
-    ecuio_recording_signals_t s{};
-    ecuio_recording_t* r = nullptr;
-    EXPECT_EQ(ecuio_recording_open(folder.c_str(), nullptr, nullptr, &r),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_recording_get_signals(r, &s), ECUIO_OK);
-    ecuio_recording_close(r);
-    return s;
-}
-
 /* signals.csv's rows without their host_us: what was decoded, in order */
 std::vector<std::string> decoded_rows(const fs::path& csv)
 {
@@ -138,31 +126,6 @@ std::vector<std::string> decoded_rows(const fs::path& csv)
 }
 
 } // namespace
-
-/* A recording of a session no file decodes has neither the file nor the
- * line, and the reader names none; nor does one given a set no one file
- * holds (length 0) */
-TEST(RecorderTest, ASessionNoFileDecodesNamesNone)
-{
-    register_profile();
-    Root root;
-    {
-        Recording rec(root, "mock://x?profile=rec-test");
-        ASSERT_EQ(rec.finish(), ECUIO_OK);
-        EXPECT_FALSE(fs::exists(fs::u8path(rec.folder) / "signals.json"));
-        EXPECT_EQ(rec.file("events.log").find("signal file"),
-                  std::string::npos);
-        const ecuio_recording_signals_t s = signals_of(rec.folder);
-        EXPECT_EQ(s.flags, 0u);
-        EXPECT_STREQ(s.sha256, "");
-    }
-    FileRecording rec(root, "mock://y?profile=rec-test", nullptr, &kSet);
-    ASSERT_EQ(rec.attached, ECUIO_OK);
-    ASSERT_EQ(rec.finish(), ECUIO_OK);
-    EXPECT_FALSE(fs::exists(rec.path("signals.json")));
-    EXPECT_EQ(read_text(rec.path("events.log")).find("signal file"),
-              std::string::npos);
-}
 
 /* The file is taken once, before attach, and only for the session it
  * decodes: one whose set the session doesn't use refuses the attach */

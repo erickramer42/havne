@@ -321,6 +321,9 @@ def test_a_wrong_argument_is_refused_before_core_is_called(tmp_path, car, monkey
                      (dict(units="si"), v), (dict(to_us=0), v), (dict(cancel=1), t)]:
         refused(kind, havne.estimate_csv, car, **kw)
     refused(t, havne.export_csv, car, None)
+    for call in (havne.export_csv, havne.export_pcapng, havne.export_folder):
+        refused(v, call, car, "x" + chr(0) + "y")
+    refused(v, havne.Recording, "a" + chr(0) + "b")
     refused(t, havne.export_pcapng, None, out)
     assert calls == [], "core was never called"
     assert nothing_made(tmp_path, "x")

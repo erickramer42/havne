@@ -101,8 +101,8 @@ struct operation_body {
     int32_t kmh;       /* -1: none */
 };
 
-/* An end, then the next run's start, envelope and end carried at once */
-constexpr uint32_t kCarryOperations = 4;
+/* An end, then the next run's start, two envelopes and end carried at once */
+constexpr uint32_t kCarryOperations = 5;
 
 struct timing_body {
     uint64_t host_us;
@@ -233,6 +233,7 @@ struct ecuio_recorder {
     sessions_body pending_sessions{};
     uint32_t operations_pending = 0;
     operation_body pending_operations[kCarryOperations] = {};
+    bool operation_run_dropped = false;
     uint64_t timing_next_us = kTimingEveryUs;
 
     /* The recording's set of conditions (NULL: none) and its attach, fixed

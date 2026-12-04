@@ -67,17 +67,27 @@ static uint32_t answer_gateway(ecuio_sim* s, sim_node& n, const uint8_t* req,
     return m;
 }
 
+/* sessions=1's modules take 10 03 but have no security access */
+ecuio_sim_fault_reach reach(const ecuio_sim* s, const sim_node& n)
+{
+    ecuio_sim_fault_reach r;
+    r.reply_id = n.reply_id;
+    const bool engine = n.role == sim_role::engine && !n.from_set;
+    r.extended =
+        s->ecu.recording == nullptr &&
+        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    r.programs = r.extended && engine && n.session.memory.vin != nullptr;
+    return r;
+}
+
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out)
 {
     if (n.role == sim_role::gateway) {
         return functional ? 0 : answer_gateway(s, n, req, len, out);
     }
-    /* sessions=1's modules take 10 03 but have no security access */
     const bool engine = n.role == sim_role::engine && !n.from_set;
-    const bool has_extended =
-        s->ecu.recording == nullptr &&
-        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    const bool has_extended = reach(s, n).extended;
     if (s->ecu.recording == nullptr) {
         n.session.security.strict = s->strict.load(std::memory_order_relaxed);
     }
@@ -210,6 +220,48 @@ struct sim_plan {
     ecuio_sim_module_plan modules;
 };
 
+bool declares_extended(const ecuio_signal_set_t& set, uint32_t reply_id)
+{
+    for (uint32_t c = 0; c < set.channel_count; ++c) {
+        if (set.channels[c].rx_id == reply_id &&
+            set.channels[c].session == ECUIO_CHANNEL_SESSION_EXTENDED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Whether each fault of the plan lands on an ECU that takes it, judged
+ * from the URI and profile alone as reach() judges the built ECUs */
+bool plan_faults_reach(const sim_plan& p, char* why, size_t why_cap)
+{
+    const ecuio_sim_config& config = p.config;
+    const bool recording = config.source == ecuio_sim_source::replay;
+    ecuio_sim_fault_reach nodes[ECUIO_SIM_NODES_MAX];
+    uint32_t count = 0;
+    const bool from_set = p.set != nullptr && p.modules.engine;
+    nodes[count].reply_id = ECUIO_SIM_REPLY_ID;
+    nodes[count].extended =
+        !recording && (!from_set || config.sessions ||
+                       declares_extended(*p.set, ECUIO_SIM_REPLY_ID));
+    nodes[count++].programs = !recording && !from_set;
+    if (p.set != nullptr) {
+        for (uint32_t i = 0; i < p.modules.count; ++i) {
+            nodes[count].reply_id = p.modules.rx[i];
+            nodes[count++].extended =
+                !recording &&
+                (config.sessions || declares_extended(*p.set, p.modules.rx[i]));
+        }
+    } else if (config.second_module) {
+        nodes[count++].reply_id = ECUIO_SIM_MODULE_REPLY_ID;
+    }
+    if (config.gateway.given) {
+        nodes[count++].reply_id = config.gateway.reply_id;
+    }
+    return ecuio_sim_faults_reach(config.faults, config.aimed, nodes, count,
+                                  why, why_cap);
+}
+
 /* The URI and its profile, on every platform; bus= only with a bus */
 ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
 {
@@ -266,6 +318,10 @@ ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
                                      sizeof why) ||
         !ecuio_sim_gateway_relock(&p->config.gateway, p->config.faults,
                                   p->config.aimed, why, sizeof why)) {
+        ecuio_detail_set("%s", why);
+        return ECUIO_ERR_BAD_URI;
+    }
+    if (!plan_faults_reach(*p, why, sizeof why)) {
         ecuio_detail_set("%s", why);
         return ECUIO_ERR_BAD_URI;
     }
@@ -348,12 +404,7 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
         s->node_count = 1 + static_cast<int>(p.modules.count);
         for (int i = 0; i < s->node_count; ++i) {
             sim_node& n = s->nodes[i];
-            for (uint32_t c = 0; n.from_set && c < p.set->channel_count; ++c) {
-                n.declared =
-                    n.declared || (p.set->channels[c].rx_id == n.reply_id &&
-                                   p.set->channels[c].session ==
-                                       ECUIO_CHANNEL_SESSION_EXTENDED);
-            }
+            n.declared = n.from_set && declares_extended(*p.set, n.reply_id);
         }
     }
     if (!s->nodes[0].from_set && s->ecu.recording == nullptr) {
@@ -374,8 +425,9 @@ bool build_nodes(ecuio_sim* s, const sim_plan& p)
     }
     for (int i = 0; i < s->node_count; ++i) {
         sim_node& n = s->nodes[i];
-        n.faults =
-            ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id);
+        n.faults = ecuio_sim_faults_taken(
+            ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id),
+            reach(s, n));
         n.session.boot.entry_unanswered = n.faults.entry_unanswered;
         n.session.boot.seed_delay = n.faults.seed_delay;
         n.session.boot.busy = n.faults.busy;

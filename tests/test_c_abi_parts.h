@@ -8,6 +8,31 @@
 #ifndef TEST_C_ABI_PARTS_H
 #define TEST_C_ABI_PARTS_H
 
+#include "ecuio/conditions.h"
+#include "ecuio/dump.h"
+#include "ecuio/queue.h"
+#include "ecuio/obdb.h"
+#include "ecuio/recording.h"
+#include "ecuio/internal.h"
+#include "ecuio/surrogate_protocol.h"
+#include "ecuio/j2534_surrogate.h"
+#include "ecuio/j2534.h"
+#include "ecuio/stream.h"
+#include "ecuio/serial.h"
+#include "ecuio/plugin.h"
+#include "ecuio/vin.h"
+#include "ecuio/sim.h"
+#include "ecuio/socketcan.h"
+#include "ecuio/profile.h"
+#include "ecuio/signal_sets.h"
+#include "ecuio/signals.h"
+#include "ecuio/core.h"
+#include "ecuio/version.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
 /* An internal hook's call, or the value it gives in the archive's build
  * where the shared core has no such export */
 #ifdef ECUIO_C_ABI_SHARED

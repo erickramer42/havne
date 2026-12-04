@@ -54,13 +54,6 @@ std::string judge_text(const std::string& text)
     return judge(file_with(text, image_of(kImageBytes)));
 }
 
-void put32(std::string& file, size_t at, uint32_t v)
-{
-    for (int i = 0; i < 4; ++i) {
-        file[at + i] = static_cast<char>(v >> (8 * i));
-    }
-}
-
 /* A file in memory is judged whole: its image against the header too */
 TEST(DumpFileTest, AFileInMemoryWithADamagedImageIsRefused)
 {
@@ -147,62 +140,6 @@ TEST(DumpFileTest, EveryTruncationOfASmallFileIsRefused)
               "its sizes don't add up: the header says " +
                   std::to_string(file.size()) + " bytes and the file has " +
                   std::to_string(file.size() - 1));
-}
-
-TEST(DumpFileTest, EachHeaderRefusalNamesItsCause)
-{
-    const std::string file = file_of(record_of());
-    const auto with = [&file](size_t at, uint32_t v) {
-        std::string f = file;
-        put32(f, at, v);
-        return f;
-    };
-    std::string magic = file;
-    magic[1] = 'h';
-    EXPECT_EQ(judge(magic),
-              "it isn't a dump file: its first bytes aren't a dump's");
-    /* Copied as text: the magic's CR LF became LF */
-    EXPECT_EQ(judge(file.substr(0, 4) + file.substr(5)),
-              "it isn't a dump file: its first bytes aren't a dump's");
-    EXPECT_EQ(judge(with(8, 2)),
-              "it was made by a later Havne (format 2): this one reads "
-              "format 1");
-    std::string later = with(8, 7);
-    put32(later, 28, 1);
-    put32(later, 12, 4096);
-    later.resize(200);
-    EXPECT_EQ(judge(later),
-              "it was made by a later Havne (format 7): this one reads "
-              "format 1")
-        << "judged before anything else of the file";
-    EXPECT_EQ(judge(with(8, 0)), "its format is 0");
-    EXPECT_EQ(judge(with(12, 127)), "its header isn't 128 bytes");
-    EXPECT_EQ(judge(with(28, 1)), "its header's flags aren't zero");
-    for (const size_t at : {size_t{96}, size_t{110}, size_t{127}}) {
-        std::string reserved = file;
-        reserved[at] = 1;
-        EXPECT_EQ(judge(reserved), "its header's reserved bytes aren't zero")
-            << at;
-    }
-    EXPECT_EQ(judge(with(16, 0)),
-              "its image is 0 bytes: a dump holds 1 to 67108864");
-    EXPECT_EQ(judge(with(16, ECUIO_DUMP_IMAGE_MAX + 1)),
-              "its image is 67108865 bytes: a dump holds 1 to 67108864");
-    EXPECT_EQ(judge(with(20, 1)),
-              "its image is 4294968064 bytes: a dump holds 1 to 67108864")
-        << "the length's high half is read";
-    EXPECT_EQ(judge(with(24, 0)),
-              "its record is 0 bytes: a dump's is 1 to 65536");
-    EXPECT_EQ(judge(with(24, ECUIO_DUMP_RECORD_MAX + 1)),
-              "its record is 65537 bytes: a dump's is 1 to 65536");
-    EXPECT_EQ(judge(with(16, kImageBytes + 1)),
-              "its sizes don't add up: the header says " +
-                  std::to_string(file.size() + 1) + " bytes and the file has " +
-                  std::to_string(file.size()));
-    /* A length the file's size doesn't bear is refused before a byte of
-     * it is read or allocated for */
-    EXPECT_EQ(judge(with(16, ECUIO_DUMP_IMAGE_MAX)).rfind("its sizes", 0), 0u);
-    EXPECT_EQ(judge(with(24, ECUIO_DUMP_RECORD_MAX)).rfind("its sizes", 0), 0u);
 }
 
 TEST(DumpFileTest, EachRecordRefusalNamesItsCause)

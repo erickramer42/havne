@@ -1,5 +1,5 @@
 // File/layer: app/qml/DashAddFlow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit and its parts (QmlTest.dashedit_*), QmlTest.phone_*,
+// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
 //          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick

@@ -30,6 +30,7 @@ from ._core import check, lib, text, utf8
 from ._asks import _Asks
 from .conditions import ConditionSet
 from .errors import Error
+from .export import _whole
 
 Signal = namedtuple("Signal", "index name unit kind samples lowest highest first_us last_us "
                               "decimal_places group key")
@@ -230,6 +231,9 @@ class Recording:
         their keys. A closed recording answers from the signals it
         read, by the same rule."""
         if isinstance(name_or_index, int):
+            if not 0 <= name_or_index < len(self.signals):
+                raise KeyError(f"no signal at index {name_or_index}: 0 to "
+                               f"{len(self.signals) - 1}")
             return self.signals[name_or_index]
         if self._r is None:
             found = [s for s in self.signals if s.key and s.key == name_or_index] or \
@@ -256,6 +260,8 @@ class Recording:
     def query(self, signals, t0_us, t1_us, columns):
         """columns columns over [t0_us, t1_us) for each signal (names or
         indexes): a list per signal of Column(lowest, highest, samples)"""
+        _whole("t0_us", t0_us)
+        _whole("t1_us", t1_us)
         ids = [self.signal(s).index for s in signals]
         idx = (ctypes.c_uint32 * len(ids))(*ids)
         out = (e.ecuio_recording_column_t * (len(ids) * columns))()
@@ -267,6 +273,7 @@ class Recording:
     def text_at(self, signal, t_us):
         """(the value in force at t_us as signals.csv holds it, its time);
         ("", None) before the signal's first sample"""
+        _whole("t_us", t_us)
         buf = ctypes.create_string_buffer(e.ECUIO_DECODE_TEXT_MAX + 1)
         at = ctypes.c_uint64()
         check(lib.ecuio_recording_text_at(self._r, self.signal(signal).index, t_us, buf,
@@ -301,6 +308,7 @@ class Recording:
         return self._find(what, from_us, cancel)
 
     def _find(self, what, from_us, cancel):
+        _whole("from_us", from_us)
         at = ctypes.c_uint64()
         check(_Asks(cancel).run(lambda callback: lib.ecuio_recording_find_with(
             self._r, ctypes.byref(what), from_us, callback, None, ctypes.byref(at))),
@@ -311,6 +319,8 @@ class Recording:
         """Each signal's (names or indexes) Stats over the closed span
         [t0_us, t1_us], a sample at t1_us counted; a text signal's has its
         samples alone, the numbers NaN"""
+        _whole("t0_us", t0_us)
+        _whole("t1_us", t1_us)
         ids = [self.signal(s).index for s in signals]
         idx = (ctypes.c_uint32 * len(ids))(*ids)
         out = (e.ecuio_recording_stats_t * len(ids))()
@@ -323,6 +333,7 @@ class Recording:
     def step(self, signal, t_us, forward=True):
         """The signal's first sample strictly after t_us (or before it,
         forward False); None past the last or before the first"""
+        _whole("t_us", t_us)
         at = ctypes.c_uint64()
         way = e.ECUIO_RECORDING_STEP_FORWARD if forward else e.ECUIO_RECORDING_STEP_BACKWARD
         check(lib.ecuio_recording_step(self._r, self.signal(signal).index, t_us, way,
@@ -521,6 +532,8 @@ def read_frames(folder, from_us=0, to_us=0, limit=None):
     Error with core's words (ecuio_recording_read_frames)."""
     if limit is not None and limit < 1:
         raise ValueError("limit is 1 or more, or None")
+    _whole("from_us", from_us)
+    _whole("to_us", to_us)
     rows = []
     failed = []
 

@@ -440,7 +440,7 @@ the car's runs of
 [2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md), whose
 pins draw that car's reply timing (P50 3.8 ms, P99 12.5 ms), and the MX+
 model to those runs' figures; the VX in ELM mode is fitted to firmware
-1.1.10.426 on the desk bus, and SocketCAN keeps its earlier constants.
+1.1.12.447 on the desk bus, and SocketCAN keeps its earlier constants.
 `bench_pacing` prints the car's runs against the model after its main
 table.
 
@@ -531,17 +531,19 @@ whose ECU also answered faster in D15 (bus mean 4.40 against 4.74 ms):
 `PacingTest` holds D12 and D15 within 10% of the car and D15 at least 4%
 over D12, beside the runs above.
 
-The VX in ELM mode on firmware 1.1.10.426 against the simulated car on
-the desk bus (2026-11-29, no car), at `gap=0` and the 2026-11-03 tap's
-timing: one Single Frame DID at a median interval of 6.14 ms (the model
-6.32 ms) and a six-PID pack of three frames at 17.81 ms (the model
-17.12 ms). The next request followed each three-frame reply at the count
-digit's pace, with no late prompt; the late prompt of about 100 ms
-([ADR-0056](adr/0056-analysis-log.md)'s appendix of 2026-11-08) came on
-the firmware before it; T6 (below) is the first car run on 1.1.10.426
-in ELM mode. The model's link takes 0.5 ms each way, a character 10 us
-(a USB virtual COM port, no UART) and a command 0.6 ms; `PacingTest`
-holds both within 10%.
+The VX in ELM mode is fitted to firmware 1.1.12.447 against the
+simulated car on the desk bus
+([2026-12-04-desk-vx-fw447](bench-sessions/2026-12-04-desk-vx-fw447.md)):
+a six-PID pack of three frames, typed with its count digit, prompts at a
+median 2.7 ms after its write, and `PacingTest` holds the model's within
+10%. Neither 1.1.10.426 (on the desk bus, 2026-11-29) nor 1.1.12.447
+prompts late after a reply of more than one frame; the late prompt of
+about 100 ms ([ADR-0056](adr/0056-analysis-log.md)'s appendix of
+2026-11-08) is the older firmware's, which the bench's `late_prompt_us`
+and the fake ELM327's `multi_frame_prompt_ms` keep for the cases that pin
+`?packframes=` against it. The model's link takes 0.25 ms each way, a
+character 10 us (a USB virtual COM port, no UART) and a command 0.45 ms;
+T6 (below), a car run on 1.1.10.426, stays within 10% on it.
 
 #### The rate classes on the car (2026-11-30)
 
@@ -557,8 +559,8 @@ PIDs (0x62, 0x63, 0x67, 0x68, 0x8E, 0xA6), the fifth pack:
 
 | T6 | Car | Model |
 |---|---|---|
-| VX ELM, requests a second | 46.9 | 47.9 |
-| VX ELM, slow lap in requests | 14.9 | 15.7 |
+| VX ELM, requests a second | 46.9 | 48.1 |
+| VX ELM, slow lap in requests | 14.9 | 15.8 |
 | VX ELM, fast P50 | 62-65 ms | 57-66 ms |
 | VX J2534, requests a second | 48.2 | 57.1 |
 | VX J2534, slow lap in requests | 15.0 | 15.0 |
@@ -575,7 +577,12 @@ With `lost_under_segments` on (the bench's model of Known Issue #42: a
 Single Frame reply that ends while another module's segmented reply is
 on the bus, from its First Frame's end to its last Consecutive Frame's
 end, is lost), D11's shape (a segmented DID on 0x7E8, a one-frame DID
-on 0x7E9, `?hold=0` as the car ran it) gives:
+on 0x7E9, `?hold=0` as the car ran it) gives the table below. The rule
+holds on firmware 1.1.12.447: on the desk bus every reply it lost ended
+in that window and every reply ending there was lost; the loss fell to
+about 1% because the two exchanges overlapped less often
+([2026-12-04-desk-vx-fw447](bench-sessions/2026-12-04-desk-vx-fw447.md)).
+D11 ran on the older firmware:
 
 | | Car | Model |
 |---|---|---|

@@ -1370,7 +1370,8 @@ _Static_assert(offsetof(ecuio_export_report_t, files_left_out) == 108,
  * <vehicle>, the caller's notes left out, a format 3 cond line by its
  * own host_us and written again from its fields, one that doesn't parse
  * left out; a range opens with the last focus or pick change before it,
- * at its start), markers.csv with its labels as typed, latency.csv,
+ * at its start), markers.csv with its labels as typed (scrubbed, a
+ * VIN-shaped token masked as in every file the check masks), latency.csv,
  * signals.json and conditions.json, each file through the check; a file
  * it doesn't know is left out and counted (files_left_out). A range
  * starting after a cond line opens with a held cond line for each

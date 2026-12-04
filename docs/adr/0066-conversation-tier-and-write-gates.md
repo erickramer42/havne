@@ -2938,6 +2938,85 @@ by S3, after the run's module is back. So:
   | The closing's order | Meaning | No `10 01` beside the run's module; the run's module polled to the 16 s floor; no clear before it with a burst; a `19 02 AF` to every closing module before any clear; nothing read or cleared when the run's module never came back |
   | `ecuio_run_lines::kMost` | Internal | `2 * ECUIO_MAX_CHANNELS + 8` |
 
+**Note (2026-12-03): the codes a run caused.**
+Every dump and flash reads each module's codes (`19 02 AF`) before its
+first request and again after its closing. A code new afterwards was the
+run's, and two decisions settle what happens to it:
+
+- **A whole clear, after the codes are recorded.** A module with a new
+  code gets `14 FF FF FF`, the clear this appendix already allows, then a
+  read back; never a `14` naming the code. Before the clear every code the
+  module reported goes into the run's code list
+  (`ecuio_session_get_operation_code`) with its status byte, the earlier
+  ones as `ECUIO_OPERATION_CODE_STORED`; a module whose codes don't all
+  fit is not cleared. The list, not the run's text lines, is the record:
+  havne-cli writes each entry as a `caused` line, the app logs each at the
+  run's end and Python's `Operation.codes()` returns them. A recording takes
+  a second `envelope` line at the run's end once the codes set any of its
+  checks, since the first is written before they are known; a reader
+  takes the last one before the run's end line. A module the plan's
+  closing cleared is not cleared again; a module whose clear is refused
+  or never goes out keeps its code, reported as left. `04` is not used
+  here. The clear goes in the pass of the read it follows; when anything
+  delays it (another module's request, a busy answer, a later pass) the
+  module is read again first, and a read that changed leaves it
+  uncleared. What the clear and the read after it leave each code is one
+  table, `kCodesVerdicts` in `request_operation_codes.h` (below).
+  A caused-codes read's `59 02` reply whose records
+  don't end on a 4-byte boundary is no read (the plan's own closing read
+  takes it); ISO-TP gives the whole length, so
+  one cut at a boundary can't be told from a shorter reply. Every record
+  a caused-codes read returns is kept whatever its status, and only one
+  whose status matches the default mask counts as caused, so `14 FF FF
+  FF` erases nothing unrecorded.
+- **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
+  allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
+  clear and implies nothing more. Without it a new code is reported with
+  no consent to clear. The app's run question, havne-cli's `--clear-caused`
+  and Python's `clear_caused` set it; its confirmation line is
+  `ECUIO_CONSENT_LINE_CLEAR_CAUSED` under `ECUIO_CONFIRM_CLEAR_CAUSED`.
+- **What a run keeps.** 16 codes a read and 64 caused codes a run. A
+  module is cleared only when every code it reported was recorded: a read
+  past 16 reports its module as not judged and its new codes as left, and
+  codes past 64 are counted in the end's words, set the caused and left
+  checks and leave their module uncleared; a silence or a not-judged
+  entry past 64 sets the unread check.
+- **One table judges a cleared module.** A row is how the module's clear
+  ended: none (a delayed clear's read again, before any clear went),
+  whole (`54`), busy (`7F 14 21` or `22`), unanswered, unsent (the write
+  not confirmed on the bus), refused (any other `7F 14`), withdrawn (taken
+  back before the bus). Busy, unanswered and unsent may have reached the
+  module, and a later refused or withdrawn clear keeps that row. A column
+  is the read after it against the read before the clear: unchanged
+  (the same codes in any order), changed, over (more than 16 codes) or
+  unread (no whole code list after its asks). Between tries an unchanged
+  read sends the clear again; any other read, and the read after the
+  last try, is judged by the table. A clear that never went out between
+  its read and its last try is judged unread, with a line saying so.
+
+  | Clear | Unchanged | Changed | Over | Unread |
+  |---|---|---|---|---|
+  | none | left | left | left | left |
+  | whole | left | seen | hidden | unknown |
+  | busy | left | unknown | unknown | unknown |
+  | unanswered | left | unknown | unknown | unknown |
+  | unsent | left | unknown | unknown | unknown |
+  | refused | left | left | left | left |
+  | withdrawn | left | left | left | left |
+
+  | Verdict | A caused code | An earlier code |
+  |---|---|---|
+  | left | `LEFT`, no flag | `STORED`, no flag |
+  | seen | read back: `LEFT`, no flag; gone: `CLEARED` with `MODULE_CLEARED` | read back: no flag; gone: `MODULE_CLEARED` |
+  | hidden | among the 16 read: `LEFT`, no flag; else `LEFT` with `CLEAR_UNKNOWN` | among the 16 read: no flag; else `CLEAR_UNKNOWN` |
+  | unknown | `LEFT` with `CLEAR_UNKNOWN` | `STORED` with `CLEAR_UNKNOWN` |
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_MAY_CLEAR_CAUSED` | Additive | 0x80, a new request flag |
+  | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*` (`_STORED` among them), `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes with each code's `status`; `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN` is 0x2 |
+  | `ECUIO_CONFIRM_CLEAR_CAUSED`, `ECUIO_CONSENT_LINE_CLEAR_CAUSED` | Additive | A confirmation line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
+
 **Note (2026-12-03): a routine can be the leave, and back means gone, then back.**
 A third dump on the test car, closed as the notes above say, left two
 engine codes no clear took and chassis codes that returned after their

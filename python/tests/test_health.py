@@ -328,14 +328,13 @@ def test_a_signal_read_again_is_aged_from_its_newest_read(tmp_path, monkeypatch)
         first = []
         while not first:
             first = values.read(0.1)
-        stream = s._streams[0]
-        at = stream._newest()
+        at = values._newest()
         assert at and {t for _, t in at.values()} == {1_000_000_000}
         clock[0] = 5_000_000_000
         later = []
         while not later:
             later = values.read(0.1)
-        newest = stream._newest()
+        newest = values._newest()
         for v in later:
             assert newest[v.signal_id][1] == 5_000_000_000
 
@@ -348,7 +347,7 @@ def test_text_and_hex_values_are_never_held():
         while not got:
             got = values.read(0.2)
         assert any(v.kind in (havne.c.ECUIO_VALUE_TEXT, havne.c.ECUIO_VALUE_HEX) for v in got)
-        held = s._streams[0]._newest()
+        held = values._newest()
         assert held == {}, "a stream of text alone holds nothing"
 
 

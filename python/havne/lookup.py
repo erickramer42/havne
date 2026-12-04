@@ -20,8 +20,11 @@ DtcTitle.__doc__ = ("A trouble code as core writes it, its title (None when the 
                     "none) and where the titles come from")
 
 
+_ASCII_UPPER = {c: c - 32 for c in range(ord("a"), ord("z") + 1)}
+
+
 def _typed(value):
-    return value.replace(" ", "").upper()
+    return value.replace(" ", "").translate(_ASCII_UPPER)
 
 
 def decode_vin(vin, latest_model_year=None):

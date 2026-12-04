@@ -11,6 +11,7 @@
 #include "ecuio/signals.h"
 #include "ecuio/sim.h"
 #include "sim_ecu.h"
+#include "test_paths.h"
 
 #include <gtest/gtest.h>
 
@@ -125,12 +126,27 @@ struct Unbound {
         return out;
     }
 
+    Bytes one(uint32_t id, const Bytes& q)
+    {
+        const std::vector<ecuio_sim_reply_t> r = ask(id, q);
+        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
+                             : Bytes{};
+    }
 };
+
+std::string refused(const std::string& uri)
+{
+    ecuio_sim_t* sim = nullptr;
+    EXPECT_EQ(ecuio_sim_create_unbound(uri.c_str(), 0, &sim), ECUIO_ERR_BAD_URI)
+        << uri;
+    EXPECT_EQ(sim, nullptr);
+    return ecuio_last_error_detail();
+}
 
 } // namespace
 
 // boot= is the engine ECU's bootloader: 1 its defaults, each item its own;
-// the counts beside it are faults=
+// the counts beside it are faults=, the engine ECU's alone
 TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
 {
     const ecuio_sim_boot defaults = parsed("mock://sim?boot=1").boot;
@@ -165,12 +181,14 @@ TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
           "mock://sim?boot=on", "mock://sim?boot=down:0"}) {
         EXPECT_EQ(refusal(bad), words) << bad;
     }
-    const ecuio_sim_faults f =
-        parsed("mock://sim?faults=entryunanswered:1,seeddelay:2,busyrepeat:3")
-            .faults;
-    EXPECT_EQ(f.entry_unanswered, 1u);
-    EXPECT_EQ(f.seed_delay, 2u);
-    EXPECT_EQ(f.busy, 3u);
+    Unbound u("mock://ask?modules=2&"
+              "faults=entryunanswered:1,seeddelay:1,busyrepeat:1");
+    EXPECT_EQ(u.one(0x7E1, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
+    EXPECT_EQ(u.one(0x7E0, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x7F}));
+    EXPECT_EQ(u.one(0x7E0, {0x10, 0x02}), Bytes{});
+    EXPECT_EQ(u.one(0x7E0, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}));
+    EXPECT_EQ(u.one(0x7E0, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x21}));
+    EXPECT_EQ(u.one(0x7E0, {0x10, 0x02}).size(), 6u);
 }
 
 // Each refusal of an aim, in words that say what an item may be
@@ -250,16 +268,31 @@ TEST(SimAskTest, ARequestIdThatIsAReplyIdIsRefused)
 }
 
 // An aim at a reply ID no ECU of the sim answers on is refused with the
-// IDs it does answer on; modules=2's and a profile's modules are aimed at
+// IDs it does answer on; modules=2's and a profile's modules are aimed at.
+// A fault is refused where it never strikes: a session fault on a
+// recording or the gateway, a count on any module but the engine ECU
 TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
 {
+    EXPECT_EQ(refused("mock://ask?faults=late:3@7EA"),
+              "faults: late:3@7EA aims at a module the simulated car "
+              "hasn't; it answers on 7E8");
+    const std::string never = " aims at a module it never strikes: ";
+    EXPECT_EQ(refused("mock://ask?gateway=1&faults=sessionrefused:1@6F8"),
+              "faults: sessionrefused:1@6F8" + never +
+                  "sessionrefused acts only on a module with an extended "
+                  "session");
+    EXPECT_EQ(refused("mock://ask?modules=2&faults=busyrepeat:2@7E9"),
+              "faults: busyrepeat:2@7E9" + never +
+                  "busyrepeat acts only on mock://'s own engine ECU");
+    EXPECT_EQ(refused("mock://ask?modules=2&faults=sessionlost:1@7E9"),
+              "faults: sessionlost:1@7E9" + never +
+                  "sessionlost acts only on a module with an extended "
+                  "session");
+    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
+                      "/2026-10-25-engine-start?faults=sessionlost:1"),
+              "faults: sessionlost acts only on a module with an extended "
+              "session, and the simulated car has none");
     ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(ecuio_sim_create_unbound("mock://ask?faults=late:3@7EA", 0, &sim),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "faults: late:3@7EA aims at a module the simulated car "
-                 "hasn't; it answers on 7E8");
     EXPECT_EQ(ecuio_sim_create_unbound(
                   "mock://ask?modules=2&faults=bad_sequence:2@7E9", 0, &sim),
               ECUIO_OK)
@@ -269,19 +302,33 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
 
     Modules m("sim-car-refused", ECUIO_MAX_CHANNELS);
     EXPECT_EQ(
-        ecuio_sim_create_unbound(
-            "mock://ask?profile=sim-car-refused&faults=stalled:4@7EA", 0, &sim),
-        ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "faults: stalled:4@7EA aims at a module the simulated car "
-                 "hasn't; it answers on 7E8, 740, 741, 742, 743, 744, 745, "
-                 "746 and 25 more");
+        refused("mock://ask?profile=sim-car-refused&faults=stalled:4@7EA"),
+        "faults: stalled:4@7EA aims at a module the simulated car "
+        "hasn't; it answers on 7E8, 740, 741, 742, 743, 744, 745, "
+        "746 and 25 more");
     EXPECT_EQ(
         ecuio_sim_create_unbound(
             "mock://ask?profile=sim-car-refused&faults=late:2@75F", 0, &sim),
         ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_sim_destroy(sim);
+}
+
+// The refusal comes from the URI alone: a bound create answers BAD_URI on
+// every platform, before NO_TRANSPORT, and a recording that can't load is
+// never read for a fault no module takes
+TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
+{
+    ecuio_sim_t* sim = nullptr;
+    EXPECT_EQ(
+        ecuio_sim_create_with("mock://ask?modules=2&faults=busyrepeat:2@7E9",
+                              "vcan0", 0, &sim),
+        ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(sim, nullptr);
+    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
+                      "/no-such-recording?faults=sessionlost:1"),
+              "faults: sessionlost acts only on a module with an extended "
+              "session, and the simulated car has none");
 }
 
 // sessions=1 gives a profile's modules the extended session: 10 03
@@ -300,33 +347,27 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
               "sessions: 0 or 1 (a profile's modules have the extended "
               "session too)");
 
-    const auto reply = [](const std::vector<ecuio_sim_reply_t>& r) {
-        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
-                             : Bytes{};
-    };
     const Bytes entered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
     Modules m("sim-car-sessions", 3);
     {
         Unbound u("mock://ask?profile=sim-car-sessions");
         ASSERT_NE(u.sim, nullptr);
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), (Bytes{0x7F, 0x10, 0x12}))
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}))
             << "no session without the key";
     }
     Unbound u("mock://ask?profile=sim-car-sessions&sessions=1");
     ASSERT_NE(u.sim, nullptr);
     for (uint32_t i = 0; i < 3; ++i) {
         SCOPED_TRACE(i);
-        EXPECT_EQ(reply(u.ask(0x700 + i, {0x10, 0x03})), entered);
-        EXPECT_EQ(reply(u.ask(0x700 + i, {0x3E, 0x00})), (Bytes{0x7E, 0x00}));
-        EXPECT_EQ(reply(u.ask(0x700 + i, {0x27, 0x01})),
-                  (Bytes{0x7F, 0x27, 0x11}))
+        EXPECT_EQ(u.one(0x700 + i, {0x10, 0x03}), entered);
+        EXPECT_EQ(u.one(0x700 + i, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
+        EXPECT_EQ(u.one(0x700 + i, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}))
             << "no security access";
-        EXPECT_EQ(reply(u.ask(0x700 + i, {0x22, 0x10, static_cast<uint8_t>(i)}))
-                      .size(),
-                  4u)
+        EXPECT_EQ(
+            u.one(0x700 + i, {0x22, 0x10, static_cast<uint8_t>(i)}).size(), 4u)
             << "its DID still answers";
     }
-    EXPECT_EQ(reply(u.ask(0x7E0, {0x10, 0x03})), entered)
+    EXPECT_EQ(u.one(0x7E0, {0x10, 0x03}), entered)
         << "the engine ECU's own session";
 }
 
@@ -334,10 +375,6 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
 // session, but identification's F1xx in both; gated= picks the refusal
 TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
 {
-    const auto reply = [](const std::vector<ecuio_sim_reply_t>& r) {
-        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
-                             : Bytes{};
-    };
     EXPECT_EQ(parsed("mock://ask?profile=x").gated_nrc, 0x31);
     EXPECT_EQ(parsed("mock://ask?profile=x&gated=7f").gated_nrc, 0x7F);
     EXPECT_EQ(refusal("mock://ask?profile=x&gated=22"),
@@ -349,20 +386,18 @@ TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
         const uint8_t nrc = std::string(gated).empty() ? 0x31 : 0x7F;
         Unbound u(std::string("mock://ask?profile=sim-car-declared") + gated);
         ASSERT_NE(u.sim, nullptr);
-        EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})),
-                  (Bytes{0x7F, 0x22, nrc}));
-        EXPECT_EQ(reply(u.ask(0x701, {0x22, 0xF1, 0x90})).size(), 4u)
+        EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, nrc}));
+        EXPECT_EQ(u.one(0x701, {0x22, 0xF1, 0x90}).size(), 4u)
             << "identification answers in default";
-        EXPECT_EQ(reply(u.ask(0x700, {0x22, 0x10, 0x00})).size(), 4u)
+        EXPECT_EQ(u.one(0x700, {0x22, 0x10, 0x00}).size(), 4u)
             << "the undeclared module reads in default";
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})),
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}),
                   (Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}));
-        EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})).size(), 4u);
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x01})).size(), 6u);
-        EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})),
-                  (Bytes{0x7F, 0x22, nrc}))
+        EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
+        EXPECT_EQ(u.one(0x701, {0x10, 0x01}).size(), 6u);
+        EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, nrc}))
             << "back in default";
-        EXPECT_EQ(reply(u.ask(0x700, {0x10, 0x03})), (Bytes{0x7F, 0x10, 0x12}))
+        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x12}))
             << "the undeclared module has no session";
     }
 }
@@ -372,33 +407,27 @@ TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
 // module it is aimed at alone
 TEST(SimAskTest, TheSessionFaultsStrikeTheirModule)
 {
-    const auto reply = [](const std::vector<ecuio_sim_reply_t>& r) {
-        return r.size() == 1 ? Bytes(r[0].data, r[0].data + r[0].length)
-                             : Bytes{};
-    };
     const Bytes entered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
     Modules m("sim-car-faults", 2, 1);
     {
         Unbound u("mock://ask?profile=sim-car-faults&sessions=1&"
                   "faults=sessionrefused:2@741");
         ASSERT_NE(u.sim, nullptr);
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), entered);
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), (Bytes{0x7F, 0x10, 0x22}));
-        EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), entered);
-        EXPECT_EQ(reply(u.ask(0x700, {0x10, 0x03})), entered);
-        EXPECT_EQ(reply(u.ask(0x700, {0x10, 0x03})), entered)
-            << "aimed at 741 alone";
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x22}));
+        EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), entered);
+        EXPECT_EQ(u.one(0x700, {0x10, 0x03}), entered) << "aimed at 741 alone";
     }
     Unbound u("mock://ask?profile=sim-car-faults&faults=sessionlost:3@741");
     ASSERT_NE(u.sim, nullptr);
-    EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), entered);
-    EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})).size(), 4u);
-    EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})).size(), 4u);
-    EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})),
-              (Bytes{0x7F, 0x22, 0x31}))
+    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+    EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
+    EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
+    EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}), (Bytes{0x7F, 0x22, 0x31}))
         << "the third request in its session finds it lost";
-    EXPECT_EQ(reply(u.ask(0x701, {0x10, 0x03})), entered);
-    EXPECT_EQ(reply(u.ask(0x701, {0x22, 0x10, 0x01})).size(), 4u);
+    EXPECT_EQ(u.one(0x701, {0x10, 0x03}), entered);
+    EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
 }
 
 // boot=: a bootloader's functional 10 82 leaves the other modules a lost
@@ -408,11 +437,8 @@ TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
 {
     Unbound u("mock://sim?modules=2&boot=burst:1,switch:0");
     const auto lost = [&u]() {
-        const std::vector<ecuio_sim_reply_t> r =
-            u.ask(0x7E1, {0x19, 0x02, 0xFF});
-        EXPECT_EQ(r.size(), 1u);
-        const Bytes d =
-            r.empty() ? Bytes{} : Bytes(r[0].data, r[0].data + r[0].length);
+        const Bytes d = u.one(0x7E1, {0x19, 0x02, 0xFF});
+        EXPECT_FALSE(d.empty());
         for (size_t i = 3; i + 3 <= d.size(); i += 4) {
             if (d[i] == 0xC1 && d[i + 1] == 0x00 && d[i + 2] == 0x00) {
                 return true;
@@ -426,15 +452,9 @@ TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
     (void)u.ask(0x7DF, {0x04});
     EXPECT_FALSE(lost()) << "every module's clear";
     (void)u.ask(0x7DF, {0x10, 0x82});
-    const std::vector<ecuio_sim_reply_t> r =
-        u.ask(0x7E1, {0x14, 0xFF, 0xFF, 0xFF});
-    ASSERT_EQ(r.size(), 1u);
-    EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length), Bytes{0x54});
+    EXPECT_EQ(u.one(0x7E1, {0x14, 0xFF, 0xFF, 0xFF}), Bytes{0x54});
     EXPECT_FALSE(lost()) << "the module's own clear";
-    const std::vector<ecuio_sim_reply_t> routine =
-        u.ask(0x7E0, {0x31, 0x01, 0xFF, 0x02});
-    ASSERT_EQ(routine.size(), 1u);
-    EXPECT_EQ(Bytes(routine[0].data, routine[0].data + routine[0].length),
+    EXPECT_EQ(u.one(0x7E0, {0x31, 0x01, 0xFF, 0x02}),
               (Bytes{0x71, 0x01, 0xFF, 0x02}))
         << "the bootloader's closing routine";
 }
