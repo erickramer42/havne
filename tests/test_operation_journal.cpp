@@ -179,6 +179,30 @@ CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
+CASE_ROW(own_restore, a_second_past_its_bound_doesnt_read, f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
+    journal_mark m;
+    m.state = journal_state::writing;
+    const std::string plain = ecuio_operation::journal_text(head_of(), m);
+    const std::string utc = "1795000000";
+    const std::string past = "9223372036854775808";
+    std::string text = plain;
+    text.replace(text.find(utc), utc.size(), past);
+    std::ofstream(path, std::ios::binary) << text;
+    ecuio_operation::journal_record j;
+    std::string why;
+    EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+              journal_found::failed);
+    m.state = journal_state::done;
+    m.ended = 1795000100;
+    text = ecuio_operation::journal_text(head_of(), m);
+    text.replace(text.find("1795000100"), 10, past);
+    std::ofstream(path, std::ios::binary) << text;
+    EXPECT_EQ(ecuio_operation::journal_written_utc(folder, 0x7E8), 1795000000);
+}
+
 CASE_ROW(own_restore, a_restores_source_reads_back_and_an_odd_one_doesnt, f)
 {
     const std::string folder = f.path.u8string();
