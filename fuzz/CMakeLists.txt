@@ -30,7 +30,8 @@ set(_ecuio_fuzzers fuzz_decode_signal fuzz_validate_set fuzz_uds_query
     fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export
     fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module
     fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation
-    fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation)
+    fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
+    fuzz_operation_flash fuzz_operation_journal)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND
    NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")

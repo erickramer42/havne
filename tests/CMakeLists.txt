@@ -362,6 +362,18 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME CtestIncludeNamesTest.TheJ2534TimeoutNamesExist
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ctest_include_names.py)
     set_tests_properties(CtestIncludeNamesTest.TheJ2534TimeoutNamesExist PROPERTIES TIMEOUT 60)
+    foreach(_h fuzz_plugin_manifest fuzz_operation fuzz_operation_flash
+            fuzz_operation_journal)
+        add_executable(replay_${_h} ${CMAKE_SOURCE_DIR}/fuzz/${_h}.cpp
+            fuzz_replay.cpp)
+        target_include_directories(replay_${_h} PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
+        target_link_libraries(replay_${_h} PRIVATE ecuio-core)
+        app_enable_warnings(replay_${_h})
+        add_test(NAME FuzzSeedsTest.${_h}
+            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/fuzz_seeds_replay.py
+                    ${CMAKE_SOURCE_DIR}/fuzz/seeds.py ${_h} $<TARGET_FILE:replay_${_h}>)
+        set_tests_properties(FuzzSeedsTest.${_h} PROPERTIES TIMEOUT 120)
+    endforeach()
     add_test(NAME GoldenTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py selftest)
     # recording_compare.py, golden.py's like for recording folders
