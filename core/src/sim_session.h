@@ -130,8 +130,7 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
         ecuio_sim_restart_left(r, now_us);
     }
     ecuio_sim_session_lapse(s, now_us);
-    if (!s.programming ||
-        !ecuio_sim_restart_asks(r, req, len, ECUIO_SIM_KERNEL_ROUTINE)) {
+    if (!s.programming || !ecuio_sim_restart_asks(r, req, len)) {
         return 0;
     }
     *handled = true;

@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+constexpr uint16_t ECUIO_SIM_RESTART_ROUTINE = 0x0200;
+
 struct ecuio_sim_restart {
     bool on = false;
     bool never = false;
@@ -35,14 +37,10 @@ inline bool ecuio_sim_restart_back(ecuio_sim_restart& r, int64_t now_us)
 }
 
 inline bool ecuio_sim_restart_asks(const ecuio_sim_restart& r,
-                                   const uint8_t* req, uint32_t len,
-                                   uint16_t kernel_routine)
+                                   const uint8_t* req, uint32_t len)
 {
-    if (!r.on || len != 4 || req[0] != 0x31 || req[1] != 0x01) {
-        return false;
-    }
-    const uint32_t id = (uint32_t{req[2]} << 8) | req[3];
-    return id != kernel_routine && id != 0xFF00u && id != 0xFF01u;
+    return r.on && len == 4 && req[0] == 0x31 && req[1] == 0x01 &&
+           ((uint32_t{req[2]} << 8) | req[3]) == ECUIO_SIM_RESTART_ROUTINE;
 }
 
 inline void ecuio_sim_restart_begin(ecuio_sim_restart& r, int64_t now_us)
