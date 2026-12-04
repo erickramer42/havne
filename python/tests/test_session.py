@@ -310,16 +310,18 @@ def test_a_clear_passes_the_caller_s_word_for_the_engine_and_the_speed(monkeypat
     monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set",
                         lambda handle, targets, count, flags: calls.append(flags) or 0)
     with havne.Session("mock://py") as s:
+        saved = s.diagnostics(0)
         for running in (False, True):
             for moving in (False, True):
-                s.clear(0, confirm=True, engine_running=running, moving=moving)
+                s.clear(0, saved, confirm=True, engine_running=running, moving=moving)
     assert calls == [0, c.ECUIO_CLEAR_ALLOW_MOVING, c.ECUIO_CLEAR_ALLOW_RUNNING,
                      c.ECUIO_CLEAR_ALLOW_RUNNING | c.ECUIO_CLEAR_ALLOW_MOVING]
 
 
 def test_a_clear_of_several_channels_is_one_request(monkeypatch):
-    # One call for the list, each target at its report's generation, so
-    # the engine and vehicle speed are judged once for them all
+    # One call for the list, each target at its saved report's generation
+    # (the reports read since moved on), so the engine and vehicle speed
+    # are judged once for them all
     from havne import session as module
     calls = []
 
@@ -329,16 +331,54 @@ def test_a_clear_of_several_channels_is_one_request(monkeypatch):
         return 0
     monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set", take)
     with havne.Session("mock://py") as s:
-        reports = {0: 5, 1: 9}
-
-        def diagnostics(channel=0):
+        def diagnostics(channel=0, generation=99):
             d = c.ecuio_channel_diagnostics_t()
-            d.generation = reports[channel]
+            d.generation = generation
             return d
+        saved = [s._read_here(diagnostics(generation=5), 0),
+                 s._read_here(diagnostics(generation=9), 1)]
         monkeypatch.setattr(s, "diagnostics", diagnostics)
-        assert s.clear([0, 1], confirm=True) == [5, 9]
-        assert s.clear(1, confirm=True) == 9
+        assert s.clear([0, 1], saved, confirm=True) == [5, 9]
+        assert s.clear(1, saved[1], confirm=True) == 9
     assert calls == [[(0, 5), (1, 9)], [(1, 9)]]
+
+
+def test_a_clear_without_the_script_s_saved_report_is_refused(monkeypatch):
+    from havne import session as module
+    calls = []
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set",
+                        lambda *args: calls.append(args) or 0)
+    dids = "7E8:D100:u8,7E9:D101:u8"
+    with havne.Session("mock://py?profile=uds-generic&diagnose=0&did=" + dids) as s:
+        first, second = s.diagnostics(0), s.diagnostics(1)
+        assert first.rx_id == 0x7E8 and second.rx_id == 0x7E9
+        for channel, report in ((0, None), (0, first.generation), (0, s.module_codes(0)),
+                                ([0, 1], [first]), ([0, 1], first), (0, second),
+                                (["0"], [first])):
+            with pytest.raises(ValueError):
+                s.clear(channel, report, confirm=True)
+        first.rx_id, second.rx_id = second.rx_id, first.rx_id
+        with pytest.raises(ValueError):
+            s.clear([0, 1], [second, first], confirm=True)
+        with pytest.raises(ValueError):
+            s.clear(0, True)
+    assert calls == []
+
+
+def test_a_report_an_earlier_session_read_is_refused(monkeypatch):
+    from havne import session as module
+    calls = []
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set",
+                        lambda *args: calls.append(args) or 0)
+    with havne.Session("mock://py") as s:
+        earlier = s.diagnostics(0)
+    with havne.Session("mock://py") as s:
+        now = s.diagnostics(0)
+        assert (earlier.rx_id, earlier.generation) == (now.rx_id, now.generation)
+        with pytest.raises(ValueError):
+            s.clear(0, earlier, confirm=True)
+        assert s.clear(0, now, confirm=True) == now.generation
+    assert len(calls) == 1
 
 
 def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
@@ -360,9 +400,14 @@ def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
             d.generation = reports[channel]
             d.flags = c.ECUIO_DIAG_COMPLETE
             return d
+        saved = [s._read_here(diagnostics(channel), channel) for channel in (0, 1, 2)]
         monkeypatch.setattr(s, "diagnostics", diagnostics)
-        assert s.clear([0, 1, 2], confirm=True) == [5, None, 7]
-    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]
+        assert s.clear([0, 1, 2], saved, confirm=True) == [5, None, 7]
+        reports.update({0: 6, 2: 8})
+        with pytest.raises(havne.Error) as e:
+            s.clear([0, 1, 2], saved, confirm=True)
+        assert e.value.name == "REPORT_CHANGED"
+    assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)], [(0, 5), (1, 9), (2, 7)]]
 
 
 def test_a_clear_of_the_simulated_car_goes_through_core_s_gate():
@@ -372,7 +417,7 @@ def test_a_clear_of_the_simulated_car_goes_through_core_s_gate():
         s.start()
         before = s.diagnostics(0)
         assert before.lists[c.ECUIO_DIAG_STORED].reported > 0
-        s.clear(0, confirm=True)
+        s.clear(0, before, confirm=True)
         until = time.monotonic() + 10
         while time.monotonic() < until and s.diagnostics(0).clear == c.ECUIO_CLEAR_NONE:
             time.sleep(0.05)
@@ -382,6 +427,10 @@ def test_a_clear_of_the_simulated_car_goes_through_core_s_gate():
         while time.monotonic() < until and not s.diagnostics(0).flags & c.ECUIO_DIAG_COMPLETE:
             time.sleep(0.05)
         assert s.diagnostics(0).lists[c.ECUIO_DIAG_STORED].reported == 0
+        with pytest.raises(havne.Error) as e:
+            s.clear(0, before, confirm=True)
+        assert e.value.name == "REPORT_CHANGED"
+        assert not s.diagnostics(0).flags & c.ECUIO_DIAG_CLEARING
 
 
 def test_a_recorder_opened_after_start_counts_from_then(tmp_path):
