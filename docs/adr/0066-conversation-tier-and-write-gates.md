@@ -3026,10 +3026,16 @@ So:
   silent (the 2026-12-01 fault). Physical, as the second dump's
   `10 01`s to each module beside were answered on the wire; a functional
   `10 01` is unproven there. No clock decides it: a module that never
-  drops out, a cancel or the ceiling sends none, and the modules beside
-  leave by S3 as before. Only a run whose burst's `10 82` went out sends
+  drops out or the ceiling sends none, and the modules beside leave by
+  S3 as before. A cancel still returns the modules beside at the
+  restart: it stops the run's work, but the engine module sets codes
+  when the modules beside stay silent more than about 2.5 s after its
+  restart, and a cancel must never leave those behind. Only a run whose burst's `10 82` went out sends
   them: with no burst, no session of theirs is the run's to end (a
-  declared or a conversation's, its unlock included).
+  declared or a conversation's, its unlock included). For the same
+  reason a module beside that the engine holds in its own declared or
+  conversation session gets none, and the line counts only the modules
+  asked.
 - **Silent before is not the closing's.** A module that left the read
   before the run unanswered, and that nothing in the closing heard, ends
   `silent before the run`, outside "never answered", the end words and

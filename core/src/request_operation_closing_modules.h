@@ -472,14 +472,10 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
     if (o.closing_restarted_us == 0 || o.closing_returned || !o.closing_burst) {
         return false;
     }
-    if (o.cancel.load(std::memory_order_relaxed)) {
-        o.closing_returned = true;
-        closing_return_line(s, o, e, now_us);
-        return false;
-    }
     for (uint32_t m = 0; m < e->chan_count; ++m) {
         module_closing& d = o.mods[m];
         if (m == o.channel || d.returned || e->chans[m].functional ||
+            e->chans[m].session_step == ECUIO_SESSION_STATE_ENTERED ||
             module_part_written(s, o, e, m)) {
             continue;
         }

@@ -162,13 +162,18 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         const char* name;
         bool burst;
         size_t unsent; /* the module beside whose 10 01 the adapter drops */
+        size_t own;    /* the module beside in its own declared session */
         const char* line;
     };
     constexpr size_t kNone = 3;
     const Row rows[] = {
-        {"a burst held them", true, kNone, "restarted: 3 of 3 modules beside"},
-        {"no burst", false, kNone, nullptr},
-        {"one 10 01 unsent", true, 1, "restarted: 2 of 2 modules beside"},
+        {"a burst held them", true, kNone, kNone,
+         "restarted: 3 of 3 modules beside"},
+        {"no burst", false, kNone, kNone, nullptr},
+        {"one 10 01 unsent", true, 1, kNone,
+         "restarted: 2 of 2 modules beside"},
+        {"one in its own session", true, kNone, 2,
+         "restarted: 2 of 2 modules beside"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
@@ -186,20 +191,27 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         ASSERT_NO_FATAL_FAILURE(
             b.start(made_of(3, kRoutineThenModules, "routine", row.burst)));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation::session_run& o = *b.s->operation;
+        for (int i = 0; i < 20000 && o.closing_left_us == 0; ++i) {
+            b.pass();
+        }
+        if (row.own != kNone) {
+            b.e->chans[row.own + 1].session_step = ECUIO_SESSION_STATE_ENTERED;
+        }
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         ASSERT_EQ(r.restarts, 1u);
         for (size_t i = 0; i < b.beside.size(); ++i) {
             const Beside& m = b.beside[i];
             EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake),
-                      row.burst ? 1 : 0)
+                      row.burst && i != row.own ? 1 : 0)
                 << "one 10 01 each, only to a module a burst held";
-            if (row.burst && i != row.unsent) {
+            if (row.burst && i != row.unsent && i != row.own) {
                 EXPECT_GE(m.default_us, r.back_us)
                     << "a 10 01 at the restart, not before";
             }
         }
-        if (row.burst && row.unsent == kNone) {
+        if (row.burst && row.unsent == kNone && row.own == kNone) {
             EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
                 << "the run's module ran alone past the vehicle's 2.5 s";
         }
@@ -287,7 +299,7 @@ TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
         << joined(closing_lines(b.s));
 }
 
-TEST(SessionOperationTest, ACancelWhileTheModuleIsGoneReturnsNoModuleBeside)
+TEST(SessionOperationTest, ACanceledRunStillReturnsTheModulesBesideAtTheRestart)
 {
     Bench b;
     b.node.s.kernel.on = true;
@@ -310,8 +322,12 @@ TEST(SessionOperationTest, ACancelWhileTheModuleIsGoneReturnsNoModuleBeside)
     EXPECT_TRUE(o.mods[o.channel].back) << "it answered again after the cancel";
     EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
     const std::vector<Bytes>& heard = b.beside[0].heard;
-    EXPECT_EQ(std::count(heard.begin(), heard.end(), kWake), 0)
-        << "a cancel sends the modules beside none";
+    EXPECT_EQ(std::count(heard.begin(), heard.end(), kWake), 1)
+        << "the restart returns them, a cancel or not";
+    EXPECT_NE(joined(closing_lines(b.s))
+                  .find("restarted: 1 of 1 modules beside answered"),
+              std::string::npos)
+        << joined(closing_lines(b.s));
 }
 
 TEST(SessionOperationTest, ACancelSendsTheRoutineWithoutTheS3Wait)
