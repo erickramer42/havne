@@ -408,8 +408,11 @@ took each report's generation at the call, so a script that read a
 channel's codes and cleared after a re-read replaced them cleared codes
 it never saw. Each now takes the report the script read and kept
 (`report=`, `reports=`) and clears at its generation, as the app and
-`havne-cli` do; without one, or with another module's (its `rx_id`),
-it raises `ValueError` before anything is asked. Python API only: the
-C ABI already takes the generation.
+`havne-cli` do; without one, or with one that session didn't read
+from that channel, it raises `ValueError` before anything is asked.
+The session marks each report it reads with itself and the channel,
+since a generation restarts with each session and the rx ID alone
+names neither. Python API only: the C ABI already takes the
+generation.
 
 Note of 2026-12-01: the `CliGoldenTest` cases are tables, one case a command family, each golden a row in it. `CliGoldenTest.ClearWithTheWordOnTheEngine` is the `clear-mock-running.jsonl` row of `CliGoldenTest.ClearClearsTheMock`.

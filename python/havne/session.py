@@ -346,6 +346,7 @@ class Session(_Talk, _Run):
         check(lib.ecuio_session_create(utf8(uri), ctypes.byref(self._s)), "ecuio_session_create")
         self._finalizer = weakref.finalize(self, _close_session, self._s, self._queues,
                                            self._recorders)
+        self._mark = object()
         self._names = self._read_names()
         self._keys = None
 
@@ -717,7 +718,7 @@ class Session(_Talk, _Run):
         check(lib.ecuio_session_get_channel_diagnostics(self._handle(), channel,
                                                         ctypes.byref(out)),
               "ecuio_session_get_channel_diagnostics")
-        return out
+        return self._read_here(out, channel)
 
     def read_module_codes(self, channel=0, mask=0):
         """Asks channel's module for its own trouble codes through UDS 0x19
@@ -735,7 +736,7 @@ class Session(_Talk, _Run):
         out = e.ecuio_module_codes_t()
         check(lib.ecuio_session_get_module_codes(self._handle(), channel, ctypes.byref(out)),
               "ecuio_session_get_module_codes")
-        return out
+        return self._read_here(out, channel)
 
     def wait_module_codes(self, read_id, channel=0, timeout_s=10):
         """The channel's report once the read read_id (or a later one) has
@@ -781,11 +782,11 @@ class Session(_Talk, _Run):
         once for them all, and a second clear while one runs raises
         IN_USE. report is the report the script read and acted on
         (diagnostics()'s, kept; a list beside a list), as the app clears
-        at the report it showed: without one, or with another module's,
-        ValueError and nothing asked. confirm=True is the caller's word,
-        as havne-cli clear --yes. Core's gate applies whatever is asked:
-        each saved report must be complete and still the channel's
-        (else REPORT_CHANGED, nothing sent), and 04 goes out
+        at the report it showed: without one, or with one this session
+        didn't read from that channel, ValueError and nothing asked.
+        confirm=True is the caller's word, as havne-cli clear --yes. Core's
+        gate applies whatever is asked: each saved report must be complete
+        and still the channel's (else REPORT_CHANGED, nothing sent), and 04 goes out
         only with the engine stopped (0 rpm, asked of the module a signal
         reads PID 0C from, else the one on 7E8 or 18DAF110) and the car
         standing still, unless engine_running or moving gives the caller's word for that
@@ -800,8 +801,7 @@ class Session(_Talk, _Run):
             raise ValueError("clear() erases the car's trouble codes: pass confirm=True")
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
                  (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
-        channels, generations = self._saved(channel, report, e.ecuio_channel_diagnostics_t,
-                                            self.diagnostics, "clear")
+        channels, generations = self._saved(channel, report, e.ecuio_channel_diagnostics_t, "clear")
         asked = list(range(len(channels)))
         while asked:
             targets = (e.ecuio_clear_target_t * len(asked))()
@@ -830,10 +830,10 @@ class Session(_Talk, _Run):
         go and its readiness monitors start over. Physical channels only.
         The guards are clear()'s: reports is the codes report the script
         read (module_codes()'s, kept; a list beside a list), refused when
-        missing or another module's; confirm=True is the caller's word, as
-        havne-cli clear --uds --yes; each saved report must be read to its
-        end, its 19 02 answered, and still the channel's; the engine
-        and vehicle speed are judged once for them all (the engine's from
+        missing or not this session's read of that channel; confirm=True is
+        the caller's word, as havne-cli clear --uds --yes; each saved report
+        must be read to its end, its 19 02 answered, and still the channel's;
+        the engine and vehicle speed are judged once for them all (the engine's from
         the module on 7E8 or 18DAF110 when no signal asks PID 0C, as
         clear()'s are), with engine_running and moving as clear()'s. Returns at once with
         each saved report's generation (one for a channel, a list for a
@@ -847,7 +847,7 @@ class Session(_Talk, _Run):
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
                  (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
         listed, generations = self._saved(channels, reports, e.ecuio_module_codes_t,
-                                          self.module_codes, "clear_module_codes")
+                                          "clear_module_codes")
         asked = list(range(len(listed)))
         while asked:
             targets = (e.ecuio_module_clear_t * len(asked))()
@@ -869,10 +869,14 @@ class Session(_Talk, _Run):
             break
         return generations[0] if isinstance(channels, int) else generations
 
-    @staticmethod
-    def _saved(channel, report, kind, current, call):
+    def _read_here(self, report, channel):
+        """report, marked as this session's read of channel"""
+        report._read_from = (self._mark, channel)
+        return report
+
+    def _saved(self, channel, report, kind, call):
         """The channels and each saved report's generation, once every
-        channel has a report of kind read from its own module"""
+        channel has a report of kind this session read from that channel"""
         channels = [channel] if isinstance(channel, int) else list(channel)
         saved = ([report] if isinstance(channel, int) else
                  list(report) if isinstance(report, (list, tuple)) else [])
@@ -880,9 +884,9 @@ class Session(_Talk, _Run):
             raise ValueError("%s() clears at the report the script read: pass it, one a "
                              "channel" % call)
         for c, r in zip(channels, saved):
-            if r.rx_id != current(c).rx_id:
-                raise ValueError("%s(): the report given for channel %d is another module's"
-                                 % (call, c))
+            if getattr(r, "_read_from", None) != (self._mark, c):
+                raise ValueError("%s(): the report given for channel %d isn't this session's "
+                                 "read of it" % (call, c))
         return channels, [r.generation for r in saved]
 
     def _codes_still(self, channel, generation):

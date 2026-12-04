@@ -332,7 +332,8 @@ def test_a_clear_of_several_channels_is_one_request(monkeypatch):
             d = c.ecuio_channel_diagnostics_t()
             d.generation = generation
             return d
-        saved = [diagnostics(generation=5), diagnostics(generation=9)]
+        saved = [s._read_here(diagnostics(generation=5), 0),
+                 s._read_here(diagnostics(generation=9), 1)]
         monkeypatch.setattr(s, "diagnostics", diagnostics)
         assert s.clear([0, 1], saved, confirm=True) == [5, 9]
         assert s.clear(1, saved[1], confirm=True) == 9
@@ -352,7 +353,26 @@ def test_a_clear_without_the_script_s_saved_report_is_refused(monkeypatch):
                                 ([0, 1], [first]), ([0, 1], first), (0, second)):
             with pytest.raises(ValueError):
                 s.clear(channel, report, confirm=True)
+        first.rx_id, second.rx_id = second.rx_id, first.rx_id
+        with pytest.raises(ValueError):
+            s.clear([0, 1], [second, first], confirm=True)
     assert calls == []
+
+
+def test_a_report_an_earlier_session_read_is_refused(monkeypatch):
+    from havne import session as module
+    calls = []
+    monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set",
+                        lambda *args: calls.append(args) or 0)
+    with havne.Session("mock://py") as s:
+        earlier = s.diagnostics(0)
+    with havne.Session("mock://py") as s:
+        now = s.diagnostics(0)
+        assert (earlier.rx_id, earlier.generation) == (now.rx_id, now.generation)
+        with pytest.raises(ValueError):
+            s.clear(0, earlier, confirm=True)
+        assert s.clear(0, now, confirm=True) == now.generation
+    assert len(calls) == 1
 
 
 def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
@@ -374,7 +394,7 @@ def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
             d.generation = reports[channel]
             d.flags = c.ECUIO_DIAG_COMPLETE
             return d
-        saved = [diagnostics(channel) for channel in (0, 1, 2)]
+        saved = [s._read_here(diagnostics(channel), channel) for channel in (0, 1, 2)]
         monkeypatch.setattr(s, "diagnostics", diagnostics)
         assert s.clear([0, 1, 2], saved, confirm=True) == [5, None, 7]
     assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]

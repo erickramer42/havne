@@ -59,7 +59,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 
 ### Changed
 
-- **Python clears at the report the script read:** `Session.clear(channel, report, confirm=True)` and `Session.clear_module_codes(channels, reports, confirm=True)` take the report the script read (`diagnostics()`'s or `module_codes()`'s, a list beside a list) and clear at its generation, as the app and `havne-cli` do. Without one, or with another module's, they raise `ValueError` and send nothing; a report read again since is refused with `REPORT_CHANGED`, nothing sent.
+- **Python clears at the report the script read:** `Session.clear(channel, report, confirm=True)` and `Session.clear_module_codes(channels, reports, confirm=True)` take the report the script read (`diagnostics()`'s or `module_codes()`'s, a list beside a list) and clear at its generation, as the app and `havne-cli` do. Without one, or with one that session didn't read from that channel (an earlier session's, another channel's), they raise `ValueError` and send nothing; a report read again since is refused with `REPORT_CHANGED`, nothing sent.
 - **Contributions go as topic PRs to `main`:** each related batch of work is one branch with one PR, squash-merged; there is no `dev` branch ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
 - **The Linux deb, tarball and wheel run on glibc 2.35 or later** for x86_64 and 64-bit ARM (Ubuntu 22.04, Debian 12), as does the x86_64 AppImage; the 64-bit ARM AppImage needs 2.39. The AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
 

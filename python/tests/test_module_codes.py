@@ -174,7 +174,7 @@ def test_a_module_clear_of_several_leaves_a_moved_report_out(monkeypatch):
             r.generation = reports[channel]
             r.flags = c.ECUIO_MODULE_CODES_COMPLETE
             return r
-        saved = [codes(channel) for channel in (0, 1, 2)]
+        saved = [s._read_here(codes(channel), channel) for channel in (0, 1, 2)]
         monkeypatch.setattr(s, "module_codes", codes)
         assert s.clear_module_codes([0, 1, 2], saved, confirm=True) == [5, None, 7]
     assert calls == [[(0, 5), (1, 9), (2, 7)], [(0, 5), (2, 7)]]
