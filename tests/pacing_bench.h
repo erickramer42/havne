@@ -64,7 +64,9 @@ struct adapter_model {
     bool hold = true;         /* J2534: ?hold= (j2534_hold.h) */
     /* J2534: Known Issue #42 through the VX, a Single Frame reply ending
      * while another module's segmented reply is on the bus (its First
-     * Frame's end to its last Consecutive Frame's end) is lost */
+     * Frame's end to its last Consecutive Frame's end) is lost, on
+     * firmware 1.1.12.447 as before it (docs/bench-sessions/
+     * 2026-12-04-desk-vx-fw447.md) */
     bool lost_under_segments = false;
     int64_t fc_turn_us = 170; /* the adapter's Flow Control after a FF */
     int64_t echo_us = 100;    /* SocketCAN: the request's echo */
@@ -77,16 +79,17 @@ struct adapter_model {
     int64_t command_us = 500;
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
-    /* The VX in ELM mode before firmware 1.1.10.426: a multi-frame reply's
-     * prompt this long after its last frame, the count digit or not
-     * (ADR-0056's appendix of 2026-11-08); 0 for an adapter that keeps the
-     * digit */
+    /* The VX in ELM mode on its old firmware, before 1.1.10.426: a
+     * multi-frame reply's prompt this long after its last frame, the count
+     * digit or not (ADR-0056's appendix of 2026-11-08); 0 for an adapter
+     * that keeps the digit, as 1.1.10.426 and 1.1.12.447 do */
     int64_t late_prompt_us = 0;
 };
 
 // The MX+ over Bluetooth, fitted to the car (docs/bench-sessions/
 // 2026-11-18-pacing-car.md), and the VX in ELM mode over USB on firmware
-// 1.1.10.426, fitted to the simulated car on the desk bus (2026-11-29)
+// 1.1.12.447, fitted to the simulated car on the desk bus
+// (docs/bench-sessions/2026-12-04-desk-vx-fw447.md)
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
@@ -100,9 +103,9 @@ inline adapter_model vx_elm_mode()
 {
     adapter_model m;
     m.kind = adapter::elm327;
-    m.link_us = 500;
+    m.link_us = 250;
     m.char_us = 10;
-    m.command_us = 600;
+    m.command_us = 450;
     return m;
 }
 
@@ -144,6 +147,7 @@ struct bench_result {
     uint64_t cuts = 0;    /* ELM327: replies the prompt ended early */
     uint64_t headers = 0; /* ELM327: AT SH switches */
     uint64_t lost = 0;    /* J2534: replies lost_under_segments dropped */
+    std::vector<int64_t> pack_prompt_us; /* ELM327: write to prompt */
     std::vector<uint64_t> asked;    /* each channel's requests */
     std::vector<uint64_t> answered; /* each channel's replies delivered */
 
@@ -278,6 +282,7 @@ private:
     // ELM327: the one command out, from its write to its prompt
     struct command {
         bool out = false;
+        int64_t at = 0; /* its write */
         uint32_t chan = 0;
         int32_t row = 0;
         uint8_t count = 0;  /* the response-count digit, 0 for none */
@@ -758,6 +763,7 @@ inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
         ecuio_engine_pdu_of(e->chans[c].talk, talk, q.bytes, q.len, &len);
     command k;
     k.out = true;
+    k.at = now;
     k.chan = c;
     k.row = r;
     k.pack = r == ECUIO_ENGINE_PACK;
@@ -837,6 +843,9 @@ inline void bench::on_prompt(const event& ev)
 {
     const command q = m_cmd;
     m_cmd = command{};
+    if (q.pack) {
+        m_result.pack_prompt_us.push_back(ev.at - q.at);
+    }
     ecuio_request_engine* e = m_engine.get();
     if (q.cut) {
         const int64_t hold = int64_t{q.frames_left} * 10000 + 50000;

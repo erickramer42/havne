@@ -11,10 +11,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -82,8 +84,29 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
     return cfg;
 }
 
-/* Single Frame packs end at the count digit's prompt: about 2.2 values
- * each 22 ms floor against 7.0 each 117 ms late prompt */
+/* The VX in ELM mode on firmware 1.1.12.447 against the simulated car on
+ * the desk bus (docs/bench-sessions/2026-12-04-desk-vx-fw447.md): a
+ * six-PID pack's prompt at a median 2.7 ms after its write, at the count
+ * digit, with no late prompt */
+TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
+{
+    pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
+    cfg.timing = pacing::sim_timing{};
+    cfg.picks.clear();
+    cfg.seconds = 20;
+    const pacing::bench_result r = run(cfg);
+    std::vector<int64_t> p = r.pack_prompt_us;
+    ASSERT_GT(p.size(), 100u);
+    std::nth_element(p.begin(), p.begin() + p.size() / 2, p.end());
+    const double median_ms = static_cast<double>(p[p.size() / 2]) / 1000.0;
+    EXPECT_NEAR(median_ms, 2.7, 0.27);
+    EXPECT_EQ(r.cuts, 0u);
+}
+
+/* The VX's old firmware, before 1.1.10.426, prompted late after a reply
+ * of more than one frame: Single Frame packs end at the count digit's
+ * prompt, about 2.2 values each 22 ms floor against 7.0 each 117 ms late
+ * prompt */
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
