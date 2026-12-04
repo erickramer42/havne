@@ -168,4 +168,46 @@ TestCase {
         box.value = value
         box.valueModified()
     }
+
+    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
+    // and nothing was waiting to be saved
+    // The finger down on a cell until the page lifts it, after a short
+    // hold unless the case asks for the platform's
+    function hold(page, cell, platformHold) {
+        tryVerify(() => cell.width > 0, 3000, "laid out")
+        verify(waitForPolish(page.Window.window), "laid out")
+        if (!platformHold)
+            shortHold(cell)
+        mousePress(cell)
+        tryVerify(() => page.held >= 0, 10000, "the hold completes")
+    }
+
+    // Set on the held cell alone, just before its press (a reflow can replace
+    // the delegate); other cells' taps keep the platform's interval
+    readonly property int shortHoldMs: 200
+    function shortHold(cell) {
+        find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
+    }
+
+    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
+    // and nothing was waiting to be saved
+    // A scratch file a layout is written to and read back from
+    function layoutUrl(name) {
+        return Harness.writeScratchFile(name, "")
+    }
+
+    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
+    // and nothing was waiting to be saved
+    // Two pages: three cells and a tall one, then one
+    function twoPages() {
+        const d = docOf([cellOf("A"), cellOf("B"),
+                         { kind: "bar", w: 2, h: 2, label: "C", refs: ["id:1001"], unit: "RPM",
+                           options: { from: 0, to: 8000 } },
+                         { kind: "digital", w: 1, h: 20, label: "T", refs: ["id:1001"], unit: "RPM",
+                           options: { from: 0, to: 8000 } }])
+        d.pages[0].name = "One"
+        d.pages.push({ name: "Two", cells: [cellOf("D")] })
+        return d
+    }
+
 }

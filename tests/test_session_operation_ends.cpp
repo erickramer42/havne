@@ -456,15 +456,26 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         uint8_t service; /* the cancel comes once this is the last sent */
         uint32_t pass;   /* 1 while reading; 0 at once */
         size_t exits;    /* the 37s the canceled run sends */
+        bool key_pending; /* the worker steps while the key is out */
     } places[] = {
-        {"at once", 0, 0, 0},
-        {"unlocking", 0x27, 0, 0},
-        {"reading", 0x23, 1, 0},
-        {"in an upload", 0x36, 1, 1},
+        {"at once", 0, 0, 0, false},         {"unlocking", 0x27, 0, 0, false},
+        {"its key out", 0x27, 0, 0, true},   {"reading", 0x23, 1, 0, false},
+        {"in an upload", 0x36, 1, 1, false},
     };
     for (const auto& place : places) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
+        if (place.key_pending) {
+            b.steps_while_out = true;
+            b.script = [&b](const Bytes& q, size_t, Answer* a) {
+                if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
+                    return false;
+                }
+                a->frames = {nrc(0x27, 0x78), b.node.ask(q)};
+                a->pending_us = 300 * engine_talk_test::kMs;
+                return true;
+            };
+        }
         const uint32_t words = conversation_of(b.s).words_ended;
         EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK)
             << "with no run under way";
@@ -483,10 +494,12 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << place.what;
         EXPECT_STREQ(v.words, "the read was stopped: nothing was kept");
         EXPECT_EQ(b.count(0x37), place.exits) << place.what;
+        EXPECT_EQ(b.words_at_end, words + 1)
+            << place.what << ": the run's word is settled when its end shows";
         const size_t run = b.count(0x23) + b.count(0x36) + b.count(0x35);
         b.passes(6);
         EXPECT_EQ(conversation_of(b.s).words_ended, words + 1)
-            << place.what << ": the run's word is settled, given or not";
+            << place.what << ": no word ends late";
         EXPECT_EQ(b.count(0x23) + b.count(0x36) + b.count(0x35), run)
             << place.what << ": nothing after";
         EXPECT_EQ(b.files(), kNoFiles) << place.what;
@@ -497,6 +510,71 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
             EXPECT_EQ(again.generation, 2u);
             EXPECT_EQ(b.files().size(), 1u);
         }
+    }
+}
+
+CASE_ROW(end_that, a_word_past_its_bound_is_told_as_it_stands_at_the_end,
+         fixture)
+{
+    constexpr int64_t kStepUs = 100 * engine_talk_test::kMs;
+    static constexpr int64_t kBoundUs =
+        2 * ECUIO_ENGINE_PENDING_WAIT_US + ECUIO_KEY_WINDOW_MAX_US;
+    for (const bool programming : {false, true}) {
+        Bench b;
+        session_operation::PlanShape plan;
+        plan.session = "programming";
+        plan.address = "00080000";
+        plan.upload = false;
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(programming ? from_default(plan) : made()));
+        b.steps_while_out = true;
+        const int64_t last_us =
+            programming ? kBoundUs
+                        : kBoundUs + ecuio_operation::kClosingLookBudgetUs;
+        int64_t canceled_at = 0;
+        b.script = [&b, last_us](const Bytes& q, size_t, Answer* a) {
+            if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
+                return false;
+            }
+            const int64_t pending = ECUIO_ENGINE_PENDING_WAIT_US / 2;
+            const int64_t n = last_us / pending + 2;
+            a->frames.assign(static_cast<size_t>(n), nrc(0x27, 0x78));
+            a->frames.push_back(b.node.ask(q));
+            a->pending_us = pending;
+            return true;
+        };
+        b.while_out = [&canceled_at](Bench& at) {
+            if (canceled_at == 0 && at.sent.back()[0] == 0x27 &&
+                at.sent.back()[1] == 0x02) {
+                canceled_at = at.now;
+                EXPECT_EQ(ecuio_session_operation_cancel(at.s), ECUIO_OK);
+            }
+        };
+        const uint32_t words = conversation_of(b.s).words_ended;
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        ASSERT_NE(canceled_at, 0) << programming;
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+        EXPECT_GE(b.ended_at - canceled_at, kBoundUs) << programming;
+        const bool told =
+            std::strstr(v.words, "the unlock never ended") != nullptr;
+        if (programming) {
+            EXPECT_EQ(b.words_at_end, words + 1)
+                << "the leave waits on the key's slot";
+            EXPECT_FALSE(told) << v.words;
+        } else {
+            EXPECT_EQ(b.words_at_end, words) << "the end shows with it out";
+            EXPECT_TRUE(told) << v.words;
+            EXPECT_LT(b.ended_at - canceled_at, last_us + 5 * kStepUs)
+                << "the codes read waits on the key's slot to its ceiling";
+        }
+        b.passes(2);
+        EXPECT_EQ(conversation_of(b.s).words_ended, words + 1) << programming;
+        b.script = nullptr;
+        b.while_out = nullptr;
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED)
+            << programming;
     }
 }
 
@@ -556,8 +634,7 @@ CASE_ROW(state_worker, the_state_is_copied_whole, b)
     EXPECT_EQ(v.struct_size, sizeof v);
     EXPECT_EQ(v.generation, 0u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_NONE);
-    EXPECT_EQ(v.sectors, 0u);
-    EXPECT_EQ(v.sectors_done, 0u);
+    EXPECT_EQ(v.sectors + v.sectors_done, 0u);
 }
 
 CASE_ROW(state_worker, the_worker_allocates_nothing_for_a_chunk, b)

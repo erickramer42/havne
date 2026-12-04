@@ -226,20 +226,9 @@ struct CopyCheck {
     std::vector<ecuio_dump_range_t> ranges;
 };
 
-inline std::string lower_hex(const uint8_t* p, size_t n)
-{
-    static const char digits[] = "0123456789abcdef";
-    std::string out;
-    for (size_t i = 0; i < n; ++i) {
-        out += digits[p[i] >> 4];
-        out += digits[p[i] & 0x0F];
-    }
-    return out;
-}
-
 inline std::string copy_contents(const CopyCheck& c)
 {
-    std::string key = lower_hex(c.info.image_sha256, 32);
+    std::string key = hex_text(c.info.image_sha256, 32);
     char part[48];
     std::snprintf(part, sizeof part, "@%x:%x", c.info.rx_id, c.info.tx_id);
     key += part;
@@ -321,7 +310,7 @@ inline void copy_line(Line& l, const CopyCheck& c, const std::string& path)
     l.key("bytes");
     l.u64(c.info.image_bytes);
     l.key("image_sha256");
-    const std::string image = lower_hex(c.info.image_sha256, 32);
+    const std::string image = hex_text(c.info.image_sha256, 32);
     l.string(image.data(), image.size());
     l.key("ranges");
     copy_ranges(l, c);

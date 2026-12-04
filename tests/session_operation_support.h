@@ -105,6 +105,9 @@ struct Bench {
     Script script;
     std::function<bool(const Bytes&)> unsent; /* the adapter takes it not */
     std::function<void(Bench&)> while_out; /* a request is on the wire */
+    uint32_t words_at_end = 0;    /* words ended when the last end showed */
+    uint32_t ended_run = 0;       /* the generation it showed in */
+    int64_t ended_at = 0;
     bool steps_while_out = false; /* the worker passes between frames */
     bool waits_for_writer = true;
     /* The adapter's battery: the nth reading's millivolts, 0 none */
@@ -354,7 +357,7 @@ struct Bench {
         if (!beside.empty()) {
             (void)ecuio_take_modules(s, e.get(), seen, now);
         }
-        ecuio_step_conversations(s, e.get(), now);
+        step();
         serve_functional();
         const int32_t r = ecuio_engine_due(e.get(), 0, now);
         if (r != ECUIO_ENGINE_NONE) {
@@ -392,8 +395,19 @@ struct Bench {
         }
         now += ECUIO_ENGINE_GAP_US;
         serve_battery();
-        ecuio_step_conversations(s, e.get(), now);
+        step();
         serve_functional();
+    }
+
+    void step()
+    {
+        ecuio_step_conversations(s, e.get(), now);
+        const ecuio_operation_state_t v = state();
+        if (v.end != ECUIO_OPERATION_END_NONE && v.generation != ended_run) {
+            words_at_end = conversation_of(s).words_ended;
+            ended_run = v.generation;
+            ended_at = now;
+        }
     }
 
     void wait(int64_t us)
@@ -401,7 +415,8 @@ struct Bench {
         const int64_t end = now + us;
         while (steps_while_out && now + 100 * engine_talk_test::kMs < end) {
             now += 100 * engine_talk_test::kMs;
-            ecuio_step_conversations(s, e.get(), now);
+            step();
+            abandon_done();
             serve_functional();
         }
         now = end;
@@ -419,6 +434,17 @@ struct Bench {
              o->stage.load() == ecuio_operation::kStageRunning &&
              o->sink->state() == ecuio_operation::sink_state::writing &&
              !o->sink->idle();
+             ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+
+    void abandon_done() const
+    {
+        const ecuio_operation::session_run* o = s->operation.get();
+        for (int i = 0;
+             i < 5000 && o != nullptr && o->sink != nullptr && o->closed_sink &&
+             o->sink->state() == ecuio_operation::sink_state::writing;
              ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }

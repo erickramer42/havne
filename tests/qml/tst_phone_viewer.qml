@@ -11,15 +11,10 @@ PhoneKit {
     id: testCase
     name: "Phone"
 
-    // The Jump row stands under the chart on a phone, its buttons a touch's
-    // size and inside the width at 384 and 320 px
-    function test_theJumpRowFitsAPhone_data() {
-        return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
-    }
-    function test_theJumpRowFitsAPhone(data) {
+    function openFindings(width) {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
-        main.width = data.w
+        main.width = width
         main.height = 832
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
@@ -28,6 +23,16 @@ PhoneKit {
                     folder: Harness.recordingFixtures + "/findings", profile: "obd2" })
         tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
         verify(waitForPolish(main), "laid out")
+        return { main: main, page: page }
+    }
+
+    // The Jump row stands under the chart on a phone, its buttons a touch's
+    // size and inside the width at 384 and 320 px
+    function test_theJumpRowFitsAPhone_data() {
+        return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
+    }
+    function test_theJumpRowFitsAPhone(data) {
+        const { main, page } = openFindings(data.w)
         const row = find(page, "jumpRow")
         verify(row.visible, "the Jump row is shown")
         const chartBottom = find(page, "chartFrame").mapToItem(main.contentItem, 0, find(page, "chartFrame").height).y
@@ -53,17 +58,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theStretchesPanelFitsAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 832
-        main.font.pixelSize = 16
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=obd2", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "obd2" })
-        tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
+        const { main, page } = openFindings(data.w)
         find(page, "jumpStretches").clicked()
         verify(waitForPolish(main), "laid out")
         verify(find(page, "stretchesPanel").visible, "the panel is up")

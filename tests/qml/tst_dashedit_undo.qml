@@ -14,26 +14,8 @@ DashEditKit {
     id: testCase
     name: "DashboardEditUndo"
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
-    // A scratch file a layout is written to and read back from
-    function layoutUrl(name) {
-        return Harness.writeScratchFile(name, "")
-    }
-
     // ---- Undo (ADR-0057's appendix "undo in edit mode as built")
 
-    // Two pages: three cells and a tall one, then one
-    function twoPages() {
-        const d = docOf([cellOf("A"), cellOf("B"),
-                         { kind: "bar", w: 2, h: 2, label: "C", refs: ["id:1001"], unit: "RPM",
-                           options: { from: 0, to: 8000 } },
-                         { kind: "digital", w: 1, h: 20, label: "T", refs: ["id:1001"], unit: "RPM",
-                           options: { from: 0, to: 8000 } }])
-        d.pages[0].name = "One"
-        d.pages.push({ name: "Two", cells: [cellOf("D")] })
-        return d
-    }
     readonly property var speedRow: ({ ref: "id:1001", name: "Speed", decodedUnit: "km/h",
                                        decodedLow: 0, decodedHigh: 255, isText: false, isEnum: false })
 

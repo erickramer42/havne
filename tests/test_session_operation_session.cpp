@@ -146,67 +146,46 @@ CASE_ROW(programming_entry, a_programming_session_lost_is_never_entered_again,
     EXPECT_EQ(b.files(), std::vector<std::string>{});
 }
 
-CASE_ROW(programming_entry,
-         a_programming_entry_refused_or_unanswered_ends_and_leaves, fixture)
+CASE_ROW(programming_entry, an_entry_refused_or_unanswered_ends_in_its_words,
+         fixture)
 {
     const struct {
+        uint8_t entry;
         bool silent;
         uint32_t end;
         uint8_t nrc;
     } rows[] = {
-        {false, ECUIO_OPERATION_END_REFUSED, 0x22},
-        {true, ECUIO_OPERATION_END_NO_ANSWER, 0},
+        {0x02, false, ECUIO_OPERATION_END_REFUSED, 0x22},
+        {0x02, true, ECUIO_OPERATION_END_NO_ANSWER, 0},
+        {0x03, false, ECUIO_OPERATION_END_REFUSED, 0x22},
+        {0x03, true, ECUIO_OPERATION_END_NO_ANSWER, 0},
     };
     for (const auto& row : rows) {
+        const bool programming = row.entry == 0x02;
         Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
-        b.node.s.boot.entry_unanswered = row.silent;
-        if (!row.silent) {
-            b.script = [](const Bytes& q, size_t, Answer* a) {
-                if (q == Bytes{0x10, 0x02}) {
-                    a->frames = {nrc(0x10, 0x22)};
-                    return true;
-                }
-                return false;
-            };
-        }
-        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended();
-        EXPECT_EQ(v.end, row.end) << v.words;
-        EXPECT_EQ(v.nrc, row.nrc);
-        EXPECT_EQ(b.count(0x27), 0u) << "never a 27 into an unproven session";
-        EXPECT_EQ(b.count(0x23), 0u);
-        EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
-        EXPECT_EQ(b.count(0x10), 2u) << "10 02, then the plan's leave";
-        EXPECT_FALSE(b.node.s.programming) << row.silent;
-    }
-}
-
-TEST(SessionOperationTest, AnExtendedEntryUnansweredOrRefusedEndsInItsOwnWords)
-{
-    const struct {
-        const char* what;
-        std::vector<Bytes> frames;
-        uint32_t end;
-        uint8_t nrc;
-    } entries[] = {
-        {"silent", {}, ECUIO_OPERATION_END_NO_ANSWER, 0},
-        {"refused", {nrc(0x10, 0x22)}, ECUIO_OPERATION_END_REFUSED, 0x22},
-    };
-    for (const auto& f : entries) {
-        Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
-        b.script = [&f](const Bytes& q, size_t, Answer* a) {
-            a->frames = f.frames;
-            return q == Bytes{0x10, 0x03};
+        ASSERT_NO_FATAL_FAILURE(b.start(
+            from_default(programming ? programming_plan() : PlanShape{})));
+        b.node.s.boot.entry_unanswered = programming && row.silent ? 1 : 0;
+        b.script = [&row, programming](const Bytes& q, size_t, Answer* a) {
+            a->frames = {};
+            if (!row.silent) {
+                a->frames.push_back(nrc(0x10, 0x22));
+            }
+            return q == Bytes{0x10, row.entry} && !(programming && row.silent);
         };
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
-        EXPECT_EQ(v.end, f.end) << f.what << ": " << v.words;
-        EXPECT_EQ(v.nrc, f.nrc) << f.what;
-        EXPECT_TRUE(has(b.sent, Bytes{0x10, 0x03})) << f.what;
-        EXPECT_EQ(b.count(0x27) + b.count(0x23), 0u) << f.what;
-        EXPECT_EQ(b.files(), std::vector<std::string>{}) << f.what;
+        EXPECT_EQ(v.end, row.end) << +row.entry << ": " << v.words;
+        EXPECT_EQ(v.nrc, row.nrc) << +row.entry;
+        EXPECT_TRUE(has(b.sent, Bytes{0x10, row.entry}));
+        EXPECT_EQ(b.count(0x27) + b.count(0x23), 0u)
+            << "never a 27 into an unproven session";
+        EXPECT_EQ(b.files(), std::vector<std::string>{});
+        if (programming) {
+            EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
+            EXPECT_EQ(b.count(0x10), 2u) << "10 02, then the plan's leave";
+            EXPECT_FALSE(b.node.s.programming) << row.silent;
+        }
     }
 }
 

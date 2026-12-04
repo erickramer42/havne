@@ -344,7 +344,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "formReplaces"
         visible: root.replaced !== ""
-        text: qsTr("obd2 has a signal named %1: the vehicle reads both. Put this one on a gauge to show it.").arg(root.replaced)
+        text: qsTr("obd2 has a signal named %1: this one replaces it by name. Put this one on a gauge to show it.").arg(root.replaced)
         color: Theme.warning
         wrapMode: Text.Wrap
         Layout.fillWidth: true
