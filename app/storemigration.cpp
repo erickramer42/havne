@@ -505,6 +505,7 @@ bool moveFiles(QSettings& prefs, PluginStore& store, const OldBook& old,
     if (old.readable) {
         keepUnnamed(files, &left, report);
     }
+    int notKept = 0;
     for (const OldFile& f : files) {
         if (!profileOf(store, f.sha).isEmpty()) {
             // A copy an earlier run kept, while its wrap failed, is no one's now
@@ -530,13 +531,14 @@ bool moveFiles(QSettings& prefs, PluginStore& store, const OldBook& old,
                                   words);
         if (keepBytes(f.sha) == Bytes::NotKept) {
             left.unkept << f.sha;
+            ++notKept;
         }
     }
-    if (old.readable && !left.unkept.isEmpty()) {
+    if (notKept > 0) {
         report->lines << QStringLiteral("Unmigrated signal files whose bytes "
                                         "couldn't be kept and stay in the "
                                         "old folder: %1")
-                             .arg(left.unkept.size());
+                             .arg(notKept);
     }
     if (stopsAfter(Step::Copied)) {
         return false;

@@ -54,7 +54,7 @@ void AndroidSession::update()
     }
     QString text;
     if (relaying) {
-        text = tr("Relaying %1 to a computer").arg(m_relay->adapterUri());
+        text = tr("Relaying %1 to a computer").arg(SessionBridge::uriLabelFor(m_relay->adapterUri()));
     } else {
         text = tr("Connected to %1").arg(m_bridge->uriLabel());
         if (m_bridge->recordingActive()) {

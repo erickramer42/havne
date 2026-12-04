@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_headers.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_headers (test_qml)
+// File/layer: tests/qml/PhoneHeadersKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,13 +9,10 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneHeaders"
 
     function test_theHeadersLogStartsStopsAndOpensItsFolder() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         main.font.pixelSize = 16
         const start = find(main.contentItem, "startLogButton")
         const stop = find(main.contentItem, "stopLogButton")
@@ -108,10 +105,7 @@ PhoneKit {
     // A running log's readout takes one line where the header row has
     // room (a tablet, a desktop window) and two on a phone
     function test_theLogReadoutTakesOneLineWhereTheRowHasRoom() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         const readout = find(main.contentItem, "logReadout")
         const row = find(main.contentItem, "headerRow")
         compare(Bridge.connectSession("mock://readout"), "", "mock://readout connects")
@@ -147,10 +141,7 @@ PhoneKit {
     // stays inside its tab, smaller and elided before it runs into the
     // next
     function test_theTabLabelsStayInsideTheirTabs() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 320
-        main.height = 700
+        const main = mainAt(320, 700)
         const tabs = find(main.contentItem, "tabBar")
         tryVerify(() => tabs.visible && tabs.height > 0, 2000, "the tab bar shows")
         const pages = [main.dashboardPage, 2, 3, main.recordingsPage, main.settingsPage]
@@ -248,10 +239,7 @@ PhoneKit {
     // A recording's Replay connects it in one tap and lands on Live, the
     // address in Settings' field as a typed one would be
     function test_replayConnectsInOneTapAndLandsOnLive() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)
         const row = Bridge.recordingRow(Harness.recordingFixtures + "/findings")
         verify(row.uri.startsWith("replay://"), "a replay address: " + row.uri)
@@ -265,10 +253,7 @@ PhoneKit {
     // A Replay the core refuses (its folder gone) leaves the user on
     // Settings' Connection page with the field's error, never on Live
     function test_aFailedReplayShowsSettingsWithItsReason() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)
         const settings = find(main.contentItem, "settingsPage")
         const uri = "replay://" + Harness.recordingFixtures + "/no-such-recording?profile=obd2"
@@ -295,10 +280,7 @@ PhoneKit {
                 { tag: "home", w: 1280, h: 720, page: "homePage" }]
     }
     function test_theHeadersConnectGivesWayToTheList(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = data.h
+        const main = mainAt(data.w, data.h)
         const header = find(main.contentItem, "disconnectButton")
         if (data.tag === "dash") {
             find(main.contentItem, "dashboardPage").form = "phone"
@@ -351,10 +333,7 @@ PhoneKit {
     // header's Connect... passes the edge there (160 layout units hold no
     // button of its words beside a pill), which is the review's open item
     function test_thePillsWordElidesAtTheTopZoom() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 320
-        main.height = 800
+        const main = mainAt(320, 800)
         main.font.pixelSize = 16
         const pill = find(main.contentItem, "linkPill")
         const word = find(main.contentItem, "linkPillText")
@@ -506,10 +485,7 @@ PhoneKit {
     // A window narrowed past the sidebar's width leaves Home, which the bar
     // doesn't list; the sidebar's own pages stay
     function test_aNarrowedWindowLeavesHomeForDash() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1400
-        main.height = 800
+        const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
         compare(main.currentPage, 0, "the desktop opens on Home")
         main.width = 500
@@ -557,10 +533,7 @@ PhoneKit {
     }
 
     function test_theStatusIsNoButtonBesideTheSidebar() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1400
-        main.height = 800
+        const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
         const pill = find(main.contentItem, "linkPill")
         tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar shows")
@@ -574,10 +547,7 @@ PhoneKit {
     // The sidebar's page that shows the session's activity is called
     // Activity: "Log" names Start log and a recording
     function test_theSidebarNamesTheActivityPage() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1400
-        main.height = 800
+        const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
         tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar shows")
         const labels = []

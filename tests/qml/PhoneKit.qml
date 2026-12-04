@@ -1,5 +1,5 @@
 // File/layer: tests/qml/PhoneKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_phone_* files (test_qml); not a test itself
+// Testing: QML: the base of the Phone*Kit files (test_qml); not a test itself
 
 import QtCore
 import QtQuick
@@ -61,10 +61,30 @@ TestCase {
         const item = page.parent.objectName === "dashFrame" ? page.parent : page
         return Array.from(item.parent.children).indexOf(item)
     }
+    function mainAt(width, height) {
+        const main = createTemporaryObject(mainComponent, testCase)
+        verify(main, "Main loads")
+        main.width = width
+        main.height = height
+        return main
+    }
     function find(within, name) {
         const item = findChild(within, name)
         verify(item, name + " is there")
         return item
+    }
+    // The Recordings page with the findings recording open at this width
+    function openFindings(width, profile) {
+        const main = mainAt(width, 832)
+        main.font.pixelSize = 16
+        const page = find(main.contentItem, "recordingsPage")
+        main.gotoPage(stackIndex(page))
+        page.openPart.open({ title: "Findings", uri: "replay://x?profile=" + profile, source: "",
+                    folder: Harness.recordingFixtures + "/findings", profile: profile })
+        const chart = find(page, "chartFrame")
+        tryVerify(() => chart.visible, 10000, "the recording opens")
+        verify(waitForPolish(main), "laid out")
+        return { main, page, chart }
     }
 
     // An item's name, or its kind and its nearest named ancestor's
@@ -123,10 +143,7 @@ TestCase {
     // Main on the test phone upright, the Recordings page shown with a
     // recording open at the chart's default height
     function uprightViewer(row) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))

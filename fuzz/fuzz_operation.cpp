@@ -19,7 +19,9 @@
 //   - no request that brings data goes out while the sink is full;
 //   - every byte reaches the sink once, in order, inside its range;
 //   - the run ends, and ends complete only when every range was handed
-//     over whole, the identifiers read, and no cancel asked.
+//     over whole, the identifiers read, and no cancel asked; on a run
+//     whose every answer was the right one, a silence or a refusal, each
+//     byte handed over is the module's own.
 
 #include "operation_run.h" /* core/src: the machine */
 #include "tier3_ceiling.h"
@@ -164,6 +166,7 @@ struct model {
     bool quieted = false;
     bool running = false; /* the helper started, its session kept */
     bool gone = false;    /* the plan's session was left */
+    bool all_right = true;
     uint32_t wire = 0;
     uint8_t counter = 0;
     uint32_t block = 0;
@@ -427,6 +430,8 @@ void exchange(reader& in, run& r, sink& out, model& m, const run_request& q,
     const bytes right = answer;
     uint32_t waited = 0;
     const bool answered = scripted(in, request[0], &answer, &waited);
+    m.all_right = m.all_right && (!answered || answer == right ||
+                                  answer.empty() || answer[0] == 0x7F);
     if (control == 0xFE) { /* a cancel while the request is out */
         *canceled = *canceled || r.at != run_stage::closing;
         cancel(r);
@@ -503,6 +508,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
               (!p.has_kernel || m.gone));
         for (size_t i = 0; i < p.steps.size(); ++i) {
             check(out.got[i].size() == p.steps[i].bytes);
+            for (size_t j = 0; m.all_right && j < out.got[i].size(); ++j) {
+                check(out.got[i][j] == memory_at(p.steps[i].address + j));
+            }
         }
     }
     return 0;

@@ -77,6 +77,7 @@ const std::string& folder()
         }
         g_folder = base + "/ecuio-fuzz-dump-" +
                    std::to_string(static_cast<long>(ecuio_fuzz_getpid()));
+        remove_folder();
         std::error_code ec;
         fs::create_directories(fs::u8path(g_folder), ec);
         atexit(remove_folder);
