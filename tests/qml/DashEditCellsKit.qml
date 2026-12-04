@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_cells.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_cells (test_qml)
+// File/layer: tests/qml/DashEditCellsKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick
