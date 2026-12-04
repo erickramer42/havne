@@ -399,8 +399,8 @@ CASE_ROW(restore_writes,
     EXPECT_NE(journal_file(b).find("\"state\": \"done\""), std::string::npos);
 }
 
-CASE_ROW(restore_writes, a_copy_recovering_a_raw_restore_keeps_the_files_path,
-         b)
+CASE_ROW(restore_writes,
+         a_copy_recovering_a_raw_restore_is_the_journals_file_from_then_on, b)
 {
     arm(b, silent());
     b.journals = true;
@@ -411,15 +411,15 @@ CASE_ROW(restore_writes, a_copy_recovering_a_raw_restore_keeps_the_files_path,
               ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    const std::string path = journal_record_of(b).head.path;
-    ASSERT_FALSE(path.empty());
     speak(b);
-    ASSERT_EQ(restore(b, copy_of(b, image), nullptr,
-                      kFlags | ECUIO_OPERATION_RECOVER),
+    const std::string copy = copy_of(b, image);
+    ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(journal_record_of(b).head.path, path)
-        << "the same images: the raw file's recovery stays at hand";
+    const ecuio_operation::journal_head h = journal_record_of(b).head;
+    EXPECT_EQ(h.restore, copy) << "the file at hand, not the raw one";
+    EXPECT_FALSE(h.raw);
+    EXPECT_EQ(h.path, "");
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
@@ -475,6 +475,31 @@ CASE_ROW(restore_writes,
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
+}
+
+CASE_ROW(restore_writes, a_restore_retargeted_to_the_plans_images_pins_nothing,
+         b)
+{
+    Bytes before;
+    const std::string pinned = stopped_with_copy(b, sim_flash(), &before);
+    ASSERT_FALSE(::testing::Test::HasFailure());
+    ecuio_operation::journal_record j = journal_record_of(b);
+    j.head.restore = pinned;
+    j.head.images = hashes_of(before);
+    put_journal(b, j.head, j.mark);
+    b.node.s.flash.dead = false;
+    b.node.s.flash.blocks = 0;
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    ASSERT_EQ(ecuio_session_operation_start_from(b.s, &q,
+                                                 b.folder.str().c_str(),
+                                                 nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    const ecuio_module_recovery_t r = recovery_of(b);
+    EXPECT_EQ(r.flags, ECUIO_RECOVERY_FILE_AT_HAND);
+    EXPECT_STREQ(r.image, "");
 }
 
 CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)

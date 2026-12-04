@@ -3110,7 +3110,9 @@ through every later start. It is bound to no car.
     `ECUIO_RECOVERY_FILE_AT_HAND` says the file is still there and its
     SHA-256 matches; a restore with RECOVER, RAW_IMAGE and an empty image
     takes the raw file at the journaled path, and is refused when the file
-    is gone or changed;
+    is gone or changed. Another file holding the same images (a copy of a
+    raw file's bytes) goes over the same sectors, and the journal names
+    it from then on, so the flag stays true of the file the journal names;
   - the copy or the own restore file the flash pinned, over every sector
     the journal names;
   - any other flashable file: the plan's images where the journal is a

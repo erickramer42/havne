@@ -114,6 +114,7 @@ bool copy_covers(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
 std::vector<std::string> plan_images(const plan& p)
 {
     std::vector<std::string> images;
+    images.reserve(p.steps.size());
     for (const step& st : p.steps) {
         images.push_back(ecuio_sha256::hex(st.sha256));
     }
@@ -220,6 +221,13 @@ ecuio_status_t recovery_image_judged(const session_run& o,
                                    : ECUIO_OK;
 }
 
+void journal_names_source(const session_run& o, journal_head& h)
+{
+    h.restore = o.restore ? o.src.name : std::string();
+    h.raw = o.restore && o.src.raw;
+    h.path = h.raw ? o.src.path : std::string();
+}
+
 void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
                        std::vector<std::string> images, bool matched,
                        journal_record* j)
@@ -232,9 +240,10 @@ void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
         j->mark.matched = matched;
     }
     h.images = std::move(images);
-    h.restore = o.restore ? o.src.name : std::string();
-    h.raw = o.restore && o.src.raw;
-    h.path = h.raw ? o.src.path : std::string();
+    h.copy.clear();
+    h.own.clear();
+    h.own_restore = false;
+    journal_names_source(o, h);
     j->mark.written = 0;
 }
 
@@ -283,7 +292,9 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     uint32_t from = 0;
     if (by == recovery_by::same) {
         from = p.writes.overwrite_safe ? j.mark.written : 0;
-        j.head.path = j.head.raw && o.src.raw ? o.src.path : j.head.path;
+        if (o.restore) {
+            journal_names_source(o, j.head);
+        }
     } else {
         recovery_retarget(o, p, by, std::move(images), matched, &j);
     }
@@ -533,9 +544,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.path = own.path;
     if (o.restore) {
         h.images = o.src.images;
-        h.restore = o.src.name;
-        h.raw = o.src.raw;
-        h.path = o.src.raw ? o.src.path : std::string();
+        journal_names_source(o, h);
     } else {
         h.images = plan_images(p);
     }
