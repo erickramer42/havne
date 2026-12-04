@@ -15,6 +15,9 @@ Rectangle {
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
+    property string pickedLabel: ""
+    onPlanChanged: pickedLabel = ""
+    onKindChanged: pickedLabel = ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
@@ -54,6 +57,10 @@ Rectangle {
         case "restore": return qsTr("Restore ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         default: return qsTr("Recover ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         }
+    }
+    function clearAnswers() {
+        parkedBox.checked = false
+        batteryBox.checked = false
     }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
@@ -133,7 +140,13 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 model: root.sources.map(s => s.label)
+                onModelChanged: Qt.callLater(() => {
+                    const i = root.pickedLabel === "" ? -1 : model.indexOf(root.pickedLabel)
+                    if (i >= 0)
+                        currentIndex = i
+                })
                 onActivated: {
+                    root.pickedLabel = currentText
                     if (root.sources[currentIndex].key === "file")
                         root.fileWanted()
                 }

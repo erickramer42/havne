@@ -15,10 +15,14 @@ ColumnLayout {
     readonly property var e: JSON.parse(JSON.stringify(ecu.enhanced))
 
     function statusText(i) {
+        if (i >= e.codes.length)
+            return ""
         const cls = e.cls[i]
         return cls !== "" ? qsTr("%1, %2").arg(e.state[i]).arg(cls.toLowerCase()) : e.state[i]
     }
     function notesText(i) {
+        if (i >= e.codes.length)
+            return ""
         const notes = []
         if (e.lamp[i])
             notes.push(qsTr("warning lamp requested"))
@@ -89,7 +93,7 @@ ColumnLayout {
         delegate: ColumnLayout {
             id: row
             required property int index
-            objectName: "enhancedCode_" + section.e.codes[row.index]
+            objectName: "enhancedCode_" + (row.index < section.e.codes.length ? section.e.codes[row.index] : "")
             Layout.fillWidth: true
             spacing: 0
             RowLayout {
@@ -97,7 +101,7 @@ ColumnLayout {
                 spacing: Theme.spacing
                 Label {
                     textFormat: Text.PlainText
-                    text: section.e.codes[row.index]
+                    text: row.index < section.e.codes.length ? section.e.codes[row.index] : ""
                     font.family: Theme.monoFamily
                     font.pixelSize: Theme.fontEmphasis
                     color: Theme.text
@@ -116,7 +120,7 @@ ColumnLayout {
                 visible: text !== ""
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: section.e.titles[row.index]
+                text: row.index < section.e.codes.length ? section.e.titles[row.index] : ""
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }

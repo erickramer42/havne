@@ -30,6 +30,7 @@ class HostElapsedTimer
 {
 public:
     void restart() { m_startUs = ecuio_clock_us(); }
+    void advanceForTesting(qint64 ms) { m_startUs -= static_cast<uint64_t>(ms) * 1000u; }
     qint64 elapsed() const
     {
         return static_cast<qint64>((ecuio_clock_us() - m_startUs) / 1000);
