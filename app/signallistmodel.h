@@ -316,6 +316,8 @@ public:
      * or hasValue churn, no reset). */
     void refreshAges();
 
+    void ageValuesForTesting(qint64 ms);
+
 signals:
     void valuesUpdated();
     void subscribedCountChanged();

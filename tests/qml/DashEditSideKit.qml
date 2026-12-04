@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_side.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_side (test_qml)
+// File/layer: tests/qml/DashEditSideKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtQuick
 import QtTest
@@ -8,31 +8,14 @@ import AppTest
 
 // The edit panel's side column on a wide desktop page: where it stands, the
 // width it takes from the cells, and its own scrolling
-TestCase {
+DashEditKit {
     id: testCase
     name: "DashboardEditSide"
-    when: windowShown
-    width: 1280
-    height: 800
 
-    Component { id: pageComponent; DashboardPage { width: 1280; height: 800 } }
-
-    function find(within, name) {
-        const item = findChild(within, name)
-        verify(item, name + " is there")
-        return item
-    }
-    function cellOf(label) {
-        return { kind: "digital", w: 2, h: 4, label: label, refs: ["id:1001"],
-                 unit: "RPM", options: { from: 0, to: 8000 } }
-    }
     // A page of four cells at this width, the first one's panel open
     function opened(width) {
-        const d = DashboardBook.builtIn("desktop")
-        d.pages = [{ name: "Test", cells: [cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")] }]
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem,
-                                           { width: width, height: 800 })
-        page.doc = d
+        const page = pageOf({ width: width, height: 800 },
+                            docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")]))
         page.startEditing()
         verify(waitForPolish(page.Window.window))
         page.select(0)

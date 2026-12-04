@@ -193,8 +193,6 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
     }
 }
 
-// A copy past a written file's megabyte, a session's whole set (ADR-0065
-// section 3), is read whole and decodes its recording
 TEST(RecordingViewTest, ItsOwnSignalFilePastAWrittenFilesBytesDecodesIt)
 {
     QTemporaryDir dir;
