@@ -174,6 +174,12 @@ PhoneKit {
         compare(live.chartMaximized, data.toggles ? !before : before)
     }
 
+    function openSizedFindings() {
+        const opened = openFindings(384, "raw")
+        tryVerify(() => opened.chart.width > 300, 3000, "the chart is sized")
+        return opened
+    }
+
     function thumbsDouble(item) {
         Harness.clickStamped(item, item.width / 2 - 15, item.height / 2, kStampBase, true)
         Harness.clickStamped(item, item.width / 2 + 15, item.height / 2, kStampBase + 100, true)
@@ -182,7 +188,7 @@ PhoneKit {
     // The viewer's chart and splitter, and Live's splitter, take the same
     // double tap
     function test_theViewersChartAndBothSplittersAllowAThumbsDrift() {
-        const { main, page, chart } = openFindings(384, "raw")
+        const { main, page, chart } = openSizedFindings()
         const keptHeight = page.chartHeight
         page.chartHeight = 300
         const chartSplitter = find(page, "chartSplitter")
@@ -215,7 +221,7 @@ PhoneKit {
     // The gap is the events' own stamps: a real wait between two clicks
     // stamped 30 ms apart stands in for the slow frame of a maximized chart
     function test_theViewersWayBackCountsTheTapsOwnTimes() {
-        const { main, page, chart } = openFindings(384, "raw")
+        const { main, page, chart } = openSizedFindings()
         if (!page.chartMaximized)
             page.refreshPart.toggleMaximized()
         verify(page.chartMaximized, "the chart has the page")
