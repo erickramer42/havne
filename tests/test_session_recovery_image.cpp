@@ -184,10 +184,10 @@ TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
     EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
         << "only a session's start checks the file";
     const std::string text = journal_file(b);
-    const auto at_connect = [&text] {
+    const auto at_connect = [](const std::string& journal) {
         Bench again;
         again.journals = true;
-        put_journal(again, text);
+        put_journal(again, journal);
         arm(again);
         again.start(restore_made());
         const uint32_t file =
@@ -203,14 +203,31 @@ TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
         EXPECT_STREQ(ecuio_last_error_detail(), "kept");
         return file;
     };
-    EXPECT_NE(at_connect(), 0u) << "the file as the flash read it";
+    EXPECT_NE(at_connect(text), 0u) << "the file as the flash read it";
+    std::string shared = text;
+    const size_t from = shared.find("\"path\": \"") + 9;
+    ASSERT_NE(from, std::string::npos + 9);
+    const std::string named =
+        shared.substr(from, shared.find('"', from) - from);
+#ifdef _WIN32
+    std::string escaped = "\\\\\\\\?\\\\";
+    for (const char c : named) {
+        escaped += c == '/' ? std::string("\\\\") : std::string(1, c);
+    }
+#else
+    const std::string escaped = "/" + named;
+#endif
+    shared.replace(from, named.size(), escaped);
+    EXPECT_EQ(at_connect(shared), 0u)
+        << "a connect reaches no share a journal names";
     const fs::path f = fs::u8path(path);
     const fs::file_time_type was = fs::last_write_time(f);
     fs::last_write_time(f, was + std::chrono::seconds(2));
-    EXPECT_EQ(at_connect(), 0u) << "written since, though its bytes are equal";
+    EXPECT_EQ(at_connect(text), 0u)
+        << "written since, though its bytes are equal";
     std::ofstream(path, std::ios::binary | std::ios::app) << '\0';
     fs::last_write_time(f, was);
-    EXPECT_EQ(at_connect(), 0u) << "another size at the same time";
+    EXPECT_EQ(at_connect(text), 0u) << "another size at the same time";
 }
 
 TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)

@@ -281,6 +281,12 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
+bool on_a_share(const std::string& path)
+{
+    const auto separator = [](char c) { return c == '\\' || c == '/'; };
+    return path.size() >= 2 && separator(path[0]) && separator(path[1]);
+}
+
 } // namespace
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
@@ -361,7 +367,7 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
         return h.images == plan_images(*p);
     }
     if (h.file_bytes == 0 ||
-        (h.raw ? h.path.empty()
+        (h.raw ? h.path.empty() || on_a_share(h.path)
                : h.restore.find_first_of("/\\:") != std::string::npos)) {
         return false;
     }

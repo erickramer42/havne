@@ -3111,7 +3111,9 @@ through every later start. It is bound to no car.
     plan's images are at hand while the plugin is the journal's, and a
     restore file while its size and last write match the ones the
     journal's `"file"` member took before the flash read it, so a start
-    reads no image. A report made during a session never sets it. The
+    reads no image. A raw file whose path names a share (two leading
+    slashes) is never looked up at a start, so a journal can't make a
+    connect reach another host; it is read when a recovery asks. A report made during a session never sets it. The
     recovery itself reads and hashes the file; a restore with RECOVER,
     RAW_IMAGE and an empty image takes the raw file at the journaled path,
     and is refused when the file is gone or its SHA-256 changed. Another
@@ -3143,8 +3145,9 @@ through every later start. It is bound to no car.
   flash it answers as a bootloader only.
 - **The last whole flash** lives in the journal itself: a `done`
   journal's `ended`, and in every journal written after it a `"flashed"`
-  member that carries the second on. A start refuses a copy read before
-  it. A journal that carries one is never removed: a start that fails
+  member that carries the second on. It never moves back: a `done`
+  journal's second counts only when it is later than the one carried. A
+  start refuses a copy read before it. A journal that carries one is never removed: a start that fails
   before its floor, a refused attempt mark and a close before the floor
   leave it `ready`. A journal with none is removed there, as nothing
   began.

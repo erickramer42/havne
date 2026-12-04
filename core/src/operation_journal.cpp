@@ -385,14 +385,15 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
 bool rest_of(const Value& root, bool done, int64_t* flashed)
 {
     const Value* carried = root.find("flashed");
+    uint64_t last = 0;
     uint64_t utc = 0;
-    if (carried != nullptr && !whole(carried, INT64_MAX, &utc)) {
+    if (carried != nullptr && !whole(carried, INT64_MAX, &last)) {
         return false;
     }
     if (done && !whole(root.find("ended"), INT64_MAX, &utc)) {
         (void)whole(root.find("utc"), INT64_MAX, &utc);
     }
-    *flashed = static_cast<int64_t>(utc);
+    *flashed = static_cast<int64_t>(utc > last ? utc : last);
     return true;
 }
 

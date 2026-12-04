@@ -435,6 +435,24 @@ CASE_ROW(own_restore, the_last_whole_flash_outlives_the_journals_after_it, f)
     EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).flashed, last);
 }
 
+CASE_ROW(own_restore, a_done_journal_never_moves_the_last_flash_back, f)
+{
+    const std::string folder = f.path.u8string();
+    journal_head h = head_of();
+    h.flashed = h.utc + 100;
+    journal_mark done;
+    done.state = journal_state::done;
+    for (const int64_t ended : {int64_t{0}, h.utc + 50}) {
+        done.ended = ended;
+        std::ofstream(journal_path(folder, 0x7E8),
+                      std::ios::binary | std::ios::trunc)
+            << ecuio_operation::journal_text(h, done);
+        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).flashed,
+                  h.flashed)
+            << "ended " << ended;
+    }
+}
+
 CASE_ROW(own_restore, the_raw_files_path_reads_back, f)
 {
     const std::string folder = f.path.u8string();
