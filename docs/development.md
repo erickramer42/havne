@@ -331,6 +331,7 @@ tree, untracked files included, with its merge-base with `origin/main`
 | What changed | What runs |
 |---|---|
 | Only `docs/` and markdown | Nothing |
+| Only docs, scripts under `scripts/` that `tests/CMakeLists.txt` registers with a `selftest` argument, and `.github/workflows/` files | No build and no x86 steps; only those self-tests (a workflow runs `DocsOnlyTest` and `VerifyScopeTest`). A script with no self-test, such as `verify.sh`, takes the full run |
 | Only `.qml` files in `app/qml/` and `tests/qml/`, with or without docs | `build`, then `QmlTest.*`; when every file is under `tests/qml`, only the `QmlTest` of each `tst_` file changed or derived from a changed kit |
 | A path in `core/src`, `cli/`, `app/`'s C++, a test file or one of the public headers `internal.h`, `j2534.h`, `j2534_surrogate.h`, `surrogate_protocol.h`, `stream.h`, `serial.h` and `socketcan.h` | `build`, then the suites of the groups that read it (a header adds the C ABI, exports and Python suites) |
 | Anything else (any other public header, `core.h` among them, and one added later), a build file among them, or a change it can't read | The full run |

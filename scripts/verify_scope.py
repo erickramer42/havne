@@ -13,7 +13,7 @@
 #   python3 scripts/verify_scope.py suite Bridge,Qml,c_abi
 #   python3 scripts/verify_scope.py selftest
 #
-# classify prints plan=full|areas|qml|none, reason=, tidy=yes|no and tidy_why=,
+# classify prints plan=full|areas|qml|scripts|none, reason=, tidy=yes|no and tidy_why=,
 # and for plan=areas also regex= (the ctest -R that runs the areas' suites) and
 # cross=yes|no (whether the x86 steps apply). Areas are the table below: a
 # path in core/src, cli/, app/, a test file or one of the public headers named
@@ -21,6 +21,11 @@
 # doesn't name, a header added later among them, takes the full run. plan=qml
 # also prints a regex= when every QML path is a tests/qml test file or kit:
 # the QmlTest of each file that is, or derives from, a changed one.
+# plan=scripts is a change of docs and of files that have their own self-test
+# (a scripts/*.py that tests/CMakeLists.txt registers with a selftest argument,
+# and the workflow files, which docs_only.py and this script read): no build,
+# no x86 steps, and the regex= runs those self-tests alone. Any other path
+# beside them takes the full run.
 # suite prints the regex, then one line per name: the name, a tab and that
 # name's own regex, which verify.sh uses to refuse a name matching nothing.
 
@@ -33,8 +38,10 @@ FULL = "full"
 QML = "qml"
 NONE = "none"
 AREAS = "areas"
+SCRIPTS = "scripts"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RANK = {NONE: 0, QML: 1, AREAS: 2, FULL: 3}
+WORKFLOW_SCRIPTS = ("scripts/docs_only.py", "scripts/verify_scope.py")
 
 CPP = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc")
 TIDY_CONFIG = (".clang-tidy", ".github/clang-tidy-requirements.txt")
@@ -284,6 +291,32 @@ def qml_tests_named(root, paths):
     return sorted(stems)
 
 
+def script_tests(root):
+    """{scripts/<file>: the test names that run its selftest}, from tests/CMakeLists.txt"""
+    found = {}
+    text = read(root, "tests/CMakeLists.txt")
+    for name, body in re.findall(r"add_test\(\s*NAME\s+(\S+)(.*?)\)", text, re.S):
+        if re.search(r"\bselftest\b", body):
+            for script in re.findall(r"scripts/([\w.]+\.py)", body):
+                found.setdefault("scripts/" + script, []).append(name)
+    return found
+
+
+def scripts_regex(root, paths):
+    """The ctest -R regex of the self-tests of paths, or None when any path has none"""
+    tests = script_tests(root)
+    names = set()
+    for p in paths:
+        if p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml")):
+            got = [n for s in WORKFLOW_SCRIPTS for n in tests.get(s, [])]
+        else:
+            got = tests.get(p)
+        if not got:
+            return None
+        names.update(got)
+    return "^(" + "|".join(re.escape(n) for n in sorted(names)) + ")$"
+
+
 def plural(count, noun):
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
@@ -296,6 +329,13 @@ def plan(paths, root=None):
     worst = max(kinds, key=RANK.get)
     if worst == NONE:
         return NONE, "only docs and markdown changed (" + plural(len(paths), "file") + ")", "", False
+    try:
+        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE])
+    except OSError:
+        own = None
+    if own:
+        return SCRIPTS, "only docs, scripts and workflows with their own self-tests changed (" \
+            + plural(len(paths), "file") + ")", own, False
     if worst == QML:
         reason = "only QML changed, or QML and docs (" + plural(len(paths), "file") + ")"
         try:
@@ -388,7 +428,7 @@ def classify_text(text, root=None):
     extra = ""
     if kind == AREAS:
         extra = f"regex={regex}\ncross={'yes' if cross else 'no'}\n"
-    elif kind == QML and regex:
+    elif kind in (QML, SCRIPTS) and regex:
         extra = f"regex={regex}\n"
     return f"plan={kind}\nreason={reason}\n{extra}tidy={applies}\ntidy_why={why}\n"
 
@@ -617,6 +657,50 @@ def selftest():
     check("a QML test and docs", plan(["docs/a.md", "tests/qml/" + some], root)[0], QML)
     check("the text names the regex", classify_text("tests/qml/" + some + "\n", root).split("\n")[2],
           "regex=" + r"^QmlTest\." + "(" + some[4:-4] + ")$")
+
+    def own(*paths):
+        kind, _, regex, cross = plan(list(paths), root)
+        return kind, regex, cross
+
+    kind, regex, cross = own("scripts/docs_only.py")
+    check("a script with a self-test is scripts without cross", (kind, cross), (SCRIPTS, False))
+    check("a script runs its own self-test", bool(re.search(regex, "DocsOnlyTest.SelfTest")), True)
+    check("a script skips the others", any(re.search(regex, n) for n in
+          ["VerifyScopeTest.SelfTest", "CoreTest.x", "BridgeTest.x", "QmlTest.home", "DocsOnlyTest.SelfTestMore"]), False)
+    check("scripts and docs", own("docs/a.md", "scripts/verify_scope.py", "README.md")[:1], (SCRIPTS,))
+    check("two scripts run both self-tests", all(re.search(own("scripts/api_check.py", "scripts/abi_report.py")[1], n)
+          for n in ["ApiCheckTest.SelfTest", "AbiReportTest.SelfTest"]), True)
+    kind, regex, cross = own(".github/workflows/ci.yml", ".github/workflows/release.yaml")
+    check("workflows run the scripts that read them", (kind, cross, bool(re.search(regex, "DocsOnlyTest.SelfTest")),
+          bool(re.search(regex, "VerifyScopeTest.SelfTest")), bool(re.search(regex, "ApiCheckTest.SelfTest"))),
+          (SCRIPTS, False, True, True, False))
+    check("a workflow beside a script", own(".github/workflows/ci.yml", "scripts/tidy_cache.py")[0], SCRIPTS)
+    check("a workflow's other files are full", own(".github/workflows/notes.txt")[0], FULL)
+    check("a script with no self-test is full", own("scripts/verify.sh")[0], FULL)
+    check("a script nobody registers is full", own("scripts/not_registered.py")[0], FULL)
+    check("one script without a self-test makes it full", own("scripts/docs_only.py", "scripts/not_registered.py")[0], FULL)
+    check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim.cpp")[0], FULL)
+    check("a script beside a build file is full", own("scripts/docs_only.py", "cli/CMakeLists.txt")[0], FULL)
+    check("a script beside QML is full", own("scripts/docs_only.py", "app/qml/A.qml")[0], FULL)
+    check("a script beside a test source is full", own("scripts/docs_only.py", "tests/test_core.cpp")[0], FULL)
+    check("a script's reason", plan(["scripts/docs_only.py"], root)[1],
+          "only docs, scripts and workflows with their own self-tests changed (1 file)")
+    check("the text names the regex", classify_text("scripts/docs_only.py\n", root).split("\n")[2],
+          r"regex=^(DocsOnlyTest\.SelfTest)$")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "tests"))
+        with open(os.path.join(tmp, "tests", "CMakeLists.txt"), "w", encoding="utf-8") as f:
+            f.write("add_test(NAME ATest.SelfTest\n    COMMAND ${P} ${S}/scripts/a.py selftest)\n"
+                    "add_test(NAME BTest.SelfTest COMMAND ${P} ${S}/scripts/b.py -I --selftest)\n"
+                    "add_test(NAME BTest.Check COMMAND ${P} ${S}/scripts/b.py check)\n"
+                    "add_test(NAME CTest.Two COMMAND ${P} ${S}/scripts/c.py selftest)\n"
+                    "add_test(NAME CTest.Three COMMAND ${P} ${S}/scripts/c.py selftest)\n")
+        check("the self-tests come from the CMake file", script_tests(tmp),
+              {"scripts/a.py": ["ATest.SelfTest"], "scripts/b.py": ["BTest.SelfTest"],
+               "scripts/c.py": ["CTest.Two", "CTest.Three"]})
+        check("a regex names each test once", scripts_regex(tmp, ["scripts/c.py", "scripts/c.py", "scripts/a.py"]),
+              r"^(ATest\.SelfTest|CTest\.Three|CTest\.Two)$")
+        check("a path with none has no regex", scripts_regex(tmp, ["scripts/a.py", "scripts/z.py"]), None)
 
     for paths, want in [
         (["docs/a.md"], "no"),
