@@ -460,3 +460,11 @@ cases, each old case a block of the new one under its own trace:
 `PacingTest.APickBesideThirteenModulesInTheSessionKeepsItsPaceThroughTheMxPlus`
 is part of
 `PacingTest.FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus`.
+
+Note of 2026-12-04: each worker leaves the sessions after its loop with
+`session->closed` already set, so nothing read then reaches a callback.
+ELM327 finishes a command the stop cut off before typing `10 01`, since
+typing into it loses the `10 01`; SocketCAN leaves `10 01`'s answer
+unread, since the interface outlives the socket. A waking module re-enters
+its session only when its `10 03` went unanswered or its last frame came
+S3 or more before: a needless `10 03` locks an unlocked level again.

@@ -573,3 +573,13 @@ cases, each old case a block of the new one under its own trace:
 `SimEcuTest.TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest`;
 `SimEcuTest.TheKeyOnWithTheEngineStopped` is part of
 `SimEcuTest.DriveValuesAreTheDriveCyclesThroughTheObd2Defs`.
+
+Note of 2026-12-04: every value in the sim, the mock and their fixtures is
+made up: the security transform is the seed's bytes reversed and XORed
+with a letter of "HAVNE", the gateway is 6F0:6F8, and every `boot=`,
+`kernel=`, `flash=` and `mem=` number is the sim's own. An unbound ask
+never goes back in time: a long step catches up at most `kCatchUpUs` and
+jumps the rest. The drive cycle steps once per 50 ms frame (`kTickS`),
+which the worker interval must match; script exits and the limiter hold
+count integer ticks, and rpm pinned at the limit can round to just under
+7000, so a comparison uses `kLimiterOnRpm`.

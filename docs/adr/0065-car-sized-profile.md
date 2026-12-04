@@ -1536,3 +1536,13 @@ cases, each old case a block of the new one under its own trace:
 part of `J2534HoldTest.ARowWhoseFirstReplyWasLostCostsOneExchange`;
 `J2534HoldTest.AModuleBackFromSilenceIsProtectedAgain` is part of
 `J2534HoldTest.ARowWhoseFirstReplyWasLostCostsOneExchange`.
+
+Note of 2026-12-04: the request engine's cursors carry across turns and
+are never reset at one; each mask (`held`, `walk_away`, `answering`) has
+bit 31 for the last module, since a 16-bit wrap would share channel 15's.
+`asked_us` is stamped by `ecuio_engine_sent` before the hold judges the
+request on the bus, so a row is never judged by it; a failed write stamps
+nothing. A reply's frames feed the J2534 hold alone, and a row that read
+only a long reply's start counts one frame until answered. A transport
+reads what goes on the wire through `ecuio_engine_pdu_of`, never
+`q.bytes` alone, because a one-shot holds only the echo bytes.
