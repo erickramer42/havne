@@ -654,16 +654,12 @@ CASE_ROW(recovery_writes, a_second_session_cant_write_a_journal_another_holds,
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
-CASE_ROW(recovery_writes, a_recovery_out_of_memory_leaves_its_journal_and_claim,
-         no_fixture)
+template <typename Refused>
+void out_of_memory_until_started(Bench& b, uint32_t flags, Refused refused)
 {
-    const ecuio_operation::journal_record j = silent_record();
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
-    const ecuio_operation_request_t q =
-        request(kFlags | ECUIO_OPERATION_RECOVER);
     const std::string folder = b.folder.str();
-    const std::string kept = journal_file(b);
+    const std::string lock = folder + "/000007E8.havnejournal.lock";
+    const ecuio_operation_request_t q = request(kFlags | flags);
     unsigned long out = 0;
     ecuio_status_t st = ECUIO_ERR_OUT_OF_MEMORY;
     for (unsigned long n = 1; n < 4000 && st != ECUIO_OK; ++n) {
@@ -674,18 +670,44 @@ CASE_ROW(recovery_writes, a_recovery_out_of_memory_leaves_its_journal_and_claim,
         out += st == ECUIO_ERR_OUT_OF_MEMORY ? 1u : 0u;
         ecuio_files::file_lock other;
         std::string why;
-        ASSERT_EQ(ecuio_files::lock_file(folder + "/000007E8.havnejournal.lock",
-                                         0, &other, &why),
+        ASSERT_EQ(ecuio_files::lock_file(lock, 0, &other, &why),
                   st == ECUIO_OK ? ecuio_files::lock_got::busy
                                  : ecuio_files::lock_got::locked)
             << n << ": the claim outlived the refused start: " << why;
         if (st != ECUIO_OK) {
-            ASSERT_EQ(journal_file(b), kept) << n;
+            ASSERT_NO_FATAL_FAILURE(refused(n));
         }
     }
     ASSERT_EQ(st, ECUIO_OK);
     EXPECT_GT(out, 0u);
+}
+
+CASE_ROW(recovery_writes, a_recovery_out_of_memory_leaves_its_journal_and_claim,
+         no_fixture)
+{
+    const ecuio_operation::journal_record j = silent_record();
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    const std::string kept = journal_file(b);
+    ASSERT_NO_FATAL_FAILURE(out_of_memory_until_started(
+        b, ECUIO_OPERATION_RECOVER,
+        [&](unsigned long n) { ASSERT_EQ(journal_file(b), kept) << n; }));
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
+CASE_ROW(recovery_writes, a_flash_out_of_memory_leaves_no_journal_or_claim,
+         no_fixture)
+{
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    const std::string journal =
+        ecuio_operation::journal_path(b.folder.str(), 0x7E8);
+    ASSERT_NO_FATAL_FAILURE(out_of_memory_until_started(
+        b, ECUIO_OPERATION_OWN_RESTORE, [&](unsigned long n) {
+            ASSERT_FALSE(std::ifstream(journal).good()) << n;
+        }));
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
 }
 
 CASE_ROW(close_after, a_close_after_the_flash_began_writing_says_recover, b)
