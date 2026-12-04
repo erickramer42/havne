@@ -16,15 +16,13 @@ Rectangle {
     property string note: ""
     property string pickedFile: ""
     property string pickedLabel: ""
-    onPlanChanged: pickedLabel = ""
-    onKindChanged: pickedLabel = ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
     signal fileWanted()
 
-    onPlanChanged: clearCausedBox.checked = false
-    onKindChanged: clearCausedBox.checked = false
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false }
     onRunningChanged: if (running) clearCausedBox.checked = false
 
     readonly property var sources: {
