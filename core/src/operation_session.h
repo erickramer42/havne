@@ -76,6 +76,7 @@ enum class closing_ask : uint8_t {
     clear,
     read,
     hold,
+    beside,
     before,
     after,
     caused,
@@ -136,6 +137,8 @@ struct module_closing {
     bool up = false;
     bool gone = false;
     bool canceled_up = false;
+    bool returned = false;
+    bool returned_heard = false;
     uint8_t missed = 0;
     uint8_t polls = 0;
     uint8_t answers = 0;
@@ -218,6 +221,7 @@ struct session_run {
     bool closing_silent = false;
     bool closing_unrestarted = false;
     bool closing_unconfirmed = false;
+    bool closing_returned = false;
     bool closing_burst = false;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
@@ -228,6 +232,7 @@ struct session_run {
     int64_t closing_floor_us = 0;
     int64_t closing_hold_from_us = 0;
     int64_t closing_hold_next_us = 0;
+    int64_t closing_restarted_us = 0;
     int64_t kept_last_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;

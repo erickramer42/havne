@@ -80,12 +80,18 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
         d.back = heard && (d.gone || !o.left_by_routine);
         d.canceled_up =
             heard && !d.back && o.cancel.load(std::memory_order_relaxed);
+        if (d.back && d.gone && o.left_by_routine &&
+            o.closing_restarted_us == 0) {
+            o.closing_restarted_us = now_us;
+        }
         d.at = d.back ? closing_next::woken : closing_next::wake;
         d.due_us = now_us + kClosingAgainUs;
     } else if (a == closing_ask::clear) {
         closing_cleared(d, r, now_us);
     } else if (a == closing_ask::read) {
         closing_read(o, d, r, now_us);
+    } else if (a == closing_ask::beside) {
+        d.returned_heard = r.end == ecuio_talk_end::answered;
     } else {
         const bool heard = r.end == ecuio_talk_end::answered ||
                            r.end == ecuio_talk_end::refused;
@@ -433,6 +439,58 @@ inline bool closing_wake(ecuio_session_t* s, session_run& o,
     return false;
 }
 
+inline void closing_return_line(ecuio_session_t* s, const session_run& o,
+                                const ecuio_request_engine* e, int64_t now_us)
+{
+    unsigned asked = 0;
+    unsigned heard = 0;
+    for (uint32_t m = 0; m < e->chan_count; ++m) {
+        asked += o.mods[m].returned ? 1u : 0u;
+        heard += o.mods[m].returned_heard ? 1u : 0u;
+    }
+    if (asked == 0) {
+        return;
+    }
+    closing_step c;
+    std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
+    c.len = sizeof kClosingWake;
+    char what[80];
+    std::snprintf(
+        what, sizeof what,
+        "restarted: %u of %u modules beside answered in %lld ms", heard, asked,
+        static_cast<long long>((now_us - o.closing_restarted_us) / 1000));
+    log_closing_at(s, c, module_rx_of(s, o.channel), what);
+}
+
+inline bool closing_return(ecuio_session_t* s, session_run& o,
+                           ecuio_request_engine* e, int64_t now_us)
+{
+    if (o.closing_restarted_us == 0 || o.closing_returned) {
+        return false;
+    }
+    for (uint32_t m = 0; m < e->chan_count; ++m) {
+        module_closing& d = o.mods[m];
+        if (m == o.channel || d.returned || e->chans[m].functional ||
+            module_part_written(s, o, e, m)) {
+            continue;
+        }
+        const reach got = closing_reach(
+            o, e, m, closing_request(kClosingWake, 2, ecuio_talk_kind::session),
+            now_us);
+        if (got == reach::waiting) {
+            return true;
+        }
+        d.returned = true;
+        if (got == reach::offered) {
+            o.ask = closing_ask::beside;
+            return true;
+        }
+    }
+    o.closing_returned = true;
+    closing_return_line(s, o, e, now_us);
+    return false;
+}
+
 inline bool closing_look(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
 {
@@ -741,6 +799,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         o.closing_left_us = now_us;
     }
     e->closing_quiet = true;
+    if (!o.out && closing_return(s, o, e, now_us)) {
+        return true;
+    }
     if (!o.out && o.left_by_routine && closing_wake(s, o, e, now_us)) {
         return true;
     }

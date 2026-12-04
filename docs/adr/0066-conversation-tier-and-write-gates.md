@@ -3006,26 +3006,44 @@ So:
   exit's pending answers cover it. With a routine leave the 16 s floor
   counts from that last functional request too, as the first 2026-11-30
   note says, not from the leave.
+- **The modules beside return at the restart.** On the test car the
+  engine module sets codes when its application runs more than about
+  2.5 s while the modules beside stay silent, and those leave the
+  burst's session only 16 s after the last functional request. The
+  commercial datalogger's timing makes that expiry fall on the restart;
+  ours takes the restart itself as the event. After a routine leave,
+  once the run's module is back (its answer after the polls it
+  left unanswered), each module beside is asked one physical `10 01`
+  at once, in module order, ahead of the next poll; one line says it: `run closing  <rx>  10 01  restarted: <n> of
+  <m> modules beside answered in <ms> ms`. Nothing goes to them before
+  that answer, so none is back in default while the run's module is
+  silent (the 2026-12-01 fault). Physical, as the second dump's
+  `10 01`s to each module beside were answered on the wire; a functional
+  `10 01` is unproven there. No clock decides it: a module that never
+  drops out, a cancel or the ceiling sends none, and the modules beside
+  leave by S3 as before.
 - **Silent before is not the closing's.** A module that left the read
   before the run unanswered, and that nothing in the closing heard, ends
   `silent before the run`, outside "never answered", the end words and
   the run's checks. One the read before the clear hears is still "never
   answered" when its clear is.
-- **Unchanged.** The modules beside stay passive; the read before the
+- **Unchanged.** The modules beside stay passive until the restart; the read before the
   clear, the functional `04`, its 2 s floor, one `14` at a time, the
   read-backs, the hold, and the stop when the run's module never came
   back.
 - **The bench** gives the run's module the restart seen on the wire:
   after the routine's answer it answers on, drops out, and returns. Its
   faults: a module that never restarts; one that restarts the short way
-  at a `10 01` soon after the routine's answer; and a module beside that
+  at a `10 01` soon after the routine's answer; a module beside that
   stores a code when the run's module returns while the burst's session
-  still holds it. The close as it was trips each.
+  still holds it; and a module beside still held 2.5 s after the run's
+  module returns. The close as it was trips each.
 - **Not proven by the sim:** that the module restarts and no code is
   set. The next dump's capture passes when the last functional `3E 80`
   is at least 5 s before the routine; one `10 01` goes every 0.5 s, none
   within 0.5 s of the routine's answer; the run's module leaves polls
-  unanswered from about 2 s after the routine, then answers; the read
+  unanswered from about 2 s after the routine, then answers; every
+  module beside answers a `10 01` within 2.5 s of that answer; the read
   after the run shows no code on any module heard before it; and no
   engine was started. If the module still answers throughout, the end
   says so, and the next step is no `10 01` until S3 after the routine.
@@ -3036,6 +3054,7 @@ So:
   | `ECUIO_OPERATION_CHECK_NOT_RESTARTED` | Additive | `operation.h`, the next free check bit |
   | The functional keep-alive with a routine leave | Meaning | Ends with the last transfer block; the routine waits S3 after the last functional request |
   | The 16 s floor's start with a routine leave | Meaning | The last functional request, where it was the leave |
+  | The modules beside at the restart | Meaning | One physical `10 01` each at the run's module's answer after a routine leave's restart |
   | `never answered` in the closing | Meaning | Not said of a module silent before the run; its line is `silent before the run` |
 
 ### Appendix: a dump reads once (2026-11-30)

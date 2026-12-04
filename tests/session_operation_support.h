@@ -285,6 +285,21 @@ struct Bench {
         return false;
     }
 
+    /* how long a module beside stayed held after the run's module returned */
+    int64_t beside_held_after_return() const
+    {
+        const int64_t back = node.s.boot.restart.back_us;
+        int64_t most = 0;
+        for (const Beside& b : beside) {
+            const int64_t at =
+                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
+            if (back >= 0 && b.held_us >= 0 && at - back > most) {
+                most = at - back;
+            }
+        }
+        return most;
+    }
+
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
     {
         if (q == Bytes{0x14, 0xFF, 0xFF, 0xFF} ||

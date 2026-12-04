@@ -153,6 +153,32 @@ TEST(SessionOperationTest, ARoutineLeaveLetsTheModuleRestart)
               std::string::npos);
 }
 
+TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    const ecuio_sim_restart& r = b.node.s.boot.restart;
+    b.node.s.boot.restart.on = true;
+    b.beside.resize(3);
+    b.filters = 2;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(3, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    ASSERT_EQ(r.restarts, 1u);
+    for (const Beside& m : b.beside) {
+        EXPECT_GE(m.default_us, r.back_us)
+            << "a 10 01 at the restart, not before";
+    }
+    EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
+        << "the run's module ran alone past the vehicle's 2.5 s";
+    EXPECT_NE(joined(closing_lines(b.s))
+                  .find("10 01  restarted: 3 of 3 modules beside answered in"),
+              std::string::npos)
+        << joined(closing_lines(b.s));
+}
+
 TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
 {
     Bench b;
