@@ -420,9 +420,8 @@ TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
                  "read is plain: restore an image already in that form");
 }
 
-TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
+CASE_ROW(module_lost, a_copy_read_before_a_recovery_is_older_than_it, b)
 {
-    Bench b;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
