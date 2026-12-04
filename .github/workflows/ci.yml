@@ -550,32 +550,25 @@ jobs:
   # this job runs them. The fuzzer and sanitizer runtimes come from
   # libclang-rt-<major>-dev, installed for the image's clang and proved
   # by a one-line link before the build. Not ctest tests: the suite
-  # stays deterministic. The harnesses that read a structured format
-  # (JSON, signal files, plugins, OBDb sets, the ELM327 emulator's
-  # hosts), and fuzz_computed's programs, start from the seeds
-  # fuzz/seeds.py builds from the committed fixtures: from nothing, 60 s
-  # barely leaves the JSON reader. The others start empty.
+  # stays deterministic. A harness is a fuzz/fuzz_*.cpp: the job lists
+  # them from the files and builds them as the target fuzzers. Each
+  # starts from the seeds fuzz/seeds.py builds for it, if any, and the
+  # corpus main's runs kept for it (docs/ci.md, "Caches").
   fuzz:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_fuzz == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      FUZZERS: >-
-        fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply
-        fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp
-        fuzz_vin fuzz_dtc fuzz_sim fuzz_elm327_emulator fuzz_recording
-        fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file
-        fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export
-        fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module
-        fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation
-        fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
-    # actions: read lists and downloads main's seed artifact
+    # actions: read lists and downloads main's seed artifact; actions: write
+    # deletes main's older corpus entries
     permissions:
       contents: read
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List the harnesses
+        run: echo "FUZZERS=$(cd fuzz && ls fuzz_*.cpp | sed 's/\.cpp$//' | tr '\n' ' ')" >> "$GITHUB_ENV"
 
       - name: Install Clang and its runtimes
         run: |
@@ -641,7 +634,7 @@ jobs:
             -DECUIO_BUILD_FUZZERS=ON \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          cmake --build build-fuzz --target $FUZZERS
+          cmake --build build-fuzz --target fuzzers
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -669,16 +662,26 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      # The corpora main's pushes kept, a folder for each harness; read on
+      # every ref, saved only by a push to main
+      - name: Restore the fuzz corpora
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz-corpus
+          key: fuzz-corpus-1-${{ github.run_id }}
+          restore-keys: fuzz-corpus-1-
+
       # Each harness runs 60 s on one core, as many at once as the runner
-      # has cores, each into its own log, from its corpus folder (the
-      # seeds, or empty). Every log is printed in its own group, and the
-      # step fails if any harness found something.
+      # has cores, each into its own log, reading its seeds and its kept
+      # corpus and writing what it finds beside the seeds. Every log is
+      # printed in its own group, and the step fails if any harness found
+      # something.
       - name: Run the fuzzers (60 s each)
         run: |
           mkdir -p artifacts fuzz-logs
           python3 fuzz/seeds.py corpus
           printf '%s\n' $FUZZERS | xargs -P "$(nproc)" -I{} sh -c \
-            'mkdir -p corpus/{} && ./build-fuzz/fuzz/{} corpus/{} -max_total_time=60 -timeout=25 -rss_limit_mb=2560 \
+            'mkdir -p corpus/{} fuzz-corpus/{} && ./build-fuzz/fuzz/{} corpus/{} fuzz-corpus/{} -max_total_time=60 -timeout=25 -rss_limit_mb=2560 \
                -artifact_prefix=artifacts/{}- -print_final_stats=1 > fuzz-logs/{}.log 2>&1 \
              || echo {} >> fuzz-logs/failed'
           for f in $FUZZERS; do
@@ -690,6 +693,40 @@ jobs:
             echo "::error::found by: $(tr '\n' ' ' < fuzz-logs/failed)"
             exit 1
           fi
+
+      # A push to main keeps each harness's corpus, minimized (-merge=1)
+      # over its kept corpus, its seeds and this run's finds; a harness
+      # whose merge fails keeps the corpus it had
+      - name: Minimize the fuzz corpora
+        id: minimize
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          printf '%s\n' $FUZZERS | xargs -P "$(nproc)" -I{} sh -c \
+            'mkdir -p kept/{} && ./build-fuzz/fuzz/{} -merge=1 kept/{} fuzz-corpus/{} corpus/{} -timeout=25 -rss_limit_mb=2560 \
+               > fuzz-logs/{}-merge.log 2>&1 \
+             || { echo "::warning::{}: the merge failed, its corpus kept as it was"; rm -rf kept/{}; mv fuzz-corpus/{} kept/{}; }'
+          rm -rf fuzz-corpus
+          mv kept fuzz-corpus
+          echo "Fuzz corpora kept: $(find fuzz-corpus -type f | wc -l) inputs, $(du -sh fuzz-corpus | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the fuzz corpora
+        id: save-corpora
+        if: steps.minimize.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz-corpus
+          key: fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # One corpus entry on main
+      - name: Delete main's older fuzz corpora
+        if: steps.save-corpora.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          scripts/ci_sccache.sh prune fuzz-corpus-1-
+          "fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: Upload fuzz artifacts
         if: failure()

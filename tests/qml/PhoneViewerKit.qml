@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_viewer.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_viewer (test_qml)
+// File/layer: tests/qml/PhoneViewerKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,22 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
-
-    function openFindings(width) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = width
-        main.height = 832
-        main.font.pixelSize = 16
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=obd2", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "obd2" })
-        tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
-        return { main: main, page: page }
-    }
+    name: "PhoneViewer"
 
     // The Jump row stands under the chart on a phone, its buttons a touch's
     // size and inside the width at 384 and 320 px
@@ -32,7 +17,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theJumpRowFitsAPhone(data) {
-        const { main, page } = openFindings(data.w)
+        const { main, page } = openFindings(data.w, "obd2")
         const row = find(page, "jumpRow")
         verify(row.visible, "the Jump row is shown")
         const chartBottom = find(page, "chartFrame").mapToItem(main.contentItem, 0, find(page, "chartFrame").height).y
@@ -58,7 +43,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theStretchesPanelFitsAPhone(data) {
-        const { main, page } = openFindings(data.w)
+        const { main, page } = openFindings(data.w, "obd2")
         find(page, "jumpStretches").clicked()
         verify(waitForPolish(main), "laid out")
         verify(find(page, "stretchesPanel").visible, "the panel is up")
@@ -84,10 +69,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theConditionsPanelFitsAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 832
+        const main = mainAt(data.w, 832)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
@@ -456,10 +438,7 @@ PhoneKit {
     // Values the chart, Frames the table, and the switch leads the zoom
     // row in both, so either leads back
     function test_theSideViewFollowsTheSwitch() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 832
-        main.height = 384
+        const main = mainAt(832, 384)
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
         page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
@@ -497,10 +476,7 @@ PhoneKit {
     // row of its own above the zoom row, which would otherwise push the
     // page past the glass
     function test_aNarrowMaximizedViewerKeepsTheSwitchInARow() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 320
-        main.height = 800
+        const main = mainAt(320, 800)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
@@ -538,10 +514,7 @@ PhoneKit {
     // touch's size (48 on the glass at any zoom, in the layout's units
     // Theme.touchTarget), and none is past the window's edge
     function test_theImportPreviewsTargetsAreATouchsSize() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         tryCompare(Theme, "compact", true)
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
@@ -573,10 +546,7 @@ PhoneKit {
 
     // The text fields are a touch's size on a phone without a page asking
     function test_theFieldsAreATouchsSizeOnAPhone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         tryCompare(Theme, "compact", true)
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
@@ -614,10 +584,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theHiddenListFitsAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 832
+        const main = mainAt(data.w, 832)
         tryCompare(Theme, "compact", true)
         compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "connects")
         const live = find(main.contentItem, "livePage")
@@ -666,10 +633,7 @@ PhoneKit {
                 { tag: "a laptop", w: 1280, h: 650, dense: false }]
     }
     function test_densityFollowsThePhonesShape(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = data.h
+        const main = mainAt(data.w, data.h)
         tryCompare(Theme, "dense", data.dense)
         compare(Theme.pageMargin, data.dense ? 10 : 16)
         const live = find(main.contentItem, "livePage")
@@ -680,10 +644,7 @@ PhoneKit {
     // another page, so the ask waits until Settings is seen, and at 1400
     // wide it is then one ask, with Connection beside the list
     function test_theBluetoothAskWaitsForSettingsToBeSeen() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1400
-        main.height = 800
+        const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
         const page = find(main.contentItem, "settingsPage")
         verify(main.currentPage !== main.settingsPage, "the app opens elsewhere")
@@ -713,10 +674,7 @@ PhoneKit {
     }
 
     function test_theTabBarsTargetsAreATouchsSize(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         Theme.zoom = data.zoom
         main.testInsets = data.insets
         verify(waitForPolish(main), "laid out")
@@ -749,10 +707,7 @@ PhoneKit {
     // At the sidebar's width (a phone on its side) there's no tab bar, and
     // the pages still keep off the bottom inset
     function test_thePagesKeepOffTheBottomInsetBesideTheSidebar() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 832
-        main.height = 384
+        const main = mainAt(832, 384)
         main.testInsets = { left: 0, top: 24, right: 0, bottom: 30 }
         verify(waitForPolish(main), "laid out")
         verify(!find(main.contentItem, "tabBar").visible, "the sidebar instead")

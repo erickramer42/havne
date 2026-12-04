@@ -104,4 +104,54 @@ TEST(BridgeTest, ARefusedHoldLogsOneLine)
     EXPECT_EQ(log.count(line), 1);
 }
 
+namespace {
+std::thread::id g_gui;
+std::atomic<int> g_guiReleases{0};
+void countGuiRelease()
+{
+    if (std::this_thread::get_id() == g_gui) {
+        ++g_guiReleases;
+    }
+}
+
+void disconnectsThenUnticks(SessionBridge& bridge, bool async)
+{
+    AwakeSeam seam;
+    g_gui = std::this_thread::get_id();
+    g_guiReleases = 0;
+    AwakeSeam::on_release = &countGuiRelease;
+    bool once = false;
+    QObject::connect(&bridge, &SessionBridge::connectedChanged,
+                     [&](bool connected) {
+                         if (connected && !once) {
+                             once = true;
+                             bridge.disconnectSession();
+                             bridge.setKeepAwake(false);
+                         }
+                     });
+    if (async) {
+        bridge.connectSessionAsync(fakeUri());
+        ASSERT_TRUE(spinUntil([&once]() { return once; }, 10000, 10));
+    } else {
+        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(once);
+    }
+    ASSERT_TRUE(
+        spinUntil([&]() { return !bridge.disconnecting(); }, 10000, 10));
+    EXPECT_EQ(AwakeSeam::takes.load(), 1);
+    EXPECT_EQ(AwakeSeam::releases.load(), 1);
+    EXPECT_EQ(g_guiReleases.load(), 0) << "a core call after the teardown began";
+}
+} // namespace
+
+TEST(BridgeTest, AHandlersDisconnectLeavesTheSessionToTheTeardown)
+{
+    {
+        SessionBridge bridge;
+        disconnectsThenUnticks(bridge, false);
+    }
+    SessionBridge bridge;
+    disconnectsThenUnticks(bridge, true);
+}
+
 #endif // _WIN32
