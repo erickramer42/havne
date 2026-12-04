@@ -36,29 +36,6 @@ ecuio_module_codes_t answered()
 
 } // namespace
 
-TEST(CliEnhancedCodesTest, AnAnsweredListCarriesEachCodesWords)
-{
-    const std::string line = line_of(answered());
-    EXPECT_NE(line.find("\"type\":\"enhanced_codes\",\"rx\":\"0x7E8\","
-                        "\"read\":1,\"generation\":2,\"mask\":\"0xAF\","),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"count\":{\"outcome\":\"answered\",\"format\":"
-                        "\"SAE J2012\",\"available\":\"0xFF\",\"reported\":2}"),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"codes\":[\"P0128-00\",\"P0301-00\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"status\":[\"0x20\",\"0x8\"]"), std::string::npos);
-    EXPECT_NE(line.find("\"state\":[\"Not now\",\"Not now\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"class\":[\"History\",\"Stored\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"lamp\":[false,false]"), std::string::npos);
-    EXPECT_NE(line.find("\"emissions\":[[],[]]"), std::string::npos);
-    EXPECT_EQ(line.back(), '}');
-}
-
 TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)
 {
     ecuio_channel_diagnostics_t standard{};

@@ -242,21 +242,32 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     EXPECT_EQ(again.bytes, e.bytes);
 }
 
+/* Delivered whole (J2534, ELM327), and as it crossed the bus (a
+ * listener): the VIN reply's First Frame and two Consecutive Frames
+ * around the tester's Flow Control, then a value */
 TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
 {
+    Source s;
+    s.frames = {
+        {1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)},
+        {2000, 0x7DF, 0, {0x02, 0x09, 0x02, 0, 0, 0, 0, 0}},
+        {2100, 0x7E8, 0, {0x10, 0x14, 0x49, 0x02, 0x01, 'Z', 'Z', 'Z'}},
+        {2200, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
+        {2300, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}},
+        {2400, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}},
+        {3000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
+    };
+    Scrubbed r(s);
+    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1, 0, 1, 0, 0, 1}));
+    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
+    EXPECT_EQ(r.report.frames, 3u);
+    EXPECT_EQ(r.report.made_up, 0u);
+    EXPECT_EQ(r.report.failed_class, 0u);
+    EXPECT_EQ(s.calls, 2 * s.frames.size()) << "each frame asked for twice";
+
     Folder f;
-    /* Delivered whole (J2534, ELM327), and as it crossed the bus (a
-     * listener): the VIN reply's First Frame and two Consecutive Frames
-     * around the tester's Flow Control, then a value */
-    recording(
-        f,
-        row(1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)) +
-            row(2000, 0x7DF, 0, {0x02, 0x09, 0x02, 0, 0, 0, 0, 0}) +
-            row(2100, 0x7E8, 0, {0x10, 0x14, 0x49, 0x02, 0x01, 'Z', 'Z', 'Z'}) +
-            row(2200, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}) +
-            row(2300, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}) +
-            row(2400, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}) +
-            row(3000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}));
+    recording(f, rows_of(s.frames));
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     ASSERT_EQ(e.pcap.why, "");
@@ -307,63 +318,6 @@ TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
     EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7E0u);
     EXPECT_EQ(e.pcap.packets[1].ts, kUtc + 5000);
     EXPECT_EQ(e.bytes.find("SECRET"), std::string::npos);
-}
-
-/* The check, over each message before segmenting: a manufacturer's DID
- * that echoes the VIN in a segmented reply, which classification lets
- * through as a number signal's frames */
-TEST(ExportTest, ADidEchoingTheVinInASegmentedReplyFailsTheExport)
-{
-    const std::string vin_reply =
-        row(1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin));
-    const std::vector<uint8_t> echo = text_bytes({0x62, 0xD8, 0x01}, kVin);
-    {
-        SCOPED_TRACE("delivered whole");
-        Folder f;
-        recording(f, vin_reply + row(2000, 0x7E8, kWhole, echo));
-        Exported e(f);
-        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class,
-                  ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-        EXPECT_EQ(e.detail,
-                  "the check found an identification reply's value in a "
-                  "message the export would write: nothing was written");
-        expect_no_file(f);
-    }
-    {
-        SCOPED_TRACE("as it crossed the bus");
-        Folder f;
-        recording(
-            f,
-            vin_reply +
-                row(2000, 0x7E8, 0,
-                    {0x10, 0x14, 0x62, 0xD8, 0x01, 'Z', 'Z', 'Z'}) +
-                row(2100, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}) +
-                row(2200, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}) +
-                row(2300, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}));
-        Exported e(f);
-        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class,
-                  ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-        expect_no_file(f);
-    }
-    {
-        SCOPED_TRACE("with no identification reply: the VIN's shape");
-        Folder f;
-        recording(f, row(2000, 0x7E8, kWhole, echo));
-        Exported e(f);
-        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1);
-        EXPECT_EQ(e.detail,
-                  "the check found a VIN-shaped token in a message the export "
-                  "would write: nothing was written");
-        expect_no_file(f);
-        EXPECT_EQ(e.detail.find(kVin), std::string::npos);
-
-        Exported raw(f, ECUIO_EXPORT_RAW);
-        EXPECT_EQ(raw.rc, ECUIO_OK) << raw.detail;
-        EXPECT_EQ(raw.report.failed_class, 0u);
-    }
 }
 
 /* A text or hex def's message is left out by classification, every

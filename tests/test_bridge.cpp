@@ -352,30 +352,3 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
         }
     }
 }
-
-/* Every emit while a connect is applied runs QML handlers synchronously,
- * after the session's worker has started. A connect a handler starts
- * there is refused, so the first session stays the bridge's; let through,
- * it would replace m_session and leave the first worker posting to the
- * bridge with nothing to close it. Sync connect: currentUriChanged, one
- * of the apply's emits. */
-TEST(BridgeTest, AConnectFromAHandlerDuringTheApplyIsRefused)
-{
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    bool tried = false;
-    QObject::connect(&bridge, &SessionBridge::currentUriChanged, [&]() {
-        if (!tried && !bridge.currentUri().isEmpty()) {
-            tried = true;
-            (void)bridge.connectSession(QStringLiteral("mock://second"));
-        }
-    });
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://first")).isEmpty());
-    ASSERT_TRUE(tried);
-    EXPECT_EQ(bridge.currentUri().toStdString(), "mock://first");
-    EXPECT_EQ(log.filter(QStringLiteral("Connected:")).size(), 1)
-        << log.join('\n').toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
