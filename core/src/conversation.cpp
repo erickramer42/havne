@@ -514,6 +514,10 @@ void ecuio_conversation_begin(ecuio_conversation* v, ecuio_request_engine* e,
     if (!answered(v, e, c)) {
         return;
     }
+    if (c.value == ECUIO_SESSION_EXTENDED && chan(e, v).functional) {
+        fault(v, e, conv_fault::begin);
+        return;
+    }
     if (c.value == 0 || c.value == ECUIO_SESSION_EXTENDED) {
         r.state = ecuio_conversation_state::talking;
         r.session = static_cast<uint8_t>(c.value);

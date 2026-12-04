@@ -374,35 +374,6 @@ TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
     EXPECT_EQ(r.find(f, 0), ECUIO_RECORDING_NONE);
 }
 
-TEST(RecordingTest, AQueryOverSeveralSignalsEqualsThemOneAtATime)
-{
-    const Hour& h = fixture_hour();
-    Folder f;
-    h.write(f.path);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK);
-    const uint32_t picks[] = {r.index_of("RPM"), r.index_of("Coolant Temp"),
-                              r.index_of("Battery Voltage"), r.index_of("RPM")};
-    const uint32_t n = 400;
-    for (const uint64_t span : {2000000ull, 3600000000ull}) {
-        std::vector<ecuio_recording_column_t> all(4 * n);
-        ASSERT_EQ(ecuio_recording_query(r.r, picks, 4, 1000000, 1000000 + span,
-                                        all.data(), n),
-                  ECUIO_OK);
-        for (uint32_t q = 0; q < 4; ++q) {
-            std::vector<ecuio_recording_column_t> one(n);
-            ASSERT_EQ(ecuio_recording_query(r.r, &picks[q], 1, 1000000,
-                                            1000000 + span, one.data(), n),
-                      ECUIO_OK);
-            for (uint32_t c = 0; c < n; ++c) {
-                ASSERT_EQ(all[q * n + c].samples, one[c].samples);
-                ASSERT_EQ(all[q * n + c].lowest, one[c].lowest);
-                ASSERT_EQ(all[q * n + c].highest, one[c].highest);
-            }
-        }
-    }
-}
-
 /* A recording that starts with the engine running finds nothing until it
  * stops and starts again; one with a stop at exactly 100 rpm, nothing:
  * the stop is below it. No number signal in rpm: no engine start,

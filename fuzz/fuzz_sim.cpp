@@ -56,6 +56,47 @@ void check_timing(const ecuio_sim_timing::timings& t)
     }
 }
 
+bool fate_drawn(const ecuio_sim_faults& f, ecuio_sim_fate fate)
+{
+    switch (fate) {
+    case ecuio_sim_fate::intact:
+        return true;
+    case ecuio_sim_fate::silent:
+        return f.silent != 0;
+    case ecuio_sim_fate::late:
+        return f.late != 0;
+    case ecuio_sim_fate::pending:
+        return f.pending != 0;
+    case ecuio_sim_fate::bad_sequence:
+        return f.bad_sequence != 0;
+    case ecuio_sim_fate::stalled:
+        return f.stalled != 0;
+    }
+    return false;
+}
+
+void check_faults(const ecuio_sim_config& c)
+{
+    ecuio_sim_faults f = c.faults;
+    for (uint8_t i = 0; i <= static_cast<uint8_t>(ecuio_sim_fault_kind::busy);
+         ++i) {
+        if (ecuio_sim_fault_slot(f, static_cast<ecuio_sim_fault_kind>(i)) >
+            ECUIO_SIM_FAULT_MAX) {
+            abort();
+        }
+    }
+    const uint8_t other = static_cast<uint8_t>(c.pending_service + 1);
+    if (c.pending_us < ECUIO_SIM_PENDING_US ||
+        c.pending_us > ECUIO_SIM_PENDING_MOST_MS * 1000 ||
+        ecuio_sim_pending_wait_us(c.pending_us, c.pending_service,
+                                  c.pending_service) != c.pending_us ||
+        (c.pending_service != 0 && other != 0 &&
+         ecuio_sim_pending_wait_us(c.pending_us, c.pending_service, other) !=
+             ECUIO_SIM_PENDING_US)) {
+        abort();
+    }
+}
+
 /* The extended or the programming session: where security and memory
  * answer */
 bool in_session(const ecuio_sim_session& s)
@@ -215,6 +256,9 @@ void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
     session.memory.vin = rec == nullptr ? e.config.vin : nullptr;
     session.kernel.on = config.kernel;
     session.kernel.faults = config.kernel_faults;
+    session.boot.entry_unanswered = config.faults.entry_unanswered;
+    session.boot.seed_delay = config.faults.seed_delay;
+    session.boot.busy = config.faults.busy;
     ecuio_sim_counts counts;
     size_t at = 0;
     while (at < size) {
@@ -275,8 +319,7 @@ void run(const ecuio_sim_config& config, const ecuio_sim_recording* rec,
             const ecuio_sim_fate fate =
                 ecuio_sim_next_fate(e.config.faults, counts, data + at,
                                     static_cast<uint32_t>(len), n);
-            if (static_cast<uint8_t>(fate) >
-                static_cast<uint8_t>(ecuio_sim_fate::stalled)) {
+            if (!fate_drawn(e.config.faults, fate)) {
                 abort();
             }
             out->append(reinterpret_cast<const char*>(reply), n);
@@ -311,14 +354,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         }
         if (r == ecuio_sim_uri_result::ok &&
             (strlen(config.vin) != ECUIO_VIN_LEN ||
-             config.faults.silent > ECUIO_SIM_FAULT_MAX ||
-             config.faults.late > ECUIO_SIM_FAULT_MAX ||
-             config.faults.bad_sequence > ECUIO_SIM_FAULT_MAX ||
-             config.faults.stalled > ECUIO_SIM_FAULT_MAX ||
              config.aimed.count > ECUIO_SIM_AIMED_MAX)) {
             abort();
         }
         if (r == ecuio_sim_uri_result::ok) {
+            check_faults(config);
             fuzz_sim_gateway::check_config(config);
             check_timing(config.timing);
             const ecuio_sim_memory_faults& m = config.memory;
@@ -360,6 +400,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     if (size > 0 && data[0] == 'G') {
         fuzz_sim_gateway::fuzz(data, size);
         return 0;
+    }
+    /* 'P' next: pending and the three counts, two bits each */
+    if (size > 1 && data[0] == 'P') {
+        config.faults.pending = data[1] & 3;
+        config.faults.entry_unanswered = (data[1] >> 2) & 3;
+        config.faults.seed_delay = (data[1] >> 4) & 3;
+        config.faults.busy = (data[1] >> 6) & 3;
+        data += 2;
+        size -= 2;
     }
     if (size > 1 && data[0] == 'K') {
         config.kernel = true;

@@ -799,3 +799,18 @@ Note of 2026-12-01: the cases this record names were folded into fewer
 cases, each old case a block of the new one under its own trace:
 `CoreTest.WorkersAllocateNothingPerFrameIntoQueues` is part of
 `CoreTest.WorkersAllocateNothingPerFrame`.
+
+## Note: a clear takes the report the script read (2026-12-03)
+
+The appendix "the havne package as built" has `Session.clear(confirm=True)`.
+From v0.9.1 it is `Session.clear(channel, report, confirm=True)`, and
+`Session.clear_module_codes(channels, reports, confirm=True)` has the same
+guards: each clears at the generation of the report the script read and
+kept (`diagnostics()`'s or `module_codes()`'s, a list beside a list), as
+the app and `havne-cli` do, and raises `ValueError` without one or with
+one that session didn't read from that channel
+([ADR-0038](0038-clearing-trouble-codes.md)'s note of 2026-12-03). This
+breaks a v0.9.0 script: `clear(channel, confirm=True)` raises `ValueError`
+until it passes the report, and a positional `clear(0, True)` lands `True`
+in `report` and is refused, so `confirm=True` goes by name.
+`PythonTest.test_session` and `test_module_codes`.

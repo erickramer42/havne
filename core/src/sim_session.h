@@ -208,7 +208,7 @@ inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
         return 0;
     }
     if (req[0] == 0x27 && len == 2 && (req[1] & 1) != 0 &&
-        (w.seed_delay > 0 ||
+        ((w.seed_delay > 0 && (s.extended || s.programming)) ||
          (w.on && s.programming && now_us - w.entered_us < w.early_us))) {
         w.seed_delay -= w.seed_delay > 0 ? 1 : 0;
         return refuse(0x27, 0x37, out);

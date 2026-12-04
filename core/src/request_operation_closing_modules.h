@@ -183,19 +183,22 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
     const bool reads =
         o.ask == closing_ask::read || o.ask == closing_ask::look ||
         o.ask == closing_ask::before || o.ask == closing_ask::after ||
-        o.ask == closing_ask::reread;
-    if (!reads || len < 3 || b[0] != 0x59 || b[1] != 0x02) {
+        o.ask == closing_ask::reread || o.ask == closing_ask::check;
+    const bool every = o.ask >= closing_ask::before;
+    if (!reads || len < 3 || (every && (len - 3) % 4 != 0) || b[0] != 0x59 ||
+        b[1] != 0x02) {
         return;
     }
     o.got_read = true;
     o.got_found = 0;
     for (uint32_t at = 3; at + 4 <= len; at += 4) {
-        if ((b[at + 3] & ECUIO_MODULE_CODES_MASK_DEFAULT) == 0) {
+        if (!every && (b[at + 3] & ECUIO_MODULE_CODES_MASK_DEFAULT) == 0) {
             continue;
         }
         if (o.got_found < kCodesKept) {
             o.got_codes[o.got_found] = (uint32_t{b[at]} << 16) |
                                        (uint32_t{b[at + 1]} << 8) | b[at + 2];
+            o.got_status[o.got_found] = b[at + 3];
         }
         if (o.got_found < UINT8_MAX) {
             ++o.got_found;

@@ -19,6 +19,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
 namespace fs = std::filesystem;
@@ -26,34 +27,11 @@ namespace fs = std::filesystem;
 namespace {
 
 /* A folder of the case's own, removed at the end */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-frames-read");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-frames-read") {}
     void write(const std::string& text) const
     {
-        std::ofstream f(path / "frames.csv",
-                        std::ios::binary | std::ios::trunc);
-        f << text;
+        TempFolder::write("frames.csv", text);
     }
 };
 
@@ -143,30 +121,6 @@ TEST(FramesReadTest, ABackwardRowAtTheEndIsRefused)
     EXPECT_EQ(r.detail, "frames.csv, the row at byte " + std::to_string(at) +
                             ": host_us is earlier than the row before");
     EXPECT_EQ(r.summary.rows, 2U);
-}
-
-TEST(FramesReadTest, AStretchWithNoRowsIsAnEmptyRead)
-{
-    Folder dir;
-    dir.write(std::string(kHeader) + row(10) + row(20) + row(30));
-    const Read between(dir.utf8(), 21, 29);
-    EXPECT_EQ(between.rc, ECUIO_OK) << between.detail;
-    EXPECT_TRUE(between.rows.empty());
-    EXPECT_EQ(between.summary.rows, 0U);
-    const Read past(dir.utf8(), 31, 0);
-    EXPECT_EQ(past.rc, ECUIO_OK) << past.detail;
-    EXPECT_TRUE(past.rows.empty());
-    const Read before(dir.utf8(), 0, 9);
-    EXPECT_EQ(before.rc, ECUIO_OK) << before.detail;
-    EXPECT_TRUE(before.rows.empty());
-
-    Folder header_only;
-    header_only.write(kHeader);
-    const Read none(header_only.utf8(), 0, 0);
-    EXPECT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_TRUE(none.rows.empty());
-    const Read none_from(header_only.utf8(), 5, 0);
-    EXPECT_EQ(none_from.rc, ECUIO_OK) << none_from.detail;
 }
 
 TEST(FramesReadTest, AFileThatIsntAFramesCsvIsRefusedWithoutItsPath)

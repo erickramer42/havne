@@ -31,6 +31,7 @@
 #include "recording_set.h"
 #include "scrub.h"
 #include "sha256.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
 /* test_core.cpp's, around tests/new_counter.h (included there alone) */
@@ -46,36 +47,11 @@ const char* const kVin = "ZZZFAKE11M0000001";
 
 // ---- the export ----
 
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path =
-            fs::path(tmp != nullptr ? tmp : "/tmp") / temp_name("ecuio-export");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path / "rec", ec);
-    }
-    ~Folder()
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-export")
     {
         std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / name).generic_u8string();
-    }
-    void write(const std::string& name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
+        std::filesystem::create_directories(path / "rec", ec);
     }
 };
 
@@ -554,7 +530,7 @@ inline std::string export_line(const char* kind, uint64_t frames, uint64_t ident
         "segments of messages that couldn't be reassembled, 0 of messages "
         "holding a VIN-shaped token); signals.csv "
         "%llu values (left out: 0 of identification signals, %llu of text "
-        "signals); markers.csv %llu markers, their labels as typed; "
+        "signals); markers.csv %llu markers, their labels %s; "
         "events.log %llu lines left out (the caller's notes, its other "
         "lines and lines of a kind the export doesn't know); other files "
         "left out: %u\n",
@@ -563,6 +539,10 @@ inline std::string export_line(const char* kind, uint64_t frames, uint64_t ident
         static_cast<unsigned long long>(values),
         static_cast<unsigned long long>(text),
         static_cast<unsigned long long>(markers),
+        std::strncmp(kind, "a raw", 5) == 0
+            ? "as typed"
+            : "as typed but for VIN-shaped tokens, masked (masks.txt counts "
+              "them)",
         static_cast<unsigned long long>(lines), others);
     return b;
 }

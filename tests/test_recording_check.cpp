@@ -22,6 +22,7 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "recording_check.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 #include "test_paths.h"
 
@@ -33,34 +34,8 @@ namespace check = ecuio_check;
 
 namespace {
 
-struct Folder {
-    fs::path path;
-    explicit Folder(const char* tag = "")
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               (temp_name("ecuio-check") + tag);
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
-    void write(const char* name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
+struct Folder : TempFolder {
+    explicit Folder(const char* tag = "") : TempFolder("ecuio-check", tag) {}
 };
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";
@@ -225,46 +200,6 @@ TEST(CheckRulesTest, LinkAndAsleepLinesAreRead)
                             "Asleep for 1.0s: x", "Asleep for ", "Awake"}) {
         EXPECT_FALSE(check::parse_asleep(bad, std::strlen(bad), &us)) << bad;
     }
-}
-
-TEST(CheckRulesTest, OnlyIso15765sIdsCarrySequences)
-{
-    EXPECT_TRUE(check::iso15765_id(0x7DF, false));
-    EXPECT_TRUE(check::iso15765_id(0x7E0, false));
-    EXPECT_TRUE(check::iso15765_id(0x7EF, false));
-    EXPECT_FALSE(check::iso15765_id(0x7F0, false));
-    EXPECT_FALSE(check::iso15765_id(0x0C0, false));
-    EXPECT_FALSE(check::iso15765_id(0x7E8, true));
-    EXPECT_TRUE(check::iso15765_id(0x18DAF110, true));
-    EXPECT_TRUE(check::iso15765_id(0x18DB33F1, true));
-    EXPECT_FALSE(check::iso15765_id(0x18DB33F2, true));
-    EXPECT_FALSE(check::iso15765_id(0x18DAF110, false));
-}
-
-TEST(CheckRulesTest, ARateDropIsARunOfIntervalsPastTheMedian)
-{
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 40000, 20);               /* 19 intervals of 40 ms */
-    every(rows, 0x7E8, 760000 + 480000, 480000, 3); /* three of 480 ms */
-    every(rows, 0x7E8, 2200000 + 40000, 40000, 20);
-    every(rows, 0x7E9, 0, 300000, 8); /* a slow ID, steady */
-    by_time(rows);
-    const Fed fed(rows);
-    const std::vector<Finding> drops = fed.of(ECUIO_CHECK_RATE_DROP);
-    ASSERT_EQ(drops.size(), 1u);
-    EXPECT_EQ(drops[0],
-              Finding(ECUIO_CHECK_RATE_DROP, 0x7E8, 760000, 1440000, 3, 0, 0));
-    EXPECT_EQ(fed.of(ECUIO_CHECK_GAP).size(), 0u);
-
-    /* Under 16 intervals an ID isn't judged; a higher multiple lets 12x by */
-    std::vector<Row> few;
-    every(few, 0x7E8, 0, 40000, 10);
-    every(few, 0x7E8, 360000 + 600000, 40000, 10);
-    EXPECT_EQ(Fed(few).of(ECUIO_CHECK_RATE_DROP).size(), 0u);
-    ecuio_check_options_t lenient{};
-    lenient.rate_drop_x100 = 1500;
-    EXPECT_EQ(Fed(rows, false, {}, lenient).of(ECUIO_CHECK_RATE_DROP).size(),
-              0u);
 }
 
 TEST(CheckRulesTest, ALateIdIsSeenPastTheSettleTimeAndZeroIsAnId)

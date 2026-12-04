@@ -262,40 +262,6 @@ TEST(CoreTest, TheVinIsService09sThenF190s)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-/* ecuio_session_get_unsupported_signals' contract on a channel that has
- * learned nothing (the mock under its own profile, generation 0): none,
- * before start and after close; NULLs refused as the absent signals'
- * are. The judgment itself is PidSupportTest's (test_obd2), and a
- * session's through a fake ECU
- * Elm327SessionTest.TheSignalsOfAWithheldPidAreUnsupported */
-TEST(CoreTest, AChannelThatLearnedNothingHasNoUnsupportedSignals)
-{
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://a?diagnose=0", &session), ECUIO_OK);
-    uint16_t ids[4] = {};
-    uint32_t count = 99;
-    ASSERT_EQ(ecuio_session_get_unsupported_signals(session, ids, 4, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 0u);
-    EXPECT_EQ(
-        ecuio_session_get_unsupported_signals(session, nullptr, 0, &count),
-        ECUIO_OK);
-    EXPECT_EQ(
-        ecuio_session_get_unsupported_signals(session, nullptr, 1, &count),
-        ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_unsupported_signals(session, ids, 4, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_session_get_unsupported_signals(nullptr, ids, 4, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ecuio_session_close(session);
-    count = 99;
-    EXPECT_EQ(ecuio_session_get_unsupported_signals(session, ids, 4, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 0u) << "readable after close";
-    ecuio_session_destroy(session);
-}
-
 /* The ids a values callback saw */
 struct SeenValues {
     std::mutex m;

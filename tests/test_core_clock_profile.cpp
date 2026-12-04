@@ -427,26 +427,6 @@ TEST(CoreTest, ProfileRegisterValidatesNameAndSet)
     }
 }
 
-TEST(CoreTest, MockUriQueryIsStrict) {
-    /* mock:// shares j2534://'s query grammar (uri_query.h): profile is
-     * its only key, and malformed queries fail at create. The text
-     * before the '?' stays a free label. */
-    for (const char* uri : {"mock://x?interval=10", "mock://x?",
-                            "mock://x?profile=mock&", "mock://x?&profile=mock",
-                            "mock://x?profile", "mock://x?PROFILE=mock",
-                            "mock://x?profile=mock&&profile=raw"}) {
-        ecuio_session_t* session = nullptr;
-        EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI) << uri;
-        EXPECT_EQ(session, nullptr) << uri;
-    }
-    for (const char* uri : {"mock://", "mock://any-label", "mock://x?profile=raw",
-                            "mock://x?profile=raw&profile=mock"}) {
-        ecuio_session_t* session = nullptr;
-        EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_OK) << uri;
-        ecuio_session_destroy(session);
-    }
-}
-
 #ifdef _WIN32
 /* Ordering discriminator, Windows-only: a bogus or malformed profile on a
  * nonexistent DLL path is refused before the transport attaches

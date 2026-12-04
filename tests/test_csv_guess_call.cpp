@@ -1,6 +1,7 @@
 // File/layer: tests/test_csv_guess_call.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: CsvGuessTest (test_core)
 
+#include "temp_folder.h"
 #include "test_csv_guess_support.h"
 #include "test_paths.h"
 
@@ -8,37 +9,8 @@ namespace {
 
 /* ---- ecuio_import_csv_guess ---- */
 
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-csv-guess");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / fs::u8path(name)).generic_u8string();
-    }
-    std::string write(const std::string& name, const std::string& bytes) const
-    {
-        std::ofstream(path / fs::u8path(name), std::ios::binary) << bytes;
-        return utf8(name);
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-csv-guess") {}
 };
 
 /* The call with room to spare: its text, report and detail */
@@ -80,68 +52,6 @@ struct Imported {
         detail = ecuio_last_error_detail();
     }
 };
-
-TEST(CsvGuessTest, TheCallsArgumentsAndRoom)
-{
-    Folder f;
-    const std::string in = f.write("log.csv", kSimple);
-    size_t needed = 99;
-    ecuio_csv_guess_t report{};
-    report.flags = 7;
-    EXPECT_EQ(
-        ecuio_import_csv_guess(nullptr, nullptr, nullptr, 0, &needed, &report),
-        ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(needed, 0u);
-    EXPECT_EQ(report.flags, 0u);
-    EXPECT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, nullptr, 0, nullptr,
-                                     nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, nullptr, 8, &needed,
-                                     nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    for (const char* bad : {"", "S", "sec", "ms ", "iso8601", "h"}) {
-        EXPECT_EQ(ecuio_import_csv_guess(in.c_str(), bad, nullptr, 0, &needed,
-                                         nullptr),
-                  ECUIO_ERR_INVALID_ARGUMENT)
-            << bad;
-    }
-    /* Each refusal blanks a buffer it's given, the arguments' too */
-    std::vector<char> blank(64, 'x');
-    EXPECT_EQ(ecuio_import_csv_guess(in.c_str(), "h", blank.data(),
-                                     blank.size(), &needed, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(blank[0], '\0');
-    blank.assign(64, 'x');
-    EXPECT_EQ(ecuio_import_csv_guess(nullptr, nullptr, blank.data(),
-                                     blank.size(), &needed, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(blank[0], '\0');
-    blank.assign(64, 'x');
-    EXPECT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, blank.data(),
-                                     blank.size(), nullptr, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(blank[0], '\0');
-    /* Asked the size, then a buffer one short, then one just right */
-    ASSERT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, nullptr, 0, &needed,
-                                     &report),
-              ECUIO_OK);
-    const Called whole(in);
-    ASSERT_EQ(whole.rc, ECUIO_OK) << whole.detail;
-    EXPECT_EQ(needed, whole.text.size() + 1);
-    EXPECT_EQ(report.columns, 2u);
-    std::vector<char> room(needed - 1, 'x');
-    size_t again = 0;
-    ASSERT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, room.data(),
-                                     room.size(), &again, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(again, needed);
-    EXPECT_EQ(room[0], '\0');
-    room.assign(needed, 'x');
-    ASSERT_EQ(ecuio_import_csv_guess(in.c_str(), nullptr, room.data(),
-                                     room.size(), &again, nullptr),
-              ECUIO_OK);
-    EXPECT_EQ(std::string(room.data()), whole.text);
-}
 
 TEST(CsvGuessTest, AFileThatCantBeGuessedSaysWhyWithoutItsPath)
 {

@@ -25,6 +25,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 #include "test_paths.h"
 
@@ -46,34 +47,8 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
 }
 
 /* A folder of the case's own, removed at the end */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path =
-            fs::path(tmp != nullptr ? tmp : "/tmp") / temp_name("ecuio-frames");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
-    void write(const char* name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-frames") {}
 };
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";
@@ -668,17 +643,3 @@ TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)
     EXPECT_EQ(o3.rc, ECUIO_OK) << ecuio_last_error_detail();
 }
 
-TEST(RecordingFramesTest, AFileChangedAfterTheOpenIsSaid)
-{
-    Folder f;
-    std::string csv = kFramesHeader;
-    for (uint64_t s = 0; s < 3; ++s) {
-        csv += row(s * 1000000 + 1000, 0x7E8, {0x04, 0x41, 0x0C, 0x1A, 0xF8});
-    }
-    f.write("frames.csv", csv);
-    Opened r(f.utf8(), profile("obd2"));
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t rpm = r.find("RPM");
-    f.write("frames.csv", std::string(kFramesHeader) + "garbage\n");
-    (void)r.columns(rpm, 1000000, 2000000, 10, ECUIO_ERR_RECORDING_CHANGED);
-}

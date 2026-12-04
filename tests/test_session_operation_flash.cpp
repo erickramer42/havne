@@ -25,6 +25,17 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
+void journal_at_erase(Bench& b, std::string* out)
+{
+    b.script = [&b, out](const Bytes& q, size_t, Answer*) {
+        if (out->empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+            q[3] == 0x00) {
+            *out = journal_file(b);
+        }
+        return false;
+    };
+}
+
 struct Span {
     uint32_t address;
     uint32_t bytes;
@@ -495,13 +506,7 @@ TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 
     std::string at_erase;
-    b.script = [&](const Bytes& q, size_t, Answer*) {
-        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
-            q[3] == 0x00) {
-            at_erase = journal_file(b);
-        }
-        return false;
-    };
+    journal_at_erase(b, &at_erase);
     ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, nullptr), ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_operation_state_t v = b.until_ended(20000);
@@ -726,13 +731,7 @@ CASE_ROW(module_lost,
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     std::string at_erase;
-    b.script = [&](const Bytes& q, size_t, Answer*) {
-        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
-            q[3] == 0x00) {
-            at_erase = journal_file(b);
-        }
-        return false;
-    };
+    journal_at_erase(b, &at_erase);
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;

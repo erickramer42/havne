@@ -247,7 +247,6 @@ ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     uint32_t c = ecuio_operation::clear_confirm_of(*p);
-    c |= c != 0 ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u;
     for (const ecuio_operation::closing_step& s : p->closing) {
         c |= ecuio_operation::routine_fits(s) ? ECUIO_CONFIRM_ROUTINE : 0u;
     }

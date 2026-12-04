@@ -172,7 +172,7 @@ void log_prompt(transport* t, const char* sent)
             std::chrono::steady_clock::now() - t->sent_at)
             .count());
     elm327_log_write(t->log, "prompt %lld.%lld ms after %s", us / 1000,
-                     (us % 1000) / 100, t->cutting ? t->cut_sent : sent);
+                     (us % 1000) / 100, said(t, sent));
 }
 
 /* What arrived while no command was out: nothing should have, so a line

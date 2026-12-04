@@ -633,7 +633,7 @@ ecuio_status_t ecuio_dump_import(const char* path_utf8, const char* folder_utf8,
         (name_out == nullptr && name_capacity != 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if (name_capacity != 0 && name_capacity < ECUIO_DUMP_NAME_MAX) {
+    if (name_out != nullptr && name_capacity < ECUIO_DUMP_NAME_MAX) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     if (name_out != nullptr) {

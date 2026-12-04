@@ -689,6 +689,9 @@ def main(argv):
                                     b"\x23\x24\x00\x08\x00\x00\x00\x10"],
     }.items():
         write(out, "fuzz_sim", name, sim_run(0x02, requests))
+    counted = sim_run(0x02, [b"\x10\x02", b"\x10\x02", b"\x27\x01", b"\x27\x01",
+                             sim_key(0x01), b"\x22\xF1\x90", b"\x01\x0C"])
+    write(out, "fuzz_sim", "pending-and-counts", counted[:1] + b"P\x55" + counted[1:])
     for name, data in sim_kernel_seeds(sim_run, sim_key).items():
         write(out, "fuzz_sim", name, data)
     for name, data in sim_gateway_seeds(sim_key).items():
@@ -704,6 +707,9 @@ def main(argv):
         "uri-timing-wide": "mock://sim?delay=1:10000000&seed=18446744073709551615",
         "uri-timing-refused": "mock://sim?delay=9000:3000&fc=1000001",
         "uri-busy-bus": "mock://sim?modules=2&busy=ignore,21@7E9&bus=500",
+        "uri-every-fault": "mock://sim?faults=sessionlost:2,sessionrefused:3,"
+                           "entryunanswered:1,seeddelay:2,busyrepeat:3,pending:4"
+                           "&pending_ms=2000:22",
         **sim_gateway_uris(),
     }.items():
         write(out, "fuzz_sim", name, b"\x01" + uri.encode())

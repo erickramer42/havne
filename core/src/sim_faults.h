@@ -379,4 +379,91 @@ inline bool ecuio_sim_aims_land(const ecuio_sim_aims& aims, const uint32_t* ids,
     return true;
 }
 
+/* What a node can take: extended when it has an extended session (not a
+ * recording's, modules=2's or the gateway), programs when it is mock://'s
+ * own engine ECU with its memory, security and programming session */
+struct ecuio_sim_fault_reach {
+    uint32_t reply_id = 0;
+    bool extended = false;
+    bool programs = false;
+};
+
+inline bool ecuio_sim_fault_takes(ecuio_sim_fault_kind k,
+                                  const ecuio_sim_fault_reach& r)
+{
+    switch (k) {
+    case ecuio_sim_fault_kind::session_lost:
+    case ecuio_sim_fault_kind::session_refused:
+        return r.extended;
+    case ecuio_sim_fault_kind::entry_unanswered:
+    case ecuio_sim_fault_kind::seed_delay:
+    case ecuio_sim_fault_kind::busy:
+        return r.programs;
+    default:
+        return true;
+    }
+}
+
+inline const char* ecuio_sim_fault_where(ecuio_sim_fault_kind k)
+{
+    return ecuio_sim_fault_takes(k, {0, true, false})
+               ? "a module with an extended session"
+               : "mock://'s own engine ECU";
+}
+
+/* f with each fault r can't take left out */
+inline ecuio_sim_faults ecuio_sim_faults_taken(ecuio_sim_faults f,
+                                               const ecuio_sim_fault_reach& r)
+{
+    for (uint8_t i = 0; i <= static_cast<uint8_t>(ecuio_sim_fault_kind::busy);
+         ++i) {
+        const auto k = static_cast<ecuio_sim_fault_kind>(i);
+        if (!ecuio_sim_fault_takes(k, r)) {
+            ecuio_sim_fault_slot(f, k) = 0;
+        }
+    }
+    return f;
+}
+
+/* Whether each fault of all reaches a node of nodes that takes it, and
+ * each aim lands on one that does; false with why */
+inline bool ecuio_sim_faults_reach(const ecuio_sim_faults& all,
+                                   const ecuio_sim_aims& aims,
+                                   const ecuio_sim_fault_reach* nodes,
+                                   uint32_t count, char* why, size_t why_cap)
+{
+    ecuio_sim_faults f = all;
+    for (uint8_t i = 0; i <= static_cast<uint8_t>(ecuio_sim_fault_kind::busy);
+         ++i) {
+        const auto k = static_cast<ecuio_sim_fault_kind>(i);
+        bool lands = ecuio_sim_fault_slot(f, k) == 0;
+        for (uint32_t n = 0; n < count && !lands; ++n) {
+            lands = ecuio_sim_fault_takes(k, nodes[n]);
+        }
+        if (!lands) {
+            std::snprintf(why, why_cap,
+                          "faults: %s acts only on %s, and the simulated car "
+                          "has none",
+                          ecuio_sim_fault_name(k), ecuio_sim_fault_where(k));
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < aims.count; ++i) {
+        const ecuio_sim_aim& a = aims.items[i];
+        for (uint32_t n = 0; n < count; ++n) {
+            if (nodes[n].reply_id == a.reply_id &&
+                !ecuio_sim_fault_takes(a.kind, nodes[n])) {
+                std::snprintf(why, why_cap,
+                              "faults: %s:%u@%X aims at a module it never "
+                              "strikes: %s acts only on %s",
+                              ecuio_sim_fault_name(a.kind), a.every, a.reply_id,
+                              ecuio_sim_fault_name(a.kind),
+                              ecuio_sim_fault_where(a.kind));
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 #endif /* ECUIO_SIM_FAULTS_H */
