@@ -20,6 +20,10 @@ Rectangle {
     signal closeChosen()
     signal fileWanted()
 
+    onPlanChanged: clearCausedBox.checked = false
+    onKindChanged: clearCausedBox.checked = false
+    onRunningChanged: if (running) clearCausedBox.checked = false
+
     readonly property var sources: {
         const out = []
         for (const c of copies) {

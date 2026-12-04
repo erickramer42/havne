@@ -95,6 +95,12 @@ TestCase {
         find(p, "operationClearCaused").checked = true
         start.clicked()
         verify(spy.signalArguments[1][0].clearCaused)
+        p.running = true
+        p.running = false
+        verify(!find(p, "operationClearCaused").checked, "a run takes the consent once")
+        find(p, "operationClearCaused").checked = true
+        p.plan = dumpPlan
+        verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
     }
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
