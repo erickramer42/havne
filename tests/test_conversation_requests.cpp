@@ -280,6 +280,19 @@ CASE_ROW(request_outside2, begins_answer_says_the_session, def)
         EXPECT_EQ(odd.guest.ends, 0);
     }
 
+    Bench wide;
+    wide.guest.begin_answer = ECUIO_SESSION_EXTENDED;
+    ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(wide.e.get()));
+    wide.e->chans[0].functional = true;
+    ASSERT_TRUE(ecuio_conversation_init(
+        wide.v.get(), ops_of(&wide.guest), 0, kRx, kTx, wide.services.data(),
+        static_cast<uint32_t>(wide.services.size()), wide.levels.data(),
+        static_cast<uint32_t>(wide.levels.size())));
+    ecuio_conversation_begin(wide.v.get(), wide.e.get(), 0);
+    EXPECT_EQ(wide.v->report.state, ecuio_conversation_state::faulted)
+        << "a functional channel's entry was refused and the begin talked";
+    EXPECT_EQ(wide.v->report.fault, conv_fault::begin);
+
     Bench trapped;
     trapped.guest.begin_fault = ecuio_guest_fault::trap;
     ASSERT_NO_FATAL_FAILURE(trapped.start());

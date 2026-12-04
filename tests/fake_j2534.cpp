@@ -107,6 +107,8 @@
 //    read buffer, room for 16, so the asked count is under 16).
 //    ECUIO_FAKE_READ_OVERFLOW=1 answers each delivered message with
 //    ERR_BUFFER_OVERFLOW (v04.04's form of frames lost).
+//    ECUIO_FAKE_DATASIZE_PAST=1 claims a DataSize far past Data (an
+//    untrusted vendor field), outside the batch modes.
 //    ECUIO_FAKE_READ_DELAY_MS stalls the first read after load, once.
 //    ECUIO_FAKE_EXIT_ON_READ=1 ends a surrogate's process at its next
 //    read (a vendor DLL that crashes); ECUIO_FAKE_EXIT_ON_CLOSE=1 at
