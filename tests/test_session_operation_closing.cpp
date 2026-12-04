@@ -15,6 +15,7 @@ namespace {
 using engine_talk_test::Bytes;
 using session_operation::Bench;
 using session_operation::closing_lines;
+using session_operation::conversation_of;
 using session_operation::made;
 using session_operation::PlanShape;
 
@@ -287,13 +288,16 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("extended", ""))));
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_module_clear_t own = {0, 0, ECUIO_MODULE_CLEAR_ALL, 0};
-    EXPECT_EQ(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a run is under way in this session");
-    EXPECT_EQ(ecuio_session_clear_module_codes(b.s, &own, 1, 0),
-              ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a run is under way in this session");
+    const uint32_t gen = conversation_of(b.s).generation;
+    const std::function<ecuio_status_t()> calls[] = {
+        [&] { return ecuio_session_clear_diagnostics(b.s, 0, 0); },
+        [&] { return ecuio_session_clear_module_codes(b.s, &own, 1, 0); },
+        [&] { return ecuio_session_security_unlock(b.s, 0, 1, gen, nullptr); }};
+    for (const auto& call : calls) {
+        EXPECT_EQ(call(), ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "a run is under way in this session");
+    }
     b.until_ended();
 
     Bench c;
