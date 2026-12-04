@@ -31,6 +31,13 @@ def test_text_that_is_not_a_vin_is_a_value_error(text):
         havne.decode_vin(text)
 
 
+@pytest.mark.parametrize("text", ["ZZZFAKE12K0000001" + chr(0) + "x", chr(0x17f) + "ZZFAKE12K0000001",
+                                  "ZZZFAKE12K000000" + chr(0xdf)])
+def test_text_with_a_nul_or_a_letter_upper_case_turns_into_another_is_not_a_vin(text):
+    with pytest.raises(ValueError):
+        havne.decode_vin(text)
+
+
 @pytest.mark.parametrize("typed", ["P0301", "p0301", "P 0420", "C0035", "U0100"])
 def test_a_code_has_the_title_havne_cli_gives_it(typed):
     mine = havne.dtc_title(typed)

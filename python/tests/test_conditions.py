@@ -13,7 +13,7 @@ import pytest
 import havne
 from havne._core import lib
 
-from conftest import FINDINGS, PLUGINS, ROOT, SIGNALS, replay_uri
+from conftest import FINDINGS, PLUGINS, ROOT, SIGNALS, havne_cli, replay_uri
 
 CONDITIONS = os.path.join(ROOT, "tests", "fixtures", "conditions")
 EXAMPLE = os.path.join(CONDITIONS, "example.json")
@@ -137,9 +137,7 @@ def test_a_set_resolves_against_a_signal_file():
 
 
 def test_resolving_is_havne_clis_own():
-    cli = os.environ.get("HAVNE_CLI")
-    if not cli:
-        pytest.skip("no havne-cli in this tree (HAVNE_CLI)")
+    cli = havne_cli()
     out = subprocess.run([cli, "conditions", "check", DESK, "--signals",
                           os.path.join(SIGNALS, "extras.json")],
                          capture_output=True, check=True, timeout=60).stdout
@@ -225,9 +223,7 @@ def test_a_replay_fires_its_conditions_as_havne_cli_says():
     assert by_key["running"].fired == sum(1 for e in fired if e.key == "running")
     assert by_key["running"].since_us == [e for e in got if e.key == "running"][-1].timestamp_us
 
-    cli = os.environ.get("HAVNE_CLI")
-    if not cli:
-        pytest.skip("no havne-cli in this tree (HAVNE_CLI)")
+    cli = havne_cli()
     out = subprocess.run([cli, "stream", replay_uri("?profile=obd2&speed=max"),
                           "--conditions", REPLAY_SET],
                          capture_output=True, check=True, timeout=120).stdout
@@ -412,9 +408,7 @@ def test_a_recordings_set_and_events_are_read():
     assert (loaded.name, [c.key for c in loaded.conditions]) == (
         "Fixture", ["coolant_high", "rpm_high"])
 
-    cli = os.environ.get("HAVNE_CLI")
-    if not cli:
-        pytest.skip("no havne-cli in this tree (HAVNE_CLI)")
+    cli = havne_cli()
     out = subprocess.run([cli, "view", RECORDED, "--columns", "3"], capture_output=True,
                          check=True, timeout=120).stdout
     lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
@@ -696,9 +690,7 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     for w, e in zip(windows, fired):
         assert e.timestamp_us - 2000000 <= w[0] < e.timestamp_us
 
-    cli = os.environ.get("HAVNE_CLI")
-    if not cli:
-        pytest.skip("no havne-cli in this tree (HAVNE_CLI)")
+    cli = havne_cli()
     sets = tmp_path / "armed.json"
     sets.write_text(ARMED, encoding="utf-8")
     out = subprocess.run([cli, "log", replay_uri("?profile=obd2&speed=max"),

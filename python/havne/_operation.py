@@ -62,9 +62,12 @@ def _flags(parked, battery_support, may_unlock, may_clear, clear_caused):
 
 
 def _own_file_words(path):
-    with open(path, "rb") as f:
-        sha = hashlib.sha256(f.read()).hexdigest()
-    return (f"your restore file {sha[:12]}... can't be matched to the module: if this flash "
+    try:
+        with open(path, "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        sha = ""
+    return (f"your restore file {sha[:12] + '... ' if sha else ''}can't be matched to the module: if this flash "
             "stops, this Havne writes it back only on a bus no car is on, so recover the "
             "module by sending its images again")
 
@@ -195,7 +198,8 @@ class _Run:
               clear_caused=False):
         """Starts a flash plan: copy names the folder's copy that covers it;
         own_restore=True confirms the person holds their own restore, or
-        names that file by its path"""
+        names that file by its path: on a car link a UserWarning says what a
+        stopped flash then needs, once core has accepted the start"""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
@@ -205,12 +209,15 @@ class _Run:
                                  "not both")
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
             copy = os.fspath(own_restore)
-            if self._car_link():
-                warnings.warn(_own_file_words(copy), stacklevel=2)
+            own_file = copy
+        else:
+            own_file = None
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), utf8(copy)),
               "ecuio_session_operation_start_from")
+        if own_file is not None and self._car_link():
+            warnings.warn(_own_file_words(own_file), stacklevel=2)
         return Operation(self)
 
     def _restore(self, plan, folder, image, raw, current, flags):

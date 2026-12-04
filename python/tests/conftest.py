@@ -45,6 +45,15 @@ def vcan_why():
     return None if state in ("up", "unknown") else f"{VCAN} is {state}"
 
 
+def skip_or_fail(why):
+    """Skips the case for why, or fails it under ECUIO_PYTEST_REQUIRED=1: a
+    tree that lost the CLI or a fixture target must not pass with their cases
+    skipped (CI's jobs that build the shared core)"""
+    if os.environ.get("ECUIO_PYTEST_REQUIRED") == "1":
+        pytest.fail(f"{why}, and ECUIO_PYTEST_REQUIRED=1")
+    pytest.skip(why)
+
+
 def need_vcan():
     """vcan0's name; skips the case without it, or fails it under
     ECUIO_VCAN_REQUIRED=1, as the C++ vcan suites do (CI's linux-build)"""
@@ -104,7 +113,7 @@ def havne_cli():
     """The havne-cli the tree built (HAVNE_CLI); skips the case without it"""
     exe = os.environ.get("HAVNE_CLI")
     if not exe or not os.path.exists(exe):
-        pytest.skip("no havne-cli (HAVNE_CLI)")
+        skip_or_fail("no havne-cli (HAVNE_CLI)")
     return exe
 
 

@@ -15,8 +15,9 @@
 # at the interpreter's exit (weakref.finalize), so a notebook cell run
 # again doesn't leave the last one's worker holding the adapter. The
 # finalizer holds the handles, never an object that holds the session: a
-# stream's queue lives in a _Queue of its own, apart from its Stream, and
-# a Recorder holds no session.
+# stream's queue lives in a _Queue of its own, apart from its Stream, a
+# Recorder holds no session, and the session holds its streams weakly (a
+# stream holds its session, so a script that keeps one keeps the other).
 
 import ctypes
 import logging
@@ -335,7 +336,7 @@ class Session(_Talk, _Run):
             uri = with_profile(uri, plugin.register(variant))
             self._variant = plugin.variant_index(variant)
         self.uri = uri
-        self._streams, self._queues, self._recorders = [], [], []
+        self._streams, self._queues, self._recorders = weakref.WeakSet(), [], []
         # Each attach's keys by its generation, so an event names its own:
         # the newest KEPT_GENERATIONS attaches', under the lock that
         # orders the attaches
@@ -395,14 +396,14 @@ class Session(_Talk, _Run):
     def frames(self, capacity=1024, batch=Stream.BATCH):
         """A stream of the session's frames, before start()"""
         s = Stream(self, e.ECUIO_QUEUE_FRAMES, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
     def values(self, capacity=4096, batch=Stream.BATCH):
         """A stream of the session's decoded values, before start()"""
         s = Stream(self, e.ECUIO_QUEUE_VALUES, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
@@ -413,7 +414,7 @@ class Session(_Talk, _Run):
         """A stream of the events of the conditions attached
         (set_conditions), each a ConditionEvent; before start()"""
         s = Stream(self, e.ECUIO_QUEUE_CONDITIONS, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
@@ -895,7 +896,7 @@ class Session(_Talk, _Run):
         read, each aged from its read. Returns a ctypes array and its count"""
         if values is None:
             newest = {}
-            for st in self._streams:
+            for st in list(self._streams):
                 if st.kind == e.ECUIO_QUEUE_VALUES:
                     for sid, held in st._newest().items():
                         if sid not in newest or held[1] > newest[sid][1]:
@@ -954,7 +955,7 @@ class Session(_Talk, _Run):
             return
         self._s = None
         self._finalizer()
-        for st in self._streams:
+        for st in list(self._streams):
             st.close()   # each says it ended, before any read
 
 

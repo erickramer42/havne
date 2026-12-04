@@ -8,7 +8,7 @@ import pytest
 
 import havne
 
-from conftest import Emulator, havne_cli, until
+from conftest import Emulator, havne_cli, skip_or_fail, until
 
 FLASH = "flash-code"
 WORDS = {"parked": True, "battery_support": True, "may_unlock": True}
@@ -18,8 +18,10 @@ WRITER = os.environ.get("HAVNE_WRITE_FIXTURE", "")
 
 @pytest.fixture
 def kit(tmp_path, monkeypatch):
-    if not FAKE or not WRITER:
-        pytest.skip("no fake J2534 DLL or cli_write_fixture (HAVNE_WRITE_FIXTURE)")
+    if not FAKE:
+        pytest.skip("no fake J2534 DLL: Windows' alone")
+    if not WRITER:
+        skip_or_fail("no cli_write_fixture (HAVNE_WRITE_FIXTURE)")
     folder = tmp_path / "backups"
     folder.mkdir()
     plugin, raw = tmp_path / "flash.json", tmp_path / "image.bin"
@@ -106,6 +108,16 @@ def test_a_flash_on_the_own_restore_file_warns_on_a_car_link(kit):
         assert (mine.end, mine.sectors) == ("written", 2), mine.words
 
 
+def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
+    with fake(kit) as s, warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(havne.Error):
+            s.flash(FLASH, kit["folder"], own_restore=tmp_path / "missing.bin", **WORDS)
+        with pytest.raises(havne.Error):
+            s.flash(FLASH, kit["folder"], own_restore=kit["raw"], parked=False,
+                    battery_support=True, may_unlock=True)
+
+
 def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
@@ -148,7 +160,7 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
 def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
     if not writer:
-        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+        skip_or_fail("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
     havne_cli()
     plain = tmp_path / "plain.json"
     assert subprocess.run([writer, str(plain), str(tmp_path / "k.json"),

@@ -15,7 +15,7 @@ import havne
 from havne import c
 from havne._core import lib
 
-from conftest import REPLAY, nothing_made, replay_uri
+from conftest import REPLAY, nothing_made, replay_uri, skip_or_fail
 
 
 def take(stream, n, seconds=10):
@@ -151,10 +151,13 @@ def test_an_unclosed_session_collected_is_closed_in_close_s_order(tmp_path):
     s.start()
     assert take(values, 1), "the mock's values"
     folder, gone = rec.folder, weakref.ref(s)
-    del s, values, rec
-    gc.collect()
-    assert gone() is None, "nothing the package holds keeps the session"
-    assert ended(folder), "the recording ended when its session was collected"
+    gc.disable()
+    try:
+        del s, values, rec
+        assert gone() is None, "no cycle keeps the session: its last name closes it"
+        assert ended(folder), "the recording ended when its session was dropped"
+    finally:
+        gc.enable()
 
 
 def test_a_stream_a_script_keeps_keeps_its_session(tmp_path):
@@ -497,7 +500,7 @@ def elm327_emulator():
     the emulator up"""
     cli = os.environ.get("HAVNE_CLI", "")
     if not cli:
-        pytest.skip("HAVNE_CLI names no havne-cli")
+        skip_or_fail("HAVNE_CLI names no havne-cli")
     emu = subprocess.Popen([cli, "sim", "mock://emu?values=canned", "--elm327", "tcp:0",
                             "--seconds", "120"], stdout=subprocess.PIPE, text=True)
     reader = None
