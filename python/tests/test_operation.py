@@ -183,3 +183,30 @@ def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop
     finally:
         emu.close()
     assert sorted(os.listdir(folder)) == [saved.name]
+
+
+def test_a_caused_code_reads_as_havne_cli_writes_it(monkeypatch):
+    from havne import _ecuio as e, _operation
+
+    codes = [(e.ECUIO_OPERATION_CODE_LEFT, e.ECUIO_OPERATION_CODE_CLEAR_UNKNOWN),
+             (e.ECUIO_OPERATION_CODE_SILENT_AFTER, 0)]
+
+    class Core:
+        def ecuio_session_get_operation(self, handle, state):
+            state._obj.codes = len(codes)
+            return e.ECUIO_OK
+
+        def ecuio_session_get_operation_code(self, handle, i, code):
+            c = code._obj
+            c.rx, c.dtc, c.status = 0x608, 0xC12187, 9
+            c.outcome, c.flags = codes[i]
+            return e.ECUIO_OK
+
+    class Owner:
+        def _handle(self):
+            return None
+
+    monkeypatch.setattr(_operation, "lib", Core())
+    assert _operation.Operation(Owner()).codes() == [
+        havne.OperationCode(0x608, "U0121-87", "left", False, 9, True),
+        havne.OperationCode(0x608, None, "not_read_after", False, 9, False)]

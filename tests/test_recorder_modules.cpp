@@ -142,6 +142,7 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         run_line(m, "second", ECUIO_OPERATION_END_NONE);
         run_line(m, "second", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "third", ECUIO_OPERATION_END_NONE);
+        run_line(m, "third", ECUIO_OPERATION_END_CANCELED);
         ecuio_recorder_test_hold(m.recorder, 0);
         m.drained();
         engine_speed(m.session.s, 4000000, 800);
@@ -150,7 +151,8 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
                   (std::vector<std::string>{"dump,first,0x7E8,6144,started",
                                             "dump,first,0x7E8,6144,refused",
                                             "dump,second,0x7E8,6144,started",
-                                            "dump,third,0x7E8,6144,started"}));
+                                            "dump,second,0x7E8,6144,canceled",
+                                            "dump,third,0x7E8,6144,canceled"}));
     }
 }
 
@@ -210,12 +212,22 @@ TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
         ModulesRecorded m(0, 4096);
         ASSERT_NE(m.recorder, nullptr);
         fill_the_ring(m);
+        run_line(m, "copy", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "copy", ECUIO_OPERATION_END_NONE);
+        ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 12600, 0,
+                              0, 0x47);
+        ecuio_record_envelope(m.session.s->record_link.get(), 0x7E8, 12600, 0,
+                              0, 0x38047);
         run_line(m, "copy", ECUIO_OPERATION_END_CANCELED);
         m.close();
         EXPECT_EQ(kind_lines(m.folder, "operation"),
-                  (std::vector<std::string>{"dump,copy,0x7E8,6144,started",
+                  (std::vector<std::string>{"dump,copy,0x7E8,6144,canceled",
+                                            "dump,copy,0x7E8,6144,started",
                                             "dump,copy,0x7E8,6144,canceled"}));
+        EXPECT_EQ(kind_lines(m.folder, "envelope"),
+                  (std::vector<std::string>{"0x7E8,12600,0,0,0x47",
+                                            "0x7E8,12600,0,0,0x38047"}))
+            << "a run's codes envelope is carried beside its start's";
     }
 }
 

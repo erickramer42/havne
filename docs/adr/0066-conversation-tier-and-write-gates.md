@@ -2951,7 +2951,10 @@ run's, and two decisions settle what happens to it:
   ones as `ECUIO_OPERATION_CODE_STORED`; a module whose codes don't all
   fit is not cleared. The list, not the run's text lines, is the record:
   havne-cli writes each entry as a `caused` line, the app logs each at the
-  run's end and Python's `Operation.codes()` returns them. A module the plan's
+  run's end and Python's `Operation.codes()` returns them. A recording takes
+  a second `envelope` line at the run's end once the codes set any of its
+  checks, since the first is written before they are known; a reader
+  takes the last one before the run's end line. A module the plan's
   closing cleared is not cleared again; a module whose clear is refused
   or never goes out keeps its code, reported as left. `04` is not used
   here. The clear goes in the pass of the read it follows; when anything

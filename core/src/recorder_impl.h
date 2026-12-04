@@ -101,8 +101,8 @@ struct operation_body {
     int32_t kmh;       /* -1: none */
 };
 
-/* An end, then the next run's start, envelope and end carried at once */
-constexpr uint32_t kCarryOperations = 4;
+/* An end, then the next run's start, two envelopes and end carried at once */
+constexpr uint32_t kCarryOperations = 5;
 
 struct timing_body {
     uint64_t host_us;

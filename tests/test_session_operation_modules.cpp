@@ -355,6 +355,7 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
                         0xC1, 0x22, 0x87, 0x09, 0xC1, 0x23, 0x87,
                         0x09, 0xC1, 0x24, 0x87, 0x09};
     const Bytes stale = {0x59, 0x02, 0xFF, 0xC1, 0x21, 0x87, 0x40};
+    const Bytes padded = {0x59, 0x02, 0xFF, 0x00};
     struct Row {
         uint32_t sets_again;
         bool after_a_clean_read;
@@ -388,6 +389,8 @@ TEST(SessionOperationTest, ACodeThatComesBackIsClearedAgainUpToThreeTimes)
         {0, false, 0, 0, 9, 0, none, none, "RCCC", "never answered",
          "the closing: never answered: 608"},
         {0, false, 0, 0, 0, 0, none, stale, "RCRR", "clean after 1 clear", ""},
+        {0, false, 0, 0, 0, 0, none, padded, "RCRR", "clean after 1 clear",
+         "codes the run caused: not read after: 608"},
         {0, false, 0, 0, 0, 2, none, none, "RCRR", "cleared, not read back",
          "the closing: not read back: 608"},
     };

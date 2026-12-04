@@ -184,11 +184,11 @@ inline void closing_frame(session_run& o, const uint8_t* b, uint32_t len)
         o.ask == closing_ask::read || o.ask == closing_ask::look ||
         o.ask == closing_ask::before || o.ask == closing_ask::after ||
         o.ask == closing_ask::reread || o.ask == closing_ask::check;
-    if (!reads || len < 3 || (len - 3) % 4 != 0 || b[0] != 0x59 ||
+    const bool every = o.ask >= closing_ask::before;
+    if (!reads || len < 3 || (every && (len - 3) % 4 != 0) || b[0] != 0x59 ||
         b[1] != 0x02) {
         return;
     }
-    const bool every = o.ask >= closing_ask::before;
     o.got_read = true;
     o.got_found = 0;
     for (uint32_t at = 3; at + 4 <= len; at += 4) {
