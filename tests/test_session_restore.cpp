@@ -518,6 +518,62 @@ CASE_ROW(restore_writes,
                  "images again");
 }
 
+CASE_ROW(restore_writes, a_dump_the_sim_gave_is_written_back_and_read_to_match, b)
+{
+    const std::string dump_op =
+        R"({"id": "dump-code", "kind": "dump", "title": "The code", )"
+        R"("ecu": "pcm", "level": "01", "steps": [{"step": "upload", )"
+        R"("name": "code", "session": "programming", "address": "00080000", )"
+        R"("bytes": 8192, "address_bytes": 4, "size_bytes": 4, )"
+        R"("dfi": "00"}]}, )";
+    conversation_test::Made m = restore_made();
+    m.operations = "[" + dump_op + m.operations.substr(1);
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(m));
+    const Bytes original = b.region(kCode, 2 * kSector);
+
+    auto dump = [&] {
+        const ecuio_operation_request_t q = request(kFlags);
+        EXPECT_EQ(
+            ecuio_session_operation_start(b.s, &q, b.folder.str().c_str()),
+            ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        return std::string(v.name);
+    };
+    const std::string first = dump();
+    ASSERT_FALSE(first.empty());
+    EXPECT_EQ(image_at(b.folder.at(first)), original);
+
+    ecuio_operation_request_t flash = request(kFlags | ECUIO_OPERATION_OWN_RESTORE);
+    flash.operation = 1;
+    ASSERT_EQ(ecuio_session_operation_start_from(b.s, &flash,
+                                                 b.folder.str().c_str(),
+                                                 nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    ASSERT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    ASSERT_NE(b.region(kCode, 2 * kSector), original);
+
+    ecuio_operation_request_t back = request(kFlags);
+    back.operation = 1;
+    ASSERT_EQ(ecuio_session_operation_restore(b.s, &back,
+                                              b.folder.str().c_str(),
+                                              first.c_str(), nullptr),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), original);
+
+    const std::string again = dump();
+    ASSERT_FALSE(again.empty());
+    EXPECT_EQ(image_at(b.folder.at(again)), original)
+        << "a second read of the module matches the first copy";
+}
+
 } // namespace
 
 TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)
