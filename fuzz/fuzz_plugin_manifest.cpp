@@ -473,6 +473,22 @@ void check_kernel(const ecuio_plugin_t* a, const ecuio_plugin_t* b, uint32_t op,
     }
 }
 
+uint32_t closing_routines(const ecuio_plugin_t* a, uint32_t op, uint32_t count)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        ecuio_plugin_operation_closing_t c{};
+        c.struct_size = sizeof c;
+        check(ecuio_plugin_operation_closing(a, op, i, &c) == ECUIO_OK);
+        n += c.length == 4 && c.request[0] == 0x31 && c.request[1] == 0x01 &&
+                     !(c.request[2] == 0xFF &&
+                       (c.request[3] == 0x00 || c.request[3] == 0x01))
+                 ? 1u
+                 : 0u;
+    }
+    return n;
+}
+
 void check_idents(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
                   uint32_t services)
 {
@@ -582,7 +598,8 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
                         op.leave == ECUIO_OPERATION_LEAVE_ROUTINE
                   : op.leave == 0);
         check(op.leave != ECUIO_OPERATION_LEAVE_ROUTINE ||
-              op.closing_count != 0);
+              (closing_routines(a, i, op.closing_count) == 1 &&
+               (!kernel || op.ident_count == 0)));
         check_kernel(a, b, i, op.step_count, kernel);
         check(op.image_bytes <= ECUIO_DUMP_IMAGE_MAX);
         check(op.unlock_sessions == 1);
