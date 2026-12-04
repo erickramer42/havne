@@ -880,6 +880,15 @@ Gate 3 is a short section rather than an ADR of its own because this
 record folds the whole phase into one ADR; DISCLAIMER's change and the
 per-feature rule have their home here. No simulated-ECU change.
 
+**Note (2026-12-04): gate 3 is met by DISCLAIMER and each write's basic
+warnings.** There is no `docs/write-safety.md`, and the gate 3 draft
+proposals that sought one are dropped. A plugin's legal notices are its
+publisher's; keeping them out of Havne is what the plugin system is for.
+The content of a write and its regulatory standing are the user's. Basic
+notices are enough: a write can leave the vehicle inoperable, and you
+answer for what you write. DISCLAIMER.md says both, and each write's
+confirmation carries them at the point of action.
+
 ### 7. The flash mechanics
 
 Built only after gates 1 to 3. The flash is a tier-3 operation. Phase 4
@@ -1302,6 +1311,8 @@ taken only when the user runs them. This record does not build them.
   7.2), DoIP/ENET included for newer vehicles.
 - The legal and safety exposure is named per feature, at the point of
   action, with one `docs/write-safety.md` to cite.
+    (Note 2026-12-04: no `docs/write-safety.md` exists; DISCLAIMER.md is the
+    document to cite, see section 6.)
 - Whether a public build carries the write services is left to the
   roadmap once the gates are built, and is stated so rather than decided
   early.
