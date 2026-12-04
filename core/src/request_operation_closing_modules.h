@@ -92,6 +92,8 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
         closing_read(o, d, r, now_us);
     } else if (a == closing_ask::beside) {
         d.returned_heard = r.end == ecuio_talk_end::answered;
+        d.up = d.up || r.end == ecuio_talk_end::answered ||
+               r.end == ecuio_talk_end::refused;
     } else {
         const bool heard = r.end == ecuio_talk_end::answered ||
                            r.end == ecuio_talk_end::refused;

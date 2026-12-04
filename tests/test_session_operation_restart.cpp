@@ -391,30 +391,46 @@ TEST(SessionOperationTest, ARoutineLeaveWaitsForTheModuleWithNoClear)
 
 TEST(SessionOperationTest, AModuleTheClosingHearsIsNeverAnsweredNotSilent)
 {
-    Bench b;
-    b.node.s.kernel.on = true;
-    b.beside.resize(1);
-    size_t reads = 0;
-    b.beside[0].answer = [&reads](const Bytes& q,
-                                  session_operation::Answer* a) {
-        const bool read = q == session_operation::kCodesRead;
-        reads += read ? 1u : 0u;
-        if (read && reads > 1) {
-            a->frames = {Bytes{0x59, 0x02, 0xFF}};
-        }
-        return true;
+    struct Row {
+        const char* heard;
+        const char* leave;
     };
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, kRoutineThenModules, nullptr)));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
-    const std::string lines = joined(closing_lines(b.s));
-    EXPECT_NE(lines.find("run closing  608  14 FF FF FF  never answered"),
-              std::string::npos)
-        << lines;
-    EXPECT_NE(std::string(v.words).find("never answered: 608"),
-              std::string::npos)
-        << v.words;
+    const Row rows[] = {{"the read before the clear", nullptr},
+                        {"the restart's 10 01", "routine"}};
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.heard);
+        const bool restarts = row.leave != nullptr;
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.node.s.boot.restart.on = restarts;
+        b.beside.resize(1);
+        size_t reads = 0;
+        b.beside[0].answer = [&reads, restarts](const Bytes& q,
+                                                session_operation::Answer* a) {
+            const bool read = q == session_operation::kCodesRead;
+            reads += read ? 1u : 0u;
+            if (read && reads > 1 && !restarts) {
+                a->frames = {Bytes{0x59, 0x02, 0xFF}};
+            }
+            return !(restarts && q == kWake);
+        };
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(1, kRoutineThenModules, row.leave)));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+        const std::string lines = joined(closing_lines(b.s));
+        EXPECT_EQ(lines.find("restarted: 1 of 1 modules beside answered") !=
+                      std::string::npos,
+                  restarts)
+            << lines;
+        EXPECT_NE(lines.find("run closing  608  14 FF FF FF  never answered"),
+                  std::string::npos)
+            << lines;
+        EXPECT_NE(std::string(v.words).find("never answered: 608"),
+                  std::string::npos)
+            << v.words;
+    }
 }
 
 } // namespace
