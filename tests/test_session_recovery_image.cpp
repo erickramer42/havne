@@ -172,7 +172,7 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
         << text;
     arm(images);
     ASSERT_NO_FATAL_FAILURE(images.start(flash_made()));
-    const CarLink car(images);
+    const CarLink images_car(images);
     const ecuio_operation_request_t q =
         request(kFlags | ECUIO_OPERATION_RECOVER);
     ASSERT_EQ(ecuio_session_operation_start_from(
