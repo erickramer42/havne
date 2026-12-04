@@ -1,5 +1,5 @@
 // File/layer: tests/qml/PhoneKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_phone_* files (test_qml); not a test itself
+// Testing: QML: the base of the Phone*Kit files (test_qml); not a test itself
 
 import QtCore
 import QtQuick

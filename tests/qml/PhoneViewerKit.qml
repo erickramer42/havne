@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_viewer.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_viewer (test_qml)
+// File/layer: tests/qml/PhoneViewerKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneViewer"
 
     function openFindings(width) {
         const main = createTemporaryObject(mainComponent, testCase)

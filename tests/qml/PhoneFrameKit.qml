@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_frame.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_frame (test_qml)
+// File/layer: tests/qml/PhoneFrameKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneFrame"
 
     // The bars' heights are fixed dp numbers, the same upright and on its
     // side: a header of the toolbar's height under the status bar, and a tab

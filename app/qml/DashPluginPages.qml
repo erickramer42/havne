@@ -1,5 +1,5 @@
 // File/layer: app/qml/DashPluginPages.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashedit_plugpages (test_qml); BENCH, Manual smoke
+// Testing: QML: QmlTest.dashedit (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls

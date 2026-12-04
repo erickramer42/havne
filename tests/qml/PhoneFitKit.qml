@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_fit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_fit (test_qml)
+// File/layer: tests/qml/PhoneFitKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneFit"
 
     // The Log's buttons and segments reach a phone's touch size, in both
     // views, so a thumb never meets a 30 px switch

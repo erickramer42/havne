@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_connect.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_connect (test_qml)
+// File/layer: tests/qml/PhoneConnectKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneConnect"
 
     // Dash with no session on the phone: the recent addresses, the newest
     // chosen, and one Connect; the list goes once a session runs

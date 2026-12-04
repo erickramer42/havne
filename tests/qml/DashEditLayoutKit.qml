@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_layout.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_layout (test_qml)
+// File/layer: tests/qml/DashEditLayoutKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick

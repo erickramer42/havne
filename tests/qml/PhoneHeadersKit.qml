@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_headers.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_headers (test_qml)
+// File/layer: tests/qml/PhoneHeadersKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneHeaders"
 
     function test_theHeadersLogStartsStopsAndOpensItsFolder() {
         const main = createTemporaryObject(mainComponent, testCase)

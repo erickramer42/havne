@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_gesture.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_gesture (test_qml)
+// File/layer: tests/qml/DashEditGestureKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick

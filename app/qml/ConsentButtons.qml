@@ -1,5 +1,5 @@
 // File/layer: app/qml/ConsentButtons.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.consent, QmlTest.phone (test_qml)
 // The consent's last words and its two buttons: what Allow does, what
 // Decline leaves, Decline and Allow side by side (the consent words,
 // sections 1 and 3)
