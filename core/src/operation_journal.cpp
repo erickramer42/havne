@@ -169,6 +169,7 @@ bool whole(const Value* v, uint64_t most, uint64_t* out)
 {
     if (v == nullptr || v->type != Type::number || !(v->number >= 0) ||
         v->number > static_cast<double>(most) ||
+        static_cast<uint64_t>(v->number) > most ||
         v->number != static_cast<double>(static_cast<uint64_t>(v->number))) {
         return false;
     }

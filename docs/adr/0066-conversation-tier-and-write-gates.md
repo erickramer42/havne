@@ -880,6 +880,15 @@ Gate 3 is a short section rather than an ADR of its own because this
 record folds the whole phase into one ADR; DISCLAIMER's change and the
 per-feature rule have their home here. No simulated-ECU change.
 
+**Note (2026-12-04): gate 3 is met by DISCLAIMER and each write's basic
+warnings.** There is no `docs/write-safety.md`, and the gate 3 draft
+proposals that sought one are dropped. A plugin's legal notices are its
+publisher's; keeping them out of Havne is what the plugin system is for.
+The content of a write and its regulatory standing are the user's. Basic
+notices are enough: a write can leave the vehicle inoperable, and you
+answer for what you write. DISCLAIMER.md says both, and each write's
+confirmation carries them at the point of action.
+
 ### 7. The flash mechanics
 
 Built only after gates 1 to 3. The flash is a tier-3 operation. Phase 4
@@ -1302,6 +1311,8 @@ taken only when the user runs them. This record does not build them.
   7.2), DoIP/ENET included for newer vehicles.
 - The legal and safety exposure is named per feature, at the point of
   action, with one `docs/write-safety.md` to cite.
+    (Note 2026-12-04: no `docs/write-safety.md` exists; DISCLAIMER.md is the
+    document to cite, see section 6.)
 - Whether a public build carries the write services is left to the
   roadmap once the gates are built, and is stated so rather than decided
   early.
@@ -3167,6 +3178,35 @@ part of `WamrBuildTest.TheLimitCountsEveryInstruction`;
 `SandboxTest.AnExportedMallocAndFreeAreNeverRun`;
 `SandboxTest.AnInstructionTheBudgetCantCountIsRefused` is part of
 `SandboxTest.ABranchToABlockAlreadyFoundCostsNothing`.
+
+Note of 2026-12-04: facts of the operation engine that no other part of
+this record states:
+
+- A run's stage (idle, armed, running, ended) says who owns it: the start
+  writes it while idle or ended, the worker from armed to ended, and only
+  the cancel flag crosses. The next start or the close joins the dump's
+  sink, never the worker.
+- The worker never waits, allocates or touches a file for a dump: bytes go
+  to the sink's ring and the writer thread writes and seals. The seal's
+  steps are shared (`dump_handle.h`), so no case on a working disk tells a
+  flush made from one left out; the `kSink*` seams are the proof.
+- Every end but SAVED leaves the folder empty, and the close joins the
+  writer before it tells the end, so SAVED means the folder holds the copy.
+  Nothing replaces an existing copy. The record's calibration ids and the
+  ECU's and adapter's names stay unfilled rather than guessed.
+- The stop for low supply before the first erase is unpinned: the bench's
+  battery reads come on a timer the short pre-erase window does not reach.
+- `ecuio_session_operation_cancel_clean` acts only while the run's gate is
+  open and is refused IN_USE once the first floor-moving request was
+  offered; one compare-exchange settles a race with the first erase.
+- A file that cannot be held to the module's ids is written on any link
+  with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`.
+- After a `10 82` went on the wire the closing holds quiet to the S3 floor
+  (`closing_burst_held`), counted from the stamped leave, never from an
+  unset one. A module beside the run's gets its `10 01` only once the
+  run's module answers again (`closing_return`), so none is back in
+  default while the run's module is silent. A run that ends with its key
+  word out lets the hold go (`drop_word`).
 
 ### Appendix: a flash journal is its module's (2026-12-03)
 

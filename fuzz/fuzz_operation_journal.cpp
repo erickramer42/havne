@@ -1,0 +1,180 @@
+#include "operation_journal.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#if defined(_WIN32)
+#include <process.h>
+#define ecuio_fuzz_getpid _getpid
+#else
+#include <unistd.h>
+#define ecuio_fuzz_getpid getpid
+#endif
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace ecuio_operation;
+
+constexpr uint32_t kRx = 0x7E8;
+
+void check(bool ok)
+{
+    if (!ok) {
+        abort();
+    }
+}
+
+std::string g_folder;
+
+void remove_folder()
+{
+    std::error_code ec;
+    fs::remove_all(fs::u8path(g_folder), ec);
+}
+
+const std::string& folder()
+{
+    if (g_folder.empty()) {
+        const char* tmp = getenv("TEMP");
+        if (tmp == nullptr) {
+            tmp = getenv("TMPDIR");
+        }
+        std::string base = tmp != nullptr ? tmp : "/tmp";
+        for (char& c : base) {
+            c = c == '\\' ? '/' : c;
+        }
+        while (base.size() > 1 && base.back() == '/') {
+            base.pop_back();
+        }
+        g_folder = base + "/ecuio-fuzz-journal-" +
+                   std::to_string(static_cast<long>(ecuio_fuzz_getpid()));
+        std::error_code ec;
+        fs::create_directories(fs::u8path(g_folder), ec);
+        atexit(remove_folder);
+    }
+    return g_folder;
+}
+
+void put(const std::string& text)
+{
+    std::ofstream out(fs::u8path(journal_path(folder(), kRx)),
+                      std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    check(out.good());
+}
+
+bool lower_hex(const std::string& s)
+{
+    return s.size() == 64 &&
+           s.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+void check_unfinished(const journal_record& j)
+{
+    const journal_head& h = j.head;
+    const journal_mark& m = j.mark;
+    check(m.state == journal_state::writing && h.rx == kRx);
+    check(h.fingerprint.size() == 64 && h.utc >= 0);
+    check(h.sectors.size() <= ECUIO_PLUGIN_MAX_SECTORS);
+    for (const sector& c : h.sectors) {
+        check(c.bytes >= 1 && c.bytes <= UINT32_MAX && c.address <= UINT32_MAX);
+    }
+    check(m.written <= h.sectors.size() && m.erased >= m.written &&
+          m.erased <= h.sectors.size());
+    check(h.images.size() <= ECUIO_PLUGIN_MAX_STEPS);
+    for (const std::string& i : h.images) {
+        check(i.size() == 64);
+    }
+    check(m.ident_count <= ECUIO_PLUGIN_MAX_IDENTS);
+    for (uint32_t i = 0; i < m.ident_count; ++i) {
+        const journal_ident& d = m.idents[i];
+        check(d.did <= 0xFFFF && d.size >= 1 && d.size <= ECUIO_DUMP_IDENT_MAX);
+        check(d.role >= ECUIO_DUMP_ROLE_HARDWARE &&
+              d.role <= ECUIO_DUMP_ROLE_BASE);
+    }
+    check(!h.raw || !h.restore.empty());
+    check(h.own.empty() || (h.own_restore && lower_hex(h.own)));
+    check(m.ended == 0);
+}
+
+bool same(const journal_record& a, const journal_record& b)
+{
+    const journal_head& x = a.head;
+    const journal_head& y = b.head;
+    bool ok = x.operation == y.operation && x.fingerprint == y.fingerprint &&
+              x.rx == y.rx && x.copy == y.copy && x.images == y.images &&
+              x.restore == y.restore && x.raw == y.raw &&
+              x.own_restore == y.own_restore && x.own == y.own &&
+              x.utc == y.utc && x.recoveries == y.recoveries &&
+              x.sectors.size() == y.sectors.size();
+    for (size_t i = 0; ok && i < x.sectors.size(); ++i) {
+        ok = x.sectors[i].address == y.sectors[i].address &&
+             x.sectors[i].bytes == y.sectors[i].bytes;
+    }
+    const journal_mark& m = a.mark;
+    const journal_mark& n = b.mark;
+    ok = ok && m.state == n.state && m.written == n.written &&
+         m.erased == n.erased && m.ident_count == n.ident_count &&
+         m.matched == n.matched && m.ended == n.ended;
+    for (uint32_t i = 0; ok && i < m.ident_count; ++i) {
+        const journal_ident& d = m.idents[i];
+        const journal_ident& e = n.idents[i];
+        ok = d.did == e.did && d.role == e.role && d.size == e.size &&
+             memcmp(d.value, e.value, d.size) == 0;
+    }
+    return ok;
+}
+
+void check_words(const std::string& why)
+{
+    check(!why.empty() && why.find('\n') == std::string::npos);
+    check(why.find(folder()) == std::string::npos);
+}
+
+} // namespace
+
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
+{
+    const std::string text(reinterpret_cast<const char*>(data), size);
+    put(text);
+    journal_record a;
+    journal_record b;
+    std::string why;
+    std::string again;
+    const journal_found got = journal_load(folder(), kRx, &a, &why);
+    check(journal_load(folder(), kRx, &b, &again) == got && same(a, b));
+    std::string found_why;
+    const journal_found found = journal_find(folder(), kRx, &found_why);
+    check(found == got ||
+          (got == journal_found::failed && found == journal_found::unfinished));
+    check(journal_judge(folder(), kRx).flashed >= 0);
+    if (got == journal_found::none) {
+        check(same(a, journal_record{}));
+        return 0;
+    }
+    check(why == again && (found != got || why == found_why));
+    check_words(why);
+    check_words(found_why);
+    if (got == journal_found::failed) {
+        check(same(a, journal_record{}));
+        return 0;
+    }
+    check_unfinished(a);
+    const std::string written = journal_text(a.head, a.mark);
+    if (written.size() > kJournalMax) {
+        return 0;
+    }
+    put(written);
+    journal_record c;
+    check(journal_load(folder(), kRx, &c, &again) ==
+              journal_found::unfinished &&
+          same(a, c));
+    return 0;
+}

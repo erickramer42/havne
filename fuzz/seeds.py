@@ -64,6 +64,7 @@ import struct
 import sys
 
 from seeds_dump import dump_seeds
+from seeds_flash import flash_seeds, journal_seeds
 from seeds_gateway import sim_gateway_seeds, sim_gateway_uris
 from seeds_operation import operation_seeds, sim_kernel_seeds
 from seeds_wasm import conversation_seeds, guest_seeds, wasm_seeds
@@ -778,6 +779,10 @@ def main(argv):
         write(out, "fuzz_dump_file", name, data)
     for name, data in operation_seeds().items():
         write(out, "fuzz_operation", name, data)
+    for name, data in flash_seeds().items():
+        write(out, "fuzz_operation_flash", name, data)
+    for name, data in journal_seeds().items():
+        write(out, "fuzz_operation_journal", name, data)
     for name, doc in plan_manifests().items():
         write(out, "fuzz_plugin_manifest", name,
               b"\x00" + json.dumps(doc, indent=1).encode("utf-8"))
@@ -786,10 +791,11 @@ def main(argv):
 
 def plan_manifests():
     """fuzz_plugin_manifest's packed plans, schema_fixtures.py's: a dump in
-    each session and each leave, and a kernel read"""
+    each session and each leave, a kernel read, and a flash with images and
+    one that only restores"""
     sys.path.insert(0, os.path.join(ROOT, "tests"))
     import schema_fixtures as f
-    dump, kernel = f.PACKED4, f.PACKED5
+    dump, kernel, flash = f.PACKED4, f.PACKED5, f.PACKED6
     op = f.OP + ["steps"]
     kn = f.KR + ["kernel"]
     programming = [dict(f.READ, session="programming"), dict(f.UPLOAD, session="programming")]
@@ -803,6 +809,14 @@ def plan_manifests():
         "packed_kernel_read_dfi_option": f.changed(
             f.changed(kernel, f.KR + ["steps", 0, "dfi"], "01"),
             f.KR + ["steps", 1, "option"], "A55A0FF0"),
+        "packed_flash": flash,
+        "packed_flash_restore_only": f.RESTORE_ONLY,
+        "packed_flash_safe_restore_dfi": f.changed(
+            f.changed(f.changed(flash, f.FF + ["overwrite_safe"], True), f.FF + ["restore"], True),
+            f.FL + ["steps", 0, "dfi"], "11"),
+        "packed_flash_boot_ident": f.changed(
+            f.changed(flash, f.FL + ["ident"], [{"did": "D220", "role": "hardware", "boot": True}]),
+            f.FF + ["pass"], "A5A5A5A5"),
     }
 
 
