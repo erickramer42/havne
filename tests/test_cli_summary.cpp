@@ -194,30 +194,29 @@ TEST(CliSummaryTest, AnIntervalLineGivesItsSignalsFigures)
     EXPECT_EQ(one, "{\"type\":\"interval\",\"signal\":\"Vehicle Speed\","
                    "\"key\":null,\"values\":1,\"p50_ms\":null,"
                    "\"p99_ms\":null,\"min_ms\":null,\"max_ms\":null}");
-}
 
-/* The worker's calls allocate nothing: the table and tallies are made
- * before the start, so a lookup or a restart takes no memory */
-TEST(CliSummaryTest, TheWorkersCallsAllocateNothing)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    ecuio_value_t v[3];
-    std::memset(v, 0, sizeof v);
-    v[0].signal_id = kRpm;
-    v[1].signal_id = kSpeed;
-    v[2].signal_id = 999; /* not in the set */
-    ecuio_value_batch_t b;
-    std::memset(&b, 0, sizeof b);
-    b.count = 3;
-    b.values = v;
-    const unsigned long before = new_counter::on_this_thread();
-    for (uint64_t i = 0; i < 100; ++i) {
-        b.timestamp_us = ms(10 * i);
-        b.count = i == 50 ? 3 : 1; /* Speed's first value: a restart */
-        t.on_frame();
-        t.on_batch(b);
+    /* The worker's calls allocate nothing: the table and tallies are made
+     * before the start, so a lookup or a restart takes no memory */
+    {
+        Set wset;
+        cli::SummaryTally wt(&wset.set);
+        ecuio_value_t v[3];
+        std::memset(v, 0, sizeof v);
+        v[0].signal_id = kRpm;
+        v[1].signal_id = kSpeed;
+        v[2].signal_id = 999; /* not in the set */
+        ecuio_value_batch_t b;
+        std::memset(&b, 0, sizeof b);
+        b.count = 3;
+        b.values = v;
+        const unsigned long before = new_counter::on_this_thread();
+        for (uint64_t i = 0; i < 100; ++i) {
+            b.timestamp_us = ms(10 * i);
+            b.count = i == 50 ? 3 : 1; /* Speed's first value: a restart */
+            wt.on_frame();
+            wt.on_batch(b);
+        }
+        EXPECT_EQ(new_counter::on_this_thread(), before);
+        EXPECT_EQ(wt.epoch(), 2u);
     }
-    EXPECT_EQ(new_counter::on_this_thread(), before);
-    EXPECT_EQ(t.epoch(), 2u);
 }

@@ -14,6 +14,13 @@ Item {
     function requestConnect(uri, kept) {
         if (uri === "")
             return
+        if (Relay.running) {
+            const words = qsTr("The relay is running: stop it before connecting")
+            host.connectPart.errorLabel.text = words
+            host.connectPart.errorLabel.visible = true
+            Bridge.logEvent(words)
+            return
+        }
         const refused = setRefusal(uri)
         if (refused !== "") {
             host.connectPart.errorLabel.text = refused

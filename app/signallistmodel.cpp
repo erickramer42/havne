@@ -350,6 +350,12 @@ void SignalListModel::refreshAges()
                      {AgeMsRole});
 }
 
+void SignalListModel::ageValuesForTesting(qint64 ms)
+{
+    m_clock.advanceForTesting(ms);
+    refreshAges();
+}
+
 void SignalListModel::updateValues(const std::vector<std::pair<uint16_t, double>>& values,
                                    qint64 timestampMs)
 {

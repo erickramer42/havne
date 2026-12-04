@@ -531,7 +531,10 @@ DashboardKit {
         connect("replay://" + Harness.replayFixtures
                 + "/2026-10-25-engine-start?profile=obd2&speed=max")
         tryVerify(() => tach.hasValue, 5000, "the tach reads")
-        tryVerify(() => tach.stale, 20000, "the replay's end leaves it stale")
+        tryCompare(Bridge, "replayFinished", true, 10000)
+        verify(!tach.stale, "a value just read is fresh")
+        Harness.ageValues(Theme.staleMs + 1)
+        tryVerify(() => tach.stale, 2000, "a value older than staleMs dims")
         Bridge.disconnectSession()
         tryVerify(() => !tach.stale && !tach.hasValue, 5000, "no session, no value")
     }

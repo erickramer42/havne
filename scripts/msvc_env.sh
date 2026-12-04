@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the MSVC environment for x64 or x86 as export lines, for a Ninja
 # tree's configure and build from Git Bash: eval "$(scripts/msvc_env.sh x64)"
-set -u
+set -uo pipefail
 case "${1:-}" in
     x64) bat=vcvars64.bat ;;
     x86) bat=vcvarsamd64_x86.bat ;;

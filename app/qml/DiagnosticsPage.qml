@@ -78,6 +78,7 @@ Page {
             root.confirming = false
             root.confirmingModule = -1
             root.operating = null
+            root.unlockWords = ({})
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
@@ -137,6 +138,7 @@ Page {
     }
     function unlockOpen(c) {
         unlocking = c.channel
+        unlockDialog.picked = 0
         unlockNote = ""
         unlockAsking = false
         flick.contentY = 0
@@ -156,6 +158,7 @@ Page {
     readonly property bool unlockShown: unlocking >= 0 && unlockEntry !== null && unlockEntry.state === "talking"
     // A handler runs before the bindings on its property: it reads the new list itself
     onConversationsChanged: {
+        nowMs = Theme.now().getTime()
         const e = conversations.find(c => c.channel === unlocking)
         if (unlocking >= 0 && (e === undefined || e.state !== "talking"))
             unlockClose()
@@ -184,6 +187,11 @@ Page {
     readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
     property var operating: null
     property string operationNote: ""
+    property string pickedImage: ""
+    function operationAsksAgain() {
+        operationPanel.clearAnswers()
+        pickedImage = ""
+    }
     function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
     function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
     function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
@@ -192,14 +200,22 @@ Page {
         operating = { plan: plan, kind: kind,
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
         operationNote = ""
+        operationAsksAgain()
         if (kind !== "dump")
             Bridge.operation.refreshCopies()
         flick.contentY = 0
     }
     function recoverOpen(ecu) {
+        if (!canOperate)
+            return
         const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
-        if (plan !== undefined)
-            operationOpen(plan, "recover")
+        if (plan === undefined) {
+            reportFailed = true
+            reportNote = qsTr("No flash plan recovers ECU %1: its plugin's consent is needed").arg(ecu)
+            return
+        }
+        reportNote = ""
+        operationOpen(plan, "recover")
     }
     function operationStart(ask) {
         const r = Bridge.operation.start(ask)
@@ -218,6 +234,7 @@ Page {
         function onEnded(end, words) {
             root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
                                               : qsTr("Ended %1").arg(end)
+            root.operationAsksAgain()
         }
     }
 
@@ -681,6 +698,7 @@ Page {
                 }
 
                 OperationPanel {
+                    id: operationPanel
                     objectName: "operationPanel"
                     visible: root.operating !== null && Bridge.connected
                     Layout.fillWidth: true
@@ -692,7 +710,7 @@ Page {
                     running: Bridge.operation.running
                     fileOffered: !Theme.mobile
                     note: root.operationNote
-                    pickedFile: imageDialog.picked
+                    pickedFile: root.pickedImage
                     onStartChosen: ask => root.operationStart(ask)
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
@@ -702,6 +720,7 @@ Page {
                 // The unlock's question, in place and scrolling with the
                 // cards: core's words in full, then the word itself
                 UnlockDialog {
+                    id: unlockDialog
                     objectName: "unlockDialog"
                     visible: root.unlockShown
                     Layout.fillWidth: true
@@ -801,8 +820,7 @@ Page {
 
     DocumentOpenDialog {
         id: imageDialog
-        property string picked: ""
         title: qsTr("Choose the image to write back")
-        onAccepted: picked = Bridge.operation.localPathOf(selectedFile)
+        onAccepted: root.pickedImage = Bridge.operation.localPathOf(selectedFile)
     }
 }

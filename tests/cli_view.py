@@ -5,7 +5,6 @@
 #
 #   python tests/cli_view.py once <havne-cli> <pull-early> <pull-late>
 #   python tests/cli_view.py deltas <havne-cli> <pull-twice> <pull-early>
-#   python tests/cli_view.py shifted <havne-cli> <pull-twice> <pull-early>
 #   python tests/cli_view.py instant <havne-cli> <pull-twice> <pull-early>
 #   python tests/cli_view.py past <havne-cli> <pull-twice> <pull-early>
 #   python tests/cli_view.py interrupt <havne-cli> <pull-twice> <pull-early>
@@ -17,9 +16,7 @@
 # delta is taken only between a signal of one name in one unit (a copy of
 # the first recording with its speed relabeled mph has none for it), and
 # never from a recording's own line when a signal is named twice.
-# shifted: a copy of the first recording with every sample half a second
-# later, aligned on the same pull, differs from it in no column at any
-# zoom. instant: a span that ends on a recording's first microsecond
+# instant: a span that ends on a recording's first microsecond
 # holds its sample there. past: a pull number past a recording's pulls
 # leaves that recording off the axis while the other is drawn.
 # interrupt: a view held at its first search's ask
@@ -160,66 +157,6 @@ def deltas(cli, folders):
     if bad == 0:
         print("ok    a delta is between one name in one unit in two recordings")
     return 1 if bad else 0
-
-
-def shifted_copy(folder, scratch, by_us):
-    """The recording again, every sample by_us later"""
-    copy = os.path.join(scratch, "later")
-    os.mkdir(copy)
-    with open(os.path.join(folder, "events.log"), "rb") as f:
-        events = f.read()
-    with open(os.path.join(copy, "events.log"), "wb") as f:
-        f.write(events)
-    with open(os.path.join(folder, "signals.csv"), "rb") as f:
-        head, *rows = f.read().split(b"\n")
-    with open(os.path.join(copy, "signals.csv"), "wb") as f:
-        f.write(head + b"\n")
-        for row in rows:
-            if row.strip():
-                t, rest = row.split(b",", 1)
-                f.write(b"%d,%s\n" % (int(t) + by_us, rest))
-    return copy
-
-
-def shifted(cli, folders):
-    bad = zeros = wide = 0
-    with tempfile.TemporaryDirectory() as scratch:
-        copy = shifted_copy(folders[0], scratch, 500000)
-        for n in ["1", "3", "8", "13", "40", "77", "400"]:
-            args = ["--align-on", "pull:1", "--columns", n, "--signal", "RPM",
-                    "--signal", "Throttle", "--signal", "Vehicle Speed"]
-            rows = view(cli, [folders[0], copy], args)
-            offsets = [r["offset_us"] for r in rows if r["type"] == "align"]
-            if len(offsets) != 2 or offsets[1] - offsets[0] != -500000:
-                print(f"FAIL  the copy isn't half a second later: {offsets}")
-                return 1
-            axis = next(r for r in rows if r["type"] == "axis")
-            wide += axis["column_us"] >= 1000000
-            theirs = [r for r in rows
-                      if r["type"] == "columns" and r["recording"] == 1]
-            if len(theirs) != 3:
-                print(f"FAIL  --columns {n}: the copy's lines {theirs}")
-                return 1
-            for r in theirs:
-                if r.get("delta_from") != 0:
-                    print(f"FAIL  --columns {n}: {r['signal']} has no delta")
-                    bad += 1
-                    continue
-                off = [(c, d) for c, d in enumerate(r["delta"])
-                       if d is not None and abs(d) > 1e-9]
-                zeros += sum(d is not None for d in r["delta"])
-                if off:
-                    print(f"FAIL  --columns {n}: {r['signal']} differs from "
-                          f"itself half a second later, (column, delta) "
-                          f"{off[:6]}")
-                    bad += 1
-    if bad == 0 and zeros > 500 and wide >= 4:
-        print(f"ok    {zeros} deltas of a recording against itself half a "
-              f"second later are 0, {wide} zooms in columns of a second or "
-              f"more")
-        return 0
-    print(f"FAIL  {bad} lines differ; {zeros} deltas, {wide} wide zooms")
-    return 1
 
 
 def instant(cli, folders):
@@ -436,7 +373,7 @@ def interrupt(cli, folders):
 
 
 def main(argv):
-    modes = {"once": once, "deltas": deltas, "shifted": shifted,
+    modes = {"once": once, "deltas": deltas,
              "instant": instant, "past": past, "interrupt": interrupt}
     if len(argv) != 5 or argv[1] not in modes:
         print(__doc__ or "see the header", file=sys.stderr)

@@ -64,7 +64,8 @@
 # --changed [base] picks the steps from what changed since base (default
 # the merge-base with origin/main), uncommitted and untracked files
 # included, by scripts/verify_scope.py's table: docs and markdown only run
-# nothing, QML only runs build and QmlTest.* (only the files that read a
+# nothing, scripts and workflows with their own self-test run those self-tests
+# alone (no build), QML only runs build and QmlTest.* (only the files that read a
 # changed tests/qml file, when that is all that changed), a change the table
 # maps to areas (core/src's families, cli/, app/'s C++, a test file, seven public headers) runs the
 # suites that read those areas, and anything else, or a change it can't
@@ -210,6 +211,11 @@ if [ "$changed" = 1 ]; then
     case "$plan" in
         none)
             do_win32=0; do_build=0; do_tests=0; do_cross=0
+            add_scope "$plan_reason"
+            ;;
+        scripts)
+            do_win32=0; do_build=0; do_cross=0
+            regex=$plan_regex
             add_scope "$plan_reason"
             ;;
         qml)
@@ -389,7 +395,7 @@ build_tree() {
             envf=$tree/msvc-env.sh
             tools=$(cache_value "$tree" CMAKE_CXX_COMPILER | sed -n 's|.*/MSVC/\([^/]*\)/.*|\1|p')
             if ! grep -qF "MSVC/$tools/" "$envf" 2>/dev/null; then
-                scripts/msvc_env.sh "$arch" > "$envf.tmp" && mv "$envf.tmp" "$envf" || exit 1
+                scripts/msvc_env.sh "$arch" > "$envf.tmp" && [ -s "$envf.tmp" ] && mv "$envf.tmp" "$envf" || { rm -f "$envf.tmp"; exit 1; }
             fi
             . "$envf"
             unset _CL_ CL
