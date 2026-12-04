@@ -71,6 +71,7 @@ way, is in [docs/engineering-log.md](docs/engineering-log.md).
 - **Clear codes in the app, `havne-cli clear` and Python's clear reach every ECU asked;** they cleared the first alone. A retried clear while moving reports its confirmed clear, where the app showed nothing.
 - **With `?session=03`, a module is entered again** when its keep-alive would arrive near its S3 timeout, or when it wakes after its session request went unanswered, so its extended-session signals keep reading.
 - A one-row button's word no longer wraps on a scaled screen.
+- **The simulated car's `faults=`:** a fault no module can take (a session fault on `replay://` or aimed at the gateway, a count aimed at any module but the engine ECU) is refused with the reason; `seeddelay` delays only a seed asked in a session; a bitmap PID asked packed with others is never faulted; every kind is listed in `docs/addresses.md` and `havne-cli`'s help.
 - **Python:** a J2534 session no longer loses sync when the host redirects stderr (pytest's capture, for one); the client writes its lines to the session log only. A request the pipe hands to the surrogate in pieces is assembled, and a close names the exit code of a child that ended first.
 
 ## [0.9.0] - 2026-11-21
