@@ -239,6 +239,8 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
         EXPECT_TRUE(s.lines.contains(
             QStringLiteral("Signal files left in the old folder: 2")))
             << said(s);
+        EXPECT_TRUE(s.lines.filter(kNotKept.chopped(1)).isEmpty())
+            << "no keep was tried: " << said(s);
         EXPECT_EQ(copies().size(), 1) << "only the file a vehicle names moved";
         EXPECT_EQ(filesUnder(strays.signalsRoot()), before);
         /* Each copy no vehicle names has a record of the book's own, kept
