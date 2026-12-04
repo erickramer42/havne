@@ -638,38 +638,22 @@ void read_pass(ecuio_socketcan_transport* t, worker_state& w, int ready)
 {
     link_health& h = w.h;
     socketcan_clock& clock = w.clock;
-    alignas(struct canfd_frame) uint8_t raw[CANFD_MTU];
-    alignas(struct cmsghdr)
-        uint8_t control[CMSG_SPACE(sizeof(struct timespec)) +
-                        CMSG_SPACE(sizeof(uint32_t))];
+    socketcan_rx rx;
     bool matched = false;
     int64_t newest = -1; /* the last frame's receive time */
     for (int i = 0; ready > 0 && i < kReadBurst; ++i) {
-        struct iovec iov = {raw, sizeof raw};
-        struct msghdr msg;
-        std::memset(&msg, 0, sizeof msg);
-        msg.msg_iov = &iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = control;
-        msg.msg_controllen = sizeof control;
-        const ssize_t n = recvmsg(t->fd, &msg, MSG_DONTWAIT);
-        if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                break;
-            }
-            if (errno == EINTR) {
-                continue;
-            }
-            link_on_read(h, true, false, false);
-            close(t->fd);
-            t->fd = -1;
+        const rx_step step = recv_frame(t, h, rx);
+        if (step == rx_step::stop) {
             break;
         }
-        if (n != static_cast<ssize_t>(CAN_MTU) &&
-            n != static_cast<ssize_t>(CANFD_MTU)) {
+        if (step == rx_step::next) {
             continue;
         }
-        const uint64_t kernel_ns = take_control(msg, w.drops, w.overflow_pending);
+        const uint64_t kernel_ns =
+            take_control(rx.msg, w.drops, w.overflow_pending);
+        const uint8_t* raw = rx.raw;
+        const ssize_t n = rx.n;
+        const struct msghdr& msg = rx.msg;
         const int64_t now = now_us(t);
         uint32_t can_id;
         std::memcpy(&can_id, raw, 4);

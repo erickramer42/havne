@@ -21,6 +21,7 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "recording_rows.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 
 namespace fs = std::filesystem;
@@ -35,46 +36,8 @@ const char kFuel[] = "7E8:4103:2.0:8";
 
 /* A scratch folder under TEMP or TMPDIR, removed at the end: one for
  * each test (the name is the test's), a second recording in a subfolder */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-recording-keys");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const char* name = "") const
-    {
-        return (name[0] != '\0' ? path / name : path).generic_u8string();
-    }
-    void write(const char* name, const std::string& text) const
-    {
-        std::error_code ec;
-        fs::create_directories((path / name).parent_path(), ec);
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
-    std::string read(const char* name) const
-    {
-        std::ifstream f(path / name, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-recording-keys") {}
 };
 
 /* events.log with this first line and these header lines, the first of
