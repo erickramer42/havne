@@ -158,38 +158,56 @@ TEST(SessionOperationTest, ARoutineLeaveLetsTheModuleRestart)
 
 TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
 {
-    for (const bool burst : {true, false}) {
-        SCOPED_TRACE(burst ? "a burst held them" : "no burst");
+    struct Row {
+        const char* name;
+        bool burst;
+        size_t unsent; /* the module beside whose 10 01 the adapter drops */
+        const char* line;
+    };
+    constexpr size_t kNone = 3;
+    const Row rows[] = {
+        {"a burst held them", true, kNone, "restarted: 3 of 3 modules beside"},
+        {"no burst", false, kNone, nullptr},
+        {"one 10 01 unsent", true, 1, "restarted: 2 of 2 modules beside"},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
         Bench b;
         b.node.s.kernel.on = true;
         const ecuio_sim_restart& r = b.node.s.boot.restart;
         b.node.s.boot.restart.on = true;
         b.beside.resize(3);
         b.filters = 2;
+        if (row.unsent != kNone) {
+            b.beside[row.unsent].unsent = [](const Bytes& q) {
+                return q == kWake;
+            };
+        }
         ASSERT_NO_FATAL_FAILURE(
-            b.start(made_of(3, kRoutineThenModules, "routine", burst)));
+            b.start(made_of(3, kRoutineThenModules, "routine", row.burst)));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         ASSERT_EQ(r.restarts, 1u);
-        for (const Beside& m : b.beside) {
+        for (size_t i = 0; i < b.beside.size(); ++i) {
+            const Beside& m = b.beside[i];
             EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake),
-                      burst ? 1 : 0)
+                      row.burst ? 1 : 0)
                 << "one 10 01 each, only to a module a burst held";
-            if (burst) {
+            if (row.burst && i != row.unsent) {
                 EXPECT_GE(m.default_us, r.back_us)
                     << "a 10 01 at the restart, not before";
             }
         }
-        if (burst) {
+        if (row.burst && row.unsent == kNone) {
             EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
                 << "the run's module ran alone past the vehicle's 2.5 s";
         }
-        EXPECT_EQ(joined(closing_lines(b.s))
-                          .find("10 01  restarted: 3 of 3 modules beside "
-                                "answered in") != std::string::npos,
-                  burst)
-            << joined(closing_lines(b.s));
+        const std::string lines = joined(closing_lines(b.s));
+        EXPECT_EQ(lines.find(row.line != nullptr ? row.line : "restarted:") !=
+                      std::string::npos,
+                  row.line != nullptr)
+            << lines;
     }
 }
 
@@ -351,28 +369,51 @@ TEST(SessionOperationTest, ARoutineWithNoAnswerIsFollowedByTheLeave)
 
 TEST(SessionOperationTest, OneDroppedPollIsNoRestart)
 {
-    Bench b;
-    b.node.s.kernel.on = true;
-    ecuio_sim_restart& r = b.node.s.boot.restart;
-    r.on = true;
-    r.never = true;
-    r.short_us = 1000 * kMs;
-    b.beside.resize(1);
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(made_of(1, kRoutineThenModules, "routine")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(r.short_restarts, 1u) << "the first poll sent it the short way";
-    size_t dropped = 0;
-    for (const int64_t at : wakes_after_routine(b)) {
-        dropped += ecuio_sim_restart_gone(r, at) ? 1u : 0u;
+    struct Row {
+        const char* name;
+        int64_t down_ms; /* the short way's silence from the first poll */
+        size_t unsent;   /* the poll after the routine the adapter drops */
+        size_t dropped;  /* sent polls the silence leaves unanswered */
+    };
+    constexpr size_t kNone = 99;
+    const Row rows[] = {
+        {"one unanswered poll", 600, kNone, 1},
+        {"two unanswered, an unsent one between", 1700, 2, 2},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        b.node.s.kernel.on = true;
+        ecuio_sim_restart& r = b.node.s.boot.restart;
+        r.on = true;
+        r.never = true;
+        r.short_us = 1000 * kMs;
+        r.short_down_us = row.down_ms * kMs;
+        b.beside.resize(1);
+        b.unsent = [&b, &row](const Bytes& q) {
+            return q == kWake && wakes_after_routine(b).size() == row.unsent &&
+                   routine_at(b) < b.sent.size();
+        };
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(1, kRoutineThenModules, "routine")));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(r.short_restarts, 1u)
+            << "the first poll sent it the short way";
+        const std::vector<int64_t> wakes = wakes_after_routine(b);
+        size_t dropped = 0;
+        for (size_t i = 0; i < wakes.size(); ++i) {
+            dropped += i != row.unsent && ecuio_sim_restart_gone(r, wakes[i])
+                           ? 1u
+                           : 0u;
+        }
+        EXPECT_EQ(dropped, row.dropped);
+        EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+        EXPECT_NE(joined(closing_lines(b.s)).find("polls: it didn't restart"),
+                  std::string::npos)
+            << joined(closing_lines(b.s));
     }
-    EXPECT_EQ(dropped, 1u);
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
-    EXPECT_NE(joined(closing_lines(b.s)).find("polls: it didn't restart"),
-              std::string::npos)
-        << joined(closing_lines(b.s));
 }
 
 TEST(SessionOperationTest, ARoutineLeavesModuleThatStaysGoneNeverCameBack)

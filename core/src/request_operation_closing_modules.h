@@ -76,8 +76,7 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
             ++d.polls;
             d.answers = static_cast<uint8_t>(d.answers + (heard ? 1 : 0));
         }
-        d.missed = heard ? uint8_t{0}
-                         : static_cast<uint8_t>(d.missed + (missed ? 1 : 0));
+        d.missed = missed ? static_cast<uint8_t>(d.missed + 1) : uint8_t{0};
         d.gone = d.gone || d.missed >= kClosingGonePolls;
         d.back = heard && (d.gone || !o.left_by_routine);
         d.canceled_up =
@@ -93,6 +92,7 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     } else if (a == closing_ask::read) {
         closing_read(o, d, r, now_us);
     } else if (a == closing_ask::beside) {
+        d.returned_asked = r.end != ecuio_talk_end::unsent;
         d.returned_heard = r.end == ecuio_talk_end::answered;
         d.up = d.up || r.end == ecuio_talk_end::answered ||
                r.end == ecuio_talk_end::refused;
@@ -449,7 +449,7 @@ inline void closing_return_line(ecuio_session_t* s, const session_run& o,
     unsigned asked = 0;
     unsigned heard = 0;
     for (uint32_t m = 0; m < e->chan_count; ++m) {
-        asked += o.mods[m].returned ? 1u : 0u;
+        asked += o.mods[m].returned_asked ? 1u : 0u;
         heard += o.mods[m].returned_heard ? 1u : 0u;
     }
     if (asked == 0) {

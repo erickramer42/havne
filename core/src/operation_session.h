@@ -138,6 +138,7 @@ struct module_closing {
     bool gone = false;
     bool canceled_up = false;
     bool returned = false;
+    bool returned_asked = false;
     bool returned_heard = false;
     uint8_t missed = 0;
     uint8_t polls = 0;

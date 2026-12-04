@@ -2980,7 +2980,8 @@ So:
 - **Back means gone, then back.** After a routine leave the run's module
   is asked `10 01` every 0.5 s, first 0.5 s after the routine's answer,
   and is back only at an answer that follows two unanswered polls in a
-  row: one lost poll is no restart, and the third dump's module dropped
+  row (an unsent poll ends the row, as an answer does): one lost poll is
+  no restart, and the third dump's module dropped
   exactly one. One that never drops out by the ceiling didn't restart:
   its line is `run closing  <rx>  10 01  answered <n> of <m> polls: it
   didn't restart` (`<m>` the polls that went out, an unsent one not
@@ -3016,7 +3017,8 @@ So:
   once the run's module is back (its answer after the polls it
   left unanswered), each module beside is asked one physical `10 01`
   at once, in module order, ahead of the next poll; one line says it: `run closing  <rx>  10 01  restarted: <n> of
-  <m> modules beside answered in <ms> ms`. Nothing goes to them before
+  <m> modules beside answered in <ms> ms` (`<m>` those whose `10 01` was
+  sent, not one left unopened or unsent). Nothing goes to them before
   that answer, so none is back in default while the run's module is
   silent (the 2026-12-01 fault). Physical, as the second dump's
   `10 01`s to each module beside were answered on the wire; a functional
