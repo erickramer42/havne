@@ -10,6 +10,7 @@ POLL_SLACK_S = 0.05
 ANSWER_S = 0.15
 GONE_FROM_S = 1.5
 GONE_POLLS = 2
+RETURN_S = 2.5
 
 
 def frames_of(lines):
@@ -39,6 +40,19 @@ def messages_of(frames):
                 out.append((start, can_id, bytes(got[:size])))
                 del open_[can_id]
     return out
+
+
+def beside_back(msgs, rx, routine_at, back, before):
+    late = []
+    for can_id in sorted(set(before) - {rx}):
+        woke = [m[0] for m in msgs if m[1] == can_id - 8 and m[2] == b"\x10\x01" and m[0] > routine_at]
+        answers = [m[0] for m in msgs if m[1] == can_id and m[2][:2] == b"\x50\x01"]
+        back_at = [r for w in woke if w >= back for r in answers if w < r <= w + ANSWER_S]
+        if any(w < back for w in woke):
+            late.append("%X woken before the restart" % can_id)
+        elif not back_at or back_at[0] - back > RETURN_S:
+            late.append("%X not back within %.1f s" % (can_id, RETURN_S))
+    return not late, "; ".join(late) if late else "every module beside back within %.1f s" % RETURN_S
 
 
 def judge(lines, rx, closing=None):
@@ -101,6 +115,8 @@ def judge(lines, rx, closing=None):
     for t, can_id, data in msgs:
         if data[:2] == b"\x59\x02":
             (before if t < routine[0] else after)[can_id] = data
+    if back is not None:
+        result("beside", *beside_back(msgs, rx, routine[0], back, before))
     for can_id in sorted(before):
         data = after.get(can_id)
         codes = [] if data is None else [data[i:i + 3].hex().upper() for i in range(3, len(data) - 3, 4)]
@@ -127,7 +143,7 @@ def sf(t, can_id, data):
     return frame(t, can_id, ("%02X" % len(data)) + data.hex().upper())
 
 
-def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0, kernel=False):
+def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0, kernel=False, beside_s=0.1):
     lines = [sf(0.0, 0x7E0, b"\x19\x02\xaf"), sf(0.01, 0x7E8, b"\x59\x02\xff"),
              sf(0.02, 0x600, b"\x19\x02\xaf"), sf(0.03, 0x608, b"\x59\x02\xff")]
     if kernel:
@@ -142,7 +158,10 @@ def capture(keep_s=6.0, first_poll_s=0.5, gone=(2.0, 8.0), codes=b"", rpm=0, ker
         if not gone[0] <= t - 10.0 < gone[1]:
             lines.append(sf(t + 0.004, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"))
         t += 0.5
-    after = b"\x59\x02\xff" + codes
+    if beside_s is not None:
+        woke = 10.0 + gone[1] + beside_s
+        lines += [sf(woke, 0x600, b"\x10\x01"), sf(woke + 0.004, 0x608, b"\x50\x01\x00\x32\x01\xf4")]
+    after =b"\x59\x02\xff" + codes
     lines += [sf(21.0, 0x7E0, b"\x19\x02\xaf"), sf(21.01, 0x7E8, b"\x59\x02\xff"),
               sf(21.02, 0x600, b"\x19\x02\xaf")]
     if len(after) <= 7:
@@ -172,6 +191,9 @@ def selftest():
         ("a code left", capture(codes=b"\xc4\x01\x00\x09"), ["codes 608"]),
         ("two codes left", capture(codes=b"\xc4\x01\x00\x09\xc1\x00\x00\x09"), ["codes 608"]),
         ("an engine start", capture(rpm=700), ["engine"]),
+        ("a module beside left to S3", capture(beside_s=None), ["beside"]),
+        ("a module beside back 3 s after the restart", capture(beside_s=3.0), ["beside"]),
+        ("a module beside woken during the restart", capture(beside_s=-3.0), ["beside"]),
         ("a kernel's start routine ahead of the closing one", capture(kernel=True), []),
         ("a kernel read's keep-alive up to the closing routine",
          capture(kernel=True, keep_s=0.001), ["keep-alive"]),
@@ -213,7 +235,9 @@ def main(argv):
                     "--routine's two bytes. The list: the last functional 3E 80 at least 5 s "
                     "before that routine, one 10 01 every "
                     "0.5 s and none within 0.5 s of the routine's answer, the module unanswered "
-                    "for polls from about 2 s after the routine and then back, no code after "
+                    "for polls from about 2 s after the routine and then back, every other "
+                    "module read before the run answering a 10 01 within 2.5 s of that return "
+                    "and asked none before it, no code after "
                     "the run on any module whose codes were read before it, no engine start.")
     sub = p.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="judge a candump -L log; exit 1 on any FAIL")
