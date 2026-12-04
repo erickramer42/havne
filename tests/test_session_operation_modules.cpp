@@ -363,9 +363,8 @@ TEST(SessionOperationTest, TheClosingWaitsForEachModuleWithTheSettleAsCeiling)
         const Beside& m = b.beside[0];
         EXPECT_EQ(line_of(closing_lines(b.s), "608"), row.line)
             << row.silent_ms << " " << row.settle_ms;
-        EXPECT_EQ(b.beside_live_in_silence(),
-                  row.own_silent_ms > 16000 || row.cancel_ms != 0)
-            << row.own_silent_ms << ": a cancel returns them at once";
+        EXPECT_EQ(b.beside_live_in_silence(), row.own_silent_ms > 16000)
+            << row.own_silent_ms;
         if (row.line[0] == '(') {
             EXPECT_EQ(
                 heard_of(m) + v.words,

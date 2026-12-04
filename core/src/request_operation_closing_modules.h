@@ -79,8 +79,6 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
         d.missed = missed ? static_cast<uint8_t>(d.missed + 1) : uint8_t{0};
         d.gone = d.gone || d.missed >= kClosingGonePolls;
         d.back = heard && (d.gone || !o.left_by_routine);
-        d.canceled_up =
-            heard && !d.back && o.cancel.load(std::memory_order_relaxed);
         if (d.back && d.gone && o.left_by_routine &&
             o.closing_restarted_us == 0) {
             o.closing_restarted_us = now_us;
@@ -368,23 +366,18 @@ inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
 }
 
 inline void closing_never_back(ecuio_session_t* s, session_run& o,
-                               const ecuio_request_engine* e, module_closing& d,
-                               bool ceiling)
+                               const ecuio_request_engine* e, module_closing& d)
 {
     if (o.left_by_routine && d.up && !d.gone) {
-        const bool canceled = !ceiling && d.canceled_up;
-        o.closing_unrestarted = o.closing_unrestarted || !canceled;
-        o.closing_unconfirmed = o.closing_unconfirmed || canceled;
+        o.closing_unrestarted = true;
         d.back = true;
         closing_step c;
         std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
         c.len = sizeof kClosingWake;
         char what[80];
-        std::snprintf(what, sizeof what, "answered %u of %u polls: %s",
-                      static_cast<unsigned>(d.answers),
-                      static_cast<unsigned>(d.polls),
-                      canceled ? "restart not confirmed (canceled)"
-                               : "it didn't restart");
+        std::snprintf(
+            what, sizeof what, "answered %u of %u polls: it didn't restart",
+            static_cast<unsigned>(d.answers), static_cast<unsigned>(d.polls));
         log_closing_at(s, c, module_rx_of(s, o.channel), what);
         return;
     }
@@ -408,14 +401,13 @@ inline bool closing_wake(ecuio_session_t* s, session_run& o,
             continue;
         }
         const bool polled = closing_wakes(o, m);
-        const bool past =
-            ceiling || (cancel && (!polled || d.back || d.canceled_up));
+        const bool past = ceiling || (cancel && (!polled || d.back));
         if (d.at == closing_next::woken && held && polled) {
             d.at = closing_next::wake;
         }
         if (d.at == closing_next::wake && (past || !polled)) {
             if (past && polled && !d.back && !o.closing_silent) {
-                closing_never_back(s, o, e, d, ceiling);
+                closing_never_back(s, o, e, d);
             }
             d.at = past ? closing_next::passive : closing_next::woken;
         }
@@ -459,27 +451,17 @@ inline void closing_return_line(ecuio_session_t* s, const session_run& o,
     std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
     c.len = sizeof kClosingWake;
     char what[80];
-    if (o.closing_restarted_us == 0) {
-        std::snprintf(what, sizeof what,
-                      "canceled: %u of %u modules beside answered", heard,
-                      asked);
-    } else {
-        std::snprintf(
-            what, sizeof what,
-            "restarted: %u of %u modules beside answered in %lld ms", heard,
-            asked,
-            static_cast<long long>((now_us - o.closing_restarted_us) / 1000));
-    }
+    std::snprintf(
+        what, sizeof what,
+        "restarted: %u of %u modules beside answered in %lld ms", heard, asked,
+        static_cast<long long>((now_us - o.closing_restarted_us) / 1000));
     log_closing_at(s, c, module_rx_of(s, o.channel), what);
 }
 
 inline bool closing_return(ecuio_session_t* s, session_run& o,
                            ecuio_request_engine* e, int64_t now_us)
 {
-    const bool canceled =
-        o.cancel.load(std::memory_order_relaxed) && o.closing_left_us != 0;
-    if (o.closing_returned || !o.burst_sent ||
-        (o.closing_restarted_us == 0 && !canceled)) {
+    if (o.closing_restarted_us == 0 || o.closing_returned || !o.burst_sent) {
         return false;
     }
     for (const bool closed : {false, true}) {
@@ -731,11 +713,6 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
                           "the closing: %X didn't restart: turn the ignition "
                           "off and on",
                           static_cast<unsigned>(module_rx_of(s, o.channel)));
-    } else if (o.closing_unconfirmed) {
-        ecuio_append_text(out, cap, at,
-                          "the closing: %X restart not seen (canceled): turn "
-                          "the ignition off and on",
-                          static_cast<unsigned>(module_rx_of(s, o.channel)));
     }
     for (uint32_t k = 0; k < 3; ++k) {
         const char* lead = at == 0 ? "the closing: " : "; ";
@@ -873,7 +850,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         log_closing(s, o, "sent to every module");
         ++o.closing_at;
     }
-    return o.out || closing_hold(s, o, e, now_us);
+    return o.out || closing_hold(s, o, e, now_us) || return_owed(o);
 }
 
 } // namespace ecuio_operation

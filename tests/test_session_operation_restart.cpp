@@ -26,6 +26,8 @@ constexpr uint32_t kMayClear =
 constexpr int64_t kMs = engine_talk_test::kMs;
 const char* const kRoutineThenModules =
     R"([{"request": "31 01 02 00"}, {"request": "14 FF FF FF", "modules": "all"}])";
+const char* const kModulesOnly =
+    R"([{"request": "14 FF FF FF", "modules": "all"}])";
 
 conversation_test::Made made_of(uint32_t beside, const std::string& closing,
                                 const char* leave, bool burst = true)
@@ -281,80 +283,84 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
     EXPECT_FALSE(b.beside[0].lost) << "the read and the clears still go";
 }
 
-TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
+TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideOnlyAtTheRestart)
 {
-    Bench b;
-    b.node.s.kernel.on = true;
-    b.node.s.boot.restart.on = true;
-    b.node.s.boot.restart.never = true;
-    b.beside.resize(1);
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(made_of(1, kRoutineThenModules, "routine")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    for (int i = 0; i < 20000 && wakes_after_routine(b).size() < 3; ++i) {
-        b.pass();
-    }
-    ASSERT_GE(wakes_after_routine(b).size(), 3u);
-    const size_t polled = wakes_after_routine(b).size();
-    const int64_t canceled = b.now;
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    const ecuio_operation::session_run& o = *b.s->operation;
-    for (int i = 0; i < 20000 && !o.mods[o.channel].back &&
-                    b.state().end == ECUIO_OPERATION_END_NONE;
-         ++i) {
-        b.pass();
-    }
-    EXPECT_LT(b.now - canceled, 2 * 500 * kMs) << "not the closing's ceiling";
-    EXPECT_LE(wakes_after_routine(b).size(), polled + 1) << "the next poll";
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
-    EXPECT_NE(std::string(v.words).find(
-                  "the closing: 7E8 restart not seen (canceled): turn the "
-                  "ignition off and on"),
-              std::string::npos)
-        << v.words;
-    EXPECT_NE(joined(closing_lines(b.s))
-                  .find("polls: restart not confirmed (canceled)"),
-              std::string::npos)
-        << joined(closing_lines(b.s));
-}
-
-TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideAfterItsLeave)
-{
-    for (const bool gone : {true, false}) {
-        SCOPED_TRACE(gone ? "canceled while its module is gone"
-                          : "canceled before its module drops out");
+    struct Row {
+        const char* name;
+        const char* leave;
+        bool gone;  /* canceled while the run's module is gone, else at once */
+        bool never; /* the run's module never restarts */
+    };
+    const Row rows[] = {
+        {"canceled before its module drops out", "routine", false, false},
+        {"canceled while its module is gone", "routine", true, false},
+        {"canceled and it never restarts", "routine", false, true},
+        {"a reset leave canceled", "reset", false, false}};
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
         Bench b;
         b.node.s.kernel.on = true;
+        const ecuio_sim_restart& r = b.node.s.boot.restart;
         b.node.s.boot.restart.on = true;
+        b.node.s.boot.restart.never = row.never;
         b.beside.resize(1);
-        ASSERT_NO_FATAL_FAILURE(
-            b.start(made_of(1, kRoutineThenModules, "routine")));
+        const bool routine = std::string(row.leave) == "routine";
+        ASSERT_NO_FATAL_FAILURE(b.start(made_of(
+            1, routine ? kRoutineThenModules : kModulesOnly, row.leave)));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation::session_run& o = *b.s->operation;
-        const auto due = [&o, gone] {
-            return gone ? o.mods[o.channel].gone : o.closing_left_us != 0;
+        const auto due = [&o, &row] {
+            return row.gone ? o.mods[o.channel].gone : o.closing_left_us != 0;
         };
         for (int i = 0; i < 20000 && !due(); ++i) {
             b.pass();
         }
         ASSERT_TRUE(due());
         ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-        const int64_t canceled = b.now;
-        EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
         const Beside& m = b.beside[0];
+        const std::string lines = joined(closing_lines(b.s));
+        EXPECT_FALSE(b.beside_live_in_silence())
+            << "never back in default while the run's module is silent";
+        if (!routine) {
+            EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 0)
+                << "no restart to wait for: they leave by S3";
+            continue;
+        }
+        if (row.never) {
+            EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 0)
+                << "no restart, so no return";
+            EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+            EXPECT_NE(lines.find("polls: it didn't restart"), std::string::npos)
+                << lines;
+            continue;
+        }
+        ASSERT_EQ(r.restarts, 1u);
         const size_t wake = static_cast<size_t>(
             std::find(m.heard.begin(), m.heard.end(), kWake) - m.heard.begin());
-        ASSERT_LT(wake, m.heard.size()) << "a cancel returns them too";
+        ASSERT_LT(wake, m.heard.size()) << "returned at the restart";
         EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 1);
-        EXPECT_LT(m.heard_at[wake] - canceled, 500 * kMs)
-            << "at once, not at a restart seen later";
-        EXPECT_NE(joined(closing_lines(b.s))
-                      .find("10 01  canceled: 1 of 1 modules beside answered"),
+        EXPECT_GE(m.heard_at[wake], r.back_us)
+            << "not while the run's module is silent";
+        EXPECT_NE(lines.find("10 01  restarted: 1 of 1 modules beside"),
                   std::string::npos)
-            << joined(closing_lines(b.s));
+            << lines;
     }
+}
+
+TEST(SessionOperationTest, TheClosingIsNotDoneWhileAReturnIsOwed)
+{
+    const ecuio_operation::plan p;
+    ecuio_operation::session_run o;
+    o.p = &p;
+    ASSERT_TRUE(ecuio_operation::closing_done(o));
+    o.closing_restarted_us = 1;
+    o.burst_sent = true;
+    EXPECT_FALSE(ecuio_operation::closing_done(o))
+        << "a closed module's return still owed holds the run's end";
+    o.closing_returned = true;
+    EXPECT_TRUE(ecuio_operation::closing_done(o));
 }
 
 TEST(SessionOperationTest, TheRestartWordsLeaveRoomForEveryModuleNamed)
@@ -364,23 +370,19 @@ TEST(SessionOperationTest, TheRestartWordsLeaveRoomForEveryModuleNamed)
     b.beside.resize(9);
     ASSERT_NO_FATAL_FAILURE(
         b.start(made_of(9, kRoutineThenModules, "routine")));
-    for (const bool canceled : {false, true}) {
-        SCOPED_TRACE(canceled ? "restart not seen" : "didn't restart");
-        ecuio_operation::session_run o;
-        o.closing_unrestarted = !canceled;
-        o.closing_unconfirmed = canceled;
-        for (uint32_t m = 1; m <= 9; ++m) {
-            o.mods[m].ended = true;
-            o.mods[m].kind = ecuio_operation::closing_kind::unanswered;
-        }
-        char words[sizeof o.view.words];
-        ecuio_operation::closing_summary(b.s, o, words, sizeof words);
-        EXPECT_NE(std::string(words).find("never answered: 608, "),
-                  std::string::npos)
-            << words;
-        EXPECT_NE(std::string(words).find(", 688"), std::string::npos)
-            << "the last module named, not cut: " << words;
+    ecuio_operation::session_run o;
+    o.closing_unrestarted = true;
+    for (uint32_t m = 1; m <= 9; ++m) {
+        o.mods[m].ended = true;
+        o.mods[m].kind = ecuio_operation::closing_kind::unanswered;
     }
+    char words[sizeof o.view.words];
+    ecuio_operation::closing_summary(b.s, o, words, sizeof words);
+    EXPECT_NE(std::string(words).find("never answered: 608, "),
+              std::string::npos)
+        << words;
+    EXPECT_NE(std::string(words).find(", 688"), std::string::npos)
+        << "the last module named, not cut: " << words;
 }
 
 TEST(SessionOperationTest, ACancelSendsTheRoutineWithoutTheS3Wait)

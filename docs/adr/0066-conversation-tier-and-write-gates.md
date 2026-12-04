@@ -2986,18 +2986,18 @@ So:
   its line is `run closing  <rx>  10 01  answered <n> of <m> polls: it
   didn't restart` (`<m>` the polls that went out, an unsent one not
   counted), the end words say "the closing: <rx> didn't restart:
-  turn the ignition off and on", and the run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`.
+  turn the ignition off and on" (short, so the modules named after it
+  fit the view's 160 bytes), and the run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`.
   The read before the clear and the clears still go: the module is up,
   and the read says what the run left. Core judges by the polls alone,
   with no clock; the capture's pass list also asks where the silence
   begins. The wait is the routine leave's own, with or
   without a clear in the closing, and the run's hold stands through it.
-  A cancel ends the wait at the next answered poll, as after a default
-  leave, rather than at the ceiling: the line ends `restart not confirmed
-  (canceled)`, the end words say "the closing: <rx> restart not
-  seen (canceled): turn the ignition off and on" (short, so the modules
-  named after it fit the view's 160 bytes), and the run carries no `ECUIO_OPERATION_CHECK_NOT_RESTARTED`,
-  since nothing showed the module didn't restart.
+  A cancel stops the run's work and sends the routine and the leave at
+  once, then waits for the restart as a whole run does, to the same
+  ceiling: the wait ends on the module's answer after it dropped out,
+  not on a timer, and a module that never drops out by the ceiling
+  didn't restart, canceled or not (owner's decision, 2026-12-04).
 - **No module is held while the run's module restarts.** With a routine
   leave the functional keep-alive ends with the plan's last transfer
   block, before the transfer's exit, and the routine goes no sooner than
@@ -3026,15 +3026,17 @@ So:
   `10 01`s to each module beside were answered on the wire; a functional
   `10 01` is unproven there. No clock decides it: a module that never
   drops out or the ceiling sends none, and the modules beside leave by
-  S3 as before. A cancel returns them too, at once once the run's
-  leave went out (its routine, or the `10 01` or reset sent instead),
-  without waiting to see the restart: it stops the run's work, but the
-  engine module sets codes when the modules beside stay silent more
-  than about 2.5 s after its restart, and a cancel must never leave
-  those behind. Its line reads `run closing  <rx>  10 01  canceled:
-  <n> of <m> modules beside answered`. The open modules go first; each
+  S3 as before. A cancel returns them at the restart too, never
+  before (owner's decision, 2026-12-04): the engine module sets codes
+  when the modules beside stay silent more than about 2.5 s after its
+  restart, so a cancel must still return them, but one returned while
+  it is silent is the 2026-12-01 note's fault (the modules beside back
+  in default, monitoring a silent powertrain, ended two dumps with
+  chassis and engine codes no clear took). A default or reset leave has
+  no restart to wait for, so its modules beside, whole run or canceled,
+  leave by S3. The open modules go first; each
   closed one goes as its visit opens, and a visit never holds back the
-  run's module's polls. Only a run whose burst's `10 82` went out sends
+  run's module's polls; the run doesn't end while a return is owed. Only a run whose burst's `10 82` went out sends
   them: with no burst, no session of theirs is the run's to end (a
   declared or a conversation's, its unlock included). For the same
   reason a module beside that the engine holds in its own declared or

@@ -73,10 +73,15 @@ constexpr uint8_t kClosingClearsMost = 3;
 constexpr uint8_t kClosingGonePolls = 2;
 constexpr uint8_t kClosingCleanReads = 2;
 
+inline bool return_owed(const session_run& o)
+{
+    return o.closing_restarted_us != 0 && o.burst_sent && !o.closing_returned;
+}
+
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !o.closing_out &&
+           !return_owed(o) && !o.closing_out &&
            (o.p->closing_hold_ms == 0 || o.closing_hold_done) &&
            (!o.left_by_routine || o.closing_woken);
 }

@@ -136,7 +136,6 @@ struct module_closing {
     bool back = false;
     bool up = false;
     bool gone = false;
-    bool canceled_up = false;
     bool returned = false;
     bool returned_asked = false;
     bool returned_heard = false;
@@ -224,7 +223,6 @@ struct session_run {
     bool closing_looked = false;
     bool closing_silent = false;
     bool closing_unrestarted = false;
-    bool closing_unconfirmed = false;
     bool closing_returned = false;
     bool closing_burst = false;
     bool burst_sent = false; /* the 10 82 written, not only queued */
