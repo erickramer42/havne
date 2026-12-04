@@ -213,11 +213,6 @@ ecuio_status_t recovery_image_judged(const session_run& o,
     if (by != recovery_by::other) {
         return ECUIO_OK;
     }
-    if (o.src.journal_file) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the file the journal names has changed since the "
-                      "flash: name the file to recover the module with");
-    }
     *matched = false;
     return o.restore && !o.src.raw ? copy_is_the_modules(o.src.ids, m, matched)
                                    : ECUIO_OK;
@@ -264,6 +259,12 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
                                      h.path.c_str(), true, true, src);
     st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
     src->journal_file = true;
+    if (st == ECUIO_OK &&
+        src->name != (h.restore.empty() ? h.own : h.restore)) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the file the journal names has changed since the "
+                      "flash: name the file to recover the module with");
+    }
     return st;
 }
 

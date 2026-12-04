@@ -1,6 +1,7 @@
 #ifndef ECUIO_REQUEST_FLASH_H
 #define ECUIO_REQUEST_FLASH_H
 
+#include "recovery_open.h"
 #include "request_operation_steps.h"
 
 namespace ecuio_operation {
@@ -135,26 +136,26 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     ecuio_module_recovery_t& r = s->recovery[o.channel];
     const uint32_t operation = o.operation;
-    const bool back = o.recover && !written && !o.f.floor;
-    const ecuio_operation::journal_record& was = o.recover_before;
+    if (o.recover && !written && !o.f.floor) {
+        ecuio_recovery_fill(r, o.recover_before);
+        r.operation = operation;
+        r.attempts = o.attempts;
+        return;
+    }
     r = ecuio_module_recovery_t{};
     r.operation = operation;
     r.attempts = o.attempts;
-    r.sectors = static_cast<uint16_t>(back ? was.head.sectors.size()
-                                           : o.journal_sectors);
-    r.flags =
-        back ? ecuio_operation::journal_flags(was.head) : o.recovery_flags;
-    std::snprintf(r.image, sizeof r.image, "%s",
-                  back ? ecuio_operation::journal_image(was.head).c_str()
-                       : o.recovery_image.c_str());
+    r.sectors = static_cast<uint16_t>(o.journal_sectors);
+    r.flags = o.recovery_flags;
+    std::snprintf(r.image, sizeof r.image, "%s", o.recovery_image.c_str());
     if (written) {
         r.state = ECUIO_RECOVERY_RECOVERED;
         r.sectors_written = r.sectors;
         return;
     }
     r.state = ECUIO_RECOVERY_NEEDED;
-    r.sectors_written = static_cast<uint16_t>(
-        back ? was.mark.written : o.journal_base + o.f.done_sectors);
+    r.sectors_written =
+        static_cast<uint16_t>(o.journal_base + o.f.done_sectors);
     std::snprintf(r.words, sizeof r.words, "%s",
                   "a flash of this module didn't finish: recover it before "
                   "it runs");

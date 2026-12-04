@@ -246,3 +246,30 @@ TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(b.region(kCode, 2 * kSector), other);
 }
+
+TEST(SessionRecoveryTest, TheJournalsFileIsHeldToTheSha256ItNames)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    j.head.restore = std::string(64, 'a');
+    put_journal(b, j.head, j.mark);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "its images are the journal's, its SHA-256 isn't";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the file the journal names has changed since the flash: "
+                 "name the file to recover the module with");
+}

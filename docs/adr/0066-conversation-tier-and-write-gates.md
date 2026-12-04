@@ -3128,7 +3128,8 @@ through every later start. It is bound to no car.
   Until the mark before its first erase, a recovery leaves the journal
   as it found it with the attempt counted: one that ends before its
   floor (an unlock refused, an erase refused, a cancel or a close) still
-  names the file that failed and how far it got.
+  names the file that failed and how far it got, and its report says
+  what a connect's would, `ECUIO_RECOVERY_FILE_AT_HAND` aside.
 - **What guards the file picked:** the plugin and the plan are the
   journal's; a raw file holds the plan's ranges exactly; a copy is this
   module's and this plugin's, verifies, and is refused when a hardware id

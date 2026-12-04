@@ -56,14 +56,12 @@ uint32_t at_hand(const ecuio_session* s,
 
 } // namespace
 
-void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
-                           const ecuio_operation::journal_record& j) noexcept
+void ecuio_recovery_fill(ecuio_module_recovery_t& r,
+                         const ecuio_operation::journal_record& j) noexcept
 {
-    ecuio_module_recovery_t& r = s->recovery[c];
     r = ecuio_module_recovery_t{};
     r.state = ECUIO_RECOVERY_NEEDED;
     r.attempts = j.head.recoveries;
-    r.operation = plan_index(s, j.head.operation, j.head.rx);
     r.sectors = static_cast<uint16_t>(j.head.sectors.size());
     r.sectors_written = static_cast<uint16_t>(j.mark.written);
     const bool nothing = j.mark.erased == 0;
@@ -73,6 +71,14 @@ void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
                   ecuio_operation::journal_image(j.head).c_str());
     std::memcpy(r.words, nothing ? kNothingErasedWords : kNeededWords,
                 nothing ? sizeof kNothingErasedWords : sizeof kNeededWords);
+}
+
+void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
+                           const ecuio_operation::journal_record& j) noexcept
+{
+    ecuio_module_recovery_t& r = s->recovery[c];
+    ecuio_recovery_fill(r, j);
+    r.operation = plan_index(s, j.head.operation, j.head.rx);
 }
 
 void ecuio_recovery_open(ecuio_session* s) noexcept

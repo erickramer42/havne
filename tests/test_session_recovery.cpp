@@ -395,7 +395,8 @@ CASE_ROW(recovery_writes,
          another_file_ended_before_its_floor_leaves_the_journal_as_it_was,
          no_fixture)
 {
-    const ecuio_operation::journal_record j = silent_record();
+    ecuio_operation::journal_record j = silent_record();
+    j.mark.erased = 0;
     Bytes other = image_two_sectors();
     other[kSector] ^= 0xFF;
     for (const bool locked : {true, false}) {
@@ -405,6 +406,8 @@ CASE_ROW(recovery_writes,
         faults.erase = !locked;
         Bench b;
         ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, faults));
+        const ecuio_module_recovery_t at_connect = recovery_of(b);
+        ASSERT_NE(at_connect.flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
         ASSERT_EQ(restore(b, raw_of(b, other), nullptr,
                           kFlags | ECUIO_OPERATION_RECOVER |
                               ECUIO_OPERATION_RAW_IMAGE),
@@ -424,7 +427,9 @@ CASE_ROW(recovery_writes,
         EXPECT_EQ(now.mark.written, j.mark.written) << at;
         EXPECT_EQ(now.head.recoveries, j.head.recoveries + 1) << at;
         const ecuio_module_recovery_t r = recovery_of(b);
-        EXPECT_EQ(r.flags & ECUIO_RECOVERY_RESTORE, 0u) << at;
+        EXPECT_EQ(r.flags, at_connect.flags & ~ECUIO_RECOVERY_FILE_AT_HAND)
+            << at << ": the connect's report, the start's check aside";
+        EXPECT_STREQ(r.words, at_connect.words) << at;
         EXPECT_EQ(r.sectors_written, j.mark.written) << at;
     }
 }
