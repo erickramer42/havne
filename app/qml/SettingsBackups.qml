@@ -111,6 +111,8 @@ ColumnLayout {
                     text: qsTr("Export…")
                     onClicked: {
                         root.exporting = copyRow.modelData.name
+                        exportDialog.selectedFile = exportDialog.currentFolder.toString().replace(/\/$/, "")
+                                                    + "/" + copyRow.modelData.name + ".havnedump"
                         exportDialog.open()
                     }
                 }

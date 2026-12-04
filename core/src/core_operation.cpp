@@ -397,6 +397,8 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.gate.store(ecuio_operation::kGateOpen);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
+    o.word_again = o.word_late = false;
+    o.word_wait_us = 0;
     o.closing_at = 0;
     o.closing_out = o.closing_aside = o.closing_stopped = false;
     o.closing_held = false;

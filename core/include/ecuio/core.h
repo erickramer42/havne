@@ -1705,6 +1705,8 @@ ecuio_status_t ecuio_session_security_store(
  *     left (above 0); or the module's identity is still being read,
  *     *out_wait_ms 0;
  *   ECUIO_ERR_LOAD_FAILED: the store can't save the mark, in its words;
+ *   ECUIO_ERR_IN_USE with words: a run is armed or runs in the session,
+ *     or the module was left part-written;
  *   ECUIO_ERR_SESSION_CLOSED, ECUIO_ERR_OUT_OF_MEMORY.
  * out_wait_ms may be NULL. How the attempt ended is the report's. A
  * close after the seed was asked and before the key's answer leaves the
