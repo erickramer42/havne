@@ -1,5 +1,5 @@
 // File/layer: tests/qml/DashEditSideKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
+// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtQuick
 import QtTest

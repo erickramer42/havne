@@ -9,11 +9,6 @@ Item {
 
     DashEditMainKit {}
     DashEditCellsKit {}
-    DashEditColorKit {}
-    DashEditGestureKit {}
-    DashEditLayoutKit {}
     DashEditPanelKit {}
     DashEditPlugpagesKit {}
-    DashEditSideKit {}
-    DashEditUndoKit {}
 }

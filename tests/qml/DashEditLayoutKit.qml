@@ -1,5 +1,5 @@
 // File/layer: tests/qml/DashEditLayoutKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
+// Testing: QML: QmlTest.dashedit_undo (tst_dashedit_undo.qml; test_qml)
 
 import QtCore
 import QtQuick

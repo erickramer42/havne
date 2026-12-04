@@ -410,10 +410,10 @@ from a kit file (`RecordingsKit.qml` for `tst_recordings*.qml`, and the
 dashboard, dashboardbook, driveview, chartlayout, liveview and settings
 kits), is one case for each file, such as `QmlTest.recordings_export`; the
 kit's name never starts with `tst_`. A theme with many files shares one
-process: `tst_dashedit.qml` and `tst_phone.qml` hold only the `TestCase`s of
-`DashEdit*Kit.qml` and `Phone*Kit.qml` (each derives from the base kit), so one
-engine runs them all and `QmlTest.dashedit` and `QmlTest.phone` are one case
-each. Each case
+process: `tst_dashedit.qml`, `tst_dashedit_gesture.qml`, `tst_dashedit_undo.qml`
+and `tst_phone.qml` hold only the `TestCase`s of `DashEdit*Kit.qml` and
+`Phone*Kit.qml` (each derives from the base kit), so one engine runs each
+group and a group stays under ctest's 180 s timeout on a CI runner. Each case
 carries its measured seconds as a ctest `COST`, so a tree with no
 cost history starts the long ones first. A new file is picked up at the
 next configure.
