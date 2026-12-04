@@ -1,2 +1,2 @@
-QmlTest.dashboard_pages  2026-12-08  row724
-QmlTest.phone_connect  2026-12-08  row724
+QmlTest.dashboard_pages  2026-12-08  v091-qml-flakes
+QmlTest.phone_connect  2026-12-08  v091-qml-flakes

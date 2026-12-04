@@ -259,7 +259,7 @@ provenance over every file.
   `scripts/verify.sh`'s.
 - **`windows`: stage, check and zip:** `packaging/windows/stage.ps1`,
   which also runs locally against a built tree
-  (`pwsh packaging/windows/stage.ps1 -Version X.Y.Z-local -OutDir Testing/dist`).
+  (`pwsh packaging/windows/stage.ps1 -Version X.Y.Z-local -OutDir dist`).
   It copies the deployed app without its `.pdb`, `.lib`, `.exp` and
   `.ilk` files, adds the x64 CRT from Visual Studio's redistributable folder
   (found with `vswhere`; windeployqt runs with `--no-compiler-runtime`),
@@ -446,7 +446,7 @@ once:
 5. **A local signing** with the real key, before any tag: a Release
    tree built with the Android kit (as in [mobile-build.md](mobile-build.md), with
    `-DCMAKE_BUILD_TYPE=Release`), then
-   `HAVNE_KEYSTORE=havne-release.p12 ANDROID_SDK_ROOT=<sdk> packaging/android/sign-apk.sh <tree>/app/android-build/build/outputs/apk/release/android-build-release-unsigned.apk X.Y.Z-local Testing/dist`.
+   `HAVNE_KEYSTORE=havne-release.p12 ANDROID_SDK_ROOT=<sdk> packaging/android/sign-apk.sh <tree>/app/android-build/build/outputs/apk/release/android-build-release-unsigned.apk X.Y.Z-local dist`.
 
 Keep the keystore and its password in two places off the development
 machine, a password manager and an offline copy. A lost key can't be

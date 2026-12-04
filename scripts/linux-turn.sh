@@ -1,28 +1,34 @@
 #!/bin/bash
-# Scoped runs and mutant loops on the Linux host (local, never
-# committed): the second queue beside verify-turn.sh, so the Windows test
-# lock is kept for full verifies. Run it from the lane's worktree.
-#
-#   linux-turn.sh [--core] [--target t1,t2] [ctest args...]
-#       e.g.  linux-turn.sh -R '^QmlTest\.'      linux-turn.sh --target test_bridge -R '^BridgeTest\.'
-#
-# Each branch has its own tree on the host (~/src/lane-<branch>), synced from
-# this worktree (uncommitted changes included) by the linux skill, which
-# copies a changed file in at the host's time and under the host's lock, so the
-# build never misses it; builds and tests run one at a time there (flock).
-# GCC and Qt 6.12, the QML tests offscreen with CI's DejaVu widths
-# (~/havne-ci-fonts.conf). Not a verify: no MSVC, J2534, surrogate or
-# cross-arch. A J2534, surrogate or fake-DLL change runs its scoped tests
-# on Windows.
+usage() {
+    cat <<'EOF'
+linux-turn.sh: a branch's scoped tests on a Linux host, beside verify-turn.sh's
+Windows queue. Run it from the branch's worktree.
+
+  linux-turn.sh [--core] [--target t1,t2] [--print] [ctest args...]
+      e.g. linux-turn.sh -R '^QmlTest\.'
+           linux-turn.sh --target test_bridge -R '^BridgeTest\.'
+
+HAVNE_LINUX_HOST names the host (user@host). HAVNE_LINUX_SYNC names a command
+that, given `sync`, copies the worktree to HAVNE_WSL_SRC on HAVNE_LINUX_HOST
+under HAVNE_SYNC_LOCK. Each branch has its own tree there (~/src/lane-<branch>);
+one build and test run at a time on the host (flock). HAVNE_LINUX_QT names
+the host's Qt kit (default ~/Qt/6.12.0/gcc_64); ~/havne-ci-fonts.conf, when
+the host has it, gives the QML tests CI's font widths. --print prints the
+remote script and runs nothing. Not a verify: no MSVC, J2534, surrogate or
+cross-arch.
+EOF
+}
 set -euo pipefail
-HOST=${HAVNE_LINUX_HOST:?}
 what=app
 targets=""
+print=0
 ctest_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
+        -h|--help) usage; exit 0 ;;
         --core) what=core ;;
         --target) targets=${2:-}; shift ;;
+        --print) print=1 ;;
         *) ctest_args+=("$1") ;;
     esac
     shift
@@ -30,25 +36,23 @@ done
 branch=$(git rev-parse --abbrev-ref HEAD)
 lane=lane-${branch//\//-}
 src="\$HOME/src/$lane"
-skill=${HAVNE_LINUX_SYNC:?}
-
-echo "linux-turn: syncing $branch to $HOST:~/src/$lane"
-HAVNE_LINUX_HOST=$HOST HAVNE_WSL_SRC=$src HAVNE_SYNC_LOCK='$HOME/havne-turn.lock' bash "$skill" sync
 
 if [ "$what" = core ]; then
-    dir=build-core; cfg="-DHAVNE_BUILD_CORE_ONLY=ON"
+    dir=build-core
+    cfg="-DHAVNE_BUILD_CORE_ONLY=ON"
 else
-    dir=build; cfg="-DCMAKE_PREFIX_PATH=\$HOME/Qt/6.12.0/gcc_64"
+    dir=build
+    cfg="-DCMAKE_PREFIX_PATH=${HAVNE_LINUX_QT:-\$HOME/Qt/6.12.0/gcc_64}"
 fi
 build="cmake --build $dir -j 6"
 if [ -n "$targets" ]; then
     for t in ${targets//,/ }; do build="$build --target $t"; done
 fi
 quoted=""
-for a in "${ctest_args[@]}"; do quoted="$quoted $(printf '%q' "$a")"; done
+for a in "${ctest_args[@]+"${ctest_args[@]}"}"; do quoted="$quoted $(printf '%q' "$a")"; done
 
-# The remote script: configure once, build, test, under one lock for the machine
-ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" bash -l <<EOF
+remote() {
+    cat <<EOF
 set -e
 cd $src
 exec 9> \$HOME/havne-turn.lock
@@ -61,12 +65,21 @@ start=\$SECONDS
 [ -f $dir/CMakeCache.txt ] || cmake -S . -B $dir -G Ninja -DCMAKE_BUILD_TYPE=Release $cfg > $dir-configure.log 2>&1 || { tail -n 20 $dir-configure.log; exit 2; }
 $build > $dir/turn-build.log 2>&1 || { grep -E 'error|FAILED' $dir/turn-build.log | head -n 30; echo "linux-turn: build failed, log ~/src/$lane/$dir/turn-build.log"; exit 2; }
 echo "linux-turn: built in \$((SECONDS - start)) s"
-export FONTCONFIG_FILE=\$HOME/havne-ci-fonts.conf
+[ ! -f \$HOME/havne-ci-fonts.conf ] || export FONTCONFIG_FILE=\$HOME/havne-ci-fonts.conf
 ctest --test-dir $dir -j 6 --output-on-failure $quoted > $dir/turn-ctest.log 2>&1 && rc=0 || rc=\$?
 grep -E '^[0-9]+% tests passed|The following tests FAILED|^\s+[0-9]+ - |Total Test time' $dir/turn-ctest.log || tail -n 15 $dir/turn-ctest.log
-echo "linux-turn: $lane on $HOST (GCC), ctest exit \$rc in \$((SECONDS - start)) s, log ~/src/$lane/$dir/turn-ctest.log"
-# The login shell's ~/.bash_logout ends on a failed test, which set -e
-# would turn into exit 1
+echo "linux-turn: $lane, ctest exit \$rc in \$((SECONDS - start)) s, log ~/src/$lane/$dir/turn-ctest.log"
 set +e
 exit \$rc
 EOF
+}
+
+if [ "$print" = 1 ]; then
+    remote
+    exit 0
+fi
+host=${HAVNE_LINUX_HOST:?linux-turn: set HAVNE_LINUX_HOST (user@host)}
+sync=${HAVNE_LINUX_SYNC:?linux-turn: set HAVNE_LINUX_SYNC (the command that copies the worktree to the host)}
+echo "linux-turn: syncing $branch to $host:~/src/$lane"
+HAVNE_LINUX_HOST=$host HAVNE_WSL_SRC=$src HAVNE_SYNC_LOCK='$HOME/havne-turn.lock' bash "$sync" sync
+remote | ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" bash -l

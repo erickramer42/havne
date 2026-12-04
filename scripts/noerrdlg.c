@@ -1,21 +1,11 @@
-/* Runs a program with Windows hard-error and crash dialogs suppressed, so a
- * load failure (0xc0000142, missing DLL) ends the program with its exit code.
- * Usage: noerrdlg.exe <program> [args...]
- * Build: bash Testing/tools/build.sh  (cl /nologo /O2 /W4 noerrdlg.c /Fe:noerrdlg.exe)
- */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Appends one argument quoted by the MSVC argv rules */
+/* trap: quote every argument; Git Bash globs a bare one holding ( | or * and drops its backslashes */
 static void put_arg(wchar_t *out, size_t *n, const wchar_t *a)
 {
-    int quote = 1; /* always: Git Bash globs an unquoted argument holding ( | or * and drops its backslashes */
-    if (!quote) {
-        for (; *a; ++a) out[(*n)++] = *a;
-        return;
-    }
     out[(*n)++] = L'"';
     for (;; ++a) {
         size_t bs = 0;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/coverage.sh: line coverage of the first-party C++ (core/,
 # surrogate/, app/) over the whole ctest suite, Windows only. One summary
-# line per step, as in verify.sh; logs and reports go to Testing/coverage/.
+# line per step, as in verify.sh; logs and reports go to
+# `scripts/out_dirs.sh log coverage`.
 #
 # Usage: scripts/coverage.sh [--tests-only] [--no-devices] [--part <gtest|k/n>] [-R <ctest regex>]
 #
@@ -12,7 +13,7 @@
 #   coverage    each gtest binary run whole, then ctest for the other cases
 #               (scripts, QML), under OpenCppCoverage with --cover_children,
 #               so every test process and the x64 surrogate child it spawns
-#               count. Report: Testing/coverage/cobertura.xml (repo-relative
+#               count. Report: cobertura.xml there (repo-relative
 #               paths, one entry per file; CI uploads it to Codecov); logs
 #               cover-<binary>.log and cover-ctest.log. Failing tests are
 #               listed but don't stop the report: the build is unoptimized
@@ -27,9 +28,8 @@
 # configured with, from its CMakeCache.txt).
 set -u
 cd "$(dirname "$0")/.." || exit 2
-LOGDIR=Testing/coverage
+LOGDIR=$(bash scripts/out_dirs.sh log coverage) || exit 2
 TREE=build-coverage
-mkdir -p "$LOGDIR"
 
 tests_only=0
 devices=1
@@ -164,7 +164,6 @@ for t in json.load(sys.stdin)["tests"]:
         local exe=$1 name abs
         name=$(basename "$exe" .exe)
         abs=$PWD
-        LOGDIR=$abs/$LOGDIR
         # a setup that fails must still leave a failing rc, never none
         echo 1 > "$LOGDIR/rc-$name"
         mkdir -p "$LOGDIR/work-$name" && cd "$LOGDIR/work-$name" || return 1
