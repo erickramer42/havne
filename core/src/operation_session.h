@@ -79,7 +79,8 @@ enum class closing_ask : uint8_t {
     before,
     after,
     caused,
-    reread
+    reread,
+    check
 };
 
 enum class closing_next : uint8_t {
@@ -106,23 +107,33 @@ constexpr uint32_t kCausedMost = 64;
 
 enum class codes_stage : uint8_t { off, before, live, after, done };
 
-enum class codes_next : uint8_t { before, live, after, clear, read, done };
+enum class codes_next : uint8_t { before, live, after, clear, check, read, done };
+
+enum class codes_clear : uint8_t {
+    none,
+    whole,
+    busy,
+    unanswered,
+    unsent,
+    refused,
+    withdrawn
+};
 
 struct module_codes {
     codes_next at = codes_next::before;
+    codes_clear clear = codes_clear::none;
     bool before_read = false;
     bool before_more = false;
-    bool whole = false;
-    bool whole_due = false;
     uint8_t before_n = 0;
     uint8_t asks = 0;
     uint8_t clears = 0;
-    uint8_t caused_at = 0;
     uint8_t first = 0;
     uint8_t count = 0;
-    uint8_t pdu[4] = {};
+    uint8_t after_n = 0;
     uint32_t before[kCodesKept] = {};
+    uint32_t after[kCodesKept] = {};
     int64_t due_us = 0;
+    int64_t read_us = 0;
 };
 
 struct module_closing {
@@ -225,11 +236,15 @@ struct session_run {
     bool got_read = false;
     uint8_t got_found = 0;
     uint32_t got_codes[kCodesKept] = {};
+    uint8_t got_status[kCodesKept] = {};
     module_closing mods[ECUIO_MAX_CHANNELS];
-    bool may_clear = false;
+    bool clear_caused = false;
     bool codes_own_silent = false;
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
+    uint32_t codes_over = 0;
+    bool codes_unkept = false;
+    uint8_t codes_first = 0;
     uint32_t codes_checks = 0;
     int64_t codes_from_us = 0;
     module_codes cmods[ECUIO_MAX_CHANNELS];

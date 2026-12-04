@@ -1,5 +1,5 @@
 // File/layer: app/qml/SettingsConsents.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.consent, QmlTest.phone* (test_qml)
 // The plugins whose code talks to the car, each with its consent, and the
 // consents given, each with Withdraw (ADR-0066): one part of SettingsPage's
 // Signals page. Nothing shows until a plugin talks or a consent is kept

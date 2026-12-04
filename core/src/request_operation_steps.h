@@ -258,6 +258,15 @@ inline void publish(ecuio_session_t* s, session_run& o)
     v.kmh = static_cast<uint16_t>(o.k.kmh);
 }
 
+inline void record_envelope(ecuio_session_t* s, const session_run& o)
+{
+    ecuio_record_envelope(s->record_link.get(), o.p->rx_id,
+                          o.v.has ? o.v.mv : 0u,
+                          o.k.has_rpm ? static_cast<int32_t>(o.k.rpm) : -1,
+                          o.k.has_kmh ? static_cast<int32_t>(o.k.kmh) : -1,
+                          checks_of(o));
+}
+
 /* A recording's operation line for the run's start (end NONE) or end */
 inline void record_line(ecuio_session_t* s, const session_run& o, uint32_t end)
 {
@@ -269,6 +278,9 @@ inline void record_line(ecuio_session_t* s, const session_run& o, uint32_t end)
 inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
                     const char* words, int64_t now_us)
 {
+    if (o.codes_checks != 0) {
+        record_envelope(s, o);
+    }
     record_line(s, o, end);
     ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
     if (b != nullptr) {
@@ -724,8 +736,7 @@ inline void log_envelope(ecuio_session_t* s, const session_run& o)
     const int32_t rpm = o.k.has_rpm ? static_cast<int32_t>(o.k.rpm) : -1;
     const int32_t kmh = o.k.has_kmh ? static_cast<int32_t>(o.k.kmh) : -1;
     const int64_t mv = o.v.has ? int64_t{o.v.mv} : -1;
-    ecuio_record_envelope(s->record_link.get(), o.p->rx_id,
-                          mv < 0 ? 0u : o.v.mv, rpm, kmh, checks);
+    record_envelope(s, o);
     char* line = log_slot(s);
     if (line == nullptr) {
         return;

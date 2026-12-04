@@ -8,6 +8,7 @@ from collections import namedtuple
 from . import _ecuio as e
 from ._core import check, lib, text, utf8
 from .errors import Error
+from .lookup import dtc_format_uds
 
 OperationState = namedtuple("OperationState", "generation operation phase end reading step "
                             "nrc bytes_done bytes_total differ_offset name words volts_mv "
@@ -15,6 +16,15 @@ OperationState = namedtuple("OperationState", "generation operation phase end re
 OperationState.__doc__ = ("A run as it stands: phase and end in words (\"writing\", "
                           "\"written\"; end \"none\" while it runs), name the saved copy's, "
                           "words why it ended, checks the ECUIO_OPERATION_CHECK_* bits")
+
+OperationCode = namedtuple("OperationCode",
+                           "rx_id code outcome module_cleared status clear_unknown")
+OperationCode.__doc__ = ("A code the run caused, or one a module held before its whole "
+                         "clear: code as \"U0121-87\" (None for a module not read after "
+                         "or not judged), outcome \"cleared\", \"left\", \"no_consent\", "
+                         "\"not_read_after\", \"not_judged\" or \"stored\", status the "
+                         "code's status byte, clear_unknown True when a clear may have "
+                         "gone out and no read after it settled whether")
 
 Recovery = namedtuple("Recovery", "rx_id state flags attempts operation sectors "
                       "sectors_written words image")
@@ -30,6 +40,12 @@ def _words(prefix):
 
 _PHASES = _words("ECUIO_OPERATION_PHASE_")
 _ENDS = _words("ECUIO_OPERATION_END_")
+_CODE_OUTCOMES = {e.ECUIO_OPERATION_CODE_CLEARED: "cleared",
+                  e.ECUIO_OPERATION_CODE_LEFT: "left",
+                  e.ECUIO_OPERATION_CODE_NO_CONSENT: "no_consent",
+                  e.ECUIO_OPERATION_CODE_SILENT_AFTER: "not_read_after",
+                  e.ECUIO_OPERATION_CODE_NOT_JUDGED: "not_judged",
+                  e.ECUIO_OPERATION_CODE_STORED: "stored"}
 _PAST_FLOOR_WORDS = ("past the point of no return: the write runs to its end; recover the "
                      "module if it fails")
 _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "needed",
@@ -37,11 +53,12 @@ _RECOVERY_STATES = {e.ECUIO_RECOVERY_NONE: "none", e.ECUIO_RECOVERY_NEEDED: "nee
                     e.ECUIO_RECOVERY_RECOVERED: "recovered"}
 
 
-def _flags(parked, battery_support, may_unlock, may_clear):
+def _flags(parked, battery_support, may_unlock, may_clear, clear_caused):
     return ((e.ECUIO_OPERATION_PARKED if parked else 0) |
             (e.ECUIO_OPERATION_BATTERY_SUPPORT if battery_support else 0) |
             (e.ECUIO_OPERATION_MAY_UNLOCK if may_unlock else 0) |
-            (e.ECUIO_OPERATION_MAY_CLEAR if may_clear else 0))
+            (e.ECUIO_OPERATION_MAY_CLEAR if may_clear else 0) |
+            (e.ECUIO_OPERATION_MAY_CLEAR_CAUSED if clear_caused else 0))
 
 
 def _own_file_words(path):
@@ -73,6 +90,28 @@ class Operation:
                               s.bytes_total, s.differ_offset, text(s.name), text(s.words),
                               s.volts_mv, s.volts_min_mv, s.checks, s.waiting_ms, s.rpm,
                               s.kmh, s.sectors, s.sectors_done)
+
+    def codes(self):
+        """The codes the last run caused, as OperationCode, once it has ended"""
+        s = e.ecuio_operation_state_t()
+        s.struct_size = ctypes.sizeof(s)
+        check(lib.ecuio_session_get_operation(self._session._handle(), ctypes.byref(s)),
+              "ecuio_session_get_operation")
+        out = []
+        for i in range(s.codes):
+            c = e.ecuio_operation_code_t()
+            c.struct_size = ctypes.sizeof(c)
+            check(lib.ecuio_session_get_operation_code(self._session._handle(), i,
+                                                       ctypes.byref(c)),
+                  "ecuio_session_get_operation_code")
+            outcome = _CODE_OUTCOMES.get(c.outcome, str(c.outcome))
+            code = (None if outcome in ("not_read_after", "not_judged")
+                    else dtc_format_uds(c.dtc))
+            out.append(OperationCode(c.rx, code, outcome,
+                                     bool(c.flags & e.ECUIO_OPERATION_CODE_MODULE_CLEARED),
+                                     c.status,
+                                     bool(c.flags & e.ECUIO_OPERATION_CODE_CLEAR_UNKNOWN)))
+        return out
 
     def wait(self, timeout_s=None, poll_s=0.05):
         """The state once the run has ended; TimeoutError past timeout_s"""
@@ -141,21 +180,27 @@ class _Run:
                 os.environ.get("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")
 
     def dump(self, plan, folder, *, parked=False, battery_support=False, may_unlock=False,
-             may_clear=False):
-        """Starts a dump plan into folder; returns its Operation"""
-        q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear))
+             may_clear=False, clear_caused=False):
+        """Starts a dump plan into folder; returns its Operation. clear_caused=True
+        allows clearing whole each module where the run set a code, once its
+        codes are recorded: every stored code and freeze frame goes and its
+        emissions readiness monitors start over (flash, restore and recover
+        take it too)"""
+        q = self._request(plan, _flags(parked, battery_support, may_unlock, may_clear,
+                                       clear_caused))
         check(lib.ecuio_session_operation_start(self._handle(), ctypes.byref(q),
                                                 utf8(os.fspath(folder))),
               "ecuio_session_operation_start")
         return Operation(self)
 
     def flash(self, plan, folder, copy=None, *, own_restore=None, parked=False,
-              battery_support=False, may_unlock=False, may_clear=False):
+              battery_support=False, may_unlock=False, may_clear=False,
+              clear_caused=False):
         """Starts a flash plan: copy names the folder's copy that covers it;
         own_restore=True confirms the person holds their own restore, or
         names that file by its path: on a car link a UserWarning says what a
         stopped flash then needs, once core has accepted the start"""
-        flags = _flags(parked, battery_support, may_unlock, may_clear)
+        flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
         if isinstance(own_restore, (str, os.PathLike)):
@@ -186,18 +231,21 @@ class _Run:
         return Operation(self)
 
     def restore(self, plan, folder, image, *, raw=False, current=None, parked=False,
-                battery_support=False, may_unlock=False, may_clear=False):
+                battery_support=False, may_unlock=False, may_clear=False,
+                clear_caused=False):
         """Starts a restore of image (a copy's name in folder; with raw=True a
         file's path); current names a copy whose equal sectors are kept"""
         return self._restore(plan, folder, image, raw, current,
-                             _flags(parked, battery_support, may_unlock, may_clear))
+                             _flags(parked, battery_support, may_unlock, may_clear,
+                                    clear_caused))
 
     def recover(self, plan, folder, image=None, *, raw=False, parked=False,
-                battery_support=False, may_unlock=False, may_clear=False):
+                battery_support=False, may_unlock=False, may_clear=False,
+                clear_caused=False):
         """Starts the recovery of a held module: with no image the flash's
         images again, else the copy (or with raw=True the file) its journal
         pinned"""
-        flags = (_flags(parked, battery_support, may_unlock, may_clear) |
+        flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER)
         if image is not None:
             return self._restore(plan, folder, image, raw, None, flags)

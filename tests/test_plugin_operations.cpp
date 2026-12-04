@@ -804,15 +804,10 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
         uint32_t confirm = 0xA5A5A5A5u;
         EXPECT_EQ(ecuio_plugin_operation_confirm(q.get(), 0, &confirm),
                   ECUIO_OK);
-        const uint32_t clears = ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
-                                ECUIO_CONFIRM_CLEAR_MODULES;
-        const uint32_t given =
-            row.confirm |
-            ((row.confirm & clears) != 0 ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u);
-        EXPECT_EQ(confirm, given) << (row.closing ? row.closing : "none");
+        EXPECT_EQ(confirm, row.confirm) << (row.closing ? row.closing : "none");
         EXPECT_EQ(ecuio_plugin_operation_confirm(q.get(), 1, &confirm),
                   ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_EQ(confirm, given) << "out untouched";
+        EXPECT_EQ(confirm, row.confirm) << "out untouched";
     }
     const std::string plan = "operation 'dump-calibration''s ";
     op.extra = R"(, "closing_settle_ms": 1000)";

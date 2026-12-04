@@ -139,10 +139,17 @@ void check_notes(const ecuio_signal_file_t* f, uint32_t parts)
         n.struct_size = sizeof n;
         check(ecuio_signal_file_note(f, i, &n) == ECUIO_OK);
         check(n.kind >= ECUIO_NOTE_REPLACED_BY_ADDRESS &&
-              n.kind <= ECUIO_NOTE_SIGNAL_LEFT_OUT);
+              n.kind <= ECUIO_NOTE_SESSION_STANDARD);
         check(n.part < parts);
         check(n.other_part < parts || n.other_part == ECUIO_SIGNAL_PART_NONE);
         check(n.def < defs || n.def == UINT32_MAX);
+        if (n.kind == ECUIO_NOTE_SESSION_OVERRULED ||
+            n.kind == ECUIO_NOTE_SESSION_STANDARD) {
+            const bool overruled = n.kind == ECUIO_NOTE_SESSION_OVERRULED;
+            check(n.def == UINT32_MAX);
+            check(overruled ? n.other_part < parts && n.other_part != n.part
+                            : n.other_part == ECUIO_SIGNAL_PART_NONE);
+        }
         /* Beside obd2's def, which is no part's; any other kind names none */
         if (n.kind == ECUIO_NOTE_BESIDE_BASE) {
             check(n.base_def < defs && n.def < defs && n.def != n.base_def);
@@ -174,10 +181,11 @@ void check_merged(const ecuio_signal_file_t* f,
     check(ecuio_validate_signal_set(set, nullptr) == ECUIO_VALIDATE_OK);
     /* obd2's modules come first, whole or alone; alone, no obd2 def */
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    check(!(base || modules) ||
-          (set->channel_count >= obd2->channel_count &&
-           memcmp(set->channels, obd2->channels,
-                  obd2->channel_count * sizeof *set->channels) == 0));
+    check(!(base || modules) || set->channel_count >= obd2->channel_count);
+    for (uint32_t i = 0; (base || modules) && i < obd2->channel_count; ++i) {
+        check(set->channels[i].rx_id == obd2->channels[i].rx_id &&
+              set->channels[i].tx_id == obd2->channels[i].tx_id);
+    }
     check(!modules || ecuio_signal_file_extends(f)[0] == '\0');
     check_keys(f, count, base, modules);
     check_notes(f, count);

@@ -23,14 +23,9 @@ if(BUILD_TESTING OR NOT HAVNE_BUILD_CORE_ONLY)
         "-DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF.")
 endif()
 
-set(_ecuio_fuzzers fuzz_decode_signal fuzz_validate_set fuzz_uds_query
-    fuzz_elm327_reply fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics
-    fuzz_isotp fuzz_vin fuzz_dtc fuzz_sim fuzz_elm327_emulator
-    fuzz_recording fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file
-    fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export
-    fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module
-    fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation
-    fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation)
+file(GLOB _ecuio_fuzz_sources CONFIGURE_DEPENDS RELATIVE
+     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/fuzz_*.cpp)
+string(REPLACE ".cpp" "" _ecuio_fuzzers "${_ecuio_fuzz_sources}")
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND
    NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
@@ -108,6 +103,8 @@ else()
         "${CMAKE_CXX_COMPILER_ID}. AppleClang ships no libFuzzer, and "
         "clang-cl links through link.exe. See fuzz/README.md.")
 endif()
+
+add_custom_target(fuzzers DEPENDS ${_ecuio_fuzzers})
 
 # fuzz_request_bus answers as the fakes' ECU (tests/fake_ecu.h, header-only)
 if(TARGET fuzz_request_bus)

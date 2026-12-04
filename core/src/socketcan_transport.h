@@ -17,10 +17,12 @@
 
 #include "host_clock.h"
 #include "isotp.h"
+#include "link_health.h"
 #include "request_engine.h"
 #include "session.h"
 #include "socketcan_wire.h"
 
+#include <linux/can.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -98,6 +100,21 @@ void request_worker(ecuio_socketcan_transport* t);
 /* The message's kernel stamp, and the receive queue's drop count */
 uint64_t take_control(struct msghdr& msg, uint32_t& drops,
                       bool& overflow_pending);
+
+struct socketcan_rx {
+    alignas(struct canfd_frame) uint8_t raw[CANFD_MTU];
+    alignas(
+        struct cmsghdr) uint8_t control[CMSG_SPACE(sizeof(struct timespec)) +
+                                        CMSG_SPACE(sizeof(uint32_t))];
+    struct iovec iov;
+    struct msghdr msg;
+    ssize_t n = 0;
+};
+
+enum class rx_step { frame, next, stop };
+
+rx_step recv_frame(ecuio_socketcan_transport* t, link_health& h,
+                   socketcan_rx& rx);
 
 } // namespace ecuio_socketcan
 
