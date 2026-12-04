@@ -333,6 +333,11 @@ TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
         b.passes(4);
         EXPECT_EQ(ecuio_bound_channel_of(b.s, 0)->box.posted.load(), 1u)
             << row.what << ": the retries settle once, under one mark";
+        uint32_t wait_ms = 0;
+        const ecuio_status_t again = ecuio_session_security_unlock(
+            b.s, 0, 0x01, conversation_of(b.s).generation, &wait_ms);
+        EXPECT_TRUE(again == ECUIO_OK || again == ECUIO_ERR_TOO_SOON)
+            << row.what << ": " << ecuio_last_error_detail();
         EXPECT_EQ(conversation_of(b.s).failed, row.flip != 0 ? 1u : 0u)
             << row.what;
         if (row.end != ECUIO_OPERATION_END_SAVED) {

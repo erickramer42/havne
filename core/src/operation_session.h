@@ -182,6 +182,8 @@ struct session_run {
     int64_t volts_at_us = 0;
     uint32_t volts_step = 0;
     bool checking = false;
+    bool word_again = false;
+    bool word_late = false;
     uint32_t talk_at = 0;    /* the channel the run's talk is offered on */
     bool out = false;        /* that channel's talk is the run's */
     bool fed = false;        /* its answer reached the machine with its frame */
@@ -236,6 +238,7 @@ struct session_run {
     int64_t quiet_next_us = 0;
     int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
     int64_t pause_until_us = 0;
+    int64_t word_wait_us = 0;
     int64_t pending_us = 0;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;
