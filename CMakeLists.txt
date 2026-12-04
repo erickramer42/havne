@@ -287,7 +287,9 @@ while(_app_qtfree_todo)
         endif()
         if(_app_libs MATCHES "Qt[0-9]*::")
             message(FATAL_ERROR
-                "${_app_target} must not link Qt (${_app_prop}: ${_app_libs})")
+                "${_app_target} links Qt (${_app_prop}: ${_app_libs}): core, havne-cli and "
+                "the surrogate stay Qt-free; move the Qt-facing code into app/ and hand it "
+                "what it needs through the C ABI (core/include/ecuio)")
         endif()
         list(APPEND _app_qtfree_todo ${_app_libs})
     endforeach()
