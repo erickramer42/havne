@@ -152,6 +152,9 @@ jobs:
       own_cross: ${{ steps.scope.outputs.own_cross }}
       own_fuzz: ${{ steps.scope.outputs.own_fuzz }}
       own_packages: ${{ steps.scope.outputs.own_packages }}
+      own_load: ${{ steps.scope.outputs.own_load }}
+      tidy: ${{ steps.scope.outputs.tidy }}
+      build: ${{ steps.scope.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,10 +173,13 @@ jobs:
           REF: ${{ github.ref }}
           ALL: ${{ inputs.all }}
           SMOKE: ${{ inputs.ios_smoke || inputs.smoke_only }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') }}
         run: |
           docs_only=false
           core=yes
-          own=$'own_cross=no\nown_fuzz=no\nown_packages=no'
+          tidy=yes
+          build=yes
+          own=$'own_cross=no\nown_fuzz=no\nown_packages=no\nown_load=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
           case "$EVENT" in
@@ -198,20 +204,26 @@ jobs:
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
-              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes'
+              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes\nown_load=yes'
               echo "$own"
             fi
-            if [ "$EVENT" = workflow_dispatch ] && [ "$docs_only" = false ]; then
+            if [ "$EVENT" != push ] && [ "$docs_only" = false ]; then
               judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) || judged='core=yes'
               echo "$judged"
               core=$(sed -n 's/^core=//p' <<< "$judged")
-              [ "$core" = no ] || core=yes
+              tidy=$(sed -n 's/^tidy=//p' <<< "$judged")
+              build=$(sed -n 's/^build=//p' <<< "$judged")
+              [ "$core" = no ] && [ "$FULL_LABEL" != true ] || core=yes
+              [ "$tidy" = no ] || tidy=yes
+              [ "$build" = no ] || build=yes
             fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "$own" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
+          echo "tidy=$tidy" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Refuse a snprintf return added to an offset in core and cli
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
@@ -258,6 +270,11 @@ jobs:
             echo "::error::the tree breaks a source rule; each finding's fix line says what to do"
             exit 1
           fi
+
+      - name: Refuse a new source file past 1,000 lines or a listed one that grew
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+        shell: bash
+        run: python3 -I scripts/filelength_check.py
 
   core-and-tests:
     needs: scope
@@ -748,7 +765,7 @@ jobs:
   # .github/clang-tidy-requirements.txt, bumped by hand.
   clang-tidy:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.tidy != 'no' }}
     runs-on: windows-latest
     timeout-minutes: 40
     # actions: read lists and downloads the result caches of earlier runs
@@ -861,9 +878,9 @@ jobs:
           if-no-files-found: ignore
 
   win-build:
-    name: win-build (${{ matrix.shard }}/4)
+    name: win-build (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' }}
     runs-on: windows-latest
     timeout-minutes: 60
     # actions: read lists and downloads main's seed artifact; actions: write
@@ -873,14 +890,16 @@ jobs:
       actions: write
     env:
       CTEST_PARALLEL_LEVEL: '8'
-    # Four runners, each with its own build, run a quarter of ctest's cases
+    # Four runners on main (two on a pull request or a topic branch's run,
+    # where each runner's setup and build is a larger share of the job), each
+    # with its own build, run an equal share of ctest's cases
     # (scripts/ctest_shard.py deals them out by their cost in
-    # scripts/ctest_costs.txt: every case once across the four); the first
+    # scripts/ctest_costs.txt: every case once across the runners); the first
     # alone saves the caches. The load test runs in win-load
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1,2,3,4]' || '[1,2]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1114,22 +1133,22 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-win-${{ matrix.shard }}-${{ github.run_id }}
-          restore-keys: ctest-cost-win-${{ matrix.shard }}-
+          key: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
         shell: bash
         run: |
           python -I scripts/ctest_shard.py selftest
-          python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} 4 build/shard-cases.txt
+          python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} ${{ strategy.job-total }} build/shard-cases.txt
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-win-${{ matrix.shard }}-${{ github.run_id }}
+          key: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
 
   # The load test (bench_bridge --load) in a runner of its own, beside
   # win-build's shards: it builds only bench_bridge, with the same Qt, the
@@ -1139,7 +1158,7 @@ jobs:
   win-load:
     name: win-load
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf') || contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.own_load == 'yes') }}
     runs-on: windows-latest
     timeout-minutes: 30
     # actions: read lists and downloads main's seed artifact
@@ -1780,9 +1799,9 @@ jobs:
             -R "$REPEAT_REGEX" --repeat "until-fail:$REPEAT_COUNT"
 
   linux-build:
-    name: linux-build (${{ matrix.shard }}/2)
+    name: linux-build (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -1794,11 +1813,13 @@ jobs:
     # vcan0), so this job builds none of their programs. Two runners,
     # each with its own build, run alternate halves of the Qt tests
     # (-I k,,2); the first runs the probes and the load test, the second
-    # the Python package's vcan0 cases
+    # the Python package's vcan0 cases. On a pull request or a topic branch's
+    # run one runner does all of it, the Qt tests whole and vcan0 up
+    # throughout, since a second runner's setup costs more than it saves
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1,2]' || '[1]') }}
     # actions: read lists and downloads main's seed artifact; actions: write
     # deletes this branch's older cache entries
     permissions:
@@ -1960,7 +1981,7 @@ jobs:
       # frames (the mock's 16-byte telemetry), whatever the kernel's
       # default; it's set before the link goes up, as vcan requires
       - name: Bring up vcan0
-        if: matrix.shard == 2
+        if: matrix.shard == 2 || strategy.job-total == 1
         run: |
           sudo modprobe vcan
           sudo modprobe can-isotp
@@ -1973,15 +1994,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
-          restore-keys: ctest-cost-linux-${{ matrix.shard }}-
+          key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-
       - name: Run the Qt tests
-        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt ${{ strategy.job-total == 2 && format('-I {0},,2', matrix.shard) || '' }}
       # The Python package's SocketCAN cases, which no other job has both
       # pytest and vcan0 for. ECUIO_VCAN_REQUIRED and ECUIO_PYTEST_REQUIRED:
       # they fail rather than skip without vcan0 or pytest
       - name: Run the Python package's vcan0 cases
-        if: matrix.shard == 2
+        if: matrix.shard == 2 || strategy.job-total == 1
         env:
           ECUIO_VCAN_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
@@ -1993,7 +2014,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
+          key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
       # Core's probes fire in a running program (ADR-0034 section 4): bpftrace
       # attaches to havne-cli's and counts a mock:// stream's
       - name: USDT probes under bpftrace
