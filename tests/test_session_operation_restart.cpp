@@ -182,6 +182,45 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
     EXPECT_FALSE(b.beside[0].lost) << "the read and the clears still go";
 }
 
+TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.node.s.boot.restart.on = true;
+    b.node.s.boot.restart.never = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, kRoutineThenModules, "routine")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    for (int i = 0; i < 20000 && wakes_after_routine(b).size() < 3; ++i) {
+        b.pass();
+    }
+    ASSERT_GE(wakes_after_routine(b).size(), 3u);
+    const size_t polled = wakes_after_routine(b).size();
+    const int64_t canceled = b.now;
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation::session_run& o = *b.s->operation;
+    for (int i = 0; i < 20000 && !o.mods[o.channel].back &&
+                    b.state().end == ECUIO_OPERATION_END_NONE;
+         ++i) {
+        b.pass();
+    }
+    EXPECT_LT(b.now - canceled, 2 * 500 * kMs) << "not the closing's ceiling";
+    EXPECT_LE(wakes_after_routine(b).size(), polled + 1) << "the next poll";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
+    EXPECT_NE(std::string(v.words).find(
+                  "the closing: 7E8 restart not confirmed (canceled): turn "
+                  "the ignition off and on, then read the codes"),
+              std::string::npos)
+        << v.words;
+    EXPECT_NE(joined(closing_lines(b.s))
+                  .find("polls: restart not confirmed (canceled)"),
+              std::string::npos)
+        << joined(closing_lines(b.s));
+}
+
 TEST(SessionOperationTest, NoModuleIsHeldWhileTheRunsModuleRestarts)
 {
     Bench b;

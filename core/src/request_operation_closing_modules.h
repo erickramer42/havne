@@ -78,6 +78,8 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
                          : static_cast<uint8_t>(d.missed + (missed ? 1 : 0));
         d.gone = d.gone || d.missed >= kClosingGonePolls;
         d.back = heard && (d.gone || !o.left_by_routine);
+        d.canceled_up =
+            heard && !d.back && o.cancel.load(std::memory_order_relaxed);
         d.at = d.back ? closing_next::woken : closing_next::wake;
         d.due_us = now_us + kClosingAgainUs;
     } else if (a == closing_ask::clear) {
@@ -356,18 +358,23 @@ inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
 }
 
 inline void closing_never_back(ecuio_session_t* s, session_run& o,
-                               const ecuio_request_engine* e, module_closing& d)
+                               const ecuio_request_engine* e, module_closing& d,
+                               bool ceiling)
 {
     if (o.left_by_routine && d.up && !d.gone) {
-        o.closing_unrestarted = true;
+        const bool canceled = !ceiling && d.canceled_up;
+        o.closing_unrestarted = o.closing_unrestarted || !canceled;
+        o.closing_unconfirmed = o.closing_unconfirmed || canceled;
         d.back = true;
         closing_step c;
         std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
         c.len = sizeof kClosingWake;
-        char what[64];
-        std::snprintf(
-            what, sizeof what, "answered %u of %u polls: it didn't restart",
-            static_cast<unsigned>(d.answers), static_cast<unsigned>(d.polls));
+        char what[80];
+        std::snprintf(what, sizeof what, "answered %u of %u polls: %s",
+                      static_cast<unsigned>(d.answers),
+                      static_cast<unsigned>(d.polls),
+                      canceled ? "restart not confirmed (canceled)"
+                               : "it didn't restart");
         log_closing_at(s, c, module_rx_of(s, o.channel), what);
         return;
     }
@@ -391,13 +398,14 @@ inline bool closing_wake(ecuio_session_t* s, session_run& o,
             continue;
         }
         const bool polled = closing_wakes(o, m);
-        const bool past = ceiling || (cancel && (!polled || d.back));
+        const bool past =
+            ceiling || (cancel && (!polled || d.back || d.canceled_up));
         if (d.at == closing_next::woken && held && polled) {
             d.at = closing_next::wake;
         }
         if (d.at == closing_next::wake && (past || !polled)) {
             if (past && polled && !d.back && !o.closing_silent) {
-                closing_never_back(s, o, e, d);
+                closing_never_back(s, o, e, d, ceiling);
             }
             d.at = past ? closing_next::passive : closing_next::woken;
         }
@@ -646,6 +654,11 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
                           "the closing: %X never dropped out, so it didn't "
                           "restart: turn the ignition off and on, then read "
                           "the codes",
+                          static_cast<unsigned>(module_rx_of(s, o.channel)));
+    } else if (o.closing_unconfirmed) {
+        ecuio_append_text(out, cap, at,
+                          "the closing: %X restart not confirmed (canceled): "
+                          "turn the ignition off and on, then read the codes",
                           static_cast<unsigned>(module_rx_of(s, o.channel)));
     }
     for (uint32_t k = 0; k < 3; ++k) {

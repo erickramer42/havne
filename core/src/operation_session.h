@@ -135,6 +135,7 @@ struct module_closing {
     bool back = false;
     bool up = false;
     bool gone = false;
+    bool canceled_up = false;
     uint8_t missed = 0;
     uint8_t polls = 0;
     uint8_t answers = 0;
@@ -216,6 +217,7 @@ struct session_run {
     bool closing_looked = false;
     bool closing_silent = false;
     bool closing_unrestarted = false;
+    bool closing_unconfirmed = false;
     bool closing_burst = false;
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;

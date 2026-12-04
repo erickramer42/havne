@@ -2991,6 +2991,12 @@ So:
   with no clock; the capture's pass list also asks where the silence
   begins. The wait is the routine leave's own, with or
   without a clear in the closing, and the run's hold stands through it.
+  A cancel ends the wait at the next answered poll, as after a default
+  leave, rather than at the ceiling: the line ends `restart not confirmed
+  (canceled)`, the end words say "the closing: <rx> restart not
+  confirmed (canceled): turn the ignition off and on, then read the
+  codes", and the run carries no `ECUIO_OPERATION_CHECK_NOT_RESTARTED`,
+  since nothing showed the module didn't restart.
 - **No module is held while the run's module restarts.** With a routine
   leave the functional keep-alive ends with the plan's last transfer
   block, before the transfer's exit, and the routine goes no sooner than
