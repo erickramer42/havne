@@ -204,17 +204,8 @@ jobs:
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
 
-  test-size:
-    needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
       - name: Refuse a snprintf return added to an offset in core and cli
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
         run: |
           python3 -P scripts/append_text_check.py selftest
@@ -227,6 +218,7 @@ jobs:
           fi
 
       - name: Refuse test cases or test lines over main's merge base
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
         env:
           ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
@@ -245,15 +237,8 @@ jobs:
             exit "$status"
           fi
 
-  source-rules:
-    needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - name: Refuse includes, names, file writes and calls outside the source rules
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
         shell: bash
         run: |
           status=0
@@ -372,8 +357,13 @@ jobs:
         env:
           ECUIO_SCHEMA_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
+          EVENT: ${{ github.event_name }}
         run: |
-          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error
+          only=()
+          if [ "$EVENT" = pull_request ]; then
+            only=(-R '^(PythonTest|SchemaFixturesTest|SchemaKeysTest|WheelTest|ProbeNotesTest)\.')
+          fi
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error "${only[@]}"
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -711,21 +701,14 @@ jobs:
   # --qt). clang-tidy is the hash-pinned wheel in
   # .github/clang-tidy-requirements.txt, bumped by hand.
   clang-tidy:
-    name: clang-tidy (${{ matrix.shard }}/3)
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     # actions: read lists and downloads the result caches of earlier runs
     permissions:
       contents: read
       actions: read
-    # Three runners each check a third of the files (round robin by name,
-    # scripts/tidy.sh's HAVNE_TIDY_SHARD); together they check the whole tree
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -788,7 +771,7 @@ jobs:
               $r = gh api "repos/$repo/actions/runs/$id" | ConvertFrom-Json
               if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo) { continue }
               $tmp = "$env:RUNNER_TEMP\tidy-dl"
-              gh run download $id -R $repo -n tidy-cache-1 -n tidy-cache-2 -n tidy-cache-3 -D $tmp
+              foreach ($k in 1, 2, 3) { gh run download $id -R $repo -n "tidy-cache-$k" -D "$tmp\$k" }
               Get-ChildItem $tmp -Recurse -File -Filter *.log -ErrorAction SilentlyContinue | Move-Item -Destination $dir -Force
               $n = (Get-ChildItem $dir -File | Measure-Object).Count
               if ($n -gt 0) { $tier = "run $id on $($r.head_branch), $n entries"; break }
@@ -802,8 +785,6 @@ jobs:
           exit 0
 
       - name: clang-tidy (core, J2534, surrogate, CLI, app)
-        env:
-          HAVNE_TIDY_SHARD: ${{ matrix.shard }}/3
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
@@ -827,7 +808,7 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tidy-cache-${{ matrix.shard }}
+          name: tidy-cache-1
           path: ${{ runner.temp }}\tidy-cache
           retention-days: 5
           overwrite: true
@@ -846,9 +827,10 @@ jobs:
       actions: write
     env:
       CTEST_PARALLEL_LEVEL: '8'
-    # Four runners, each with its own build, run every fourth case of ctest
-    # (-I k,,4: every case once across the four); the first alone saves the
-    # caches. The load test runs in win-load
+    # Four runners, each with its own build, run a quarter of ctest's cases
+    # (scripts/ctest_shard.py deals them out by their cost in
+    # scripts/ctest_costs.txt: every case once across the four); the first
+    # alone saves the caches. The load test runs in win-load
     strategy:
       fail-fast: false
       matrix:
@@ -1092,7 +1074,10 @@ jobs:
         env:
           ECUIO_PYTEST_REQUIRED: '1'
         shell: bash
-        run: scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
+        run: |
+          python -I scripts/ctest_shard.py selftest
+          python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} 4 build/shard-cases.txt
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -2623,7 +2608,7 @@ jobs:
           if-no-files-found: ignore
 
   ci-result:
-    needs: [scope, test-size, source-rules, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke]
