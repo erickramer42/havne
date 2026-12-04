@@ -516,7 +516,8 @@ ApplicationWindow {
                 Layout.leftMargin: Theme.barGap
                 Layout.rightMargin: Theme.barGap
                 Layout.topMargin: Theme.barGap
-                visible: shown && !root.driving
+                visible: shown
+                canRecover: diagnosticsView.canOperate
                 onRecoverRequested: ecu => root.openRecover(ecu)
             }
 

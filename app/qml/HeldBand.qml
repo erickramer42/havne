@@ -8,6 +8,7 @@ Rectangle {
     id: band
     property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
     readonly property bool shown: held.length > 0
+    property bool canRecover: true
     signal recoverRequested(string ecu)
 
     implicitHeight: row.implicitHeight + 2 * Theme.spacing
@@ -34,6 +35,7 @@ Rectangle {
         ThemedButton {
             objectName: "heldBandRecover"
             compact: true
+            enabled: band.canRecover
             text: qsTr("Recover…")
             onClicked: band.recoverRequested(band.held[0].ecu)
         }

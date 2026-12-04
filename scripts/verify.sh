@@ -389,7 +389,7 @@ build_tree() {
             envf=$tree/msvc-env.sh
             tools=$(cache_value "$tree" CMAKE_CXX_COMPILER | sed -n 's|.*/MSVC/\([^/]*\)/.*|\1|p')
             if ! grep -qF "MSVC/$tools/" "$envf" 2>/dev/null; then
-                scripts/msvc_env.sh "$arch" > "$envf.tmp" && mv "$envf.tmp" "$envf" || exit 1
+                scripts/msvc_env.sh "$arch" > "$envf.tmp" && [ -s "$envf.tmp" ] && mv "$envf.tmp" "$envf" || { rm -f "$envf.tmp"; exit 1; }
             fi
             . "$envf"
             unset _CL_ CL

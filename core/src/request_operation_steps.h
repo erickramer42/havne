@@ -2,6 +2,7 @@
 #define ECUIO_REQUEST_OPERATION_STEPS_H
 
 #include "conversation_bind.h"
+#include "conversation_publish.h"
 #include "host_awake.h"
 #include "operation_session.h"
 #include "recorder.h"
@@ -267,13 +268,20 @@ inline void record_line(ecuio_session_t* s, const session_run& o, uint32_t end)
 
 /* The run's end to the view, and the run back to the caller */
 inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
-                    const char* words)
+                    const char* words, int64_t now_us)
 {
     record_line(s, o, end);
+    ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    if (b != nullptr) {
+        ecuio_conversation_publish(s, *s->talk, *b, now_us);
+    }
     char closing[sizeof o.view.words];
     closing_summary(s, o, closing, sizeof closing);
     char caused[sizeof o.view.words];
     codes_summary(o, caused, sizeof caused);
+    const char* late = o.word_late ? "the unlock never ended: the module "
+                                     "takes no other until it does"
+                                   : "";
     if (o.held_awake) {
         o.held_awake = false;
         (void)ecuio_awake_core_hold(s, false);
@@ -301,7 +309,7 @@ inline void end_run(ecuio_session_t* s, session_run& o, uint32_t end,
             std::memcpy(v.name, o.sink->name(), sizeof v.name);
         }
         size_t at = 0;
-        for (const char* part : {words, static_cast<const char*>(closing),
+        for (const char* part : {words, static_cast<const char*>(closing), late,
                                  static_cast<const char*>(caused)}) {
             if (part[0] != '\0') {
                 ecuio_append_text(v.words, sizeof v.words, at, "%s%s",
@@ -345,6 +353,29 @@ inline void drop_word(ecuio_bound_channel& b, session_run& o)
     r.unlock = ecuio_unlock_state::ended;
     r.nrc = 0;
     ++r.words_ended;
+}
+
+inline bool word_out(ecuio_session_t* s, const session_run& o)
+{
+    const ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel);
+    return b != nullptr && o.marked && o.word_given &&
+           b->conversation.report.words_ended == o.ends_at;
+}
+
+constexpr int64_t kWordLongestUs =
+    2 * ECUIO_ENGINE_PENDING_WAIT_US + ECUIO_KEY_WINDOW_MAX_US;
+
+inline bool word_waits(ecuio_session_t* s, session_run& o, int64_t now_us)
+{
+    if (!word_out(s, o)) {
+        o.word_late = false;
+        return false;
+    }
+    if (o.word_wait_us == 0) {
+        o.word_wait_us = now_us;
+    }
+    o.word_late = now_us - o.word_wait_us >= kWordLongestUs;
+    return !o.word_late;
 }
 
 /* trap: a start right after the end must see the dropped word told */
@@ -502,6 +533,7 @@ inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
     } else if (ecuio_conversation_seed_retried(r) && retry_left(o, now_us) &&
                retry_left(o, seed_again_us(b, o, now_us))) {
         o.word_given = false;
+        o.word_again = true;
         o.pause_until_us = seed_again_us(b, o, now_us);
     } else {
         let_settle(b);
@@ -536,6 +568,10 @@ inline void give_word(ecuio_bound_channel& b, session_run& o, int64_t now_us)
         b.word_taken = o.p->level;
         b.hold_settle = true;
         o.word_given = true;
+        if (o.word_again) {
+            o.word_again = false;
+            b.words_given.fetch_add(1);
+        }
     } else {
         o.word_given = false;
         drop_word(b, o);
@@ -858,12 +894,14 @@ inline void check_step(ecuio_session_t* s, session_run& o,
 inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
+    const bool word = word_waits(s, o, now_us);
     if ((o.own == own_step::none || o.own == own_step::left) &&
-        closing_done(o) && !closing_burst_held(o, now_us) && codes_settled(o)) {
+        closing_done(o) && !closing_burst_held(o, now_us) && !word &&
+        codes_settled(o)) {
         e->operation_hold = false;
         e->closing_quiet = false;
     }
-    if (o.out) {
+    if (o.out || word) {
         return; /* a talk given up is taken first: the slot is left free */
     }
     closing_told(s, o, e, now_us);
@@ -896,7 +934,8 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                 end == ECUIO_OPERATION_END_FILE &&
                         o.sink->state() == sink_state::failed
                     ? o.sink->words()
-                    : words);
+                    : words,
+                now_us);
         return;
     }
     if (!o.closed_sink) {
@@ -909,9 +948,9 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     const sink_state w = o.sink->state();
     if (w == sink_state::saved) {
-        end_run(s, o, ECUIO_OPERATION_END_SAVED, "");
+        end_run(s, o, ECUIO_OPERATION_END_SAVED, "", now_us);
     } else if (w != sink_state::writing) {
-        end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words());
+        end_run(s, o, ECUIO_OPERATION_END_FILE, o.sink->words(), now_us);
     }
 }
 
