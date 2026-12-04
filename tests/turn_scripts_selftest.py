@@ -47,7 +47,7 @@ def turn_checks(bash, tmp):
     out.append(("the lock is dropped", os.path.exists(os.path.join(turn_dir, "verify.lock")), False))
     out.append(("the queue is empty", os.listdir(os.path.join(turn_dir, "verify.queue")), []))
     lock = os.path.join(turn_dir, "verify.lock")
-    os.makedirs(lock)
+    os.makedirs(lock, exist_ok=True)
     with open(os.path.join(lock, "pid"), "w") as f:
         f.write("999999\n")
     rc, _, _ = run(bash, repo, env, turn, "--run", "true")
