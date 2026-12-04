@@ -241,6 +241,8 @@ TEST(DumpFileTest, VerifyChecksItsArgumentsAndStopsWhenAsked)
     EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, name,
                                 ECUIO_DUMP_NAME_MAX - 1),
               ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, name, 0),
+              ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(name, "x") << "untouched";
     EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, nullptr, 0),
               ECUIO_OK)

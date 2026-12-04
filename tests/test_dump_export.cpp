@@ -610,6 +610,11 @@ CASE_ROW(other_call, a_file_brought_back_lands_under_its_own_name, f)
     EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), name,
                                 ECUIO_DUMP_NAME_MAX - 1),
               ECUIO_ERR_INVALID_ARGUMENT);
+    name[0] = 'x';
+    name[1] = '\0';
+    EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), name, 0),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(name, "x") << "untouched";
     EXPECT_EQ(names_in(f.out), std::vector<std::string>{});
     EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), nullptr, 0),
               ECUIO_OK)

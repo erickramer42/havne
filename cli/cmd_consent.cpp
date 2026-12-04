@@ -413,9 +413,10 @@ int find_or_refuse(const cli::ConsentFacts& f, const char* package,
     const bool found =
         ecuio_consent_store_find(store, f.fingerprint, &r) == ECUIO_OK;
     uint32_t why = 0;
-    const bool again =
-        found && ecuio_consent_again(&r, f.set, &why) == ECUIO_OK && why != 0;
-    if (found && !again) {
+    const bool judged =
+        found && ecuio_consent_again(&r, f.set, &why) == ECUIO_OK;
+    const bool again = judged && why != 0;
+    if (judged && !again) {
         g_found_store = store;
         std::memcpy(g_found_print, f.fingerprint, sizeof g_found_print);
         g_found_utc = r.given_utc;
