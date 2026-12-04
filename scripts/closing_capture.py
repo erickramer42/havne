@@ -11,6 +11,7 @@ ANSWER_S = 0.15
 GONE_FROM_S = 1.5
 GONE_POLLS = 2
 RETURN_S = 2.5
+CODES_MASK = 0xAF
 
 
 def frames_of(lines):
@@ -119,7 +120,8 @@ def judge(lines, rx, closing=None):
         result("beside", *beside_back(msgs, rx, routine[0], back, before))
     for can_id in sorted(before):
         data = after.get(can_id)
-        codes = [] if data is None else [data[i:i + 3].hex().upper() for i in range(3, len(data) - 3, 4)]
+        codes = [] if data is None else [data[i:i + 3].hex().upper() for i in range(3, len(data) - 3, 4)
+                                         if data[i + 3] & CODES_MASK]
         result("codes %X" % can_id, data is not None and not codes,
                "not read after the run" if data is None else ("no codes" if not codes else " ".join(codes)))
     rpm = [((d[2] << 8) | d[3]) / 4 for t, i, d in msgs
@@ -190,6 +192,7 @@ def selftest():
         ("one poll unanswered, then answered again", capture(gone=(2.0, 2.5)), ["restart"]),
         ("a code left", capture(codes=b"\xc4\x01\x00\x09"), ["codes 608"]),
         ("two codes left", capture(codes=b"\xc4\x01\x00\x09\xc1\x00\x00\x09"), ["codes 608"]),
+        ("a record no status bit of core's mask marks", capture(codes=b"\xc4\x01\x00\x50"), []),
         ("an engine start", capture(rpm=700), ["engine"]),
         ("a module beside left to S3", capture(beside_s=None), ["beside"]),
         ("a module beside back 3 s after the restart", capture(beside_s=3.0), ["beside"]),
