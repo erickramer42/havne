@@ -356,6 +356,8 @@ def test_a_clear_without_the_script_s_saved_report_is_refused(monkeypatch):
         first.rx_id, second.rx_id = second.rx_id, first.rx_id
         with pytest.raises(ValueError):
             s.clear([0, 1], [second, first], confirm=True)
+        with pytest.raises(ValueError):
+            s.clear(0, True)
     assert calls == []
 
 
