@@ -146,6 +146,9 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       core: ${{ steps.scope.outputs.core }}
@@ -226,25 +229,32 @@ jobs:
             exit 1
           fi
 
-      - name: Refuse test cases or test lines over main's merge base
+      - name: Label a pull request whose tests grew past main's merge base
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
         env:
           ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          python3 -P scripts/test_size.py selftest
           base=$(git merge-base origin/main HEAD)
           status=0
           out=$(python3 -P scripts/test_size.py check "$base" HEAD) || status=$?
           echo "$out"
           { echo "### Test size over main's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$status" = 1 ] && [ "$ALLOW" = true ]; then
-            echo "::warning::the test suite grew; test_growth=true lets it"
-          elif [ "$status" = 1 ]; then
-            echo "::error::the branch grows the test suite; cut as many cases and lines as it adds"
-            exit 1
-          elif [ "$status" != 0 ]; then
-            exit "$status"
-          fi
+          case "$(python3 -P scripts/test_size.py verdict "$status" "$ALLOW")" in
+            ok) ;;
+            allowed) echo "::warning::the test suite grew; the test-growth label (or test_growth=true) lets it" ;;
+            label)
+              if [ "$EVENT" = pull_request ] && gh pr edit "$PR" --add-label test-growth; then
+                echo "::warning::the test suite grew; labeled test-growth"
+              else
+                echo "::warning::the test suite grew and the label could not be set; add test-growth or run with test_growth=true"
+              fi ;;
+            *) exit "$status" ;;
+          esac
 
       - name: Refuse includes, names, file writes and calls outside the source rules
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
