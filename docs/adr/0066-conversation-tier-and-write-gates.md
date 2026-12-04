@@ -2962,8 +2962,9 @@ run's, and two decisions settle what happens to it:
   module is read again first, and a read that changed leaves it
   uncleared. What the clear and the read after it leave each code is one
   table, `kCodesVerdicts` in `request_operation_codes.h` (below).
-  A `59 02` reply whose records don't
-  end on a 4-byte boundary is no read; ISO-TP gives the whole length, so
+  A caused-codes read's `59 02` reply whose records
+  don't end on a 4-byte boundary is no read (the plan's own closing read
+  takes it); ISO-TP gives the whole length, so
   one cut at a boundary can't be told from a shorter reply. Every record
   a caused-codes read returns is kept whatever its status, and only one
   whose status matches the default mask counts as caused, so `14 FF FF

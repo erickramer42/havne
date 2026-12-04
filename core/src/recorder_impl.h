@@ -233,6 +233,7 @@ struct ecuio_recorder {
     sessions_body pending_sessions{};
     uint32_t operations_pending = 0;
     operation_body pending_operations[kCarryOperations] = {};
+    bool operation_run_dropped = false;
     uint64_t timing_next_us = kTimingEveryUs;
 
     /* The recording's set of conditions (NULL: none) and its attach, fixed

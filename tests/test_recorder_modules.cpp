@@ -143,16 +143,23 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         run_line(m, "second", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "third", ECUIO_OPERATION_END_NONE);
         run_line(m, "third", ECUIO_OPERATION_END_CANCELED);
+        run_line(m, "fourth", ECUIO_OPERATION_END_NONE);
         ecuio_recorder_test_hold(m.recorder, 0);
         m.drained();
         engine_speed(m.session.s, 4000000, 800);
+        run_line(m, "fourth", ECUIO_OPERATION_END_CANCELED);
+        run_line(m, "fifth", ECUIO_OPERATION_END_NONE);
+        run_line(m, "fifth", ECUIO_OPERATION_END_SAVED);
         m.close();
         EXPECT_EQ(kind_lines(m.folder, "operation"),
                   (std::vector<std::string>{"dump,first,0x7E8,6144,started",
                                             "dump,first,0x7E8,6144,refused",
                                             "dump,second,0x7E8,6144,started",
                                             "dump,second,0x7E8,6144,canceled",
-                                            "dump,third,0x7E8,6144,canceled"}));
+                                            "dump,third,0x7E8,6144,started",
+                                            "dump,fifth,0x7E8,6144,started",
+                                            "dump,fifth,0x7E8,6144,saved"}))
+            << "a run whose start was dropped writes no end";
     }
 }
 
