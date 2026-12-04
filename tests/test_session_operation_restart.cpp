@@ -166,19 +166,22 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         size_t unsent; /* the module beside whose 10 01 the adapter drops */
         size_t own;    /* the module beside in its own declared session */
         size_t closed; /* the module beside no filter holds open */
+        size_t shut;   /* the module beside no filter can open */
         const char* line;
     };
     constexpr size_t kNone = 3;
     const Row rows[] = {
-        {"a burst held them", true, kNone, kNone, kNone,
+        {"a burst held them", true, kNone, kNone, kNone, kNone,
          "restarted: 3 of 3 modules beside"},
-        {"no burst", false, kNone, kNone, kNone, nullptr},
-        {"one 10 01 unsent", true, 1, kNone, kNone,
+        {"no burst", false, kNone, kNone, kNone, kNone, nullptr},
+        {"one 10 01 unsent", true, 1, kNone, kNone, kNone,
          "restarted: 2 of 2 modules beside"},
-        {"one in its own session", true, kNone, 2, kNone,
+        {"one in its own session", true, kNone, 2, kNone, kNone,
          "restarted: 2 of 2 modules beside"},
-        {"one closed", true, kNone, kNone, 0,
+        {"one closed", true, kNone, kNone, 0, kNone,
          "restarted: 3 of 3 modules beside"},
+        {"one never opened", true, kNone, kNone, kNone, 0,
+         "restarted: 2 of 2 modules beside"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
@@ -187,9 +190,11 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         const ecuio_sim_restart& r = b.node.s.boot.restart;
         b.node.s.boot.restart.on = true;
         b.beside.resize(3);
-        b.filters = row.closed != kNone ? 8 : 2;
-        if (row.closed != kNone) {
-            b.beside[row.closed].no_reads = true;
+        b.filters = row.closed != kNone ? 8 : row.shut != kNone ? 1 : 2;
+        for (const size_t i : {row.closed, row.shut}) {
+            if (i != kNone) {
+                b.beside[i].no_reads = true;
+            }
         }
         if (row.unsent != kNone) {
             b.beside[row.unsent].unsent = [](const Bytes& q) {
@@ -212,14 +217,15 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         for (size_t i = 0; i < b.beside.size(); ++i) {
             const Beside& m = b.beside[i];
             EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake),
-                      row.burst && i != row.own ? 1 : 0)
+                      row.burst && i != row.own && i != row.shut ? 1 : 0)
                 << "one 10 01 each, only to a module a burst held";
-            if (row.burst && i != row.unsent && i != row.own) {
+            if (row.burst && i != row.unsent && i != row.own && i != row.shut) {
                 EXPECT_GE(m.default_us, r.back_us)
                     << "a 10 01 at the restart, not before";
             }
         }
-        if (row.burst && row.unsent == kNone && row.own == kNone) {
+        if (row.burst && row.unsent == kNone && row.own == kNone &&
+            row.shut == kNone) {
             EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
                 << "the run's module ran alone past the vehicle's 2.5 s";
         }
