@@ -12,6 +12,7 @@
 
 #include "conversation_bind.h"
 #include "error_detail.h"
+#include "operation_session.h"
 #include "request_engine_ident.h"
 #include "part_written.h"
 #include "session.h"
@@ -264,7 +265,7 @@ ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint8_t level,
                          "did=7E7: with session=03): leave one of them out");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    if (b.words_given != r.words_ended) {
+    if (b.words_given.load() != r.words_ended) {
         ecuio_detail_set("an unlock is under way on this module");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
@@ -410,6 +411,15 @@ ecuio_status_t ecuio_session_security_unlock(ecuio_session_t* session,
     }
     if (ecuio_module_part_written(session, channel)) {
         return ecuio_refuse_part_written(session, channel);
+    }
+    const ecuio_operation::session_run* o =
+        session->operation_live.load(std::memory_order_acquire);
+    const uint8_t stage =
+        o == nullptr ? ecuio_operation::kStageIdle : o->stage.load();
+    if (stage == ecuio_operation::kStageArmed ||
+        stage == ecuio_operation::kStageRunning) {
+        ecuio_detail_set("a run is under way in this session");
+        return ECUIO_ERR_IN_USE;
     }
     ecuio_bound_channel* b = ecuio_bound_channel_of(session, channel);
     if (b == nullptr && ecuio_session_channel_wants_consent(session, channel)) {

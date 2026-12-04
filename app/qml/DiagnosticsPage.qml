@@ -78,6 +78,7 @@ Page {
             root.confirming = false
             root.confirmingModule = -1
             root.operating = null
+            root.unlockWords = ({})
             if (Bridge.connected) {
                 root.savedTo = ""
                 root.clearFailed = false
@@ -137,6 +138,7 @@ Page {
     }
     function unlockOpen(c) {
         unlocking = c.channel
+        unlockDialog.picked = 0
         unlockNote = ""
         unlockAsking = false
         flick.contentY = 0
@@ -156,6 +158,7 @@ Page {
     readonly property bool unlockShown: unlocking >= 0 && unlockEntry !== null && unlockEntry.state === "talking"
     // A handler runs before the bindings on its property: it reads the new list itself
     onConversationsChanged: {
+        nowMs = Theme.now().getTime()
         const e = conversations.find(c => c.channel === unlocking)
         if (unlocking >= 0 && (e === undefined || e.state !== "talking"))
             unlockClose()
@@ -197,9 +200,16 @@ Page {
         flick.contentY = 0
     }
     function recoverOpen(ecu) {
+        if (!canOperate)
+            return
         const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
-        if (plan !== undefined)
-            operationOpen(plan, "recover")
+        if (plan === undefined) {
+            reportFailed = true
+            reportNote = qsTr("No flash plan recovers ECU %1: its plugin's consent is needed").arg(ecu)
+            return
+        }
+        reportNote = ""
+        operationOpen(plan, "recover")
     }
     function operationStart(ask) {
         const r = Bridge.operation.start(ask)
@@ -702,6 +712,7 @@ Page {
                 // The unlock's question, in place and scrolling with the
                 // cards: core's words in full, then the word itself
                 UnlockDialog {
+                    id: unlockDialog
                     objectName: "unlockDialog"
                     visible: root.unlockShown
                     Layout.fillWidth: true

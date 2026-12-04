@@ -382,7 +382,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     char words[sizeof o.view.words];
     flash_words(o, end, words, sizeof words);
     o.r.nrc = f.result == flash_end::none ? o.r.nrc : f.nrc;
-    end_run(s, o, end, words);
+    end_run(s, o, end, words, now_us);
 }
 
 /* A 21 to the flash's request: the same bytes again after the gap, or

@@ -379,9 +379,12 @@ if(Python3_Interpreter_FOUND)
     # scripts/docs_only.py, which diffs CI runs and the release gate takes as docs alone
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
-    # scripts/ctest_shard.py, which deals win-build's cases out to its four runners by cost
-    add_test(NAME CtestShardTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ctest_shard.py selftest)
+    # scripts/pr_text_check.py, which fails a pull request whose title or body carries attribution
+    add_test(NAME PrTextCheckTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
+    # scripts/ci_result.py, the ci-result job's judge: its GitHub retries and verdicts
+    add_test(NAME CiResultTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)

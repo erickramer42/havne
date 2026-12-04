@@ -1075,6 +1075,7 @@ jobs:
           ECUIO_PYTEST_REQUIRED: '1'
         shell: bash
         run: |
+          python -I scripts/ctest_shard.py selftest
           python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} 4 build/shard-cases.txt
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
       - name: Save the tests' cost data
