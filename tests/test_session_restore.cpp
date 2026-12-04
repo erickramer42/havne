@@ -399,6 +399,30 @@ CASE_ROW(restore_writes,
     EXPECT_NE(journal_file(b).find("\"state\": \"done\""), std::string::npos);
 }
 
+CASE_ROW(restore_writes, a_copy_recovering_a_raw_restore_keeps_the_files_path,
+         b)
+{
+    arm(b, silent());
+    b.journals = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const Bytes image = image_two_sectors();
+    ASSERT_EQ(restore(b, raw_of(b, image), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    const std::string path = journal_record_of(b).head.path;
+    ASSERT_FALSE(path.empty());
+    speak(b);
+    ASSERT_EQ(restore(b, copy_of(b, image), nullptr,
+                      kFlags | ECUIO_OPERATION_RECOVER),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(journal_record_of(b).head.path, path)
+        << "the same images: the raw file's recovery stays at hand";
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+}
+
 CASE_ROW(restore_writes,
          a_flash_left_part_written_is_recovered_by_the_copy_it_pinned, b)
 {

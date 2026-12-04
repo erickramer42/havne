@@ -66,7 +66,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     }
     out->bytes.resize(got);
     out->raw = true;
-    out->path = path;
+    out->path = ecuio_files::absolute(path);
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;

@@ -283,7 +283,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     uint32_t from = 0;
     if (by == recovery_by::same) {
         from = p.writes.overwrite_safe ? j.mark.written : 0;
-        j.head.path = j.head.raw ? o.src.path : j.head.path;
+        j.head.path = j.head.raw && o.src.raw ? o.src.path : j.head.path;
     } else {
         recovery_retarget(o, p, by, std::move(images), matched, &j);
     }
@@ -473,15 +473,6 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
     module_ids ids;
     ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
     st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
-    const int64_t written =
-        st == ECUIO_OK ? journal_judge(folder, p.rx_id).flashed : 0;
-    if (st == ECUIO_OK && written > 0 &&
-        info.utc < static_cast<uint64_t>(written)) {
-        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                    "the copy " + ids.name +
-                        " is older than this module's last flash: copy its "
-                        "memory again");
-    }
     const car_vin vin = car_vin_of(s);
     if (st == ECUIO_OK && another_car(ids, vin)) {
         st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -492,6 +483,8 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
         o.current.clear();
         return st;
     }
+    o.current_name = ids.name;
+    o.current_utc = info.utc;
     o.current_expect = expect_of(p, ids, vin);
     return ECUIO_OK;
 }
@@ -510,6 +503,15 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     if (found.found != journal_found::none) {
         o.journal.close(false);
         return refuse(ECUIO_ERR_IN_USE, found.why);
+    }
+    if (!o.current.empty() && found.flashed > 0 &&
+        o.current_utc < static_cast<uint64_t>(found.flashed)) {
+        o.journal.close(false);
+        o.current.clear();
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the copy " + o.current_name +
+                          " is older than this module's last flash: copy "
+                          "its memory again");
     }
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
     const uint32_t n =

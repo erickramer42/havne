@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
 
@@ -16,6 +17,7 @@ namespace {
 
 using namespace session_operation;
 using namespace session_flash;
+namespace fs = std::filesystem;
 
 std::string sha_of(const Bytes& bytes)
 {
@@ -94,11 +96,13 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const Bytes mine = b.region(kCode, 2 * kSector);
-    const std::string file = raw_of(b, mine, "mine.bin");
-    ASSERT_EQ(start(b, file.c_str(),
-                    ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
+    (void)raw_of(b, mine, "mine.bin");
+    const fs::path cwd = fs::current_path();
+    fs::current_path(fs::u8path(b.folder.str()));
+    const ecuio_status_t st = start(
+        b, "mine.bin", ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE);
+    fs::current_path(cwd);
+    ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     ecuio_module_recovery_t r = recovery_of(b);
     EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_OWN_RESTORE);
@@ -110,7 +114,8 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     EXPECT_NE(text.find("\"path\": "), std::string::npos) << text;
     const CarLink car(b);
     ASSERT_EQ(restore(b, "", nullptr, kFlags | kRaw), ECUIO_OK)
-        << "the journal's file, where a car may be too: "
+        << "the journal's file, named relatively from another directory, "
+           "where a car may be too: "
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
