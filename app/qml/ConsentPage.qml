@@ -1,5 +1,5 @@
 // File/layer: app/qml/ConsentPage.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone (test_qml)
+// Testing: QML: QmlTest.consent, QmlTest.phone_* (test_qml)
 // The consent screen on a phone: a page over the window with Settings'
 // subpage's pinned title row and back arrow (Decline), one scrolling column
 // and the two buttons pinned under it (the consent words, section 3)

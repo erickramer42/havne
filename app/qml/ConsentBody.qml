@@ -1,5 +1,5 @@
 // File/layer: app/qml/ConsentBody.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone (test_qml)
+// Testing: QML: QmlTest.consent, QmlTest.phone_* (test_qml)
 // What a consent shows, wide and phone alike: what changed, Havne's lines,
 // the publisher, the terms whole and the fingerprint (the consent words,
 // sections 1-3). Plain text throughout; the terms are the publisher's

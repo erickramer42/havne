@@ -1,5 +1,5 @@
 // File/layer: app/qml/ConsentChanged.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone (test_qml)
+// Testing: QML: QmlTest.consent, QmlTest.phone_* (test_qml)
 // What changed since the version the user allowed: the lines above Havne's
 // own on a consent asked again (the consent words, section 2)
 
