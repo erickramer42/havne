@@ -67,23 +67,6 @@ void speak(Bench& b)
     b.node.s.flash.dead = false;
 }
 
-struct HostPower {
-    static inline std::atomic<int> percent{-1};
-    explicit HostPower(int p)
-    {
-        percent = p;
-        ecuio_test_set_host_power(&read);
-    }
-    ~HostPower() { ecuio_test_set_host_power(nullptr); }
-    HostPower(const HostPower&) = delete;
-    HostPower& operator=(const HostPower&) = delete;
-    static int read(int* out)
-    {
-        *out = percent;
-        return 0;
-    }
-};
-
 CASE_ROWS(restore_writes, Bench);
 
 CASE_ROW(restore_writes, a_restore_writes_the_copy_back_through_the_flashs_run,

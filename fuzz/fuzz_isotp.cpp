@@ -115,8 +115,9 @@ void round_trip(reader in, digest* d)
 {
     g_rx = isotp_rx{}; /* untimed: the input's waits are the sender's */
     g_tx = isotp_tx{};
-    const uint16_t len = static_cast<uint16_t>(
-        1 + ((in.byte() << 8 | in.byte()) % ECUIO_ISOTP_MAX));
+    const unsigned high = in.byte();
+    const uint16_t len =
+        static_cast<uint16_t>(1 + ((high << 8 | in.byte()) % ECUIO_ISOTP_MAX));
     std::unique_ptr<uint8_t[]> msg(new uint8_t[len]);
     for (uint16_t i = 0; i < len; ++i) {
         msg[i] = static_cast<uint8_t>(i * 31 + len);

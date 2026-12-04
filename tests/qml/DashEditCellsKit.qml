@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_dashedit_cells.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_cells (test_qml)
+// File/layer: tests/qml/DashEditCellsKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -14,9 +14,6 @@ DashEditKit {
     id: testCase
     name: "DashboardEditCells"
 
-    // Set on the held cell alone, just before its press (a reflow can replace
-    // the delegate); other cells' taps keep the platform's interval
-    readonly property int shortHoldMs: 200
     // ---- Change kind
 
     function test_changingAKindKeepsTheSignalRangeZonesAndSteps() {

@@ -21,6 +21,7 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "recording_rows.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 
 namespace fs = std::filesystem;
@@ -35,46 +36,8 @@ const char kFuel[] = "7E8:4103:2.0:8";
 
 /* A scratch folder under TEMP or TMPDIR, removed at the end: one for
  * each test (the name is the test's), a second recording in a subfolder */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-recording-keys");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const char* name = "") const
-    {
-        return (name[0] != '\0' ? path / name : path).generic_u8string();
-    }
-    void write(const char* name, const std::string& text) const
-    {
-        std::error_code ec;
-        fs::create_directories((path / name).parent_path(), ec);
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
-    std::string read(const char* name) const
-    {
-        std::ifstream f(path / name, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-recording-keys") {}
 };
 
 /* events.log with this first line and these header lines, the first of
@@ -562,6 +525,60 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
     EXPECT_EQ(lacking.lines[0], "Time (ms),Boost (kPa),Nothing")
         << "a column the recording lacks, headed as given";
     EXPECT_EQ(lacking.detail, "") << "the lookup's words don't outlive it";
+
+    // A recording's own signals.json says which signals are text or
+    // identification, by the keys its rows are under: one at an address a
+    // signal before it has goes by its author's key. Neither is a column.
+    {
+        const std::string json =
+            R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
+            R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
+            R"({"key":"part","name":"Part","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"part_again","name":"Part again","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"cal","name":"Cal","ecu":"pcm","read":{"service":"22","number":"F18C"},"field":{"byte":0,"bits":16}},)"
+            R"({"key":"speed","name":"Speed","ecu":"pcm","read":{"service":"22","number":"D803"},"field":{"byte":0,"bits":16}}]})";
+        const Loaded file(json);
+        ASSERT_NE(file.file, nullptr);
+        const std::string part = file.key("part");
+        const std::string again = file.key("part_again");
+        const std::string cal = file.key("cal");
+        const std::string speed = file.key("speed");
+        EXPECT_EQ(again, "part_again") << "the later of two at one address";
+        ASSERT_NE(part, again);
+
+        /* No signal line: only the set says what each row's signal is, and a
+         * text value that reads as a number doesn't give itself away */
+        Folder g;
+        g.write("rec/signals.json", json);
+        g.write("rec/events.log", events_of(rows::kFormat4, {}));
+        g.write("rec/signals.csv",
+                signals_csv("1000000," + part + ",123456,\n" + "2000000," +
+                            again + ",654321,\n" + "3000000," + cal +
+                            ",4242,\n" + "4000000," + speed + ",10,\n" +
+                            "5000000," + speed + ",11,\n"));
+        const Exported scrubbed(g, ECUIO_CSV_WIDE, {}, "rec");
+        ASSERT_EQ(scrubbed.rc, ECUIO_OK) << scrubbed.detail;
+        ASSERT_GE(scrubbed.lines.size(), 1u);
+        EXPECT_EQ(scrubbed.lines[0], "Time (ms)," + speed);
+        EXPECT_EQ(scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES],
+                  2u);
+        EXPECT_EQ(
+            scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
+
+        for (const std::string& text : {part, again}) {
+            const Exported column(g, ECUIO_CSV_WIDE, {text.c_str()}, "rec");
+            EXPECT_EQ(column.rc, ECUIO_ERR_INVALID_ARGUMENT) << text;
+            EXPECT_NE(column.detail.find("is a text signal, never a column"),
+                      std::string::npos)
+                << column.detail;
+        }
+        const Exported ident(g, ECUIO_CSV_WIDE, {cal.c_str()}, "rec");
+        EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(
+            ident.detail.find("is an identification signal, never a column"),
+            std::string::npos)
+            << ident.detail;
+    }
 }
 
 // A name or a key that starts as a spreadsheet formula does stops a CSV,
@@ -593,58 +610,6 @@ TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
             << key.detail;
         EXPECT_TRUE(key.lines.empty()) << layout;
     }
-}
-
-// A recording's own signals.json says which signals are text or
-// identification, by the keys its rows are under: one at an address a
-// signal before it has goes by its author's key. Neither is a column.
-TEST(RecordingKeysTest, ASetsTextAndIdentificationSignalsAreLeftOutByKey)
-{
-    const std::string json =
-        R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"part","name":"Part","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
-        R"({"key":"part_again","name":"Part again","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
-        R"({"key":"cal","name":"Cal","ecu":"pcm","read":{"service":"22","number":"F18C"},"field":{"byte":0,"bits":16}},)"
-        R"({"key":"speed","name":"Speed","ecu":"pcm","read":{"service":"22","number":"D803"},"field":{"byte":0,"bits":16}}]})";
-    const Loaded file(json);
-    ASSERT_NE(file.file, nullptr);
-    const std::string part = file.key("part");
-    const std::string again = file.key("part_again");
-    const std::string cal = file.key("cal");
-    const std::string speed = file.key("speed");
-    EXPECT_EQ(again, "part_again") << "the later of two at one address";
-    ASSERT_NE(part, again);
-
-    /* No signal line: only the set says what each row's signal is, and a
-     * text value that reads as a number doesn't give itself away */
-    Folder f;
-    f.write("rec/signals.json", json);
-    f.write("rec/events.log", events_of(rows::kFormat4, {}));
-    f.write("rec/signals.csv",
-            signals_csv("1000000," + part + ",123456,\n" + "2000000," + again +
-                        ",654321,\n" + "3000000," + cal + ",4242,\n" +
-                        "4000000," + speed + ",10,\n" + "5000000," + speed +
-                        ",11,\n"));
-    const Exported all(f, ECUIO_CSV_WIDE, {}, "rec");
-    ASSERT_EQ(all.rc, ECUIO_OK) << all.detail;
-    ASSERT_GE(all.lines.size(), 1u);
-    EXPECT_EQ(all.lines[0], "Time (ms)," + speed);
-    EXPECT_EQ(all.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 2u);
-    EXPECT_EQ(all.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
-
-    for (const std::string& text : {part, again}) {
-        const Exported column(f, ECUIO_CSV_WIDE, {text.c_str()}, "rec");
-        EXPECT_EQ(column.rc, ECUIO_ERR_INVALID_ARGUMENT) << text;
-        EXPECT_NE(column.detail.find("is a text signal, never a column"),
-                  std::string::npos)
-            << column.detail;
-    }
-    const Exported ident(f, ECUIO_CSV_WIDE, {cal.c_str()}, "rec");
-    EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(ident.detail.find("is an identification signal, never a column"),
-              std::string::npos)
-        << ident.detail;
 }
 
 // The health report finds each of the set's values by the key the

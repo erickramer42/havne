@@ -303,8 +303,8 @@ QString SessionBridge::connectSession(const QString& typed)
     // Before the apply's emits, so a handler's disconnect ends it
     m_consent->begin(session, need);
     applyConnectedState(session, uri);
-    applyAwake(session);
     if (m_session == session) {
+        applyAwake(session);
         QString sha;
         m_operation->begin(
             session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
@@ -399,8 +399,8 @@ void SessionBridge::finishConnect(const QString& uri, QString err,
         // Before the apply's emits, so a handler's disconnect ends it
         m_consent->begin(session, need);
         applyConnectedState(session, uri);
-        applyAwake(session);
         if (m_session == session) {
+            applyAwake(session);
             QString sha;
             m_operation->begin(
                 session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),

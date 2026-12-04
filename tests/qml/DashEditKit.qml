@@ -1,5 +1,5 @@
 // File/layer: tests/qml/DashEditKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_dashedit* files (test_qml); not a test itself
+// Testing: QML: the base of the DashEdit*Kit files (test_qml); not a test itself
 
 import QtCore
 import QtQuick
@@ -182,6 +182,9 @@ TestCase {
         tryVerify(() => page.held >= 0, 10000, "the hold completes")
     }
 
+    // Set on the held cell alone, just before its press (a reflow can replace
+    // the delegate); other cells' taps keep the platform's interval
+    readonly property int shortHoldMs: 200
     function shortHold(cell) {
         find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
     }

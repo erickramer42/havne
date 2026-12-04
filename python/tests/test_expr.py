@@ -17,12 +17,12 @@ import subprocess
 import pytest
 
 import havne
+from havne import _ecuio
 
 from conftest import PLUGINS, SIGNALS, cli, havne_cli, line_of
 
-# obd2's own IDs (signal_sets.h, which the package doesn't carry): its
-# first ten signals, two of them by name, and its computed Boost
-FIRST, RPM, SPEED, LAST, BOOST = 7001, 7003, 7004, 7010, 7011
+FIRST, RPM, SPEED, LAST, BOOST = (_ecuio.ECUIO_OBD2_SIG_ENGINE_LOAD_ID, _ecuio.ECUIO_OBD2_SIG_RPM_ID,
+    _ecuio.ECUIO_OBD2_SIG_SPEED_ID, _ecuio.ECUIO_OBD2_SIG_OIL_TEMP_ID, _ecuio.ECUIO_OBD2_SIG_BOOST_ID)
 
 
 def chain():

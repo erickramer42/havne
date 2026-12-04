@@ -145,7 +145,7 @@ jobs:
             done
           done
           if [ -z "$green" ]; then
-            echo "::error::ci.yml has no tested green push run on $sha or the $bound first-parent commits before it: merge it to main (or run ci.yml on it by hand) and let CI finish before tagging"
+            echo "::error::ci.yml has no tested green push run on $sha or the $bound first-parent commits before it: merge it to main and let its push run finish before tagging"
             exit 1
           fi
           if ! git cat-file -e "$green:scripts/docs_only.py" 2> /dev/null; then

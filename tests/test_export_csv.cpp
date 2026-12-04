@@ -9,7 +9,10 @@ namespace {
  * identification block (62 F18C) are left out, as the pcapng leaves
  * their frames out; then by kind: a value that isn't a number, and a
  * signal the header declares text even where its value reads as one.
- * Raw keeps every value. */
+ * Raw keeps every value. Wide makes no column of them, and the check
+ * over the written bytes fails a unit echoing an identification reply's
+ * value from frames.csv (a name shaped as a VIN is masked:
+ * test_export_mask.cpp). */
 TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
 {
     const std::string header =
@@ -17,12 +20,12 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
         "F18C:u16\n"
         "profile  uds-generic\n"
         "signal  Code,text,,0,0\n";
+    const std::string rows =
+        "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
+        "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
+        "5000,Note,hello there,\n6000,Code,123456,\n";
     Folder f;
-    recording(f, "",
-              "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
-              "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
-              "5000,Note,hello there,\n6000,Code,123456,\n",
-              header);
+    recording(f, "", rows, header);
     CsvExported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(unbommed(e.bytes),
@@ -41,28 +44,38 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
     EXPECT_NE(raw.bytes.find("a raw export, not scrubbed"), std::string::npos);
     EXPECT_NE(raw.bytes.find("0.005000,Note,,hello there\n"),
               std::string::npos);
-}
 
-/* The check over the written bytes: a unit echoing an identification
- * reply's value from frames.csv. A name shaped as a VIN is masked
- * (test_export_mask.cpp). */
-TEST(CsvExportTest, AnIdentityValueInTheFileFailsTheExport)
-{
+    {
+        SCOPED_TRACE("wide: the number signals in the header's order");
+        Folder w;
+        recording(w, "", rows + "7000,Extra,7,\n",
+                  header + "signal  Quiet,number,,0,0\n"
+                           "signal  DID D803,number,,0,0\n");
+        WideExported wide(w);
+        ASSERT_EQ(wide.rc, ECUIO_OK) << wide.detail;
+        /* Extra, in the rule from the start, holds the rows until its
+         * first sample, which completes the one row */
+        EXPECT_EQ(unbommed(wide.bytes),
+                  "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
+        EXPECT_EQ(wide.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION],
+                  1u);
+        EXPECT_EQ(wide.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 3u);
+    }
     {
         SCOPED_TRACE("a calibration ID from the frames, as a unit");
-        Folder f;
-        recording(f,
+        Folder c;
+        recording(c,
                   row(1000, 0x7E8, kWhole,
                       text_bytes({0x49, 0x04, 0x01}, "FAKECAL-01")),
                   "2000,RPM,1726,FAKECAL-01\n");
-        CsvExported e(f);
-        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class,
+        CsvExported cal(c);
+        EXPECT_EQ(cal.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(cal.report.failed_class,
                   ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-        EXPECT_EQ(e.detail,
+        EXPECT_EQ(cal.detail,
                   "the check found an identification reply's value in the "
                   "export's file: nothing was written");
-        expect_no_file(f, "out.csv");
+        expect_no_file(c, "out.csv");
     }
 }
 
@@ -457,34 +470,6 @@ TEST(CsvExportTest, WideTakesNoColumnsFromAPickLine)
             EXPECT_FALSE(fs::exists(g.path / "wide.csv")) << c.focus;
         }
     }
-}
-
-/* Text and identification signals are never columns, scrubbed, and
- * their values are counted left out as the long form counts them; the
- * header's number signals come first, in its order, with no sample
- * dropped */
-TEST(CsvExportTest, WideTextAndIdentificationSignalsAreNeverColumns)
-{
-    const std::string header =
-        "uri  elm327://COM3?profile=uds-generic&did=D802:text,D803:u16,"
-        "F18C:u16\n"
-        "profile  uds-generic\n"
-        "signal  Code,text,,0,0\n"
-        "signal  Quiet,number,,0,0\n"
-        "signal  DID D803,number,,0,0\n";
-    Folder f;
-    recording(f, "",
-              "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
-              "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
-              "5000,Note,hello there,\n6000,Code,123456,\n7000,Extra,7,\n",
-              header);
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    /* Extra, in the rule from the start, holds the rows until its first
-     * sample, which completes the one row */
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 3u);
 }
 
 } // namespace

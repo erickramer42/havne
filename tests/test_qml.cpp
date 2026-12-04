@@ -322,6 +322,12 @@ public:
             BridgeSingleton::instance->recorderForTesting());
     }
 
+    // Every value held reads as ms older, as if the session had gone quiet
+    Q_INVOKABLE void ageValues(int ms)
+    {
+        BridgeSingleton::instance->signalModel()->ageValuesForTesting(ms);
+    }
+
     // The rows named marked unasked, as the bridge marks them from core's
     // list on a session that asks (the mock asks nothing, so its list
     // stays empty and the bridge leaves the marks alone)

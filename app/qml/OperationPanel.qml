@@ -15,10 +15,15 @@ Rectangle {
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
+    property string pickedLabel: ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
     signal fileWanted()
+
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false }
+    onRunningChanged: if (running) clearCausedBox.checked = false
 
     readonly property var sources: {
         const out = []
@@ -32,6 +37,7 @@ Rectangle {
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
+    readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
     readonly property bool needsSource: kind === "flash" || kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
@@ -55,9 +61,14 @@ Rectangle {
         default: return qsTr("Recover ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         }
     }
+    function clearAnswers() {
+        parkedBox.checked = false
+        batteryBox.checked = false
+    }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
-                    battery: batteryBox.checked, confirmed: true }
+                    battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
+                    confirmed: true }
         if (kind === "flash") {
             a.own = source.key === "own"
             if (source.key === "copy")
@@ -102,7 +113,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines
+            model: root.lines.filter(l => l.key !== "clear-caused")
             Label {
                 id: line
                 required property var modelData
@@ -133,7 +144,13 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 model: root.sources.map(s => s.label)
+                onModelChanged: Qt.callLater(() => {
+                    const i = root.pickedLabel === "" ? -1 : model.indexOf(root.pickedLabel)
+                    if (i >= 0)
+                        currentIndex = i
+                })
                 onActivated: {
+                    root.pickedLabel = currentText
                     if (root.sources[currentIndex].key === "file")
                         root.fileWanted()
                 }
@@ -162,6 +179,13 @@ Rectangle {
             visible: !root.running && root.kind !== "dump"
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
+        }
+        ThemedCheckBox {
+            id: clearCausedBox
+            objectName: "operationClearCaused"
+            visible: !root.running && root.causedLine !== null
+            Layout.fillWidth: true
+            text: root.causedLine?.words ?? ""
         }
         Label {
             textFormat: Text.PlainText

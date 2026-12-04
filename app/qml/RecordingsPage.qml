@@ -1,6 +1,6 @@
 // File/layer: app/qml/RecordingsPage.qml | Qt6 Quick, UI layer
 // Testing: BRIDGE: RecordingViewTest (test_bridge); QML: QmlTest.recordings*,
-//          QmlTest.phone_*, QmlTest.chartlayout{,_panes} (test_qml); Manual smoke
+//          QmlTest.phone*, QmlTest.chartlayout{,_panes} (test_qml); Manual smoke
 
 import QtCore
 import QtQuick
@@ -126,6 +126,7 @@ Page {
     // names a log's interfaces when it has several
     property bool importAsksInterface: false
     property string importNote: ""
+    property string paneNote: ""
     // Cancel pressed on an import under way, until it ends
     property bool importStopping: false
     // The last import was canceled: neither made nor failed
@@ -673,6 +674,16 @@ Page {
             color: root.importFailed ? Theme.danger
                    : root.importCanceled ? Theme.textDim : Theme.success
             text: root.importNote
+        }
+
+        Label {
+            textFormat: Text.PlainText
+            objectName: "paneNote"
+            visible: root.paneNote !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.danger
+            text: root.paneNote
         }
 
         // The list

@@ -77,8 +77,8 @@ struct ecuio_bound_channel {
     int64_t restore_utc = 0;
     std::atomic<uint32_t> restore_seq{0};
     uint32_t restore_seen = 0; /* the worker's */
-    /* The unlock caller's: the words given, and the store's key known */
-    uint32_t words_given = 0;
+    /* a run's seed retried gives its word again */
+    std::atomic<uint32_t> words_given{0};
     bool vehicle_known = false;
     /* The worker's: the level of the word it last took, the box on the
      * store, and at its close whether the module's end came while the

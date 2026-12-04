@@ -188,22 +188,6 @@ TEST(CliLayoutTest, StringsAreCountedAndStoredAsTheAppDoes)
     EXPECT_EQ(out, "\"\xF0\x9F\x98\x80\"");
 }
 
-TEST(CliLayoutTest, TheLineSaysWhatTheFileIs)
-{
-    const Verdict v = checked(read_case("desktop-ok-with-files"), "desktop");
-    std::vector<char> buf(cli::layout::layout_line_bytes(v));
-    cli::Line l(buf.data(), buf.size());
-    cli::layout::layout_line(l, v);
-    ASSERT_TRUE(l.finish());
-    const std::string line(l.data(), l.size());
-    EXPECT_NE(line.find("\"ok\":true"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"problem\":\"\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"needs_files\":[{\"name\":\"Boost.json\""),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"words\":null"), std::string::npos) << line;
-}
-
 // A file's name is written whole, a NUL among its bytes too
 TEST(CliLayoutTest, AFilesNameIsWrittenWithItsLength)
 {

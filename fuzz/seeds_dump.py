@@ -31,7 +31,7 @@ def dump_record(image, ranges):
         "plugin": {"id": "talker", "version": "1.0.0", "module_sha256": "a" * 64,
                    "fingerprint": "b" * 64, "operation": "copy"},
         "transport": {"scheme": "mock", "adapter": "Made-up Adapter", "firmware": "1.0"},
-        "read": {"passes": 2, "seconds": 12, "volts_mv": 12600, "volts_min_mv": 12100,
+        "read": {"passes": 1, "seconds": 12, "volts_mv": 12600, "volts_min_mv": 12100,
                  "rpm": 0, "kmh": 0, "parked_tick": True, "unlocks": 1,
                  "writes_before": 0},
     }

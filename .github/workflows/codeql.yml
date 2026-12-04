@@ -5,7 +5,9 @@ name: CodeQL
 # (core, the J2534 layer and the surrogate, built x64; no Qt needed)
 # and the workflows themselves. The app and its QML aren't analyzed.
 # OpenSSF Scorecard's SAST check looks for this workflow.
-# The PR to main and the merge's push, as ci.yml, and weekly
+# A PR gets the workflow analysis only (no build): Scorecard's SAST check
+# wants a CodeQL run on each recent merged PR, and the Windows C++ build
+# runs on the merge's push to main, weekly and on dispatch
 on:
   push:
     branches: [main]
@@ -34,13 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: c-cpp
-            os: windows-latest
-            build-mode: manual
-          - language: actions
-            os: ubuntu-latest
-            build-mode: none
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"language":"actions","os":"ubuntu-latest","build-mode":"none"}]' || '[{"language":"c-cpp","os":"windows-latest","build-mode":"manual"},{"language":"actions","os":"ubuntu-latest","build-mode":"none"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
