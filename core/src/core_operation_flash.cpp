@@ -3,6 +3,7 @@
 #include "ecuio/dump.h"
 #include "conversation_registry.h"
 #include "error_detail.h"
+#include "folder_files.h"
 #include "operation_session.h"
 #include "session.h"
 #include "sha256.h"
@@ -226,6 +227,8 @@ void journal_names_source(const session_run& o, journal_head& h)
     h.restore = o.restore ? o.src.name : std::string();
     h.raw = o.restore && o.src.raw;
     h.path = h.raw ? o.src.path : std::string();
+    h.file_bytes = o.restore ? o.src.file_bytes : 0;
+    h.file_modified = o.restore ? o.src.file_modified : 0;
 }
 
 void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
@@ -309,7 +312,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.journal_base = from;
     o.journal_sectors = static_cast<uint32_t>(j.head.sectors.size());
     o.attempts = j.head.recoveries;
-    o.recovery_flags = journal_flags(j.head) | ECUIO_RECOVERY_FILE_AT_HAND;
+    o.recovery_flags = journal_flags(j.head);
     o.recovery_image = journal_image(j.head);
     if (!o.journal.begin(std::move(j.head), &why, j.mark)) {
         return refuse(ECUIO_ERR_LOAD_FAILED, why);
@@ -351,15 +354,16 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
     if (h.restore.empty()) {
         return h.images == plan_images(*p);
     }
-    if (h.raw && h.path.empty()) {
+    if (h.file_bytes == 0 ||
+        (h.raw ? h.path.empty()
+               : h.restore.find_first_of("/\\:") != std::string::npos)) {
         return false;
     }
-    restore_source src;
-    const ecuio_status_t st = restore_open(
-        *part, *p, folder, h.raw ? h.path.c_str() : h.restore.c_str(), h.raw,
-        true, &src);
-    ecuio_detail_clear();
-    return st == ECUIO_OK && src.images == h.images;
+    uint64_t bytes = 0;
+    int64_t modified = 0;
+    return ecuio_files::stamp_of(h.raw ? h.path : folder + "/" + h.restore,
+                                 &bytes, &modified) &&
+           bytes == h.file_bytes && modified == h.file_modified;
 }
 
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
@@ -560,7 +564,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     o.journal_base = 0;
     o.journal_sectors = n;
     o.attempts = 0;
-    o.recovery_flags = journal_flags(h) | ECUIO_RECOVERY_FILE_AT_HAND;
+    o.recovery_flags = journal_flags(h);
     o.recovery_image = journal_image(h);
     if (!o.journal.begin(std::move(h), &why)) {
         return refuse(ECUIO_ERR_LOAD_FAILED, why);

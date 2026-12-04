@@ -256,6 +256,46 @@ inline bool exists(const std::string& utf8)
 #endif
 }
 
+/* A file's size and last write (microseconds since 1970), read from its
+ * folder entry alone; false, both left as they were, when it has none */
+inline bool stamp_of(const std::string& utf8, uint64_t* bytes,
+                     int64_t* modified_us)
+{
+    uint64_t size = 0;
+    int64_t at = 0;
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    const std::wstring w = wide(utf8);
+    if (w.empty() ||
+        !GetFileAttributesExW(w.c_str(), GetFileExInfoStandard, &a) ||
+        (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return false;
+    }
+    size = (uint64_t{a.nFileSizeHigh} << 32) | a.nFileSizeLow;
+    const uint64_t t = (uint64_t{a.ftLastWriteTime.dwHighDateTime} << 32) |
+                       a.ftLastWriteTime.dwLowDateTime;
+    at = (static_cast<int64_t>(t) - 116444736000000000LL) / 10;
+#else
+    struct stat st{};
+    if (stat(utf8.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+        return false;
+    }
+    size = static_cast<uint64_t>(st.st_size);
+#ifdef __APPLE__
+    const struct timespec& t = st.st_mtimespec;
+#else
+    const struct timespec& t = st.st_mtim;
+#endif
+    at = static_cast<int64_t>(t.tv_sec) * 1000000 + t.tv_nsec / 1000;
+#endif
+    if (at < 0) {
+        return false;
+    }
+    *bytes = size;
+    *modified_us = at;
+    return true;
+}
+
 /* Makes the folder; false with *why when it can't, "it exists already"
  * when the name is taken */
 inline bool make_folder(const std::string& utf8, std::string* why)

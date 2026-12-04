@@ -37,6 +37,8 @@ struct journal_head {
     int64_t utc = 0;
     uint32_t recoveries = 0;
     std::string path;
+    uint64_t file_bytes = 0; /* the restore file's stamp; 0 none */
+    int64_t file_modified = 0;
     int64_t flashed = 0;
 };
 

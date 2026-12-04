@@ -137,6 +137,8 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
         return refuse("this plan writes no copy back: its plugin declares no "
                       "\"restore\"");
     }
+    (void)ecuio_files::stamp_of(raw ? std::string(image) : folder + "/" + image,
+                                &out->file_bytes, &out->file_modified);
     const ecuio_status_t st = raw ? raw_open(p, image, "the image", out)
                                   : open_copy(part, p, folder, image, out);
     if (st != ECUIO_OK) {

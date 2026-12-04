@@ -375,8 +375,8 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(journal_record_of(b).head.restore, copy);
-    EXPECT_EQ(recovery_of(b).flags,
-              ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_FILE_AT_HAND);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE)
+        << "only a session's start checks the file";
     EXPECT_EQ(restore(b, copy), ECUIO_ERR_IN_USE);
 
     b.node.s.flash.faults.silent = false;
@@ -432,8 +432,7 @@ CASE_ROW(restore_writes,
     const std::string pinned = stopped_with_copy(b, f, &before);
     ASSERT_FALSE(::testing::Test::HasFailure());
     speak(b);
-    EXPECT_EQ(recovery_of(b).flags,
-              ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_FILE_AT_HAND);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_COPY_PINNED);
 
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
@@ -465,8 +464,8 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    EXPECT_EQ(recovery_of(b).flags,
-              ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_FILE_AT_HAND);
+    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE)
+        << "only a session's start checks the file";
 
     speak(b);
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
@@ -497,7 +496,7 @@ CASE_ROW(restore_writes, a_restore_retargeted_to_the_plans_images_pins_nothing,
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     const ecuio_module_recovery_t r = recovery_of(b);
-    EXPECT_EQ(r.flags, ECUIO_RECOVERY_FILE_AT_HAND);
+    EXPECT_EQ(r.flags, 0u);
     EXPECT_STREQ(r.image, "");
 }
 

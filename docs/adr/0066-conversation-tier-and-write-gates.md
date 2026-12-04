@@ -3107,12 +3107,16 @@ through every later start. It is bound to no car.
   the file that failed, since it may be the reason. A recovery takes:
   - the journal's own file again, over the sectors the journal names
     (those not yet written where the plan is overwrite-safe). The report's
-    `ECUIO_RECOVERY_FILE_AT_HAND` says the file is still there and its
-    SHA-256 matches; a restore with RECOVER, RAW_IMAGE and an empty image
-    takes the raw file at the journaled path, and is refused when the file
-    is gone or changed. Another file holding the same images (a copy of a
-    raw file's bytes) goes over the same sectors, and the journal names
-    it from then on, so the flag stays true of the file the journal names;
+    `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts: the
+    plan's images are at hand while the plugin is the journal's, and a
+    restore file while its size and last write match the ones the
+    journal's `"file"` member took before the flash read it, so a start
+    reads no image. A report made during a session never sets it. The
+    recovery itself reads and hashes the file; a restore with RECOVER,
+    RAW_IMAGE and an empty image takes the raw file at the journaled path,
+    and is refused when the file is gone or its SHA-256 changed. Another
+    file holding the same images (a copy of a raw file's bytes) goes over
+    the same sectors, and the journal names it from then on;
   - the copy or the own restore file the flash pinned, over every sector
     the journal names;
   - any other flashable file: the plan's images where the journal is a

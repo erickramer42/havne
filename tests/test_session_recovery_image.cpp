@@ -2,11 +2,14 @@
 #include "session_flash_support.h"
 
 #include "../core/src/consent_gate.h"
+#include "../core/src/error_detail.h"
+#include "../core/src/operation_flash_start.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/sha256.h"
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -153,4 +156,51 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
         << ecuio_last_error_detail();
     ASSERT_EQ(again.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(std::string(recovery_of(again).image), sha_of(mine));
+}
+
+TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const dump_file_test::Folder files("-file");
+    const std::string path = files.at("image.bin");
+    const Bytes image = image_two_sectors();
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(image.data()),
+               static_cast<std::streamsize>(image.size()));
+    ASSERT_EQ(restore(b, path, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
+        << "only a session's start checks the file";
+    const std::string text = journal_file(b);
+    const auto at_connect = [&text] {
+        Bench again;
+        again.journals = true;
+        put_journal(again, text);
+        arm(again);
+        again.start(restore_made());
+        const uint32_t file =
+            recovery_of(again).flags & ECUIO_RECOVERY_FILE_AT_HAND;
+        ecuio_operation::journal_record j;
+        std::string why;
+        (void)ecuio_operation::journal_load(again.folder.str(), 0x7E8, &j,
+                                            &why);
+        ecuio_detail_set("%s", "kept");
+        EXPECT_EQ(ecuio_operation::flash_file_at_hand(
+                      again.s, again.folder.str(), j.head),
+                  file != 0);
+        EXPECT_STREQ(ecuio_last_error_detail(), "kept");
+        return file;
+    };
+    EXPECT_NE(at_connect(), 0u) << "the file as the flash read it";
+    const fs::path f = fs::u8path(path);
+    const fs::file_time_type was = fs::last_write_time(f);
+    fs::last_write_time(f, was + std::chrono::seconds(2));
+    EXPECT_EQ(at_connect(), 0u) << "written since, though its bytes are equal";
+    std::ofstream(path, std::ios::binary | std::ios::app) << '\0';
+    fs::last_write_time(f, was);
+    EXPECT_EQ(at_connect(), 0u) << "another size at the same time";
 }

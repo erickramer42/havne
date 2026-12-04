@@ -104,6 +104,10 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     if (!h.path.empty()) {
         t += ",\n  \"path\": " + text(h.path);
     }
+    if (h.file_bytes > 0) {
+        t += ",\n  \"file\": {\"bytes\": " + std::to_string(h.file_bytes) +
+             ", \"modified_us\": " + std::to_string(h.file_modified) + "}";
+    }
     t += ",\n  \"utc\": " + std::to_string(h.utc);
     if (m.state == journal_state::done && m.ended > 0) {
         t += ",\n  \"ended\": " + std::to_string(m.ended);
@@ -283,6 +287,23 @@ bool restore_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool file_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    uint64_t bytes = 0;
+    uint64_t at = 0;
+    if (v->type != Type::object || v->members.size() != 2 ||
+        !whole(v->find("bytes"), INT64_MAX, &bytes) || bytes == 0 ||
+        !whole(v->find("modified_us"), INT64_MAX, &at)) {
+        return false;
+    }
+    h->file_bytes = bytes;
+    h->file_modified = static_cast<int64_t>(at);
+    return true;
+}
+
 bool own_of(const Value* v, journal_head* h)
 {
     if (v == nullptr) {
@@ -338,7 +359,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.flashed = static_cast<int64_t>(last);
     h.path = path != nullptr ? path->text : "";
     if (!restore_of(root.find("restore"), &h) ||
-        !own_of(root.find("own"), &h) || !images_of(root.find("images"), &h) ||
+        !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
+        !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
         !idents_of(root.find("ident"), &out->mark)) {
         return false;
