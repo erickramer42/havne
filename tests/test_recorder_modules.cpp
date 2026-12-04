@@ -146,7 +146,6 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         run_line(m, "fourth", ECUIO_OPERATION_END_NONE);
         ecuio_recorder_test_hold(m.recorder, 0);
         m.drained();
-        engine_speed(m.session.s, 4000000, 800);
         run_line(m, "fourth", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "fifth", ECUIO_OPERATION_END_NONE);
         run_line(m, "fifth", ECUIO_OPERATION_END_SAVED);

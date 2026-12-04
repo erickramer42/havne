@@ -2,10 +2,13 @@
 #include "session_modules_support.h"
 #include "session_operation_support.h"
 
+#include "../core/src/request_operation_codes.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace {
@@ -365,6 +368,29 @@ TEST(SessionOperationTest, OneTableSettlesEachCodeByItsClearAndReadBack)
         EXPECT_EQ(c[1].flags, cell.gone_flags);
         EXPECT_EQ(c[2].flags, cell.kept_flags);
     }
+}
+
+TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
+{
+    using namespace ecuio_operation;
+    const auto o = std::make_unique<session_run>();
+    const auto put = [&o](uint32_t rx, uint32_t outcome, uint32_t flags) {
+        ecuio_operation_code_t& c = o->codes_list[o->codes_n++];
+        c.rx = rx;
+        c.dtc = 0xC12187;
+        c.outcome = outcome;
+        c.flags = flags;
+    };
+    const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
+    put(0x608, ECUIO_OPERATION_CODE_CLEARED, whole);
+    put(0x608, ECUIO_OPERATION_CODE_STORED, whole);
+    put(0x618, ECUIO_OPERATION_CODE_LEFT, whole);
+    put(0x618, ECUIO_OPERATION_CODE_STORED, whole);
+    char words[256];
+    codes_summary(*o, words, sizeof words);
+    EXPECT_STREQ(words, "codes the run caused: 1 cleared; 1 earlier codes "
+                        "cleared with them; left: 618 U0121-87; 1 earlier "
+                        "codes cleared without them");
 }
 
 } // namespace

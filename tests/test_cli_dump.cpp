@@ -82,7 +82,7 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
         cli::Line l(buf, sizeof buf);
         cli::caused_line(l, c);
         EXPECT_EQ(std::string(l.data(), l.size()),
-                  R"({"type":"caused","rx":"608","outcome":")" +
+                  R"({"type":"caused","rx":"0x608","outcome":")" +
                       std::string(row.tail));
     }
 }

@@ -85,11 +85,9 @@ inline const char* caused_word(uint32_t outcome)
 
 inline void caused_line(Line& l, const ecuio_operation_code_t& c)
 {
-    char rx[12];
-    std::snprintf(rx, sizeof rx, "%X", static_cast<unsigned>(c.rx));
     l.raw("{\"type\":\"caused\"");
     l.key("rx");
-    l.string(rx, std::strlen(rx));
+    l.hex_id(c.rx);
     l.key("outcome");
     const char* w = caused_word(c.outcome);
     l.string(w, std::strlen(w));

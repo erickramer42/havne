@@ -665,15 +665,29 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
     return false;
 }
 
+inline bool codes_module_cleared_caused(const session_run& o, uint32_t rx)
+{
+    for (uint32_t i = 0; i < o.codes_n; ++i) {
+        if (o.codes_list[i].rx == rx &&
+            o.codes_list[i].outcome == ECUIO_OPERATION_CODE_CLEARED) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline void codes_summary(const session_run& o, char* out, size_t cap)
 {
     uint32_t n[7] = {};
-    uint32_t stored = 0;
+    uint32_t with = 0;
+    uint32_t without = 0;
     for (uint32_t i = 0; i < o.codes_n; ++i) {
         const ecuio_operation_code_t& c = o.codes_list[i];
         ++n[(std::min)(c.outcome, 6u)];
-        stored += c.outcome == ECUIO_OPERATION_CODE_STORED &&
-                  (c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0;
+        if (c.outcome == ECUIO_OPERATION_CODE_STORED &&
+            (c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0) {
+            ++(codes_module_cleared_caused(o, c.rx) ? with : without);
+        }
     }
     out[0] = '\0';
     size_t at = 0;
@@ -684,10 +698,9 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
             static_cast<unsigned>(n[ECUIO_OPERATION_CODE_CLEARED]));
         lead = "; ";
     }
-    const bool with = n[ECUIO_OPERATION_CODE_CLEARED] != 0;
-    if (stored != 0 && with) {
+    if (with != 0) {
         ecuio_append_text(out, cap, at, "%s%u earlier codes cleared with them",
-                          lead, static_cast<unsigned>(stored));
+                          lead, static_cast<unsigned>(with));
         lead = "; ";
     }
     static const uint32_t kinds[5] = {
@@ -717,10 +730,10 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
         }
         lead = sep == heads[k] ? lead : "; ";
     }
-    if (stored != 0 && !with) {
+    if (without != 0) {
         ecuio_append_text(out, cap, at,
                           "%s%u earlier codes cleared without them", lead,
-                          static_cast<unsigned>(stored));
+                          static_cast<unsigned>(without));
     }
     if (o.codes_over != 0) {
         ecuio_append_text(out, cap, at, "%s%u more not kept",

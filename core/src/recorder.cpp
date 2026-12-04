@@ -289,8 +289,8 @@ bool put_pending(ecuio_recorder_t* r)
 
 namespace {
 
-/* Carried in order; a full carry drops the newest line and the rest of
- * a run whose start it dropped, so no end goes without its start */
+/* Carried in order; a carry still full once the ring was tried drops the
+ * newest line and the rest of a run whose start it dropped */
 void carry_operation(ecuio_record_link* link, const operation_body& body)
 {
     if (link == nullptr) {
@@ -300,6 +300,7 @@ void carry_operation(ecuio_record_link* link, const operation_body& body)
     if (r == nullptr) {
         return;
     }
+    (void)put_pending(r);
     const bool full = r->operations_pending == kCarryOperations;
     const bool start =
         body.envelope == 0 && body.end == ECUIO_OPERATION_END_NONE;
