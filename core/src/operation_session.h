@@ -144,6 +144,7 @@ struct module_closing {
     uint8_t polls = 0;
     uint8_t answers = 0;
     uint8_t look_unsent = 0;
+    int64_t visit_until_us = 0;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
     uint8_t clean = 0;
@@ -226,9 +227,9 @@ struct session_run {
     bool closing_unconfirmed = false;
     bool closing_returned = false;
     bool closing_burst = false;
+    bool burst_sent = false; /* the 10 82 written, not only queued */
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
-    int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_look_from_us = 0;
     int64_t closing_look_due_us = 0;

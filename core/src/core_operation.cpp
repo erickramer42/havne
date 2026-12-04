@@ -405,7 +405,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_told = true;
     o.closing_reading = false;
     o.closing_hold_asked = o.closing_hold_answered = 0;
-    o.closing_visit_until_us = 0;
+    o.burst_sent = false;
     o.closing_left_us = 0;
     o.closing_burst = false;
     o.closing_floor_us = 0;

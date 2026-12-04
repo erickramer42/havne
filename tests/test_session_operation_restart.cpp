@@ -163,17 +163,20 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         bool burst;
         size_t unsent; /* the module beside whose 10 01 the adapter drops */
         size_t own;    /* the module beside in its own declared session */
+        size_t closed; /* the module beside no filter holds open */
         const char* line;
     };
     constexpr size_t kNone = 3;
     const Row rows[] = {
-        {"a burst held them", true, kNone, kNone,
+        {"a burst held them", true, kNone, kNone, kNone,
          "restarted: 3 of 3 modules beside"},
-        {"no burst", false, kNone, kNone, nullptr},
-        {"one 10 01 unsent", true, 1, kNone,
+        {"no burst", false, kNone, kNone, kNone, nullptr},
+        {"one 10 01 unsent", true, 1, kNone, kNone,
          "restarted: 2 of 2 modules beside"},
-        {"one in its own session", true, kNone, 2,
+        {"one in its own session", true, kNone, 2, kNone,
          "restarted: 2 of 2 modules beside"},
+        {"one closed", true, kNone, kNone, 0,
+         "restarted: 3 of 3 modules beside"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
@@ -182,7 +185,10 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         const ecuio_sim_restart& r = b.node.s.boot.restart;
         b.node.s.boot.restart.on = true;
         b.beside.resize(3);
-        b.filters = 2;
+        b.filters = row.closed != kNone ? 8 : 2;
+        if (row.closed != kNone) {
+            b.beside[row.closed].no_reads = true;
+        }
         if (row.unsent != kNone) {
             b.beside[row.unsent].unsent = [](const Bytes& q) {
                 return q == kWake;
@@ -215,6 +221,22 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
             EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
                 << "the run's module ran alone past the vehicle's 2.5 s";
         }
+        if (row.closed != kNone) {
+            const auto wake_at = [&b](size_t i) {
+                const Beside& m = b.beside[i];
+                const auto at =
+                    std::find(m.heard.begin(), m.heard.end(), kWake);
+                return at == m.heard.end() ? int64_t{-1}
+                                           : m.heard_at[static_cast<size_t>(
+                                                 at - m.heard.begin())];
+            };
+            for (size_t i = 0; i < b.beside.size(); ++i) {
+                if (i != row.closed) {
+                    EXPECT_LT(wake_at(i), wake_at(row.closed))
+                        << "the open modules first, not behind a visit";
+                }
+            }
+        }
         const std::string lines = joined(closing_lines(b.s));
         EXPECT_EQ(lines.find(row.line != nullptr ? row.line : "restarted:") !=
                       std::string::npos,
@@ -245,9 +267,8 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
     ASSERT_GT(unsent, 0u);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     EXPECT_NE(std::string(v.words).find(
-                  "the closing: 7E8 never dropped out, so it didn't "
-                  "restart: turn the ignition off and on, then read the "
-                  "codes"),
+                  "the closing: 7E8 didn't restart: turn the ignition off "
+                  "and on"),
               std::string::npos)
         << v.words;
     const std::vector<int64_t> wakes = wakes_after_routine(b);
@@ -289,8 +310,8 @@ TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
     EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     EXPECT_NE(std::string(v.words).find(
-                  "the closing: 7E8 restart not confirmed (canceled): turn "
-                  "the ignition off and on, then read the codes"),
+                  "the closing: 7E8 restart not seen (canceled): turn the "
+                  "ignition off and on"),
               std::string::npos)
         << v.words;
     EXPECT_NE(joined(closing_lines(b.s))
@@ -299,35 +320,67 @@ TEST(SessionOperationTest, ACancelEndsARoutineLeavesWaitAtTheNextAnswer)
         << joined(closing_lines(b.s));
 }
 
-TEST(SessionOperationTest, ACanceledRunStillReturnsTheModulesBesideAtTheRestart)
+TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideAfterItsLeave)
+{
+    for (const bool gone : {true, false}) {
+        SCOPED_TRACE(gone ? "canceled while its module is gone"
+                          : "canceled before its module drops out");
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.node.s.boot.restart.on = true;
+        b.beside.resize(1);
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(1, kRoutineThenModules, "routine")));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation::session_run& o = *b.s->operation;
+        const auto due = [&o, gone] {
+            return gone ? o.mods[o.channel].gone : o.closing_left_us != 0;
+        };
+        for (int i = 0; i < 20000 && !due(); ++i) {
+            b.pass();
+        }
+        ASSERT_TRUE(due());
+        ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        const int64_t canceled = b.now;
+        EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
+        const Beside& m = b.beside[0];
+        const size_t wake = static_cast<size_t>(
+            std::find(m.heard.begin(), m.heard.end(), kWake) - m.heard.begin());
+        ASSERT_LT(wake, m.heard.size()) << "a cancel returns them too";
+        EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 1);
+        EXPECT_LT(m.heard_at[wake] - canceled, 500 * kMs)
+            << "at once, not at a restart seen later";
+        EXPECT_NE(joined(closing_lines(b.s))
+                      .find("10 01  canceled: 1 of 1 modules beside answered"),
+                  std::string::npos)
+            << joined(closing_lines(b.s));
+    }
+}
+
+TEST(SessionOperationTest, TheRestartWordsLeaveRoomForEveryModuleNamed)
 {
     Bench b;
     b.node.s.kernel.on = true;
-    b.node.s.boot.restart.on = true;
-    b.beside.resize(1);
+    b.beside.resize(9);
     ASSERT_NO_FATAL_FAILURE(
-        b.start(made_of(1, kRoutineThenModules, "routine")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation::session_run& o = *b.s->operation;
-    for (int i = 0; i < 20000 && !o.mods[o.channel].gone; ++i) {
-        b.pass();
+        b.start(made_of(9, kRoutineThenModules, "routine")));
+    for (const bool canceled : {false, true}) {
+        SCOPED_TRACE(canceled ? "restart not seen" : "didn't restart");
+        ecuio_operation::session_run o;
+        o.closing_unrestarted = !canceled;
+        o.closing_unconfirmed = canceled;
+        for (uint32_t m = 1; m <= 9; ++m) {
+            o.mods[m].ended = true;
+            o.mods[m].kind = ecuio_operation::closing_kind::unanswered;
+        }
+        char words[sizeof o.view.words];
+        ecuio_operation::closing_summary(b.s, o, words, sizeof words);
+        EXPECT_NE(std::string(words).find("never answered: 608, "),
+                  std::string::npos)
+            << words;
+        EXPECT_NE(std::string(words).find(", 688"), std::string::npos)
+            << "the last module named, not cut: " << words;
     }
-    ASSERT_TRUE(o.mods[o.channel].gone);
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    for (int i = 0; i < 20000 && !o.mods[o.channel].back &&
-                    b.state().end == ECUIO_OPERATION_END_NONE;
-         ++i) {
-        b.pass();
-    }
-    EXPECT_TRUE(o.mods[o.channel].back) << "it answered again after the cancel";
-    EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE);
-    const std::vector<Bytes>& heard = b.beside[0].heard;
-    EXPECT_EQ(std::count(heard.begin(), heard.end(), kWake), 1)
-        << "the restart returns them, a cancel or not";
-    EXPECT_NE(joined(closing_lines(b.s))
-                  .find("restarted: 1 of 1 modules beside answered"),
-              std::string::npos)
-        << joined(closing_lines(b.s));
 }
 
 TEST(SessionOperationTest, ACancelSendsTheRoutineWithoutTheS3Wait)

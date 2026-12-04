@@ -970,6 +970,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     if (o.kept_out && !e->aside_due) {
         o.kept_out = false;
         o.kept_last_us = now_us;
+        o.burst_sent = o.burst_sent || e->aside[0] == ECUIO_SESSION_CONTROL;
     }
     const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
                       o.own == own_step::left;
