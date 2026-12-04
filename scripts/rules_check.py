@@ -91,6 +91,38 @@ def scan_head_lines(rows_text, recorder_text, export_text):
     return out
 
 
+END_DEF = re.compile(r"#define\s+ECUIO_OPERATION_END_(\w+)\s+\d+u")
+CHECK_DEF = re.compile(r"#define\s+ECUIO_OPERATION_CHECK_(\w+)\b")
+CHECK_READINGS = {"RPM", "KMH", "VOLTS", "VOLTS_FROM_ECU"}
+
+
+def word_list(text, anchor):
+    m = re.search(re.escape(anchor) + r".*?\{(.*?)\};", text, re.S)
+    return QUOTED.findall(m.group(1)) if m else []
+
+
+def scan_operation_words(operation_h, recorder_text, cli_words):
+    ends = END_DEF.findall(operation_h)
+    checks = set(CHECK_DEF.findall(operation_h)) - CHECK_READINGS
+    recorder = word_list(recorder_text, "kEnds[]")
+    spoken = word_list(cli_words, "dump_end_word")
+    if not ends or not checks or not recorder or not spoken:
+        return ["no operation ends or check bits found: a pattern stopped matching, so the "
+                "check would pass on nothing"]
+    out = []
+    if len(recorder) != len(ends):
+        out.append("operation.h has %d ends but kEnds in core/src/recorder_text.cpp has %d "
+                   "words: a new end needs its words there" % (len(ends), len(recorder)))
+    if len(spoken) != len(ends):
+        out.append("operation.h has %d ends but dump_end_word in cli/operation_words.h has %d "
+                   "words: a new end needs its words there" % (len(ends), len(spoken)))
+    for bit in sorted(checks):
+        if "ECUIO_OPERATION_CHECK_%s," % bit not in cli_words:
+            out.append("check bit ECUIO_OPERATION_CHECK_%s has no entry in kDumpWarnings "
+                       "(cli/operation_words.h): add its words there" % bit)
+    return out
+
+
 DEF_DIR = re.compile(r"(?:target_compile_definitions|add_compile_definitions|COMPILE_DEFINITIONS)"
                      r"[^)]*\)", re.S)
 PATHY = re.compile(r"\$\{(?:CMAKE_\w*SOURCE_DIR|CMAKE_\w*BINARY_DIR|PROJECT_\w*DIR|\w*_DIR|\w*_PATH)\}"
@@ -261,6 +293,9 @@ def check():
                              read("core/src/scrub.cpp"), read("app/qml/SettingsUri.qml"))
     out += scan_head_lines(read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                            read("core/src/export_events.cpp"))
+    out += scan_operation_words(read("core/include/ecuio/operation.h"),
+                                read("core/src/recorder_text.cpp"),
+                                read("cli/operation_words.h"))
     out += scan_sets_empty(ROOT)
     cmake_files = cmake_inputs(ROOT)
     for p in cmake_files:
@@ -286,6 +321,7 @@ def selftest():
     rows, rec, exp = (read("core/src/recording_rows.h"), read("core/src/recorder_text.cpp"),
                       read("core/src/export_events.cpp"))
     verify, docs = read("scripts/verify.sh"), read("docs/development.md")
+    op_h, op_words = read("core/include/ecuio/operation.h"), read("cli/operation_words.h")
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
@@ -313,6 +349,11 @@ def selftest():
     planted = ('DIR = "/" + ".%s" + "%s" + "/"' % (NEEDLE[:2].decode(), NEEDLE[2:].decode())).encode()
     bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted))
     bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
+    bad += need("operation end", scan_operation_words(
+        op_h + "\n#define ECUIO_OPERATION_END_ZZ 21u", rec, op_words))
+    bad += need("operation check", scan_operation_words(
+        op_h + "\n#define ECUIO_OPERATION_CHECK_ZZ 0x40000u", rec, op_words))
+    bad += need("empty operation words", scan_operation_words("", "", ""))
     bad += need("empty request keys", scan_request_keys("", transports, scrub, qml))
     bad += need("empty head lines", scan_head_lines("", "", ""))
     import tempfile
