@@ -1,0 +1,12 @@
+expect: FileAtHandAdvisory FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -41,7 +41,7 @@
+ 
+ AtHand(j) ==
+     IF j.kind = "plan" THEN j.img = PlanImg
+-    ELSE IF j.src = "F" THEN file.img # "gone" /\ file.stamp = j.stamp
++    ELSE IF j.src = "F" THEN file.img # "gone"
+     ELSE TRUE
+ 
+ Init ==

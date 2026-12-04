@@ -1,0 +1,12 @@
+expect: EndsTellTruth FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -32,7 +32,7 @@
+ Live == run.ph \in {"run", "finish"}
+ Cur == run.base + run.done + 1
+ Moves == run.at \in {"erase", "open"}
+-PastFloor == run.floor \/ (run.asked /\ Moves)
++PastFloor == run.floor
+ Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
+ Due == run.due /\ (run.at = "erase" \/ run.floor)
+ Writable == ~jw.busy \/ (jw.failed /\ run.floor)

@@ -1,0 +1,12 @@
+expect: JournalCoversPartWrite FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -323,7 +323,7 @@
+                    atHandWrong, touched>>
+ 
+ Written == run.result = "written"
+-Held == ~Written /\ (run.floor \/ run.rec)
++Held == ~Written /\ run.rec
+ 
+ Finish ==
+     /\ Working

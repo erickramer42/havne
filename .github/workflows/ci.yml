@@ -2707,11 +2707,27 @@ jobs:
           path: smoke/
           if-no-files-found: ignore
 
+  tla:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/tla_check.sh
+            verification/tla
+          sparse-checkout-cone-mode: false
+
+      - name: Check the flash recovery model and its mutants with TLC
+        run: bash scripts/tla_check.sh
+
   ci-result:
     needs: [scope, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, macos-smoke, ios-simulator-smoke]
+            macos-app, macos-smoke, ios-simulator-smoke, tla]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
