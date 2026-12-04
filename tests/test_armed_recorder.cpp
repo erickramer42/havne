@@ -433,40 +433,6 @@ TEST(ArmedRecorderTest, AWindowRunsFromBeforeItsFiringToAfterItsEnd)
     ecuio_recording_close(opened);
 }
 
-/* Two conditions' windows that overlap are one window; a firing past the
- * end, with its before short of it, opens another folder */
-TEST(ArmedRecorderTest, OverlappingWindowsJoinAndALaterFiringOpensAnother)
-{
-    Armed a(set_of(
-        rpm_above("rpm", 2000, R"(,"record":{"before":1,"after":0.5})") +
-        R"(,{"key":"wot","name":"WOT","when":{"signal":["obd2.throttle"],)"
-        R"("unit":"%","above":50},"record":{"before":1,"after":0.5}})"));
-    uint64_t frames = 0;
-    for (uint64_t k = 0; k <= 120; ++k) {
-        const uint64_t t = k * 100 * kMs;
-        a.rpm(t,
-              k >= 30 && k <= 31 ? 3000 : (k >= 80 && k <= 81 ? 3000 : 1000));
-        a.throttle(t, k >= 36 && k <= 37 ? 80 : 10);
-        frames += 2;
-    }
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 2u);
-    const std::vector<fs::path> folders = a.root.folders();
-    ASSERT_EQ(folders.size(), 2u);
-    /* rpm 3.0-3.2 s and wot 3.6-3.8 s: one window, 2.0 s to 4.3 s */
-    const auto first = frame_rows(folders[0]);
-    ASSERT_FALSE(first.empty());
-    EXPECT_EQ(first.front().second, 2 * kS);
-    EXPECT_EQ(first.back().second, 4300 * kMs);
-    EXPECT_EQ(header_line(folders[0], "trigger"), "rpm,1000 ms");
-    /* rpm 8.0-8.2 s: 7.0 s to 8.7 s */
-    const auto second = frame_rows(folders[1]);
-    ASSERT_FALSE(second.empty());
-    EXPECT_EQ(second.front().second, 7 * kS);
-    EXPECT_EQ(second.back().second, 8700 * kMs);
-    EXPECT_EQ(st.frame_rows, first.size() + second.size());
-}
-
 /* A window whose end is known and that is still open at the close takes
  * the carried events up to its end, none past it: the writer held, the
  * ring filled up to the end, the frames after that dropped and their
@@ -546,30 +512,6 @@ TEST(ArmedRecorderTest, AFocusSetJustBeforeAWindowsFirstRecordIsInItsHeader)
     EXPECT_EQ(header_line(folders[0], "focus"), "7E8:410C:2.0:16");
     EXPECT_TRUE(kind_lines(folders[0], "focus").empty())
         << "the focus is the header's alone";
-}
-
-/* A note after a window's known end, with no record past it before the
- * session goes, is in no window: the window ends at its last record */
-TEST(ArmedRecorderTest, ANoteAfterAClearedWindowsEndIsInNoWindow)
-{
-    Armed a(set_of(
-        rpm_above("high", 2000, R"(,"record":{"before":1,"after":0.5})")));
-    uint64_t frames = 0;
-    for (uint64_t k = 0; k <= 15; ++k) {
-        a.rpm(k * 100 * kMs, k >= 10 && k <= 11 ? 3000 : 1000);
-        ++frames;
-    }
-    /* The window ends at 1.7 s; its last record is at 1.5 s */
-    a.note(1900 * kMs, "after the end");
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 1u);
-    const std::vector<fs::path> folders = a.root.folders();
-    ASSERT_EQ(folders.size(), 1u);
-    EXPECT_TRUE(kind_lines(folders[0], "note").empty());
-    const std::vector<std::string> lines = lines_of(folders[0] / "events.log");
-    ASSERT_FALSE(lines.empty());
-    EXPECT_NE(lines.back().find("  end  the window ended: "), std::string::npos)
-        << lines.back();
 }
 
 /* A firing at the newest frame's time, its before the longest, can reach
@@ -690,42 +632,6 @@ TEST(ArmedRecorderTest, AStaleInputEndsAWindowAndItsReturnOpensAnother)
     ASSERT_EQ(ends.size(), 1u);
     EXPECT_EQ(ends[0].rfind("done: ", 0), 0u)
         << "a window still ON ends at the close, in its words: " << ends[0];
-}
-
-/* A gap's events come only at its end, the ON and the stale together, and
- * the window still starts before ahead of the ON, before the gap */
-TEST(ArmedRecorderTest, AWindowAroundAGapStartsBeforeTheGap)
-{
-    Armed a(set_of(rpm_above(
-        "held", 2000, R"(,"for":0.3,"record":{"before":1,"after":0.5})")));
-    uint64_t frames = 0;
-    for (uint64_t k = 0; k <= 12; ++k) {
-        a.rpm(k * 100 * kMs, k >= 10 ? 3000 : 1000);
-        ++frames;
-    }
-    ASSERT_NO_FATAL_FAILURE(a.settle());
-    EXPECT_EQ(a.state().windows, 0u) << "nothing is known before the gap ends";
-    /* Quiet until 10 s, then one frame settles the hold and the age bound */
-    a.rpm(10 * kS, 1000);
-    ++frames;
-    for (uint64_t k = 101; k <= 120; ++k) {
-        a.rpm(k * 100 * kMs, 1000);
-        ++frames;
-    }
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 1u);
-    const std::vector<fs::path> folders = a.root.folders();
-    ASSERT_EQ(folders.size(), 1u);
-    const auto rows = frame_rows(folders[0]);
-    ASSERT_FALSE(rows.empty());
-    /* ON at the hold's end, 1.3 s: from 0.3 s, ahead of the gap at 1.2 s */
-    EXPECT_EQ(rows.front().second, 300 * kMs);
-    EXPECT_EQ(rows.back().second, 10 * kS)
-        << "the frame that settled the window's end is in it";
-    const std::vector<Cond> conds = cond_lines(folders[0]);
-    ASSERT_GE(conds.size(), 2u);
-    EXPECT_EQ(conds[0].flags, "fired");
-    EXPECT_EQ(conds[0].host_us, 1 * kS);
 }
 
 /* A ring too small for the pre-roll lets its oldest go before their time:

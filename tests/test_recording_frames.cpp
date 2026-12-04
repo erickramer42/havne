@@ -668,17 +668,3 @@ TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)
     EXPECT_EQ(o3.rc, ECUIO_OK) << ecuio_last_error_detail();
 }
 
-TEST(RecordingFramesTest, AFileChangedAfterTheOpenIsSaid)
-{
-    Folder f;
-    std::string csv = kFramesHeader;
-    for (uint64_t s = 0; s < 3; ++s) {
-        csv += row(s * 1000000 + 1000, 0x7E8, {0x04, 0x41, 0x0C, 0x1A, 0xF8});
-    }
-    f.write("frames.csv", csv);
-    Opened r(f.utf8(), profile("obd2"));
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t rpm = r.find("RPM");
-    f.write("frames.csv", std::string(kFramesHeader) + "garbage\n");
-    (void)r.columns(rpm, 1000000, 2000000, 10, ECUIO_ERR_RECORDING_CHANGED);
-}

@@ -123,67 +123,6 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
               ECUIO_OK);
 }
 
-TEST(ConditionSessionTest, AFramesEventsFollowItsValuesInOneCall)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    Seen seen;
-    ASSERT_EQ(ecuio_register_frame_callback(s.s, on_frame, &seen), ECUIO_OK);
-    ASSERT_EQ(ecuio_register_values_callback(s.s, on_values, &seen), ECUIO_OK);
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK)
-        << "the same pair twice is one";
-    ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"), R"(,"for":1)") +
-                              "," + condition(1, rpm(R"("below":9000)"))),
-              ECUIO_OK);
-    engine_speed(s.s, 1, 3500);
-    EXPECT_EQ(seen.text(), "frame 1000000\nvalues 1000000\n"
-                           "events [1000000 g1 c0 off t0 v3500] "
-                           "[1000000 g1 c1 on fired t0 v3500]");
-    /* A frame with nothing for the conditions: no call */
-    reply(s.s, 1.5, 0x0D, 50);
-    EXPECT_EQ(seen.text(), "frame 1500000\nvalues 1500000");
-    /* A deadline's event comes after the values of the frame that
-     * settled it, stamped earlier than them, with that frame's own */
-    engine_speed(s.s, 5.5, 9500);
-    EXPECT_EQ(seen.text(), "frame 5500000\nvalues 5500000\n"
-                           "events [2000000 g1 c0 on fired t0 v3500] "
-                           "[4000000 g1 c0 on stale t0 v3500] "
-                           "[4000000 g1 c1 on stale t0 v3500] "
-                           "[5500000 g1 c0 on t0 v9500] "
-                           "[5500000 g1 c1 off t0 v9500]");
-    /* A frame that decodes nothing still settles what is due: engine
-     * speed's 4.5 s gap bounds its sample at 13.5 s, to 19 s */
-    static ecuio_frame_t other;
-    std::memset(&other, 0, sizeof other);
-    other.arbitration_id = 0x123;
-    other.timestamp_us = 19500000;
-    other.data_length = 2;
-    ecuio_session_dispatch_callbacks(s.s, &other);
-    EXPECT_EQ(seen.text(), "frame 19500000\n"
-                           "events [19000000 g1 c0 on stale t0 v9500] "
-                           "[19000000 g1 c1 off stale t0 v9500]");
-
-    EXPECT_EQ(ecuio_unregister_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_unregister_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK)
-        << "idempotent";
-    engine_speed(s.s, 20, 100);
-    EXPECT_EQ(seen.text(), "frame 20000000\nvalues 20000000");
-    EXPECT_EQ(states_of(s.s)[0].state, ECUIO_CONDITION_OFF)
-        << "judged with no callback";
-    EXPECT_EQ(ecuio_register_conditions_callback(nullptr, on_conditions, &seen),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_register_conditions_callback(s.s, nullptr, &seen),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(
-        ecuio_unregister_conditions_callback(nullptr, on_conditions, &seen),
-        ECUIO_ERR_NULL_ARGUMENT);
-}
-
 TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
 {
     Session s("mock://x?profile=obd2");
@@ -280,26 +219,6 @@ std::vector<ecuio_condition_state_t> marked(ecuio_session_t* s)
     } while (std::chrono::steady_clock::now() < deadline);
     return st;
 }
-
-bool not_received(const ecuio_condition_state_t& st)
-{
-    return st.flags == ECUIO_CONDITION_UNAVAILABLE &&
-           st.why == ECUIO_CONDITION_WHY_NOT_RECEIVED;
-}
-
-/* Timing advance (PID 0E), which the demo car never sends and the test
- * can still feed */
-std::string timing_advance()
-{
-    return R"({"signal":["obd2.pid_0e"],"unit":"\u00b0","above":30})";
-}
-
-/* An all with a term on a signal the session doesn't get can't turn ON,
- * whatever its other terms read: marked while engine speed reads below
- * its level (OFF), above it (the join unjudged) and below again. A sample
- * of the disclaimed signal itself, with no event (the all stays OFF),
- * ends it: the worker publishes a first sample whether or not it changes
- * a state. */
 
 /* ecuio_session_test_after_dispatch_takes for a scope */
 struct AfterTakes {

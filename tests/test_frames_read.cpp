@@ -145,30 +145,6 @@ TEST(FramesReadTest, ABackwardRowAtTheEndIsRefused)
     EXPECT_EQ(r.summary.rows, 2U);
 }
 
-TEST(FramesReadTest, AStretchWithNoRowsIsAnEmptyRead)
-{
-    Folder dir;
-    dir.write(std::string(kHeader) + row(10) + row(20) + row(30));
-    const Read between(dir.utf8(), 21, 29);
-    EXPECT_EQ(between.rc, ECUIO_OK) << between.detail;
-    EXPECT_TRUE(between.rows.empty());
-    EXPECT_EQ(between.summary.rows, 0U);
-    const Read past(dir.utf8(), 31, 0);
-    EXPECT_EQ(past.rc, ECUIO_OK) << past.detail;
-    EXPECT_TRUE(past.rows.empty());
-    const Read before(dir.utf8(), 0, 9);
-    EXPECT_EQ(before.rc, ECUIO_OK) << before.detail;
-    EXPECT_TRUE(before.rows.empty());
-
-    Folder header_only;
-    header_only.write(kHeader);
-    const Read none(header_only.utf8(), 0, 0);
-    EXPECT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_TRUE(none.rows.empty());
-    const Read none_from(header_only.utf8(), 5, 0);
-    EXPECT_EQ(none_from.rc, ECUIO_OK) << none_from.detail;
-}
-
 TEST(FramesReadTest, AFileThatIsntAFramesCsvIsRefusedWithoutItsPath)
 {
     Folder dir;

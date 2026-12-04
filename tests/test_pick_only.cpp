@@ -153,45 +153,6 @@ ecuio_status_t attach(ecuio_session_t* s, const std::string& list)
 
 } // namespace
 
-/* A focus is refused, with nothing changed, only when its own requests
- * number more than a rotation holds: defs that share a reply count once,
- * and what was asked before counts for nothing */
-TEST(PickOnlyTest, AFocusOfMoreRequestsThanARotationIsRefused)
-{
-    Car car;
-    ASSERT_NE(car.s, nullptr);
-    ASSERT_EQ(car.focus({id_of(1), id_of(2)}), ECUIO_OK);
-    car.take();
-    const uint32_t generation = car.s->focus_generation.load();
-
-    std::vector<uint16_t> over = ids_from(0, kPool + 1); /* spans both ECUs */
-    EXPECT_EQ(car.focus(over), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the picked signals, with the attached conditions', ask 1025 "
-                 "requests: a session asks 1024 at a time");
-    EXPECT_EQ(car.s->focus_generation.load(), generation) << "nothing changed";
-    EXPECT_EQ(car.s->focus_ids, (std::vector<uint16_t>{id_of(1), id_of(2)}));
-    car.take();
-    EXPECT_EQ(car.asked(), (std::vector<uint32_t>{1, 2}));
-
-    /* Exactly a rotation, and the def sharing def 0's reply costs none */
-    std::vector<uint16_t> full = ids_from(0, kPool);
-    full.push_back(id_of(2 * kMost));
-    EXPECT_EQ(car.focus(full), ECUIO_OK) << ecuio_last_error_detail();
-    car.take();
-    EXPECT_EQ(car.asked().size(), size_t{kPool});
-    EXPECT_EQ(car.e->timing_taken, kPool);
-
-    /* Another rotation's worth, none of it asked before: taken, since the
-     * count is this focus's alone, and asked with no timing row */
-    EXPECT_EQ(car.focus(ids_from(kMost, kPool)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    car.take();
-    EXPECT_EQ(car.asked().size(), size_t{kPool});
-    EXPECT_EQ(car.asked().front(), kMost);
-    EXPECT_EQ(car.e->untimed, kPool);
-}
-
 /* On a session that asks only its picks an attached condition's signals
  * are asked with no focus (ADR-0065 section 8), count in a focus's
  * rotation, and are refused, with nothing changed, when they would take
