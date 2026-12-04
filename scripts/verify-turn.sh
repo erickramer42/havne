@@ -80,6 +80,7 @@ child=""
 RESULT=$(bash "$HERE/out_dirs.sh" state verify-result)
 STEPS=()
 scoped_run=""
+dry=""
 mode=split
 
 write_result() {
@@ -90,7 +91,7 @@ write_result() {
         echo "sha=$(git rev-parse HEAD 2> /dev/null)"
         echo "tree=$(git write-tree 2> /dev/null)"
         echo "dirty=$dirty"
-        echo "mode=$mode"
+        if [ -n "$dry" ]; then echo "mode=dry-run"; else echo "mode=$mode"; fi
         echo "scoped=${scoped_run:-0}"
         echo "status=$st"
         echo "rc=$rc"
@@ -230,7 +231,7 @@ run_changed() {
 run_split() {
     local a build_args=()
     for a in "$@"; do
-        case "$a" in --no-devices) build_args+=("$a") ;; esac
+        case "$a" in --no-devices|--dry-run) build_args+=("$a") ;; esac
     done
     build_half "${build_args[@]}" || return
     test_half "test half" --tests-only "$@" || return
@@ -252,7 +253,12 @@ for a in "$@"; do
 done
 rm -f "$RESULT"
 [ "$mode" = split ] && [ -n "$changed" ] && mode=changed
-for a in "${args[@]}"; do case "$a" in --suite|-R|--no-cross) scoped_run=1 ;; esac; done
+for a in "${args[@]}"; do
+    case "$a" in
+        --suite|-R|--no-cross|--no-devices) scoped_run=1 ;;
+        --dry-run) scoped_run=1; dry=1 ;;
+    esac
+done
 
 case "$mode" in
     changed) run_changed "${args[@]}" ;;

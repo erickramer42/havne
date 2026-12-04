@@ -1,5 +1,5 @@
 #!/bin/sh
-res=$(git rev-parse --path-format=absolute --git-path havne/verify-result)
+res="$(git rev-parse --absolute-git-dir)/havne/verify-result"
 [ -f "$res" ] || res="$(git rev-parse --path-format=absolute --git-common-dir)/havne/verify-result"
 while read -r lref lsha rref rsha; do
     [ "$rref" = refs/heads/main ] || continue

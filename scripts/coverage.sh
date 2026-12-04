@@ -138,7 +138,7 @@ cover() { # cover <name> <seconds, 0 for none> <program> [args...]: into raw-<na
     run "cover-$name" timeout --kill-after=10 "$limit" "$tool" --quiet --cover_children \
         --modules "$root\\$TREE" \
         --sources "$root\\core" --sources "$root\\surrogate" --sources "$root\\app" \
-        --export_type "cobertura:$root\\Testing\\coverage\\raw-$name.xml" \
+        --export_type "cobertura:$(cygpath -w "$LOGDIR")\\raw-$name.xml" \
         -- "$@"
 }
 # A gtest binary runs whole: a ctest case is a process, which costs seconds

@@ -24,8 +24,9 @@ def git_repo(path):
 
 
 def read_result(cwd):
-    path = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-path", "havne/verify-result"],
-                          cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"],
+                             cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    path = os.path.join(git_dir, "havne", "verify-result")
     if not os.path.exists(path):
         return {}
     with open(path, encoding="utf-8") as f:
@@ -52,6 +53,11 @@ def turn_checks(bash, tmp):
         f.write("999999\n")
     rc, _, _ = run(bash, repo, env, turn, "--run", "true")
     out.append(("a dead holder's lock is taken over", (rc, read_result(repo).get("status")), (0, "ok")))
+    run(bash, repo, env, turn, "--build-only", "--dry-run")
+    res = read_result(repo)
+    out.append(("--dry-run is no verify", (res.get("mode"), res.get("scoped")), ("dry-run", "1")))
+    run(bash, repo, env, turn, "--build-only", "--no-devices")
+    out.append(("--no-devices is scoped", read_result(repo).get("scoped"), "1"))
     rc, _, err = run(bash, repo, env, turn, "--run")
     out.append(("--run without a command", (rc, "needs a command" in err), (2, True)))
     rc, text, _ = run(bash, repo, env, turn, "--help")

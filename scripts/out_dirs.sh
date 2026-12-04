@@ -23,7 +23,7 @@ log_dir() {
 
 tree_state() {
     local dir
-    dir=$(git rev-parse --path-format=absolute --git-path havne) || return 1
+    dir=$(git rev-parse --absolute-git-dir)/havne || return 1
     mkdir -p "$dir" && out_dirs_native "$dir${1:+/$1}"
 }
 

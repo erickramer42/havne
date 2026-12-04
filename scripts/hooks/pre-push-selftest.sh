@@ -12,7 +12,7 @@ want() {
     push "$2"; rc=$?
     if [ "$rc" = "$1" ]; then echo "ok    $3"; else echo "FAIL  $3 (rc=$rc, wanted $1)"; fails=1; fi
 }
-result() { git rev-parse --path-format=absolute --git-path havne/verify-result; }
+result() { echo "$(git rev-parse --absolute-git-dir)/havne/verify-result"; }
 put() {
     mkdir -p "$(dirname "$1")"
     printf 'sha=%s\ndirty=%s\nmode=%s\nscoped=%s\nstatus=%s\nrc=0\n' "$sha" "$2" "$3" "$4" "$5" > "$1"
@@ -45,4 +45,5 @@ put "$main_result" 0 split 0 ok
 want 0 "$sha" "worktree, verify result in the main checkout: accepted"
 res 0 split 0 fail
 want 1 "$sha" "worktree result wins over the main checkout's: refused"
+[ "$(result)" != "$main_result" ] && grep -q '^status=ok$' "$main_result" && echo "ok    worktree result is its own file" || { echo "FAIL  worktree result shares the main checkout's file"; fails=1; }
 exit $fails
