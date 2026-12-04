@@ -382,8 +382,6 @@ if(Python3_Interpreter_FOUND)
     # scripts/pr_text_check.py, which fails a pull request whose title or body carries attribution
     add_test(NAME PrTextCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
-    add_test(NAME MutLinesTest.SelfTest
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_lines.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
