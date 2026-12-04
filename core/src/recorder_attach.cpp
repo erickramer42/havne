@@ -471,7 +471,7 @@ ecuio_status_t open_files(const ecuio_record_options_t* options,
             return ECUIO_ERR_RECORDING_FAILED;
         }
         made.swap(leaf); /* the search's name, never one it passed by */
-        r.folder = absolute(made);
+        r.folder = ecuio_files::absolute(made);
         r.published = r.folder;
 
         r.frames = open_file(made + "/frames.csv");
