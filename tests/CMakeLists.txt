@@ -659,8 +659,6 @@ if(TARGET havne-cli)
             set_tests_properties(CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
                 PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         endif()
-        # A DID its ECU refuses is named on a refused line (ADR-0051 section
-        # 3): the fake DLL's ECU on Windows
         if(WIN32)
             add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
@@ -1793,9 +1791,6 @@ if(TARGET havne-cli)
         set_tests_properties(CliConnectTest.ALogsConnectPastItsDeadlineEndsAfterAStartLine
             PROPERTIES TIMEOUT 30)
     endif()
-    # A stop from outside (ADR-0031 section 6) on Windows: Ctrl+Break to a
-    # child in a process group of its own (Ctrl+C can't be sent to one),
-    # skipped where there's no console
     if(UNIX)
         add_test(NAME CliSignalTest.InterruptEndsTheStreamCleanly
             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/cli_signal.sh $<TARGET_FILE:havne-cli>)

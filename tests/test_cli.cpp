@@ -629,14 +629,14 @@ TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
         char vbuf[512];
         cli::Line vl(vbuf, sizeof vbuf);
         cli::vehicle_line(vl, vid, 2027);
-        const std::string line(vl.data(), vl.size());
+        const std::string vehicle(vl.data(), vl.size());
         EXPECT_EQ(
-            line.substr(0, line.find(",\"source\":")),
+            vehicle.substr(0, vehicle.find(",\"source\":")),
             "{\"type\":\"vehicle\",\"rx\":\"0x7E8\","
             "\"vin\":{\"vin\":\"1FAFAKE10M0000001\",\"decoded\":true,"
             "\"model_year\":2021,\"year_earlier\":false,\"make\":\"Ford\","
             "\"wmi\":\"1FA\",\"check_digit\":\"0\",\"check_matches\":true");
-        EXPECT_EQ(line.substr(line.size() - 2), "}}");
+        EXPECT_EQ(vehicle.substr(vehicle.size() - 2), "}}");
 
         std::snprintf(vid.list[0].text, sizeof vid.list[0].text, "%s",
                       "1FAFAKE13Y0000001");
