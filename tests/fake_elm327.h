@@ -815,8 +815,8 @@ private:
             busy_until_ =
                 at + (int64_t{frames} - count_digit) * k.cut_gap_ms * 1000;
         }
-        /* The VX in ELM mode: a reply of more than one frame ends its
-         * prompt late, whatever the count digit */
+        /* The VX in ELM mode on its old firmware: a reply of more than
+         * one frame ends its prompt late, whatever the count digit */
         const int64_t end =
             frames > 1 ? at + int64_t{k.multi_frame_prompt_ms} * 1000 : at;
         if (k.banner_in_reply != nullptr &&

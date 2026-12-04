@@ -5,7 +5,8 @@
 // Service 01 packs sized by their reply's CAN frames (?packframes=,
 // ADR-0039 Appendix A) over ELM327, against the fake ELM327
 // (fake_elm327.h): the count digit each pack is typed with, and the
-// OBDX Pro VX's late prompt after a reply of more than one frame. Judged
+// OBDX Pro VX's late prompt after a reply of more than one frame on its
+// old firmware. Judged
 // on the fake's command record and request stamps (the first 96), not on
 // counts in a wall-clock window.
 
@@ -93,9 +94,10 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
 
 } // namespace
 
-/* The VX in ELM mode prints its prompt late after a reply of more than
- * one frame (the fake's multi_frame_prompt_ms): packs of six wait it out
- * each time, one-frame packs never do */
+/* The VX in ELM mode on its old firmware, before 1.1.10.426, prints its
+ * prompt late after a reply of more than one frame (the fake's
+ * multi_frame_prompt_ms): packs of six wait it out each time, one-frame
+ * packs never do */
 TEST(Elm327PackTest, OneFramePacksMissTheVxsLatePrompt)
 {
     constexpr uint32_t kPromptMs = 200;
