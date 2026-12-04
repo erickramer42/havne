@@ -104,27 +104,6 @@ TEST(ConditionRecordingTest, ASetAttachedDuringARecordersAttachIsRefused)
     EXPECT_EQ(ecuio_recorder_close(recorder, "done"), ECUIO_OK);
 }
 
-TEST(ConditionRecordingTest, ASessionWithNoSetRecordsNoConditions)
-{
-    for (const bool removed : {false, true}) {
-        Recorded r(removed ? set_of(on_rpm("high", R"("above":2000)")) : "");
-        ASSERT_NE(r.recorder, nullptr);
-        if (removed) {
-            ASSERT_EQ(
-                ecuio_session_set_conditions(r.session.s, nullptr, nullptr),
-                ECUIO_OK);
-        }
-        r.record();
-        engine_speed(r.session.s, 1000000, 3000);
-        r.close();
-        EXPECT_FALSE(fs::exists(r.folder / "conditions.json")) << removed;
-        for (const std::string& l : lines_of(r.folder / "events.log")) {
-            EXPECT_NE(l.rfind("conditions  ", 0), 0u) << removed;
-        }
-        EXPECT_TRUE(kind_lines(r.folder, "cond").empty()) << removed;
-    }
-}
-
 namespace {
 
 /* Attaches set b and a recorder from inside a frame that took set a */

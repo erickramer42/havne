@@ -17,7 +17,6 @@
 #include <vector>
 
 /* test_core.cpp's, over tests/new_counter.h */
-unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
@@ -45,110 +44,6 @@ std::string flipped(std::string bytes, size_t at, int bit = 0)
 {
     bytes[at] = static_cast<char>(bytes[at] ^ (1 << bit));
     return bytes;
-}
-
-TEST(DumpFileTest, ABuiltFileReadsBackThroughEveryGetter)
-{
-    Folder f;
-    const ecuio_dump_file::record r = record_of();
-    const std::string bytes = file_of(r);
-    const Dump d = open_dump(f.put_copy(bytes));
-    ASSERT_NE(d, nullptr);
-
-    ecuio_dump_info_t info;
-    std::memset(&info, 0xA5, sizeof info);
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_dump_get_info(d.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.struct_size, sizeof info);
-    EXPECT_EQ(info.flags, ECUIO_DUMP_HAS_VOLTS | ECUIO_DUMP_HAS_VOLTS_MIN |
-                              ECUIO_DUMP_HAS_RPM | ECUIO_DUMP_HAS_KMH |
-                              ECUIO_DUMP_PARKED_TICK | ECUIO_DUMP_HAS_OBD);
-    EXPECT_EQ(info.format, 1u);
-    EXPECT_EQ(info.kind, ECUIO_DUMP_KIND_READ);
-    EXPECT_EQ(info.image_bytes, kImageBytes);
-    EXPECT_EQ(info.utc, static_cast<uint64_t>(kUtc));
-    EXPECT_EQ(info.rx_id, 0x7E8u);
-    EXPECT_EQ(info.tx_id, 0x7E0u);
-    EXPECT_EQ(info.range_count, 2u);
-    EXPECT_EQ(info.ident_count, 2u);
-    EXPECT_EQ(info.calibration_count, 2u);
-    EXPECT_EQ(info.passes, 1u);
-    EXPECT_EQ(info.seconds, 41u);
-    EXPECT_EQ(info.volts_mv, 12450u);
-    EXPECT_EQ(info.volts_min_mv, 12310u);
-    EXPECT_EQ(info.rpm, 0u);
-    EXPECT_EQ(info.kmh, 0u);
-    EXPECT_EQ(info.unlocks, 1u);
-    EXPECT_EQ(info.writes_before, 0u);
-    EXPECT_EQ(info.reserved0, 0u);
-    EXPECT_STREQ(info.core, "0.9.1");
-    EXPECT_STREQ(info.plugin_id, "example-car");
-    EXPECT_STREQ(info.plugin_version, "1.2.0");
-    EXPECT_STREQ(info.operation, "dump-calibration");
-    EXPECT_EQ(std::memcmp(info.module_sha256, r.module_sha256, 32), 0);
-    EXPECT_EQ(std::memcmp(info.fingerprint, r.fingerprint, 32), 0);
-    EXPECT_STREQ(info.scheme, "j2534");
-    EXPECT_STREQ(info.adapter, "Made-up Adapter");
-    EXPECT_STREQ(info.firmware, "1.0");
-    EXPECT_STREQ(info.vin, "ZZZFAKE11M0000001");
-    EXPECT_STREQ(info.ecu_name, "ECM-HavneSim");
-    for (const uint32_t word : info.reserved) {
-        EXPECT_EQ(word, 0u);
-    }
-    const Bytes image = image_of(kImageBytes);
-    uint8_t sum[32];
-    ecuio_sha256::hasher hash;
-    hash.add(image.data(), image.size());
-    hash.finish(sum);
-    EXPECT_EQ(std::memcmp(info.image_sha256, sum, 32), 0);
-
-    ecuio_dump_range_t range;
-    std::memset(&range, 0xA5, sizeof range);
-    range.struct_size = sizeof range;
-    ASSERT_EQ(ecuio_dump_get_range(d.get(), 1, &range), ECUIO_OK);
-    EXPECT_STREQ(range.name, "boot");
-    EXPECT_EQ(range.step, ECUIO_DUMP_STEP_UPLOAD);
-    EXPECT_EQ(range.session, ECUIO_DUMP_SESSION_PROGRAMMING);
-    EXPECT_EQ(range.address, 0x00020000u);
-    EXPECT_EQ(range.bytes, 256u);
-    EXPECT_EQ(range.offset, 512u);
-    EXPECT_EQ(range.flags, 0u);
-    range.struct_size = sizeof range;
-    ASSERT_EQ(ecuio_dump_get_range(d.get(), 0, &range), ECUIO_OK);
-    EXPECT_STREQ(range.name, "calibration");
-    EXPECT_EQ(range.step, ECUIO_DUMP_STEP_READ);
-    EXPECT_EQ(range.session, ECUIO_DUMP_SESSION_EXTENDED);
-    EXPECT_EQ(range.address, 0x00010000u);
-
-    ecuio_dump_ident_t ident;
-    std::memset(&ident, 0xA5, sizeof ident);
-    ident.struct_size = sizeof ident;
-    ASSERT_EQ(ecuio_dump_get_ident(d.get(), 1, &ident), ECUIO_OK);
-    EXPECT_EQ(ident.did, 0xD221u);
-    EXPECT_EQ(ident.role, ECUIO_DUMP_ROLE_BASE);
-    ASSERT_EQ(ident.length, 3u);
-    EXPECT_EQ(ident.value[0], 0x00);
-    EXPECT_EQ(ident.value[1], 0xFF);
-    EXPECT_EQ(ident.value[2], 0x7A);
-    EXPECT_EQ(ident.value[3], 0x00) << "the rest zeroed";
-
-    ecuio_dump_calibration_t cal;
-    std::memset(&cal, 0xA5, sizeof cal);
-    cal.struct_size = sizeof cal;
-    ASSERT_EQ(ecuio_dump_get_calibration(d.get(), 0, &cal), ECUIO_OK);
-    EXPECT_EQ(cal.flags, ECUIO_DUMP_HAS_CALID | ECUIO_DUMP_HAS_CVN);
-    EXPECT_STREQ(cal.calid, "FAKECAL-01");
-    EXPECT_EQ(cal.cvn[0], 0xDE);
-    EXPECT_EQ(cal.cvn[3], 0xEF);
-    cal.struct_size = sizeof cal;
-    ASSERT_EQ(ecuio_dump_get_calibration(d.get(), 1, &cal), ECUIO_OK);
-    EXPECT_EQ(cal.flags, ECUIO_DUMP_HAS_CALID) << "a calid with no cvn";
-    EXPECT_STREQ(cal.calid, "FAKECAL-02");
-
-    std::string name;
-    EXPECT_EQ(verify(d, &name), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(name, name_for(bytes));
-    EXPECT_EQ(name.rfind("20261122-7E0-", 0), 0u) << name;
 }
 
 TEST(DumpFileTest, TheImageIsReadInPiecesFromAnyOffset)

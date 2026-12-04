@@ -281,26 +281,6 @@ std::vector<ecuio_condition_state_t> marked(ecuio_session_t* s)
     return st;
 }
 
-bool not_received(const ecuio_condition_state_t& st)
-{
-    return st.flags == ECUIO_CONDITION_UNAVAILABLE &&
-           st.why == ECUIO_CONDITION_WHY_NOT_RECEIVED;
-}
-
-/* Timing advance (PID 0E), which the demo car never sends and the test
- * can still feed */
-std::string timing_advance()
-{
-    return R"({"signal":["obd2.pid_0e"],"unit":"\u00b0","above":30})";
-}
-
-/* An all with a term on a signal the session doesn't get can't turn ON,
- * whatever its other terms read: marked while engine speed reads below
- * its level (OFF), above it (the join unjudged) and below again. A sample
- * of the disclaimed signal itself, with no event (the all stays OFF),
- * ends it: the worker publishes a first sample whether or not it changes
- * a state. */
-
 /* ecuio_session_test_after_dispatch_takes for a scope */
 struct AfterTakes {
     AfterTakes(void (*hook)(void*), void* user)

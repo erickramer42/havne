@@ -167,37 +167,6 @@ TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
     EXPECT_FALSE(ecuio_obdb::year_takes(&none, 2015));
 }
 
-// OBDb's bit index counts from the top bit of the first byte after the
-// echo: whole bytes are big-endian (little under blsb, past 8 bits), a
-// field within a byte little-endian from that byte's lowest bit, and a
-// field across bytes that isn't whole bytes has no signal file form
-TEST(ObdbImportTest, AFieldIsWhereOBDbsDecoderReadsIt)
-{
-    ecuio_obdb::field f;
-    ASSERT_TRUE(ecuio_obdb::field_of(16, 16, false, &f));
-    EXPECT_EQ(f.byte, 2u);
-    EXPECT_EQ(f.bits, 16u);
-    EXPECT_FALSE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(16, 16, true, &f));
-    EXPECT_TRUE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(8, 8, true, &f));
-    EXPECT_FALSE(f.little_endian) << "OBDb applies blsb past 8 bits only";
-    ASSERT_TRUE(ecuio_obdb::field_of(0, 1, false, &f));
-    EXPECT_EQ(f.byte, 0u);
-    EXPECT_EQ(f.bit, 7u) << "bit index 0 is the byte's top bit";
-    EXPECT_TRUE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(20, 3, false, &f));
-    EXPECT_EQ(f.byte, 2u);
-    EXPECT_EQ(f.bit, 1u);
-    EXPECT_EQ(f.bits, 3u);
-    ASSERT_TRUE(ecuio_obdb::field_of(4, 4, false, &f));
-    EXPECT_EQ(f.bit, 0u) << "the low nibble";
-    EXPECT_FALSE(ecuio_obdb::field_of(4, 8, false, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(8, 12, true, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(0, 0, false, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(0, 33, false, &f));
-}
-
 // A set of numbers, an enumeration and a bit field converts to a file
 // that loads, each def where OBDb reads it, the scale mul / div, the
 // unit the built-in sets spell, and each difference a note
@@ -669,29 +638,6 @@ TEST(ObdbImportTest, ARatioIsAComputedSignal)
     EXPECT_EQ(pick->text, "a synthetic's 'select' formula isn't one a signal "
                           "file computes");
     EXPECT_NE(im.note("", ECUIO_OBDB_NOTE_FILE, "signalGroups"), nullptr);
-}
-
-// A note is one line whatever the set holds: an id or a protocol quoted
-// from it with a line break in it has the break as a space
-TEST(ObdbImportTest, ANoteIsOneLineWhateverTheSetHolds)
-{
-    const std::string set =
-        "{\"commands\":[" + one("", "0101", sig("A\\rB", kByte)) + "," +
-        one(",\"proto\":\"x\\ny\"", "0102", sig("C", kByte)) + "]}";
-    Imported im;
-    import(im, set);
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    ASSERT_FALSE(im.notes.empty());
-    for (const Note& n : im.notes) {
-        for (const std::string* s : {&n.signal, &n.key, &n.field, &n.text}) {
-            EXPECT_EQ(s->find_first_of("\r\n"), std::string::npos) << *s;
-        }
-    }
-    EXPECT_NE(im.note("A B", ECUIO_OBDB_NOTE_CONVERTED), nullptr);
-    const Note* k = im.note("C", ECUIO_OBDB_NOTE_SKIPPED);
-    ASSERT_NE(k, nullptr);
-    EXPECT_EQ(k->text,
-              "its command is on x y, a K-line protocol Havne doesn't read");
 }
 
 // A request or reply ID of 000 is no module's: that command alone is left

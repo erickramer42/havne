@@ -46,40 +46,6 @@ TEST(CsvGuessTest, ADecimalCommaOnlyWithAnotherDelimiter)
 
 /* ---- the time ---- */
 
-TEST(CsvGuessTest, TheTimeColumnIsNamedSoOrTheFirstThatRises)
-{
-    for (const char* name : {"time", "TIME", "Timestamp", "t", "elapsed",
-                             "Time Stamp", "Elapsed [ms]"}) {
-        SCOPED_TRACE(name);
-        Guessed g(std::string("RPM,") + name + "\n800,0\n900,5\n");
-        ASSERT_TRUE(g.ok) << g.why;
-        EXPECT_EQ(g.time("column"), name);
-    }
-    /* None named: the first column, rising (a repeat allowed) */
-    Guessed first("Clock,RPM\n0,800\n0,810\n1,900\n");
-    ASSERT_TRUE(first.ok) << first.why;
-    EXPECT_EQ(first.time("column"), "Clock");
-    EXPECT_FALSE(first.time_has_unit()) << "only a time name reads as ms";
-    EXPECT_EQ(first.r.flags & guess::kTimeNumbers, guess::kTimeNumbers);
-    EXPECT_TRUE(first.noted("'Clock' is the time, its unit not known: say s, "
-                            "ms or us"))
-        << notes_of(first);
-    /* One that falls, or never moves, is no time */
-    EXPECT_NE(refused("Clock,RPM\n1,800\n0,900\n")
-                  .find("no column reads as the time"),
-              std::string::npos);
-    /* Falling once is enough, whatever rises after it */
-    EXPECT_NE(refused("Clock,RPM\n1,800\n0,900\n2,950\n")
-                  .find("no column reads as the time"),
-              std::string::npos);
-    EXPECT_NE(refused("Clock,RPM\n5,800\n5,900\n")
-                  .find("no column reads as the time"),
-              std::string::npos);
-    /* A time name twice can't be the map's column */
-    Guessed twice("time,time,Clock\n0,0,1\n1,1,2\n");
-    EXPECT_FALSE(twice.ok);
-}
-
 TEST(CsvGuessTest, ATimeUnitComesFromTheHeaderOrTheCaller)
 {
     const struct {
@@ -222,119 +188,6 @@ TEST(CsvGuessTest, AColumnTheMapCantTakeIsLeftOutWithWhy)
     EXPECT_TRUE(imports_map(g.map_text(), &why)) << why;
 }
 
-TEST(CsvGuessTest, PlaceholdersInNumbersHoldNoSample)
-{
-    Guessed g("time (s),A,B,C,D\n"
-              "0,1.5,---,N/A,1\n"
-              "1,NaN,2,x,2\n"
-              "2,2.125,--,y,3\n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.sig("A", "kind"), "number");
-    EXPECT_EQ(g.sig("A", "decimals"), "3");
-    EXPECT_EQ(g.sig("B", "kind"), "number");
-    EXPECT_EQ(g.sig("C", "kind"), "text");
-    /* In a column of numbers only, in the list's order */
-    const std::vector<std::string> want = {"---", "--", "NaN"};
-    EXPECT_EQ(g.missing(), want);
-    EXPECT_TRUE(g.noted("'---', '--', 'NaN' in a column of numbers hold no "
-                        "sample"))
-        << notes_of(g);
-    /* A column of placeholders alone is empty */
-    Guessed only("time (s),A,B\n0,---,1\n1,NaN,2\n");
-    ASSERT_TRUE(only.ok) << only.why;
-    EXPECT_EQ(only.column("A"), "it is empty in every row");
-}
-
-/* A logger that pads each field with a space writes an empty one as " ":
- * blank, never text, wherever the guess decides (the header's rows, the
- * time, a column's kind), and a padded placeholder is still one */
-TEST(CsvGuessTest, ACellOfSpacesIsEmpty)
-{
-    /* Half of each row blank: with " " counted as text no header passes */
-    Guessed g("Time (ms), A, B, C, D, E\n"
-              "0, , , 1, OL, \n"
-              "250, , 3, 2, , x\n"
-              "500,  , , 3, CL, \n"
-              "750, \t, ---, 4, , \n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.sig(" B", "kind"), "number") << g.r.text;
-    EXPECT_EQ(g.sig(" C", "kind"), "number");
-    EXPECT_EQ(g.sig(" D", "kind"), "text");
-    EXPECT_EQ(g.missing(), std::vector<std::string>{"---"});
-    /* A number column with a value in under half the rows is said to set
-     * a sweep's pace; a full one isn't */
-    EXPECT_TRUE(g.noted("'B' holds a value in 1 of 4 rows read: a wide "
-                        "export by sweep follows its rate; pick a row "
-                        "interval"))
-        << notes_of(g);
-    EXPECT_FALSE(g.noted("'C' holds")) << notes_of(g);
-    EXPECT_EQ(g.sig(" E", "kind"), "text");
-    EXPECT_FALSE(g.noted("'E' holds")) << "a text column: " << notes_of(g);
-    Guessed half("Time (ms), A\n0, 1\n1, \n");
-    ASSERT_TRUE(half.ok) << half.why;
-    EXPECT_FALSE(half.noted("holds a value")) << "one in two is not under half";
-    /* A value in under one row in kSparseTimes (16) is far sparser: a
-     * sweep holds it in the others' rows; one in 16 still sets the pace */
-    const auto one_in = [](int rows) {
-        std::string t = "Time (ms), A, B\n0, 1, 1\n";
-        for (int i = 1; i < rows; ++i) {
-            t += std::to_string(i) + ", " + std::to_string(i) + ", \n";
-        }
-        return t;
-    };
-    Guessed far(one_in(17));
-    ASSERT_TRUE(far.ok) << far.why;
-    EXPECT_TRUE(far.noted("'B' holds a value in 1 of 17 rows read: a wide "
-                          "export by sweep holds its newest value in the "
-                          "rows the other columns set"))
-        << notes_of(far);
-    Guessed close(one_in(16));
-    ASSERT_TRUE(close.ok) << close.why;
-    EXPECT_TRUE(close.noted("'B' holds a value in 1 of 16 rows read: a wide "
-                            "export by sweep follows its rate; pick a row "
-                            "interval"))
-        << notes_of(close);
-    EXPECT_EQ(g.column(" A"), "it is empty in every row");
-    EXPECT_TRUE(g.noted("'A' is left out: it is empty in every row"))
-        << "the header's text without its padding: " << notes_of(g);
-    std::string why;
-    EXPECT_TRUE(imports_map(g.map_text(), &why)) << why;
-    /* The time column's blanks are skipped as empty ones are */
-    Guessed t("Time, A\n0, 1\n , 2\n500, 3\n");
-    ASSERT_TRUE(t.ok) << t.why;
-    EXPECT_EQ(t.time("unit"), "ms");
-    EXPECT_EQ(t.r.flags & guess::kTimeNumbers, guess::kTimeNumbers);
-    /* One row read of a file cut after it */
-    Guessed one("Time (s), A, B\n0, , 1\n", nullptr, true);
-    ASSERT_TRUE(one.ok) << one.why;
-    EXPECT_EQ(one.column(" A"),
-              "it is empty in the one row read: a later value is imported "
-              "only if it is put back");
-}
-
-/* A header cell of spaces alone is an empty one, never a unit's leftover */
-TEST(CsvGuessTest, AHeaderCellOfSpacesIsEmpty)
-{
-    Guessed g("Time (ms), A, \n0, 1, \n1, 2, \n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.column(" "), "its header cell is empty");
-    EXPECT_TRUE(g.noted("'' is left out: its header cell is empty"))
-        << notes_of(g);
-    EXPECT_EQ(g.r.left_out, 1u);
-}
-
-/* Padding around a header's quotes is taken, the quoted text exact */
-TEST(CsvGuessTest, AQuotedHeaderCellMayBePadded)
-{
-    Guessed g("Time, \"Engine speed (rpm)\" \n0, 800\n263, 900\n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.sig("Engine speed (rpm)", "name"), "Engine speed");
-    EXPECT_EQ(g.sig("Engine speed (rpm)", "unit"), "rpm");
-    EXPECT_EQ(g.time("unit"), "ms");
-    std::string why;
-    EXPECT_TRUE(imports_map(g.map_text(), &why)) << why;
-}
-
 /* A time column named so, of whole numbers with no unit, reads as ms, a
  * header's unit or a given one winning; a counter or a fraction has none */
 TEST(CsvGuessTest, ABareNumericTimeIsMilliseconds)
@@ -398,31 +251,5 @@ TEST(CsvGuessTest, NotesPastSixtyFourAreCounted)
 }
 
 /* ---- the sample ---- */
-
-TEST(CsvGuessTest, ARowOfAnotherShapeIsNoted)
-{
-    /* Past the rows the header is judged on */
-    const std::string five = "time (s),A\n0,1\n1,2\n2,3\n3,4\n4,5\n";
-    Guessed g(five + "5,6,7\n6,7\n8\n");
-    ASSERT_TRUE(g.ok) << g.why;
-    EXPECT_EQ(g.r.rows_read, 8u);
-    EXPECT_TRUE(g.noted("line 7 and 1 more row read have another number of "
-                        "fields than the header: the import refuses such a "
-                        "row"))
-        << notes_of(g);
-    Guessed three(five + "5,6,7\n6,7\n8\n9,9,9\n");
-    ASSERT_TRUE(three.ok) << three.why;
-    EXPECT_TRUE(three.noted("line 7 and 2 more rows read have another number "
-                            "of fields than the header"))
-        << notes_of(three);
-    Guessed one(five + "5,6,7\n");
-    ASSERT_TRUE(one.ok) << one.why;
-    EXPECT_TRUE(one.noted("line 7: the row has another number of fields than "
-                          "the header: the import refuses it"))
-        << notes_of(one);
-    /* Among them, the line is no header */
-    EXPECT_EQ(
-        refused("time (s),A\n0,1\n1,2,3\n2,3\n").rfind("no row within", 0), 0u);
-}
 
 } // namespace

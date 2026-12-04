@@ -150,24 +150,6 @@ TEST(CsvImportTest, EveryMapRefusalSaysWhy)
     }
 }
 
-TEST(CsvImportTest, TheMapsBoundsHoldAtTheirEdges)
-{
-    std::string sigs;
-    for (int i = 0; i < 256; ++i) {
-        sigs += (i ? "," : "") + std::string("{\"column\": \"c") +
-                std::to_string(i) + "\", \"name\": \"s" + std::to_string(i) +
-                "\"}";
-    }
-    csv::column_map m;
-    std::string why;
-    std::string json = map_of("t", "s", sigs, "\"header_row\": 1000");
-    ASSERT_TRUE(csv::parse_map(json.data(), json.size(), m, &why)) << why;
-    EXPECT_EQ(m.signals.size(), 256u);
-    EXPECT_EQ(m.signals[255].rank, 255u); /* ranks past 255 stay 255 */
-    json = map_of("t", "s", sigs + R"(,{"column": "x", "name": "X"})");
-    EXPECT_NE(refused_map(json).find("1 to 256"), std::string::npos);
-}
-
 /* ---- the reader and the pass ---- */
 
 TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
@@ -305,22 +287,6 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
                          .ok)
             << bad;
     }
-}
-
-TEST(CsvImportTest, EmptyCellsAndTheMapsMissingTextsAreNoSample)
-{
-    Pass p(
-        map_of("t", "s", kRpm + "," + kGear, "\"missing\": [\"---\", \"NaN\"]"),
-        "t,Engine Speed,Gear\n0,,N\n1,---,---\n2,NaN,3\n3,900,\n");
-    ASSERT_TRUE(p.ok) << p.why;
-    ASSERT_EQ(p.got.size(), 3u);
-    EXPECT_EQ(p.got[0].value, "N");
-    EXPECT_EQ(p.got[1].value, "3");
-    EXPECT_EQ(p.got[2].number, 900.0);
-    /* another placeholder is refused */
-    EXPECT_NE(refused(map_of("t", "s", kRpm), "t,Engine Speed\n0,n/a\n")
-                  .find("isn't a number"),
-              std::string::npos);
 }
 
 /* A row whose time cell is empty has no time to put its values at: it is

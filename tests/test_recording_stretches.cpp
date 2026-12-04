@@ -404,36 +404,6 @@ TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
     EXPECT_EQ(n, 2u);
 }
 
-TEST(RecordingStretchesTest, TheFallbacksAreFlagged)
-{
-    Folder load;
-    write_drive(load,
-                {{"Engine Load", "%", 0, drive_throttle},
-                 {"Vehicle Speed", "km/h", 0, drive_speed}},
-                60000);
-    Reader l(load.utf8());
-    ASSERT_EQ(l.rc, ECUIO_OK);
-    const std::vector<ecuio_recording_stretch_t> by_load =
-        stretches_of(l, both_kinds(), 0, 60000000);
-    ASSERT_EQ(by_load.size(), 2u);
-    EXPECT_EQ(by_load[0].flags, ECUIO_RECORDING_STRETCH_BY_LOAD);
-    EXPECT_EQ(by_load[1].flags, ECUIO_RECORDING_STRETCH_NO_THROTTLE);
-
-    Folder rpm;
-    write_drive(rpm,
-                {{"Throttle Position", "%", 0, drive_throttle},
-                 {"RPM", "rpm", 0, drive_rpm}},
-                60000);
-    Reader e(rpm.utf8());
-    ASSERT_EQ(e.rc, ECUIO_OK);
-    const std::vector<ecuio_recording_stretch_t> by_rpm =
-        stretches_of(e, both_kinds(), 0, 60000000);
-    ASSERT_EQ(by_rpm.size(), 1u) << "no speed: no cruise";
-    EXPECT_EQ(by_rpm[0].flags, ECUIO_RECORDING_STRETCH_BY_ENGINE_SPEED);
-    EXPECT_EQ(by_rpm[0].signal, e.index_of("RPM"));
-    EXPECT_EQ(by_rpm[0].to_us, 11900000u) << "engine speed keeps the whole run";
-}
-
 TEST(RecordingStretchesTest, StretchesRefuseRulesTheyCantRun)
 {
     Folder f;

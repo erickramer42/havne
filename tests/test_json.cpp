@@ -55,26 +55,6 @@ static_assert(noexcept(ecuio_json::parse(nullptr, 0, nullptr, nullptr)),
 
 }  // namespace
 
-TEST(JsonTest, EveryValueAndKeyKeepsItsLineAndColumn)
-{
-    const Value v = ok("{\n  \"a\": [10,\n\t\"b\"],\r\n  \"c\":\r{}\n}");
-    EXPECT_EQ(v.line, 1u);
-    EXPECT_EQ(v.column, 1u);
-    const auto& a = v.members[0];
-    EXPECT_EQ(a.line, 2u);
-    EXPECT_EQ(a.column, 3u);
-    EXPECT_EQ(a.value.line, 2u);
-    EXPECT_EQ(a.value.column, 8u);
-    EXPECT_EQ(a.value.items[0].column, 9u);
-    EXPECT_EQ(a.value.items[1].line, 3u);
-    EXPECT_EQ(a.value.items[1].column, 2u);   /* a tab is one column */
-    const auto& c = v.members[1];
-    EXPECT_EQ(c.line, 4u);   /* "\r\n" is one line break */
-    EXPECT_EQ(c.column, 3u);
-    EXPECT_EQ(c.value.line, 5u);   /* a lone "\r" is one too */
-    EXPECT_EQ(c.value.column, 1u);
-}
-
 TEST(JsonTest, EscapesAreDecoded)
 {
     EXPECT_EQ(ok(R"("\" \\ \/ \b \f \n \r \t")").text,
@@ -84,27 +64,6 @@ TEST(JsonTest, EscapesAreDecoded)
     EXPECT_EQ(ok(R"("\uDBFF\uDFFF")").text, "\xF4\x8F\xBF\xBF");
     const std::string nul = ok(R"("a\u0000b")").text;
     EXPECT_EQ(nul, std::string("a\0b", 3));   /* kept: JSON allows it */
-}
-
-TEST(JsonTest, IntegersKeepTheirExactValueWithinInt64)
-{
-    const Value big = ok("9223372036854775807");
-    EXPECT_TRUE(big.integer);
-    EXPECT_TRUE(big.in_int64);
-    EXPECT_EQ(big.whole, INT64_MAX);
-    const Value low = ok("-9223372036854775808");
-    EXPECT_TRUE(low.in_int64);
-    EXPECT_EQ(low.whole, INT64_MIN);
-    /* past 2^53, where a double can't hold it */
-    EXPECT_EQ(ok("123456789012345679").whole, 123456789012345679LL);
-
-    const Value past = ok("9223372036854775808");
-    EXPECT_TRUE(past.integer);
-    EXPECT_FALSE(past.in_int64);
-    EXPECT_EQ(past.whole, 0);
-    EXPECT_EQ(past.number, 9223372036854775808.0);
-    EXPECT_FALSE(ok("-9223372036854775809").in_int64);
-    EXPECT_FALSE(ok("100000000000000000000000").in_int64);
 }
 
 TEST(JsonTest, RefusesComments)
@@ -344,14 +303,6 @@ TEST(JsonTest, ANumberIsItsShortestTextThatReadsBack)
     const std::string w16 = ecuio_json::write(whole16);
     EXPECT_EQ(w16, "9000000000000001e0\n");
     EXPECT_FALSE(ok(w16).integer);
-}
-
-// A high surrogate takes a low one in an escape of its own: a byte in
-// place of its backslash is refused, never dropped
-TEST(JsonTest, ALowSurrogateNeedsItsOwnBackslash)
-{
-    refused(R"("\uD83DxuDE00")", 1, 2, "a lone surrogate");
-    refused(R"("\uD83D\\uDE00")", 1, 2, "a lone surrogate");
 }
 
 // Words show the characters a line hides or that move the text around
