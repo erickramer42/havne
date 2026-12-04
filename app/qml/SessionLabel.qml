@@ -39,6 +39,6 @@ QtObject {
         const plugin = nameIn(profileNames, profile)
         if (plugin === undefined)
             return ""
-        return vehicleLabel !== "" ? vehicleLabel + " · " + plugin : plugin
+        return vehicleLabel !== "" && vehicleLabel !== plugin ? vehicleLabel + " · " + plugin : plugin
     }
 }

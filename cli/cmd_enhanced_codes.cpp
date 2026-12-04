@@ -133,6 +133,10 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     Tally t;
     bool first = true;
     for (const uint32_t c : channels) {
+        if (g_interrupted.load()) {
+            ecuio_session_destroy(session);
+            return ended_interrupted(out);
+        }
         const ecuio_status_t st = visit_module(session, c, args, text, out, t);
         if (st != ECUIO_OK && first) {
             write_error(out, st);
@@ -140,6 +144,10 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
             return ended(out, kExitConnect);
         }
         first = false;
+    }
+    if (g_interrupted.load()) {
+        ecuio_session_destroy(session);
+        return ended_interrupted(out);
     }
     ecuio_session_destroy(session);
     const uint32_t visited = t.read + t.silent + t.not_reached;
