@@ -101,24 +101,29 @@ bool ecuio_declared_prints_of(const ecuio_signal_set_t* set,
 
 namespace {
 
-/* CONSENT_REQUIRED with the line saying why record asks again */
+/* CONSENT_REQUIRED with the line saying why record asks again; a record
+ * that can't be judged asks again too */
 ecuio_status_t current_record(const ecuio_consent_record_t& record,
                               uint32_t set, const char* id, const char* version)
 {
     uint32_t why = 0;
     ecuio_consent_line_t line{};
     line.struct_size = sizeof line;
-    if (ecuio_consent_again(&record, set, &why) != ECUIO_OK || why == 0 ||
-        ecuio_consent_line_of(why, &line) != ECUIO_OK) {
+    const ecuio_status_t judged = ecuio_consent_again(&record, set, &why);
+    if (judged == ECUIO_OK && why == 0) {
         return ECUIO_OK;
+    }
+    const char* text = "its record can't be judged";
+    if (judged == ECUIO_OK && ecuio_consent_line_of(why, &line) == ECUIO_OK) {
+        text = line.text;
     }
     if (id == nullptr) {
         ecuio_detail_set("the consent to the part that declares a module's "
                          "session asks again: %s",
-                         line.text);
+                         text);
     } else {
         ecuio_detail_set("the consent to plugin %s %s asks again: %s", id,
-                         version, line.text);
+                         version, text);
     }
     return ECUIO_ERR_CONSENT_REQUIRED;
 }

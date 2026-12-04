@@ -15,8 +15,9 @@
 # at the interpreter's exit (weakref.finalize), so a notebook cell run
 # again doesn't leave the last one's worker holding the adapter. The
 # finalizer holds the handles, never an object that holds the session: a
-# stream's queue lives in a _Queue of its own, apart from its Stream, and
-# a Recorder holds no session.
+# stream's queue lives in a _Queue of its own, apart from its Stream, a
+# Recorder holds no session, and the session holds its streams weakly (a
+# stream holds its session, so a script that keeps one keeps the other).
 
 import ctypes
 import logging
@@ -335,7 +336,7 @@ class Session(_Talk, _Run):
             uri = with_profile(uri, plugin.register(variant))
             self._variant = plugin.variant_index(variant)
         self.uri = uri
-        self._streams, self._queues, self._recorders = [], [], []
+        self._streams, self._queues, self._recorders = weakref.WeakSet(), [], []
         # Each attach's keys by its generation, so an event names its own:
         # the newest KEPT_GENERATIONS attaches', under the lock that
         # orders the attaches
@@ -346,6 +347,7 @@ class Session(_Talk, _Run):
         check(lib.ecuio_session_create(utf8(uri), ctypes.byref(self._s)), "ecuio_session_create")
         self._finalizer = weakref.finalize(self, _close_session, self._s, self._queues,
                                            self._recorders)
+        self._mark = object()
         self._names = self._read_names()
         self._keys = None
 
@@ -395,14 +397,14 @@ class Session(_Talk, _Run):
     def frames(self, capacity=1024, batch=Stream.BATCH):
         """A stream of the session's frames, before start()"""
         s = Stream(self, e.ECUIO_QUEUE_FRAMES, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
     def values(self, capacity=4096, batch=Stream.BATCH):
         """A stream of the session's decoded values, before start()"""
         s = Stream(self, e.ECUIO_QUEUE_VALUES, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
@@ -413,7 +415,7 @@ class Session(_Talk, _Run):
         """A stream of the events of the conditions attached
         (set_conditions), each a ConditionEvent; before start()"""
         s = Stream(self, e.ECUIO_QUEUE_CONDITIONS, capacity, batch)
-        self._streams.append(s)
+        self._streams.add(s)
         self._queues.append(s._queue)
         return s
 
@@ -717,7 +719,7 @@ class Session(_Talk, _Run):
         check(lib.ecuio_session_get_channel_diagnostics(self._handle(), channel,
                                                         ctypes.byref(out)),
               "ecuio_session_get_channel_diagnostics")
-        return out
+        return self._read_here(out, channel)
 
     def read_module_codes(self, channel=0, mask=0):
         """Asks channel's module for its own trouble codes through UDS 0x19
@@ -735,7 +737,7 @@ class Session(_Talk, _Run):
         out = e.ecuio_module_codes_t()
         check(lib.ecuio_session_get_module_codes(self._handle(), channel, ctypes.byref(out)),
               "ecuio_session_get_module_codes")
-        return out
+        return self._read_here(out, channel)
 
     def wait_module_codes(self, read_id, channel=0, timeout_s=10):
         """The channel's report once the read read_id (or a later one) has
@@ -772,31 +774,35 @@ class Session(_Talk, _Run):
                 reports.append(report)
         return reports, not_reached
 
-    def clear(self, channel=0, confirm=False, engine_running=False, moving=False):
+    def clear(self, channel=0, report=None, confirm=False, engine_running=False,
+              moving=False):
         """Asks the ECU of channel, or of each channel in a list, to clear
         its trouble codes (ADR-0038): Service 04, which also erases the
         freeze frame and sets the readiness monitors back to incomplete.
         A list is one request: the engine and vehicle speed are judged
         once for them all, and a second clear while one runs raises
-        IN_USE. confirm=True is the caller's word, as havne-cli clear
-        --yes. Core's gate applies whatever is asked: each report read
-        first must be complete and still the channel's, and 04 goes out
+        IN_USE. report is the report the script read and acted on
+        (diagnostics()'s, kept; a list beside a list), as the app clears
+        at the report it showed: without one, or with one this session
+        didn't read from that channel, ValueError and nothing asked.
+        confirm=True is the caller's word, as havne-cli clear --yes. Core's
+        gate applies whatever is asked: each saved report must be complete
+        and still the channel's (else REPORT_CHANGED, nothing sent), and 04 goes out
         only with the engine stopped (0 rpm, asked of the module a signal
         reads PID 0C from, else the one on 7E8 or 18DAF110) and the car
         standing still, unless engine_running or moving gives the caller's word for that
-        too. Returns at once with the generation each report was read
-        at (one for a channel, a list for a list); each report's `clear`
+        too. Returns at once with each saved report's generation (one
+        for a channel, a list for a list); each report's `clear`
         field says what became of it. In a list, a channel whose report
         moved before the request is left out and the rest asked again,
         as havne-cli and the app ask: None stands in its place, nothing
-        asked of it (read it again and clear again). The package's tests
-        clear only the simulated car."""
+        asked of it (read it again and clear again), REPORT_CHANGED when
+        every one moved. The package's tests clear only the simulated car."""
         if not confirm:
             raise ValueError("clear() erases the car's trouble codes: pass confirm=True")
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
                  (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
-        channels = [channel] if isinstance(channel, int) else list(channel)
-        generations = [self.diagnostics(c).generation for c in channels]
+        channels, generations = self._saved(channel, report, e.ecuio_channel_diagnostics_t, "clear")
         asked = list(range(len(channels)))
         while asked:
             targets = (e.ecuio_clear_target_t * len(asked))()
@@ -808,7 +814,7 @@ class Session(_Talk, _Run):
             if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channel, int):
                 still = [at for at in asked
                          if self._report_still(channels[at], generations[at])]
-                if len(still) < len(asked):
+                if still and len(still) < len(asked):
                     for at in set(asked) - set(still):
                         generations[at] = None
                     asked = still
@@ -817,29 +823,32 @@ class Session(_Talk, _Run):
             break
         return generations[0] if isinstance(channel, int) else generations
 
-    def clear_module_codes(self, channels, confirm=False, engine_running=False, moving=False):
+    def clear_module_codes(self, channels, reports=None, confirm=False, engine_running=False,
+                           moving=False):
         """Asks the module of channel, or of each channel in a list, to
         clear its own trouble codes through UDS 14 with the group FF FF FF
         (ADR-0038's appendix of 2026-11-29): its freeze frames and snapshots
         go and its readiness monitors start over. Physical channels only.
-        The guards are clear()'s: confirm=True is the caller's word, as
-        havne-cli clear --uds --yes; each module's codes report must be read
-        to its end, its 19 02 answered, and still the channel's; the engine
-        and vehicle speed are judged once for them all (the engine's from
+        The guards are clear()'s: reports is the codes report the script
+        read (module_codes()'s, kept; a list beside a list), refused when
+        missing or not this session's read of that channel; confirm=True is
+        the caller's word, as havne-cli clear --uds --yes; each saved report
+        must be read to its end, its 19 02 answered, and still the channel's;
+        the engine and vehicle speed are judged once for them all (the engine's from
         the module on 7E8 or 18DAF110 when no signal asks PID 0C, as
-        clear()'s are), with engine_running and moving as clear()'s. Returns at once with the
-        generation each report was read at (one for a channel, a list for a
+        clear()'s are), with engine_running and moving as clear()'s. Returns at once with
+        each saved report's generation (one for a channel, a list for a
         list, None for a channel whose report moved before the request and
-        was left out); each report's `clear` and `clear_nrc` say what became
-        of it, and after a 54 or no answer its codes are read again. The
-        package's tests clear only the simulated car."""
+        was left out, REPORT_CHANGED when every one moved); each report's
+        `clear` and `clear_nrc` say what became of it, and after a 54 or no
+        answer its codes are read again. The package's tests clear only the simulated car."""
         if not confirm:
             raise ValueError("clear_module_codes() erases the module's trouble codes: "
                              "pass confirm=True")
         flags = ((e.ECUIO_CLEAR_ALLOW_RUNNING if engine_running else 0) |
                  (e.ECUIO_CLEAR_ALLOW_MOVING if moving else 0))
-        listed = [channels] if isinstance(channels, int) else list(channels)
-        generations = [self.module_codes(c).generation for c in listed]
+        listed, generations = self._saved(channels, reports, e.ecuio_module_codes_t,
+                                          "clear_module_codes")
         asked = list(range(len(listed)))
         while asked:
             targets = (e.ecuio_module_clear_t * len(asked))()
@@ -852,7 +861,7 @@ class Session(_Talk, _Run):
             if status == e.ECUIO_ERR_REPORT_CHANGED and not isinstance(channels, int):
                 still = [at for at in asked
                          if self._codes_still(listed[at], generations[at])]
-                if len(still) < len(asked):
+                if still and len(still) < len(asked):
                     for at in set(asked) - set(still):
                         generations[at] = None
                     asked = still
@@ -860,6 +869,26 @@ class Session(_Talk, _Run):
             check(status, "ecuio_session_clear_module_codes")
             break
         return generations[0] if isinstance(channels, int) else generations
+
+    def _read_here(self, report, channel):
+        """report, marked as this session's read of channel"""
+        report._read_from = (self._mark, channel)
+        return report
+
+    def _saved(self, channel, report, kind, call):
+        """The channels and each saved report's generation, once every
+        channel has a report of kind this session read from that channel"""
+        channels = [channel] if isinstance(channel, int) else list(channel)
+        saved = ([report] if isinstance(channel, int) else
+                 list(report) if isinstance(report, (list, tuple)) else [])
+        if len(saved) != len(channels) or not all(isinstance(r, kind) for r in saved):
+            raise ValueError("%s() clears at the report the script read: pass it, one a "
+                             "channel" % call)
+        for c, r in zip(channels, saved):
+            if getattr(r, "_read_from", None) != (self._mark, c):
+                raise ValueError("%s(): the report given for channel %r isn't this session's "
+                                 "read of it" % (call, c))
+        return channels, [r.generation for r in saved]
 
     def _codes_still(self, channel, generation):
         """Whether channel's codes report is still the one generation names:
@@ -895,7 +924,7 @@ class Session(_Talk, _Run):
         read, each aged from its read. Returns a ctypes array and its count"""
         if values is None:
             newest = {}
-            for st in self._streams:
+            for st in list(self._streams):
                 if st.kind == e.ECUIO_QUEUE_VALUES:
                     for sid, held in st._newest().items():
                         if sid not in newest or held[1] > newest[sid][1]:
@@ -954,7 +983,7 @@ class Session(_Talk, _Run):
             return
         self._s = None
         self._finalizer()
-        for st in self._streams:
+        for st in list(self._streams):
             st.close()   # each says it ended, before any read
 
 

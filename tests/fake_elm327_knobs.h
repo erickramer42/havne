@@ -14,6 +14,7 @@
 //   no_data      every request answered NO DATA
 //   can_error    every request answered CAN ERROR (no node to ACK)
 //   silent       requests get nothing at all, not even the prompt
+//   silent_on    the same for requests typed with this prefix ("2702")
 //   pending      each request's reply follows 7F <service> 78 in the same
 //                read, as an STN prints and listens past it;
 //                pending_count of them, pending_gap_ms apart (an ECU
@@ -65,8 +66,11 @@
 //                length for it
 //   multi_frame_prompt_ms  the prompt this long after a reply of more
 //                than one frame, whatever the count digit: the OBDX Pro
-//                VX in ELM mode (ADR-0056's appendix of 2026-11-08, a
-//                pack 100-113 ms against 21 ms for one PID); 0 none
+//                VX in ELM mode on its old firmware, before 1.1.10.426
+//                (ADR-0056's appendix of 2026-11-08, a pack 100-113 ms
+//                against 21 ms for one PID); 0 none, as 1.1.12.447
+//                (a pack's prompt 2.7 ms after it,
+//                docs/bench-sessions/2026-12-04-desk-vx-fw447.md)
 //   banner_in_reply  one request, without its CR ("010C1"), whose reply
 //                ends with a reset's banner ahead of its prompt, the
 //                settings gone, once: a reset as the adapter answered
@@ -92,6 +96,7 @@ struct knobs {
     bool no_data = false;
     bool can_error = false;
     bool silent = false;
+    const char* silent_on = nullptr;
     bool pending = false;
     uint32_t pending_count = 1;
     uint32_t pending_gap_ms = 0;

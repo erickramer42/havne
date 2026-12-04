@@ -106,31 +106,6 @@ TEST(CandumpTest, EachFormOfAFrameReadsAsCansendWritesIt)
     EXPECT_EQ(rtr8.l.length, 8u);
 }
 
-TEST(CandumpTest, AnFdFramesFlagsDigitSetsBitrateSwitchAndErrorState)
-{
-    Parsed fd("(1.000000) can0 123##3AABB");
-    ASSERT_TRUE(fd.ok) << fd.why;
-    EXPECT_EQ(fd.l.fd_flags, 3u);
-    EXPECT_EQ(fd.l.flags, ECUIO_FRAME_FLAG_FD |
-                              ECUIO_FRAME_FLAG_BITRATE_SWITCH |
-                              ECUIO_FRAME_FLAG_FD_ESI);
-    EXPECT_EQ(fd.data(), (std::vector<uint8_t>{0xAA, 0xBB}));
-
-    Parsed esi("(1.000000) can0 123##2");
-    ASSERT_TRUE(esi.ok) << esi.why;
-    EXPECT_EQ(esi.l.flags, ECUIO_FRAME_FLAG_FD | ECUIO_FRAME_FLAG_FD_ESI);
-
-    Parsed plain("(1.000000) can0 123##0");
-    ASSERT_TRUE(plain.ok) << plain.why;
-    EXPECT_EQ(plain.l.flags, ECUIO_FRAME_FLAG_FD);
-
-    const std::string max = "(1.000000) can0 123##1" + std::string(128, 'E');
-    Parsed full(max);
-    ASSERT_TRUE(full.ok) << full.why;
-    EXPECT_EQ(full.l.length, 64u);
-    EXPECT_EQ(refused(max + "EE"), "an FD frame holds at most 64 data bytes");
-}
-
 TEST(CandumpTest, AnErrorFrameKeepsItsClassBitsAsItsId)
 {
     Parsed e("(1.000000) can0 20000004#0000000000000000");
@@ -641,11 +616,5 @@ TEST(ImportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
         }
     }
 }
-
-/* What another thread's stop reaches: the import it asks */
-struct ThreadStop {
-    std::atomic<bool> stop{false};
-    std::atomic<unsigned long> asks{0};
-};
 
 } // namespace

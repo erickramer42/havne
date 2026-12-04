@@ -114,8 +114,7 @@ def test_needs_are_the_files_as_written():
 
 
 def test_the_merge_is_havne_clis_byte_for_byte(tmp_path):
-    if not havne_cli():
-        pytest.skip("HAVNE_CLI names no havne-cli")
+    havne_cli()
     out = tmp_path / "merged.json"
     cli("plugins", "together", "--together", "obd2-modules,user.trans-part,"
         "plugin.example-sim.base", "--signals", TRANS, "--plugin",

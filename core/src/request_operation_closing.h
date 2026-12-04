@@ -156,8 +156,9 @@ inline const char* closing_skip(const ecuio_session_t* s, const session_run& o,
                                 const closing_step& c)
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (c.modules) {
-        return nullptr;
+    if (sweeps(c)) {
+        return o.closing_stopped ? "skipped: a closing request wasn't sent"
+                                 : nullptr;
     }
     if (module_held(o, e) ||
         (s->part_written.load() & (1u << o.channel)) != 0) {

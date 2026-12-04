@@ -331,7 +331,20 @@ plays, not a session to read one with.
   of more than one frame. It isn't the replay session's `faults`.
   A fault can be aimed at one module by its reply ID,
   `faults=late:3@7EA` (at most 32 aims for the key), and each module
-  counts its own.
+  counts its own. `mock://` takes more:
+  - `relock`, with `gateway=` only: the gateway locks again before every
+    n-th request it lets through.
+  - `sessionlost` (the session left before every n-th request heard in
+    it) and `sessionrefused` (every n-th `10 03` answered `7F 10 22`):
+    only a module with an extended session.
+  - Counts, the first n and then never, on the simulated car's own
+    engine ECU alone: `entryunanswered` (a `10 02` enters the
+    programming session unanswered), `seeddelay` (a seed asked in a
+    session answered `7F 27 37`) and `busyrepeat` (a request in the
+    programming session answered `7F <service> 21`).
+
+  A fault no module takes, or one aimed at a module it never strikes,
+  is refused.
 - `delay=<p50 us>:<p99 us>`, `fc=<us>` and `cf=<us>` make the simulated
   car answer at a car's pace: `delay=` draws each reply's time to its
   first frame from a log-normal through the median and the 99th

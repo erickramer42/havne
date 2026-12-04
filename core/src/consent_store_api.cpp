@@ -40,8 +40,9 @@ struct consent_owner {
 
 ecuio_files::path_registry<consent_owner>& owners()
 {
-    static ecuio_files::path_registry<consent_owner> registry;
-    return registry;
+    /* Never destroyed: a store closed during exit still finds it */
+    static auto* const registry = new ecuio_files::path_registry<consent_owner>;
+    return *registry;
 }
 
 using ecuio_sf::copy_text;

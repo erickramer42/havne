@@ -46,13 +46,16 @@
 //     side counted since are added (where one side's went down, the
 //     larger stands), and the later second and the later mark stand. So a
 //     right key's zero and an ended mark stay as written, two writers'
-//     failures are both counted, and a mark a load counted is taken back
-//     when its attempt ends well before that store's next save. A
-//     count can still come out too high, never too low: once a store has
-//     saved another's mark counted, that attempt ending well doesn't take
-//     it back, and its failing counts it twice (the price of adding two
-//     writers' failures). A store always holds what it last put in the
-//     file, a failed save whose new file stood included.
+//     failures are both counted, and where this store left an entry
+//     alone, a mark a load counted is taken back when its attempt ends
+//     well before that store's next save. Where this store changed that
+//     entry too, the larger count stands and the counted mark stays: too
+//     high, the safe side. A count can come out too high one more way,
+//     never too low: once a store has saved another's mark counted, that
+//     attempt ending well doesn't take it back, and its failing counts it
+//     twice (the price of adding two writers' failures). A store always
+//     holds what it last put in the file, a failed save whose new file
+//     stood included.
 //   - The words name no path (it can hold the account name).
 
 #ifndef ECUIO_SECURITY_STORE_H

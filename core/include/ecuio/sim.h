@@ -88,7 +88,8 @@ extern "C" {
  * faults, both: silent, late, pending (7F <service> 78 first, the reply
  * 300 ms later), bad_sequence and stalled, each every nth reply
  * (1-10000) of each module, on that module's own count, the bitmaps
- * never broken. @<reply ID> (11-bit hex) aims a fault at the module
+ * never broken (a Service 01 request naming one, alone or packed with
+ * other PIDs). @<reply ID> (11-bit hex) aims a fault at the module
  * answering on it alone (faults=late:3@7EA), in place of that fault
  * for every module; at most 32 aims. A faults key given twice adds to
  * the first, a later item in place of an earlier, as the timing keys do.
@@ -96,6 +97,18 @@ extern "C" {
  * aimed at its reply ID): every nth request it lets through on a gated
  * route, on its own count, it locks again first and withholds that
  * request as the route does while locked.
+ * sessionlost and sessionrefused, mock:// only, strike a module with an
+ * extended session (the engine ECU, or a profile's with sessions=1 or
+ * one it declares): sessionlost leaves the session before every nth
+ * request heard in it, sessionrefused answers every nth 10 03 7F 10 22.
+ * entryunanswered, seeddelay and busyrepeat, mock://'s own engine ECU's
+ * alone, are counts, the first n and then never: entryunanswered enters
+ * the programming session on a 10 02 and answers nothing, seeddelay
+ * answers a seed asked in a session 7F 27 37, busyrepeat answers a
+ * request in the programming session 7F <service> 21 (all but 10, 27
+ * and 3E). A fault no module of the URI takes, or one aimed at a module
+ * it never strikes, is BAD_URI; given to every module, each takes only
+ * those it can.
  * pending_ms, both: a pending reply's wait, 300 (the default) to 30000,
  * for one service's replies alone when it names one (the others keep
  * 300); on a bus the module sends its 7F <service> 78 again every 2 s

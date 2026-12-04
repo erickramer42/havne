@@ -287,4 +287,43 @@ TEST(J2534SurrogateTest, HardErrorUntouchedCountDeliversNoFrames)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
+/* A vendor's DataSize past Data on a seed reply, frames logged: the
+ * log's hex and its cut read inside the message, and the child lives */
+TEST(J2534SurrogateTest, FrameLogStaysInsideAnOversizedMessage)
+{
+    SetEnvironmentVariableA("ECUIO_SUR_LOG_FRAMES", "1");
+    SetEnvironmentVariableA("ECUIO_FAKE_DATASIZE_PAST", "1");
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    SetEnvironmentVariableA("ECUIO_SUR_LOG_FRAMES", nullptr);
+    SetEnvironmentVariableA("ECUIO_FAKE_DATASIZE_PAST", nullptr);
+    ASSERT_EQ(opened, ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+
+    const unsigned char seed[8] = {0, 0, 0x07, 0xE8, 0x67, 0x01, 0xAB, 0xCD};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, seed, 8, 1, 0), ECUIO_OK);
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    EXPECT_EQ(ecuio_j2534_sur_read_msg(h, 0, &f, 500, &got), ECUIO_OK);
+    EXPECT_TRUE(got);
+    unsigned char out[8] = {};
+    uint32_t out_len = 0;
+    EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
+                                    nullptr, 0, out, sizeof(out), &out_len),
+              ECUIO_OK)
+        << "the child ended on the frame's log line";
+
+    const std::string path = ecuio_j2534_sur_log_path(h);
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    const std::string log = read_session_log(path);
+    const size_t at = log.find("OP_READ frame");
+    ASSERT_NE(at, std::string::npos) << log;
+    const size_t eol = log.find('\n', at);
+    EXPECT_LT((eol == std::string::npos ? log.size() : eol) - at,
+              3u * ECUIO_SUR_MSG_MAX + 256u);
+    EXPECT_EQ(log.find("AB CD", at), std::string::npos) << "the seed uncut";
+}
+
 #endif // _WIN32

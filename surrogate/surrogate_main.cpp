@@ -140,6 +140,9 @@ static void stage(const char* fmt, ...)
 static void format_hex(char* out, size_t cap, const unsigned char* data,
                        unsigned long size)
 {
+    if (size > ECUIO_PT_MSG_DATA_SIZE) {
+        size = ECUIO_PT_MSG_DATA_SIZE;
+    }
     const size_t kept = size > 4 ? ecuio_capture_kept(data + 4, size - 4) : 0;
     const bool cut = kept != 0;
     const unsigned long shown = (size < ECUIO_SUR_MSG_MAX)
