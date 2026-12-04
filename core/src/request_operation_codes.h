@@ -684,7 +684,8 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
             static_cast<unsigned>(n[ECUIO_OPERATION_CODE_CLEARED]));
         lead = "; ";
     }
-    if (stored != 0) {
+    const bool with = n[ECUIO_OPERATION_CODE_CLEARED] != 0;
+    if (stored != 0 && with) {
         ecuio_append_text(out, cap, at, "%s%u earlier codes cleared with them",
                           lead, static_cast<unsigned>(stored));
         lead = "; ";
@@ -715,6 +716,11 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
             sep = ", ";
         }
         lead = sep == heads[k] ? lead : "; ";
+    }
+    if (stored != 0 && !with) {
+        ecuio_append_text(out, cap, at,
+                          "%s%u earlier codes cleared without them", lead,
+                          static_cast<unsigned>(stored));
     }
     if (o.codes_over != 0) {
         ecuio_append_text(out, cap, at, "%s%u more not kept",

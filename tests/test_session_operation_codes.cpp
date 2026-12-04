@@ -30,6 +30,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         many,
         busy,
         stored,
+        stayed,
         torn,
         gone,
         faint,
@@ -100,6 +101,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::stored, "RRCR", cleared, whole, caused, false,
          "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
          16, whole},
+        {kind::stayed, "RRCR", held, 0, left, false,
+         "codes the run caused: left: 608 U0121-87; 15 earlier codes cleared "
+         "without them",
+         16, whole},
         {kind::torn, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
         {kind::gone, "RRCR", held, unknown, left | unread, false, unsure},
@@ -164,6 +169,13 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             if (row.k == kind::late && q == kClear) {
                 m.lost = m.lost && clears < 3;
                 a->frames.assign(clears == 3, Bytes{0x7F, 0x14, 0x31});
+                return true;
+            }
+            if (row.k == kind::stayed && q == kRead) {
+                a->frames = {clears > 0
+                                 ? Bytes(sixteen.begin(), sixteen.begin() + 7)
+                             : m.lost ? sixteen
+                                      : old};
                 return true;
             }
             if (q == kRead && clears > 0 &&
@@ -244,7 +256,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             EXPECT_EQ(c.dtc, 0xC12187u + (i << 8)) << i;
             EXPECT_EQ(c.outcome, ECUIO_OPERATION_CODE_STORED) << i;
             EXPECT_EQ(c.flags, row.earlier) << i;
-            EXPECT_EQ(c.status, row.k == kind::stored ? 9u : 0x10u) << i;
+            EXPECT_EQ(c.status, row.k == kind::stored || row.k == kind::stayed
+                                    ? 9u
+                                    : 0x10u)
+                << i;
         }
         EXPECT_EQ(ecuio_session_get_operation_code(b.s, row.n, &c),
                   ECUIO_ERR_INVALID_ARGUMENT);
