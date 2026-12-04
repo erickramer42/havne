@@ -1,7 +1,9 @@
 name: CI
 
-# A topic PR runs the light jobs (every job with a safety or abi label; a draft
-# runs none); the push its squash makes to main runs every job, and that run is
+# A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
+# fuzz, macos-build, Android, the AppImage and the Linux packages. build-vs, win-coverage,
+# the macOS app, iOS and their smokes never run on a PR; a draft runs none.
+# The push its squash makes to main runs every job, and that run is
 # the one the release job's CI gate reads.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
@@ -84,7 +86,8 @@ on:
       deep:
         description: >-
           Also run macOS, iOS, Android, the Linux packages, the sanitizers
-          and fuzz on a lane branch (main always does; a pull request only with the safety or abi label)
+          and fuzz on a lane branch (main always does; a pull request with the safety or abi label
+          runs all but the macOS app, its smoke and the iOS build)
         type: boolean
         default: false
       test_growth:
@@ -210,6 +213,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Refuse a snprintf return added to an offset in core and cli
+        shell: bash
+        run: |
+          python3 -P scripts/append_text_check.py selftest
+          status=0
+          out=$(python3 -P scripts/append_text_check.py check) || status=$?
+          echo "$out"
+          if [ "$status" != 0 ]; then
+            echo "::error::append with ecuio_append_text (core/src/bounded_text.h); each finding names its line"
+            exit 1
+          fi
 
       - name: Refuse test cases or test lines over main's merge base
         shell: bash
@@ -1299,8 +1314,9 @@ jobs:
   # generator, the multi-config layout and /Zi in CI: core, the shared
   # library, the surrogate and the app, in a runner of its own so win-build's
   # shards don't wait on it. It restores Qt as win-build does and never saves.
-  # main's pushes and PRs to main; a lane branch's run only
-  # when asked (-f vs_build=true): its uncached build is CI's longest job
+  # every run on main (its pushes and manual runs), never a PR; a lane
+  # branch's manual run only when asked (-f vs_build=true): its uncached
+  # build is CI's longest job
   build-vs:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || inputs.vs_build) }}
@@ -1449,7 +1465,7 @@ jobs:
       # discovery must skip.
       - name: Register the fake DLL as a Pass-Thru device
         run: |
-          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\fake_j2534.dll'
+          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\RelWithDebInfo\fake_j2534.dll'
           foreach ($view in '64', '32') {
             reg add "HKLM\SOFTWARE\PassThruSupport.04.04\Havne fake" /v FUNCTIONLIBRARY /t REG_EXPAND_SZ /d $dll /reg:$view /f
             if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -2353,20 +2369,21 @@ jobs:
           retention-days: 14
 
   # The unsigned iOS .ipa, built and checked by ios-ipa.yml (release.yml's
-  # ios job calls it too). Only main's pushes save the iOS kit's cache.
+  # ios job calls it too). Main's pushes and deep runs only, never a pull
+  # request; only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
   # The macOS app for Apple silicon, built, ad hoc signed and checked by
   # macos-app.yml (release.yml's macos-app job calls it too); macos-smoke
-  # launches the zip.
+  # launches the zip. Main's pushes and deep runs only, never a pull request.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened

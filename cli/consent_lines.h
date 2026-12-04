@@ -37,18 +37,6 @@ inline size_t field_len(const char* s, size_t cap)
                : cap;
 }
 
-inline std::string hex_text(const uint8_t* b, size_t n)
-{
-    static const char digits[] = "0123456789abcdef";
-    std::string out;
-    out.reserve(n * 2);
-    for (size_t i = 0; i < n; ++i) {
-        out += digits[b[i] >> 4];
-        out += digits[b[i] & 0xF];
-    }
-    return out;
-}
-
 // A fingerprint typed on the command line: exactly 64 hex digits, either
 // case, into out; false for any other text
 inline bool parse_fingerprint(const char* text, uint8_t out[32])

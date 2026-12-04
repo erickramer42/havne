@@ -5,39 +5,20 @@ from pathlib import Path
 
 FILE_DIALOG_HOMES = {"DocumentOpenDialog.qml", "DocumentSaveDialog.qml"}
 
-LISTED = re.compile(r"qml/(\w+\.qml)")
-ON_PROPERTY = re.compile(r"\bproperty\s+[\w.<>]+\s+(on[A-Z]\w*)\s*:")
+LISTED = re.compile(r"qml/([\w/.-]+\.qml)")
+ON_PROPERTY = re.compile(r"\bproperty\s+[\w.<>]+\s+(on[A-Z]\w*)\b")
 PAGE_INLINE = re.compile(r"(?<![\w.])(\w+Page)\.([A-Z]\w*)\s*\{")
-FILE_DIALOG = re.compile(r"(?<![\w.])FileDialog\s*\{")
+FILE_DIALOG = re.compile(r"(?<![\w.])(?:\w+\.)*FileDialog\s*\{")
 CONTEXT = re.compile(r"setContextProperty|contextProperty\(")
 
 
+STR = r"Q(?:\\.|[^Q\\@])*Q"
+TOKEN = re.compile("|".join([STR.replace("Q", q).replace("@", "" if q == "`" else r"\n") for q in "\"'`"]
+                            + [r"//[^\n]*", r"/\*.*?(?:\*/|$)"]), re.S)
+
+
 def strip(src):
-    out = []
-    i = 0
-    n = len(src)
-    while i < n:
-        c = src[i]
-        two = src[i:i + 2]
-        if c in "\"'`":
-            j = i + 1
-            while j < n and src[j] != c:
-                j += 2 if src[j] == "\\" else 1
-            j = min(j + 1, n)
-            out.append(src[i:j])
-            i = j
-        elif two == "//":
-            j = src.find(chr(10), i)
-            i = n if j < 0 else j
-        elif two == "/*":
-            j = src.find("*/", i + 2)
-            j = n if j < 0 else j + 2
-            out.append(re.sub(r"[^\n]", " ", src[i:j]))
-            i = j
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+    return TOKEN.sub(lambda m: "" if m.group(0)[:2] == "//" else re.sub(r"[^\n\"'`]", " ", m.group(0)), src)
 
 
 def line(src, pos):
@@ -63,29 +44,38 @@ def scan_qml(name, src):
     return out
 
 
+CMAKE_TOKEN = re.compile(r'#\[(=*)\[.*?\]\1\]|"(?:\\.|[^"\\])*"|#[^\n]*', re.S)
+
+
 def scan_unlisted(files, cmake_text):
-    listed = set(LISTED.findall(cmake_text))
+    text = CMAKE_TOKEN.sub(lambda m: m.group(0) if m.group(0)[0] == '"' else "", cmake_text)
+    listed = set(LISTED.findall(text))
     return ["%s: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, or its type "
             "never registers" % f for f in files if f not in listed]
 
 
 def scan_context(name, src):
+    src = strip(src)
     return ["%s:%d: a context property is invisible to qmllint; register a singleton "
             "(app/bridgesingleton.h)" % (name, line(src, m.start())) for m in CONTEXT.finditer(src)]
 
 
+def rel(root, f):
+    return f.relative_to(root / "app" / "qml" if f.suffix == ".qml" else root / "app").as_posix()
+
+
 def scan_root(root):
     root = Path(root)
-    qml = sorted((root / "app" / "qml").glob("*.qml"))
+    qml = sorted((root / "app" / "qml").rglob("*.qml"))
     if not qml:
         return ["no QML files under %s/app/qml" % root]
     out = []
     for f in qml:
-        out += scan_qml(f.name, f.read_text(encoding="utf-8"))
-    out += scan_unlisted([f.name for f in qml],
+        out += scan_qml(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
+    out += scan_unlisted([rel(root, f) for f in qml],
                          (root / "app" / "CMakeLists.txt").read_text(encoding="utf-8"))
-    for f in sorted((root / "app").glob("*.cpp")) + sorted((root / "app").glob("*.h")):
-        out += scan_context(f.name, f.read_text(encoding="utf-8"))
+    for f in sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm")):
+        out += scan_context(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
     return out
 
 
@@ -93,25 +83,33 @@ def selftest():
     def n(src, name="a.qml"):
         return len(scan_qml(name, src))
 
-    assert n("Item { property color onPrimary: x }") == 1
-    assert n("Item { readonly property color textOnPrimary: x; property bool online: y }") == 0
-    assert n("Item { onClicked: f() }") == 0
-    assert n("Item { // property color onX: 1\n}") == 0
-    assert n('Item { color: "red" // say "hi" property color onX: 1\n}') == 0
-    assert n('Item { // "quoted" FileDialog { }\n}') == 0
-    assert n('Item { url: "http://x" } FileDialog { }') == 1
-    assert n('Item { /* "q" */ property color onX: 1 }') == 1
-    assert n("RecordingsPage.Row { }") == 1
-    assert n("Item { required property RecordingsPage host }") == 0
-    assert n("FileDialog { }") == 1
-    assert n("FileDialog { }", "DocumentOpenDialog.qml") == 0
-    assert n("DocumentOpenDialog { }") == 0
-    assert n("Qt.labs.FileDialog { }") == 0
-    assert scan_unlisted(["A.qml", "B.qml"], "qml/A.qml") == [
-        "B.qml: not listed in app/CMakeLists.txt: add it to qt_add_qml_module, "
-        "or its type never registers"]
-    assert len(scan_context("m.cpp", "e.rootContext()->setContextProperty(a, b);")) == 1
-    assert scan_context("m.cpp", "int contextual;") == []
+    for src, want, *name in [
+        ("Item { property color onPrimary: x }", 1),
+        ("Item { property color onX }", 1),
+        ("Item { readonly property color textOnPrimary: x; property bool online: y }", 0),
+        ("Item { onClicked: f() }", 0),
+        ("Item { // property color onX: 1\n}", 0),
+        ('Item { color: "red" // say "hi" property color onX: 1\n}', 0),
+        ('Item { // "quoted" FileDialog { }\n}', 0),
+        ('Item { url: "http://x" } FileDialog { }', 1),
+        ('Item { s: "FileDialog { }" }', 0),
+        ('Item { /* "q" */ property color onX: 1 }', 1),
+        ("RecordingsPage.Row { }", 1),
+        ("Item { required property RecordingsPage host }", 0),
+        ("FileDialog { }", 1),
+        ("Dialogs.FileDialog { }", 1),
+        ("FileDialog { }", 0, "DocumentOpenDialog.qml"),
+        ("FileDialog { }", 1, "d/DocumentOpenDialog.qml"),
+        ("DocumentOpenDialog { }", 0),
+        ("Qt.labs.FileDialog { }", 1),
+    ]:
+        assert n(src, *name) == want, src
+    for src, want in [("e.rootContext()->setContextProperty(a, b);", 1), ("int contextual;", 0),
+                      ("// setContextProperty(a)\n", 0), ("#error don't\nx->setContextProperty(a, b);", 1)]:
+        assert len(scan_context("m.cpp", src)) == want, src
+    for cmake, want in [("qml/a-b.c/A.qml", 0), ("# qml/a-b.c/A.qml\n", 1), ("#[[ x\nqml/a-b.c/A.qml\n]] ", 1),
+                        ('f("#x" qml/a-b.c/A.qml)', 0), ('f("a" # qml/a-b.c/A.qml)', 1)]:
+        assert len(scan_unlisted(["a-b.c/A.qml", "B.qml"], cmake)) == want + 1, cmake
     print("ok")
 
 

@@ -119,6 +119,14 @@ if [ "$devices" = 1 ]; then
     export ECUIO_EXPECT_J2534_DEVICES=1
 fi
 root=$(cygpath -w "$PWD")
+export HAVNE_TEST_SOURCE_DIR="$root"
+# tests/CMakeLists.txt puts the fake DLL in tests/<config> under every generator
+fakedll=$TREE/tests/RelWithDebInfo/fake_j2534.dll
+if [ ! -f "$fakedll" ]; then
+    line coverage FAIL 0 "fake_j2534.dll is not at $fakedll; build the tree first"
+    exit 1
+fi
+export FAKE_J2534_DLL_PATH="$(cygpath -w "$PWD/$fakedll")"
 ctest_args=(--test-dir "$TREE" -C RelWithDebInfo --output-on-failure --no-tests=error)
 [ -n "$regex" ] && ctest_args+=(-R "$regex")
 rm -rf "$LOGDIR/html" "$LOGDIR"/rc-* "$LOGDIR"/raw*.xml "$LOGDIR"/cover-*.log "$LOGDIR/cobertura.xml"
