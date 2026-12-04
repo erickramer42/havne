@@ -40,7 +40,8 @@ def scan_request_keys(params, transports, scrub, qml):
     keys = request_keys(params)
     if not keys:
         return ["no request keys found in core/src/request_params.h: the pattern stopped matching, "
-                "so the check would pass on nothing"]
+                "so the check would pass on nothing: match request_keys in scripts/rules_check.py "
+                "to the file's form"]
     out = []
     for key in keys:
         for name, text in transports.items():
@@ -76,7 +77,8 @@ def scan_head_lines(rows_text, recorder_text, export_text):
     words, literals = recorder_head_words(rows_text, recorder_text)
     if not words or not literals or not body:
         return ["no header lines found in the recorder or recording_export::head_line: a pattern "
-                "stopped matching, so the check would pass on nothing"]
+                "stopped matching, so the check would pass on nothing: match KEY_CONST and HEAD_WRITE "
+                "in scripts/rules_check.py to the recorder's form"]
     out = []
     for const in sorted(words):
         if const not in body and ('"%s  "' % words[const]) not in body:
@@ -102,9 +104,9 @@ def scan_definition_paths(name, text):
     for m in DEF_DIR.finditer(text):
         if PATHY.search(m.group(0)):
             line = text.count("\n", 0, m.start()) + 1
-            out.append("%s:%d: a path in a compile definition: a test reads paths from ctest's "
-                       "environment (set_tests_properties ENVIRONMENT), so a moved tree or a "
-                       "cached build keeps working" % (name, line))
+            out.append("%s:%d: a path in a compile definition: pass it in ctest's environment "
+                       "(set_tests_properties ENVIRONMENT) and read it with getenv, so a moved tree "
+                       "or a cached build keeps working" % (name, line))
     return out
 
 
@@ -165,10 +167,11 @@ def scan_cli_linkage(name, text, header_text):
 def scan_cross_regex(verify_text, docs_text):
     m = re.search(r'-R "(J2534Routing\|[^"]+)"', verify_text)
     if not m:
-        return ["scripts/verify.sh: the cross-arch ctest regex was not found"]
+        return ["scripts/verify.sh: the cross-arch ctest regex was not found: match scan_cross_regex "
+                "in scripts/rules_check.py to verify.sh's -R line"]
     if m.group(1) not in docs_text:
         return ["docs/development.md does not carry verify.sh's cross-arch regex '%s': "
-                "change both together" % m.group(1)]
+                "copy it there" % m.group(1)]
     return []
 
 
@@ -177,15 +180,16 @@ def scan_kits(files, roots):
     kits = {n for n in files if not n.startswith("tst_")}
     for n in sorted(kits):
         if not n.endswith("Kit.qml"):
-            out.append("tests/qml/%s: a helper that is not a test is named <Name>Kit.qml; "
-                       "a tst_ prefix is reserved for tests" % n)
+            out.append("tests/qml/%s: rename it <Name>Kit.qml (a helper) or tst_<name>.qml "
+                       "(a test)" % n)
     kit_names = {n[:-4] for n in kits}
     for n in sorted(files):
         if not n.startswith("tst_"):
             continue
         root = roots.get(n, "")
         if root != "TestCase" and root not in kit_names:
-            out.append("tests/qml/%s: its root is %s, not TestCase or a kit in tests/qml" % (n, root))
+            out.append("tests/qml/%s: its root is %s: derive it from TestCase or a <Name>Kit.qml "
+                       "in tests/qml" % (n, root))
         elif root != "TestCase":
             stem = n[4:-4].split("_")[0].lower()
             if not root[:-3].lower().startswith(stem) and not stem.startswith(root[:-3].lower()):
@@ -210,7 +214,7 @@ NON_ALNUM = re.compile(rb"[^a-z0-9]+")
 def scan_tool_name(name, data):
     if NEEDLE in NON_ALNUM.sub(b"", name.encode("utf-8").lower()) or             NEEDLE in NON_ALNUM.sub(b"", data.lower()):
         return ["%s: names the assistant or its config folder (a split or joined string counts): "
-                "keep tool config local, uncommitted" % name]
+                "drop the name, and keep tool config out of git (.git/info/exclude)" % name]
     return []
 
 
@@ -228,7 +232,8 @@ def scan_tool_names():
 
 def scan_tool_names_from(names):
     if not names:
-        return ["git ls-files failed or listed nothing: the tool-name scan could not run"]
+        return ["git ls-files failed or listed nothing: the tool-name scan could not run: run it "
+                "from a git checkout with git on PATH"]
     out = []
     for n in names:
         p = ROOT / n
@@ -245,11 +250,11 @@ def cmake_inputs(root):
 def scan_sets_empty(root):
     out = []
     if not cmake_inputs(root):
-        out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read")
+        out.append("no tests/**/CMakeLists.txt or cmake/* files found: the path scan has nothing to read: point scripts/rules_check.py at their new folder")
     if not list((root / "cli").glob("*.cpp")) or not list((root / "cli").glob("*.h")):
-        out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read")
+        out.append("no cli/*.cpp or cli/*.h files found: the linkage scan has nothing to read: point scripts/rules_check.py at their new folder")
     if not list((root / "tests" / "qml").glob("*.qml")):
-        out.append("no tests/qml/*.qml files found: the kit scan has nothing to read")
+        out.append("no tests/qml/*.qml files found: the kit scan has nothing to read: point scripts/rules_check.py at their new folder")
     return out
 
 
@@ -290,39 +295,43 @@ def selftest():
                         for p in (ROOT / "cli").glob("*.h"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
 
-    def need(label, found):
+    def need(label, found, fix):
         if not found:
             print("selftest: %s: the planted violation passed" % label)
+            return 1
+        if not any(fix in f for f in found):
+            print("selftest: %s: the refusal does not name its fix: %s" % (label, found))
             return 1
         return 0
 
     bad = 0
     bad += need("request key", scan_request_keys(
-        params + '\nq.is("newkey")', transports, scrub, qml))
-    bad += need("head line", scan_head_lines(rows, rec, exp.replace('"focus  ",', "")))
+        params + '\nq.is("newkey")', transports, scrub, qml), ": add it")
+    bad += need("head line", scan_head_lines(rows, rec, exp.replace('"focus  ",', "")), "export_events.cpp): ")
     bad += need("definition path", scan_definition_paths(
-        "t", "target_compile_definitions(x PRIVATE DIR=\"${CMAKE_SOURCE_DIR}/a\")"))
+        "t", "target_compile_definitions(x PRIVATE DIR=\"${CMAKE_SOURCE_DIR}/a\")"), "read it with getenv")
     bad += need("cli linkage", scan_cli_linkage(
-        "x.cpp", "namespace cmd {\n\nint zzplanted_helper(int a)\n{\n    return a;\n}\n\n}\n", headers))
-    bad += need("cross regex", scan_cross_regex(verify, docs.replace("Conversation|Modules", "Conversation")))
-    bad += need("kit name", scan_kits(files + ["Helper.qml"], roots))
-    bad += need("kit prefix", scan_kits(files, dict(roots, **{"tst_theme.qml": "SettingsKit"})))
+        "x.cpp", "namespace cmd {\n\nint zzplanted_helper(int a)\n{\n    return a;\n}\n\n}\n", headers),
+        "move it into the unnamed namespace")
+    bad += need("cross regex", scan_cross_regex(verify, docs.replace("Conversation|Modules", "Conversation")), "copy it there")
+    bad += need("kit name", scan_kits(files + ["Helper.qml"], roots), "rename it")
+    bad += need("kit prefix", scan_kits(files, dict(roots, **{"tst_theme.qml": "SettingsKit"})), "name the kit")
     if scan_kits(["ThemeKit.qml", "tst_Theme.qml"], {"tst_Theme.qml": "ThemeKit"}):
         print("selftest: kit stem: a capitalized stem was compared against a lowercased root")
         bad += 1
     planted = ('DIR = "/" + ".%s" + "%s" + "/"' % (NEEDLE[:2].decode(), NEEDLE[2:].decode())).encode()
-    bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted))
-    bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""))
-    bad += need("empty request keys", scan_request_keys("", transports, scrub, qml))
-    bad += need("empty head lines", scan_head_lines("", "", ""))
+    bad += need("tool name in content", scan_tool_name("scripts/hooks/deny.py", planted), "out of git")
+    bad += need("tool name in path", scan_tool_name("scripts/hooks/" + NEEDLE.decode() + "_deny.py", b""), "out of git")
+    bad += need("empty request keys", scan_request_keys("", transports, scrub, qml), "match request_keys")
+    bad += need("empty head lines", scan_head_lines("", "", ""), "match KEY_CONST")
     import tempfile
     with tempfile.TemporaryDirectory() as empty:
         got = scan_sets_empty(Path(empty))
         if len(got) != 3:
             print("selftest: empty scan sets: %d of 3 missing directories reported" % len(got))
             bad += 1
-    bad += need("tool names without git", scan_tool_names_from(None))
-    bad += need("tool names empty list", scan_tool_names_from([]))
+    bad += need("tool names without git", scan_tool_names_from(None), "git checkout")
+    bad += need("tool names empty list", scan_tool_names_from([]), "git checkout")
     return 1 if bad else 0
 
 

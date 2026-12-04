@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import re
 import sys
@@ -18,6 +20,8 @@ GENERATED_PUBLIC = {"version.h"}
 SURROGATE_WIRE = {"j2534_ptypes.h", "surrogate_protocol.h"}
 SURROGATE_ECUIO = SURROGATE_WIRE | {"j2534.h", "sur_fingerprint.h"}
 SURROGATE_CORE = {"core/src/access_cut.h"}
+TRANSPORT = re.compile(r"core/src/(?:elm327_|socketcan_|j2534_|mock_transport|replay_transport)")
+DECODERS = {"frame_decoder.h", "def_index.h", "computed.h", "signal_expr.h"}
 
 WRITERS = {
     "core/src/folder_files.h": "the partial-and-rename helpers and the lock file",
@@ -45,6 +49,12 @@ FIX = {
     "cli-include": "havne-cli includes only core/CMakeLists.txt's ECUIO_PUBLIC_HEADERS, "
                    "its own files and system headers: make what it needs public, or move it into cli/",
     "core-include": "core never includes Qt or app/: keep it in app/, or hand core's part over the C ABI",
+    "app-include": "the app reaches core only through the C ABI and parses no frames: add an ecuio_ "
+                   "function to a header in ECUIO_PUBLIC_HEADERS (core/CMakeLists.txt) that hands "
+                   "the app final display values, and keep the parsing in core/src",
+    "transport-decode": "a transport encodes requests and hands raw frames to the session "
+                        "(session.h), which decodes them: move the decoding into frame_decoder.cpp "
+                        "and keep the transport to bytes",
     "surrogate-include": "the surrogate includes only " + ", ".join(sorted(SURROGATE_ECUIO))
                          + " and " + ", ".join(sorted(SURROGATE_CORE))
                          + ": a header both trees read for the pipe joins SURROGATE_WIRE here and "
@@ -181,6 +191,13 @@ def judge_include(tree, rel, quoted, target):
         if QT_INCLUDE.match(target) or (local or target).split("/")[0] == "app" \
                 or "/app/" in "/" + target:
             return "core-include"
+        if TRANSPORT.match(rel) and (local or target).rsplit("/", 1)[-1] in DECODERS:
+            return "transport-decode"
+    elif top == "app":
+        if ecuio is not None and local is None:
+            return None if ecuio in tree.public or ecuio in GENERATED_PUBLIC else "app-include"
+        if re.match(r"(?:\.\./)*(?:core|surrogate)/", local or target):
+            return "app-include"
     elif top == "cli":
         if ecuio is not None and local is None:
             return None if ecuio in tree.public or ecuio in GENERATED_PUBLIC else "cli-include"
@@ -343,7 +360,10 @@ SELFTEST_CLEAN = {
     "surrogate/main.cpp": '#include "ecuio/j2534.h"\n#include "ecuio/j2534_ptypes.h"\n'
                           '#include "ecuio/surrogate_protocol.h"\n#include "ecuio/sur_fingerprint.h"\n'
                           '#include "../core/src/access_cut.h"\n#include <windows.h>\n',
-    "app/clean.cpp": '#include <QString>\nQT_BEGIN_NAMESPACE\nint x = QT_VERSION_CHECK(6, 12, 0);\n',
+    "app/clean.cpp": '#include <QString>\n#include "ecuio/core.h"\n#include <ecuio/version.h>\n#include "own.h"\n'
+                     'QT_BEGIN_NAMESPACE\nint x = QT_VERSION_CHECK(6, 12, 0);\n',
+    "core/src/elm327_clean.cpp": '#include "session.h"\n#include "isotp.h"\n',
+    "core/src/frame_decoder.cpp": '#include "frame_decoder.h"\n#include "def_index.h"\n',
     "tests/clean.cpp": '#include "../core/src/sha256.h"\nqputenv("QT_FORCE_STDERR_LOGGING", "1");\n',
 }
 
@@ -366,6 +386,10 @@ SELFTEST_BROKEN = {
                         ["surrogate-include"] * 4),
     "app/b.cpp": ('#define QT_MINE 1\nint MOCK_A = 0;\nint z = GetFileAttributesA(p);\n',
                   ["bare-name", "bare-name", "a-api"]),
+    "app/c.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n#include <core/src/sha256.h>\n'
+                  '#include "../surrogate/x.h"\n#include <ecuio/j2534_ptypes.h>\n', ["app-include"] * 5),
+    "core/src/replay_transport.cpp": ('#include "frame_decoder.h"\n#include "session.h"\n#include "signal_expr.h"\n',
+                                      ["transport-decode"] * 2),
     "core/include/ecuio/stray.h": ("", ["header-list"]),
     "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
 }
@@ -391,6 +415,15 @@ def write_tree(root, files):
             f.write(text)
 
 
+def fix_checks(planted):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        report(planted)
+    fails = [f"{rule}: no planted case shows its fix" for rule in sorted(set(FIX) - {f[2] for f in planted})]
+    return fails + [f"{rule}: the refusal does not name its fix" for rule in sorted(FIX)
+                    if f"fix ({rule}): {FIX[rule]}" not in out.getvalue()]
+
+
 def selftest():
     fails = blank_checks()
     with tempfile.TemporaryDirectory() as root:
@@ -398,8 +431,8 @@ def selftest():
         for f in check(root):
             fails.append(f"clean tree: {f}")
         write_tree(root, {rel: text for rel, (text, _) in SELFTEST_BROKEN.items()})
-        got = {}
-        for rel, _, rule, _ in check(root):
+        got, planted = {}, check(root)
+        for rel, _, rule, _ in planted:
             got.setdefault(rel, []).append(rule)
         for rel, (_, want) in SELFTEST_BROKEN.items():
             have = sorted(got.pop(rel, []))
@@ -410,6 +443,8 @@ def selftest():
         write_tree(root, {"CMakeLists.txt": "set(_app_shared_headers\n  core/include/ecuio/j2534_ptypes.h\n)\n",
                           "core/CMakeLists.txt": "set(ECUIO_PUBLIC_HEADERS\n include/ecuio/core.h\n include/ecuio/j2534.h\n"
                                                  " include/ecuio/internal.h\n include/ecuio/gone.h\n)\n"})
+        planted += check(root)
+        fails += fix_checks(planted)
         lists = sorted((rel, rule, what) for rel, _, rule, what in check(root)
                        if rule in ("fingerprint", "header-list") and rel != "core/include/ecuio/stray.h")
         want = [("CMakeLists.txt", "fingerprint",
