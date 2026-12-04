@@ -12,7 +12,9 @@ job too. `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`,
 `ios-build` and `ios-simulator-smoke` never run on a PR, and a draft runs
 none until it is marked ready. Four labels are live: `safety` and `abi` (the heavy jobs above), `tests-grew` (set by CI, below) and `test-growth` (the owner's exemption, below). A PR's `ci-result` is the required check. The push its squash makes to `main`
 runs every job, that run is the one the release job reads, and its compiler-cache
-saves seed the topic branches' runs. A push to a topic branch gets no
+saves seed the topic branches' runs.
+A `merge_group` run (GitHub's merge queue) runs the same jobs as that push, judged against the queue's base commit, and reports the same `ci-result`.
+`release.yml` also runs nightly, and on demand with `-f dry_run=true`, as a dry run: it builds and packages every download from the run's commit as the next `-rc0` and checks the SBOM and checksums, and publishes nothing (no release, tag, attestation or release key; the APK is signed with a throwaway key). A push to a topic branch gets no
 run: a manual run on one is the light tier, which skips macOS, iOS,
 Android, the Linux packages, the sanitizers and fuzz unless
 `-f deep=true` (or `macos_repeat`) asks for them. `codeql.yml` is described below. `pr-text.yml`, a one-job workflow of its own so an edited title or body never re-runs `ci.yml`, runs `scripts/pr_text_check.py` on a pull request when it is opened, edited, reopened or pushed to: the title and body come through env, never inline, and a line shaped like a tool's footer (a link on a "generated with" line, the robot emoji, a trailer or a session link) fails it, naming the line. It gates merging only once the ruleset lists its `attribution` check as required. `repro-windows.yml`

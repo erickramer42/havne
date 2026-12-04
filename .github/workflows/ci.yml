@@ -4,7 +4,8 @@ name: CI
 # fuzz, macos-build, Android, the AppImage and the Linux packages. build-vs, win-coverage,
 # the macOS app, iOS and their smokes never run on a PR; a draft runs none.
 # The push its squash makes to main runs every job, and that run is
-# the one the release job's CI gate reads.
+# the one the release job's CI gate reads. A merge-queue group runs the
+# same set as that push, judged against the queue's base.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
 # links; every other job is skipped and the run still ends green.
@@ -14,6 +15,7 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled]
+  merge_group:
   # Actions > CI > Run workflow, or: gh workflow run ci.yml --ref <branch>
   # [-f ios_smoke=true | -f smoke_only=true] [-f all=true]. A manual run skips the
   # 20-minute iOS simulator smoke unless
@@ -168,8 +170,8 @@ jobs:
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
           MESSAGE: ${{ github.event.head_commit.message }}
@@ -188,6 +190,7 @@ jobs:
           case "$EVENT" in
             pull_request) range=("$BASE_SHA...$HEAD_SHA") ;;
             push) range=("$BEFORE" "$AFTER") ;;
+            merge_group) range=("$BASE_SHA" "$HEAD_SHA") ;;
             workflow_dispatch)
               if [ "$REF" != refs/heads/main ] && [ "$ALL" != true ] && [ "$SMOKE" != true ]; then
                 base=$(git merge-base origin/main "$AFTER") && range=("$base" "$AFTER")
@@ -448,7 +451,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -600,7 +603,7 @@ jobs:
   # corpus main's runs kept for it (docs/ci.md, "Caches").
   fuzz:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_fuzz == 'yes'))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_fuzz == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # actions: read lists and downloads main's seed artifact; actions: write
@@ -1397,7 +1400,7 @@ jobs:
   # build is CI's longest job
   build-vs:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || inputs.vs_build) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || inputs.vs_build) }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1464,7 +1467,7 @@ jobs:
     needs: scope
     # main's pushes; a lane branch's run only when asked
     # (-f coverage=true): its coverage is main's once it merges
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.coverage) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || inputs.coverage) }}
     runs-on: windows-latest
     timeout-minutes: 45
     # Three runners share the run, each with its own build: the gtest
@@ -1640,7 +1643,7 @@ jobs:
   macos-build:
     name: macos-build (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -2062,7 +2065,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2183,7 +2186,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2262,7 +2265,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2456,7 +2459,7 @@ jobs:
   # request; only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
@@ -2466,7 +2469,7 @@ jobs:
   # launches the zip. Main's pushes and deep runs only, never a pull request.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened
