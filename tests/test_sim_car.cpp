@@ -273,6 +273,10 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
     EXPECT_EQ(refused("mock://ask?modules=2&faults=busyrepeat:2@7E9"),
               "faults: busyrepeat:2@7E9" + never +
                   "busyrepeat acts only on mock://'s own engine ECU");
+    EXPECT_EQ(refused("mock://ask?modules=2&faults=sessionlost:1@7E9"),
+              "faults: sessionlost:1@7E9" + never +
+                  "sessionlost acts only on a module with an extended "
+                  "session");
     EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
                       "/2026-10-25-engine-start?faults=sessionlost:1"),
               "faults: sessionlost acts only on a module with an extended "

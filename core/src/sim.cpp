@@ -253,7 +253,6 @@ bool plan_faults_reach(const sim_plan& p, char* why, size_t why_cap)
         }
     } else if (config.second_module) {
         nodes[count++].reply_id = ECUIO_SIM_MODULE_REPLY_ID;
-        nodes[count - 1].extended = !recording;
     }
     if (config.gateway.given) {
         nodes[count++].reply_id = config.gateway.reply_id;
