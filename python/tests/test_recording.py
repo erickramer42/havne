@@ -99,3 +99,21 @@ def test_a_folder_that_isn_t_a_recording_is_refused(tmp_path):
     assert e.value.name == "LOAD_FAILED"
     assert "signals.csv" in e.value.detail
     assert str(tmp_path) not in e.value.detail, "never the path"
+
+
+def test_a_time_below_zero_and_a_signal_outside_the_list_are_refused(car):
+    with havne.Recording(car) as r:
+        name = r.signals[0].name
+        for call in (lambda: r.find_marker("x", from_us=-1),
+                     lambda: r.find_threshold(name, 1, from_us=-1),
+                     lambda: r.step(name, -1),
+                     lambda: r.text_at(name, -1),
+                     lambda: r.query([name], -1, 5, 2), lambda: r.query([name], 0, -1, 2),
+                     lambda: r.stats([name], -1, 5), lambda: r.stats([name], 0, -1),
+                     lambda: havne.read_frames(car, from_us=-1),
+                     lambda: havne.read_frames(car, to_us=-1)):
+            with pytest.raises(ValueError):
+                call()
+        for index in (-1, len(r.signals)):
+            with pytest.raises(KeyError):
+                r.signal(index)

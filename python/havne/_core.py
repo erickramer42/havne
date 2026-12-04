@@ -30,7 +30,13 @@ def text(raw):
 
 
 def utf8(value):
-    return value.encode("utf-8") if isinstance(value, str) else value
+    """value as the bytes of a C string; a str holding a NUL, which would cut it,
+    is a ValueError"""
+    if not isinstance(value, str):
+        return value
+    if "\0" in value:
+        raise ValueError(f"a text given to core has no NUL: {value!r}")
+    return value.encode("utf-8")
 
 
 def with_profile(uri, profile):

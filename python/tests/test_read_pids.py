@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from conftest import run_example
+from conftest import run_example, skip_or_fail
 
 CLI = os.environ.get("HAVNE_CLI", "")
 
@@ -21,7 +21,7 @@ def test_the_script_reads_the_mock():
 
 def test_the_script_reads_the_elm327_emulator():
     if not CLI:
-        pytest.skip("HAVNE_CLI names no havne-cli")
+        skip_or_fail("HAVNE_CLI names no havne-cli")
     emu = subprocess.Popen([CLI, "sim", "mock://emu?values=canned", "--elm327", "tcp:0",
                             "--seconds", "120"], stdout=subprocess.PIPE, text=True)
     try:
