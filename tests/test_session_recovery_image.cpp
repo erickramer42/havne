@@ -33,6 +33,14 @@ constexpr uint32_t kSources =
     ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_RESTORE |
     ECUIO_RECOVERY_RESTORE_RAW | ECUIO_RECOVERY_OWN_RESTORE;
 
+std::string g_claimed_path;
+std::string g_claimed_text;
+
+void rewrite_on_claim()
+{
+    std::ofstream(g_claimed_path, std::ios::binary) << g_claimed_text;
+}
+
 } // namespace
 
 TEST(SessionRecoveryTest, ARecoveryNamesTheImageItWritesBack)
@@ -203,4 +211,38 @@ TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
     std::ofstream(path, std::ios::binary | std::ios::app) << '\0';
     fs::last_write_time(f, was);
     EXPECT_EQ(at_connect(), 0u) << "another size at the same time";
+}
+
+TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    Bytes other = image_two_sectors();
+    other[kSector] ^= 0xFF;
+    j.head.path = raw_of(b, other, "other.bin");
+    j.head.restore = sha_of(other);
+    j.head.images = {sha_of(other)};
+    g_claimed_path = ecuio_operation::journal_path(b.folder.str(), 0x7E8);
+    g_claimed_text = ecuio_operation::journal_text(j.head, j.mark);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ecuio_operation::journal_test_claimed = &rewrite_on_claim;
+    const ecuio_status_t st = restore(b, "", nullptr, kFlags | kRaw);
+    ecuio_operation::journal_test_claimed = nullptr;
+    ASSERT_EQ(st, ECUIO_OK) << "another session's journal, read under the "
+                               "claim: "
+                            << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), other);
 }

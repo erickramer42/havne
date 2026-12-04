@@ -171,10 +171,11 @@ enum class recovery_by : uint8_t { same, pinned, other };
 recovery_by recovery_choice(const session_run& o, const journal_head& h,
                             const std::vector<std::string>& images)
 {
+    if (h.images == images && (o.restore || h.restore.empty())) {
+        return recovery_by::same;
+    }
     if (!h.restore.empty() || !o.restore) {
-        return o.restore == !h.restore.empty() && h.images == images
-                   ? recovery_by::same
-                   : recovery_by::other;
+        return recovery_by::other;
     }
     const bool pinned = o.src.raw ? !h.own.empty() && o.src.name == h.own
                                   : !h.copy.empty() && o.src.name == h.copy;
@@ -250,6 +251,22 @@ void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
     j->mark.written = 0;
 }
 
+ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
+                                 const std::string& folder,
+                                 const journal_head& h, restore_source* src)
+{
+    if (h.path.empty()) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the journal names no file by its path: name the file "
+                      "to recover the module with");
+    }
+    ecuio_status_t st = restore_open(*s->conversation, p, folder,
+                                     h.path.c_str(), true, true, src);
+    st = st == ECUIO_OK ? restore_identity(s, p, true, src) : st;
+    src->journal_file = true;
+    return st;
+}
+
 ecuio_status_t recovery_found(const journal_view& v)
 {
     if (v.found == journal_found::failed) {
@@ -278,6 +295,9 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     journal_record& j = found.record;
     ecuio_status_t st = recovery_found(found);
     st = st == ECUIO_OK ? recovery_pins(s, p, j.head) : st;
+    st = st == ECUIO_OK && o.src.journal_file
+             ? journal_file_open(s, p, folder, j.head, &o.src)
+             : st;
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
@@ -291,6 +311,8 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.verdict = identity::unchecked;
     o.current_expect = journal_expect(p, j.mark);
     o.recover_before = j;
+    journal_record before = j;
+    ++before.head.recoveries;
     ++j.head.recoveries;
     uint32_t from = 0;
     if (by == recovery_by::same) {
@@ -314,27 +336,10 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.attempts = j.head.recoveries;
     o.recovery_flags = journal_flags(j.head);
     o.recovery_image = journal_image(j.head);
-    if (!o.journal.begin(std::move(j.head), &why, j.mark)) {
+    if (!o.journal.begin(std::move(j.head), &why, j.mark, &before)) {
         return refuse(ECUIO_ERR_LOAD_FAILED, why);
     }
     o.recover = true;
-    return ECUIO_OK;
-}
-
-ecuio_status_t flash_journal_file(const plan& p, const std::string& folder,
-                                  std::string* path)
-{
-    const journal_view v = journal_judge(folder, p.rx_id);
-    const ecuio_status_t st = recovery_found(v);
-    if (st != ECUIO_OK) {
-        return st;
-    }
-    if (v.record.head.path.empty()) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the journal names no file by its path: name the file "
-                      "to recover the module with");
-    }
-    *path = v.record.head.path;
     return ECUIO_OK;
 }
 

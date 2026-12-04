@@ -392,6 +392,44 @@ CASE_ROW(recovery_writes, a_recovery_is_a_flashs_with_no_copy_and_a_journal,
 }
 
 CASE_ROW(recovery_writes,
+         another_file_ended_before_its_floor_leaves_the_journal_as_it_was,
+         no_fixture)
+{
+    const ecuio_operation::journal_record j = silent_record();
+    Bytes other = image_two_sectors();
+    other[kSector] ^= 0xFF;
+    for (const bool locked : {true, false}) {
+        const char* at = locked ? "unlock refused" : "erase refused";
+        ecuio_sim_flash_faults faults;
+        faults.locked = locked;
+        faults.erase = !locked;
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0, faults));
+        ASSERT_EQ(restore(b, raw_of(b, other), nullptr,
+                          kFlags | ECUIO_OPERATION_RECOVER |
+                              ECUIO_OPERATION_RAW_IMAGE),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << at;
+        EXPECT_EQ(count_routine(b, 0xFF00), locked ? 0u : 1u) << at;
+        ecuio_operation::journal_record now;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &now, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        EXPECT_EQ(now.head.images, j.head.images) << at;
+        EXPECT_EQ(now.head.restore, "") << at;
+        EXPECT_EQ(now.mark.written, j.mark.written) << at;
+        EXPECT_EQ(now.head.recoveries, j.head.recoveries + 1) << at;
+        const ecuio_module_recovery_t r = recovery_of(b);
+        EXPECT_EQ(r.flags & ECUIO_RECOVERY_RESTORE, 0u) << at;
+        EXPECT_EQ(r.sectors_written, j.mark.written) << at;
+    }
+}
+
+CASE_ROW(recovery_writes,
          a_locked_bootloader_ends_with_no_key_and_keeps_the_count, no_fixture)
 {
     const ecuio_operation::journal_record j = silent_record();

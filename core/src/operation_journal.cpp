@@ -482,9 +482,9 @@ bool journal_writer::write(const journal_mark& m, std::string* why)
                             .count();
     }
     try {
-        if (!ecuio_store_file::replace_whole(path_,
-                                             journal_text(head_, stamped), fail,
-                                             nullptr, &renamed, why)) {
+        const journal_head& h = at_before_ ? before_.head : head_;
+        if (!ecuio_store_file::replace_whole(path_, journal_text(h, stamped),
+                                             fail, nullptr, &renamed, why)) {
             return false;
         }
         on_disk_ = m.state;
@@ -501,6 +501,8 @@ void journal_writer::release()
     folder_.clear();
     wrote_ = false;
     unfinished_ = false;
+    has_before_ = false;
+    at_before_ = false;
     flashed_ = 0;
     if (claim_ != nullptr) {
         claim_->release();
@@ -541,7 +543,8 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
 }
 
 bool journal_writer::begin(journal_head head, std::string* why,
-                           const journal_mark& first)
+                           const journal_mark& first,
+                           const journal_record* before)
 {
     if (folder_.empty() || thread_.joinable()) {
         *why = "the flash journal isn't claimed";
@@ -556,6 +559,15 @@ bool journal_writer::begin(journal_head head, std::string* why,
         head.flashed = flashed_ > head.flashed ? flashed_ : head.flashed;
         path_ = journal_path(folder_, head.rx);
         head_ = std::move(head);
+        has_before_ = before != nullptr;
+        at_before_ = has_before_;
+        pending_before_ = false;
+        if (has_before_) {
+            before_ = *before;
+            before_.head.flashed = head_.flashed > before_.head.flashed
+                                       ? head_.flashed
+                                       : before_.head.flashed;
+        }
         posted_.store(0);
         flushed_.store(0);
         failed_.store(false);
@@ -566,7 +578,7 @@ bool journal_writer::begin(journal_head head, std::string* why,
         *why = "the flash journal's writer can't start";
         return false;
     }
-    if (!write(first, why)) {
+    if (!write(has_before_ ? before_.mark : first, why)) {
         join();
         release();
         *why = "the flash journal can't be written: " + *why;
@@ -581,6 +593,22 @@ void journal_writer::post(const journal_mark& m)
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         pending_ = m;
+        pending_before_ = false;
+        posted_.store(posted_.load(std::memory_order_relaxed) + 1,
+                      std::memory_order_release);
+    }
+    wake_.notify_one();
+}
+
+void journal_writer::post_before()
+{
+    if (!has_before_ || posted() == 0) {
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        pending_ = before_.mark;
+        pending_before_ = true;
         posted_.store(posted_.load(std::memory_order_relaxed) + 1,
                       std::memory_order_release);
     }
@@ -591,6 +619,7 @@ void journal_writer::loop()
 {
     for (;;) {
         journal_mark m;
+        bool before = false;
         uint32_t target = 0;
         {
             std::unique_lock<std::mutex> lock(mutex_);
@@ -603,8 +632,10 @@ void journal_writer::loop()
                 return;
             }
             m = pending_;
+            before = pending_before_;
             target = posted_.load(std::memory_order_relaxed);
         }
+        at_before_ = before;
         std::string why;
         if (!write(m, &why)) {
             std::snprintf(words_, sizeof words_,
@@ -648,6 +679,7 @@ void journal_writer::close_as(const journal_record& r)
     try {
         if (wrote_) {
             std::string why;
+            at_before_ = false;
             head_ = r.head;
             (void)write(r.mark, &why);
         }

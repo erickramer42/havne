@@ -40,9 +40,6 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const char* copy, const own_file& own,
                              uint32_t* sectors, uint64_t* bytes);
 
-ecuio_status_t flash_journal_file(const plan& p, const std::string& folder,
-                                  std::string* path);
-
 bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
                         const journal_head& h);
 

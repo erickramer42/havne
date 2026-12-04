@@ -416,11 +416,12 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    const ecuio_operation::journal_head h = journal_record_of(b).head;
-    EXPECT_EQ(h.restore, copy) << "the file at hand, not the raw one";
-    EXPECT_FALSE(h.raw);
-    EXPECT_EQ(h.path, "");
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    const std::string text = journal_file(b);
+    EXPECT_NE(text.find("\"restore\": {\"copy\": \"" + copy + "\"}"),
+              std::string::npos)
+        << "the file at hand, not the raw one: " << text;
+    EXPECT_EQ(text.find("\"path\""), std::string::npos) << text;
 }
 
 CASE_ROW(restore_writes,
@@ -439,15 +440,15 @@ CASE_ROW(restore_writes,
         << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 2u)
         << "the copy goes over the sectors already written too";
-    const ecuio_operation::journal_record j = journal_record_of(b);
-    EXPECT_EQ(j.head.images, hashes_of(before)) << "the restore's from now on";
-    EXPECT_EQ(j.mark.written, 0u);
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-    EXPECT_NE(
-        journal_file(b).find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
-        std::string::npos);
+    const std::string text = journal_file(b);
+    EXPECT_NE(text.find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
+              std::string::npos);
+    EXPECT_NE(text.find("\"images\": [\"" + hashes_of(before)[0] + "\"]"),
+              std::string::npos)
+        << "the restore's from then on: " << text;
 }
 
 CASE_ROW(restore_writes,
@@ -500,6 +501,24 @@ CASE_ROW(restore_writes, a_restore_retargeted_to_the_plans_images_pins_nothing,
     EXPECT_STREQ(r.image, "");
 }
 
+CASE_ROW(restore_writes,
+         a_file_holding_the_plans_images_goes_over_the_journals_sectors, b)
+{
+    Flash f = restoring_flash();
+    f.flash_extra += R"(, "overwrite_safe": true)";
+    Bytes before;
+    (void)stopped_with_copy(b, f, &before);
+    ASSERT_FALSE(::testing::Test::HasFailure());
+    speak(b);
+    ASSERT_EQ(
+        restore(b, raw_of(b, image_two_sectors()), nullptr,
+                kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RAW_IMAGE),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 1u) << "those the journal hasn't written";
+    (void)b.until_ended(20000);
+}
+
 CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
 {
     Bytes before;
@@ -541,10 +560,12 @@ CASE_ROW(restore_writes, a_flash_that_pinned_no_copy_takes_a_copy_picked, b)
     ASSERT_EQ(restore(b, picked, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(journal_record_of(b).head.restore, picked)
-        << "the journal names the file picked from then on";
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_NE(
+        journal_file(b).find("\"restore\": {\"copy\": \"" + picked + "\"}"),
+        std::string::npos)
+        << "the journal names the file picked from then on";
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
         << "the plan reads no hardware id to hold the copy to";
     EXPECT_EQ(b.region(kCode, 2 * kSector), before);
@@ -572,13 +593,17 @@ CASE_ROW(restore_writes,
         << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 2u)
         << "the journal's sector list fits only the image that failed";
-    const ecuio_operation::journal_record j = journal_record_of(b);
-    EXPECT_EQ(j.head.restore, "");
-    EXPECT_EQ(j.head.images, hashes_of(image_two_sectors()));
-    EXPECT_EQ(j.head.sectors.size(), 2u);
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+    const std::string text = journal_file(b);
+    EXPECT_EQ(text.find("\"restore\""), std::string::npos) << text;
+    EXPECT_NE(text.find("\"images\": [\"" + hashes_of(image_two_sectors())[0] +
+                        "\"]"),
+              std::string::npos)
+        << text;
+    EXPECT_NE(text.find("\"00080000\""), std::string::npos)
+        << "every sector of the plan: " << text;
 }
 
 } // namespace

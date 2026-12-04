@@ -3124,6 +3124,11 @@ through every later start. It is bound to no car.
     or a raw file the person picks. It is written over every sector of
     the plan, because the journal's sector list fits only the image it
     was chosen for, and the journal names the new file from then on.
+
+  Until the mark before its first erase, a recovery leaves the journal
+  as it found it with the attempt counted: one that ends before its
+  floor (an unlock refused, an erase refused, a cancel or a close) still
+  names the file that failed and how far it got.
 - **What guards the file picked:** the plugin and the plan are the
   journal's; a raw file holds the plan's ranges exactly; a copy is this
   module's and this plugin's, verifies, and is refused when a hardware id
@@ -3144,7 +3149,7 @@ through every later start. It is bound to no car.
   began.
 - **One claim a module:** `<reply ID>.havnejournal.lock` is taken before
   the journal is read, and the judgment and the first write happen under
-  it, so no journal another process wrote in between is written over. A
+  it, the journal's raw file opened by its path included, so no journal another process wrote in between is written over. A
   new flash's `ready` never goes over a journal the claim found
   unfinished or unreadable, and only the writer that wrote a journal
   under its claim removes it. The writer's thread starts before its

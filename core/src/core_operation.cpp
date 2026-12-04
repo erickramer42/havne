@@ -686,21 +686,15 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
     }
     const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
-    const bool journaled = raw && recover && image[0] == 0;
-    std::string path;
-    ecuio_status_t st =
-        journaled ? ecuio_operation::flash_journal_file(p, folder, &path)
-                  : ECUIO_OK;
-    st = st == ECUIO_OK
-             ? ecuio_operation::restore_open(*s->conversation, p, folder,
-                                             journaled ? path.c_str() : image,
-                                             raw, recover, src)
-             : st;
-    if (st != ECUIO_OK) {
-        return st;
+    if (raw && recover && image[0] == 0) {
+        src->journal_file = true;
+        return ECUIO_OK;
     }
-    src->journal_file = journaled;
-    return ecuio_operation::restore_identity(s, p, recover, src);
+    const ecuio_status_t st = ecuio_operation::restore_open(
+        *s->conversation, p, folder, image, raw, recover, src);
+    return st == ECUIO_OK
+               ? ecuio_operation::restore_identity(s, p, recover, src)
+               : st;
 }
 
 session_run* run_of(ecuio_session_t* s)
@@ -813,6 +807,9 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     const bool past_floor =
         flash && (o->f.floor ||
                   (o->f.asked && ecuio_operation::flash_moves_floor(o->f)));
+    if (o->recover && live && flash && !past_floor) {
+        o->journal.post_before();
+    }
     o->journal.close(live && flash && !past_floor && !o->recover);
     o->src = ecuio_operation::restore_source{};
     if (!live) {

@@ -132,9 +132,12 @@ public:
 
     bool claim(const std::string& folder, uint32_t rx, journal_view* view,
                std::string* why);
+    /* With before, before stays the journal until the first mark posted */
     bool begin(journal_head head, std::string* why,
-               const journal_mark& first = journal_mark{});
+               const journal_mark& first = journal_mark{},
+               const journal_record* before = nullptr);
     void post(const journal_mark& m);
+    void post_before();
     uint32_t posted() const { return posted_.load(std::memory_order_acquire); }
     uint32_t flushed() const
     {
@@ -158,6 +161,10 @@ private:
     std::string folder_;
     std::string path_;
     journal_head head_;
+    journal_record before_;
+    bool has_before_ = false;
+    bool at_before_ = false;
+    bool pending_before_ = false;
     int64_t flashed_ = 0;
     bool wrote_ = false;
     bool unfinished_ = false;
