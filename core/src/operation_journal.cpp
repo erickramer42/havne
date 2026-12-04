@@ -610,9 +610,10 @@ void journal_writer::join()
 void journal_writer::close(bool remove)
 {
     join();
-    if (remove && removable()) {
+    const bool clean = remove && !unfinished_;
+    if (clean && removable()) {
         ecuio_files::remove_file(path_);
-    } else if (remove && wrote_ && on_disk_ != journal_state::ready) {
+    } else if (clean && wrote_ && on_disk_ != journal_state::ready) {
         std::string why;
         (void)write(journal_mark{}, &why);
     }

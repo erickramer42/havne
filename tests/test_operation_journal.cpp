@@ -152,8 +152,8 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished);
     ASSERT_TRUE(open(again, folder, head_of(), &why, writing())) << why;
     again.close(true);
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none)
-        << "a recovery's journal with nothing flashed before goes with it";
+    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished)
+        << "a recovery's close keeps the module part-written";
 }
 
 CASE_ROW(own_restore, a_failed_write_is_told, f)
