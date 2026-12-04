@@ -1,5 +1,5 @@
 // File/layer: app/qml/Main.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.phone_*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform}, QmlTest.alerts (test_qml);
+// Testing: QML: QmlTest.phone*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform}, QmlTest.alerts (test_qml);
 //          BENCH, Manual smoke
 
 import QtCore
@@ -516,7 +516,8 @@ ApplicationWindow {
                 Layout.leftMargin: Theme.barGap
                 Layout.rightMargin: Theme.barGap
                 Layout.topMargin: Theme.barGap
-                visible: shown && !root.driving
+                visible: shown
+                canRecover: diagnosticsView.canOperate
                 onRecoverRequested: ecu => root.openRecover(ecu)
             }
 

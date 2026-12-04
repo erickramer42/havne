@@ -8,6 +8,7 @@
 
 #include "security_store.h"
 
+#include "temp_folder.h"
 #include "temp_name.h"
 
 #include <gtest/gtest.h>
@@ -37,47 +38,20 @@ constexpr char kLockName[] = "security-store.json.lock";
 
 /* One folder for a case: temp_name is one name for a case, so a second
  * Folder in it would clear the first */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-security-store");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string file() const { return (path / kName).generic_u8string(); }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-security-store") {}
+    std::string file() const { return utf8(kName); }
     void write(const std::string& text) const
     {
-        std::ofstream f(path / kName, std::ios::binary | std::ios::trunc);
-        f << text;
+        TempFolder::write(kName, text);
     }
-    std::string read() const
-    {
-        std::ifstream f(path / kName, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
-    }
+    std::string read() const { return TempFolder::read(kName); }
     /* The folder's names but the locks a save leaves beside its store */
     size_t entries() const
     {
         size_t n = 0;
         std::error_code ec;
-        for (const auto& e : fs::directory_iterator(path, ec)) {
+        for (const auto& e : std::filesystem::directory_iterator(path, ec)) {
             n += e.path().extension() == ".lock" ? 0 : 1;
         }
         return n;

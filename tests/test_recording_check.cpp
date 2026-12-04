@@ -22,6 +22,7 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "recording_check.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 #include "test_paths.h"
 
@@ -33,34 +34,8 @@ namespace check = ecuio_check;
 
 namespace {
 
-struct Folder {
-    fs::path path;
-    explicit Folder(const char* tag = "")
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               (temp_name("ecuio-check") + tag);
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
-    void write(const char* name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
+struct Folder : TempFolder {
+    explicit Folder(const char* tag = "") : TempFolder("ecuio-check", tag) {}
 };
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";

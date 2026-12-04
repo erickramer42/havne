@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_connect.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_connect (test_qml)
+// File/layer: tests/qml/PhoneConnectKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneConnect"
 
     // Dash with no session on the phone: the recent addresses, the newest
     // chosen, and one Connect; the list goes once a session runs
@@ -72,10 +72,7 @@ PhoneKit {
     // The desktop's Home connects the chosen row through Settings, as
     // Dash's list does: the address in its field, then the session
     function test_homeConnectsThroughSettings() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1280
-        main.height = 720
+        const main = mainAt(1280, 720)
         const settings = find(main.contentItem, "settingsPage")
         const home = find(main.contentItem, "homePage")
         main.gotoPage(Array.from(home.parent.children).indexOf(home))
@@ -233,10 +230,7 @@ PhoneKit {
     // A log is a recording: Mark stands beside Stop log from 720 px of
     // header, and the readout says it is the log's time
     function test_markStandsBesideStopLogOnAWideHeader() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1280
-        main.height = 800
+        const main = mainAt(1280, 800)
         const start = find(main.contentItem, "startLogButton")
         const mark = find(main.contentItem, "markButton")
         const readout = find(main.contentItem, "logReadout")
@@ -599,10 +593,7 @@ PhoneKit {
 
     // Beside the sidebar the Log is a listed page: nothing to go back to
     function test_theLogsBackArrowHidesBesideTheSidebar() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 720
-        main.height = 800
+        const main = mainAt(720, 800)
         main.openLog()
         verify(waitForPolish(main), "laid out")
         verify(!find(main.contentItem, "logBack").visible, "no arrow beside the sidebar")
@@ -881,10 +872,7 @@ PhoneKit {
     // The desktop's phone-layout frame (B1): the page is 384 wide and
     // centered while the switch is on, and fills its area again after Done
     function test_theDesktopsPhoneFrameIsCenteredAndEndsWithDone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 1100
-        main.height = 800
+        const main = mainAt(1100, 800)
         const dash = find(main.contentItem, "dashboardPage")
         const frame = find(main.contentItem, "dashFrame")
         main.gotoPage(1)

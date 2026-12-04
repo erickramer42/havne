@@ -1,6 +1,7 @@
 // File/layer: tests/test_j2534_stream_focus.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
+#include "goes_quiet.h"
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
 
@@ -238,31 +239,6 @@ bool within(int ms, const std::function<bool()>& done)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     return done();
-}
-
-/* Whether count() stops changing for quiet_ms, within limit_ms. A
- * recovery's reports read complete before its last request is out (a
- * report keeps its earlier outcomes until an item asked again settles),
- * so "nothing more is asked" is judged by the requests themselves. */
-template <typename Count>
-bool goes_quiet(Count count, int64_t quiet_ms, int64_t limit_ms)
-{
-    const auto end =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(limit_ms);
-    auto last = count();
-    auto since = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() < end) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        const auto seen = count();
-        const auto now = std::chrono::steady_clock::now();
-        if (seen != last) {
-            last = seen;
-            since = now;
-        } else if (now - since >= std::chrono::milliseconds(quiet_ms)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 unsigned long writes_now()

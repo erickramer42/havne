@@ -25,6 +25,17 @@ namespace {
 using namespace session_operation;
 using namespace session_flash;
 
+void journal_at_erase(Bench& b, std::string* out)
+{
+    b.script = [&b, out](const Bytes& q, size_t, Answer*) {
+        if (out->empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
+            q[3] == 0x00) {
+            *out = journal_file(b);
+        }
+        return false;
+    };
+}
+
 struct Span {
     uint32_t address;
     uint32_t bytes;
@@ -115,8 +126,12 @@ CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     ASSERT_EQ(start(b), ECUIO_OK) << "and a flash may start again";
     ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const uint32_t words = conversation_of(b.s).words_ended;
     const ecuio_operation_state_t again = b.until_ended();
     EXPECT_EQ(again.end, ECUIO_OPERATION_END_CANCELED) << again.words;
+    EXPECT_EQ(b.words_at_end, words + 1)
+        << "the word owed is settled when the end shows: the next start "
+           "judges it";
 }
 
 TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
@@ -436,9 +451,8 @@ CASE_ROW(module_lost, a_copy_older_than_the_modules_last_flash_is_refused, b)
     (void)b.until_ended(20000);
 }
 
-TEST(SessionOperationTest, ACopyReadBeforeARecoveryIsOlderThanIt)
+CASE_ROW(module_lost, a_copy_read_before_a_recovery_is_older_than_it, b)
 {
-    Bench b;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -514,13 +528,7 @@ TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 
     std::string at_erase;
-    b.script = [&](const Bytes& q, size_t, Answer*) {
-        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
-            q[3] == 0x00) {
-            at_erase = journal_file(b);
-        }
-        return false;
-    };
+    journal_at_erase(b, &at_erase);
     ASSERT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, nullptr), ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_operation_state_t v = b.until_ended(20000);
@@ -745,13 +753,7 @@ CASE_ROW(module_lost,
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
     std::string at_erase;
-    b.script = [&](const Bytes& q, size_t, Answer*) {
-        if (at_erase.empty() && q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF &&
-            q[3] == 0x00) {
-            at_erase = journal_file(b);
-        }
-        return false;
-    };
+    journal_at_erase(b, &at_erase);
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;

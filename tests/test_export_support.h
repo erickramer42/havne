@@ -31,6 +31,7 @@
 #include "recording_set.h"
 #include "scrub.h"
 #include "sha256.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
 /* test_core.cpp's, around tests/new_counter.h (included there alone) */
@@ -46,36 +47,11 @@ const char* const kVin = "ZZZFAKE11M0000001";
 
 // ---- the export ----
 
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path =
-            fs::path(tmp != nullptr ? tmp : "/tmp") / temp_name("ecuio-export");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path / "rec", ec);
-    }
-    ~Folder()
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-export")
     {
         std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / name).generic_u8string();
-    }
-    void write(const std::string& name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
+        std::filesystem::create_directories(path / "rec", ec);
     }
 };
 

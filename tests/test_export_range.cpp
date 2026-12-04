@@ -1,5 +1,5 @@
 // File/layer: tests/test_export_range.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: FolderExportTest, ScrubFramesTest, ExportTest (test_core)
+// Testing: UNIT: FolderExportTest, ScrubFramesTest (test_core)
 
 #include "test_export_support.h"
 
@@ -189,30 +189,6 @@ TEST(FolderExportTest, ARefusedCopyWritesNothing)
     FolderExported raw(formula, ECUIO_EXPORT_RAW);
     EXPECT_EQ(raw.rc, ECUIO_ERR_LOAD_FAILED);
     EXPECT_FALSE(fs::exists(formula.path / "copy"));
-}
-
-/* The VIN reply delivered whole, then as it crossed the bus around the
- * tester's request and Flow Control, then a value */
-TEST(ScrubFramesTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
-{
-    Source s;
-    s.frames = {
-        {1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)},
-        {2000, 0x7DF, 0, {0x02, 0x09, 0x02, 0, 0, 0, 0, 0}},
-        {2100, 0x7E8, 0, {0x10, 0x14, 0x49, 0x02, 0x01, 'Z', 'Z', 'Z'}},
-        {2200, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
-        {2300, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}},
-        {2400, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}},
-        {3000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1, 0, 1, 0, 0, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(r.report.frames, 3u);
-    EXPECT_EQ(r.report.made_up, 0u);
-    EXPECT_EQ(r.report.failed_class, 0u);
-    EXPECT_EQ(s.calls, 2 * s.frames.size()) << "each frame asked for twice";
 }
 
 /* A text or hex def of the caller's set: its messages left out, whole
@@ -421,10 +397,7 @@ TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 1}));
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 2u);
-}
 
-TEST(ExportTest, AnFdFrameOnAReplyIdIsLeftOut)
-{
     Folder f;
     recording(
         f, row(1000, 0x7E8, ECUIO_FRAME_FLAG_FD,

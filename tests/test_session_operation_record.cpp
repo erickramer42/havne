@@ -113,23 +113,11 @@ CASE_ROW(close_during, a_recording_names_the_runs_start_and_end, b)
 
 CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
 {
-    {
+    for (const bool refuse : {false, true}) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        Recording r;
-        ASSERT_NO_FATAL_FAILURE(r.attach(b));
-        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        b.until_phase(ECUIO_OPERATION_PHASE_READING);
-        EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
-        EXPECT_EQ(r.lines(b), (std::vector<std::string>{
-                                  kStarted, "dump,copy,0x7E8,6144,canceled"}));
-    }
-    {
-        Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start());
-        b.script = [](const Bytes& q, size_t, Answer* a) {
-            if (q[0] != 0x23) {
+        b.script = [refuse](const Bytes& q, size_t, Answer* a) {
+            if (!refuse || q[0] != 0x23) {
                 return false;
             }
             a->frames = {Bytes{0x7F, 0x23, 0x31}};
@@ -138,9 +126,16 @@ CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
         Recording r;
         ASSERT_NO_FATAL_FAILURE(r.attach(b));
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_REFUSED);
-        EXPECT_EQ(r.lines(b), (std::vector<std::string>{
-                                  kStarted, "dump,copy,0x7E8,6144,refused"}));
+        if (!refuse) {
+            b.until_phase(ECUIO_OPERATION_PHASE_READING);
+            EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
+        EXPECT_EQ(b.until_ended().end, refuse ? ECUIO_OPERATION_END_REFUSED
+                                              : ECUIO_OPERATION_END_CANCELED);
+        EXPECT_EQ(r.lines(b),
+                  (std::vector<std::string>{
+                      kStarted, std::string("dump,copy,0x7E8,6144,") +
+                                    (refuse ? "refused" : "canceled")}));
     }
 }
 

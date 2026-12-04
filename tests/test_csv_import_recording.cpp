@@ -1,6 +1,7 @@
 // File/layer: tests/test_csv_import_recording.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: CsvImportTest (test_core)
 
+#include "temp_folder.h"
 #include "test_csv_import_support.h"
 
 /* test_core.cpp's, around tests/new_counter.h (included there alone) */
@@ -10,37 +11,8 @@ namespace {
 
 /* ---- the import ---- */
 
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-csv-import");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / fs::u8path(name)).generic_u8string();
-    }
-    std::string write(const std::string& name, const std::string& bytes) const
-    {
-        std::ofstream(path / fs::u8path(name), std::ios::binary) << bytes;
-        return utf8(name);
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-csv-import") {}
 };
 
 std::string read_file(const fs::path& p)

@@ -289,7 +289,8 @@ bool put_pending(ecuio_recorder_t* r)
 
 namespace {
 
-/* Carried in order, so a start still waiting goes in before its end */
+/* Carried in order; a carry still full once the ring was tried drops the
+ * newest line and the rest of a run whose start it dropped */
 void carry_operation(ecuio_record_link* link, const operation_body& body)
 {
     if (link == nullptr) {
@@ -299,7 +300,18 @@ void carry_operation(ecuio_record_link* link, const operation_body& body)
     if (r == nullptr) {
         return;
     }
-    const uint32_t at = (std::min)(r->operations_pending, kCarryOperations - 1);
+    (void)put_pending(r);
+    const bool full = r->operations_pending == kCarryOperations;
+    const bool start =
+        body.envelope == 0 && body.end == ECUIO_OPERATION_END_NONE;
+    if (start) {
+        r->operation_run_dropped = full;
+    }
+    if (full || r->operation_run_dropped) {
+        ecuio_record_unpin(*link);
+        return;
+    }
+    const uint32_t at = r->operations_pending;
     r->pending_operations[at] = body;
     r->pending_operations[at].host_us = host_us_now(*link);
     r->operations_pending = at + 1;
