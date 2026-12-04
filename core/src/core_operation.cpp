@@ -760,7 +760,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         s->recovery[channel].attempts = o->attempts;
     }
     claim.on = false;
-    o->may_clear = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
+    o->clear_caused = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;

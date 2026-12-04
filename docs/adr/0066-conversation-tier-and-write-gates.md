@@ -2968,7 +2968,7 @@ run's, and two decisions settle what happens to it:
 - **A consent of its own.** `ECUIO_OPERATION_MAY_CLEAR_CAUSED` alone
   allows that clear; `ECUIO_OPERATION_MAY_CLEAR` stays the plan's closing
   clear and implies nothing more. Without it a new code is reported with
-  no consent to clear. The app's run question, havne-cli's `--may-clear`
+  no consent to clear. The app's run question, havne-cli's `--clear-caused`
   and Python's `clear_caused` set it; its confirmation line is
   `ECUIO_CONSENT_LINE_CLEAR_CAUSED` under `ECUIO_CONFIRM_CLEAR_CAUSED`.
 - **What a run keeps.** 16 codes a read and 64 caused codes a run. A

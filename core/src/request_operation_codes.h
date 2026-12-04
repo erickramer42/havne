@@ -184,7 +184,7 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
             ++stored;
             continue;
         }
-        const uint32_t outcome = o.may_clear
+        const uint32_t outcome = o.clear_caused
                                      ? ECUIO_OPERATION_CODE_LEFT
                                      : ECUIO_OPERATION_CODE_NO_CONSENT;
         recorded = codes_add(s, o, m, code, outcome, o.got_status[i]) && recorded;

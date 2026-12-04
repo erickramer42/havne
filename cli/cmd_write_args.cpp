@@ -73,7 +73,7 @@ Option flag_option(const char* w, WriteArgs* a)
     bool* to = std::strcmp(w, "--parked") == 0            ? &a->parked
                : std::strcmp(w, "--battery-support") == 0 ? &a->battery
                : std::strcmp(w, "--yes") == 0             ? &a->yes
-               : std::strcmp(w, "--may-clear") == 0       ? &a->may_clear
+               : std::strcmp(w, "--clear-caused") == 0    ? &a->clear_caused
                                                           : nullptr;
     if (to == nullptr) {
         return Option::other;

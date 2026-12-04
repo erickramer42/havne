@@ -236,7 +236,7 @@ struct session_run {
     uint32_t got_codes[kCodesKept] = {};
     uint8_t got_status[kCodesKept] = {};
     module_closing mods[ECUIO_MAX_CHANNELS];
-    bool may_clear = false;
+    bool clear_caused = false;
     bool codes_own_silent = false;
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;

@@ -278,7 +278,7 @@ constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
 uint32_t closing_confirm(const OperationArgs& a)
 {
     return cli::plan_closing(g_plugin, a.index) |
-           (a.may_clear ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u);
+           (a.clear_caused ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u);
 }
 
 uint32_t run_flags(const OperationArgs& a)
@@ -288,7 +288,7 @@ uint32_t run_flags(const OperationArgs& a)
            (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
            (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
            (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
-           (a.yes && a.may_clear ? ECUIO_OPERATION_MAY_CLEAR_CAUSED : 0u);
+           (a.yes && a.clear_caused ? ECUIO_OPERATION_MAY_CLEAR_CAUSED : 0u);
 }
 
 int check_run_words(const OperationArgs& a, bool write)
