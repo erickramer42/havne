@@ -260,12 +260,14 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
           case "$(python3 -P scripts/test_size.py verdict "$status" "$ALLOW")" in
             ok) ;;
-            allowed) echo "::warning::the test suite grew; the test-growth label (or test_growth=true) lets it" ;;
-            label)
-              if [ "$EVENT" = pull_request ] && gh pr edit "$PR" --add-label test-growth; then
-                echo "::warning::the test suite grew; labeled test-growth"
-              else
-                echo "::warning::the test suite grew and the label could not be set; add test-growth or run with test_growth=true"
+            allowed|label)
+              if [ "$EVENT" = pull_request ]; then
+                gh label create tests-grew --description "the test suite grew past main's merge base" --color FBCA04 || true
+                if gh pr edit "$PR" --add-label tests-grew; then
+                  echo "::warning::the test suite grew; labeled tests-grew"
+                else
+                  echo "::warning::the test suite grew and the tests-grew label could not be set"
+                fi
               fi ;;
             *) exit "$status" ;;
           esac
