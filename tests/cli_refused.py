@@ -6,6 +6,7 @@
 #   python tests/cli_refused.py fake-bitmap <havne-cli> <fake_j2534.dll>   (Windows)
 #   python tests/cli_refused.py fake-more <havne-cli> <fake_j2534.dll>     (Windows)
 #   python tests/cli_refused.py vehicle <havne-cli> <fake_j2534.dll>       (Windows)
+#   python3 tests/cli_refused.py sim <havne-cli>                           (Linux)
 #
 # A DID its ECU refuses is named in a `refused` line, with the code by
 # name (ADR-0051 section 3), and one it answers takes values and isn't.
@@ -23,12 +24,16 @@
 # 7F 22 78 and no answer), so its identification's DIDs stay out about
 # 5 s each; the VIN (09 02) is in at once, so one `vehicle` line names
 # it and no `identity` line comes (ADR-0027 section 3).
+# sim: the simulated ECU (havne-cli sim, no profile) on vcan0 refuses
+# every DID (7F 22 31); skips (77) without the interface unless
+# ECUIO_VCAN_REQUIRED=1, as test_vcan does.
 
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 
 SKIP = 77
 REFUSED = {"request": "22 F1 FE", "reply": "7F 22 31", "nrc": "requestOutOfRange"}
@@ -183,6 +188,26 @@ def session(cli, dll):
     return 1 if why else 0
 
 
+def sim(cli):
+    vcan = os.environ.get("ECUIO_VCAN_IF", "vcan0")
+    if not os.path.exists("/sys/class/net/" + vcan):
+        if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
+            print("no %s, and ECUIO_VCAN_REQUIRED=1" % vcan)
+            return 1
+        print("skipped: no %s (the linux skill's vcan brings it up)" % vcan)
+        return SKIP
+    ecu = subprocess.Popen([cli, "sim", "mock://refuses", "--on", vcan, "--seconds", "20"],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        time.sleep(0.5)
+        run, lines = stream(cli, "socketcan://%s?profile=uds-generic&did=F1FE:u16"
+                                 "&identify=0&diagnose=0" % vcan)
+    finally:
+        ecu.terminate()
+        ecu.wait(timeout=10)
+    return check(run, lines, "DID F1FE")
+
+
 def vehicle(cli, dll):
     env = dict(os.environ, ECUIO_FAKE_HELD_SERVICE="22")
     run, lines = stream(cli, "j2534://%s" % dll, env=env)
@@ -215,7 +240,9 @@ def main():
         return session(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "vehicle":
         return vehicle(sys.argv[2], sys.argv[3])
-    print(__doc__ or "usage: cli_refused.py fake <cli> <dll>")
+    if len(sys.argv) == 3 and sys.argv[1] == "sim":
+        return sim(sys.argv[2])
+    print(__doc__ or "usage: cli_refused.py fake <cli> <dll> | sim <cli>")
     return 2
 
 

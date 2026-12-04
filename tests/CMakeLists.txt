@@ -691,6 +691,12 @@ if(TARGET havne-cli)
                         vehicle $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
                 PROPERTIES TIMEOUT 60)
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
+                        sim $<TARGET_FILE:havne-cli>)
+            set_tests_properties(CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed
+                PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
         # A clear through core's gate against the fake DLL's ECU (Windows)
         # or the simulated ECU on vcan0 (Linux; skipped without it unless
@@ -1790,7 +1796,11 @@ if(TARGET havne-cli)
     # A stop from outside (ADR-0031 section 6) on Windows: Ctrl+Break to a
     # child in a process group of its own (Ctrl+C can't be sent to one),
     # skipped where there's no console
-    if(WIN32 AND Python3_Interpreter_FOUND)
+    if(UNIX)
+        add_test(NAME CliSignalTest.InterruptEndsTheStreamCleanly
+            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/cli_signal.sh $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliSignalTest.InterruptEndsTheStreamCleanly PROPERTIES TIMEOUT 30)
+    elseif(WIN32 AND Python3_Interpreter_FOUND)
         add_test(NAME CliSignalTest.CtrlBreakEndsTheStreamCleanly
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_ctrl_break.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}?profile=obd2")
