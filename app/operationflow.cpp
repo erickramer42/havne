@@ -200,7 +200,6 @@ void OperationFlow::readPlans()
             const bool flash =
                 o.kind == ECUIO_OPERATION_KIND_FLASH &&
                 ecuio_plugin_operation_flash(m_plugin, i, &f) == ECUIO_OK;
-            const uint32_t confirm = confirmOf(m_plugin, i);
             m_plans.append(QVariantMap{
                 {QStringLiteral("index"), i},
                 {QStringLiteral("id"),
@@ -216,8 +215,6 @@ void OperationFlow::readPlans()
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0},
                 {QStringLiteral("restoreOnly"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) != 0},
-                {QStringLiteral("clears"),
-                 (confirm & ~ECUIO_CONFIRM_ROUTINE) != 0},
             });
         }
     }
@@ -278,7 +275,8 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
     QVariantList lines;
     for (const cli::ConfirmLine& l : cli::confirm_lines(
              c, o.unlock_sessions, r.failed,
-             confirmOf(m_plugin, static_cast<uint32_t>(index)))) {
+             confirmOf(m_plugin, static_cast<uint32_t>(index)) |
+                 ECUIO_CONFIRM_CLEAR_CAUSED)) {
         lines.append(QVariantMap{
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
@@ -333,7 +331,10 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
         (ask.value(QStringLiteral("battery")).toBool()
              ? ECUIO_OPERATION_BATTERY_SUPPORT
              : 0u) |
-        (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u);
+        (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
+        (ask.value(QStringLiteral("clearCaused")).toBool()
+             ? ECUIO_OPERATION_MAY_CLEAR_CAUSED
+             : 0u);
     ecuio_session_t* s = m_session;
     const QByteArray folder = OperationFlow::folder().toUtf8();
     const std::shared_ptr<std::atomic<uint32_t>> live = m_live;
@@ -437,9 +438,27 @@ void OperationFlow::poll()
     }
 }
 
+void OperationFlow::logCodes()
+{
+    for (uint32_t i = 0; m_session != nullptr && i < m_last.codes; ++i) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_session_get_operation_code(m_session, i, &c) != ECUIO_OK) {
+            return;
+        }
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        log(QStringLiteral("Operation %1 code: %2")
+                .arg(m_plan, QString::fromUtf8(l.data(),
+                                               static_cast<int>(l.size()))));
+    }
+}
+
 void OperationFlow::finish()
 {
     m_running = false;
+    logCodes();
     const QString end = m_state.value(QStringLiteral("end")).toString();
     const QString words = m_state.value(QStringLiteral("words")).toString();
     log(words.isEmpty()

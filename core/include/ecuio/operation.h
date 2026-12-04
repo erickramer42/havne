@@ -58,7 +58,10 @@ extern "C" {
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
 /* The person confirmed a flash with no copy: they hold their own restore */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
+/* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
+/* The person confirmed clearing whole each module where the run set a code */
+#define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -146,8 +149,10 @@ extern "C" {
 #define ECUIO_OPERATION_CODE_NO_CONSENT   3u
 #define ECUIO_OPERATION_CODE_SILENT_AFTER 4u
 #define ECUIO_OPERATION_CODE_NOT_JUDGED   5u
+#define ECUIO_OPERATION_CODE_STORED       6u
 
 #define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
+#define ECUIO_OPERATION_CODE_CLEAR_UNKNOWN  0x2u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -193,7 +198,8 @@ typedef struct ecuio_operation_code {
     uint32_t rx;
     uint32_t dtc;
     uint32_t outcome;
-    uint32_t reserved[3];
+    uint32_t status;
+    uint32_t reserved[2];
 } ecuio_operation_code_t;
 
 #if defined(__cplusplus)
@@ -201,6 +207,8 @@ static_assert(sizeof(ecuio_operation_code_t) == 32,
               "ecuio_operation_code_t size is ABI");
 static_assert(offsetof(ecuio_operation_code_t, outcome) == 16,
               "operation code outcome offset is ABI");
+static_assert(offsetof(ecuio_operation_code_t, status) == 20,
+              "operation code status offset is ABI");
 static_assert(offsetof(ecuio_operation_state_t, codes) == 31,
               "operation state codes offset is ABI");
 static_assert(sizeof(ecuio_operation_request_t) == 32,

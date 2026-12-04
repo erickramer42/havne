@@ -207,20 +207,33 @@ CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)
     flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
                      R"( {"request": "14 FF FF FF"}])";
     ASSERT_NO_FATAL_FAILURE(b.start(session_flash::flash_made(flash)));
-    const ecuio_operation_request_t q = session_operation::request(
-        session_flash::kFlags | ECUIO_OPERATION_OWN_RESTORE |
-        ECUIO_OPERATION_MAY_CLEAR);
-    ASSERT_EQ(ecuio_session_operation_start_from(
-                  b.s, &q, b.folder.str().c_str(), nullptr),
-              ECUIO_OK)
+    const auto start = [&b](uint32_t flags) {
+        const ecuio_operation_request_t q = session_operation::request(
+            session_flash::kFlags | ECUIO_OPERATION_MAY_CLEAR | flags);
+        return ecuio_session_operation_start_from(
+            b.s, &q, b.folder.str().c_str(), nullptr);
+    };
+    ASSERT_EQ(start(ECUIO_OPERATION_OWN_RESTORE), ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(at_of(b.sent, kRoutine), b.sent.size());
     EXPECT_EQ(at_of(b.sent, kClear), b.sent.size());
     const std::vector<std::string> lines = closing_lines(b.s);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines.back(), "run closing  7E8  14 FF FF FF  skipped: the "
                             "module was left part-written");
+
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.faults.erase = true;
+    b.node.s.flash.dead = false;
+    const size_t from = b.sent.size();
+    ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
+    const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
+    EXPECT_EQ(at_of(sent, kRoutine), sent.size())
+        << "a recovery that ends held sends no routine";
+    EXPECT_EQ(at_of(sent, kClear), sent.size());
 }
 
 CASE_ROW(closing_step, each_run_closes_from_its_first_step_under_the_hold,
@@ -245,34 +258,6 @@ CASE_ROW(closing_step, each_run_closes_from_its_first_step_under_the_hold,
             EXPECT_NE(sent[i], poll) << "run " << run << " at " << i;
         }
     }
-}
-
-CASE_ROW(closing_step, a_recovery_that_ends_held_sends_no_routine, b)
-{
-    session_flash::arm(b, session_flash::silent());
-    session_flash::Flash flash = session_flash::sim_flash();
-    flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
-                     R"( {"request": "14 FF FF FF"}])";
-    ASSERT_NO_FATAL_FAILURE(b.start(session_flash::flash_made(flash)));
-    const auto start = [&b](uint32_t flags) {
-        const ecuio_operation_request_t q = session_operation::request(
-            session_flash::kFlags | ECUIO_OPERATION_MAY_CLEAR | flags);
-        return ecuio_session_operation_start_from(
-            b.s, &q, b.folder.str().c_str(), nullptr);
-    };
-    ASSERT_EQ(start(ECUIO_OPERATION_OWN_RESTORE), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.faults.erase = true;
-    b.node.s.flash.dead = false;
-    const size_t from = b.sent.size();
-    ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
-    const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
-    EXPECT_EQ(at_of(sent, kRoutine), sent.size());
-    EXPECT_EQ(at_of(sent, kClear), sent.size());
 }
 
 TEST(SessionOperationTest, AClosingStepKeepsToItsRulesAndItsWord)

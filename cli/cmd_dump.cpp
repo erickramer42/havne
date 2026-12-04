@@ -56,9 +56,10 @@ int read_dump(int argc, char** argv, DumpArgs* a)
 {
     for (int i = 2; i < argc; ++i) {
         const char* w = argv[i];
-        bool* flag = std::strcmp(w, "--parked") == 0 ? &a->parked
-                     : std::strcmp(w, "--yes") == 0  ? &a->yes
-                                                     : nullptr;
+        bool* flag = std::strcmp(w, "--parked") == 0         ? &a->parked
+                     : std::strcmp(w, "--yes") == 0          ? &a->yes
+                     : std::strcmp(w, "--clear-caused") == 0 ? &a->clear_caused
+                                                             : nullptr;
         if (flag != nullptr) {
             if (*flag) {
                 std::fprintf(stderr, "havne-cli: %s is given once\n", w);
