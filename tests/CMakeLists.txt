@@ -379,6 +379,9 @@ if(Python3_Interpreter_FOUND)
     # scripts/docs_only.py, which diffs CI runs and the release gate takes as docs alone
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
+    # scripts/pr_text_check.py, which fails a pull request whose title or body carries attribution
+    add_test(NAME PrTextCheckTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/mut_schema.py selftest)
     add_test(NAME SourceRulesTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/source_rules.py selftest)
