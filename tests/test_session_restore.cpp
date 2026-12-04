@@ -491,9 +491,8 @@ CASE_ROW(restore_writes, a_restore_retargeted_to_the_plans_images_pins_nothing,
     b.node.s.flash.blocks = 0;
     const ecuio_operation_request_t q =
         request(kFlags | ECUIO_OPERATION_RECOVER);
-    ASSERT_EQ(ecuio_session_operation_start_from(b.s, &q,
-                                                 b.folder.str().c_str(),
-                                                 nullptr),
+    ASSERT_EQ(ecuio_session_operation_start_from(
+                  b.s, &q, b.folder.str().c_str(), nullptr),
               ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
