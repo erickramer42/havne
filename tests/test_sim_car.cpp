@@ -505,4 +505,10 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsClosingRoutine)
         u.t += 1000;
         EXPECT_EQ(stored(u, 0x7E1), row.stored);
     }
+    Unbound u("mock://sim?modules=2&boot=burst:1,switch:0,norestart");
+    u.t = 0;
+    (void)u.ask(0x7DF, {0x10, 0x82});
+    u.t = ECUIO_SIM_S3_US;
+    EXPECT_FALSE(answered(u.ask(0x7E0, routine)))
+        << "S3 of silence left the programming session";
 }

@@ -129,6 +129,7 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
     if (len == 2 && req[0] == 0x10 && req[1] == 0x01) {
         ecuio_sim_restart_left(r, now_us);
     }
+    ecuio_sim_session_lapse(s, now_us);
     if (!s.programming ||
         !ecuio_sim_restart_asks(r, req, len, ECUIO_SIM_KERNEL_ROUTINE)) {
         return 0;
