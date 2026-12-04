@@ -1809,7 +1809,9 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+        run: |
+          scripts/ctest_retry.sh selftest
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
