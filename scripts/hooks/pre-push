@@ -1,8 +1,6 @@
 #!/bin/sh
-top=$(git rev-parse --show-toplevel)
-common=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
-res="$top/Testing/verify/result"
-[ -f "$res" ] || res="$common/Testing/verify/result"
+res="$(git rev-parse --absolute-git-dir)/havne/verify-result"
+[ -f "$res" ] || res="$(git rev-parse --path-format=absolute --git-common-dir)/havne/verify-result"
 while read -r lref lsha rref rsha; do
     [ "$rref" = refs/heads/main ] || continue
     if [ "$lsha" = 0000000000000000000000000000000000000000 ]; then
@@ -12,7 +10,7 @@ while read -r lref lsha rref rsha; do
     [ "$lsha" = "$rsha" ] && continue
     get() { sed -n "s/^$1=//p" "$res" 2>/dev/null | head -n 1; }
     why=""
-    if [ ! -f "$res" ]; then why="no $res (run Testing/verify-turn.sh)"
+    if [ ! -f "$res" ]; then why="no $res (run scripts/verify-turn.sh)"
     elif [ "$(get status)" != ok ]; then why="the last verify-turn run said status=$(get status), rc=$(get rc), mode=$(get mode)"
     elif [ "$(get sha)" != "$lsha" ]; then why="the last verify-turn run was for $(get sha), not $lsha"
     elif [ "$(get dirty)" != 0 ]; then why="the last verify-turn run had uncommitted changes"

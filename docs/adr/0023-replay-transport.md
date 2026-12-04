@@ -179,6 +179,8 @@ load test for per-sample time on the chart. `id`,
   dip at the starter, coolant 60 to 86 deg C), and fails if the fixture
   holds an identification reply. Only the scrubbed copy is committed;
   the raw recordings stay in `Testing/bench-raw/`.
+  Note (2026-12-04): the raw recordings now stay outside the
+  repository's folder, with the other bench evidence.
 
 ## Planning note: decoding on the worker
 

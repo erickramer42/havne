@@ -201,7 +201,7 @@ The MX+ out, the USB2CAN on the Y-splitter, **its terminator out**.
 
 - `vehicle.sh pull two-ecu` on the laptop, `phone.sh pull <name>` for
   the phone, before anything prunes them.
-- Recordings stay in `Testing/`; the sheet describes them. Scrub the
+- Recordings stay outside the repository; the sheet describes them. Scrub the
   VIN, CALIDs and serials (`62 F1 xx` rows) from anything committed,
   and the `<BT address>` (`phone.sh scrub-logs`, `leakcheck`).
 - BENCH prep #19 from Phase 4; testing.md's two-channel gap and the

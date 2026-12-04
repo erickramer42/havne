@@ -303,7 +303,9 @@ needs Windows and a configured `build-win32`, takes only `--no-devices`
 (which changes nothing there, as no device is read) and `--dry-run`, and
 writes no stamp.
 
-Full output goes to `Testing/verify/<step>.log` (git-ignored). On a
+Full output goes to a folder per tree under the temp folder
+(`scripts/out_dirs.sh log verify` prints it; `HAVNE_LOGS` names another
+root, and a tree's logs untouched for 14 days are deleted). On a
 failure it prints the compiler errors or the failed test names and
 stops. It fails, rather than passing, when `-R` matches no test, and
 when the env-gated routing case skips in the cross-arch step, since
@@ -345,9 +347,24 @@ neither a `tst_` file nor a `*Kit.qml` runs all of QmlTest.
 Any run less than the full one lists what it skipped, says whether
 clang-tidy applies (it doesn't when no C++ or build file changed) and
 ends with a `not a full verify` line, a failed run too. A full run that
-ran every step writes `Testing/verify/full-run.stamp` with HEAD's SHA,
+ran every step writes `full-run.stamp` in the tree's git folder
+(`scripts/out_dirs.sh state full-run.stamp`) with HEAD's SHA,
 whether the tree stayed clean, the date and the main test step's
 passed, skipped and total counts; a run that fails removes the stamp.
+
+Where several worktrees share one machine, run `scripts/verify-turn.sh`
+in place of `verify.sh` (same flags, plus `--whole` and `--run <cmd>`;
+`--help` lists them). Builds take one build slot at a time and test runs
+one machine-wide lock, in ticket order, since parallel Windows test runs
+failed to start their programs (0xc0000142). On Windows the test half
+runs under `noerrdlg.exe` (built from `scripts/noerrdlg.c` on first use),
+so a load failure ends with its exit code instead of a dialog. Its last
+result (`scripts/out_dirs.sh state verify-result`) is what
+`scripts/hooks/pre-push` reads before a push to main.
+`scripts/linux-turn.sh` runs a branch's scoped tests on a Linux host
+over SSH (`--help`). `scripts/known-flakes.txt` lists quarantined cases,
+one per line: the case, a date, and the lane or ID that owns the fix; a
+line is refused 7 days after its date.
 
 For any change touching the surrogate, the fakes, or the J2534
 client/transport: in this order:
@@ -518,8 +535,8 @@ how to replay a crash.
 it, and runs the whole suite under the tool with `--cover_children`,
 so the x64 surrogate child counts too. It prints the line rate for
 `core/`, `surrogate/` and `app/`, merged across the test binaries, and
-writes `Testing/coverage/html/index.html` and
-`Testing/coverage/cobertura.xml`. Native code only: QML, the x86
+writes `html/index.html` and `cobertura.xml` into
+`scripts/out_dirs.sh log coverage`. Native code only: QML, the x86
 surrogate, the tests and the fake DLLs aren't counted, and `app/main.cpp`
 isn't linked into any test, so it isn't in the report. `--tests-only`
 and `-R` work as in `verify.sh`. Two cases are left out of its ctest
@@ -689,7 +706,7 @@ sits with the build trees, so git ignores it), then run
 ```sh
 python -m venv build-tidy-venv
 build-tidy-venv/Scripts/pip install --require-hashes -r .github/clang-tidy-requirements.txt
-scripts/tidy.sh                  # one line; each file's output in Testing/tidy/
+scripts/tidy.sh                  # one line; logs in: scripts/out_dirs.sh log tidy
 scripts/tidy.sh --qt C:/Qt/6.12.0/msvc2022_64   # app/ too, in build-tidy-qt
 ```
 
@@ -719,7 +736,7 @@ script generates only the app's moc output before clang-tidy reads it.
 The app's Android-only sources aren't in a desktop tree, so they aren't
 checked.
 
-A file's clean result is cached in `Testing/tidy-cache/`
+A file's clean result is cached in the tree's git folder (`scripts/out_dirs.sh state tidy-cache`)
 (`scripts/tidy_cache.py`; `HAVNE_TIDY_CACHE` names another folder, `off`
 runs every file), so a second run checks only what changed. The key is the
 file preprocessed by its own compile command, the bytes of every file that

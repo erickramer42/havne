@@ -274,8 +274,7 @@ QList<QByteArray> signalRows(const QString& folder)
 } // namespace
 
 /* Local only: ECUIO_BENCH_RAW names a folder of real-car recordings
- * (Testing/bench-raw, kept out of the repository by the bench-session
- * rules). Each recording's frames.csv, replayed through the bridge
+ * (kept out of the repository by the bench-session rules). Each recording's frames.csv, replayed through the bridge
  * under the profile its URI chose, records the values its own
  * signals.csv holds, row for row: the decode on the worker against the
  * one that ran on the GUI thread in the car. A mismatch names the
