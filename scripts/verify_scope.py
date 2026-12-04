@@ -8,7 +8,7 @@
 # time and never coverage. Only the full run counts as a verify for a PR.
 #
 #   python3 scripts/verify_scope.py classify < paths      one path per line
-#   python3 scripts/verify_scope.py ci < paths            core=yes|no for CI
+#   python3 scripts/verify_scope.py ci < paths            core=, tidy=, build=yes|no for CI
 #   python3 scripts/verify_scope.py own < paths           own_<group>=yes|no for CI
 #   python3 scripts/verify_scope.py suite Bridge,Qml,c_abi
 #   python3 scripts/verify_scope.py selftest
@@ -399,6 +399,8 @@ def tidy(paths):
 
 def ci_core(paths):
     """(yes|no, reason): whether a change can reach CI's Qt-free jobs"""
+    if not paths:
+        return "yes", "no changed path to judge"
     for p in paths:
         kind = classify_path(p)
         if kind in (NONE, QML):
@@ -410,7 +412,25 @@ def ci_core(paths):
 
 
 CI_FILES = (".github/workflows/ci.yml", "scripts/verify_scope.py")
+
+
+def ci_tidy(paths):
+    """yes|no: whether clang-tidy has an input (the file-length ratchet runs in scope)"""
+    if not paths or any(p in CI_FILES for p in paths):
+        return "yes"
+    return tidy(paths)[0]
+
+
+def ci_build(paths):
+    """yes|no: whether the app's build and ctest have anything to build or run; the
+    libFuzzer harnesses are built by the fuzz job alone"""
+    if not paths or any(p in CI_FILES or is_build_file(p) or not p.startswith("fuzz/") for p in paths):
+        return "yes"
+    return "no"
+
+
 OWN_TABLE = [
+    ("load", r"tests/bench_bridge|app/bridge"),
     ("cross", r"surrogate/|core/src/(j2534_|surrogate_log_names\.h)|core/include/ecuio/(j2534|surrogate_protocol)"
               r"|core/include/|tests/\w*j2534|scripts/verify\.sh$"),
     ("fuzz", r"fuzz/|core/include/"),
@@ -493,10 +513,26 @@ def selftest():
         (["core/src/sim.cpp", "app/qml/Main.qml"], "yes"),
         (["tests/test_core.cpp"], "yes"),
         ([".github/workflows/ci.yml"], "yes"),
-        ([], "no"),
+        ([], "yes"),
     ]:
         check(f"ci {paths}", ci_core(paths)[0], want)
-    none = dict(cross="no", fuzz="no", packages="no")
+    for paths, tidy_want, build_want in [
+        (["app/qml/Main.qml"], "no", "yes"),
+        (["python/havne/_session.py", "tests/test_python.py"], "no", "yes"),
+        (["scripts/verify.sh", "README.md"], "no", "yes"),
+        (["core/src/sim.cpp"], "yes", "yes"),
+        (["tests/CMakeLists.txt"], "yes", "yes"),
+        (["fuzz/fuzz_vin.cpp"], "yes", "no"),
+        (["fuzz/seeds.py", "fuzz/README.md"], "no", "no"),
+        (["fuzz/CMakeLists.txt"], "yes", "yes"),
+        (["fuzz/seeds.py", "core/src/sim.cpp"], "yes", "yes"),
+        ([".github/workflows/ci.yml"], "yes", "yes"),
+        (["scripts/verify_scope.py"], "yes", "yes"),
+        ([], "yes", "yes"),
+    ]:
+        check(f"ci tidy {paths}", ci_tidy(paths), tidy_want)
+        check(f"ci build {paths}", ci_build(paths), build_want)
+    none = dict(load="no", cross="no", fuzz="no", packages="no")
     everything = {group: "yes" for group in none}
     for paths, want in [
         (["app/qml/Main.qml", "docs/ci.md"], none),
@@ -507,6 +543,9 @@ def selftest():
         (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes"}),
         (["packaging/windows/installer.nsi"], {**none, "packages": "yes"}),
         (["app/ios/Info.plist.in"], none),
+        (["app/bridge_files.cpp"], {**none, "load": "yes"}),
+        (["tests/bench_bridge.cpp"], {**none, "load": "yes"}),
+        (["app/qml/Main.qml", "tests/test_bridge_session.cpp"], none),
         (["CMakeLists.txt"], everything),
         ([".github/workflows/ci.yml"], everything),
         (["tests/CMakeLists.txt"], none),
@@ -795,7 +834,7 @@ def main(argv):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
         core, why = ci_core(paths)
-        sys.stdout.write(f"core={core}\nreason={why}\n")
+        sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n")
         return 0
     if command == "own" and len(argv) == 2:
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
@@ -813,7 +852,7 @@ def main(argv):
         for name, one in each:
             print(f"{name}\t{one}")
         return 0
-    print("usage: verify_scope.py classify | ci | suite <names> | selftest", file=sys.stderr)
+    print("usage: verify_scope.py classify | ci | own | suite <names> | selftest", file=sys.stderr)
     return 2
 
 
