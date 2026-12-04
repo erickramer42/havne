@@ -482,6 +482,14 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsClosingRoutine)
          true},
         {"norestart", 150, {{1200, true}, {4200, true}}, false, false},
     };
+    const auto unlocked = [&answered](Unbound& u) {
+        (void)u.ask(0x7E0, {0x27, 0x01});
+        const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
+        Bytes key = {0x27, 0x02};
+        key.resize(2u + l->bytes);
+        ecuio_sim_security_key(l->seed, l->bytes, key.data() + 2);
+        return answered(u.ask(0x7E0, key));
+    };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.boot);
         Unbound u(std::string("mock://sim?modules=2&boot=burst:1,switch:0,") +
@@ -492,6 +500,7 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsClosingRoutine)
             (void)u.ask(0x7E1, wake);
         }
         u.t = 100000;
+        ASSERT_TRUE(unlocked(u));
         const std::vector<ecuio_sim_reply_t> r = u.ask(0x7E0, routine);
         ASSERT_EQ(r.size(), 1u);
         EXPECT_EQ(Bytes(r[0].data, r[0].data + r[0].length),
@@ -505,6 +514,17 @@ TEST(SimAskTest, ABootloaderRestartsAfterItsClosingRoutine)
         u.t += 1000;
         EXPECT_EQ(stored(u, 0x7E1), row.stored);
     }
+    Unbound locked("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
+    locked.t = 0;
+    (void)locked.ask(0x7DF, {0x10, 0x82});
+    locked.t = 100000;
+    const std::vector<ecuio_sim_reply_t> refused = locked.ask(0x7E0, routine);
+    ASSERT_EQ(refused.size(), 1u);
+    EXPECT_EQ(Bytes(refused[0].data, refused[0].data + refused[0].length),
+              (Bytes{0x7F, 0x31, 0x33}))
+        << "the restart's routine needs the unlock";
+    locked.t = 1500000;
+    EXPECT_TRUE(answered(locked.ask(0x7E0, wake)));
     Unbound other("mock://sim?modules=2&boot=burst:1,switch:0,restart:1000");
     other.t = 0;
     (void)other.ask(0x7DF, {0x10, 0x82});
