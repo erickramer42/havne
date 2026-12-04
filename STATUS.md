@@ -134,6 +134,14 @@ an issue is resolved it is removed, and its number is not reused.
     desk bus with the simulated car, 25-30% of the second module's
     replies with `?hold=0` and none with the hold
     ([2026-11-28-desk-sim-42](docs/bench-sessions/2026-11-28-desk-sim-42.md)).
+    Firmware 1.1.12.447 keeps the loss and makes it rare: on the same
+    desk bus, about 1.1% with `?hold=0` (101 of 9,292) and 0 of 11,067
+    with the hold; every reply lost still ended under the engine's
+    segmented one
+    ([2026-12-04-desk-vx-fw447](docs/bench-sessions/2026-12-04-desk-vx-fw447.md)).
+    The issue stays open until a car run on 1.1.12.447 (T6, v0.9.2); the
+    hold stays on by default, and whether it should once that run is in
+    is a v0.9.2 question.
 - **#43. On a phone with gesture navigation, leaving the drive view
     takes three back swipes.** The view hides Android's bars, and
     Android spends the first swipe from the edge showing them; the
