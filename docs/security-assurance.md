@@ -10,8 +10,10 @@ Havne is a desktop and Android app, with a command-line tool
 (`havne-cli`) and a Python package over the same core, that loads third-party J2534
 drivers on Windows, talks to ELM327-compatible adapters over a serial
 port, a WiFi adapter's TCP socket or (on a phone) Bluetooth, reads a
-vehicle's diagnostic replies, and replays recordings from disk. It
-looks up no host name. It opens a TCP connection out to the IPv4
+vehicle's diagnostic replies, runs a plugin's conversation with a
+module and, behind the person's consent and confirmations, copies,
+flashes and restores a module's memory by that plugin's plan. It
+replays recordings from disk. It looks up no host name. It opens a TCP connection out to the IPv4
 address and port a URI names, a WiFi adapter's, and listens only where
 asked: `havne-cli sim --elm327` on 127.0.0.1 unless another address is
 named, and the phone's adapter relay on its own localhost, which only
@@ -19,9 +21,12 @@ named, and the phone's adapter relay on its own localhost, which only
 [ADR-0047](adr/0047-adapter-relay.md)).
 
 - **Assets:** the integrity of the host and the user's account; the
-  vehicle, which is sent reads, the clear behind its gate and, in
-  v0.9.0, nothing a plugin's code causes; and
-  the user's vehicle data (VIN, calibration IDs) and local paths.
+  vehicle, which is sent reads, the clears behind their gates, a
+  plugin's conversation (security access and reads, under tier 2's
+  ceiling) and, from core's own runner alone, a plan's dump, flash,
+  restore and recovery (tier 3's ceilings); the memory of a module a
+  write reaches; and the user's vehicle data (VIN, calibration IDs, a
+  module's memory copy) and local paths.
 - **Adversaries:**
   - a faulty or malicious vendor DLL;
   - a misbehaving adapter or ECU, sending malformed or oversized
@@ -29,15 +34,20 @@ named, and the phone's adapter relay on its own localhost, which only
   - something posing as the adapter: a device on a WiFi adapter's
     network (whose access point usually has no password), or a
     Bluetooth device the user paired or picked from a scan;
-  - a crafted recording or URI;
+  - a crafted recording, URI, dump file, flash journal, consent or
+    security store, or plugin package;
+  - a plugin's code (a WebAssembly module) that asks for more than
+    its tier allows;
   - another local process or user trying to reach the surrogate's
     pipe, or another app on the phone trying to reach the session;
   - a compromised build dependency or CI action.
-- **Out of scope:** writing to an ECU beyond the clear (the engine's
-  talk door can carry security access and a few more services under
-  tier 2's ceiling, but in v0.9.0 nothing outside the tests offers a
-  talk and no plugin's module runs),
-  attackers beyond the adapter's own link (Havne serves nothing and
+- **Out of scope:** what a module does with a write it was sent (its
+  own checksum or signature check, and whether its bootloader survives
+  a write that stops short: core holds the plan, the gates and a
+  recovery, and a parked run on the car proves the rest), a plugin
+  whose publisher means harm and whose plan the person consented to
+  (the sandbox and the ceilings bound what its code can cause, and
+  Havne checks no signature), attackers beyond the adapter's own link (Havne serves nothing and
   reaches nothing but the adapter), and an attacker who already runs
   code as the user or as an administrator (they can replace the driver
   or the app outright).
@@ -65,10 +75,15 @@ named, and the phone's adapter relay on its own localhost, which only
 | Earlier version's stored data to the app | The vehicle book, the signal copies and the saved addresses, as an older Havne wrote them | Each entry judged by itself, a malformed one left out and a later format left as it is; the old files are never written. No fuzz target (QtCore, outside the Qt-free tier); the hand-built corpus in `tests/data/vehiclebook` and `BridgeTest.OneStoreMigration*` pin the shapes ([fuzz/README.md](../fuzz/README.md)) |
 | Recording to someone else | An export or a health report: frames, values, the session's log | Scrubbed by class (identification replies on any CAN ID, text signals, the session's address), then checked whole for the car's identity values and anything shaped like a VIN; a match writes nothing ([ADR-0054](adr/0054-exports-and-imports.md); fuzzed by `fuzz_export`) |
 | ECU to request engine | Replies to the requests, through any adapter | Matched to the one outstanding request by service and key, or a code list's by its service alone; identification's text cut to its field; the diagnostics' code lists, monitors and freeze-frame values copied within their caps, a count past a cap shown as reported against held ([ADR-0037](adr/0037-reading-trouble-codes.md)). Fuzzed (`fuzz_diagnostics`) |
-| App to vehicle | Requests | The request engine's rotation sends reads, services 0x01, 0x02, 0x03, 0x07, 0x09, 0x0A and 0x22, and refuses any other even if one reaches it ([ADR-0015](adr/0015-request-engine.md) section 3, [ADR-0037](adr/0037-reading-trouble-codes.md) section 1). The one request that changes the car, 0x04 (clear trouble codes), is built only by a channel's clear, after core sees the report the caller saved (its generation) and the ECU answer 0 rpm to `01 0C`, or, with the caller's word on a running engine, 0 km/h to `01 0D` (any speed with the word on a moving vehicle too); the app sends it only after a confirmation and a saved copy of the report, each ECU by its own ID, and asks once more before clearing a moving vehicle ([ADR-0038](adr/0038-clearing-trouble-codes.md)). `static_assert`s keep 0x04 out of every list, and the fuzz harness fails on a 0x04 that wasn't preceded by a 0 rpm answer (`fuzz_diagnostics`) |
-| Request engine's talk door | One request of up to 60 bytes offered to a channel | The door admits only what tier 2's ceiling lists: `10 03`, `3E 00`, `27` (sub-functions 01 to 7E but 5F and 60, never with bit 7), `2C 01` and `2C 03`, and the reads `19`, `22` and `2A`; anything else is refused whatever the caller checked, and a request past the transport's bound is too long. The bytes sent are the bytes the door judged, and a talk is never sent twice. Built and tested, and inert in v0.9.0: nothing outside the tests offers a talk and no plugin's module is bound ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md) sections 1 and 2.4; `Tier2CeilingTest`, `EngineTalkTest`) |
-| Plugin to sandbox | A conversation plugin's WebAssembly module, the binary file of a packed package with a format 2 manifest | Judged before any runtime sees it (`core/src/wasm_check.h`): at most 1 MiB, no start section, no import, none of the exports the runtime would run with no limit, exactly one memory of a fixed size (1 to 16 pages), each export a function of its wanted type, every count read within its section. The runtime runs it with an instruction budget set before each call, no allocation on the worker, a memory zeroed and counted by core's allocator under a bound for each instance and one for all, and an instance that fails a call is never called again. Fuzzed (`fuzz_wasm_module`; `WasmCheckTest`, `SandboxTest`, `WamrBuildTest`). Core reads and checks such a module in v0.9.0 and binds none, so a conversation plugin is data only |
-| Disk to security store | The file that keeps each vehicle's, address's and level's failed security-access attempts and delays across a restart | One strict reader (`core/src/security_store.h`): at most 64 KiB and 256 entries, a malformed file refused with one line and no entry, a time past the year 9999 refused. A store is written whole to a file of its own and put over the old one, so a crash leaves the old file or the new. Fuzzed (`fuzz_security_store`; `SecurityStoreTest`). Inert until a module binds |
+| App to vehicle | Requests | The request engine's rotation sends reads, services 0x01, 0x02, 0x03, 0x07, 0x09, 0x0A and 0x22, and refuses any other even if one reaches it ([ADR-0015](adr/0015-request-engine.md) section 3, [ADR-0037](adr/0037-reading-trouble-codes.md) section 1). The session requests (`10 01`, `10 03`, `3E 00`) and the enhanced-codes read (`19 01`, `19 02`) are built outside its table, each from a list of its own. Two services clear codes and are built only by a channel's clear: 0x04, and 0x14 on one module's own ID. Each is sent after core sees the report the caller saved (its generation) and the ECU answer 0 rpm to `01 0C`, or, with the caller's word on a running engine, 0 km/h to `01 0D` (any speed with the word on a moving vehicle too); the app sends it only after a confirmation and a saved copy of the report, each ECU by its own ID, and asks once more before clearing a moving vehicle ([ADR-0038](adr/0038-clearing-trouble-codes.md)). `static_assert`s keep 0x04 and 0x14 out of every list, and the fuzz harness fails on a 0x04 that wasn't preceded by a 0 rpm answer (`fuzz_diagnostics`) |
+| Request engine's talk door | One request of up to 60 bytes offered to a channel, by a plugin's conversation or by a run's own step | The door admits what the request's kind lists and nothing else, whatever the caller checked. A plugin's own request is the reads `19` and `22` and `2C 01` and `2C 03` (the guest's list); the session and its keep-alive (`10 03`, `3E 00`) are core's, and `27` (sub-functions 01 to 7E but 5F and 60, never with bit 7) goes out only as a seed or as the key of the seed just answered, built from the caller's word. Tier 2's ceiling holds no service that writes, transfers, resets or clears. A run's own steps have lists of their own (next row). A request past the transport's bound is too long, the bytes sent are the bytes the door judged, and a talk is never sent twice ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md) sections 1 and 2.4; `core/src/tier2_ceiling.h`, `core/src/request_talk.h`; `Tier2CeilingTest`, `EngineTalkTest`) |
+| Operation plan to vehicle | A dump, flash, restore or recovery, run by core from a plan a plugin's manifest declares | Core's runner alone sends these; a plugin's code never does, whatever it has unlocked, and `static_assert`s in `core/src/tier3_ceiling.h` keep each list disjoint from tier 2's and from the guest's. A read's list is `23` and an upload's `35`, `36` and `37`; a write's is `34`, `36`, `37` and `31 01`; a plan's closing steps are `31 01`, `04` and `14`; the run's own session is `10 02`, `10 01` and `11 01`; its readings before the run are `01 0C`, `01 0D`, `01 40` and `01 42`. A run starts only past `judge_gates` (`core/src/core_operation.cpp`): the consent to the plugin whose plan it is (or a `vcan` link, where no car is), the person's word that the vehicle is parked, the clear a plan ends with confirmed, for a flash battery support confirmed and an adapter that reads the battery, a J2534 link (SocketCAN on `vcan` alone; an ELM327 sends no request longer than a frame, so it is refused), no run already under way and no module of the session left part-written. A run reads the engine speed and vehicle speed first and stops on a running or moving vehicle; a flash is refused under 11.5 V or over 16 V, and a dump only warns (under 11.8 V, over 15 V, a sag under 11.0 V) and keeps reading. A flash needs a saved copy of the module that covers every range it writes, read from this module and this car and checked, or the person's word that they hold their own restore; it writes a journal of its sectors before the first erase, leaves a module part-written asked nothing until a recovery writes it back, and stops only before that erase when canceled: past it the write runs to its end and a recovery writes the copy or image back. Every step's answer is logged ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md) sections 4, 5 and 7; `Tier3CeilingTest`, `OperationChecksTest`, `OperationFlashTest`, `OperationJournalTest`; `fuzz_operation`, `fuzz_guest`) |
+| Plugin to sandbox | A conversation plugin's WebAssembly module, the binary file of a packed package with a format 2 or 3 manifest | Judged before any runtime sees it (`core/src/wasm_check.h`): at most 1 MiB, no start section, no import, none of the exports the runtime would run with no limit, exactly one memory of a fixed size (1 to 16 pages), each export a function of its wanted type, every count read within its section. The runtime runs it with an instruction budget set before each call, no allocation on the worker, a memory zeroed and counted by core's allocator under a bound for each instance and one for all, and an instance that fails a call is never called again. Core binds it to a session only past the consent gate (`core/src/consent_gate.h`); what it can cause is tier 2's ceiling, and its module's hash is recorded in a dump's file. Fuzzed (`fuzz_wasm_module`, `fuzz_conversation`, `fuzz_guest`; `WasmCheckTest`, `SandboxTest`, `WamrBuildTest`) |
+| Disk or person to consent | The consent store, the file that keeps a person's consents to plugins that talk to a module, and the person's word at each run | One strict reader (`core/src/consent_store.h`): at most 192 KiB and 256 entries, a malformed file refused, and only "no such file" an empty store. A consent is a record of one plugin's fingerprint (a change of any kind asks again), the words it was given on (a change of those asks again, as does a plugin that needs lines the person wasn't shown) and the publisher; a save is whole, under a lock, and merges a second writer's records by fingerprint, so a withdraw stands. Without a record a plugin's code does not run on a car's bus, and a plan's run is refused. The app, `havne-cli` and Python show the confirmation lines of each run and ask for each word again for every run. Fuzzed (`fuzz_consent_store`; `ConsentStoreTest`, `ConsentSessionTest`) |
+| Disk to security store | The file that keeps each vehicle's, address's and level's failed security-access attempts and delays across a restart | One strict reader (`core/src/security_store.h`): at most 64 KiB and 256 entries, a malformed file refused with one line and no entry, a time past the year 9999 refused. A store is written whole to a file of its own and put over the old one, so a crash leaves the old file or the new. An unlock counts its attempt in the store before the key is sent, and a refused or delayed attempt waits out its time before another. Fuzzed (`fuzz_security_store`; `SecurityStoreTest`) |
+| Disk to dump file | A copy of a module's memory a run saved, or one a person imports (`.havnedump`) | One reader (`core/src/dump_file.h`): the magic, the header's fields and a record of at most 64 KiB, each range, identification item and calibration within its bound, and two SHA-256 sums (the image's and the record's) that a read checks, so a damaged or hand-edited file is refused and a flash never takes one as the module's copy. Core writes a copy once, whole, and reads it back before it keeps it. Fuzzed (`fuzz_dump_file`; `DumpFileTest`) |
+| Disk to flash journal | The journal a flash or restore writes beside its copy, read after a crash, a disconnect or a hand edit | A bounded reader (`core/src/operation_journal.cpp`, at most 64 KiB) over the JSON reader's types: a journal whose sectors, images, counts or marks don't agree with each other is refused, naming why. The journal decides whether a module is held part-written and what a recovery writes, and a recovery is refused when the plugin, plan, images or copy it names are not the ones the journal began with. `OperationJournalTest` pins the shapes |
+| Disk to plugin package | A plugin's folder or packed file, its manifest, signal files, plans, images and WebAssembly module | The loader (`core/src/plugin_manifest.cpp`) refuses what it can't judge, with its reason: an unknown key or word, a format it doesn't read, a folder path that names a Windows device. The package's fingerprint is one SHA-256 over the manifest and every file a variant reads, the module's bytes included, so a change in any of them is a new plugin to consent to. Havne checks no signature: the sandbox, the ceilings and the consent are the protection. Fuzzed (`fuzz_plugin_manifest`, `fuzz_plugin_wrap`; `PluginTest`, `PluginWrapTest`) |
 | Source to release | The downloads: the Windows zip and its symbols, the Android APK, the Linux AppImage and the core packages | Actions pinned to commit SHAs, a hash-pinned clang-tidy wheel, a release workflow that requires the commit's CI to have passed, checks the zip's imports and version resources and the APK's package, version and debuggability, and starts the AppImage offscreen, a signed SLSA build provenance on every download, and an SPDX SBOM of what each download contains, attested over them ([packaging.md](packaging.md#releases)). The core packages build to the same bytes in CI under varied folders, clocks and locales ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)). The APK is signed with the release key, which only the Android job reads, from a `release` environment that only `v*` tags and `main` deploy to; the signing step fails unless the certificate is the one pinned in the repository ([ADR-0030](adr/0030-signed-android-releases.md)) |
 
 ## Design principles applied
@@ -90,9 +105,11 @@ named, and the phone's adapter relay on its own localhost, which only
   transport against a fake ELM327 behind its port, a loopback socket
   and an app stream ([testing.md](testing.md)).
 - **Dynamic analysis:** ASan, UBSan and LeakSanitizer over the core
-  and its tests; libFuzzer over the decoder, the validators, the
-  `?did=` parser, the ELM327 reply parsers, the replay reader, a plugin's WebAssembly
-  module and the security store's reader, 60 s each, on every push.
+  and its tests; libFuzzer over every harness in [fuzz/](../fuzz/README.md)
+  (each `fuzz_*.cpp` there is built and run: the decoder, the readers
+  of every file and reply that crosses a boundary above, a dump's and
+  a flash's run machines and a plugin's module), 60 s each, on every
+  push.
 - **Static analysis:** clang-tidy's analyzer and bug-finding checks
   over the core, the surrogate, `havne-cli` and the desktop app,
   failing CI on any warning; CodeQL
@@ -109,11 +126,11 @@ named, and the phone's adapter relay on its own localhost, which only
 - **The surrogate isn't sandboxed beyond its process.** A vendor DLL
   runs with the user's rights, as it would in any J2534 tool; the
   surrogate contains its crashes, not its privileges.
-- **The client's handling of a misbehaving child is only partly
-  tested.** Its checks on oversized batch and ioctl lengths exist, but
-  no test child sends one, and no fuzzer reaches them: the client
-  compiles only on Windows, against a live pipe, and the fuzz job runs
-  on Linux ([testing.md](testing.md#gaps-in-detail)).
+- **The client's pipe I/O has no fuzzer.** `fuzz_sur_reply` reaches
+  the client's checks on a reply's batch and ioctl lengths
+  (`core/src/j2534_sur_reply.h`), but the reads, writes and timeouts
+  around them compile only on Windows, against a live pipe, and the
+  fuzz job runs on Linux.
 - **An adapter can't be authenticated.** Nothing in the ELM327
   command set proves which device answers, and a WiFi adapter's open
   access point lets anyone in range join it. The parser treats every
