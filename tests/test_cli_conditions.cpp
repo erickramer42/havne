@@ -48,32 +48,6 @@ struct Loaded {
     Loaded& operator=(const Loaded&) = delete;
 };
 
-/* Condition i's line, resolved against signals when against is set */
-std::string def_line(const Loaded& l, uint32_t i,
-                     const ecuio_signal_set_t* signals, bool against,
-                     size_t* bound = nullptr)
-{
-    ecuio_condition_info_t info{};
-    ecuio_condition_term_t terms[ECUIO_CONDITION_MAX_TERMS] = {};
-    ecuio_condition_binding_t binding{};
-    EXPECT_EQ(ecuio_condition_set_get(l.set, i, &info), ECUIO_OK);
-    for (uint32_t k = 0; k < info.term_count; ++k) {
-        EXPECT_EQ(ecuio_condition_set_get_term(l.set, i, k, &terms[k]),
-                  ECUIO_OK);
-    }
-    EXPECT_EQ(ecuio_condition_set_resolve(l.set, i, signals, nullptr, &binding),
-              ECUIO_OK);
-    std::vector<char> buf(cli::condition_def_bytes(info));
-    cli::Line line(buf.data(), buf.size());
-    cli::condition_def_line(line, info, terms, against ? &binding : nullptr,
-                            signals);
-    EXPECT_FALSE(line.full());
-    if (bound != nullptr) {
-        *bound = buf.size();
-    }
-    return std::string(line.data(), line.size());
-}
-
 std::string file_of(const std::string& conditions)
 {
     return R"({"havne_conditions":1,"conditions":[)" + conditions + "]}";

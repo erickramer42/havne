@@ -599,20 +599,4 @@ TEST(ExportTest, OutOfMemoryAnywhereLeavesNoFileBehind)
     }
 }
 
-/* What an export wrote at p: a file's bytes under "", or each file of a
- * folder by name */
-std::map<std::string, std::string> written_at(const fs::path& p)
-{
-    std::map<std::string, std::string> out;
-    std::error_code ec;
-    if (fs::is_directory(p, ec)) {
-        for (const auto& e : fs::directory_iterator(p, ec)) {
-            out[e.path().filename().generic_u8string()] = read_file(e.path());
-        }
-    } else if (fs::exists(p, ec)) {
-        out[""] = read_file(p);
-    }
-    return out;
-}
-
 } // namespace
