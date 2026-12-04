@@ -84,6 +84,7 @@ TestCase {
         const chart = find(page, "chartFrame")
         tryVerify(() => chart.visible, 10000, "the recording opens")
         verify(waitForPolish(main), "laid out")
+        tryVerify(() => chart.width > 300, 3000, "the chart is sized")
         return { main, page, chart }
     }
 

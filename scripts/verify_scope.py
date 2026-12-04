@@ -225,7 +225,15 @@ def qml_files(root, word):
 
     def text(fn):
         own = read(root, "tests/qml/" + fn)
-        return own + "".join(t for n, t in kits.items() if re.search(r"\b" + n + r"\s*\{", own))
+        seen, todo, out = set(), [own], [own]
+        while todo:
+            cur = todo.pop()
+            for n, t in kits.items():
+                if n not in seen and re.search(r"\b" + n + r"\s*\{", cur):
+                    seen.add(n)
+                    out.append(t)
+                    todo.append(t)
+        return "".join(out)
     return sorted(fn[4:-4] for fn in os.listdir(d) if fn.startswith("tst_") and fn.endswith(".qml")
                   and word.lower() in text(fn).lower())
 
@@ -579,6 +587,11 @@ def selftest():
             with open(os.path.join(tmp, "tests", "qml", fn), "w", encoding="utf-8") as f:
                 f.write(text)
         check("a kit reaches a kit's files", qml_tests_named(tmp, ["tests/qml/AKit.qml"]), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase { property string w: 'deepword'; BKit {} }")
+        check("a word in a nested kit reaches the test, cycles end", qml_files(tmp, "deepword"), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase {}")
         check("a test file alone", qml_tests_named(tmp, ["tests/qml/tst_three.qml"]), ["three"])
         check("a kit nobody derives from", qml_tests_named(tmp, ["tests/qml/tst_three.qml", "tests/qml/BKit.qml"]),
               ["one", "three"])
