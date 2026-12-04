@@ -72,8 +72,10 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
                            r.end == ecuio_talk_end::refused;
         const bool missed = r.end == ecuio_talk_end::unanswered;
         d.up = d.up || heard;
-        d.polls = static_cast<uint8_t>(d.polls + (d.polls < UINT8_MAX ? 1 : 0));
-        d.answers = static_cast<uint8_t>(d.answers + (heard ? 1 : 0));
+        if (r.end != ecuio_talk_end::unsent && d.polls < UINT8_MAX) {
+            ++d.polls;
+            d.answers = static_cast<uint8_t>(d.answers + (heard ? 1 : 0));
+        }
         d.missed = heard ? uint8_t{0}
                          : static_cast<uint8_t>(d.missed + (missed ? 1 : 0));
         d.gone = d.gone || d.missed >= kClosingGonePolls;
@@ -467,7 +469,7 @@ inline void closing_return_line(ecuio_session_t* s, const session_run& o,
 inline bool closing_return(ecuio_session_t* s, session_run& o,
                            ecuio_request_engine* e, int64_t now_us)
 {
-    if (o.closing_restarted_us == 0 || o.closing_returned) {
+    if (o.closing_restarted_us == 0 || o.closing_returned || !o.closing_burst) {
         return false;
     }
     for (uint32_t m = 0; m < e->chan_count; ++m) {

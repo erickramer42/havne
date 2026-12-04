@@ -28,9 +28,12 @@ const char* const kRoutineThenModules =
     R"([{"request": "31 01 02 00"}, {"request": "14 FF FF FF", "modules": "all"}])";
 
 conversation_test::Made made_of(uint32_t beside, const std::string& closing,
-                                const char* leave)
+                                const char* leave, bool burst = true)
 {
     kernel_test::Kernel k = sim_kernel();
+    if (!burst) {
+        k.functional.clear();
+    }
     k.plan_extra =
         R"(, "closing": )" + closing +
         (leave == nullptr ? std::string()
@@ -155,28 +158,39 @@ TEST(SessionOperationTest, ARoutineLeaveLetsTheModuleRestart)
 
 TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
 {
-    Bench b;
-    b.node.s.kernel.on = true;
-    const ecuio_sim_restart& r = b.node.s.boot.restart;
-    b.node.s.boot.restart.on = true;
-    b.beside.resize(3);
-    b.filters = 2;
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(made_of(3, kRoutineThenModules, "routine")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    ASSERT_EQ(r.restarts, 1u);
-    for (const Beside& m : b.beside) {
-        EXPECT_GE(m.default_us, r.back_us)
-            << "a 10 01 at the restart, not before";
+    for (const bool burst : {true, false}) {
+        SCOPED_TRACE(burst ? "a burst held them" : "no burst");
+        Bench b;
+        b.node.s.kernel.on = true;
+        const ecuio_sim_restart& r = b.node.s.boot.restart;
+        b.node.s.boot.restart.on = true;
+        b.beside.resize(3);
+        b.filters = 2;
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made_of(3, kRoutineThenModules, "routine", burst)));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        ASSERT_EQ(r.restarts, 1u);
+        for (const Beside& m : b.beside) {
+            EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake),
+                      burst ? 1 : 0)
+                << "one 10 01 each, only to a module a burst held";
+            if (burst) {
+                EXPECT_GE(m.default_us, r.back_us)
+                    << "a 10 01 at the restart, not before";
+            }
+        }
+        if (burst) {
+            EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
+                << "the run's module ran alone past the vehicle's 2.5 s";
+        }
+        EXPECT_EQ(joined(closing_lines(b.s))
+                          .find("10 01  restarted: 3 of 3 modules beside "
+                                "answered in") != std::string::npos,
+                  burst)
+            << joined(closing_lines(b.s));
     }
-    EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
-        << "the run's module ran alone past the vehicle's 2.5 s";
-    EXPECT_NE(joined(closing_lines(b.s))
-                  .find("10 01  restarted: 3 of 3 modules beside answered in"),
-              std::string::npos)
-        << joined(closing_lines(b.s));
 }
 
 TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
@@ -186,11 +200,19 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
     b.node.s.boot.restart.on = true;
     b.node.s.boot.restart.never = true;
     b.beside.resize(1);
+    size_t unsent = 0;
+    b.unsent = [&b, &unsent](const Bytes& q) {
+        const bool drop =
+            q == kWake && !b.sent.empty() && b.sent.back() == kRoutine;
+        unsent += drop ? 1u : 0u;
+        return drop;
+    };
     ASSERT_NO_FATAL_FAILURE(
         b.start(made_of(1, kRoutineThenModules, "routine")));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    ASSERT_GT(unsent, 0u);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_RESTARTED, 0u);
     EXPECT_NE(std::string(v.words).find(
                   "the closing: 7E8 never dropped out, so it didn't "
@@ -199,7 +221,7 @@ TEST(SessionOperationTest, ARoutineLeavesModuleThatNeverRestartsIsSaid)
               std::string::npos)
         << v.words;
     const std::vector<int64_t> wakes = wakes_after_routine(b);
-    const std::string polls = std::to_string(wakes.size());
+    const std::string polls = std::to_string(wakes.size() - unsent);
     EXPECT_NE(joined(closing_lines(b.s))
                   .find("run closing  7E8  10 01  answered " + polls + " of " +
                         polls + " polls: it didn't restart"),

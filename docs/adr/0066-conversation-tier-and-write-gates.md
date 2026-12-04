@@ -2983,7 +2983,8 @@ So:
   row: one lost poll is no restart, and the third dump's module dropped
   exactly one. One that never drops out by the ceiling didn't restart:
   its line is `run closing  <rx>  10 01  answered <n> of <m> polls: it
-  didn't restart`, the end words say "the closing: <rx> never dropped
+  didn't restart` (`<m>` the polls that went out, an unsent one not
+  counted), the end words say "the closing: <rx> never dropped
   out, so it didn't restart: turn the ignition off and on, then read
   the codes", and the run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`.
   The read before the clear and the clears still go: the module is up,
@@ -3021,7 +3022,9 @@ So:
   `10 01`s to each module beside were answered on the wire; a functional
   `10 01` is unproven there. No clock decides it: a module that never
   drops out, a cancel or the ceiling sends none, and the modules beside
-  leave by S3 as before.
+  leave by S3 as before. Only a run whose burst's `10 82` went out sends
+  them: with no burst, no session of theirs is the run's to end (a
+  declared or a conversation's, its unlock included).
 - **Silent before is not the closing's.** A module that left the read
   before the run unanswered, and that nothing in the closing heard, ends
   `silent before the run`, outside "never answered", the end words and
