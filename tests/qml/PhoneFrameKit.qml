@@ -155,10 +155,7 @@ PhoneKit {
                 { tag: "clicks 30 px apart", gap: 30, late: false, mouse: true, toggles: true }]
     }
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
         main.gotoPage(Array.from(live.parent.children).indexOf(live))
@@ -177,21 +174,6 @@ PhoneKit {
         compare(live.chartMaximized, data.toggles ? !before : before)
     }
 
-    function openFindings() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
-        const chart = find(page, "chartFrame")
-        tryVerify(() => chart.visible && chart.width > 300, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
-        return { main, page, chart }
-    }
-
     function thumbsDouble(item) {
         Harness.clickStamped(item, item.width / 2 - 15, item.height / 2, kStampBase, true)
         Harness.clickStamped(item, item.width / 2 + 15, item.height / 2, kStampBase + 100, true)
@@ -200,7 +182,7 @@ PhoneKit {
     // The viewer's chart and splitter, and Live's splitter, take the same
     // double tap
     function test_theViewersChartAndBothSplittersAllowAThumbsDrift() {
-        const { main, page, chart } = openFindings()
+        const { main, page, chart } = openFindings(384, "raw")
         const keptHeight = page.chartHeight
         page.chartHeight = 300
         const chartSplitter = find(page, "chartSplitter")
@@ -233,7 +215,7 @@ PhoneKit {
     // The gap is the events' own stamps: a real wait between two clicks
     // stamped 30 ms apart stands in for the slow frame of a maximized chart
     function test_theViewersWayBackCountsTheTapsOwnTimes() {
-        const { main, page, chart } = openFindings()
+        const { main, page, chart } = openFindings(384, "raw")
         if (!page.chartMaximized)
             page.refreshPart.toggleMaximized()
         verify(page.chartMaximized, "the chart has the page")
@@ -248,10 +230,7 @@ PhoneKit {
     // Live's splitter: a share of the page for the list, within the rows
     // it has; -1 sizes it to them again
     function test_liveSplitterSetsTheListsHeight() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
         main.gotoPage(Array.from(live.parent.children).indexOf(live))
@@ -273,10 +252,7 @@ PhoneKit {
     // a title longer than any font makes "Dashboard" stands in for a wide
     // one, and gives way, eliding, while the buttons keep their words
     function test_theDashboardsHeaderFitsWhateverTheFont() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "desktop"
@@ -322,10 +298,7 @@ PhoneKit {
         ]
     }
     function test_aFractionalTitleIsNotElided(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 832
+        const main = mainAt(data.w, 832)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = data.form
@@ -356,10 +329,7 @@ PhoneKit {
     // With no session Drive reads "Connect first", longer than "Drive":
     // Reset peaks gives way before anything passes the edge
     function test_thePhonesToolRowFits(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = data.h
+        const main = mainAt(data.w, data.h)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"
@@ -392,10 +362,7 @@ PhoneKit {
     // Edit mode's controls on the phone: each a touch target, the bar
     // five buttons
     function test_thePhonesEditControlsAreTouchTargets() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"
@@ -458,10 +425,7 @@ PhoneKit {
         return rows
     }
     function test_theEditBarFitsAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 800
+        const main = mainAt(data.w, 800)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"
@@ -521,10 +485,7 @@ PhoneKit {
                 { tag: "a phone on its side", w: 832, h: 384, columns: 12 }]
     }
     function test_theDashboardsDialsShareARowUpright(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = data.h
+        const main = mainAt(data.w, data.h)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"   // the platform's on a phone, so set here
@@ -540,10 +501,7 @@ PhoneKit {
     // its windows, stopping at either end; fingers spreading show less
     // time, as the viewer's pinch zooms in
     function test_livesPinchAndWheelStepItsWindow() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
         main.gotoPage(Array.from(live.parent.children).indexOf(live))
@@ -611,10 +569,7 @@ PhoneKit {
                 { tag: "320 paused", w: 320, paused: true }]
     }
     function test_livesWindowRowFitsWhilePaused(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 800
+        const main = mainAt(data.w, 800)
         main.font.pixelSize = 16
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
@@ -659,10 +614,7 @@ PhoneKit {
     // page; hidden otherwise, and counting the frames the window draws
     // while a session moves the page
     function test_theFrameRateBadgeCountsInDeveloperMode() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         const badge = find(main.contentItem, "frameRate")
         verify(!badge.visible, "hidden out of developer mode")
         compare(main.framesPerSecond, 0)
@@ -682,10 +634,7 @@ PhoneKit {
     // While a session records, the header's Mark marks it from any page,
     // counting its marks, and the header still fits a phone
     function test_theHeadersMarkMarksTheRecording() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         main.font.pixelSize = 16
         const button = find(main.contentItem, "markButton")
         const title = find(main.contentItem, "headerTitle")
@@ -739,10 +688,7 @@ PhoneKit {
                + '"record":{"before":0.2,"after":0.2}}]}'
     }
     function test_theHeadersArmedHasItsStatesAndFitsAPhone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 800
+        const main = mainAt(384, 800)
         main.font.pixelSize = 16
         const armed = find(main.contentItem, "armedButton")
         const mark = find(main.contentItem, "markButton")

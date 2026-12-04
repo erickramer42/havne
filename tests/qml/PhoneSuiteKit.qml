@@ -3,8 +3,6 @@
 
 import QtQuick
 
-// The phone-sized app's cases in one process: each is a TestCase of its own
-// Phone*Kit.qml, run one after another in this window
 Item {
     PhoneConnectKit {}
     PhoneFitKit {}
