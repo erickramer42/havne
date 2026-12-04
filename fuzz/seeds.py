@@ -245,6 +245,22 @@ def main(argv):
                        {"key": "oil_margin", "name": "Oil margin", "kind": "computed",
                         "expr": "130 - oil_temp"}]}
     own = json.dumps(own).encode()
+
+    def on_module(name, rx, session, number):
+        return json.dumps({
+            "havne_signals": 3, "name": name, "source": {"name": "Havne's seeds"},
+            "ecus": [{"id": "m", "rx": rx, "session": session}],
+            "signals": [{"key": name.lower(), "name": name, "ecu": "m",
+                         "read": {"service": "22", "number": number},
+                         "field": {"byte": 0}}]}).encode()
+    asks = on_module("Asks", "7E9", "extended", "D100")
+    keeps = on_module("Keeps", "7E9", "default", "D200")
+    engine = on_module("Engine", "7E8", "extended", "D300")
+    for name, data in [("session_overruled", asks + SEP + keeps),
+                       ("session_overruled_back", keeps + SEP + asks),
+                       ("session_standard", engine)]:
+        write(out, "fuzz_signal_merge", name, b"\x00" + data)
+        write(out, "fuzz_signal_merge", name + "_obd2", b"\x01" + data)
     for name, data in [("sim_variants", sim_base + SEP + sim_2019),
                        ("sim_variants_back", sim_2019 + SEP + sim_base),
                        ("sim_variants_own", sim_base + SEP + sim_2019 + SEP + own),
@@ -806,8 +822,9 @@ def sur_frame(payload):
 def talk_seeds():
     """fuzz_conversation's runs. Its first byte: bit 0 the bound (a
     request whole, else one frame), the rest the key's window (50 ms on in
-    steps of 50 ms). Then begin's fault and session (0 none, 1 the extended
-    one), and operations: a zero byte is a pass whose every read of the
+    steps of 50 ms). Then begin's fault and session byte b (b % 4 == 0
+    none, b % 4 == 3 b as a signed byte, so 0x83 or 0xFF a decline, else
+    the extended one), and operations: a zero byte is a pass whose every read of the
     input (the module's poll, a write's failure, a reply's fate) is a zero,
     so an honest one; 0x04 then a level's pick (0 level 01, 1 level 03) is
     the caller's word."""
@@ -820,7 +837,7 @@ def talk_seeds():
         seeds[name] = bytes([cfg, 0x00, 0x01]) + honest + bytes([0x04, pick]) + honest + honest
     seeds["two_words"] = (bytes([window_1s, 0x00, 0x01]) + honest + bytes([0x04, 0x00, 0x04, 0x01])
                           + honest + bytes([0x04, 0x01]) + honest)
-    seeds["declined"] = bytes([window_1s, 0x00, 0x03]) + honest
+    seeds["declined"] = bytes([window_1s, 0x00, 0x83]) + honest
     # A word's seed offered as the session lapses past S3, then the module
     # answering 7F 27 36 and a word after it: the seed never goes
     seeds["seed_offered_session_lapsed"] = bytes.fromhex(

@@ -1,6 +1,7 @@
 // File/layer: tests/test_csv_guess_call.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: CsvGuessTest (test_core)
 
+#include "temp_folder.h"
 #include "test_csv_guess_support.h"
 #include "test_paths.h"
 
@@ -8,37 +9,8 @@ namespace {
 
 /* ---- ecuio_import_csv_guess ---- */
 
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-csv-guess");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / fs::u8path(name)).generic_u8string();
-    }
-    std::string write(const std::string& name, const std::string& bytes) const
-    {
-        std::ofstream(path / fs::u8path(name), std::ios::binary) << bytes;
-        return utf8(name);
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-csv-guess") {}
 };
 
 /* The call with room to spare: its text, report and detail */

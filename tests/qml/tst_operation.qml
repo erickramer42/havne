@@ -10,14 +10,15 @@ TestCase {
     height: 1600
 
     readonly property var dumpPlan: ({ index: 0, id: "copy", title: "Copy the calibration", kind: "dump",
-                                       ecu: "0x7E8", restores: false, restoreOnly: false, clears: false })
+                                       ecu: "0x7E8", restores: false, restoreOnly: false })
     readonly property var flashPlan: ({ index: 1, id: "write", title: "Write the calibration", kind: "flash",
-                                        ecu: "0x7E8", restores: true, restoreOnly: false, clears: false })
+                                        ecu: "0x7E8", restores: true, restoreOnly: false })
     readonly property var heldEntry: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
                                         image: "", words: "" })
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: false },
-        { key: "road-use", words: "Don't drive it until it ends.", action: true }
+        { key: "road-use", words: "Don't drive it until it ends.", action: true },
+        { key: "clear-caused", words: "It may fail an inspection.", action: true }
     ]
 
     Component {
@@ -88,6 +89,18 @@ TestCase {
         verify(ask.own)
         verify(ask.parked)
         verify(ask.confirmed)
+        verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
+        compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
+        verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
+        find(p, "operationClearCaused").checked = true
+        start.clicked()
+        verify(spy.signalArguments[1][0].clearCaused)
+        p.running = true
+        p.running = false
+        verify(!find(p, "operationClearCaused").checked, "a run takes the consent once")
+        find(p, "operationClearCaused").checked = true
+        p.plan = dumpPlan
+        verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
     }
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
@@ -137,6 +150,41 @@ TestCase {
         verify(within(open, page), "the question fits 320 px")
         find(open, "operationClose").clicked()
         verify(!open.visible)
+    }
+
+    function test_eachQuestionAndEachRunEndAsksAgain() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [dumpPlan, flashPlan]
+        const card = find(page, "ecu_0x7E8")
+        find(card, "opFlash_write").clicked()
+        const open = find(page, "operationPanel")
+        const parked = find(open, "operationParked")
+        const battery = find(open, "operationBattery")
+        const start = find(open, "operationStart")
+        parked.checked = true
+        battery.checked = true
+        verify(start.enabled)
+        find(open, "operationClose").clicked()
+        find(card, "opDump_copy").clicked()
+        compare(open.kind, "dump")
+        verify(!parked.checked, "another question asks parked again")
+        verify(!battery.checked)
+        verify(!start.enabled)
+
+        page.pickedImage = "C:/x/own.bin"
+        compare(open.pickedFile, "C:/x/own.bin")
+        parked.checked = true
+        battery.checked = true
+        verify(start.enabled)
+        Bridge.operation.ended("done", "")
+        verify(open.visible, "the end's words stay in place")
+        compare(find(open, "operationNote").text, "Ended done")
+        verify(!parked.checked, "a run's end asks parked again")
+        verify(!battery.checked)
+        compare(open.pickedFile, "")
+        verify(!start.enabled, "no second run from one click")
     }
 
     function test_aHeldModuleShowsItsRecoverAndTheBand() {

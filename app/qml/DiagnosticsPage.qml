@@ -1,6 +1,6 @@
 // File/layer: app/qml/DiagnosticsPage.qml | Qt6 Quick, UI layer
 // Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.diagnostics,
-//          QmlTest.phone_* (test_qml)
+//          QmlTest.phone* (test_qml)
 
 import QtCore
 import QtQuick
@@ -187,6 +187,11 @@ Page {
     readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
     property var operating: null
     property string operationNote: ""
+    property string pickedImage: ""
+    function operationAsksAgain() {
+        operationPanel.clearAnswers()
+        pickedImage = ""
+    }
     function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
     function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
     function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
@@ -195,6 +200,7 @@ Page {
         operating = { plan: plan, kind: kind,
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
         operationNote = ""
+        operationAsksAgain()
         if (kind !== "dump")
             Bridge.operation.refreshCopies()
         flick.contentY = 0
@@ -228,6 +234,7 @@ Page {
         function onEnded(end, words) {
             root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
                                               : qsTr("Ended %1").arg(end)
+            root.operationAsksAgain()
         }
     }
 
@@ -691,6 +698,7 @@ Page {
                 }
 
                 OperationPanel {
+                    id: operationPanel
                     objectName: "operationPanel"
                     visible: root.operating !== null && Bridge.connected
                     Layout.fillWidth: true
@@ -702,7 +710,7 @@ Page {
                     running: Bridge.operation.running
                     fileOffered: !Theme.mobile
                     note: root.operationNote
-                    pickedFile: imageDialog.picked
+                    pickedFile: root.pickedImage
                     onStartChosen: ask => root.operationStart(ask)
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
@@ -812,8 +820,7 @@ Page {
 
     DocumentOpenDialog {
         id: imageDialog
-        property string picked: ""
         title: qsTr("Choose the image to write back")
-        onAccepted: picked = Bridge.operation.localPathOf(selectedFile)
+        onAccepted: root.pickedImage = Bridge.operation.localPathOf(selectedFile)
     }
 }

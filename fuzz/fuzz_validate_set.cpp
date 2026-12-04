@@ -299,7 +299,7 @@ int validated(const uint8_t* data, size_t size)
                             (((uint32_t)p[2] & 2u) << 28);
         if (p[2] & 4u) channels[i].flags = p[2];        /* reserved injection */
         if (p[2] & 8u) channels[i].reserved[0] = 1u;
-        if (p[2] & 16u) channels[i].session = 2u; /* the programming one */
+        channels[i].session = p[2] >> 4;
         p += kChannelBytes;
     }
 
@@ -403,9 +403,17 @@ bool reaches_several_defs()
             abort();
         }
     }
-    channel[kHeadBytes + 2] = 16;
-    if (validated(channel, sizeof channel) != ECUIO_VALIDATE_ERR_CHANNEL_SESSION)
-        abort();
+    const uint8_t sessions[] = {ECUIO_CHANNEL_SESSION_DEFAULT,
+                                ECUIO_CHANNEL_SESSION_EXTENDED, 2, 4, 15};
+    for (const uint8_t s : sessions) {
+        channel[kHeadBytes + 2] = (uint8_t)(s << 4);
+        const bool known = s == ECUIO_CHANNEL_SESSION_DEFAULT ||
+                           s == ECUIO_CHANNEL_SESSION_EXTENDED;
+        if (validated(channel, sizeof channel) !=
+            (known ? ECUIO_VALIDATE_OK : ECUIO_VALIDATE_ERR_CHANNEL_SESSION)) {
+            abort();
+        }
+    }
     uint8_t crowd[kHeadBytes + (ECUIO_MAX_CHANNELS + 1) * kChannelBytes] = {
         0, ECUIO_SIGNAL_SET_LAYOUT, 0, ECUIO_MAX_CHANNELS + 1, 0};
     for (uint32_t i = 0; i <= ECUIO_MAX_CHANNELS; ++i) {

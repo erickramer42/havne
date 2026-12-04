@@ -28,6 +28,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "partial_left.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
 /* test_core.cpp's, around tests/new_counter.h (included there alone) */
@@ -178,38 +179,8 @@ TEST(CandumpTest, EveryLineTheFormatDoesntHoldIsRefusedWithWhy)
 // ---- the import ----
 
 /* A folder of the case's own, removed at the end */
-struct Folder {
-    fs::path path;
-    explicit Folder(const char* prefix = "ecuio-import")
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") / temp_name(prefix);
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name = "") const
-    {
-        return (name.empty() ? path : path / fs::u8path(name))
-            .generic_u8string();
-    }
-    std::string write(const std::string& name, const std::string& text) const
-    {
-        std::ofstream f(path / fs::u8path(name), std::ios::binary);
-        f << text;
-        return utf8(name);
-    }
+struct Folder : TempFolder {
+    explicit Folder(const char* prefix = "ecuio-import") : TempFolder(prefix) {}
 };
 
 std::string read_file(const fs::path& p)
