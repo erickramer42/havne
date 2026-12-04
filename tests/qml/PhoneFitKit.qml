@@ -1,5 +1,5 @@
-// File/layer: tests/qml/tst_phone_fit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone_fit (test_qml)
+// File/layer: tests/qml/PhoneFitKit.qml | Qt Quick Test, QML tier
+// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -9,7 +9,7 @@ import AppTest
 
 PhoneKit {
     id: testCase
-    name: "Phone"
+    name: "PhoneFit"
 
     // The Log's buttons and segments reach a phone's touch size, in both
     // views, so a thumb never meets a 30 px switch
@@ -246,10 +246,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_theAlertBandFitsEveryPageOnAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 800
+        const main = mainAt(data.w, 800)
         main.font.pixelSize = 16
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const rows = createTemporaryObject(alertRowsC, testCase)
@@ -300,10 +297,7 @@ PhoneKit {
               alert: { level: "danger", banner: true } },
             { key: "link", name: "Link lost", when: { link: "hard_failure" }, alert: { level: "warning" } }] }))
             .ok, "two alerts saved")
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 800
+        const main = mainAt(data.w, 800)
         main.font.pixelSize = 16
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const settings = find(main.contentItem, "settingsPage")
@@ -364,10 +358,7 @@ PhoneKit {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
     function test_aLongValueStaysInItsRowOnAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 800
+        const main = mainAt(data.w, 800)
         main.font.pixelSize = 16
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const page = find(main.contentItem, "livePage")
@@ -397,10 +388,7 @@ PhoneKit {
         return [{ tag: "100 %", zoom: 1.0 }, { tag: "the top zoom", zoom: 2.0 }]
     }
     function test_theDriveSettingsFitAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 320
-        main.height = 800
+        const main = mainAt(320, 800)
         main.font.pixelSize = 16
         Theme.zoom = data.zoom
         const page = find(main.contentItem, "settingsPage")
@@ -593,10 +581,7 @@ PhoneKit {
     }
 
     function test_theViewersFramesViewFitsAPhone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
         page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
@@ -635,10 +620,7 @@ PhoneKit {
     }
 
     function test_theViewersPaneButtonIsATouchsSizeAndFits(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = 832
+        const main = mainAt(data.w, 832)
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(Array.from(page.parent.children).indexOf(page))
         page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
@@ -676,10 +658,7 @@ PhoneKit {
     }
 
     function test_theViewerReachesAllOfItselfOnAPhone(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = data.w
-        main.height = data.h
+        const main = mainAt(data.w, data.h)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
@@ -756,10 +735,7 @@ PhoneKit {
     // title row, and the rows that drive it start on the first screen;
     // what's on it is a touch's size
     function test_theViewersDataIsOnTheFirstScreen() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        main.width = 384
-        main.height = 832
+        const main = mainAt(384, 832)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))

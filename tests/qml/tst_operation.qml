@@ -152,6 +152,41 @@ TestCase {
         verify(!open.visible)
     }
 
+    function test_eachQuestionAndEachRunEndAsksAgain() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [dumpPlan, flashPlan]
+        const card = find(page, "ecu_0x7E8")
+        find(card, "opFlash_write").clicked()
+        const open = find(page, "operationPanel")
+        const parked = find(open, "operationParked")
+        const battery = find(open, "operationBattery")
+        const start = find(open, "operationStart")
+        parked.checked = true
+        battery.checked = true
+        verify(start.enabled)
+        find(open, "operationClose").clicked()
+        find(card, "opDump_copy").clicked()
+        compare(open.kind, "dump")
+        verify(!parked.checked, "another question asks parked again")
+        verify(!battery.checked)
+        verify(!start.enabled)
+
+        page.pickedImage = "C:/x/own.bin"
+        compare(open.pickedFile, "C:/x/own.bin")
+        parked.checked = true
+        battery.checked = true
+        verify(start.enabled)
+        Bridge.operation.ended("done", "")
+        verify(open.visible, "the end's words stay in place")
+        compare(find(open, "operationNote").text, "Ended done")
+        verify(!parked.checked, "a run's end asks parked again")
+        verify(!battery.checked)
+        compare(open.pickedFile, "")
+        verify(!start.enabled, "no second run from one click")
+    }
+
     function test_aHeldModuleShowsItsRecoverAndTheBand() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         compare(Bridge.connectSession("mock://demo"), "")

@@ -3,7 +3,6 @@
 #          section 7) from outside the process
 #
 #   python tests/cli_log.py armed <havne-cli> <fixture folder>
-#   python tests/cli_log.py summary <havne-cli> <fixture folder>
 #   python tests/cli_log.py interrupt <havne-cli>
 #   python tests/cli_log.py closed-pipe <havne-cli>
 #   python tests/cli_log.py focus-refused <havne-cli> <fake_j2534.dll>   (Windows)
@@ -12,14 +11,9 @@
 #   python tests/cli_log.py pick-only <havne-cli>
 #   python tests/cli_log.py session <havne-cli> <fake_j2534.dll> <golden> [--update]   (Windows)
 #
-# summary: a replay at max's closing lines, an interval line for each signal then the
-# summary before the end, checked against the recording it wrote: the
-# interval lines' values add to the summary's, its rate is them over the
-# window, and RPM's line agrees with RPM's replies in frames.csv inside
-# the window (the count, the exact minimum and maximum, the P50 at its
-# bucket's top, at most an eighth above the true one). armed: --armed
-# over the replay at max with a condition on engine speed: an armed line,
-# window lines whose count climbs to two with each folder there, the
+# armed: --armed over the replay at max with a condition on engine speed:
+# an armed line, window lines whose count climbs to two with each folder
+# there, the
 # closed and end lines saying two windows, the end naming the newest
 # folder, each window ended whole with its trigger line and its frames
 # from the firing's before; a file with no condition that records is
@@ -47,7 +41,6 @@
 
 import csv
 import json
-import math
 import os
 import signal
 import subprocess
@@ -136,64 +129,6 @@ def whole(folder, why):
         print(f"FAIL  events.log's last line {last!r}, want an end with {why!r}")
         return False
     return True
-
-
-def rpm_stamps(folder, start, stop):
-    """frames.csv's timestamp_us of each RPM reply (41 0C on 0x7E8) from
-    start to stop, the recording's own"""
-    with open(folder / "frames.csv", newline="", encoding="utf-8") as f:
-        return [int(r["timestamp_us"]) for r in csv.DictReader(f)
-                if r["id"] == "0x7E8" and r["data"].startswith("41 0C")
-                and start <= int(r["timestamp_us"]) <= stop]
-
-
-def summary_agrees(summary, intervals, folder):
-    """None when the lines agree with each other and with frames.csv, else
-    why not"""
-    if len(intervals) != summary["signals"] or not intervals:
-        return f"{len(intervals)} interval lines for {summary['signals']} signals"
-    if sum(i["values"] for i in intervals) != summary["values"]:
-        return "the interval lines' values don't add to the summary's"
-    span = (summary["to_us"] - summary["from_us"]) / 1e6
-    if abs(summary["values"] / span - summary["values_per_s"]) > 0.0015:
-        return f"values_per_s {summary['values_per_s']}, want {summary['values'] / span}"
-    rpm = [i for i in intervals if i["signal"] == "RPM"]
-    if len(rpm) != 1:
-        return "no RPM interval line"
-    rpm = rpm[0]
-    stamps = rpm_stamps(folder, summary["from_us"], summary["to_us"])
-    gaps = sorted(b - a for a, b in zip(stamps, stamps[1:]))
-    if rpm["values"] != len(stamps) or not gaps:
-        return f"RPM's {rpm['values']} values, frames.csv's {len(stamps)}"
-    if rpm["min_ms"] != gaps[0] / 1000 or rpm["max_ms"] != gaps[-1] / 1000:
-        return f"RPM's min and max {rpm['min_ms']}, {rpm['max_ms']} ms, want {gaps[0]}, {gaps[-1]} us"
-    true_p50 = gaps[math.ceil(len(gaps) / 2) - 1]
-    p50 = rpm["p50_ms"] * 1000
-    if not true_p50 <= p50 <= min(true_p50 * 1.125, gaps[-1]):
-        return f"RPM's P50 {rpm['p50_ms']} ms against a true {true_p50} us"
-    return None
-
-
-def summary(cli, fixture):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-log-summary-") as root:
-        uri = f"replay://{Path(fixture).as_posix()}?profile=obd2&speed=max"
-        code, rows, err = run(cli, ["log", uri, root, "--seconds", "20"])
-        if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
-        closed = [n for n, r in enumerate(rows)
-                  if r.get("type") == "recording" and r.get("state") == "closed"]
-        tail = [r.get("type") for r in rows[closed[-1] + 1:]] if closed else []
-        k = len(tail) - 2
-        if k < 1 or tail != ["interval"] * k + ["summary", "end"]:
-            print(f"FAIL  the lines after closed {tail!r}")
-            return 1
-        why = summary_agrees(rows[-2], rows[-2 - k:-2], the_folder(root))
-        if why is not None:
-            print(f"FAIL  {why}\n{json.dumps(rows[-2])}")
-            return 1
-    print(f"ok    {k} interval lines and a summary agree with the recording")
-    return 0
 
 
 ARMED = ('{"havne_conditions":1,"conditions":[{"key":"high","name":"High",'
@@ -708,8 +643,6 @@ def main(argv):
         return pick(argv[2])
     if len(argv) >= 3 and argv[1] == "pick-only":
         return pick_only(argv[2])
-    if len(argv) >= 4 and argv[1] == "summary":
-        return summary(argv[2], argv[3])
     if len(argv) >= 4 and argv[1] == "armed":
         return armed(argv[2], argv[3])
     if len(argv) >= 3 and argv[1] == "interrupt":

@@ -327,9 +327,6 @@ TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
     EXPECT_NE(text_of(z).find("\"model_year\":null"), std::string::npos);
 }
 
-// A number or computed signal of the variant's own with no gauge gets a
-// note; a gauge, a text or hex or enum value, or a signal the base set holds
-// gets none
 TEST(CliPluginTest, ANumberWithNoGaugeGetsANoteAndNothingElseDoes)
 {
     Packed pk;

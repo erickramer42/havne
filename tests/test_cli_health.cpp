@@ -322,8 +322,6 @@ TEST(CliHealthTest, TheLinesCarryCountsAndNoIdentity)
               "{\"type\":\"health_failed\",\"class\":\"identification\"}\n");
 }
 
-// A path at its longest escape (every byte a control character's six)
-// still fits the line it sizes, so the line is never cut or dropped
 TEST(CliHealthTest, ALongPathFitsItsLine)
 {
     const std::string path(4000, '\x01');

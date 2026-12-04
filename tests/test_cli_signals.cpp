@@ -484,26 +484,28 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
     d.clear = ECUIO_CLEAR_CLEARED;
     d.generation = 8; /* the read after, started */
     EXPECT_TRUE(cli::clear_settled(d, 5));
-}
 
-// The report first, flushed, then the clear, then the read after a 44
-TEST(CliClearTest, TheReportComesFirstAndTheReadAfter)
-{
-    MockSession m("mock://clear");
-    ASSERT_NE(m.s, nullptr);
-    Written w;
-    const cli::ClearResult r =
-        cli::run_clear(m.s, 1, 0, w.io(), std::chrono::seconds(10));
-    EXPECT_STREQ(r.reason, "cleared");
-    EXPECT_EQ(r.cleared, 1u);
-    EXPECT_EQ(r.not_cleared, 0u);
-    ASSERT_EQ(w.types(), (std::vector<std::string>{"diagnostics", "clear",
-                                                   "diagnostics"}));
-    EXPECT_NE(w.lines[0].find("\"P0301\""), std::string::npos) << w.lines[0];
-    EXPECT_EQ(w.lines[1], "{\"type\":\"clear\",\"rx\":\"0x7E8\","
-                          "\"outcome\":\"cleared\",\"rpm\":0,\"kmh\":null}");
-    EXPECT_EQ(w.lines[2].find("\"P0301\""), std::string::npos) << w.lines[2];
-    EXPECT_GE(w.flushes, 1);
+    // The report first, flushed, then the clear, then the read after a 44
+    {
+        MockSession m("mock://clear");
+        ASSERT_NE(m.s, nullptr);
+        Written w;
+        const cli::ClearResult r =
+            cli::run_clear(m.s, 1, 0, w.io(), std::chrono::seconds(10));
+        EXPECT_STREQ(r.reason, "cleared");
+        EXPECT_EQ(r.cleared, 1u);
+        EXPECT_EQ(r.not_cleared, 0u);
+        ASSERT_EQ(w.types(), (std::vector<std::string>{"diagnostics", "clear",
+                                                       "diagnostics"}));
+        EXPECT_NE(w.lines[0].find("\"P0301\""), std::string::npos)
+            << w.lines[0];
+        EXPECT_EQ(w.lines[1],
+                  "{\"type\":\"clear\",\"rx\":\"0x7E8\","
+                  "\"outcome\":\"cleared\",\"rpm\":0,\"kmh\":null}");
+        EXPECT_EQ(w.lines[2].find("\"P0301\""), std::string::npos)
+            << w.lines[2];
+        EXPECT_GE(w.flushes, 1);
+    }
 }
 
 // Output that fails before the clear asks none: the report the ECU holds
