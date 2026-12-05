@@ -270,11 +270,6 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("recover", [])
-    errors = of_type(rows, "error")
-    if code != 3 or len(errors) != 1 or "left part-written by a restore" \
-            not in errors[0].get("detail", "") or of_type(rows, "write"):
-        return f"restored, recover: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.copy, "--current", c.current] +
                               copy)
     errors = of_type(rows, "error")
@@ -284,15 +279,11 @@ def restored_case(c):
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])
-    if code != 3 or of_type(rows, "write") \
-            or "the module stays part-written" not in err:
-        return f"restored, another copy: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("restore", [c.copy] + copy)
     w = ended(rows)
     if code != 0 or w.get("kind") != "restore" or w.get("end") != \
             "recovered" or w.get("recovery") == "needed" \
             or "recovered: every sector written" not in err:
-        return f"restored, again: exit {code} {w!r} {err!r}"
+        return f"restored, another copy: exit {code} {w!r} {err!r}"
     return None
 
 

@@ -5,7 +5,7 @@ expect: JournalCoversPartWrite FlashRecovery
                     atHandWrong, touched>>
  
  Written == run.result = "written"
--Held == ~Written /\ (run.floor \/ run.rec)
+-Held == ~Written /\ (run.floor \/ run.sent \/ run.rec)
 +Held == ~Written /\ run.rec
  
  Finish ==

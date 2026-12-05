@@ -107,13 +107,6 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                     "left part-written: there is nothing to recover");
         return kExitConnect;
     }
-    if (a.kind == cli::WriteKind::recover &&
-        (r.flags & ECUIO_RECOVERY_RESTORE) != 0) {
-        return refuse_held(out, ECUIO_ERR_INVALID_ARGUMENT,
-                           "the module was left part-written by a restore: "
-                           "recover it with that restore and its image",
-                           r);
-    }
     if (*recovering && a.current != nullptr) {
         return refuse_held(out, ECUIO_ERR_INVALID_ARGUMENT,
                            "a restore that recovers the module writes every "

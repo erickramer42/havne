@@ -104,6 +104,7 @@ add_library(ecuio-core STATIC
     src/operation_journal.cpp
     src/core_operation.cpp
     src/core_operation_flash.cpp
+    src/core_operation_closed.cpp
     src/core_operation_codes.cpp
     src/operation_identity.cpp
     src/operation_restore.cpp
