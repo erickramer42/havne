@@ -104,8 +104,7 @@ CASE_ROW(restore_writes, a_restore_writes_the_copy_back_through_the_flashs_run,
         << j;
 }
 
-CASE_ROW(restore_writes,
-         against_the_current_copy_only_differing_sectors_are_written, b)
+CASE_ROW(restore_writes, a_current_copy_is_refused_and_every_sector_written, b)
 {
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
@@ -115,21 +114,20 @@ CASE_ROW(restore_writes,
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
     const std::string now = copy_of(b, b.region(kCode, 2 * kSector));
 
-    EXPECT_EQ(restore(b, now, now.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(restore(b, now, now.c_str()), ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the module already holds this image: there is nothing to "
-                 "write");
-    EXPECT_EQ(image_held(b), 0u) << "a refused start lets the image go";
+                 "a restore writes every sector of its image: a current copy "
+                 "isn't taken, pass NULL");
+    EXPECT_EQ(image_held(b), 0u) << "a refused start holds no image";
 
     const size_t before = b.sent.size();
-    ASSERT_EQ(restore(b, copy, now.c_str()), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 1u);
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
-    EXPECT_EQ(b.count(0x34, before), 1u);
-    EXPECT_EQ(b.region(kCode, 2 * kSector), original);
-
     ASSERT_EQ(restore(b, now), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.state().sectors, 2u) << "the module holds this image already";
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_EQ(b.count(0x34, before), 2u);
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_NE(image_held(b), 0u);
     ecuio_session_close(b.s);
     EXPECT_EQ(image_held(b), 0u) << "a close lets the image go";
@@ -188,11 +186,10 @@ CASE_ROW(restore_writes, a_copy_that_isnt_the_plans_or_the_plugins_is_refused,
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, 0u);
 }
 
-CASE_ROW(restore_writes, a_raw_restore_is_judged_by_its_current_copy, b)
+CASE_ROW(restore_writes, a_raw_restore_writes_every_sector, b)
 {
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
     const std::string raw = raw_of(b, image_two_sectors());
     EXPECT_EQ(restore(b, raw, nullptr,
                       kFlags | ECUIO_OPERATION_RAW_IMAGE |
@@ -201,14 +198,10 @@ CASE_ROW(restore_writes, a_raw_restore_is_judged_by_its_current_copy, b)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "only a flash runs on your own restore");
 
-    ASSERT_EQ(
-        restore(b, raw, current.c_str(), kFlags | ECUIO_OPERATION_RAW_IMAGE),
-        ECUIO_OK)
+    ASSERT_EQ(restore(b, raw, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 1u) << "the current copy judges the sectors";
-    EXPECT_NE(journal_file(b).find("\"copy\": \"" + current + "\""),
-              std::string::npos)
-        << journal_file(b);
+    EXPECT_EQ(b.state().sectors, 2u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
 }
@@ -225,11 +218,6 @@ CASE_ROW(restore_writes, a_packed_plan_takes_a_raw_image_alone, b)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "this plan sends its image in format 11, and a copy Havne "
                  "read is plain: restore an image already in that form");
-    EXPECT_EQ(restore(b, raw_of(b, original), copy.c_str(),
-                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a packed plan's restore takes no current copy");
 
     ASSERT_EQ(restore(b, raw_of(b, original), nullptr,
                       kFlags | ECUIO_OPERATION_RAW_IMAGE),
@@ -562,10 +550,9 @@ CASE_ROW(restore_writes,
     const Bytes held = b.region(kCode, 2 * kSector);
     Bytes failing = held;
     failing[kSector + 5] ^= 0x01;
-    const std::string current = copy_of(b, held);
-    ASSERT_EQ(restore(b, copy_of(b, failing), current.c_str()), ECUIO_OK)
+    ASSERT_EQ(restore(b, copy_of(b, failing)), ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 1u);
+    EXPECT_EQ(b.state().sectors, 2u);
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     speak(b);
     const ecuio_operation_request_t q =
@@ -574,8 +561,7 @@ CASE_ROW(restore_writes,
                   b.s, &q, b.folder.str().c_str(), nullptr),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 2u)
-        << "the journal's sector list fits only the image that failed";
+    EXPECT_EQ(b.state().sectors, 2u) << "the plan's images, every sector";
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());

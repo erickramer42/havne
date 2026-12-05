@@ -161,9 +161,6 @@ struct session_run {
     /* The start's, read by the worker once armed */
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
-    std::vector<uint8_t> current; /* a flash's copy to judge sectors by */
-    std::string current_name;
-    uint64_t current_utc = 0;
     ident_expect current_expect;
     restore_source src;
     std::vector<sector> recover_sectors;

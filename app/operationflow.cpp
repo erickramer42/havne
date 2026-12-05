@@ -110,9 +110,6 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
         ask.value(QStringLiteral("copy")).toString().toUtf8();
     const QByteArray image =
         ask.value(QStringLiteral("image")).toString().toUtf8();
-    const QByteArray current =
-        ask.value(QStringLiteral("current")).toString().toUtf8();
-    const char* cur = current.isEmpty() ? nullptr : current.constData();
     if (kind == QLatin1String("dump")) {
         return ecuio_session_operation_start(s, &r, folder.constData());
     }
@@ -136,7 +133,7 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
         r.flags |= ECUIO_OPERATION_RAW_IMAGE;
     }
     return ecuio_session_operation_restore(s, &r, folder.constData(),
-                                           image.constData(), cur);
+                                           image.constData(), nullptr);
 }
 
 } // namespace

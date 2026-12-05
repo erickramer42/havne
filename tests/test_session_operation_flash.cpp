@@ -139,7 +139,6 @@ TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
     enum class Ask { clean, gate_only };
     struct Row {
         const char* name;
-        bool same; /* the module holds the images: no sector to write */
         Ask ask;
         std::function<bool(const Bytes&)> at;
         ecuio_status_t status;
@@ -149,37 +148,27 @@ TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
         return q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00;
     };
     const Row rows[] = {
-        {"before the floor", false, Ask::clean,
+        {"before the floor", Ask::clean,
          [](const Bytes& q) {
              return q.size() == 2 && q[0] == 0x10 && q[1] == 0x02;
          },
          ECUIO_OK, ECUIO_OPERATION_END_CANCELED},
-        {"the worker's refusal at the erase", false, Ask::gate_only,
+        {"the worker's refusal at the erase", Ask::gate_only,
          [](const Bytes& q) {
              return q.size() > 2 && q[0] == 0x27 && q[1] % 2 == 0;
          },
          ECUIO_OK, ECUIO_OPERATION_END_CANCELED},
-        {"no sector to write", true, Ask::clean,
-         [](const Bytes& q) {
-             return q.size() >= 4 && q[0] == 0x31 && q[2] == 0xFF &&
-                    q[3] == 0x01;
-         },
-         ECUIO_OK, ECUIO_OPERATION_END_WRITTEN},
-        {"racing the first erase", false, Ask::clean, erase, ECUIO_ERR_IN_USE,
+        {"racing the first erase", Ask::clean, erase, ECUIO_ERR_IN_USE,
          ECUIO_OPERATION_END_WRITTEN},
-        {"past the floor", false, Ask::clean,
+        {"past the floor", Ask::clean,
          [](const Bytes& q) { return q[0] == 0x36; }, ECUIO_ERR_IN_USE,
          ECUIO_OPERATION_END_WRITTEN},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
-        Flash plan = sim_flash();
-        for (uint32_t i = 0; row.same && i < 2 * kSector; ++i) {
-            plan.images[0].blob[i] = ecuio_sim_memory_fill(kCode + i);
-        }
         Bench b;
         arm(b);
-        ASSERT_NO_FATAL_FAILURE(b.start(flash_made(plan)));
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
         const Bytes before = b.region(kCode, 2 * kSector);
         bool asked = false;
         ecuio_status_t got = ECUIO_ERR_NOT_IMPLEMENTED;
@@ -198,9 +187,7 @@ TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
             got = ecuio_session_operation_cancel_clean(x.s);
             words = ecuio_last_error_detail();
         };
-        const std::string copy = row.same ? write_copy(b) : "";
-        ASSERT_EQ(start(b, row.same ? copy.c_str() : nullptr), ECUIO_OK)
-            << ecuio_last_error_detail();
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         ASSERT_TRUE(asked);
         EXPECT_EQ(got, row.status);
@@ -431,40 +418,6 @@ TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
                  "read is plain: restore an image already in that form");
 }
 
-CASE_ROW(module_lost, a_copy_read_before_a_recovery_is_older_than_it, b)
-{
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    const int64_t now = std::time(nullptr);
-    std::string text = journal_file(b);
-    const size_t at = text.find("\"utc\": ");
-    ASSERT_NE(at, std::string::npos) << text;
-    const size_t end = text.find(',', at);
-    text.replace(at, end - at, "\"utc\": " + std::to_string(now - 100));
-    put_journal(b, text);
-    const std::string between =
-        write_copy(b, {{kCode, 2 * kSector}}, [&](ecuio_dump_file::record& r) {
-            r.utc = static_cast<uint64_t>(now - 50);
-        });
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    const ecuio_operation_request_t q =
-        request(kFlags | ECUIO_OPERATION_RECOVER);
-    ASSERT_EQ(ecuio_session_operation_start_from(
-                  b.s, &q, b.folder.str().c_str(), nullptr),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    EXPECT_EQ(start(b, between.c_str()), ECUIO_ERR_INVALID_ARGUMENT)
-        << "the flash began before the copy, the recovery ended after it";
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + between +
-                  " is older than this module's last flash: copy its memory "
-                  "again");
-}
-
 TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
 {
     Bench b;
@@ -546,7 +499,8 @@ TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
                  "only a flash runs on your own restore");
 }
 
-TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
+TEST(SessionOperationTest,
+     ACopyThatCoversTheFlashIsRestoreAndEverySectorIsWritten)
 {
     for (const bool wide : {false, true}) {
         Bench b;
@@ -559,22 +513,14 @@ TEST(SessionOperationTest, ACopyThatCoversTheFlashJudgesItsSectors)
                  : write_copy(b);
         ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK)
             << ecuio_last_error_detail();
-        EXPECT_EQ(b.state().sectors, 1u)
-            << "the first sector holds the image; out of order, split and "
-               "wider than the flash";
+        EXPECT_EQ(b.state().sectors, 2u)
+            << "the copy holds the first sector's image already; out of "
+               "order, split and wider than the flash";
         const ecuio_operation_state_t v = b.until_ended(20000);
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
         EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
         EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
-        if (!wide) {
-            EXPECT_EQ(count_routine(b, 0xFF00), 1u);
-            bool second = false;
-            for (const Bytes& q : b.sent) {
-                second = second ||
-                         (q.size() == 13 && q[0] == 0x31 && q[7] == 0x10);
-            }
-            EXPECT_TRUE(second) << "the erase names the second sector";
-        }
+        EXPECT_EQ(count_routine(b, 0xFF00), 2u);
     }
 }
 
@@ -655,30 +601,6 @@ CASE_ROW(module_lost, a_flash_closed_before_it_writes_says_nothing_was_written,
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED);
     EXPECT_STREQ(v.words, "the session closed before the flash began "
                           "writing: nothing was written");
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-}
-
-TEST(SessionOperationTest, AFailedCheckWithNothingWrittenSaysSo)
-{
-    Flash fill = sim_flash();
-    for (uint32_t i = 0; i < 2 * kSector; ++i) {
-        fill.images[0].blob[i] = ecuio_sim_memory_fill(kCode + i);
-    }
-    Bench b;
-    ecuio_sim_flash_faults f;
-    f.check = true;
-    arm(b, f);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(fill)));
-    const std::string copy = write_copy(b);
-    ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 0u);
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CHECK_FAILED);
-    EXPECT_STREQ(v.words, "nothing was written, and the module's own check "
-                          "failed: what it holds isn't the images, so flash "
-                          "it without a copy");
-    EXPECT_EQ(b.count(0x34), 0u);
-    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}));
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 

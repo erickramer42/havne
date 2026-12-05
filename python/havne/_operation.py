@@ -220,22 +220,22 @@ class _Run:
             warnings.warn(_own_file_words(own_file), stacklevel=2)
         return Operation(self)
 
-    def _restore(self, plan, folder, image, raw, current, flags):
+    def _restore(self, plan, folder, image, raw, flags):
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_restore(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
-            None if current is None else utf8(current)),
+            None),
             "ecuio_session_operation_restore")
         return Operation(self)
 
-    def restore(self, plan, folder, image, *, raw=False, current=None, parked=False,
+    def restore(self, plan, folder, image, *, raw=False, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=False):
         """Starts a restore of image (a copy's name in folder; with raw=True a
-        file's path); current names a copy whose equal sectors are kept"""
-        return self._restore(plan, folder, image, raw, current,
+        file's path); every sector is written"""
+        return self._restore(plan, folder, image, raw,
                              _flags(parked, battery_support, may_unlock, may_clear,
                                     clear_caused))
 
@@ -248,7 +248,7 @@ class _Run:
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER)
         if image is not None:
-            return self._restore(plan, folder, image, raw, None, flags)
+            return self._restore(plan, folder, image, raw, flags)
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),

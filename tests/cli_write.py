@@ -107,15 +107,6 @@ def written_case(c):
     return None
 
 
-def differential_case(c):
-    code, rows, err = c.write("flash", ["--image", c.image, "--current",
-                                        c.current])
-    w = ended(rows)
-    if code != 0 or w.get("end") != "written" or w.get("sectors") != 1:
-        return f"differential: exit {code} {w!r} {err!r}"
-    return None
-
-
 def surrogate_log(logs):
     text = ""
     for name in sorted(os.listdir(logs)):
@@ -272,9 +263,7 @@ def restored_case(c):
         return f"restored: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.copy, "--current", c.current] +
                               copy)
-    errors = of_type(rows, "error")
-    if code != 3 or len(errors) != 1 or "no --current" not in \
-            errors[0].get("detail", ""):
+    if code != 2 or rows or "--current is flash's" not in err:
         return f"restored, a current copy: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
@@ -358,7 +347,7 @@ def image_case(c):
     return None
 
 
-CASES = {"written": written_case, "differential": differential_case,
+CASES = {"written": written_case,
          "restore": restore_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case}

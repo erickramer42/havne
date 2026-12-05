@@ -39,7 +39,8 @@ struct journal_head {
     std::string path;
     uint64_t file_bytes = 0; /* the restore file's stamp; 0 none */
     int64_t file_modified = 0;
-    int64_t flashed = 0;
+    std::string vin;    /* the car's, as the session read it */
+    std::string serial; /* the module's 22 F18C; "" when it gave none */
 };
 
 enum class journal_state : uint8_t { ready, writing, done };
@@ -89,7 +90,6 @@ std::string journal_text(const journal_head& h, const journal_mark& m);
 struct journal_view {
     journal_found found = journal_found::none;
     journal_record record;
-    int64_t flashed = 0;
     std::string why;
 };
 
@@ -156,7 +156,6 @@ private:
 
     void join();
     void release();
-    bool removable() const { return wrote_ && head_.flashed == 0; }
 
     std::string folder_;
     std::string path_;
@@ -165,10 +164,8 @@ private:
     bool has_before_ = false;
     bool at_before_ = false;
     bool pending_before_ = false;
-    int64_t flashed_ = 0;
     bool wrote_ = false;
     bool unfinished_ = false;
-    journal_state on_disk_ = journal_state::ready;
     std::mutex mutex_;
     std::condition_variable wake_;
     journal_mark pending_;

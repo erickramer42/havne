@@ -4,6 +4,7 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "operation_flash_start.h"
+#include "operation_identity.h"
 #include "session.h"
 
 #include <cstdio>
@@ -106,12 +107,46 @@ void ecuio_recovery_open(ecuio_session* s) noexcept
                 const std::lock_guard<std::mutex> lock(s->support_mutex);
                 ecuio_recovery_needed(s, c, j);
                 s->recovery[c].flags |= file;
+                s->journal_car[c] = {j.head.vin, j.head.serial,
+                                     !j.head.vin.empty()};
             }
         } catch (const std::bad_alloc&) {
             unreadable(s, c,
                        "the flash journal couldn't be read: out of memory");
         }
         s->part_written.fetch_or(1u << c);
+    }
+}
+
+bool ecuio_recovery_judge(ecuio_session* s, uint32_t c) noexcept
+{
+    try {
+        if (c >= ECUIO_MAX_CHANNELS || c >= s->module_rx.size()) {
+            return false;
+        }
+        ecuio_journal_car car;
+        {
+            const std::lock_guard<std::mutex> lock(s->support_mutex);
+            car = s->journal_car[c];
+        }
+        if (!car.pending) {
+            return false;
+        }
+        const ecuio_operation::car_is is = ecuio_operation::journal_car_is(
+            s, s->module_rx[c], car.vin, car.serial);
+        if (is == ecuio_operation::car_is::unsettled) {
+            return false;
+        }
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        s->journal_car[c].pending = false;
+        if (is == ecuio_operation::car_is::same) {
+            return false;
+        }
+        s->recovery[c] = ecuio_module_recovery_t{};
+        s->part_written.fetch_and(~(1u << c));
+        return true;
+    } catch (const std::exception&) {
+        return false;
     }
 }
 

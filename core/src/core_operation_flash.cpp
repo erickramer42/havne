@@ -8,7 +8,6 @@
 #include "session.h"
 #include "sha256.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -166,6 +165,25 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
     return ECUIO_OK;
 }
 
+ecuio_status_t recovery_car(const ecuio_session* s, const plan& p,
+                            const journal_head& h)
+{
+    switch (journal_car_is(s, p.rx_id, h.vin, h.serial)) {
+    case car_is::other:
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the unfinished flash in the folder was begun on "
+                      "another car or module: recover it where it was "
+                      "begun");
+    case car_is::unsettled:
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "the car's identification isn't in yet, so the "
+                      "unfinished flash can't be matched to this car: "
+                      "recover it once the car's VIN is read");
+    default:
+        return ECUIO_OK;
+    }
+}
+
 enum class recovery_by : uint8_t { same, pinned, other };
 
 recovery_by recovery_choice(const session_run& o, const journal_head& h,
@@ -313,6 +331,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     bool matched = false;
     st =
         st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
+    st = st == ECUIO_OK ? recovery_car(s, p, j.head) : st;
     if (st != ECUIO_OK) {
         o.journal.close(false);
         return st;
@@ -472,6 +491,9 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                       "the copy " + n +
                           " doesn't verify: " + ecuio_last_error_detail());
     }
+    if (out == nullptr) {
+        return ECUIO_OK;
+    }
     out->resize(static_cast<size_t>(image_bytes(p)));
     size_t put = 0;
     for (const piece& c : pieces) {
@@ -494,13 +516,8 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
 {
     ecuio_dump_info_t info{};
     info.struct_size = sizeof info;
-    if (o.restore && std::any_of(p.steps.begin(), p.steps.end(),
-                                 [](const step& t) { return t.dfi != 0; })) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a packed plan's restore takes no current copy");
-    }
     module_ids ids;
-    ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
+    ecuio_status_t st = flash_current(folder, copy, p, nullptr, &info, &ids);
     st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
     const car_vin vin = car_vin_of(s);
     if (st == ECUIO_OK && another_car(ids, vin)) {
@@ -509,11 +526,8 @@ ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
                         " was read from another car: its VIN isn't this car's");
     }
     if (st != ECUIO_OK) {
-        o.current.clear();
         return st;
     }
-    o.current_name = ids.name;
-    o.current_utc = info.utc;
     o.current_expect = expect_of(p, ids, vin);
     return ECUIO_OK;
 }
@@ -532,26 +546,13 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
         o.journal.close(false);
         return refuse(ECUIO_ERR_IN_USE, found.why);
     }
-    if (!o.current.empty() && found.flashed > 0 &&
-        o.current_utc < static_cast<uint64_t>(found.flashed)) {
-        o.journal.close(false);
-        o.current.clear();
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + o.current_name +
-                          " is older than this module's last flash: copy "
-                          "its memory again");
-    }
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
-    const uint32_t n =
-        flash_select(p, o.current.empty() ? nullptr : o.current.data(), chosen,
-                     o.restore ? o.src.bytes.data() : nullptr);
-    if (o.restore && n == 0) {
-        o.journal.close(false);
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the module already holds this image: there is nothing "
-                      "to write");
-    }
+    const uint32_t n = flash_select(p, chosen);
     journal_head h;
+    if (!journal_car_of(s, p.rx_id, &h.vin, &h.serial, &why)) {
+        o.journal.close(false);
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED, why);
+    }
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;

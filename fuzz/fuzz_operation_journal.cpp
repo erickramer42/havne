@@ -113,7 +113,9 @@ bool same(const journal_record& a, const journal_record& b)
               x.restore == y.restore && x.raw == y.raw &&
               x.own_restore == y.own_restore && x.own == y.own &&
               x.utc == y.utc && x.recoveries == y.recoveries &&
-              x.sectors.size() == y.sectors.size();
+              x.path == y.path && x.file_bytes == y.file_bytes &&
+              x.file_modified == y.file_modified && x.vin == y.vin &&
+              x.serial == y.serial && x.sectors.size() == y.sectors.size();
     for (size_t i = 0; ok && i < x.sectors.size(); ++i) {
         ok = x.sectors[i].address == y.sectors[i].address &&
              x.sectors[i].bytes == y.sectors[i].bytes;
@@ -154,7 +156,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const journal_found found = journal_find(folder(), kRx, &found_why);
     check(found == got ||
           (got == journal_found::failed && found == journal_found::unfinished));
-    check(journal_judge(folder(), kRx).flashed >= 0);
     if (got == journal_found::none) {
         check(same(a, journal_record{}));
         return 0;

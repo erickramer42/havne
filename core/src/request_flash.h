@@ -79,11 +79,6 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
         std::snprintf(out, cap, "%s", "");
-    } else if (end == ECUIO_OPERATION_END_CHECK_FAILED && !f.floor) {
-        std::snprintf(out, cap,
-                      "nothing was written, and the module's own check "
-                      "failed: what it holds isn't the images, so flash it "
-                      "without a copy");
     } else if (end == ECUIO_OPERATION_END_CHECK_FAILED) {
         std::snprintf(out, cap,
                       "the module's own check of what was written "
@@ -365,7 +360,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     closing_told(s, o, e, now_us);
     o.closing_held = held;
-    if (written || !f.floor) {
+    if (written || !held) {
         if (!own_leave(o, e, now_us)) {
             return;
         }

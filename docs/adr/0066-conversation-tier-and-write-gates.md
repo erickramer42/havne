@@ -3293,3 +3293,30 @@ every car, so a journal can hold the module at the same reply ID in
 another car; the person recovers it or moves the journal out of the
 folder. The flash file usually is the restore, or enough of one, so the
 weight went to recording that file and to recovering with any file.
+
+Dated note, 2026-12-05: a flash and a restore write every sector of the
+plan, and the copy is only the restore the module can go back to. The
+delta path (writing the sectors that differ from a copy) is cut: it
+needed the copy to equal what the module holds now, which no check in
+Havne could know after a dealer update, another tool or another device.
+With it go the last-flash time (`"flashed"` in the journal) and the
+journal that was never removed for it, the software-id "current" check
+of section 4.5 (never built; the hardware ids still judge a copy and a
+recovery), and `current_utf8` of `ecuio_session_operation_restore`,
+which stays in the call and is refused `ECUIO_ERR_NOT_IMPLEMENTED` when
+given. A flash that may become a delta again does so as an opt-in with a
+read-back check.
+
+The journal names its car and module: the VIN the session read and, when
+the module answers `22 F18C` with a value other than all zero bytes, that
+serial (a serial with a zero prefix is real). A flash that cannot name
+the VIN is refused before it writes, with words. A journal of another VIN
+or serial is judged when the session's identification settles, and holds
+nothing: the module is asked, cleared and flashed as usual. A recovery
+refuses it in words, and refuses a journal it can't yet match to the car.
+A journal that names no car (written before this) holds as it did. This
+replaces the 2026-12-03 note's choice that a journal is bound to no car;
+its file stays one a module, so another car's unfinished flash at the
+same reply ID in the same folder refuses a new flash there until it is
+recovered or moved. A recovery that ends before its floor sends the
+module no leave.
