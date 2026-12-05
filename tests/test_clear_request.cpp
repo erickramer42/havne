@@ -321,6 +321,20 @@ CASE_ROW(speeds_are, no_engine_module_means_no_rpm_for_every_target, fixture)
     allowed.until(allowed.now + 3000 * kMs);
     EXPECT_EQ(allowed.senders(kSpeed), Chans{1});
     EXPECT_EQ(allowed.set_of(kClear), (Chans{1, 2}));
+
+    static Clears held;
+    ASSERT_NO_FATAL_FAILURE(held.make(2));
+    held.e.chans[0].part_written = true;
+    ASSERT_TRUE(held.request({1}));
+    held.until(held.now + 3000 * kMs);
+    EXPECT_TRUE(held.senders(kRpm).empty()) << "a part-written engine module";
+    EXPECT_EQ(held.clear_of(1), ECUIO_CLEAR_NO_ENGINE_SPEED);
+    held.sent.clear();
+    ASSERT_TRUE(held.request({1}, ECUIO_CLEAR_ALLOW_RUNNING))
+        << "the first ended: none under way";
+    held.until(held.now + 3000 * kMs);
+    EXPECT_EQ(held.senders(kSpeed), Chans{1}) << "never the part-written one";
+    EXPECT_EQ(held.set_of(kClear), Chans{1});
 }
 
 CASE_ROW(speeds_are, the_allow_flags_apply_to_the_whole_request, fixture)

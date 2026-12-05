@@ -275,6 +275,24 @@ struct session_run {
     ecuio_operation_code_t codes_view[kCausedMost] = {};
 };
 
+inline bool flash_whole(const session_run& o)
+{
+    return o.p != nullptr && o.p->has_flash &&
+           o.f.result == flash_end::written && o.journal_closed;
+}
+
+inline bool flash_past_floor(const session_run& o)
+{
+    return o.p != nullptr && o.p->has_flash &&
+           (o.f.floor || (o.f.asked && flash_moves_floor(o.f)));
+}
+
+inline bool flash_held_now(const session_run& o)
+{
+    return o.p != nullptr && o.p->has_flash && !flash_whole(o) &&
+           (o.recover || flash_past_floor(o));
+}
+
 } // namespace ecuio_operation
 
 struct ecuio_session;
