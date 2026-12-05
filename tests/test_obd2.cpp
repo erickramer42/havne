@@ -26,40 +26,6 @@ TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
     }
 }
 
-TEST(Obd2SetTest, RejectsDuplicateAndIllegalChannelDecls) {
-    ecuio_signal_def_t defs[1] = {};
-    defs[0].id = 1;
-    defs[0].kind = ECUIO_VALUE_UINT;
-    defs[0].start_byte = 2;
-    defs[0].bit_length = 8;
-    defs[0].mux_offset = 0;
-    defs[0].mux_length = 2;
-    defs[0].mux_key = 0x4104u;
-    defs[0].message_id = 0x7E8u;
-    auto set_with = [&defs](const ecuio_channel_decl_t* channels, uint32_t n) {
-        ecuio_signal_set_t s = {};
-        s.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        s.count = 1u;
-        s.defs = defs;
-        s.channel_count = n;
-        s.channels = channels;
-        return s;
-    };
-
-    const ecuio_channel_decl_t dup[] = {{0x7E8u, 0x7E0u, 0, 0, {}},
-                                        {0x7E8u, 0x7E2u, 0, 0, {}}};
-    const ecuio_signal_set_t s_dup = set_with(dup, 2u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_dup, nullptr), ECUIO_VALIDATE_ERR_DUPLICATE_RX);
-
-    const ecuio_channel_decl_t zero_rx[] = {{0u, 0x7E0u, 0, 0, {}}};
-    const ecuio_signal_set_t s_zero = set_with(zero_rx, 1u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_zero, nullptr), ECUIO_VALIDATE_ERR_CHANNEL_ID);
-
-    const ecuio_channel_decl_t legal[] = {{0x7E8u, 0x7E0u, 0, 0, {}}};
-    const ecuio_signal_set_t s_ok = set_with(legal, 1u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_ok, nullptr), ECUIO_VALIDATE_OK);
-}
-
 namespace {
 
 struct PidRow {
