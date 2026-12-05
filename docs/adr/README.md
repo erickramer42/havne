@@ -51,7 +51,7 @@ and git keeps every earlier text.
 | 0043 | VIN decode on the device | [diagnostics](diagnostics.md) |
 | 0044 | Trouble-code titles on the device | [diagnostics](diagnostics.md) |
 | 0045 | Inspection readiness | [diagnostics](diagnostics.md) |
-| 0046 | The simulated ECU as a product | [transports](transports.md) |
+| 0046 | The simulated ECU as a product | [simulator](simulator.md) |
 | 0047 | The phone relays a paired Bluetooth adapter to a computer over USB, on its own loopback address, for havne-cli | [elm327](elm327.md) |
 | 0048 | Semantic versioning from v0.4.0, with 1.0.0 the finished reader | [core](core.md) |
 | 0049 | Recordings in core: a shared writer and an indexed reader | [recordings](recordings.md) |
@@ -59,7 +59,7 @@ and git keeps every earlier text.
 | 0051 | Signal files: a user's own signals as data | [signals](signals.md) |
 | 0052 | The plugin framework: one package, three tiers, data first | [clients](clients.md) |
 | 0053 | Python bindings: ctypes over the C ABI, a wheel per platform | [clients](clients.md) |
-| 0054 | Exports and imports: scrubbed by construction, PCAP out, candump and CSV in | [recordings](recordings.md) |
+| 0054 | Exports and imports: scrubbed by construction, PCAP out, candump and CSV in | [exports](exports.md) |
 | 0055 | The ELM327 emulator: `havne-cli sim <uri> --elm327 tcp:<port>` serves the simulated car as an ELM327 adapter on every platform, through an unbound sim in core and the adapter's text in havne-cli | [elm327](elm327.md) |
 | 0056 | The analysis log: picked signals logged at the bus's own pace between Start and Stop, one wide row per sweep | [app](app.md) |
 | 0057 | Configurable dashboards: pages of gauges, each bound to a signal by a reference that outlives the profile | [app](app.md) |

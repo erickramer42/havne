@@ -294,6 +294,6 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
 
 The decisions behind the grammar are in the ADRs: [profiles, the request
 engine, uds-generic and the extended session](adr/requests.md),
-[replay, replay faults, SocketCAN and the simulated ECU](adr/transports.md),
+[replay, replay faults and SocketCAN](adr/transports.md), [the simulated ECU](adr/simulator.md),
 [J2534](adr/j2534.md), [ELM327 and app streams](adr/elm327.md) and
 [Service 01 coverage](adr/signals.md).
