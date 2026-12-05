@@ -2074,6 +2074,27 @@ once. `ConversationTest.TwoModulesConversationsShareOnlyTheRejoin`,
 `ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`,
 `RequestEngineTest.APickDroppedInASweepStillLeavesTheRestAsked`.
 
+**Note (2026-12-04): a second level brings the refused rows back too.**
+The 2026-11-30 note above leaves out another level of a module already
+open; that is reversed. Every unlock, whatever level is open already,
+puts the rows refused `33` back in the rotation, so a row gated by a
+second level is asked once more when that level opens and is no longer
+out for the session. A row refused again drops until the next unlock as
+before. `ConversationTest.TwoModulesConversationsShareOnlyTheRejoin`.
+
+**Note (2026-12-04): the vehicle number is salted, and a short cut has no
+hash.** The store's vehicle number is 64 bits of the SHA-256 of a
+16-byte random salt and the identity, the salt in a file of its own
+beside the store (`<store>.salt`), made at the first unlock. The file
+no longer matches a model's serial range or a VIN list without it. The
+bare hash an earlier store kept migrates: each entry moves to its salted
+number when its car is next named, so no count is forgotten.
+`SecurityStoreTest` (`test_security_store_salt.cpp`). A capture's cut
+(section 5) keeps its length alone when fewer than 16 bytes were cut: a
+seed or key of a few bytes is found again from its hash by trying every
+value, so the SHA-256 is written only where the bytes are too many to
+try. `AccessCutTest`, `Elm327ConversationTest`.
+
 ### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
 
 This settles the first item of "What stays open" and sets what a plugin

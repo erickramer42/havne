@@ -60,6 +60,16 @@ std::string text_of(const std::string& path)
     return out;
 }
 
+uint64_t salted_vehicle(const std::string& store, const std::string& identity)
+{
+    ecuio_security::store_salt salt;
+    std::string why;
+    EXPECT_EQ(ecuio_security::store_salt_of(store, &salt, &why),
+              ecuio_security::store_io::ok)
+        << why;
+    return ecuio_security::store_vehicle_of(identity, salt);
+}
+
 std::string hex16(uint64_t v)
 {
     char b[17];
@@ -245,9 +255,13 @@ CASE_ROW(consent_taken2, too_soon_tells_the_identity_from_the_delay_by_its_time,
                   .find("the module's delay after a refused key runs"),
               std::string::npos);
     EXPECT_NE(text_of(file.path).find(
-                  hex16(ecuio_security::store_vehicle_of("label:my car"))),
+                  hex16(salted_vehicle(file.path, "label:my car"))),
               std::string::npos)
         << text_of(file.path);
+    EXPECT_EQ(text_of(file.path).find(hex16(
+                  ecuio_security::store_unsalted_vehicle_of("label:my car"))),
+              std::string::npos)
+        << "never the identity's bare hash";
 }
 
 CASE_ROW(consent_taken2,
@@ -292,7 +306,7 @@ CASE_ROW(consent_taken2,
         }
         ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
         EXPECT_NE(text_of(file.path).find(
-                      hex16(ecuio_security::store_vehicle_of(row.identity))),
+                      hex16(salted_vehicle(file.path, row.identity))),
                   std::string::npos)
             << text_of(file.path);
     }
@@ -330,12 +344,14 @@ CASE_ROW(consent_taken2, a_stored_delay_is_restored_at_the_first_unlock,
     TempStore file("core_conversation_restore.json");
     const long long now = static_cast<long long>(std::time(nullptr));
     if (FILE* f = std::fopen(file.path.c_str(), "wb")) {
-        std::fprintf(f,
-                     "{\"havne_security_store\": 1, \"entries\": [{\"vehicle\": "
-                     "\"%s\", \"rx\": \"7E8\", \"level\": 1, \"failed\": 2, "
-                     "\"last_utc\": %lld, \"pending_utc\": 0}]}",
-                     hex16(ecuio_security::store_vehicle_of("label:car")).c_str(),
-                     now);
+        std::fprintf(
+            f,
+            "{\"havne_security_store\": 1, \"entries\": [{\"vehicle\": "
+            "\"%s\", \"rx\": \"7E8\", \"level\": 1, \"failed\": 2, "
+            "\"last_utc\": %lld, \"pending_utc\": 0}]}",
+            hex16(ecuio_security::store_unsalted_vehicle_of("label:car"))
+                .c_str(),
+            now);
         std::fclose(f);
     }
     Bound b;
@@ -354,6 +370,14 @@ CASE_ROW(consent_taken2, a_stored_delay_is_restored_at_the_first_unlock,
     EXPECT_EQ(bound.levels[0].failed, 2u) << "the machine took the stored count";
     EXPECT_GT(bound.levels[0].delay_left_us, 0);
     EXPECT_EQ(bench.heard({0x27, 0x01}), 0u);
+    const std::string kept = text_of(file.path);
+    EXPECT_NE(kept.find(hex16(salted_vehicle(file.path, "label:car"))),
+              std::string::npos)
+        << "a count of before the salt moves to the salted number" << kept;
+    EXPECT_EQ(kept.find(hex16(
+                  ecuio_security::store_unsalted_vehicle_of("label:car"))),
+              std::string::npos)
+        << kept;
 }
 
 CASE_ROW(consent_taken, consent_is_taken_at_create, no_fixture)
@@ -561,11 +585,10 @@ CASE_ROW(recording_names, a_security_access_is_cut_from_the_recording,
         << rows;
     EXPECT_EQ(rows.find("11 22 33 44"), std::string::npos) << rows;
     EXPECT_NE(rows.find(",0x7E8,0x100,62 F4 0D 5A\n"), std::string::npos);
-    EXPECT_NE(events.find("  cut  0x7E8 67 01: 4 bytes cut, SHA-256 "
-                          "1a835ed8734f86355ca5b835d824d486993aabf1913cd3a011b"
-                          "7446c0514b7c9\n"),
+    EXPECT_NE(events.find("  cut  0x7E8 67 01: 4 bytes cut\n"),
               std::string::npos)
         << events;
+    EXPECT_EQ(events.find("SHA-256"), std::string::npos) << events;
     {
         Bound bound;
         make_session(&bound, made(), "mock://x");

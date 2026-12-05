@@ -14,6 +14,17 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+# A test build's havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a
+# piped stdin count as a terminal so a test can answer a run's questions;
+# every release build passes BUILD_TESTING=OFF and never reaches this file
+if(TARGET havne-cli)
+    option(HAVNE_CLI_TEST_SEAMS
+        "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" ON)
+    if(HAVNE_CLI_TEST_SEAMS)
+        target_compile_definitions(havne-cli PRIVATE HAVNE_CLI_TEST_SEAMS=1)
+    endif()
+endif()
+
 # Paths reach a test through ctest's environment: a path compiled into an
 # object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
 set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
@@ -72,7 +83,8 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_armed_recorder.cpp test_pick_only.cpp test_query_keys.cpp
     test_key_window_setup.cpp test_security_store.cpp
     test_security_store_file.cpp test_security_store_lock.cpp
-    test_security_store_owner.cpp test_conversation_registry.cpp
+    test_security_store_owner.cpp test_security_store_salt.cpp
+    test_conversation_registry.cpp
     test_consent_store.cpp test_consent_lines.cpp test_consent_session.cpp
     test_consent_again.cpp test_mock_declared.cpp
     test_conversation_session.cpp test_core_conversation.cpp
@@ -1109,7 +1121,10 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
+        set(_dump_modes saved,refusals,abort,before,late,late-out)
+        if(HAVNE_CLI_TEST_SEAMS)
+            set(_dump_modes ${_dump_modes},clear)
+        endif()
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel)
@@ -1135,7 +1150,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,differential,restore,raw,held,cancel,check,restored,plans,image
+                        written,differential,restore,raw,held,cancel,check,restored,plans,image,clear
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

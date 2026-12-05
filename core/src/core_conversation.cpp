@@ -201,7 +201,16 @@ ecuio_status_t first_unlock(ecuio_session_t* s, ecuio_bound_channel& b,
                          "serial, the car no VIN, and no label was given");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    b.vehicle = ecuio_security::store_vehicle_of(identity);
+    std::string why;
+    const ecuio_security::store_io io =
+        s->talk->store->vehicle_for(identity, &b.vehicle, &why);
+    if (io == ecuio_security::store_io::out_of_memory) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
+    if (io != ecuio_security::store_io::ok) {
+        ecuio_detail_set("%s", why.c_str());
+        return ECUIO_ERR_LOAD_FAILED;
+    }
     b.vehicle_known = true;
     const int64_t utc = utc_now();
     const ecuio_security::module_access& a = b.conversation.access;

@@ -133,11 +133,9 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     ecuio_sim_security_key(l->seed, l->bytes, key);
     const uint8_t zeroes[16] = {};
     const std::string cut_key =
-        "27 02 " + spaced(zeroes, l->bytes) + " (4 bytes cut, SHA-256 " +
-        ecuio_sha256::hex_of(key, l->bytes) + ")";
-    const std::string cut_seed = "07 E8 67 01 " + spaced(zeroes, l->bytes) +
-                                 " (4 bytes cut, SHA-256 " +
-                                 ecuio_sha256::hex_of(l->seed, l->bytes) + ")";
+        "27 02 " + spaced(zeroes, l->bytes) + " (4 bytes cut)";
+    const std::string cut_seed =
+        "07 E8 67 01 " + spaced(zeroes, l->bytes) + " (4 bytes cut)";
     const std::string log = logs.text();
     EXPECT_EQ(log.find(spaced(key, l->bytes)), std::string::npos) << log;
     EXPECT_EQ(log.find(spaced(l->seed, l->bytes)), std::string::npos) << log;

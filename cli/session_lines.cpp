@@ -19,6 +19,7 @@
 #include "together.h"
 
 #include "partial_file.h"
+#include "settings_home.h"
 #include "profile_source.h"
 #include "session_lines.h"
 #include "common.h"
@@ -27,7 +28,10 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "ecuio/operation.h"
 #include "ecuio/vin.h"
+
+#include <filesystem>
 
 namespace cmd {
 
@@ -44,6 +48,34 @@ constexpr unsigned long kConnectMs = 60 * 1000;
 unsigned long connect_ms()
 {
     return env_ms("HAVNE_CLI_CONNECT_MS", kConnectMs);
+}
+
+ecuio_status_t name_journal_folder(ecuio_session_t* session,
+                                   std::string* detail)
+{
+    ecuio_session_info_t info{};
+    ecuio_session_get_info(session, &info);
+    if (!session_live(info)) {
+        return ECUIO_OK;
+    }
+    const std::string home = cli::settings_home();
+    std::string why;
+    if (home.empty()) {
+        why = "no settings folder is known: the flash journals are kept in "
+              "its backups folder (set HAVNE_SETTINGS_DIR)";
+    } else {
+        const std::string folder = home + "/backups";
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::u8path(folder),
+                                            ec);
+        if (ecuio_session_journal_folder(session, folder.c_str()) == ECUIO_OK) {
+            return ECUIO_OK;
+        }
+        why = ecuio_last_error_detail();
+    }
+    *detail = why;
+    ecuio_session_destroy(session);
+    return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
 } // namespace
@@ -96,7 +128,14 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
-    return c->status;
+    if (c->status != ECUIO_OK) {
+        return c->status;
+    }
+    const ecuio_status_t named = name_journal_folder(*session, detail);
+    if (named != ECUIO_OK) {
+        *session = nullptr;
+    }
+    return named;
 }
 
 namespace {
