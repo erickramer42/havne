@@ -8,7 +8,7 @@
 
 namespace {
 
-/* ---- Link terms (ADR-0063 step 6) ---- */
+/* ---- Link terms (ADR-0063) ---- */
 
 class J2534ConditionTest : public J2534AdoptionTest
 {};

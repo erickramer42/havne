@@ -65,7 +65,7 @@ RecordingsKit {
         verify(page.recordings[at].folder !== "", "a row knows its folder")
     }
 
-    // A CSV import (ADR-0054's appendix "the CSV import as built") is
+    // A CSV import (ADR-0054) is
     // listed and opens from its row: values alone, so no Replay, no frames
     // check, no decode through a profile, and its numbers plotted
     function test_aCsvImportIsListedAndOpensWithoutFrames() {

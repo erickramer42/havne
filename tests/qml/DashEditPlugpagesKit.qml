@@ -7,8 +7,8 @@ import QtTest
 import App
 import AppTest
 
-// The Add page list's section of the pages a plugin carries (ADR-0052's
-// appendix on pages): a page is the user's copy, whole
+// The Add page list's section of the pages a plugin carries (ADR-0052):
+// a page is the user's copy, whole
 DashEditKit {
     id: testCase
     name: "DashboardEditPluginPages"

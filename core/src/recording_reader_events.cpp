@@ -1,5 +1,5 @@
 // File/layer: core/src/recording_reader_events.cpp | C++17, Qt-free;
-//             events.log's pass (ADR-0049 section 5, ADR-0063 section 8)
+//             events.log's pass (ADR-0049, ADR-0063)
 // Testing: UNIT: RecordingTest, ConditionRecordingTest, RecordingKeysTest
 //          (test_core)
 

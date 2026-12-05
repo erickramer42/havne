@@ -116,7 +116,7 @@ section.
 
 **Full app, Windows: two trees, the Win32 one first.** Every J2534
 vendor DLL loads in a surrogate process of its own architecture
-([ADR-0025](adr/0025-one-j2534-backend.md)). Most, the VX's among
+([ADR-0025](adr/j2534.md)). Most, the VX's among
 them, are 32-bit, and their surrogate comes from a core-only Win32
 tree, because Qt ships no 32-bit kits; the app tree copies it next to
 `havne.exe`, beside its own x64 surrogate. The recipe is in
@@ -162,7 +162,7 @@ A Visual Studio tree builds as before.
 
 **Reproducible Release builds.** `HAVNE_REPRODUCIBLE` (on by default, MSVC
 Release) adds `-Brepro` and `-d1trimfile:` (the dash spelling, which sccache accepts; spell any new MSVC compile option so), and the link option `/Brepro`, so two builds of one commit
-match byte for byte ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)).
+match byte for byte ([ADR-0035](adr/releases.md)).
 Turn it off only to compare against a build made without it.
 
 **Test code builds unoptimized.** `tests/CMakeLists.txt` takes the
@@ -563,7 +563,7 @@ the package's tests against the x86 core.
 
 ## The command-line client
 
-`havne-cli` ([ADR-0031](adr/0031-command-line-client.md)) builds in
+`havne-cli` ([ADR-0031](adr/clients.md)) builds in
 every desktop tree, the core-only one included: `build-core/cli/Release/`
 on Windows, `build-core/cli/` with a single-config generator. The app
 build copies it next to `havne.exe`.
@@ -595,10 +595,10 @@ the layout names (name and sha256). Without `--form` the file's own form
 is used (desktop, with a note, for a file that names none). Exit 0 when it
 reads, 1 when it is refused, 2 for a usage error, 3 when the file cannot
 be read, is over a layout file's size or is not UTF-8 text
-([ADR-0057](adr/0057-dashboards.md)'s appendix on the layout file).
+([ADR-0057](adr/app.md) on the layout file).
 
 An adapter only the phone reaches: the app relays it to a computer on
-its USB cable ([ADR-0047](adr/0047-adapter-relay.md); Settings, Connection,
+its USB cable ([ADR-0047](adr/elm327.md); Settings, Connection,
 the adapter's row, then **Relay**, in developer mode), and havne-cli
 connects as to a WiFi adapter:
 
@@ -607,8 +607,8 @@ adb forward tcp:35000 tcp:35000
 havne-cli stream "elm327://127.0.0.1:35000?poll=0x0C" --seconds 30
 ```
 
-Its output is JSON lines, schema 1 (ADR-0031 section 3); a `slept` line marks
-a gap the machine's sleep made (ADR-0033 section 6). Its tests are
+Its output is JSON lines, schema 1 (ADR-0031); a `slept` line marks
+a gap the machine's sleep made (ADR-0033). Its tests are
 `test_cli` (the formatting, the ring and the sleep rule) and ctest's
 `Cli*` suites, which run it as a child: `CliGoldenTest`, `CliUsageTest`
 and `CliSignalTest`, and a run suite per command (`CliReplayTest`,
@@ -784,7 +784,7 @@ Mobile build and iOS Simulator smoke problems: [mobile-build.md](mobile-build.md
 ### A crash dump on Windows
 
 
-[ADR-0034](adr/0034-debug-symbols-and-probes.md). Every MSVC Release
+[ADR-0034](adr/releases.md). Every MSVC Release
 build writes a PDB beside each binary (`/Zi`, `/DEBUG`, with `/OPT:REF`
 and `/OPT:ICF` kept), and each release publishes the shipped
 executables' PDBs as `havne-X.Y.Z-windows-x64-symbols.zip`.

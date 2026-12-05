@@ -3,7 +3,7 @@
 //
 // Whether two signal sets hold the same tables, byte for byte: what a
 // merged set's text read back, and a format 3 file merged alone, must
-// give (ADR-0065 section 9).
+// give (ADR-0065).
 #ifndef FUZZ_SAME_TABLES_H
 #define FUZZ_SAME_TABLES_H
 

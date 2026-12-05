@@ -1,5 +1,5 @@
 // File/layer: cli/operation_lines.h | havne-cli, a plugin's operations
-//             (ADR-0066 section 4)
+//             (ADR-0066)
 // Testing: GOLDEN (CliGoldenTest.PluginsCheckReadsTheExample,
 //          tests/golden/cli/plugins-check-operation.jsonl)
 //

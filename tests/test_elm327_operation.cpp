@@ -2,8 +2,8 @@
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327OperationTest (test_elm327)
 //
-// A plugin's dump run in an ELM327 session behind the test door (ADR-0066
-// section 4), end to end through the public calls against the fake
+// A plugin's dump run in an ELM327 session behind the test door (ADR-0066),
+// end to end through the public calls against the fake
 // ELM327, whose engine ECU's memory is the simulated ECU's: a plan whose
 // requests fit one frame is copied whole with none of its bytes in the
 // wire log, and one asked in more bytes than the adapter types is refused

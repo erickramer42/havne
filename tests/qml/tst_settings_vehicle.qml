@@ -252,7 +252,7 @@ SettingsKit {
         writes.destroy()
     }
 
-    // ADR-0027 sections 2-4 through the fake: the connect keeps the URI, the VIN
+    // ADR-0027 through the fake: the connect keeps the URI, the VIN
     // is learned and logged, Live's plotting is kept and comes back
     function test_anAdaptersConnectKeepsItsVehiclesSetup() {
         if (Harness.fakeDllPath === "")
@@ -292,7 +292,7 @@ SettingsKit {
         Bridge.logMessage.disconnect(collect)
     }
 
-    // ADR-0065 section 9: a vehicle's ticks are kept by key. A book written
+    // ADR-0065: a vehicle's ticks are kept by key. A book written
     // with names ticks the same rows and is written by key at the next
     // tick, and a tick whose signal this set lacks stays in the book
     function test_ticksKeptByNameAreReadAndRewrittenByKey() {
@@ -487,7 +487,7 @@ SettingsKit {
         compare(page.pickedVehicle.uri, named, "and so does the picked vehicle's address")
     }
 
-    // ADR-0056 section 4: the row lists Off and the bridge's choices,
+    // ADR-0056: the row lists Off and the bridge's choices,
     // shows the bridge's and sets it, and says what it is for
     function test_theMinimumTimeBetweenSweepsIsARowOfChoices() {
         const page = createPage(true)

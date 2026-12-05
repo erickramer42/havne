@@ -443,7 +443,7 @@ QtObject {
     readonly property int radius:           4
     readonly property int radiusCard:       6
 
-    // The gauges' roles (ADR-0057 section 9): no gauge draws a literal color.
+    // The gauges' roles (ADR-0057): no gauge draws a literal color.
     // Value: the lit segments, the progress arc and the trace; readout: the
     // value's text; needle; the ticks and their numerals; warn and danger:
     // the zones and a readout past them
@@ -457,7 +457,7 @@ QtObject {
     // fill over the plot and a solid edge along its top
     readonly property color stretchPull:    colors.stretchPull
     readonly property color stretchCruise:  colors.stretchCruise
-    // An alert's band and its words (ADR-0063 section 9): a warning's and a
+    // An alert's band and its words (ADR-0063): a warning's and a
     // danger's fill, each at 3:1 on the page and the panel, and the text on
     // it at 4.5:1. At night both levels are warm, an orange and a red told
     // apart by their word and DangerMark too, and dimmer than the text, as

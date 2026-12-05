@@ -480,7 +480,7 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.format = ECUIO_EXPORT_CSV;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED);
 
-    /* The CSV's shape (ADR-0056 section 5): the wide CSV's fields alone */
+    /* The CSV's shape (ADR-0056): the wide CSV's fields alone */
     a = o;
     a.layout = 1; /* a pcapng has no layout */
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);

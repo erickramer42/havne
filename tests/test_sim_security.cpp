@@ -1,8 +1,8 @@
 // File/layer: tests/test_sim_security.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SimSecurityTest, FakeSecurityTest (test_obd2)
 //
-// The simulated ECU's security access (core/src/sim_security.h, ADR-0066
-// section 2.7): the header by itself (the seed, the key, each refusal in
+// The simulated ECU's security access (core/src/sim_security.h, ADR-0066):
+// the header by itself (the seed, the key, each refusal in
 // its order, the lockout and its delay on a clock the case steps by
 // hand), then in the engine ECU's session (sim_ecu.h), through the
 // unbound sim, and as the fakes' ECU answers it (tests/fake_ecus.h).

@@ -434,7 +434,7 @@ def test_a_clear_of_the_simulated_car_goes_through_core_s_gate():
 
 
 def test_a_recorder_opened_after_start_counts_from_then(tmp_path):
-    # The analysis log (ADR-0056 section 3): a recorder on a running
+    # The analysis log (ADR-0056): a recorder on a running
     # session holds the frames from its open, its host_us from then,
     # while the mock's timestamp_us counts from the start
     with havne.Session("mock://py") as s:
@@ -469,7 +469,7 @@ def test_a_recorder_opened_after_start_counts_from_then(tmp_path):
 @contextlib.contextmanager
 def two_rpm_profile(name):
     """obd2's RPM on 7E8 and 7E9 under one name, a set registered through
-    the C API (only there may a name repeat, ADR-0065 section 9); kept
+    the C API (only there may a name repeat, ADR-0065); kept
     alive while registered, since the registry keeps the pointer"""
     obd2 = ctypes.POINTER(c.ecuio_signal_set_t)()
     assert lib.ecuio_profile_lookup(b"obd2", ctypes.byref(obd2)) == 0

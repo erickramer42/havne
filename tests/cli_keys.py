@@ -1,6 +1,6 @@
 # File/layer: tests/cli_keys.py | test-only, Python 3.8+, no packages
 # Testing: HARNESS (ctest CliKeysRunTest.*): havne-cli names a signal by
-#          its key or by a name one signal has (ADR-0065 section 9)
+#          its key or by a name one signal has (ADR-0065)
 #
 #   python tests/cli_keys.py recording <havne-cli>
 #   python tests/cli_keys.py log <havne-cli>

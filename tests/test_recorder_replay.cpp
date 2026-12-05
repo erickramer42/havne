@@ -59,7 +59,7 @@ void expect_between(const TimedRow& row, uint64_t before, uint64_t attached,
 
 /* Each link transition a worker publishes is a link line at its own
  * time, among the frames in order: its words, the state and the episode
- * count (ADR-0049 section 2) */
+ * count (ADR-0049) */
 
 TEST(RecorderTest, AReplayThatStopsEarlySaysSoInALinkLine)
 {
@@ -272,7 +272,7 @@ TEST(RecorderTest, ReplyTimingGoesToLatencyCsvEveryTenSeconds)
     }
 }
 
-/* A recorder attached after start (ADR-0056 section 3) counts its
+/* A recorder attached after start (ADR-0056) counts its
  * host_us from the attach, not the session's start: the first frame's
  * is small against the session's age (its timestamp_us, which the mock
  * counts from its start), every host_us fits between the test's clock

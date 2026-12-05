@@ -4,8 +4,8 @@
 //          (test_j2534_stream); Elm327SessionTest (test_elm327)
 //
 // Which of a set's Service 01 signals their ECU says it doesn't support
-// (ADR-0039 section 6): the supported-PID bitmaps a channel's support
-// report carries (ADR-0015 section 4), judged against each def's PID. A
+// (ADR-0039): the supported-PID bitmaps a channel's support
+// report carries (ADR-0015), judged against each def's PID. A
 // computed def follows its inputs: it is gone with those whose lack leaves
 // it no value.
 

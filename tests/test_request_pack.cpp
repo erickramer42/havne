@@ -1,6 +1,6 @@
 // File/layer: tests/test_request_pack.cpp | test_obd2, Qt-free
 // Testing: UNIT: RequestPackTest (a Service 01 pack sized by its reply's
-//          CAN frames, ?packframes=, ADR-0039 Appendix A; the engine
+//          CAN frames, ?packframes=, ADR-0039; the engine
 //          stepped with the time passed in)
 
 #include <gtest/gtest.h>

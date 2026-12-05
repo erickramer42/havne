@@ -1,8 +1,8 @@
 // File/layer: tests/test_csv_guess.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: CsvGuessTest (test_core)
 //
-// csv_guess.h's column map guessed from a CSV's header (ADR-0054's
-// appendix "a column map guessed from the header") over bytes in memory
+// csv_guess.h's column map guessed from a CSV's header (ADR-0054)
+// over bytes in memory
 // (Guessed), each rule, note and refusal in its words, and
 // ecuio_import_csv_guess over files: its contract, the map's slice taken
 // by ecuio_import as it is, and the two made-up loggers' files

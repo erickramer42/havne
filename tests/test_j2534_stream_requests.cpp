@@ -115,7 +115,7 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
 /* PASSIVE RECEIVE: ?profile=raw&filter=0x7E8 without ?poll=, filter
  * registers, no writes generated, frames still stripped and stamped. */
 /* Raw with no ?filter= listens on the default profile's channel, the
- * engine ECU (ADR-0013's appendix of 2026-10-26): its filter is 0x7E8,
+ * engine ECU (ADR-0013): its filter is 0x7E8,
  * a reply on 0x7E8 arrives stripped and stamped, a frame for another ID
  * doesn't, and ?poll= alone asks the engine ECU, on 0x7E0 */
 TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)

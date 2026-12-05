@@ -127,7 +127,7 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
         << "a cond line carried from before the transition comes after it";
 }
 
-/* The reader gives back each event the recording holds (ADR-0063 section
+/* The reader gives back each event the recording holds (ADR-0063
  * 8): the held state, then every change the session gave, field for
  * field, through signals.csv and through the frames alike, and the copy
  * matching its line */

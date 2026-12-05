@@ -1,7 +1,7 @@
 // File/layer: tests/test_j2534_talk.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534TalkTest (test_j2534_health); Cross-arch
 //
-// A talk through a J2534 session (ADR-0066 section 2.4), handed over by
+// A talk through a J2534 session (ADR-0066), handed over by
 // the test seam (ecuio_session_test_talk): a request longer than a frame
 // goes to the adapter whole, in one write on the ECU's physical ID, and
 // the adapter segments it; between a seed and its key the session writes

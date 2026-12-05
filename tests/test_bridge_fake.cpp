@@ -357,7 +357,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
 }
 
-/* ADR-0027 section 3: the fake's VIN reaches QML only as a salted SHA-256, once
+/* ADR-0027: the fake's VIN reaches QML only as a salted SHA-256, once
  * a session, and nothing is left of it after the disconnect. A bare URI
  * runs obd2, whose rotation asks the identity. */
 TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
@@ -394,7 +394,7 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
 
-/* ADR-0027 section 3: the vehicle is known once 09 02 has answered, while
+/* ADR-0027: the vehicle is known once 09 02 has answered, while
  * the rest of the identification is still out. The fake holds every
  * Service 0x22 request (7F 22 78, no answer), so the list's DIDs stay out
  * about 5 s each and no identity line comes within the wait. */
@@ -467,7 +467,7 @@ TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
         bridge.vinSource().startsWith(QStringLiteral("vPICList_lite_")));
 }
 
-/* ADR-0027 section 2: an adapter session's recording folder names the picked
+/* ADR-0027: an adapter session's recording folder names the picked
  * vehicle, as a folder name may take it; a mock session's doesn't. */
 TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
 {
@@ -544,7 +544,7 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* The user's word on the engine (ADR-0038's appendix of 2026-11-01): the
+/* The user's word on the engine (ADR-0038): the
  * fake's engine turns (2000 rpm) and its car stands, so the clear goes
  * through, its line naming both speeds */
 TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
@@ -822,8 +822,8 @@ TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
 }
 
 /* Live leaves out what the fake ECU withholds from its bitmaps, and
- * only that: the bridge reads the session's support report (ADR-0039
- * section 6) */
+ * only that: the bridge reads the session's support report (ADR-0039)
+ * */
 TEST(BridgeTest, LiveHidesThePidsTheFakeEcuWithholds)
 {
     FakeHooks hooks;

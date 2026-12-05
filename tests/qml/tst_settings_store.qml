@@ -572,7 +572,7 @@ SettingsKit {
         compare(page.pickedVehicle.vinMatches, [], "nothing kept on this one")
     }
 
-    // A session's VIN puts the variants it covers first (ADR-0052 section
+    // A session's VIN puts the variants it covers first (ADR-0052
     // 5); nothing is picked while it runs, and once it ends the matches
     // stay on the vehicle its VIN identified, though the VIN goes
     function test_aSessionsVinMarksItsVariantsPickedOnceItEnds() {

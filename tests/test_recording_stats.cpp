@@ -3,7 +3,7 @@
 
 #include "test_recording_support.h"
 
-// ---- The span's statistics and the step (ADR-0049 section 5) --------------
+// ---- The span's statistics and the step (ADR-0049) --------------
 
 namespace {
 

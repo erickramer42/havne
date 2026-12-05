@@ -1,6 +1,6 @@
 // File/layer: tests/bench_recording.cpp | bench_recording, Qt-free, C++17
-// Testing: none (a measurement, not in ctest): the reader's open (ADR-0049
-//          section 9), on the laptop and, built with the NDK, on the test
+// Testing: none (a measurement, not in ctest): the reader's open (ADR-0049),
+//          on the laptop and, built with the NDK, on the test
 //          phone; docs/performance.md records its figures
 //
 // bench_recording [--fixture <dir>] [--scratch <dir>] [--runs N] [--bound S]
@@ -16,7 +16,7 @@
 //     (recording_hour.h), the hour section 9's bound is on;
 //   - a dense hour: 50 number signals at 10 Hz each, for the margin.
 // --keep leaves the two hours where they were written and names them,
-// for the Recordings page's frame test (ADR-0049 section 10 step 5).
+// for the Recordings page's frame test (ADR-0049).
 // --open times a recording already on disk instead. Each open after the
 // first finds the files in the OS's cache, as an open right after a
 // session does. Exits 1 when a median passes the bound (2 s by default:

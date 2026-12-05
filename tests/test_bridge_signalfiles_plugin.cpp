@@ -225,7 +225,7 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
     }
     {
-        /* The VIN proposes variants (ADR-0052 section 5): the example matches
+        /* The VIN proposes variants (ADR-0052): the example matches
      * ZZZ from 2015 to 2030, its my2019 variant from 2019; a typed VIN or,
      * with none typed, the session's; no VIN, no match */
         SettingsDirScope dir;

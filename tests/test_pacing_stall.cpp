@@ -322,7 +322,7 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
     EXPECT_EQ(r.timeouts, 0u);
 }
 
-/* The hold's sharing by signal through the VX (ADR-0065's appendix): an
+/* The hold's sharing by signal through the VX (ADR-0065): an
  * engine ECU of six one-frame DIDs, a transmission module of one, a
  * module whose two DIDs answer in segments, and one that answers nothing,
  * Known Issue #42's loss on. No row's interval passes twice its share of

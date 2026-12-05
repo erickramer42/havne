@@ -9,7 +9,7 @@ import AppTest
 DashboardBookKit {
     name: "DashboardBook"
 
-    // ---- The layout file (ADR-0057's appendix on the layout file)
+    // ---- The layout file (ADR-0057)
 
     readonly property string sha: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 

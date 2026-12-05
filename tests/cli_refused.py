@@ -9,7 +9,7 @@
 #   python3 tests/cli_refused.py sim <havne-cli>                           (Linux)
 #
 # A DID its ECU refuses is named in a `refused` line, with the code by
-# name (ADR-0051 section 3), and one it answers takes values and isn't.
+# name (ADR-0051), and one it answers takes values and isn't.
 # fake: the fake DLL's ECU answers 1E1C and refuses F1FE (7F 22 31).
 # fake-bitmap: a signal file that extends obd2 adds F1FE, and the fake's
 # bitmaps leave ten PIDs out (ECUIO_FAKE_WITHHELD_PIDS): F1FE is still
@@ -23,7 +23,7 @@
 # vehicle: the fake holds every 0x22 request (ECUIO_FAKE_HELD_SERVICE,
 # 7F 22 78 and no answer), so its identification's DIDs stay out about
 # 5 s each; the VIN (09 02) is in at once, so one `vehicle` line names
-# it and no `identity` line comes (ADR-0027 section 3).
+# it and no `identity` line comes (ADR-0027).
 # sim: the simulated ECU (havne-cli sim, no profile) on vcan0 refuses
 # every DID (7F 22 31); skips (77) without the interface unless
 # ECUIO_VCAN_REQUIRED=1, as test_vcan does.

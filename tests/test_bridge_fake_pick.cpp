@@ -452,7 +452,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
     }
 }
 
-/* Start log over the fake ECU (ADR-0056 sections 2 and 3): the session
+/* Start log over the fake ECU (ADR-0056): the session
  * asks the plotted PIDs alone, ticks on Live meanwhile leave that so,
  * the recording's time starts at Start (not at the connect), and Stop
  * asks the default pick again, saying so. */

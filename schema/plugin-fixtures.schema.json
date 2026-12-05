@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/erickramer42/havne/main/schema/plugin-fixtures.schema.json",
   "title": "Havne plugin value fixtures",
-  "description": "A plugin's value-fixture file (format 1, ADR-0052 section 8), named in its manifest's \"fixtures\": each value the simulated ECU answers for a variant's signal and a session must read back. Map this schema to your files in your editor's settings: the loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
+  "description": "A plugin's value-fixture file (format 1, ADR-0052), named in its manifest's \"fixtures\": each value the simulated ECU answers for a variant's signal and a session must read back. Map this schema to your files in your editor's settings: the loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
   "$comment": "The loader (read_values in core/src/plugin.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets. The loader alone checks: \"havne_fixtures\" as the first key; the size (1 MiB) and JSON's rules; whole numbers written with no fraction or exponent; a variant the plugin has, a signal of that variant that is a number or an enum (not text, hex or computed), each variant and signal pair once.",
   "type": "object",
   "required": ["havne_fixtures", "values"],

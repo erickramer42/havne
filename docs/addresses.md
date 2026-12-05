@@ -368,16 +368,16 @@ plays, not a session to read one with.
 ## Where each option's reasons live
 
 The design decisions behind the grammar are in the ADRs:
-[profiles](adr/0013-protocol-profiles.md),
-[the request engine](adr/0015-request-engine.md),
-[uds-generic](adr/0020-uds-generic.md),
-[replay](adr/0023-replay-transport.md),
-[J2534](adr/0025-one-j2534-backend.md),
-[ELM327](adr/0026-elm327-transport.md),
-[app streams](adr/0028-app-fed-streams.md),
-[SocketCAN listening](adr/0032-socketcan-listening.md) and
-[requests](adr/0040-socketcan-requests-isotp.md),
-[Service 01 coverage](adr/0039-full-service01-coverage.md),
-[replay faults](adr/0041-replay-fault-injection.md),
-[the simulated ECU](adr/0046-simulated-ecu.md) and
-[the extended session](adr/0060-extended-session-reads.md).
+[profiles](adr/requests.md),
+[the request engine](adr/requests.md),
+[uds-generic](adr/requests.md),
+[replay](adr/transports.md),
+[J2534](adr/j2534.md),
+[ELM327](adr/elm327.md),
+[app streams](adr/elm327.md),
+[SocketCAN listening](adr/transports.md) and
+[requests](adr/transports.md),
+[Service 01 coverage](adr/signals.md),
+[replay faults](adr/transports.md),
+[the simulated ECU](adr/transports.md) and
+[the extended session](adr/requests.md).

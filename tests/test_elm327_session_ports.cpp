@@ -7,7 +7,7 @@
 
 #ifndef _WIN32
 
-/* ---- The POSIX port over a pseudo-terminal (ADR-0026 section 8) ---------------
+/* ---- The POSIX port over a pseudo-terminal (ADR-0026) ---------------
  * The fake ELM327 on the master side, the transport's termios port on
  * the slave: the real port code, its settings and its timeouts. */
 
@@ -401,7 +401,7 @@ TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
 }
 
 /* Nothing listening is a refusal, said as one and within the connect's
- * limit (Windows' SYN retries cut to two, ADR-0026's appendix) */
+ * limit (Windows' SYN retries cut to two, ADR-0026) */
 TEST(Elm327TcpTest, NothingListeningIsARefusal)
 {
     SocketsUp up;

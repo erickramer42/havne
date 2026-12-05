@@ -1,6 +1,6 @@
 # File/layer: tests/cli_log.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliLogRunTest.*): havne-cli log (ADR-0056
-#          section 7) from outside the process
+# Testing: HARNESS (ctest CliLogRunTest.*): havne-cli log (ADR-0056)
+#          from outside the process
 #
 #   python tests/cli_log.py armed <havne-cli> <fixture folder>
 #   python tests/cli_log.py interrupt <havne-cli>

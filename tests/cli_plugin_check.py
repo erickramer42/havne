@@ -1,7 +1,7 @@
 # File/layer: tests/cli_plugin_check.py | test-only, Python 3.8+
 # Testing: HARNESS (ctest CliPluginRunTest.EveryPluginsFixturesPass, Linux):
 #          havne-cli plugins check --on <vcan> on every plugin in the
-#          repository (ADR-0052 section 8)
+#          repository (ADR-0052)
 #
 #   python3 tests/cli_plugin_check.py <havne-cli> <folder>...
 #

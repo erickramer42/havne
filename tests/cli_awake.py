@@ -1,6 +1,6 @@
 # File/layer: tests/cli_awake.py | test-only, Python 3.8+, no packages
 # Testing: HARNESS (ctest CliLogRunTest.ALiveSessionLineSaysAwake): the
-#          host kept awake from outside the process (ADR-0033's appendix of
+#          host kept awake from outside the process (ADR-0033 of
 #          2026-11-22)
 #
 #   python tests/cli_awake.py <havne-cli>

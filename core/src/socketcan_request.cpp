@@ -7,7 +7,7 @@
 // requests sends each request as ISO-TP (isotp.h) through the transport's
 // CAN_RAW socket, answers each First Frame with Flow Control and
 // dispatches whole messages; the rate's proof decides when its rotation
-// starts. A request longer than a frame (a talk, ADR-0066 section 2.4)
+// starts. A request longer than a frame (a talk, ADR-0066)
 // goes out by socketcan_send.h's rules. The transport itself is
 // socketcan_transport.cpp's.
 
@@ -659,7 +659,7 @@ void read_pass(ecuio_socketcan_transport* t, worker_state& w, int ready)
         std::memcpy(&can_id, raw, 4);
         const uint8_t len = raw[4];
         /* This socket's own frame, back: its stamp can trail the
-         * frames it brought on by a stall (ADR-0032's appendix
+         * frames it brought on by a stall (ADR-0032
          * "frames out of order"), and nothing reads it, so it leaves
          * the clock alone */
         const bool own = (msg.msg_flags & MSG_CONFIRM) != 0;
@@ -756,7 +756,7 @@ void end_worker(ecuio_socketcan_transport* t, worker_state& w)
 
 namespace ecuio_socketcan {
 
-/* A requesting session's worker (ADR-0040 sections 3 and 5): each pass
+/* A requesting session's worker (ADR-0040): each pass
  * expires the engine's waits, judges a request whose echo is late, sends
  * the next request due (one awaiting its echo at a time), waits on the
  * socket until the next event, then takes every frame waiting: an error

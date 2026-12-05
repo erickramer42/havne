@@ -170,9 +170,9 @@ DashboardBookKit {
         compare(emptySquares(data.form, data.columns), 0)
     }
 
-    // ---- Format 1, read and upgraded (ADR-0057's appendix on the six columns)
+    // ---- Format 1, read and upgraded (ADR-0057)
 
-    // ADR-0057 section 7's sample as a format 1 text
+    // ADR-0057's sample as a format 1 text
     function sampleCells() {
         const rpm = ["id:1001", "id:7003"]
         return [

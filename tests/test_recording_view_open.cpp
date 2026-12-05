@@ -57,7 +57,7 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
     }
 }
 
-// ---- The values from the frames (ADR-0049's appendix of 2026-11-06) ----
+// ---- The values from the frames (ADR-0049) ----
 
 namespace {
 
@@ -221,7 +221,7 @@ TEST(RecordingViewTest, ItsOwnSignalFilePastAWrittenFilesBytesDecodesIt)
         3.0);
 }
 
-// ---- The health report, the viewer's Save report (ADR-0054's appendix
+// ---- The health report, the viewer's Save report (ADR-0054
 // "the health report as built") ----------------------------------------
 
 // The whole recording's report, on a thread of its own: one at a time,

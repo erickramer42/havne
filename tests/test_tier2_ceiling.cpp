@@ -2,7 +2,7 @@
 // Testing: UNIT: Tier2CeilingTest (test_obd2)
 //
 // The conversation tier's service ceiling (core/src/tier2_ceiling.h,
-// ADR-0066 section 1), judged over every service and sub-function
+// ADR-0066), judged over every service and sub-function
 // against a list written here apart from the header's own.
 
 #include "tier2_ceiling.h"

@@ -2,8 +2,8 @@
 //             Windows only (cross-arch too)
 // Testing: HARNESS: J2534OperationTest (test_j2534_health)
 //
-// A plugin's dump run in a J2534 session behind the test door (ADR-0066
-// section 4), end to end through the public calls and the surrogate
+// A plugin's dump run in a J2534 session behind the test door (ADR-0066),
+// end to end through the public calls and the surrogate
 // against the fake DLL's engine ECU, whose memory is the simulated ECU's:
 // the copy saved is the memory's bytes and none of them is in the
 // surrogate's session log, a read that differs between the two passes

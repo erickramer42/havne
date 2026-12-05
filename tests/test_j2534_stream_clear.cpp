@@ -79,7 +79,7 @@ TEST_F(J2534AdoptionTest, AClearWithTheEngineRunningSendsNo04)
     ecuio_session_destroy(session);
 }
 
-/* The caller's word through the surrogate (ADR-0038's appendix of
+/* The caller's word through the surrogate (ADR-0038 of
  * 2026-11-01): the fake's running engine, its vehicle at 48 km/h
  * (ECUIO_FAKE_SPEED_KMH): the word on the engine stops at the speed,
  * nothing sent; the word on a moving vehicle too clears it */

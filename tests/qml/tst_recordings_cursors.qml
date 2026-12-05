@@ -33,7 +33,7 @@ RecordingsKit {
         compare(page.seriesPart.series(400).length, 0)
     }
 
-    // The values from the frames (ADR-0049's appendix of 2026-11-06): the
+    // The values from the frames (ADR-0049): the
     // choice offers the app's profiles, the open goes through the one
     // picked, the info says so, and "as recorded" goes back to signals.csv
     function test_theValuesCanComeFromTheFramesThroughAProfile() {

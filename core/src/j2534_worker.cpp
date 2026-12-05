@@ -668,7 +668,7 @@ void end_worker(ecuio_j2534_transport* t, worker_state& w)
 /* Worker entrypoint: mirrors mock_worker's discipline: impl-owned
  * state, dispatch through the session snapshot path, stop via atom.
  *
- * One loop serves every mode (ADR-0015 section 1). With requests (the set's
+ * One loop serves every mode (ADR-0015). With requests (the set's
  * rotation, or ?poll='s one), each pass ends the waits that ran out,
  * sends each idle channel's next request once its floor has passed (a
  * reply expected segmented alone on the bus, j2534_hold.h), then reads

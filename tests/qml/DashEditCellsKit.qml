@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the blank cell, the boxes and the kind change:
+// The Dashboard's edit mode (ADR-0057), the blank cell, the boxes and the kind change:
 // each control's write and what's stored
 DashEditKit {
     id: testCase

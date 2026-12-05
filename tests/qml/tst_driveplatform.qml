@@ -29,7 +29,7 @@ TestCase {
         PhoneWindow.lockOrientation("follow")
     }
 
-    // ADR-0059 section 6's table, row by row
+    // ADR-0059, row by row
 
     function test_keepAwakeIsTheTable_data() {
         return [{ tag: "connected, power, any page", c: true, p: true, d: false, want: true },

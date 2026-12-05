@@ -337,7 +337,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         EXPECT_EQ(SessionBridge::channelSupportText(all).toStdString(),
                   "ECU 0x18DAF110: supports 2 PIDs; 1 request, none dropped");
 
-        /* Packing (ADR-0039 Appendix A): answered, then given up */
+        /* Packing (ADR-0039): answered, then given up */
         ecuio_channel_support_t packed = all;
         packed.flags |= ECUIO_SUPPORT_PACKED;
         EXPECT_EQ(SessionBridge::channelSupportText(packed).toStdString(),
@@ -415,7 +415,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
     }
 }
 
-/* ADR-0027 section 2: a label as a recording folder may take it */
+/* ADR-0027: a label as a recording folder may take it */
 TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
 {
     const auto f = [](const char* label) {

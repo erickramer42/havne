@@ -1,7 +1,7 @@
 // File/layer: core/src/signal_file_merge.h | internal, C++17, Qt-free
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
-// The merge of signal files into one set (ADR-0065 section 9,
+// The merge of signal files into one set (ADR-0065,
 // ecuio_signal_file_merge): compose, then load. Each part's own text is
 // read again, section 9's rules are applied to its signals as JSON, one
 // format 3 text is written and the signal-file loader reads it. The

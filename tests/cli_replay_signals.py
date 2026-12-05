@@ -1,7 +1,7 @@
 # File/layer: tests/cli_replay_signals.py | test-only, Python 3.8+
 # Testing: HARNESS (ctest CliReplayTest.AReplayReadsWithItsOwnSignalFile):
 #          havne-cli stream replay:// with no --signals decodes with the
-#          recording's own signals.json (ADR-0051 section 4)
+#          recording's own signals.json (ADR-0051)
 #
 #   python tests/cli_replay_signals.py <havne-cli> <replay fixture> <signal file>
 #
@@ -12,7 +12,7 @@
 # unused; another .csv in the folder is a frames file of its own, which
 # doesn't take the copy (raw); a malformed query is refused as core
 # refuses it, the copy there or not; a copy past a written file's
-# megabyte (a session's whole set, ADR-0065 section 3) still decodes its
+# megabyte (a session's whole set, ADR-0065) still decodes its
 # recording, in a replay and in view --frames, while the same bytes given
 # as --signals are refused; and once signals.json no longer matches its
 # hash the replay decodes nothing (raw) and stderr says why.

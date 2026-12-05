@@ -2,7 +2,7 @@
 //             app-layer tests
 // Testing: BRIDGE: BridgeTest's keep-awake cases (test_bridge)
 //
-// Keep-awake (ADR-0033's appendix "the host kept awake while a session
+// Keep-awake (ADR-0033 "the host kept awake while a session
 // reads"), through core's seam: a live connect holds only with the switch
 // on, the switch off releases at once (also when it goes off during the
 // connect), a refusal is one log line, and the mock holds nothing. The

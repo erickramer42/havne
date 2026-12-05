@@ -100,7 +100,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // Log page Pause: frames still count and their values still arrive,
     // but none are added to the frame log. Every session starts unpaused.
     Q_PROPERTY(bool logPaused READ logPaused WRITE setLogPaused NOTIFY logPausedChanged)
-    // Keep-awake (ADR-0033's appendix), on by default: the Settings switch.
+    // Keep-awake (ADR-0033), on by default: the Settings switch.
     // A desktop's connect holds the host from sleeping on its idle timer
     // for a live session; cleared, it releases at once. Set while
     // connected, or after a connect's take passed it by, it holds from the
@@ -120,7 +120,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     Q_PROPERTY(bool recordingActive READ recordingActive NOTIFY recordingStateChanged)
     // The marks put in the recording under way, or the last one
     Q_PROPERTY(int markCount READ markCount NOTIFY markCountChanged)
-    // The analysis log (ADR-0056 section 1): Start log records the running
+    // The analysis log (ADR-0056): Start log records the running
     // session from that moment, its requests narrowed to the rows Live
     // plots then (the focus), and Stop log closes it. It takes the
     // recorder slot Record sessions uses (recordingActive holds while it
@@ -142,7 +142,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // sits in Main's header, on every page, so the Dashboard may not exist
     // when the refusal lands
     Q_PROPERTY(QString logNotice READ logNotice NOTIFY logNoticeChanged)
-    // The armed recorder (ADR-0063 section 7): Armed holds the one recorder
+    // The armed recorder (ADR-0063): Armed holds the one recorder
     // slot as a log does (recordingActive holds), and writes nothing until
     // a condition that records fires. armedRecording: a window is writing
     // (the only time a Mark goes anywhere); armedWindows: the windows
@@ -156,7 +156,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // connected, a log or Record sessions holds the recorder, a replay,
     // or no enabled condition records
     Q_PROPERTY(QString armedWhy READ armedWhy NOTIFY armedWhyChanged)
-    // The picked vehicle's label (ADR-0027 section 2), "" for none: an adapter
+    // The picked vehicle's label (ADR-0027), "" for none: an adapter
     // session's recording folder is named "<stamp> <label>". Settings
     // sets it before each connect.
     Q_PROPERTY(QString vehicleLabel READ vehicleLabel WRITE setVehicleLabel NOTIFY vehicleLabelChanged)
@@ -164,7 +164,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // Applies to what the UI shows at once, connected or not; recordings
     // keep the decoded values. Main.qml persists it.
     Q_PROPERTY(int unitSystem READ unitSystem WRITE setUnitSystem NOTIFY unitSystemChanged)
-    // The minimum time between sweeps (ADR-0056 section 4) of a log and of
+    // The minimum time between sweeps (ADR-0056) of a log and of
     // the default pick, ms, 0 off; Settings' Advanced page and Main.qml,
     // which keeps it
     Q_PROPERTY(int minSweepMs READ minSweepMs WRITE setMinSweepMs NOTIFY
@@ -194,8 +194,8 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // every shown report judged together, for the model year of the VIN,
     // as inspectionEntry gives it
     Q_PROPERTY(QVariantMap inspection READ inspection NOTIFY diagnosticsChanged)
-    // The ECUs whose clear stopped at the vehicle speed (ADR-0038's
-    // appendix of 2026-11-01), moving or giving none, as "0x7E8", once
+    // The ECUs whose clear stopped at the vehicle speed (ADR-0038),
+    // moving or giving none, as "0x7E8", once
     // every clear asked has ended; the page asks once more, naming
     // clearMovingSpeed ("48 km/h" in the unit system, "" when no ECU gave
     // one), and clearDiagnosticsMoving sends to exactly them
@@ -206,7 +206,7 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // "ECU 0x7E8 refused 3 more requests", "" when every refusal is named
     Q_PROPERTY(
         QString refusedUnnamed READ refusedUnnamed NOTIFY refusedUnnamedChanged)
-    // The conditions (ADR-0063 section 9): the set the app keeps
+    // The conditions (ADR-0063): the set the app keeps
     // (ConditionStore) or, on a replay, the recording's own copy, one row
     // per condition, judged while a session runs
     Q_PROPERTY(ConditionModel* conditionModel READ conditionModel CONSTANT)
@@ -245,7 +245,7 @@ public:
     Q_INVOKABLE QString readOnce(const QString& adapterUri,
                                  const QVariantMap& signal,
                                  const QVariantMap& module);
-    // A dashboard layout file (ADR-0057's appendix on the layout file): the
+    // A dashboard layout file (ADR-0057): the
     // text DashboardBook.exportText made, written where the user chose (as
     // exportPlugin writes), and a picked file's text back. { ok, words }
     // and { ok, words, text }, words never naming a path. The size is
@@ -277,7 +277,7 @@ public:
     // naming the path. A
     // failed check writes nothing. Logs one line
     Q_INVOKABLE QVariantMap exportFrames(const QUrl& url);
-    // Diagnostics' Save report (ADR-0054's appendix "the health report as
+    // Diagnostics' Save report (ADR-0054 "the health report as
     // built"): the session's health to the file at url (a local file, or
     // Android's content:// by the content resolver), in the format healthFormatFor
     // picks from it and the dialog's filterIndex, with the values Live's
@@ -289,7 +289,7 @@ public:
     Q_INVOKABLE QVariantMap
     saveHealthReport(const QUrl& url, int filterIndex,
                      const QString& baselineFolder = QString());
-    // An OBDb set imported (ADR-0051's appendix of 2026-11-06,
+    // An OBDb set imported (ADR-0051,
     // ObdbImport): preview reads the file at url as readImport does and
     // converts it for modelYear (0: none), named name, giving
     // ObdbImport::report's map; the converted text is held as the one
@@ -300,7 +300,7 @@ public:
                                         const QString& name);
     Q_INVOKABLE void dropObdb() { m_obdbPending.clear(); }
     // The model year of the typed VIN, or with "" the session's (which
-    // stays here, ADR-0027 section 3), by ADR-0043's decode; 0 for none
+    // stays here, ADR-0027), by ADR-0043's decode; 0 for none
     Q_INVOKABLE int vinModelYear(const QString& typedVin) const;
     // The app's plugins (ADR-0052, PluginStore): every kept one loaded
     // and its variants registered at the first call, then the list, one
@@ -314,9 +314,9 @@ public:
     Q_INVOKABLE QVariantList plugins();
     Q_INVOKABLE QVariantMap importPlugin(const QUrl& url);
     Q_INVOKABLE QVariantMap removePlugin(const QString& sha);
-    // The variants the plugins propose for a car (ADR-0052 section 5):
-    // the VIN typed, or with "" the session's, which stays here (ADR-0027
-    // section 3); { sha256, id, name, variant, profile } each, none
+    // The variants the plugins propose for a car (ADR-0052):
+    // the VIN typed, or with "" the session's, which stays here (ADR-0027);
+    // { sha256, id, name, variant, profile } each, none
     // without a VIN. A proposal only: the user picks
     Q_INVOKABLE QVariantList pluginMatches(const QString& typedVin) const;
     // One store (ADR-0064): every import ends in the plugin store.
@@ -388,7 +388,7 @@ public:
     // when any was
     Q_INVOKABLE QVariantMap forgetVehicleImports(const QString& vehicle);
     Q_INVOKABLE QVariantMap forgetAllVehicleImports();
-    // ADR-0064 Q6 (storemigration.h), prefs the app's preferences: the
+    // ADR-0064 (storemigration.h), prefs the app's preferences: the
     // earlier version's data removed once an earlier start moved it, then
     // the move, once. The lines for the activity log; called before QML
     // loads, so the caller logs them when the Log page listens
@@ -426,7 +426,7 @@ public:
                                         const QString& variant,
                                         const QString& into,
                                         const QString& newVariant);
-    // A vehicle's picks (ADR-0064 Q5), kept by the vehicle book as an
+    // A vehicle's picks (ADR-0064), kept by the vehicle book as an
     // ordered list of profiles. offeredVariants lists every variant of
     // every plugin for the vehicle (PluginStore::offered: forThisCar
     // first, picked marked), the VIN typed or with "" the session's;
@@ -456,7 +456,7 @@ public:
     // pages index (PluginStore::pageText): "" for no such plugin or page
     Q_INVOKABLE QString pluginPageText(const QString& id, int index);
     // The profiles a recording's frames can decode through in the viewer
-    // (RecordingView::openFrames; ADR-0049's appendix of 2026-11-06): the
+    // (RecordingView::openFrames; ADR-0049): the
     // built-in obd2 and mock, each signal file the vehicles' book has
     // registered, then each loaded plugin's variants; { profile, name }
     // each, name the file's or "<plugin> <variant>", "" for a built-in
@@ -469,7 +469,7 @@ public:
     // decimals and range in the current unit system, the range NaN for
     // none (RangeLowRole); and decodedUnit, decodedLow, decodedHigh, the
     // def's own unit and range as core decodes them in any unit system
-    // (what a dashboard cell stores, ADR-0057 section 6), NaN for none;
+    // (what a dashboard cell stores, ADR-0057), NaN for none;
     // and gauge, the signal file's own gauge for the def in that same unit
     // ({ min, max, warnLow, warnHigh }, the levels only when the file gives
     // them), {} when there is none.
@@ -524,7 +524,7 @@ public:
     // A condition file in place of the saved one: ConditionStore::save's
     // map plus "pending" (conditionsPending's words). Kept, it is judged at
     // once by a session with no recorder; a recording holds its set
-    // (ADR-0063 section 6), so with one the edit waits for its end, and
+    // (ADR-0063), so with one the edit waits for its end, and
     // a replay judging its recording's copy keeps it to the end
     Q_INVOKABLE QVariantMap saveConditions(const QString& text);
     // A condition file the user picked, in place of the saved one (the
@@ -579,13 +579,13 @@ public:
     // from QML. dllPath is a display value (rule 2), the user's route to a
     // direct-load URI, not for parsing.
     Q_INVOKABLE QVariantList discoverJ2534Devices() const;
-    // The machine's serial ports, for elm327:// (ADR-0026 section 7): one map
+    // The machine's serial ports, for elm327:// (ADR-0026): one map
     // per port, { name, device } as QStrings, in core's order. name is
     // what follows elm327://; device is the driver's device on Windows
     // ("\Device\BthModem0"), "" elsewhere. A registry read or a /dev
     // listing; no port is opened, so it's safe to call from QML.
     Q_INVOKABLE QVariantList discoverSerialPorts() const;
-    // The machine's CAN interfaces, for socketcan:// (ADR-0032 section 7), Linux
+    // The machine's CAN interfaces, for socketcan:// (ADR-0032), Linux
     // only: one map per interface, { name, kind, up, listenOnly, fd,
     // bitrate, state, modes, modesKnown, modesSupported }, kind "can" or
     // "vcan", bitrate in bit/s (0 for vcan), state and the modes in ip
@@ -602,7 +602,7 @@ public:
     // uri its replay:// URI (replayUriFor), folder its path, source the
     // recorded URI as the pill shows it (uriLabelFor), "" when events.log
     // doesn't name one. Reads the earlier product name's folder too, when
-    // it's another (ADR-0001's appendix of 2026-10-28), newest first across
+    // it's another (ADR-0001), newest first across
     // both. A directory listing and one short read per folder.
     Q_INVOKABLE QVariantList recentRecordings(int limit) const;
     // One recording's row, as recentRecordings gives it, for a folder
@@ -622,7 +622,7 @@ public:
     QUrl recordingFolderUrl() const;
     bool recordingActive() const { return m_recorder != nullptr; }
     int markCount() const { return m_markCount; }
-    // A marker in the recording under way (ADR-0049 section 4: the app's
+    // A marker in the recording under way (ADR-0049: the app's
     // Mark, as a line typed into havne-cli stream --record): label, or
     // "Mark N" for an empty one, N counting this recording's marks. False
     // with no recording, or one core refused it (a write failed).
@@ -661,7 +661,7 @@ public:
     Q_INVOKABLE void stopArmed();
     QString vehicleLabel() const { return m_vehicleLabel; }
     void setVehicleLabel(const QString& label);
-    // The VIN (ADR-0027 section 3) stays in the bridge: QML gets a salted
+    // The VIN (ADR-0027) stays in the bridge: QML gets a salted
     // SHA-256 of it, as lowercase hex, and "" before vehicleIdentified()
     // or with no session. newSalt() is 16 random bytes as hex.
     Q_INVOKABLE QString vinKey(const QString& salt) const;
@@ -681,7 +681,7 @@ public:
     // notices and the release notes', not the page's.
     Q_INVOKABLE QString describeDtc(const QString& typed) const;
     // A line in the activity log (and a recording's events.log), for the
-    // app's own events: the vehicle lines of ADR-0027 section 4
+    // app's own events: the vehicle lines of ADR-0027
     Q_INVOKABLE void logEvent(const QString& line) { emit logMessage(line); }
     int unitSystem() const { return static_cast<int>(m_signalModel->unitSystem()); }
     void setUnitSystem(int units);   // anything but 0 or 1 is ignored
@@ -774,7 +774,7 @@ signals:
     void connectResult(const QString& uri, const QString& error);
     void logMessage(const QString& line);
     // The first channel's identity named a VIN this session hadn't
-    // (ADR-0027 section 3): vinKey() has an answer now
+    // (ADR-0027): vinKey() has an answer now
     void vehicleIdentified();
     void vehicleLabelChanged();
     void linkStateChanged();

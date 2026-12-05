@@ -37,7 +37,7 @@ const alias kObd2Aliases[] = {
     {"oil_temp", 0x5C},
 };
 
-/* The expression compiler (ADR-0051 section 2, ADR-0062): + - * /,
+/* The expression compiler (ADR-0051, ADR-0062): + - * /,
  * parentheses, unary minus, decimal constants and signals by key, into a
  * program's steps; format 2 adds function calls, comparisons and if(),
  * each part a number or a truth, checked as it compiles. A format 1 file

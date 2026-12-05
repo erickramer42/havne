@@ -8,13 +8,13 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), undo and the desktop's phone frame:
+// The Dashboard's edit mode (ADR-0057), undo and the desktop's phone frame:
 // each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditUndo"
 
-    // ---- Undo (ADR-0057's appendix "undo in edit mode as built")
+    // ---- Undo (ADR-0057)
 
     readonly property var speedRow: ({ ref: "id:1001", name: "Speed", decodedUnit: "km/h",
                                        decodedLow: 0, decodedHigh: 255, isText: false, isEnum: false })

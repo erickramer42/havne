@@ -32,7 +32,7 @@ namespace {
 // set's median, fastest and slowest. A core that refuses a set's file
 // says so in its row.
 //
-// Then conditions (ADR-0063 section 3): obd2 with a typical set attached
+// Then conditions (ADR-0063): obd2 with a typical set attached
 // (8 conditions, 12 terms) and the largest (64 conditions of 4 terms,
 // every term on a signal the fixture carries), each judged after the
 // decode; and the two rows with no values consumer, where a frame is

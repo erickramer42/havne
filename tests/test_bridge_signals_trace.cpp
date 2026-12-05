@@ -99,7 +99,7 @@ TEST(BridgeTest, AgeMsRoleEmittedAndRefreshesWhileStalled)
     empty.refreshAges();   // no rows: silent, no crash
 }
 
-/* ADR-0027 section 1: a vehicle's plotted signals are the rows ticked
+/* ADR-0027: a vehicle's plotted signals are the rows ticked
  * past the default and unticked from it, read and set by name. The
  * mock's set ranks none, so every numeric row is its default. */
 /* The chart's window (LiveViewPage's 10 to 120 s): chartData keeps the
@@ -429,7 +429,7 @@ TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
     EXPECT_EQ(plain.subscribedCount(), 1);
 }
 
-/* The chart keeps a peak (ADR-0005's appendix): the vehicle fixture's
+/* The chart keeps a peak (ADR-0005): the vehicle fixture's
  * engine start peaks at 1,261 rpm, and replayed at 100x under obd2,
  * ten seconds of the recording to a window, the chart reaches it. Each
  * sample sits at its frame's time in the recording, in order */

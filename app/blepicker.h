@@ -38,7 +38,7 @@ struct BlePick {
 // back lower case without braces
 QString bleUuid(const QString& uuid);
 
-// ADR-0028 section 2's list, the first match in this order:
+// ADR-0028's list, the first match in this order:
 //   1. the Nordic UART service: write 6E400002, notify 6E400003
 //   2. FFF0: write FFF2, notify FFF1
 //   3. FFE0: FFE1 both writes and notifies

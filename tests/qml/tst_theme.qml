@@ -327,7 +327,7 @@ TestCase {
                    colors[i] + " on surface is " + contrast(colors[i], Theme.surface).toFixed(2) + ":1 in " + data.name)
             if (Theme.nightPalettes.indexOf(data.name) >= 0) {
                 verify(a.hsvHue * 360 <= 60, colors[i] + " is warm in " + data.name)
-                // At night nothing outshines the text (ADR-0058 section 3)
+                // At night nothing outshines the text (ADR-0058)
                 verify(lum(colors[i]) <= lum(Theme.text) + 1e-9,
                        colors[i] + " is brighter than the text in " + data.name)
             }

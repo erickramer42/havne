@@ -1,5 +1,5 @@
 // File/layer: tests/qml/tst_gauges.qml | Qt Quick Test, QML tier
-// Testing: the gauges' colors come from Theme's roles (ADR-0057 section 9):
+// Testing: the gauges' colors come from Theme's roles (ADR-0057):
 //          switching the theme moves every gauge kind and Home's logo, the
 //          zone colors and the danger mark past dangerFrom (and not below
 //          it), the danger zone's heavier outline on the bar. No session.

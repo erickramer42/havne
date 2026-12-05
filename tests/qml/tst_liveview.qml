@@ -593,7 +593,7 @@ LiveViewKit {
         tryCompare(Bridge, "replayFinished", false, 5000)
     }
 
-    // ADR-0051 section 3: a DID the ECU refuses says so on its row, the
+    // ADR-0051: a DID the ECU refuses says so on its row, the
     // code by name, and one it answers shows its value
     function test_aRefusedDidSaysSo() {
         if (Harness.fakeDllPath === "")

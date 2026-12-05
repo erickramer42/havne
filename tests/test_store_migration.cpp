@@ -1,8 +1,8 @@
 // File/layer: tests/test_store_migration.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
-// The move of the vehicles' signal files into the plugin store (ADR-0064
-// Q6, app/storemigration.{h,cpp}). Each case stages a settings folder as
+// The move of the vehicles' signal files into the plugin store (ADR-0064,
+// app/storemigration.{h,cpp}). Each case stages a settings folder as
 // an older Havne leaves it: a scratch ini with the vehicle book and the
 // saved addresses, the copies in signals/, a third-party package in
 // plugins/. A start is StoreMigration::run with a plugin store of its

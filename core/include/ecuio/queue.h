@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 /*
- * The pull queue (ADR-0053 section 4 and its appendix "the pull queue as
+ * The pull queue (ADR-0053 and its appendix "the pull queue as
  * built"): a session's frames, decoded values or condition events
  * (conditions.h), waiting for a caller to
  * read them on a thread of its own, so a program that can't take a

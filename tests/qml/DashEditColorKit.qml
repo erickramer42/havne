@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), a gauge's color and the page names:
+// The Dashboard's edit mode (ADR-0057), a gauge's color and the page names:
 // each control's write and what's stored
 DashEditKit {
     id: testCase

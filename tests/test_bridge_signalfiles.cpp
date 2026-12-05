@@ -54,7 +54,7 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(bridge.plugins().size(), 1);
 
-    /* Format 3 (ADR-0065 section 9) is kept as formats 1 and 2 are */
+    /* Format 3 (ADR-0065) is kept as formats 1 and 2 are */
     r = keep("3", "a");
     ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
         << r.value(QStringLiteral("words")).toString().toStdString();
@@ -312,7 +312,7 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 /* The mock answers Service 01 from its drive cycle and says what it
  * doesn't send: under a signal file that extends obd2, the PIDs its ECU
  * lacks (the file's own among them) and what is computed from one are
- * hidden as not sent by the ECU (ADR-0039 section 6), so a Dashboard cell
+ * hidden as not sent by the ECU (ADR-0039), so a Dashboard cell
  * reads "not sent by this ECU", never "waiting for data" for good; obd2's
  * engine speed and Boost, the file's DID and what is computed from it
  * have values. The ECU's line is logged once. */

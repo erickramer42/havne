@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the cell's panel, the pages' controls, Reset and Done:
+// The Dashboard's edit mode (ADR-0057), the cell's panel, the pages' controls, Reset and Done:
 // each control's write and what's stored
 DashEditKit {
     id: testCase
@@ -601,7 +601,7 @@ DashEditKit {
         compare(find(page, "panelMajorStep").text, "20")
     }
 
-    // ADR-0057 section 10's restart: a layout built through the controls
+    // ADR-0057's restart: a layout built through the controls
     // is the one a new page reads, on the page it was left on
     function test_aLayoutBuiltInEditModeSurvivesARestart() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")

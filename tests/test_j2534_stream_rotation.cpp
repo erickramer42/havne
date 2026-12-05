@@ -21,7 +21,7 @@ uint32_t page_last_flow_id()
 // ---------------------------------------------------------------------------
 
 /* ROTATION: ?profile=obd2&filter=0x7E8, the worker requests the obd2
- * set's PIDs in its two rate classes (ADR-0039 section 3): two fast ones (04,
+ * set's PIDs in its two rate classes (ADR-0039): two fast ones (04,
  * 0C, 0D, 11, 10, then the rest in PID order), then one slow one (05,
  * 0F, 2F, 42, 5C, then the rest), each class round-robin. Order is asserted from the fake's recorded
  * WRITES (deterministic, one per reply), not from received frames.

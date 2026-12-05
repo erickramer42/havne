@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the hold and drag, copy and paste, and what each kind's panel shows:
+// The Dashboard's edit mode (ADR-0057), the hold and drag, copy and paste, and what each kind's panel shows:
 // each control's write and what's stored
 DashEditKit {
     id: testCase
@@ -16,7 +16,7 @@ DashEditKit {
 
     // Edit shows the bar and each cell's Remove; Done leaves edit mode,
     // and nothing was waiting to be saved
-    // ---- The gesture (ADR-0057's appendix, section 4)
+    // ---- The gesture (ADR-0057)
 
     // An item's middle, in the page's coordinates
     function centerOf(page, item) {

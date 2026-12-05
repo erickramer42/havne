@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the layout file and the presets:
+// The Dashboard's edit mode (ADR-0057), the layout file and the presets:
 // each control's write and what's stored
 DashEditKit {
     id: testCase
@@ -16,7 +16,7 @@ DashEditKit {
 
     // Edit shows the bar and each cell's Remove; Done leaves edit mode,
     // and nothing was waiting to be saved
-    // ---- The layout file (ADR-0057's appendix on the layout file)
+    // ---- The layout file (ADR-0057)
 
     function test_aLayoutRoundTripsAndLoadsAsOneUndoStep() {
         const first = docOf([cellOf("A", "analog"), cellOf("B")])

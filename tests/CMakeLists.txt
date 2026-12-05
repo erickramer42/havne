@@ -133,7 +133,7 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DMODE=fonts
             -P ${CMAKE_CURRENT_SOURCE_DIR}/notices_match.cmake)
 
-# --- The reader's open, timed (ADR-0049 section 9): a measurement, not in
+# --- The reader's open, timed (ADR-0049): a measurement, not in
 # ctest. Qt-free, so an NDK tree builds it alone for the test phone
 # (docs/performance.md) ---
 add_executable(bench_recording bench_recording.cpp)
@@ -279,7 +279,7 @@ endif()
 app_enable_warnings(test_elm327)
 gtest_discover_tests(test_elm327 DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
 
-# --- The sandbox: Qt-free, every platform (UNIT, ADR-0066 section 2) ---
+# --- The sandbox: Qt-free, every platform (UNIT, ADR-0066) ---
 # test_wamr_build.cpp asks the vendored WAMR itself (third_party/wamr.cmake)
 # what core relies on; its header comes from WAMR_INCLUDE_DIR.
 # test_wasm_check.cpp, test_sandbox.cpp and test_sandbox_budget.cpp:
@@ -316,14 +316,14 @@ gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT 
 # test_vcan_requests.cpp: socketcan:// requesting through ISO-TP against
 # that ECU (ADR-0040, SocketCanRequestTest), and against the test car's
 # recording as the ECU, its replies broken at the ISO-TP level
-# (vcan_recording_ecu.h, ADR-0041 section 4, SocketCanFaultTest); it is in
+# (vcan_recording_ecu.h, ADR-0041, SocketCanFaultTest); it is in
 # parts by theme (test_vcan_requests_*.cpp, helpers in
 # test_vcan_requests_support.h).
 # test_vcan_isotp.cpp: core's ISO-TP against the kernel's
 # (IsoTpConformanceTest).
 # test_vcan_talk.cpp: a request longer than a frame through a requesting
-# session, to the kernel's ISO-TP and the simulated ECU's (ADR-0066
-# section 2.4, SocketCanTalkTest).
+# session, to the kernel's ISO-TP and the simulated ECU's (ADR-0066,
+# SocketCanTalkTest).
 # test_vcan_turns.cpp: two ECUs' requests overlapping, so a busy ECU's
 # pace doesn't wait on another's (SocketCanTurnsTest).
 # test_vcan_conversation.cpp: a plugin's module bound to a session,
@@ -380,7 +380,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME GoldenTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py selftest)
     # recording_compare.py, golden.py's like for recording folders
-    # (ADR-0049 section 9): what a run changes left out
+    # (ADR-0049): what a run changes left out
     add_test(NAME RecordingCompareTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/recording_compare.py selftest)
     add_test(NAME AbiReportTest.SelfTest
@@ -426,18 +426,18 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME FileLengthTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/filelength_check.py selftest)
     set_tests_properties(FileLengthTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    # packaging/sbom.py, the release's SBOM (ADR-0035 section 5)
+    # packaging/sbom.py, the release's SBOM (ADR-0035)
     add_test(NAME SbomTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packaging/sbom.py selftest)
     # scripts/vendored_check.py: third_party/wamr against its committed hashes, no network
     add_test(NAME VendoredTest.WamrIsItsListedBytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
     add_test(NAME RulesCheckTest.TreeObeysTheRules COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
     set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 300)
-    # packaging/python/make_wheel.py, the havne wheel (ADR-0053 section 6):
+    # packaging/python/make_wheel.py, the havne wheel (ADR-0053):
     # made-up PE, ELF and Mach-O files and a made-up package
     add_test(NAME WheelTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/packaging/python/make_wheel.py selftest)
-    # scripts/vpic_wmi.py, the VIN table's generator (ADR-0043 section 2)
+    # scripts/vpic_wmi.py, the VIN table's generator (ADR-0043)
     add_test(NAME VpicWmiTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/vpic_wmi.py --selftest)
     # scripts/dtc_titles.py, the trouble-code titles' generator (ADR-0044)
@@ -666,7 +666,7 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_recording_changed.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ACutRecordingEndsTheStream PROPERTIES TIMEOUT 30)
-        # A field past every reply is named on an absent line (ADR-0039 section 6)
+        # A field past every reply is named on an absent line (ADR-0039)
         add_test(NAME CliReplayTest.AnAbsentFieldIsNamed
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_absent.py
                     $<TARGET_FILE:havne-cli>)
@@ -715,7 +715,7 @@ if(TARGET havne-cli)
             set_tests_properties(CliSessionRunTest.TheStreamNamesEachModulesSession
                 PROPERTIES TIMEOUT 60)
             # The vehicle line comes once the VIN is in, the rest of the
-            # identification still out (ADR-0027 section 3)
+            # identification still out (ADR-0027)
             add_test(NAME CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
                         vehicle $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
@@ -757,13 +757,13 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json
                     ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set_tests_properties(CliPathTest.ANonAsciiPathWorks PROPERTIES TIMEOUT 120)
-        # A last row cut short is left out and counted (ADR-0049 section 7)
+        # A last row cut short is left out and counted (ADR-0049)
         add_test(NAME CliReplayTest.ATornLastRowIsLeftOut
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
-        # A recording's conditions.json a replay can't take (ADR-0063
-        # section 8): changed, removed, refused by the loader, or the
+        # A recording's conditions.json a replay can't take (ADR-0063):
+        # changed, removed, refused by the loader, or the
         # recording unopened; each said on stderr, the replay judging none
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
@@ -783,8 +783,8 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             PROPERTIES TIMEOUT 200 COST 70)
-        # A replay reads with its recording's own signals.json (ADR-0051
-        # section 4): no --signals, the copy's values; its hash broken, raw
+        # A replay reads with its recording's own signals.json (ADR-0051):
+        # no --signals, the copy's values; its hash broken, raw
         add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}"
@@ -826,7 +826,7 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             PROPERTIES TIMEOUT 120)
-        # The host kept awake (ADR-0033's appendix): a live session's line
+        # The host kept awake (ADR-0033): a live session's line
         # says so, --allow-sleep doesn't hold, the mock has no key
         add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
@@ -1181,7 +1181,7 @@ if(TARGET havne-cli)
         set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         # Every plugin in the repository with its fixtures answered by the
-        # simulated ECU on vcan0 and decoded back (ADR-0052 section 8), and
+        # simulated ECU on vcan0 and decoded back (ADR-0052), and
         # a test plugin giving one signal a value in each of two files;
         # skipped without vcan0 unless ECUIO_VCAN_REQUIRED, and serial, as
         # test_vcan is: the simulated ECU answers 0x7E0 for the whole bus
@@ -1194,7 +1194,7 @@ if(TARGET havne-cli)
             set_tests_properties(CliPluginRunTest.EveryPluginsFixturesPass
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
             # python/examples/isotp_fuzz.py against havne-cli's sim on
-            # vcan0 (ADR-0053's appendix "the examples as built"): outside
+            # vcan0 (ADR-0053): outside
             # pytest, so the sanitizer tree runs it on its ASan havne-cli
             add_test(NAME ExampleTest.isotp_fuzz_cli
                 COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/example_isotp_fuzz.py
@@ -1202,7 +1202,7 @@ if(TARGET havne-cli)
             set_tests_properties(ExampleTest.isotp_fuzz_cli
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0 LABELS "python")
         endif()
-        # An OBDb signal set, synthetic (ADR-0051 section 7): imported for a
+        # An OBDb signal set, synthetic (ADR-0051): imported for a
         # model year, its notes and the file written whole, beside nothing
         # else, against committed ones; an --out that can't be written
         # writes nothing and names no path; other writers' partials of the
@@ -1222,7 +1222,7 @@ if(TARGET havne-cli)
             --exit 3
             -- $<TARGET_FILE:havne-cli> signals import obdb ${_cli_signals}/extras.json
                --out never-written.json)
-        # A packed plugin made and changed (ADR-0064 Q9): plugins wrap, put
+        # A packed plugin made and changed (ADR-0064): plugins wrap, put
         # and drop and signals import obdb --plugin, each command's lines
         # and package against committed ones; each refusal's words, with
         # nothing left; each variant's license in plugins check, an OBDb
@@ -1317,8 +1317,8 @@ if(TARGET havne-cli)
             view-frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view
                ${CMAKE_CURRENT_BINARY_DIR}/never-there --frames)
-        # A signal named by its key or by a name one signal has (ADR-0065
-        # section 9): view and export on a recording with two signals of
+        # A signal named by its key or by a name one signal has (ADR-0065):
+        # view and export on a recording with two signals of
         # one name, log on the mock
         add_test(NAME CliKeysRunTest.ViewAndExportTakeAKeyOrANameOneSignalHas
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py recording
@@ -1608,7 +1608,7 @@ if(TARGET havne-cli)
         "unexpected '--wmi'")
     app_cli_usage(SimSignalsWithoutAFileIsUsage "sim|mock://sim|--on|vcan0|--signals")
     set(_usage_example ${CMAKE_SOURCE_DIR}/plugins/example-sim)
-    # plugins terms and consent (ADR-0066's appendix of 2026-11-23)
+    # plugins terms and consent (ADR-0066)
     set(_talker3 ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/talker3.json)
     app_cli_usage(PluginsTermsAnOptionIsUsage "plugins|terms|${_talker3}|--fast")
     app_cli_usage_says(PluginsConsentGiveWithoutAValueIsUsage
@@ -1628,7 +1628,7 @@ if(TARGET havne-cli)
         "plugins|consent|--give|0000" "plugins consent takes")
     app_cli_usage_says(PluginsConsentTwoFormsIsUsage
         "plugins|consent|--list|--withdraw|talker3" "plugins consent takes")
-    # stream --unlock (ADR-0066 section 2.3): each bad form before a connect
+    # stream --unlock (ADR-0066): each bad form before a connect
     set(_talker3_run "stream|mock://x?profile=plugin.talker3.base|--plugin|${_talker3}")
     app_cli_usage_says(StreamUnlockWithoutAValueIsUsage
         "${_talker3_run}|--unlock" "--unlock takes <ecu>:<level>")
@@ -1804,8 +1804,8 @@ if(TARGET havne-cli)
     app_cli_usage(ImportWithoutCandumpIsUsage "import|bus.log|rec")
     # health (ADR-0054): refused before a session opens or a file is read
     app_cli_usage(HealthWithoutAFileIsUsage "health|mock://x")
-    # A connect held past the CLI's deadline ends it (ADR-0031's appendix
-    # of 2026-11-01): the fake DLL holds PassThruOpen longer than the
+    # A connect held past the CLI's deadline ends it (ADR-0031):
+    # the fake DLL holds PassThruOpen longer than the
     # deadline
     if(WIN32)
         add_test(NAME CliConnectTest.AConnectPastItsDeadlineEnds
@@ -1864,7 +1864,7 @@ target_link_libraries(test_c_abi PRIVATE
 add_test(NAME c_abi COMMAND test_c_abi)
 set_tests_properties(c_abi PROPERTIES LABELS "abi")
 
-# The structs and calls of a set made of several files (ADR-0065 section
+# The structs and calls of a set made of several files (ADR-0065
 # 9), in a translation unit of their own: test_c_abi.c is held to its
 # length. Built as test_c_abi is, against the archive and the shared core.
 add_executable(test_c_abi_merge test_c_abi_merge.c)
@@ -1878,7 +1878,7 @@ target_link_libraries(test_c_abi_merge PRIVATE ecuio-core)
 add_test(NAME c_abi_merge COMMAND test_c_abi_merge)
 set_tests_properties(c_abi_merge PROPERTIES LABELS "abi")
 
-# The shared core (HAVNE_SHARED_CORE, ADR-0053's appendix "the shared
+# The shared core (HAVNE_SHARED_CORE, ADR-0053 "the shared
 # core as built"): test_c_abi.c again, linked against the library rather
 # than the archive, so each call resolves through its export table
 # (internal.h's hooks left out: ECUIO_C_ABI_SHARED); and ExportsTest
@@ -2072,7 +2072,7 @@ add_test(NAME RequiredTest.ThePythonTestsAreRegistered
 set_tests_properties(RequiredTest.ThePythonTestsAreRegistered PROPERTIES
     SKIP_REGULAR_EXPRESSION "skipped:" LABELS "python")
 
-# Core's USDT probes (ADR-0034 section 4) in each binary that links core and
+# Core's USDT probes (ADR-0034) in each binary that links core and
 # ships or runs here: their ELF notes, which is all a tracer reads.
 # Only where core was built with them (Linux with <sys/sdt.h>).
 if(ECUIO_HAVE_SDT)
@@ -2651,7 +2651,7 @@ if(WIN32)
 endif()
 
 # Reply timing against the fakes' ECU through each transport this
-# platform has (ADR-0042 section 4), a measurement for docs/performance.md;
+# platform has (ADR-0042), a measurement for docs/performance.md;
 # built with the tests, never run by ctest
 find_package(Threads REQUIRED)
 # The request engine on a simulated clock (tests/pacing_bench.h):

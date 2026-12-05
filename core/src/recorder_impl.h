@@ -1,6 +1,6 @@
 // File/layer: core/src/recorder_impl.h | internal, C++17, Qt-free; the
-//             recorder's class and the records its files share (ADR-0049
-//             sections 1 to 4, armed too: ADR-0063)
+//             recorder's class and the records its files share (ADR-0049,
+//             armed too: ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -329,7 +329,7 @@ struct ecuio_recorder {
     mutable std::mutex folder_m;
     std::string published;
 
-    /* An armed recorder (ADR-0063 section 7). armed, root and label_tail
+    /* An armed recorder (ADR-0063). armed, root and label_tail
      * are set at open; the pieces of a window's header, the copies and
      * the states at attach, before attached is stored; the rest is the
      * writer's. */
@@ -443,7 +443,7 @@ struct ecuio_recorder {
 
     void write_outs();
 
-    /* ---- The armed writer (ADR-0063 section 7) ----
+    /* ---- The armed writer (ADR-0063) ----
      * The scan reads each record ahead of the tail and keeps the windows
      * its events make; the tail then writes a record inside a window, and
      * lets one go only once no event yet unread can reach back to it:

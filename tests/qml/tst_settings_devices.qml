@@ -462,7 +462,7 @@ SettingsKit {
         verify(!result.visible)
     }
 
-    // ADR-0027 section 1: every change to the list is made in the section, a
+    // ADR-0027: every change to the list is made in the section, a
     // label typed or left to its default
     function test_theVehicleSectionMakesNamesAndForgetsVehicles() {
         let page = createPage()
@@ -553,7 +553,7 @@ SettingsKit {
 
     // ---- The one store's list and Import (ADR-0064) ----
 
-    // The drive view's settings (ADR-0059 section 9), a phone's: stored at
+    // The drive view's settings (ADR-0059), a phone's: stored at
     // once and read back, each value one segment
     function test_theDriveViewsSettingsRoundTrip_data() {
         return [{ tag: "2 s", ms: 2000 }, { tag: "4 s", ms: 4000 },

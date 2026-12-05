@@ -51,7 +51,7 @@ void SessionBridge::pollChannelIdentity()
         if (ecuio_session_get_channel_identity(m_session, c, &s) != ECUIO_OK) {
             continue;
         }
-        // The vehicle is the first channel's ECU's VIN (ADR-0027 section 3);
+        // The vehicle is the first channel's ECU's VIN (ADR-0027);
         // a recovery's re-asks settle on the same one and say nothing
         if (c == 0 && (s.flags & ECUIO_IDENTITY_VIN) != 0) {
             takeVin(s);
@@ -279,7 +279,7 @@ QString SessionBridge::saveClearFile(const QByteArray& text)
         return refuse(QStringLiteral("no Documents folder"));
     }
     // The picked vehicle names an adapter's file only, as a recording's
-    // folder (ADR-0027 section 1)
+    // folder (ADR-0027)
     const bool adapter = m_currentUri.startsWith(QStringLiteral("j2534://"),
                                                  Qt::CaseInsensitive) ||
                          m_currentUri.startsWith(QStringLiteral("elm327://"),

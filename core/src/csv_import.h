@@ -1,5 +1,5 @@
 // File/layer: core/src/csv_import.h | C++17, Qt-free; another logger's CSV
-//             as a recording's values (ADR-0054 section 5)
+//             as a recording's values (ADR-0054)
 // Testing: UNIT: CsvImportTest (test_core); FUZZ: fuzz_csv_import
 //
 // The CSV import's rules, apart from the files: the column map (JSON,

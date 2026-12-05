@@ -2,7 +2,7 @@
 //             platform; pure: no clock, no file, no bus
 // Testing: UNIT: SecurityAccessTest (test_obd2)
 //
-// One module's security-access attempts (ADR-0066 section 2.3): which
+// One module's security-access attempts (ADR-0066): which
 // level is asked, what each end of a seed and of a key counts, and how
 // long the module is left alone after a failure. It sends nothing and
 // reads no clock: the conversation tells it each step with the session's

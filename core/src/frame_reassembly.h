@@ -1,6 +1,6 @@
 // File/layer: core/src/frame_reassembly.h | internal, C++17, Qt-free; ISO-TP
 //             messages from frames as they crossed the bus, each with the
-//             frames that carried it (ADR-0054 section 1)
+//             frames that carried it (ADR-0054)
 // Testing: UNIT: ExportTest, ScrubFramesTest (test_core)
 //
 // What a scrubbed export reassembles before it classifies: ecuio_export

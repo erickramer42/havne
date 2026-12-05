@@ -6,7 +6,7 @@
 // cycle, so the supported-PID walk lists what it answers and each tick
 // hands on a reply for each of the set's PIDs among them, as a requesting
 // transport hands on an ECU's replies. A PID the ECU lacks is left out by
-// its bitmaps, so core lists its signals as not sent (ADR-0039 section 6).
+// its bitmaps, so core lists its signals as not sent (ADR-0039).
 // Each other ECU the set declares answers the walk with bitmaps that list
 // no data PID, so its Service 01 signals are not sent either.
 

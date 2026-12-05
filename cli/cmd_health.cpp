@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_health.cpp | havne-cli, health (ADR-0054's appendix "the health
+// File/layer: cli/cmd_health.cpp | havne-cli, health (ADR-0054 "the health
 //             report as built")
 // Testing: UNIT: CliHealthRunTest, CliTransferRunTest, CliUsageTest (ctest);
 //          CliHealthTest (test_cli)
@@ -23,7 +23,7 @@ namespace cmd {
 
 namespace {
 
-// ---- health (ADR-0054's appendix "the health report as built") ----
+// ---- health (ADR-0054) ----
 
 // Microseconds since 1970 UTC: the report's time, the CLI's to give
 uint64_t utc_now_us()

@@ -128,7 +128,7 @@ TestCase {
                  profile: r.ok ? r.profiles[0] : "" }
     }
 
-    // ---- The renderer (ADR-0057 sections 3 and 4)
+    // ---- The renderer (ADR-0057)
 
     // A document of the built-in page and `n - 1` more like it
     function pagesDoc(n) {

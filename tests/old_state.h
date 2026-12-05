@@ -2,7 +2,7 @@
 // Testing: BRIDGE: BridgeTest.OneStoreMigration*, .OneStoreRemoval* (test_bridge)
 //
 // An older Havne's settings folder as the move of the signal files finds
-// it (ADR-0064 Q6), for the cases of the move and of the removal of the
+// it (ADR-0064), for the cases of the move and of the removal of the
 // earlier version's data: OldState stages the folder, and the helpers
 // read what a start leaves.
 

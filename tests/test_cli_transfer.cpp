@@ -55,7 +55,7 @@ TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
     EXPECT_EQ(plain.options.layout, 0u);
     EXPECT_EQ(plain.options.columns_utf8, nullptr);
 
-    /* The CSV's shape (ADR-0056 section 5): wide by default, its rows,
+    /* The CSV's shape (ADR-0056): wide by default, its rows,
      * units and columns; long with none of them */
     Args c({"havne-cli", "export", "rec", "out.csv", "--format", "csv",
             "--rows", "250", "--units", "imperial", "--signal", "RPM",

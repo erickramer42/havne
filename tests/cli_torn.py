@@ -1,7 +1,7 @@
 # File/layer: tests/cli_torn.py | test-only, Python 3.8+
 # Testing: HARNESS (ctest CliReplayTest.ATornLastRowIsLeftOut): havne-cli
 #          stream of a recording whose last row has no newline (a write
-#          cut short, ADR-0049 section 7) plays the rows before it and
+#          cut short, ADR-0049) plays the rows before it and
 #          says so in the session line's replay object (rows_torn)
 #
 #   python tests/cli_torn.py <havne-cli>

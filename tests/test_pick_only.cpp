@@ -1,6 +1,6 @@
 // File/layer: tests/test_pick_only.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: PickOnlyTest (a session whose set derives more requests
-//          than a rotation holds, ADR-0065 sections 2, 3 and 8: the table
+//          than a rotation holds, ADR-0065: the table
 //          attach builds, the focus and the conditions through it, the
 //          rotation's refusals, the timing rows published); ReplyTimingTest
 //          (a scan-only session's timing, ADR-0042)
@@ -154,7 +154,7 @@ ecuio_status_t attach(ecuio_session_t* s, const std::string& list)
 } // namespace
 
 /* On a session that asks only its picks an attached condition's signals
- * are asked with no focus (ADR-0065 section 8), count in a focus's
+ * are asked with no focus (ADR-0065), count in a focus's
  * rotation, and are refused, with nothing changed, when they would take
  * the rotation past its most */
 TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)

@@ -669,7 +669,7 @@ PhoneKit {
         verify(title.visible)
     }
 
-    // A log from the header (ADR-0056 section 1): Start log while
+    // A log from the header (ADR-0056): Start log while
     // connected, then Stop log and the readout in Mark's and Disconnect's
     // place, fitting a phone; Stop log opens the folder in the viewer
     // A log records the ticked rows, text rows among them: a session whose
@@ -685,7 +685,7 @@ PhoneKit {
         tryVerify(() => start.enabled, 2000, "the ticked text row is a log's")
     }
 
-    // The armed recorder's button (ADR-0063 section 7): off with its reason
+    // The armed recorder's button (ADR-0063): off with its reason
     // while no condition records, "Armed" while it waits, "Recording
     // (window N)" in a window, Mark only in a window; it fits at 384 and 320 px
     function armedConditions(bound) {

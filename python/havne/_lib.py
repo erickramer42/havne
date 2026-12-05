@@ -2,7 +2,7 @@
 # Testing: PythonTest.test_version, and every PythonTest through it
 #
 # Finds core's shared library, loads it, binds its declarations and checks
-# its version (ADR-0053 sections 2a, 3 and 6, and its appendix "the havne
+# its version (ADR-0053, and its appendix "the havne
 # package as built").
 #
 # Where it looks, in order, and nowhere else, so an older core elsewhere on

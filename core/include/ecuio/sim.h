@@ -271,7 +271,7 @@ ecuio_status_t ecuio_sim_create(const char* uri, const char* ifname,
  *   NULL checks.
  * - ECUIO_SIM_ALLOW_DESK_BUS: a real CAN controller is taken when it is
  *   up, not listen-only and error-active, at the rate it is up at, with
- *   or without one-shot mode (ADR-0046's appendix "the desk bus"); else
+ *   or without one-shot mode (ADR-0046); else
  *   ECUIO_ERR_LOAD_FAILED with the ip link commands that would change
  *   it. Only for a bus with no car on it: on a car's, the simulated ECU
  *   would answer for its engine ECU until that ECU's first reply.

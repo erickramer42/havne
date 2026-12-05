@@ -34,7 +34,7 @@
 
 namespace {
 
-// The recorder's cost to the worker (ADR-0049 section 9), measured on
+// The recorder's cost to the worker (ADR-0049), measured on
 // core's own session, since the bridge keeps its own recorder: the
 // fixture replayed under obd2 by core's worker to a frame callback that
 // counts and a values callback that does nothing, as the bridge's.
@@ -49,7 +49,7 @@ namespace {
 // regressions. Then one recorded pass at full speed and one at 100x must
 // put every frame and value in the files, none dropped
 constexpr int kRecordRounds = 5;
-constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049 section 9's 10%
+constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049's 10%
 constexpr double kMaxRecordedNs = 75.0; // dev: 42 to 47, Windows and Linux
 
 struct CoreRun {
@@ -233,7 +233,7 @@ bool recordTest()
     }
     const char* loop = "speed=max&loop=1";
     // The bridge's looping run first, recorded and not, alternated, on
-    // three cores (ADR-0049 section 9's 10%: the app's worker path)
+    // three cores (ADR-0049's 10%: the app's worker path)
     std::string pinnedBridge;
     const bool heldBridge = pinToCores(3, &pinnedBridge);
     std::vector<double> bridgePlain, bridgeRecorded;

@@ -2,7 +2,7 @@
 // Testing: HARNESS: J2534ModulesTest (test_j2534_health); Cross-arch
 //
 // Each module's FLOW_CONTROL filter follows its state on the fake DLL,
-// through the surrogate (ADR-0065 step 5): a filter for each module open
+// through the surrogate (ADR-0065): a filter for each module open
 // or closing, stopped once it has closed, at most J2534's 10 with one
 // kept back for a visit. The fake publishes the filters it holds now and
 // the most at once; ECUIO_FAKE_FILTER_MAX makes it refuse a start as an

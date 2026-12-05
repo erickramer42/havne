@@ -1,6 +1,6 @@
 # File/layer: tests/cli_obdb_import.py | test-only, Python 3.8+, no packages
 # Testing: HARNESS (ctest CliObdbImportTest.*): havne-cli signals import
-#          obdb (ADR-0051 section 7) from outside the process
+#          obdb (ADR-0051) from outside the process
 #
 #   python tests/cli_obdb_import.py convert <havne-cli> <OBDb set> <golden.jsonl> <golden.json> [--update]
 #   python tests/cli_obdb_import.py unwritable <havne-cli> <OBDb set>

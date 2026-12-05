@@ -3,7 +3,7 @@
 
 #include "test_condition_session_support.h"
 
-/* ---- Link terms (ADR-0063 step 6) ---- */
+/* ---- Link terms (ADR-0063) ---- */
 
 namespace {
 

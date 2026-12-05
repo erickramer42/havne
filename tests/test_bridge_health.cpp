@@ -30,7 +30,7 @@
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
-// ---- The health report, Diagnostics' Save report (ADR-0054's appendix
+// ---- The health report, Diagnostics' Save report (ADR-0054
 // "the health report as built") ----------------------------------------
 
 /* The temporary folder core writes the report in: TMP, TEMP and TMPDIR

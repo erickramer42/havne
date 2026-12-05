@@ -22,7 +22,7 @@
 #include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
-// ---- An OBDb set imported in the app (ADR-0051's appendix of 2026-11-06)
+// ---- An OBDb set imported in the app (ADR-0051)
 namespace {
 
 QByteArray obdbFixture()

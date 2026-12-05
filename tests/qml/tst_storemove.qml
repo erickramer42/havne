@@ -1,6 +1,6 @@
 // File/layer: tests/qml/tst_storemove.qml | Qt Quick Test, QML tier
 // Testing: QML: QmlTest.storemove (test_qml)
-// The app on an earlier version's folder after the move into the plugin store (ADR-0064 Q6). For this file test_qml stages that folder before the bridge is made (the vehicle book corpus's two-vehicles case, its signal files by their hashes, the saved addresses and the example plugin) and runs the move as main() does, since the store's mark of a finished move is read once
+// The app on an earlier version's folder after the move into the plugin store (ADR-0064). For this file test_qml stages that folder before the bridge is made (the vehicle book corpus's two-vehicles case, its signal files by their hashes, the saved addresses and the example plugin) and runs the move as main() does, since the store's mark of a finished move is read once
 
 import QtCore
 import QtQuick

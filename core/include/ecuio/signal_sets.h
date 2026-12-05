@@ -19,7 +19,7 @@ extern "C" {
 #define ECUIO_MOCK_SIG_LAMBDA_ID   10001
 #define ECUIO_MOCK_SIG_MAP_ID      11001
 #define ECUIO_MOCK_SIG_BARO_ID     12001
-/* Computed from the two above, MAP minus baro (ADR-0051 section 5) */
+/* Computed from the two above, MAP minus baro (ADR-0051) */
 #define ECUIO_MOCK_SIG_BOOST_ID    13001
 /* The battery or alternator voltage; the obd2 set's 7008 under the same name */
 #define ECUIO_MOCK_SIG_BATTERY_V_ID 14001
@@ -48,10 +48,10 @@ extern "C" {
 #define ECUIO_OBD2_SIG_BATTERY_V_ID    7008
 #define ECUIO_OBD2_SIG_MAF_ID          7009
 #define ECUIO_OBD2_SIG_OIL_TEMP_ID     7010
-/* Computed from PIDs 0B and 33, MAP minus baro (ADR-0051 section 5); the mock's
+/* Computed from PIDs 0B and 33, MAP minus baro (ADR-0051); the mock's
  * 13001 under the same name */
 #define ECUIO_OBD2_SIG_BOOST_ID        7011
-/* Every other field of J1979's Service 01 table (ADR-0039 section 4): the PID,
+/* Every other field of J1979's Service 01 table (ADR-0039): the PID,
  * and the field's place among the PID's fields from 0, so 11000 to
  * 13047. The ten above keep their IDs. */
 #define ECUIO_OBD2_PID_SIG_ID(pid, field)                                      \

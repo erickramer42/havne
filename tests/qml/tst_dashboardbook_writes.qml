@@ -382,7 +382,7 @@ DashboardBookKit {
         }
     }
 
-    // ---- Copy and paste (ADR-0057's appendix, section 5)
+    // ---- Copy and paste (ADR-0057)
 
     function test_copyCellGivesACellOfItsOwn() {
         const d = book()
@@ -505,7 +505,7 @@ DashboardBookKit {
         compare([boxes[2].x, boxes[2].y], [0, 2], "wrapped past the blank")
     }
 
-    // The joined panel's lines (ADR-0057's appendix, section 3). The same
+    // The joined panel's lines (ADR-0057). The same
     // four columns throughout; a cell's kind is all that matters to a line
     function test_seams_data() {
         const c = (w, h) => ({ w: w, h: h })

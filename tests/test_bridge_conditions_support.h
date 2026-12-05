@@ -37,7 +37,7 @@
 #include "bridge_support.h"
 
 // ---------------------------------------------------------------------------
-// The conditions (ADR-0063 section 9): the app's saved set
+// The conditions (ADR-0063): the app's saved set
 // (app/conditionstore.h), its rows (app/conditionmodel.h) and the bridge's
 // attach, callback and tick. The mock's first 15 s are its KeyOn (0 rpm),
 // so a condition true there fires at the first frame and stays ON.

@@ -596,6 +596,6 @@ SettingsKit {
         compare(storedVehicles.value("book"), later, "the stored book is as it was")
     }
 
-    // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
+    // ---- An OBDb set imported (ADR-0051, ADR-0064) ----
 
 }

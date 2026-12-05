@@ -259,8 +259,8 @@ TestCase {
                 "a list that isn't one costs no entry")
     }
 
-    // The variants a VIN matched, kept on its vehicle (ADR-0052's appendix
-    // of 2026-11-13): none in an entry stored before them; anything but a
+    // The variants a VIN matched, kept on its vehicle (ADR-0052):
+    // none in an entry stored before them; anything but a
     // list of text leaves that entry out; set on the picked vehicle alone;
     // gone with Forget VIN (they came from it) and from Duplicate (which
     // leaves the VIN key); a removed plugin's profiles leave every vehicle,
@@ -295,7 +295,7 @@ TestCase {
         compare(VehicleBook.find(d, "v1").vinMatches, [simBase, sim2019], "its argument unchanged")
     }
 
-    // A vehicle's baseline recording (ADR-0049's appendix of 2026-11-06):
+    // A vehicle's baseline recording (ADR-0049):
     // the picked vehicle's set and cleared, the others' left; Duplicate
     // doesn't copy it (a recording of that car)
     function test_aVehiclesBaseline() {
@@ -364,7 +364,7 @@ TestCase {
                 "none picked: nothing to copy")
     }
 
-    // ADR-0027 section 5's trap: an entry rebuilt from the fields it knew
+    // ADR-0027's trap: an entry rebuilt from the fields it knew
     // would drop the rest at the next change
     function test_everyChangeKeepsWhatAnEntryHolds_data() {
         return [
@@ -483,7 +483,7 @@ TestCase {
         compare(plotting.unplotted, ["RPM"])
     }
 
-    // ADR-0027 section 4, row by row
+    // ADR-0027, row by row
     function test_theVinKeySettlesTheVehicle() {
         let r = VehicleBook.recognize(book(), "key-a", "elm327://COM6")
         compare(r.outcome, "same")

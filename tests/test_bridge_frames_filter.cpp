@@ -679,7 +679,7 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
     }
 }
 
-// ---- Export CSV (ADR-0054's appendix "frames in memory") ----
+// ---- Export CSV (ADR-0054) ----
 
 // The VIN reply delivered whole, a value, another ECU's value, the
 // tester's own request, then a text signal's DID

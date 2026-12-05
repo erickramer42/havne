@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_file_format3.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalFileFormat3Test (test_signals)
 //
-// Signal-file format 3 (ADR-0065 section 9): a name that repeats, a
+// Signal-file format 3 (ADR-0065): a name that repeats, a
 // signal named as a base def read beside it, one address for one signal;
 // an ECU's name, which any format takes, and the module getter.
 

@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_merge_bounds.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals)
 //
-// ecuio_signal_file_merge's modules (ADR-0065 section 9: joined by their
+// ecuio_signal_file_merge's modules (ADR-0065: joined by their
 // IDs, renamed, left out), the base it may be given, the set's bounds and
 // the call's own refusals, each by its words.
 

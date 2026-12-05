@@ -1,6 +1,6 @@
 // File/layer: tests/test_recording_keys.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: RecordingKeysTest (test_core): a recording that keeps
-//          each signal under its key (format 4, ADR-0065 section 9): the
+//          each signal under its key (format 4, ADR-0065): the
 //          reader's signals and find, the frames open with a signal
 //          file, the CSV exports' key column and head cells, the folder
 //          copy, and the health report's values by key

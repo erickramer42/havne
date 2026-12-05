@@ -1,7 +1,7 @@
 // File/layer: tests/test_j2534_start_probe.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534ProbeTest (test_j2534_stream): the start's
 //          emissions probe on the fake DLL (request_probe.h, ADR-0065
-//          step 5's RANGE), its switch on for each case
+//          's RANGE), its switch on for each case
 
 #include "test_j2534_stream_support.h"
 #include "start_probe_seam.h"

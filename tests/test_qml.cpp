@@ -442,7 +442,7 @@ public:
 
     // A made-up logger's CSV (tests/fixtures/import/csv/<logger>) imported
     // by its column map into the recordings folder the page lists, as
-    // havne-cli import csv makes one (ADR-0054's appendix "the CSV import
+    // havne-cli import csv makes one (ADR-0054 "the CSV import
     // as built"), named name: the folder, "" when the import is refused
     Q_INVOKABLE QString importCsvFixture(const QString& logger,
                                          const QString& name)

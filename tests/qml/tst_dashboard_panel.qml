@@ -22,7 +22,7 @@ DashboardKit {
         verify(saved.ok, saved.words)
     }
 
-    // ---- The Night switch (ADR-0058 section 6)
+    // ---- The Night switch (ADR-0058)
 
     // The switch: one per page, at the end of the desktop's link state or
     // of the phone's tool row
@@ -91,8 +91,7 @@ DashboardKit {
         verify(!findChild(page, data.empty).active, "the other place is empty")
     }
 
-    // ---- The phone's tool row and joined panel (ADR-0057's appendix,
-    // section 3)
+    // ---- The phone's tool row and joined panel (ADR-0057)
 
     function test_thePhonesToolRow_data() {
         return [{ tag: "upright", short: false }, { tag: "on its side", short: true }]

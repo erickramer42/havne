@@ -8,7 +8,7 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the Add flow and the signal picker:
+// The Dashboard's edit mode (ADR-0057), the Add flow and the signal picker:
 // each control's write and what's stored
 DashEditKit {
     id: testCase

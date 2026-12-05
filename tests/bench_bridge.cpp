@@ -24,7 +24,7 @@
 // and dropped at the in-flight cap, values, and how long frames took to
 // reach the GUI thread and values the model. A one-pass run must account
 // for every frame and keep the recording's 1,261.25 rpm peak on the chart
-// (ADR-0005's appendix); the floors below are loose enough for a shared
+// (ADR-0005); the floors below are loose enough for a shared
 // CI runner, so a failure is a regression, not noise. Two ratios hold
 // whatever the runner's speed, since each compares the bench with
 // itself: core's decode at 1000 defs against 9 (the def index keeps it
@@ -38,7 +38,7 @@
 // writing every frame and value with no record dropped. Exit status 1 on
 // any failed check.
 //
-// --record measures the recorder (ADR-0049 section 9): the bridge's
+// --record measures the recorder (ADR-0049): the bridge's
 // looping run, recorded and unrecorded alternated on three physical
 // cores, held to the ADR's 10%; then core's own session on two, its
 // cost a frame bounded; then recorded passes checked whole
@@ -50,8 +50,8 @@
 // registry's request cap doesn't bound N.
 //
 // With --conditions typical|largest the load test's runs judge that set,
-// saved and attached through the bridge as the app's own (ADR-0063
-// section 3), so the worker's callback and the tick's are measured too:
+// saved and attached through the bridge as the app's own (ADR-0063),
+// so the worker's callback and the tick's are measured too:
 // scripts/bench_ab.py's load kind runs one tree with and without it.
 // Every run's settings folder is a scratch one, so a saved set of the
 // user's is never attached. It holds the plugin store too, so an A/B

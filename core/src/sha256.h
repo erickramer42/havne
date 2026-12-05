@@ -3,8 +3,8 @@
 // Testing: UNIT: Sha256Test (test_core): FIPS 180-4's examples, a
 //          million bytes, and a message fed in pieces
 //
-// SHA-256 (FIPS 180-4), for a recording's signals.json (ADR-0051
-// section 4): its hash on events.log's header says which bytes decoded
+// SHA-256 (FIPS 180-4), for a recording's signals.json (ADR-0051):
+// its hash on events.log's header says which bytes decoded
 // the recording, and a replay compares it with the folder's own copy
 // (app/bridge_recordings.cpp).
 

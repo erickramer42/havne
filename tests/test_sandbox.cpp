@@ -2,7 +2,7 @@
 // Testing: SandboxTest, Qt-free, every tree (build-win32's x86 core too)
 //
 // A module's and its instances' life in the sandbox a plugin's code runs
-// in (ADR-0066 section 2.2). Every module is built here by
+// in (ADR-0066). Every module is built here by
 // tests/wasm_builder.h, most of them hostile: an endless loop, a memory
 // that grows, a trap of each kind. The check's cases are test_wasm_check.cpp's, and what a budget
 // counts test_sandbox_budget.cpp's.

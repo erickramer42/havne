@@ -554,7 +554,7 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
                     .contains("  end  disconnected: "));
 }
 
-/* A log on a running session (ADR-0056 section 1): its own folder, the
+/* A log on a running session (ADR-0056): its own folder, the
  * plotted rows its focus line, a readout that counts the folder's bytes
  * and its time, Stop log's folder in logStopped as the user's; a second
  * log in the same session, which the session's end closes and reports

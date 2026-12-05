@@ -19,7 +19,7 @@ SettingsKit {
 
     // ---- The one store's list and Import (ADR-0064) ----
 
-    // ---- A connect from a list reads the vehicle's plugin (ADR-0064 Q5) ----
+    // ---- A connect from a list reads the vehicle's plugin (ADR-0064) ----
 
     // The rule: an address that names no profile takes the picked
     // vehicle's set where it is asked: a J2534 or ELM327 adapter (obd2
@@ -271,7 +271,7 @@ SettingsKit {
         compare(page.connectFromPart.connectProfileWords[uri], undefined)
     }
 
-    // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
+    // ---- An OBDb set imported (ADR-0051, ADR-0064) ----
 
     // One Import, an OBDb set: the report shows what converted, what
     // differs and what's left out, converted again when the year is

@@ -5,10 +5,10 @@
 
 /* Settings' recordings list: a recording replays under the profile it
  * was recorded with, so a tap leaves nothing to type */
-/* A sleep while connected (ADR-0033 section 6) is one activity line saying how
+/* A sleep while connected (ADR-0033) is one activity line saying how
  * long; a rise under a second, one before the connect, or one after the
  * disconnect says nothing. The line is never a note in the recording:
- * core writes its own asleep line (ADR-0049 section 2,
+ * core writes its own asleep line (ADR-0049,
  * RecorderTest.ASleepIsAnAsleepLineWithItsLength). No runner can sleep,
  * so the seam adds to the count the bridge's tick reads */
 TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
@@ -60,7 +60,7 @@ TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
 #ifdef _WIN32
 
 /* A log on a session that asks takes the minimum, and its line and its
- * header say so (ADR-0056 section 4) */
+ * header say so (ADR-0056) */
 TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
 {
     FakeHooks hooks;
@@ -107,8 +107,8 @@ TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A recording of a requesting session holds latency.csv (ADR-0042
- * section 3), which core writes (ADR-0049): its header is
+/* A recording of a requesting session holds latency.csv (ADR-0042),
+ * which core writes (ADR-0049): its header is
  * ECUIO_TIMING_COLUMNS, then the worker's final snapshot at the
  * teardown, a row per request on the engine's ECU, the intervals on the
  * fake's own clock (core's 10 s snapshots, RecorderTest); the activity
@@ -257,7 +257,7 @@ TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
 }
 
 // ---------------------------------------------------------------------------
-// Armed (ADR-0063 section 7, step 7e): the app's armed recorder, opened
+// Armed (ADR-0063): the app's armed recorder, opened
 // through the log's openRecorder with ECUIO_RECORD_ARMED. The mock's speed
 // reads 0 until its first pull, well past a slow runner's first seconds, so a
 // record condition on speed below 1 km/h is ON from the first frame (a window

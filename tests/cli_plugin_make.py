@@ -1,6 +1,6 @@
 # File/layer: tests/cli_plugin_make.py | test-only, Python 3.8+, no packages
 # Testing: HARNESS (ctest CliPluginMakeTest.*): havne-cli plugins wrap,
-#          put, drop and signals import obdb --plugin (ADR-0064 Q9) from
+#          put, drop and signals import obdb --plugin (ADR-0064) from
 #          outside the process
 #
 #   python tests/cli_plugin_make.py golden <havne-cli> <signals dir> <OBDb set> <golden dir> [--update]
@@ -14,7 +14,7 @@
 # "bytes" checked against the file written too) and the packages written
 # against <golden dir>/plugins/ byte for byte: a package's requires.core
 # is the least core that reads it, so the same input writes the same
-# bytes under any core (ADR-0064 Q1). A put of a file whose ECU the
+# bytes under any core (ADR-0064). A put of a file whose ECU the
 # plugin has at other addresses names the rename; an OBDb set imported
 # with no --year is the variant "base" with no match. --update rewrites
 # the goldens from the run.

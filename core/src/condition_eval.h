@@ -1,6 +1,5 @@
 // File/layer: core/src/condition_eval.h | internal, C++17, Qt-free; a
-//             set of conditions judged on a frame's values (ADR-0063
-//             sections 2 and 3)
+//             set of conditions judged on a frame's values (ADR-0063)
 // Testing: UNIT: ConditionEvalTest (test_signals), ConditionSessionTest
 //          (test_core); FUZZ: fuzz_condition_file
 //

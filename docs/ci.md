@@ -25,7 +25,7 @@ with every file a day newer, and fails when any `.exe` or `.dll` differs
 push to `build/**` or `main` that changes `CMakeLists.txt`, `packaging/windows`
 or the workflow, on demand, or called by another workflow (`release.yml`'s `repro` job, which `publish` needs), takes about 30
 minutes, and is not part of `ci.yml`'s run
-([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)). A manual run
+([ADR-0035](adr/releases.md)). A manual run
 leaves out the iOS simulator
 smoke unless asked: `-f ios_smoke=true` adds it to the whole run, and
 `-f smoke_only=true` runs it with `core-and-tests` alone.
@@ -336,12 +336,12 @@ contents.
 ### The C ABI check
 
 `scripts/abi-check.sh` holds the C ABI to its promises
-([ADR-0001](adr/0001-qt-free-core-c-abi.md)): the core at HEAD against
+([ADR-0001](adr/core.md)): the core at HEAD against
 the newest `vX.Y.Z` tag, or a tag, commit or source folder named as
 its argument. It runs on Linux, with libabigail (`abigail-tools` on
 Ubuntu): each tree's core-only build has its static archive linked
 into a shared object that exports what the shared core `ecuio` exports
-([ADR-0053](adr/0053-python-bindings.md)'s appendix), as an FFI
+([ADR-0053](adr/clients.md)), as an FFI
 consumer would load it: the functions the tree's public headers
 declare, listed by `scripts/ecuio_exports.py` (none that `internal.h`
 declares: core uses those across its own files and never installs

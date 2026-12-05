@@ -187,7 +187,7 @@
       "pattern": "^[^\\u0000]*$"
     },
     "displayText": {
-      "$comment": "The formula guard (ADR-0049 section 8): a recording's CSV can't hold text a spreadsheet would run as a formula",
+      "$comment": "The formula guard (ADR-0049): a recording's CSV can't hold text a spreadsheet would run as a formula",
       "type": "string",
       "pattern": "^(?![=+\\-@\\t\\r])[^\\u0000]*$"
     },

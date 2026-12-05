@@ -666,7 +666,7 @@ TEST(Elm327ProtocolTest, RequestsCarryTheCountDigitOnlyWhereOneReplyIsLikely)
     EXPECT_EQ(elm327_format_request(rpm, 2, 1, out, 7), 6u);
 }
 
-/* A pack's digit (ADR-0039 Appendix A) is the frames its reply carries:
+/* A pack's digit (ADR-0039) is the frames its reply carries:
  * one Single Frame up to 7 bytes, then a First Frame's 6 and 7 a
  * Consecutive Frame; none to a functional ID, for an unknown length or
  * past 15 frames; and the command holds six PIDs */
@@ -733,7 +733,7 @@ TEST(Elm327ProtocolTest, TheProtocolFollowsTheModeAndTheRate)
     EXPECT_EQ(elm327_protocol_for(false, 0), 0);
 }
 
-/* A WiFi adapter's address (ADR-0026's appendix "WiFi over TCP"): four
+/* A WiFi adapter's address (ADR-0026): four
  * octets, a colon and a port, nothing else; a serial port's name never
  * reads as one */
 TEST(Elm327TcpTest, AddressesAreADottedIpv4AndAPort)

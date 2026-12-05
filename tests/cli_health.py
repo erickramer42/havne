@@ -1,6 +1,6 @@
 # File/layer: tests/cli_health.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliHealthRunTest.*): havne-cli health (ADR-0054's
-#          appendix "the health report as built") from outside the process
+# Testing: HARNESS (ctest CliHealthRunTest.*): havne-cli health (ADR-0054)
+#          from outside the process
 #
 #   python tests/cli_health.py session <havne-cli>
 #   python tests/cli_health.py recording <havne-cli> <values-only recording>

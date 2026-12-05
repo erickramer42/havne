@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder_control.cpp | C++17, Qt-free; what a caller
-//             does to a recorder in flight (ADR-0049 sections 1 to 4)
+//             does to a recorder in flight (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);

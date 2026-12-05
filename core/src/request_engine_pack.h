@@ -1,7 +1,7 @@
 // File/layer: core/src/request_engine_pack.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// Packing (ADR-0039 Appendix A): what a pack carries, its reply and
+// Packing (ADR-0039): what a pack carries, its reply and
 // its failures.
 // C++17, Qt-free, no platform headers.
 // Testing: UNIT: RequestEngineTest (test_obd2)
@@ -206,7 +206,7 @@ inline ecuio_reply ecuio_engine_pack_reply(ecuio_request_engine* e,
 
 /* A pack's reply, for reply timing: each PID whose record came back is
  * answered, every PID refused by a refusal; a PID the reply left out
- * gets nothing that pass (ADR-0042 section 1) */
+ * gets nothing that pass (ADR-0042) */
 inline void ecuio_engine_time_pack(ecuio_request_engine* e, uint32_t c,
                                    ecuio_reply reply, const uint8_t* data,
                                    uint16_t len, int64_t now_us)

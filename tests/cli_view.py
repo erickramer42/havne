@@ -1,6 +1,6 @@
 # File/layer: tests/cli_view.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliViewRunTest.*): havne-cli view (ADR-0049
-#          section 5) from outside the process, on the two pulls in
+# Testing: HARNESS (ctest CliViewRunTest.*): havne-cli view (ADR-0049)
+#          from outside the process, on the two pulls in
 #          tests/fixtures/recording/
 #
 #   python tests/cli_view.py once <havne-cli> <pull-early> <pull-late>

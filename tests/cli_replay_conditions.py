@@ -1,7 +1,7 @@
 # File/layer: tests/cli_replay_conditions.py | test-only, Python 3.8+
 # Testing: HARNESS (ctest CliReplayTest.ACopyOfConditionsItCantTakeIsSaid):
 #          havne-cli stream of a recording whose conditions.json can't be
-#          taken (ADR-0063 section 8)
+#          taken (ADR-0063)
 #
 #   python tests/cli_replay_conditions.py <havne-cli> <fixtures/recording/conditions>
 #

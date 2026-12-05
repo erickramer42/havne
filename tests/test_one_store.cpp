@@ -1,7 +1,7 @@
 // File/layer: tests/test_one_store.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
-// The one store (ADR-0064 step 3, app/pluginstore.{h,cpp} and the
+// The one store (ADR-0064, app/pluginstore.{h,cpp} and the
 // bridge's calls over it): a signal file and an OBDb set wrapped into
 // plugins of the user's own, a package kept as it is, the store's index
 // (mine, importedFor, wrappedFrom) and what it does with a file it can't

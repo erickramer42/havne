@@ -19,7 +19,7 @@ class QBluetoothDeviceDiscoveryAgent;
 #endif
 
 // The phone's Bluetooth adapters for Settings, and the links core reads
-// them through (ADR-0028 section 2). The paired adapters come from Android's own
+// them through (ADR-0028). The paired adapters come from Android's own
 // list, a BLE adapter from a scan Settings starts; each row is
 // elm327://bt:<address> (classic, the SPP service) or elm327://ble:<address>.
 // Before a connect the bridge asks prepare(), which registers that

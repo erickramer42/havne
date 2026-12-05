@@ -2,7 +2,7 @@
 // Testing: BRIDGE: BridgeTest.OneStoreKeepsAPluginsPages, .OneStoreAPutKeepsThePages,
 //          .OneStoreAnUnknownPageIsEmpty (test_bridge)
 //
-// The Dashboard pages a plugin carries (ADR-0052's appendix on pages), as
+// The Dashboard pages a plugin carries (ADR-0052), as
 // the store lists them (plugins()' pages) and hands out their text
 // (pluginPageText): core's text, through an import, a later start, a put
 // and a drop.

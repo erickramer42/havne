@@ -4,7 +4,7 @@
 #include "test_bridge_replay_support.h"
 
 /* The list's URI connects as it stands, uds-generic's DIDs and all */
-// ---- What the product's earlier name left (ADR-0001's appendix of
+// ---- What the product's earlier name left (ADR-0001 of
 // 2026-10-28): its preferences copied once, its recordings read --------
 
 namespace {

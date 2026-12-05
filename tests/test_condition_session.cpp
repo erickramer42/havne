@@ -1,7 +1,7 @@
 // File/layer: tests/test_condition_session.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: ConditionSessionTest (test_core)
 //
-// Conditions attached to a session (ADR-0063 sections 3 and 6): the
+// Conditions attached to a session (ADR-0063): the
 // attach and its swap, the states, the callback's place after the values
 // callback, the pull queue's third kind, link terms. Most cases never
 // start the session and feed it frames through

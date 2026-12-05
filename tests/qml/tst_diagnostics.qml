@@ -203,7 +203,7 @@ TestCase {
         verify(shown()[1].indexOf("°F") > 0, shown()[1])
     }
 
-    // Save report (ADR-0054's appendix "the health report as built"):
+    // Save report (ADR-0054):
     // offered only while connected, text by the first filter over a file
     // that exists, JSON by the second, one log line each; the picked
     // vehicle's baseline named, by its start; a folder isn't a file, and

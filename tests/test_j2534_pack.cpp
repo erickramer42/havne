@@ -3,7 +3,7 @@
 // Testing: HARNESS: J2534PackTest (test_j2534_stream)
 //
 // Service 01 packs sized by their reply's CAN frames (?packframes=,
-// ADR-0039 Appendix A) through the surrogate and the fake vendor DLL:
+// ADR-0039) through the surrogate and the fake vendor DLL:
 // the adapter frames the reply, so the transport sends the same request
 // either way, and every reply the session delivers fits the limit.
 

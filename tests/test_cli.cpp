@@ -187,7 +187,7 @@ TEST(CliRingTest, ALineLongerThanTheRingIsDroppedEvenWhenWaiting)
     EXPECT_EQ(ring.dropped_frames(), 1u);
 }
 
-// A sleep is a rise of a second or more in one poll (ADR-0033 section 6), told
+// A sleep is a rise of a second or more in one poll (ADR-0033), told
 // once; smaller rises are taken in, so they never add up to a line
 /* Standard input's bytes in the pieces a read gives them: a line split
  * across reads is one line, CRLF and LF both end one, an empty line is
@@ -466,7 +466,7 @@ TEST(CliSessionTest, ALineIsWrittenOnEachChangeAndOnlyWithASession)
     EXPECT_TRUE(cli::session_due(s, seen));
 }
 
-/* devices' can line (ADR-0040 section 2): what a connect is judged on,
+/* devices' can line (ADR-0040): what a connect is judged on,
  * in ip link's words; the driver's modes null when the kernel doesn't
  * say; a vcan's state null and its modes empty */
 TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
@@ -599,7 +599,7 @@ TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
     const std::string none(n.data(), n.size());
     EXPECT_EQ(none.substr(none.size() - 12), ",\"vin\":null}");
 
-    /* ADR-0027 section 3: the vehicle line comes once core flags the VIN in,
+    /* ADR-0027: the vehicle line comes once core flags the VIN in,
      * the rest of the list still out, and once per new VIN */
     {
         ecuio_channel_identity_t vid{};

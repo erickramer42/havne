@@ -1,6 +1,6 @@
 // File/layer: app/qml/SettingsAlertEditor.qml | Qt6 Quick, UI layer
 // Testing: QML: QmlTest.alerts, QmlTest.phone* (test_qml)
-// One condition (ADR-0063 section 5): its name, up to four terms, its hold and its uses, saved through core's loader; the Alerts page's own page
+// One condition (ADR-0063): its name, up to four terms, its hold and its uses, saved through core's loader; the Alerts page's own page
 
 import QtQuick
 import QtQuick.Controls
@@ -495,7 +495,7 @@ ColumnLayout {
                     }
                 }
 
-                // The link's term: one of core's four words (ADR-0063 section 4)
+                // The link's term: one of core's four words (ADR-0063)
                 Flow {
                     visible: termCard.kind === "link"
                     Layout.fillWidth: true

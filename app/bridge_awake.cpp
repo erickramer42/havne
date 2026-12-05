@@ -1,7 +1,7 @@
 // File/layer: app/bridge_awake.cpp | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest's keep-awake cases (test_bridge)
 
-// Keep-awake (ADR-0033's appendix "the host kept awake while a session
+// Keep-awake (ADR-0033 "the host kept awake while a session
 // reads"): the connect thread takes the hold, so a take that waits on
 // Linux's buses never waits on the GUI thread; the GUI thread only
 // releases, which never waits. On Android the bridge never calls core:

@@ -425,8 +425,8 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
 #endif
 
 /* The list takes what the viewer opens, the rule recordingRow keeps: a
- * folder holding a signals.csv (a CSV import's values alone, ADR-0054's
- * appendix "the CSV import as built") or a frames.csv; each row says
+ * folder holding a signals.csv (a CSV import's values alone, ADR-0054)
+ * or a frames.csv; each row says
  * whether it has frames to replay */
 TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
 {
@@ -470,7 +470,7 @@ TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
             .isEmpty());
 }
 
-/* A vehicle's baseline (ADR-0049's appendix of 2026-11-06): one folder's
+/* A vehicle's baseline (ADR-0049): one folder's
  * row, its title and URI as the list gives them, its folder as stored,
  * while it holds a signals.csv or a frames.csv; nothing once it's gone */
 TEST(BridgeTest, ARecordingRowIsTheListsRowWhileItsFolderHoldsItsValues)

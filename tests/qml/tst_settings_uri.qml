@@ -407,7 +407,7 @@ SettingsKit {
     }
 
     // The phone's Bluetooth adapters join the list after the ports
-    // (ADR-0028 section 2): a paired classic one fills elm327://bt:<address>, a
+    // (ADR-0028): a paired classic one fills elm327://bt:<address>, a
     // BLE one elm327://ble:<address>, the query kept; the count names
     // them. The desktop lists none, so the test sets them
     function test_bluetoothRowsFillAStreamUri() {
@@ -446,8 +446,8 @@ SettingsKit {
         compare(list.itemAtIndex(1).border.width, 0)
     }
 
-    // A machine's CAN interfaces join the list after the ports (ADR-0032
-    // section 7): a row fills socketcan://<name>, and its line says why core
+    // A machine's CAN interfaces join the list after the ports (ADR-0032):
+    // a row fills socketcan://<name>, and its line says why core
     // would refuse it before a connect is tried. Only Linux lists any, so
     // the test sets them
     function test_canRowsFillASocketcanUri() {

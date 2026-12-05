@@ -348,7 +348,7 @@ def csv_export(cli, recording):
         inside = [r for r in want if 10.0 <= float(r[0]) <= 20.0]
         if cut["values"] != len(inside) or csv_rows(part)[1] != inside:
             raise SystemExit(f"FAIL  the range wrote {cut}")
-        # The wide layout, the default (ADR-0056 section 5): Time (ms)
+        # The wide layout, the default (ADR-0056): Time (ms)
         # then a column a number signal, each cell a number or empty,
         # the times whole ms ascending; a grid thins the sweeps; named
         # columns come in their order

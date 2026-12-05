@@ -15,7 +15,7 @@
 //
 // Knobs: tests/fake_elm327_knobs.h.
 //
-// AT MA monitors (ADR-0026's appendix "passive listening"): the
+// AT MA monitors (ADR-0026): the
 // messages bus() puts on the bus print, one ISO-TP frame a line, while
 // they pass the receive filter; any byte from the host stops it,
 // discarded, with STOPPED and the prompt. buffer_full() and

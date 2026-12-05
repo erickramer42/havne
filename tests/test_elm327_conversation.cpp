@@ -3,7 +3,7 @@
 // Testing: HARNESS: Elm327ConversationTest (test_elm327)
 //
 // A plugin's module bound to an ELM327 session behind the test door
-// (ADR-0066 section 2.4), end to end through the public calls against
+// (ADR-0066), end to end through the public calls against
 // the fake ELM327, whose engine ECU answers 27 as the simulated ECU does,
 // strict: the module's begin enters the extended session, the unlock
 // call's word asks the seed, the module's key is typed straight after

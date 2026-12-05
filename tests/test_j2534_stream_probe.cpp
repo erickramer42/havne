@@ -9,7 +9,7 @@
 namespace {
 
 /* ====================================================================
- * The probe (ADR-0015 section 4): the supported-PID walk before the rotation,
+ * The probe (ADR-0015): the supported-PID walk before the rotation,
  * and dropping only on explicit answers.
  * ==================================================================== */
 
@@ -68,7 +68,7 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
  * 0x00's, 0x5F in 0x40's, and 0xC3 lies past the chain's end. The ECU
  * answers nothing for an unsupported PID here (as J1979 lets it), so
  * without the walk those three would each wait out 100 ms every pass. */
-/* ADR-0039 Appendix A through the surrogate: once its PIDs have
+/* ADR-0039 through the surrogate: once its PIDs have
  * answered alone, a request carries several and the fake's ECU answers
  * each; ?pack=0 asks one PID per request; an ECU answering a pack for
  * its first PID alone, three in a row, ends packing on the channel */

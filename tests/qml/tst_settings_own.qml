@@ -13,7 +13,7 @@ SettingsKit {
 
     // ---- The one store's list and Import (ADR-0064) ----
 
-    // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
+    // ---- An OBDb set imported (ADR-0051, ADR-0064) ----
 
     // The Signals page's states on a phone (qml.md's density): at 384 x
     // 832 every button is a touch's size, and at 320 px, the narrowest

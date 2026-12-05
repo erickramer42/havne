@@ -1,4 +1,4 @@
-// File/layer: cli/layout_json.h | havne-cli, a layout file's JSON reader (ADR-0057's appendix on the layout file)
+// File/layer: cli/layout_json.h | havne-cli, a layout file's JSON reader (ADR-0057)
 // Testing: UNIT: CliLayoutTest (test_cli), the shared corpus tests/data/layouts
 
 #ifndef HAVNE_CLI_LAYOUT_JSON_H

@@ -9,7 +9,7 @@
 
 namespace {
 
-/* ADR-0056 section 2: a focus set before start narrows the rotation to
+/* ADR-0056: a focus set before start narrows the rotation to
  * the picked PIDs from the worker's first request, and a count of 0
  * brings the whole set back. The page keeps 16 writes: the second run's
  * are read after a reset of the page, where the first few may still be
@@ -68,7 +68,7 @@ TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0065 section 3: a session on a set that derives more requests than
+/* ADR-0065: a session on a set that derives more requests than
  * a rotation holds says so, writes nothing until a focus picks and stays
  * out of "not responding" meanwhile, then asks the picks alone; a pick
  * the ECU refuses still times the link out, and the timeout ends when
@@ -431,7 +431,7 @@ TEST_F(J2534AdoptionTest,
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
 }
 
-/* ADR-0051's appendix of 2026-11-10: a focus on obd2's computed Boost alone
+/* ADR-0051: a focus on obd2's computed Boost alone
  * asks its inputs, MAP and baro, and nothing else, and Boost computes from
  * the fake ECU's 35 kPa and 101 kPa */
 TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
@@ -487,7 +487,7 @@ TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
     EXPECT_EQ(seen.last.load(), 35.0 - 101.0);
 }
 
-/* ADR-0056 section 4 through the fake's write stamps: two picks with a
+/* ADR-0056 through the fake's write stamps: two picks with a
  * minimum time of 200 ms, the sweeps at least that far apart at their
  * median and each sweep's two requests together */
 TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)

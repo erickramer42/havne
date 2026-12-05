@@ -10,7 +10,7 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    // The viewer's Frames view (ADR-0049's appendix "frames read back"):
+    // The viewer's Frames view (ADR-0049):
     // the switch is there for a recording with frames, the table holds the
     // rows of the part in view, times on the viewer's axis, and a tap puts
     // the cursor at the row's time

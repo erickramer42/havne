@@ -1,7 +1,7 @@
 // File/layer: tests/test_j2534_car.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534CarTest (test_j2534_health); Cross-arch
 //
-// A car-sized session on the fake DLL (ADR-0065 section 10): 18 modules,
+// A car-sized session on the fake DLL (ADR-0065): 18 modules,
 // each a 29-bit ECU of the fake's module table, read through the
 // surrogate with the fake's filter gating on, so a module whose filter
 // the fake didn't keep never answers. The table holds more rows than a
@@ -124,7 +124,7 @@ protected:
 
 /* 18 modules on one channel's filters, with the fake dropping whatever
  * no filter it kept matches: live data holds J2534's budget of them open
- * (ADR-0065 step 5), the first in channel order, each answering its own
+ * (ADR-0065), the first in channel order, each answering its own
  * DID; the rest wait with no room and are asked nothing */
 TEST_F(J2534CarTest, EighteenModulesEachAnswerThroughTheSurrogate)
 {

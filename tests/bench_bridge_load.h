@@ -49,7 +49,7 @@ constexpr double kMaxDecodeRatio = 3.0;
 constexpr double kMinDecodingShare = 0.5;
 // The looping run recorded through core's recorder against the same run
 // not recorded, the best of three each (a runner's noise only slows a
-// run), or of six when the first three miss: ADR-0049 section 9's CI gate for a gross regression, a cost of a
+// run), or of six when the first three miss: ADR-0049's CI gate for a gross regression, a cost of a
 // microsecond or more a frame; the 10%, and the recorder's own
 // nanoseconds a frame, are judged on the dev machine by --record's
 // pinned runs. On a shared runner the share measures the runner as much

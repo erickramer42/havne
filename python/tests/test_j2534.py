@@ -4,7 +4,7 @@
 #
 # Under Python the running executable is python.exe, so core finds its
 # surrogate through ECUIO_SURROGATE_X64_EXE, or ECUIO_SURROGATE_EXE for
-# build-win32's x86 fake under a 32-bit Python (ADR-0053 section 3):
+# build-win32's x86 fake under a 32-bit Python (ADR-0053):
 # ctest sets the tree's one, as a wheel's package sets both from its own
 # folder. The fake's ECU answers obd2 (j2534's default profile) and its
 # identification.
@@ -45,7 +45,7 @@ def test_the_fake_dll_through_the_surrogate():
 
 
 def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
-    """ADR-0027 section 3: 09 02's answer is the VIN at once. The fake
+    """ADR-0027: 09 02's answer is the VIN at once. The fake
     holds every 0x22 request (7F 22 78, no answer), so the list's DIDs stay
     out about 5 s each while the VIN is read"""
     monkeypatch.setenv("ECUIO_FAKE_HELD_SERVICE", "22")

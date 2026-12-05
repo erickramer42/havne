@@ -3,7 +3,7 @@
 #          PythonTest.test_frames_read, PythonTest.test_recording_aids,
 #          PythonTest.test_conditions
 #
-# A recording read offline (ADR-0049 section 5, recording.h): its
+# A recording read offline (ADR-0049, recording.h): its
 # signals with their ranges, its markers, range queries, the value in
 # force at a time, and finding a threshold's crossing or a marker. Times
 # are the recording's host_us, microseconds from its start. import_csv and
@@ -11,11 +11,11 @@
 # (ADR-0054, ecuio_import_with), stopped by a cancel or a Ctrl+C with
 # nothing left made; guess_csv_map guesses a CSV's column map from its
 # header (ecuio_import_csv_guess), which import_csv uses without one.
-# read_frames reads its frames.csv back as recorded (ADR-0049's appendix
+# read_frames reads its frames.csv back as recorded (ADR-0049
 # "frames read back"). stats, step, role_signal and stretches are the
 # chart's span statistics and cursor step and ADR-0056's navigation aids.
 # conditions, condition_events and condition_set are the set of
-# conditions its session judged and their events (ADR-0063 section 8).
+# conditions its session judged and their events (ADR-0063).
 # stretches, find_threshold and find_marker take cancel=, as the imports do.
 
 import ctypes
@@ -36,7 +36,7 @@ Signal = namedtuple("Signal", "index name unit kind samples lowest highest first
                               "decimal_places group key")
 Signal.__doc__ = ("A recording's signal: kind 'number', 'text' or 'enum'; a number's range; "
                   "first_us and last_us None without samples; key what its values are kept "
-                  "under (ADR-0065 section 9), '' in a recording older than format 4")
+                  "under (ADR-0065), '' in a recording older than format 4")
 Marker = namedtuple("Marker", "host_us label")
 Column = namedtuple("Column", "lowest highest samples")
 Imported = namedtuple("Imported", "folder lines frames error_frames interfaces values "
@@ -448,7 +448,7 @@ def _guessed(path, time_unit):
 
 def guess_csv_map(path, time_unit=None):
     """The column map core guesses from the header of the CSV at path
-    (ADR-0054's appendix "a column map guessed from the header"), as a
+    (ADR-0054), as a
     GuessedMap. A time column of plain numbers takes time_unit ('s', 'ms'
     or 'us') when given, else the unit its header names, else 'ms' for a
     column named as a time with whole numbers alone, which a note says;

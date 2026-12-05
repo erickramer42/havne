@@ -193,7 +193,7 @@ TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
     EXPECT_FALSE(v.stale());
 }
 
-// A logger's CSV imported by its column map (ADR-0054's appendix "the CSV
+// A logger's CSV imported by its column map (ADR-0054 "the CSV
 // import as built") opens as any recording: no frames, so unchecked; its
 // signals ranked in the map's order, so plotted; its columns its samples
 TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)

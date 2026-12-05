@@ -311,8 +311,8 @@ TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
     EXPECT_STREQ(info.profile, "raw");
 }
 
-/* Below the connect path, the loader seam's helpers (ADR-0018, appendix
- * of 2026-10-23), called directly: a NULL pointer, a length or shape
+/* Below the connect path, the loader seam's helpers (ADR-0018),
+ * called directly: a NULL pointer, a length or shape
  * refused before any vendor call, an ioctl outside the whitelist and a
  * vendor's refusal each have their own code, the same on both
  * backends. */

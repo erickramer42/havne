@@ -21,8 +21,8 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
 
-// The foreground service held while an adapter session is up (ADR-0029
-// section 2), so Android keeps the process running with the screen off. It does
+// The foreground service held while an adapter session is up (ADR-0029),
+// so Android keeps the process running with the screen off. It does
 // no work itself: core's threads and the GUI thread do the session's. Its
 // notification says what is connected; a tap opens the app.
 // androidsession.cpp starts, updates and stops it through JNI.
@@ -36,7 +36,7 @@ import android.util.Log;
 // Android from freezing the app, not the CPU from sleeping, and with the
 // screen off the CPU slept about 100 s of a session, no request going out.
 // Settings' keep-awake
-// switch asks for it, and a relay always does (ADR-0033's appendix "the
+// switch asks for it, and a relay always does (ADR-0033 "the
 // host kept awake while a session reads"). The screen still goes off
 public class SessionService extends Service
 {

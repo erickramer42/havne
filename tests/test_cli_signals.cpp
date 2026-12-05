@@ -34,8 +34,8 @@ TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
               "file\"}\n");
 }
 
-// ---- A replay's own signal file (cli/recording_signals.h, ADR-0051
-// section 4) ----
+// ---- A replay's own signal file (cli/recording_signals.h, ADR-0051)
+// ----
 
 /* The conditions the recording judged: their copy's line and hash, by the
  * signal file's rule, and only in the header */
@@ -339,7 +339,7 @@ TEST(CliRefusedTest, ANegativeCodeHasItsStandardName)
     EXPECT_STREQ(cli::nrc_name(0x99), "");
 }
 
-/* ---------- havne-cli clear (ADR-0038's appendix of 2026-11-06) ---------- */
+/* ---------- havne-cli clear (ADR-0038) ---------- */
 
 namespace {
 

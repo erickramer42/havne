@@ -3,7 +3,7 @@
 // Testing: UNIT: CoreConversationTest (test_core); HARNESS: the
 //          transports' conversation cases
 //
-// The three public calls of a bound module (core.h, ADR-0066 section
+// The three public calls of a bound module (core.h, ADR-0066
 // 2.4): the report's copy, the security store with its fallback label,
 // and the unlock with its refusals in words. The store's key for a
 // module is core's own read (the write tier's V1): its serial (22 F18C),
