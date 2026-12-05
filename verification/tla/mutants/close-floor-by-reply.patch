@@ -5,7 +5,7 @@ expect: EndsTellTruth FlashRecovery
  Live == run.ph \in {"run", "finish"}
  Cur == run.base + run.done + 1
  Moves == run.at \in {"erase", "open"}
--PastFloor == run.floor \/ (run.asked /\ Moves)
+-PastFloor == run.floor \/ run.sent \/ (run.asked /\ Moves)
 +PastFloor == run.floor
  Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
  Due == run.due /\ (run.at = "erase" \/ run.floor)
