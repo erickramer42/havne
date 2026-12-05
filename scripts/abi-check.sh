@@ -124,7 +124,7 @@ dump "$ROOT" head
 args=(--no-show-locs)
 [ -f "$SUPPRESSIONS" ] && args+=(--suppressions "$SUPPRESSIONS")
 set +e
-abidiff "${args[@]}" "$OUT/base.abi" "$OUT/head.abi" > "$OUT/report.txt" 2>&1
+abidiff ${args[@]+"${args[@]}"} "$OUT/base.abi" "$OUT/head.abi" > "$OUT/report.txt" 2>&1
 status=$?
 set -e
 # abidiff's exit status is a bit field: 1 error, 2 usage, 4 a change,
