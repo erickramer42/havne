@@ -265,15 +265,15 @@ ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint32_t c,
     if (generation != now_generation) {
         return ECUIO_ERR_REPORT_CHANGED;
     }
+    if (r.state != ecuio_conversation_state::talking) {
+        ecuio_detail_set("the module's code isn't talking on this channel");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
     if (wanted == identity_is::none) {
         return refuse_no_name(out);
     }
     if (wanted == identity_is::unsettled) {
         return refuse_unsettled();
-    }
-    if (r.state != ecuio_conversation_state::talking) {
-        ecuio_detail_set("the module's code isn't talking on this channel");
-        return ECUIO_ERR_INVALID_ARGUMENT;
     }
     const ecuio_security::module_access& a = b.conversation.access;
     const uint32_t k = ecuio_security::find_level(a, level);

@@ -187,6 +187,16 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     bool askedWriting = false;
     bool startSeen = false;
     QObject scope;
+    bool shown = false;
+    bool startedSeen = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope,
+                     [&]() { shown = r.op()->writing(); });
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         startedSeen = ok;
+                         EXPECT_EQ(shown, r.op()->writing())
+                             << "writing() changed without a stateChanged";
+                     });
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
         if (!startSeen && r.op()->running()) {
             startSeen = true;

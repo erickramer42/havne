@@ -318,6 +318,29 @@ CASE_ROW(consent_taken2,
     }
 }
 
+CASE_ROW(consent_taken2, a_conversation_not_talking_is_refused_before_its_name,
+         fixture)
+{
+    TempStore file("core_conversation_not_talking.json");
+    Bound b;
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, file.path, ""));
+    identity_item(b.session.get(), kSerial, 3, ECUIO_IDENTITY_REFUSED, "");
+    ecuio_session_talk& t = *b.session->talk;
+    {
+        const std::lock_guard<std::mutex> lock(b.session->support_mutex);
+        t.bound[0].published.state = ecuio_conversation_state::faulted;
+    }
+    ecuio_unlock_answer_t answer{};
+    EXPECT_EQ(ecuio_session_security_unlock_ex(b.session.get(), 0, 0x01,
+                                               generation_of(b.session.get()),
+                                               &answer),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the module's code isn't talking on this channel");
+    EXPECT_EQ(answer.flags, 0u);
+}
+
 CASE_ROW(consent_taken, the_store_is_named_before_start_and_read_there,
          no_fixture)
 {

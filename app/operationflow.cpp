@@ -395,6 +395,7 @@ void OperationFlow::answered(const QVariantMap& ask, uint32_t session,
     }
     m_running = true;
     log(QStringLiteral("Operation %1 started").arg(m_plan));
+    emit stateChanged();
     emit started(true, QString());
     if (m_cancelAsked) {
         cancel();
