@@ -15,9 +15,11 @@
 // word for one unlock (unlock).
 //
 // Every store open, give, withdraw, apply and unlock runs on one worker
-// thread of this object's, in the order posted; the GUI thread never
-// waits on the store's lock. The bridge drains the worker before a
-// session's close and joins it before its destructor destroys a session.
+// thread of this object's, in the order posted; the GUI thread waits
+// on the store's lock only at a session's end: end() waits out an unlock
+// call under way, so none reaches the module after it, and the bridge
+// drains the worker before a session's close and joins it before its
+// destructor destroys a session.
 
 #pragma once
 
@@ -204,6 +206,7 @@ private:
     uint32_t m_sessions = 0;
     std::shared_ptr<std::atomic<uint32_t>> m_live =
         std::make_shared<std::atomic<uint32_t>>(0);
+    std::mutex m_ending;
     uint32_t m_generations[ECUIO_MAX_CHANNELS] = {};
     bool m_asking[ECUIO_MAX_CHANNELS] = {};
     uint8_t m_unlockSeen[ECUIO_MAX_CHANNELS] = {};

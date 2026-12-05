@@ -786,7 +786,10 @@ void ConsentFlow::poll(uint32_t channels)
 
 void ConsentFlow::end()
 {
-    m_live->store(++m_sessions);
+    {
+        const std::lock_guard<std::mutex> ending(m_ending);
+        m_live->store(++m_sessions);
+    }
     m_session = nullptr;
     m_ecus.clear();
     if (!m_conversations.isEmpty()) {
@@ -841,24 +844,28 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
     const uint32_t lived = m_sessions;
     const std::shared_ptr<std::atomic<uint32_t>> live = m_live;
     post([this, session, channel, level, generation, rx, lived, live]() {
+        std::unique_lock<std::mutex> ending(m_ending);
         if (live->load() != lived) {
+            ending.unlock();
             QMetaObject::invokeMethod(
                 this, [this, channel, lived]() { dropped(channel, lived); },
                 Qt::QueuedConnection);
             return;
         }
         m_unlockThread.store(QThread::currentThreadId());
-        ecuio_channel_conversation_t before{};
-        const bool noName =
-            ecuio_session_get_channel_conversation(
-                session, static_cast<uint32_t>(channel), &before) == ECUIO_OK &&
-            (before.flags & ECUIO_CONVERSATION_NO_NAME) != 0;
         uint32_t waitMs = 0;
         const ecuio_status_t rc = ecuio_session_security_unlock(
             session, static_cast<uint32_t>(channel),
             static_cast<uint8_t>(level), generation, &waitMs);
-        const QString words =
-            consentwords::unlock(rc, waitMs, detail(), noName);
+        ending.unlock();
+        const QString why = detail();
+        ecuio_channel_conversation_t after{};
+        const bool noName =
+            rc == ECUIO_ERR_INVALID_ARGUMENT &&
+            ecuio_session_get_channel_conversation(
+                session, static_cast<uint32_t>(channel), &after) == ECUIO_OK &&
+            (after.flags & ECUIO_CONVERSATION_NO_NAME) != 0;
+        const QString words = consentwords::unlock(rc, waitMs, why, noName);
         QMetaObject::invokeMethod(
             this,
             [this, rc, channel, level, words, rx]() {

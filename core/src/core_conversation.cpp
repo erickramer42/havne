@@ -144,11 +144,25 @@ identity_is identity_of(const ecuio_session_t* s, uint32_t c, std::string* out)
     return identity_is::found;
 }
 
-bool no_name(const ecuio_session_t* s, const ecuio_bound_channel& b, uint32_t c)
+/* The store's want of the module's identity; found when it needs none */
+identity_is wanted_identity(const ecuio_session_t* s,
+                            const ecuio_bound_channel& b, uint32_t c)
 {
     std::string identity;
-    return s->talk->kept && !b.vehicle_known &&
-           identity_of(s, c, &identity) == identity_is::none;
+    return s->talk->kept && !b.vehicle_known ? identity_of(s, c, &identity)
+                                             : identity_is::found;
+}
+
+bool no_name(const ecuio_session_t* s, const ecuio_bound_channel& b, uint32_t c)
+{
+    return wanted_identity(s, b, c) == identity_is::none;
+}
+
+ecuio_status_t refuse_unsettled()
+{
+    ecuio_detail_set("the module's identity is still being read: ask "
+                     "again shortly");
+    return ECUIO_ERR_TOO_SOON;
 }
 
 ecuio_status_t refuse_no_name()
@@ -206,9 +220,7 @@ ecuio_status_t first_unlock(ecuio_session_t* s, ecuio_bound_channel& b,
         found = identity_of(s, c, &identity);
     }
     if (found == identity_is::unsettled) {
-        ecuio_detail_set("the module's identity is still being read: ask "
-                         "again shortly");
-        return ECUIO_ERR_TOO_SOON;
+        return refuse_unsettled();
     }
     if (found == identity_is::none) {
         return refuse_no_name();
@@ -244,19 +256,22 @@ ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint32_t c,
     ecuio_conversation_report r;
     uint32_t now_generation = 0;
     int64_t left = 0;
-    bool nameless = false;
+    identity_is wanted = identity_is::found;
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         r = b.published;
         now_generation = b.generation;
         left = delay_left_us(b, level);
-        nameless = no_name(s, b, c);
+        wanted = wanted_identity(s, b, c);
     }
     if (generation != now_generation) {
         return ECUIO_ERR_REPORT_CHANGED;
     }
-    if (nameless) {
+    if (wanted == identity_is::none) {
         return refuse_no_name();
+    }
+    if (wanted == identity_is::unsettled) {
+        return refuse_unsettled();
     }
     if (r.state != ecuio_conversation_state::talking) {
         ecuio_detail_set("the module's code isn't talking on this channel");

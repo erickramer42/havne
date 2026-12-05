@@ -222,6 +222,12 @@ CASE_ROW(consent_taken2, too_soon_tells_the_identity_from_the_delay_by_its_time,
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the module's identity is still being read: ask again "
                  "shortly");
+    EXPECT_EQ(ecuio_session_security_unlock(b.session.get(), 0, 0x03,
+                                            generation_of(b.session.get()),
+                                            &wait),
+              ECUIO_ERR_TOO_SOON)
+        << "before the undeclared level's refusal: an INVALID_ARGUMENT "
+           "read before NO_NAME settles is never the name's";
 
     b.session->identity[0].list[0].outcome = ECUIO_IDENTITY_REFUSED;
     const uint32_t before = generation_of(b.session.get());

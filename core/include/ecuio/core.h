@@ -1715,6 +1715,10 @@ ecuio_status_t ecuio_session_security_store(
  *   ECUIO_ERR_TOO_SOON: the level's delay runs, *out_wait_ms its time
  *     left (above 0); or the module's identity is still being read,
  *     *out_wait_ms 0;
+ *   the store's two identity refusals (no name, still being read) come
+ *     right after REPORT_CHANGED, before the module's other refusals,
+ *     so an INVALID_ARGUMENT with NO_NAME in the report read after it
+ *     is the name's;
  *   ECUIO_ERR_LOAD_FAILED: the store can't save the mark, in its words;
  *   ECUIO_ERR_IN_USE with words: a run is armed or runs in the session,
  *     or the module was left part-written;
