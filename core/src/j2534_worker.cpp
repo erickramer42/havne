@@ -193,8 +193,8 @@ void update_health(link_health& h, const read_outcome& o, bool reads_count)
  * Service 0x22 one 7. The adapter adds the ISO-TP PCI byte and pads the
  * CAN frame; ISO 15765-4 has no data checksum. Verified: Opus IVS (the
  * RPM request is [ID][01][0C], DataSize 6), Quantex PassThruWriteMsgs
- * docs, and the first vehicle
- * (docs/bench-sessions/2026-10-22-vehicle.md). Then the write side of
+ * docs, and the first vehicle.
+ * Then the write side of
  * link health. The vendor's written count is judged with the status:
  * STATUS_NOERROR with nothing written is a vendor reporting success for
  * a message it never sent, so it's a failed write (internal.h's
@@ -322,7 +322,7 @@ bool ends_leave(const uint8_t* p, uint16_t len)
 }
 
 /* ADR-0060's close: 10 01 to each channel in the extended session, its
- * answer read before the filter stops (docs/bench-sessions/2026-11-11-ext-session-car.md). */
+ * answer read before the filter stops. */
 void leave_sessions(ecuio_j2534_transport* t, link_health& h)
 {
     ecuio_request_engine& e = t->engine;
@@ -521,8 +521,8 @@ read_step read_pass(ecuio_j2534_transport* t, worker_state& w)
     const bool asking = next_us != INT64_MAX;
     /* Every reply in and only a floor (or a focus's sweep) to wait
      * for: the worker's own timer, no vendor read, which the VX holds
-     * about 10 ms past a short timeout
-     * (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md). Frames
+     * about 10 ms past a short timeout.
+     * Frames
      * that come meanwhile wait in the adapter for the next read. */
     rs.timer_only = requests && asking && next_us > 0 &&
                     w.h.backoff_ms == 0 && !ecuio_engine_awaiting(&e);

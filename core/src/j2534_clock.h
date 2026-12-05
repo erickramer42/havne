@@ -18,7 +18,7 @@
  * attached (core.h). A J2534 vendor stamps each message from a 32-bit
  * microsecond clock of its own (J2534-1 v04.04), which wraps every
  * 71.6 min and starts wherever it likes: the VX's keeps running across
- * connects (docs/bench-sessions/2026-10-22.md). j2534_clock_step maps
+ * connects. j2534_clock_step maps
  * one onto the other:
  *   - the first frame takes the host's time, as it reaches the
  *     transport;

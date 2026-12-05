@@ -355,7 +355,7 @@ DashboardKit {
 
     // A phone on its side: the page beside the sidebar is narrow and
     // short, and each dial is sized to the width, so it would be taller
-    // than the page (docs/bench-sessions/2026-10-28-android-2.md)
+    // than the page
     function test_aWholeDialFitsAShortPage() {
         const page = createTemporaryObject(pageComponent, testCase,
                                            { width: 500, height: 300 })

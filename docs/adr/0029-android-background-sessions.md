@@ -4,7 +4,7 @@
 - **Date:** 2026-10-28.
 - **Closes:** Known Issue #37 (the app in the background), closed
   after the phone runs on the car
-  ([2026-10-28-android-11](../bench-sessions/2026-10-28-android-11.md)).
+  (2026-10-28-android-11).
 - **Builds on:** [ADR-0028](0028-app-fed-streams.md) (the app's
   Bluetooth link, whose calls run on the GUI thread);
   [ADR-0017](0017-session-recording.md) (the recorder, on the GUI
@@ -20,11 +20,11 @@ the app stops three things that live on the GUI thread:
   queue for the GUI thread until the in-flight cap drops them (`mock://`
   reaches it in 50 s, the MX+ at ~36 frames a second in under 30 s), so
   a recording loses them
-  ([2026-10-28-android-3](../bench-sessions/2026-10-28-android-3.md)).
+  (2026-10-28-android-3).
 - **The Bluetooth link**: core's writes wait in the queue, so the
   session faults on core's 5 s silence. On return the queued calls run
   at once and the recovery took 38 s
-  ([2026-10-28-android-8](../bench-sessions/2026-10-28-android-8.md)).
+  (2026-10-28-android-8).
 - **The activity log and link state**, which the bridge's tick drives.
 
 Core's own threads keep running (the ELM327 worker timed the 5 s
@@ -150,7 +150,7 @@ the run saw one block 25 s and a second start beside it.
 ## Appendix: 2026-10-28, the phone run, and a wake lock
 
 Phase 8 of the phone run sheet
-([2026-10-28-android-9](../bench-sessions/2026-10-28-android-9.md)),
+(2026-10-28-android-9),
 the build of `ee1db00` on Android 16:
 
 - **An adapter session holds in the background.** The MX+ on the car
@@ -183,7 +183,7 @@ the build of `ee1db00` on Android 16:
 ## Appendix: 2026-10-28, a drawing deadlock as the screen goes off
 
 With the wake lock the CPU stays awake
-([2026-10-28-android-10](../bench-sessions/2026-10-28-android-10.md)),
+(2026-10-28-android-10),
 but the screen turned off with QtTune in front stopped the GUI thread
 for as long as the screen stayed off: 305 s on the car, the Bluetooth
 link's work queued behind it, and up to 23 s at a time at the desk
@@ -212,7 +212,7 @@ under `mock://`, in some screen-offs and not others.
   confirms it (Phase 8b, the screen off with QtTune in front).
 
 > **Amended 2026-10-28:** the car confirmed it
-> ([2026-10-28-android-11](../bench-sessions/2026-10-28-android-11.md)):
+> (2026-10-28-android-11):
 > the screen off with QtTune in front for five minutes, then Home, with
 > no gap over 1 s in 481 s. The same run found `BtLink::write` reading
 > the socket's error after a failed write whose handler had already

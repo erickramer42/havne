@@ -11,9 +11,7 @@ namespace {
  * The fake's VX mode (ECUIO_FAKE_VX): reads held for their timeout, a
  * short batch with STATUS_NOERROR, an empty read with ERR_BUFFER_EMPTY,
  * a TX indication after each write and the reply 4 ms later, as the
- * OBDX Pro VX measured (docs/bench-sessions/2026-10-22.md and the
- * vehicle sheet), and a read asked to wait 0 ms held 50 ms
- * (docs/bench-sessions/2026-11-04-two-ecu-car.md).
+ * OBDX Pro VX measured, and a read asked to wait 0 ms held 50 ms.
  * ==================================================================== */
 
 /* The VX on a bus with no other node: three writes accepted, each with
