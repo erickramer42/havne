@@ -58,7 +58,6 @@ struct Running {
     {
         return {{QStringLiteral("kind"), kind},
                 {QStringLiteral("index"), index},
-                {QStringLiteral("own"), true},
                 {QStringLiteral("parked"), true},
                 {QStringLiteral("battery"), true},
                 {QStringLiteral("confirmed"), true}};

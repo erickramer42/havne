@@ -78,7 +78,7 @@ TestCase {
         compare(start.text, "Flash this module")
         verify(!start.enabled, "not before parked is ticked")
         find(p, "operationParked").checked = true
-        verify(start.enabled, "a flash's own-restore source is chosen by default")
+        verify(start.enabled, "a flash's own restore is its one source, chosen by default")
         spy.target = p
         spy.signalName = "startChosen"
         start.clicked()
@@ -86,7 +86,7 @@ TestCase {
         const ask = spy.signalArguments[0][0]
         compare(ask.kind, "flash")
         compare(ask.index, 1)
-        verify(ask.own)
+        verify(ask.copy === undefined, "a flash takes no copy")
         verify(ask.parked)
         verify(ask.confirmed)
         verify(!ask.clearCaused, "no clear of what the run sets unless ticked")

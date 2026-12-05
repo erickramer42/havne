@@ -116,7 +116,6 @@ struct WriteArgs : OperationArgs {
     cli::WriteKind kind = cli::WriteKind::flash;
     const char* folder = nullptr;
     std::vector<const char*> images;
-    const char* current = nullptr;
     const char* copy = nullptr;
     const char* raw = nullptr;
     bool own = false;

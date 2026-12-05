@@ -106,8 +106,6 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
     r.operation = ask.value(QStringLiteral("index")).toUInt();
     r.flags = flags;
     const QString kind = ask.value(QStringLiteral("kind")).toString();
-    const QByteArray copy =
-        ask.value(QStringLiteral("copy")).toString().toUtf8();
     const QByteArray image =
         ask.value(QStringLiteral("image")).toString().toUtf8();
     if (kind == QLatin1String("dump")) {
@@ -119,15 +117,11 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
                                                   nullptr);
     }
     if (kind == QLatin1String("flash")) {
-        const bool own = ask.value(QStringLiteral("own")).toBool();
-        if (own) {
-            r.flags |= ECUIO_OPERATION_OWN_RESTORE |
-                       (image.isEmpty() ? 0u : ECUIO_OPERATION_RAW_IMAGE);
-        }
-        const QByteArray& from = own ? image : copy;
+        r.flags |= ECUIO_OPERATION_OWN_RESTORE |
+                   (image.isEmpty() ? 0u : ECUIO_OPERATION_RAW_IMAGE);
         return ecuio_session_operation_start_from(
             s, &r, folder.constData(),
-            from.isEmpty() ? nullptr : from.constData());
+            image.isEmpty() ? nullptr : image.constData());
     }
     if (kind == QLatin1String("restore_file")) {
         r.flags |= ECUIO_OPERATION_RAW_IMAGE;

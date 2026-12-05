@@ -27,12 +27,14 @@ Rectangle {
 
     readonly property var sources: {
         const out = []
+        if (kind === "flash") {
+            out.push({ key: "own", name: "", label: qsTr("I hold a restore of this module: a copy in Backups or a file of my own") })
+            return out
+        }
         for (const c of copies) {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: c.name })
         }
-        if (kind === "flash")
-            out.push({ key: "own", name: "", label: qsTr("No copy: I keep my own restore, so every sector is written") })
         if (kind === "restore" && fileOffered)
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
@@ -69,11 +71,7 @@ Rectangle {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
                     battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     confirmed: true }
-        if (kind === "flash") {
-            a.own = source.key === "own"
-            if (source.key === "copy")
-                a.copy = source.name
-        } else if (kind === "restore") {
+        if (kind === "restore") {
             if (source.key === "file") {
                 a.kind = "restore_file"
                 a.image = pickedFile
@@ -134,7 +132,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.kind === "flash" ? qsTr("The module's current copy, from Backups") : qsTr("What to write back")
+                text: root.kind === "flash" ? qsTr("Every sector is written; the restore it can go back to") : qsTr("What to write back")
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }

@@ -261,10 +261,6 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("restore", [c.copy, "--current", c.current] +
-                              copy)
-    if code != 2 or rows or "--current is flash's" not in err:
-        return f"restored, a current copy: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])

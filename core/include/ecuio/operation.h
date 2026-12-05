@@ -58,7 +58,7 @@ extern "C" {
 #define ECUIO_OPERATION_RECOVER 0x8u
 /* A restore's image is a file by its path: the plan's ranges end to end */
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
-/* The person confirmed a flash with no copy: they hold their own restore */
+/* The person's word that they hold a restore of the module: a flash needs it */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
 /* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
@@ -333,25 +333,27 @@ ecuio_session_operation_start(ecuio_session_t* session,
                               const char* folder_utf8);
 
 /*
- * A flash's start, as ecuio_session_operation_start's, with copy_utf8 the
- * name of a copy in the folder (ecuio_dump_list's) holding every byte of
- * the flash's images, the restore the module can go back to. Every sector
- * of the plan is written, whatever the copy holds. NULL with
- * ECUIO_OPERATION_OWN_RESTORE is the person's word that they hold one;
- * with ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own
- * restore by its path, the plan's images in size, its SHA-256 journaled.
+ * A flash's start, as ecuio_session_operation_start's. Every sector of
+ * the plan is written, so a flash takes no copy of the module: it needs
+ * ECUIO_OPERATION_OWN_RESTORE, the person's word that they hold a restore
+ * (a copy they made, or a file of their own). With
+ * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that file by its path,
+ * the plan's images in size, its SHA-256 journaled; otherwise copy_utf8
+ * stays in the call and must be NULL: a name is refused
+ * ECUIO_ERR_NOT_IMPLEMENTED, with words.
  * The journal (<reply ID>.havnejournal) is written in the folder before
  * the call returns: the module's, with the car's VIN and the module's
  * serial (22 F18C, none when it answers none or all zero bytes), the file
  * being flashed (a raw file by its path and SHA-256) and how far the
- * write got. Beside the start's refusals:
- *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
- *     copy for a plan that is no flash, one that doesn't hold every byte
- *     of the images, doesn't verify, or wasn't read by this plugin from
- *     this module; a transport whose writes can't carry the flash's
- *     requests.
- *   ECUIO_ERR_NOT_IMPLEMENTED, with words: the car's VIN or the module's
- *     serial isn't read yet, or the car answers no VIN.
+ * write got. The hardware ids the run reads from the module before the
+ * floor go in the journal; a recovery holds the module to those the plan
+ * says its bootloader answers.
+ * Beside the start's refusals:
+ *   ECUIO_ERR_INVALID_ARGUMENT, with words: no own restore confirmed; a
+ *     file for a plan that is no flash, or not the images' size; a
+ *     transport whose writes can't carry the flash's requests.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car's VIN or
+ *     the module's serial isn't read yet, or the car answers no VIN.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.

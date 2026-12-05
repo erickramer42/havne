@@ -48,19 +48,6 @@ TEST(SessionRecoveryTest, ARecoveryNamesTheImageItWritesBack)
     {
         Bench b;
         arm(b, silent());
-        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-        const std::string copy = copy_of(b, b.region(kCode, 2 * kSector));
-        ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK)
-            << ecuio_last_error_detail();
-        ASSERT_EQ(b.until_ended(20000).end,
-                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
-        const ecuio_module_recovery_t r = recovery_of(b);
-        EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_COPY_PINNED);
-        EXPECT_STREQ(r.image, copy.c_str());
-    }
-    {
-        Bench b;
-        arm(b, silent());
         ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
         const std::string copy = copy_of(b, image_two_sectors());
         ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();

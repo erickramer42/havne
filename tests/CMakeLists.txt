@@ -1483,11 +1483,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteAnImageTwiceIsUsage
         "flash|mock://x|--plugin|p|--image|${_cli_sha}|--image|${_cli_sha}"
         "names each image once")
-    app_cli_usage_says(WriteAFlashNeedsACopyOrTheOwnRestore
-        "flash|mock://x|--plugin|p|--image|${_cli_sha}" "flash needs a copy")
-    app_cli_usage_says(WriteACopyAndTheOwnRestoreIsUsage
-        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--current|c|--own-restore"
-        "not both")
+    app_cli_usage_says(WriteAFlashNeedsTheOwnRestore
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}"
+        "needs your word that you hold a restore")
     app_cli_usage_says(WriteTheOwnRestoreTwiceIsUsage
         "flash|mock://x|--own-restore|f|--own-restore" "given once")
     app_cli_usage_says(WriteTheOwnRestoreIsFlashs
@@ -1503,9 +1501,6 @@ if(TARGET havne-cli)
         "restore needs one image")
     app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
         "restore|mock://x|c|--plugin|p" "--image <sha256>")
-    app_cli_usage_says(WriteCurrentIsFlashsIsUsage
-        "restore|mock://x|c|--plugin|p|--current|c|--image|${_cli_sha}"
-        "--current is flash's")
     app_cli_usage_says(WriteRecoverTakesNoRawIsUsage
         "recover|mock://x|--plugin|p|--raw|f" "no --raw")
     app_cli_usage_says(WriteBatteryTwiceIsUsage
