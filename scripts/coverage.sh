@@ -106,6 +106,9 @@ if [ "$tests_only" = 0 ]; then
             "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG"
         [ "$rc" = 0 ] || build_failed configure
         line configure ok "$dur" "$TREE"
+    else
+        run configure cmake -B "$TREE" -DHAVNE_CLI_TEST_SEAMS=ON
+        [ "$rc" = 0 ] || build_failed configure
     fi
     run build cmake --build "$TREE" --config RelWithDebInfo --parallel
     [ "$rc" = 0 ] || build_failed build
