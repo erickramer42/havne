@@ -84,8 +84,8 @@ jobs:
       notes_tag: ${{ steps.version.outputs.notes_tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       tag: ${{ steps.version.outputs.tag }}
-      dry: ${{ env.DRY }}
-      ref: ${{ env.REF }}
+      dry: ${{ steps.version.outputs.dry }}
+      ref: ${{ steps.version.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,6 +99,7 @@ jobs:
         id: version
         run: |
           cmake_version=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          { echo "dry=$DRY"; echo "ref=$REF"; } >> "$GITHUB_OUTPUT"
           if [ "$DRY" = true ]; then
             {
               echo "version=$cmake_version-rc0"
@@ -390,11 +391,17 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           HAVNE_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          [ -n "$KEYSTORE_B64" ] && [ -n "$HAVNE_KEYSTORE_PASS" ] \
-            || { echo "::error::the release environment has no ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASS"; exit 1; }
           export HAVNE_KEYSTORE="$RUNNER_TEMP/release.p12"
           trap 'rm -f "$HAVNE_KEYSTORE"' EXIT
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HAVNE_KEYSTORE"
+          if [ "$DRY" = true ]; then
+            export HAVNE_KEYSTORE_PASS=dry-run-throwaway
+            keytool -genkeypair -keystore "$HAVNE_KEYSTORE" -storetype PKCS12 -alias havne -keyalg RSA -keysize 2048               -validity 2 -dname "CN=dry run" -storepass "$HAVNE_KEYSTORE_PASS" -keypass "$HAVNE_KEYSTORE_PASS"
+            HAVNE_CERT_SHA256=$(keytool -list -v -keystore "$HAVNE_KEYSTORE" -storepass "$HAVNE_KEYSTORE_PASS"               | sed -n 's/^ *SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f' | head -n 1)
+            export HAVNE_CERT_SHA256
+          else
+            [ -n "$KEYSTORE_B64" ] && [ -n "$HAVNE_KEYSTORE_PASS" ]               || { echo "::error::the release environment has no ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASS"; exit 1; }
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HAVNE_KEYSTORE"
+          fi
           unsigned=$(find build -path '*outputs/apk/release/*' -name '*-unsigned.apk' | head -n 1)
           [ -n "$unsigned" ] || { echo "::error::the build made no unsigned Release APK"; exit 1; }
           bash packaging/android/sign-apk.sh "$unsigned" "$VERSION" dist
