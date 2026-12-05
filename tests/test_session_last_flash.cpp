@@ -52,15 +52,18 @@ void judged_by_the_last_flash(Bench& b, const std::string& stale)
 
 CASE_ROWS(last_flash, Bench);
 
-CASE_ROW(last_flash, a_flash_refused_before_the_floor_keeps_the_last_flash, b)
+CASE_ROW(last_flash, a_flash_stopped_before_the_floor_keeps_the_last_flash, b)
 {
     ASSERT_NO_FATAL_FAILURE(flashed(b));
     const std::string stale = copy_read(b, 100);
-    b.node.s.flash.faults.locked = true;
+    b.unsent = [](const Bytes& q) {
+        return q.size() == 2 && q[0] == 0x10 && q[1] == 0x02;
+    };
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_UNLOCK_REFUSED);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_LINK_LOST) << v.words;
     ASSERT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
-    b.node.s.flash.faults.locked = false;
+    b.unsent = nullptr;
     judged_by_the_last_flash(b, stale);
 }
 
