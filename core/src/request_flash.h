@@ -224,6 +224,7 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
         o.talk_at = o.channel;
         o.sid = pdu[0];
         o.flash_len = len;
+        o.f.erase_sent = o.f.erase_sent || flash_moves_floor(o.f);
     } else {
         o.f.asked = false;
         flash_stop(o.f, flash_end::link_lost);
@@ -356,7 +357,8 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
             o, written ? journal_state::done : journal_state::ready, n, n));
-    } else if (!o.journal_closed && o.journal.is_open() && !f.floor) {
+    } else if (!o.journal_closed && o.journal.is_open() &&
+               flash_journal_goes_back(o)) {
         o.journal.post_before();
     }
     o.journal_closed = true;

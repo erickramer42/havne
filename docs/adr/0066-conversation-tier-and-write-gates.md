@@ -3249,11 +3249,14 @@ through every later start. It is bound to no car.
     the plan, because the journal's sector list fits only the image it
     was chosen for, and the journal names the new file from then on.
 
-  Until the mark before its first erase, a recovery leaves the journal
-  as it found it with the attempt counted: one that ends before its
-  floor (an unlock refused, an erase refused, a cancel or a close) still
-  names the file that failed and how far it got, and its report says
-  what a connect's would, `ECUIO_RECOVERY_FILE_AT_HAND` aside.
+  Until its first erase goes out, a recovery leaves the journal as it
+  found it with the attempt counted: one that ends before then (an
+  unlock refused, a cancel or a close) still names the file that failed
+  and how far it got, and its report says what a connect's would,
+  `ECUIO_RECOVERY_FILE_AT_HAND` aside. Once an erase has gone out, the
+  recovery's own journal stays whether the erase was answered, refused
+  or not answered, since a module may erase and still refuse; the run's
+  end and the close decide this by one rule.
 - **What guards the file picked:** the plugin and the plan are the
   journal's; a raw file holds the plan's ranges exactly; a copy is this
   module's and this plugin's, verifies, and is refused when a hardware id

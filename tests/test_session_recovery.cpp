@@ -397,7 +397,7 @@ CASE_ROW(recovery_writes, a_recovery_is_a_flashs_with_no_copy_and_a_journal,
 }
 
 CASE_ROW(recovery_writes,
-         another_file_ended_before_its_floor_leaves_the_journal_as_it_was,
+         another_file_leaves_the_journal_as_it_was_until_an_erase_goes_out,
          no_fixture)
 {
     ecuio_operation::journal_record j = silent_record();
@@ -427,6 +427,13 @@ CASE_ROW(recovery_writes,
             ecuio_operation::journal_load(b.folder.str(), 0x7E8, &now, &why),
             ecuio_operation::journal_found::unfinished)
             << why;
+        if (!locked) {
+            EXPECT_NE(now.head.images, j.head.images)
+                << "a refused erase may have erased: its journal stays";
+            EXPECT_NE(now.mark.erased, 0u);
+            EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_NOTHING_ERASED, 0u);
+            continue;
+        }
         EXPECT_EQ(now.head.images, j.head.images) << at;
         EXPECT_EQ(now.head.restore, "") << at;
         EXPECT_EQ(now.mark.written, j.mark.written) << at;

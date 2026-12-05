@@ -52,6 +52,7 @@ struct flash_run {
     uint8_t nrc = 0;
     bool floor = false;
     bool asked = false;
+    bool erase_sent = false;
     bool canceled = false;
     bool open = false;
     bool journal_due = true;

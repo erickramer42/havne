@@ -69,7 +69,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
                       stage == ecuio_operation::kStageRunning;
     const bool flash = o->p != nullptr && o->p->has_flash;
     const bool past_floor = ecuio_operation::flash_past_floor(*o);
-    if (o->recover && live && flash && !past_floor) {
+    if (live && ecuio_operation::flash_journal_goes_back(*o)) {
         o->journal.post_before();
     }
     o->journal.close(live && flash && !past_floor && !o->recover);

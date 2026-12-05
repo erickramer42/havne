@@ -290,6 +290,12 @@ inline bool flash_past_floor(const session_run& o)
            (o.f.floor || (o.f.asked && flash_moves_floor(o.f)));
 }
 
+inline bool flash_journal_goes_back(const session_run& o)
+{
+    return o.recover && o.p != nullptr && o.p->has_flash && !o.f.floor &&
+           !o.f.erase_sent;
+}
+
 inline bool flash_held_now(const session_run& o)
 {
     return o.p != nullptr && o.p->has_flash && !flash_whole(o) &&

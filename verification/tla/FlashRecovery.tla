@@ -37,6 +37,7 @@ Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
 Due == run.due /\ (run.at = "erase" \/ run.floor)
 Writable == ~jw.busy \/ (jw.failed /\ run.floor)
 Working == sess = "open" /\ run.ph = "run"
+GoesBack == run.rec /\ ~run.floor /\ run.gate # "passed"
 Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e]
 
 AtHand(j) ==
@@ -71,7 +72,7 @@ Connect ==
                    touched>>
 
 CloseBefore ==
-    IF head /\ run.rec /\ Live /\ ~PastFloor /\ jw.hasBefore /\ run.posted
+    IF head /\ GoesBack /\ Live /\ jw.hasBefore /\ run.posted
        /\ ~jw.failed
     THEN jw.before
     ELSE IF jw.busy /\ ~jw.failed THEN jw.pend ELSE disk
@@ -334,7 +335,7 @@ Finish ==
                    !.pend = [run.next EXCEPT
                              !.st = IF Written THEN "done" ELSE "ready",
                              !.w = run.base + run.done]]
-             ELSE IF ~run.floor /\ head /\ jw.hasBefore /\ run.posted
+             ELSE IF GoesBack /\ head /\ jw.hasBefore /\ run.posted
              THEN [jw EXCEPT !.pend = jw.before, !.busy = TRUE]
              ELSE jw
     /\ run' = [run EXCEPT !.ph = "finish"]
