@@ -138,6 +138,28 @@ CASE_ROW(closed_module,
     EXPECT_EQ(declared.count({0x10, 0x03}), 1u);
 }
 
+CASE_ROW(closed_module, a_declared_leave_waits_out_an_operations_hold,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(engine(&e, true));
+    want(&e, kRange | kRead, kRange | kRead);
+    int64_t now = 0;
+    Ecu other;
+    Ecu declared;
+    run(&e, &now, &other, &declared, 20);
+    ASSERT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
+    e.operation_hold = true;
+    want(&e, kRange | kRead, kRange);
+    declared.heard.clear();
+    run(&e, &now, &other, &declared, 20);
+    EXPECT_EQ(declared.count({0x10, 0x01}), 0u)
+        << "the hold allows a talk or a keep-alive alone";
+    e.operation_hold = false;
+    run(&e, &now, &other, &declared, 20);
+    EXPECT_EQ(declared.count({0x10, 0x01}), 1u);
+}
+
 CASE_ROW(closed_module, with_no_consent_nothing_is_entered, no_fixture)
 {
     static ecuio_request_engine e;

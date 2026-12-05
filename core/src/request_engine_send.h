@@ -666,13 +666,15 @@ inline int32_t ecuio_engine_due(ecuio_request_engine* e, uint32_t c,
 /* Channel c's session request alone (the J2534 hold's gate, where a row
  * in its place would pass the hold): a one-shot already in, else the
  * entry, else the keep-alive; ECUIO_ENGINE_NONE while one is outstanding,
- * before the floor, on a module not open or with neither due */
+ * before the floor, on a module not open or held part-written, or with
+ * neither due */
 inline int32_t ecuio_engine_due_session(ecuio_request_engine* e, uint32_t c,
                                         int64_t now_us)
 {
     const ecuio_engine_channel& ch = e->chans[c];
-    if (ch.outstanding != ECUIO_ENGINE_NONE || now_us < ch.next_send_us ||
-        !ecuio_engine_module_open(ch) || ch.visiting) {
+    if (ch.part_written || ch.outstanding != ECUIO_ENGINE_NONE ||
+        now_us < ch.next_send_us || !ecuio_engine_module_open(ch) ||
+        ch.visiting) {
         return ECUIO_ENGINE_NONE;
     }
     if (ch.identifying || ch.diagnosing || ch.scanning || ch.clearing ||

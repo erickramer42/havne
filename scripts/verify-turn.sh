@@ -28,6 +28,7 @@ which scripts/hooks/pre-push reads.
 EOF
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+# trap: bash 3.2 (macOS) reads an empty "${a[@]}" as unset under set -u, so expand arrays as ${a[@]+"${a[@]}"}
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=${VERIFY_TURN_DIR:-${TMPDIR:-/tmp}/verify-turn}
@@ -210,7 +211,7 @@ test_half() {
     take_lock
     echo "== $title (locked) =="
     seed_costs
-    held "${NOERR[@]}" "$BASH_BIN" scripts/verify.sh "$@"
+    held ${NOERR[@]+"${NOERR[@]}"} "$BASH_BIN" scripts/verify.sh "$@"
     local rc=$?
     drop_lock
     return "$rc"
@@ -233,7 +234,7 @@ run_split() {
     for a in "$@"; do
         case "$a" in --no-devices|--dry-run) build_args+=("$a") ;; esac
     done
-    build_half "${build_args[@]}" || return
+    build_half ${build_args[@]+"${build_args[@]}"} || return
     test_half "test half" --tests-only "$@" || return
     [ -n "$scoped_run" ] || echo "verify-turn: a full verify in two halves (no stamp: --whole writes it)"
 }
@@ -253,7 +254,7 @@ for a in "$@"; do
 done
 rm -f "$RESULT"
 [ "$mode" = split ] && [ -n "$changed" ] && mode=changed
-for a in "${args[@]}"; do
+for a in ${args[@]+"${args[@]}"}; do
     case "$a" in
         --suite|-R|--no-cross|--no-devices) scoped_run=1 ;;
         --dry-run) scoped_run=1; dry=1 ;;
@@ -261,26 +262,26 @@ for a in "${args[@]}"; do
 done
 
 case "$mode" in
-    changed) run_changed "${args[@]}" ;;
+    changed) run_changed ${args[@]+"${args[@]}"} ;;
     run)
         [ "${#args[@]}" -gt 0 ] || { echo "verify-turn: --run needs a command" >&2; exit 2; }
         take_lock "(run)"
         [ "${args[0]}" = bash ] && args[0]="$BASH_BIN"
-        held "${NOERR[@]}" "${args[@]}" ;;
+        held ${NOERR[@]+"${NOERR[@]}"} "${args[@]}" ;;
     whole)
         take_lock "(whole)"
         seed_costs
-        held "${NOERR[@]}" "$BASH_BIN" scripts/verify.sh "${args[@]}" ;;
+        held ${NOERR[@]+"${NOERR[@]}"} "$BASH_BIN" scripts/verify.sh ${args[@]+"${args[@]}"} ;;
     tests)
         if [ "${VERIFY_TURN_STALE_OK:-}" != 1 ]; then
             python "$HERE/stale_check.py" "$PWD" || exit 3
         fi
         take_lock
         seed_costs
-        held "${NOERR[@]}" "$BASH_BIN" scripts/verify.sh "${args[@]}" ;;
-    cross) build_half && test_half "cross-arch half" "${args[@]}" ;;
+        held ${NOERR[@]+"${NOERR[@]}"} "$BASH_BIN" scripts/verify.sh ${args[@]+"${args[@]}"} ;;
+    cross) build_half && test_half "cross-arch half" ${args[@]+"${args[@]}"} ;;
     build)
         take_slot
-        held scripts/verify.sh "${args[@]}" ;;
-    split) run_split "${args[@]}" ;;
+        held scripts/verify.sh ${args[@]+"${args[@]}"} ;;
+    split) run_split ${args[@]+"${args[@]}"} ;;
 esac

@@ -36,6 +36,6 @@ if [ "$count" -gt 5 ]; then
     exit 1
 fi
 echo "::warning::retrying once: $names"
-ctest --test-dir "$dir" "${cfg[@]+"${cfg[@]}"}" --output-on-failure --rerun-failed || exit 1
+ctest --test-dir "$dir" ${cfg[@]+"${cfg[@]}"} --output-on-failure --rerun-failed || exit 1
 echo "::warning::passed only on retry (flaky): $names"
 { echo "### Passed only on retry"; echo "$names"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
