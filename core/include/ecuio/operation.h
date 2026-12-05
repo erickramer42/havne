@@ -249,6 +249,7 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 #define ECUIO_RECOVERY_OWN_RESTORE 0x10u /* the person's own, by its SHA-256 */
+#define ECUIO_RECOVERY_FILE_AT_HAND 0x20u /* the flash's file can go again */
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;
@@ -338,22 +339,27 @@ ecuio_session_operation_start(ecuio_session_t* session,
  * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
  * its path, the plan's images in size, its SHA-256 journaled. The journal
  * (<reply ID>.havnejournal) is written in the folder before the call
- * returns. Beside the start's refusals:
+ * returns: the module's, with the file being flashed (a raw file by its
+ * path and SHA-256), how far the write got and the module's last whole
+ * flash. Beside the start's refusals:
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
  *     copy for a plan that is no flash, one that doesn't hold every byte
  *     of the images, doesn't verify, wasn't read by this plugin from this
  *     module, or is older than the module's last flash; a transport whose
  *     writes can't carry the flash's requests.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
- *     didn't finish, or can't be read.
+ *     didn't finish, or can't be read; another session holds the module's
+ *     claim.
  *   ECUIO_ERR_LOAD_FAILED, with words: the journal can't be written.
  */
 ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
- * this plugin, plan and images; the run is the flash's over every sector
- * the journal names (overwrite-safe: those not yet written), and only
+ * this plugin and plan; the run sends the plan's images. Where they are
+ * what the journal's flash was writing, it goes over every sector the
+ * journal names (overwrite-safe: those not yet written); where the journal
+ * is a restore's, over every sector of the plan. Only
  * ECUIO_OPERATION_END_RECOVERED lifts the hold */
 
 /*
@@ -366,9 +372,17 @@ ecuio_status_t ecuio_session_operation_start_from(
  * copy into a plan that sends its image packed, a raw image of another
  * size, and an image the module already holds; NOT_IMPLEMENTED on a bus
  * a car may be on while the image's module can't be checked. With
- * ECUIO_OPERATION_RECOVER and no current copy, a restore's journal takes
- * its image again as a flash's recovery does, and a flash's the copy it
- * pinned over every sector the journal names, from any flash plan.
+ * ECUIO_OPERATION_RECOVER and no current copy, from any flash plan, the
+ * person is never held to the file that failed: the journal's own image
+ * goes again as a flash's recovery does (with ECUIO_OPERATION_RAW_IMAGE an
+ * empty image_utf8 is the journal's file at the path it recorded, refused
+ * when it is gone or its SHA-256 changed), the copy or file the flash
+ * pinned goes over every sector the journal names, and any other copy or
+ * raw file goes over every sector of the plan. A copy with a hardware id
+ * other than the module's journaled one is refused; a file that can't be
+ * held to those ids (a raw file, a copy that shares none) is written on
+ * any bus with ECUIO_OPERATION_CHECK_IDENT_UNCHECKED set, the recovery's
+ * confirmation being the person's.
  */
 ecuio_status_t ecuio_session_operation_restore(
     ecuio_session_t* session, const ecuio_operation_request_t* request,

@@ -2,8 +2,8 @@
 // Testing: UNIT: SessionOperationTest (test_core); HARNESS: the transports'
 //          operation cases
 //
-// The three public calls of a run (ecuio/operation.h) and the close's
-// end of one. The start is the caller's thread's half
+// The public calls of a run (ecuio/operation.h); the close's end of one is
+// core_operation_closed.cpp. The start is the caller's thread's half
 // (operation_session.h): every check that needs no request, the copy's
 // unfinished file and its writer, an owed unlock's mark, then the run
 // armed for the worker (request_operation.h). What can fail comes before
@@ -29,7 +29,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -41,42 +40,8 @@ namespace {
 using ecuio_operation::dump_sink;
 using ecuio_operation::plan;
 using ecuio_operation::session_run;
-using ecuio_operation::sink_state;
 
 std::atomic<bool> g_write_class{false};
-
-constexpr char kClosedWords[] =
-    "the session closed before the read ended: nothing was kept";
-constexpr char kClosedFlashWords[] =
-    "the session closed after the flash began writing: recover the module "
-    "before it runs";
-constexpr char kClosedRecoveryWords[] =
-    "the session closed before the recovery began writing: the module is "
-    "still part-written";
-constexpr char kClosedUnwrittenWords[] =
-    "the session closed before the flash began writing: nothing was written";
-
-uint32_t closed_written_end(const session_run& o)
-{
-    return o.recover ? ECUIO_OPERATION_END_RECOVERED
-                     : ECUIO_OPERATION_END_WRITTEN;
-}
-
-void closed_written_words(const session_run& o, char* out, size_t cap)
-{
-    const char* what = o.recover ? "recovery" : "flash";
-    if (o.journal.failed()) {
-        std::snprintf(out, cap,
-                      "the %s was written and checked, but %.60s: the "
-                      "journal still says writing",
-                      what, o.journal.words());
-        return;
-    }
-    std::snprintf(out, cap,
-                  "the %s was written and checked; the session closed before "
-                  "its leave and closing steps ended",
-                  what);
-}
 
 int64_t utc_now()
 {
@@ -520,14 +485,16 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     const bool own_file = !o.restore && copy != nullptr &&
                           (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
                           (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
-    std::string own;
+    ecuio_operation::own_file own;
+    own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if (own_file) {
         ecuio_operation::restore_source file;
         st = ecuio_operation::raw_open(p, copy, "your restore file", &file);
         if (st != ECUIO_OK) {
             return st;
         }
-        own = file.name;
+        own.sha256 = file.name;
+        own.path = file.path;
     } else if (copy != nullptr) {
         st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
         if (st != ECUIO_OK) {
@@ -537,8 +504,7 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     uint32_t sectors = 0;
     uint64_t bytes = 0;
     st = ecuio_operation::flash_journal(
-        s, o, p, folder, own_file ? nullptr : copy,
-        (flags & ECUIO_OPERATION_OWN_RESTORE) != 0, own, &sectors, &bytes);
+        s, o, p, folder, own_file ? nullptr : copy, own, &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -638,8 +604,7 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
 /* The attempt's mark; a recovery's attempt is counted only with it, so a
  * refused mark puts the journal back as it was */
 ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
-                         ecuio_bound_channel& b, uint32_t channel,
-                         const char* folder)
+                         ecuio_bound_channel& b, uint32_t channel)
 {
     const ecuio_status_t st =
         ecuio_session_unlock_mark(s, b, channel, p.level, nullptr);
@@ -649,13 +614,32 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
         }
         return st;
     }
-    o.journal.close(false);
-    std::string why;
-    if (o.journal.open(folder, o.recover_before.head, &why,
-                       o.recover_before.mark)) {
-        o.journal.close(false);
-    }
+    o.journal.close_as(o.recover_before);
     o.attempts = o.recover_before.head.recoveries;
+    return st;
+}
+
+ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
+                        ecuio_bound_channel& b, uint32_t channel,
+                        const char* folder, const char* copy, uint32_t flags,
+                        bool open, std::unique_ptr<dump_sink>* sink)
+{
+    ecuio_status_t st = ECUIO_OK;
+    try {
+        st = open_files(s, o, p, b, folder, copy, flags, sink);
+        st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
+    } catch (...) {
+        o.src = ecuio_operation::restore_source{};
+        if (o.recover) {
+            o.journal.close_as(o.recover_before);
+        } else {
+            o.journal.close(p.has_flash);
+        }
+        throw;
+    }
+    if (st != ECUIO_OK) {
+        o.src = ecuio_operation::restore_source{};
+    }
     return st;
 }
 
@@ -692,13 +676,16 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
     if (image == nullptr) {
         return ECUIO_OK;
     }
+    const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
+    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
+    if (raw && recover && image[0] == 0) {
+        src->journal_file = true;
+        return ECUIO_OK;
+    }
     const ecuio_status_t st = ecuio_operation::restore_open(
-        *s->conversation, p, folder, image,
-        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
-        (flags & ECUIO_OPERATION_RECOVER) != 0, src);
+        *s->conversation, p, folder, image, raw, recover, src);
     return st == ECUIO_OK
-               ? ecuio_operation::restore_identity(
-                     s, p, (flags & ECUIO_OPERATION_RECOVER) != 0, src)
+               ? ecuio_operation::restore_identity(s, p, recover, src)
                : st;
 }
 
@@ -772,11 +759,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     o->restore = restore;
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
-    st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
-    st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
-                                 : st;
+    st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {
-        o->src = ecuio_operation::restore_source{};
         return st;
     }
     checks |= o->src.checks;
@@ -796,61 +780,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
 void ecuio_operation_free(ecuio_operation::session_run* o) noexcept
 {
     delete o;
-}
-
-void ecuio_operation_closed(ecuio_session* s) noexcept
-{
-    session_run* o = s->operation.get();
-    if (o == nullptr) {
-        return;
-    }
-    /* Joined before the end is told: a seal under way may still place */
-    if (o->sink != nullptr) {
-        o->sink->close();
-    }
-    const uint8_t stage = o->stage.load();
-    const bool live = stage == ecuio_operation::kStageArmed ||
-                      stage == ecuio_operation::kStageRunning;
-    const bool flash = o->p != nullptr && o->p->has_flash;
-    const bool past_floor = ecuio_operation::flash_past_floor(*o);
-    o->journal.close(live && flash && !past_floor && !o->recover);
-    o->src = ecuio_operation::restore_source{};
-    if (!live) {
-        return;
-    }
-    const bool saved =
-        o->sink != nullptr && o->sink->state() == sink_state::saved;
-    const bool written = ecuio_operation::flash_whole(*o);
-    const uint32_t end = saved        ? ECUIO_OPERATION_END_SAVED
-                         : written    ? closed_written_end(*o)
-                         : past_floor ? ECUIO_OPERATION_END_RECOVERY_NEEDED
-                                      : ECUIO_OPERATION_END_CANCELED;
-    /* An armed run never began: it has no start line to end */
-    if (stage == ecuio_operation::kStageRunning) {
-        ecuio_record_operation(s->record_link.get(), o->p->id.c_str(),
-                               o->p->rx_id, ecuio_operation::image_bytes(*o->p),
-                               end);
-    }
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
-    ecuio_operation_state_t& v = o->view;
-    v.phase = ECUIO_OPERATION_PHASE_DONE;
-    v.pass = 0;
-    v.end = end;
-    if (saved) {
-        std::memcpy(v.name, o->sink->name(), sizeof v.name);
-    } else if (written) {
-        closed_written_words(*o, v.words, sizeof v.words);
-    } else if (past_floor) {
-        std::memcpy(v.words, kClosedFlashWords, sizeof kClosedFlashWords);
-    } else if (flash && o->recover) {
-        std::memcpy(v.words, kClosedRecoveryWords, sizeof kClosedRecoveryWords);
-    } else if (flash) {
-        std::memcpy(v.words, kClosedUnwrittenWords,
-                    sizeof kClosedUnwrittenWords);
-    } else {
-        std::memcpy(v.words, kClosedWords, sizeof kClosedWords);
-    }
-    o->stage.store(ecuio_operation::kStageEnded);
 }
 
 extern "C" {

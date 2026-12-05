@@ -12,6 +12,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace ecuio_files {
@@ -35,6 +36,10 @@ struct journal_head {
     std::string own; /* the person's restore file's SHA-256, "" unnamed */
     int64_t utc = 0;
     uint32_t recoveries = 0;
+    std::string path;
+    uint64_t file_bytes = 0; /* the restore file's stamp; 0 none */
+    int64_t file_modified = 0;
+    int64_t flashed = 0;
 };
 
 enum class journal_state : uint8_t { ready, writing, done };
@@ -81,17 +86,36 @@ inline const std::string& journal_image(const journal_head& h)
 std::string journal_path(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);
 
+struct journal_view {
+    journal_found found = journal_found::none;
+    journal_record record;
+    int64_t flashed = 0;
+    std::string why;
+};
+
+journal_view journal_judge(const std::string& folder, uint32_t rx);
+
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
-journal_found journal_find(const std::string& folder, uint32_t rx,
-                           std::string* why);
-
-/* The second a "done" journal was written, 0 for none */
-int64_t journal_written_utc(const std::string& folder, uint32_t rx);
+inline journal_found journal_find(const std::string& folder, uint32_t rx,
+                                  std::string* why)
+{
+    journal_view v = journal_judge(folder, rx);
+    *why = std::move(v.why);
+    return v.found;
+}
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
-journal_found journal_load(const std::string& folder, uint32_t rx,
-                           journal_record* out, std::string* why);
+inline journal_found journal_load(const std::string& folder, uint32_t rx,
+                                  journal_record* out, std::string* why)
+{
+    journal_view v = journal_judge(folder, rx);
+    *out = std::move(v.record);
+    *why = std::move(v.why);
+    return v.found;
+}
+
+inline std::atomic<void (*)()> journal_test_claimed{nullptr};
 
 /* TEST-ONLY: the step of the next write that fails, once (store_file's) */
 inline std::atomic<int> journal_test_fail_at{0};
@@ -106,27 +130,45 @@ public:
     journal_writer& operator=(const journal_writer&) = delete;
     ~journal_writer();
 
-    bool open(const std::string& folder, journal_head head, std::string* why,
-              const journal_mark& first = journal_mark{});
+    bool claim(const std::string& folder, uint32_t rx, journal_view* view,
+               std::string* why);
+    /* With before, before stays the journal until the first mark posted */
+    bool begin(journal_head head, std::string* why,
+               const journal_mark& first = journal_mark{},
+               const journal_record* before = nullptr);
     void post(const journal_mark& m);
+    void post_before();
     uint32_t posted() const { return posted_.load(std::memory_order_acquire); }
     uint32_t flushed() const
     {
         return flushed_.load(std::memory_order_acquire);
     }
     bool failed() const { return failed_.load(std::memory_order_acquire); }
-    /* open refused: another writer holds the journal's claim */
     bool busy() const { return busy_; }
     const char* words() const { return words_; }
     void close(bool remove);
+    void close_as(const journal_record& r);
     bool is_open() const { return thread_.joinable(); }
 
 private:
     void loop();
     bool write(const journal_mark& m, std::string* why);
 
+    void join();
+    void release();
+    bool removable() const { return wrote_ && head_.flashed == 0; }
+
+    std::string folder_;
     std::string path_;
     journal_head head_;
+    journal_record before_;
+    bool has_before_ = false;
+    bool at_before_ = false;
+    bool pending_before_ = false;
+    int64_t flashed_ = 0;
+    bool wrote_ = false;
+    bool unfinished_ = false;
+    journal_state on_disk_ = journal_state::ready;
     std::mutex mutex_;
     std::condition_variable wake_;
     journal_mark pending_;

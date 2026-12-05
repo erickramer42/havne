@@ -249,14 +249,16 @@ CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
     EXPECT_STREQ(ecuio_last_error_detail(), kWords);
 }
 
-TEST(SessionOperationTest, AnUnfinishedJournalRefusesTheFlash)
+CASE_ROW(module_lost, an_unfinished_journal_refuses_the_flash, b)
 {
-    Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary)
-        << R"({"havne_journal": 1, "state": "writing"})";
+    ecuio_operation::journal_head h;
+    h.fingerprint = std::string(64, 'a');
+    h.rx = 0x7E8;
+    ecuio_operation::journal_mark m;
+    m.state = ecuio_operation::journal_state::writing;
+    put_journal(b, h, m);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the flash journal 000007E8.havnejournal says a flash of "
@@ -429,28 +431,6 @@ TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
                  "read is plain: restore an image already in that form");
 }
 
-CASE_ROW(module_lost, a_copy_older_than_the_modules_last_flash_is_refused, b)
-{
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
-    const std::string stale = write_copy(b);
-    EXPECT_EQ(start(b, stale.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + stale +
-                  " is older than this module's last flash: copy its memory "
-                  "again");
-    const std::string fresh =
-        write_copy(b, {{kCode, 2 * kSector}}, [](ecuio_dump_file::record& r) {
-            r.utc = static_cast<uint64_t>(std::time(nullptr));
-        });
-    ASSERT_EQ(start(b, fresh.c_str()), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 0u)
-        << "a copy read since the flash judges every sector";
-    (void)b.until_ended(20000);
-}
-
 CASE_ROW(module_lost, a_copy_read_before_a_recovery_is_older_than_it, b)
 {
     arm(b, silent());
@@ -463,9 +443,7 @@ CASE_ROW(module_lost, a_copy_read_before_a_recovery_is_older_than_it, b)
     ASSERT_NE(at, std::string::npos) << text;
     const size_t end = text.find(',', at);
     text.replace(at, end - at, "\"utc\": " + std::to_string(now - 100));
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                  std::ios::binary | std::ios::trunc)
-        << text;
+    put_journal(b, text);
     const std::string between =
         write_copy(b, {{kCode, 2 * kSector}}, [&](ecuio_dump_file::record& r) {
             r.utc = static_cast<uint64_t>(now - 50);
