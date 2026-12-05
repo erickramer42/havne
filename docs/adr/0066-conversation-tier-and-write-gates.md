@@ -3346,3 +3346,101 @@ this record states:
   run's module answers again (`closing_return`), so none is back in
   default while the run's module is silent. A run that ends with its key
   word out lets the hold go (`drop_word`).
+
+### Appendix: a flash journal is its module's (2026-12-03)
+
+A journal is kept for a module's reply ID in the backups folder
+(`<reply ID>.havnejournal`, format 1). It records the file being flashed
+and how far the write got, and it keeps the module's last whole flash
+through every later start. It is bound to no car.
+
+- **The file being flashed** is named by what it is: the plan's images
+  by each one's SHA-256, a copy by its name in the folder, a raw file by
+  its SHA-256 and, in a `"path"` member, the path it was named by. A
+  flash on the person's own restore file records that file's path the
+  same way. The path stays in the journal: no report, word or log line
+  carries it.
+- **After a failed flash the module stays held** in that session and in
+  every later one that names the folder, and the person is never held to
+  the file that failed, since it may be the reason. A recovery takes:
+  - the journal's own file again, over the sectors the journal names
+    (those not yet written where the plan is overwrite-safe). The report's
+    `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts: the
+    plan's images are at hand while the plugin is the journal's, and a
+    copy in the folder while its size and last write match the ones the
+    journal's `"file"` member took before the flash read it, so a start
+    reads no image. A raw file is never looked up at a start: its path
+    may name another host by any form (a share, a mapped drive, a network
+    mount, a link to one), none of which a check can tell without asking
+    that host, so a journal can't make a connect reach another host; it
+    is read when a recovery asks. A report made during a session never
+    sets it. The
+    recovery itself reads and hashes the file; a restore with RECOVER,
+    RAW_IMAGE and an empty image takes the raw file at the journaled path,
+    and is refused when the file is gone or its SHA-256 changed. Another
+    file holding the same images (a copy of a raw file's bytes) goes over
+    the same sectors, and the journal names it from then on;
+  - the copy or the own restore file the flash pinned, over every sector
+    the journal names;
+  - any other flashable file: the plan's images where the journal is a
+    restore's, another copy from the folder (an earlier version, a dump),
+    or a raw file the person picks. It is written over every sector of
+    the plan, because the journal's sector list fits only the image it
+    was chosen for, and the journal names the new file from then on.
+
+  Until its first erase goes out, a recovery leaves the journal as it
+  found it with the attempt counted: one that ends before then (an
+  unlock refused, a cancel or a close) still names the file that failed
+  and how far it got, and its report says what a connect's would,
+  `ECUIO_RECOVERY_FILE_AT_HAND` aside. Once an erase has gone out, the
+  recovery's own journal stays whether the erase was answered, refused
+  or not answered, since a module may erase and still refuse; the run's
+  end and the close decide this by one rule.
+- **What guards the file picked:** the plugin and the plan are the
+  journal's; a raw file holds the plan's ranges exactly; a copy is this
+  module's and this plugin's, verifies, and is refused when a hardware id
+  in its record differs from the one the journal read from the module. A
+  file that can't be held to those ids (a raw file, a copy that shares
+  none) is written on any bus, a car's included, with
+  `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED` set: the recovery's
+  confirmation is the person's. The run itself still holds the
+  bootloader's hardware ids to the journal's before it writes.
+- **A held module is asked nothing**, its VIN included: after a failed
+  flash it answers as a bootloader only.
+- **The last whole flash** lives in the journal itself: a `done`
+  journal's `ended`, and in every journal written after it a `"flashed"`
+  member that carries the second on. It never moves back: a `done`
+  journal's second counts only when it is later than the one carried. A
+  start refuses a copy read before it. A journal that carries one is never removed: a start that fails
+  before its floor, a refused attempt mark and a close before the floor
+  leave it `ready`. A journal with none is removed there, as nothing
+  began.
+- **One claim a module:** `<reply ID>.havnejournal.lock` is taken before
+  the journal is read, and the judgment and the first write happen under
+  it, the journal's raw file opened by its path included, so no journal another process wrote in between is written over. A
+  new flash's `ready` never goes over a journal the claim found
+  unfinished or unreadable, and only the writer that wrote a journal
+  under its claim removes it. The writer's thread starts before its
+  first write, so a start that can't have one leaves the journal as it
+  was. A start that fails after the claim lets it go, out of memory
+  included, and leaves the journal as a refusal would.
+- **The optional copy and the own-restore confirmation** are as before:
+  a flash with no copy needs `ECUIO_OPERATION_OWN_RESTORE` and waits for
+  no dump.
+
+Dated note, 2026-12-03: a journal bound to the car (a number made from
+its VIN in the file's name, a hold judged again once the VIN was read)
+was built first and dropped before it merged. One backups folder serves
+every car, so a journal can hold the module at the same reply ID in
+another car; the person recovers it or moves the journal out of the
+folder. The flash file usually is the restore, or enough of one, so the
+weight went to recording that file and to recovering with any file.
+
+Dated note, 2026-12-05: a first flash whose erase went out and was
+refused is no longer a clean abort. Once the adapter has taken an erase
+the module may have erased and still refused, so the flash ends
+RECOVERY_NEEDED, the module is held and sent no leave, and the journal
+stays writing for a recovery, as a recovery's own journal already did.
+The run's end, its report and the close judge this by one rule: the
+floor, or an erase gone out. An erase the adapter never took (a link
+lost) still ends with nothing written and its journal `ready`.
