@@ -44,9 +44,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Section 2.2, the guest ABI.** The module exports the four ops-table entry points (`begin`, `next_request`,
   `accept`, `end`) and imports nothing outside the sandbox: no clock, file, socket or thread. Requests and replies
   are offsets and lengths into the guest's own memory. The per-call budget has a compile-time default a manifest
-  may lower, never raise; the memory cap is 1 MiB. The module is loaded once per session's plugin and each ECU is
-  an instance of it, sharing nothing; one load may take 4 MiB and one instance 1.75 MiB, so 32 ECUs fit the
-  process's 64 MiB. A budget overrun is a plugin fault: that module's conversation ends, core keeps the session it
+  may lower, never raise (1,000,000 instructions, `ECUIO_PLUGIN_BUDGET_MAX`); the memory cap is 1 MiB. The module
+  is loaded once per session's plugin and each ECU is an instance of it, sharing nothing; one load may take 4 MiB
+  (`MODULE_BYTES_MAX`) and one instance 1.75 MiB, so 32 ECUs fit the process's 64 MiB. Each function a module
+  defines costs the runtime about 149 bytes on x64 and 101 on x86. WAMR's budget in `libhavne.so` is 300 KiB. A budget overrun is a plugin fault: that module's conversation ends, core keeps the session it
   owns and says so in the Log. Native (non-WASM) modules are developer-only; a release runs WASM only.
 - **Section 2.3, security access.** The plugin returns key bytes only; core sends `27` and builds `27 <even> <key>`
   from the seed's own sub-function, and refuses any `27` the guest tries to send itself. A `27` goes through the
@@ -57,7 +58,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **The key's window.** `key_window_ms` reads 50 to 4,000. Between a seed and its key the engine sends nothing
   else to that ECU, and nothing to a functional address while any window is open. A key offered outside its
   seed's window is refused; one whose window lapses is settled `lapsed` and never written, counting nothing. A
-  talk is one request of 1 to 60 bytes sent once; an ELM327 carries 7 bytes at most, so a longer one is refused
+  talk is one request of 1 to 60 bytes (echo length 1 to 3) sent once, segmented on SocketCAN with N_Bs 75 ms; an ELM327 carries 7 bytes at most, so a longer one is refused
   before anything is typed. Seeds and keys stay out of every capture: bytes after the sub-function zeroed
   (`ECUIO_FRAME_FLAG_ACCESS_CUT`) with their length and SHA-256 in the text.
 - **The attempts' store** (`core/src/security_store.*`). The pending mark is on disk before the seed is asked, so
@@ -92,7 +93,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   a wider set (`ECUIO_ERR_CONSENT_REQUIRED`). `mock://`, `replay://` and a `vcan` link need no consent; a
   SocketCAN session learns at attach through `ecuio_session_wants_consent`. Consent is not a confirmation: the
   first `27` and each write's confirmation are asked at the point of action and a write's binds the fingerprint.
-  Journal, request log and recording header carry `consent  <fingerprint>,<UTC second>`.
+  Journal, request log and recording header carry `consent  <fingerprint>,<UTC second>`. The app's dialog starts
+  the session as data only on Decline, Escape, back or 120 s of no answer (`consentflow.h` `LimitMs`).
 - **Gate 3, the legal record.** Every confirmation names its exposure in its own words at the point of action,
   from one table in core (`ecuio_consent_line`, `ecuio_confirm_line`) so every front end shows one text. The
   emissions line names no law. DISCLAIMER.md and each write's basic warnings (a write can leave the vehicle
@@ -168,9 +170,18 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   (else `ECUIO_OPERATION_CHECK_NOT_RESTARTED`); the modules beside get one physical `10 01` only at that restart,
   and otherwise leave by S3, since a `10 01` while the run's module is silent leaves them monitoring a silent
   powertrain. Clears go one module at a time after a read (`19 02 AF`), a functional `04` and a 2 s floor.
+  A module clear (`14 FF FF FF`, confirmation `ECUIO_CONFIRM_CLEAR_MODULES` 0x1000) takes at most three clears
+  and ends clean after two reads in a row with no code, 1 s apart. The timing block
+  (`ecuio_plugin_operation_timing_t`, 48 bytes) holds `closing_settle_ms` at 28 and `closing_hold_ms` at 32,
+  each 0 to 60,000: the settle is one ceiling on the closing's waits from the leave (0 is 30,000 ms), and a
+  module that never answers is cleared no sooner than 16 s after the last functional `3E 80`
+  (`kClosingS3FloorUs`, the S3 the test car showed), so a closing lasts at most the longer of the two, plus
+  about 3 s a module; the hold polls the run's module with `10 01` every 0.5 s for that long after the last
+  closing step, outside the ceiling. `ecuio_plugin_operation_closing_t` is 40 bytes.
 - **Caused codes.** Every dump and flash reads each module's codes before and after; a new code is recorded in the
   run's code list, then the module gets a whole `14 FF FF FF` and a read back, only with
-  `ECUIO_OPERATION_MAY_CLEAR_CAUSED`. A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
+  `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag
+  warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
 - **The journal** (`<reply ID>.havnejournal`, format 1, in `backups/`) is a module's, not a car's. It names the
   file being flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays
   in the journal only). After a failed flash the module stays held in every later session that names the folder
@@ -191,6 +202,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   a programming session, writable flash with a block length in `34`'s reply, `31` erase and check, and flash
   faults: power lost, an NRC 78 storm, a refused block or checksum, `requiredTimeDelay`. The fake DLL has a
   settable `READ_VBATT`.
+- **Sized structs** (`struct_size` first, growth through `reserved`): `ecuio_plugin_conversation_ecu_t` 64 bytes,
+  `ecuio_plugin_service_t` 32 (`subs[14]`), `ecuio_plugin_security_level_t` 40, `ecuio_plugin_fingerprint` 32 bytes.
 - **Merged sets.** `ecuio_plugin_register_merged` keeps the plugin's conversation part under a merged set; a set
   never changes whose code it runs (`ECUIO_ERR_IN_USE`).
 - **Tools.** `havne-cli dumps verify <file>...` checks sealed copies through the public dump calls and a
