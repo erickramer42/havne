@@ -193,7 +193,7 @@ havne-cli stream "socketcan://vcan0?profile=mock" --values
 The app connects to `socketcan://vcan0?profile=mock` while `play` runs.
 `play` writes only to virtual interfaces, never to a real bus.
 
-**A simulated ECU to ask** ([ADR-0046](adr/transports.md)):
+**A simulated ECU to ask** ([ADR-0046](adr/simulator.md)):
 `havne-cli sim` answers OBD-II requests on the virtual bus as the
 simulated car's engine ECU, so the requesting profiles run end to end:
 
