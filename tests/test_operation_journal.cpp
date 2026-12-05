@@ -427,8 +427,9 @@ CASE_ROW(own_restore, a_claim_out_of_memory_says_so, folder)
     journal_writer j;
     journal_view v;
     std::string why;
+    const std::string dir = folder.str();
     fail_new_on_this_thread(1);
-    const bool claimed = j.claim(folder.str(), 0x7E8, &v, &why);
+    const bool claimed = j.claim(dir, 0x7E8, &v, &why);
     fail_new_on_this_thread(0);
     EXPECT_FALSE(claimed);
     EXPECT_EQ(j.refused(), ECUIO_ERR_OUT_OF_MEMORY);

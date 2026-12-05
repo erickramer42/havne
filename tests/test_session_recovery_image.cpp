@@ -198,13 +198,17 @@ TEST(SessionRecoveryTest, AtConnectACopyIsAtHandWhileItsStampHolds)
         << "only a session's start checks the file";
     const std::string text = journal_file(b);
     const fs::path f = fs::u8path(b.folder.str() + "/" + copy);
-    const auto at_connect = [&](const std::string& journal) {
+    std::ifstream in(f, std::ios::binary);
+    const std::string bytes(std::istreambuf_iterator<char>(in), {});
+    const fs::file_time_type was = fs::last_write_time(f);
+    const auto at_connect = [&](const std::string& file_bytes,
+                                fs::file_time_type at) {
         Bench again;
         again.journals = true;
-        put_journal(again, journal);
+        put_journal(again, text);
         const fs::path there = fs::u8path(again.folder.str() + "/" + copy);
-        fs::copy_file(f, there);
-        fs::last_write_time(there, fs::last_write_time(f));
+        std::ofstream(there, std::ios::binary) << file_bytes;
+        fs::last_write_time(there, at);
         arm(again);
         again.start(restore_made());
         const uint32_t file =
@@ -220,14 +224,11 @@ TEST(SessionRecoveryTest, AtConnectACopyIsAtHandWhileItsStampHolds)
         EXPECT_STREQ(ecuio_last_error_detail(), "kept");
         return file;
     };
-    EXPECT_NE(at_connect(text), 0u) << "the copy as the flash read it";
-    const fs::file_time_type was = fs::last_write_time(f);
-    fs::last_write_time(f, was + std::chrono::seconds(2));
-    EXPECT_EQ(at_connect(text), 0u)
+    EXPECT_NE(at_connect(bytes, was), 0u) << "the copy as the flash read it";
+    EXPECT_EQ(at_connect(bytes, was + std::chrono::seconds(2)), 0u)
         << "written since, though its bytes are equal";
-    std::ofstream(f, std::ios::binary | std::ios::app) << '\0';
-    fs::last_write_time(f, was);
-    EXPECT_EQ(at_connect(text), 0u) << "another size at the same time";
+    EXPECT_EQ(at_connect(bytes + '\0', was), 0u)
+        << "another size at the same time";
 }
 
 TEST(SessionRecoveryTest, AtConnectARawFileIsNeverLookedUp)
