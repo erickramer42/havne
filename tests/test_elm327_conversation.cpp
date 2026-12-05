@@ -184,12 +184,10 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_spaced), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_bare), std::string::npos) << log;
-    EXPECT_NE(log.find("> 2702 (4 bytes cut, SHA-256 " +
-                       ecuio_sha256::hex_of(key, l->bytes) + ")"),
-              std::string::npos)
-        << log;
+    EXPECT_NE(log.find("> 2702 (4 bytes cut)"), std::string::npos) << log;
     EXPECT_NE(log.find("< (a security access's line, cut: "), std::string::npos)
         << log;
+    EXPECT_EQ(log.find("SHA-256"), std::string::npos) << log;
 }
 
 /* A key the ECU never answers: every log line naming it keeps it cut,
@@ -247,10 +245,9 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     std::remove(store.c_str());
     const std::string log = logs.only_log();
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
-    const size_t echo = log.find("> 2702 (4 bytes cut, SHA-256 ");
+    const size_t echo = log.find("> 2702 (4 bytes cut)");
     ASSERT_NE(echo, std::string::npos) << log;
-    EXPECT_NE(log.find("2702 (4 bytes cut, SHA-256 ", echo + 1),
-              std::string::npos)
+    EXPECT_NE(log.find("2702 (4 bytes cut)", echo + 1), std::string::npos)
         << "the timeout's line doesn't name the key cut:\n"
         << log;
 }

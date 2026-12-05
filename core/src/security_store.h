@@ -19,10 +19,18 @@
 //     opened: only "no such file" is an empty store.
 //   - An entry is one vehicle's: a module's own count lives in that car,
 //     so two cars with one address and level share nothing. The file
-//     holds 64 bits of the SHA-256 of the identity the host gives
-//     (store_vehicle_of), never its text, which can be a label or a VIN.
-//     That keeps the text out of a file that may be passed on; it is no
-//     secret (a VIN can be found by trying each).
+//     holds 64 bits of the SHA-256 of a salt and the identity core picks
+//     (the module's serial, else the car's VIN, else the host's label;
+//     store_vehicle_of), never its text. The salt is 16 random bytes in
+//     a file of its own beside the store (<store>.salt, made at the
+//     first unlock, never written over), so a store passed on without it
+//     can't be matched against a model's serial range. A salt file that
+//     is gone is made again and every salted entry stops matching: the
+//     counts are forgotten, as with the store removed. A store written
+//     before the salt kept the identity's bare SHA-256: those entries
+//     migrate, each to its salted number when its car is next named
+//     (store_owner::vehicle_for), none is dropped, and one whose car is
+//     never named again stays as written.
 //   - The mark is on the disk before the attempt's seed is asked, so its
 //     write never sits inside a key's window. An attempt marked and never
 //     ended (a crash, a pulled cable) is a failed attempt: a read counts
@@ -105,10 +113,30 @@ enum class store_io : uint8_t {
     out_of_memory, /* *why untouched */
 };
 
-/* The number the file keeps for a vehicle's identity (the host's key for
- * it, or what else names the car): the first 8 bytes of its SHA-256.
- * Allocates nothing. */
-uint64_t store_vehicle_of(const std::string& identity);
+/* The store's salt: random bytes kept in a file beside the store */
+constexpr size_t kStoreSaltBytes = 16;
+struct store_salt {
+    uint8_t bytes[kStoreSaltBytes] = {};
+};
+
+/* The number the file keeps for a vehicle's identity (the module's
+ * serial, the car's VIN or the host's label): the first 8 bytes of the
+ * SHA-256 of the salt and the identity. Allocates nothing. */
+uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt);
+
+/* The number a store of before the salt kept: the first 8 bytes of the
+ * identity's SHA-256 alone. An entry under it is moved to its salted
+ * number when its car is next named (store_owner::vehicle_for). */
+uint64_t store_unsalted_vehicle_of(const std::string& identity);
+
+/* The salt of the store at path: its 32 hex digits in path + ".salt", made
+ * there from the system's random numbers when the file isn't there, under
+ * the store's lock so two programs agree on one. refused with *why, words
+ * that name no path, when the file is there and doesn't read (it is never
+ * written over: a lost salt would read every salted count as zero);
+ * out_of_memory. */
+store_io store_salt_of(const std::string& path, store_salt* out,
+                       std::string* why);
 
 /* The entry of (vehicle, rx, level), or nullptr */
 store_entry* store_find(store& s, uint64_t vehicle, uint32_t rx, uint8_t level);

@@ -98,7 +98,7 @@ The README's badge is line coverage measured by OpenCppCoverage over the
 whole ctest suite, in CI's `win-coverage` job (three legs, on pushes to
 `main` and on manual runs, never pull requests), published
 to [Codecov](https://codecov.io/gh/erickramer42/havne) with a per-file
-view once all three legs have uploaded. `scripts/coverage.sh` runs the same measurement locally
+view once all three legs have uploaded. A `main` commit under 90%, or more than 1 point below the commit before, gets a failed Codecov status ([ci.md](ci.md)). `scripts/coverage.sh` runs the same measurement locally
 ([development.md](development.md#running-tests)).
 
 - **Counted:** the native code in `core/`, `surrogate/` (the x64 child,

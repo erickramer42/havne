@@ -87,8 +87,8 @@ int hex_value(char c)
 }
 
 /* Whether sent's reply is cut from the log, and its own form there: a
- * security access's "27NN" and its key's length and SHA-256; a memory
- * read's (23, 36) whole, since only its reply holds the module's bytes */
+ * security access's "27NN" and its key's length (and SHA-256 when long); a
+ * memory read's (23, 36) whole, since only its reply holds the module's bytes */
 void cut_command(transport* t, const char* sent)
 {
     const int s1 = hex_value(sent[0]);
@@ -122,6 +122,8 @@ void cut_command(transport* t, const char* sent)
     }
 }
 
+constexpr size_t kLineHashMin = 3 * (ECUIO_ACCESS_KEPT + ECUIO_CUT_HASH_MIN);
+
 /* A line with no command out (sent nullptr) always goes in */
 void log_line(transport* t, const char* sent, const elm327_reader& r)
 {
@@ -133,6 +135,10 @@ void log_line(transport* t, const char* sent, const elm327_reader& r)
         /* no hash: a frame's few bytes could be searched for */
         std::snprintf(text, sizeof text,
                       "(a memory read's line, cut: %u characters)",
+                      static_cast<unsigned>(r.len));
+    } else if (t->cutting && r.len < kLineHashMin) {
+        std::snprintf(text, sizeof text,
+                      "(a security access's line, cut: %u characters)",
                       static_cast<unsigned>(r.len));
     } else if (t->cutting) {
         ecuio_sha256::hasher h;

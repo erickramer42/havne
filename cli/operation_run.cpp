@@ -246,9 +246,11 @@ int pick_plan(OperationArgs* a)
 
 bool stdin_is_terminal()
 {
+#ifdef HAVNE_CLI_TEST_SEAMS
     if (cli::env_utf8("HAVNE_CLI_ASK_TERMINAL") == "1") {
         return true;
     }
+#endif
 #ifdef _WIN32
     DWORD mode = 0;
     return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;

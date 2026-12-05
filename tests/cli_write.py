@@ -367,10 +367,34 @@ def image_case(c):
     return None
 
 
+def clear_case(c):
+    settings = os.path.join(c.d, "settings")
+    home = {"HAVNE_SETTINGS_DIR": settings}
+    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"],
+                              flash="silent", folder=False, env_extra=home)
+    journals = [n for n in os.listdir(os.path.join(settings, "backups"))
+                if n.endswith(".havnejournal")]
+    if code != 5 or len(journals) != 1:
+        return f"clear: the held flash: exit {code} {journals!r} {err!r}"
+    uri = f"j2534://{c.dll}?identify=0"
+    clean = {"HAVNE_SETTINGS_DIR": os.path.join(c.d, "settings-clean")}
+    code, out, err = run(c.cli, ["clear", uri, "--yes"], c.env(env_extra=clean))
+    cleared = [r.get("outcome") for r in of_type(rows_of(out), "clear")]
+    if code != 0 or cleared != ["cleared"]:
+        return f"clear, no journal: exit {code} {out!r} {err!r}"
+    code, out, err = run(c.cli, ["clear", uri, "--yes"], c.env(env_extra=home))
+    rows = rows_of(out)
+    outcomes = [r.get("outcome") for r in of_type(rows, "clear")]
+    if code == 0 or "cleared" in outcomes or not outcomes:
+        return f"clear, a held module: exit {code} {rows!r} {err!r}"
+    return None
+
+
 CASES = {"written": written_case, "differential": differential_case,
          "restore": restore_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
-         "check": check_case, "plans": plans_case, "image": image_case}
+         "check": check_case, "plans": plans_case, "image": image_case,
+         "clear": clear_case}
 
 
 def one_mode(case, cli, writer, dll):

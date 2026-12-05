@@ -4,6 +4,7 @@
 
 #include "security_store_owner.h"
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <new>
@@ -41,6 +42,53 @@ void no_room(std::string* why)
 }
 
 } // namespace
+
+store_io store_owner::vehicle_for(const std::string& identity,
+                                  uint64_t* vehicle, std::string* why)
+{
+    const std::lock_guard<std::mutex> hold(mutex_);
+    if (!salted_) {
+        const store_io io = store_salt_of(path_, &salt_, why);
+        if (io != store_io::ok) {
+            return io;
+        }
+        salted_ = true;
+    }
+    *vehicle = store_vehicle_of(identity, salt_);
+    try {
+        rekey_held(store_unsalted_vehicle_of(identity), *vehicle);
+    } catch (const std::bad_alloc&) {
+        return store_io::out_of_memory;
+    }
+    return store_io::ok;
+}
+
+/* Under the mutex: every entry of the unsalted number from moved to the
+ * salted one to, and saved. A save that fails leaves them moved in memory
+ * for the next save; the file keeps them under the old number until then. */
+void store_owner::rekey_held(uint64_t from, uint64_t to)
+{
+    bool moved = false;
+    for (store_entry& e : store_.entries) {
+        if (e.vehicle != from) {
+            continue;
+        }
+        moved = true;
+        store_entry* there = store_find(store_, to, e.rx, e.level);
+        if (there == nullptr) {
+            e.vehicle = to;
+            continue;
+        }
+        there->failed = (std::max)(there->failed, e.failed);
+        there->last_utc = (std::max)(there->last_utc, e.last_utc);
+        there->pending_utc = (std::max)(there->pending_utc, e.pending_utc);
+        store_unlocked(e);
+    }
+    if (moved) {
+        std::string ignored;
+        (void)store_save(path_, &store_, &ignored);
+    }
+}
 
 store_entry store_owner::counts(const store_key& key)
 {
