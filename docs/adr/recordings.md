@@ -1,7 +1,7 @@
 # Recordings decisions
 
-How a session is recorded (one folder per connect), what time means in it, how recordings are read, exported
-and imported, and the one store that holds signal files and plugins.
+How a session is recorded (one folder per connect), what time means in it, how recordings are read, and the one
+store that holds signal files and plugins. Exports and imports (ADR-0054) are in [exports.md](exports.md).
 
 ## ADR-0017: Session recording, one folder per connect, frames.csv as the replay format
 
@@ -103,6 +103,16 @@ and held one format together with a round-trip test alone. A recording outlives 
   whole or not at all. Every transport dispatches from one thread. The path allocates, locks and formats
   nothing. Dispatch decodes while recording even with no values callback. Link transitions and reply-timing
   snapshots (every 10 s and a final one) are queued as records.
+- **Ring records** are packed, unpadded: a 16-byte head (size, type, drop count), then for a frame 32 bytes, its
+  used bytes and per value an 8-byte head plus a double or the text's bytes. A classic 8-byte frame is 56 bytes
+  raw, 72 with one number, 68 as a Service 01 reply through `obd2`; a 64-byte FD frame is 112. So 4 MiB holds
+  about 19 s of a saturated 500 kbit/s classic bus raw (about 4,000 frames/s), about 15 s with a number decoded,
+  and about 7 s of a saturated 5 Mbit/s FD bus (about 5,500 frames/s). `ecuio_record_options_t`: `ring_bytes` 0 =
+  4 MiB, `note_lines` 0 = 256; `ecuio_recorder_state_t` is 200 bytes, its `reason[128]`
+  (`ECUIO_RECORDING_REASON_LEN`) the OS's reason, never a path.
+- **Cost gates** (`tests/bench_bridge*.h`): recording adds at most 75 ns a frame to the worker (`kMaxRecordedNs`);
+  `bench_bridge --record` fails a recorded looping run under 0.9 of the unrecorded one (the 10% bar) and CI's
+  `--load` pair, the faster of each, under 0.66 on Linux or 0.6 elsewhere (`bench_load_judge.h`).
 - **A full ring drops, never blocks.** The count rides the next record that fits and the writer logs "the
   recording dropped N frames: the disk fell behind". A link record carries its latest state when it does not
   fit. The writer wakes every 10 ms (100 ms idle), flushes every 100 ms, syncs every 2 s (a power cut loses at
@@ -115,7 +125,7 @@ and held one format together with a round-trip test alone. A recording outlives 
   creating, never checking first. A label is untrusted: letters, digits, space, `-`, `_`, `.`, at most 40
   characters. `havne-cli stream --record <root> --label <name>` writes the same folder; `--label` alone is usage.
 - The first line names the format, `ecuio session recording, format N (ADR-0049)` (format 1 is ADR-0017's,
-  recognized by its ending). Format 3 adds enum `label` lines and optional `signal file  signals.json,<SHA-256>`
+  recognized by its ending). Format 3 adds enum `label` lines (at most 27 bytes a label, 256 labels a signal, raw values ascending) and optional `signal file  signals.json,<SHA-256>`
   and `plugin  <id>,<version>,<variant>` lines; format 4 keys a signal's values so two of one name stay two
   (ADR-0065 section 9). Header: start local and UTC, core version, URI, profile, a `signal` line per def (name,
   kind, unit, decimals, plot rank, group), `frame flags`, then the caller's lines under `caller`. A reader
@@ -132,15 +142,15 @@ and held one format together with a round-trip test alone. A recording outlives 
 - **Section 5, the reader.** `ecuio_recording_open` (progress callback; nonzero cancels with
   `ECUIO_ERR_CANCELED`, 19; `*out` NULL on every failure). One pass builds per-signal per-second summaries
   (low, high, last, count, sum) and a sparse offset index. Memory: 40 bytes per number signal and 16 per text
-  signal per second with samples, 16 per second for the index, plus an 8 MiB raw-rows cache. A range query
+  signal per second with samples, 16 per second for the index, plus an 8 MiB raw-rows cache (the viewer keeps at most 150,000 raw rows in view, `rawRowsCached`, to stay inside it). A range query
   returns min/max per column: second-wide columns use summaries, narrower ones read raw rows. Queries are
   thread-safe on one handle; only close must not overlap. Rows must be in `host_us` order or are refused with
   their line. `ecuio_recording_find` finds a threshold crossing with hysteresis, a marker, or an engine start
   (the lowest-ranked rpm signal rising to 500 after under 100); finding nothing is `ECUIO_OK` with
   `ECUIO_RECORDING_NONE`. Older recordings have no kinds, UTC start or plot rank.
 - `ecuio_recording_open_frames` decodes `frames.csv` through a signal set via the shared
-  `frame_decoder`, so values equal what Live showed; frames not `REASSEMBLED` on ISO 15765-4's IDs go through
-  the ISO-TP receiver first. `ecuio_recording_read_frames` hands back raw rows in a `host_us` range by binary
+  `frame_decoder`, so values equal what Live showed; frames not `REASSEMBLED` on ISO 15765-4's IDs (0x7DF, 0x7E0 to 0x7EF, 29-bit
+  `18DAxxxx` and `18DB33F1`) go through the ISO-TP receiver first; the frames check reads ISO-TP on the same set. `ecuio_recording_read_frames` hands back raw rows in a `host_us` range by binary
   search on offsets, decoding and scrubbing nothing.
 - **Untrusted input:** every row is bounds-checked and refused with its line, never a path; every parser has a
   fuzz target; a name over 31 bytes or unit over 15 is a bad row.
@@ -165,78 +175,6 @@ end, a recording that dies with its session (it would not bracket the teardown),
 (a hung teardown could never end the files), formatting on the worker, blocking on a full ring (a counted drop
 is better evidence than a stalled bus), an index file (a second format; measured opens are well within
 budget), SQLite (a core dependency, no longer a folder), indexing every row (memory grows with the file).
-
-## ADR-0054: Exports and imports: scrubbed by construction, PCAP out, candump and CSV in
-
-**Status:** Accepted. Built: pcapng, CSV and folder exports, frames in memory, the health report, candump and
-CSV imports.
-
-**Context:** A recording is the most useful thing to share and the most personal: VIN, calibration IDs,
-serials, a Bluetooth address or path in the URI, the vehicle's label in the folder name. A user exporting a
-file should not need to know what to look for.
-
-**Decision:**
-- **Section 1, scrubbed by construction, then checked.** Each field is classified and only a known-safe class
-  is written as it is. Identification replies (Service 09; `62` for DIDs `F180`-`F1FF`) are left out with
-  every segment and counted. Text signals keep name and unit; values are left out (enum labels stay). The URI
-  keeps scheme, profile and plain query pairs core reads; host, port, address and paths become `<address>` or
-  `<path>`. The vehicle label becomes `<vehicle>`. Activity lines of unknown kinds are left out.
-  A segment on a diagnostic reply ID that cannot be reassembled is left out as unattributable (any `18DA` ID
-  either direction; frames over 8 bytes on a reply ID no adapter reassembled; identification replies on other
-  IDs read in normal and extended ISO-TP layouts, with their Consecutive Frames up to `ECUIO_FRAME_DATA_MAX`).
-- **Then checked, before the rename.** Core collects the recording's identity values and searches the written
-  bytes (text and hex, both cases, spaced or not; values under 6 bytes are skipped) and for any VIN-shaped
-  token (17 of the VIN alphabet with a letter and a digit, not all hex, alone between non-alphanumerics, or a
-  window inside a longer run whose ninth character is the check digit or whose maker code is listed). A match
-  fails the export naming the class, never the value, and leaves no file. A recording whose `signals.json` is
-  present but will not load refuses a scrubbed export.
-- **Masked, not failed:** a VIN-shaped token that is not one of the recording's own identity values is masked
-  as `*` in text a user wrote (CSV, events.log, signals.csv, markers.csv, signals.json, conditions.json;
-  counted in `ECUIO_EXPORT_LEFT_OUT_VIN_MASKED`) and its whole message is left out in frames. The recording's
-  own identity values anywhere, and a VIN shape in bytes core writes, still fail the export. Lowercase VINs
-  are not recognized by design.
-- **Raw** (`--raw`, `raw=True`) is explicit, never the default, and says so. Every export reports left-out
-  counts by class and `failed_class` in a 120-byte report with reserved room.
-- **Section 2.** `ecuio_export(options, report)` (`FOLDER`, `CSV`, `PCAPNG`) and `ecuio_import(options,
-  report)` (`CANDUMP`, `CSV`); `_with` variants take an `ecuio_cancel_t` (asked each pass, folder file and
-  1024 rows; returns `ECUIO_ERR_CANCELED`, leaves nothing). An unknown format, flag or nonzero reserved word
-  is `ECUIO_ERR_INVALID_ARGUMENT`. Writers are deterministic. Output goes to `<out>.partial-<pid>-<n>` made
-  with an exclusive create, renamed without replacing where the file system allows, removed on any failure; an
-  existing output is refused. The Log page's frames in memory go through `ecuio_scrub_frames` by the same
-  rules. The viewer's Export covers the whole recording; `--from` and `--to` are `havne-cli`'s.
-- **Section 3, pcapng.** One interface (`LINKTYPE_CAN_SOCKETCAN`, `if_tsresol` 6), FD flag kept, times the UTC
-  start plus `host_us`. A frame stored reassembled is written as Single or First, Flow Control and
-  Consecutive Frames, each with a packet comment that it was made up; a frame stored as it arrived is written
-  as is. A frame no CAN frame can be is left out even raw. The section comment says scrubbed or raw, with counts.
-- **Section 4, candump in.** can-utils `candump -L` grammar, strict and bounded; CAN XL and FD error frames and
-  any unparsable line refuse the log (`line N: why`); a last line with no line end is dropped as torn. A frame
-  up to 100 ms before its predecessor takes its time, further is refused. One recording is one bus
-  (`interface_utf8` picks). The result is `frames.csv` as arrived (never `REASSEMBLED`) with no values of its
-  own. Two passes must agree ("the log changed while it was read").
-- **Section 5, CSV in.** A column map (`havne_column_map` 1; unknown keys refused by name; unit `s`, `ms`,
-  `us`, `iso8601`, `time-of-day`; columns matched by header name, never index; 1 to 256 signals; a name or
-  unit starting as a formula refused; map at most 1 MiB) over a strict RFC 4180 reader (at most 1e8 rows; a row
-  with no time is left out and counted). `start` is never invented: with no UTC time the recording has no
-  `utc` line and does not align on UTC. The result holds values alone (no frames: no replay, no frames check).
-  `ecuio_import_csv_guess` writes a map from the header, checked by the same `parse_map`; a time unit is never
-  guessed except whole numbers in a column named as the time (read as ms, with a note).
-- **CSV export.** The wide layout is the default (`Time (ms)` then `Name (unit)` per number signal; a row once
-  every active column has a newer sample, or a fixed `row_ms` grid; a column silent for 1 s or 3x its interval
-  leaves the rule; at most 16384 columns; decimals and units from the def, locale-free). The long form
-  (`time_s,signal,unit,value` under a `#` comment) is `ECUIO_CSV_LONG`. Both begin with a BOM, refuse a
-  formula-leading name or unit, and omit markers. `ecuio_export_estimate` sizes without writing.
-- **Folder export.** A scrubbed copy, file by file by class (`events.log` by kind, markers kept but
-  VIN-masked, unknown files left out and counted), each checked; the caller names the output folder.
-- **Health report.** `ecuio_health_export` writes JSON or text from one model so both hold the same facts:
-  scrubbed source, vehicle (model year, make, check-digit result; never the VIN, WMI or serial), the ADR-0045
-  inspection, each ECU's readiness, codes, freeze frame, since-cleared values and identification outcomes
-  (text left out), and ranked key values. It reads no clock (the caller gives time and ages), formats
-  locale-free, takes a live session or a recording, and names a baseline by its `events.log` facts only.
-  `havne-cli health` is reads-only (Services 01, 02, 03, 07, 09, 0A, never clear).
-
-**Why:** Search-and-replace after writing misses shapes it does not know, so it is the second check, not the
-method. Three front ends scrubbing means three drifting copies. libpcap cannot carry the made-up and scrub
-comments. A raw default would be the path that leaks. An escaped CSV hands the apostrophe to the user's script.
 
 ## ADR-0064: One store: every import becomes a plugin
 

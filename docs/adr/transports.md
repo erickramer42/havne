@@ -1,7 +1,8 @@
 # Transports decisions
 
 How the session reaches a bus: URI-selected transports, connect failures, the replay transport, SocketCAN
-(listening and requests through ISO-TP), replay fault injection, and the simulated ECU.
+(listening and requests through ISO-TP) and replay fault injection. The simulated ECU (ADR-0046) is in
+[simulator.md](simulator.md).
 
 ## ADR-0007: Transports selected by URI; failures surface at create
 
@@ -239,62 +240,3 @@ wrong. Real sessions lose frames silently or to an overflow, flip bits, cut repl
 default so a failure repeats. The ISO-TP faults use fixed periods because seeded chances break three packs in
 a row now and then and the session then rightly unpacks, failing a test at random. The kernel's ISO-TP cannot
 break a frame, so the raw socket does, and the kernel stays the check of frames done right.
-
-## ADR-0046: The simulated ECU as a product
-
-**Status:** Accepted.
-
-**Context:** SocketCAN requests (ADR-0040) were tested against ECUs living in test code, so nobody could run
-them end to end, or try `obd2`, diagnostics and the inspection line on Linux, with no car.
-
-**Decision:**
-- Core holds the simulator behind `ecuio/sim.h` (section 1): `ecuio_sim_create`, `ecuio_sim_create_with`,
-  `ecuio_sim_get_stats`, `ecuio_sim_destroy`. Answers are a pure function (`core/src/sim_ecu.h`); the bus
-  side (`core/src/sim.cpp`) is Linux only (elsewhere `ECUIO_ERR_NO_TRANSPORT`).
-- Only on a virtual bus (section 2): the interface must be `vcan` and up (`LOAD_FAILED` with the reason). A
-  real controller is refused unless the caller passes `ECUIO_SIM_ALLOW_DESK_BUS` (`havne-cli sim
-  --desk-bus`; an undefined bit is `INVALID_ARGUMENT`), an option and not a URI key so a saved URI cannot
-  carry the permission. The controller must be up, able to transmit, reporting its mode and error-active
-  (`socketcan_judge_sim`); it answers at the rate it is up at, with or without one-shot mode.
-- Yield: a frame on a sim reply ID from another node sets `ECUIO_SIM_YIELDED` and the sim sends nothing
-  more until destroyed (`havne-cli sim` ends `yielded`, exit 1); the option is the guard.
-- URI (section 3): `mock://<label>[?values=drive|canned][&vin=][&faults=][&modules=][&profile=]` plus pace
-  keys; any other key is `BAD_URI` naming those taken.
-  - `values`: `drive` (default) answers Service 01 from the mock's drive cycle (`core/src/mock_drive_cycle.h`,
-    stepped every 50 ms, `kTickS`, which the worker interval must match; the bitmaps list exactly the PIDs
-    answered); `canned` answers each linear PID with the fakes' reading (`core/src/sim_canned.h`). `vin` is 17
-    characters of the VIN alphabet, upper case, answered by `09 02`; a made-up VIN when none is given.
-  - `faults=<fault>:<n>[@<reply ID>]`: `silent`, `late`, `bad_sequence`, `stalled` as ADR-0041's ECU, each
-    every Nth reply (1 to 10000), plus `pending:<n>` (every Nth reply goes as `7F <service> 78` at once and
-    whole 300 ms later). Without `@` the period applies to every module, with it to that module (at most 32
-    aims per key); each module counts its own replies.
-  - `modules=2` (default 1) adds a module on 0x7E1 answering as 0x7E9 with three made-up Service 22 DIDs and
-    its own ISO-TP. `profile=<name>` (not with `modules=2`) makes the car answer a registered profile's
-    Service 22 DIDs, looked up at create before the platform (unregistered is `UNKNOWN_PROFILE` everywhere):
-    a channel on 0x7E0-0x7E8 (or a set with none) is the engine ECU, each other channel a module; only 11-bit
-    IDs (else `INVALID_ARGUMENT`); `ecuio_sim_set_value(sim, signal_id, value)` sets a value from any thread.
-  - Pace: `delay=<p50 us>:<p99 us>`, `fc=<us>`, `cf=<us>`, `seed=<n>` (each aimable with `@<reply ID>`),
-    `busy=ignore|21` and `bus=<kbit/s>`. Each module has its own generator, so adding a module never moves
-    another's draws; the draw is pinned bit for bit (the pacing bench copies it).
-- Answers (section 4), as the engine ECU 0x7E8 to 0x7DF and 0x7E0, 11-bit: `01` one PID gives its value, a
-  bitmap or readiness (`7F 01 12` for one it lacks); two to six PIDs get J1979's packed answer; `02`, `03`,
-  `07`, `0A` the mock's diagnostics; `04` clears until the sim ends; `09` answers 00, 02, 0A; `22` is
-  `7F 22 31`; anything else `7F <service> 11`. Requests use core's ISO-TP receiver, replies its sender.
-- `havne-cli sim <uri> --on <interface> [--seconds N]` (section 5) writes `start`, `sim`, `sim_stats` and
-  `end` lines; a failed create is an `error` line, exit 3. The app connects to the sim like any bus.
-- A recording as the ECU (section 7): `replay://<absolute path>[?loop=][&vin=][&faults=][&from=][&to=]`, read
-  as `replay://` reads it (`core/src/frames_csv.h`). It keeps the engine ECU's whole positive replies under
-  the request each answers; a request gets the last reply at or before the simulated time since create (the
-  last after the end, or with `loop=1` the time taken round the span). Packs are assembled from each PID's
-  reply; bitmaps are the car's own, else worked out. A request with no recorded reply is refused; a clear
-  `04` is always `7F 04 22`.
-- Also: made-up engine ECU memory (`core/src/sim_memory.h`, `mem=` faults) and a gateway node (`gateway=`,
-  `behind=`, `route=`, `sa=`) that judges a request before the module's own handling, so a withheld request
-  moves none of the module's counts. Every value is made up.
-
-**Why:** Core holds it because `havne-cli` includes only public headers and would otherwise need its own
-ISO-TP and mock car. Refused: the kernel's `can-isotp` as the ECU (cannot break a frame); any SocketCAN link
-(a sim on a car's bus talks over its ECU); canned values only (none move); a recording replayed frame for
-frame (replies out of step with the session's requests); obeying a recording's clear (it would invent state
-the recording never saw); a `?desk=1` URI key (the permission would travel with a saved URI);
-resuming after yielding (an ECU on the bus does not leave).
