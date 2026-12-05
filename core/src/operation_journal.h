@@ -27,7 +27,7 @@ struct journal_head {
     std::string operation;
     std::string fingerprint; /* the plugin's, 64 hex */
     uint32_t rx = 0;
-    std::string copy; /* the copy the sectors were judged against; "" none */
+    std::string copy; /* a copy the journal pins; "" none, as a flash writes */
     std::vector<std::string> images; /* each step's SHA-256, hex */
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */

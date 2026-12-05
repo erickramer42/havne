@@ -3320,3 +3320,21 @@ its file stays one a module, so another car's unfinished flash at the
 same reply ID in the same folder refuses a new flash there until it is
 recovered or moved. A recovery that ends before its floor sends the
 module no leave.
+
+Dated note, 2026-12-05 (later): a flash takes no copy. With every sector
+written there is nothing to compare a copy against, so `copy_utf8` of
+`ecuio_session_operation_start_from` names only the person's own restore
+file (with `ECUIO_OPERATION_OWN_RESTORE` and `ECUIO_OPERATION_RAW_IMAGE`);
+any other name is refused `ECUIO_ERR_NOT_IMPLEMENTED` with words, the
+field staying in the call. Section 4.5's restore check is now the
+person's word alone: `ECUIO_OPERATION_OWN_RESTORE` is required of every
+flash, and the restore it vouches for is a copy they made or a file of
+their own; core looks for no copy in `backups/`. The hardware ids a
+flash is held to come from the module itself: the run reads the plan's
+identifiers before the floor and journals them, and a recovery holds the
+bootloader to them. Nothing holds the first flash to an earlier record:
+the plan names identifiers, not values, and the session's own
+identification reads a fixed set of DIDs as text, so comparing the
+module to itself proves nothing the journal's VIN and serial don't
+already name. A journal that pins a copy still recovers by it, though no
+flash writes one now.

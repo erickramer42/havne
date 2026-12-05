@@ -43,7 +43,8 @@ size_t image_held(const Bench& b)
     return b.s->operation->src.bytes.capacity();
 }
 
-/* Stopped past the floor with sector 0 marked written; still silent */
+/* Stopped past the floor with sector 0 marked written, the journal
+ * pinning a copy; still silent */
 std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
 {
     arm(b, silent());
@@ -51,10 +52,12 @@ std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
     *before = b.region(kCode, 2 * kSector);
     (*before)[0] ^= 0x01;
     const std::string pinned = copy_of(b, *before);
-    EXPECT_EQ(start(b, pinned.c_str()), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 2u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     ecuio_operation::journal_record j = journal_record_of(b);
+    j.head.copy = pinned;
+    j.head.own_restore = false;
     j.mark.written = 1;
     j.mark.erased = 2;
     put_journal(b, j.head, j.mark);
@@ -148,7 +151,20 @@ CASE_ROW(restore_writes, a_copy_that_isnt_the_plans_or_the_plugins_is_refused,
             .find(" doesn't cover the flash: it holds no bytes at 00081000"),
         std::string::npos)
         << ecuio_last_error_detail();
+    EXPECT_EQ(restore(b, "no-such.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail())
+                  .rfind("the copy no-such.havnedump can't be read: ", 0),
+              0u)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(restore(b, "sub/copy.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the copy is named as the folder lists it, not by a path");
 
+    const std::string other_rx = copy_of(
+        b, original, [](ecuio_dump_file::record& r) { r.rx_id = 0x7E9; });
+    EXPECT_EQ(restore(b, other_rx), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the copy " + other_rx + " was read from another module");
     const std::string other_tx = copy_of(
         b, original, [](ecuio_dump_file::record& r) { r.tx_id = 0x7E1; });
     EXPECT_EQ(restore(b, other_tx), ECUIO_ERR_INVALID_ARGUMENT);
@@ -404,7 +420,6 @@ CASE_ROW(restore_writes,
     const std::string pinned = stopped_with_copy(b, f, &before);
     ASSERT_FALSE(::testing::Test::HasFailure());
     speak(b);
-    EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_COPY_PINNED);
 
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)

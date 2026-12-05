@@ -142,10 +142,6 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:
-        if (!a.own) {
-            return ecuio_session_operation_start_from(session, &r, folder,
-                                                      a.current);
-        }
         r.flags |= ECUIO_OPERATION_OWN_RESTORE |
                    (a.own_file != nullptr ? ECUIO_OPERATION_RAW_IMAGE : 0u);
         return ecuio_session_operation_start_from(session, &r, folder,

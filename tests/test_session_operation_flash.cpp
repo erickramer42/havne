@@ -1,5 +1,4 @@
 #include "case_rows.h"
-#include "dump_file_support.h"
 #include "session_flash_support.h"
 
 #include "../core/src/error_detail.h"
@@ -34,42 +33,6 @@ void journal_at_erase(Bench& b, std::string* out)
         }
         return false;
     };
-}
-
-struct Span {
-    uint32_t address;
-    uint32_t bytes;
-};
-
-/* A copy of these spans as the module holds them, in the bench's folder */
-std::string
-write_copy(Bench& b, const std::vector<Span>& spans = {{kCode, 2 * kSector}},
-           const std::function<void(ecuio_dump_file::record&)>& change = {})
-{
-    ecuio_dump_file::record r = dump_file_test::record_of();
-    r.ranges.clear();
-    Bytes now;
-    for (const Span& s : spans) {
-        ecuio_dump_file::range code;
-        code.name = "code" + std::to_string(r.ranges.size());
-        code.step = ECUIO_DUMP_STEP_UPLOAD;
-        code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-        code.address = s.address;
-        code.bytes = s.bytes;
-        code.offset = now.size();
-        r.ranges.push_back(code);
-        const Bytes held = b.region(s.address, s.bytes);
-        now.insert(now.end(), held.begin(), held.end());
-    }
-    r.operation = "flash-code";
-    r.plugin_id = "talker";
-    if (change) {
-        change(r);
-    }
-    const std::string file = ecuio_dump_file::build(r, now.data(), now.size());
-    const std::string name = dump_file_test::name_for(file);
-    std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
-    return name;
 }
 
 CASE_ROWS(flash_erases, Bench);
@@ -318,14 +281,10 @@ CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
     Bench b;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    EXPECT_EQ(start(b, "no-such.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail())
-                  .rfind("the copy no-such.havnedump can't be read: ", 0),
-              0u)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(start(b, "sub/copy.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(start(b, "copy.havnedump"), ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the copy is named as the folder lists it, not by a path");
+                 "a flash writes every sector of its plan and takes no copy: "
+                 "confirm you hold a restore of the module");
     EXPECT_TRUE(b.files().empty()) << "a refusal leaves no journal";
 
     const ecuio_operation_request_t q =
@@ -347,7 +306,7 @@ CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
                   dump.s, &d, dump.folder.str().c_str(), "x.havnedump"),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "only a flash is judged against a copy");
+                 "only a flash takes a file: your own restore's");
 
     Bench restorer;
     arm(restorer);
@@ -363,62 +322,7 @@ TEST(SessionOperationTest, AFlashErasesWritesChecksAndResets)
     CASE_ROWS_RUN(flash_erases);
 }
 
-TEST(SessionOperationTest, ACopyThatDoesntCoverTheFlashIsRefused)
-{
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    const std::string file =
-        dump_file_test::file_of(dump_file_test::record_of());
-    const std::string name = dump_file_test::name_for(file);
-    std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
-    EXPECT_EQ(start(b, name.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + name +
-                  " doesn't cover the flash: it holds no bytes at 00080000");
-
-    const std::string short_one =
-        write_copy(b, {{kCode, kSector}, {kCode + kSector, kSector - 1}});
-    EXPECT_EQ(start(b, short_one.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + short_one +
-                  " doesn't cover the flash: it holds no bytes at 00081FFF");
-
-    const std::string other =
-        write_copy(b, {{kCode, 2 * kSector}},
-                   [](ecuio_dump_file::record& r) { r.rx_id = 0x7E9; });
-    EXPECT_EQ(start(b, other.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + other + " was read from another module");
-    const std::string other_tx =
-        write_copy(b, {{kCode, 2 * kSector}},
-                   [](ecuio_dump_file::record& r) { r.tx_id = 0x7E1; });
-    EXPECT_EQ(start(b, other_tx.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + other_tx + " was read from another module");
-    const std::string other_plugin =
-        write_copy(b, {{kCode, 2 * kSector}},
-                   [](ecuio_dump_file::record& r) { r.plugin_id = "other"; });
-    EXPECT_EQ(start(b, other_plugin.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + other_plugin +
-                  " was read with the plugin other: restore it with that "
-                  "plugin");
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-
-    Bench packed;
-    arm(packed);
-    Flash f = sim_flash();
-    f.images[0].extra = R"(, "dfi": "11")";
-    ASSERT_NO_FATAL_FAILURE(packed.start(flash_made(f)));
-    const std::string plain = write_copy(packed);
-    EXPECT_EQ(start(packed, plain.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "this plan sends its image in format 11, and a copy Havne "
-                 "read is plain: restore an image already in that form");
-}
-
-TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
+TEST(SessionOperationTest, AFlashNeedsTheOwnRestoreConfirmedAndTakesNoCopy)
 {
     Bench b;
     arm(b);
@@ -431,13 +335,11 @@ TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
     };
     EXPECT_EQ(from(0, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
-                 "no copy of the module covers this flash: copy its memory "
-                 "first, or confirm your own restore and name its file");
-    const std::string copy = write_copy(b);
-    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, copy.c_str()),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a flash runs on a copy or on your own restore, not both");
+                 "a flash needs your word that you hold a restore of the "
+                 "module: copy its memory first, or keep a file of your own");
+    EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, "copy.havnedump"),
+              ECUIO_ERR_NOT_IMPLEMENTED)
+        << "a copy's name, own restore or not";
     EXPECT_EQ(
         from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RECOVER, nullptr),
         ECUIO_ERR_INVALID_ARGUMENT);
@@ -497,31 +399,6 @@ TEST(SessionOperationTest, AFlashWithNoCopyNeedsTheOwnRestoreConfirmed)
         ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "only a flash runs on your own restore");
-}
-
-TEST(SessionOperationTest,
-     ACopyThatCoversTheFlashIsRestoreAndEverySectorIsWritten)
-{
-    for (const bool wide : {false, true}) {
-        Bench b;
-        arm(b);
-        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-        const std::string copy =
-            wide ? write_copy(b, {{kCode + 3 * kSector, kSector},
-                                  {kCode - kSector, 2 * kSector},
-                                  {kCode + kSector, 2 * kSector}})
-                 : write_copy(b);
-        ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_EQ(b.state().sectors, 2u)
-            << "the copy holds the first sector's image already; out of "
-               "order, split and wider than the flash";
-        const ecuio_operation_state_t v = b.until_ended(20000);
-        ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-        EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
-        EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
-        EXPECT_EQ(count_routine(b, 0xFF00), 2u);
-    }
 }
 
 CASE_ROW(module_lost, a_journal_that_cant_be_written_refuses_the_start, b)

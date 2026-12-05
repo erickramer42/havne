@@ -403,6 +403,7 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore)
 {
     const bool own = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     if (!p.has_flash) {
         return own ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
                             "only a flash runs on your own restore")
@@ -411,21 +412,21 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
     if (restore || (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return ECUIO_OK;
     }
-    if (own && copy != nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) == 0) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a flash runs on a copy or on your own restore, not "
-                      "both");
+    if (copy != nullptr && !(own && raw)) {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "a flash writes every sector of its plan and takes no "
+                      "copy: confirm you hold a restore of the module");
     }
-    if (own && copy == nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) != 0) {
+    if (!own) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a flash needs your word that you hold a restore of the "
+                      "module: copy its memory first, or keep a file of your "
+                      "own");
+    }
+    if (raw && copy == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "a raw image names your restore file, and none was "
                       "given");
-    }
-    if (!own && copy == nullptr) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "no copy of the module covers this flash: copy its "
-                      "memory first, or confirm your own restore and name "
-                      "its file");
     }
     return ECUIO_OK;
 }
@@ -510,32 +511,10 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
     return ECUIO_OK;
 }
 
-ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
-                                 const plan& p, const std::string& folder,
-                                 const char* copy)
-{
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    module_ids ids;
-    ecuio_status_t st = flash_current(folder, copy, p, nullptr, &info, &ids);
-    st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
-    const car_vin vin = car_vin_of(s);
-    if (st == ECUIO_OK && another_car(ids, vin)) {
-        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                    "the copy " + ids.name +
-                        " was read from another car: its VIN isn't this car's");
-    }
-    if (st != ECUIO_OK) {
-        return st;
-    }
-    o.current_expect = expect_of(p, ids, vin);
-    return ECUIO_OK;
-}
-
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, const own_file& own,
-                             uint32_t* sectors, uint64_t* bytes)
+                             const own_file& own, uint32_t* sectors,
+                             uint64_t* bytes)
 {
     std::string why;
     journal_view found;
@@ -556,7 +535,6 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
-    h.copy = copy != nullptr ? copy : "";
     h.own_restore = own.confirmed;
     h.own = own.sha256;
     h.path = own.path;
