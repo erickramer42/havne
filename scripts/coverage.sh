@@ -100,7 +100,7 @@ if [ "$tests_only" = 0 ]; then
                  -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
             dbg=/Z7
         fi
-        run configure cmake -B "$TREE" "${gen[@]}" \
+        run configure cmake -B "$TREE" ${gen[@]+"${gen[@]}"} \
             -DCMAKE_PREFIX_PATH="$qt" \
             "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG" \
             "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG"
@@ -204,7 +204,7 @@ case "$part" in
 esac
 ctest_ran=0
 if [ -z "${ctest_skip:-}" ]; then
-    cover ctest 0 "$(cygpath -w "$(command -v ctest)")" "${ctest_args[@]}"
+    cover ctest 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"}
     ctest_ran=1
 fi
 cat "$LOGDIR"/cover-test_*.log "$LOGDIR/cover-ctest.log" > "$LOGDIR/coverage.log" 2>/dev/null
