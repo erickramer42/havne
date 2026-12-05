@@ -243,7 +243,7 @@ requests and quiet states
 
 ## Conventions
 
-- **The suite may not grow.** A topic branch merges into `main` only when it adds no test cases and no test lines over its merge base, or cuts as many as it adds (CI's `scope` job; a `test-growth` label on the pull request lets one grow). `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file, as ctest registers them), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
+- **Pruning passes keep the suite small;** CI sets no limit on its size. `scripts/test_size.py measure` prints the measure: cases by a scan of the sources (gtest's `TEST` macros, CMake's `add_test` calls and the functions that wrap them, one case per QML and Python test file, as ctest registers them), test lines (code under `tests/` and `python/tests/`, not its data, fixtures or goldens) and product lines (`core/`, `app/`, `cli/`, `surrogate/`, `python/`, without the generated `_ecuio.py` and the data tables); `--ctest <build>` adds the real count from a built tree's `ctest -N -C Release`, which lists only that platform's cases.
 - **Exact counts against the deterministic fake.** It emits only what
   a test injected or what it echoes back, so a fabricated or dropped
   frame fails the test.
