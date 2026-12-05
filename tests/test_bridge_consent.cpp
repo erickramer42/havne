@@ -239,6 +239,7 @@ TEST(BridgeTest, AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter)
     ASSERT_TRUE(folder.isValid());
     const std::string path =
         folder.filePath(QStringLiteral("store.json")).toStdString();
+    const conversation_session::DoorOpen door;
     conversation_session::Bound b;
     conversation_session::Bench bench;
     ASSERT_NO_FATAL_FAILURE(
