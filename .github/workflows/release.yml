@@ -396,7 +396,7 @@ jobs:
           if [ "$DRY" = true ]; then
             export HAVNE_KEYSTORE_PASS=dry-run-throwaway
             keytool -genkeypair -keystore "$HAVNE_KEYSTORE" -storetype PKCS12 -alias havne -keyalg RSA -keysize 2048               -validity 2 -dname "CN=dry run" -storepass "$HAVNE_KEYSTORE_PASS" -keypass "$HAVNE_KEYSTORE_PASS"
-            HAVNE_CERT_SHA256=$(keytool -list -v -keystore "$HAVNE_KEYSTORE" -storepass "$HAVNE_KEYSTORE_PASS"               | sed -n 's/^ *SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f' | head -n 1)
+            HAVNE_CERT_SHA256=$(keytool -list -v -keystore "$HAVNE_KEYSTORE" -storepass "$HAVNE_KEYSTORE_PASS"               | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f' | head -n 1)
             export HAVNE_CERT_SHA256
           else
             [ -n "$KEYSTORE_B64" ] && [ -n "$HAVNE_KEYSTORE_PASS" ]               || { echo "::error::the release environment has no ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASS"; exit 1; }
