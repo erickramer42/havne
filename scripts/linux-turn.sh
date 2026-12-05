@@ -62,7 +62,7 @@ if ! flock -n 9; then
 fi
 echo "$lane" > \$HOME/havne-turn.who
 start=\$SECONDS
-[ -f $dir/CMakeCache.txt ] || cmake -S . -B $dir -G Ninja -DCMAKE_BUILD_TYPE=Release $cfg > $dir-configure.log 2>&1 || { tail -n 20 $dir-configure.log; exit 2; }
+if [ ! -f $dir/CMakeCache.txt ]; then cmake -S . -B $dir -G Ninja -DCMAKE_BUILD_TYPE=Release $cfg > $dir-configure.log 2>&1 || { tail -n 20 $dir-configure.log; exit 2; }; else cmake -B $dir -DHAVNE_CLI_TEST_SEAMS=ON > $dir-configure.log 2>&1 || { tail -n 20 $dir-configure.log; exit 2; }; fi
 $build > $dir/turn-build.log 2>&1 || { grep -E 'error|FAILED' $dir/turn-build.log | head -n 30; echo "linux-turn: build failed, log ~/src/$lane/$dir/turn-build.log"; exit 2; }
 echo "linux-turn: built in \$((SECONDS - start)) s"
 [ ! -f \$HOME/havne-ci-fonts.conf ] || export FONTCONFIG_FILE=\$HOME/havne-ci-fonts.conf

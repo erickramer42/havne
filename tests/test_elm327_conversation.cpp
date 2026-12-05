@@ -169,6 +169,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
         EXPECT_EQ(c.state, ECUIO_CONVERSATION_ENDED);
     }
     std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
     const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
     uint8_t key[16] = {};
     ecuio_sim_security_key(l->seed, l->bytes, key);
@@ -243,6 +244,7 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     }
     set_knobs([](fake_elm327::knobs& k) { k.silent_on = nullptr; });
     std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
     const std::string log = logs.only_log();
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
     const size_t echo = log.find("> 2702 (4 bytes cut)");

@@ -2053,8 +2053,8 @@ until the consent record answers `ecuio_plugin_code_may_run`.
   every line of its reply as their length and SHA-256; the J2534
   surrogate's session log zeroes them by service in the messages it
   sees whole, with the same words. A seed of 4 bytes can be found again
-  from its SHA-256 by trying every value: the hash ties a capture to the
-  request log, it doesn't hide a short seed.
+  from its SHA-256 by trying every value: the hash tells one capture
+  from another, it doesn't hide a short seed.
 - `ConversationSessionTest`, `CoreConversationTest`, `AccessCutTest`
   (test_core), `Elm327ConversationTest`, `J2534ConversationTest`
   (cross-arch too), `fuzz_guest` (a module's bytes bound and stepped

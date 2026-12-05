@@ -1145,6 +1145,9 @@ if(TARGET havne-cli)
         if(HAVNE_CLI_TEST_SEAMS)
             set_property(TEST CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
                 APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
+        else()
+            message(STATUS "HAVNE_CLI_TEST_SEAMS is off: the dump test's "
+                           "clear case skips")
         endif()
         if(WIN32)
             add_executable(cli_write_fixture cli_write_fixture.cpp)

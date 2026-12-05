@@ -43,7 +43,11 @@ struct TempStore {
     {
         std::remove(path.c_str());
     }
-    ~TempStore() { std::remove(path.c_str()); }
+    ~TempStore()
+    {
+        std::remove(path.c_str());
+        std::remove((path + ".salt").c_str());
+    }
 };
 
 std::string text_of(const std::string& path)
