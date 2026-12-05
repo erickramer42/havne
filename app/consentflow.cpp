@@ -853,19 +853,12 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
             return;
         }
         m_unlockThread.store(QThread::currentThreadId());
-        uint32_t waitMs = 0;
-        const ecuio_status_t rc = ecuio_session_security_unlock(
+        ecuio_unlock_answer_t answer{};
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
             session, static_cast<uint32_t>(channel),
-            static_cast<uint8_t>(level), generation, &waitMs);
+            static_cast<uint8_t>(level), generation, &answer);
         ending.unlock();
-        const QString why = detail();
-        ecuio_channel_conversation_t after{};
-        const bool noName =
-            rc == ECUIO_ERR_INVALID_ARGUMENT &&
-            ecuio_session_get_channel_conversation(
-                session, static_cast<uint32_t>(channel), &after) == ECUIO_OK &&
-            (after.flags & ECUIO_CONVERSATION_NO_NAME) != 0;
-        const QString words = consentwords::unlock(rc, waitMs, why, noName);
+        const QString words = consentwords::unlock(rc, answer, detail());
         QMetaObject::invokeMethod(
             this,
             [this, rc, channel, level, words, rx]() {

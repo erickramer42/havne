@@ -151,7 +151,7 @@ CASE_ROW(consent_taken2, the_unlock_call_unlocks_and_the_report_says_so,
     EXPECT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
     EXPECT_EQ(c.session, 3);
     EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT)
-        << "no store: a module with no name unlocks, so no NO_NAME";
+        << "no store: a module with no name unlocks";
     ecuio_channel_support_t sup{};
     ASSERT_EQ(ecuio_session_get_channel_support(b.session.get(), 0, &sup),
               ECUIO_OK);
@@ -226,8 +226,7 @@ CASE_ROW(consent_taken2, too_soon_tells_the_identity_from_the_delay_by_its_time,
                                             generation_of(b.session.get()),
                                             &wait),
               ECUIO_ERR_TOO_SOON)
-        << "before the undeclared level's refusal: an INVALID_ARGUMENT "
-           "read before NO_NAME settles is never the name's";
+        << "the identity's refusals come before the undeclared level's";
 
     b.session->identity[0].list[0].outcome = ECUIO_IDENTITY_REFUSED;
     const uint32_t before = generation_of(b.session.get());
@@ -288,14 +287,12 @@ CASE_ROW(consent_taken2,
             identity_item(b.session.get(), kVin, 2, ECUIO_IDENTITY_ANSWERED,
                           row.vin);
         }
-        const ecuio_status_t rc = ecuio_session_security_unlock(
-            b.session.get(), 0, 0x01, generation_of(b.session.get()), nullptr);
-        ecuio_channel_conversation_t report{};
-        ASSERT_EQ(
-            ecuio_session_get_channel_conversation(b.session.get(), 0, &report),
-            ECUIO_OK);
-        EXPECT_EQ((report.flags & ECUIO_CONVERSATION_NO_NAME) != 0,
-                  row.identity == nullptr);
+        ecuio_unlock_answer_t answer{};
+        answer.flags = ~0u;
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
+            b.session.get(), 0, 0x01, generation_of(b.session.get()), &answer);
+        EXPECT_EQ(answer.flags,
+                  row.identity == nullptr ? ECUIO_UNLOCK_REFUSED_NO_NAME : 0u);
         if (row.identity == nullptr) {
             const char* noName =
                 "the security store names a module by its serial, the car's "
@@ -303,13 +300,14 @@ CASE_ROW(consent_taken2,
                 "and no label was given";
             EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
             EXPECT_STREQ(ecuio_last_error_detail(), noName);
-            EXPECT_EQ(ecuio_session_security_unlock(
+            answer = ecuio_unlock_answer_t{};
+            EXPECT_EQ(ecuio_session_security_unlock_ex(
                           b.session.get(), 0, 0x03,
-                          generation_of(b.session.get()), nullptr),
+                          generation_of(b.session.get()), &answer),
                       ECUIO_ERR_INVALID_ARGUMENT);
             EXPECT_STREQ(ecuio_last_error_detail(), noName)
-                << "before the undeclared level's refusal, so NO_NAME names "
-                   "the cause";
+                << "before the undeclared level's refusal";
+            EXPECT_EQ(answer.flags, ECUIO_UNLOCK_REFUSED_NO_NAME);
             continue;
         }
         ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();

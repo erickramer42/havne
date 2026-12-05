@@ -22,9 +22,12 @@
 #include <QUrl>
 
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 #include <future>
 #include <thread>
 
+#include "consent_words.h"
 #include "sessionbridge.h"
 #include "settings_home.h" // cli/: the CLI's store paths
 #include "bridge_support.h"
@@ -225,6 +228,57 @@ TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)
         ASSERT_TRUE(ran.load()) << "round " << round;
     }
 }
+
+#if defined(_WIN32) || defined(__linux__)
+
+// The words follow the refusal's own reason: a module's identity that moves
+// after core refused (a link recovery reading 22 F18C again) changes neither
+TEST(BridgeTest, AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter)
+{
+    QTemporaryDir folder;
+    ASSERT_TRUE(folder.isValid());
+    const std::string path =
+        folder.filePath(QStringLiteral("store.json")).toStdString();
+    conversation_session::Bound b;
+    conversation_session::Bench bench;
+    ASSERT_NO_FATAL_FAILURE(
+        conversation_session::make_session(&b, conversation_session::made()));
+    ecuio_session_t* s = b.session.get();
+    ASSERT_EQ(ecuio_session_security_store(s, path.c_str(), ""), ECUIO_OK);
+    ASSERT_EQ(ecuio_conversation_bind(s), ECUIO_OK);
+    ASSERT_NO_FATAL_FAILURE(bench.start(s));
+    bench.passes(8);
+    ecuio_identity_item_t& serial = s->identity[0].list[s->identity[0].items++];
+    serial.request[0] = 0x22;
+    serial.request[1] = 0xF1;
+    serial.request[2] = 0x8C;
+    serial.length = 3;
+    const auto said = [&](uint8_t level) {
+        ecuio_channel_conversation_t r{};
+        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &r), ECUIO_OK);
+        ecuio_unlock_answer_t answer{};
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
+            s, 0, level, r.generation, &answer);
+        const QString why = QString::fromUtf8(ecuio_last_error_detail());
+        const bool named = serial.outcome == ECUIO_IDENTITY_ANSWERED;
+        serial.outcome =
+            named ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_ANSWERED;
+        std::snprintf(serial.text, sizeof serial.text, "%s",
+                      named ? "" : "SN1");
+        serial.text_length = static_cast<uint8_t>(std::strlen(serial.text));
+        EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
+        return consentwords::unlock(rc, answer, why).toStdString();
+    };
+    serial.outcome = ECUIO_IDENTITY_REFUSED;
+    const std::string noName = said(0x01);
+    EXPECT_NE(noName.find("Settings, Vehicle"), std::string::npos) << noName;
+    EXPECT_EQ(noName.find("no label was given"), std::string::npos) << noName;
+    EXPECT_EQ(said(0x03),
+              "Unlock refused: the plugin declares no security level 03 for "
+              "this module");
+}
+
+#endif
 
 #ifdef _WIN32
 

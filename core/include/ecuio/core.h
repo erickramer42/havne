@@ -1584,17 +1584,6 @@ ecuio_status_t ecuio_session_get_awake(
 #define ECUIO_CONVERSATION_NOT_KEPT      0x00000001u   /* no security store:
                                                           the counts are the
                                                           session's alone */
-#define ECUIO_CONVERSATION_NO_NAME       0x00000002u   /* a security store
-                                                          is named, the
-                                                          module gave no
-                                                          serial, the car no
-                                                          VIN and no label
-                                                          was given: an
-                                                          unlock is refused
-                                                          with INVALID_
-                                                          ARGUMENT before any
-                                                          other refusal of
-                                                          its state */
 
 /* ecuio_channel_conversation_t's unlock: where the last word stands */
 #define ECUIO_UNLOCK_NONE                0u   /* no word given */
@@ -1641,7 +1630,7 @@ ecuio_status_t ecuio_session_get_awake(
 
 /* POD, 64 bytes, the same on every pointer width */
 typedef struct ecuio_channel_conversation {
-    uint32_t flags;          /* ECUIO_CONVERSATION_NOT_KEPT, _NO_NAME */
+    uint32_t flags;          /* ECUIO_CONVERSATION_NOT_KEPT */
     uint32_t rx_id;          /* the channel's receive ID: its module */
     uint32_t generation;     /* moves with every change of the report;
                                 ecuio_session_security_unlock names it */
@@ -1711,14 +1700,11 @@ ecuio_status_t ecuio_session_security_store(
  *   ECUIO_ERR_INVALID_ARGUMENT with words: no code talks on the channel,
  *     it isn't talking, no such level, a key that doesn't fit one
  *     request on the adapter, a functional channel's session, an attempt
- *     under way, or no name for the module in the store;
+ *     under way, or no name for the module in the store (the store's
+ *     identity refusals come right after REPORT_CHANGED);
  *   ECUIO_ERR_TOO_SOON: the level's delay runs, *out_wait_ms its time
  *     left (above 0); or the module's identity is still being read,
  *     *out_wait_ms 0;
- *   the store's two identity refusals (no name, still being read) come
- *     right after REPORT_CHANGED, before the module's other refusals,
- *     so an INVALID_ARGUMENT with NO_NAME in the report read after it
- *     is the name's;
  *   ECUIO_ERR_LOAD_FAILED: the store can't save the mark, in its words;
  *   ECUIO_ERR_IN_USE with words: a run is armed or runs in the session,
  *     or the module was left part-written;
@@ -1733,6 +1719,37 @@ ecuio_status_t ecuio_session_security_unlock(
     uint8_t level,
     uint32_t generation,
     uint32_t* out_wait_ms
+);
+
+/* ecuio_unlock_answer_t's flags: why core refused, set by the refusal
+ * itself, so no later read of the module's identity can move it.
+ * REFUSED_NO_NAME: INVALID_ARGUMENT, a store is named, the module gave
+ * no serial, the car no VIN and no label was given */
+#define ECUIO_UNLOCK_REFUSED_NO_NAME     0x00000001u
+
+/* POD, 16 bytes, the same on every pointer width */
+typedef struct ecuio_unlock_answer {
+    uint32_t flags;          /* ECUIO_UNLOCK_REFUSED_* */
+    uint32_t wait_ms;        /* as ecuio_session_security_unlock's
+                                *out_wait_ms */
+    uint32_t reserved[2];    /* zero; ABI growth space */
+} ecuio_unlock_answer_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_unlock_answer_t) == 16, "unlock answer size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_unlock_answer_t) == 16, "unlock answer size is ABI");
+#endif
+
+/* ecuio_session_security_unlock, with the refusal's reason: *out is
+ * zeroed, then filled as the call ends (out may be NULL). A host that
+ * words a refusal by its cause reads out->flags, never the report. */
+ecuio_status_t ecuio_session_security_unlock_ex(
+    ecuio_session_t* session,
+    uint32_t channel,
+    uint8_t level,
+    uint32_t generation,
+    ecuio_unlock_answer_t* out
 );
 
 #ifdef __cplusplus
