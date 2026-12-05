@@ -49,7 +49,7 @@ if [ -n "$targets" ]; then
     for t in ${targets//,/ }; do build="$build --target $t"; done
 fi
 quoted=""
-for a in "${ctest_args[@]+"${ctest_args[@]}"}"; do quoted="$quoted $(printf '%q' "$a")"; done
+for a in ${ctest_args[@]+"${ctest_args[@]}"}; do quoted="$quoted $(printf '%q' "$a")"; done
 
 remote() {
     cat <<EOF
