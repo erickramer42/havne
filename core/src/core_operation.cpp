@@ -429,7 +429,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_told = true;
     o.closing_reading = false;
     o.closing_hold_asked = o.closing_hold_answered = 0;
-    o.closing_visit_until_us = 0;
+    o.burst_sent = false;
     o.closing_left_us = 0;
     o.closing_burst = false;
     o.closing_floor_us = 0;
@@ -437,6 +437,11 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_hold_done = false;
     o.ask = ecuio_operation::closing_ask::none;
     o.closing_woken = o.closing_looked = o.closing_silent = false;
+    o.closing_unrestarted = o.routine_answered = o.left_by_routine = false;
+    o.closing_returned = false;
+    o.closing_restarted_us = 0;
+    o.kept_out = false;
+    o.kept_last_us = 0;
     o.closing_look_from_us = o.closing_look_due_us = 0;
     for (ecuio_operation::module_closing& m : o.mods) {
         m = ecuio_operation::module_closing{};

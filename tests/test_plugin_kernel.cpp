@@ -183,6 +183,13 @@ TEST(PluginOperationTest, TheKernelGettersCheckTheirArguments)
 TEST(PluginOperationTest, AKernelReadsRefusalsSayWhy)
 {
     Kernel k;
+    k.plan_extra = R"(, "leave": "routine", "closing": [{"request": )"
+                   R"("31 01 02 00"}], "ident": [{"did": "D220", "role": )"
+                   R"("hardware"}])";
+    EXPECT_EQ(why(k), "operation 'kernel-read''s leave is its closing "
+                      "routine: a kernel read's identifiers can't be read "
+                      "again while its module restarts");
+    k = Kernel();
     k.download_address = "\"00F03F00\"";
     EXPECT_EQ(why(k), "operation 'kernel-read': its download's address and "
                       "length fall outside its RAM window")

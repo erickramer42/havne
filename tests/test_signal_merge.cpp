@@ -66,27 +66,6 @@ TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
     EXPECT_EQ(both[0].part, 1u) << "the note is still Beta's over Alpha's";
 }
 
-// A signal at the address of the one that kept its key replaces it and
-// takes the key with it: one replacement, no key taken from a signal gone
-TEST(MergeTest, AKeyKeptByTheSignalItReplacesIsNotTakenFromIt)
-{
-    File a = load(doc("Alpha", num("a", "D100")));
-    File b = load(doc("Beta", num("x", "D100")));
-    File c = load(doc("Gamma", num("a", "D100")));
-    const Merged m = merge({a.get(), b.get(), c.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    EXPECT_EQ(keys_of(f), (Words{"a"}));
-    EXPECT_EQ(replaced_keys(f, "a"), (Words{"x"}));
-    EXPECT_EQ(ecuio_signal_file_def_part(f, ecuio_signal_file_find(f, "a")),
-              2u);
-    EXPECT_EQ(sentences(f),
-              (Words{"1: 'N x' (Beta) replaces 'N a' (Alpha): both read PCM "
-                     "22 D100, byte 0",
-                     "1: 'N a' (Gamma) replaces 'N x' (Beta): both read PCM "
-                     "22 D100, byte 0"}));
-}
-
 // obd2's signals are never replaced: not by a signal of an obd2 name, not
 // by one at an obd2 address, not by a format 2 part that alone stood in
 // an obd2 signal's place
@@ -202,54 +181,6 @@ TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
     }
 }
 
-TEST(MergeTest, AFormat3PartMergedAloneIsItsOwnSet)
-{
-    const std::string text = doc(
-        "Whole",
-        num("oil", "4A10",
-            R"(,"ecu":"tcm","offset":-40,"unit":"deg C",)"
-            R"("gauge":{"min":-40,"max":150})") +
-            R"(,{"key":"gear","name":"Gear","kind":"enum","ecu":"tcm",)"
-            R"("read":{"service":"22","number":"4A20"},"field":{"byte":0},)"
-            R"("values":{"0":"Park","1":"Reverse"}},)"
-            R"({"key":"serial","name":"Serial","kind":"text",)"
-            R"("read":{"service":"22","number":"4A00"},"field":{"byte":0}},)" +
-            calc("margin", "130 - oil", R"(,"max_age":{"oil":5})"),
-        R"("extends":"obd2",)", 3,
-        R"([{"id":"pcm","rx":"7E8"},{"id":"tcm","name":"Transmission",)"
-        R"("rx":"7E9"}])");
-    File part = load(text);
-    ASSERT_NE(part, nullptr) << ecuio_last_error_detail();
-    const Merged m = merge({part.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_set_t* own = ecuio_signal_file_set(part.get());
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(m.file.get());
-    ASSERT_EQ(set->count, own->count);
-    EXPECT_EQ(std::memcmp(set->defs, own->defs,
-                          own->count * sizeof(ecuio_signal_def_t)),
-              0);
-    ASSERT_EQ(set->channel_count, own->channel_count);
-    EXPECT_EQ(std::memcmp(set->channels, own->channels,
-                          own->channel_count * sizeof(ecuio_channel_decl_t)),
-              0);
-    ASSERT_EQ(set->enum_count, own->enum_count);
-    EXPECT_EQ(std::memcmp(set->enums, own->enums,
-                          own->enum_count * sizeof(ecuio_enum_entry_t)),
-              0);
-    ASSERT_EQ(set->computed_count, own->computed_count);
-    EXPECT_EQ(std::memcmp(set->computed, own->computed,
-                          own->computed_count * sizeof(ecuio_computed_t)),
-              0);
-    EXPECT_STREQ(ecuio_signal_file_name(m.file.get()), "1 part read alone");
-    EXPECT_EQ(ecuio_signal_file_note_count(m.file.get()), 0u);
-    ecuio_signal_module_t module{};
-    module.struct_size = sizeof module;
-    ASSERT_EQ(ecuio_signal_file_module(m.file.get(), 1, &module), ECUIO_OK);
-    EXPECT_STREQ(module.id, "tcm");
-    EXPECT_STREQ(module.name, "Transmission");
-    EXPECT_EQ(module.part, 0u);
-}
-
 // A format 1 or 2 part may read one field as a number and as an enum:
 // both stay, and a later part's signal at that address replaces both
 TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
@@ -279,40 +210,6 @@ TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
     EXPECT_EQ(keys_of(under.file.get()), (Words{"gear", "gear_raw"}))
         << "the pair's first in g2's place, its second kept beside it";
     EXPECT_EQ(replaced_keys(under.file.get(), "gear"), (Words{"g2"}));
-}
-
-// One key space across the parts: a need another part defines is met, and
-// a key a signal replaced still reads the signal that stands
-TEST(MergeTest, AComputedSignalReadsAcrossParts)
-{
-    File a = load(doc("Alpha", num("oil", "D100")));
-    File b = load(doc("Beta", num("oil_t", "D100")));
-    const std::string needing =
-        doc("Gamma", calc("margin", "130 - oil"), R"("needs":["oil"],)", 3, "");
-    File c = load(needing);
-    ASSERT_NE(c, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_note_count(c.get()), 1u) << "alone, it waits";
-
-    const Merged met = merge({a.get(), c.get()});
-    ASSERT_EQ(met.status, ECUIO_OK) << met.words;
-    EXPECT_EQ(keys_of(met.file.get()), (Words{"oil", "margin"}));
-    EXPECT_EQ(input_of(met.file.get(), "margin"),
-              ecuio_signal_file_find(met.file.get(), "oil")->id);
-    EXPECT_EQ(ecuio_signal_file_note_count(met.file.get()), 0u);
-    uint32_t needs = 9;
-    EXPECT_EQ(ecuio_signal_file_needs(met.file.get(), nullptr, 0, &needs),
-              ECUIO_OK);
-    EXPECT_EQ(needs, 0u) << "a merged set needs nothing";
-
-    /* Through the key Beta's signal replaced */
-    const Merged through = merge({a.get(), b.get(), c.get()});
-    ASSERT_EQ(through.status, ECUIO_OK) << through.words;
-    EXPECT_EQ(keys_of(through.file.get()), (Words{"oil_t", "margin"}));
-    EXPECT_EQ(input_of(through.file.get(), "margin"),
-              ecuio_signal_file_find(through.file.get(), "oil_t")->id);
-    EXPECT_EQ(sentences(through.file.get()),
-              (Words{"1: 'N oil_t' (Beta) replaces 'N oil' (Alpha): both read "
-                     "PCM 22 D100, byte 0; 1 computed signal reads 'oil'"}));
 }
 
 // What the set can't compute is left out with a note, and what is

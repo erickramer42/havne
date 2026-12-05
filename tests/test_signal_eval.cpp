@@ -10,6 +10,7 @@
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "frame_decoder.h"
+#include "test_signal_expr_support.h"
 
 #include <atomic>
 #include <cmath>
@@ -25,31 +26,10 @@
 
 namespace {
 
-struct FileFree {
-    void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
-};
-using File = std::unique_ptr<ecuio_signal_file_t, FileFree>;
-
-File load(const std::string& json)
-{
-    ecuio_signal_file_t* f = nullptr;
-    if (ecuio_signal_file_load(json.data(), json.size(), &f) != ECUIO_OK) {
-        EXPECT_EQ(f, nullptr);
-    }
-    return File(f);
-}
-
-std::string computed(const std::string& key, const std::string& expr,
-                     const std::string& more = "")
-{
-    return "{\"key\":\"" + key + "\",\"name\":\"N " + key +
-           "\",\"kind\":\"computed\",\"expr\":\"" + expr + "\"" + more + "}";
-}
-
 /* Four one-byte numbers, a to d, on DIDs D100 to D103 of 7E8, then the
  * signals given */
-std::string file_of(const std::vector<std::string>& signals,
-                    const std::string& head = "")
+std::string did_file(const std::vector<std::string>& signals,
+                     const std::string& head = "")
 {
     std::string s = "{\"havne_signals\":2,\"name\":\"T\","
                     "\"source\":{\"name\":\"t\"}," +
@@ -75,13 +55,6 @@ uint16_t id_of(const ecuio_signal_file_t* f, const char* key)
 {
     const ecuio_signal_def_t* def = ecuio_signal_file_find(f, key);
     return def != nullptr ? def->id : uint16_t{0};
-}
-
-const ecuio_computed_t& program_of(const ecuio_signal_file_t* f,
-                                   const char* key)
-{
-    const ecuio_signal_def_t* def = ecuio_signal_file_find(f, key);
-    return ecuio_signal_file_set(f)->computed[def->table_first];
 }
 
 /* An expression of f compiled as a new signal's */
@@ -165,7 +138,7 @@ const uint64_t kSecond = 1000000;
 // and the bound a stale one is past; with every leaf in, the steps
 TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
 {
-    File f = load(file_of({
+    File f = load(did_file({
         computed("sum", "a + b", ",\"max_age\":{\"a\":1}"),
         computed("over", "sum / (c - 5)"),
     }));
@@ -279,7 +252,7 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
                      (k == 1 ? std::string("e") : "e" + std::to_string(k - 1)) +
                          " + 1"));
     }
-    File f = load(file_of(signals));
+    File f = load(did_file(signals));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     const ecuio_computed_t good = compiled(f.get(), "a + e");
     const auto refused = [&](const ecuio_computed_t& program) {
@@ -408,7 +381,7 @@ TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
             signals.push_back(computed(key(level, k), expr));
         }
     }
-    File f = load(file_of(signals));
+    File f = load(did_file(signals));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     const ecuio_computed_t top =
         compiled(f.get(), key(7, 0) + " + " + key(7, 1) + " + " + key(7, 2) +
@@ -426,7 +399,7 @@ TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
 // with one
 TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
 {
-    File f = load(file_of(
+    File f = load(did_file(
         {
             computed("sum", "a + b", ",\"max_age\":{\"a\":1}"),
             computed("over", "sum / (c - 5)"),
@@ -490,7 +463,7 @@ TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
 // core's, so this one refuses what it doesn't know, at any input given
 TEST(SignalExprTest, AnInputWithAFlagOrAReservedWordSetIsRefused)
 {
-    File f = load(file_of({}));
+    File f = load(did_file({}));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     const ecuio_computed_t sum = compiled(f.get(), "a + b");
     const uint16_t a = id_of(f.get(), "a");

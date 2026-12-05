@@ -76,6 +76,7 @@ enum class closing_ask : uint8_t {
     clear,
     read,
     hold,
+    beside,
     before,
     after,
     caused,
@@ -98,7 +99,8 @@ enum class closing_kind : uint8_t {
     codes_left,
     unanswered,
     unread,
-    skipped
+    skipped,
+    silent_before
 };
 
 constexpr uint32_t kClosingCodesKept = 3;
@@ -123,6 +125,7 @@ struct module_codes {
     codes_next at = codes_next::before;
     codes_clear clear = codes_clear::none;
     bool before_read = false;
+    bool before_silent = false;
     bool before_more = false;
     uint8_t before_n = 0;
     uint8_t asks = 0;
@@ -142,7 +145,16 @@ struct module_closing {
     bool begun = false;
     bool looked = false;
     bool back = false;
+    bool up = false;
+    bool gone = false;
+    bool returned = false;
+    bool returned_asked = false;
+    bool returned_heard = false;
+    uint8_t missed = 0;
+    uint8_t polls = 0;
+    uint8_t answers = 0;
     uint8_t look_unsent = 0;
+    int64_t visit_until_us = 0;
     closing_kind kind = closing_kind::skipped;
     uint8_t clears = 0;
     uint8_t clean = 0;
@@ -221,18 +233,25 @@ struct session_run {
     bool closing_reading = false;
     bool closing_looked = false;
     bool closing_silent = false;
+    bool closing_unrestarted = false;
+    bool closing_returned = false;
     bool closing_burst = false;
+    bool burst_sent = false; /* the 10 82 written, not only queued */
     uint8_t closing_hold_asked = 0;
     uint8_t closing_hold_answered = 0;
-    int64_t closing_visit_until_us = 0;
     int64_t closing_left_us = 0;
     int64_t closing_look_from_us = 0;
     int64_t closing_look_due_us = 0;
     int64_t closing_floor_us = 0;
     int64_t closing_hold_from_us = 0;
     int64_t closing_hold_next_us = 0;
+    int64_t closing_restarted_us = 0;
+    int64_t kept_last_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
+    bool routine_answered = false;
+    bool left_by_routine = false;
+    bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;
     uint32_t got_codes[kCodesKept] = {};

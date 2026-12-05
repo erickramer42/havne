@@ -94,7 +94,8 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
     if (s->ecu.config.boot.on && !engine) {
         bool cleared = false;
         const uint32_t m =
-            other_module(n.session.boot, functional, req, len, out, &cleared);
+            other_module(n.session.boot, s->nodes[0].session.boot.restart,
+                         s->ecu.time_us, functional, req, len, out, &cleared);
         if (cleared) {
             return m;
         }

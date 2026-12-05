@@ -70,13 +70,30 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     if (a == closing_ask::wake) {
         const bool heard = r.end == ecuio_talk_end::answered ||
                            r.end == ecuio_talk_end::refused;
-        d.at = heard ? closing_next::woken : closing_next::wake;
-        d.back = heard;
+        const bool missed = r.end == ecuio_talk_end::unanswered;
+        d.up = d.up || heard;
+        if (r.end != ecuio_talk_end::unsent && d.polls < UINT8_MAX) {
+            ++d.polls;
+            d.answers = static_cast<uint8_t>(d.answers + (heard ? 1 : 0));
+        }
+        d.missed = missed ? static_cast<uint8_t>(d.missed + 1) : uint8_t{0};
+        d.gone = d.gone || d.missed >= kClosingGonePolls;
+        d.back = heard && (d.gone || !o.left_by_routine);
+        if (d.back && d.gone && o.left_by_routine &&
+            o.closing_restarted_us == 0) {
+            o.closing_restarted_us = now_us;
+        }
+        d.at = d.back ? closing_next::woken : closing_next::wake;
         d.due_us = now_us + kClosingAgainUs;
     } else if (a == closing_ask::clear) {
         closing_cleared(d, r, now_us);
     } else if (a == closing_ask::read) {
         closing_read(o, d, r, now_us);
+    } else if (a == closing_ask::beside) {
+        d.returned_asked = r.end != ecuio_talk_end::unsent;
+        d.returned_heard = r.end == ecuio_talk_end::answered;
+        d.up = d.up || r.end == ecuio_talk_end::answered ||
+               r.end == ecuio_talk_end::refused;
     } else {
         const bool heard = r.end == ecuio_talk_end::answered ||
                            r.end == ecuio_talk_end::refused;
@@ -113,6 +130,8 @@ inline void closing_looked(ecuio_session_t* s, session_run& o, uint32_t m,
                            const char* why = nullptr)
 {
     o.mods[m].looked = true;
+    o.mods[m].up = o.mods[m].up || r.end == ecuio_talk_end::answered ||
+                   r.end == ecuio_talk_end::refused;
     char what[80];
     const bool read = r.end == ecuio_talk_end::answered && o.got_read;
     if (read && o.got_found > 0) {
@@ -175,6 +194,8 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
                       static_cast<unsigned>(r.nrc));
     }
     log_closing(s, o, what);
+    o.routine_answered = !clears(o.p->closing[o.closing_at]) &&
+                         r.end == ecuio_talk_end::answered;
     ++o.closing_at;
 }
 
@@ -249,7 +270,8 @@ inline bool closing_wakes(const session_run& o, uint32_t m)
 
 inline int64_t closing_s3_us(const session_run& o)
 {
-    return o.closing_left_us + kClosingS3FloorUs;
+    const bool kept = o.left_by_routine && o.kept_last_us != 0;
+    return (kept ? o.kept_last_us : o.closing_left_us) + kClosingS3FloorUs;
 }
 
 inline bool closing_burst_held(const session_run& o, int64_t now_us)
@@ -269,22 +291,22 @@ inline reach closing_reach(session_run& o, ecuio_request_engine* e, uint32_t m,
                            const ecuio_talk_request& t, int64_t now_us)
 {
     ecuio_engine_channel& ch = e->chans[m];
+    int64_t& until = o.mods[m].visit_until_us;
     if (!ecuio_engine_module_hears(ch)) {
-        if (ch.closing_unopened || (o.closing_visit_until_us != 0 &&
-                                    now_us >= o.closing_visit_until_us)) {
+        if (ch.closing_unopened || (until != 0 && now_us >= until)) {
             ch.closing_unopened = false;
             ch.closing_visit = false;
-            o.closing_visit_until_us = 0;
+            until = 0;
             return reach::unopened;
         }
         if (!ch.closing_visit) {
             ch.closing_visit = true;
-            o.closing_visit_until_us = now_us + kClosingVisitUs;
+            until = now_us + kClosingVisitUs;
             ecuio_engine_visit_want(e, m);
         }
         return reach::waiting;
     }
-    o.closing_visit_until_us = 0;
+    until = 0;
     ch.closing_visit = true;
     if (offer_talk_to(o, e, m, t, now_us) != ecuio_talk_offer::taken) {
         ch.closing_visit = false;
@@ -346,6 +368,26 @@ inline void closing_silent_line(ecuio_session_t* s, const session_run& o,
     log_closing_at(s, c, module_rx_of(s, o.channel), what);
 }
 
+inline void closing_never_back(ecuio_session_t* s, session_run& o,
+                               const ecuio_request_engine* e, module_closing& d)
+{
+    if (o.left_by_routine && d.up && !d.gone) {
+        o.closing_unrestarted = true;
+        d.back = true;
+        closing_step c;
+        std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
+        c.len = sizeof kClosingWake;
+        char what[80];
+        std::snprintf(
+            what, sizeof what, "answered %u of %u polls: it didn't restart",
+            static_cast<unsigned>(d.answers), static_cast<unsigned>(d.polls));
+        log_closing_at(s, c, module_rx_of(s, o.channel), what);
+        return;
+    }
+    o.closing_silent = true;
+    closing_silent_line(s, o, e);
+}
+
 inline bool closing_wake(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
 {
@@ -368,8 +410,7 @@ inline bool closing_wake(ecuio_session_t* s, session_run& o,
         }
         if (d.at == closing_next::wake && (past || !polled)) {
             if (past && polled && !d.back && !o.closing_silent) {
-                o.closing_silent = true;
-                closing_silent_line(s, o, e);
+                closing_never_back(s, o, e, d);
             }
             d.at = past ? closing_next::passive : closing_next::woken;
         }
@@ -394,6 +435,63 @@ inline bool closing_wake(ecuio_session_t* s, session_run& o,
         return true;
     }
     closing_woken(o, now_us);
+    return false;
+}
+
+inline void closing_return_line(ecuio_session_t* s, const session_run& o,
+                                const ecuio_request_engine* e, int64_t now_us)
+{
+    unsigned asked = 0;
+    unsigned heard = 0;
+    for (uint32_t m = 0; m < e->chan_count; ++m) {
+        asked += o.mods[m].returned_asked ? 1u : 0u;
+        heard += o.mods[m].returned_heard ? 1u : 0u;
+    }
+    if (asked == 0) {
+        return;
+    }
+    closing_step c;
+    std::memcpy(c.bytes, kClosingWake, sizeof kClosingWake);
+    c.len = sizeof kClosingWake;
+    char what[80];
+    std::snprintf(
+        what, sizeof what,
+        "restarted: %u of %u modules beside answered in %lld ms", heard, asked,
+        static_cast<long long>((now_us - o.closing_restarted_us) / 1000));
+    log_closing_at(s, c, module_rx_of(s, o.channel), what);
+}
+
+inline bool closing_return(ecuio_session_t* s, session_run& o,
+                           ecuio_request_engine* e, int64_t now_us)
+{
+    if (o.closing_restarted_us == 0 || o.closing_returned || !o.burst_sent) {
+        return false;
+    }
+    for (const bool closed : {false, true}) {
+        for (uint32_t m = 0; m < e->chan_count; ++m) {
+            module_closing& d = o.mods[m];
+            if (m == o.channel || d.returned || e->chans[m].functional ||
+                e->chans[m].session_step == ECUIO_SESSION_STATE_ENTERED ||
+                ecuio_engine_module_hears(e->chans[m]) == closed ||
+                module_part_written(s, o, e, m)) {
+                continue;
+            }
+            const reach got = closing_reach(
+                o, e, m,
+                closing_request(kClosingWake, 2, ecuio_talk_kind::session),
+                now_us);
+            if (got == reach::waiting) {
+                return false;
+            }
+            d.returned = true;
+            if (got == reach::offered) {
+                o.ask = closing_ask::beside;
+                return true;
+            }
+        }
+    }
+    o.closing_returned = true;
+    closing_return_line(s, o, e, now_us);
     return false;
 }
 
@@ -423,7 +521,7 @@ inline bool closing_look(ecuio_session_t* s, session_run& o,
         r.end = ecuio_talk_end::unsent;
         if (over) {
             e->chans[m].closing_visit = false;
-            o.closing_visit_until_us = 0;
+            o.mods[m].visit_until_us = 0;
             closing_looked(s, o, m, r, "skipped");
             continue;
         }
@@ -449,8 +547,11 @@ inline bool closing_look(ecuio_session_t* s, session_run& o,
     return false;
 }
 
-inline closing_kind closing_kind_of(const module_closing& d)
+inline closing_kind closing_kind_of(const module_closing& d, bool silent_before)
 {
+    if (d.at != closing_next::unopened && !d.heard && !d.up && silent_before) {
+        return closing_kind::silent_before;
+    }
     if (d.at == closing_next::unopened || !d.heard) {
         return closing_kind::unanswered;
     }
@@ -466,10 +567,12 @@ inline void closing_end_line(ecuio_session_t* s, session_run& o,
 {
     module_closing& d = o.mods[m];
     char what[80];
-    d.kind = closing_kind_of(d);
+    d.kind = closing_kind_of(d, o.cmods[m].before_silent);
     if (d.at == closing_next::unopened) {
         std::snprintf(what, sizeof what,
                       "skipped: it couldn't be opened for the clear");
+    } else if (d.kind == closing_kind::silent_before) {
+        std::snprintf(what, sizeof what, "silent before the run");
     } else if (d.kind == closing_kind::unanswered) {
         std::snprintf(what, sizeof what, "never answered");
     } else if (d.kind == closing_kind::codes_left) {
@@ -608,6 +711,12 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
                       static_cast<unsigned>(module_rx_of(s, o.channel)));
         return;
     }
+    if (o.closing_unrestarted) {
+        ecuio_append_text(out, cap, at,
+                          "the closing: %X didn't restart: turn the ignition "
+                          "off and on",
+                          static_cast<unsigned>(module_rx_of(s, o.channel)));
+    }
     for (uint32_t k = 0; k < 3; ++k) {
         const char* lead = at == 0 ? "the closing: " : "; ";
         bool first = true;
@@ -688,6 +797,12 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         o.closing_left_us = now_us;
     }
     e->closing_quiet = true;
+    if (!o.out && closing_return(s, o, e, now_us)) {
+        return true;
+    }
+    if (!o.out && o.left_by_routine && closing_wake(s, o, e, now_us)) {
+        return true;
+    }
     while (!o.out && o.closing_at < o.p->closing.size()) {
         const closing_step& c = o.p->closing[o.closing_at];
         if (const char* why = closing_skip(s, o, e, c)) {
@@ -738,7 +853,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         log_closing(s, o, "sent to every module");
         ++o.closing_at;
     }
-    return o.out || closing_hold(s, o, e, now_us);
+    return o.out || closing_hold(s, o, e, now_us) || return_owed(o);
 }
 
 } // namespace ecuio_operation

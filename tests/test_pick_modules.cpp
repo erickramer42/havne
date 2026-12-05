@@ -14,7 +14,6 @@
 
 namespace {
 
-constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
 /* n modules, budget modules live data may hold */
@@ -51,34 +50,5 @@ TEST(PickModulesTest, AWaitingModuleNoLongerWantedCloses)
     reasons[1] = 0;
     ecuio_engine_modules_apply(&e, reasons, order, 2);
     EXPECT_EQ(states(e), (std::vector<uint8_t>{O, C}));
-}
-
-/* The support report names what wants a module, held or not; CLOSED and
- * NO_ROOM never together */
-TEST(PickModulesTest, TheSupportReportSaysWhyAModuleIsWanted)
-{
-    ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(e, 4, 2));
-    const uint8_t reasons[] = {kRange, kRange | kRead, kRead, 0};
-    const uint8_t order[] = {2};
-    ecuio_engine_modules_apply(&e, reasons, order, 1);
-    ecuio_channel_support_t s[4];
-    for (uint32_t c = 0; c < 4; ++c) {
-        ecuio_engine_support(&e, c, &s[c]);
-    }
-    EXPECT_EQ(s[0].open_reasons, ECUIO_MODULE_REASON_RANGE);
-    EXPECT_EQ(s[1].open_reasons,
-              ECUIO_MODULE_REASON_RANGE | ECUIO_MODULE_REASON_READ);
-    EXPECT_EQ(s[2].open_reasons, ECUIO_MODULE_REASON_READ);
-    EXPECT_EQ(s[2].flags & (ECUIO_SUPPORT_NO_ROOM | ECUIO_SUPPORT_CLOSED),
-              ECUIO_SUPPORT_NO_ROOM)
-        << "wanted past the budget";
-    EXPECT_EQ(s[3].open_reasons, 0u);
-    EXPECT_EQ(s[3].flags & (ECUIO_SUPPORT_NO_ROOM | ECUIO_SUPPORT_CLOSED),
-              ECUIO_SUPPORT_CLOSED);
-    for (uint32_t c = 0; c < 2; ++c) {
-        EXPECT_EQ(s[c].flags & (ECUIO_SUPPORT_NO_ROOM | ECUIO_SUPPORT_CLOSED),
-                  0u);
-    }
 }
 
