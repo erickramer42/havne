@@ -3,7 +3,6 @@
 
 #include "../core/src/consent_gate.h"
 #include "../core/src/error_detail.h"
-#include "../core/src/folder_files.h"
 #include "../core/src/operation_flash_start.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/sha256.h"
@@ -185,28 +184,27 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
         << "the plan's images, sent again on a car's link";
 }
 
-TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
+TEST(SessionRecoveryTest, AtConnectACopyIsAtHandWhileItsStampHolds)
 {
     Bench b;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    const dump_file_test::Folder files("-file");
-    const std::string path = files.at("image.bin");
-    const Bytes image = image_two_sectors();
-    std::ofstream(path, std::ios::binary)
-        .write(reinterpret_cast<const char*>(image.data()),
-               static_cast<std::streamsize>(image.size()));
-    ASSERT_EQ(restore(b, path, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
+    const std::string copy = copy_of(b, image_two_sectors());
+    const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
+    ASSERT_EQ(restore(b, copy, current.c_str()), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
         << "only a session's start checks the file";
     const std::string text = journal_file(b);
-    const auto at_connect = [](const std::string& journal) {
+    const fs::path f = fs::u8path(b.folder.str() + "/" + copy);
+    const auto at_connect = [&](const std::string& journal) {
         Bench again;
         again.journals = true;
         put_journal(again, journal);
+        const fs::path there = fs::u8path(again.folder.str() + "/" + copy);
+        fs::copy_file(f, there);
+        fs::last_write_time(there, fs::last_write_time(f));
         arm(again);
         again.start(restore_made());
         const uint32_t file =
@@ -222,47 +220,33 @@ TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
         EXPECT_STREQ(ecuio_last_error_detail(), "kept");
         return file;
     };
-    EXPECT_NE(at_connect(text), 0u) << "the file as the flash read it";
-    std::string shared = text;
-    const size_t from = shared.find("\"path\": \"") + 9;
-    ASSERT_NE(from, std::string::npos + 9);
-    const std::string named =
-        shared.substr(from, shared.find('"', from) - from);
-#ifdef _WIN32
-    std::string escaped = "\\\\\\\\?\\\\";
-    for (const char c : named) {
-        escaped += c == '/' ? std::string("\\\\") : std::string(1, c);
-    }
-#else
-    const std::string escaped = "/" + named;
-#endif
-    shared.replace(from, named.size(), escaped);
-    EXPECT_EQ(at_connect(shared), 0u)
-        << "a connect reaches no share a journal names";
-    const fs::path f = fs::u8path(path);
+    EXPECT_NE(at_connect(text), 0u) << "the copy as the flash read it";
     const fs::file_time_type was = fs::last_write_time(f);
     fs::last_write_time(f, was + std::chrono::seconds(2));
     EXPECT_EQ(at_connect(text), 0u)
         << "written since, though its bytes are equal";
-    std::ofstream(path, std::ios::binary | std::ios::app) << '\0';
+    std::ofstream(f, std::ios::binary | std::ios::app) << '\0';
     fs::last_write_time(f, was);
     EXPECT_EQ(at_connect(text), 0u) << "another size at the same time";
 }
 
-TEST(SessionRecoveryTest, EveryFormOfAShareIsNeverLookedUpAtAConnect)
+TEST(SessionRecoveryTest, AtConnectARawFileIsNeverLookedUp)
 {
-    for (const char* path :
-         {R"(\\host\share\f.bin)", "//host/share/f.bin",
-          R"(\\?\UNC\host\share\f.bin)", R"(\??\UNC\host\share\f.bin)",
-          "/??/UNC/host/share/f.bin", R"(\??/unc\host/share/f.bin)",
-          "/net/host/share/f.bin"}) {
-        EXPECT_TRUE(ecuio_files::on_a_share(path)) << path;
-    }
-    for (const char* path :
-         {R"(C:\dir\f.bin)", "dir/f.bin", "/tmp/f.bin", "/network/f.bin",
-          "/netx/f.bin", R"(\??\C:\f.bin)", R"(\??\UNCx\f.bin)", ""}) {
-        EXPECT_FALSE(ecuio_files::on_a_share(path)) << path;
-    }
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    Bench again;
+    again.journals = true;
+    put_journal(again, journal_file(b));
+    arm(again);
+    ASSERT_NO_FATAL_FAILURE(again.start(restore_made()));
+    EXPECT_EQ(recovery_of(again).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
+        << "its path may name another host; the recovery reads it";
 }
 
 TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)

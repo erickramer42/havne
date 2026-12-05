@@ -300,8 +300,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::string why;
     journal_view found;
     if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
-        return refuse(
-            o.journal.busy() ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED, why);
+        return refuse(o.journal.refused(), why);
     }
     journal_record& j = found.record;
     ecuio_status_t st = recovery_found(found);
@@ -371,15 +370,13 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
     if (h.restore.empty()) {
         return h.images == plan_images(*p);
     }
-    if (h.file_bytes == 0 ||
-        (h.raw ? h.path.empty() || ecuio_files::on_a_share(h.path)
-               : h.restore.find_first_of("/\\:") != std::string::npos)) {
+    if (h.raw || h.file_bytes == 0 ||
+        h.restore.find_first_of("/\\:") != std::string::npos) {
         return false;
     }
     uint64_t bytes = 0;
     int64_t modified = 0;
-    return ecuio_files::stamp_of(h.raw ? h.path : folder + "/" + h.restore,
-                                 &bytes, &modified) &&
+    return ecuio_files::stamp_of(folder + "/" + h.restore, &bytes, &modified) &&
            bytes == h.file_bytes && modified == h.file_modified;
 }
 
@@ -529,8 +526,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     std::string why;
     journal_view found;
     if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
-        return refuse(
-            o.journal.busy() ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED, why);
+        return refuse(o.journal.refused(), why);
     }
     if (found.found != journal_found::none) {
         o.journal.close(false);

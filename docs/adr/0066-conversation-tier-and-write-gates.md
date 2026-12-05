@@ -3228,11 +3228,14 @@ through every later start. It is bound to no car.
     (those not yet written where the plan is overwrite-safe). The report's
     `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts: the
     plan's images are at hand while the plugin is the journal's, and a
-    restore file while its size and last write match the ones the
+    copy in the folder while its size and last write match the ones the
     journal's `"file"` member took before the flash read it, so a start
-    reads no image. A raw file whose path names a share (two leading
-    slashes) is never looked up at a start, so a journal can't make a
-    connect reach another host; it is read when a recovery asks. A report made during a session never sets it. The
+    reads no image. A raw file is never looked up at a start: its path
+    may name another host by any form (a share, a mapped drive, a network
+    mount, a link to one), none of which a check can tell without asking
+    that host, so a journal can't make a connect reach another host; it
+    is read when a recovery asks. A report made during a session never
+    sets it. The
     recovery itself reads and hashes the file; a restore with RECOVER,
     RAW_IMAGE and an empty image takes the raw file at the journaled path,
     and is refused when the file is gone or its SHA-256 changed. Another

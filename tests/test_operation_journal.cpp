@@ -422,6 +422,19 @@ CASE_ROW(own_restore, an_open_that_fails_never_removes_a_journal_left_writing,
     EXPECT_TRUE(opened);
 }
 
+CASE_ROW(own_restore, a_claim_out_of_memory_says_so, folder)
+{
+    journal_writer j;
+    journal_view v;
+    std::string why;
+    fail_new_on_this_thread(1);
+    const bool claimed = j.claim(folder.str(), 0x7E8, &v, &why);
+    fail_new_on_this_thread(0);
+    EXPECT_FALSE(claimed);
+    EXPECT_EQ(j.refused(), ECUIO_ERR_OUT_OF_MEMORY);
+    EXPECT_EQ(why, "out of memory");
+}
+
 CASE_ROW(own_restore, the_last_whole_flash_outlives_the_journals_after_it, f)
 {
     const std::string folder = f.path.u8string();
@@ -533,7 +546,7 @@ CASE_ROW(own_restore, a_writer_that_never_claimed_removes_nothing, f)
     journal_writer late;
     journal_view v;
     EXPECT_FALSE(late.claim(folder, 0x7E8, &v, &why));
-    EXPECT_TRUE(late.busy());
+    EXPECT_EQ(late.refused(), ECUIO_ERR_IN_USE);
     EXPECT_FALSE(late.begin(head_of(), &why));
     late.close(true);
     EXPECT_TRUE(std::ifstream(path).good())

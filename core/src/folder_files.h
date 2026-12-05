@@ -100,22 +100,6 @@ inline std::string os_words(int err)
 }
 #endif
 
-inline bool on_a_share(const std::string& path)
-{
-    const auto separator = [](char c) { return c == '\\' || c == '/'; };
-    if (path.size() >= 2 && separator(path[0]) && separator(path[1])) {
-        return true;
-    }
-    if (path.compare(0, 5, "/net/") == 0) {
-        return true;
-    }
-    return path.size() >= 8 && separator(path[0]) && path[1] == '?' &&
-           path[2] == '?' && separator(path[3]) &&
-           (path[4] == 'U' || path[4] == 'u') &&
-           (path[5] == 'N' || path[5] == 'n') &&
-           (path[6] == 'C' || path[6] == 'c') && separator(path[7]);
-}
-
 inline std::string absolute(const std::string& path)
 {
 #ifdef _WIN32

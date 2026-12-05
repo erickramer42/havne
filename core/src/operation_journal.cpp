@@ -516,17 +516,18 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
 {
     close(false);
     try {
-        busy_ = false;
+        refused_ = ECUIO_ERR_LOAD_FAILED;
         if (claim_ == nullptr) {
             claim_ = std::make_unique<ecuio_files::file_lock>();
         }
         const ecuio_files::lock_got got = ecuio_files::lock_file(
             journal_path(folder, rx) + ".lock", 0, claim_.get(), why);
         if (got != ecuio_files::lock_got::locked) {
-            busy_ = got == ecuio_files::lock_got::busy;
-            *why = busy_ ? "another session is flashing or recovering this "
-                           "module from this folder"
-                         : "the flash journal can't be claimed: " + *why;
+            const bool busy = got == ecuio_files::lock_got::busy;
+            refused_ = busy ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED;
+            *why = busy ? "another session is flashing or recovering this "
+                          "module from this folder"
+                        : "the flash journal can't be claimed: " + *why;
             return false;
         }
         if (void (*hook)() = journal_test_claimed.load()) {
@@ -537,6 +538,11 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         flashed_ = view->flashed;
         unfinished_ = view->found != journal_found::none;
         return true;
+    } catch (const std::bad_alloc&) {
+        release();
+        refused_ = ECUIO_ERR_OUT_OF_MEMORY;
+        *why = "out of memory";
+        return false;
     } catch (const std::exception&) {
         release();
         *why = "the flash journal can't be claimed";

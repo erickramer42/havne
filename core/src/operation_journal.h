@@ -144,7 +144,7 @@ public:
         return flushed_.load(std::memory_order_acquire);
     }
     bool failed() const { return failed_.load(std::memory_order_acquire); }
-    bool busy() const { return busy_; }
+    ecuio_status_t refused() const { return refused_; }
     const char* words() const { return words_; }
     void close(bool remove);
     void close_as(const journal_record& r);
@@ -176,7 +176,7 @@ private:
     std::atomic<uint32_t> posted_{0};
     std::atomic<uint32_t> flushed_{0};
     std::atomic<bool> failed_{false};
-    bool busy_ = false;
+    ecuio_status_t refused_ = ECUIO_ERR_LOAD_FAILED;
     std::unique_ptr<ecuio_files::file_lock> claim_;
     char words_[160] = {};
     std::thread thread_;
