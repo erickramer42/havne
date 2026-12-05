@@ -258,7 +258,7 @@ CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)
     const size_t from = b.sent.size();
     ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
     EXPECT_EQ(at_of(sent, kRoutine), sent.size())
         << "a recovery that ends held sends no routine";

@@ -71,7 +71,6 @@ std::string write_reason(int err);
 FILE* open_file(const std::string& path);
 bool write_bytes(const std::string& path, const std::string& bytes);
 bool make_root(const std::string& root, std::string* why);
-std::string absolute(const std::string& path);
 std::string link_text(int32_t state, uint32_t episodes);
 std::string module_text(uint32_t rx, bool closed, bool no_room,
                         uint8_t reasons);
