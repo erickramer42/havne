@@ -166,6 +166,8 @@ TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
     EXPECT_TRUE(cli::car_link_uri("socketcan://can0", false));
     EXPECT_FALSE(cli::car_link_uri("socketcan://vcan0", false));
     EXPECT_TRUE(cli::car_link_uri("socketcan://vcan0", true));
+    EXPECT_FALSE(cli::car_link_uri("mock://", true));
+    EXPECT_FALSE(cli::car_link_uri("replay://run", true));
     EXPECT_EQ(cli::own_file_words(std::string(64, 'e')),
               "your restore file eeeeeeeeeeee... can't be matched to the "
               "module: if this flash stops, this Havne writes it back only on "

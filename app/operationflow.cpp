@@ -253,7 +253,7 @@ void OperationFlow::readHeld()
 
 bool OperationFlow::writing() const
 {
-    return m_running && cli::write_past_floor(m_last.phase);
+    return m_starting || (m_running && cli::write_past_floor(m_last.phase));
 }
 
 QVariantList OperationFlow::confirmFor(int index, const QString& kind) const

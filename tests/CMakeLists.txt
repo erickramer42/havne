@@ -612,6 +612,13 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         set_tests_properties(CliTransferRunTest.interrupts PROPERTIES
             TIMEOUT 360 SKIP_RETURN_CODE 77)
+        # enhanced-codes held before its first module's read and interrupted
+        # there: the interrupted end line, exit 1, no module read
+        add_test(NAME CliSignalTest.EnhancedCodesEndsAtAnInterrupt
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_enhanced_interrupt.py
+                    $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliSignalTest.EnhancedCodesEndsAtAnInterrupt PROPERTIES
+            TIMEOUT 60 SKIP_RETURN_CODE 77)
         # The made-up loggers' CSVs imported by their column maps and
         # viewed (a missing map, a refused one, a folder already there),
         # then with no map: guessed, printed as committed, imported; a time

@@ -78,7 +78,7 @@ inline const char* ident_role_word(uint32_t role)
 // numbers: [{"sid", "name"}]
 inline void operation_services(Line& l, const ecuio_plugin_t* p,
                                uint32_t operation, uint32_t steps,
-                               uint32_t leave)
+                               uint32_t leave, uint32_t unlocks)
 {
     bool programming = false;
     bool reads = false;
@@ -101,7 +101,6 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     f.struct_size = sizeof f;
     routines =
         routines || ecuio_plugin_operation_flash(p, operation, &f) == ECUIO_OK;
-    const bool transfers = uploads || downloads;
     ecuio_plugin_operation_t o{};
     o.struct_size = sizeof o;
     bool obd_clear = false;
@@ -143,6 +142,9 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     if (reads) {
         service("23", "read memory by address");
     }
+    if (unlocks > 0) {
+        service("27", "security access");
+    }
     if (routines) {
         service("31", "routine control");
     }
@@ -152,7 +154,7 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     if (uploads) {
         service("35", "request upload");
     }
-    if (transfers) {
+    if (uploads || downloads) {
         service("36", "transfer data");
         service("37", "request transfer exit");
     }
@@ -340,7 +342,7 @@ inline void operation_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
     l.key("image_bytes");
     l.u64(o.image_bytes);
     l.key("services");
-    operation_services(l, p, index, o.step_count, o.leave);
+    operation_services(l, p, index, o.step_count, o.leave, o.unlock_sessions);
     l.key("ident");
     l.ch('[');
     for (uint32_t i = 0; i < o.ident_count; ++i) {
