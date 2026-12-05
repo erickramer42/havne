@@ -2082,7 +2082,9 @@ between and move the module's identity. So `ecuio_session_security_unlock_ex`
 fills an `ecuio_unlock_answer_t` as it refuses, its flags'
 `ECUIO_UNLOCK_REFUSED_NO_NAME` set by core's judge at that moment, and
 `ecuio_session_security_unlock` stays as it was, the same call without
-the answer. Additive: a new function, struct and flag.
+the answer. Additive: a new function, struct and flag. The report's
+no-name flag, added and dropped within the same unreleased change, is
+not part of any release, so its removal breaks nothing.
 `BridgeTest.AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter`.
 
 ### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
@@ -3039,6 +3041,145 @@ run's, and two decisions settle what happens to it:
   | `ECUIO_OPERATION_CHECK_CODES_CAUSED`, `_LEFT`, `_UNREAD`, `ECUIO_OPERATION_CODE_*` (`_STORED` among them), `ecuio_operation_code_t`, `ecuio_session_get_operation_code`, the state's `codes` | Additive | New names; `codes` takes the state's `reserved0` byte, and `ecuio_operation_code_t` is 32 bytes with each code's `status`; `ECUIO_OPERATION_CODE_CLEAR_UNKNOWN` is 0x2 |
   | `ECUIO_CONFIRM_CLEAR_CAUSED`, `ECUIO_CONSENT_LINE_CLEAR_CAUSED` | Additive | A confirmation line in no set; `ECUIO_CONSENT_TEXT_VERSION` stays 2 |
 
+**Note (2026-12-03): a routine can be the leave, and back means gone, then back.**
+A third dump on the test car, closed as the notes above say, left two
+engine codes no clear took and chassis codes that returned after their
+clears; every one was already stored at the read before the clear. Its
+capture corrects the 2026-12-01 note's premise: the run's module never
+restarted. In a commercial datalogger's read close of the same car the
+module answers `10 01` for 2.1 s after the closing routine's answer, is
+then silent for 7.1 s, and no code is left. In ours it answered 32 of 33
+polls over 16 s: `50 01` 2 ms after the leave, the next poll dropped,
+then every poll from 0.6 s on. Its `50 01` reads the same before and
+after a restart, so an answer showed nothing. Two differences on the
+wire can explain it, and a capture at the diagnostic connector, which
+carries no broadcast frames, cannot tell them apart:
+
+- **The leave came at once, twice.** The `10 01` leave went 7 to 11 ms
+  after the routine's answer (the datalogger's first: 84 ms) and the
+  wake's first poll 8 to 13 ms after that. The module left its
+  bootloader the short way, and the restart the routine asks for never
+  came. A run that ended with the leave alone, no routine sent, left the
+  same codes.
+- **The keep-alive ran to the routine.** The functional `3E 80` went
+  until 1 ms before the routine (the datalogger's last: 6.3 s before, at
+  the transfer's end), so every module beside was still held in the
+  burst's session when the run's module came back. This dump, the first
+  to ask the modules beside nothing, alone added an immobilizer code and
+  two more chassis codes.
+
+So:
+
+- **A routine can be the leave.** `"leave": "routine"`
+  (`ECUIO_OPERATION_LEAVE_ROUTINE`, 3) is for a programming plan whose
+  closing has exactly one routine and no flash. The routine's positive
+  answer is the leave: nothing more goes to the module then, no `10 01`
+  and no poll at once. A routine refused, unanswered or unsent is followed by
+  the `10 01` leave, and the first answer then wakes it, as after a
+  `default` leave. The `default` and `reset` leaves still follow a
+  routine at once. A kernel read that lists identifiers is refused the
+  routine leave: they are read again right after the leave, which is
+  when the module restarts.
+- **Back means gone, then back.** After a routine leave the run's module
+  is asked `10 01` every 0.5 s, first 0.5 s after the routine's answer,
+  and is back only at an answer that follows two unanswered polls in a
+  row (an unsent poll ends the row, as an answer does): one lost poll is
+  no restart, and the third dump's module dropped
+  exactly one. One that never drops out by the ceiling didn't restart:
+  its line is `run closing  <rx>  10 01  answered <n> of <m> polls: it
+  didn't restart` (`<m>` the polls that went out, an unsent one not
+  counted), the end words say "the closing: <rx> didn't restart:
+  turn the ignition off and on" (short, so the modules named after it
+  fit the view's 160 bytes), and the run carries `ECUIO_OPERATION_CHECK_NOT_RESTARTED`.
+  The read before the clear and the clears still go: the module is up,
+  and the read says what the run left. Core judges by the polls alone,
+  with no clock; the capture's pass list also asks where the silence
+  begins. The wait is the routine leave's own, with or
+  without a clear in the closing, and the run's hold stands through it.
+  A cancel stops the run's work and sends the routine and the leave at
+  once, then waits for the restart as a whole run does, to the same
+  ceiling: the wait ends on the module's answer after it dropped out,
+  not on a timer, and a module that never drops out by the ceiling
+  didn't restart, canceled or not (owner's decision, 2026-12-04).
+- **No module is held while the run's module restarts.** With a routine
+  leave the functional keep-alive ends with the plan's last transfer
+  block, before the transfer's exit, and the routine goes no sooner than
+  S3 (5 s, ISO 14229's) after the last functional request was written,
+  the burst's `10 82` or a keep-alive. The engine's own `3E 00` keeps
+  the run's module in its session through the wait; on the test car the
+  exit's pending answers cover it. Only a whole run waits: a cancel, or
+  any end but a complete one, sends the routine at once. With a routine
+  leave the 16 s floor counts from that last functional request too, as
+  the first 2026-11-30 note says, not from the leave; a routine refused
+  or unanswered, whose `10 01` leave goes instead, counts it from that
+  leave, as a default leave does.
+- **The modules beside return at the restart.** On the test car the
+  engine module sets codes when its application runs more than about
+  2.5 s while the modules beside stay silent, and those leave the
+  burst's session only 16 s after the last functional request. The
+  commercial datalogger's timing makes that expiry fall on the restart;
+  ours takes the restart itself as the event. After a routine leave,
+  once the run's module is back (its answer after the polls it
+  left unanswered), each module beside is asked one physical `10 01`
+  at once, in module order, ahead of the next poll; one line says it: `run closing  <rx>  10 01  restarted: <n> of
+  <m> modules beside answered in <ms> ms` (`<m>` those whose `10 01` was
+  sent, not one left unopened or unsent). Nothing goes to them before
+  that answer, so none is back in default while the run's module is
+  silent (the 2026-12-01 fault). Physical, as the second dump's
+  `10 01`s to each module beside were answered on the wire; a functional
+  `10 01` is unproven there. No clock decides it: a module that never
+  drops out or the ceiling sends none, and the modules beside leave by
+  S3 as before. A cancel returns them at the restart too, never
+  before (owner's decision, 2026-12-04): the engine module sets codes
+  when the modules beside stay silent more than about 2.5 s after its
+  restart, so a cancel must still return them, but one returned while
+  it is silent is the 2026-12-01 note's fault (the modules beside back
+  in default, monitoring a silent powertrain, ended two dumps with
+  chassis and engine codes no clear took). A default or reset leave has
+  no restart to wait for, so its modules beside, whole run or canceled,
+  leave by S3. The open modules go first; each
+  closed one goes as its visit opens, and a visit never holds back the
+  run's module's polls; the run doesn't end while a return is owed. Only a run whose burst's `10 82` went out sends
+  them: with no burst, no session of theirs is the run's to end (a
+  declared or a conversation's, its unlock included). For the same
+  reason a module beside that the engine holds in its own declared or
+  conversation session gets none, and the line counts only the modules
+  asked.
+- **Silent before is not the closing's.** A module that left the read
+  before the run unanswered, and that nothing in the closing heard, ends
+  `silent before the run`, outside "never answered", the end words and
+  the run's checks. One the read before the clear hears is still "never
+  answered" when its clear is.
+- **Unchanged.** The modules beside stay passive until the restart; the read before the
+  clear, the functional `04`, its 2 s floor, one `14` at a time, the
+  read-backs, the hold, and the stop when the run's module never came
+  back.
+- **The bench** gives the run's module the restart seen on the wire:
+  after the routine's answer it answers on, drops out, and returns. Its
+  faults: a module that never restarts; one that restarts the short way
+  at a `10 01` soon after the routine's answer; a module beside that
+  stores a code when the run's module returns while the burst's session
+  still holds it; and a module beside still held 2.5 s after the run's
+  module returns. The close as it was trips each.
+- **Not proven by the sim:** that the module restarts and no code is
+  set. The next dump's capture passes when the last functional `3E 80`
+  is at least 5 s before the routine; one `10 01` goes every 0.5 s, none
+  within 0.5 s of the routine's answer; the run's module leaves polls
+  unanswered from about 2 s after the routine, then answers; every
+  module beside answers a `10 01` within 2.5 s of that answer; the read
+  after the run shows no code on any module heard before it; and no
+  engine was started. If the module still answers throughout, the end
+  says so, and the next step is no `10 01` until S3 after the routine.
+
+  | Change | ABI | Notes |
+  |---|---|---|
+  | `ECUIO_OPERATION_LEAVE_ROUTINE` (3), `"leave": "routine"` | Additive | `plugin.h`; refused on a flash, an extended plan, a closing with no routine or more than one, and a kernel read with identifiers |
+  | `ECUIO_OPERATION_CHECK_NOT_RESTARTED` | Additive | `operation.h`, the next free check bit |
+  | The functional keep-alive with a routine leave | Meaning | Ends with the last transfer block; the routine waits S3 after the last functional request |
+  | The 16 s floor's start with a routine leave | Meaning | The last functional request, where it was the leave |
+  | The modules beside at the restart | Meaning | One physical `10 01` each at the run's module's answer after a routine leave's restart |
+  | `never answered` in the closing | Meaning | Not said of a module silent before the run; its line is `silent before the run` |
+
 ### Appendix: a dump reads once (2026-11-30)
 
 The second reading doubled the module's exposure to a long transfer and
@@ -3218,3 +3359,101 @@ this record states:
   run's module answers again (`closing_return`), so none is back in
   default while the run's module is silent. A run that ends with its key
   word out lets the hold go (`drop_word`).
+
+### Appendix: a flash journal is its module's (2026-12-03)
+
+A journal is kept for a module's reply ID in the backups folder
+(`<reply ID>.havnejournal`, format 1). It records the file being flashed
+and how far the write got, and it keeps the module's last whole flash
+through every later start. It is bound to no car.
+
+- **The file being flashed** is named by what it is: the plan's images
+  by each one's SHA-256, a copy by its name in the folder, a raw file by
+  its SHA-256 and, in a `"path"` member, the path it was named by. A
+  flash on the person's own restore file records that file's path the
+  same way. The path stays in the journal: no report, word or log line
+  carries it.
+- **After a failed flash the module stays held** in that session and in
+  every later one that names the folder, and the person is never held to
+  the file that failed, since it may be the reason. A recovery takes:
+  - the journal's own file again, over the sectors the journal names
+    (those not yet written where the plan is overwrite-safe). The report's
+    `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts: the
+    plan's images are at hand while the plugin is the journal's, and a
+    copy in the folder while its size and last write match the ones the
+    journal's `"file"` member took before the flash read it, so a start
+    reads no image. A raw file is never looked up at a start: its path
+    may name another host by any form (a share, a mapped drive, a network
+    mount, a link to one), none of which a check can tell without asking
+    that host, so a journal can't make a connect reach another host; it
+    is read when a recovery asks. A report made during a session never
+    sets it. The
+    recovery itself reads and hashes the file; a restore with RECOVER,
+    RAW_IMAGE and an empty image takes the raw file at the journaled path,
+    and is refused when the file is gone or its SHA-256 changed. Another
+    file holding the same images (a copy of a raw file's bytes) goes over
+    the same sectors, and the journal names it from then on;
+  - the copy or the own restore file the flash pinned, over every sector
+    the journal names;
+  - any other flashable file: the plan's images where the journal is a
+    restore's, another copy from the folder (an earlier version, a dump),
+    or a raw file the person picks. It is written over every sector of
+    the plan, because the journal's sector list fits only the image it
+    was chosen for, and the journal names the new file from then on.
+
+  Until its first erase goes out, a recovery leaves the journal as it
+  found it with the attempt counted: one that ends before then (an
+  unlock refused, a cancel or a close) still names the file that failed
+  and how far it got, and its report says what a connect's would,
+  `ECUIO_RECOVERY_FILE_AT_HAND` aside. Once an erase has gone out, the
+  recovery's own journal stays whether the erase was answered, refused
+  or not answered, since a module may erase and still refuse; the run's
+  end and the close decide this by one rule.
+- **What guards the file picked:** the plugin and the plan are the
+  journal's; a raw file holds the plan's ranges exactly; a copy is this
+  module's and this plugin's, verifies, and is refused when a hardware id
+  in its record differs from the one the journal read from the module. A
+  file that can't be held to those ids (a raw file, a copy that shares
+  none) is written on any bus, a car's included, with
+  `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED` set: the recovery's
+  confirmation is the person's. The run itself still holds the
+  bootloader's hardware ids to the journal's before it writes.
+- **A held module is asked nothing**, its VIN included: after a failed
+  flash it answers as a bootloader only.
+- **The last whole flash** lives in the journal itself: a `done`
+  journal's `ended`, and in every journal written after it a `"flashed"`
+  member that carries the second on. It never moves back: a `done`
+  journal's second counts only when it is later than the one carried. A
+  start refuses a copy read before it. A journal that carries one is never removed: a start that fails
+  before its floor, a refused attempt mark and a close before the floor
+  leave it `ready`. A journal with none is removed there, as nothing
+  began.
+- **One claim a module:** `<reply ID>.havnejournal.lock` is taken before
+  the journal is read, and the judgment and the first write happen under
+  it, the journal's raw file opened by its path included, so no journal another process wrote in between is written over. A
+  new flash's `ready` never goes over a journal the claim found
+  unfinished or unreadable, and only the writer that wrote a journal
+  under its claim removes it. The writer's thread starts before its
+  first write, so a start that can't have one leaves the journal as it
+  was. A start that fails after the claim lets it go, out of memory
+  included, and leaves the journal as a refusal would.
+- **The optional copy and the own-restore confirmation** are as before:
+  a flash with no copy needs `ECUIO_OPERATION_OWN_RESTORE` and waits for
+  no dump.
+
+Dated note, 2026-12-03: a journal bound to the car (a number made from
+its VIN in the file's name, a hold judged again once the VIN was read)
+was built first and dropped before it merged. One backups folder serves
+every car, so a journal can hold the module at the same reply ID in
+another car; the person recovers it or moves the journal out of the
+folder. The flash file usually is the restore, or enough of one, so the
+weight went to recording that file and to recovering with any file.
+
+Dated note, 2026-12-05: a first flash whose erase went out and was
+refused is no longer a clean abort. Once the adapter has taken an erase
+the module may have erased and still refused, so the flash ends
+RECOVERY_NEEDED, the module is held and sent no leave, and the journal
+stays writing for a recovery, as a recovery's own journal already did.
+The run's end, its report and the close judge this by one rule: the
+floor, or an erase gone out. An erase the adapter never took (a link
+lost) still ends with nothing written and its journal `ready`.

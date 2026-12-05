@@ -872,6 +872,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  * session, append-only; 0 for an extended one's, which stays */
 #define ECUIO_OPERATION_LEAVE_DEFAULT 1u /* 10 01 */
 #define ECUIO_OPERATION_LEAVE_RESET   2u /* 11 01 */
+#define ECUIO_OPERATION_LEAVE_ROUTINE 3u
 
 /* One plan. POD, 160 bytes. */
 typedef struct ecuio_plugin_operation {

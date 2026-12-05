@@ -159,6 +159,7 @@ inline void codes_before_told(ecuio_session_t* s, session_run& o, uint32_t m,
         d.due_us = now_us + kClosingAgainUs;
         return;
     } else {
+        d.before_silent = why == nullptr && r.end == ecuio_talk_end::unanswered;
         codes_why("before:", r, why, what, sizeof what);
     }
     d.at = codes_next::live;
@@ -511,7 +512,7 @@ inline bool codes_before(ecuio_session_t* s, session_run& o,
         r.end = ecuio_talk_end::unsent;
         if (over) {
             e->chans[m].closing_visit = false;
-            o.closing_visit_until_us = 0;
+            o.mods[m].visit_until_us = 0;
             codes_before_told(s, o, m, r, "skipped", now_us);
             continue;
         }

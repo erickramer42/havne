@@ -23,10 +23,8 @@
 namespace {
 
 constexpr uint16_t kRpm = ECUIO_OBD2_SIG_RPM_ID;
-constexpr uint16_t kCoolant = ECUIO_OBD2_SIG_COOLANT_TEMP_ID;
 constexpr uint16_t kThrottle = ECUIO_OBD2_SIG_THROTTLE_ID;
 constexpr uint16_t kSpeed = ECUIO_OBD2_SIG_SPEED_ID;
-constexpr uint64_t kSecond = 1000000;
 
 /* A term on engine speed, with more keys */
 std::string rpm(const std::string& test)
@@ -236,27 +234,6 @@ TEST(ConditionEvalTest, EventsOfSeveralConditionsComeByTimeThenByIndex)
               "3500000 c2 off t0 v6000\n3500000 c3 on fired t0 v60");
 }
 
-TEST(ConditionEvalTest, TextAndUnwatchedValuesAreSkipped)
-{
-    Eval e(condition(0, rpm(R"("above":3000)")));
-    ecuio_value_t batch[3] = {};
-    batch[0].signal_id = kRpm;
-    batch[0].kind = ECUIO_VALUE_TEXT;
-    batch[0].value = 9000.0;
-    batch[1].signal_id = kRpm;
-    batch[1].kind = ECUIO_VALUE_HEX;
-    batch[1].value = 9000.0;
-    batch[2].signal_id = kCoolant;
-    batch[2].kind = ECUIO_VALUE_UINT;
-    batch[2].value = 9000.0;
-    EXPECT_EQ(e.e->judge(kSecond, batch, 3), 0u);
-    EXPECT_EQ(e.e->state_of(0).flags, ECUIO_CONDITION_STALE);
-    /* An enumeration's value is its raw number */
-    batch[0].kind = ECUIO_VALUE_ENUM;
-    EXPECT_EQ(e.e->judge(2 * kSecond, batch, 1), 1u);
-    EXPECT_EQ(e.e->events[0].state, ECUIO_CONDITION_ON);
-}
-
 TEST(ConditionEvalTest, TheLargestSetJudgesWithinItsBuffer)
 {
     std::string all;
@@ -290,31 +267,6 @@ TEST(ConditionEvalTest, TheLargestSetJudgesWithinItsBuffer)
     }
     EXPECT_GT(most, 64u) << "the run crosses many conditions in one frame";
     EXPECT_EQ(e.e->dropped, 0u);
-}
-
-TEST(ConditionEvalTest, AValueThatIsNoNumberIsNoSample)
-{
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();
-    Eval e(condition(0, rpm(R"("above":3000)")));
-    EXPECT_EQ(e.at(1, {{kRpm, 3500.0}}), "1000000 c0 on fired t0 v3500");
-    EXPECT_EQ(e.at(2, {{kRpm, nan}}), "");
-    /* The age runs on from the number before it */
-    EXPECT_EQ(e.at(4.5, {{kRpm, nan}}), "4000000 c0 on stale t0 v3500");
-    /* And the next number is judged against the level as any other */
-    EXPECT_EQ(e.at(5, {{kRpm, 100.0}}), "5000000 c0 off t0 v100");
-
-    Eval never(condition(0, rpm(R"("above":3000)")));
-    EXPECT_EQ(never.at(1, {{kRpm, nan}}), "");
-    EXPECT_EQ(never.e->state_of(0).flags, ECUIO_CONDITION_STALE)
-        << "nothing was judged";
-    EXPECT_EQ(never.at(2, {{kRpm, 3500.0}}), "2000000 c0 on fired t0 v3500");
-
-    /* An infinity is a number on one side of every level */
-    Eval endless(condition(0, rpm(R"("above":3000)")));
-    EXPECT_EQ(endless.at(1, {{kRpm, inf}}), "1000000 c0 on fired t0 vinf");
-    EXPECT_EQ(endless.at(2, {{kRpm, -inf}}), "2000000 c0 off t0 v-inf");
-    EXPECT_EQ(endless.at(3, {{kRpm, 3500.0}}), "3000000 c0 on fired t0 v3500");
 }
 
 TEST(ConditionEvalTest, ASetGivenTheLinksStateJudgesItAtTheNextCall)

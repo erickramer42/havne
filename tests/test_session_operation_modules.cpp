@@ -465,9 +465,9 @@ CASE_ROW(all_modules,
     b.e->chans[2].session_step = ECUIO_SESSION_STATE_ENTERED;
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
-    EXPECT_STREQ(v.words, "the closing: never answered: 608");
+    EXPECT_STREQ(v.words, "") << "silent before the run too";
     const std::vector<std::string> lines = closing_lines(b.s);
-    EXPECT_EQ(line_of(lines, "608"), "never answered");
+    EXPECT_EQ(line_of(lines, "608"), "silent before the run");
     EXPECT_EQ(line_of(lines, "618"), "clean after 1 clear");
     EXPECT_EQ(count_of(b.beside[0], kClear), 1u)
         << "no re-ask past the ceiling";
@@ -520,13 +520,13 @@ CASE_ROW(all_modules, a_modules_refusal_or_silence_stops_none_of_the_rest, b)
     EXPECT_TRUE(has(b, "618  19 02 AF  before the clear: refused 11"));
     EXPECT_EQ(line_of(lines, "608"), "clean after 1 clear");
     EXPECT_EQ(line_of(lines, "618"), "refused 22, not read back");
-    EXPECT_EQ(line_of(lines, "628"), "never answered");
+    EXPECT_EQ(line_of(lines, "628"), "silent before the run");
     EXPECT_EQ(line_of(lines, "638"), "never answered");
     EXPECT_EQ(count_of(closing_part(b, b.beside[3]), kClear), 1u);
     EXPECT_EQ(line_of(lines, "648"), "clean after 1 clear");
     EXPECT_EQ(line_of(lines, "658"), "never answered");
     EXPECT_EQ(line_of(lines, "668"), "cleared, not read back");
-    EXPECT_STREQ(v.words, "the closing: never answered: 628, 638, 658; not "
+    EXPECT_STREQ(v.words, "the closing: never answered: 638, 658; not "
                           "read back: 618, 668; codes the run caused: left: "
                           "638 U0121-87");
     EXPECT_FALSE(b.beside[4].lost || b.beside[6].lost);

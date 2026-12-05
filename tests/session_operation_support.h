@@ -81,6 +81,8 @@ struct Beside {
     int64_t held_us = -1, default_us = -1;
     uint32_t sets_again = 0;
     bool no_reads = false;
+    bool stores = false;
+    bool stored = false;
     std::function<bool(const Bytes& request)> unsent;
     std::function<bool(const Bytes& request, Answer* out)> answer;
     std::function<bool()> idle; /* takes nothing from the engine */
@@ -230,6 +232,7 @@ struct Bench {
             return;
         }
         if (e->aside_due) {
+            judge_return();
             aside_seen_ = false;
             e->aside_due = false;
             functional.emplace_back(e->aside_tx,
@@ -258,6 +261,21 @@ struct Bench {
                          : left + restart_after_ms * engine_talk_test::kMs;
     }
 
+    void judge_return()
+    {
+        const int64_t back = node.s.boot.restart.back_us;
+        if (back < 0 || now < back || judged_back_ == back) {
+            return;
+        }
+        judged_back_ = back;
+        for (Beside& b : beside) {
+            const bool left = b.default_us >= 0 && b.default_us <= back;
+            b.stored = b.stored || (b.stores && b.held_us >= 0 && !left &&
+                                    b.held_us <= back &&
+                                    back - b.held_us < ECUIO_SIM_S3_US);
+        }
+    }
+
     /* a module beside back in default while the run's module is silent */
     bool beside_live_in_silence() const
     {
@@ -270,6 +288,21 @@ struct Bench {
             }
         }
         return false;
+    }
+
+    /* how long a module beside stayed held after the run's module returned */
+    int64_t beside_held_after_return() const
+    {
+        const int64_t back = node.s.boot.restart.back_us;
+        int64_t most = 0;
+        for (const Beside& b : beside) {
+            const int64_t at =
+                b.default_us >= 0 ? b.default_us : b.held_us + Beside::kS3Us;
+            if (back >= 0 && b.held_us >= 0 && at - back > most) {
+                most = at - back;
+            }
+        }
+        return most;
     }
 
     static std::vector<Bytes> beside_answer(Beside& b, const Bytes& q)
@@ -287,6 +320,9 @@ struct Bench {
             if (b.lost) {
                 r.insert(r.end(), {0xC1, 0x21, 0x87, 0x09});
             }
+            if (b.stored) {
+                r.insert(r.end(), {0xC4, 0x02, 0x00, 0x09});
+            }
             return {r};
         }
         return {};
@@ -294,6 +330,7 @@ struct Bench {
 
     void serve_beside(uint32_t c)
     {
+        judge_return();
         Beside& b = beside[c - 1];
         if (b.idle && b.idle()) {
             return;
@@ -367,8 +404,9 @@ struct Bench {
             sent.push_back(q);
             sent_at.push_back(now);
             const bool restarting =
-                now >= silent_from() &&
-                now - silent_from() < restart_ms * engine_talk_test::kMs;
+                (now >= silent_from() &&
+                 now - silent_from() < restart_ms * engine_talk_test::kMs) ||
+                ecuio_sim_restart_gone(node.s.boot.restart, now);
             const Answer a = written && !restarting ? answer(q) : Answer();
             if (while_out) {
                 while_out(*this);
@@ -542,6 +580,7 @@ struct Bench {
     }
 
 private:
+    int64_t judged_back_ = -1;
     size_t sent_at_ = 0;
     bool aside_seen_ = false;
 };

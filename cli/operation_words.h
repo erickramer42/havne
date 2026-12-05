@@ -65,6 +65,7 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_CODES_CAUSED, "codes_caused"},
     {ECUIO_OPERATION_CHECK_CODES_LEFT, "codes_left"},
     {ECUIO_OPERATION_CHECK_CODES_UNREAD, "codes_unread"},
+    {ECUIO_OPERATION_CHECK_NOT_RESTARTED, "not_restarted"},
 };
 
 constexpr char kPastFloorWords[] =
@@ -138,6 +139,9 @@ inline std::string dump_warning_words(uint32_t bit,
                "turn the ignition off and on and read the codes again";
     case ECUIO_OPERATION_CHECK_CODES_UNREAD:
         return "a module's codes couldn't be read after the run";
+    case ECUIO_OPERATION_CHECK_NOT_RESTARTED:
+        return "the module didn't restart after its closing routine: turn "
+               "the ignition off and on, then read the codes";
     default:
         return "";
     }
@@ -176,6 +180,7 @@ constexpr RecoveryFlag kRecoveryFlags[] = {
     {ECUIO_RECOVERY_RESTORE, "restore"},
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
     {ECUIO_RECOVERY_OWN_RESTORE, "own_restore"},
+    {ECUIO_RECOVERY_FILE_AT_HAND, "file_at_hand"},
 };
 
 enum class WriteKind { flash, restore, restore_raw, recover };

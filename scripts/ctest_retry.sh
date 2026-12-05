@@ -26,7 +26,7 @@ for ((i = 0; i < ${#args[@]}; i++)); do
         -C) cfg=(-C "${args[i+1]}") ;;
     esac
 done
-ctest "${args[@]}" && exit 0
+ctest ${args[@]+"${args[@]}"} && exit 0
 log="$dir/Testing/Temporary/LastTestsFailed.log"
 [ -s "$log" ] || exit 1
 count=$(wc -l < "$log")

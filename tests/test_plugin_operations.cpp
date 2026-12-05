@@ -549,9 +549,25 @@ CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
     o = loaded(op);
     EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_RESET);
 
+    op.extra =
+        R"(, "leave": "routine", "closing": [{"request": "31 01 02 00"}])";
+    o = loaded(op);
+    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_ROUTINE);
+    op.extra = R"(, "leave": "routine", "closing": [{"request": "04"}])";
+    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave is its closing "
+                       "routine: its closing lists none");
+    op.extra = R"(, "leave": "routine")";
+    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave is its closing "
+                       "routine: its closing lists none");
+    op.extra = R"(, "leave": "routine", "closing": [{"request": )"
+               R"("31 01 02 00"}, {"request": "31 01 02 01"}])";
+    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave is its closing "
+                       "routine: its closing lists more than one");
+
     op.extra = R"(, "leave": "exit")";
     EXPECT_EQ(why(op), "operation 'dump-calibration''s leave 'exit' isn't one "
-                       "of \"default\" (10 01) and \"reset\" (11 01)");
+                       "of \"default\" (10 01), \"reset\" (11 01) and "
+                       "\"routine\" (the closing routine)");
 
     op.steps = "[" + programming(kRead) + ", " + kUpload + "]";
     op.extra.clear();

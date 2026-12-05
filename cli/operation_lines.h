@@ -61,9 +61,10 @@ inline const char* step_session_word(uint32_t session)
 
 inline const char* operation_leave_word(uint32_t leave)
 {
-    return leave == ECUIO_OPERATION_LEAVE_DEFAULT ? "default"
-           : leave == ECUIO_OPERATION_LEAVE_RESET ? "reset"
-                                                  : "unknown";
+    return leave == ECUIO_OPERATION_LEAVE_DEFAULT   ? "default"
+           : leave == ECUIO_OPERATION_LEAVE_RESET   ? "reset"
+           : leave == ECUIO_OPERATION_LEAVE_ROUTINE ? "routine"
+                                                    : "unknown";
 }
 
 inline const char* ident_role_word(uint32_t role)
