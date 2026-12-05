@@ -3,6 +3,7 @@
 
 #include "../core/src/consent_gate.h"
 #include "../core/src/error_detail.h"
+#include "../core/src/folder_files.h"
 #include "../core/src/operation_flash_start.h"
 #include "../core/src/operation_journal.h"
 #include "../core/src/sha256.h"
@@ -246,6 +247,22 @@ TEST(SessionRecoveryTest, AtConnectARestoreFileIsAtHandWhileItsStampHolds)
     std::ofstream(path, std::ios::binary | std::ios::app) << '\0';
     fs::last_write_time(f, was);
     EXPECT_EQ(at_connect(text), 0u) << "another size at the same time";
+}
+
+TEST(SessionRecoveryTest, EveryFormOfAShareIsNeverLookedUpAtAConnect)
+{
+    for (const char* path :
+         {R"(\\host\share\f.bin)", "//host/share/f.bin",
+          R"(\\?\UNC\host\share\f.bin)", R"(\??\UNC\host\share\f.bin)",
+          "/??/UNC/host/share/f.bin", R"(\??/unc\host/share/f.bin)",
+          "/net/host/share/f.bin"}) {
+        EXPECT_TRUE(ecuio_files::on_a_share(path)) << path;
+    }
+    for (const char* path :
+         {R"(C:\dir\f.bin)", "dir/f.bin", "/tmp/f.bin", "/network/f.bin",
+          "/netx/f.bin", R"(\??\C:\f.bin)", R"(\??\UNCx\f.bin)", ""}) {
+        EXPECT_FALSE(ecuio_files::on_a_share(path)) << path;
+    }
 }
 
 TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)

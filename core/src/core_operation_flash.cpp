@@ -205,7 +205,8 @@ ecuio_status_t copy_is_the_modules(const module_ids& ids, const journal_mark& m,
     return ECUIO_OK;
 }
 
-ecuio_status_t recovery_image_judged(const session_run& o,
+ecuio_status_t recovery_image_judged(const ecuio_session* s,
+                                     const session_run& o,
                                      const journal_mark& m, recovery_by by,
                                      bool* matched)
 {
@@ -214,6 +215,15 @@ ecuio_status_t recovery_image_judged(const session_run& o,
         return ECUIO_OK;
     }
     *matched = false;
+    if (o.restore && !o.src.raw && !o.src.ids.vin.empty() && car_link(s) &&
+        car_vin_of(s).state == vin_state::unread) {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "the car's VIN isn't read yet, so the copy " +
+                          o.src.name +
+                          " can't be matched to it: recover with the file "
+                          "the flash used, or once the car's identification "
+                          "is in");
+    }
     return o.restore && !o.src.raw ? copy_is_the_modules(o.src.ids, m, matched)
                                    : ECUIO_OK;
 }
@@ -281,12 +291,6 @@ ecuio_status_t recovery_found(const journal_view& v)
     return ECUIO_OK;
 }
 
-bool on_a_share(const std::string& path)
-{
-    const auto separator = [](char c) { return c == '\\' || c == '/'; };
-    return path.size() >= 2 && separator(path[0]) && separator(path[1]);
-}
-
 } // namespace
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
@@ -308,7 +312,8 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
-    st = st == ECUIO_OK ? recovery_image_judged(o, j.mark, by, &matched) : st;
+    st =
+        st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {
         o.journal.close(false);
         return st;
@@ -367,7 +372,7 @@ bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
         return h.images == plan_images(*p);
     }
     if (h.file_bytes == 0 ||
-        (h.raw ? h.path.empty() || on_a_share(h.path)
+        (h.raw ? h.path.empty() || ecuio_files::on_a_share(h.path)
                : h.restore.find_first_of("/\\:") != std::string::npos)) {
         return false;
     }
