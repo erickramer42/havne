@@ -336,7 +336,11 @@ ecuio_session_get_channel_conversation(const ecuio_session_t* session,
     }
     const std::lock_guard<std::mutex> lock(session->support_mutex);
     const ecuio_conversation_report& r = b->published;
-    out->flags = session->talk->kept ? 0u : ECUIO_CONVERSATION_NOT_KEPT;
+    std::string identity;
+    out->flags = (session->talk->kept ? 0u : ECUIO_CONVERSATION_NOT_KEPT) |
+                 (identity_of(session, channel, &identity) == identity_is::none
+                      ? ECUIO_CONVERSATION_NO_NAME
+                      : 0u);
     out->generation = b->generation;
     out->state = state_code(r.state);
     out->session = r.session;

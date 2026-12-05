@@ -102,13 +102,25 @@ def linux_turn_checks(bash, tmp):
     return out
 
 
+def msvc_env_checks(bash, tmp):
+    if os.name != "nt":
+        return []
+    build = os.path.join(tmp, "vs", "VC", "Auxiliary", "Build")
+    os.makedirs(build)
+    with open(os.path.join(build, "vcvars64.bat"), "w", newline="") as f:
+        f.write("@exit /b 1" + chr(13) + chr(10))
+    rc, text, err = run(bash, tmp, {"HAVNE_VS_DIR": os.path.join(tmp, "vs")},
+                        os.path.join(SCRIPTS, "msvc_env.sh"), "x64")
+    return [("a failing vcvars is a failure", (rc != 0, text, "failed" in err), (True, "", True))]
+
+
 def main():
     bash = find_bash()
     if not bash:
         print("turn scripts selftest: no bash, skipped")
         return 77
     with tempfile.TemporaryDirectory() as tmp:
-        checks = turn_checks(bash, tmp) + out_dirs_checks(bash, tmp) + linux_turn_checks(bash, tmp)
+        checks = turn_checks(bash, tmp) + out_dirs_checks(bash, tmp) + linux_turn_checks(bash, tmp) + msvc_env_checks(bash, tmp)
     rc, text, _ = run(bash, ROOT, {}, os.path.join(SCRIPTS, "hooks", "pre-push-selftest.sh"))
     checks.append(("pre-push-selftest.sh", (rc, "FAIL" in text), (0, False)))
     bad = [f"{name}: got {got!r}, want {want!r}" for name, got, want in checks if got != want]

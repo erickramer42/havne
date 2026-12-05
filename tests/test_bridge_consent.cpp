@@ -21,6 +21,10 @@
 #include <QThread>
 #include <QUrl>
 
+#include <atomic>
+#include <future>
+#include <thread>
+
 #include "sessionbridge.h"
 #include "settings_home.h" // cli/: the CLI's store paths
 #include "bridge_support.h"
@@ -165,6 +169,31 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
         EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
                   QStringLiteral("No such module"));
     }
+}
+
+// The connect's apply is a job on the consent worker, behind the jobs posted
+// before it
+TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
+{
+    SessionBridge bridge;
+    std::promise<void> gate;
+    const std::shared_future<void> open = gate.get_future().share();
+    std::atomic<bool> ran{false};
+    bridge.consent()->runJob(
+        [open, &ran]() {
+            open.wait();
+            ran = true;
+            return QVariantMap{};
+        },
+        [](const QVariantMap&) {});
+    bool aheadRan = false;
+    std::thread connect([&]() {
+        bridge.consent()->applyFound(nullptr, ConsentNeed{});
+        aheadRan = ran;
+    });
+    gate.set_value();
+    connect.join();
+    EXPECT_TRUE(aheadRan);
 }
 
 #ifdef _WIN32
@@ -352,6 +381,36 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
     EXPECT_TRUE(row.value(QStringLiteral("kept")).toBool());
     EXPECT_EQ(row.value(QStringLiteral("ecu")).toString(), QStringLiteral("pcm"));
     EXPECT_TRUE(disconnectAndWait(bridge));
+}
+
+// An unlock posted behind a held job and ended by a disconnect never reaches
+// the module
+TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
+{
+    ConsentCase k;
+    SessionBridge bridge;
+    ASSERT_TRUE(k.setUp(bridge));
+    bridge.setVehicleLabel(QStringLiteral("Bench car"));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), true));
+    ASSERT_TRUE(talks(bridge, 10000));
+    std::promise<void> gate;
+    const std::shared_future<void> open = gate.get_future().share();
+    bridge.consent()->runJob(
+        [open]() {
+            open.wait();
+            return QVariantMap{};
+        },
+        [](const QVariantMap&) {});
+    int answers = 0;
+    QObject::connect(bridge.consent(), &ConsentFlow::unlockAnswered,
+                     [&](int, bool, const QString&) { ++answers; });
+    EXPECT_TRUE(
+        bridge.consent()->unlock(0, 1).value(QStringLiteral("ok")).toBool());
+    bridge.disconnectSession();
+    gate.set_value();
+    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+    EXPECT_EQ(bridge.consent()->unlockThreadForTesting(), nullptr);
+    EXPECT_EQ(answers, 0);
 }
 
 // No VIN read and no vehicle named: core's refusal is put in the app's

@@ -185,6 +185,19 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
     }
 
+    function test_enterInTheAddressFieldConnectsNothingBesideARelay() {
+        const page = createPage()
+        find(page, "uriField").text = "mock://demo"
+        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
+        try {
+            find(page, "uriField").accepted()
+            verify(!Bridge.connecting && !Bridge.connected, "no connect was asked")
+            compare(find(page, "errorLabel").text, "The relay is running: stop it before connecting")
+        } finally {
+            Relay.stop()
+        }
+    }
+
     // A URI isn't prose: no capital first letter, no predicted words
     // ("Replay://" is a scheme core doesn't know)
     function test_theUriFieldTakesAUriNotProse() {

@@ -149,7 +149,8 @@ CASE_ROW(consent_taken2, the_unlock_call_unlocks_and_the_report_says_so,
               ECUIO_OK);
     EXPECT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
     EXPECT_EQ(c.session, 3);
-    EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT);
+    EXPECT_EQ(c.flags & ECUIO_CONVERSATION_NOT_KEPT,
+              ECUIO_CONVERSATION_NOT_KEPT);
     ecuio_channel_support_t sup{};
     ASSERT_EQ(ecuio_session_get_channel_support(b.session.get(), 0, &sup),
               ECUIO_OK);
@@ -282,6 +283,12 @@ CASE_ROW(consent_taken2,
         }
         const ecuio_status_t rc = ecuio_session_security_unlock(
             b.session.get(), 0, 0x01, generation_of(b.session.get()), nullptr);
+        ecuio_channel_conversation_t report{};
+        ASSERT_EQ(
+            ecuio_session_get_channel_conversation(b.session.get(), 0, &report),
+            ECUIO_OK);
+        EXPECT_EQ((report.flags & ECUIO_CONVERSATION_NO_NAME) != 0,
+                  row.identity == nullptr);
         if (row.identity == nullptr) {
             EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
             EXPECT_STREQ(ecuio_last_error_detail(),

@@ -229,7 +229,14 @@ TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
                              EXPECT_TRUE(r.op()->cancel().value("ok").toBool());
                          }
                      });
+    bool guardedWhileStarting = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (!guardedWhileStarting && r.op()->running()) {
+            guardedWhileStarting = r.op()->writing();
+        }
+    });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "canceled");
+    EXPECT_TRUE(guardedWhileStarting);
     EXPECT_FALSE(r.op()->cancel().value("ok").toBool()) << "nothing runs";
 }
 
