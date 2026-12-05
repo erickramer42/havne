@@ -1,0 +1,167 @@
+#include "case_rows.h"
+#include "session_flash_support.h"
+
+#include "../core/src/operation_journal.h"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <thread>
+
+namespace {
+
+using namespace session_operation;
+using namespace session_flash;
+
+CASE_ROWS(close_after, Bench);
+
+bool until_out(Bench& b, const std::function<bool(const Bytes&)>& stop,
+               bool answered)
+{
+    for (int i = 0; i < 20000; ++i) {
+        b.serve_battery();
+        ecuio_step_conversations(b.s, b.e.get(), b.now);
+        b.serve_functional();
+        const int32_t r = ecuio_engine_due(b.e.get(), 0, b.now);
+        if (r == ECUIO_ENGINE_NONE) {
+            b.now += ECUIO_ENGINE_GAP_US;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        const Bytes q = engine_talk_test::wire(b.e.get(), 0, r);
+        ecuio_engine_sent(b.e.get(), 0, r, true, b.now);
+        b.sent.push_back(q);
+        const bool last = stop(q);
+        if (last && !answered) {
+            return true;
+        }
+        const Answer a = b.answer(q);
+        for (size_t k = 0; k < a.frames.size(); ++k) {
+            b.now += k == 0 ? (a.first_us != 0 ? a.first_us
+                                               : 4 * engine_talk_test::kMs)
+                            : a.pending_us;
+            b.frame(a.frames[k]);
+        }
+        if (last) {
+            return true;
+        }
+        while (b.e->chans[0].outstanding != ECUIO_ENGINE_NONE) {
+            b.now = b.e->chans[0].deadline_us;
+            (void)ecuio_engine_expire(b.e.get(), 0, b.now);
+        }
+        b.now += ECUIO_ENGINE_GAP_US;
+    }
+    return false;
+}
+
+CASE_ROW(close_after, a_close_sends_a_held_module_no_1001, no_fixture)
+{
+    const char* const steps[] = {"the flash ended held", "a close mid-write",
+                                 "a recovery closed before its floor"};
+    for (int at = 0; at < 3; ++at) {
+        SCOPED_TRACE(steps[at]);
+        Bench b;
+        arm(b, at != 1 ? silent() : ecuio_sim_flash_faults{});
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        if (at != 1) {
+            ASSERT_EQ(b.until_ended(20000).end,
+                      ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        }
+        if (at == 1) {
+            ASSERT_TRUE(until_out(
+                b, [](const Bytes& q) { return !q.empty() && q[0] == 0x36; },
+                true));
+        } else if (at == 2) {
+            b.node.s.flash.faults.silent = false;
+            b.node.s.flash.dead = false;
+            ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+            ASSERT_TRUE(until_out(
+                b, [](const Bytes& q) { return q == Bytes{0x10, 0x02}; },
+                true));
+        }
+        ASSERT_TRUE(b.e->chans[0].handed || b.e->chans[0].session_entries > 0);
+        ecuio_conversations_end(b.s, b.e.get());
+        ecuio_request leave{};
+        EXPECT_FALSE(ecuio_engine_session_leave(b.e.get(), 0, &leave))
+            << "the close leaves the part-written module as it is";
+    }
+}
+
+CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
+{
+    const auto written = [](const Bench& b) {
+        return b.s->operation->f.result == ecuio_operation::flash_end::written;
+    };
+    const auto leave = [&](const Bench& b, const Bytes& q) {
+        return written(b) && q.size() == 2 &&
+               (q[0] == 0x11 || (q[0] == 0x10 && q[1] == 0x01));
+    };
+    const auto closing = [&](const Bench& b, const Bytes& q) {
+        return written(b) && q == Bytes{0x31, 0x01, 0xFF, 0x02};
+    };
+    const auto check = [](const Bench&, const Bytes& q) {
+        return q == Bytes{0x31, 0x01, 0xFF, 0x01};
+    };
+    struct Row {
+        const char* step;
+        std::function<bool(const Bench&, const Bytes&)> stop;
+        bool recover;
+        bool answered;
+        uint32_t end;
+    };
+    const Row rows[] = {
+        {"leave", leave, false, false, ECUIO_OPERATION_END_WRITTEN},
+        {"closing", closing, false, false, ECUIO_OPERATION_END_WRITTEN},
+        {"leave", leave, true, false, ECUIO_OPERATION_END_RECOVERED},
+        {"closing", closing, true, false, ECUIO_OPERATION_END_RECOVERED},
+        {"check answered, journal unmarked", check, false, true,
+         ECUIO_OPERATION_END_RECOVERY_NEEDED},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(std::string(row.step) + (row.recover ? " recovery" : ""));
+        Bench b;
+        Flash f = sim_flash();
+        f.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
+                     R"( {"request": "31 01 FF 03"}])";
+        arm(b, row.recover ? silent() : ecuio_sim_flash_faults{});
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+        if (row.recover) {
+            ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+            ASSERT_EQ(b.until_ended(20000).end,
+                      ECUIO_OPERATION_END_RECOVERY_NEEDED);
+            b.node.s.flash.faults.silent = false;
+            b.node.s.flash.dead = false;
+        }
+        ASSERT_EQ(row.recover ? recover(b) : start(b), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_TRUE(until_out(
+            b, [&](const Bytes& q) { return row.stop(b, q); }, row.answered));
+        ASSERT_EQ(b.state().end, ECUIO_OPERATION_END_NONE);
+        ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+        const ecuio_operation_state_t v = b.state();
+        EXPECT_EQ(v.end, row.end) << v.words;
+        if (row.end == ECUIO_OPERATION_END_RECOVERY_NEEDED) {
+            EXPECT_EQ(journal_of(b),
+                      ecuio_operation::journal_found::unfinished);
+            continue;
+        }
+        EXPECT_EQ(std::string(v.words),
+                  std::string("the ") + (row.recover ? "recovery" : "flash") +
+                      " was written and checked; the session closed before "
+                      "its leave and closing steps ended");
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none)
+            << "the journal says done: nothing to recover";
+    }
+}
+
+TEST(SessionRecoveryTest, ACloseAfterAWholeWriteOrAHeldModuleKeepsItsEnd)
+{
+    CASE_ROWS_RUN(close_after);
+}
+
+} // namespace

@@ -92,6 +92,14 @@ inline ecuio_status_t start(Bench& b, const char* copy = nullptr,
                                               copy);
 }
 
+inline ecuio_status_t recover(Bench& b, const char* copy = nullptr)
+{
+    const ecuio_operation_request_t q =
+        request(kFlags | ECUIO_OPERATION_RECOVER);
+    return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
+                                              copy);
+}
+
 inline size_t count_routine(const Bench& b, uint16_t id)
 {
     size_t n = 0;
