@@ -110,7 +110,8 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
         << "the start of writing, each sector's end, the end: never a block";
 }
 
-CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
+CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
+         b)
 {
     ecuio_sim_flash_faults f;
     f.erase = true;
@@ -118,20 +119,15 @@ CASE_ROW(flash_erases, a_refused_erase_is_a_clean_abort, b)
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_REFUSED);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
     EXPECT_EQ(v.nrc, 0x22);
-    EXPECT_STREQ(v.words, "the module refused a request: nothing was written");
-    EXPECT_EQ(leave_of(b), (Bytes{0x11, 0x01}))
-        << "before the floor the leave goes";
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
-    ASSERT_EQ(start(b), ECUIO_OK) << "and a flash may start again";
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    const uint32_t words = conversation_of(b.s).words_ended;
-    const ecuio_operation_state_t again = b.until_ended();
-    EXPECT_EQ(again.end, ECUIO_OPERATION_END_CANCELED) << again.words;
-    EXPECT_EQ(b.words_at_end, words + 1)
-        << "the word owed is settled when the end shows: the next start "
-           "judges it";
+    EXPECT_STREQ(v.words, "the flash stopped after it began writing (the "
+                          "module refused a request, code 22): recover the "
+                          "module before it runs");
+    EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "a recovery, not a flash";
 }
 
 TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)

@@ -56,11 +56,11 @@ CASE_ROW(last_flash, a_flash_refused_before_the_floor_keeps_the_last_flash, b)
 {
     ASSERT_NO_FATAL_FAILURE(flashed(b));
     const std::string stale = copy_read(b, 100);
-    b.node.s.flash.faults.erase = true;
+    b.node.s.flash.faults.locked = true;
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_UNLOCK_REFUSED);
     ASSERT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
-    b.node.s.flash.faults.erase = false;
+    b.node.s.flash.faults.locked = false;
     judged_by_the_last_flash(b, stale);
 }
 

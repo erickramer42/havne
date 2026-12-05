@@ -13,7 +13,8 @@ NoJournal == [st |-> "none", img |-> None, kind |-> None, src |-> None,
 
 IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             chosen |-> 0, done |-> 0, at |-> "done", floor |-> FALSE,
-            asked |-> FALSE, canceled |-> FALSE, gate |-> "open",
+            asked |-> FALSE, sent |-> FALSE, canceled |-> FALSE,
+            gate |-> "open",
             due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
             next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
             jhash |-> None]
@@ -32,12 +33,12 @@ Whole(m, x) == \A i \in Sectors : m[i] = x
 Live == run.ph \in {"run", "finish"}
 Cur == run.base + run.done + 1
 Moves == run.at \in {"erase", "open"}
-PastFloor == run.floor \/ (run.asked /\ Moves)
+PastFloor == run.floor \/ run.sent \/ (run.asked /\ Moves)
 Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
 Due == run.due /\ (run.at = "erase" \/ run.floor)
 Writable == ~jw.busy \/ (jw.failed /\ run.floor)
 Working == sess = "open" /\ run.ph = "run"
-GoesBack == run.rec /\ ~run.floor /\ run.gate # "passed"
+GoesBack == run.rec /\ ~run.floor /\ ~run.sent
 Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e]
 
 AtHand(j) ==
@@ -244,7 +245,8 @@ Offer ==
     /\ IF Moves /\ run.gate = "canceled"
        THEN run' = Stop(run, "canceled")
        ELSE LET passed == [run EXCEPT !.gate = IF Moves THEN "passed" ELSE @]
-            IN \/ run' = [passed EXCEPT !.asked = TRUE, !.waits = 0]
+            IN \/ run' = [passed EXCEPT !.asked = TRUE, !.waits = 0,
+                                       !.sent = @ \/ Moves]
                \/ run' = Stop(passed, "fail")
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
@@ -292,7 +294,8 @@ Answer ==
     /\ run.asked
     /\ \/ Positive
        \/ /\ run' = Stop(run, IF run.canceled THEN "canceled" ELSE "fail")
-          /\ mem' = mem
+          /\ mem' \in IF run.at = "erase" THEN {mem, [mem EXCEPT ![Cur] = "E"]}
+                      ELSE {mem}
        \/ /\ run.waits < MaxPending
           /\ run' = [run EXCEPT !.waits = @ + 1, !.floor = @ \/ Moves]
           /\ mem' = IF run.at = "erase" THEN [mem EXCEPT ![Cur] = "E"]
@@ -324,7 +327,7 @@ CancelClean ==
                    atHandWrong, touched>>
 
 Written == run.result = "written"
-Held == ~Written /\ (run.floor \/ run.rec)
+Held == ~Written /\ (run.floor \/ run.sent \/ run.rec)
 
 Finish ==
     /\ Working
@@ -347,8 +350,9 @@ FinishEnd ==
     /\ run.ph = "finish"
     /\ (~jw.busy \/ jw.failed)
     /\ run' = Ended(CASE Written -> IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
-                      [] run.floor -> IF run.result = "check_failed"
-                                      THEN "CHECKFAIL" ELSE "NEEDED"
+                      [] run.floor \/ run.sent ->
+                           IF run.result = "check_failed"
+                           THEN "CHECKFAIL" ELSE "NEEDED"
                       [] OTHER -> "NOTHING")
     /\ hold' = IF Held THEN TRUE ELSE IF run.rec THEN FALSE ELSE hold
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, jw, runs, edits,

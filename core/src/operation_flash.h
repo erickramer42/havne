@@ -368,6 +368,11 @@ inline bool flash_moves_floor(const flash_run& r)
     return r.at == flash_stage::erase || r.at == flash_stage::open;
 }
 
+inline bool flash_erase_out(const flash_run& r)
+{
+    return r.floor || r.erase_sent;
+}
+
 /* An answer to the request that is out */
 inline flash_wait flash_reply(flash_run& r, const uint8_t* d, size_t n)
 {

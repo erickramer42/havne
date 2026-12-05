@@ -3296,3 +3296,12 @@ every car, so a journal can hold the module at the same reply ID in
 another car; the person recovers it or moves the journal out of the
 folder. The flash file usually is the restore, or enough of one, so the
 weight went to recording that file and to recovering with any file.
+
+Dated note, 2026-12-05: a first flash whose erase went out and was
+refused is no longer a clean abort. Once the adapter has taken an erase
+the module may have erased and still refused, so the flash ends
+RECOVERY_NEEDED, the module is held and sent no leave, and the journal
+stays writing for a recovery, as a recovery's own journal already did.
+The run's end, its report and the close judge this by one rule: the
+floor, or an erase gone out. An erase the adapter never took (a link
+lost) still ends with nothing written and its journal `ready`.

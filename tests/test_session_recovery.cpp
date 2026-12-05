@@ -419,7 +419,8 @@ CASE_ROW(recovery_writes,
                   ECUIO_OK)
             << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << at;
+        EXPECT_EQ(v.end == ECUIO_OPERATION_END_RECOVERY_NEEDED, !locked)
+            << at << ": " << v.words;
         EXPECT_EQ(count_routine(b, 0xFF00), locked ? 0u : 1u) << at;
         ecuio_operation::journal_record now;
         std::string why;

@@ -25,7 +25,7 @@ inline uint32_t flash_end_code(const session_run& o)
     if (f.result == flash_end::check_failed) {
         return ECUIO_OPERATION_END_CHECK_FAILED;
     }
-    if (f.floor) {
+    if (flash_erase_out(f)) {
         return ECUIO_OPERATION_END_RECOVERY_NEEDED;
     }
     switch (f.result) {
@@ -117,7 +117,8 @@ inline void flash_words(const session_run& o, uint32_t end, char* out,
     }
     char words[sizeof o.view.words];
     flash_words_of(o, end, words, sizeof words);
-    if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED || o.f.floor) {
+    if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED ||
+        flash_erase_out(o.f)) {
         std::snprintf(out, cap, "%s", words);
         return;
     }
@@ -352,7 +353,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     const flash_run& f = o.f;
     const bool written = f.result == flash_end::written;
-    const bool held = !written && (f.floor || o.recover);
+    const bool held = !written && (flash_erase_out(f) || o.recover);
     if (!o.journal_closed && o.journal.is_open() && !held) {
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
@@ -367,7 +368,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     closing_told(s, o, e, now_us);
     o.closing_held = held;
-    if (written || !f.floor) {
+    if (written || !flash_erase_out(f)) {
         if (!own_leave(o, e, now_us)) {
             return;
         }

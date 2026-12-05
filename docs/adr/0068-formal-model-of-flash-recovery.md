@@ -126,3 +126,13 @@ same pull request, or its description says why the model is unchanged.
   closing steps beyond the verdict. A bug in what it leaves out, or in
   the mapping from code to action, passes TLC.
 - The model and the table drift if a flash change skips section 5.
+
+## Notes
+
+- **2026-12-05, a refused erase may erase.** A run's `sent` marks an
+  erase or `34` the adapter took, as the code's `erase_sent` does; the
+  hold, a recovery's put-back journal and the close's verdict key on it
+  instead of the gate. A refused erase may now erase its sector, so
+  section 3's "a refused request leaves the module as it was" holds for
+  every request but the erase. The mutant `held-by-floor` holds a flash
+  by its floor alone and breaks `JournalCoversPartWrite`.
