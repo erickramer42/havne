@@ -28,13 +28,24 @@ std::string hex16(uint64_t n)
     return text;
 }
 
-std::string entry_text(uint64_t vehicle, uint32_t rx, uint32_t failed)
+std::string entry_text(uint64_t vehicle, uint32_t rx, uint32_t failed,
+                       bool salted = false)
 {
     char head[64];
     std::snprintf(head, sizeof head, "\"rx\": \"%X\"", rx);
     return "{\"vehicle\": \"" + hex16(vehicle) + "\", " + head +
            ", \"level\": 1, \"failed\": " + std::to_string(failed) +
-           ", \"last_utc\": 1795132800, \"pending_utc\": 0}";
+           ", \"last_utc\": 1795132800, \"pending_utc\": 0" +
+           (salted ? ", \"salted\": true}" : "}");
+}
+
+bool salt_file_there(const Folder& f)
+{
+    std::FILE* made = std::fopen((f.file() + ".salt").c_str(), "rb");
+    if (made != nullptr) {
+        std::fclose(made);
+    }
+    return made != nullptr;
 }
 
 CASE_ROWS(salt_rows, Folder);
@@ -161,8 +172,8 @@ CASE_ROW(salt_rows, a_salted_entry_and_an_old_one_of_a_car_keep_the_larger, f)
     ASSERT_EQ(store_salt_of(f.file(), &s, &why), store_io::ok) << why;
     const uint64_t salted = store_vehicle_of("serial:SN1", s);
     const uint64_t old_car = store_unsalted_vehicle_of("serial:SN1");
-    f.write(with_entries(entry_text(salted, 0x7E8, 2) + ", " +
-                                entry_text(old_car, 0x7E8, 5)));
+    f.write(with_entries(entry_text(salted, 0x7E8, 2, true) + ", " +
+                         entry_text(old_car, 0x7E8, 5)));
     store_ref r;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
     uint64_t v = 0;
@@ -178,19 +189,67 @@ CASE_ROW(salt_rows, a_missing_salt_with_salted_entries_is_refused_not_reset, f)
     std::string why;
     ASSERT_EQ(store_salt_of(f.file(), &s, &why), store_io::ok) << why;
     const uint64_t salted = store_vehicle_of("serial:SN1", s);
-    f.write(with_entries(entry_text(salted, 0x7E8, 4)));
+    const uint64_t old_car = store_unsalted_vehicle_of("serial:SN2");
+    f.write(with_entries(entry_text(salted, 0x7E8, 4, true) + ", " +
+                         entry_text(old_car, 0x7E8, 1)));
     ASSERT_EQ(std::remove((f.file() + ".salt").c_str()), 0);
     store_ref r;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
-    uint64_t v = 7;
-    EXPECT_EQ(r->vehicle_for("serial:SN1", &v, &why), store_io::refused);
-    EXPECT_EQ(v, 7u);
-    EXPECT_EQ(r->counts({salted, 0x7E8, 1}).failed, 4u) << "kept";
-    std::FILE* made = std::fopen((f.file() + ".salt").c_str(), "rb");
-    EXPECT_EQ(made, nullptr) << "no new salt";
-    if (made != nullptr) {
-        std::fclose(made);
+    for (const char* car : {"serial:SN1", "serial:SN2", "serial:SN3"}) {
+        uint64_t v = 7;
+        EXPECT_EQ(r->vehicle_for(car, &v, &why), store_io::refused)
+            << car << ": a bare entry of the named car makes no salt";
+        EXPECT_EQ(v, 7u);
+        EXPECT_NE(why.find("salt is missing"), std::string::npos) << why;
     }
+    EXPECT_EQ(r->counts({salted, 0x7E8, 1}).failed, 4u) << "kept";
+    EXPECT_EQ(r->counts({old_car, 0x7E8, 1}).failed, 1u) << "kept";
+    EXPECT_FALSE(salt_file_there(f)) << "no new salt";
+}
+
+CASE_ROW(salt_rows, a_store_of_before_with_other_cars_makes_a_salt, f)
+{
+    const uint64_t other_car = store_unsalted_vehicle_of("serial:SN2");
+    f.write(with_entries(entry_text(other_car, 0x7E8, 2)));
+    store_ref r;
+    std::string why;
+    ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
+    uint64_t v = 0;
+    ASSERT_EQ(r->vehicle_for("serial:SN1", &v, &why), store_io::ok) << why;
+    EXPECT_TRUE(salt_file_there(f));
+    EXPECT_EQ(r->counts({other_car, 0x7E8, 1}).failed, 2u)
+        << "waits as written";
+    uint64_t other = 0;
+    ASSERT_EQ(r->vehicle_for("serial:SN2", &other, &why), store_io::ok) << why;
+    EXPECT_EQ(r->counts({other, 0x7E8, 1}).failed, 2u) << "migrated";
+}
+
+CASE_ROW(salt_rows, a_salted_entry_says_so_and_a_bare_one_reads_as_before, f)
+{
+    (void)f;
+    const std::string text = with_entries(entry_text(1, 0x7E8, 1, true) + ", " +
+                                          entry_text(2, 0x7E8, 1));
+    store s;
+    std::string why;
+    ASSERT_EQ(store_read(text.data(), text.size(), &s, &why), store_io::ok)
+        << why;
+    ASSERT_EQ(s.entries.size(), 2u);
+    EXPECT_TRUE(s.entries[0].salted);
+    EXPECT_FALSE(s.entries[1].salted);
+    const std::string written = store_text(s);
+    store again;
+    ASSERT_EQ(store_read(written.data(), written.size(), &again, &why),
+              store_io::ok)
+        << why;
+    ASSERT_EQ(again.entries.size(), 2u);
+    EXPECT_TRUE(again.entries[0].salted);
+    EXPECT_FALSE(again.entries[1].salted);
+    store_entry* made = store_entry_for(s, 3, 0x7E8, 1);
+    ASSERT_NE(made, nullptr);
+    EXPECT_TRUE(made->salted);
+    EXPECT_NE(refusal(entry_with("\"pending_utc\": 0",
+                                 "\"pending_utc\": 0, \"salted\": false")),
+              "");
 }
 
 } // namespace

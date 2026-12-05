@@ -333,8 +333,9 @@ int run_stream(const StreamArgs& args)
     const bool judging = conditions != nullptr;
     ecuio_session_t* session = nullptr;
     std::string detail;
-    ecuio_status_t st = create_consented(out, args.uri, &session, &detail,
-                                         /*start_first=*/true);
+    ecuio_status_t st = create_consented(
+        out, args.uri, &session, &detail,
+        /*start_first=*/true, JournalHold{args.unlock != nullptr, {}});
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         ecuio_condition_set_free(conditions);
         return consent_refused_exit();

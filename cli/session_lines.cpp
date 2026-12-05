@@ -60,11 +60,15 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
     if (!session_live(info)) {
         return ECUIO_OK;
     }
-    const cli::JournalPick pick = cli::pick_journal_folder(
-        hold.writes, hold.folder, cli::settings_home());
+    const std::string home = cli::settings_home();
+    const cli::JournalPick pick =
+        cli::pick_journal_folder(hold.writes, hold.folder, home);
     if (pick.unchecked) {
-        std::fprintf(stderr, "havne-cli: no flash journal was checked: the "
-                             "settings folder has no backups folder\n");
+        std::fprintf(stderr, "havne-cli: no flash journal was checked: %s\n",
+                     home.empty() ? "no settings folder is known (set "
+                                    "HAVNE_SETTINGS_DIR)"
+                                  : "the settings folder has no backups "
+                                    "folder");
         return ECUIO_OK;
     }
     std::string why = pick.refusal;

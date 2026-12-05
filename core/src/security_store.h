@@ -10,7 +10,8 @@
 //
 //   {"havne_security_store": 1,
 //    "entries": [{"vehicle": "BA7816BF8F01CFEA", "rx": "7E8", "level": 1,
-//                 "failed": 2, "last_utc": 1795132800, "pending_utc": 0}]}
+//                 "failed": 2, "last_utc": 1795132800, "pending_utc": 0,
+//                 "salted": true}]}
 //
 // The rules:
 //   - A file that isn't there is an empty store. A file that doesn't read
@@ -24,11 +25,13 @@
 //     store_vehicle_of), never its text. The salt is 16 random bytes in
 //     a file of its own beside the store (<store>.salt, made at the
 //     first unlock, never written over), so a store passed on without it
-//     can't be matched against a model's serial range. A salt file that
-//     is gone, with the store holding entries and none this car's of
-//     before the salt, is refused (the counts would read as zero); the
-//     store removed starts over. A store written
-//     before the salt kept the identity's bare SHA-256: those entries
+//     can't be matched against a model's serial range. An entry under a
+//     salted number says "salted": true; one without it is a number of
+//     before the salt (the identity's bare SHA-256), so a store written
+//     before the salt reads as it was. A salt file that is gone while the
+//     store holds a salted entry is refused, never made again (those
+//     counts would read as zero); the store removed starts over. With no
+//     salted entry a new salt forgets nothing: entries of before the salt
 //     migrate, each to its salted number when its car is next named
 //     (store_owner::vehicle_for), none is dropped, and one whose car is
 //     never named again stays as written.
@@ -97,6 +100,8 @@ struct store_entry {
     int64_t last_utc = 0;    /* the second the delay last started; 0: never */
     int64_t pending_utc = 0; /* the second an attempt began whose end isn't
                                 written; 0: none */
+    bool salted = false;     /* vehicle is store_vehicle_of's; false: a
+                                number of before the salt */
 };
 
 struct store {
@@ -143,7 +148,8 @@ store_io store_salt_of(const std::string& path, store_salt* out,
 /* The entry of (vehicle, rx, level), or nullptr */
 store_entry* store_find(store& s, uint64_t vehicle, uint32_t rx, uint8_t level);
 
-/* The entry of (vehicle, rx, level), made when the store has none.
+/* The entry of (vehicle, rx, level), made salted when the store has none
+ * (every number this build gives is store_vehicle_of's).
  * nullptr when the store is full (kStoreMaxEntries, each with something
  * to keep): the attempt it would count must not start. Throws
  * std::bad_alloc. Making one moves the others, and so does a save: no

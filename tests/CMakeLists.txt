@@ -1140,7 +1140,7 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                     ${_cli_plugins}/talker3.json)
         set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
-            PROPERTIES TIMEOUT 900)
+            PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
         if(HAVNE_CLI_TEST_SEAMS)
             set_property(TEST CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
                 APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)

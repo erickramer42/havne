@@ -49,7 +49,8 @@ constexpr size_t kEntryTextMax =
     sizeof("    {\n      \"vehicle\": \"FFFFFFFFFFFFFFFF\",\n"
            "      \"rx\": \"1FFFFFFF\",\n      \"level\": 125,\n"
            "      \"failed\": 2147483647,\n      \"last_utc\": 253402300799,\n"
-           "      \"pending_utc\": 253402300799\n    },\n");
+           "      \"pending_utc\": 253402300799,\n      \"salted\": true\n"
+           "    },\n");
 static_assert(kStoreMaxEntries * kEntryTextMax + 128 <= kStoreMaxBytes,
               "a full store's text fits the file's bound");
 
@@ -137,9 +138,16 @@ store_entry entry_of(const Value& v)
 {
     expect(v, Type::object, "an entry");
     only_keys(v,
-              {"vehicle", "rx", "level", "failed", "last_utc", "pending_utc"},
+              {"vehicle", "rx", "level", "failed", "last_utc", "pending_utc",
+               "salted"},
               "an entry");
     store_entry e;
+    if (const Value* salted = v.find("salted")) {
+        if (salted->type != Type::boolean || !salted->boolean) {
+            refuse(*salted, "an entry's salted is true or left out");
+        }
+        e.salted = true;
+    }
     e.vehicle = vehicle_of(needed(v, "vehicle", "an entry needs \"vehicle\""));
     e.rx = rx_of(needed(v, "rx", "an entry needs \"rx\""));
     const Value& level = needed(v, "level", "an entry needs \"level\"");
@@ -284,6 +292,12 @@ std::string text_of_entries(const std::vector<store_entry>& entries)
         entry.members.push_back(member("failed", number(e.failed)));
         entry.members.push_back(member("last_utc", number(e.last_utc)));
         entry.members.push_back(member("pending_utc", number(e.pending_utc)));
+        if (e.salted) {
+            Value yes;
+            yes.type = Type::boolean;
+            yes.boolean = true;
+            entry.members.push_back(member("salted", std::move(yes)));
+        }
         list.items.push_back(std::move(entry));
     }
     Value root;
@@ -300,6 +314,7 @@ store_entry none_of(const store_entry& e)
     none.vehicle = e.vehicle;
     none.rx = e.rx;
     none.level = e.level;
+    none.salted = e.salted;
     return none;
 }
 
@@ -585,6 +600,7 @@ store_entry* store_entry_for(store& s, uint64_t vehicle, uint32_t rx,
     made.vehicle = vehicle;
     made.rx = rx;
     made.level = level;
+    made.salted = true;
     /* One with nothing to keep gives its place up before the store is full */
     for (store_entry& e : s.entries) {
         if (nothing_kept(e)) {

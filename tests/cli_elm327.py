@@ -31,7 +31,8 @@
 # through the emulator: every one of its 18 modules answers its name.
 # journal-note: a read of the live car names the settings folder's backups
 # when they exist (no word on standard error), and says no flash journal was
-# checked when they don't, making no folder.
+# checked when they don't, making no folder, naming the cause: no settings
+# folder known, or one without backups.
 # python-obd: python-OBD reads it (skip 77 without the package).
 
 import json
@@ -209,15 +210,22 @@ def journal_note(cli):
         env = dict(os.environ, HAVNE_SETTINGS_DIR=settings)
         args = [cli, "stream", uri, "--count", "5"]
 
-        def read():
+        def read(with_env=None):
             return subprocess.run(args, capture_output=True, text=True,
-                                  env=env, timeout=120)
+                                  env=with_env or env, timeout=120)
 
+        unknown = dict(os.environ, HAVNE_SETTINGS_DIR="", APPDATA="",
+                       HOME="", XDG_DATA_HOME="")
+        run = read(unknown)
+        expect(run.returncode == 0 and "no flash journal was checked: no "
+               "settings folder is known" in run.stderr,
+               "none known: exit %d %r" % (run.returncode, run.stderr))
         for step in ("no settings folder", "no backups folder"):
             run = read()
             expect(run.returncode == 0, "%s: exit %d %r" %
                    (step, run.returncode, run.stderr))
-            expect("no flash journal was checked" in run.stderr,
+            expect("no flash journal was checked: the settings folder has "
+                   "no backups folder" in run.stderr,
                    "%s: the note: %r" % (step, run.stderr))
             expect(not os.path.exists(os.path.join(settings, "backups")),
                    "%s: a read made the backups folder" % step)
