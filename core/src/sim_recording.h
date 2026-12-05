@@ -49,6 +49,8 @@ struct ecuio_sim_recording {
     int64_t span_us = 0;        /* the last kept reply's time */
     bool loop = false;          /* round the span, not held at its end */
     bool bitmaps = false;       /* the car's own: a 41 of a bitmap PID */
+    bool full = false;          /* a reply was refused: the store is at max */
+    uint64_t bytes_max = UINT32_MAX; /* offset's range */
     uint8_t learned[256] = {};  /* ecuio_obd2_split's lengths */
 };
 
@@ -74,6 +76,10 @@ inline bool bitmap_pid(uint8_t pid)
 inline void keep(ecuio_sim_recording& r, uint32_t key, int64_t at_us,
                  const uint8_t* reply, uint32_t len)
 {
+    if (r.bytes.size() + len > r.bytes_max) {
+        r.full = true;
+        return;
+    }
     const ecuio_sim_take t{at_us, static_cast<uint32_t>(r.bytes.size()), len};
     r.bytes.insert(r.bytes.end(), reply, reply + len);
     r.replies[key].push_back(t);

@@ -722,7 +722,10 @@ _Static_assert(offsetof(ecuio_channel_support_t, reserved) == 148,
  * channel learns nothing. Callable from any thread until destroy; after
  * close it keeps the last update. A requesting session opens a module
  * only while a reason wants it (ADR-0065 step 5): its flags say when it
- * is closed or has no room, open_reasons what wants it. */
+ * is closed or has no room, open_reasons what wants it. Every getter of
+ * a channel's struct (support, identity, diagnostics, module codes,
+ * module) zeroes *out once its arguments are non-null, so a refusal
+ * leaves zeros, never the caller's old bytes. */
 ecuio_status_t ecuio_session_get_channel_support(
     const ecuio_session_t* session,
     uint32_t channel,

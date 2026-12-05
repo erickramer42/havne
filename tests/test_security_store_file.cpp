@@ -364,6 +364,32 @@ TEST(SecurityStoreTest, AFailedReplaceLeavesTheOldFileWhole)
     EXPECT_EQ(f.read(), store_text(next));
 }
 
+#ifndef _WIN32
+TEST(SecurityStoreTest, ASaveKeepsTheStoresModeAndMakesANewOneOwnerOnly)
+{
+    Folder f;
+    store s;
+    s.entries.push_back(entry(kRx, 0x01, 1, kUtc));
+    std::string why;
+    ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
+    EXPECT_EQ(fs::status(f.file()).permissions(),
+              fs::perms::owner_read | fs::perms::owner_write)
+        << "a new store";
+    fs::permissions(f.file(), fs::perms::owner_read | fs::perms::owner_write |
+                                  fs::perms::group_read);
+    s.entries[0].failed = 2;
+    ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
+    EXPECT_EQ(fs::status(f.file()).permissions(), fs::perms::owner_read |
+                                                      fs::perms::owner_write |
+                                                      fs::perms::group_read)
+        << "the mode before the replace";
+    fs::permissions(f.file(), fs::perms::owner_read);
+    s.entries[0].failed = 3;
+    ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
+    EXPECT_EQ(fs::status(f.file()).permissions(), fs::perms::owner_read);
+}
+#endif
+
 #ifdef _WIN32
 /* Another program with the store open for a moment (a scanner, a backup)
  * doesn't fail the save: the move is tried again */

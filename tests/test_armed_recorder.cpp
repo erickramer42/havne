@@ -517,6 +517,33 @@ TEST(ArmedRecorderTest, TheCloseWritesTheCarriedEventsUpToAWindowsEnd)
         << "the end at the carried event's time: " << lines.back();
 }
 
+TEST(ArmedRecorderTest, AnOpenWindowsCloseWritesAnOperationLineStillCarried)
+{
+    Armed a(set_of(rpm_above("high", 2000,
+                             R"(,"record":{"before":1,"after":0.5})")),
+            2048);
+    uint64_t frames = 0;
+    for (uint64_t k = 0; k <= 10; ++k) {
+        a.rpm(k * 100 * kMs, k >= 5 ? 3000 : 1000);
+        ++frames;
+    }
+    ASSERT_NO_FATAL_FAILURE(a.settle());
+    ecuio_recorder_test_hold(a.rec, 1);
+    ASSERT_NO_FATAL_FAILURE(a.settle());
+    for (int i = 0; i < 100; ++i) {
+        a.rpm(1100 * kMs + i * kMs, 3000);
+        ++frames;
+    }
+    ecuio_record_operation(a.s->record_link.get(), "carried", 0x7E8, 6144,
+                           ECUIO_OPERATION_END_NONE);
+    ecuio_recorder_test_hold(a.rec, 0);
+    a.finish(frames);
+    const std::vector<fs::path> folders = a.root.folders();
+    ASSERT_EQ(folders.size(), 1u);
+    EXPECT_EQ(kind_lines(folders[0], "operation"),
+              (std::vector<std::string>{"dump,carried,0x7E8,6144,started"}));
+}
+
 /* A focus set after the last record the tail let go and before a
  * window's first record is the window's: its header names it, once, and
  * no focus line follows */

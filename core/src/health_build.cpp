@@ -172,12 +172,18 @@ void with_age(const ecuio_health_value_t& v, shown* s)
     s->stale = v.age_us > ECUIO_VALUE_STALE_US;
 }
 
+uint32_t rx_of(const inputs& in, uint32_t c)
+{
+    const uint32_t d = in.diagnostics[c].rx_id;
+    return d != 0 ? d : in.identity[c].rx_id;
+}
+
 ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
            model& m, scrub::values* identity)
 {
     const ecuio_channel_diagnostics_t& d = in.diagnostics[c];
     ecu e;
-    e.id = hex_id(d.rx_id != 0 ? d.rx_id : in.identity[c].rx_id);
+    e.id = hex_id(rx_of(in, c));
     const bool rec = in.recording;
     if (rec) {
         e.state = "recorded";
@@ -254,7 +260,8 @@ ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
             const ecuio_signal_def_t* def = def_of(in.set, in.values[i].def_id);
             shown s;
             if (def != nullptr && since_cleared_pid(*def) &&
-                (def->mux_key & 0xFFu) == pid && def->message_id == d.rx_id &&
+                (def->mux_key & 0xFFu) == pid &&
+                def->message_id == rx_of(in, c) &&
                 show(in.set, *def, in.values[i].value, in.units, &s)) {
                 with_age(in.values[i], &s);
                 e.since_cleared.push_back(s);
@@ -278,11 +285,13 @@ ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
         }
         x.outcome = outcome_word(it.outcome, rec);
         if (it.outcome == ECUIO_IDENTITY_ANSWERED) {
-            ++m.identification_left_out;
             const size_t n = strnlen(it.text, sizeof it.text);
-            if (identity != nullptr && n > 0) {
-                (void)identity->add(it.text, n,
-                                    ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION);
+            if (n > 0) {
+                ++m.identification_left_out;
+                if (identity != nullptr) {
+                    (void)identity->add(it.text, n,
+                                        ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION);
+                }
             }
         }
         e.identification.push_back(x);
@@ -416,7 +425,7 @@ model build(const inputs& in, scrub::values* identity)
      * ranked ones, in PID order, so the report still shows it */
     const auto listed = [&in](uint32_t id) {
         for (uint32_t c = 0; c < in.channels; ++c) {
-            if (in.diagnostics[c].rx_id == id) {
+            if (rx_of(in, c) == id) {
                 return true;
             }
         }

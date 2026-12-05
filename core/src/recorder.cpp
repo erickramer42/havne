@@ -308,6 +308,7 @@ void carry_operation(ecuio_record_link* link, const operation_body& body)
         r->operation_run_dropped = full;
     }
     if (full || r->operation_run_dropped) {
+        r->records_dropped.fetch_add(1, std::memory_order_relaxed);
         ecuio_record_unpin(*link);
         return;
     }

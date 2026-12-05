@@ -182,7 +182,7 @@ TEST(CoreTest, MockSessionInfoNamesTheBackend)
         memset(&support, 0xEE, sizeof(support));
         EXPECT_EQ(ecuio_session_get_channel_support(s, 1, &support),
                   ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_EQ(support.flags, 0xEEEEEEEEu);
+        EXPECT_EQ(support.flags, 0u) << "a refusal leaves zeros";
         EXPECT_EQ(ecuio_session_get_channel_support(s, 0, nullptr),
                   ECUIO_ERR_NULL_ARGUMENT);
         EXPECT_EQ(ecuio_session_get_channel_support(nullptr, 0, &support),

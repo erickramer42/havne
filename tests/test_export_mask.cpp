@@ -260,6 +260,24 @@ CASE_ROW(masked_copy, a_signal_file_that_would_not_load_masked_refuses_the_copy,
     EXPECT_FALSE(partial_left(f.path, "copy"));
 }
 
+CASE_ROW(masked_copy, a_copy_left_out_past_its_bound_has_no_line_in_events_log,
+         no_fixture)
+{
+    Folder f;
+    named_recording(f);
+    f.write("rec/conditions.json",
+            conditions_json(kVin) +
+                std::string(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
+    FolderExported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(e.report.files_left_out, 1u);
+    EXPECT_EQ(e.files.count("conditions.json"), 0u);
+    EXPECT_EQ(e.files["events.log"].find("\nconditions  "), std::string::npos)
+        << e.files["events.log"];
+    EXPECT_NE(e.files["events.log"].find("\nsignal file  signals.json,"),
+              std::string::npos);
+}
+
 CASE_ROW(masked_copy, a_vin_with_an_escaped_character_refuses_the_copy,
          no_fixture)
 {

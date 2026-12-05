@@ -248,6 +248,13 @@ CASE_ROW(relock_takes,
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "mem: the engine ECU has no memory to break while a "
                  "profile's set answers for it");
+    EXPECT_EQ(ecuio_sim_create_unbound(
+                  "mock://ask?profile=sim-memory-engine&boot=1", 0, &sim),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(sim, nullptr);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "boot: the engine ECU has no boot mode to enter while a "
+                 "profile's set answers for it");
     {
         Unbound u("mock://ask?profile=sim-memory-engine");
         ASSERT_NE(u.sim, nullptr);

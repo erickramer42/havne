@@ -137,6 +137,8 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         ModulesRecorded m(0, 4096);
         ASSERT_NE(m.recorder, nullptr);
         fill_the_ring(m);
+        ecuio_recorder_state_t before{};
+        ASSERT_EQ(ecuio_recorder_get_state(m.recorder, &before), ECUIO_OK);
         run_line(m, "first", ECUIO_OPERATION_END_NONE);
         run_line(m, "first", ECUIO_OPERATION_END_REFUSED);
         run_line(m, "second", ECUIO_OPERATION_END_NONE);
@@ -149,6 +151,10 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         run_line(m, "fourth", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "fifth", ECUIO_OPERATION_END_NONE);
         run_line(m, "fifth", ECUIO_OPERATION_END_SAVED);
+        ecuio_recorder_state_t after{};
+        ASSERT_EQ(ecuio_recorder_get_state(m.recorder, &after), ECUIO_OK);
+        EXPECT_EQ(after.records_dropped - before.records_dropped, 3u)
+            << "the third's end and the fourth's start and end";
         m.close();
         EXPECT_EQ(kind_lines(m.folder, "operation"),
                   (std::vector<std::string>{"dump,first,0x7E8,6144,started",

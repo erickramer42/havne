@@ -131,7 +131,8 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
         ecuio_sim_declared_gated(req, len)) {
         return ecuio_sim_detail::refuse(0x22, s->ecu.config.gated_nrc, out);
     }
-    if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {
+    if (s->ecu.recording == nullptr && len > 0 &&
+        req[0] == ECUIO_CODES_SERVICE) {
         return functional ? 0 : answer_codes(s, n, req, len, out);
     }
     if (s->ecu.recording == nullptr && len > 0 &&
@@ -339,6 +340,11 @@ ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
     if (p->config.memory.given && p->set != nullptr && p->modules.engine) {
         ecuio_detail_set("mem: the engine ECU has no memory to break while a "
                          "profile's set answers for it");
+        return ECUIO_ERR_BAD_URI;
+    }
+    if (p->config.boot.on && p->set != nullptr && p->modules.engine) {
+        ecuio_detail_set("boot: the engine ECU has no boot mode to enter "
+                         "while a profile's set answers for it");
         return ECUIO_ERR_BAD_URI;
     }
     p->config.profile = nullptr; /* the URI's, gone after create */
@@ -708,6 +714,12 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
             ecuio_stretch::describe_empty(stretch, first_us, last_us, why,
                                           sizeof why);
             ecuio_detail_set("%s", why);
+            return ECUIO_ERR_LOAD_FAILED;
+        }
+        if (rec.full) {
+            ecuio_detail_set("the recording's replies from the engine ECU "
+                             "(0x7E8) come to more than 4 GiB, past what "
+                             "the simulated ECU keeps");
             return ECUIO_ERR_LOAD_FAILED;
         }
         if (rec.replies.empty()) {
