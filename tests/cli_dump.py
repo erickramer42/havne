@@ -535,6 +535,10 @@ def one_mode(case, cli, writer, dll):
         if case == "held":
             return held_case(cli, packages[3], packages[4], d)
         if case == "clear":
+            if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
+                print("skipped: havne-cli was built without "
+                      "-DHAVNE_CLI_TEST_SEAMS=ON")
+                return 77
             return clear_case(cli, writer, d)
         cases = {"abort": abort_case, "before": before_case,
                  "late": late_case, "late-out": late_out_case}

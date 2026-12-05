@@ -39,10 +39,10 @@ src="\$HOME/src/$lane"
 
 if [ "$what" = core ]; then
     dir=build-core
-    cfg="-DHAVNE_BUILD_CORE_ONLY=ON"
+    cfg="-DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON"
 else
     dir=build
-    cfg="-DCMAKE_PREFIX_PATH=${HAVNE_LINUX_QT:-\$HOME/Qt/6.12.0/gcc_64}"
+    cfg="-DHAVNE_CLI_TEST_SEAMS=ON -DCMAKE_PREFIX_PATH=${HAVNE_LINUX_QT:-\$HOME/Qt/6.12.0/gcc_64}"
 fi
 build="cmake --build $dir -j 6"
 if [ -n "$targets" ]; then

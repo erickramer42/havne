@@ -14,13 +14,13 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
-# A test build's havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a
-# piped stdin count as a terminal so a test can answer a run's questions;
-# a build with BUILD_TESTING on has it by default, and every release build
-# passes BUILD_TESTING=OFF
+# havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a piped stdin count as
+# a terminal so a test can answer a run's questions, only when configured
+# with -DHAVNE_CLI_TEST_SEAMS=ON; it is off by default, and the tests that
+# need it skip when it is off
 if(TARGET havne-cli)
     option(HAVNE_CLI_TEST_SEAMS
-        "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" ON)
+        "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" OFF)
     if(HAVNE_CLI_TEST_SEAMS)
         target_compile_definitions(havne-cli PRIVATE HAVNE_CLI_TEST_SEAMS=1)
     endif()
@@ -578,7 +578,7 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,modules,gateway,codes-silent,clear-keeps,aimed 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,clear-keeps,aimed 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
@@ -1122,10 +1122,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out)
-        if(HAVNE_CLI_TEST_SEAMS)
-            set(_dump_modes ${_dump_modes},clear)
-        endif()
+        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel)
@@ -1141,6 +1138,10 @@ if(TARGET havne-cli)
                     ${_cli_plugins}/talker3.json)
         set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
             PROPERTIES TIMEOUT 900)
+        if(HAVNE_CLI_TEST_SEAMS)
+            set_property(TEST CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+                APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
+        endif()
         if(WIN32)
             add_executable(cli_write_fixture cli_write_fixture.cpp)
             target_include_directories(cli_write_fixture PRIVATE

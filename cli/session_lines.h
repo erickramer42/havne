@@ -26,9 +26,10 @@ namespace cmd {
 // recorder closes without it (ADR-0049 section 1)
 constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
 
-// A session that writes (a run, a clear) holds a module a failed flash left
-// part-written: it names its journal folder at connect, folder or, when
-// that is empty, the settings folder's backups. A read names none.
+// A live session holds a module a failed flash left part-written through
+// its journal folder, named at connect (journal_folder.h): a session that
+// writes (a run, a clear) names folder or the settings folder's backups,
+// and a read the backups only where they exist.
 struct JournalHold {
     bool writes = false;
     std::string folder;

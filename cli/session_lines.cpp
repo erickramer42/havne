@@ -18,6 +18,7 @@
 #include "signal_file_lines.h"
 #include "together.h"
 
+#include "journal_folder.h"
 #include "partial_file.h"
 #include "settings_home.h"
 #include "profile_source.h"
@@ -56,25 +57,20 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 {
     ecuio_session_info_t info{};
     ecuio_session_get_info(session, &info);
-    if (!hold.writes || !session_live(info)) {
+    if (!session_live(info)) {
         return ECUIO_OK;
     }
-    std::string folder = hold.folder;
-    if (folder.empty()) {
-        const std::string home = cli::settings_home();
-        if (!home.empty()) {
-            folder = home + "/backups";
-        }
+    const cli::JournalPick pick = cli::pick_journal_folder(
+        hold.writes, hold.folder, cli::settings_home());
+    if (pick.unchecked) {
+        std::fprintf(stderr, "havne-cli: no flash journal was checked: the "
+                             "settings folder has no backups folder\n");
+        return ECUIO_OK;
     }
-    std::string why;
-    if (folder.empty()) {
-        why = "no settings folder is known: the flash journals are kept in "
-              "its backups folder (set HAVNE_SETTINGS_DIR)";
-    } else {
-        std::error_code ec;
-        std::filesystem::create_directories(std::filesystem::u8path(folder),
-                                            ec);
-        if (ecuio_session_journal_folder(session, folder.c_str()) == ECUIO_OK) {
+    std::string why = pick.refusal;
+    if (why.empty()) {
+        if (ecuio_session_journal_folder(session, pick.folder.c_str()) ==
+            ECUIO_OK) {
             return ECUIO_OK;
         }
         why = ecuio_last_error_detail();

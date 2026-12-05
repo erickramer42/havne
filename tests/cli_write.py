@@ -396,7 +396,7 @@ def reads_case(c):
         env.pop(name, None)
     plain = f"j2534://{c.dll}?identify=0"
     code, out, err = run(c.cli, ["stream", plain, "--seconds", "1"], env)
-    if code != 0 or of_type(rows_of(out), "error"):
+    if code != 0 or of_type(rows_of(out), "error") or             "no flash journal was checked" not in err:
         return f"reads: a read with no settings folder: {code} {err!r}"
     code, out, err = run(c.cli, ["clear", plain, "--yes"], env)
     if code == 0 or "cleared" in [r.get("outcome")
