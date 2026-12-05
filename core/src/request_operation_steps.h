@@ -8,6 +8,7 @@
 #include "recorder.h"
 #include "request_operation_codes.h"
 #include "request_engine.h"
+#include "request_operation_view.h"
 #include "session.h"
 
 #include <algorithm>
@@ -23,202 +24,6 @@ static_assert(ECUIO_STEP_SESSION_EXTENDED == ECUIO_SESSION_EXTENDED,
 
 constexpr uint8_t kEcuReset = 0x11;
 constexpr uint8_t kHardReset = 0x01;
-
-inline uint32_t end_code(run_end e)
-{
-    switch (e) {
-    case run_end::canceled:
-        return ECUIO_OPERATION_END_CANCELED;
-    case run_end::refused:
-        return ECUIO_OPERATION_END_REFUSED;
-    case run_end::no_answer:
-        return ECUIO_OPERATION_END_NO_ANSWER;
-    case run_end::bad_reply:
-        return ECUIO_OPERATION_END_BAD_REPLY;
-    case run_end::identity_changed:
-        return ECUIO_OPERATION_END_IDENTITY_CHANGED;
-    case run_end::identity_unmatched:
-        return ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
-    case run_end::session_lost:
-        return ECUIO_OPERATION_END_SESSION_LOST;
-    case run_end::unlock_refused:
-        return ECUIO_OPERATION_END_UNLOCK_REFUSED;
-    case run_end::link_lost:
-        return ECUIO_OPERATION_END_LINK_LOST;
-    case run_end::engine_running:
-        return ECUIO_OPERATION_END_ENGINE_RUNNING;
-    case run_end::moving:
-        return ECUIO_OPERATION_END_MOVING;
-    case run_end::voltage_low:
-        return ECUIO_OPERATION_END_VOLTAGE_LOW;
-    case run_end::voltage_high:
-        return ECUIO_OPERATION_END_VOLTAGE_HIGH;
-    default:
-        return ECUIO_OPERATION_END_FILE;
-    }
-}
-
-/* An end in words for a person; a file's are the sink's own */
-inline const char* end_words(uint32_t end)
-{
-    switch (end) {
-    case ECUIO_OPERATION_END_SAVED:
-        return "";
-    case ECUIO_OPERATION_END_CANCELED:
-        return "the read was stopped: nothing was kept";
-    case ECUIO_OPERATION_END_REFUSED:
-        return "the module refused a request: nothing was kept";
-    case ECUIO_OPERATION_END_NO_ANSWER:
-        return "the module stopped answering: nothing was kept";
-    case ECUIO_OPERATION_END_BAD_REPLY:
-        return "the module's answer wasn't what its request asks for: "
-               "nothing was kept";
-    case ECUIO_OPERATION_END_IDENTITY_CHANGED:
-        return "the module's identification changed during the read: "
-               "nothing was kept";
-    case ECUIO_OPERATION_END_SESSION_LOST:
-        return "the module left its session: nothing was kept";
-    case ECUIO_OPERATION_END_UNLOCK_REFUSED:
-        return "the module's level stayed locked: nothing was read";
-    case ECUIO_OPERATION_END_LINK_LOST:
-        return "a request could not be sent: nothing was kept";
-    default:
-        return "the copy could not be written";
-    }
-}
-
-/* An end's words with what the checks read */
-inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
-{
-    const run& r = o.r;
-    if (end == ECUIO_OPERATION_END_BAD_REPLY &&
-        r.fault != block_fault::none) {
-        std::snprintf(out, cap,
-                      "the block at offset %llu of \"%.40s\" came back with "
-                      "%s %u, not %u: nothing was kept",
-                      static_cast<unsigned long long>(r.offset),
-                      o.p->steps[r.step].name.c_str(),
-                      r.fault == block_fault::counter ? "counter" : "length",
-                      static_cast<unsigned>(r.fault_got),
-                      static_cast<unsigned>(r.fault_want));
-    } else if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
-        std::snprintf(out, cap, "%.130s: nothing was written",
-                      o.identity_words);
-    } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
-        std::snprintf(out, cap,
-                      "the engine is running (%u rpm): switch it off by the "
-                      "key; nothing was read",
-                      static_cast<unsigned>(o.k.rpm));
-    } else if (end == ECUIO_OPERATION_END_MOVING) {
-        std::snprintf(out, cap,
-                      "the vehicle is moving (%u km/h): nothing was read",
-                      static_cast<unsigned>(o.k.kmh));
-    } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write &&
-               !o.v.has) {
-        std::snprintf(out, cap,
-                      "no battery reading at the adapter: a write "
-                      "needs one; nothing was read");
-    } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write) {
-        std::snprintf(out, cap,
-                      "the battery reads %u.%u V at the adapter, under the "
-                      "%u.%u V a write needs: connect a charger; nothing was "
-                      "read",
-                      static_cast<unsigned>(o.v.mv / 1000),
-                      static_cast<unsigned>(o.v.mv % 1000 / 100),
-                      static_cast<unsigned>(kWriteStartFloorMv / 1000),
-                      static_cast<unsigned>(kWriteStartFloorMv % 1000 / 100));
-    } else if (end == ECUIO_OPERATION_END_VOLTAGE_HIGH) {
-        std::snprintf(out, cap,
-                      "the battery reads %u.%u V at the adapter: set the "
-                      "charger to its power-supply mode (24 V systems aren't "
-                      "supported); nothing was read",
-                      static_cast<unsigned>(o.v.mv / 1000),
-                      static_cast<unsigned>(o.v.mv % 1000 / 100));
-    } else {
-        std::snprintf(out, cap, "%s", end_words(end));
-    }
-}
-
-/* The checks' engine module: another channel that hears, never a
- * functional one; UINT32_MAX for none */
-inline uint32_t check_engine_of(const ecuio_request_engine* e, uint32_t target)
-{
-    const uint32_t m = ecuio_engine_rpm_module_of(e);
-    return m < e->chan_count && m != target && !e->chans[m].functional &&
-                   ecuio_engine_module_hears(e->chans[m])
-               ? m
-               : UINT32_MAX;
-}
-
-/* The phase the machine's place reads as */
-inline uint32_t phase_of(const session_run& o)
-{
-    if (o.checking) {
-        return ECUIO_OPERATION_PHASE_PRECONDITIONS;
-    }
-    if (o.own == own_step::leaving ||
-        ((o.own == own_step::entered || o.own == own_step::tried) &&
-         o.r.at == run_stage::done)) {
-        return ECUIO_OPERATION_PHASE_LEAVING;
-    }
-    switch (o.r.at) {
-    case run_stage::enter:
-        return ECUIO_OPERATION_PHASE_UNLOCKING;
-    case run_stage::done:
-        return ECUIO_OPERATION_PHASE_SAVING;
-    default:
-        return ECUIO_OPERATION_PHASE_READING;
-    }
-}
-
-inline uint32_t flash_phase_of(const session_run& o)
-{
-    if (o.checking) {
-        return ECUIO_OPERATION_PHASE_PRECONDITIONS;
-    }
-    if (o.own == own_step::leaving || o.r.at == run_stage::done) {
-        return ECUIO_OPERATION_PHASE_LEAVING;
-    }
-    if (o.r.at != run_stage::flash) {
-        return ECUIO_OPERATION_PHASE_UNLOCKING;
-    }
-    switch (o.f.at) {
-    case flash_stage::erase:
-        return ECUIO_OPERATION_PHASE_ERASING;
-    case flash_stage::check:
-        return ECUIO_OPERATION_PHASE_VERIFYING;
-    case flash_stage::done:
-        return ECUIO_OPERATION_PHASE_LEAVING;
-    default:
-        return ECUIO_OPERATION_PHASE_WRITING;
-    }
-}
-
-/* What the run has read, as the view's checks */
-inline uint32_t checks_of(const session_run& o)
-{
-    const volts& v = o.v;
-    return o.start_checks | o.codes_checks |
-           (o.k.has_rpm ? ECUIO_OPERATION_CHECK_RPM : 0u) |
-           (o.k.has_kmh ? ECUIO_OPERATION_CHECK_KMH : 0u) |
-           (v.has ? ECUIO_OPERATION_CHECK_VOLTS : 0u) |
-           (v.from_ecu ? ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU : 0u) |
-           (v.low_warn ? ECUIO_OPERATION_CHECK_VOLTS_LOW : 0u) |
-           (v.high_warn ? ECUIO_OPERATION_CHECK_VOLTS_HIGH : 0u) |
-           (v.sagged ? ECUIO_OPERATION_CHECK_VOLTS_SAG : 0u) |
-           (o.r.ident_unread && !o.p->has_flash
-                ? ECUIO_OPERATION_CHECK_IDENT_UNREAD
-                : 0u) |
-           (o.p->has_kernel && o.p->helper.dfi != 0
-                ? ECUIO_OPERATION_CHECK_DFI_CLAIMED
-                : 0u) |
-           (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
-                                         : 0u) |
-           ((o.restore || o.current_expect.on) && o.identity_judged &&
-                    o.verdict == identity::unchecked
-                ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
-                : 0u);
-}
 
 /* The view follows the machine: taken under the lock only when it moved.
  * The worker alone writes the view while the run is its own, so it reads
@@ -469,14 +274,29 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
 }
 
 /* The own session left at the run's end, whatever the end: the plan's
- * leave once nothing else is out, its answer not judged. True once
- * nothing is left to leave. */
+ * leave once nothing else is out, its answer not judged; a routine leave
+ * is its routine's positive answer. True once nothing is left to leave. */
 inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
-    if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
-        return false;
+    const bool routine = routine_leaves(o);
+    const bool whole =
+        !o.cancel.load(std::memory_order_relaxed) &&
+        (o.r.at != run_stage::done || o.r.result == run_end::complete);
+    if (o.own == own_step::entered && closing_routine_due(o, e)) {
+        if (routine && whole && beside_held(o, now_us)) {
+            return false;
+        }
+        if (closing_routine(o, e, now_us)) {
+            e->closing_quiet = e->closing_quiet || routine;
+            return false;
+        }
     }
-    if (o.own == own_step::entered || o.own == own_step::tried) {
+    if (o.own == own_step::entered && routine && o.routine_answered) {
+        o.own = own_step::leaving;
+        o.left_by_routine = true;
+        o.mods[o.channel].due_us = now_us + kClosingAgainUs;
+        e->closing_quiet = true;
+    } else if (o.own == own_step::entered || o.own == own_step::tried) {
         const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
         if (offer_own(o, e, reset ? kEcuReset : ECUIO_SESSION_CONTROL,
                       reset ? kHardReset : ECUIO_SESSION_DEFAULT, now_us)) {
@@ -953,7 +773,8 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 }
 
 /* The quieter written settles the machine and starts the keep-alive,
- * which goes every keepalive_ms until the run's end */
+ * which goes every keepalive_ms until the run's end, or with a routine
+ * leave until the plan's last block */
 inline void functional_step(const ecuio_session_t* s, session_run& o,
                             ecuio_request_engine* e, int64_t now_us)
 {
@@ -961,6 +782,11 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     const int64_t every_us = int64_t{k.keepalive_ms} * 1000;
     const int64_t again_us = int64_t{k.quiet_every_ms} * 1000;
     const int64_t settle_us = int64_t{o.p->settle_ms} * 1000;
+    if (o.kept_out && !e->aside_due) {
+        o.kept_out = false;
+        o.kept_last_us = now_us;
+        o.burst_sent = o.burst_sent || e->aside[0] == ECUIO_SESSION_CONTROL;
+    }
     const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
                       o.own == own_step::left;
     if (o.quiet_out && (over || o.r.canceled)) {
@@ -972,7 +798,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     } else if (o.quiet_out && !e->aside_due && o.quiet_next_us != 0 &&
                now_us - o.quiet_first_us < int64_t{k.quiet_for_ms} * 1000) {
         if (now_us >= o.quiet_next_us) {
-            aside(s, o, e, 0x10, k.quiet_session);
+            aside_kept(s, o, e, 0x10, k.quiet_session);
             o.quiet_next_us =
                 (std::max)(o.quiet_next_us + again_us, now_us + 1);
         }
@@ -985,11 +811,11 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     }
     /* a frame sent while a block's reply streams in can be lost */
     const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
-    if (over) {
+    if (over || (routine_leaves(o) && data_over(o.r))) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
                !e->aside_due) {
-        aside(s, o, e, 0x3E, k.quiet_keepalive);
+        aside_kept(s, o, e, 0x3E, k.quiet_keepalive);
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }
