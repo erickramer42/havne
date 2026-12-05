@@ -10,6 +10,7 @@
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "computed.h"
+#include "test_signal_expr_support.h"
 
 #include <cmath>
 #include <cstdio>
@@ -22,25 +23,11 @@
 
 namespace {
 
-struct FileFree {
-    void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
-};
-using File = std::unique_ptr<ecuio_signal_file_t, FileFree>;
-
-File load(const std::string& json)
-{
-    ecuio_signal_file_t* f = nullptr;
-    if (ecuio_signal_file_load(json.data(), json.size(), &f) != ECUIO_OK) {
-        EXPECT_EQ(f, nullptr);
-    }
-    return File(f);
-}
-
 const double kNone = std::numeric_limits<double>::quiet_NaN();
 
 /* Four numbers, a to d, then each expr a computed signal: e, then e1... */
-std::string file_of(int format, const std::vector<std::string>& exprs,
-                    const std::string& extra = "")
+std::string exprs_file(int format, const std::vector<std::string>& exprs,
+                       const std::string& extra = "")
 {
     std::string s = "{\"havne_signals\":" + std::to_string(format) +
                     ",\"name\":\"T\",\"source\":{\"name\":\"t\"},"
@@ -68,7 +55,7 @@ std::string file_of(int format, const std::vector<std::string>& exprs,
 /* The loader's words for an expr, or "" when it loads */
 std::string words_of(int format, const std::string& expr)
 {
-    File f = load(file_of(format, {expr}));
+    File f = load(exprs_file(format, {expr}));
     return f ? std::string() : std::string(ecuio_last_error_detail());
 }
 
@@ -239,21 +226,21 @@ TEST(SignalFileTest, EveryGrammarRefusalSaysWhereAndWhy)
         "a comparison should be (at character 4)");
 
     /* A computed input is format 2's: refused in format 1, read in 2 */
-    File one = load(file_of(1, {"a + 1", "e * 2"}));
+    File one = load(exprs_file(1, {"a + 1", "e * 2"}));
     EXPECT_EQ(one, nullptr);
     EXPECT_NE(std::string(ecuio_last_error_detail())
                   .find("expr 'e * 2' reads 'e', a computed signal, which "
                         "needs \"havne_signals\": 2 (at character 1)"),
               std::string::npos)
         << ecuio_last_error_detail();
-    EXPECT_NE(load(file_of(2, {"a + 1", "e * 2"})), nullptr)
+    EXPECT_NE(load(exprs_file(2, {"a + 1", "e * 2"})), nullptr)
         << ecuio_last_error_detail();
 }
 
 TEST(SignalFileTest, TheFormatAndEachExpressionReadBack)
 {
     for (const int format : {1, 2}) {
-        File f = load(file_of(format, {"a  +  b", "(a - b)*2"}));
+        File f = load(exprs_file(format, {"a  +  b", "(a - b)*2"}));
         ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
         EXPECT_EQ(ecuio_signal_file_format(f.get()),
                   static_cast<uint32_t>(format));
@@ -566,7 +553,7 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
         Trees t(seed);
         const Node tree = t.number(1 + static_cast<int>(t.pick(4)));
         const std::string expr = text_of(tree);
-        File f = load(file_of(2, {expr}));
+        File f = load(exprs_file(2, {expr}));
         if (!f) {
             /* Only the program's bounds, and clamp()'s constants, may
              * refuse a tree */
@@ -622,7 +609,7 @@ std::string at_expr(const std::string& text, const std::string& expr)
  * the first signal of each in the file's order, at its expr */
 TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
 {
-    const std::string chain = file_of(2, {"a + 1", "e * 2", "e1 + b"});
+    const std::string chain = exprs_file(2, {"a + 1", "e * 2", "e1 + b"});
     File f = load(chain);
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
@@ -638,18 +625,18 @@ TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
         EXPECT_FALSE(g) << text;
         return std::string(ecuio_last_error_detail());
     };
-    std::string text = file_of(2, {"e1 + 1", "e * 2"});
+    std::string text = exprs_file(2, {"e1 + 1", "e * 2"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e1 + 1") +
                   "signal 'e' reads 'e1', which reads 'e': computed signals "
                   "can't read in a circle");
-    text = file_of(2, {"e + 1"});
+    text = exprs_file(2, {"e + 1"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e + 1") +
                   "signal 'e' reads 'e': computed signals can't read in a "
                   "circle");
     /* e reads the circle e1, e2, e3 without being on it: e1 is named */
-    text = file_of(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
+    text = exprs_file(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e2 + 1") +
                   "signal 'e1' reads 'e2', which reads 'e3', which reads "
@@ -661,16 +648,17 @@ TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
         deep.push_back(
             (k == 1 ? std::string("e") : "e" + std::to_string(k - 1)) + " + 1");
     }
-    EXPECT_TRUE(load(file_of(2, deep))) << ecuio_last_error_detail();
+    EXPECT_TRUE(load(exprs_file(2, deep))) << ecuio_last_error_detail();
     deep.push_back("e7 + 1");
-    text = file_of(2, deep);
+    text = exprs_file(2, deep);
     EXPECT_EQ(refused(text),
               at_expr(text, "e7 + 1") +
                   "signal 'e8' sits 9 computed signals deep: a chain goes 8 "
                   "deep at most");
 
     /* A computed input's ages are its own inputs' */
-    text = file_of(2, {"a + 1"},
+    text =
+        exprs_file(2, {"a + 1"},
                    R"({"key":"p","name":"P","kind":"computed","expr":"e + a",)"
                    R"("max_age":{"a":1,"e":1}},)");
     const std::string got = refused(text);

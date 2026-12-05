@@ -17,69 +17,29 @@ namespace {
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
-struct Sent {
-    uint32_t c;
-    int64_t at;
-    Bytes bytes;
-};
-
-/* Modules driven as a worker drives them, 1 ms a step: replies handed
- * over 4 ms after their request (respond's; {} silence), waits ended,
- * each channel's due request sent, then the closes settled, a freed
+/* Modules driven as a worker drives them (EngineSteps), then a freed
  * filter's module opened and the visits stepped */
-struct Visits {
-    ecuio_request_engine e;
-    int64_t now = 0;
-    std::vector<Sent> sent;
-    std::vector<int64_t> reply_at;
-    std::vector<Bytes> reply;
+struct Visits : EngineSteps {
     uint32_t most_visiting = 0; /* the most modules visiting at once */
-    std::function<Bytes(uint32_t, const Bytes&)> respond =
-        [](uint32_t, const Bytes& q) { return fake_reply(q); };
 
     Visits() { fake_ecu::reset_diagnostics(); }
-    ~Visits() { fake_ecu::reset_diagnostics(); }
+    ~Visits() override { fake_ecu::reset_diagnostics(); }
 
     /* n modules reading diagnostics; reasons[c] each, budget live data's
      * and filters the transport's */
     void make(const std::vector<uint8_t>& reasons, uint32_t budget,
               uint32_t filters)
     {
-        const uint32_t n = static_cast<uint32_t>(reasons.size());
-        ASSERT_TRUE(ecuio_engine_init(&e, n));
-        ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
+        ASSERT_TRUE(init(static_cast<uint32_t>(reasons.size())));
         e.module_budget = budget;
         e.filters_most = filters;
         ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
         ecuio_engine_modules_apply(&e, reasons.data(), nullptr, 0);
-        reply_at.assign(n, INT64_MAX);
-        reply.assign(n, {});
     }
 
-    void step()
+    void settled(uint32_t closed) override
     {
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            if (reply_at[c] <= now) {
-                reply_at[c] = INT64_MAX;
-                (void)ecuio_engine_on_frame(
-                    &e, c, reply[c].data(),
-                    static_cast<uint16_t>(reply[c].size()), now, nullptr);
-            }
-            (void)ecuio_engine_expire(&e, c, now);
-        }
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r == ECUIO_ENGINE_NONE) {
-                continue;
-            }
-            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
-            const Bytes b(q.bytes, q.bytes + q.len);
-            sent.push_back({c, now, b});
-            ecuio_engine_sent(&e, c, r, true, now);
-            reply[c] = respond(c, b);
-            reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
-        }
-        if (ecuio_engine_modules_settle(&e, now) != 0) {
+        if (closed != 0) {
             ecuio_engine_modules_fill(&e);
         }
         ecuio_engine_visits_step(&e);
@@ -88,20 +48,12 @@ struct Visits {
             visiting += e.chans[c].visiting ? 1u : 0u;
         }
         most_visiting = visiting > most_visiting ? visiting : most_visiting;
-        now += kMs;
-    }
-
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            step();
-        }
     }
 
     size_t sent_on(uint32_t c, int64_t from_us = 0) const
     {
         size_t n = 0;
-        for (const Sent& s : sent) {
+        for (const EngineSent& s : sent) {
             n += s.c == c && s.at >= from_us ? 1u : 0u;
         }
         return n;
@@ -137,7 +89,7 @@ CASE_ROW(refusal_during,
     ecuio_engine_visit_closed(&v.e);
     v.until(6000 * kMs);
     bool ident = false;
-    for (const Sent& s : v.sent) {
+    for (const EngineSent& s : v.sent) {
         if (s.c != 1) {
             continue;
         }
@@ -201,7 +153,7 @@ void read_and_close(Visits& v, std::vector<uint8_t> reasons)
 
 bool sent_04(const Visits& v, uint32_t c, int64_t from_us)
 {
-    for (const Sent& s : v.sent) {
+    for (const EngineSent& s : v.sent) {
         if (s.c == c && s.at >= from_us && s.bytes == Bytes{0x04}) {
             return true;
         }
@@ -232,7 +184,7 @@ CASE_ROW(clear_module, a_clear_of_a_closed_module_visits_it_and_closes_it_after,
 size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
 {
     size_t n = 0;
-    for (const Sent& s : v.sent) {
+    for (const EngineSent& s : v.sent) {
         n += s.c == c && s.at >= from_us && s.bytes == Bytes{0x04} ? 1u : 0u;
     }
     return n;
@@ -325,7 +277,7 @@ TEST(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
     EXPECT_EQ(v.e.visit_now, UINT32_MAX);
     EXPECT_EQ(v.e.chans[1].reasons, kRead);
     size_t rows = 0;
-    for (const Sent& s : v.sent) {
+    for (const EngineSent& s : v.sent) {
         rows +=
             s.c == 1 && s.at >= pick && s.bytes == Bytes{0x01, 0x05} ? 1u : 0u;
     }
@@ -393,7 +345,7 @@ CASE_ROW(refusal_during, a_closed_modules_codes_read_opens_it_or_ends_unasked,
         ecuio_engine_visit_want(&v.e, 1);
         v.until(3000 * kMs);
         size_t asked = 0;
-        for (const Sent& s : v.sent) {
+        for (const EngineSent& s : v.sent) {
             asked += s.c == 1 && s.bytes[0] == 0x19 ? 1u : 0u;
         }
         const ecuio_module_codes_t& r = v.e.chans[1].codes.report;

@@ -94,44 +94,10 @@ double number(const std::string& s)
 std::vector<PidRow> load_table(std::string* why)
 {
     std::vector<PidRow> rows;
-    std::ifstream in(ECUIO_OBD2_TABLE, std::ios::binary);
-    if (!in) {
-        *why = "can't open " + std::string(ECUIO_OBD2_TABLE);
-        return {};
-    }
-    std::string text;
-    int n = 0;
-    bool header = false;
-    while (std::getline(in, text)) {
-        ++n;
-        if (!text.empty() && text.back() == '\r') {
-            text.pop_back();
-        }
-        if (text.empty() || text[0] == '#') {
-            continue;
-        }
-        if (!header) {
-            if (text != kTableHeader) {
-                *why = "line " + std::to_string(n) + " isn't the header";
-                return {};
-            }
-            header = true;
-            continue;
-        }
-        std::vector<std::string> f;
-        size_t from = 0;
-        for (size_t comma; (comma = text.find(',', from)) != std::string::npos;
-             from = comma + 1) {
-            f.push_back(text.substr(from, comma - from));
-        }
-        f.push_back(text.substr(from));
-        if (f.size() != 13) {
-            *why = "line " + std::to_string(n) + " has " +
-                   std::to_string(f.size()) + " fields, not 13";
-            return {};
-        }
+    for (const CsvRow& c : csv_rows(ECUIO_OBD2_TABLE, kTableHeader, 13, why)) {
+        const std::vector<std::string>& f = c.fields;
         PidRow r;
-        r.line = n;
+        r.line = c.line;
         r.pid = static_cast<unsigned>(std::strtoul(f[0].c_str(), nullptr, 16));
         r.bytes =
             static_cast<unsigned>(std::strtoul(f[1].c_str(), nullptr, 10));
@@ -151,7 +117,7 @@ std::vector<PidRow> load_table(std::string* why)
         r.name = f[11];
         rows.push_back(r);
     }
-    if (rows.empty()) {
+    if (rows.empty() && why->empty()) {
         *why = "no rows";
     }
     return rows;

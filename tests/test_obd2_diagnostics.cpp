@@ -25,44 +25,11 @@ constexpr const char* kMonitorHeader =
 std::vector<MonitorRow> load_monitors(std::string* why)
 {
     std::vector<MonitorRow> rows;
-    std::ifstream in(ECUIO_OBD2_MONITORS, std::ios::binary);
-    if (!in) {
-        *why = "can't open " + std::string(ECUIO_OBD2_MONITORS);
-        return {};
-    }
-    std::string text;
-    int n = 0;
-    bool header = false;
-    while (std::getline(in, text)) {
-        ++n;
-        if (!text.empty() && text.back() == '\r') {
-            text.pop_back();
-        }
-        if (text.empty() || text[0] == '#') {
-            continue;
-        }
-        if (!header) {
-            if (text != kMonitorHeader) {
-                *why = "line " + std::to_string(n) + " isn't the header";
-                return {};
-            }
-            header = true;
-            continue;
-        }
-        std::vector<std::string> f;
-        size_t from = 0;
-        for (size_t comma; (comma = text.find(',', from)) != std::string::npos;
-             from = comma + 1) {
-            f.push_back(text.substr(from, comma - from));
-        }
-        f.push_back(text.substr(from));
-        if (f.size() != 7) {
-            *why = "line " + std::to_string(n) + " has " +
-                   std::to_string(f.size()) + " fields, not 7";
-            return {};
-        }
+    for (const CsvRow& c :
+         csv_rows(ECUIO_OBD2_MONITORS, kMonitorHeader, 7, why)) {
+        const std::vector<std::string>& f = c.fields;
         MonitorRow r;
-        r.line = n;
+        r.line = c.line;
         r.engine = f[0];
         r.available = f[1];
         r.complete = f[2];
