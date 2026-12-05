@@ -29,6 +29,7 @@
 #include <share.h>
 #include <sys/stat.h>
 #else
+#include <climits>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -98,6 +99,61 @@ inline std::string os_words(int err)
     return errno_words(err);
 }
 #endif
+
+inline std::string absolute(const std::string& path)
+{
+#ifdef _WIN32
+    const std::wstring w = wide(path);
+    wchar_t buf[4096];
+    const DWORD n = GetFullPathNameW(w.c_str(), 4096, buf, nullptr);
+    if (n == 0 || n >= 4096) {
+        return path;
+    }
+    for (DWORD i = 0; i < n; ++i) {
+        if (buf[i] == L'\\') {
+            buf[i] = L'/';
+        }
+    }
+    char out[4096 * 3];
+    return ecuio_wide_to_utf8(buf, out, sizeof out) ? std::string(out) : path;
+#else
+    /* As the caller spelled it, links kept: realpath would turn macOS's
+     * /var into /private/var, or an iOS container's into another spelling
+     * than the caller shows relative to. A relative path joins the working
+     * directory; ".", ".." and repeated separators go */
+    std::string full = path;
+    if (full.empty() || full[0] != '/') {
+        char cwd[PATH_MAX];
+        if (getcwd(cwd, sizeof cwd) == nullptr) {
+            return path;
+        }
+        full = std::string(cwd) + "/" + full;
+    }
+    std::vector<std::string> parts;
+    size_t start = 0;
+    while (start <= full.size()) {
+        size_t end = full.find('/', start);
+        if (end == std::string::npos) {
+            end = full.size();
+        }
+        const std::string part = full.substr(start, end - start);
+        if (part == "..") {
+            if (!parts.empty()) {
+                parts.pop_back();
+            }
+        } else if (!part.empty() && part != ".") {
+            parts.push_back(part);
+        }
+        start = end + 1;
+    }
+    std::string out;
+    for (const std::string& part : parts) {
+        out += '/';
+        out += part;
+    }
+    return out.empty() ? std::string("/") : out;
+#endif
+}
 
 /* A file opened to read ("rb"), or made to write ("wb"): a write never
  * opens a file that exists (O_EXCL), so a file of the name is never
@@ -198,6 +254,46 @@ inline bool exists(const std::string& utf8)
     struct stat st{};
     return stat(utf8.c_str(), &st) == 0;
 #endif
+}
+
+/* A file's size and last write (microseconds since 1970), read from its
+ * folder entry alone; false, both left as they were, when it has none */
+inline bool stamp_of(const std::string& utf8, uint64_t* bytes,
+                     int64_t* modified_us)
+{
+    uint64_t size = 0;
+    int64_t at = 0;
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    const std::wstring w = wide(utf8);
+    if (w.empty() ||
+        !GetFileAttributesExW(w.c_str(), GetFileExInfoStandard, &a) ||
+        (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return false;
+    }
+    size = (uint64_t{a.nFileSizeHigh} << 32) | a.nFileSizeLow;
+    const uint64_t t = (uint64_t{a.ftLastWriteTime.dwHighDateTime} << 32) |
+                       a.ftLastWriteTime.dwLowDateTime;
+    at = (static_cast<int64_t>(t) - 116444736000000000LL) / 10;
+#else
+    struct stat st{};
+    if (stat(utf8.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+        return false;
+    }
+    size = static_cast<uint64_t>(st.st_size);
+#ifdef __APPLE__
+    const struct timespec& t = st.st_mtimespec;
+#else
+    const struct timespec& t = st.st_mtim;
+#endif
+    at = static_cast<int64_t>(t.tv_sec) * 1000000 + t.tv_nsec / 1000;
+#endif
+    if (at < 0) {
+        return false;
+    }
+    *bytes = size;
+    *modified_us = at;
+    return true;
 }
 
 /* Makes the folder; false with *why when it can't, "it exists already"

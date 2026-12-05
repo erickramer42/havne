@@ -174,6 +174,8 @@ struct session_run {
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
     std::vector<uint8_t> current; /* a flash's copy to judge sectors by */
+    std::string current_name;
+    uint64_t current_utc = 0;
     ident_expect current_expect;
     restore_source src;
     std::vector<sector> recover_sectors;
@@ -186,6 +188,7 @@ struct session_run {
     uint32_t attempts = 0;
     uint32_t start_checks = 0; /* the start's warnings (CHECK_*) */
     uint32_t recovery_flags = 0; /* the journal's, for the report */
+    bool recover_matched = false;
     std::string recovery_image;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
@@ -303,7 +306,13 @@ inline bool flash_whole(const session_run& o)
 inline bool flash_past_floor(const session_run& o)
 {
     return o.p != nullptr && o.p->has_flash &&
-           (o.f.floor || (o.f.asked && flash_moves_floor(o.f)));
+           (flash_erase_out(o.f) || (o.f.asked && flash_moves_floor(o.f)));
+}
+
+inline bool flash_journal_goes_back(const session_run& o)
+{
+    return o.recover && o.p != nullptr && o.p->has_flash &&
+           !flash_erase_out(o.f);
 }
 
 inline bool flash_held_now(const session_run& o)

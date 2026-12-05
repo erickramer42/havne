@@ -154,7 +154,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const journal_found found = journal_find(folder(), kRx, &found_why);
     check(found == got ||
           (got == journal_found::failed && found == journal_found::unfinished));
-    check(journal_written_utc(folder(), kRx) >= 0);
+    check(journal_judge(folder(), kRx).flashed >= 0);
     if (got == journal_found::none) {
         check(same(a, journal_record{}));
         return 0;

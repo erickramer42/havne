@@ -1,6 +1,7 @@
 #ifndef ECUIO_REQUEST_FLASH_H
 #define ECUIO_REQUEST_FLASH_H
 
+#include "recovery_open.h"
 #include "request_operation_steps.h"
 
 namespace ecuio_operation {
@@ -24,7 +25,7 @@ inline uint32_t flash_end_code(const session_run& o)
     if (f.result == flash_end::check_failed) {
         return ECUIO_OPERATION_END_CHECK_FAILED;
     }
-    if (f.floor) {
+    if (flash_erase_out(f)) {
         return ECUIO_OPERATION_END_RECOVERY_NEEDED;
     }
     switch (f.result) {
@@ -116,7 +117,8 @@ inline void flash_words(const session_run& o, uint32_t end, char* out,
     }
     char words[sizeof o.view.words];
     flash_words_of(o, end, words, sizeof words);
-    if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED || o.f.floor) {
+    if (!o.recover || end == ECUIO_OPERATION_END_RECOVERED ||
+        flash_erase_out(o.f)) {
         std::snprintf(out, cap, "%s", words);
         return;
     }
@@ -135,6 +137,12 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     ecuio_module_recovery_t& r = s->recovery[o.channel];
     const uint32_t operation = o.operation;
+    if (!written && flash_journal_goes_back(o)) {
+        ecuio_recovery_fill(r, o.recover_before);
+        r.operation = operation;
+        r.attempts = o.attempts;
+        return;
+    }
     r = ecuio_module_recovery_t{};
     r.operation = operation;
     r.attempts = o.attempts;
@@ -217,6 +225,7 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
         o.talk_at = o.channel;
         o.sid = pdu[0];
         o.flash_len = len;
+        o.f.erase_sent = o.f.erase_sent || flash_moves_floor(o.f);
     } else {
         o.f.asked = false;
         flash_stop(o.f, flash_end::link_lost);
@@ -246,6 +255,7 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
     journal_mark m;
     if (o.recover) {
         m = o.recover_before.mark;
+        m.matched = o.recover_matched;
     } else {
         for (uint32_t i = 0; i < o.p->idents.size(); ++i) {
             if (o.r.ident_size[i] == 0) {
@@ -343,11 +353,14 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     const flash_run& f = o.f;
     const bool written = f.result == flash_end::written;
-    const bool held = !written && (f.floor || o.recover);
+    const bool held = !written && (flash_erase_out(f) || o.recover);
     if (!o.journal_closed && o.journal.is_open() && !held) {
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
             o, written ? journal_state::done : journal_state::ready, n, n));
+    } else if (!o.journal_closed && o.journal.is_open() &&
+               flash_journal_goes_back(o)) {
+        o.journal.post_before();
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
@@ -355,7 +368,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     closing_told(s, o, e, now_us);
     o.closing_held = held;
-    if (written || !f.floor) {
+    if (written || !flash_erase_out(f)) {
         if (!own_leave(o, e, now_us)) {
             return;
         }

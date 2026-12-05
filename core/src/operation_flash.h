@@ -52,6 +52,7 @@ struct flash_run {
     uint8_t nrc = 0;
     bool floor = false;
     bool asked = false;
+    bool erase_sent = false;
     bool canceled = false;
     bool open = false;
     bool journal_due = true;
@@ -365,6 +366,11 @@ inline void flash_refused_block(flash_run& r, uint8_t nrc)
 inline bool flash_moves_floor(const flash_run& r)
 {
     return r.at == flash_stage::erase || r.at == flash_stage::open;
+}
+
+inline bool flash_erase_out(const flash_run& r)
+{
+    return r.floor || r.erase_sent;
 }
 
 /* An answer to the request that is out */

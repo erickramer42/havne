@@ -66,6 +66,7 @@ ecuio_status_t raw_open(const plan& p, const char* path, const char* noun,
     }
     out->bytes.resize(got);
     out->raw = true;
+    out->path = ecuio_files::absolute(path);
     out->name = ecuio_sha256::hex_of(out->bytes.data(), out->bytes.size());
     for (const step& s : p.steps) {
         out->checks |= s.dfi != 0 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED : 0u;
@@ -136,6 +137,8 @@ ecuio_status_t restore_open(const ecuio_conversation_part& part, const plan& p,
         return refuse("this plan writes no copy back: its plugin declares no "
                       "\"restore\"");
     }
+    (void)ecuio_files::stamp_of(raw ? std::string(image) : folder + "/" + image,
+                                &out->file_bytes, &out->file_modified);
     const ecuio_status_t st = raw ? raw_open(p, image, "the image", out)
                                   : open_copy(part, p, folder, image, out);
     if (st != ECUIO_OK) {

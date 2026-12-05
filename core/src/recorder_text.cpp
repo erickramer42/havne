@@ -342,61 +342,6 @@ bool make_leaf(const std::string& path, bool* taken, std::string* why)
     return false;
 }
 
-std::string absolute(const std::string& path)
-{
-#ifdef _WIN32
-    const std::wstring w = wide(path);
-    wchar_t buf[4096];
-    const DWORD n = GetFullPathNameW(w.c_str(), 4096, buf, nullptr);
-    if (n == 0 || n >= 4096) {
-        return path;
-    }
-    for (DWORD i = 0; i < n; ++i) {
-        if (buf[i] == L'\\') {
-            buf[i] = L'/';
-        }
-    }
-    char out[4096 * 3];
-    return ecuio_wide_to_utf8(buf, out, sizeof out) ? std::string(out) : path;
-#else
-    /* As the caller spelled it, links kept: realpath would turn macOS's
-     * /var into /private/var, or an iOS container's into another spelling
-     * than the caller shows relative to. A relative path joins the working
-     * directory; ".", ".." and repeated separators go */
-    std::string full = path;
-    if (full.empty() || full[0] != '/') {
-        char cwd[PATH_MAX];
-        if (getcwd(cwd, sizeof cwd) == nullptr) {
-            return path;
-        }
-        full = std::string(cwd) + "/" + full;
-    }
-    std::vector<std::string> parts;
-    size_t start = 0;
-    while (start <= full.size()) {
-        size_t end = full.find('/', start);
-        if (end == std::string::npos) {
-            end = full.size();
-        }
-        const std::string part = full.substr(start, end - start);
-        if (part == "..") {
-            if (!parts.empty()) {
-                parts.pop_back();
-            }
-        } else if (!part.empty() && part != ".") {
-            parts.push_back(part);
-        }
-        start = end + 1;
-    }
-    std::string out;
-    for (const std::string& part : parts) {
-        out += '/';
-        out += part;
-    }
-    return out.empty() ? std::string("/") : out;
-#endif
-}
-
 /* An operation line's words: "dump,<plan's id>,0x7E8,<image bytes>,<end>",
  * the end "started" for a run's start, else how it ended, in
  * ECUIO_OPERATION_END_*'s order. This Havne's one kind of run is a dump. */
