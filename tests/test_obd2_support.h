@@ -427,6 +427,144 @@ inline std::vector<uint8_t> ask(ecuio_sim_ecu& e, std::initializer_list<uint8_t>
 
 } // namespace
 
+/* ---------- the committed CSV tables ---------- */
+
+namespace {
+
+struct CsvRow {
+    int line;
+    std::vector<std::string> fields;
+};
+
+/* A table's rows under its header line, blank and # lines skipped; {} and
+ * why when it can't be read or a row hasn't `fields` fields */
+inline std::vector<CsvRow> csv_rows(const std::string& path, const char* header,
+                                    size_t fields, std::string* why)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        *why = "can't open " + path;
+        return {};
+    }
+    std::vector<CsvRow> rows;
+    std::string text;
+    int n = 0;
+    bool header_seen = false;
+    while (std::getline(in, text)) {
+        ++n;
+        if (!text.empty() && text.back() == '\r') {
+            text.pop_back();
+        }
+        if (text.empty() || text[0] == '#') {
+            continue;
+        }
+        if (!header_seen) {
+            if (text != header) {
+                *why = "line " + std::to_string(n) + " isn't the header";
+                return {};
+            }
+            header_seen = true;
+            continue;
+        }
+        CsvRow r{n, {}};
+        size_t from = 0;
+        for (size_t comma; (comma = text.find(',', from)) != std::string::npos;
+             from = comma + 1) {
+            r.fields.push_back(text.substr(from, comma - from));
+        }
+        r.fields.push_back(text.substr(from));
+        if (r.fields.size() != fields) {
+            *why = "line " + std::to_string(n) + " has " +
+                   std::to_string(r.fields.size()) + " fields, not " +
+                   std::to_string(fields);
+            return {};
+        }
+        rows.push_back(std::move(r));
+    }
+    return rows;
+}
+
+} // namespace
+
+/* ---------- channels driven side by side (ADR-0065 step 5) ---------- */
+
+namespace {
+
+struct EngineSent {
+    uint32_t c;
+    int64_t at;
+    Bytes bytes;
+    bool once;
+};
+
+/* 1 ms a step with the time passed in: each reply due handed over 4 ms
+ * after its request (respond's; {}: silence), each wait ended, each
+ * channel's due request sent, the modules' closes settled, then settled() */
+struct EngineSteps {
+    ecuio_request_engine e;
+    int64_t now = 0;
+    std::vector<EngineSent> sent;
+    std::vector<int64_t> reply_at;
+    std::vector<Bytes> reply;
+    std::function<Bytes(uint32_t, const Bytes&)> respond =
+        [](uint32_t, const Bytes& q) { return fake_reply(q); };
+
+    virtual ~EngineSteps() = default;
+    virtual void next_reply(uint32_t) {}
+    virtual void settled(uint32_t) {}
+
+    bool init(uint32_t chans)
+    {
+        if (!ecuio_engine_init(&e, chans)) {
+            return false;
+        }
+        ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
+        reply_at.assign(chans, INT64_MAX);
+        reply.assign(chans, {});
+        return true;
+    }
+
+    void step()
+    {
+        for (uint32_t c = 0; c < e.chan_count; ++c) {
+            if (reply_at[c] <= now) {
+                reply_at[c] = INT64_MAX;
+                (void)ecuio_engine_on_frame(
+                    &e, c, reply[c].data(),
+                    static_cast<uint16_t>(reply[c].size()), now, nullptr);
+                next_reply(c);
+            }
+            (void)ecuio_engine_expire(&e, c, now);
+        }
+        for (uint32_t c = 0; c < e.chan_count; ++c) {
+            const int32_t r = ecuio_engine_due(&e, c, now);
+            if (r == ECUIO_ENGINE_NONE) {
+                continue;
+            }
+            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
+            const Bytes b(q.bytes, q.bytes + q.len);
+            sent.push_back({c, now, b, r == ECUIO_ENGINE_ONCE});
+            ecuio_engine_sent(&e, c, r, true, now);
+            reply[c] = respond(c, b);
+            reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
+            if (reply[c].empty()) {
+                next_reply(c);
+            }
+        }
+        settled(ecuio_engine_modules_settle(&e, now));
+        now += kMs;
+    }
+
+    void until(int64_t t_us)
+    {
+        while (now < t_us) {
+            step();
+        }
+    }
+};
+
+} // namespace
+
 /* ---------- DIDs from a signal set (ADR-0046's appendix) ---------- */
 
 namespace {

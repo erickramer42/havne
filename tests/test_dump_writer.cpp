@@ -71,6 +71,19 @@ read_facts facts_of()
     return f;
 }
 
+template <typename Done> bool soon(Done done)
+{
+    const auto end =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() > end) {
+            return false;
+        }
+        std::this_thread::yield();
+    }
+    return true;
+}
+
 /* A sink in a folder of its own, fed as a run feeds one */
 struct Fed {
     static inline int made = 0;
@@ -101,10 +114,7 @@ struct Fed {
         const size_t bytes = static_cast<size_t>(p.steps[step].bytes);
         for (size_t at = 0; at < bytes; at += piece) {
             const size_t size = (std::min)(piece, bytes - at);
-            for (int i = 0; i < 5000 && !sink.room(size); ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            }
-            ASSERT_TRUE(sink.room(size));
+            ASSERT_TRUE(soon([&] { return sink.room(size); }));
             sink.data(step, at, image.data() + base(step) + at, size);
         }
     }
@@ -123,20 +133,14 @@ struct Fed {
     /* The writer's word once it has one, or once it has taken all */
     sink_state settle()
     {
-        for (int i = 0; i < 5000; ++i) {
-            if (sink.state() != sink_state::writing || sink.idle()) {
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
+        soon(
+            [&] { return sink.state() != sink_state::writing || sink.idle(); });
         return sink.state();
     }
     sink_state sealed()
     {
         sink.seal(facts_of());
-        for (int i = 0; i < 5000 && sink.state() == sink_state::writing; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
+        soon([&] { return sink.state() != sink_state::writing; });
         return sink.state();
     }
     /* The record a seal writes for this feed */
@@ -386,10 +390,7 @@ CASE_ROW(sealed_copy, a_full_ring_holds_the_reader_and_drops_nothing,
     EXPECT_LT(fed, dump_sink::kRingBytes);
     dump_test_hold_writer = false;
     for (; fed < 600000; fed += 4000) {
-        for (int i = 0; i < 5000 && !d.sink.room(4000); ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-        ASSERT_TRUE(d.sink.room(4000));
+        ASSERT_TRUE(soon([&] { return d.sink.room(4000); }));
         d.sink.data(1, fed, d.image.data() + 3000 + fed, 4000);
     }
     ASSERT_EQ(d.sealed(), sink_state::saved) << d.sink.words();

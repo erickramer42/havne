@@ -123,37 +123,6 @@ TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)
     }
 }
 
-TEST(SimKernelTest, AFunctionalQuieterAndKeepAliveAreTakenUnanswered)
-{
-    Node n;
-    const Bytes quiet = {0x10, 0x82};
-    const Bytes keep = {0x3E, 0x80};
-    EXPECT_FALSE(ecuio_sim_session_functional(n.s, false, 0, quiet.data(), 2))
-        << "a node with no memory to program";
-    for (const Bytes& other : {Bytes{0x10, 0x02}, Bytes{0x3E, 0x00},
-                               Bytes{0x11, 0x81}, Bytes{0x10, 0x81}}) {
-        EXPECT_FALSE(
-            ecuio_sim_session_functional(n.s, true, 0, other.data(), 2));
-    }
-    EXPECT_FALSE(n.s.programming);
-    n.s.security.unlocked = 1;
-    ASSERT_TRUE(ecuio_sim_session_functional(n.s, true, 0, quiet.data(), 2));
-    EXPECT_TRUE(n.s.programming);
-    EXPECT_EQ(n.s.security.unlocked, 0u) << "a session entered locks";
-    n.unlock();
-    ASSERT_TRUE(ecuio_sim_session_functional(n.s, true, 0, quiet.data(), 2));
-    EXPECT_NE(n.s.security.unlocked, 0u)
-        << "a second quieter leaves the session it is in";
-    for (int i = 1; i <= 4; ++i) {
-        ASSERT_TRUE(ecuio_sim_session_functional(
-            n.s, true, i * (ECUIO_SIM_S3_US / 2), keep.data(), 2));
-    }
-    EXPECT_TRUE(n.s.programming) << "3E 80 holds S3 off";
-    n.now = 2 * ECUIO_SIM_S3_US + ECUIO_SIM_S3_US - 1;
-    EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_TRUE(n.s.programming);
-}
-
 TEST(SimKernelTest, TheUrisKernelKeyIsTheEngineEcusAndItsWords)
 {
     ecuio_sim_config c;

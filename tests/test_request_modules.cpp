@@ -18,74 +18,14 @@ namespace {
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
-/* What a channel sent, and when */
-struct Sent {
-    uint32_t c;
-    int64_t at;
-    Bytes bytes;
-};
-
-/* Channels driven side by side with the time passed in, 1 ms a step: each
- * wait ended, each reply due handed over, each channel's due request
- * sent and answered through respond 4 ms later ({}: silence), and the
- * modules' closes settled */
-struct Modules {
-    ecuio_request_engine e;
-    int64_t now = 0;
-    std::vector<Sent> sent;
-    std::vector<int64_t> reply_at;
-    std::vector<Bytes> reply;
-    std::function<Bytes(uint32_t, const Bytes&)> respond =
-        [](uint32_t, const Bytes& q) { return fake_reply(q); };
-
-    void make(uint32_t chans)
-    {
-        ASSERT_TRUE(ecuio_engine_init(&e, chans));
-        ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
-        reply_at.assign(chans, INT64_MAX);
-        reply.assign(chans, {});
-    }
+struct Modules : EngineSteps {
+    void make(uint32_t chans) { ASSERT_TRUE(init(chans)); }
 
     void row(uint32_t c, uint8_t pid)
     {
         const uint8_t q[2] = {0x01, pid};
         ASSERT_EQ(ecuio_engine_add(&e, c, q, 2),
                   ecuio_engine_add_result::added);
-    }
-
-    void step()
-    {
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            if (reply_at[c] <= now) {
-                reply_at[c] = INT64_MAX;
-                (void)ecuio_engine_on_frame(&e, c, reply[c].data(),
-                                            static_cast<uint16_t>(
-                                                reply[c].size()),
-                                            now, nullptr);
-            }
-            (void)ecuio_engine_expire(&e, c, now);
-        }
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r == ECUIO_ENGINE_NONE) {
-                continue;
-            }
-            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
-            const Bytes b(q.bytes, q.bytes + q.len);
-            sent.push_back({c, now, b});
-            ecuio_engine_sent(&e, c, r, true, now);
-            reply[c] = respond(c, b);
-            reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
-        }
-        (void)ecuio_engine_modules_settle(&e, now);
-        now += kMs;
-    }
-
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            step();
-        }
     }
 
     uint8_t state(uint32_t c) const { return e.chans[c].module_state; }

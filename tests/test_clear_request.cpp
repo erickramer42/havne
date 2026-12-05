@@ -16,14 +16,6 @@
 
 namespace {
 
-/* What a channel sent, and when */
-struct Sent {
-    uint32_t c;
-    int64_t at;
-    Bytes bytes;
-    bool once;
-};
-
 const Bytes kRpm = {0x01, 0x0C};
 const Bytes kSpeed = {0x01, 0x0D};
 const Bytes kClear = {0x04};
@@ -35,16 +27,14 @@ const Bytes kList = {0x19, 0x02, 0xAF};
  * request answered through respond 4 ms later ({}: silence). Channel 0
  * reads PID 0C (the engine module); every channel reads diagnostics.
  * The default answers: 0 rpm, 0 km/h, 44, and the fake ECU's report. */
-struct Clears {
-    ecuio_request_engine e;
-    int64_t now = 0;
-    std::vector<Sent> sent;
-    std::vector<int64_t> reply_at;
-    std::vector<Bytes> reply;
+struct Clears : EngineSteps {
     std::vector<Bytes> follow; /* a second reply, follow_us after the first */
     int64_t follow_us = 0;
-    std::function<Bytes(uint32_t, const Bytes&)> respond =
-        [](uint32_t, const Bytes& q) { return answer(q); };
+
+    Clears()
+    {
+        respond = [](uint32_t, const Bytes& q) { return answer(q); };
+    }
 
     static Bytes answer(const Bytes& q)
     {
@@ -71,10 +61,7 @@ struct Clears {
 
     void make(uint32_t chans, bool engine_row = true)
     {
-        ASSERT_TRUE(ecuio_engine_init(&e, chans));
-        ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
-        reply_at.assign(chans, INT64_MAX);
-        reply.assign(chans, {});
+        ASSERT_TRUE(init(chans));
         follow.assign(chans, {});
         if (engine_row) {
             const uint8_t q[2] = {0x01, 0x0C};
@@ -89,50 +76,12 @@ struct Clears {
         sent.clear();
     }
 
-    void step()
-    {
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            if (reply_at[c] <= now) {
-                reply_at[c] = INT64_MAX;
-                (void)ecuio_engine_on_frame(
-                    &e, c, reply[c].data(),
-                    static_cast<uint16_t>(reply[c].size()), now, nullptr);
-                take_follow(c);
-            }
-            (void)ecuio_engine_expire(&e, c, now);
-        }
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r == ECUIO_ENGINE_NONE) {
-                continue;
-            }
-            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
-            const Bytes b(q.bytes, q.bytes + q.len);
-            sent.push_back({c, now, b, r == ECUIO_ENGINE_ONCE});
-            ecuio_engine_sent(&e, c, r, true, now);
-            reply[c] = respond(c, b);
-            reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
-            if (reply[c].empty()) {
-                take_follow(c);
-            }
-        }
-        (void)ecuio_engine_modules_settle(&e, now);
-        now += kMs;
-    }
-
-    void take_follow(uint32_t c)
+    void next_reply(uint32_t c) override
     {
         if (!follow[c].empty()) {
             reply[c].swap(follow[c]);
             follow[c].clear();
             reply_at[c] = now + follow_us;
-        }
-    }
-
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            step();
         }
     }
 
@@ -152,7 +101,7 @@ struct Clears {
     std::vector<uint32_t> senders(const Bytes& q) const
     {
         std::vector<uint32_t> out;
-        for (const Sent& s : sent) {
+        for (const EngineSent& s : sent) {
             if (s.once && s.bytes == q) {
                 out.push_back(s.c);
             }
@@ -171,7 +120,7 @@ struct Clears {
     /* When q was first sent, INT64_MAX for never */
     int64_t first(const Bytes& q) const
     {
-        for (const Sent& s : sent) {
+        for (const EngineSent& s : sent) {
             if (s.once && s.bytes == q) {
                 return s.at;
             }
@@ -213,7 +162,7 @@ struct Clears {
     size_t sent_on(uint32_t c, const Bytes& q, int64_t t = 0) const
     {
         return static_cast<size_t>(
-            std::count_if(sent.begin(), sent.end(), [&](const Sent& s) {
+            std::count_if(sent.begin(), sent.end(), [&](const EngineSent& s) {
                 return s.once && s.c == c && s.bytes == q && s.at >= t;
             }));
     }
@@ -244,7 +193,7 @@ CASE_ROW(speeds_are, the_rpm_and_speed_are_judged_once_for_all_targets, fixture)
     EXPECT_EQ(m.senders(kRpm), Chans{0});
     EXPECT_EQ(m.senders(kSpeed), Chans{0});
     EXPECT_EQ(m.set_of(kClear), (Chans{0, 1, 2, 3}));
-    for (const Sent& s : m.sent) {
+    for (const EngineSent& s : m.sent) {
         if (s.bytes == kClear) {
             EXPECT_GE(s.at, m.first(kSpeed) + 4 * kMs) << "on " << s.c;
         }
