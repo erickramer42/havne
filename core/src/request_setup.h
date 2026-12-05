@@ -27,6 +27,7 @@
 #include "request_engine.h"
 #include "request_module_codes.h"
 #include "request_modules.h"
+#include "recovery_open.h"
 #include "request_params.h"
 #include "session.h"
 #include "talk_seam.h"
@@ -584,7 +585,7 @@ inline void ecuio_publish_timing(ecuio_session_t* session,
 /* Hands what channel c's ECU has said it is to the session, for
  * ecuio_session_get_channel_identity, when an item has settled. */
 inline void ecuio_publish_identity(ecuio_session_t* session,
-                                   const ecuio_request_engine& e, uint32_t c,
+                                   ecuio_request_engine& e, uint32_t c,
                                    uint32_t rx_id, uint32_t& published)
 {
     if (e.chans[c].ident_generation == published) {
@@ -594,9 +595,14 @@ inline void ecuio_publish_identity(ecuio_session_t* session,
     ecuio_channel_identity_t s;
     ecuio_engine_identity(&e, c, &s);
     s.rx_id = rx_id;
-    std::lock_guard<std::mutex> lock(session->support_mutex);
-    if (c < session->identity.size()) {
-        session->identity[c] = s;
+    {
+        std::lock_guard<std::mutex> lock(session->support_mutex);
+        if (c < session->identity.size()) {
+            session->identity[c] = s;
+        }
+    }
+    if (ecuio_recovery_judge(session, c)) {
+        e.chans[c].part_written = false;
     }
 }
 

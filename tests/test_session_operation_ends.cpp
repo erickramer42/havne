@@ -166,6 +166,7 @@ CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
     };
     for (const auto& row : rows) {
         Bench b;
+        b.car = nullptr;
         ASSERT_NO_FATAL_FAILURE(b.start());
         if (row.answered != nullptr) {
             ecuio_channel_identity_t& id = b.s->identity[0];

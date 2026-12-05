@@ -56,7 +56,7 @@ SHA = "0123456789abcdef" * 4
 
 def journal(state="writing", written=0, erased=None, ident=(), identity=False,
             restore=None, own=None, recoveries=0, copy="copy.havnedump", utc=1795000000,
-            ended=None, sectors=2, images=1, rx="7E8"):
+            ended=None, sectors=2, images=1, rx="7E8", car=None):
     t = '{\n  "havne_journal": 1,\n  "state": "%s"' % state
     t += ',\n  "operation": "flash-code",\n  "plugin": "%s"' % ("a" * 64)
     t += ',\n  "rx": "%s",\n  "copy": %s' % (rx, json.dumps(copy) if copy else "null")
@@ -64,6 +64,8 @@ def journal(state="writing", written=0, erased=None, ident=(), identity=False,
         t += ',\n  "restore": {"%s": %s}' % (restore[0], json.dumps(restore[1]))
     if own is not None:
         t += ',\n  "own": %s' % ('{"sha256": "%s"}' % own if own else "{}")
+    if car is not None:
+        t += ',\n  "car": %s' % json.dumps(car)
     t += ',\n  "utc": %d' % utc
     if ended is not None:
         t += ',\n  "ended": %d' % ended
@@ -104,6 +106,9 @@ def journal_seeds():
         "journal_written_after_a_gap": journal(written=1).replace(
             b'"written": false', b'"written": true').replace(
             b'"written": true}', b'"written": false}', 1),
+        "journal_car": journal(car={"vin": "ZZZFAKE11M0000011", "serial": "SN0001"}),
+        "journal_car_no_serial": journal(car={"vin": "ZZZFAKE11M0000011"}),
+        "journal_car_empty_vin": journal(car={"vin": ""}),
         "journal_other_module": journal(rx="7E9"),
         "journal_state_unknown": journal(state="erasing"),
         "journal_format_2": journal().replace(b'"havne_journal": 1', b'"havne_journal": 2'),

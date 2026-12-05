@@ -29,6 +29,29 @@ struct car_vin {
 };
 
 car_vin car_vin_of(const ecuio_session* s);
+car_vin car_vin_locked(const ecuio_session* s); /* under support_mutex */
+
+/* A module's 22 F18C: all zero bytes count as none */
+enum class serial_state : uint8_t { none, in, unasked };
+
+struct module_serial {
+    serial_state state = serial_state::none;
+    std::string text;
+};
+
+module_serial module_serial_locked(const ecuio_session* s, uint32_t rx);
+
+/* What a journal's car and serial say of the session: another car or
+ * module's, or not settled yet (the identification still out) */
+enum class car_is : uint8_t { same, other, unsettled };
+
+car_is journal_car_is(const ecuio_session* s, uint32_t rx,
+                      const std::string& vin, const std::string& serial);
+
+/* The VIN and serial a flash's journal is kept against; false, with why,
+ * where the car or module hasn't told yet */
+bool journal_car_of(const ecuio_session* s, uint32_t rx, std::string* vin,
+                    std::string* serial, std::string* why);
 
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {

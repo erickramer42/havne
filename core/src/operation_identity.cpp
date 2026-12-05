@@ -26,14 +26,23 @@ bool record_vin(const char* text)
     return n == 17;
 }
 
+bool serial_given(const char* text)
+{
+    for (const char* c = text; *c != '\0'; ++c) {
+        if (*c != '0' && *c != ' ') {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
-car_vin car_vin_of(const ecuio_session* s)
+car_vin car_vin_locked(const ecuio_session* s)
 {
     car_vin out;
     bool asked = false;
     bool refused = true;
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
     for (uint32_t k = 0; k < s->support_count; ++k) {
         const ecuio_channel_identity_t& id = s->identity[k];
         const ecuio_ident_vin v = ecuio_identity_vin_of(id);
@@ -55,6 +64,92 @@ car_vin car_vin_of(const ecuio_session* s)
     }
     out.state = asked && refused ? vin_state::none : vin_state::unread;
     return out;
+}
+
+car_vin car_vin_of(const ecuio_session* s)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    return car_vin_locked(s);
+}
+
+module_serial module_serial_locked(const ecuio_session* s, uint32_t rx)
+{
+    module_serial out;
+    for (uint32_t k = 0; k < s->support_count; ++k) {
+        const ecuio_channel_identity_t& id = s->identity[k];
+        if (id.rx_id != rx) {
+            continue;
+        }
+        const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
+                                   ? id.items
+                                   : ECUIO_IDENTITY_MAX_ITEMS;
+        for (uint32_t i = 0; i < items; ++i) {
+            const ecuio_identity_item_t& it = id.list[i];
+            if (it.length != 3 || it.request[0] != 0x22 ||
+                it.request[1] != 0xF1 || it.request[2] != 0x8C) {
+                continue;
+            }
+            if (it.outcome == ECUIO_IDENTITY_UNASKED) {
+                out.state = serial_state::unasked;
+            } else if (it.outcome == ECUIO_IDENTITY_ANSWERED &&
+                       serial_given(it.text)) {
+                out.state = serial_state::in;
+                out.text = it.text;
+            }
+        }
+    }
+    return out;
+}
+
+car_is journal_car_is(const ecuio_session* s, uint32_t rx,
+                      const std::string& vin, const std::string& serial)
+{
+    if (vin.empty()) {
+        return car_is::same;
+    }
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    const car_vin car = car_vin_locked(s);
+    if (car.state != vin_state::in) {
+        return car_is::unsettled;
+    }
+    if (car.text != vin) {
+        return car_is::other;
+    }
+    if (serial.empty()) {
+        return car_is::same;
+    }
+    const module_serial mine = module_serial_locked(s, rx);
+    if (mine.state == serial_state::unasked) {
+        return car_is::unsettled;
+    }
+    return mine.state == serial_state::in && mine.text != serial ? car_is::other
+                                                                 : car_is::same;
+}
+
+bool journal_car_of(const ecuio_session* s, uint32_t rx, std::string* vin,
+                    std::string* serial, std::string* why)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    const car_vin car = car_vin_locked(s);
+    if (car.state != vin_state::in) {
+        *why = car.state == vin_state::none
+                   ? "the car answers no VIN, so a flash can't be kept "
+                     "against it: the journal that lets a half-written "
+                     "module be recovered names the car"
+                   : "the car's VIN isn't read yet: a flash is kept against "
+                     "it, so start the flash once the car's identification "
+                     "is in";
+        return false;
+    }
+    const module_serial mine = module_serial_locked(s, rx);
+    if (mine.state == serial_state::unasked) {
+        *why = "the module's serial isn't read yet: start the flash once "
+               "the car's identification is in";
+        return false;
+    }
+    *vin = car.text;
+    *serial = mine.text;
+    return true;
 }
 
 bool another_car(const module_ids& m, const car_vin& v)

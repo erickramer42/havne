@@ -472,8 +472,8 @@ ecuio_status_t judge_level(const plan& p,
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-/* A flash's own start: the transport's writes, the copy its sectors are
- * judged by, the journal; nothing sent and no sink */
+/* A flash's own start: the transport's writes, the copy it is judged
+ * against, the journal; nothing sent and no sink */
 ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
                            const ecuio_bound_channel& b, const char* folder,
                            const char* copy, uint32_t flags)
@@ -482,7 +482,6 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
@@ -523,7 +522,6 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.identity_words[0] = 0;
@@ -843,12 +841,17 @@ ecuio_status_t ecuio_session_operation_restore(
         image_utf8 == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    if (current_utf8 != nullptr) {
+        ecuio_detail_set("a restore writes every sector of its image: a "
+                         "current copy isn't taken, pass NULL");
+        return ECUIO_ERR_NOT_IMPLEMENTED;
+    }
     const std::lock_guard<std::mutex> calls(session->conversation_mutex);
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, current_utf8, image_utf8);
+        return start(session, *request, folder_utf8, nullptr, image_utf8);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

@@ -216,16 +216,18 @@ CASE_ROW(only_what, a_copy_from_another_car_is_refused_before_anything_is_sent,
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 
     ASSERT_NO_FATAL_FAILURE(identified(b, nullptr));
-    ASSERT_EQ(restore(b, copy), ECUIO_OK)
-        << "a car that answers no VIN: " << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "a car that answers no VIN keeps no journal";
+    EXPECT_NE(
+        std::string(ecuio_last_error_detail()).find("the car answers no VIN"),
+        std::string::npos);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
 CASE_ROW(only_what,
          a_copys_vin_unread_in_this_session_goes_only_where_no_car_is, b)
 {
+    b.car = nullptr;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(
@@ -245,10 +247,13 @@ CASE_ROW(only_what,
         EXPECT_EQ(b.sent.size(), sent);
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     }
+    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "no car's link, and a flash is kept against its car all the same";
+    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
 }
 
 CASE_ROW(only_what, a_flashs_copy_of_another_module_ends_before_the_floor, b)
@@ -370,10 +375,12 @@ CASE_ROW(only_what, a_recovery_holds_a_copy_picked_to_the_journals_hardware_id,
 CASE_ROW(only_what,
          a_recovery_with_another_cars_copy_and_no_vin_read_is_refused, b)
 {
+    b.car = kOtherCar;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     ASSERT_EQ(restore(b, copy_of(b)), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ASSERT_NO_FATAL_FAILURE(identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;
     Bytes bytes = image_two_sectors();

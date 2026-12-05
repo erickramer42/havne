@@ -63,14 +63,12 @@ TEST(SessionRecoveryTest, ARecoveryNamesTheImageItWritesBack)
         arm(b, silent());
         ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
         const std::string copy = copy_of(b, image_two_sectors());
-        const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
-        ASSERT_EQ(restore(b, copy, current.c_str()), ECUIO_OK)
-            << ecuio_last_error_detail();
+        ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
         ASSERT_EQ(b.until_ended(20000).end,
                   ECUIO_OPERATION_END_RECOVERY_NEEDED);
         const ecuio_module_recovery_t r = recovery_of(b);
         EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_RESTORE);
-        EXPECT_STREQ(r.image, copy.c_str()) << "the image, not the current";
+        EXPECT_STREQ(r.image, copy.c_str()) << "the image restored";
     }
     {
         Bench b;
@@ -190,9 +188,7 @@ TEST(SessionRecoveryTest, AtConnectACopyIsAtHandWhileItsStampHolds)
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
     const std::string copy = copy_of(b, image_two_sectors());
-    const std::string current = copy_of(b, b.region(kCode, 2 * kSector));
-    ASSERT_EQ(restore(b, copy, current.c_str()), ECUIO_OK)
-        << ecuio_last_error_detail();
+    ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(recovery_of(b).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
         << "only a session's start checks the file";
@@ -282,6 +278,28 @@ TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
                             << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(b.region(kCode, 2 * kSector), other);
+}
+
+TEST(SessionRecoveryTest, TheJournalsFileGoneIsRefusedInWordsAndKeepsTheJournal)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string raw = raw_of(b, image_two_sectors());
+    ASSERT_EQ(restore(b, raw, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ASSERT_EQ(std::remove(raw.c_str()), 0);
+    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("can't be read"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
 }
 
 TEST(SessionRecoveryTest, TheJournalsFileIsHeldToTheSha256ItNames)

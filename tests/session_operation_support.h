@@ -30,6 +30,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <string>
@@ -121,6 +122,7 @@ struct Bench {
     int battery_held = 0; /* serves an ask only after this many tries */
     const char* uri = "j2534://bench";
     bool journals = false; /* the bench's folder named before start */
+    const char* car = "ZZZFAKE11M0000001"; /* the VIN the session has read */
     uint32_t write_max = ECUIO_ENGINE_WRITE_MAX;
     std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
     std::vector<int64_t> functional_at;
@@ -177,10 +179,46 @@ struct Bench {
         node.s.security.strict = true;
         node.ecu.config.values = ecuio_sim_values::parked;
         if (!worker) {
+            if (car != nullptr) {
+                ASSERT_NO_FATAL_FAILURE(read_car(car, nullptr));
+            }
             return;
         }
         ecuio_conversations_start(s, e.get(), now);
         passes(8);
+        if (car != nullptr) {
+            ASSERT_NO_FATAL_FAILURE(read_car(car, nullptr));
+        }
+    }
+
+    /* The session's identification of its car: its VIN, and the first
+     * module's serial when one is given */
+    void read_car(const char* vin, const char* serial)
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        ASSERT_GT(s->support_count, 0u);
+        ecuio_channel_identity_t& id = s->identity[0];
+        id.flags = ECUIO_IDENTITY_COMPLETE | ECUIO_IDENTITY_VIN;
+        id.items = serial != nullptr ? 2 : 1;
+        ecuio_identity_item_t& v = id.list[0];
+        v = ecuio_identity_item_t{};
+        v.request[0] = 0x09;
+        v.request[1] = 0x02;
+        v.length = 2;
+        v.outcome = ECUIO_IDENTITY_ANSWERED;
+        std::snprintf(v.text, sizeof v.text, "%s", vin);
+        v.text_length = static_cast<uint8_t>(std::strlen(v.text));
+        if (serial != nullptr) {
+            ecuio_identity_item_t& n = id.list[1];
+            n = ecuio_identity_item_t{};
+            n.request[0] = 0x22;
+            n.request[1] = 0xF1;
+            n.request[2] = 0x8C;
+            n.length = 3;
+            n.outcome = ECUIO_IDENTITY_ANSWERED;
+            std::snprintf(n.text, sizeof n.text, "%s", serial);
+            n.text_length = static_cast<uint8_t>(std::strlen(n.text));
+        }
     }
 
     Answer answer(const Bytes& q)

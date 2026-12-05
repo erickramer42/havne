@@ -191,14 +191,17 @@ int check_write_args(WriteArgs* a)
         return dump_usage("flash writes the plan's images: --raw is "
                           "restore's");
     }
+    if (a->current != nullptr && a->kind != cli::WriteKind::flash) {
+        return dump_usage("--current is flash's: a copy of the module that "
+                          "covers the flash");
+    }
     if (a->own && a->kind != cli::WriteKind::flash) {
         return dump_usage("--own-restore is flash's: your word that you "
                           "hold a restore of the module");
     }
-    if (a->kind == cli::WriteKind::recover &&
-        (a->current != nullptr || a->raw != nullptr)) {
+    if (a->kind == cli::WriteKind::recover && a->raw != nullptr) {
         return dump_usage("recover writes what the module's journal names: "
-                          "no --current or --raw");
+                          "no --raw");
     }
     if (a->kind == cli::WriteKind::restore) {
         if ((a->copy == nullptr) == (a->raw == nullptr)) {

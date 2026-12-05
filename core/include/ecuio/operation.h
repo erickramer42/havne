@@ -335,19 +335,23 @@ ecuio_session_operation_start(ecuio_session_t* session,
 /*
  * A flash's start, as ecuio_session_operation_start's, with copy_utf8 the
  * name of a copy in the folder (ecuio_dump_list's) holding every byte of
- * the flash's images: only the sectors that differ from it are written.
- * NULL with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
- * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
- * its path, the plan's images in size, its SHA-256 journaled. The journal
- * (<reply ID>.havnejournal) is written in the folder before the call
- * returns: the module's, with the file being flashed (a raw file by its
- * path and SHA-256), how far the write got and the module's last whole
- * flash. Beside the start's refusals:
+ * the flash's images, the restore the module can go back to. Every sector
+ * of the plan is written, whatever the copy holds. NULL with
+ * ECUIO_OPERATION_OWN_RESTORE is the person's word that they hold one;
+ * with ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own
+ * restore by its path, the plan's images in size, its SHA-256 journaled.
+ * The journal (<reply ID>.havnejournal) is written in the folder before
+ * the call returns: the module's, with the car's VIN and the module's
+ * serial (22 F18C, none when it answers none or all zero bytes), the file
+ * being flashed (a raw file by its path and SHA-256) and how far the
+ * write got. Beside the start's refusals:
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
  *     copy for a plan that is no flash, one that doesn't hold every byte
- *     of the images, doesn't verify, wasn't read by this plugin from this
- *     module, or is older than the module's last flash; a transport whose
- *     writes can't carry the flash's requests.
+ *     of the images, doesn't verify, or wasn't read by this plugin from
+ *     this module; a transport whose writes can't carry the flash's
+ *     requests.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: the car's VIN or the module's
+ *     serial isn't read yet, or the car answers no VIN.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.
@@ -357,7 +361,8 @@ ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
- * this plugin and plan; the run sends the plan's images. Where they are
+ * this plugin and plan, and the car and module the session has (another
+ * car's or serial's is refused with words); the run sends the plan's images. Where they are
  * what the journal's flash was writing, it goes over every sector the
  * journal names (overwrite-safe: those not yet written); where the journal
  * is a restore's, over every sector of the plan. Only
@@ -367,13 +372,13 @@ ecuio_status_t ecuio_session_operation_start_from(
  * A restore: a flash plan that declares "restore" writes image_utf8 back
  * through the flash's run, in place of its images. image_utf8 names a copy
  * in the folder, or with ECUIO_OPERATION_RAW_IMAGE a file by its path;
- * current_utf8, as start_from's copy, keeps the sectors equal to it.
- * Beside start_from's refusals, INVALID_ARGUMENT with words for a plan
+ * every sector of the plan is written. current_utf8 stays in the call
+ * and must be NULL: a name is refused ECUIO_ERR_NOT_IMPLEMENTED, with
+ * words. Beside start_from's refusals, INVALID_ARGUMENT with words for a plan
  * that doesn't restore, a copy that isn't the plan's or the plugin's, a
- * copy into a plan that sends its image packed, a raw image of another
- * size, and an image the module already holds; NOT_IMPLEMENTED on a bus
+ * raw image of another size; NOT_IMPLEMENTED on a bus
  * a car may be on while the image's module can't be checked. With
- * ECUIO_OPERATION_RECOVER and no current copy, from any flash plan, the
+ * ECUIO_OPERATION_RECOVER, from any flash plan, the
  * person is never held to the file that failed: the journal's own image
  * goes again as a flash's recovery does (with ECUIO_OPERATION_RAW_IMAGE an
  * empty image_utf8 is the journal's file at the path it recorded, refused

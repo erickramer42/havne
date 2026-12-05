@@ -86,7 +86,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_battery.cpp test_session_operation_write.cpp
     test_session_operation_kernel.cpp test_session_operation_session.cpp
     test_session_operation_flash.cpp test_session_recovery.cpp
-    test_session_recovery_image.cpp test_session_last_flash.cpp
+    test_session_recovery_image.cpp test_session_journal_car.cpp
     test_session_recovery_close.cpp
     test_session_restore.cpp
     test_session_identity.cpp
@@ -1139,7 +1139,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,differential,restore,raw,held,cancel,check,restored,plans,image
+                        written,restore,raw,held,cancel,check,restored,plans,image
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)
@@ -1503,8 +1503,11 @@ if(TARGET havne-cli)
         "restore needs one image")
     app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
         "restore|mock://x|c|--plugin|p" "--image <sha256>")
-    app_cli_usage_says(WriteRecoverTakesNoCurrentIsUsage
-        "recover|mock://x|--plugin|p|--current|c" "no --current or --raw")
+    app_cli_usage_says(WriteCurrentIsFlashsIsUsage
+        "restore|mock://x|c|--plugin|p|--current|c|--image|${_cli_sha}"
+        "--current is flash's")
+    app_cli_usage_says(WriteRecoverTakesNoRawIsUsage
+        "recover|mock://x|--plugin|p|--raw|f" "no --raw")
     app_cli_usage_says(WriteBatteryTwiceIsUsage
         "flash|mock://x|--battery-support|--battery-support"
         "--battery-support is given once")
