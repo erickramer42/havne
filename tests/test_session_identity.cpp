@@ -356,9 +356,9 @@ CASE_ROW(only_what,
     const size_t sent = b.sent.size();
     EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the car's VIN isn't read yet, so the copy " + theirs +
-                  " can't be matched to it: recover with the file the flash "
-                  "used, or once the car's identification is in");
+              "the car's identification isn't in yet, so the unfinished "
+              "flash can't be matched to this car: recover it once the "
+              "car's VIN is read");
     EXPECT_EQ(b.sent.size(), sent);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     ASSERT_NO_FATAL_FAILURE(identified(b, kOtherCar));

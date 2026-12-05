@@ -329,9 +329,9 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
+    st = st == ECUIO_OK ? recovery_car(s, p, j.head) : st;
     st =
         st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
-    st = st == ECUIO_OK ? recovery_car(s, p, j.head) : st;
     if (st != ECUIO_OK) {
         o.journal.close(false);
         return st;
