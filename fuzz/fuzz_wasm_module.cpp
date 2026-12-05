@@ -8,8 +8,7 @@
 // module has with the wanted type, so a seed names its functions a to e.
 // The runtime's loader is upstream's code built with core's switches and
 // instrumented here with core: under ADR-0066 that loader is
-// the wall, so a fault in it found here is a finding. fuzz/README.md
-// lists what each input must hold to.
+// the wall, so a fault in it found here is a finding.
 
 #include "wasm_check.h"
 #include "wasm_sandbox.h"

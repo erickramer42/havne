@@ -61,7 +61,7 @@ Havne reads a car through J2534, ELM327 or SocketCAN adapters on Windows, Linux,
 
 *A pull in the Recordings viewer: each unit in its own pane on one time axis, the cursor's values beside them, lambda going lean on the limiter's fuel cut.*
 
-Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red: [docs/screenshots.md](docs/screenshots.md).
+Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red: [docs/user-guide.md](docs/user-guide.md).
 
 ## Architecture
 
@@ -117,8 +117,8 @@ Download from the [latest release](https://github.com/erickramer42/havne/release
 - **Windows 10 or 11 (x64):** unzip and run `havne.exe`. It isn't code-signed, so SmartScreen may ask first (**More info**, then **Run anyway**).
 - **Android 12 or later:** open the APK on the phone; it's signed with Havne's release key, so each release installs over the last.
 - **Linux (x86_64 with glibc 2.35 or later, or 64-bit ARM with glibc 2.39 or later):** make the AppImage executable and run it ([docs/linux.md](docs/linux.md)).
-- **macOS (Apple silicon, macOS 14.4 or later):** unzip, move Havne to Applications and open it through System Settings > Privacy & Security > **Open Anyway** ([docs/macos.md](docs/macos.md)). Not notarized, and no person has run it on a Mac yet.
-- **iPhone (iOS 18 or later):** an unsigned `.ipa`, installed by sideloading it with your own Apple ID ([docs/ios.md](docs/ios.md)). It has launched on one iPhone.
+- **macOS (Apple silicon, macOS 14.4 or later):** unzip, move Havne to Applications and open it through System Settings > Privacy & Security > **Open Anyway** ([docs/apple.md](docs/apple.md)). Not notarized, and no person has run it on a Mac yet.
+- **iPhone (iOS 18 or later):** an unsigned `.ipa`, installed by sideloading it with your own Apple ID ([docs/apple.md](docs/apple.md)). It has launched on one iPhone.
 - **Python 3.11 or later:** `pip install` the wheel for your platform, then `python read_pids.py mock://demo` ([`read_pids.py`](python/examples/read_pids.py)) prints the simulated car's readings.
 
 Then press **Demo data** on Home (or `mock://demo` under **WiFi and other addresses** on Settings' Connection page) and **Connect**; with **Record sessions** on, each run opens afterward on the Recordings page.
@@ -155,7 +155,7 @@ These numbers are stable IDs that code and docs cite.
 - **#41. Through the OBDLink MX+, a listening session hears Single Frame replies only.** Its monitor misses frames that follow another within about 1 ms, so a multi-frame reply is dropped. Listen with a SocketCAN controller in listen-only mode, or the VX in ELM mode.
 - **#42. Through the OBDX Pro VX, a second module's reply can be lost while the first module's segmented reply comes in.** With two or more modules, no other module is asked while one's reply arrives in segments (`?hold=0` switches it off, [ADR-0065](docs/adr/app.md)), which lost none on the car; the issue stays open until a car run on firmware 1.1.12.447.
 - **#43. On a phone with gesture navigation, leaving the drive view takes three back swipes.** Tapping the gauges, then **Exit drive**, leaves at once ([ADR-0059](docs/adr/app.md)).
-- **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/macos.md](docs/macos.md)).
+- **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/apple.md](docs/apple.md)).
 
 ## Roadmap
 
@@ -180,9 +180,7 @@ These numbers are stable IDs that code and docs cite.
 | [plugins/README.md](plugins/README.md) | Plugins: the package, its variants, the example for the simulated car |
 | [docs/j2534.md](docs/j2534.md), [docs/surrogate.md](docs/surrogate.md), [docs/elm327.md](docs/elm327.md) | How each adapter transport works |
 | [docs/linux.md](docs/linux.md) | Havne on Linux: the AppImage, the core packages, adapters and permissions, SocketCAN, tracing |
-| [docs/macos.md](docs/macos.md) | Havne on a Mac: installing the unnotarized build past Gatekeeper |
-| [docs/ios.md](docs/ios.md) | Havne on iPhone: installing CI's unsigned build with your own Apple ID, what works there |
-| [docs/screenshots.md](docs/screenshots.md) | Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red |
+| [docs/apple.md](docs/apple.md) | Havne on a Mac and on iPhone: installing the unnotarized and unsigned builds, what works there |
 | [docs/development.md](docs/development.md) | Builds, tests, troubleshooting |
 | [docs/ci.md](docs/ci.md), [docs/mobile-build.md](docs/mobile-build.md), [docs/packaging.md](docs/packaging.md) | CI and the C ABI check; the Android and iOS builds; the Linux packages, the SBOM and releases |
 | docs/bench.md | Real-hardware sessions and what only hardware can confirm |

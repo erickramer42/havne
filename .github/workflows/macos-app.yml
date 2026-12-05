@@ -1,6 +1,6 @@
 name: macOS app
 
-# The macOS app for Apple silicon (docs/macos.md) as one zip, built by one
+# The macOS app for Apple silicon (docs/apple.md) as one zip, built by one
 # workflow for both callers: ci.yml's macos-app (every run, the zip a
 # 14-day artifact that macos-smoke launches) and release.yml's macos-app
 # job (the release's download, named by `file`). Intel Macs are out: the

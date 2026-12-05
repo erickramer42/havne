@@ -8,8 +8,8 @@ name: Release
 # file for x86_64 and for aarch64 (arm64); the Python package as a wheel
 # for Windows x64, Linux x86_64 and aarch64 (manylinux_2_35) and macOS
 # arm64 (13.0 and later), each holding the shared core (ADR-0053); an
-# unsigned iOS arm64 .ipa for sideloading (docs/ios.md) and a macOS
-# arm64 app, ad hoc signed and not notarized (docs/macos.md);
+# unsigned iOS arm64 .ipa for sideloading (docs/apple.md) and a macOS
+# arm64 app, ad hoc signed and not notarized (docs/apple.md);
 # beside them the Windows executables' PDBs in a zip of their own
 # (ADR-0034) and havne-cli's Linux debug info as a -dbgsym deb and a
 # -debug tarball. Each comes with its SHA-256, and one signed build

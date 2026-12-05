@@ -52,7 +52,7 @@ option(HAVNE_BUILD_CORE_ONLY "Build core library and tests; skip Qt app" OFF)
 
 # libFuzzer harnesses (fuzz/): Clang or MSVC, off by default, in a tree
 # of their own, never in ctest. The CI 'fuzz' job builds and runs them;
-# fuzz/README.md has the local recipe.
+# docs/testing.md, "Fuzzing", has the local recipe.
 option(ECUIO_BUILD_FUZZERS "Build libFuzzer harnesses (Clang or MSVC)" OFF)
 
 # The shared core (ADR-0053, its appendix "the shared core as built"):
