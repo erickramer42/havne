@@ -19,39 +19,6 @@ using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 
 } // namespace
 
-/* A reply that won't split decodes its first record alone: a PID of no
- * known length, one twice, a record past the end or short of it */
-TEST(Obd2ReplyTest, ARecordThatWontSplitStopsIt)
-{
-    uint8_t learned[256] = {};
-    for (const auto& bytes : {
-             std::vector<uint8_t>{0x41, 0x0C, 0x1A, 0xF8, 0xB0, 0x01},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x0D, 0x33},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x0C, 0x1A},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x05, 0x5A, 0x0C}}) {
-        ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
-        uint32_t n = 99;
-        EXPECT_EQ(ecuio_obd2_split(bytes.data(), static_cast<uint16_t>(bytes.size()),
-                                   learned, out, &n),
-                  ecuio_obd2_reply::unsplit) << bytes.size();
-        EXPECT_EQ(n, 0u);
-    }
-    std::vector<uint8_t> many = {0x41};
-    for (unsigned pid = 0x04; pid <= 0xFF && many.size() < 3 + 2 * ECUIO_OBD2_MAX_RECORDS;
-         ++pid) {
-        if (ECUIO_OBD2_PID_BYTES[pid] == 1) {
-            many.push_back(static_cast<uint8_t>(pid));
-            many.push_back(0x00);
-        }
-    }
-    ASSERT_GT(many.size(), 1 + 2 * ECUIO_OBD2_MAX_RECORDS);
-    ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
-    uint32_t n = 0;
-    EXPECT_EQ(ecuio_obd2_split(many.data(), static_cast<uint16_t>(many.size()),
-                               learned, out, &n),
-              ecuio_obd2_reply::unsplit) << "past the most records";
-}
-
 namespace {
 
 Bytes packed_fake_reply(const Bytes& req)

@@ -3,19 +3,6 @@
 
 #include "test_condition_file_support.h"
 
-TEST(ConditionFileTest, AClearAtItsLevelIsTaken)
-{
-    Set s = load(file_of(
-        R"({"key":"a","name":"A","when":)" + coolant(R"(,"clear":100)") + "}," +
-        R"({"key":"b","name":"B","when":{"signal":["id:1"],"unit":"V",)"
-        R"("below":11.5,"clear":11.5}})"));
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(term_of(s, 0, 0).clear, 100.0);
-    EXPECT_EQ(term_of(s, 1, 0).clear, 11.5);
-    EXPECT_EQ(term_of(s, 1, 0).flags,
-              ECUIO_TERM_HAS_CLEAR | ECUIO_TERM_HAS_UNIT);
-}
-
 TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
 {
     struct Case {

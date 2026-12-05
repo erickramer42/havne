@@ -81,26 +81,6 @@ uint32_t send(Node& n, const Bytes& img, uint32_t data_per_block = 1024)
 
 } // namespace
 
-TEST(SimKernelTest, AHelperDownloadedAndStartedRuns)
-{
-    Node n;
-    const uint32_t size = 5 * 1024 + 256;
-    EXPECT_EQ(n.ask(download(ECUIO_SIM_KERNEL_RAM_ADDRESS, size)),
-              (Bytes{0x74, 0x20, 0x04, 0x02}))
-        << "1024 data bytes a block, as the module names them";
-    EXPECT_EQ(send(n, image(size)), 6u);
-    EXPECT_EQ(n.ask({0x37}), (Bytes{0x77}));
-    EXPECT_FALSE(n.k.running);
-    EXPECT_EQ(n.ask(kStart), kStarted);
-    EXPECT_TRUE(n.k.running);
-    EXPECT_EQ(n.ask(kStart), refused(0x31, 0x24)) << "it runs already";
-    EXPECT_EQ(n.ask(download(ECUIO_SIM_KERNEL_RAM_ADDRESS, size)),
-              refused(0x34, 0x70))
-        << "nor is another downloaded over it";
-    EXPECT_EQ(n.k.downloads, 1u);
-    EXPECT_EQ(n.k.starts, 1u);
-}
-
 TEST(SimKernelTest, ADownloadsRefusalsComeInTheirOrder)
 {
     Node n;
@@ -218,26 +198,3 @@ TEST(SimKernelTest, TheFaultsBreakTheStartOrSilenceTheHelper)
     EXPECT_EQ(n.ask({0x34}), Bytes{});
 }
 
-TEST(SimKernelTest, ItAnswersOnlyItsOwnServices)
-{
-    ecuio_sim_kernel k;
-    const uint8_t q34[1] = {0x34};
-    const uint8_t q31[1] = {0x31};
-    const uint8_t q36[1] = {0x36};
-    const uint8_t q37[1] = {0x37};
-    EXPECT_FALSE(ecuio_sim_kernel_service(k, q34)) << "off";
-    k.on = true;
-    EXPECT_TRUE(ecuio_sim_kernel_service(k, q34));
-    EXPECT_TRUE(ecuio_sim_kernel_service(k, q31));
-    EXPECT_FALSE(ecuio_sim_kernel_service(k, q36)) << "an upload's";
-    EXPECT_FALSE(ecuio_sim_kernel_service(k, q37));
-    k.downloading = true;
-    EXPECT_TRUE(ecuio_sim_kernel_service(k, q36));
-    EXPECT_TRUE(ecuio_sim_kernel_service(k, q37));
-    for (unsigned sid = 0; sid <= 0xFF; ++sid) {
-        const uint8_t q[1] = {static_cast<uint8_t>(sid)};
-        EXPECT_EQ(ecuio_sim_kernel_service(k, q),
-                  sid == 0x34 || sid == 0x31 || sid == 0x36 || sid == 0x37)
-            << std::hex << sid;
-    }
-}

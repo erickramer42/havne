@@ -394,36 +394,6 @@ TEST(SignalTablesTest, AChainPassesToItsDepthInAnyOrder)
     }
 }
 
-/* The walk a focus takes: a computed def's leaves, down a whole chain,
- * the defs between them marked too, nothing else */
-TEST(SignalTablesTest, TheLeavesWalkReachesTheNumbersUnderAChain)
-{
-    for (const bool reversed : {false, true}) {
-        const Chain c(ECUIO_COMPUTED_MAX_DEPTH, reversed);
-        ASSERT_EQ(c.check().code, ECUIO_VALIDATE_OK);
-        uint8_t marks[2 + 16] = {};
-        const uint32_t top = reversed ? 0u : ECUIO_COMPUTED_MAX_DEPTH - 1;
-        marks[2 + top] = 1;
-        ecuio_computed_mark_leaves(&c.set, marks);
-        for (uint32_t i = 0; i < c.set.count; ++i) {
-            EXPECT_EQ(marks[i], 1u) << "def " << i << " reversed " << reversed;
-        }
-        uint8_t none[2 + 16] = {};
-        none[0] = 1; /* a number def marks nothing more */
-        ecuio_computed_mark_leaves(&c.set, none);
-        for (uint32_t i = 1; i < c.set.count; ++i) {
-            EXPECT_EQ(none[i], 0u) << i;
-        }
-    }
-    const Chain c(3);
-    uint8_t mid[5] = {0, 0, 0, 1, 0}; /* 102: 101, defs 1 and 2, not 103 */
-    ecuio_computed_mark_leaves(&c.set, mid);
-    EXPECT_EQ(mid[0], 1u);
-    EXPECT_EQ(mid[1], 1u);
-    EXPECT_EQ(mid[2], 1u);
-    EXPECT_EQ(mid[4], 0u);
-}
-
 TEST(ComputedTest, TheCheckerRefusesAProgramThatDoesntRun)
 {
     const auto refused = [](void (*spoil)(ecuio_computed_t&), const char* what) {

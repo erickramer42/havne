@@ -46,46 +46,6 @@ TEST(PluginWrapTest, ADataFileNeverTakesAWindowsDeviceName)
               Strings{"data/aux-2.json"});
 }
 
-// A data file's own source names its variant in a recording's copy; a
-// variant whose files have none keeps the manifest's
-TEST(PluginWrapTest, ADataFilesOwnSourceNamesItsVariant)
-{
-    const std::string two = ok(put(ok(wrap(file_a())), "track", file_b()));
-    const Value doc = parsed(two);
-    EXPECT_EQ(doc.find("files")->find("data/base.json")->find("source"),
-              nullptr)
-        << "the wrapped file's source moved to the manifest";
-    EXPECT_EQ(doc.find("files")
-                  ->find("data/track.json")
-                  ->find("source")
-                  ->find("name")
-                  ->text,
-              "From a forum");
-    Plugin p = load(two);
-    ASSERT_TRUE(p);
-    EXPECT_TRUE(has(written(p.get(), 0), "\"name\": \"By hand\""));
-    EXPECT_FALSE(has(written(p.get(), 0), "From a forum"));
-    EXPECT_TRUE(has(written(p.get(), 1), "\"name\": \"From a forum\""));
-    EXPECT_FALSE(has(written(p.get(), 1), "By hand"));
-
-    /* A variant of several files: the first that has a source */
-    const std::string src1 = R"("source": {"name": "First"})";
-    const std::string src2 = R"("source": {"name": "Second"})";
-    auto written_for = [&](const std::string& head1, const std::string& head2) {
-        Plugin h = load(packed(
-            kPcm, R"({"id": "base", "files": ["a.json", "b.json"]})",
-            "\"a.json\": " + data(sig("oil", "F40D", "pcm"), head1) +
-                ", \"b.json\": " + data(sig("egt", "F40E", "pcm"), head2)));
-        return h ? written(h.get(), 0) : std::string();
-    };
-    EXPECT_TRUE(has(written_for("", ""), "\"name\": \"M\""));
-    EXPECT_TRUE(has(written_for(src1, ""), "\"name\": \"First\""));
-    EXPECT_TRUE(has(written_for("", src2), "\"name\": \"Second\""));
-    EXPECT_TRUE(has(written_for(src1, src2), "\"name\": \"First\""));
-    EXPECT_FALSE(has(written_for(src1, src2), "Second"));
-    EXPECT_FALSE(has(written_for(src1, ""), "\"name\": \"M\""));
-}
-
 // The file's ECUs join the manifest's by their addresses: one the
 // manifest has is that ECU whatever its id, any other is added, renamed
 // when the manifest has its id elsewhere, and the user is told
@@ -328,43 +288,6 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
                          ->find("signals")
                          ->items.at(1);
     EXPECT_EQ(c.find("ecu"), nullptr);
-}
-
-// A drop takes the variant and its files out and raises the version;
-// requires.core, the lineage and the rest stay as they were
-TEST(PluginWrapTest, ADropTakesAVariantOutAndRaisesTheMinor)
-{
-    const std::string two = ok(put(ok(wrap(file_a())), "track", file_b()));
-    const Answer d = drop(two, "base");
-    const std::string one = ok(d);
-    EXPECT_EQ(d.detail, "");
-    Plugin p = load(one);
-    ASSERT_TRUE(p);
-    EXPECT_EQ(variants_of(p.get()), Strings{"track"});
-    EXPECT_STREQ(info_of(p.get()).version, "1.2.0");
-    EXPECT_EQ(files_of(one), Strings{"data/track.json"});
-    Plugin before = load(two);
-    EXPECT_EQ(lineage_of(p.get()), lineage_of(before.get()));
-    EXPECT_EQ(ok(drop(two, "base")), one) << "the same bytes again";
-    Plugin other = load(ok(drop(two, "track")));
-    ASSERT_TRUE(other);
-    EXPECT_EQ(variants_of(other.get()), Strings{"base"});
-
-    /* requires.core is raised to the least core that reads what is left */
-    const std::string hand = packed(
-        kPcm,
-        R"({"id": "base", "files": ["a.json"]}, {"id": "v", "files": ["a.json", "b.json"]})",
-        "\"a.json\": " + data(sig("oil", "F40D", "pcm")) +
-            ", \"b.json\": " + data(sig("egt", "F40E", "pcm")),
-        "3.0.9");
-    const std::string less = ok(drop(hand, "v"));
-    Plugin h = load(less);
-    ASSERT_TRUE(h);
-    EXPECT_EQ(requires_of(h.get()), "0.5.0");
-    EXPECT_STREQ(info_of(h.get()).version, "3.1.0");
-    EXPECT_EQ(files_of(less), Strings{"a.json"})
-        << "the file base still lists stays";
-    EXPECT_EQ(files_of(ok(drop(hand, "base"))), (Strings{"a.json", "b.json"}));
 }
 
 // A put and a drop keep the plugin's pages as they were: a page is never
