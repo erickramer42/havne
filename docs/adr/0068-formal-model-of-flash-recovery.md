@@ -136,3 +136,13 @@ same pull request, or its description says why the model is unchanged.
   section 3's "a refused request leaves the module as it was" holds for
   every request but the erase. The mutant `held-by-floor` holds a flash
   by its floor alone and breaks `JournalCoversPartWrite`.
+- **2026-12-05, a whole write never goes back.** `GoesBack` excludes a
+  run written whole whose done mark is posted, as the code's
+  `flash_journal_goes_back` does through `flash_whole`, so the finish,
+  the report and the close agree. The close now ends such a run WRITTEN
+  or RECOVERED, `Finish` counts its done mark as posted, and a new
+  invariant, `WrittenEndsDone`, holds that a run ending WRITTEN or
+  RECOVERED leaves a journal that doesn't say writing unless its writer
+  failed. The mutant `whole-goes-back` drops the guard and breaks it: a
+  recovery with no sector left to write, closed in its leave, put the
+  earlier writing journal back.
