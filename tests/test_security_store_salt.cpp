@@ -172,6 +172,27 @@ CASE_ROW(salt_rows, a_salted_entry_and_an_old_one_of_a_car_keep_the_larger, f)
     EXPECT_EQ(r->counts({old_car, 0x7E8, 1}).failed, 0u);
 }
 
+CASE_ROW(salt_rows, a_missing_salt_with_salted_entries_is_refused_not_reset, f)
+{
+    store_salt s;
+    std::string why;
+    ASSERT_EQ(store_salt_of(f.file(), &s, &why), store_io::ok) << why;
+    const uint64_t salted = store_vehicle_of("serial:SN1", s);
+    f.write(with_entries(entry_text(salted, 0x7E8, 4)));
+    ASSERT_EQ(std::remove((f.file() + ".salt").c_str()), 0);
+    store_ref r;
+    ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
+    uint64_t v = 7;
+    EXPECT_EQ(r->vehicle_for("serial:SN1", &v, &why), store_io::refused);
+    EXPECT_EQ(v, 7u);
+    EXPECT_EQ(r->counts({salted, 0x7E8, 1}).failed, 4u) << "kept";
+    std::FILE* made = std::fopen((f.file() + ".salt").c_str(), "rb");
+    EXPECT_EQ(made, nullptr) << "no new salt";
+    if (made != nullptr) {
+        std::fclose(made);
+    }
+}
+
 } // namespace
 
 TEST(SecurityStoreTest, ASaltBesideTheStoreKeepsItsNumbersAwayFromAHashTable)

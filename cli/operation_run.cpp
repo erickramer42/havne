@@ -496,8 +496,9 @@ int run_operation(const OperationArgs& a, const PlanRun& plan)
     Output out;
     ecuio_session_t* session = nullptr;
     std::string detail;
-    const ecuio_status_t st = create_consented(out, a.uri, &session, &detail,
-                                               /*start_first=*/true);
+    const ecuio_status_t st =
+        create_consented(out, a.uri, &session, &detail, /*start_first=*/true,
+                         JournalHold{true, a.backups});
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         return consent_refused_exit();
     }

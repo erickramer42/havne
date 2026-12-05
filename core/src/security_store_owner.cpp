@@ -48,7 +48,15 @@ store_io store_owner::vehicle_for(const std::string& identity,
 {
     const std::lock_guard<std::mutex> hold(mutex_);
     if (!salted_) {
-        const store_io io = store_salt_of(path_, &salt_, why);
+        /* A missing salt file is made for an empty store or one with this
+         * car's entry of before the salt (a store of before); else its
+         * entries may be salted, and a new salt would read them as zero */
+        const uint64_t bare = store_unsalted_vehicle_of(identity);
+        bool may_make = store_.entries.empty();
+        for (const store_entry& e : store_.entries) {
+            may_make = may_make || e.vehicle == bare;
+        }
+        const store_io io = store_salt_of(path_, &salt_, why, may_make);
         if (io != store_io::ok) {
             return io;
         }

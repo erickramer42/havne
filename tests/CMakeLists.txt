@@ -16,7 +16,8 @@ endif()
 
 # A test build's havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a
 # piped stdin count as a terminal so a test can answer a run's questions;
-# every release build passes BUILD_TESTING=OFF and never reaches this file
+# a build with BUILD_TESTING on has it by default, and every release build
+# passes BUILD_TESTING=OFF
 if(TARGET havne-cli)
     option(HAVNE_CLI_TEST_SEAMS
         "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" ON)
@@ -1150,7 +1151,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,differential,restore,raw,held,cancel,check,restored,plans,image,clear
+                        written,differential,restore,raw,held,cancel,check,restored,plans,image,clear,reads
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

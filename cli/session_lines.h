@@ -26,17 +26,27 @@ namespace cmd {
 // recorder closes without it (ADR-0049 section 1)
 constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
 
+// A session that writes (a run, a clear) holds a module a failed flash left
+// part-written: it names its journal folder at connect, folder or, when
+// that is empty, the settings folder's backups. A read names none.
+struct JournalHold {
+    bool writes = false;
+    std::string folder;
+};
+
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
-                             bool start_first = false);
+                             bool start_first = false,
+                             const JournalHold& hold = {});
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info);
+                  ecuio_session_info_t* info, bool writes = false);
 // create_within, then the record need_consent found applied between create
 // and start (cmd_consent.cpp; none: as create_within); a refused apply
 // destroys the session, *detail its words
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
-                                bool start_first = false);
+                                bool start_first = false,
+                                const JournalHold& hold = {});
 // -1, or the exit code of a refusal create_consented wrote on stderr
 int consent_refused_exit();
 // The consent a run applied (create_consented): the session line's

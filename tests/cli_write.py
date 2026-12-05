@@ -390,11 +390,29 @@ def clear_case(c):
     return None
 
 
+def reads_case(c):
+    env = c.env()
+    for name in ("HAVNE_SETTINGS_DIR", "APPDATA", "HOME", "XDG_DATA_HOME"):
+        env.pop(name, None)
+    plain = f"j2534://{c.dll}?identify=0"
+    code, out, err = run(c.cli, ["stream", plain, "--seconds", "1"], env)
+    if code != 0 or of_type(rows_of(out), "error"):
+        return f"reads: a read with no settings folder: {code} {err!r}"
+    code, out, err = run(c.cli, ["clear", plain, "--yes"], env)
+    if code == 0 or "cleared" in [r.get("outcome")
+                                  for r in of_type(rows_of(out), "clear")]:
+        return f"reads: a clear with no journal folder: {code} {err!r}"
+    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"])
+    if ended(rows).get("end") != "written":
+        return f"reads: a write naming its own folder: {code} {err!r}"
+    return None
+
+
 CASES = {"written": written_case, "differential": differential_case,
          "restore": restore_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
-         "clear": clear_case}
+         "clear": clear_case, "reads": reads_case}
 
 
 def one_mode(case, cli, writer, dll):

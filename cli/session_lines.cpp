@@ -51,20 +51,26 @@ unsigned long connect_ms()
 }
 
 ecuio_status_t name_journal_folder(ecuio_session_t* session,
+                                   const JournalHold& hold,
                                    std::string* detail)
 {
     ecuio_session_info_t info{};
     ecuio_session_get_info(session, &info);
-    if (!session_live(info)) {
+    if (!hold.writes || !session_live(info)) {
         return ECUIO_OK;
     }
-    const std::string home = cli::settings_home();
+    std::string folder = hold.folder;
+    if (folder.empty()) {
+        const std::string home = cli::settings_home();
+        if (!home.empty()) {
+            folder = home + "/backups";
+        }
+    }
     std::string why;
-    if (home.empty()) {
+    if (folder.empty()) {
         why = "no settings folder is known: the flash journals are kept in "
               "its backups folder (set HAVNE_SETTINGS_DIR)";
     } else {
-        const std::string folder = home + "/backups";
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::u8path(folder),
                                             ec);
@@ -87,7 +93,7 @@ ecuio_status_t name_journal_folder(ecuio_session_t* session,
 // surrogate with it (its job object), wherever the connect was held.
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
-                             bool start_first)
+                             bool start_first, const JournalHold& hold)
 {
     struct Connect {
         std::mutex mutex;
@@ -131,7 +137,7 @@ ecuio_status_t create_within(Output& out, const char* uri,
     if (c->status != ECUIO_OK) {
         return c->status;
     }
-    const ecuio_status_t named = name_journal_folder(*session, detail);
+    const ecuio_status_t named = name_journal_folder(*session, hold, detail);
     if (named != ECUIO_OK) {
         *session = nullptr;
     }
@@ -225,10 +231,11 @@ void write_held_session(Output& out, ecuio_session_t* session,
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info)
+                  ecuio_session_info_t* info, bool writes)
 {
     std::string detail;
-    ecuio_status_t st = create_within(out, uri, session, &detail);
+    ecuio_status_t st = create_within(out, uri, session, &detail, false,
+                                      JournalHold{writes, {}});
     if (st != ECUIO_OK) {
         write_error(out, st, detail.c_str());
         return false;

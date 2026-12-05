@@ -25,8 +25,9 @@
 //     a file of its own beside the store (<store>.salt, made at the
 //     first unlock, never written over), so a store passed on without it
 //     can't be matched against a model's serial range. A salt file that
-//     is gone is made again and every salted entry stops matching: the
-//     counts are forgotten, as with the store removed. A store written
+//     is gone, with the store holding entries and none this car's of
+//     before the salt, is refused (the counts would read as zero); the
+//     store removed starts over. A store written
 //     before the salt kept the identity's bare SHA-256: those entries
 //     migrate, each to its salted number when its car is next named
 //     (store_owner::vehicle_for), none is dropped, and one whose car is
@@ -134,9 +135,10 @@ uint64_t store_unsalted_vehicle_of(const std::string& identity);
  * the store's lock so two programs agree on one. refused with *why, words
  * that name no path, when the file is there and doesn't read (it is never
  * written over: a lost salt would read every salted count as zero);
- * out_of_memory. */
+ * refused too, when the file isn't there and may_make is false (the store
+ * holds counts a new salt would stop matching); out_of_memory. */
 store_io store_salt_of(const std::string& path, store_salt* out,
-                       std::string* why);
+                       std::string* why, bool may_make = true);
 
 /* The entry of (vehicle, rx, level), or nullptr */
 store_entry* store_find(store& s, uint64_t vehicle, uint32_t rx, uint8_t level);

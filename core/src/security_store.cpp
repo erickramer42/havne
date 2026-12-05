@@ -496,7 +496,7 @@ store_io read_salt_file(const std::string& file, store_salt* out,
 } // namespace
 
 store_io store_salt_of(const std::string& path, store_salt* out,
-                       std::string* why)
+                       std::string* why, bool may_make)
 {
     const std::string file = path + kSaltSuffix;
     try {
@@ -504,6 +504,12 @@ store_io store_salt_of(const std::string& path, store_salt* out,
         store_io io = read_salt_file(file, out, &got, why);
         if (io != store_io::ok || got == file_read::read) {
             return io;
+        }
+        if (!may_make) {
+            *why = "the security store's salt is missing and the store holds "
+                   "counts a new one would forget. Put the salt file back, or "
+                   "remove the store to start over";
+            return store_io::refused;
         }
         ecuio_files::file_lock lock;
         if (!lock_store(path, &lock, why)) {

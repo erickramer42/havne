@@ -3228,3 +3228,5 @@ this record states:
   run's module answers again (`closing_return`), so none is back in
   default while the run's module is silent. A run that ends with its key
   word out lets the hold go (`drop_word`).
+
+**Note (2026-12-05): a missing salt is refused when it would forget a count.** A `<store>.salt` that is gone while the store holds entries and none of them the named car's of before the salt is refused with words (put the file back or remove the store); the salt is made only for an empty store or one holding that car's bare-hash entry. A lockout a deleted file could reset would break the rule that a count that can't be read never reads as zero.
