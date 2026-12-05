@@ -22,14 +22,11 @@ std::atomic<ecuio_test_host_power_t> g_seam{nullptr};
 host_power::reading platform()
 {
     SYSTEM_POWER_STATUS st{};
-    host_power::reading r;
-    if (!GetSystemPowerStatus(&st) || st.ACLineStatus == 255) {
-        return r;
+    if (!GetSystemPowerStatus(&st)) {
+        return {};
     }
-    r.known = true;
-    r.mains = st.ACLineStatus == 1 || (st.BatteryFlag & 128) != 0;
-    r.percent = st.BatteryLifePercent == 255 ? -1 : st.BatteryLifePercent;
-    return r;
+    return host_power::judge_windows(st.ACLineStatus, st.BatteryFlag,
+                                     st.BatteryLifePercent);
 }
 #elif defined(__linux__) && !defined(__ANDROID__)
 /* The first word of a file of the supply's, into out; "" for none */
@@ -76,6 +73,9 @@ host_power::reading platform()
             continue;
         }
         read_field(e->d_name, "type", types[n], sizeof types[n]);
+        char scope[16];
+        read_field(e->d_name, "scope", scope, sizeof scope);
+        found[n].device = std::strcmp(scope, "Device") == 0;
         found[n].type = types[n];
         found[n].online = read_number(e->d_name, "online");
         found[n].capacity = read_number(e->d_name, "capacity");

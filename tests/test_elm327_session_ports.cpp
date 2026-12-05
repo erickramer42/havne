@@ -7,6 +7,10 @@
 
 #ifndef _WIN32
 
+#include <pthread.h>
+
+#include <csignal>
+
 /* ---- The POSIX port over a pseudo-terminal (ADR-0026 section 8) ---------------
  * The fake ELM327 on the master side, the transport's termios port on
  * the slave: the real port code, its settings and its timeouts. */
@@ -178,6 +182,65 @@ TEST(Elm327PortTest, AMissingPortIsNoSuchPort)
                                   sizeof(why)),
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(why, "no such port");
+}
+
+/* A signal in a wait is the wait's remaining time, not its end */
+TEST(Elm327PortTest, ASignalDoesNotCutAReadShort)
+{
+    static PtyElm327 pty;
+    ASSERT_TRUE(pty.ok()) << strerror(errno);
+    ecuio_elm327_port_t port{};
+    char why[128] = "";
+    ASSERT_EQ(elm327_port_open_os(pty.slave().c_str(), 38400, &port, why,
+                                  sizeof(why)),
+              ECUIO_OK)
+        << why;
+    struct sigaction sa{};
+    sa.sa_handler = [](int) {};
+    sigemptyset(&sa.sa_mask);
+    struct sigaction old{};
+    ASSERT_EQ(sigaction(SIGUSR1, &sa, &old), 0);
+    const pthread_t me = pthread_self();
+    std::thread poker([me] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        pthread_kill(me, SIGUSR1);
+    });
+    uint8_t buf[64];
+    const auto from = std::chrono::steady_clock::now();
+    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - from)
+                          .count();
+    poker.join();
+    sigaction(SIGUSR1, &old, nullptr);
+    EXPECT_GE(took, 280);
+    port.ops->close(port.impl);
+}
+
+TEST(Elm327PortTest, APathWithDotDotIsNotAPortName)
+{
+    EXPECT_FALSE(elm327_port_name_ok("/dev/../etc/passwd", 18));
+    EXPECT_FALSE(elm327_port_name_ok("/dev/..", 7));
+    EXPECT_TRUE(elm327_port_name_ok("/dev/ttyUSB0", 12));
+    EXPECT_TRUE(elm327_port_name_ok("/dev/a..b", 9));
+    ecuio_elm327_port_t port{};
+    char why[128] = "";
+    EXPECT_EQ(
+        elm327_port_open_os("/dev/../dev/null", 38400, &port, why, sizeof(why)),
+        ECUIO_ERR_LOAD_FAILED);
+    EXPECT_STREQ(why, "not a serial port name");
+}
+
+#else
+
+TEST(Elm327PortTest, ALongPortNameIsRefusedNotCut)
+{
+    ecuio_elm327_port_t port{};
+    char why[128] = "";
+    EXPECT_EQ(elm327_port_open_os("COM11111111111111111", 38400, &port, why,
+                                  sizeof(why)),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_STREQ(why, "not a serial port name");
 }
 
 #endif /* !_WIN32 */
@@ -422,6 +485,39 @@ TEST(Elm327TcpTest, NothingListeningIsARefusal)
     EXPECT_LT(took, static_cast<long long>(ELM327_TCP_CONNECT_MS));
     EXPECT_EQ(s, nullptr);
 }
+
+#ifndef _WIN32
+TEST(Elm327TcpTest, ASignalDoesNotCutAReadShort)
+{
+    auto srv = std::make_unique<TcpElm327>();
+    ASSERT_TRUE(srv->ok());
+    ecuio_elm327_port_t port{};
+    char why[128] = "";
+    ASSERT_EQ(elm327_tcp_open(srv->address().c_str(), &port, why, sizeof(why)),
+              ECUIO_OK)
+        << why;
+    struct sigaction sa{};
+    sa.sa_handler = [](int) {};
+    sigemptyset(&sa.sa_mask);
+    struct sigaction old{};
+    ASSERT_EQ(sigaction(SIGUSR1, &sa, &old), 0);
+    const pthread_t me = pthread_self();
+    std::thread poker([me] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        pthread_kill(me, SIGUSR1);
+    });
+    uint8_t buf[64];
+    const auto from = std::chrono::steady_clock::now();
+    EXPECT_EQ(port.ops->read(port.impl, buf, sizeof(buf), 300), 0);
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - from)
+                          .count();
+    poker.join();
+    sigaction(SIGUSR1, &old, nullptr);
+    EXPECT_GE(took, 280);
+    port.ops->close(port.impl);
+}
+#endif
 
 /* A whole session through the app's stream: setup, requests and values;
  * the wire log names the link; the close reaches the app, and the stream

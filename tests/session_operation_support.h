@@ -127,6 +127,7 @@ struct Bench {
     std::vector<size_t> functional_after; /* the requests sent before */
     std::vector<bool> functional_after_leave;
     bool functional_a_step_late = false;
+    bool functional_clear_refused = false;
     /* channels 1 on; filters 0 is no bound */
     std::vector<Beside> beside;
     uint32_t filters = 0;
@@ -229,6 +230,11 @@ struct Bench {
     {
         if (e->aside_due && functional_a_step_late && !aside_seen_) {
             aside_seen_ = true;
+            return;
+        }
+        if (e->aside_due && functional_clear_refused && e->aside[0] == 0x04) {
+            e->aside_due = false;
+            e->aside_len = 0;
             return;
         }
         if (e->aside_due) {

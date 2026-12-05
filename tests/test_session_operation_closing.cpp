@@ -155,6 +155,21 @@ CASE_ROW(closing_step, a_closing_routine_is_skipped_outside_the_runs_session, b)
     EXPECT_LT(routine, at_of(x.sent, kClear)) << "in the extended session";
 }
 
+CASE_ROW(closing_step, a_functional_clear_the_adapter_refused_is_logged_unsent,
+         b)
+{
+    b.functional_clear_refused = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_ended();
+    const std::vector<std::string> lines = closing_lines(b.s);
+    ASSERT_GE(lines.size(), 3u);
+    EXPECT_EQ(lines[2], "run closing  7E8  04  unsent");
+    for (const std::string& l : lines) {
+        EXPECT_EQ(l.find("sent to every module"), std::string::npos) << l;
+    }
+}
+
 CASE_ROW(closing_step,
          a_closing_steps_answer_is_logged_and_an_unsent_one_stops_the_rest,
          fixture)

@@ -834,9 +834,13 @@ int wmain(int argc, wchar_t* argv[])
             break;
         case ECUIO_SUR_OP_START_FILTER:
             /* Trust boundary: validate filter pattern lengths */
-            if (req.u.start_filter.mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
-                req.u.start_filter.pattern_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+            if (req.u.start_filter.mask_len < 1 ||
+                req.u.start_filter.mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+                req.u.start_filter.pattern_len != req.u.start_filter.mask_len ||
                 req.u.start_filter.fc_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+                (req.u.start_filter.filter_type == ECUIO_PT_FLOW_CONTROL_FILTER
+                     ? req.u.start_filter.fc_len != req.u.start_filter.mask_len
+                     : req.u.start_filter.fc_len != 0) ||
                 refuse_before_open("OP_START_FILTER", true)) {
                 resp.status = ECUIO_PT_STATUS_FAILED;
                 break;
