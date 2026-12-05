@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/verify.sh: build both trees and run the tests, one summary line
-# per step. Full output goes to Testing/verify/<step>.log; on a failure
+# per step. Full output goes to `scripts/out_dirs.sh log verify`/<step>.log; on a failure
 # the relevant lines are printed and the script stops.
 #
 # Usage: scripts/verify.sh [--tests-only | --build-only] [--no-cross]
@@ -72,20 +72,19 @@
 # read, is the full run. The x86 steps run when core or the surrogate changed.
 #
 # --changed with --build-only or --tests-only runs one half of its plan, the
-# two halves Testing/verify-turn.sh runs apart (the build outside its lock).
+# two halves scripts/verify-turn.sh runs apart (the build outside its lock).
 #
 # Anything less than the full run prints what it skipped and ends with a
 # "not a full verify" line, and says whether clang-tidy applies. A full
-# run that ran every step writes Testing/verify/full-run.stamp (HEAD's
+# run that ran every step writes `scripts/out_dirs.sh state full-run.stamp` (HEAD's
 # SHA, whether the tree stayed clean, and the main ctest step's passed,
 # skipped and total), which a PR's preflight reads.
 #
 # The trees must already be configured (docs/development.md).
 set -u
 cd "$(dirname "$0")/.." || exit 2
-LOGDIR=Testing/verify
-STAMP=$LOGDIR/full-run.stamp
-mkdir -p "$LOGDIR"
+LOGDIR=$(bash scripts/out_dirs.sh log verify) || exit 2
+STAMP=$(bash scripts/out_dirs.sh state full-run.stamp) || exit 2
 
 usage_error() { echo "$1" >&2; exit 2; }
 

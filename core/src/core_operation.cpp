@@ -29,6 +29,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -54,6 +55,28 @@ constexpr char kClosedRecoveryWords[] =
     "still part-written";
 constexpr char kClosedUnwrittenWords[] =
     "the session closed before the flash began writing: nothing was written";
+
+uint32_t closed_written_end(const session_run& o)
+{
+    return o.recover ? ECUIO_OPERATION_END_RECOVERED
+                     : ECUIO_OPERATION_END_WRITTEN;
+}
+
+void closed_written_words(const session_run& o, char* out, size_t cap)
+{
+    const char* what = o.recover ? "recovery" : "flash";
+    if (o.journal.failed()) {
+        std::snprintf(out, cap,
+                      "the %s was written and checked, but %.60s: the "
+                      "journal still says writing",
+                      what, o.journal.words());
+        return;
+    }
+    std::snprintf(out, cap,
+                  "the %s was written and checked; the session closed before "
+                  "its leave and closing steps ended",
+                  what);
+}
 
 int64_t utc_now()
 {
@@ -808,9 +831,7 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     const bool live = stage == ecuio_operation::kStageArmed ||
                       stage == ecuio_operation::kStageRunning;
     const bool flash = o->p != nullptr && o->p->has_flash;
-    const bool past_floor =
-        flash && (o->f.floor ||
-                  (o->f.asked && ecuio_operation::flash_moves_floor(o->f)));
+    const bool past_floor = ecuio_operation::flash_past_floor(*o);
     if (o->recover && live && flash && !past_floor) {
         o->journal.post_before();
     }
@@ -821,7 +842,9 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     }
     const bool saved =
         o->sink != nullptr && o->sink->state() == sink_state::saved;
+    const bool written = ecuio_operation::flash_whole(*o);
     const uint32_t end = saved        ? ECUIO_OPERATION_END_SAVED
+                         : written    ? closed_written_end(*o)
                          : past_floor ? ECUIO_OPERATION_END_RECOVERY_NEEDED
                                       : ECUIO_OPERATION_END_CANCELED;
     /* An armed run never began: it has no start line to end */
@@ -837,6 +860,8 @@ void ecuio_operation_closed(ecuio_session* s) noexcept
     v.end = end;
     if (saved) {
         std::memcpy(v.name, o->sink->name(), sizeof v.name);
+    } else if (written) {
+        closed_written_words(*o, v.words, sizeof v.words);
     } else if (past_floor) {
         std::memcpy(v.words, kClosedFlashWords, sizeof kClosedFlashWords);
     } else if (flash && o->recover) {

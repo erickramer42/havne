@@ -101,11 +101,12 @@ def judge(root, files, base):
             measured[p] = n
     for p, n in sorted(measured.items()):
         if p not in base:
-            problems.append("%s: %d lines, past %d and not in %s (split it, a commit of moves)"
-                            % (p, n, LIMIT, BASELINE))
+            problems.append("%s: %d lines, past %d and not in %s: split it by purpose into files "
+                            "under the limit, as a commit of moves only" % (p, n, LIMIT, BASELINE))
         elif n > base[p]:
-            problems.append("%s: grew from %d to %d lines (a listed file only shrinks)"
-                            % (p, base[p], n))
+            problems.append("%s: grew from %d to %d lines: move what it gained into another file "
+                            "(a commit of moves) until it is back to %d; a listed file only shrinks"
+                            % (p, base[p], n, base[p]))
         elif n < base[p]:
             lowered[p] = n
     for p in sorted(base):
@@ -195,6 +196,7 @@ def selftest():
     expect("a file at the limit passes", rc, 0)
     rc, _, out = verdict({"a/x.cpp": 1001}, {})
     expect("a new file past the limit fails", rc, 1)
+    expect("the refusal names its fix", "split it by purpose" in out, True)
     rc, _, out = verdict({"a/x.cpp": 1500}, {"a/x.cpp": 1500})
     expect("a listed file at its number passes", rc, 0)
     rc, _, out = verdict({"a/x.cpp": 1501}, {"a/x.cpp": 1500})

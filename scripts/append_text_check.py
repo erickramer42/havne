@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import contextlib
+import io
 import os
 import re
 import sys
@@ -104,8 +106,14 @@ def selftest():
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         got = findings(root)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(root)
     if got != want:
         print(f"selftest: want {want}, got {got}")
+        return 1
+    if "append with ecuio_append_text (core/src/bounded_text.h)" not in out.getvalue():
+        print("selftest: the refusal does not name its fix")
         return 1
     print("selftest: ok")
     return 0

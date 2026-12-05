@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import contextlib
+import io
 import os
 import re
 import sys
@@ -22,7 +24,8 @@ def escape(text):
 
 def report(found):
     for label, number, line in found:
-        message = "%s line %d carries attribution: %s" % (label, number, line)
+        message = ("%s line %d carries attribution: %s: delete that line (gh pr edit --title or "
+                   "--body-file)" % (label, number, line))
         print("::error title=Attribution in the pull request text::" + escape(message))
     return 1 if found else 0
 
@@ -55,6 +58,10 @@ def selftest():
     assert check_env() == 0
     os.environ["PR_BODY"] = "Body.\nGenerated with [x](y)"
     assert check_env() == 1
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        report(findings("body", "Generated with [x](y)"))
+    assert "delete that line" in out.getvalue(), out.getvalue()
     print("pr_text_check selftest: ok")
     return 0
 
