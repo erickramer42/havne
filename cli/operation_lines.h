@@ -101,7 +101,6 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     f.struct_size = sizeof f;
     routines =
         routines || ecuio_plugin_operation_flash(p, operation, &f) == ECUIO_OK;
-    const bool transfers = uploads || downloads;
     ecuio_plugin_operation_t o{};
     o.struct_size = sizeof o;
     bool obd_clear = false;
@@ -155,7 +154,7 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     if (uploads) {
         service("35", "request upload");
     }
-    if (transfers) {
+    if (uploads || downloads) {
         service("36", "transfer data");
         service("37", "request transfer exit");
     }
