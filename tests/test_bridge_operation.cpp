@@ -216,6 +216,7 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "recovery_needed");
     EXPECT_TRUE(startSeen);
+    EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);
     ASSERT_EQ(r.op()->held().size(), 1);
     EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),
