@@ -209,6 +209,12 @@ used past 10 GB. `win-build`, `macos-build` and `linux-build` also cache
 ctest's cost data (`CTestCostData.txt`, for each shard), so the cases
 that took longest last time start first within a shard.
 
+Every job that runs `havne-cli`'s cases (`core-and-tests`,
+`core-sanitizers`, `win-build`, `macos-build`, and `win-coverage` through
+`scripts/coverage.sh`) configures with `-DHAVNE_CLI_TEST_SEAMS=ON`; the
+workflow's `ECUIO_SEAMS_REQUIRED=1` fails the dump test's clear case in a
+tree without it, where a local build skips it.
+
 Every job has a `timeout-minutes` of roughly 3-5x its usual duration
 (`linux-build`'s and `macos-build`'s are 25: each ran up to 13-14
 minutes cold on a busy runner, and less with a warm cache):

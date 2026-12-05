@@ -536,6 +536,8 @@ def one_mode(case, cli, writer, dll):
             return held_case(cli, packages[3], packages[4], d)
         if case == "clear":
             if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
+                if os.environ.get("ECUIO_SEAMS_REQUIRED") == "1":
+                    return "havne-cli was built without the test seams"
                 print("skipped: havne-cli was built without "
                       "-DHAVNE_CLI_TEST_SEAMS=ON")
                 return 77
