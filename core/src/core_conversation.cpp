@@ -144,6 +144,21 @@ identity_is identity_of(const ecuio_session_t* s, uint32_t c, std::string* out)
     return identity_is::found;
 }
 
+bool no_name(const ecuio_session_t* s, const ecuio_bound_channel& b, uint32_t c)
+{
+    std::string identity;
+    return s->talk->kept && !b.vehicle_known &&
+           identity_of(s, c, &identity) == identity_is::none;
+}
+
+ecuio_status_t refuse_no_name()
+{
+    ecuio_detail_set("the security store names a module by its serial, "
+                     "the car's VIN or a label: this module gave no "
+                     "serial, the car no VIN, and no label was given");
+    return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
 int64_t utc_now()
 {
     return std::chrono::duration_cast<std::chrono::seconds>(
@@ -196,10 +211,7 @@ ecuio_status_t first_unlock(ecuio_session_t* s, ecuio_bound_channel& b,
         return ECUIO_ERR_TOO_SOON;
     }
     if (found == identity_is::none) {
-        ecuio_detail_set("the security store names a module by its serial, "
-                         "the car's VIN or a label: this module gave no "
-                         "serial, the car no VIN, and no label was given");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return refuse_no_name();
     }
     b.vehicle = ecuio_security::store_vehicle_of(identity);
     b.vehicle_known = true;
@@ -226,20 +238,25 @@ ecuio_status_t first_unlock(ecuio_session_t* s, ecuio_bound_channel& b,
 }
 
 /* The refusals checked before anything is marked or sent */
-ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint8_t level,
-                     uint32_t generation, uint32_t* out_wait_ms)
+ecuio_status_t judge(ecuio_session_t* s, ecuio_bound_channel& b, uint32_t c,
+                     uint8_t level, uint32_t generation, uint32_t* out_wait_ms)
 {
     ecuio_conversation_report r;
     uint32_t now_generation = 0;
     int64_t left = 0;
+    bool nameless = false;
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         r = b.published;
         now_generation = b.generation;
         left = delay_left_us(b, level);
+        nameless = no_name(s, b, c);
     }
     if (generation != now_generation) {
         return ECUIO_ERR_REPORT_CHANGED;
+    }
+    if (nameless) {
+        return refuse_no_name();
     }
     if (r.state != ecuio_conversation_state::talking) {
         ecuio_detail_set("the module's code isn't talking on this channel");
@@ -288,7 +305,7 @@ ecuio_status_t ecuio_session_unlock_judge(ecuio_session_t* session,
         generation = b.generation;
     }
     const ecuio_status_t judged =
-        judge(session, b, level, generation, out_wait_ms);
+        judge(session, b, channel, level, generation, out_wait_ms);
     if (judged != ECUIO_OK || !session->talk->kept || b.vehicle_known) {
         return judged;
     }
@@ -336,11 +353,9 @@ ecuio_session_get_channel_conversation(const ecuio_session_t* session,
     }
     const std::lock_guard<std::mutex> lock(session->support_mutex);
     const ecuio_conversation_report& r = b->published;
-    std::string identity;
-    out->flags = (session->talk->kept ? 0u : ECUIO_CONVERSATION_NOT_KEPT) |
-                 (identity_of(session, channel, &identity) == identity_is::none
-                      ? ECUIO_CONVERSATION_NO_NAME
-                      : 0u);
+    out->flags =
+        (session->talk->kept ? 0u : ECUIO_CONVERSATION_NOT_KEPT) |
+        (no_name(session, *b, channel) ? ECUIO_CONVERSATION_NO_NAME : 0u);
     out->generation = b->generation;
     out->state = state_code(r.state);
     out->session = r.session;
@@ -436,7 +451,7 @@ ecuio_status_t ecuio_session_security_unlock(ecuio_session_t* session,
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     const ecuio_status_t judged =
-        judge(session, *b, level, generation, out_wait_ms);
+        judge(session, *b, channel, level, generation, out_wait_ms);
     if (judged != ECUIO_OK) {
         return judged;
     }

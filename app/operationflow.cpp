@@ -253,7 +253,8 @@ void OperationFlow::readHeld()
 
 bool OperationFlow::writing() const
 {
-    return m_starting || (m_running && cli::write_past_floor(m_last.phase));
+    return (m_starting && m_startWrites) ||
+           (m_running && cli::write_past_floor(m_last.phase));
 }
 
 QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
@@ -310,6 +311,7 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
     m_plan =
         QString::fromUtf8(o.id, static_cast<int>(strnlen(o.id, sizeof o.id)));
     m_starting = true;
+    m_startWrites = c != cli::Confirm::dump;
     m_cancelAsked = false;
     m_since.start();
     emit stateChanged();

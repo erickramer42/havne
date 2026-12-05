@@ -843,21 +843,22 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
     post([this, session, channel, level, generation, rx, lived, live]() {
         if (live->load() != lived) {
             QMetaObject::invokeMethod(
-                this, [this]() { jobDone(); }, Qt::QueuedConnection);
+                this, [this, channel, lived]() { dropped(channel, lived); },
+                Qt::QueuedConnection);
             return;
         }
         m_unlockThread.store(QThread::currentThreadId());
+        ecuio_channel_conversation_t before{};
+        const bool noName =
+            ecuio_session_get_channel_conversation(
+                session, static_cast<uint32_t>(channel), &before) == ECUIO_OK &&
+            (before.flags & ECUIO_CONVERSATION_NO_NAME) != 0;
         uint32_t waitMs = 0;
         const ecuio_status_t rc = ecuio_session_security_unlock(
             session, static_cast<uint32_t>(channel),
             static_cast<uint8_t>(level), generation, &waitMs);
-        const QString why = detail();
-        ecuio_channel_conversation_t now{};
-        const bool noName =
-            ecuio_session_get_channel_conversation(
-                session, static_cast<uint32_t>(channel), &now) == ECUIO_OK &&
-            (now.flags & ECUIO_CONVERSATION_NO_NAME) != 0;
-        const QString words = consentwords::unlock(rc, waitMs, why, noName);
+        const QString words =
+            consentwords::unlock(rc, waitMs, detail(), noName);
         QMetaObject::invokeMethod(
             this,
             [this, rc, channel, level, words, rx]() {
@@ -872,6 +873,19 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
     });
     return {{QStringLiteral("ok"), true},
             {QStringLiteral("words"), QStringLiteral("Asking")}};
+}
+
+void ConsentFlow::dropped(int channel, uint32_t lived)
+{
+    jobDone();
+    if (m_sessions != lived + 1) {
+        return;
+    }
+    m_asking[channel] = false;
+    const QString words =
+        QStringLiteral("Unlock not asked: the session ended first");
+    log(words);
+    emit unlockAnswered(channel, false, words);
 }
 
 void ConsentFlow::log(const QString& line)
@@ -889,9 +903,9 @@ bool ConsentFlow::post(std::function<void()> job, bool counted)
             return false;
         }
         m_jobs.push_back(std::move(job));
-    }
-    if (!m_worker.joinable()) {
-        m_worker = std::thread([this]() { work(); });
+        if (!m_worker.joinable()) {
+            m_worker = std::thread([this]() { work(); });
+        }
     }
     m_cv.notify_all();
     if (counted && m_jobsOut++ == 0) {

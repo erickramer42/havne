@@ -144,13 +144,14 @@ CASE_ROW(consent_taken2, the_unlock_call_unlocks_and_the_report_says_so,
     Bound b;
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, "", nullptr));
+    identity_item(b.session.get(), kSerial, 3, ECUIO_IDENTITY_REFUSED, "");
     ecuio_channel_conversation_t c{};
     ASSERT_EQ(ecuio_session_get_channel_conversation(b.session.get(), 0, &c),
               ECUIO_OK);
     EXPECT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
     EXPECT_EQ(c.session, 3);
-    EXPECT_EQ(c.flags & ECUIO_CONVERSATION_NOT_KEPT,
-              ECUIO_CONVERSATION_NOT_KEPT);
+    EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT)
+        << "no store: a module with no name unlocks, so no NO_NAME";
     ecuio_channel_support_t sup{};
     ASSERT_EQ(ecuio_session_get_channel_support(b.session.get(), 0, &sup),
               ECUIO_OK);
@@ -290,11 +291,19 @@ CASE_ROW(consent_taken2,
         EXPECT_EQ((report.flags & ECUIO_CONVERSATION_NO_NAME) != 0,
                   row.identity == nullptr);
         if (row.identity == nullptr) {
+            const char* noName =
+                "the security store names a module by its serial, the car's "
+                "VIN or a label: this module gave no serial, the car no VIN, "
+                "and no label was given";
             EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
-            EXPECT_STREQ(ecuio_last_error_detail(),
-                         "the security store names a module by its serial, "
-                         "the car's VIN or a label: this module gave no "
-                         "serial, the car no VIN, and no label was given");
+            EXPECT_STREQ(ecuio_last_error_detail(), noName);
+            EXPECT_EQ(ecuio_session_security_unlock(
+                          b.session.get(), 0, 0x03,
+                          generation_of(b.session.get()), nullptr),
+                      ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_STREQ(ecuio_last_error_detail(), noName)
+                << "before the undeclared level's refusal, so NO_NAME names "
+                   "the cause";
             continue;
         }
         ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();

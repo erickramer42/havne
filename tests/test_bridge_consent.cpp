@@ -196,6 +196,36 @@ TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
     EXPECT_TRUE(aheadRan);
 }
 
+// The connect thread's apply and a GUI-thread job start the worker together
+// on a fresh flow: one worker starts, both jobs run
+TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)
+{
+    PluginStore store;
+    for (int round = 0; round < 50; ++round) {
+        ConsentFlow flow(&store);
+        std::atomic<int> ready{0};
+        std::atomic<bool> ran{false};
+        std::thread connect([&]() {
+            ++ready;
+            while (ready.load() < 2) {
+            }
+            flow.applyFound(nullptr, ConsentNeed{});
+        });
+        ++ready;
+        while (ready.load() < 2) {
+        }
+        flow.runJob(
+            [&ran]() {
+                ran = true;
+                return QVariantMap{};
+            },
+            [](const QVariantMap&) {});
+        connect.join();
+        flow.drain();
+        ASSERT_TRUE(ran.load()) << "round " << round;
+    }
+}
+
 #ifdef _WIN32
 
 // Section 1 and C6: the connect waits unstarted for the answer; Decline
@@ -384,7 +414,7 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
 }
 
 // An unlock posted behind a held job and ended by a disconnect never reaches
-// the module
+// the module, and the page waiting on it is told so
 TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
 {
     ConsentCase k;
@@ -402,15 +432,26 @@ TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
         },
         [](const QVariantMap&) {});
     int answers = 0;
+    bool ok = true;
+    QString words;
     QObject::connect(bridge.consent(), &ConsentFlow::unlockAnswered,
-                     [&](int, bool, const QString&) { ++answers; });
+                     [&](int channel, bool o, const QString& w) {
+                         EXPECT_EQ(channel, 0);
+                         ++answers;
+                         ok = o;
+                         words = w;
+                     });
     EXPECT_TRUE(
         bridge.consent()->unlock(0, 1).value(QStringLiteral("ok")).toBool());
     bridge.disconnectSession();
     gate.set_value();
-    ASSERT_TRUE(spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
+    ASSERT_TRUE(spinUntil(
+        [&]() { return !bridge.disconnecting() && answers > 0; }, 5000, 10));
     EXPECT_EQ(bridge.consent()->unlockThreadForTesting(), nullptr);
-    EXPECT_EQ(answers, 0);
+    EXPECT_EQ(answers, 1);
+    EXPECT_FALSE(ok);
+    EXPECT_EQ(words.toStdString(), "Unlock not asked: the session ended first");
+    EXPECT_FALSE(bridge.consent()->busy());
 }
 
 // No VIN read and no vehicle named: core's refusal is put in the app's

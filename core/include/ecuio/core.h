@@ -1584,11 +1584,17 @@ ecuio_status_t ecuio_session_get_awake(
 #define ECUIO_CONVERSATION_NOT_KEPT      0x00000001u   /* no security store:
                                                           the counts are the
                                                           session's alone */
-#define ECUIO_CONVERSATION_NO_NAME       0x00000002u   /* the module gave no
+#define ECUIO_CONVERSATION_NO_NAME       0x00000002u   /* a security store
+                                                          is named, the
+                                                          module gave no
                                                           serial, the car no
                                                           VIN and no label
                                                           was given: an
-                                                          unlock is refused */
+                                                          unlock is refused
+                                                          with INVALID_
+                                                          ARGUMENT before any
+                                                          other refusal of
+                                                          its state */
 
 /* ecuio_channel_conversation_t's unlock: where the last word stands */
 #define ECUIO_UNLOCK_NONE                0u   /* no word given */

@@ -177,6 +177,7 @@ private:
     static ConsentFound applyFoundNow(ecuio_session_t* session,
                                       const ConsentNeed& need);
     bool post(std::function<void()> job, bool counted = true);
+    void dropped(int channel, uint32_t lived);
     void work();
     void log(const QString& line);
     void decline(const QString& line);

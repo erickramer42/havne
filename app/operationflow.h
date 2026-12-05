@@ -105,6 +105,7 @@ private:
     QElapsedTimer m_since;
     bool m_running = false;
     bool m_starting = false;
+    bool m_startWrites = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
     // One job at a time: a listing holds each copy open, which fails a remove
