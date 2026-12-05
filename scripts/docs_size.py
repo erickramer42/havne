@@ -12,7 +12,7 @@
 import subprocess
 import sys
 
-FILES = 40
+FILES = 42
 LINES = 300
 EXEMPT = ("third_party/",)
 

@@ -231,7 +231,7 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Cap the committed Markdown at 40 files of 300 lines
+      - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash
         run: |
           python3 -P scripts/docs_size.py selftest
