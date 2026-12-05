@@ -167,19 +167,16 @@ def fmt(ref, m):
     return f"ref={ref} " + " ".join(f"{k}={v}" for k, v in m.items())
 
 
-def verdict(status, allowed):
+def verdict(status):
     if status == 0:
         return "ok"
     if status != 1:
         return "error"
-    return "allowed" if allowed else "label"
+    return "grew"
 
 
 def selftest():
-    assert verdict(0, False) == "ok" and verdict(0, True) == "ok"
-    assert verdict(1, True) == "allowed"
-    assert verdict(1, False) == "label"
-    assert verdict(2, False) == "error" and verdict(2, True) == "error"
+    assert verdict(0) == "ok" and verdict(1) == "grew" and verdict(2) == "error"
     base = {"cases": 5, "test_lines": 100}
     for head, grew in (({"cases": 5, "test_lines": 100}, 0), ({"cases": 4, "test_lines": 99}, 0),
                        ({"cases": 6, "test_lines": 100}, 1), ({"cases": 5, "test_lines": 101}, 1)):
@@ -201,15 +198,14 @@ def main():
     pc = sub.add_parser("check", help="exit 1 when HEAD has more cases or test lines than BASE")
     pc.add_argument("base")
     pc.add_argument("head")
-    pv = sub.add_parser("verdict", help="ok, allowed, label or error for a check's exit status")
+    pv = sub.add_parser("verdict", help="ok, grew or error for a check's exit status")
     pv.add_argument("status", type=int)
-    pv.add_argument("allowed", choices=("true", "false"))
     sub.add_parser("selftest")
     a = p.parse_args()
     if a.cmd == "selftest":
         return selftest()
     if a.cmd == "verdict":
-        print(verdict(a.status, a.allowed == "true"))
+        print(verdict(a.status))
         return 0
     if a.cmd == "measure":
         m = measure(a.ref)
