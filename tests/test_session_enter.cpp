@@ -133,6 +133,10 @@ TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
         << "a 7F in a run's session is the run's to judge";
 
     ecuio_request leave;
+    e.chans[0].part_written = true;
+    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave))
+        << "a part-written module is asked nothing, 10 01 included";
+    e.chans[0].part_written = false;
     ASSERT_TRUE(ecuio_engine_session_leave(&e, 0, &leave));
     EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len), (Bytes{0x10, 0x01}));
     ecuio_engine_session_returned(&e, 0);

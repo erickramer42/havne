@@ -360,6 +360,8 @@ inline void on_close(ecuio_session_t* s, ecuio_request_engine* e)
     e->operation_hold = false;
     e->closing_quiet = false;
     e->chans[o->channel].run_entry = false;
+    e->chans[o->channel].part_written =
+        e->chans[o->channel].part_written || flash_held_now(*o);
     ecuio_engine_session_returned(e, o->channel);
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o->channel)) {
         drop_word(*b, *o);

@@ -7,7 +7,8 @@
 // against the fake DLL's engine ECU, whose memory is the simulated ECU's:
 // the copy saved is the memory's bytes and none of them is in the
 // surrogate's session log, a read that differs between the two passes
-// keeps nothing, and a cancel leaves the folder empty.
+// keeps nothing, a cancel leaves the folder empty, and a module a flash
+// left part-written gets no 10 01 at the close.
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,7 @@
 #include "j2534_backend_fixture.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
+#include "session_flash_support.h"
 #include "session_log_dir.h"
 #include "sim_kernel.h" /* core/src */
 #include "sha256.h" /* core/src */
@@ -237,4 +239,34 @@ TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
             session_operation::memory_of(fake_ecu::kVin, 0x00080000, 4096));
     }
     EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+}
+
+TEST_F(J2534OperationTest, AModuleLeftPartWrittenGetsNo1001AtTheClose)
+{
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FLASH", "silent"));
+    const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const SessionLogDir logs;
+    const conversation_test::Plugin flash =
+        conversation_test::load_packed(session_flash::flash_made().json());
+    ASSERT_NE(flash, nullptr) << ecuio_last_error_detail();
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(flash.get(), 0, name, sizeof name),
+              ECUIO_OK);
+    {
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(open(&s, name));
+        const ecuio_operation_request_t q = session_operation::request(
+            session_flash::kFlags | ECUIO_OPERATION_OWN_RESTORE);
+        ASSERT_EQ(ecuio_session_operation_start_from(
+                      s.get(), &q, folder_.str().c_str(), nullptr),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = session_operation::ended(s.get());
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+        EXPECT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
+    }
+    EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+    const std::string log = logs.text();
+    EXPECT_NE(log.find("07 E0 10 02"), std::string::npos) << "frames logged";
+    EXPECT_EQ(log.find("07 E0 10 01"), std::string::npos);
 }
