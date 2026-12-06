@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_rotation.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,8 +5,6 @@
 #ifdef _WIN32
 
 namespace {
-
-/* The last FLOW_CONTROL filter's flow-control message, its 4-byte ID */
 uint32_t page_last_flow_id()
 {
     const fake_control::Filter f = fake_control::last_filter(fake_page());
@@ -16,17 +12,6 @@ uint32_t page_last_flow_id()
            (uint32_t(f.flow[2]) << 8) | f.flow[3];
 }
 
-// ---------------------------------------------------------------------------
-// ADR-0013: obd2 scheduler mode, rotation, coupling, drain
-// ---------------------------------------------------------------------------
-
-/* ROTATION: ?profile=obd2&filter=0x7E8, the worker requests the obd2
- * set's PIDs in its two rate classes (ADR-0039 section 3): two fast ones (04,
- * 0C, 0D, 11, 10, then the rest in PID order), then one slow one (05,
- * 0F, 2F, 42, 5C, then the rest), each class round-robin. Order is asserted from the fake's recorded
- * WRITES (deterministic, one per reply), not from received frames.
- * ?probe=0 leaves out the bitmaps the probe asks first
- * (ProbeWalksTheChainBeforeTheRotation). */
 TEST_F(J2534AdoptionTest, Obd2SchedulerRotatesPidsInSetOrder)
 {
     char uri[700];
@@ -43,8 +28,6 @@ TEST_F(J2534AdoptionTest, Obd2SchedulerRotatesPidsInSetOrder)
               ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    /* The page keeps the first 16 writes: the ten's fast PIDs, then the
-     * table's in PID order, beside the ten's slow ones. */
     wait_for_writes(get_write_count, 16, 250);
     const uint8_t want[16] = {0x04, 0x0C, 0x05, 0x0D, 0x11, 0x0F, 0x10, 0x06,
                               0x2F, 0x08, 0x0A, 0x42, 0x0B, 0x0E, 0x5C, 0x22};
@@ -52,9 +35,6 @@ TEST_F(J2534AdoptionTest, Obd2SchedulerRotatesPidsInSetOrder)
         expect_write(i, 0x01, want[i]);
     }
 
-    /* RX: the next request waits for the reply to the last, so the
-     * first three received frames answer the first three requests in
-     * order. */
     wait_for_count(cap, 3, 100);
     ASSERT_GE(cap.count.load(), 3);
     for (int i = 0; i < 3; ++i) {
@@ -70,9 +50,6 @@ TEST_F(J2534AdoptionTest, Obd2SchedulerRotatesPidsInSetOrder)
     ecuio_session_destroy(session);
 }
 
-/* FLAGSHIP: a bare j2534:// URI derives its channel from the obd2
- * profile: filter pattern 7E8, requests to 7E0, scheduler running.
- * No ?filter= needed; when present, it's an override. */
 TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
 {
     char uri[512];
@@ -83,7 +60,6 @@ TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
     EXPECT_EQ(ecuio_session_signal_set(session), ecuio_obd2_signal_set());
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    /* Derived filter: exact-match mask, pattern 00 00 07 E8 */
     unsigned long fid = 0, ftype = 0, len = 0;
     unsigned char mask[12] = {}, pattern[12] = {};
     get_last_filter(&fid, &ftype, mask, pattern, &len);
@@ -95,7 +71,6 @@ TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
     EXPECT_EQ(pattern[0], 0x00u); EXPECT_EQ(pattern[1], 0x00u);
     EXPECT_EQ(pattern[2], 0x07u); EXPECT_EQ(pattern[3], 0xE8u);
 
-    /* Derived tx: requests go to 7E0, the probe's first bitmap first */
     wait_for_writes(get_write_count, 3, 200);
     expect_request(0, 6u, 0x7E0, 0x01, 0x00);
 
@@ -103,10 +78,6 @@ TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
     ecuio_session_destroy(session);
 }
 
-/* OVERRIDE SEMANTICS: a lone ?txid= under the obd2 default keeps
- * the derived 7E8 filter but rewrites the request target: the
- * broadcast-request pattern (?txid=0x7DF) without restating the
- * channel. Mixed override + derived channel. */
 TEST_F(J2534AdoptionTest, TxidOverrideRewritesDerivedTransmitTarget)
 {
     char uri[512];
@@ -134,11 +105,6 @@ TEST_F(J2534AdoptionTest, TxidOverrideRewritesDerivedTransmitTarget)
     ecuio_session_destroy(session);
 }
 
-/* A functional request (?txid=0x7DF) still goes out on 0x7DF, one
- * frame, but the reply's Flow Control goes on the physical request ID
- * paired with the channel's rx (ISO 15765-4 section 6.3.2.1): the filter's
- * flow-control message names it, so a segmented reply completes. A
- * physical request's is its own ID */
 TEST_F(J2534AdoptionTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
 {
     struct Case {
@@ -171,15 +137,6 @@ TEST_F(J2534AdoptionTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
     }
 }
 
-/* ROUTING: each request goes to the channel of the def it was derived
- * from. The set's first def reads a 62 <DID> reply from a second ECU, so
- * it asks 0x7E1 for 22 12 0C; the second reads 41 0C from the first, so
- * PID 0x0C's request goes to 0x7E0, though the DID's key also ends in
- * 0x0C. The channels are served side by side, the first channel's
- * request first. ?probe=0: the fake doesn't know DID 0x120C, and the
- * probe would drop it at its first refusal, and walk 0x7E0's bitmaps
- * first. Test-only profile, static storage (the registry keeps the
- * pointer). */
 TEST_F(J2534AdoptionTest, RequestsGoToTheirDefsChannel)
 {
     static const ecuio_channel_decl_t kChannels[] = {

@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_health.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534HealthTest (test_j2534_health); Cross-arch
 
 #include "test_j2534_health_support.h"
 #include "start_probe_seam.h"
@@ -7,16 +5,9 @@
 #ifdef _WIN32
 
 namespace {
-
-/* These cases pin the fake's first writes and filters: the start's probe
- * is off, and on in J2534ProbeTest's own cases */
 [[maybe_unused]] ::testing::Environment* const kStartProbeOff =
     ::testing::AddGlobalTestEnvironment(new StartProbeOff);
 
-/* A vendor clock that never moves: two frames with one stamp, the second
- * sent past the lag after the first (the seam sets 300 ms in place of
- * J2534_CLOCK_LAG_US's 10 s), are that far apart in session time: the
- * host's clock stands in for the vendor's from the catch-up on. */
 TEST_F(J2534HealthTest, AVendorClockThatStaysFrozenIsCaughtUpToTheHost)
 {
     struct LagScope {
@@ -40,9 +31,6 @@ TEST_F(J2534HealthTest, AVendorClockThatStaysFrozenIsCaughtUpToTheHost)
         << "the host's time stands in for a clock that stands still";
 }
 
-/* A vendor DLL that crashes mid-session ends its surrogate, not the
- * app (ADR-0025): the session reports a hard failure, closes, and the
- * next session connects. */
 TEST_F(J2534HealthTest, AVendorDllThatCrashesEndsOnlyItsChild)
 {
     ASSERT_NO_FATAL_FAILURE(start_session("?profile=raw"));
@@ -73,12 +61,6 @@ TEST_F(J2534HealthTest, AVendorDllThatCrashesEndsOnlyItsChild)
     EXPECT_TRUE(wait_for_frames(2, 5000)) << "the next session got no frame";
 }
 
-/* A uds-generic scan of two DIDs the fake's ECU refuses (7F 22 31),
- * with identification off, leaves nothing to ask: no request can time
- * out, so the session reads as a passive one does, and its empty reads
- * go quiet about a second after the scan ends, with no episode. A frame
- * from the ECU then shows it's there again. Counting only timed-out
- * requests would keep the link ok for good. */
 TEST_F(J2534HealthTest, NothingLeftToAskGoesQuiet)
 {
     ASSERT_NO_FATAL_FAILURE(
@@ -99,11 +81,6 @@ TEST_F(J2534HealthTest, NothingLeftToAskGoesQuiet)
         << "the ECU's frame didn't end the quiet (was " << le << ")";
 }
 
-/* A failed write latches REQUEST_FAILED with ONE episode; a later
- * successful write clears it at once, without a matched read (pinned
- * by holding reads quiet during recovery: only the write can produce
- * OK). The knob leaves the write count untouched, the VX's "status 7,
- * written 1". */
 TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));
@@ -117,18 +94,12 @@ TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
         << "failed write never latched (was " << le << ")";
     EXPECT_EQ(ec, 1u) << "write failure flapped episodes";
 
-    /* Latch discipline: past the ~1.2 s quiet debounce, clean but empty
-     * reads must NOT have moved the state to VEHICLE_TIMEOUT; only a
-     * write result moves it. */
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     (void)ecuio_session_get_error_state(session, &le, &ec);
     EXPECT_EQ(le, ECUIO_ERR_REQUEST_FAILED)
         << "quiet reads overrode the latched write failure";
     EXPECT_EQ(ec, 1u);
 
-    /* Recovery with reads held QUIET (0x09): no frame can be delivered,
-     * so OK can only come from the write succeeding. The backoff may
-     * sit near its 5 s cap; budget 12 s. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "9"));
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", nullptr));
     EXPECT_TRUE(wait_for_state(session, ECUIO_OK, 12000, le, ec))
@@ -136,11 +107,6 @@ TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
     EXPECT_EQ(ec, 1u) << "recovery added an episode";
 }
 
-/* A write the vendor calls a success but reports no message written for
- * sent nothing, so it's a failed write: one "requests failing" episode,
- * held while the knob holds, and cleared by the first write that really
- * goes out. Nothing answers the unsent writes, so without the count the
- * session would read as a quiet bus instead. */
 TEST_F(J2534HealthTest, ZeroWrittenCountIsAFailedWrite)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));
@@ -154,8 +120,6 @@ TEST_F(J2534HealthTest, ZeroWrittenCountIsAFailedWrite)
         << "an unsent write passed as sent (was " << le << ")";
     EXPECT_EQ(ec, 1u);
 
-    /* Past the ~1.2 s quiet debounce, still failing, no new episode,
-     * and none of those writes reached the bus. */
     const uint32_t wc0 = fake_control::writes(page);
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     (void)ecuio_session_get_error_state(session, &le, &ec);
@@ -169,11 +133,6 @@ TEST_F(J2534HealthTest, ZeroWrittenCountIsAFailedWrite)
     EXPECT_EQ(ec, 1u) << "recovery added an episode";
 }
 
-/* With writes AND reads failing, then reads recovering while writes
- * still fail: the state steps down from adapter fault to requests
- * failing, with no new episode, because the adapter reads cleanly again
- * and what fails is the requests. The write that goes out at last
- * returns it to ok. */
 TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));
@@ -187,7 +146,6 @@ TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)
         << "hard read failure never reported (was " << le << ")";
     ASSERT_EQ(ec, 2u);
 
-    /* The backoff may be sleeping toward its 5 s cap; budget 10 s. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", nullptr));
     EXPECT_TRUE(wait_for_state(session, ECUIO_ERR_REQUEST_FAILED, 10000,
                                le, ec))
@@ -200,10 +158,6 @@ TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)
     EXPECT_EQ(ec, 2u);
 }
 
-/* A clean read in the middle of a hard failure ends the backoff, but
- * when the hard reads resume the backoff starts again: about 5 probes in
- * 1.5 s, against about 15 if a dead adapter were probed at the request
- * cadence. */
 TEST_F(J2534HealthTest, BackoffRestartsWhenHardReadsResume)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));
@@ -216,9 +170,6 @@ TEST_F(J2534HealthTest, BackoffRestartsWhenHardReadsResume)
         << "hard failure never reported";
     std::this_thread::sleep_for(std::chrono::milliseconds(800));
 
-    /* A few clean reads, short of the quiet debounce, then dead again.
-     * Each cycle writes, then reads, so three writes after the switch
-     * mean at least two clean reads have run. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "9"));
     const uint32_t at_switch = fake_control::writes(page);
     wait_for([&] { return fake_control::writes(page) >= at_switch + 3; }, 6000);

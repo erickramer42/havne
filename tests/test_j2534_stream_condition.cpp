@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_condition.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ConditionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,14 +5,9 @@
 #ifdef _WIN32
 
 namespace {
-
-/* ---- Link terms (ADR-0063 step 6) ---- */
-
 class J2534ConditionTest : public J2534AdoptionTest
 {};
 
-/* Closes and frees its session, so a failed ASSERT leaves no worker
- * calling into the case's own objects */
 struct OwnedSession {
     ecuio_session_t* s = nullptr;
     OwnedSession() = default;
@@ -39,8 +32,6 @@ struct ConditionEvents {
         std::lock_guard<std::mutex> g(self->m);
         self->events.insert(self->events.end(), e, e + n);
     }
-    /* The first event of condition 0 into state flagged LINK, at or after
-     * after_us, or none */
     bool find(uint32_t state, ecuio_condition_event_t* out,
               uint64_t after_us = 0)
     {
@@ -71,15 +62,6 @@ std::vector<std::string> file_lines(const std::filesystem::path& p)
     return out;
 }
 
-/* The bus gone quiet (the fake's replies held back a minute, so none
- * comes back stamped inside the quiet) is VEHICLE_TIMEOUT, on which the
- * worker judges a link term at once; an armed recorder keeps a
- * window around it, from before the timeout to after the link's return,
- * its link lines each ahead of the events they gave. The window starts
- * after the bus's last frame, so the timeout's line is in it only at its
- * own session time. VX mode, so the
- * frames' session time runs on a clock (the default mode's stands
- * still). */
 TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
 {
     KnobGuard vx("ECUIO_FAKE_VX", "1");
@@ -188,8 +170,6 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     EXPECT_EQ(trigger, "quiet,500 ms");
     const std::vector<std::string> want = {"vehicle", "on", "recover", "off"};
     EXPECT_EQ(order, want);
-    /* Every row of the window lies from before ahead of the firing to
-     * after past its end, at the frames' own session time */
     const std::vector<std::string> rows = file_lines(folders[0] / "frames.csv");
     ASSERT_GT(rows.size(), 2u);
     for (size_t i = 1; i < rows.size(); ++i) {

@@ -1,7 +1,3 @@
-// File/layer: tests/j2534_hold_support.h | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest's bus (tests/test_j2534_hold.cpp,
-//          tests/test_j2534_hold_key.cpp): modules answering a J2534
-//          worker's pass with the time passed in
 
 #ifndef ECUIO_TESTS_J2534_HOLD_SUPPORT_H
 #define ECUIO_TESTS_J2534_HOLD_SUPPORT_H
@@ -19,15 +15,10 @@
 #include <vector>
 
 namespace j2534_hold_test {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 constexpr int64_t kStepUs = 250;
 
-/* One request on the bus: its channel, when it was written and when it
- * ended (answered, or its wait ran out; INT64_MAX while it is out),
- * whether it was answered and whether its reply took more than one
- * frame, its bytes, and whether it was a chosen request given back */
 struct Exchange {
     uint32_t c;
     int64_t sent_us;
@@ -38,18 +29,6 @@ struct Exchange {
     bool released;
 };
 
-/* Modules answering a J2534 worker's pass: each request's first frame
- * after first_us (a module's own first_of_us when set), each frame more
- * 5 ms later; a module's reply_of gives its answer (empty: silence; 7F xx
- * 78 keeps the request out). With lose, Known Issue #42: a Single Frame
- * arriving while another module's segmented reply is on the bus (its
- * first frame to its last) is lost, whichever was written first, and
- * counted in lost. A module's handed_of_us, when set, hands its segmented
- * replies to the engine that long after the write, as the VX hands a long
- * reply over whole, while its frames hold the bus at their own time; a
- * reply handed over after its wait ran out leaves the exchange
- * unanswered. The pass is the worker's, j2534_hold_pass, held or (plain)
- * not. */
 struct Bus {
     ecuio_request_engine e;
     j2534_hold hold;
@@ -144,7 +123,6 @@ struct Bus {
                        frames > 1 ? first : -1, at});
     }
 
-    /* Whether another channel's segmented reply is on the bus at t */
     bool under_another(uint32_t c, int64_t t) const
     {
         for (const Due& d : due) {
@@ -155,7 +133,6 @@ struct Bus {
         return false;
     }
 
-    /* Loses the other channels' Single Frames arriving in [from, to] */
     void drop_under(uint32_t c, int64_t from, int64_t to)
     {
         for (size_t i = 0; i < due.size();) {
@@ -176,7 +153,6 @@ struct Bus {
         }
     }
 
-    /* The bytes channel c wrote, in order */
     std::vector<Bytes> written(uint32_t c) const
     {
         std::vector<Bytes> out;
@@ -198,7 +174,6 @@ struct Bus {
     }
 };
 
-/* A request of bytes q on channel c, a long row when long_def */
 inline void add_row(ecuio_request_engine& e, uint32_t c,
                     std::initializer_list<uint8_t> q, bool long_def = false)
 {
@@ -209,7 +184,6 @@ inline void add_row(ecuio_request_engine& e, uint32_t c,
     e.requests[e.count - 1].long_defs = long_def ? 1 : 0;
 }
 
-/* Two channels, one DID row each: 1E00 on channel 0, 1E80 on channel 1 */
 inline void two_rows(ecuio_request_engine& e)
 {
     ASSERT_TRUE(ecuio_engine_init(&e, 2));
@@ -217,8 +191,6 @@ inline void two_rows(ecuio_request_engine& e)
     ASSERT_NO_FATAL_FAILURE(add_row(e, 1, {0x22, 0x1E, 0x80}));
 }
 
-/* Each channel asks one DID: channel seg's reply takes three frames, the
- * others' a Single Frame; the J2534 floor (5 ms) */
 inline void two_modules(Bus& b, uint32_t chans = 2, uint32_t seg = 0)
 {
     ASSERT_TRUE(ecuio_engine_init(&b.e, chans));

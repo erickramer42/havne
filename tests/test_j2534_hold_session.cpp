@@ -1,21 +1,14 @@
-// File/layer: tests/test_j2534_hold_session.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h: a session request
-//          against the hold)
 
 #include "j2534_hold_support.h"
 
 using namespace j2534_hold_test;
 
 namespace {
-
-/* How long since channel 1's last request */
 enum Since { recent, keepalive, near_s3, past_s3 };
 
 struct Variant {
     const char* name;
     Since since;
-    /* 0 none; 1-5 identifying to the talk out; 6 a key offered; 7 a key
-     * offered with 3E 00 taken (its write failed); 8 3E 00 taken */
     int taken;
     bool entering;
     uint8_t sid; /* what goes out, 0 held */
@@ -23,9 +16,6 @@ struct Variant {
     bool part_written = false;
 };
 
-/* Channel 1's session as v has it, in its extended session at 3 s with
- * channel 0's segmented request out: what j2534_hold_next gives channel
- * 1 (*r, the one-shot's first byte in *sid) and the bits it held */
 void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
                                    uint32_t* held)
 {
@@ -61,8 +51,6 @@ void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
         ch.once.len = 2;
     }
     if (v.taken == 6 || v.taken == 7) {
-        /* its seed was the channel's last request, so the window ran from
-         * there: open while that is recent, over with S3 near */
         const uint8_t key[6] = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
         ch.key.seed = 0x01;
         ch.key.until_us = v.entering ? 0 : ch.last_sent_us + 1500 * kMs;
@@ -92,14 +80,6 @@ void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
 
 } // namespace
 
-/* A held channel's session request goes through the hold only while it is
- * in its session with S3 near (J2534_HOLD_S3_MARGIN_US or less left, past
- * the longest keep-alive) or past: a hold never ages a session past S3,
- * and a 3E 00 with time to spare, or an entry still to make, waits like
- * any request (on the VX its reply could be lost beside a segmented one).
- * Through, it follows due's order: a one-shot taken goes first. A key
- * waits for the hold as any request inside its window, and with S3 near
- * its window is over: due settles it lapsed and the keep-alive goes. */
 TEST(J2534HoldTest, AHeldChannelsSessionRequestGoesThroughOnlyNearS3)
 {
     const int64_t longest = ECUIO_ENGINE_KEEPALIVE_MAX_US;

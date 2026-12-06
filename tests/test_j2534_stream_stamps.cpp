@@ -1,20 +1,9 @@
-// File/layer: tests/test_j2534_stream_stamps.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534StreamTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 
 #ifdef _WIN32
 
 namespace {
-
-/* The vendor clock (j2534_clock.h): the first frame takes the host's
- * time; later ones the vendor's delta, even when the host saw them
- * arrive together or further apart. */
-
-/* A refusal's detail names the vendor's status (ecuio_detail_set_vendor):
- * every status J2534-1 v04.04 defines, 0x00 to 0x1A, has its own name,
- * and a vendor's own (the VX's 34 with no adapter) has none, so the
- * detail calls it vendor-specific. */
 TEST(J2534StreamTest, StatusNamesAreDistinctOverTheSpecRange)
 {
     {
@@ -110,7 +99,6 @@ TEST(J2534StreamTest, VendorClockJudgesEachStampAgainstTheHost)
         EXPECT_EQ(j2534_clock_step(c, 1500u, 500), 500u);
         EXPECT_EQ(j2534_clock_step(c, 2000u, 1000), 1000u);
         EXPECT_EQ(c.host_steps, 0u);
-        /* frozen at 2000 from here, the host at 1 s steps */
         uint64_t at = 0;
         uint32_t steps_seen = 0;
         for (uint64_t t = 1000000; t <= 20000000; t += 1000000) {
@@ -126,8 +114,6 @@ TEST(J2534StreamTest, VendorClockJudgesEachStampAgainstTheHost)
     {
         j2534_clock c;
         (void)j2534_clock_step(c, 1000000u, 0);
-        /* the vendor ran 5 s while the worker backed off; the frames reach
-         * the host at 5 s and the vendor's stamps say 1.0 to 5.0 s */
         uint64_t at = 0;
         for (int i = 1; i <= 50; ++i) {
             at = j2534_clock_step(c, 1000000u + i * 100000u, 5000000u);

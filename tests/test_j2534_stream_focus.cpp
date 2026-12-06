@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_focus.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
 #include "goes_quiet.h"
 #include "test_j2534_stream_support.h"
@@ -8,7 +6,6 @@
 #ifdef _WIN32
 
 namespace {
-
 ecuio_session_t* open_raw_obd2()
 {
     char uri[700];
@@ -21,7 +18,6 @@ ecuio_session_t* open_raw_obd2()
     return session;
 }
 
-/* The obd2 set's id for Service 01 PID pid */
 uint16_t obd2_id_of(const ecuio_signal_set_t* set, uint8_t pid)
 {
     for (uint32_t i = 0; i < set->count; ++i) {
@@ -35,11 +31,6 @@ uint16_t obd2_id_of(const ecuio_signal_set_t* set, uint8_t pid)
     return 0;
 }
 
-/* ADR-0056 section 2: a focus set before start narrows the rotation to
- * the picked PIDs from the worker's first request, and a count of 0
- * brings the whole set back. The page keeps 16 writes: the second run's
- * are read after a reset of the page, where the first few may still be
- * the picks'. */
 TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
 {
     ecuio_session_t* session = open_raw_obd2();
@@ -77,11 +68,6 @@ TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0065 section 3: a session on a set that derives more requests than
- * a rotation holds says so, writes nothing until a focus picks and stays
- * out of "not responding" meanwhile, then asks the picks alone; a pick
- * the ECU refuses still times the link out, and the timeout ends when
- * the pick is taken away */
 TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
 {
     using car_sized::id_of;
@@ -90,7 +76,6 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     ASSERT_EQ(ecuio_profile_register("j2534-car", car_sized::set(), nullptr),
               ECUIO_OK);
     char uri[700];
-    /* The probe stays on: with it a refused request leaves the rotation */
     snprintf(uri, sizeof(uri),
              "j2534://%s?profile=j2534-car&identify=0&diagnose=0",
              FAKE_J2534_DLL_PATH);
@@ -114,7 +99,6 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    /* Twice the quiet run a link takes to say an ECU isn't answering */
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
     unsigned long written = 77;
     get_write_count(&written);
@@ -122,7 +106,6 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_EQ(state(), ECUIO_OK)
         << "a session asking nothing isn't one an ECU doesn't answer";
 
-    /* One signal of each module */
     const uint16_t picks[] = {id_of(kMost + 3), id_of(7)};
     ASSERT_EQ(ecuio_session_set_focus(session, picks, 2), ECUIO_OK)
         << ecuio_last_error_detail();
@@ -144,13 +127,10 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_TRUE(engine && other) << "each module's pick";
     EXPECT_EQ(state(), ECUIO_OK);
 
-    /* A pick the ECU refuses is dropped, but it was asked: the silence
-     * after it counts as any table's does */
     const uint16_t refused = id_of(9);
     ASSERT_EQ(ecuio_session_set_focus(session, &refused, 1), ECUIO_OK);
     ASSERT_TRUE(reaches(ECUIO_ERR_VEHICLE_TIMEOUT))
         << "picks that were all dropped still time out";
-    /* The pick taken away: nothing is asked, and its timeout ends */
     ASSERT_EQ(ecuio_session_set_focus(session, nullptr, 0), ECUIO_OK);
     ASSERT_TRUE(reaches(ECUIO_OK)) << "nothing asked: nothing fails to answer";
 
@@ -159,9 +139,6 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_EQ(ecuio_profile_unregister("j2534-car"), ECUIO_OK);
 }
 
-/* A session on the car-sized set, which asks only its picks, registered
- * under a name of the case's own; closed and freed with the case, the
- * profile after it */
 struct CarSession {
     const char* profile;
     ecuio_session_t* s = nullptr;
@@ -196,7 +173,6 @@ struct CarSession {
         }
         return last;
     }
-    /* Waits for settled() while the state stays want, in the failure's words */
     void settle(int32_t want, const char* ended)
     {
         const auto by =
@@ -208,8 +184,6 @@ struct CarSession {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
-    /* Whether each open module's identification and diagnostics have an
-     * outcome for every item (a closed one is never asked) */
     bool settled() const
     {
         for (uint32_t c = 0; c < 2; ++c) {
@@ -232,8 +206,6 @@ struct CarSession {
     }
 };
 
-/* An unpicked session's checks at an interval of the case's own, the
- * shipped one given back after (PickOnlyTest pins that one) */
 struct CheckEvery {
     explicit CheckEvery(int64_t ms)
     {
@@ -252,13 +224,6 @@ unsigned long writes_now()
     return n;
 }
 
-/* Such a session with nothing picked still asks identification and
- * diagnostics, each module's. One module of two answers nothing at all,
- * and the other nothing to what it doesn't serve (the fake's refusals
- * as silence): the silence is one module's and an item's, never the
- * vehicle's. The link is OK through the unanswered items, and after the
- * adapter failed and read again, when they are all asked again with no
- * reply among them. */
 TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
 {
     KnobGuard absent("ECUIO_FAKE_ABSENT_ECU", "7E9");
@@ -269,7 +234,6 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     ASSERT_EQ(ecuio_session_get_info(car.s, &info), ECUIO_OK);
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
     ASSERT_EQ(ecuio_session_start(car.s), ECUIO_OK);
-    /* The state is read all the while, so a timeout fails in its words */
     ASSERT_NO_FATAL_FAILURE(car.settle(
         ECUIO_OK, "one module's silence was taken for the vehicle's"));
     ecuio_channel_identity_t engine_ecu{};
@@ -283,9 +247,6 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     }
     EXPECT_GE(silent_items, 1u)
         << "the case needs an item the live ECU leaves unanswered";
-    /* The start's probe heard nothing (off in this binary): the engine
-     * ECU stands in, and the other module is closed with nothing picked,
-     * so its silence is never asked */
     ecuio_channel_support_t module{};
     ASSERT_EQ(ecuio_session_get_channel_support(car.s, 1, &module), ECUIO_OK);
     EXPECT_NE(module.flags & ECUIO_SUPPORT_CLOSED, 0u);
@@ -293,8 +254,6 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(car.state(&episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u);
 
-    /* The adapter fails and reads again: the recovery asks every
-     * unanswered item again, the live ECU's too, and none is answered */
     ASSERT_TRUE(goes_quiet(writes_now, 200, 5000));
     const unsigned long before = writes_now();
     {
@@ -303,9 +262,6 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
             state_reaches(car.s, ECUIO_ERR_TRANSPORT_HARD_FAILURE, 5000));
     }
     ASSERT_TRUE(state_reaches(car.s, ECUIO_OK, 10000));
-    /* OK until the writes have stopped for 2 s. The check keeps its 5 s
-     * here: one falling due before the failure ends would ask the engine
-     * ECU a request it is silent on */
     unsigned long last = writes_now();
     auto since = std::chrono::steady_clock::now();
     const auto give_up = since + std::chrono::milliseconds(20000);
@@ -327,14 +283,6 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(episodes, 1u) << "the adapter's failure, and nothing since";
 }
 
-/* A vehicle that answers none of it (its ignition off) isn't
- * responding, and the link says so for as long as nothing answers: an
- * idle pass never turns that into OK. While it is down the worker
- * writes one request an interval (here kCheckMs) to the module standing
- * in for the silent start's probe (the first: the car asks no PID 0C),
- * the first a whole interval after the items settled. The first
- * answered (a refusal is an answer) ends the timeout, the identification
- * is read after all, and the checks end. */
 TEST_F(J2534AdoptionTest,
        AnUnpickedSessionOnASilentVehicleChecksItAndFindsItAwake)
 {
@@ -352,13 +300,10 @@ TEST_F(J2534AdoptionTest,
         ECUIO_ERR_VEHICLE_TIMEOUT, "the timeout ended with nothing answered"));
     const auto settled_at = std::chrono::steady_clock::now();
     EXPECT_GT(writes_now(), 0u);
-    /* The page keeps its first writes: count the checks from here. Its
-     * reset clears the knob with them. */
     fake_control::reset(fake_page());
     ASSERT_TRUE(
         fake_control::set(fake_page(), "ECUIO_FAKE_ABSENT_ECU", kEveryEcu));
 
-    /* The first check, an interval on, and the timeout through it */
     const auto first_by = settled_at + std::chrono::milliseconds(8000);
     while (writes_now() == 0) {
         ASSERT_EQ(car.state(), ECUIO_ERR_VEHICLE_TIMEOUT)
@@ -369,8 +314,6 @@ TEST_F(J2534AdoptionTest,
     }
     const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - settled_at);
-    /* Half an interval is the bound: this thread may read the clock
-     * late; PickOnlyTest pins the interval to the microsecond */
     EXPECT_GE(waited.count(), kCheckMs / 2)
         << "nothing is asked again before an interval has passed";
     ASSERT_NO_FATAL_FAILURE(expect_request(0, 7u, 0x7E0, 0x22, 0x10, 0x00))
@@ -381,9 +324,6 @@ TEST_F(J2534AdoptionTest,
         << "its silence changes nothing";
     EXPECT_EQ(cap.count.load(), 0);
 
-    /* The ignition on: the next check, the engine ECU's next row, is
-     * answered, refused; 0x7E9 answers the car's first DID but stays
-     * closed with nothing picked */
     KnobGuard module("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
     ASSERT_TRUE(
         fake_control::set(fake_page(), "ECUIO_FAKE_ABSENT_ECU", nullptr));
@@ -391,14 +331,11 @@ TEST_F(J2534AdoptionTest,
         << "no check found the vehicle awake";
     ASSERT_NO_FATAL_FAILURE(expect_request(1, 7u, 0x7E0, 0x22, 0x10, 0x01))
         << "the engine ECU's again";
-    /* Its reply is a frame like any, the first this session got */
     ASSERT_GE(cap.count.load(), 1);
     EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
     const unsigned char answer[3] = {0x7F, 0x22, 0x31};
     ASSERT_EQ(cap.payload_lens[0], 3u);
     EXPECT_EQ(memcmp(cap.payloads[0], answer, 3), 0);
-    /* The recovery: what went unanswered is asked again, and the engine
-     * ECU's VIN is in */
     ASSERT_TRUE(wait_for(
         [&] {
             ecuio_channel_identity_t id{};
@@ -408,7 +345,6 @@ TEST_F(J2534AdoptionTest,
         },
         10000))
         << "the identification was never read";
-    /* Longer than an interval with no write: the checks ended */
     EXPECT_TRUE(goes_quiet(writes_now, kCheckMs * 3 / 2, 10000))
         << "with the link OK nothing is asked";
     uint32_t episodes = 0;
@@ -416,9 +352,6 @@ TEST_F(J2534AdoptionTest,
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
 }
 
-/* ADR-0051's appendix of 2026-11-10: a focus on obd2's computed Boost alone
- * asks its inputs, MAP and baro, and nothing else, and Boost computes from
- * the fake ECU's 35 kPa and 101 kPa */
 TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
 {
     ecuio_session_t* session = open_raw_obd2();
@@ -460,9 +393,6 @@ TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
     EXPECT_EQ(seen.last.load(), 35.0 - 101.0);
 }
 
-/* ADR-0056 section 4 through the fake's write stamps: two picks with a
- * minimum time of 200 ms, the sweeps at least that far apart at their
- * median and each sweep's two requests together */
 TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)
 {
     ecuio_session_t* session = open_raw_obd2();
@@ -500,10 +430,6 @@ TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)
     ecuio_session_destroy(session);
 }
 
-/* ?poll=0x0C asks that one request, so a focus on 0x0D alone would
- * leave the session nothing to ask: it's refused, before start and
- * while running, and the session goes on asking 0x0C; a focus on 0x0C
- * is taken. A closed session refuses any focus. */
 TEST_F(J2534AdoptionTest, AFocusUnderPollIsJudgedByThePolledPid)
 {
     char uri[700];

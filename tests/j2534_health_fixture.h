@@ -1,8 +1,3 @@
-// File/layer: tests/j2534_health_fixture.h | GTest, HARNESS tier
-// Testing: the fixture of J2534HealthTest (test_j2534_health)
-//
-// A named namespace, so every file of the suite shares one fixture type
-// (gtest refuses two for one suite).
 
 #ifndef ECUIO_TESTS_J2534_HEALTH_FIXTURE_H
 #define ECUIO_TESTS_J2534_HEALTH_FIXTURE_H
@@ -20,13 +15,11 @@
 #include "j2534_backend_fixture.h"
 
 namespace j2534_health {
-
 inline void count_cb(const ecuio_frame_t* /*frame*/, void* user_data)
 {
     static_cast<std::atomic<int>*>(user_data)->fetch_add(1);
 }
 
-/* Read the payloads only after the session is closed */
 struct Delivery {
     std::atomic<int> count{0};
     uint8_t payloads[16][8] = {};
@@ -45,9 +38,6 @@ inline void delivery_cb(const ecuio_frame_t* frame, void* user_data)
     }
 }
 
-/* The session and its frame count are members, and TearDown closes the
- * session first, so a failed ASSERT can't leave the worker counting
- * into a destroyed local. */
 class J2534HealthTest : public j2534_backends::BackendTest {
 protected:
     ecuio_session_t* session = nullptr;
@@ -69,8 +59,6 @@ protected:
         BackendTest::TearDown();
     }
 
-    /* Creates and starts the session on the fake with the given
-     * query, counting its frames, and checks the backend it runs on. */
     void start_session(const char* query)
     {
         const std::string u = uri(query);
@@ -84,16 +72,12 @@ protected:
         ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     }
 
-    /* Waits up to budget_ms for at least n frames. */
     bool wait_for_frames(int n, int budget_ms)
     {
         return j2534_backends::wait_for([&] { return frames.load() >= n; },
                                         budget_ms);
     }
 
-    /* Waits up to budget_ms for the worker to make n more reads of the
-     * fake than it has made now: the first of them may have begun before
-     * what the caller just changed, so n = 2 is one that began after. */
     bool after_reads(uint32_t n, int budget_ms)
     {
         const uint32_t base = fake_control::reads(page);
@@ -102,7 +86,6 @@ protected:
             2);
     }
 
-    /* How long closing the session takes, in ms */
     int64_t close_ms()
     {
         const auto t0 = std::chrono::steady_clock::now();
@@ -112,7 +95,6 @@ protected:
             .count();
     }
 
-    /* Closes the session, so what it delivered can be read. */
     void close_session()
     {
         EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);

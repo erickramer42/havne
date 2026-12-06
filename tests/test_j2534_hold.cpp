@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_hold.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h: the J2534 worker's
-//          hold for Known Issue #42, against a bus of modules answering
-//          with the time passed in)
 
 #include "j2534_hold_support.h"
 
@@ -10,9 +6,6 @@
 using namespace j2534_hold_test;
 
 namespace {
-
-/* Whether exchange a, a segmented one, overlaps any other channel's
- * exchange on the bus */
 bool overlaps_another(const std::vector<Exchange>& xs, size_t a)
 {
     for (size_t i = 0; i < xs.size(); ++i) {
@@ -24,8 +17,6 @@ bool overlaps_another(const std::vector<Exchange>& xs, size_t a)
     return false;
 }
 
-/* Each channel's writes against a pass with no hold: the same requests in
- * the same order, as far as the shorter run goes, and at least min each */
 void expect_dues_order(const Bus& held, const Bus& plain, size_t min)
 {
     for (uint32_t c = 0; c < held.e.chan_count; ++c) {
@@ -39,9 +30,6 @@ void expect_dues_order(const Bus& held, const Bus& plain, size_t min)
     }
 }
 
-/* A Service 01 ECU at J1979's lengths, every bitmap listing every PID and
- * the next, packs answered whole; a DID's answer two bytes; any other
- * service refused */
 Bytes obd2_ecu(const ecuio_request& q)
 {
     if (q.bytes[0] == 0x22) {
@@ -219,10 +207,6 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
     }
 }
 
-/* A request in a pending wait (7F 22 78: 5.05 s) holds no one. Under
- * ?session=03 the other channel goes on asking and keeps its session;
- * waiting out the pending reply would stop its data for 5 s and lapse its
- * session past S3 */
 TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
 {
     Bus b;
@@ -266,8 +250,6 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
     EXPECT_EQ(b.e.chans[1].session_lost, 0u);
 }
 
-/* Two channels, channel 0's segmented row out at 0 and channel 1's row
- * due beside it */
 void segmented_out(ecuio_request_engine& e)
 {
     ASSERT_NO_FATAL_FAILURE(two_rows(e));
@@ -276,10 +258,6 @@ void segmented_out(ecuio_request_engine& e)
     ecuio_engine_sent(&e, 0, 0, true, 0);
 }
 
-/* A pass counts each channel's waits run out in a row; a channel is silent
- * from the second, but for the request after every eighth, and holds no
- * one then; a frame from it, or the link's recovery (the rescan's
- * identification asked again on every channel), ends the run */
 TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
 {
     ecuio_request_engine e;
@@ -301,8 +279,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
         EXPECT_EQ(j2534_hold_silent(hold, &e, 0), m >= 2 && m != 8 && m != 16)
             << m << " in a row";
     }
-    /* a quiet module's first four steps are probes; from the fifth, its
-     * 5 s cap, it is silent again */
     hold.misses[0] = 3;
     e.chans[0].quiet = true;
     for (uint32_t asks = 0; asks <= ECUIO_ENGINE_QUIET_STEP_COUNT; ++asks) {
@@ -334,9 +310,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
     }
 }
 
-/* Off, the pass is the plain one to the link's counters: channel 0's
- * write fails before channel 1's wait is ended, so the latch keeps that
- * timeout from counting. On, every wait is ended first, so it counts. */
 TEST(J2534HoldTest, OffThePassIsThePlainOneToTheLinksCounts)
 {
     struct Run {
@@ -387,9 +360,6 @@ TEST(J2534HoldTest, OffThePassIsThePlainOneToTheLinksCounts)
     EXPECT_TRUE(plain.h.write_failed);
 }
 
-/* A held channel, or one whose chosen request waits, waits on another's
- * reply: the worker's next event is that reply's wait, not the held
- * channel's floor (a read of 1 ms over and over) */
 TEST(J2534HoldTest, HeldAndChosenChannelsWaitOnTheOthersReply)
 {
     ecuio_request_engine e;
@@ -528,4 +498,3 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         EXPECT_GT(ones, 25u);
     }
 }
-

@@ -1,6 +1,3 @@
-// File/layer: tests/test_j2534_connect.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ConnectTest, J2534SurrogateConnectTest
-//          (test_j2534_connect)
 
 #include <gtest/gtest.h>
 
@@ -29,22 +26,15 @@
 #include <tlhelp32.h>
 
 namespace {
-
 using j2534_backends::EnvSwap;
 
-/* The allocation the out-of-memory case's create runs short at, 0 between
- * creates: one still set at TearDown threw past the test body */
 unsigned long oom_create_at = 0;
 
 class J2534ConnectTest : public j2534_backends::BackendTest {
 protected:
     ecuio_session_t* session = nullptr;
-    /* The out-of-memory case's OwnTemp, freed in TearDown: a throw past
-     * the test body may skip its frame's destructors */
     std::shared_ptr<void> own_temp;
 
-    /* The cross-arch run's surrogate hosts the Win32 tree's fake; every
-     * other case loads this tree's. */
     uint32_t fake_arch() const
     {
         const char* cross = std::getenv("ECUIO_FAKE_DLL");
@@ -146,10 +136,6 @@ TEST_F(J2534ConnectTest, RefusedCallsNameTheirCause)
     }
 }
 
-/* A DLL that isn't there, or a file that isn't a DLL, is refused by the
- * sniff with no spawn (ADR-0025); a PE for another machine goes to the
- * x64 surrogate, whose load refuses it (exit 4), as the app's own
- * process would. A path that isn't UTF-8 never reaches a load. */
 TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
 {
     {
@@ -160,8 +146,6 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "couldn't open the DLL (Windows error 3)");
 
-        /* Text; an MS-DOS header with no PE header behind it: no PE, so
-         * no spawn. A PE header for an ARM64 image: the child's load. */
         std::string text = "not a DLL";
         std::string mz_only(64, '\0');
         mz_only[0] = 'M';
@@ -262,8 +246,6 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
     }
 }
 
-/* What a default session runs on: the obd2 profile's channel at the
- * ISO 15765 default, and the fake's battery and version readings. */
 TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
 {
     ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session), ECUIO_OK);
@@ -294,7 +276,6 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     }
 }
 
-/* The URI's baud and channel, and the 29-bit flag its IDs need. */
 TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
 {
     ASSERT_EQ(ecuio_session_create(
@@ -310,11 +291,6 @@ TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
     EXPECT_STREQ(info.profile, "raw");
 }
 
-/* Below the connect path, the loader seam's helpers (ADR-0018, appendix
- * of 2026-10-23), called directly: a NULL pointer, a length or shape
- * refused before any vendor call, an ioctl outside the whitelist and a
- * vendor's refusal each have their own code, the same on both
- * backends. */
 TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
 {
     struct HandleGuard {
@@ -329,7 +305,6 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     unsigned long ch = 0;
     ASSERT_EQ(ecuio_j2534_connect_channel(h, 0, 0, &ch), ECUIO_OK);
 
-    /* Refused before the vendor: no write reaches the fake. */
     const uint8_t req[6] = {0x00, 0x00, 0x07, 0xE0, 0x01, 0x0C};
     bool got = false;
     EXPECT_EQ(ecuio_j2534_connect_channel(h, 0, 0, nullptr),
@@ -408,7 +383,6 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     EXPECT_EQ(filter(ECUIO_PT_PASS_FILTER, nullptr, 4, nullptr, 0),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* The vendor's refusals. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));
     EXPECT_EQ(ecuio_j2534_write_frame(h, ch, req, 6, 0, 0, &written),
               ECUIO_ERR_VENDOR_REFUSED);
@@ -431,13 +405,8 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     EXPECT_EQ(ecuio_j2534_disconnect_channel(h, ch), ECUIO_OK);
 }
 
-/* ---- Out of memory in create (tests.md's out-of-memory loops) ---- */
-
 namespace fs = std::filesystem;
 
-/* The surrogates this process has running: the leak check. Another test
- * process's children have another parent. A child closed a moment ago
- * may still be listed, so it waits up to 10 s for none. */
 unsigned surrogate_children()
 {
     static const wchar_t kName[] = L"ecuio-j2534-surrogate";
@@ -468,9 +437,6 @@ unsigned surrogate_children()
     }
 }
 
-/* TMP and TEMP (GetTempPathW reads TMP first) name a folder of the case's
- * own while it lives: the session logs go there, and the folder's names
- * decide the prune's allocations. */
 class OwnTemp {
 public:
     OwnTemp()
@@ -505,9 +471,6 @@ public:
     OwnTemp(const OwnTemp&) = delete;
     OwnTemp& operator=(const OwnTemp&) = delete;
 
-    /* SUR_LOG_KEEP + 1 of the names a concurrent session's log takes, so
-     * each prune holds them all and deletes one: the one it took is put
-     * back before the next try */
     void top_up() const
     {
         for (size_t i = 0; i <= SUR_LOG_KEEP; ++i) {
@@ -538,7 +501,6 @@ struct CreateLoop {
     unsigned long refused_after_spawn = 0;
 };
 
-/* An OK session holds every module, and the last one's report */
 void expect_whole(ecuio_session_t* s, uint32_t modules, unsigned long n)
 {
     ecuio_session_info_t info{};
@@ -554,16 +516,12 @@ void expect_whole(ecuio_session_t* s, uint32_t modules, unsigned long n)
     EXPECT_EQ(support.rx_id, last.rx_id) << "at " << n;
 }
 
-/* Create with its nth allocation failed: answered, nothing thrown, and the
- * child it spawned shut down and gone */
 void one_try(const std::string& uri, unsigned long n, uint32_t modules,
              const OwnTemp& temp, fake_control::Page* page, CreateLoop* c)
 {
     ASSERT_NO_FATAL_FAILURE(temp.top_up());
     fake_control::reset(page);
     ecuio_session_t* s = nullptr;
-    /* MSVC lets a throw out of the C call pass any catch here (/EHsc), so
-     * the fixture's TearDown names the allocation */
     oom_create_at = n;
     new_counter::fail_new(n);
     const ecuio_status_t rc = ecuio_session_create(uri.c_str(), &s);
@@ -590,7 +548,6 @@ void one_try(const std::string& uri, unsigned long n, uint32_t modules,
         << "at " << n << ": a surrogate outlived its create";
 }
 
-/* Every allocation of one URI's create in turn */
 void create_loop(const std::string& uri, const OwnTemp& temp,
                  fake_control::Page* page, uint32_t modules, CreateLoop* c)
 {
@@ -603,8 +560,6 @@ void create_loop(const std::string& uri, const OwnTemp& temp,
     ASSERT_NO_FATAL_FAILURE(expect_whole(s, modules, 0));
     ecuio_session_destroy(s);
     ASSERT_GT(c->news, 5u);
-    /* Windows makes a thread-pool wait handle at a process's second session
-     * and keeps it, so the count starts after a second create */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     ecuio_session_destroy(s);
     ASSERT_EQ(surrogate_children(), 0u);
@@ -615,11 +570,6 @@ void create_loop(const std::string& uri, const OwnTemp& temp,
     EXPECT_EQ(open_handles(), handles) << "a refused create left a handle open";
 }
 
-/* Out of memory at each of create's allocations in turn, for obd2's
- * default (the probe, identification, diagnostics, the timing table) and
- * a session of six modules with a DID scan: OK or OUT_OF_MEMORY, nothing
- * thrown, an OK session whole, and no surrogate or handle left. Only the
- * tries failing at or past the spawn start a child. */
 TEST_F(J2534ConnectTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {
     own_temp = std::make_shared<OwnTemp>();
@@ -650,8 +600,6 @@ TEST_F(J2534ConnectTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     }
 }
 
-/* The surrogate's own failures: the x64 fake in the x64 surrogate, or
- * the cross-arch run's x86 fake in the x86 one. */
 class J2534SurrogateConnectTest : public ::testing::Test {
 protected:
     std::string dll;
@@ -667,8 +615,6 @@ protected:
     std::string uri() const { return "j2534://" + dll; }
 };
 
-/* Each architecture's surrogate is found by its own name and variable,
- * and a missing one fails the session: nothing loads in this process. */
 TEST_F(J2534SurrogateConnectTest, MissingSurrogateExeIsASurrogateFailure)
 {
     const char* name = x86 ? "ecuio-j2534-surrogate.exe"

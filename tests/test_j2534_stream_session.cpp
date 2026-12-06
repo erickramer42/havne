@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_session.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,9 +5,6 @@
 #ifdef _WIN32
 
 namespace {
-
-/* A module that refuses 10 03 (7F 10 12) is read in the default session
- * and gets no 10 01 at the close; the engine ECU's D200 reads too */
 TEST_F(J2534AdoptionTest, AModuleThatRefusesTheSessionIsReadInTheDefaultOne)
 {
     KnobGuard module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
@@ -67,11 +62,6 @@ TEST_F(J2534AdoptionTest, AModuleThatRefusesTheSessionIsReadInTheDefaultOne)
     EXPECT_EQ(left_module, 0) << "no 10 01 to a module outside the session";
 }
 
-/* Identification (ADR-0021): with the set's requests, the channel asks
- * the list once, taking turns with the rotation, and the report carries
- * what the fake's ECU said it is: its FAKE VIN, CALID, CVN and name, the
- * text DIDs it knows, and the two DIDs it refuses. ?probe=0 keeps the
- * walk out of the write order. */
 TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
 {
     char uri[700];
@@ -100,7 +90,6 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
     EXPECT_EQ(id.items, ECUIO_IDENT_COUNT);
     EXPECT_EQ(id.generation, ECUIO_IDENT_COUNT);
 
-    /* The rotation's first request, then the first item, and so on. */
     expect_write(0, 0x01, 0x04);
     expect_write(1, 0x09, 0x02);
     expect_write(2, 0x01, 0x0C);
@@ -127,8 +116,6 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
         }
     }
 
-    /* Asked once: among the writes the fake recorded, 09 02 appears once,
-     * and the refusals dropped nothing from the rotation. */
     unsigned long wc = 0;
     get_write_count(&wc);
     unsigned vin_asks = 0;
@@ -145,11 +132,6 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
     ecuio_session_destroy(session);
 }
 
-/* Diagnostics (ADR-0037) take their turns with the rotation, the code
- * lists as one-byte requests, and fill the report with the fake ECU's
- * answers: its codes (the stored list a First Frame on ISO-TP), every
- * monitor and the freeze frame's own values. Identification off, so
- * the list starts at the second write. */
 TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
 {
     char uri[700];
@@ -181,9 +163,6 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
     EXPECT_EQ(d.generation, fake_diagnostics::kItems) << "one per item settled";
     fake_diagnostics::expect_report(d);
 
-    /* The rotation's first request, then readiness, then the rotation
-     * and this drive cycle's (PID 41), then each code list, a service
-     * byte alone, the rotation between each */
     expect_write(0, 0x01, 0x04);
     expect_write(1, 0x01, 0x01);
     expect_write(2, 0x01, 0x0C);
@@ -198,10 +177,6 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
     ecuio_session_destroy(session);
 }
 
-/* Read again (ecuio_session_read_diagnostics) asks the whole list once
- * more after the first read settles: the report starts over, moves its
- * generation on, and fills again. After close the call is refused and
- * the report keeps its last update. */
 TEST_F(J2534AdoptionTest, ReadAgainAsksTheListOnceMore)
 {
     char uri[700];

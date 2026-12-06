@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_requests.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest, J2534StreamTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,7 +5,6 @@
 #ifdef _WIN32
 
 namespace {
-
 TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
 {
     char uri[700];
@@ -29,12 +26,8 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     unsigned long wc = 0;
     get_write_count(&wc);
 
-    /* Time-driven producer: assert the floor, not an exact count. */
     EXPECT_GE(received, 3);
     EXPECT_GE(wc, 3u);
-    /* Every echo is CAUSED by a write, and the next request waits for
-     * the reply, so writes >= received with at most a couple in flight.
-     * A runaway write loop blows this delta up. */
     if (wc >= static_cast<unsigned long>(received)) {
         EXPECT_LE(wc - static_cast<unsigned long>(received), 2u);
     } else {
@@ -42,7 +35,6 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
                       << received << " > " << wc;
     }
 
-    /* ---- TX framing: 6 wire bytes, adapter-framed logical request ---- */
     const Sent w = write_at(0);
     expect_request(0, 6u, 0x7E0, 0x01, 0x0C); /* Mode 01, PID, no PCI */
     EXPECT_EQ(w.b[0] | w.b[1], 0x00u);
@@ -59,16 +51,11 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     ecuio_session_destroy(session);
 }
 
-/* COUPLING RULE: ?poll= needs a channel to receive on. Under raw the
- * profile declares none, so this is rejected: at ATTACH, not at
- * parse, because the rule consults the profile's channels, which
- * parse_query can't see. Still before any DLL load. */
 TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
 {
     ecuio_session_t* session = nullptr;
     char uri[700];
 
-    /* A passive profile that declares no channel, with ?poll= */
     static ecuio_signal_def_t plain[1];
     plain[0] = ecuio_signal_def_t{};
     plain[0].id = 1;
@@ -88,7 +75,6 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
     EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
     EXPECT_EQ(session, nullptr);
 
-    /* The same rule for a profile whose own requests have no channel. */
     static const uint8_t kPids[] = {0x0C};
     static ecuio_signal_def_t defs[1];
     static ecuio_signal_set_t set;
@@ -107,12 +93,6 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
     EXPECT_EQ(session, nullptr);
 }
 
-/* PASSIVE RECEIVE: ?profile=raw&filter=0x7E8 without ?poll=, filter
- * registers, no writes generated, frames still stripped and stamped. */
-/* Raw with no ?filter= listens on the default profile's channel, the
- * engine ECU (ADR-0013's appendix of 2026-10-26): its filter is 0x7E8,
- * a reply on 0x7E8 arrives stripped and stamped, a frame for another ID
- * doesn't, and ?poll= alone asks the engine ECU, on 0x7E0 */
 TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
 {
     char uri[700];
@@ -157,11 +137,6 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
     ecuio_session_destroy(session);
     expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
 }
-
-// ---------------------------------------------------------------------------
-// ADR-0013: j2534 profile selection (obd2 is the default; the
-// ?profile= override rides the strict grammar through parse_query)
-// ---------------------------------------------------------------------------
 
 TEST(J2534StreamTest, DefaultProfileIsObd2)
 {

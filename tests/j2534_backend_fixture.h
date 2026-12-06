@@ -1,14 +1,3 @@
-// File/layer: tests/j2534_backend_fixture.h | GTest, HARNESS tier
-// Testing: the base of J2534HealthTest (test_j2534_health) and
-//          J2534ConnectTest (test_j2534_connect)
-//
-// Every session runs in a surrogate (ADR-0025): in this tree the x64
-// fake in the x64 surrogate beside the test; with ECUIO_FAKE_DLL set
-// (the cross-arch run), the Win32 tree's fake in the x86 surrogate
-// that ECUIO_SURROGATE_EXE names. Knobs go through the fake's control
-// page (fake_control.h), the one channel that reaches the child's
-// instance mid-session; the page also shows which process opened the
-// fake, so each case checks it ran in the surrogate.
 
 #ifndef ECUIO_TESTS_J2534_BACKEND_FIXTURE_H
 #define ECUIO_TESTS_J2534_BACKEND_FIXTURE_H
@@ -31,8 +20,6 @@
 #include "test_paths.h"
 
 namespace j2534_backends {
-
-/* Polls done() every step_ms until it holds or ms pass */
 template <typename Done> bool wait_for(Done done, int ms, int step_ms = 5)
 {
     const auto until =
@@ -46,8 +33,6 @@ template <typename Done> bool wait_for(Done done, int ms, int step_ms = 5)
     return true;
 }
 
-/* Replaces a variable for one scope and puts the previous value back:
- * the cross-arch run sets ECUIO_SURROGATE_EXE itself. */
 struct EnvSwap {
     const char* name;
     bool had = false;
@@ -79,7 +64,6 @@ protected:
                                                      : FAKE_J2534_DLL_PATH;
     }
 
-    /* A derived TearDown closes its sessions first, then calls this. */
     void TearDown() override
     {
         if (page != nullptr) {
@@ -97,8 +81,6 @@ protected:
         return "j2534://" + dll + query;
     }
 
-    /* The fake publishes the process that opened it: a surrogate's,
-     * never this one. */
     void expect_opened_in_the_surrogate() const
     {
         const unsigned long opener = fake_control::opener_pid(page);

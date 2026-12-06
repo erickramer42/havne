@@ -1,13 +1,3 @@
-// File/layer: tests/test_j2534_talk.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534TalkTest (test_j2534_health); Cross-arch
-//
-// A talk through a J2534 session (ADR-0066 section 2.4), handed over by
-// the test seam (ecuio_session_test_talk): a request longer than a frame
-// goes to the adapter whole, in one write on the ECU's physical ID, and
-// the adapter segments it; between a seed and its key the session writes
-// nothing. Every session runs in a surrogate (j2534_backend_fixture.h),
-// so the request also crosses the pipe, and the fake DLL's engine ECU
-// answers 27 as the simulated ECU does, strict under its knob.
 
 #include <gtest/gtest.h>
 
@@ -28,10 +18,8 @@
 #include "sim_security.h"
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
-/* The seam's numbers (internal.h) */
 constexpr int kPlain = 0;
 constexpr int kSeed = 1;
 constexpr int kKey = 2;
@@ -41,7 +29,6 @@ constexpr int kRefusedOffer = 3;
 constexpr int kAnswered = 1;
 constexpr int kUnsent = 4;
 
-/* The whole messages the session delivered from the engine ECU */
 struct Replies {
     std::mutex mutex;
     std::vector<Bytes> got;
@@ -67,7 +54,6 @@ struct Replies {
         return false;
     }
 
-    /* What came, one message per line, for a failure's message */
     std::string text()
     {
         const std::lock_guard<std::mutex> lock(mutex);
@@ -100,7 +86,6 @@ Bytes key_for(uint8_t level)
     return req;
 }
 
-/* A level's seed as the ECU answers it */
 Bytes seed_of(uint8_t level)
 {
     const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
@@ -109,7 +94,6 @@ Bytes seed_of(uint8_t level)
     return reply;
 }
 
-/* A request of 18 bytes that is no key */
 Bytes long_read()
 {
     Bytes pdu = {0x2C, 0x01};
@@ -119,17 +103,12 @@ Bytes long_read()
     return pdu;
 }
 
-/* A plain talk the engine ECU answers in one frame, in any session: a
- * guest's read (core's own 10 03 and 3E 00 are no talk) */
 const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
 const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
 
-/* ?gap=150 spaces the requests, so the page's first 16 writes hold the
- * whole exchange; the session's own reads are one DID */
 const char* const kQuery =
     "?profile=uds-generic&did=1E1C&session=03&identify=0&diagnose=0&gap=150";
-/* and tester present after half a second with nothing sent */
 const char* const kKeepAlive =
     "?profile=uds-generic&did=1E1C&session=03&keepalive_ms=500&identify=0"
     "&diagnose=0&gap=150";
@@ -162,15 +141,12 @@ protected:
         ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     }
 
-    /* A session whose engine ECU wants its key straight after its seed */
     void start_strict(const char* query)
     {
         ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_SECURITY_STRICT", "1"));
         ASSERT_NO_FATAL_FAILURE(start_session(query));
     }
 
-    /* Hands the session a talk for the engine ECU and waits for its
-     * result */
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000, int budget_ms = 8000)
     {
@@ -194,7 +170,6 @@ protected:
                                         budget_ms);
     }
 
-    /* The session's link state, once it is want or the budget is spent */
     int32_t state_after_waiting_for(int32_t want, int budget_ms)
     {
         int32_t state = 0;
@@ -208,8 +183,6 @@ protected:
         return state;
     }
 
-    /* The page's kept writes whose request (after the 4-byte ID) starts
-     * with head */
     std::vector<fake_control::Write> writes_of(const Bytes& head)
     {
         std::vector<fake_control::Write> out;
@@ -223,8 +196,6 @@ protected:
         return out;
     }
 
-    /* Where the first kept write whose request starts with head stands,
-     * -1 for nowhere; *w is that write */
     int write_index(const Bytes& head, fake_control::Write* w)
     {
         for (uint32_t i = 0; fake_control::recorded_write(page, i, w); ++i) {
@@ -236,7 +207,6 @@ protected:
         return -1;
     }
 
-    /* The page's kept writes, one per line, for a failure's message */
     std::string writes_text()
     {
         std::string out = "\n";
@@ -277,8 +247,6 @@ TEST_F(J2534TalkTest, ASeedAndItsEighteenByteKeyUnlockEachInOneWrite)
     EXPECT_TRUE(wait_for_reply(kGatedData))
         << "the gated DID answers once unlocked" << replies.text();
 
-    /* What the adapter was handed: the key whole, once, on the ECU's
-     * physical ID, padded as every request; the seed's request likewise */
     const std::vector<fake_control::Write> keys = writes_of({0x27, 0x04});
     ASSERT_EQ(keys.size(), 1u) << "a key goes out once" << writes_text();
     EXPECT_EQ(keys[0].size, 4u + 18u);
@@ -297,9 +265,6 @@ TEST_F(J2534TalkTest, ASeedAndItsEighteenByteKeyUnlockEachInOneWrite)
     EXPECT_EQ(state, ECUIO_OK);
 }
 
-/* The key comes 2.5 s after its seed, with tester present due after half
- * a second and the session's read every 150 ms: the adapter is handed
- * nothing in between, and the strict ECU unlocks. */
 TEST_F(J2534TalkTest, NothingIsWrittenBetweenASeedAndItsKey)
 {
     ASSERT_NO_FATAL_FAILURE(start_strict(kKeepAlive));
@@ -324,9 +289,6 @@ TEST_F(J2534TalkTest, NothingIsWrittenBetweenASeedAndItsKey)
     EXPECT_GE(sent_key.us - seed.us, 2400000u);
 }
 
-/* A key offered after its seed's window is refused at the door, and what
- * the session writes next is the channel's row, held back meanwhile and
- * standing in for tester present. */
 TEST_F(J2534TalkTest, AKeyAfterItsWindowIsRefusedAndItsRowFollows)
 {
     ASSERT_NO_FATAL_FAILURE(start_strict(kKeepAlive));
@@ -351,9 +313,6 @@ TEST_F(J2534TalkTest, AKeyAfterItsWindowIsRefusedAndItsRowFollows)
     EXPECT_TRUE(writes_of({0x27, 0x02}).empty()) << writes_text();
 }
 
-/* While the link isn't OK no window stands: a key offered across an
- * adapter's failure is refused. A second module keeps the session
- * reading through the window, so the failed read is seen. */
 TEST_F(J2534TalkTest, AnAdaptersFailureEndsTheWindow)
 {
     ASSERT_NO_FATAL_FAILURE(
@@ -373,9 +332,6 @@ TEST_F(J2534TalkTest, AnAdaptersFailureEndsTheWindow)
     EXPECT_EQ(state_after_waiting_for(ECUIO_OK, 10000), ECUIO_OK);
 }
 
-/* A session whose requests go to the functional address (?txid=0x7DF):
- * attach marks the channel, so it takes no seed and no talk longer than
- * a frame. */
 TEST_F(J2534TalkTest, AFunctionalChannelTakesNoSeedAndNoLongTalk)
 {
     ASSERT_NO_FATAL_FAILURE(
@@ -401,8 +357,6 @@ TEST_F(J2534TalkTest, AFunctionalChannelTakesNoSeedAndNoLongTalk)
 TEST_F(J2534TalkTest, TheLongestTalkCrossesThePipeWhole)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
-    /* 60 bytes: with the ID, the 64 one write holds. The engine ECU
-     * refuses the DID; the request is what the case reads */
     Bytes pdu(60, 0x00);
     pdu[0] = 0x22;
     for (size_t i = 1; i < pdu.size(); ++i) {
@@ -416,8 +370,6 @@ TEST_F(J2534TalkTest, TheLongestTalkCrossesThePipeWhole)
     ASSERT_EQ(sent.size(), 1u);
     EXPECT_EQ(sent[0].size, 64u);
     EXPECT_EQ(memcmp(sent[0].data + 4, pdu.data(), pdu.size()), 0);
-    /* and one byte more, or a kind there is none of, never leaves the
-     * caller */
     pdu.push_back(0x00);
     EXPECT_EQ(ecuio_session_test_talk(session, 0, pdu.data(), 61, 3, kPlain, 0),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -431,7 +383,6 @@ TEST_F(J2534TalkTest, NothingOutsideTheCeilingIsWritten)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
     Ended e;
-    /* the last two: a 27 that is no seed, and a key with no window */
     for (const Bytes& pdu :
          {Bytes{0x2E, 0xF1, 0x90, 0x00}, Bytes{0x10, 0x02}, Bytes{0x31, 0x01},
           Bytes{0x27, 0x81}, Bytes{0x14, 0xFF, 0xFF, 0xFF},
@@ -466,7 +417,6 @@ TEST_F(J2534TalkTest, AWriteTheAdapterRefusesSettlesItUnsentAndItIsNotSentAgain)
     EXPECT_EQ(e.offer, kTaken);
     EXPECT_EQ(e.end, kUnsent);
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", nullptr));
-    /* Writes go again: the session's own requests do, the talk doesn't */
     ASSERT_TRUE(talk(kRead, 3, kPlain, &e, 0, 15000));
     EXPECT_EQ(e.end, kAnswered);
     EXPECT_TRUE(writes_of({0x2C, 0x01}).empty())
