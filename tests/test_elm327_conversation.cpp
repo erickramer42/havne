@@ -8,7 +8,6 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
-#include "sha256.h"       /* core/src */
 #include "sim_security.h" /* core/src */
 #include "test_elm327_support.h"
 
@@ -161,6 +160,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
         EXPECT_EQ(c.state, ECUIO_CONVERSATION_ENDED);
     }
     std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
     const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
     uint8_t key[16] = {};
     ecuio_sim_security_key(l->seed, l->bytes, key);
@@ -176,12 +176,10 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_spaced), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_bare), std::string::npos) << log;
-    EXPECT_NE(log.find("> 2702 (4 bytes cut, SHA-256 " +
-                       ecuio_sha256::hex_of(key, l->bytes) + ")"),
-              std::string::npos)
-        << log;
+    EXPECT_NE(log.find("> 2702 (4 bytes cut)"), std::string::npos) << log;
     EXPECT_NE(log.find("< (a security access's line, cut: "), std::string::npos)
         << log;
+    EXPECT_EQ(log.find("SHA-256"), std::string::npos) << log;
 }
 
 static void a_key_stays_cut_in_the_log(bool unwritten)
@@ -241,12 +239,12 @@ static void a_key_stays_cut_in_the_log(bool unwritten)
         k.unwritten_on = nullptr;
     });
     std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
     const std::string log = logs.only_log();
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
-    const size_t echo = log.find("> 2702 (4 bytes cut, SHA-256 ");
+    const size_t echo = log.find("> 2702 (4 bytes cut)");
     ASSERT_NE(echo, std::string::npos) << log;
-    EXPECT_NE(log.find("2702 (4 bytes cut, SHA-256 ", echo + 1),
-              std::string::npos)
+    EXPECT_NE(log.find("2702 (4 bytes cut)", echo + 1), std::string::npos)
         << "the timeout's or the failed write's line doesn't name the key "
            "cut:\n"
         << log;

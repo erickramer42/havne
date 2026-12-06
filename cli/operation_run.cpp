@@ -246,9 +246,11 @@ int pick_plan(OperationArgs* a)
 
 bool stdin_is_terminal()
 {
+#ifdef HAVNE_CLI_TEST_SEAMS
     if (cli::env_utf8("HAVNE_CLI_ASK_TERMINAL") == "1") {
         return true;
     }
+#endif
 #ifdef _WIN32
     DWORD mode = 0;
     return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
@@ -494,8 +496,9 @@ int run_operation(const OperationArgs& a, const PlanRun& plan)
     Output out;
     ecuio_session_t* session = nullptr;
     std::string detail;
-    const ecuio_status_t st = create_consented(out, a.uri, &session, &detail,
-                                               /*start_first=*/true);
+    const ecuio_status_t st =
+        create_consented(out, a.uri, &session, &detail, /*start_first=*/true,
+                         JournalHold{!a.backups.empty(), a.backups});
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         return consent_refused_exit();
     }

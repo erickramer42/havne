@@ -594,8 +594,8 @@ TEST(ConversationTest, TwoModulesConversationsShareOnlyTheRejoin)
     }
     EXPECT_EQ(v[1]->report.unlock, conv_unlock::unlocked);
     EXPECT_EQ(v[1]->report.level, 0x03);
-    EXPECT_EQ(engine_talk_test::count_of(ecus[0].heard, kGated), asked + 1)
-        << "a second level of an open module brings nothing back";
+    EXPECT_EQ(engine_talk_test::count_of(ecus[0].heard, kGated), asked + 2)
+        << "a second level of an open module brings its refused rows back";
     EXPECT_EQ(e->requests[1].dropped, ECUIO_DROP_ACCESS) << "7F stays out";
 }
 

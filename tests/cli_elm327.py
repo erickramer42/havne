@@ -32,6 +32,10 @@
 # the pcm's values come, the tcm's never do.
 # car: the made-up whole car (plugins/example-car, beside example-sim)
 # through the emulator: every one of its 18 modules answers its name.
+# journal-note: a read of the live car names the settings folder's backups
+# when they exist (no word on standard error), and says no flash journal was
+# checked when they don't, making no folder, naming the cause: no settings
+# folder known, or one without backups.
 # python-obd: python-OBD reads it (skip 77 without the package).
 
 import json
@@ -40,6 +44,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
@@ -198,6 +203,42 @@ def session(cli):
     end = [l for l in lines if l["type"] == "end"]
     expect(end and end[0]["isotp"]["dropped"] == 0 and end[0]["isotp"]["malformed"] == 0,
            "end: %r" % end)
+    emu.end()
+
+
+def journal_note(cli):
+    emu = Emulator(cli, "mock://emu")
+    uri = "elm327://127.0.0.1:%d" % emu.port
+    with tempfile.TemporaryDirectory(prefix="havne-cli-journal-") as d:
+        settings = os.path.join(d, "settings")
+        env = dict(os.environ, HAVNE_SETTINGS_DIR=settings)
+        args = [cli, "stream", uri, "--count", "5"]
+
+        def read(with_env=None):
+            return subprocess.run(args, capture_output=True, text=True,
+                                  env=with_env or env, timeout=120)
+
+        unknown = dict(os.environ, HAVNE_SETTINGS_DIR="", APPDATA="",
+                       HOME="", XDG_DATA_HOME="")
+        run = read(unknown)
+        expect(run.returncode == 0 and "no flash journal was checked: no "
+               "settings folder is known" in run.stderr,
+               "none known: exit %d %r" % (run.returncode, run.stderr))
+        for step in ("no settings folder", "no backups folder"):
+            run = read()
+            expect(run.returncode == 0, "%s: exit %d %r" %
+                   (step, run.returncode, run.stderr))
+            expect("no flash journal was checked: the settings folder has "
+                   "no backups folder" in run.stderr,
+                   "%s: the note: %r" % (step, run.stderr))
+            expect(not os.path.exists(os.path.join(settings, "backups")),
+                   "%s: a read made the backups folder" % step)
+            os.makedirs(settings, exist_ok=True)
+        expect(os.listdir(settings) == [], "a read filled the settings folder")
+        os.makedirs(os.path.join(settings, "backups"))
+        run = read()
+        expect(run.returncode == 0 and "journal" not in run.stderr,
+               "with backups: exit %d %r" % (run.returncode, run.stderr))
     emu.end()
 
 
@@ -404,7 +445,7 @@ def clear_keeps(cli):
 def main():
     spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
     modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
-             "modules": modules, "gateway": gateway,
+             "modules": modules, "gateway": gateway, "journal-note": journal_note,
              "codes-silent": codes_silent, "interrupt": interrupt,
              "clear-keeps": clear_keeps,
              "python-obd": python_obd}

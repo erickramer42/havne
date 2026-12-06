@@ -14,6 +14,18 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
+# havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a piped stdin count as
+# a terminal so a test can answer a run's questions, only when configured
+# with -DHAVNE_CLI_TEST_SEAMS=ON; it is off by default, and the tests that
+# need it skip when it is off
+if(TARGET havne-cli)
+    option(HAVNE_CLI_TEST_SEAMS
+        "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" OFF)
+    if(HAVNE_CLI_TEST_SEAMS)
+        target_compile_definitions(havne-cli PRIVATE HAVNE_CLI_TEST_SEAMS=1)
+    endif()
+endif()
+
 # Paths reach a test through ctest's environment: a path compiled into an
 # object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
 set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
@@ -72,7 +84,8 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_armed_recorder.cpp test_pick_only.cpp test_query_keys.cpp
     test_key_window_setup.cpp test_security_store.cpp
     test_security_store_file.cpp test_security_store_lock.cpp
-    test_security_store_owner.cpp test_conversation_registry.cpp
+    test_security_store_owner.cpp test_security_store_salt.cpp
+    test_conversation_registry.cpp
     test_consent_store.cpp test_consent_lines.cpp test_consent_session.cpp
     test_consent_again.cpp test_mock_declared.cpp
     test_conversation_session.cpp test_core_conversation.cpp
@@ -573,7 +586,7 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,modules,gateway,codes-silent,interrupt,clear-keeps,aimed 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,interrupt,clear-keeps,aimed 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
@@ -1139,7 +1152,14 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> $<TARGET_FILE:cli_dump_fixture>
                     ${_cli_plugins}/talker3.json)
         set_tests_properties(CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
-            PROPERTIES TIMEOUT 900)
+            PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+        if(HAVNE_CLI_TEST_SEAMS)
+            set_property(TEST CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
+                APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
+        else()
+            message(STATUS "HAVNE_CLI_TEST_SEAMS is off: the dump test's "
+                           "clear case skips")
+        endif()
         add_executable(cli_write_fixture cli_write_fixture.cpp)
         target_include_directories(cli_write_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
@@ -1150,7 +1170,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,differential,restore,raw,held,cancel,check,restored,plans,image
+                        written,differential,restore,raw,held,cancel,check,restored,plans,image,clear,reads
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)
