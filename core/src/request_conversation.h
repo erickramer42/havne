@@ -47,12 +47,22 @@ inline void ecuio_conversations_start(ecuio_session_t* s,
             t->bound[k].write_bound.store(
                 e->chans[c].functional ? 0u : e->write_max);
         }
-        if (c < e->chan_count && e->chans[c].session_entries == 0 &&
-            e->chans[c].session_step == ECUIO_SESSION_STATE_ENTERING) {
+        const bool entering =
+            c < e->chan_count && e->chans[c].session_entries == 0 &&
+            e->chans[c].session_step == ECUIO_SESSION_STATE_ENTERING;
+        if (entering) {
             ecuio_engine_session_step(e->chans[c],
                                       ECUIO_SESSION_STATE_NOT_ASKED);
         }
         ecuio_conversation_begin(&t->bound[k].conversation, e, now_us);
+        const ecuio_conversation_state after =
+            t->bound[k].conversation.report.state;
+        if (entering && e->chans[c].session_step == ECUIO_SESSION_STATE_NOT_ASKED &&
+            (after == ecuio_conversation_state::declined ||
+             after == ecuio_conversation_state::faulted)) {
+            ecuio_engine_session_step(e->chans[c],
+                                      ECUIO_SESSION_STATE_ENTERING);
+        }
     }
 }
 
@@ -95,10 +105,14 @@ inline void ecuio_step_one(ecuio_session_t* s, ecuio_session_talk& t,
     if (seq != b.word_seen) {
         b.word_seen = seq;
         const uint8_t level = b.word_level.load(std::memory_order_relaxed);
-        b.word_taken = level;
-        if (!ecuio_conversation_unlock(&v, level)) {
+        if (ecuio_conversation_unlock(&v, level)) {
+            b.word_taken = level;
+        } else {
             v.report.level = level; /* not talking: the word ends here */
             v.report.unlock = ecuio_unlock_state::refused;
+            if (!v.word) {
+                v.report.nrc = 0;
+            }
             ++v.report.words_ended;
         }
     }

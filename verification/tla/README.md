@@ -47,5 +47,6 @@ it runs under.
 | `retarget-keeps-images`: a recovery by another file keeps the old images in the journal | `SendsJournaledImages` |
 | `ready-past-floor`: a flash that failed past its floor marks its journal ready | `JournalCoversPartWrite` |
 | `held-by-floor`: a flash whose erase went out and was refused is held only past its floor | `JournalCoversPartWrite` |
+| `whole-goes-back`: a recovery written whole and closed in its leave puts the earlier journal back | `WrittenEndsDone` |
 | `journal-wait-forever`: a run waits for a journal writer that failed past the floor | `RunsEnd` |
 | `at-hand-by-presence`: FILE_AT_HAND for any file at the path | `FileAtHandAdvisory` |
