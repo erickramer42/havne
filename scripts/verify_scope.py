@@ -523,7 +523,7 @@ def selftest():
         (["core/src/sim.cpp"], "yes", "yes"),
         (["tests/CMakeLists.txt"], "yes", "yes"),
         (["fuzz/fuzz_vin.cpp"], "yes", "no"),
-        (["fuzz/seeds.py", "fuzz/README.md"], "no", "no"),
+        (["fuzz/seeds.py", "docs/testing.md"], "no", "no"),
         (["fuzz/CMakeLists.txt"], "yes", "yes"),
         (["fuzz/seeds.py", "core/src/sim.cpp"], "yes", "yes"),
         ([".github/workflows/ci.yml"], "yes", "yes"),

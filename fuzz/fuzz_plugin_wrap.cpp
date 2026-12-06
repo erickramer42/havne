@@ -6,7 +6,7 @@
 // The first byte holds the switches below; the rest, cut at its first
 // 0x1E byte, is a signal file (or with kPacked a packed plugin) and a
 // second signal file. The first is wrapped, the second put into the
-// result, a variant dropped from that. fuzz/README.md lists what each
+// result, a variant dropped from that. docs/testing.md lists what each
 // input must hold to.
 
 #include <ecuio/core.h>
