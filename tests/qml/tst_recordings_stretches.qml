@@ -10,13 +10,22 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
+    function openTwice(jump, early) {
+        const page = createPage()
+        page.recordings = early ? [twiceRow, earlyRow] : [twiceRow]
+        openRow(page, twiceRow)
+        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        if (jump) {
+            find(page, "jumpStretches").clicked()
+            verify(waitForPolish(page.Window.window), "laid out")
+        }
+        return page
+    }
+
     // The Jump row steps between a recording's pulls: the stretch in view
     // with a margin, the cursor at its start, and where it is said
     function test_theJumpRowStepsBetweenPulls() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2)
         const status = find(page, "jumpStatus")
         compare(status.text, "2 pulls · No cruise found")
@@ -48,9 +57,7 @@ RecordingsKit {
     // pull to find at any level, and the Jump row says that, not just "No pull
     // found" (the findings fixture holds an engine speed alone)
     function test_theJumpRowSaysWhyARecordingWithNoThrottleOrLoadHasNoPull() {
-        const page = createPage()
-        page.recordings = [findingsRow]
-        openRow(page, findingsRow)
+        const page = openOnly(findingsRow)
         tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
         verify(page.recording.pullsLackSignals, "core finds no throttle or load")
         compare(page.comparePart.stretchesOf("pull").length, 0)
@@ -61,9 +68,7 @@ RecordingsKit {
     // On a phone the row keeps its plain words, so it stays one line at any
     // font, and the reason is the label's spoken name
     function test_thePhonesJumpRowKeepsItsPlainWordsAndSpeaksTheReason() {
-        const page = createPage()
-        page.recordings = [findingsRow]
-        openRow(page, findingsRow)
+        const page = openOnly(findingsRow)
         tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
         Theme.compact = true
         try {
@@ -79,10 +84,7 @@ RecordingsKit {
     // The Stretches panel asks again with its levels, shows core's defaults in
     // its fields, and goes back to them
     function test_theStretchesPanelReasksWithItsLevels() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2)
         find(page, "jumpStretches").clicked()
         verify(page.stretchesOpen)
@@ -110,10 +112,7 @@ RecordingsKit {
     // says top speed, asked at its tap, kept with the levels, and Defaults
     // puts the lift back. pull-twice's throttle lifts 2 ms after speed tops
     function test_thePanelChoosesWhereAPullEnds() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25002, 35002], "the lift")
         find(page, "jumpStretches").clicked()
         verify(waitForPolish(page.Window.window), "laid out")
@@ -137,18 +136,12 @@ RecordingsKit {
     // refusal; a stored top speed opens selected
     function test_aStoredPullEndIsReadAsTheLiftUnlessItIsTopSpeed() {
         setStoredRules("{\"pullEnd\": \"sideways\"}")
-        let page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        let page = openTwice()
         compare(page.rulesProblem, "", "no refusal")
         compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25002, 35002])
         page.destroy()
         setStoredRules("{\"pullEnd\": \"top-speed\"}")
-        page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        page = openTwice()
         compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25000, 35000])
         find(page, "jumpStretches").clicked()
         verify(waitForPolish(page.Window.window), "laid out")
@@ -164,12 +157,7 @@ RecordingsKit {
     // A refused level says why under the fields and leaves the earlier answer;
     // text that is no number is said at once, with no ask
     function test_aRefusedLevelSaysWhyAndLeavesTheListAlone() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
+        const page = openTwice(true)
         const problem = find(page, "stretchesProblem")
         verify(!problem.visible, "no words before a refusal")
         find(page, "rule_pullLevel").text = "150"
@@ -315,12 +303,7 @@ RecordingsKit {
                 { tag: "a level core refuses", rule: "rule_pullLevel", text: "150" }]
     }
     function test_aPullEndWithABadRuleKeepsTheEndInForce(data) {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
+        const page = openTwice(true)
         const lift = find(page, "pullEnd_lift")
         const top = find(page, "pullEnd_topSpeed")
         find(page, data.rule).text = data.text
@@ -377,12 +360,7 @@ RecordingsKit {
     // Every rule's refusal names the field the panel shows: one table gives
     // both the words and the field's name
     function test_eachRulesRefusalNamesItsField() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
+        const page = openTwice(true)
         const panel = find(page, "stretchesPanel")
         const problem = find(page, "stretchesProblem")
         compare(panel.fields.length, 10)
@@ -404,10 +382,7 @@ RecordingsKit {
     // shown, never a refused ask on open
     function test_aStoredLevelThatIsNoneTodayReadsAsTheDefaults() {
         setStoredRules("{\"pullLevel\": 500}")
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2, "the defaults found them")
         verify(!page.stretchFailed, "not a failed read")
         compare(page.rulesProblem, fieldName(page, "pullLevel") + " must be a number from 0 to 100")
@@ -421,10 +396,7 @@ RecordingsKit {
 
     // The compared recording's pulls are counted by the same levels
     function test_theComparedRecordingTakesTheSameLevels() {
-        const page = createPage()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice(false, true)
         find(page, "jumpStretches").clicked()
         find(page, "rule_pullRise").text = "5000"
         find(page, "stretchesApply").clicked()
@@ -440,10 +412,7 @@ RecordingsKit {
     // recording's too: its ask is never the refused one
     function test_aBadStoredLevelDoesNotRefuseTheComparedRecordingsAsk() {
         setStoredRules("{\"pullLevel\": 500}")
-        const page = createPage()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice(false, true)
         page.comparePart.compareWith(earlyRow)
         page.comparePart.setAlignOn("pull")
         tryVerify(() => page.pullsHere !== null && page.pullsThere !== null, 10000, "the pulls arrive")
@@ -477,10 +446,7 @@ RecordingsKit {
     // A refused Apply leaves the levels in force as they were, and the
     // compared recording is asked with those, not with the defaults
     function test_aRefusedApplyLeavesTheComparedRecordingsLevelsAlone() {
-        const page = createPage()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice(false, true)
         page.comparePart.applyStretchRules({ pullRise: 5000 })
         tryVerify(() => page.stretchList !== null, 10000, "the new answer")
         page.comparePart.applyStretchRules({ pullLevel: 150 })
@@ -495,10 +461,7 @@ RecordingsKit {
     // The levels are typed in display units: a change of units asks again,
     // here and there, reading the same numbers in the other unit
     function test_aChangeOfUnitsAsksTheStretchesAgain() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         // 700 is a floor in km/h, and more than a mile an hour can be in mph
         page.comparePart.applyStretchRules({ cruiseFloor: 700 })
         tryVerify(() => page.stretchList !== null, 10000, "the new answer")
@@ -516,12 +479,7 @@ RecordingsKit {
     // A change of units remakes no cell: the fields keep the levels in
     // force, so the next Apply sends them with the one typed
     function test_aChangeOfUnitsKeepsTheStretchesFieldsFilled() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
+        const page = openTwice(true)
         find(page, "rule_pullRise").text = "5000"
         find(page, "rule_cruiseFloor").text = "40"
         find(page, "stretchesApply").clicked()
@@ -543,12 +501,7 @@ RecordingsKit {
     // A level is written and read in one locale: a comma-decimal one reads
     // back what it wrote, never 1.125 as 1125
     function test_theStretchesFieldsRoundTripInACommaLocale() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
+        const page = openTwice(true)
         const panel = find(page, "stretchesPanel")
         panel.numberLocale = Qt.locale("de_DE")
         compare(panel.shown(1.125), "1,125")
@@ -562,10 +515,7 @@ RecordingsKit {
 
     // A phone's panel stands in the chart's place, and Apply returns to it
     function test_aPhonesStretchesPanelTakesTheChartsPlaceUntilApplied() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         Theme.compact = true
         try {
             page.width = 384
@@ -589,10 +539,7 @@ RecordingsKit {
     // A kind with none is said so, and its buttons are off; a failed pass
     // is never "none found"
     function test_aKindWithNoStretchIsSaidSoAndAFailedPassIsNot() {
-        const page = createPage()
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice()
         verify(!find(page, "jumpPrevious_cruise").enabled)
         verify(!find(page, "jumpNext_cruise").enabled)
         verify(find(page, "jumpStatus").text.indexOf("No cruise found") >= 0)
@@ -605,10 +552,7 @@ RecordingsKit {
 
     // The bands come and go with the switch, and a new open asks again
     function test_theBandsFollowTheSwitchAndAReopenAsksAgain() {
-        const page = createPage()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, twiceRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
+        const page = openTwice(false, true)
         verify(page.bandsShown)
         find(page, "jumpBands").toggled()
         verify(!page.bandsShown, "switched off")

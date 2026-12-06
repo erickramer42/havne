@@ -139,9 +139,7 @@ RecordingsKit {
 
     // Opens the conditions fixture and its Conditions panel
     function openConditions() {
-        const page = createPage()
-        page.recordings = [conditionsRow]
-        openRow(page, conditionsRow)
+        const page = openOnly(conditionsRow)
         const button = find(page, "jumpConditions")
         verify(button.visible, "a recording with conditions offers the panel")
         button.clicked()
@@ -216,9 +214,7 @@ RecordingsKit {
     // rest 6 px above: a span with no alert inside an alert's keeps pixels of
     // its own. A context that records each rectangle stands in for the chart's
     function test_aSpanWithNoAlertKeepsItsOwnRow() {
-        const page = createPage()
-        page.recordings = [conditionsRow]
-        openRow(page, conditionsRow)
+        const page = openOnly(conditionsRow)
         const ctx = {
             fillStyle: "", rects: [],
             fillRect(x, y, w, h) { this.rects.push({ x: x, y: y, w: w, h: h, style: String(this.fillStyle) }) }
@@ -241,9 +237,7 @@ RecordingsKit {
     // An ON span's stale parts are dashed and the rest of it solid, all on
     // its row in its level's role
     function test_anOnSpansStalePartsAreDashed() {
-        const page = createPage()
-        page.recordings = [conditionsRow]
-        openRow(page, conditionsRow)
+        const page = openOnly(conditionsRow)
         const ctx = {
             fillStyle: "", rects: [],
             fillRect(x, y, w, h) { this.rects.push({ x: x, y: y, w: w, h: h, style: String(this.fillStyle) }) }
@@ -267,9 +261,7 @@ RecordingsKit {
     // plain copies, never the view's lists (the bridge map rule): what a
     // test plants in the copies is what a paint draws
     function test_theChartPaintsThePagesCopiesOfFindingsAndMarkers() {
-        const page = createPage()
-        page.recordings = [conditionsRow]
-        openRow(page, conditionsRow)
+        const page = openOnly(conditionsRow)
         verify(Array.isArray(page.chartFindings) && Array.isArray(page.chartMarkers), "plain arrays")
         page.chartFindings = [{ kind: 1, atMs: 1000, lengthMs: 500 }]
         page.chartMarkers = [{ timeMs: 2000, label: "Planted" }]
@@ -321,9 +313,7 @@ RecordingsKit {
     function test_aRecordingWhoseConditionEventsAreAllLostSaysSo() {
         const row = { title: "2026-11-13 09:00:00 · All lost", uri: "replay://x?profile=obd2",
                       folder: Harness.recordingFixtures + "/conditions-all-lost", source: "", profile: "obd2" }
-        const page = createPage()
-        page.recordings = [row]
-        openRow(page, row)
+        const page = openOnly(row)
         compare(page.conditionList.length, 0, "no entry survived")
         const button = find(page, "jumpConditions")
         verify(button.visible, "the loss is offered")

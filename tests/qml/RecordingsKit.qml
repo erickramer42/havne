@@ -111,6 +111,14 @@ TestCase {
         return page
     }
 
+    // The page listing one recording, opened
+    function openOnly(row) {
+        const page = createPage()
+        page.recordings = [row]
+        openRow(page, row)
+        return page
+    }
+
     // Opens the findings fixture from its row and waits for the viewer
     function openFindings() {
         const page = createPage()

@@ -159,9 +159,7 @@ RecordingsKit {
         verify(!find(page, "guessPreview").visible, "a map file skips the guess")
         compare(find(page, "importMapName").text, "import-map.json")
         verify(find(page, "importStart").enabled)
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(note.text, "Imported 2 values; columns ignored: 1")
         verify(note.visible)
         verify(Qt.colorEqual(note.color, Theme.success))
@@ -181,17 +179,13 @@ RecordingsKit {
         verify(!find(page, "importMapName").visible, "a candump log has no column map")
         verify(!find(page, "importInterface").visible, "until core asks for it")
         verify(find(page, "importStart").enabled)
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(note.text, "the log has several interfaces: name one of can0 and can1")
         verify(Qt.colorEqual(note.color, Theme.danger))
         verify(panel.visible, "the file kept")
         verify(find(page, "importInterface").visible)
         find(page, "importInterface").text = "can1"
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(note.text, "Imported 2 frames over 0.5 s")
         verify(!panel.visible)
         page.openPart.backToList()
@@ -201,9 +195,7 @@ RecordingsKit {
         const one = Harness.writeScratchFile("import-one.log", "(1.000000) can0 7E8#01\n")
         page.openPart.chooseImportFile(one)
         compare(find(page, "importInterface").text, "")
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(note.text, "Imported 1 frames over 0.0 s")
         page.openPart.backToList()
 
@@ -257,6 +249,11 @@ RecordingsKit {
                 "3 signals · 1 mark")
     }
 
+    function runImport(page) {
+        find(page, "importStart").clicked()
+        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000, "the import ends")
+    }
+
     function guessRow(preview, i) {
         return find(preview, "guessRow_" + i)
     }
@@ -300,9 +297,7 @@ RecordingsKit {
         compare(map.signals[1].column, "Load [%]")
         compare(map.signals[1].kind, "text")
 
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(find(page, "importNote").text, "Imported 6 values; columns ignored: 1")
         verify(!find(page, "importPanel").visible, "done with the file")
     }
@@ -320,9 +315,7 @@ RecordingsKit {
         verify(preview.guess.notes.some(
                    n => n.startsWith("2 of the 4 rows read have no time")),
                "the guess says so: " + preview.guess.notes.join("; "))
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(find(page, "importNote").text,
                 "Imported 6 values, 2 rows with no time left out")
         verify(Qt.colorEqual(find(page, "importNote").color, Theme.success))
@@ -331,9 +324,7 @@ RecordingsKit {
         page.openPart.chooseImportFile(Harness.writeScratchFile("untimed-log-1.csv",
             "Time (ms),RPM [rpm],Load [%],Note\n0,800,12,a\n,850,20,b\n500,900,30,c\n"))
         guessed(page)
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(find(page, "importNote").text,
                 "Imported 6 values, 1 row with no time left out")
 
@@ -342,9 +333,7 @@ RecordingsKit {
         page.openPart.chooseImportMap(Harness.writeScratchFile("untimed-map.json",
             '{"havne_column_map": 1, "time": {"column": "Time (ms)", "unit": "ms"}, '
             + '"signals": [{"column": "RPM [rpm]", "name": "RPM", "unit": "rpm"}]}'))
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         compare(find(page, "importNote").text,
                 "Imported 2 values; columns ignored: 2; 2 rows with no time left out")
     }
@@ -579,9 +568,7 @@ RecordingsKit {
 "))
         const preview = guessed(page)
         find(guessRow(preview, 0), "name").text = "n".repeat(40)
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         verify(page.importFailed)
         verify(find(page, "importNote").visible, "the refusal is said")
         page.recordings = [twiceRow]
@@ -597,9 +584,7 @@ RecordingsKit {
         const preview = guessed(page)
         const longName = "n".repeat(40)
         find(guessRow(preview, 0), "name").text = longName
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000,
-                  "the import ends")
+        runImport(page)
         verify(page.importFailed)
         verify(Qt.colorEqual(find(page, "importNote").color, Theme.danger))
         verify(find(page, "importPanel").visible, "the panel stays")

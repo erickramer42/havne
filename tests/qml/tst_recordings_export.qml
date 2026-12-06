@@ -27,6 +27,14 @@ RecordingsKit {
         panel.customText = ""
     }
 
+    function openChosen(page, sized) {
+        const panel = openExport(page)
+        restoreExportChoices(panel)
+        if (sized)
+            sizesIn(panel)
+        return panel
+    }
+
     // The directory of a scratch file, to pick as a folder
     function scratchFolder(name) {
         const url = Harness.writeScratchFile(name + "-marker", "").toString()
@@ -70,9 +78,7 @@ RecordingsKit {
 
     function test_theExportSizesEachIntervalAndTheCustomOne() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
-        sizesIn(panel)
+        const panel = openChosen(page, true)
         const sweep = findChild(find(panel, "exportRows_sweep"), "intervalSize")
         verify(/^\d[\d,.'\u2019\s]* rows, [\d.,]+ (B|KB|MB)$/.test(sweep.text), sweep.text) // any locale's
         const grid = findChild(find(panel, "exportRows_250"), "intervalSize")
@@ -125,9 +131,7 @@ profile  raw
         const page = createPage()
         page.openPart.open({ title: "Fast", folder: folder })
         tryVerify(() => find(page, "signalRows").visible, 10000, "it opens")
-        const panel = openExport(page)
-        restoreExportChoices(panel)
-        sizesIn(panel)
+        const panel = openChosen(page, true)
         for (const name of ["exportRows_sweep", "exportRows_100", "exportRows_250"]) {
             const text = findChild(find(panel, name), "intervalSize").text
             verify(/ rows?, /.test(text), name + ": " + text)
@@ -143,9 +147,7 @@ profile  raw
         const page = createPage()
         page.openPart.open({ title: "Slow", folder: folder })
         tryVerify(() => find(page, "signalRows").visible, 10000, "it opens")
-        const panel = openExport(page)
-        restoreExportChoices(panel)
-        sizesIn(panel)
+        const panel = openChosen(page, true)
         const textOf = name => findChild(find(panel, name), "intervalSize").text
         verify(/ rows?, /.test(textOf("exportRows_sweep")), textOf("exportRows_sweep"))
         compare(textOf("exportRows_100"), "no fewer rows than every sweep", "100 ms is faster than 4 Hz")
@@ -172,8 +174,7 @@ profile  raw
     // with a point and writes the size with a comma
     function test_theExportSizeIsInTheRowsLocale() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
+        const panel = openChosen(page)
         panel.numberLocale = Qt.locale("de_DE")
         compare(panel.bytesText(999), "999 B")
         compare(panel.bytesText(12345), "12,3 KB")
@@ -189,8 +190,7 @@ profile  raw
 
     function test_theRowIntervalIsRememberedAndTheRestStartsOver() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
+        const panel = openChosen(page)
         find(panel, "exportRows_100").clicked()
         find(panel, "exportLayout_long").clicked()
         find(panel, "exportColumns_plotted")
@@ -213,9 +213,7 @@ profile  raw
 
     function test_theExportWritesTheChosenWideCsvAndSaysSo() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
-        sizesIn(panel)
+        const panel = openChosen(page, true)
         find(panel, "exportRows_250").clicked()
         const url = "file:///" + scratchFolder("wide").replace(/^file:\/+/, "") + "/early-wide.csv"
         verify(panel.exportTo(url))
@@ -231,8 +229,7 @@ profile  raw
 
     function test_thePlottedColumnsAreOffered() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
+        const panel = openChosen(page)
         verify(page.plottedNames.length > 0, "some plotted")
         const plotted = find(panel, "exportColumns_plotted")
         compare(plotted.text, "The " + page.plottedNames.length + " plotted")
@@ -289,8 +286,7 @@ profile  raw
         const exporter = find(page, "exporter")
         Harness.holdExports(exporter, 120)
         try {
-            const panel = openExport(page)
-            restoreExportChoices(panel)
+            const panel = openChosen(page)
             tryVerify(() => Harness.heldExports(exporter) >= 1, 10000, "the sizing is held")
             panel.columnChoice = "plotted"
             verify(panel.usePlotted)
@@ -376,9 +372,7 @@ profile  raw
     // note's own color, writes nothing, and the next export runs whole
     function test_aCanceledExportWritesNothingAndSaysSo() {
         const page = openEarlyViewer()
-        const panel = openExport(page)
-        restoreExportChoices(panel)
-        sizesIn(panel)
+        const panel = openChosen(page, true)
         const exporter = find(panel, "exporter")
         const go = find(panel, "exportGo")
         const cancel = find(panel, "exportCancel")
