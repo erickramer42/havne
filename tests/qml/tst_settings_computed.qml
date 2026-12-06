@@ -375,6 +375,19 @@ TestCase {
         verify(!find(page, "formReplaces").visible, "the vehicle's own Boost is not obd2's")
     }
 
+    // With obd2 unpicked the vehicle reads none of obd2's signals: the note
+    // says the name is replaced, never that the vehicle reads both
+    function test_theReplacesNoteWithObd2UnpickedNeverSaysBothAreRead() {
+        const page = ownForm()
+        page.saveVehicles(VehicleBook.setPicks(page.vehicles, []))
+        compare(page.picksPart.picks.indexOf("obd2"), -1, "obd2 is unpicked")
+        typeComputed(page, "Boost", "obd2.map - obd2.baro")
+        const note = find(page, "formReplaces")
+        verify(note.visible)
+        compare(note.text.indexOf("reads both"), -1)
+        verify(note.text.indexOf("replaces it by name") >= 0, note.text)
+    }
+
     // The computed form at the narrowest phone: nothing past the column's
     // edge with three inputs, their test values, the Insert list open and
     // a refusal showing, and every control a touch's height

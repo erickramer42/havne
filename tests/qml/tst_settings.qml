@@ -185,6 +185,21 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
     }
 
+    // Enter in the address field asks the connect the button refuses
+    function test_enterWhileARelayRunsConnectsNothing() {
+        const page = createPage()
+        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
+        const spy = createTemporaryObject(logSpyComponent, testCase,
+                                          { target: Bridge, signalName: "logMessage" })
+        find(page, "uriField").text = "mock://demo"
+        find(page, "uriField").accepted()
+        wait(0)
+        verify(!Bridge.connected && !Bridge.connecting, "no session beside the relay")
+        compare(page.connectPart.errorLabel.text, "The relay is running: stop it before connecting")
+        compare(spy.count, 1, "one line logged")
+        Relay.stop()
+    }
+
     // A URI isn't prose: no capital first letter, no predicted words
     // ("Replay://" is a scheme core doesn't know)
     function test_theUriFieldTakesAUriNotProse() {

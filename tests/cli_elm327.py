@@ -22,6 +22,9 @@
 # codes-silent: enhanced-codes reads both modules' own codes through UDS
 # 0x19; the second module's silent (codes=silent@7E9) says so beside the
 # engine's.
+# interrupt: enhanced-codes interrupted once the first module's line is out,
+# the module listed second silent (its read waits out core's timeout), ends on the interrupted end line, exit 1
+# and no line of the second module (skip 77 where no console sends the event).
 # clear-keeps: clear --uds, key on and engine off, takes the engine's own
 # codes (54 at 0 rpm, the read after empty) while the second module answers
 # 7F 14 22 (codes=keeps@7E9): exit 1, the confirmation naming both modules.
@@ -33,6 +36,7 @@
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -339,6 +343,41 @@ def codes_silent(cli):
            end[0]["not_reached"] == 0, "end: %r" % end)
 
 
+def interrupt(cli):
+    emu = Emulator(cli, "mock://emu?modules=2&codes=silent@7E8")
+    uri = "elm327://127.0.0.1:%d?profile=uds-generic&did=7E9:D101" % emu.port
+    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if os.name == "nt":
+        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    p = subprocess.Popen([cli, "enhanced-codes", uri, "--timeout", "120"], **kw)
+    lines = []
+    try:
+        for raw in p.stdout:
+            if raw.strip():
+                lines.append(json.loads(raw))
+                if lines[-1]["type"] == "enhanced_codes":
+                    break
+        expect(lines and lines[-1]["type"] == "enhanced_codes" and
+               lines[-1]["rx"] == "0x7E9", "the first module's line: %r" % lines)
+        try:
+            p.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT)
+        except OSError as e:
+            print("skip  no console to send the interrupt through: %s" % e)
+            return SKIP
+        rest, _ = p.communicate(timeout=20)
+    finally:
+        p.kill()
+        p.wait()
+        emu.end()
+    lines += [json.loads(l) for l in rest.splitlines() if l.strip()]
+    expect(p.returncode == 1, "exit %d: %r" % (p.returncode, lines))
+    expect(lines[-1] == {"type": "end", "reason": "interrupted"},
+           "the end line: %r" % lines[-1])
+    expect([l["rx"] for l in lines if l["type"] == "enhanced_codes"] == ["0x7E9"],
+           "no later module's line: %r" % lines)
+    return 0
+
+
 def clear_keeps(cli):
     emu = Emulator(cli, "mock://emu?modules=2&codes=keeps@7E9&values=parked")
     uri = "elm327://127.0.0.1:%d?profile=uds-generic&did=7E9:D101" % emu.port
@@ -366,7 +405,8 @@ def main():
     spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
     modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
              "modules": modules, "gateway": gateway,
-             "codes-silent": codes_silent, "clear-keeps": clear_keeps,
+             "codes-silent": codes_silent, "interrupt": interrupt,
+             "clear-keeps": clear_keeps,
              "python-obd": python_obd}
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)

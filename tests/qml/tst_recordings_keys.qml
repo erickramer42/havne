@@ -162,6 +162,26 @@ TestCase {
         compare(page.panesPart.paneOf(e9), "own:1", "the other keeps its pane")
     }
 
+    // A pane pick the view can't keep says why on the page
+    function test_aRefusedPanePickIsSaidOnThePage() {
+        const page = createPage()
+        page.openPart.open(keyedRecording("note-panes"))
+        tryVerify(() => find(page, "signalRows").visible, 10000, "it opens")
+        const rpm = page.recording.signalList.find(s => s.name === "RPM")
+        const assign = {}
+        for (let i = 0; i < ChartViews.viewsMaxSignals; ++i)
+            assign["other:" + i] = "own:1"
+        page.panesPart.writeView({ assign: assign })
+        compare(page.paneNote, "")
+        page.panesPart.openPaneMenu(rpm.index, find(page, "chart"))
+        page.panesPart.choosePane("own:1")
+        verify(find(page, "paneNote").visible, "the refusal is shown")
+        verify(page.paneNote.indexOf(String(ChartViews.viewsMaxSignals)) >= 0, page.paneNote)
+        page.panesPart.openPaneMenu(rpm.index, find(page, "chart"))
+        page.panesPart.choosePane("")
+        compare(page.paneNote, "", "a pick that is kept clears it")
+    }
+
     // The 65th kept signal is refused, so a view written is a view read back
     function test_aMoveBeyondTheKeptBoundIsRefused() {
         const page = createPage()
