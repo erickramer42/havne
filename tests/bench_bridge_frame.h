@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_frame.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// The default run: each thread's cost per frame by def count.
 
 #pragma once
 
@@ -17,10 +14,6 @@
 #include "bench_bridge_common.h"
 
 namespace {
-
-// Microseconds per frame for `frames` frames cycling over `ids` CAN IDs:
-// the GUI thread's drain, and the worker's side (onFrame: the frame's
-// copy and the queued call), here run on this thread
 struct PerFrame {
     double drain = 0.0;
     double worker = 0.0;
@@ -61,7 +54,6 @@ PerFrame microsPerFrame(SessionBridge& bridge, int frames, int ids)
     return out;
 }
 
-// The median of kRuns runs, each on a fresh connect
 PerFrame measure(const QString& uri, int frames, int ids)
 {
     std::vector<PerFrame> runs;
@@ -95,10 +87,6 @@ PerFrame measure(const QString& uri, int frames, int ids)
     return median;
 }
 
-// Microseconds per frame on the worker for the values path: core's match
-// and decode into a batch, and the bridge's staging of it (onValues),
-// told apart by dispatching once to a values callback that does nothing
-// and once to one that hands the batch to a connected bridge
 struct ValuesPath {
     double decode = 0.0;
     double stage = 0.0;
@@ -143,8 +131,6 @@ ValuesPath valuesMicros(const QString& uri, int frames, int ids)
         decode.push_back(dispatchMicros(session, frames, ids));
         ecuio_unregister_values_callback(session, ignoreValues, nullptr);
 
-        // The bridge's own session runs the same profile, so it knows the
-        // ids; its mock frames match none of them
         SessionBridge bridge;
         bridge.setValueSampleLimitForTesting(frames * kDefsPerId);
         if (!bridge.connectSession(uri).isEmpty()) {
@@ -166,9 +152,6 @@ ValuesPath valuesMicros(const QString& uri, int frames, int ids)
     return out;
 }
 
-// Microseconds for one coalesce tick's update of a model of n rows with
-// a value for every row: SignalListModel::updateValues, as the tick
-// calls it, with no view attached
 double tickMicros(const ecuio_signal_set_t& set)
 {
     SignalListModel model;

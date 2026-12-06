@@ -1,9 +1,3 @@
-// File/layer: tests/test_j2534_clock.cpp | test-only, C++17, Qt-free
-// Testing: UNIT: J2534StreamTest.VendorClock* (test_j2534_stream), the
-//     vendor clock trusted again once it agrees with the host's
-//
-// j2534_clock.h's trust won back: a sound clock after one reply read long
-// after its stamp, and a stuck one that never agrees.
 
 #include "j2534_clock.h"
 
@@ -12,10 +6,8 @@
 #include <cstdint>
 
 namespace {
-
 constexpr uint64_t kMs = 1000;
 
-/* The host reads in bursts: a frame reaches it at the next 20 ms */
 uint64_t read_at(uint64_t t)
 {
     return (t + 20 * kMs - 1) / (20 * kMs) * (20 * kMs);
@@ -23,10 +15,6 @@ uint64_t read_at(uint64_t t)
 
 } // namespace
 
-/* A sound clock, one frame read 30 s after its stamp (it waited across a
- * host sleep, the vendor's clock running on), then frames every 10 ms
- * that the host reads in bursts: the host's clock stamps them until the
- * two agree over a span, then the vendor's 10 ms deltas are back */
 TEST(J2534StreamTest, VendorClockWinsTrustBackOnlyWhenItAgreesOverASpan)
 {
     {

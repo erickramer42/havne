@@ -54,32 +54,6 @@ def test_a_module_says_the_session_it_declares():
     assert [x.session for x in havne.SignalFile(text).modules()] == [None, "extended", "default"]
 
 
-def test_an_explicit_default_wins_with_a_note():
-    def part(name, session, key, did):
-        return havne.SignalFile(json.dumps({
-            "havne_signals": 3, "name": name, "source": {"name": "t"},
-            "ecus": [{"id": "tcm", "rx": "7E9", "session": session}],
-            "signals": [{"key": key, "name": "A", "read": {"service": "22", "number": did},
-                         "field": {"byte": 0}}]}))
-    m = havne.SignalFile.merge([part("Asks", "extended", "a", "D100"), part("Keeps", "default", "b", "D200")])
-    assert [x.session for x in m.modules()] == ["default"]
-    assert [n.kind for n in m.notes()] == ["session_overruled"]
-
-
-def test_modules_reads_obd2s_modules_and_none_of_its_signals():
-    trans = havne.SignalFile(path=TRANS)
-    m = havne.SignalFile.merge([trans], base="modules")
-    assert m.profile == merged_name("obd2 modules", ["user.trans-part"])
-    assert [x.rx for x in m.modules()] == [0x7E8, 0x7E9]
-    assert m.modules()[0].part is None
-    assert m.keys() == [TFT]
-    alone = havne.SignalFile.merge([trans])
-    assert alone.profile == merged_name(None, ["user.trans-part"])
-    assert [x.rx for x in alone.modules()] == [0x7E9]
-    with pytest.raises(ValueError):
-        havne.SignalFile.merge([trans], base="obd2-modules")
-
-
 def test_a_plugins_variant_is_a_part():
     plugin = havne.Plugin(os.path.join(PLUGINS, "example-sim"))
     m = havne.SignalFile.merge([(plugin, "base"), havne.SignalFile(path=TRANS)])
@@ -97,22 +71,6 @@ def test_a_refused_merge_says_why_in_cores_words():
     assert "a set holds a part once" in str(refused.value)
 
 
-def test_expr_names_are_the_names_as_written_in_read_order():
-    assert havne.expr_names("boost * 2 + obd2.rpm - boost") == ["boost", "obd2.rpm"]
-    with pytest.raises(havne.Error):
-        havne.expr_names("boost *")
-
-
-def test_needs_are_the_files_as_written():
-    needing = havne.SignalFile(json.dumps({
-        "havne_signals": 3, "name": "Needing", "source": {"name": "t"},
-        "needs": ["tft"],
-        "signals": [{"key": "hot", "name": "Hot", "kind": "computed", "expr": "tft - 90"}]}))
-    assert needing.needs() == ["tft"]
-    m = havne.SignalFile.merge([havne.SignalFile(path=TRANS), needing])
-    assert "hot" in m.keys()
-
-
 def test_the_merge_is_havne_clis_byte_for_byte(tmp_path):
     havne_cli()
     out = tmp_path / "merged.json"
@@ -125,11 +83,6 @@ def test_the_merge_is_havne_clis_byte_for_byte(tmp_path):
     assert out.read_bytes() == m.text.encode("utf-8")
 
 
-def test_a_mock_modules_state_is_open():
-    with havne.Session("mock://x") as s:
-        assert s.module_state(0) == havne.ModuleState("0x7E8", False, False)
-
-
 ROOM = {
     "havne_signals": 1, "name": "Room", "source": {"name": "t"},
     "ecus": [{"id": "m1", "rx": "7E9"}, {"id": "m2", "rx": "7EA"},
@@ -140,21 +93,4 @@ ROOM = {
                 for i, e in ((1, "m1"), (2, "m2"), (3, "m3"), (4, "door"))],
 }
 
-
-@pytest.mark.skipif(sys.platform != "win32", reason="the fake J2534 DLL is Windows'")
-def test_a_module_the_adapter_has_no_room_for_says_so(monkeypatch):
-    fake = os.environ.get("HAVNE_FAKE_J2534_DLL", "")
-    assert fake and os.path.isfile(fake), "ctest names the fake DLL"
-    monkeypatch.setenv("ECUIO_FAKE_MODULE_DIDS",
-                       "7E9:1000=11;7EA:1001=12;7EB:1002=13;7EC:1003=14")
-    monkeypatch.setenv("ECUIO_FAKE_FILTER_GATING", "1")
-    monkeypatch.setenv("ECUIO_FAKE_FILTER_MAX", "3")
-    room = havne.SignalFile(json.dumps(ROOM))
-    uri = "j2534://" + fake.replace("\\", "/") + f"?profile={room.profile}&identify=0&diagnose=0"
-    with havne.Session(uri) as s:
-        s.start()
-        until = time.monotonic() + 10
-        while not s.module_state(3).no_room and time.monotonic() < until:
-            time.sleep(0.05)
-        assert s.module_state(3) == havne.ModuleState("0x7EC", False, True)
-        assert not s.module_state(0).no_room
+

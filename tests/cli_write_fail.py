@@ -1,15 +1,3 @@
-# File/layer: tests/cli_write_fail.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliExitTest.AFailedWriteIsExit1)
-#
-#   python tests/cli_write_fail.py <havne-cli> <pull-early> <findings> <replay-obd2> <replay-frames>
-#
-# A command whose output can't be written exits 1 with a stderr line
-# (cli.md's exit codes), even when every write fails only at the flush:
-# standard output a file opened for reading, so stdio takes the lines
-# into its buffer and the failure comes when the buffer goes out. Each
-# command first runs once into a file it can write, which must end with
-# its own exit (0; 3 for a refusal's error line; 1 for a recording that
-# can't be made) and output, so a refusal never stands in for the failure.
 
 import os
 import subprocess
@@ -22,11 +10,9 @@ CONDITIONS = os.path.join(FIXTURES, "conditions")
 SIGNALS = os.path.join(FIXTURES, "signals")
 LAYOUT = b'{"format": 2, "form": "desktop", "pages": [{"name": "E", "cells": []}]}\n'
 
-
 def run(cli, args, out):
     return subprocess.run([cli] + args, stdout=out, stderr=subprocess.PIPE,
                           text=True, timeout=60)
-
 
 def main():
     if len(sys.argv) != 6:
@@ -44,7 +30,6 @@ def main():
         latin1 = os.path.join(tmp, "latin1.json")
         with open(latin1, "wb") as f:
             f.write(LAYOUT.replace(b'"E"', b'"Mot\xe9ur"'))
-        # A recording's folder under a file can't be made
         unmade = os.path.join(log, "under")
         bad_uri = "mock://write-fail?speed=2"
         locked = os.path.join(tmp, "locked.jsonl")
@@ -117,7 +102,6 @@ def main():
             "stream-signals-unread": lambda n: ["stream", "mock://write-fail",
                                                 "--signals", missing],
         }
-        # A run into a writable file ends with this exit
         exits = {"layout-refused": 3, "conditions-refused": 3,
                  "conditions-unread": 3, "conditions-no-profile": 3,
                  "expr-refused": 3, "expr-unread": 3,
@@ -129,7 +113,6 @@ def main():
                  "signals-import-unread": 3, "sim-bad-uri": 3,
                  "clear-bad-uri": 3, "stream-signals-unread": 3}
         if sys.platform.startswith("linux"):
-            # play is Linux's alone; elsewhere it is usage, before any line
             commands["play-no-interface"] = lambda n: [
                 "play", "mock://write-fail", "--to", "havne-none"]
             exits["play-no-interface"] = 3
@@ -153,7 +136,6 @@ def main():
     for w in why:
         print(w)
     return 1 if why else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

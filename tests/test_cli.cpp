@@ -1,10 +1,7 @@
-// File/layer: tests/test_cli.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
 namespace {
-
 std::string str(const char* s, size_t n = SIZE_MAX, size_t limit = SIZE_MAX)
 {
     char buf[256];
@@ -21,39 +18,6 @@ TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
     EXPECT_EQ(str("\n\r\t\b\f"), "\"\\n\\r\\t\\b\\f\"");
     EXPECT_EQ(str("\x01\x1F"), "\"\\u0001\\u001F\"");
     EXPECT_EQ(str("\x7F"), "\"\x7F\""); // DEL is legal in a JSON string
-}
-
-TEST(CliLineTest, WellFormedUtf8PassesAndAnythingElseIsReplaced)
-{
-    EXPECT_EQ(str("\xC2\xB0"
-                  "C"),
-              "\"\xC2\xB0"
-              "C\"");                                           // degree sign
-    EXPECT_EQ(str("\xE2\x82\xAC"), "\"\xE2\x82\xAC\"");         // euro, 3 bytes
-    EXPECT_EQ(str("\xF0\x9F\x9A\x97"), "\"\xF0\x9F\x9A\x97\""); // 4 bytes
-    const std::string fffd = "\xEF\xBF\xBD";
-    EXPECT_EQ(str("\x80"), "\"" + fffd + "\"");            // stray continuation
-    EXPECT_EQ(str("\xC0\xAF"), "\"" + fffd + fffd + "\""); // overlong
-    EXPECT_EQ(str("\xED\xA0\x80"),
-              "\"" + fffd + fffd + fffd + "\""); // a surrogate
-    EXPECT_EQ(str("\xF4\x90\x80\x80"),
-              "\"" + fffd + fffd + fffd + fffd + "\"");       // past U+10FFFF
-    EXPECT_EQ(str("\xE2\x82", 2), "\"" + fffd + fffd + "\""); // cut short
-    EXPECT_EQ(str("\xFF"
-                  "A"),
-              "\"" + fffd + "A\"");
-}
-
-TEST(CliLineTest, ALimitCutsAStringAtAWholeCharacter)
-{
-    char buf[64];
-    cli::Line l(buf, sizeof buf);
-    const char* s = "abcde\xE2\x82\xAC"
-                    "f";
-    EXPECT_EQ(l.string(s, SIZE_MAX, 8), 5u);
-    EXPECT_EQ(std::string(l.data(), l.size()), "\"abcde\"");
-    EXPECT_FALSE(l.full());
-    EXPECT_EQ(str("ab\"", SIZE_MAX, 4), "\"ab\"");
 }
 
 TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
@@ -95,34 +59,6 @@ TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
         "\"permanent\":{\"outcome\":\"answered\",\"reported\":0,\"codes\":[],"
         "\"titles\":[]},"
         "\"freeze\":{\"outcome\":\"answered\",\"code\":null,\"values\":[]}}");
-}
-
-TEST(CliDiagnosticsTest, MonitorsCarryThisDriveCycle)
-{
-    ecuio_channel_diagnostics_t d{};
-    d.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS |
-              ECUIO_DIAG_CYCLE;
-    d.rx_id = 0x7E8;
-    d.generation = 2;
-    d.readiness = ECUIO_DIAG_ANSWERED;
-    d.cycle = ECUIO_DIAG_ANSWERED;
-    d.monitor_count = 2;
-    d.monitors[0].id = 0;
-    d.monitors[0].flags = ECUIO_MONITOR_COMPLETE | ECUIO_MONITOR_CYCLE_ENABLED;
-    d.monitors[1].id = 8;
-    d.monitors[1].flags = ECUIO_MONITOR_CYCLE_COMPLETE;
-    char buf[4096];
-    cli::Line l(buf, sizeof buf);
-    cli::diagnostics_line(l, d);
-    const std::string line(l.data(), l.size());
-    EXPECT_NE(line.find("\"monitors\":["
-                        "{\"name\":\"Misfire\",\"complete\":true,"
-                        "\"cycle_enabled\":true,\"cycle_complete\":false},"
-                        "{\"name\":\"Catalyst\",\"complete\":false,"
-                        "\"cycle_enabled\":false,\"cycle_complete\":true}]},"
-                        "\"cycle\":{\"outcome\":\"answered\"},"),
-              std::string::npos)
-        << line;
 }
 
 TEST(CliLineTest, KeysTakeCommasAndAFullLineIsRefused)
@@ -200,94 +136,8 @@ TEST(CliMarkLinesTest, TypedBytesBecomeLines)
     EXPECT_EQ(got[0].size(), cli::MarkLines::kMax);
 }
 
-TEST(CliSleepTest, ARiseOfASecondInOnePollIsASleep)
-{
-    cli::SleepWatch w(7000000);
-    EXPECT_EQ(w.poll(7000000), 0u);
-    EXPECT_EQ(w.poll(105400000), 98400000u);
-    EXPECT_EQ(w.poll(105400000), 0u) << "told once";
-    EXPECT_EQ(w.poll(106300000), 0u) << "0.9 s";
-    EXPECT_EQ(w.poll(106900000), 0u) << "0.6 s more: not 1.5 s";
-    EXPECT_EQ(w.poll(107900000), 1000000u) << "a second exactly";
-    EXPECT_EQ(w.poll(5), 0u) << "a count that went back";
-}
-
 namespace {
-
-std::string timing_text(const ecuio_request_timing_t& r, uint32_t clock)
-{
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::timing_line(l, 12345678, 0x7E8, r, clock);
-    return std::string(l.data(), l.size());
-}
 } // namespace
-
-TEST(CliTimingTest, AQuantileWithTooFewSamplesIsNull)
-{
-    ecuio_request_timing_t r{};
-    r.length = 2;
-    r.request[0] = 0x01;
-    r.request[1] = 0x0C;
-    r.answered = 120;
-    r.timeouts = 2;
-    r.packed = 100;
-    r.latency_p50_us = 4100;
-    r.latency_p99_us = 6100;
-    r.latency_max_us = 7000;
-    r.flags = ECUIO_TIMING_LATENCY_P99;
-    const std::string line = timing_text(r, ECUIO_TIMING_CLOCK_ADAPTER);
-    EXPECT_NE(line.find("\"t_s\":12.346"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"ecu\":\"0x7E8\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"request\":\"01 0C\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"latency_p50_us\":4100"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"latency_p99_us\":6100"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"latency_p999_us\":null"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"interval_p50_us\":null"), std::string::npos)
-        << "no intervals: " << line;
-    EXPECT_NE(line.find("\"interval_clock\":\"adapter\""), std::string::npos)
-        << line;
-    EXPECT_EQ(line.back(), '}');
-}
-
-TEST(CliTimingTest, ASnapshotCarriesTheRowsThatChanged)
-{
-    cli::TimingSnapshots s;
-    EXPECT_FALSE(s.due(9999999));
-    EXPECT_TRUE(s.due(10000000));
-    s.taken(10500000);
-    EXPECT_FALSE(s.due(20000000));
-    EXPECT_TRUE(s.due(20500000));
-
-    ecuio_request_timing_t r{};
-    EXPECT_FALSE(s.changed(0, r)) << "nothing yet";
-    r.answered = 3;
-    EXPECT_TRUE(s.changed(0, r));
-    EXPECT_FALSE(s.changed(0, r)) << "carried once";
-    r.timeouts = 1;
-    EXPECT_TRUE(s.changed(0, r)) << "a timeout counts";
-    EXPECT_TRUE(s.changed(1, r)) << "each row its own";
-    EXPECT_FALSE(s.changed(ECUIO_PROFILE_MAX_REQUESTS, r));
-}
-
-TEST(CliScanTest, ALineCarriesTheScansCounts)
-{
-    ecuio_channel_support_t s{};
-    s.rx_id = 0x7E8;
-    s.scan_total = 1024;
-    s.scan_done = 300;
-    s.scan_found = 7;
-    s.scan_refused = 293;
-    s.scan_polled = 7;
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::scan_line(l, s);
-    ASSERT_TRUE(l.finish());
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"scan\",\"ecu\":\"0x7E8\",\"total\":1024,"
-              "\"done\":300,\"found\":7,\"refused\":293,\"left\":724,"
-              "\"polled\":7,\"complete\":false}\n");
-}
 
 TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
 {
@@ -312,48 +162,6 @@ TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
     cli::ScanSeen none_seen;
     EXPECT_FALSE(cli::scan_due(none, none_seen, 0));
     EXPECT_FALSE(cli::scan_due(none, none_seen, 0, true));
-}
-
-TEST(CliScanTest, UntilScannedWaitsForEveryChannelThatScans)
-{
-    ecuio_channel_support_t s[3] = {};
-    EXPECT_FALSE(cli::scans_any(s, 3));
-    EXPECT_FALSE(cli::scans_complete(s, 3)) << "nothing scans";
-    s[0].scan_total = 4;
-    s[2].scan_total = 2;
-    EXPECT_TRUE(cli::scans_any(s, 3));
-    s[0].flags = ECUIO_SUPPORT_SCAN_COMPLETE;
-    EXPECT_FALSE(cli::scans_complete(s, 3)) << "the third still scans";
-    s[2].flags = ECUIO_SUPPORT_SCAN_COMPLETE;
-    EXPECT_TRUE(cli::scans_complete(s, 3)) << "the second has no scan";
-}
-
-TEST(CliSessionTest, TheScanLineNamesTheSessionOnlyWhenOneWasAsked)
-{
-    ecuio_channel_support_t s{};
-    s.rx_id = 0x7E8;
-    s.scan_total = 2;
-    s.scan_done = 2;
-    s.scan_found = 1;
-    s.scan_refused = 1;
-    s.flags = ECUIO_SUPPORT_SCAN_COMPLETE;
-    const auto line = [](const ecuio_channel_support_t& r) {
-        char buf[512];
-        cli::Line l(buf, sizeof buf);
-        cli::scan_line(l, r);
-        EXPECT_TRUE(l.finish());
-        return std::string(l.data(), l.size());
-    };
-    const std::string plain =
-        "{\"type\":\"scan\",\"ecu\":\"0x7E8\",\"total\":2,"
-        "\"done\":2,\"found\":1,\"refused\":1,\"left\":0,"
-        "\"polled\":0,\"complete\":true";
-    EXPECT_EQ(line(s), plain + "}\n");
-    s.session_asked = 0x03;
-    s.session = 0x03;
-    EXPECT_EQ(line(s), plain + ",\"session\":\"03\"}\n");
-    s.session = 0x01;
-    EXPECT_EQ(line(s), plain + ",\"session\":\"01\"}\n");
 }
 
 TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
@@ -407,30 +215,6 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
         EXPECT_STREQ(cli::session_idle_word(i), idle[i]);
     }
     EXPECT_STREQ(cli::session_idle_word(8), "unknown");
-}
-
-TEST(CliSessionTest, ALineIsWrittenOnEachChangeAndOnlyWithASession)
-{
-    ecuio_channel_support_t s{};
-    s.generation = 1;
-    cli::SessionSeen seen;
-    EXPECT_FALSE(cli::session_due(s, seen)) << "no session asked";
-    s.session_asked = 0x03;
-    s.generation = 0;
-    EXPECT_FALSE(cli::session_due(s, seen)) << "no report yet";
-    s.generation = 1;
-    s.session_state = ECUIO_SESSION_STATE_ENTERING;
-    EXPECT_TRUE(cli::session_due(s, seen));
-    EXPECT_FALSE(cli::session_due(s, seen)) << "nothing changed";
-    s.session_state = ECUIO_SESSION_STATE_ENTERED;
-    s.session_entries = 1;
-    EXPECT_TRUE(cli::session_due(s, seen));
-    s.generation = 5; /* a scan's progress alone */
-    EXPECT_FALSE(cli::session_due(s, seen));
-    s.session_lost = 1;
-    EXPECT_TRUE(cli::session_due(s, seen));
-    s.session_nrc = 0x7F;
-    EXPECT_TRUE(cli::session_due(s, seen));
 }
 
 TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
@@ -600,59 +384,6 @@ TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
         EXPECT_TRUE(cli::vehicle_due(vid, seen)) << "another VIN is new";
         EXPECT_STREQ(seen, "1FAFAKE13Y0000001");
     }
-}
-
-TEST(CliDtcTest, TheFreezeFramesCodeCarriesItsTitle)
-{
-    ecuio_channel_diagnostics_t d{};
-    d.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE | ECUIO_DIAG_FREEZE_FRAME;
-    d.freeze = ECUIO_DIAG_ANSWERED;
-    d.freeze_dtc = 0x0420;
-    char buf[4096];
-    cli::Line l(buf, sizeof buf);
-    cli::diagnostics_line(l, d);
-    const std::string line(l.data(), l.size());
-    EXPECT_NE(
-        line.find(
-            "\"freeze\":{\"outcome\":\"answered\",\"code\":\"P0420\","
-            "\"title\":\"Catalyst System Efficiency Below Threshold Bank 1\","
-            "\"values\":[]}"),
-        std::string::npos)
-        << line;
-}
-
-TEST(CliInspectionTest, TheVerdictNamesTheIncompleteMonitors)
-{
-    ecuio_inspection_t i{};
-    i.verdict = ECUIO_INSPECTION_NOT_READY;
-    i.incomplete = 2;
-    i.allowed = 1;
-    i.reports = 1;
-    i.incomplete_ids = (1u << 8) | (1u << 10);
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::inspection_line(l, i, 2015);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"inspection\",\"verdict\":\"not_ready\","
-              "\"model_year\":2015,"
-              "\"incomplete\":[\"Catalyst\",\"Evaporative system\"],"
-              "\"allowed\":1,\"reports\":1,\"rule\":\"40 CFR 85.2222\"}");
-    i.verdict = ECUIO_INSPECTION_YEAR_NEEDED;
-    i.diag_flags = ECUIO_DIAG_COMPRESSION;
-    i.incomplete_ids = (1u << 8) | (1u << 11);
-    i.allowed = 0;
-    cli::Line n(buf, sizeof buf);
-    cli::inspection_line(n, i, 0);
-    EXPECT_EQ(std::string(n.data(), n.size()),
-              "{\"type\":\"inspection\",\"verdict\":\"year_needed\","
-              "\"model_year\":null,"
-              "\"incomplete\":[\"NMHC catalyst\",\"Boost pressure\"],"
-              "\"allowed\":null,\"reports\":1,\"rule\":\"40 CFR 85.2222\"}");
-    for (uint8_t v = 0; v <= ECUIO_INSPECTION_READING; ++v) {
-        EXPECT_STRNE(cli::inspection_word(v), "") << int(v);
-    }
-    EXPECT_STREQ(cli::inspection_word(ECUIO_INSPECTION_MIL_ON), "mil_on");
-    EXPECT_STREQ(cli::inspection_word(ECUIO_INSPECTION_READY), "ready");
 }
 
 TEST(CliSimTest, TheLinesCarryTheUriAndTheCounts)

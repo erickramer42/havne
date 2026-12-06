@@ -1,8 +1,3 @@
-// File/layer: tests/test_bridge_variantshape.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.VariantShape* (test_bridge)
-//
-// What a file on obd2 adds and what it replaces (app/variantshape.h), as
-// the plugin store says it for the Signals list's rows.
 
 #include <gtest/gtest.h>
 
@@ -14,16 +9,10 @@
 #include <functional>
 #include <vector>
 
-#include "sessionbridge.h"
 #include "variantshape.h"
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 
 namespace {
-
-// A file on obd2 whose signals are the given names, each reading a DID of
-// the engine ECU
 QByteArray fileOf(const QString& name, const QStringList& signalNames)
 {
     QStringList signalsText;
@@ -102,7 +91,6 @@ TEST(BridgeTest, VariantShapeSameDefComparesEachFieldProgramAndEntry)
             ecuio_computed_t& program = other[boost->table_first];
             EXPECT_TRUE(variant_shape::sameDef(*obd2, *boost, set, *boost));
 
-            // Each field of the program, each element of each array, alone
             std::vector<std::function<void()>> changes;
             changes.push_back([&] { program.input_count += 1; });
             changes.push_back([&] { program.step_count += 1; });
@@ -126,7 +114,6 @@ TEST(BridgeTest, VariantShapeSameDefComparesEachFieldProgramAndEntry)
                 program = was;
                 ++i;
             }
-            // Constants are compared as numbers, not as bytes: -0 is +0
             std::vector<ecuio_computed_t> plus = other;
             std::vector<ecuio_computed_t> minus = other;
             plus[boost->table_first].constants[0] = 0.0;

@@ -1,28 +1,3 @@
-# File/layer: tests/cli_health.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliHealthRunTest.*): havne-cli health (ADR-0054's
-#          appendix "the health report as built") from outside the process
-#
-#   python tests/cli_health.py session <havne-cli>
-#   python tests/cli_health.py recording <havne-cli> <values-only recording>
-#
-# session: the mock's report as text (its label left out, the file written
-# once, a second run refused with core's words); a uds-generic mock with
-# diagnostics off, whose reports are never asked, ending well before its
-# --seconds; and the simulated car as an ELM327 adapter on loopback (sim
-# --elm327 tcp:0), read through obd2 to JSON: its VIN decoded and in
-# neither the file nor the lines, its ranked values and since-cleared
-# PIDs given; the same car with every third reply late (faults=late:3),
-# whose slow rate class goes longer than the values' quiet between new
-# values: the report still waits for each since-cleared PID its bitmaps
-# list; and the same car answering late (faults=late:1) through
-# uds-generic, whose identification outlasts the values' quiet: the
-# report waits for it, no item left unasked. recording: a recording of
-# values alone to JSON (no ECU and why, its key values), and a range
-# that starts after it ends refused; then with --baseline: the recording
-# itself and a copy in a folder named as the app names one (its stamp
-# and a vehicle's label), each read and said to be the report's own, the
-# label in neither the file nor the line, and a folder that's gone
-# unread with its why, the report still written.
 
 import json
 import os
@@ -32,8 +7,9 @@ import sys
 import tempfile
 import time
 
-SIM_VIN = "ZZZFAKE11M0000001"
+from cli_kit import Emulator
 
+SIM_VIN = "ZZZFAKE11M0000001"
 
 def run(cli, args, want=0):
     started = time.monotonic()
@@ -46,43 +22,23 @@ def run(cli, args, want=0):
                          f"not {want}: {lines} {done.stderr.decode()}")
     return lines, out, took
 
-
 def one(lines, kind):
     found = [l for l in lines if l["type"] == kind]
     if len(found) != 1:
         raise SystemExit(f"FAIL  {len(found)} {kind} lines in {lines}")
     return found[0]
 
-
 def read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
 
-
 def on_emulator(cli, sim_uri, uri, out, extra=()):
-    """havne-cli health over sim <sim_uri> --elm327 tcp:0, PORT in uri the
-    emulator's port, extra after its arguments: health's lines, its stdout
-    and how long it took"""
-    sim = subprocess.Popen([cli, "sim", sim_uri, "--elm327", "tcp:0",
-                            "--seconds", "100"], stdout=subprocess.PIPE,
-                           text=True)
+    emulator = Emulator(cli, sim_uri, seconds=100)
     try:
-        port = None
-        for line in sim.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                port = j["listen"].rsplit(":", 1)[1]
-                break
-            if j["type"] == "error":
-                raise SystemExit(f"FAIL  the emulator didn't start: {j}")
-        if port is None:
-            raise SystemExit("FAIL  the emulator wrote no elm327 line")
-        return run(cli, ["health", uri.replace("PORT", port), out,
+        return run(cli, ["health", uri.replace("PORT", str(emulator.port)), out,
                          "--format", "json"] + list(extra))
     finally:
-        sim.terminate()
-        sim.communicate(timeout=60)
-
+        emulator.end()
 
 def session(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -101,7 +57,6 @@ def session(cli):
         if one(lines, "error")["detail"] != "the file exists already":
             raise SystemExit(f"FAIL  a second report wrote {lines}")
 
-        # Diagnostics never asked: the wait doesn't sit out --seconds
         uds = os.path.join(d, "uds.json")
         lines, _, took = run(cli, [
             "health", "mock://x?profile=uds-generic&did=7E8:F190&diagnose=0",
@@ -113,7 +68,6 @@ def session(cli):
         if ecu["state"] != "not asked":
             raise SystemExit(f"FAIL  the unasked ECU reads {ecu}")
 
-        # The simulated car as an ELM327 adapter on loopback
         car = os.path.join(d, "car.json")
         lines, out, took = on_emulator(
             cli, "mock://sim?values=canned",
@@ -130,9 +84,6 @@ def session(cli):
                 v["source"]["uri"] != "elm327://<address>?profile=obd2":
             raise SystemExit(f"FAIL  the car's report {v}")
 
-        # A slow rotation: every third reply late, so the since-cleared
-        # PIDs come further apart than the quiet time; each is still
-        # waited for, as its bitmap lists it
         slow = os.path.join(d, "slow.json")
         lines, _, slow_took = on_emulator(
             cli, "mock://sim?values=canned&faults=late:3",
@@ -143,8 +94,6 @@ def session(cli):
             raise SystemExit(f"FAIL  the slow car's health line {h_slow} in "
                              f"{slow_took:.1f} s")
 
-        # Late replies through uds-generic: nothing ranked, so the values
-        # are quiet at once, and the identification takes longer
         late = os.path.join(d, "late.json")
         lines, _, late_took = on_emulator(
             cli, "mock://sim?faults=late:1",
@@ -158,7 +107,6 @@ def session(cli):
     print(f"ok    the mock's, an unasked session's and the simulated car's "
           f"reports ({h['values']} values, {took:.1f} s)")
     return 0
-
 
 def recording(cli, values_only):
     with tempfile.TemporaryDirectory() as d:
@@ -203,7 +151,6 @@ def recording(cli, values_only):
     print(f"ok    a recording of values alone ({h['values']} values), a "
           "range past its end, and its baseline read, copied and gone")
     return 0
-
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "session":

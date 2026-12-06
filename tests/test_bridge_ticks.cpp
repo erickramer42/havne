@@ -1,9 +1,3 @@
-// File/layer: tests/test_bridge_ticks.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest: a vehicle's ticks by key (test_bridge)
-//
-// Cases for the signal model's keys and the lists a vehicle keeps: each
-// row's key, lists read by key or by name, the texts no row answers and
-// the find rule against core's.
 
 #include <gtest/gtest.h>
 
@@ -15,10 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "sessionbridge.h"
-#include <ecuio/profile.h>
-#include <ecuio/signal_sets.h>
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 #include "choicerows.h"
 
@@ -94,8 +84,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
                 << "a tick changes the rows' part alone";
             EXPECT_EQ(model.plottedKeys(), (QStringList{loadKey, other}));
 
-            /* Under a set with neither signal, both are carried; back under one
-             * that has Engine Load, it is ticked again */
             const QStringList kept = model.plottedKeys();
             static ecuio_signal_def_t defs[1] = {};
             defs[0] = {};
@@ -120,8 +108,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
                 << "the carried tick rejoins its row";
             EXPECT_EQ(model.plottedKeys(), kept);
 
-            /* At most CarriedMax in each list, the first: a save writes the rows'
-             * keys before the carried, so the front is the newest */
             QStringList many;
             for (int i = 0; i < SignalListModel::CarriedMax + 6; ++i) {
                 many << QStringLiteral("k%1").arg(i);
@@ -133,8 +119,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
                       many[SignalListModel::CarriedMax - 1]);
             EXPECT_EQ(model.unplottedKeys(), model.plottedKeys());
 
-            /* A full save re-read under a set that answers none of it keeps the
-             * rows' keys of that save */
             model.setPlotChoices(QStringList{loadKey} + many, {});
             const QStringList saved = model.plottedKeys();
             ASSERT_EQ(saved.size(), SignalListModel::CarriedMax + 1);
@@ -146,7 +130,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
                 << "the latest session's tick is kept";
             model.setSignalSet(ecuio_obd2_signal_set());
 
-            /* Another vehicle's carried texts are dropped, the rows' choices kept */
             model.setPlotChoices({loadKey, other}, {gone});
             model.dropCarriedChoices();
             EXPECT_EQ(model.plottedKeys(), QStringList{loadKey});
@@ -154,11 +137,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
         }
     }
     {
-        /* ChoiceRows is core's find (ecuio_signal_set_find), answer for answer:
-     * a key before another signal's name, a name one signal has, a name two
-     * have, a signal with no key (a recording older than format 4 has names
-     * alone), two of one key (the first), a signal with no name, which the
-     * empty text doesn't find, and texts none has */
         struct Sig {
             const char* key;
             const char* name;

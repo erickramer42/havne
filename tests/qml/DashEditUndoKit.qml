@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditUndoKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_undo (tst_dashedit_undo.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,19 +6,13 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), undo and the desktop's phone frame:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditUndo"
 
-    // ---- Undo (ADR-0057's appendix "undo in edit mode as built")
-
     readonly property var speedRow: ({ ref: "id:1001", name: "Speed", decodedUnit: "km/h",
                                        decodedLow: 0, decodedHigh: 255, isText: false, isEnum: false })
 
-    // Each kind of step, made as the page's own controls make it, is undone
-    // (the document, the stored text and the page shown) and then redone
     function test_undoRestoresEachStep_data() {
         return [
             { tag: "add a blank", words: "added Blank", make: p => { p.addFlowPart.startAdd(); p.addFlowPart.pickKind("blank") } },
@@ -58,8 +50,7 @@ DashEditKit {
         ]
     }
     function test_undoRestoresEachStep(data) {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         const startText = storedText(page)
         const startDoc = DashboardBook.serialize(page.doc)
         data.make(page)
@@ -85,11 +76,8 @@ DashEditKit {
         verify(page.historyPart.canUndo && !page.historyPart.canRedo)
     }
 
-    // A field still open commits as its own step, which Undo then takes
-    // back: the step before it stays
     function test_anOpenFieldCommitsBeforeAnUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(0)
         page.editsPart.resize(3, 4)
         const field = find(page, "panelLabel")
@@ -102,11 +90,8 @@ DashEditKit {
         compare(page.historyPart.redoWords, "changed A's label")
     }
 
-    // A SpinBox stepped is one undo; another cell, quiet past the group's
-    // time or a typed field's commits end the run
     function test_aRunOfStepsIsOneUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(0)
         const start = storedText(page)
         for (let v = 1; v <= 5; ++v)
@@ -127,7 +112,6 @@ DashEditKit {
         page.stopEditing()
         page.startEditing()
         page.select(0)
-        // From 3: the cell's decimals are 2 here, and a run back to them leaves nothing
         for (let v = 3; v <= 7; ++v) {
             if (v === 5)
                 page.historyPart.lastAt -= page.historyPart.groupMs + 1
@@ -143,12 +127,10 @@ DashEditKit {
         compare(page.historyPart.undoStack.length, 2, "a typed field commits once each time")
     }
 
-    // A run back where it began leaves no step, since its Undo would change nothing
     function test_aRunThatEndsWhereItBeganLeavesNothing() {
         const a = cellOf("A")
         a.options.decimals = 2
-        const page = storedPageOf({}, docOf([a, cellOf("B")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([a, cellOf("B")])))
         page.select(0)
         spin(find(page, "panelDecimals"), 3)
         verify(page.historyPart.canUndo)
@@ -158,10 +140,8 @@ DashEditKit {
         compare(page.historyPart.undoStack.length, 1, "a later step starts a run of its own")
     }
 
-    // Standing up changes the span and the option in one write: one Undo
     function test_standingUpIsOneStep() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         press(find(page, "dashCell_0_2"))
         const start = storedText(page)
         click(page, "panelVertical")
@@ -173,11 +153,8 @@ DashEditKit {
         compare(storedText(page), start, "the span and the option both back")
     }
 
-    // Done ends the history; a change from the menu outside edit mode is
-    // a step, which Edit then Undo takes back
     function test_doneEndsTheHistory() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.editsPart.removeCell(0)
         page.editsPart.removeCell(0)
         page.historyPart.undo()
@@ -195,8 +172,6 @@ DashEditKit {
         compare(labels(page), ["B", "C", "T"], "the menu's step undone after Edit")
     }
 
-    // Leaving the Dashboard ends the history as Done does, so a step made
-    // outside edit mode (a panel's Remove) isn't undone much later
     function test_leavingTheDashboardEndsTheHistory() {
         const page = storedPageOf({}, twoPages())
         page.select(0)
@@ -208,7 +183,6 @@ DashEditKit {
         page.visible = true
         verify(!page.historyPart.canUndo, "and still none when it comes back")
 
-        // Edit mode stays open while the page is hidden, so its history does too
         page.startEditing()
         page.select(0)
         click(page, "panelLater")
@@ -223,8 +197,7 @@ DashEditKit {
     }
 
     function test_theHistoryKeepsFifty() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         for (let i = 1; i <= 51; ++i)
             page.editsPart.renamePage("N" + i)
         compare(page.historyPart.undoStack.length, page.historyPart.undoLimit)
@@ -234,8 +207,6 @@ DashEditKit {
         verify(!page.historyPart.canUndo)
     }
 
-    // On a fresh install nothing is stored: undoing the first change stores
-    // nothing again, so a later version's built-in layout still reaches it
     function test_undoingTheFirstChangeStoresNothing() {
         const page = pageOf({})
         compare(storedText(page), "")
@@ -254,11 +225,8 @@ DashEditKit {
         verify(!page.historyPart.canRedo, "a new step after an undo")
     }
 
-    // The cell panel follows its cell through an undo, and closes rather
-    // than show another cell at its old index
     function test_theSelectionFollowsAnUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(1)
         page.editsPart.resize(3, 4)
         page.historyPart.undo()
@@ -289,11 +257,7 @@ DashEditKit {
         compare(page.panel, "", "an undo closes Add's panel")
     }
 
-    // Outside edit mode a step shows the line with Undo, which a press
-    // takes; it hides after its time. In edit mode only an undo or a redo
-    // shows it, with the keys on the desktop
     function test_theLineOutsideEditMode() {
-        // A long time while the presses land, short only before the step that must hide
         const page = storedPageOf({ undoLineMs: 60000 }, twoPages())
         const line = find(page, "dashUndoLine")
         page.select(0)
@@ -318,8 +282,6 @@ DashEditKit {
         verify(keys.visible && keys.text.indexOf("Z") >= 0, "the keys: " + keys.text)
     }
 
-    // The line floats over the pages' foot: the grid sits where it sat
-    // before the line came and after it goes
     function test_theLineMovesNothing() {
         const page = storedPageOf({ form: "phone", width: 384, height: 832, undoLineMs: 60000 },
                                   twoPages())
@@ -339,9 +301,6 @@ DashEditKit {
         compare(at(), before, "no jump without it")
     }
 
-    // A cell whose signal the session lacks says why, inside a narrow cell
-    // at the title's width too, and a cell made under obd2 reads under mock
-    // through its counterpart
     function test_aCellWithoutItsSignalSaysWhy() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const battery = Bridge.gaugeSignals["battery"]
@@ -364,20 +323,16 @@ DashEditKit {
         verify(!note.truncated || note.lineCount === 2, "two lines at most")
     }
 
-    // In Edit a title stops short of its cell's Remove button, cut with an
-    // ellipsis, in each kind that has a title line
     function test_aTitleElidesBeforeItsRemoveButton_data() {
         return [{ tag: "digits", kind: "seven-segment" }, { tag: "bar", kind: "bar" },
                 { tag: "cells", kind: "segments" }, { tag: "sparkline", kind: "sparkline" }]
     }
     function test_aTitleElidesBeforeItsRemoveButton(data) {
-        // With a value the title has its line to itself
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const cells = ["Engine oil pressure", "Battery Voltage", "Transmission fluid temp"].map(
             l => ({ kind: data.kind, w: 2, h: 6, label: l, refs: Bridge.gaugeSignals["rpm"],
                     unit: "RPM", options: { from: 0, to: 8000 } }))
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf(cells))
-        page.startEditing()
+        const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, docOf(cells)))
         for (let i = 0; i < 3; ++i) {
             const card = find(page, "dashCell_0_" + i)
             tryVerify(() => card.width > 0 && card.hasValue, 5000, "laid out with a value")
@@ -392,8 +347,6 @@ DashEditKit {
         }
     }
 
-    // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the desktop form, in edit mode or
-    // out of it; never on the phone form or in a field with the focus
     function test_theKeys() {
         const page = storedPageOf({}, twoPages())
         page.forceActiveFocus()
@@ -434,11 +387,8 @@ DashEditKit {
         compare(labels(phone), ["B", "C", "T"], "no keys on the phone form")
     }
 
-    // The bar: Undo, Redo, Add, Page and Done; Undo and Redo shown but off
-    // with nothing to take, named for their step; "Add" on a narrow page
     function test_theBarsOrder() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         const bar = find(page, "dashEditBar")
         compare(Array.from(bar.children).filter(c => c.visible && c.objectName !== "").map(c => c.objectName),
                 ["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone"])
@@ -453,7 +403,6 @@ DashEditKit {
         compare(redo.Accessible.name, "Redo: removed A")
         compare(find(page, "dashAdd").text, "Add gauge")
 
-        // Paste is the "+" cell's second half while a copy exists, and appends
         verify(!findChild(page, "dashPaste"), "not on the bar")
         const box = find(page, "dashAddCellBox_0")
         const plus = find(page, "dashAddCell_0")
@@ -477,7 +426,6 @@ DashEditKit {
         compare(add.Accessible.name, "Add a gauge")
     }
 
-    // ---- The desktop edits the phone's layout (B1)
     function bothFormsPage(props) {
         const phoneDoc = DashboardBook.builtIn("phone")
         phoneDoc.pages = [{ name: "P", cells: [cellOf("PhoneCell")] }]
@@ -584,8 +532,6 @@ DashEditKit {
         compare(store.phonePage, 1, "the desktop's page didn't overwrite the phone's")
     }
 
-    // A page index the new form's document can't hold is clamped while the
-    // form already is the new one: the clamp must not become its remembered page
     function test_aPageIndexTheOtherFormCantHoldIsNotWrittenAsItsOwn() {
         const page = bothFormsPage()
         const store = find(page, "dashStore")
@@ -638,7 +584,6 @@ DashEditKit {
         wait(100)
         page.drivePart.enterDrive()
         verify(!page.drivePart.driving, "editing is an editor")
-        // The gate's own term: the frame still on with editing already off
         page.editing = false
         verify(page.phoneEdit)
         page.drivePart.enterDrive()

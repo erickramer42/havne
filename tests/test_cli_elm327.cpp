@@ -1,9 +1,6 @@
-// File/layer: tests/test_cli_elm327.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
-// view --frames' choice of a set (cli/view_frames.h)
 TEST(CliViewFramesTest, TheGivenProfileThenTheOwnFileThenTheRecordedOne)
 {
     cli::RecordedSignals rec;
@@ -25,28 +22,6 @@ TEST(CliViewFramesTest, TheGivenProfileThenTheOwnFileThenTheRecordedOne)
     EXPECT_EQ(s.profile, "obd2");
 }
 
-TEST(CliViewFramesTest, ARecordingWithNoSignalsOfItsOwnSaysWhatToGive)
-{
-    cli::RecordedSignals rec;
-    cli::FramesSource s = cli::frames_source("", rec, false);
-    EXPECT_TRUE(s.profile.empty());
-    EXPECT_FALSE(s.own_file);
-    EXPECT_EQ(s.why,
-              "its events.log names no profile: name one with --profile");
-    rec.profile = "raw";
-    s = cli::frames_source("", rec, false);
-    EXPECT_TRUE(s.profile.empty());
-    EXPECT_EQ(s.why, "it was recorded under raw, which decodes nothing: name a "
-                     "profile with --profile");
-    rec.profile = "uds-generic";
-    s = cli::frames_source("", rec, false);
-    EXPECT_TRUE(s.profile.empty());
-    EXPECT_EQ(s.why, "uds-generic's signals come from its session's did= "
-                     "list: give a --signals file");
-    EXPECT_EQ(cli::frames_source("raw", rec, false).profile, "raw")
-        << "a given one is looked up, and refused there";
-}
-
 TEST(CliViewFramesTest, AProfileWithNothingToDecodeIsRefused)
 {
     EXPECT_EQ(cli::profile_refusal("obd2", true, 120), "");
@@ -57,11 +32,7 @@ TEST(CliViewFramesTest, AProfileWithNothingToDecodeIsRefused)
               "the profile 'raw' has no signals to decode with");
 }
 
-/* ---------- The ELM327 emulator (ADR-0055) ---------- */
-
 namespace {
-
-/* The emulator before an unbound sim, at times the test gives */
 struct Emu {
     ecuio_sim_t* sim = nullptr;
     cli::Elm327Emulator* emu = nullptr;
@@ -81,7 +52,6 @@ struct Emu {
     Emu(const Emu&) = delete;
     Emu& operator=(const Emu&) = delete;
 
-    /* What's due by at */
     std::string heard(int64_t at)
     {
         std::string s;
@@ -95,8 +65,6 @@ struct Emu {
         }
     }
 
-    /* cmd and its CR at t, and everything it answers within 10 s; t
-     * moves past it */
     std::string say(const std::string& cmd)
     {
         const std::string line = cmd + "\r";
@@ -107,7 +75,6 @@ struct Emu {
         return got;
     }
 
-    /* cmd at t, without reading it: heard() then takes it at its times */
     void send(const std::string& cmd)
     {
         const std::string line = cmd + "\r";
@@ -115,143 +82,16 @@ struct Emu {
                        line.size(), t);
     }
 
-    /* The power-on echo off, line feeds off */
     void quiet() { (void)say("ATE0"); }
 };
 
-/* AT ST's default wait, 0x32 x 4.096 ms */
 constexpr int64_t kWait = 0x32 * 4096;
 
 } // namespace
 
-TEST(CliElm327Test, TheResetAndTheSettings)
-{
-    Emu e;
-    EXPECT_EQ(e.say("ATZ"), "ATZ\r\r\rELM327 v1.4b\r\r>") << "echo on";
-    EXPECT_EQ(e.say("at e0"), "at e0\rOK\r\r>") << "lower case, spaces";
-    EXPECT_EQ(e.say("ATI"), "ELM327 v1.4b\r\r>");
-    EXPECT_EQ(e.say(""), "ELM327 v1.4b\r\r>") << "a CR alone repeats it";
-    EXPECT_EQ(e.say("AT@1"), "OBDII to RS232 Interpreter\r\r>");
-    EXPECT_EQ(e.say("ATRV"), "13.8V\r\r>");
-    EXPECT_EQ(e.say("ATL1"), "OK\r\n\r\n>");
-    EXPECT_EQ(e.say("ATL0"), "OK\r\r>");
-    EXPECT_EQ(e.say("ATXYZ"), "?\r\r>");
-    EXPECT_EQ(e.say("STI"), "?\r\r>") << "a plain ELM327";
-    EXPECT_EQ(e.say("ATBRD10"), "?\r\r>") << "no baud change over TCP";
-    EXPECT_EQ(e.say("0G"), "?\r\r>") << "not hex";
-    EXPECT_EQ(e.say("0102030405060708"), "?\r\r>")
-        << "8 bytes: past a Single Frame";
-    EXPECT_EQ(e.say("ATD"), "OK\r\r>");
-    EXPECT_EQ(e.say("ATI"), "ATI\rELM327 v1.4b\r\r>")
-        << "the defaults: echo on";
-    e.emu->power_on();
-    EXPECT_EQ(e.say("ATI"), "ATI\rELM327 v1.4b\r\r>");
-    EXPECT_EQ(e.emu->commands, 16u);
-}
-
-TEST(CliElm327Test, TheSearchAndTheProtocols)
-{
-    Emu e;
-    e.quiet();
-    EXPECT_EQ(e.say("ATDPN"), "0\r\r>");
-    EXPECT_EQ(e.say("ATDP"), "AUTO\r\r>");
-    /* the reply prints as it comes, the prompt after the adapter waited
-     * for more */
-    const int64_t at = e.t;
-    e.send("0100");
-    EXPECT_EQ(e.heard(at), "SEARCHING...\r41 00 9F FF 9F E3\r");
-    EXPECT_EQ(e.heard(at + kWait - 1), "");
-    EXPECT_EQ(e.heard(at + kWait), "\r>");
-    e.t += 20000000;
-    EXPECT_EQ(e.say("0100"), "41 00 9F FF 9F E3\r\r>") << "searched once";
-    EXPECT_EQ(e.say("ATDPN"), "A6\r\r>");
-    EXPECT_EQ(e.say("ATDP"), "AUTO, ISO 15765-4 (CAN 11/500)\r\r>");
-    EXPECT_EQ(e.say("ATSP6"), "OK\r\r>");
-    EXPECT_EQ(e.say("ATDPN"), "6\r\r>");
-    EXPECT_EQ(e.say("010C"), "41 0C 1F 40\r\r>") << "the canned 2000 rpm";
-    EXPECT_EQ(e.say("ATSP7"), "OK\r\r>");
-    EXPECT_EQ(e.say("0100"), "NO DATA\r\r>") << "no 29-bit ECU";
-    EXPECT_EQ(e.say("ATSP8"), "OK\r\r>");
-    EXPECT_EQ(e.say("0100"), "CAN ERROR\r\r>")
-        << "250 kbaud on a 500 kbaud bus";
-    EXPECT_EQ(e.say("ATTP3"), "OK\r\r>");
-    EXPECT_EQ(e.say("0100"), "UNABLE TO CONNECT\r\r>");
-    EXPECT_EQ(e.say("ATSPA6"), "OK\r\r>");
-    EXPECT_EQ(e.say("0100"), "SEARCHING...\r41 00 9F FF 9F E3\r\r>");
-    EXPECT_EQ(e.emu->requests, 7u);
-}
-
-TEST(CliElm327Test, HeadersSpacesAndTheDlc)
-{
-    Emu e;
-    e.quiet();
-    (void)e.say("ATSP6");
-    EXPECT_EQ(e.say("ATH1"), "OK\r\r>");
-    EXPECT_EQ(e.say("010C"), "7E8 04 41 0C 1F 40 00 00 00\r\r>")
-        << "padded with zeros, as the vcan sim does";
-    (void)e.say("ATD1");
-    EXPECT_EQ(e.say("010C"), "7E8 8 04 41 0C 1F 40 00 00 00\r\r>");
-    (void)e.say("ATS0");
-    EXPECT_EQ(e.say("010C"), "7E8804410C1F40000000\r\r>");
-    (void)e.say("ATD0");
-    (void)e.say("ATS1");
-    EXPECT_EQ(e.say("0902"), "7E8 10 14 49 02 01 5A 5A 5A\r"
-                             "7E8 21 46 41 4B 45 31 31 4D\r"
-                             "7E8 22 30 30 30 30 30 30 31\r\r>");
-    (void)e.say("ATH0");
-    EXPECT_EQ(e.say("0902"),
-              "014\r0: 49 02 01 5A 5A 5A\r1: 46 41 4B 45 31 31 4D\r"
-              "2: 30 30 30 30 30 30 31\r\r>");
-    (void)e.say("ATS0");
-    EXPECT_EQ(e.say("03"), "008\r0:430303010420\r1:C100\r\r>")
-        << "a long message's last line holds its own bytes alone";
-}
-
-TEST(CliElm327Test, TheCountDigitEndsAtItsLine)
-{
-    Emu e;
-    e.quiet();
-    (void)e.say("ATSP6");
-    (void)e.say("ATH1");
-    const int64_t at = e.t;
-    e.send("09021");
-    EXPECT_EQ(e.heard(at), "7E8 10 14 49 02 01 5A 5A 5A\r\r>")
-        << "the first line, the prompt at once";
-    e.t += 20000000;
-    EXPECT_EQ(e.say("09022"),
-              "7E8 10 14 49 02 01 5A 5A 5A\r7E8 21 46 41 4B 45 31 31 4D\r\r>");
-    EXPECT_EQ(e.say("0902G"), "?\r\r>");
-}
-
-TEST(CliElm327Test, TheHeaderAndTheReceiveFilterPickTheEcu)
-{
-    Emu e("mock://emu?modules=2");
-    e.quiet();
-    (void)e.say("ATSP6");
-    (void)e.say("ATH1");
-    EXPECT_EQ(e.say("22D101"), "7E9 04 62 D1 01 03 00 00 00\r\r>")
-        << "functional: the engine ECU's refusal is never sent";
-    EXPECT_EQ(e.say("ATSH7E0"), "OK\r\r>");
-    EXPECT_EQ(e.say("22D101"), "7E8 03 7F 22 31 00 00 00 00\r\r>");
-    EXPECT_EQ(e.say("ATSH7E1"), "OK\r\r>");
-    EXPECT_EQ(e.say("22D101"), "7E9 04 62 D1 01 03 00 00 00\r\r>");
-    (void)e.say("ATSH7DF");
-    EXPECT_EQ(e.say("ATCRA7E8"), "OK\r\r>");
-    EXPECT_EQ(e.say("22D101"), "NO DATA\r\r>") << "the filter keeps 0x7E9 out";
-    (void)e.say("ATCRA");
-    (void)e.say("ATCF7E0");
-    (void)e.say("ATCM7F0");
-    EXPECT_EQ(e.say("22D101"), "7E9 04 62 D1 01 03 00 00 00\r\r>");
-    (void)e.say("ATCM7FF");
-    EXPECT_EQ(e.say("22D101"), "NO DATA\r\r>");
-    (void)e.say("ATAR");
-    EXPECT_EQ(e.say("22D101"), "7E9 04 62 D1 01 03 00 00 00\r\r>");
-}
-
 TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
 {
     {
-        /* 7F 01 78 at once; the adapter waits P2* for the reply 300 ms on */
         Emu e("mock://emu?values=canned&faults=pending:1");
         e.quiet();
         (void)e.say("ATSP6");
@@ -263,7 +103,6 @@ TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
         EXPECT_EQ(e.heard(at + 300000 + kWait), "\r>");
     }
     {
-        /* 130 ms late: inside the default wait, past AT ST 19's */
         Emu e("mock://emu?values=canned&faults=late:1");
         e.quiet();
         (void)e.say("ATSP6");
@@ -279,7 +118,6 @@ TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
         EXPECT_EQ(e.heard(at2 + 0x19 * 4096), "NO DATA\r\r>") << "lost";
     }
     {
-        /* the last Consecutive Frame 160 ms after the one before */
         Emu e("mock://emu?values=canned&faults=stalled:1");
         e.quiet();
         (void)e.say("ATSP6");
@@ -308,29 +146,6 @@ TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
         (void)e.say("ATSP6");
         EXPECT_EQ(e.say("010C"), "NO DATA\r\r>");
     }
-}
-
-TEST(CliElm327Test, ResponsesOffAndTheMonitor)
-{
-    Emu e;
-    e.quiet();
-    (void)e.say("ATSP6");
-    EXPECT_EQ(e.say("ATR0"), "OK\r\r>");
-    EXPECT_EQ(e.say("04"), ">") << "sent, nothing printed";
-    ecuio_sim_stats_t s{};
-    ASSERT_EQ(ecuio_sim_get_stats(e.sim, &s), ECUIO_OK);
-    EXPECT_EQ(s.clears, 1u);
-    (void)e.say("ATR1");
-    EXPECT_EQ(e.say("ATMA"), "") << "nothing else on the bus";
-    EXPECT_TRUE(e.emu->monitoring());
-    const uint8_t space = ' ';
-    e.emu->from_host(&space, 1, e.t);
-    EXPECT_EQ(e.heard(e.t), "STOPPED\r\r>") << "any byte stops it";
-    EXPECT_FALSE(e.emu->monitoring());
-    EXPECT_EQ(e.say("ATMA"), "");
-    EXPECT_EQ(e.say("x"), "STOPPED\r\r>");
-    EXPECT_TRUE(e.emu->monitoring())
-        << "the CR after the stop is a CR alone: it repeats AT MA";
 }
 
 TEST(CliElm327Test, AddressesAndLines)

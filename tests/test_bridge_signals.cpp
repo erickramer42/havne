@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_signals.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for the signal model.
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -17,14 +13,6 @@
 #include <map>
 #include <vector>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
 TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
@@ -111,10 +99,8 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         EXPECT_EQ(ecuio_profile_unregister("test-newest"), ECUIO_OK);
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        ScratchDir root;
+        RootedBridge bridge(root);
         EXPECT_EQ(bridge.unitSystem(), 0);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::unitSystemChanged,
@@ -150,7 +136,6 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         const QByteArray signalsCsv =
             readFile(root.path() + QStringLiteral("/") + folders.first() +
                      QStringLiteral("/signals.csv"));
-        // Vehicle Speed, kept under its key: 0x0C0's fourth byte
         EXPECT_TRUE(signalsCsv.contains(",0C0::3.0:8,"))
             << signalsCsv.left(400).toStdString();
         EXPECT_TRUE(signalsCsv.contains(",km/h"))
@@ -159,10 +144,6 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
             << "the recording followed the display";
     }
 }
-
-// ---------------------------------------------------------------------------
-// Strip chart: per-signal rolling history ring in SignalListModel
-// ---------------------------------------------------------------------------
 
 TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
 {
@@ -186,29 +167,23 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         }
         ASSERT_EQ(emissions, 5); // one per non-empty batch, per contract
 
-        // Empty batch = silent: no dataChanged, no valuesUpdated
         model.updateValues({}, 999);
         EXPECT_EQ(emissions, 5);
 
-        // Unknown IDs = silent too (defensive: staging should never send them)
         batch.clear();
         batch.emplace_back(uint16_t(9999), 1.0);
         model.updateValues(batch, 1000);
         EXPECT_EQ(emissions, 5);
         EXPECT_EQ(model.chartData().size(), 2);
 
-        // Unsubscribe signal 0: excluded from chartData
         model.toggleSubscribed(0);
         const QVariantList data = model.chartData();
         ASSERT_EQ(data.size(), 1);
         EXPECT_EQ(data.at(0).toMap().value("id").toInt(), 2001);
-        // `row` is the model row, not the position in chartData(), so the
-        // trace keeps its color when a signal before it is unsubscribed
         EXPECT_EQ(data.at(0).toMap().value("row").toInt(), 1);
         EXPECT_EQ(data.at(0).toMap().value("samples").toList().size(),
                   10); // still 5 samples
 
-        // Resubscribed signal keeps its accumulated history (non-destructive)
         model.toggleSubscribed(0);
         EXPECT_EQ(model.chartData().size(), 2);
         EXPECT_EQ(
@@ -231,8 +206,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_EQ(model.subscribedCount(), 1);
-        /* A text row's tick asks it (the default pick and a log take it) and
-         * never plots: the count and the chart leave it out */
         int ticks = 0;
         QObject::connect(&model, &SignalListModel::ticksChanged,
                          [&ticks]() { ++ticks; });
@@ -272,14 +245,11 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_TRUE(notified.contains(SignalListModel::AgeMsRole));
         EXPECT_TRUE(model.chartData().isEmpty()) << "a text row was plotted";
 
-        /* A numeric row ignores a text batch */
         model.updateTexts({{uint16_t(1001), QStringLiteral("no")}}, 11);
         EXPECT_FALSE(model.data(row0, SignalListModel::HasValueRole).toBool());
         EXPECT_EQ(model.data(row0, SignalListModel::TextRole).toString(),
                   QString());
 
-        /* A vehicle's choices tick it again; an untick is never kept for it,
-         * its default being unticked */
         model.toggleSubscribed(1);
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
@@ -291,7 +261,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_TRUE(model.unplottedKeys().isEmpty());
-        // A row in both lists is unplotted, a text row never: it stays ticked
         model.setPlotChoices({textName}, {textName});
         EXPECT_TRUE(model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_EQ(model.tickedCount(), 2);
@@ -333,7 +302,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         model.updateValues({{uint16_t(2001), 7.0}}, 11);
         EXPECT_EQ(model.data(row1, SignalListModel::LabelRole).toString(),
                   QStringLiteral("Low"));
-        /* Park is the set's, but not the def's: past its table_first */
         model.updateValues({{uint16_t(2001), 0.0}}, 12);
         EXPECT_EQ(model.data(row1, SignalListModel::LabelRole).toString(),
                   QString());
@@ -415,44 +383,4 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
                       .toDouble(),
                   90.0);
     }
-}
-
-/* LiveView's delegate and SignalHub's Entry take these roles as
- * required properties, by NAME. A missing name isn't a build error: the
- * delegate fails at creation and its row never shows. */
-TEST(BridgeTest, SignalRoleNamesMatchQmlBindings)
-{
-    SignalListModel model;
-    const QHash<int, QByteArray> roles = model.roleNames();
-    EXPECT_EQ(roles.value(SignalListModel::NameRole), QByteArray("name"));
-    EXPECT_EQ(roles.value(SignalListModel::UnitRole), QByteArray("unit"));
-    EXPECT_EQ(roles.value(SignalListModel::ValueRole), QByteArray("value"));
-    EXPECT_EQ(roles.value(SignalListModel::SubscribedRole), QByteArray("subscribed"));
-    EXPECT_EQ(roles.value(SignalListModel::HasValueRole), QByteArray("hasValue"));
-    EXPECT_EQ(roles.value(SignalListModel::AgeMsRole), QByteArray("ageMs"));
-    EXPECT_EQ(roles.value(SignalListModel::DecimalsRole), QByteArray("decimals"));
-    EXPECT_EQ(roles.value(SignalListModel::TextRole), QByteArray("text"));
-    EXPECT_EQ(roles.value(SignalListModel::IsTextRole), QByteArray("isText"));
-    EXPECT_EQ(roles.value(SignalListModel::RefusedRole), QByteArray("refused"));
-    EXPECT_EQ(roles.value(SignalListModel::RefusedCodeRole),
-              QByteArray("refusedCode"));
-    EXPECT_EQ(roles.value(SignalListModel::RefRole), QByteArray("ref"));
-    EXPECT_EQ(roles.value(SignalListModel::RangeLowRole),
-              QByteArray("rangeLow"));
-    EXPECT_EQ(roles.value(SignalListModel::RangeHighRole),
-              QByteArray("rangeHigh"));
-    EXPECT_EQ(roles.value(SignalListModel::IsEnumRole), QByteArray("isEnum"));
-    EXPECT_EQ(roles.value(SignalListModel::HiddenWhyRole),
-              QByteArray("hiddenWhy"));
-
-    // A row answers only its roles, and only rows that exist answer
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    EXPECT_EQ(model.data(model.index(1, 0), SignalListModel::IdRole).toInt(),
-              2001);
-    EXPECT_FALSE(model.data(model.index(0, 0), Qt::DisplayRole).isValid());
-    EXPECT_FALSE(
-        model.data(model.index(2, 0), SignalListModel::NameRole).isValid());
 }

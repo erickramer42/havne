@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_record.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// --record: the recorder's cost to the worker, on pinned cores.
 
 #pragma once
 
@@ -22,7 +19,6 @@
 #include "bench_bridge_common.h"
 #include "bench_bridge_load.h"
 
-
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -33,21 +29,6 @@
 #endif
 
 namespace {
-
-// The recorder's cost to the worker (ADR-0049 section 9), measured on
-// core's own session, since the bridge keeps its own recorder: the
-// fixture replayed under obd2 by core's worker to a frame callback that
-// counts and a values callback that does nothing, as the bridge's.
-// Recorded runs (a recorder with its default ring attached before start)
-// alternate with unrecorded ones, kRecordRounds of each, the process held
-// to two physical cores (pinToCores), and their medians are compared.
-// A frame costs this worker so little that the recorder's fixed cost per
-// frame is a large share of it here, and that share follows the rest of
-// the worker's speed; section 9's 10% is judged on the bridge's run,
-// where the worker does a frame's real work. This check bounds the
-// recorder's own cost, the nanoseconds a frame it adds, against
-// regressions. Then one recorded pass at full speed and one at 100x must
-// put every frame and value in the files, none dropped
 constexpr int kRecordRounds = 5;
 constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049 section 9's 10%
 constexpr double kMaxRecordedNs = 75.0; // dev: 42 to 47, Windows and Linux
@@ -93,13 +74,6 @@ int readSysInt(const char* format, int cpu)
 }
 #endif
 
-// The process held to one logical processor on each of n physical
-// cores, so its busy threads (the worker, the writer, the bridge's GUI
-// thread) never share a core: otherwise where the OS puts them decides
-// the figures (a busy thread on the worker's own core slowed it by about
-// 40%, on another by about 4%). Its processors in *which;
-// false where it can't be done. Threads started later inherit it, the
-// sessions' among them
 bool pinToCores(int n, std::string* which)
 {
 #if defined(_WIN32)
@@ -162,8 +136,6 @@ bool pinToCores(int n, std::string* which)
 #endif
 }
 
-// One replay of the fixture by core's worker; a recording under root when
-// root isn't null
 CoreRun coreReplay(const char* query, bool sustained, const char* root)
 {
     const std::string uri = std::string("replay://") + ECUIO_REPLAY_FIXTURES +
@@ -222,8 +194,6 @@ CoreRun coreReplay(const char* query, bool sustained, const char* root)
     return run;
 }
 
-// The recording test: a markdown table, then each failed check; false if
-// any
 bool recordTest()
 {
     QTemporaryDir dir;
@@ -232,8 +202,6 @@ bool recordTest()
         std::exit(1);
     }
     const char* loop = "speed=max&loop=1";
-    // The bridge's looping run first, recorded and not, alternated, on
-    // three cores (ADR-0049 section 9's 10%: the app's worker path)
     std::string pinnedBridge;
     const bool heldBridge = pinToCores(3, &pinnedBridge);
     std::vector<double> bridgePlain, bridgeRecorded;
