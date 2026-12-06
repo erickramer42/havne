@@ -28,7 +28,6 @@ const char kGrammar[] =
     "from 1 to 10000, volatile with a hex offset into the region (0 to FFFF) "
     "or block with a hex length from 1 to FFF";
 
-/* What mem=text parses to, the parse expected to pass */
 ecuio_sim_memory_faults faults_of(const std::string& text)
 {
     ecuio_sim_memory_faults f;
@@ -78,7 +77,6 @@ CASE_ROW(relock_takes, the_mem_key_names_each_fault_and_its_number, no_fixture)
     EXPECT_FALSE(ecuio_sim_memory_faults{}.given);
     EXPECT_EQ(ecuio_sim_memory_faults{}.block, 0x402);
 
-    /* A second mem= key adds to the first */
     ecuio_sim_config c;
     char why[256] = {};
     ASSERT_EQ(ecuio_sim_parse_uri("mock://x?mem=flip:2,short:3&mem=flip:5", &c,
@@ -109,7 +107,6 @@ CASE_ROW(relock_takes, a_mem_refusal_names_its_item_and_the_grammar, no_fixture)
     EXPECT_EQ(refusal_of(""), "mem: names none");
     EXPECT_EQ(refusal_of("flip:2,"), "mem: names none");
 
-    /* Through the URI: the key's own words, and the key is mock://'s */
     ecuio_sim_config c;
     char why[256] = {};
     EXPECT_EQ(ecuio_sim_parse_uri("mock://x?mem=flip:0", &c, why, sizeof why),
@@ -170,7 +167,6 @@ CASE_ROW(relock_takes,
     EXPECT_EQ(e.ask(read), data_of(kBase, 16, e.m.vin));
     EXPECT_EQ(e.ask(read), nrc(0x23, 0x22));
 
-    /* A refused block leaves the upload where it was */
     e.ask(upload_of(kBase, 3000));
     EXPECT_EQ(e.ask({0x36, 0x01}).size(), 0x402u);
     EXPECT_EQ(e.ask({0x36, 0x02}), nrc(0x36, 0x22));
@@ -181,7 +177,6 @@ CASE_ROW(relock_takes,
     EXPECT_EQ(Bytes(again.begin() + 2, again.end()),
               Bytes(want.begin() + 1, want.end()));
 
-    /* Refused, a reply is neither cut nor changed, and still relocks */
     Ecu both;
     both.m.faults.refuse = 1;
     both.m.faults.cut = 1;
@@ -215,8 +210,6 @@ CASE_ROW(relock_takes,
          a_mem_key_is_refused_where_a_profile_answers_for_the_engine_ecu,
          no_fixture)
 {
-    /* A set whose one module is the engine ECU's pair: its node answers
-     * the set's DIDs and has no security access, so no memory */
     static ecuio_signal_def_t def{};
     static ecuio_channel_decl_t channel{};
     static ecuio_signal_set_t set{};
@@ -268,5 +261,4 @@ TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
 {
     CASE_ROWS_RUN(relock_takes);
 }
-
 } // namespace

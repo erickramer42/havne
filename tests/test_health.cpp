@@ -64,7 +64,6 @@ TEST(HealthTest, BothFormatsHoldTheSameFactsAndNeitherTheVin)
     EXPECT_EQ(r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 2u);
     EXPECT_EQ(r.flags, ECUIO_HEALTH_VIN_DECODED);
 
-    /* A report still being read says so */
     car.diag.flags &= ~ECUIO_DIAG_COMPLETE;
     EXPECT_EQ(parsed(car.write(ECUIO_HEALTH_JSON))
                   .find("ecus")
@@ -74,9 +73,6 @@ TEST(HealthTest, BothFormatsHoldTheSameFactsAndNeitherTheVin)
               "reading");
 }
 
-/* The since-cleared PIDs sit with their ECU, ranked or not, and aren't
- * repeated among the key values; the key values come in rank order,
- * each with its age, stale past ECUIO_VALUE_STALE_US */
 TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
 {
     Car car;
@@ -98,7 +94,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
         EXPECT_NE(k.find("name")->text, pid_def(0x31)->name);
     }
 
-    /* Ranked, a since-cleared PID still stays with its ECU */
     std::vector<ecuio_signal_def_t> defs(obd2()->defs,
                                          obd2()->defs + obd2()->count);
     for (ecuio_signal_def_t& d : defs) {
@@ -113,7 +108,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
     EXPECT_EQ(rv.find("key_values")->items.size(), 2u);
     EXPECT_EQ(rv.find("ecus")->items.at(0).find("since_cleared")->items.size(),
               1u);
-    /* Another ECU's reply ID: not this ECU's value */
     car.diag.rx_id = 0x7E9;
     EXPECT_TRUE(parsed(car.write(ECUIO_HEALTH_JSON))
                     .find("ecus")
@@ -122,7 +116,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
                     ->items.empty());
     car.diag.rx_id = 0x7E8;
 
-    /* A set that ranks nothing says so */
     ecuio_signal_set_t none{};
     none.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     car.in.set = &none;
@@ -158,9 +151,6 @@ TEST(HealthTest, AnAnsweredIdentificationItemWithNoTextIsNotCountedLeftOut)
     EXPECT_EQ(left(), before);
 }
 
-/* No VIN read (or a scrubbed recording): the inspection takes no model
- * year and says which rule that is; two incomplete monitors depend on
- * the year */
 TEST(HealthTest, WithNoModelYearTheInspectionSaysWhichRule)
 {
     Car car;
@@ -264,8 +254,6 @@ TEST(HealthTest, NumbersAndTimesAreWrittenWithoutTheLocale)
 
 TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
 {
-    /* a folder of its own: an argument let through writes nothing a
-     * later run would meet */
     Folder f;
     const std::string out = f.utf8("health.txt");
     ecuio_session_t* s = nullptr;
@@ -309,7 +297,6 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a = o;
     a.value_count = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    /* a session's values are its newest: a range is a recording's */
     a = o;
     a.from_us = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
@@ -321,7 +308,6 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.values = &bad;
     a.value_count = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    /* A recording takes no values of the caller's */
     const ecuio_health_value_t given{1, 0, 0.0, 0, 0};
     a = o;
     a.session = nullptr;
@@ -332,5 +318,4 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_TRUE(fs::is_empty(f.path));
     ecuio_session_destroy(s);
 }
-
 } // namespace

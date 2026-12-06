@@ -20,14 +20,8 @@ std::vector<uint8_t> did_ask(const ecuio_signal_set_t& set, uint32_t rx,
         [&values](uint32_t i) { return values[i]; }, out, sizeof out);
     return std::vector<uint8_t>(out, out + n);
 }
-
 } // namespace
 
-// Every field of one DID's reply, each kind and byte order, decodes
-// through its own def to the value it was given: a big-endian word with
-// an offset, a signed little-endian field at a bit offset, a binary32,
-// a one-bit flag in a byte another field shares, and a text field its
-// name
 TEST(SimDidsTest, EachFieldDecodesToTheValueItWasGiven)
 {
     const std::vector<ecuio_signal_def_t> defs = {
@@ -73,10 +67,6 @@ TEST(SimDidsTest, EachFieldDecodesToTheValueItWasGiven)
     EXPECT_STREQ(text, "TCM-Sim");
 }
 
-// The values a field holds and the ones it can't: a byte with an offset
-// runs offset to offset + 255, a signed byte -128 to 127, a value rounds
-// to the field's step, and NaN, a text def, or a zero scale off its
-// offset hold none
 TEST(SimDidsTest, AFieldsRangeIsWhatItAnswers)
 {
     uint32_t raw = 0;
@@ -114,9 +104,6 @@ TEST(SimDidsTest, AFieldsRangeIsWhatItAnswers)
     EXPECT_FALSE(ecuio_sim_raw_for(flat, 8.0, &raw));
 }
 
-// What isn't the set's: a DID none of its defs reads, one on another
-// module, a list of DIDs, another service; a functional request's
-// refusals unsaid, its answer said
 TEST(SimDidsTest, WhatTheSetDoesntReadIsRefused)
 {
     const std::vector<ecuio_signal_def_t> defs = {
@@ -144,10 +131,6 @@ TEST(SimDidsTest, WhatTheSetDoesntReadIsRefused)
     EXPECT_TRUE(did_ask(set, 0x7E9, {}, values).empty());
 }
 
-// A set's channels are the simulated car's modules: the engine ECU's
-// pair and none at all both put the DIDs on the engine ECU, every other
-// channel is a module; a 29-bit ID, the functional ID, or half of the
-// engine ECU's pair is refused, why naming the channel
 TEST(SimDidsTest, TheModulesAreTheSetsChannels)
 {
     ecuio_sim_module_plan plan;
@@ -182,8 +165,6 @@ TEST(SimDidsTest, TheModulesAreTheSetsChannels)
     }
 }
 
-// profile= names a registered profile by the registry's grammar, on
-// mock:// alone, and never beside modules=2
 TEST(SimDidsTest, TheUrisProfile)
 {
     ecuio_sim_config c;
@@ -217,7 +198,6 @@ TEST(SimDidsTest, TheUrisProfile)
 
 namespace {
 
-/* One recorded frame: the engine ECU's unless id says otherwise */
 void take(ecuio_sim_recording& r, int64_t at_us,
           std::initializer_list<uint8_t> data, uint32_t id = 0x7E8,
           uint32_t flags = 0)
@@ -242,7 +222,6 @@ std::vector<uint8_t> rask(const ecuio_sim_recording& r, int64_t now_us,
     return out;
 }
 
-/* A scratch frames.csv in TEMP/TMPDIR, removed when it goes */
 struct ScratchCsv {
     std::string path;
     explicit ScratchCsv(const char* name, const std::string& text)
@@ -262,12 +241,8 @@ struct ScratchCsv {
     }
     ~ScratchCsv() { std::remove(path.c_str()); }
 };
-
 } // namespace
 
-// Each kept reply answers the request it came for; a refusal, a clear's
-// 44, another ECU's reply, an error, a 29-bit or a cut-short frame isn't
-// kept
 TEST(SimRecordingTest, KeepsEachReplyUnderTheRequestItAnswers)
 {
     ecuio_sim_recording r;
@@ -300,8 +275,6 @@ TEST(SimRecordingTest, KeepsEachReplyUnderTheRequestItAnswers)
     }
 }
 
-// The reply at the ECU's time: the first before it, the last at or
-// before it between, the last after the end (held), or round the span
 TEST(SimRecordingTest, AnswersAtTheEcusTime)
 {
     ecuio_sim_recording r;
@@ -322,8 +295,6 @@ TEST(SimRecordingTest, AnswersAtTheEcusTime)
     EXPECT_EQ(speed(14 * kSecond), 30);
 }
 
-// A packed reply (ADR-0039 Appendix A) is split into its PIDs, and a pack
-// asked is put together from each PID's reply now
 TEST(SimRecordingTest, PacksAreSplitAndPutTogether)
 {
     ecuio_sim_recording r;
@@ -339,9 +310,6 @@ TEST(SimRecordingTest, PacksAreSplitAndPutTogether)
     EXPECT_TRUE(rask(r, 0, {0x01, 0x11, 0x0F}).empty()) << "none: silence";
 }
 
-// The car's own bitmaps when the recording holds any (the rest refused,
-// as that car's chain is what it is); worked out from the PIDs it holds
-// when it holds none
 TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
 {
     ecuio_sim_recording car;
@@ -360,7 +328,6 @@ TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
         take(none, 0, {0x41, pid, 0x00, 0x00});
     }
     EXPECT_FALSE(none.bitmaps);
-    // 05 is bit 4, 0C and 0D bits 11 and 12, 20 bit 31 (data past it)
     EXPECT_EQ(rask(none, 0, {0x01, 0x00}),
               (Bytes{0x41, 0x00, 0x08, 0x18, 0x00, 0x01}));
     EXPECT_EQ(rask(none, 0, {0x01, 0x20}),
@@ -371,8 +338,6 @@ TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
         << "nothing past 0x40";
 }
 
-// A VIN given answers 09 02 instead of the recording's; what it doesn't
-// hold is refused, a clear always
 TEST(SimRecordingTest, TheVinGivenAndTheRefusals)
 {
     ecuio_sim_recording r;
@@ -394,8 +359,6 @@ TEST(SimRecordingTest, TheVinGivenAndTheRefusals)
     EXPECT_EQ(rask(r, 0, {0x10, 0x03}), (Bytes{0x7F, 0x10, 0x11}));
 }
 
-// Through the simulated ECU: its ticks are the recording's time, its
-// functional refusals kept to itself, its VIN given or not
 TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
 {
     ecuio_sim_recording r;
@@ -418,9 +381,6 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     EXPECT_EQ(ask(e, {0x04}), (Bytes{0x7F, 0x04, 0x22})) << "never clears";
 }
 
-// What the loader refuses, by the line, never naming the path
-// A last row with no newline is a write cut short (ADR-0049 section 7):
-// left out, whether or not it would parse
 TEST(SimRecordingTest, ATornLastRowIsLeftOut)
 {
     ScratchCsv csv("sim-torn", "host_us,timestamp_us,id,flags,data\n"
@@ -432,9 +392,6 @@ TEST(SimRecordingTest, ATornLastRowIsLeftOut)
     EXPECT_EQ(r.replies.size(), 1u) << "only 41 0C's reply";
 }
 
-// A stretch (from and to, by host_us) answers from its own rows, its
-// first at the ECU's start: before it, after it, or a stretch of a reply
-// the engine ECU never sent, nothing of it is kept
 TEST(SimRecordingTest, AStretchAnswersFromItsOwnRows)
 {
     ScratchCsv csv("sim-stretch", "host_us,timestamp_us,id,flags,data\n"

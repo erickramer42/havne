@@ -12,9 +12,6 @@
 
 namespace {
 
-/* The car-sized set's two modules, 0x7E8 and 0x7E9, on the mock, a
- * recorder attached before start: this thread is the one that puts
- * records. closed is what the worker's last take left (the header's) */
 struct ModulesRecorded {
     struct Profile {
         Profile()
@@ -50,8 +47,6 @@ struct ModulesRecorded {
         ecuio_record_modules(session.s->record_link.get(), closed, no_room,
                              reasons, 2);
     }
-    /* Until the writer drained what the ring held: a wake counts itself
-     * before it reads the hold, so the second wake follows a drain */
     void drained() const
     {
         const uint64_t from = ecuio_recorder_test_wakes(recorder);
@@ -77,7 +72,6 @@ struct ModulesRecorded {
     ModulesRecorded& operator=(const ModulesRecorded&) = delete;
 };
 
-/* events.log's header lines of the modules */
 std::vector<std::string> header_modules(const fs::path& folder)
 {
     std::vector<std::string> out;
@@ -92,7 +86,6 @@ std::vector<std::string> header_modules(const fs::path& folder)
 constexpr uint8_t kRange = ECUIO_MODULE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_MODULE_REASON_READ;
 constexpr uint8_t kVisit = ECUIO_MODULE_REASON_VISIT;
-
 } // namespace
 
 namespace {
@@ -110,7 +103,6 @@ void run_line(ModulesRecorded& m, const char* id, uint32_t end)
     ecuio_record_operation(m.session.s->record_link.get(), id, 0x7E8, 6144,
                            end);
 }
-
 } // namespace
 
 TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
@@ -242,4 +234,3 @@ TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
             << "a run's codes envelope is carried beside its start's";
     }
 }
-

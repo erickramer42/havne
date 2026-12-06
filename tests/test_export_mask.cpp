@@ -15,7 +15,6 @@
 
 namespace {
 
-/* A plugin-style name holding a VIN inside a longer run */
 const std::string kName = std::string("PN_") + kVin + "x";
 const std::string kMaskedName = "PN_" + std::string(17, '*') + "x";
 
@@ -126,8 +125,6 @@ std::string sha_of(const std::string& s)
     return ecuio_sha256::hex_of(s.data(), s.size());
 }
 
-/* A recording whose signal file, condition file, signals.csv, events.log
- * and markers.csv each hold a VIN-shaped token of a user's text */
 void named_recording(const Folder& f)
 {
     const std::string signals = signals_json(kName);
@@ -306,5 +303,4 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
 {
     CASE_ROWS_RUN(masked_copy);
 }
-
 } // namespace

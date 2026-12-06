@@ -33,7 +33,6 @@
 #include <windows.h>
 #endif
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
@@ -44,8 +43,6 @@ namespace {
 #ifdef _WIN32
 namespace {
 
-/* What replace_with's seam does before each further try: counts it and
- * lets a held file go */
 HANDLE g_held = INVALID_HANDLE_VALUE;
 int g_retries = 0;
 
@@ -58,15 +55,12 @@ void count_and_let_go()
     }
 }
 
-/* A file of the folder held open as another program would, sharing reads
- * and writes and no delete: MoveFileExW can't replace it or move it */
 HANDLE hold(const Folder& f, const char* name = kName)
 {
     return CreateFileW((f.path / name).wstring().c_str(), GENERIC_READ,
                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
-
 } // namespace
 #endif
 
@@ -160,7 +154,6 @@ CASE_ROW(store_written, a_full_store_makes_no_entry, f)
     EXPECT_EQ(s.entries.size(), kStoreMaxEntries);
     EXPECT_NE(store_entry_for(s, kCar, kRxLong, 0x7D), nullptr)
         << "one it holds";
-    /* The longest entries, as many as a store holds, fit the file */
     const std::string text = store_text(s);
     EXPECT_LE(text.size(), kStoreMaxBytes);
     EXPECT_GT(text.size(), kStoreMaxBytes / 2) << "and the bound isn't idle";
@@ -169,8 +162,6 @@ CASE_ROW(store_written, a_full_store_makes_no_entry, f)
     store back;
     ASSERT_EQ(store_load(f.file(), &back, &why), store_io::ok) << why;
     EXPECT_EQ(back.entries.size(), kStoreMaxEntries);
-    /* One more put in past store_entry_for isn't written: it wouldn't read
-     * back. One with nothing to keep doesn't count. */
     const std::string before = f.read();
     s.entries.push_back(entry(kRx, 0x03, 0, 0));
     EXPECT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
@@ -202,8 +193,6 @@ CASE_ROW(store_written, a_pending_attempt_is_counted_once_at_load, f)
         EXPECT_EQ(back.entries[1].failed, 1u) << pass;
         EXPECT_EQ(back.entries[1].last_utc, kUtc + 600) << pass;
     }
-    /* With a write between, the count is the file's and the mark is gone:
-     * the file is what the store last read, so its write is its own */
     store back;
     ASSERT_EQ(store_load(f.file(), &back, &why), store_io::ok) << why;
     ASSERT_EQ(store_save(f.file(), &back, &why), store_io::ok) << why;
@@ -212,7 +201,6 @@ CASE_ROW(store_written, a_pending_attempt_is_counted_once_at_load, f)
     ASSERT_EQ(store_load(f.file(), &again, &why), store_io::ok) << why;
     expect_same(again, back);
     EXPECT_EQ(again.entries[0].failed, 3u) << "still once";
-    /* A count at the file's bound stays there */
     EXPECT_EQ(refusal(with_entries(
                   "{\"rx\": \"7E8\", \"level\": 1, \"failed\": 2147483647, "
                   "\"last_utc\": 5, \"pending_utc\": 9, \"vehicle\": "
@@ -289,7 +277,6 @@ CASE_ROW(store_written, a_failed_write_leaves_the_old_store_whole, f)
         EXPECT_FALSE(partial_left(f.path, kName)) << step;
         EXPECT_EQ(f.entries(), 1u) << step;
     }
-    /* With no store there, a failed write leaves none */
     std::error_code ec;
     fs::remove(f.path / kName, ec);
     for (const int step : {1, 2, 3}) {
@@ -316,11 +303,6 @@ CASE_ROW(store_written, a_store_in_a_folder_that_is_not_there_is_not_written, f)
     EXPECT_TRUE(s.entries.empty());
 }
 
-/* A store another program holds open: the replace is tried its few
- * times and refused, and the old file stands whole. Elsewhere no file in
- * a folder one may write to refuses a rename, so the case is a folder
- * where the store's name is: it can't be read, so nothing is written over
- * it, and it doesn't load as an empty store */
 TEST(SecurityStoreTest, AFailedReplaceLeavesTheOldFileWhole)
 {
     Folder f;
@@ -391,8 +373,6 @@ TEST(SecurityStoreTest, ASaveKeepsTheStoresModeAndMakesANewOneOwnerOnly)
 #endif
 
 #ifdef _WIN32
-/* Another program with the store open for a moment (a scanner, a backup)
- * doesn't fail the save: the move is tried again */
 TEST(SecurityStoreTest, AStoreInUseForAMomentIsStillReplaced)
 {
     Folder f;
@@ -417,9 +397,6 @@ TEST(SecurityStoreTest, AStoreInUseForAMomentIsStillReplaced)
     EXPECT_FALSE(partial_left(f.path, kName));
 }
 
-/* A held store is Windows' access denied. The file to move held open is
- * its other refusal, a sharing violation, and is tried again as well; a
- * failure of another kind (no file to move) is tried once */
 TEST(SecurityStoreTest, AMoveIsTriedAgainOnlyForAFileInUse)
 {
     Folder f;
@@ -496,12 +473,6 @@ CASE_ROW(store_written, replace_with_puts_one_file_over_another, f)
     EXPECT_TRUE(fs::exists(f.path / "dir" / "inside"));
 }
 
-/* Out of memory at each allocation of a load and of a save in turn: each
- * returns, a load holds a whole store or none, a save leaves the old file
- * and its store as they were or the new file whole, never a partial, and
- * no handle stays open. A save runs twice: with the file as its store
- * left it, and with a file it finds changed and merges (the store's
- * base is the file's entries, so both write the same text) */
 TEST(SecurityStoreTest, OutOfMemoryAnywhereLeavesTheStoreWhole)
 {
     Folder f;
@@ -510,7 +481,6 @@ TEST(SecurityStoreTest, OutOfMemoryAnywhereLeavesTheStoreWhole)
         old.entries.push_back(entry(kRx + k, 0x01, k + 1, kUtc + k));
     }
     std::string why;
-    /* Named before a failure is armed: the name's own string allocates */
     const std::string path = f.file();
     ASSERT_EQ(store_save(path, &old, &why), store_io::ok) << why;
     const std::string before = f.read();
@@ -580,9 +550,6 @@ TEST(SecurityStoreTest, OutOfMemoryAnywhereLeavesTheStoreWhole)
     EXPECT_EQ(open_handles(), handles) << "a file left open";
 }
 
-/* Only "no such file" is an empty store. A file that is there, or may be,
- * and can't be opened is refused by a load, and a save writes nothing
- * over what it couldn't look at */
 TEST(SecurityStoreTest, AFileThatCantBeOpenedIsRefusedNeverTakenAsEmpty)
 {
     Folder f;
@@ -614,16 +581,13 @@ TEST(SecurityStoreTest, AFileThatCantBeOpenedIsRefusedNeverTakenAsEmpty)
         EXPECT_EQ(f.read(), before) << err;
         EXPECT_FALSE(partial_left(f.path, kName)) << err;
     }
-    /* The one errno that is no file */
     store none;
     store_test_open_errno.store(ENOENT);
     EXPECT_EQ(store_load(f.file(), &none, &why), store_io::ok) << why;
     EXPECT_TRUE(none.entries.empty());
-    /* And a real one, each platform's own */
     store s;
     why.clear();
 #ifdef _WIN32
-    /* Another program holds the store open and shares nothing */
     HANDLE held =
         CreateFileW((f.path / kName).wstring().c_str(), GENERIC_READ, 0,
                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -632,7 +596,6 @@ TEST(SecurityStoreTest, AFileThatCantBeOpenedIsRefusedNeverTakenAsEmpty)
         << "a file in use isn't no file";
     CloseHandle(held);
 #else
-    /* A name longer than a file system takes isn't "no such file" */
     const std::string longer =
         (f.path / std::string(300, 'a') / kName).generic_u8string();
     EXPECT_EQ(store_load(longer, &s, &why), store_io::refused);
@@ -644,10 +607,6 @@ TEST(SecurityStoreTest, AFileThatCantBeOpenedIsRefusedNeverTakenAsEmpty)
 }
 
 #ifdef _WIN32
-/* A failure of the C library's own leaves Windows' code of an earlier
- * call: with no stream free, after a call that found no file, the store
- * there isn't "no such file". A name Windows refuses (one holding "<") is
- * refused, never an empty store. */
 TEST(SecurityStoreTest, AnEarlierCallsWindowsCodeIsNoEmptyStore)
 {
     Folder f;
@@ -703,15 +662,12 @@ CASE_ROW(store_written, a_save_keeps_what_another_writer_wrote, f)
     store b;
     ASSERT_EQ(store_load(f.file(), &a, &why), store_io::ok) << why;
     ASSERT_EQ(store_load(f.file(), &b, &why), store_io::ok) << why;
-    /* a writes: a failure on level 1, a later second and a mark on level
-     * 7, and a module of its own */
     store_attempt_ended(*store_find(a, kCar, kRx, 0x01), true, false,
                         kUtc + 50);
     store_find(a, kCar, kRx, 0x07)->last_utc = kUtc + 10;
     store_attempt_began(*store_find(a, kCar, kRx, 0x07), kUtc + 80);
     a.entries.push_back(entry(kRxLong, 0x05, 4, kUtc + 60));
     ASSERT_EQ(store_save(f.file(), &a, &why), store_io::ok) << why;
-    /* b, behind, holds the other half of each */
     store_find(b, kCar, kRx, 0x01)->last_utc = kUtc + 90;
     store_attempt_began(*store_find(b, kCar, kRx, 0x01), kUtc + 95);
     store_find(b, kCar, kRx, 0x07)->failed = 5;
@@ -733,16 +689,12 @@ CASE_ROW(store_written, a_save_keeps_what_another_writer_wrote, f)
     EXPECT_EQ(store_find(b, kCar, kRx, 0x03)->failed, 7u);
     EXPECT_EQ(f.read(), store_text(b));
     EXPECT_EQ(b.on_disk, f.read());
-    /* The file is what b wrote now, so its next save is its own: a right
-     * key's entry leaves the file */
     store_unlocked(*store_find(b, kCar, kRx, 0x01));
     ASSERT_EQ(store_save(f.file(), &b, &why), store_io::ok) << why;
     store back;
     ASSERT_EQ(store_load(f.file(), &back, &why), store_io::ok) << why;
     EXPECT_EQ(store_find(back, kCar, kRx, 0x01), nullptr);
     EXPECT_EQ(back.entries.size(), 3u);
-    /* a, behind now, never changed that entry since its own write: b's
-     * right key stands */
     ASSERT_EQ(store_save(f.file(), &a, &why), store_io::ok) << why;
     EXPECT_EQ(store_find(a, kCar, kRx, 0x01)->failed, 0u);
     EXPECT_EQ(store_find(a, kCar, kRx, 0x01)->last_utc, 0);
@@ -757,7 +709,6 @@ CASE_ROW(store_written, a_merge_keeps_what_each_side_changed_since_its_base, f)
     store a;
     store b;
     store back;
-    /* a's mark, then b's own step carries it into b's file */
     store_attempt_began(*store_entry_for(a, kCar, kRx, 0x01), kUtc);
     ASSERT_EQ(store_save(f.file(), &a, &why), store_io::ok) << why;
     store_attempt_began(*store_entry_for(b, kCar, kRx, 0x03), kUtc + 1);
@@ -772,8 +723,6 @@ CASE_ROW(store_written, a_merge_keeps_what_each_side_changed_since_its_base, f)
     EXPECT_EQ(store_find(back, kCar, kRx, 0x01), nullptr)
         << "no failure that never happened";
 
-    /* b's attempt fails; then b loads while a holds a mark, so b counts
-     * it, and a's attempt ends well before b's next save */
     store_attempt_ended(*store_find(b, kCar, kRx, 0x03), true, false, kUtc + 2);
     ASSERT_EQ(store_save(f.file(), &b, &why), store_io::ok) << why;
     store_attempt_began(*store_entry_for(a, kCar, kRx, 0x05), kUtc + 3);
@@ -792,7 +741,6 @@ CASE_ROW(store_written, a_merge_keeps_what_each_side_changed_since_its_base, f)
     ASSERT_NE(store_find(back, kCar, kRx, 0x03), nullptr);
     EXPECT_EQ(store_find(back, kCar, kRx, 0x03)->failed, 1u);
 
-    /* Each counts a failure on one level from the same file */
     ASSERT_EQ(store_load(f.file(), &a, &why), store_io::ok) << why;
     ASSERT_EQ(store_load(f.file(), &b, &why), store_io::ok) << why;
     for (store* s : {&a, &b}) {
@@ -805,9 +753,6 @@ CASE_ROW(store_written, a_merge_keeps_what_each_side_changed_since_its_base, f)
     EXPECT_EQ(store_find(back, kCar, kRx, 0x03)->failed, 3u)
         << "b's one before, and one each since";
 
-    /* b loads a's mark and counts it, a changes another level, b's own
-     * attempt on the marked level fails, and a's never ends (a crash):
-     * a's attempt and b's count once each */
     store_attempt_began(*store_entry_for(a, kCar, kRx, 0x09), kUtc + 20);
     ASSERT_EQ(store_save(f.file(), &a, &why), store_io::ok) << why;
     ASSERT_EQ(store_load(f.file(), &b, &why), store_io::ok) << why;
@@ -849,13 +794,11 @@ CASE_ROW(store_written, a_changed_file_is_never_written_over_unread, f)
         EXPECT_FALSE(partial_left(f.path, kName));
         EXPECT_EQ(f.entries(), 1u);
     }
-    /* Nor by a store that never read a file: an empty file is no store */
     f.write("");
     store blank;
     blank.entries.push_back(entry(kRx, 0x03, 1, kUtc));
     EXPECT_EQ(store_save(f.file(), &blank, &why), store_io::refused);
     EXPECT_EQ(f.read(), "");
-    /* kEntry's is level 1 with 2 failed; the store's own is level 3 */
     f.write(with_entries(kEntry));
     store fresh;
     fresh.entries.push_back(entry(kRx, 0x03, 1, kUtc));
@@ -873,7 +816,6 @@ CASE_ROW(store_written, a_changed_file_is_never_written_over_unread, f)
     EXPECT_EQ(why, "the security store is full");
     EXPECT_EQ(f.read(), two);
     EXPECT_EQ(full.entries.size(), kStoreMaxEntries) << "the store as it was";
-    /* A file removed is forgotten: the store's own entries are written */
     std::error_code ec;
     fs::remove(f.path / kName, ec);
     ASSERT_EQ(store_save(f.file(), &fresh, &why), store_io::ok) << why;
@@ -899,7 +841,6 @@ CASE_ROW(store_written, an_ended_mark_never_comes_back_through_a_merge, f)
     EXPECT_EQ(s.on_disk, f.read()) << "and the store holds it";
     EXPECT_FALSE(partial_left(f.path, kName));
 
-    /* The attempt ends without a failure, and level 3's right key comes */
     store_attempt_ended(*store_find(s, kCar, kRx, 0x01), false, false,
                         kUtc + 6);
     store_unlocked(*store_find(s, kCar, kRx, 0x03));
@@ -916,5 +857,4 @@ TEST(SecurityStoreTest, AStoreIsWrittenAndReadBack)
 {
     CASE_ROWS_RUN(store_written);
 }
-
 } // namespace
