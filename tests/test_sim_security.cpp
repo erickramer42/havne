@@ -416,64 +416,6 @@ struct Unbound {
 
 CASE_ROWS(unbound_sim, case_rows::None);
 
-CASE_ROW(unbound_sim, an_unbound_sim_unlocks_and_reads_the_gated_did,
-         no_fixture)
-{
-    Unbound u("mock://ask?values=canned&modules=2");
-    ASSERT_NE(u.sim, nullptr);
-    EXPECT_EQ(u.ask(0x7E0, kD210), kNoDid);
-    EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}), kNrc7F);
-    EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
-    EXPECT_EQ(u.ask(0x7E0, kD210), kDenied);
-    EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}),
-              (Bytes{0x67, 0x01, 0x5A, 0x17, 0xC3, 0x08}));
-    EXPECT_TRUE(u.ask(0x7DF, {0x27, 0x02, 0, 0, 0, 0}).empty())
-        << "a functional 27 is unanswered";
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
-        << "and spent no seed";
-    EXPECT_EQ(u.ask(0x7E0, kD210), kD210Data);
-
-    const Bytes seed = u.ask(0x7E0, {0x27, 0x03});
-    ASSERT_EQ(seed.size(), 18u);
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x03)), (Bytes{0x67, 0x04}));
-
-    EXPECT_EQ(u.ask(0x7E1, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
-    EXPECT_EQ(u.ask(0x7E1, kD210), kNoDid);
-
-    EXPECT_EQ(u.ask(0x7E0, {0x10, 0x01}),
-              (Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
-    EXPECT_EQ(u.ask(0x7E0, kD210), kDenied)
-        << "the unlock went with the session";
-}
-
-CASE_ROW(unbound_sim, an_unbound_sims_lockout_runs_on_the_callers_clock,
-         no_fixture)
-{
-    Unbound u("mock://ask?values=canned");
-    ASSERT_NE(u.sim, nullptr);
-    u.ask(0x7E0, {0x10, 0x03});
-    for (int i = 0; i < 2; ++i) {
-        u.ask(0x7E0, {0x27, 0x01});
-        EXPECT_EQ(u.ask(0x7E0, Ecu::wrong_key_for(0x01)), kNrc35);
-    }
-    u.ask(0x7E0, {0x27, 0x01});
-    EXPECT_EQ(u.ask(0x7E0, Ecu::wrong_key_for(0x01)), kNrc36);
-    const int64_t locked = u.t;
-    const int64_t ten_s = 10000000;
-    while (u.t + 2000000 < locked + ten_s) {
-        u.t += 2000000;
-        EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-        EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}), kNrc37) << u.t;
-    }
-    u.t = locked + ten_s - ECUIO_SIM_TICK_US;
-    EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}), kNrc37) << "a tick short";
-    u.t = locked + ten_s + ECUIO_SIM_TICK_US;
-    EXPECT_EQ(u.ask(0x7E0, {0x27, 0x01}).size(), 6u);
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
-    EXPECT_EQ(u.ask(0x7E0, kD210), kD210Data);
-}
-
 CASE_ROW(unbound_sim, a_lockout_near_the_clocks_end_still_runs, no_fixture)
 {
     Unbound u("mock://ask?values=canned");

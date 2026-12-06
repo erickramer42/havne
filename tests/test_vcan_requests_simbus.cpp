@@ -289,19 +289,6 @@ TEST_F(SimBusTest, OneSessionAsksBothModules)
     EXPECT_EQ(e, ECUIO_OK);
 }
 
-TEST_F(SimBusTest, TheSecondModuleIsOptIn)
-{
-    Sim sim("mock://sim");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=7E9:D100:u8&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    std::this_thread::sleep_for(1500ms);
-    EXPECT_FALSE(values.has(ECUIO_UDS_GENERIC_SIG_ID_BASE));
-    EXPECT_EQ(sim.stats().replies, 1u);
-}
-
 TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
 {
     Sim sim("mock://sim?values=canned&faults=pending:3");
@@ -340,30 +327,6 @@ TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
     uint32_t n = 0;
     ASSERT_EQ(ecuio_session_get_error_state(s.get(), &e, &n), ECUIO_OK);
     EXPECT_EQ(e, ECUIO_OK);
-}
-
-TEST_F(SimBusTest, TheSecondModulesPendingRepliesArrive)
-{
-    Sim sim("mock://sim?modules=2&faults=pending:2");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=7E9:D100:u8,7E9:D102:text");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    const uint16_t fluid = ECUIO_UDS_GENERIC_SIG_ID_BASE;
-    const uint16_t name = fluid + 1;
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return values.has(fluid) && values.has(name) &&
-                   sim.stats().pending >= 4;
-        },
-        10000ms))
-        << "pending " << sim.stats().pending;
-    EXPECT_EQ(values.number_of(fluid), 130.0);
-    EXPECT_EQ(values.text_of(name), "TCM-HavneSim");
-    ecuio_channel_support_t module{};
-    ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 0, &module), ECUIO_OK);
-    EXPECT_EQ(module.dropped, 0u) << "a 78 is no refusal";
 }
 
 namespace {

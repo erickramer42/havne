@@ -629,4 +629,3 @@ TEST(CoreTest, ReplayStopsAtARowThatTurnedBadAfterAttach)
                      "couldn't open the recording's frames.csv");
     }
 }
-

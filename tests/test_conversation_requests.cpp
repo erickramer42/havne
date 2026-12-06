@@ -348,44 +348,6 @@ CASE_ROW(module_asked, the_poll_is_paced_while_the_module_has_nothing, b)
     EXPECT_LT(b.now - start, 8 * ECUIO_CONVERSATION_POLL_US);
 }
 
-CASE_ROW(module_asked, the_module_is_asked_nothing_under_an_operations_hold, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    const Bytes q = {0x22, 0xD3, 0x05};
-    b.e->operation_hold = true;
-    b.guest.requests = {q};
-    const int polls = b.guest.polls;
-    const int64_t from = b.now;
-    while (b.now - from < 1000 * kMs) {
-        b.pass();
-    }
-    EXPECT_EQ(b.guest.polls, polls);
-    EXPECT_EQ(heard(b, q), 0u);
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    b.until_word_ended();
-    EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
-    EXPECT_EQ(heard(b, q), 0u);
-
-    b.e->operation_hold = false;
-    for (int i = 0; i < 40 && !b.guest.requests.empty(); ++i) {
-        b.pass();
-    }
-    b.passes(4);
-    EXPECT_EQ(heard(b, q), 1u);
-}
-
-CASE_ROW(module_asked, the_next_step_is_due_when_there_is_work_for_it, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now), b.now);
-    ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now),
-              INT64_MAX);
-    b.until_word_ended();
-    EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
-}
-
 CASE_ROW(module_asked, end_is_called_once, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());

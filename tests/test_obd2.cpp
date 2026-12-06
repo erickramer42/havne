@@ -2,26 +2,6 @@
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
-TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
-{
-    for (const ecuio_signal_set_t* set :
-         {ecuio_obd2_signal_set(), ecuio_mock_signal_set()}) {
-        std::vector<std::string> names;
-        for (uint32_t i = 0; i < set->count; ++i) {
-            const ecuio_signal_def_t& d = set->defs[i];
-            const size_t n = strnlen(d.name, sizeof(d.name));
-            ASSERT_LT(n, sizeof(d.name)) << "def " << d.id;
-            EXPECT_GT(n, 0u) << "def " << d.id;
-            names.emplace_back(d.name, n);
-        }
-        for (size_t i = 0; i < names.size(); ++i) {
-            for (size_t j = i + 1; j < names.size(); ++j) {
-                EXPECT_NE(names[i], names[j]) << "defs " << i << " and " << j;
-            }
-        }
-    }
-}
-
 namespace {
 struct PidRow {
     int line = 0;

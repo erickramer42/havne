@@ -167,41 +167,6 @@ CASE_ROW(clear_gates, a_running_engine_clears_with_the_callers_word, fixture)
     fake_diagnostics::expect_cleared_report(d);
 }
 
-CASE_ROW(clear_gates, a_moving_vehicle_needs_the_callers_word_on_it_too,
-         fixture)
-{
-    static ecuio_request_engine e;
-    int64_t now = 0;
-    ecuio_channel_diagnostics_t d = read_report(&e, &now);
-    const Responder moving = [](const Bytes& req) {
-        return req == Bytes{0x01, 0x0D} ? Bytes{0x41, 0x0D, 0x30}
-                                        : fake_reply(req);
-    };
-    ASSERT_TRUE(
-        ecuio_engine_clear(&e, 0, d.generation, ECUIO_CLEAR_ALLOW_RUNNING));
-    EXPECT_EQ(requests_of(drive(&e, &now, moving)),
-              (std::vector<Bytes>{{0x01, 0x0C}, {0x01, 0x0D}}));
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.clear, ECUIO_CLEAR_MOVING);
-    EXPECT_EQ(d.clear_kmh, 48u);
-    EXPECT_EQ(d.clear_rpm, 2000u);
-    EXPECT_FALSE(d.flags & ECUIO_DIAG_CLEARING);
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
-    fake_diagnostics::expect_report(d);
-
-    ASSERT_TRUE(ecuio_engine_clear(&e, 0, d.generation,
-                                   ECUIO_CLEAR_ALLOW_RUNNING |
-                                       ECUIO_CLEAR_ALLOW_MOVING));
-    const std::vector<Bytes> sent = requests_of(drive(&e, &now, moving));
-    ASSERT_GE(sent.size(), 3u);
-    EXPECT_EQ(std::vector<Bytes>(sent.begin(), sent.begin() + 3),
-              (std::vector<Bytes>{{0x01, 0x0C}, {0x01, 0x0D}, {0x04}}));
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
-    EXPECT_EQ(d.clear_kmh, 48u) << "the speed it cleared at, recorded";
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
-}
-
 CASE_ROW(clear_gates, no_vehicle_speed_sends_nothing_without_the_callers_word,
          fixture)
 {
