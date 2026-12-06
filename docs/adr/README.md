@@ -73,4 +73,4 @@ and git keeps every earlier text.
 | 0065 | A car-sized profile: a set defines many signals, a session asks few, and a vehicle's plugins are read together | [app](app.md) |
 | 0066 | The conversation tier and the write gates | [writes](writes.md) |
 | 0067 | A module's session declared by its signals | [requests](requests.md) |
-| 0068 | A model-checked spec of the flash journal and its recovery | [writes](writes.md) |
+| 0068 | A model-checked spec of the flash journal and its recovery | [flash-model](flash-model.md) |
