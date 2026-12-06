@@ -67,12 +67,6 @@ def test_a_module_clear_needs_the_caller_s_word_and_saved_report(monkeypatch):
     assert calls == []
 
 
-@pytest.mark.parametrize("running,moving,flags", [
-    (False, False, 0),
-    (False, True, c.ECUIO_CLEAR_ALLOW_MOVING),
-    (True, False, c.ECUIO_CLEAR_ALLOW_RUNNING),
-    (True, True, c.ECUIO_CLEAR_ALLOW_RUNNING | c.ECUIO_CLEAR_ALLOW_MOVING),
-])
 def test_a_module_clear_of_several_leaves_a_moved_report_out(monkeypatch):
     from havne import session as module
     calls = []

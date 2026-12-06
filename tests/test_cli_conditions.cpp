@@ -41,13 +41,6 @@ struct Loaded {
     Loaded& operator=(const Loaded&) = delete;
 };
 
-const ecuio_signal_set_t* obd2()
-{
-    const ecuio_signal_set_t* set = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("obd2", &set), ECUIO_OK);
-    return set;
-}
-
 } // namespace
 
 TEST(CliConditionTest, ChecksBadFormsAreUsage)
