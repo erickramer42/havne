@@ -508,7 +508,7 @@ struct Bench {
             const ecuio_operation::session_run* o = s->operation.get();
             const bool closing = o != nullptr && o->closing_left_us != 0 &&
                                  (o->closing_at < o->p->closing.size() ||
-                                  ecuio_operation::closing_burst_held(*o, now));
+                                  (o->closing_restarting && !o->closing_woken));
             if (!closing && (v.phase == ECUIO_OPERATION_PHASE_SAVING ||
                              sent_at_ == sent.size())) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));

@@ -71,6 +71,7 @@ ecuio_status_t ecuio_session_get_channel_support(
     if (session == nullptr || out_support == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out_support = ecuio_channel_support_t{};
     bool bound = false;
     {
         const std::lock_guard<std::mutex> calls(session->conversation_mutex);
@@ -207,10 +208,10 @@ ecuio_status_t ecuio_session_get_module(const ecuio_session_t* session,
     if (session == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out = ecuio_channel_decl_t{};
     if (index >= session->info.module_count) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    *out = ecuio_channel_decl_t{};
     out->rx_id = session->module_rx[index];
     out->tx_id = session->module_tx[index];
     return ECUIO_OK;
@@ -224,6 +225,7 @@ ecuio_status_t ecuio_session_get_channel_identity(
     if (session == nullptr || out_identity == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out_identity = ecuio_channel_identity_t{};
     std::lock_guard<std::mutex> lock(session->support_mutex);
     if (channel >= session->support_count) {
         return ECUIO_ERR_INVALID_ARGUMENT;
@@ -239,6 +241,7 @@ ecuio_status_t ecuio_session_get_channel_diagnostics(
     if (session == nullptr || out_diagnostics == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out_diagnostics = ecuio_channel_diagnostics_t{};
     std::lock_guard<std::mutex> lock(session->support_mutex);
     if (channel >= session->support_count) {
         return ECUIO_ERR_INVALID_ARGUMENT;
@@ -266,6 +269,7 @@ ecuio_status_t ecuio_session_get_module_codes(const ecuio_session_t* session,
     if (session == nullptr || out_codes == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out_codes = ecuio_module_codes_t{};
     std::lock_guard<std::mutex> lock(session->support_mutex);
     if (channel >= session->support_count ||
         channel >= session->codes.reports.size()) {
