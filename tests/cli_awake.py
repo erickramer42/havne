@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_log import Emulator, run  # noqa: E402
+from cli_log import Emulator, gave_up, run  # noqa: E402
 
 REFUSED = "havne-cli: couldn't keep the host awake: "
 
@@ -30,21 +30,17 @@ def live_cases(cli, elm):
                                     "--seconds", "1"])
         line = opening_session(rows)
         if code != 0 or line is None or "awake" not in line:
-            print(f"FAIL  a live log's session line: exit {code} {line!r}")
-            return 1
+            return gave_up(f"a live log's session line: exit {code} {line!r}")
         if line["awake"] is not True and REFUSED not in err:
-            print(f"FAIL  awake false with no refusal said: {err!r}")
-            return 1
+            return gave_up(f"awake false with no refusal said: {err!r}")
         if line["awake"] is True and REFUSED in err:
-            print(f"FAIL  held and said refused: {err!r}")
-            return 1
+            return gave_up(f"held and said refused: {err!r}")
         code, rows, err = run(cli, ["log", elm, root, "--signal", "RPM",
                                     "--seconds", "1", "--allow-sleep"])
         line = opening_session(rows)
         if code != 0 or line is None or line.get("awake") is not False \
                 or REFUSED in err:
-            print(f"FAIL  --allow-sleep: exit {code} {line!r} {err!r}")
-            return 1
+            return gave_up(f"--allow-sleep: exit {code} {line!r} {err!r}")
     return 0
 
 
@@ -52,8 +48,7 @@ def mock_case(cli):
     code, rows, err = run(cli, ["stream", "mock://", "--count", "1"])
     line = opening_session(rows)
     if code != 0 or line is None or "awake" in line or REFUSED in err:
-        print(f"FAIL  the mock's session line: exit {code} {line!r}")
-        return 1
+        return gave_up(f"the mock's session line: exit {code} {line!r}")
     return 0
 
 

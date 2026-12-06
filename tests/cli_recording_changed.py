@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from cli_kit import gave_up
 
 ROWS = 30000
 KEPT = 100
@@ -69,8 +70,7 @@ def main():
             p.kill()
             p.wait()
             ended()
-            print("FAIL  no frame in 15 s")
-            return 1
+            return gave_up("no frame in 15 s")
         with open(csv, "r+b") as f:
             f.truncate(kept)
         try:
@@ -79,8 +79,7 @@ def main():
             p.kill()
             p.wait()
             ended()
-            print("FAIL  still running 10 s after the recording was cut")
-            return 1
+            return gave_up("still running 10 s after the recording was cut")
         out, err = ended()
     finally:
         try:
@@ -95,17 +94,13 @@ def main():
     health = [i for i, line in enumerate(lines)
               if line.startswith('{"type":"health","code":16,')]
     if p.returncode != 0:
-        print(f"FAIL  exit {p.returncode}, not 0: {err.decode('utf-8')}")
-        return 1
+        return gave_up(f"exit {p.returncode}, not 0: {err.decode('utf-8')}")
     if not last.startswith('{"type":"end","reason":"recording-changed"'):
-        print(f"FAIL  the last line isn't a recording-changed end: {last}")
-        return 1
+        return gave_up(f"the last line isn't a recording-changed end: {last}")
     if not health:
-        print("FAIL  no health line of code 16 before the end line")
-        return 1
+        return gave_up("no health line of code 16 before the end line")
     if frames >= ROWS:
-        print(f"FAIL  all {frames} frames played: the cut came too late")
-        return 1
+        return gave_up(f"all {frames} frames played: the cut came too late")
     print(f"ok    exit 0 after {frames} of {ROWS} frames, {last}")
     return 0
 

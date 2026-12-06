@@ -46,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from cli_kit import gave_up
 
 try:
     import fcntl
@@ -222,13 +223,11 @@ def main():
                      and l.get("state") == "closed"]
         if proc.returncode != 0 or len(end) != 1 or len(recording) != 1 \
                 or stalled is None:
-            print(f"FAIL  the run: exit {proc.returncode}, stalled "
+            return gave_up(f"the run: exit {proc.returncode}, stalled "
                   f"{stalled is not None}, {len(end)} end and "
                   f"{len(recording)} recording lines: {err}")
-            return 1
         if stalled[2]:
-            print(f"FAIL  the stall never made the stream drop: {stalled[2]}")
-            return 1
+            return gave_up(f"the stall never made the stream drop: {stalled[2]}")
         end, recording = end[0], recording[0]
         ok = True
         if not recording.get("whole") or "conditions_lost" in recording:
@@ -236,8 +235,7 @@ def main():
             ok = False
         folders = os.listdir(root)
         if len(folders) != 1:
-            print(f"FAIL  {len(folders)} recordings")
-            return 1
+            return gave_up(f"{len(folders)} recordings")
         truth = cond_events(os.path.join(root, folders[0], "events.log"))
         got = [(l["key"], l["state"], l["fired"], l["stale"], l["t_us"])
                for l in lines if l.get("type") == "condition"]

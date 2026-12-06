@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import threading
+from cli_kit import gave_up
 
 SKIP = 77
 FRAMES_BEFORE_BREAK = 5
@@ -65,9 +66,8 @@ def main():
         if out_pipe.frames < FRAMES_BEFORE_BREAK:
             p.kill()
             p.wait()
-            print(f"FAIL  {name}: no frames before the break "
+            return gave_up(f"{name}: no frames before the break "
                   f"({out_pipe.frames} in {START_BOUND_S} s)")
-            return 1
         try:
             p.send_signal(signal.CTRL_BREAK_EVENT)
         except OSError as e:
@@ -80,22 +80,18 @@ def main():
         except subprocess.TimeoutExpired:
             p.kill()
             p.wait()
-            print(f"FAIL  {uri}: still running 10 s after Ctrl+Break")
-            return 1
+            return gave_up(f"{uri}: still running 10 s after Ctrl+Break")
         out_pipe.join()
         err_pipe.join()
         lines = out_pipe.lines
         last = lines[-1] if lines else ""
         frames = out_pipe.frames
         if p.returncode != 0:
-            print(f"FAIL  {name}: exit {p.returncode}, not 0")
-            return 1
+            return gave_up(f"{name}: exit {p.returncode}, not 0")
         if not last.startswith('{"type":"end","reason":"interrupted"'):
-            print(f"FAIL  {name}: the last line isn't an interrupted end: {last}")
-            return 1
+            return gave_up(f"{name}: the last line isn't an interrupted end: {last}")
         if frames < 5:
-            print(f"FAIL  {name}: only {frames} frames")
-            return 1
+            return gave_up(f"{name}: only {frames} frames")
         print(f"ok    {name}: exit 0 after {frames} frames, {last}")
     return 0
 
