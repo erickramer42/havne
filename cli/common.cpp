@@ -191,6 +191,11 @@ int health_interrupted(void* user)
     return interrupted_at(static_cast<bool*>(user), "health report");
 }
 
+int enhanced_codes_interrupted(void* user)
+{
+    return interrupted_at(static_cast<bool*>(user), "enhanced-codes");
+}
+
 // The sweep's sizing before an export at an interval asks as the export
 // does, its first ask held under its own name
 int interval_interrupted(void* user)

@@ -121,6 +121,19 @@ TestCase {
         compare(p.ask().image, "C:/x/own.bin")
     }
 
+    function test_aCopiesRefreshKeepsThePickedCopy() {
+        const a = { name: "a.havnedump", copy: true, ecu: "0x7E8" }
+        const b = { name: "b.havnedump", copy: true, ecu: "0x7E8" }
+        const p = panel({ kind: "restore", copies: [a, b] })
+        const box = find(p, "operationSource")
+        find(p, "operationParked").checked = true
+        box.currentIndex = 1
+        box.activated(1)
+        p.copies = [a, b, { name: "c.havnedump", copy: true, ecu: "0x7E8" }]
+        tryCompare(box, "currentIndex", 1)
+        compare(p.ask().image, "b.havnedump")
+    }
+
     function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {
         const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
         verify(!find(p, "operationStart").visible)
