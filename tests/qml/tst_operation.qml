@@ -18,6 +18,7 @@ TestCase {
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: false },
         { key: "road-use", words: "Don't drive it until it ends.", action: true },
+        { key: "own-restore", words: "An own restore is optional.", action: true },
         { key: "clear-caused", words: "It may fail an inspection.", action: true }
     ]
 
@@ -88,12 +89,19 @@ TestCase {
         compare(ask.index, 1)
         verify(ask.parked)
         verify(ask.confirmed)
+        verify(!ask.ownRestore, "no own-restore word unless ticked")
+        compare(find(p, "operationOwnRestore").text, "An own restore is optional.")
+        verify(!findChild(p, "operationLine_own-restore"), "core's line is the tick's own")
+        find(p, "operationOwnRestore").checked = true
+        start.clicked()
+        verify(spy.signalArguments[1][0].ownRestore)
+        find(p, "operationOwnRestore").checked = false
         verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
         compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
         verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
         find(p, "operationClearCaused").checked = true
         start.clicked()
-        verify(spy.signalArguments[1][0].clearCaused)
+        verify(spy.signalArguments[2][0].clearCaused)
         p.running = true
         p.running = false
         verify(!find(p, "operationClearCaused").checked, "a run takes the consent once")

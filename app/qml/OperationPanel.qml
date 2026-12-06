@@ -21,9 +21,9 @@ Rectangle {
     signal closeChosen()
     signal fileWanted()
 
-    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false }
-    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false }
-    onRunningChanged: if (running) clearCausedBox.checked = false
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
 
     readonly property var sources: {
         const out = []
@@ -35,6 +35,7 @@ Rectangle {
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
+    readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
     readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
     readonly property bool needsSource: kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
@@ -66,6 +67,7 @@ Rectangle {
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
                     battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
+                    ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
         if (kind === "restore") {
             if (source.key === "file") {
@@ -107,7 +109,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines.filter(l => l.key !== "clear-caused")
+            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -173,6 +175,13 @@ Rectangle {
             visible: !root.running && root.kind !== "dump"
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
+        }
+        ThemedCheckBox {
+            id: ownRestoreBox
+            objectName: "operationOwnRestore"
+            visible: !root.running && root.ownRestoreLine !== null
+            Layout.fillWidth: true
+            text: root.ownRestoreLine?.words ?? ""
         }
         ThemedCheckBox {
             id: clearCausedBox

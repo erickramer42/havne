@@ -58,7 +58,6 @@ struct Running {
     {
         return {{QStringLiteral("kind"), kind},
                 {QStringLiteral("index"), index},
-                {QStringLiteral("own"), true},
                 {QStringLiteral("parked"), true},
                 {QStringLiteral("battery"), true},
                 {QStringLiteral("confirmed"), true}};
@@ -184,6 +183,37 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     ASSERT_TRUE(r.up(flashPackage()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    const auto journalWords = [] {
+        QString words;
+        const QDir dir(OperationFlow::folder());
+        for (const QString& n :
+             dir.entryList({QStringLiteral("*.havnejournal")}, QDir::Files)) {
+            QFile f(dir.filePath(n));
+            if (f.open(QIODevice::ReadOnly)) {
+                words += QString::fromUtf8(f.readAll());
+            }
+        }
+        return words;
+    };
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "recovery_needed");
+    EXPECT_FALSE(journalWords().contains(QStringLiteral("\"own\"")))
+        << "an untick records no own-restore word";
+    silent.reset();
+    {
+        FakeEnvArm ok("ECUIO_FAKE_FLASH", "1");
+        ASSERT_TRUE(disconnectAndWait(r.bridge));
+        r.bridge.connectSessionAsync(r.k.uri());
+        ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
+                  "recovered");
+    }
+    silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    QVariantMap ticked = r.ask(QStringLiteral("flash"));
+    ticked.insert(QStringLiteral("ownRestore"), true);
     bool askedWriting = false;
     bool startSeen = false;
     QObject scope;
@@ -213,11 +243,13 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
                 QStringLiteral("past the point of no return")));
         }
     });
-    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+    EXPECT_EQ(r.endOf(ticked).toStdString(),
               "recovery_needed");
     EXPECT_TRUE(startSeen);
     EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);
+    EXPECT_TRUE(journalWords().contains(QStringLiteral("\"own\"")))
+        << "a tick records the own-restore word";
     ASSERT_EQ(r.op()->held().size(), 1);
     EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),
               QStringLiteral("needed"));

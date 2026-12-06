@@ -117,7 +117,9 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
                                                   nullptr);
     }
     if (kind == QLatin1String("flash")) {
-        r.flags |= ECUIO_OPERATION_OWN_RESTORE |
+        r.flags |= (ask.value(QStringLiteral("ownRestore")).toBool()
+                        ? ECUIO_OPERATION_OWN_RESTORE
+                        : 0u) |
                    (image.isEmpty() ? 0u : ECUIO_OPERATION_RAW_IMAGE);
         return ecuio_session_operation_start_from(
             s, &r, folder.constData(),
