@@ -99,6 +99,10 @@ inline bool disconnectAndWait(SessionBridge& bridge, int timeout_ms = 5000)
     return spinUntil([&bridge]() { return !bridge.disconnecting(); }, timeout_ms, 10);
 }
 
+struct ScratchDir : QTemporaryDir {
+    ScratchDir() { EXPECT_TRUE(isValid()); }
+};
+
 /* The bridge's activity log lines, as they come */
 struct LogTap : QStringList {
     explicit LogTap(SessionBridge& bridge)
@@ -277,6 +281,7 @@ private:
 /* What the fake publishes on its page, reset for one test. */
 struct FakeHooks
 {
+    FakeHooks() { EXPECT_TRUE(load()); }
     bool load()
     {
         fake_control::Page* page = fakePage();
@@ -321,6 +326,7 @@ class SettingsDirScope
 public:
     SettingsDirScope() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
+        EXPECT_TRUE(m_dir.isValid());
         qputenv("HAVNE_SETTINGS_DIR", m_dir.path().toUtf8());
     }
     ~SettingsDirScope() { qputenv("HAVNE_SETTINGS_DIR", m_before); }

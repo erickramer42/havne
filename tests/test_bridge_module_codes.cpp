@@ -38,8 +38,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -63,8 +62,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -178,8 +176,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             {false, "Clear not sent: the report couldn't be saved", 0},
         };
         for (const auto& row : rows) {
-            QTemporaryDir root;
-            ASSERT_TRUE(root.isValid());
+            ScratchDir root;
             QFile blocker(root.path() + QStringLiteral("/file"));
             ASSERT_TRUE(blocker.open(QIODevice::WriteOnly));
             blocker.close();

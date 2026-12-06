@@ -21,7 +21,6 @@
 TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     QTemporaryDir from;
     const uint64_t allocations = ecuio_wasm::runtime_allocations();
     const size_t bytes = ecuio_wasm::runtime_bytes_in_use();

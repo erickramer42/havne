@@ -9,7 +9,6 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))

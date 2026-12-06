@@ -147,9 +147,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -205,9 +203,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
@@ -285,7 +281,6 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         // With no saved set, the line says none is judged
         {
             SettingsDirScope none;
-            ASSERT_TRUE(none.valid());
             SessionBridge fresh;
             fresh.setRecordingsRootForTesting(root.path());
             QStringList lines;

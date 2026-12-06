@@ -111,8 +111,7 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         EXPECT_EQ(ecuio_profile_unregister("test-newest"), ECUIO_OK);
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         EXPECT_EQ(bridge.unitSystem(), 0);

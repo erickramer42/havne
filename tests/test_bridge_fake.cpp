@@ -21,7 +21,6 @@
 TEST(BridgeTest, AsyncConnectOpensOffGuiThread)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
     FakeEnvArm delay("ECUIO_FAKE_OPEN_DELAY_MS", "600");
 
     SessionBridge bridge;
@@ -50,7 +49,6 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
 
         SessionBridge bridge;
         LogTap log(bridge);
@@ -92,7 +90,6 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
 
         auto bridge = std::make_unique<SessionBridge>();
         ASSERT_TRUE(bridge->connectSession(fakeUri()).isEmpty());
@@ -209,8 +206,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         /* Paced by its replies, the range's scan spans two ticks or more
          * only when each reply takes a while (well under the 100 ms wait) */
         FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
@@ -453,8 +449,7 @@ TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
  * vehicle, as a folder name may take it; a mock session's doesn't. */
 TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);
@@ -485,10 +480,8 @@ TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
 TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
     FakeEnvArm refuses("ECUIO_FAKE_CLEAR_NRC", "0x22");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -530,9 +523,7 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
 TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -564,12 +555,10 @@ TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
 TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
     FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
     for (const bool word : {true, false}) {
         SCOPED_TRACE(word ? "cleared moving" : "canceled");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -644,10 +633,8 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
      * at the generation asked, which is no end of the new clear. The worker
      * is parked in a frame while the ticks run, so the poll comes first */
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         WorkerHold hold;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
@@ -708,10 +695,8 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
      * answers no OBD service, ends as no emissions module; neither is
      * refused because the other's request was running */
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         FakeEnvArm modules("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -752,10 +737,8 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
 TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
     FakeEnvArm off("ECUIO_FAKE_ENGINE_OFF", "1");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setVehicleLabel(QStringLiteral("Daily driver"));
@@ -797,7 +780,6 @@ TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
 TEST(BridgeTest, LiveHidesThePidsTheFakeEcuWithholds)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
     FakeEnvArm withheld("ECUIO_FAKE_WITHHELD_PIDS", "0A,5C");
     SessionBridge bridge;
     const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")

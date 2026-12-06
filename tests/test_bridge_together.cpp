@@ -350,8 +350,7 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
     }
     {
         Together t;
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
         const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
         const QString profile = str(t.bridge.vehicleSet({a, b}, {}), "profile");
@@ -424,7 +423,6 @@ TEST(BridgeTest, DefaultPickLeavesOutAReplacedObd2DefUnlessATickOrGaugeAddsIt)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         Together t;
         const QString old = t.keep(kOldRpm);
         const QString profile = str(
@@ -440,7 +438,6 @@ TEST(BridgeTest, DefaultPickLeavesOutAReplacedObd2DefUnlessATickOrGaugeAddsIt)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         Together t;
         const QString old = t.keep(kOldRpm);
         const QString profile = str(

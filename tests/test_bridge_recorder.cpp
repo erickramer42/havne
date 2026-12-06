@@ -25,8 +25,7 @@ QByteArray osEnv(const char* name)
 TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
 {
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         EXPECT_FALSE(bridge.recording());
@@ -41,8 +40,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_TRUE(bridge.recordingFolder().isEmpty());
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -88,8 +86,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         {
             SessionBridge bridge;
             bridge.setRecordingsRootForTesting(root.path());
@@ -110,8 +107,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_FALSE(events.contains("Disconnecting:")) << events.toStdString();
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString file = root.path() + QStringLiteral("/not-a-folder");
         {
             QFile f(file);
@@ -135,8 +131,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
     {
         const EnvRestore restore("ECUIO_SUR_LOG_FRAMES");
         qunsetenv("ECUIO_SUR_LOG_FRAMES");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
 
@@ -189,8 +184,7 @@ qint64 folderBytes(const QString& folder)
  * which plays a recording already. */
 TEST(BridgeTest, StartLogIsRefusedWithItsReason)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -279,8 +273,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -351,8 +344,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
                         .contains("  end  disconnected: "));
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         LogTap log(bridge);
@@ -480,8 +472,7 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
  * not the user's, the session running on. */
 TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -508,8 +499,7 @@ TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
  * the teardown, and the new session's runs on. */
 TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);
@@ -547,8 +537,7 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
  * with its folder, not as the user's. */
 TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -637,8 +626,7 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
  * session; each connect gets its own folder. */
 TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
 

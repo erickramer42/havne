@@ -11,8 +11,7 @@
  * pass (or the one under way) meets a row it can't read. */
 TEST(BridgeTest, ReplayThatStopsEarlySaysSo)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString csv = dir.filePath(QStringLiteral("frames.csv"));
     const auto write = [&csv](const QByteArray& text) {
         QFile f(csv);
@@ -145,8 +144,7 @@ TEST(BridgeTest, ReplayOfAMockRecordingDecodesWhatWasRecorded)
  * and frames dropped at the bridge's gate would leave rows out. */
 TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecording(true);
     bridge.setRecordReplaysForTesting(true);
@@ -198,8 +196,7 @@ TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
 TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
 {
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const auto make = [&root](const char* name, bool log, int marks) {
             const QString dir =
                 root.path() + QLatin1Char('/') + QString::fromUtf8(name);
@@ -243,8 +240,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
         EXPECT_EQ(log.value(QStringLiteral("marks")).toInt(), 0);
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString dir = root.path() + QStringLiteral("/20261113-090000");
         ASSERT_TRUE(QDir().mkpath(dir));
         QFile frames(dir + QStringLiteral("/frames.csv"));
@@ -286,8 +282,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
         EXPECT_TRUE(row.value(QStringLiteral("log")).toBool());
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const auto make = [&root](const char* name, const char* uriLine) {
             const QString dir =
                 root.path() + QLatin1Char('/') + QString::fromUtf8(name);
@@ -354,8 +349,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
 // handle) ends the header's read: the row comes back, no signal counted
 TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const QString dir = root.path() + QStringLiteral("/20261113-100000");
     ASSERT_TRUE(QDir().mkpath(dir));
     QFile frames(dir + QStringLiteral("/frames.csv"));
@@ -424,8 +418,7 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
  * whether it has frames to replay */
 TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const auto make = [&root](const char* name,
                               std::initializer_list<const char*> files) {
         const QString dir =
@@ -469,8 +462,7 @@ TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
  * while it holds a signals.csv or a frames.csv; nothing once it's gone */
 TEST(BridgeTest, ARecordingRowIsTheListsRowWhileItsFolderHoldsItsValues)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const QString dir =
         root.path() + QStringLiteral("/20261106-091500 Weekend car");
     ASSERT_TRUE(QDir().mkpath(dir));

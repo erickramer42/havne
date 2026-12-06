@@ -439,8 +439,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         EXPECT_TRUE(bridge.clearTargets().isEmpty()) << "no session, no report";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setVehicleLabel(QStringLiteral("Daily driver"));
@@ -502,8 +501,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty()) << "no session";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString file = root.path() + QStringLiteral("/not-a-folder");
         {
             QFile f(file);

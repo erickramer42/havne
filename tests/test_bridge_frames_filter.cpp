@@ -787,8 +787,7 @@ TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
 // what was there
 TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
 {
-    QTemporaryDir out;
-    ASSERT_TRUE(out.isValid());
+    ScratchDir out;
     SessionBridge bridge;
     QStringList lines;
     QObject::connect(&bridge, &SessionBridge::logMessage,
@@ -866,8 +865,7 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
 // good one writes into the empty document
 TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     if (QUrl(dir.path(), QUrl::TolerantMode)
             .toString(QUrl::FullyEncoded)
             .compare(dir.path(), Qt::CaseInsensitive) != 0) {

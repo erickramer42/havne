@@ -25,7 +25,6 @@
 TEST(BridgeTest, PluginCopyThatNoLongerLoadsSaysSo)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     QByteArray bytes = packed_plugin::example();
     ASSERT_TRUE(bytes.contains("\"havne_plugin\": 1,"));
     const QByteArray past = QByteArray::number(ECUIO_PLUGIN_FORMAT_MAX + 1);

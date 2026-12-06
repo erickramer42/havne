@@ -99,8 +99,7 @@ TEST(BridgeTest, HealthReportWordsEachCount)
  * saved, baselineRead false) and none ("") */
 TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
 {
-    QTemporaryDir out;
-    ASSERT_TRUE(out.isValid());
+    ScratchDir out;
     SessionBridge bridge;
     ASSERT_TRUE(
         bridge.connectSession(QStringLiteral("mock://Daily driver")).isEmpty());
@@ -149,8 +148,7 @@ TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
  * the file or the lines; core's temporary folder gone each time */
 TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
 {
-    QTemporaryDir out;
-    ASSERT_TRUE(out.isValid());
+    ScratchDir out;
     SessionBridge bridge;
     QStringList lines;
     QObject::connect(&bridge, &SessionBridge::logMessage,
@@ -263,8 +261,7 @@ TEST(BridgeTest, HeldValuesAreCoresInTheDefsUnit)
  * shown in the app's units (core converts them for the file) */
 TEST(BridgeTest, HealthReportCarriesLivesValuesInTheAppsUnits)
 {
-    QTemporaryDir out;
-    ASSERT_TRUE(out.isValid());
+    ScratchDir out;
     SessionBridge bridge;
     bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);
     const QString uri =

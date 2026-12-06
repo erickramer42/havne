@@ -9,7 +9,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         ConditionStore store;
         QString words;
         EXPECT_TRUE(store.load(&words)) << "no file is no set";
@@ -74,9 +73,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
+        ScratchDir out;
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -120,7 +117,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -151,7 +147,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -179,9 +174,7 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir picked;
-        ASSERT_TRUE(picked.isValid());
+        ScratchDir picked;
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
@@ -236,9 +229,7 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
+        ScratchDir out;
         SessionBridge bridge;
         LogTap log(bridge);
         const QUrl target =
@@ -276,9 +267,7 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
+        ScratchDir out;
         const QByteArray typo =
             R"({"havne_conditions":1,"conditions":[{"key":"x"}]})";
         {
@@ -337,7 +326,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         LogTap log(bridge);
         const QVariantMap saved =
@@ -439,7 +427,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         const QByteArray cond =
             R"({"key":"KEY","name":"NAME","when":{"all":[)"
             R"({"signal":["id:1001"],"unit":"RPM","below":300},)"
@@ -485,7 +472,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
@@ -601,7 +587,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         QStringList log;
         QObject::connect(

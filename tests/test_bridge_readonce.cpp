@@ -488,7 +488,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ReadOnceRun run(bridge);
         ASSERT_EQ(bridge
@@ -521,7 +520,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ReadOnceRun run(bridge);
         ASSERT_EQ(bridge
@@ -538,7 +536,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         {
             ReadOnceRun run(bridge);
@@ -572,7 +569,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         FakeEnvArm silent("ECUIO_FAKE_UNSUPPORTED_NRC", "0");
         SessionBridge bridge;
         bridge.setReadOnceWaitForTesting(500);
@@ -590,7 +586,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
         EXPECT_EQ(bridge

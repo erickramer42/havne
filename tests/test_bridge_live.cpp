@@ -212,8 +212,7 @@ TEST(BridgeTest,
         ecuio_signal_file_free(file);
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
@@ -443,8 +442,7 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
  * test car's one-byte PID 55 replies hides bank 3's row, and only it */
 TEST(BridgeTest, LiveHidesAFieldTheRepliesComeWithout)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     QByteArray text = "host_us,timestamp_us,id,flags,data\n";
     for (int i = 0; i < 5; ++i) {
         const QByteArray t = QByteArray::number(10000 * i);

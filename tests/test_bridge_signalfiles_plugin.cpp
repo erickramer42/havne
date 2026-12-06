@@ -20,7 +20,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
     {
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             SessionBridge bridge;
             const QVariantMap r = bridge.importPlugin(writeScratch(
@@ -39,7 +38,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             const QByteArray bytes = packed_plugin::example();
             const QByteArray newer = packed_plugin::example("1.1.0");
@@ -80,7 +78,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             const QByteArray bytes = packed_plugin::example();
             const QByteArray newer = packed_plugin::example("1.1.0");
@@ -122,7 +119,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             SessionBridge bridge;
             const QByteArray bytes = packed_plugin::example();
@@ -190,7 +186,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             const QByteArray bytes = packed_plugin::example();
             const QString sha = sha256Of(bytes);
@@ -229,7 +224,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
      * ZZZ from 2015 to 2030, its my2019 variant from 2019; a typed VIN or,
      * with none typed, the session's; no VIN, no match */
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         SessionBridge bridge;
         ASSERT_TRUE(bridge

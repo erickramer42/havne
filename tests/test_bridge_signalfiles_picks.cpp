@@ -7,7 +7,6 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QUrl missing = QUrl::fromLocalFile(
             from.path() + QStringLiteral("/missing-extras.json"));
@@ -21,8 +20,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
         }
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const QString text = QStringLiteral(
             "{\"format\":2,\"label\":\"caf\u00e9 \U0001F600\",\"pages\":[]}");
@@ -42,8 +40,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
         EXPECT_EQ(read.value(QStringLiteral("text")).toString(), text);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const auto refused = [&](const QUrl& url, const char* expected) {
             const QVariantMap r = bridge.layoutFileText(url);
@@ -77,8 +74,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             << "a leading BOM is skipped, once";
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const QByteArray before(3000, 'y');
         const QUrl target = writeScratch(dir.path(), "keep.json", before);
@@ -172,8 +168,7 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
             EXPECT_EQ(judged(0), PickMade::Unknown) << "a provider's none";
         }
         {
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             const QByteArray none;
             const QByteArray some("the user's bytes");
             struct Case {
@@ -209,8 +204,7 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
             }
         }
         {
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             if (QUrl(dir.path(), QUrl::TolerantMode)
                     .toString(QUrl::FullyEncoded)
                     .compare(dir.path(), Qt::CaseInsensitive) != 0) {

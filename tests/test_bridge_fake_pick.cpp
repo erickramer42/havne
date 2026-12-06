@@ -161,7 +161,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
     {
         {
             FakeHooks hooks;
-            ASSERT_TRUE(hooks.load());
             StartProbe probe;
             FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:1003=11");
             ASSERT_EQ(
@@ -203,7 +202,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
         }
         {
             FakeHooks hooks;
-            ASSERT_TRUE(hooks.load());
             SessionBridge bridge;
             LogTap log(bridge);
             // Set while disconnected: Throttle Position, which obd2 doesn't rank
@@ -271,9 +269,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
         }
         {
             FakeHooks hooks;
-            ASSERT_TRUE(hooks.load());
-            QTemporaryDir root;
-            ASSERT_TRUE(root.isValid());
+            ScratchDir root;
             SessionBridge bridge;
             bridge.setRecordingsRootForTesting(root.path());
             bridge.setRecording(true);
@@ -315,15 +311,13 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
     {
         {
             FakeHooks hooks;
-            ASSERT_TRUE(hooks.load());
             FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS",
                               "7E8:1007=2A;7E9:1003=11");
             ASSERT_EQ(
                 ecuio_profile_register(kCarSet, car_sized::set(), nullptr),
                 ECUIO_OK);
             {
-                QTemporaryDir root;
-                ASSERT_TRUE(root.isValid());
+                ScratchDir root;
                 SessionBridge bridge;
                 bridge.setRecordingsRootForTesting(root.path());
                 LogTap log(bridge);
@@ -411,7 +405,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
         }
         {
             FakeHooks hooks;
-            ASSERT_TRUE(hooks.load());
             FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS",
                               "7E8:1007=2A;7E9:1003=11");
             ASSERT_EQ(
@@ -449,9 +442,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
 TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     QStringList stopped;
@@ -527,9 +518,7 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
 TEST(BridgeTest, AFocusCoreRefusesStartsNoLog)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
@@ -561,7 +550,6 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
@@ -590,9 +578,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
@@ -633,7 +619,6 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         LogTap log(bridge);
         const QString uri =
@@ -666,7 +651,6 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         // Past the page's 31 characters: the environment, which the surrogate
         // child takes at its spawn
         EnvRestore restore("ECUIO_FAKE_WITHHELD_PIDS");
@@ -700,7 +684,6 @@ TEST(BridgeTest, LiveNamesAndCountsTheFakeEcusRefusalsForEachSession)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         const QString uri =
             QStringLiteral("j2534://"
@@ -747,7 +730,6 @@ TEST(BridgeTest, LiveNamesAndCountsTheFakeEcusRefusalsForEachSession)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         QStringList dids;
         for (int n = 0xF0; n < 0xFA; ++n) {
@@ -793,7 +775,6 @@ TEST(BridgeTest, LiveNamesAndCountsTheFakeEcusRefusalsForEachSession)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         const QString uri =
             QStringLiteral("j2534://"

@@ -154,7 +154,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
     {
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
             LogTap log(bridge);
             ASSERT_TRUE(
@@ -210,7 +209,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             const QByteArray typo =
                 R"({"havne_conditions":1,"conditions":[{"key":"x"}]})";
             {

@@ -106,7 +106,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
@@ -138,7 +137,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
@@ -176,7 +174,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         SessionBridge bridge;
         EXPECT_EQ(bridge.pluginPageText(kId, 0), QString()) << "an empty store";

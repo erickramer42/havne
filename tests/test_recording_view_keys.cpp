@@ -107,8 +107,7 @@ struct HookScope {
 TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray file = keyedFile();
         const QByteArray sha =
             QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex();
@@ -132,8 +131,7 @@ TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
     }
     {
         HookScope scope;
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
         const QByteArray mine = keyedFile();
         const struct {

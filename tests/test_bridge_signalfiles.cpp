@@ -17,7 +17,6 @@
 TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     SessionBridge bridge;
     const auto keep = [&bridge](const char* format, const char* expr) {
         const QString text =
@@ -226,7 +225,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
         /* A signal file's own defs are theirs by key, its extends base's by
      * the base's ID; a file extending nothing has keys alone */
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         QByteArray extending = signalFile(QStringLiteral("Extending"));
         extending.replace(R"("source":{"name":"t"},)",
@@ -264,7 +262,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
      * carries its range and levels in the decoded unit, and {} for a signal
      * with none or a level the file leaves out */
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         QByteArray gauged = signalFile(QStringLiteral("Gauged"));
         gauged.replace(
@@ -319,7 +316,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     SessionBridge bridge;
     LogTap log(bridge);
     const QByteArray file(
@@ -446,7 +442,6 @@ TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
 TEST(BridgeTest, APluginVariantsRowsHaveRefs)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     QTemporaryDir from;
     SessionBridge bridge;
     const QByteArray bytes = packed_plugin::example();
@@ -474,7 +469,6 @@ TEST(BridgeTest, APluginVariantsRowsHaveRefs)
 TEST(BridgeTest, ARowsRangeIsShownInTheUnitSystem)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     SessionBridge bridge;
     const QString profile = useFile(bridge, rangesFile());
     ASSERT_FALSE(profile.isEmpty());
@@ -565,7 +559,6 @@ TEST(BridgeTest, ARowsRangeIsShownInTheUnitSystem)
 TEST(BridgeTest, ARangeOfAnEndPastADoubleIsNoRange)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
     SessionBridge bridge;
     const QByteArray bytes(
         R"({"havne_signals":1,"name":"Huge","source":{"name":"t"},)"
@@ -668,9 +661,7 @@ TEST(BridgeTest, ProfileSignalsGivesTheProfilesRows)
 TEST(BridgeTest, ProfileSignalsOfAReplaysOwnFileFollowTheConnect)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     const QString folder = recordWithSignalFile(
         bridge, root.path(), signalFile(QStringLiteral("Recorded")));

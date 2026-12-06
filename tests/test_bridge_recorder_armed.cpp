@@ -13,8 +13,7 @@
  * so the seam adds to the count the bridge's tick reads */
 TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecording(true);
     bridge.setRecordingsRootForTesting(root.path());
@@ -62,9 +61,7 @@ TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
 TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setMinSweepMs(250);
@@ -112,9 +109,7 @@ TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
 TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
 {
     FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);

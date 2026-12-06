@@ -193,9 +193,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         SessionBridge bridge;
         LogTap log(bridge);
         const QByteArray v1 = signalFile(QStringLiteral("Recorded"));
@@ -224,8 +222,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
          * the copy as its own signals.json */
         EXPECT_EQ(removeEveryPlugin(bridge), 1);
         ASSERT_FALSE(registered("plugin.recorded.base"));
-        QTemporaryDir again;
-        ASSERT_TRUE(again.isValid());
+        ScratchDir again;
         bridge.setRecordingsRootForTesting(again.path());
         bridge.setRecordReplaysForTesting(true);
         bridge.setRecording(true);
@@ -308,8 +305,7 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
         if (rows == 0)
             continue;   // a connect that heard nothing; replay refuses it
 
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
+        ScratchDir out;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(out.path());
         bridge.setRecording(true);
@@ -353,9 +349,7 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
 TEST(BridgeTest, ReplayOfAChangedSignalFileCopyDecodesAsLoaded)
 {
     SettingsDirScope dir;
-    ASSERT_TRUE(dir.valid());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     SessionBridge bridge;
     LogTap log(bridge);
     const QByteArray v1 = signalFile(QStringLiteral("Recorded"));

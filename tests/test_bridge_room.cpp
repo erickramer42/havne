@@ -183,8 +183,7 @@ TEST(BridgeTest, NoRoomIsAHeldRowOnANoRoomModuleCountedApart)
 TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
 {
     RoomCase t("4");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     t.bridge.setRecordingsRootForTesting(root.path());
     ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
     const QVariantMap before = t.bridge.roomHolders(kPages);
@@ -246,8 +245,7 @@ TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
     }
     {
         RoomCase t("4");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         t.bridge.setRecordingsRootForTesting(root.path());
         ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
         ASSERT_TRUE(spinUntil(

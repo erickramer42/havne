@@ -164,9 +164,7 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
     {
         {
             SettingsDirScope settings;
-            ASSERT_TRUE(settings.valid());
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             QByteArray text = "host_us,timestamp_us,id,flags,data\n";
             for (int ms = 0; ms <= 4000; ms += 50) {
                 const QByteArray t = QByteArray::number(qint64{ms} * 1000);
@@ -242,7 +240,6 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
             ASSERT_TRUE(
                 bridge

@@ -102,7 +102,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
     {
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
             LogTap log(bridge);
 
@@ -170,7 +169,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             QTemporaryDir from;
             const QString folder =
                 from.path() + QStringLiteral("/jdoe-private");
