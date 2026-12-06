@@ -14,9 +14,13 @@ coverage:
       floor:
         target: 90%
         threshold: 0%
+        branches:
+          - main
       drop:
         target: auto
         threshold: 1%
+        branches:
+          - main
     patch:
       default:
         informational: true
