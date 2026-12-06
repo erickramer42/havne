@@ -238,11 +238,21 @@ TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
     Bench b;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
-                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
+    const std::string gone = raw_of(b, image_two_sectors());
+    ASSERT_EQ(restore(b, gone, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
               ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    ASSERT_EQ(std::remove(gone.c_str()), 0);
+    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("can't be read"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     ecuio_operation::journal_record j;
     std::string why;
     ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
@@ -255,8 +265,6 @@ TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
     j.head.images = {sha_of(other)};
     g_claimed_path = ecuio_operation::journal_path(b.folder.str(), 0x7E8);
     g_claimed_text = ecuio_operation::journal_text(j.head, j.mark);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
     ecuio_operation::journal_test_claimed = &rewrite_on_claim;
     const ecuio_status_t st = restore(b, "", nullptr, kFlags | kRaw);
     ecuio_operation::journal_test_claimed = nullptr;
@@ -265,28 +273,6 @@ TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
                             << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(b.region(kCode, 2 * kSector), other);
-}
-
-TEST(SessionRecoveryTest, TheJournalsFileGoneIsRefusedInWordsAndKeepsTheJournal)
-{
-    Bench b;
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    const std::string raw = raw_of(b, image_two_sectors());
-    ASSERT_EQ(restore(b, raw, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    ASSERT_EQ(std::remove(raw.c_str()), 0);
-    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("can't be read"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
-    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
 }
 
 TEST(SessionRecoveryTest, TheJournalsFileIsHeldToTheSha256ItNames)
