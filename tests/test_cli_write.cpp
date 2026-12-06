@@ -1,9 +1,11 @@
 #include "confirm_lines.h"
+#include "journal_folder.h"
 #include "write_lines.h"
 
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -339,4 +341,53 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         }
         EXPECT_EQ(added, row.added) << row.closing;
     }
+}
+
+TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "havne-journal-folder";
+    fs::remove_all(root);
+    const std::string home = (root / "settings").string();
+
+    cli::JournalPick pick = cli::pick_journal_folder(false, "", "");
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_TRUE(pick.folder.empty());
+
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_FALSE(fs::exists(root));
+
+    fs::create_directories(home);
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_FALSE(fs::exists(fs::path(home) / "backups"));
+
+    fs::create_directories(fs::path(home) / "backups");
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_FALSE(pick.unchecked);
+    EXPECT_EQ(pick.folder, home + "/backups");
+    fs::remove_all(root);
+}
+
+TEST(CliJournalFolderTest, AWriteMakesItsFolderOrRefusesWithoutOne)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "havne-journal-write";
+    fs::remove_all(root);
+    const std::string home = (root / "settings").string();
+
+    cli::JournalPick pick = cli::pick_journal_folder(true, "", home);
+    EXPECT_EQ(pick.folder, home + "/backups");
+    EXPECT_TRUE(fs::is_directory(fs::path(home) / "backups"));
+
+    const std::string own = (root / "own").string();
+    pick = cli::pick_journal_folder(true, own, home);
+    EXPECT_EQ(pick.folder, own);
+    EXPECT_TRUE(fs::is_directory(own));
+
+    pick = cli::pick_journal_folder(true, "", "");
+    EXPECT_TRUE(pick.folder.empty());
+    EXPECT_FALSE(pick.refusal.empty());
+    fs::remove_all(root);
 }

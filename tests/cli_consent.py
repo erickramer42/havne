@@ -310,11 +310,13 @@ def vcan_case(cli, package):
 
 def unlock_stream(cli, package, consent, security, folder, together=False):
     """stream --unlock pcm:01 for 4 s on an emulator of its own, the
-    exchanges logged in a temporary folder of its own: (exit, rows,
-    standard error, the wire logs' text, the emulator's connections)"""
+    exchanges logged in a temporary folder of its own and the settings
+    folder folder/settings: (exit, rows, standard error, the wire logs'
+    text, the emulator's connections)"""
     logs = tempfile.mkdtemp(prefix="wire-", dir=folder)
     env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
-               ECUIO_SUR_LOG_FRAMES="1")
+               ECUIO_SUR_LOG_FRAMES="1",
+               HAVNE_SETTINGS_DIR=os.path.join(folder, "settings"))
     sim = Emulator(cli)
     uri = f"elm327://127.0.0.1:{sim.port}?diagnose=0&probe=0"
     args = ["--together", "obd2-modules,plugin.talker.base"]
@@ -387,6 +389,11 @@ def unlock_case(cli, writer):
                 or [w.get("outcome") for w in words] != ["asked"]                or not any(t.get("unlock") == "unlocked" for t in talk)                 or seeds_asked(wire) != 1:
             print(f"FAIL  the right key: exit {code} {words!r} {talk!r} "
                   f"{seeds_asked(wire)} seeds {err!r}")
+            return 1
+        if os.path.exists(os.path.join(d, "settings", "backups")) \
+                or "no flash journal was checked" not in err:
+            print("FAIL  an unlock makes no backups folder and says no "
+                  f"journal was checked {err!r}")
             return 1
         consent = os.path.join(d, "wrong-consent.json")
         security = os.path.join(d, "wrong-security.json")

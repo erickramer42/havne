@@ -60,10 +60,19 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   seed's window is refused; one whose window lapses is settled `lapsed` and never written, counting nothing. A
   talk is one request of 1 to 60 bytes (echo length 1 to 3) sent once, segmented on SocketCAN with N_Bs 75 ms; an ELM327 carries 7 bytes at most, so a longer one is refused
   before anything is typed. Seeds and keys stay out of every capture: bytes after the sub-function zeroed
-  (`ECUIO_FRAME_FLAG_ACCESS_CUT`) with their length and SHA-256 in the text.
+  (`ECUIO_FRAME_FLAG_ACCESS_CUT`) with their length in the text, and their SHA-256 only when 16 bytes or more were
+  cut: a seed or key of a few bytes is found again from its hash by trying every value. The hash of a long cut
+  tells one capture from another and is no key into the request log.
 - **The attempts' store** (`core/src/security_store.*`). The pending mark is on disk before the seed is asked, so
   a crash between seed and key counts one failed attempt. Every end of an offered key but a positive reply counts
-  one. An entry is keyed by vehicle (64 bits of a SHA-256 of an identity the host gives), address and level. The
+  one. An entry is keyed by vehicle (64 bits of a SHA-256 of a 16-byte random salt and an identity the host gives,
+  the salt in `<store>.salt` beside the store, made at the first unlock), address and level; the file no longer
+  matches a model's serial range or a VIN list without it. An entry under a salted number carries
+  `"salted": true`; one without is a bare hash of before the salt and moves to its salted number when its car is
+  next named, so no count is forgotten. A salt file gone while the store holds a salted entry is refused in words
+  (put the file back or remove the store) and the counts are kept; with no salted entry a new salt forgets
+  nothing. A lockout a deleted file could reset would break the rule that a count that can't be read never reads
+  as zero. A release of before refuses a store with the key, in words. The
   store holds 256 entries in 64 KiB; a store that does not read is refused, never taken as empty; a second
   writer is merged keeping the larger counts; the delay across sessions is rebuilt from UTC and is never over one
   whole delay. The file is replaced by a flushed partial, so a failure leaves the old file whole.
@@ -103,7 +112,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   module, since a guest has no clock; `begin` names the session it needs. Each bound module's `begin` runs before
   the worker's loop, so a gated DID never goes out ahead of `10 03`. A bound channel takes no built-in session
   step, and at close each module's `end` comes while its session stands. A recording says which module talked
-  (`conversation` header line). An unlock brings back every module's rows refused `33`, asked once more.
+  (`conversation` header line). Every unlock, whatever level is open already, brings back every module's rows
+  refused `33`, asked once more; a row refused again drops until the next unlock.
 - **Section 2.4, an unlock's refusal carries its own reason.** A host that words the no-name refusal its own way
   (the app names the picked vehicle, not the CLI's label) can't learn the cause from a read after the call: a link
   recovery may ask `22 F18C` or `09 02` again in between and move the module's identity. So
@@ -198,7 +208,11 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. The last whole flash is a
   `flashed` second that never moves back, and a journal that carries one is never removed. One claim a module
   (`.havnejournal.lock`) is taken before the journal is read. `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a
-  session starts, from size and last write; a raw file is never looked up then.
+  session starts, from size and last write; a raw file is never looked up then. In `havne-cli` only `flash`,
+  `restore` and `recover` need the journal folder: they make it and are refused without one. A clear, a dump, an
+  unlock and every read name the settings folder's `backups` only where it already exists, so a module a journal
+  there holds is still refused them, and otherwise go on, saying on standard error that no flash journal was
+  checked (owner's decision, 2026-12-05).
 - **The first erase.** Once the adapter has taken an erase the module may have erased and still refused, so the
   flash ends RECOVERY_NEEDED, the module is held, no leave is sent and the journal stays `writing`. An erase the
   adapter never took ends with nothing written and the journal `ready`. `ecuio_session_operation_cancel_clean` is
