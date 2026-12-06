@@ -1,13 +1,7 @@
-// File/layer: tests/test_condition_recording_events.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionRecordingTest (test_core)
 
 #include "test_condition_recording_support.h"
 
 namespace {
-
-/* Throttle position (PID 11, a 255th of the travel per count) likewise */
-
-/* The drop lines that count lost condition events, in the file's order */
 std::vector<std::string> lost_lines(const fs::path& folder)
 {
     std::vector<std::string> out;
@@ -26,7 +20,6 @@ std::string lost_line(uint64_t n)
            ": the disk fell behind";
 }
 
-/* The lost condition events the reader counts in a recording */
 uint64_t events_lost_read(const fs::path& folder)
 {
     ecuio_recording_t* rec = nullptr;
@@ -39,13 +32,10 @@ uint64_t events_lost_read(const fs::path& folder)
     ecuio_recording_close(rec);
     return c.events_lost;
 }
-
 } // namespace
 
 TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
 {
-    /* The carry and its count go in through the ring, or the close writes
-     * them with the writer still held */
     for (const bool through_the_ring : {true, false}) {
         SCOPED_TRACE(through_the_ring ? "through the ring" : "at the close");
         Recorded r(set_of(on_rpm("flip", R"("above":2000)")), 4096);
@@ -60,8 +50,6 @@ TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
         const uint64_t lost = r.state().conditions_lost;
         EXPECT_GT(lost, 0u);
         if (through_the_ring) {
-            /* A drained ring takes what fits of the carry, 40 bytes per
-             * event after a record's head: four drains empty a full one */
             ecuio_recorder_test_hold(r.recorder, 0);
             for (int i = 0; i < 4; ++i) {
                 r.drained();
@@ -105,7 +93,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
     }
     ecuio_recorder_test_hold(r.recorder, 0);
     r.drained();
-    /* The worker's next record is a link transition, after them all */
     ecuio_record_link_state(r.session.s->record_link.get(),
                             ECUIO_ERR_VEHICLE_TIMEOUT, 0);
     r.close();
@@ -127,10 +114,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
         << "a cond line carried from before the transition comes after it";
 }
 
-/* The reader gives back each event the recording holds (ADR-0063 section
- * 8): the held state, then every change the session gave, field for
- * field, through signals.csv and through the frames alike, and the copy
- * matching its line */
 TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
 {
     const std::string json =
@@ -140,7 +123,7 @@ TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
                on_rpm("low", R"("below":1500)"));
     Recorded r(json);
     ASSERT_NE(r.recorder, nullptr);
-    engine_speed(r.session.s, 1000000, 3000); /* high ON before it */
+    engine_speed(r.session.s, 1000000, 3000);
     r.record();
     engine_speed(r.session.s, 2000000, 3100);
     engine_speed(r.session.s, 3000000, 1000);

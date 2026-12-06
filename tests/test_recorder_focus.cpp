@@ -1,12 +1,7 @@
-// File/layer: tests/test_recorder_focus.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderTest (test_core)
 
 #include "test_recorder_support.h"
 
 namespace {
-
-/* The cap's worth of signals with the longest names, some holding a
- * quote or a comma, so a focus of them all is past a row's bound */
 constexpr uint32_t kWideDefs = ECUIO_PROFILE_MAX_REQUESTS;
 std::vector<ecuio_signal_def_t> g_wide_defs;
 ecuio_signal_set_t g_wide_set;
@@ -49,7 +44,6 @@ void register_wide_profile()
     done = true;
 }
 
-/* Every id of the wide set, last first, then all of them again */
 std::vector<uint16_t> wide_picks_twice()
 {
     std::vector<uint16_t> ids;
@@ -61,8 +55,6 @@ std::vector<uint16_t> wide_picks_twice()
     return ids;
 }
 
-/* The wide set's keys, last first: every def reads one address, so the
- * first keeps it and each later one goes by its id */
 std::vector<std::string> wide_keys_last_first()
 {
     std::vector<std::string> keys;
@@ -73,7 +65,6 @@ std::vector<std::string> wide_keys_last_first()
     return keys;
 }
 
-/* A focus line's names as the readers split them */
 void split_names(const std::string& text, std::vector<std::string>* out)
 {
     const char* p = text.data();
@@ -85,7 +76,6 @@ void split_names(const std::string& text, std::vector<std::string>* out)
     }
 }
 
-/* events.log's activity lines of one kind, the text after the kind */
 std::vector<std::string> activity_of(const std::string& events,
                                      const std::string& kind)
 {
@@ -100,7 +90,6 @@ std::vector<std::string> activity_of(const std::string& events,
     }
     return out;
 }
-
 } // namespace
 
 TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)

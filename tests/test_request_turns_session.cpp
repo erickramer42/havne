@@ -1,7 +1,3 @@
-// File/layer: tests/test_request_turns_session.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestTurnsTest (request_turns.h and the extended
-//          session, ADR-0060: a row standing in for the keep-alive, the
-//          hand-over at an urgent session, with the time passed in)
 
 #include "request_turns_support.h"
 
@@ -12,12 +8,6 @@
 
 using namespace request_turns_test;
 
-/* Channel 0's row held the adapter 4.7 s (a 7F 22 78 and its answer)
- * just after channel 1's last request: channel 1's session is then urgent
- * and its last request S3 less a quarter second ago or more, so a request
- * might reach its module after the module's S3 ran out, and one back in
- * default answers 3E 00 as well. Its next request is 10 03, its rows
- * only after the entry, and the session counts lost */
 TEST(RequestTurnsTest,
      APendingReplyPastTheUrgentTimeLeavesNoSessionKeptByMistake)
 {

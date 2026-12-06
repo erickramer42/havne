@@ -1,5 +1,3 @@
-// File/layer: tests/test_core_vin_focus.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "case_rows.h"
 #include "core_test_support.h"
@@ -7,10 +5,8 @@
 using namespace core_test;
 
 namespace {
-
 CASE_ROWS(set_focus, case_rows::None);
 
-/* The id of set's first def whose request is bytes[0..len) */
 uint16_t focus_id_of(const ecuio_signal_set_t* set,
                      std::initializer_list<uint8_t> bytes)
 {
@@ -26,13 +22,8 @@ uint16_t focus_id_of(const ecuio_signal_set_t* set,
     ADD_FAILURE() << "no def asks that request";
     return 0;
 }
-
 } // namespace
 
-/* ADR-0051's appendix of 2026-11-10: a computed pick keeps its inputs'
- * requests in rotation, never among the caller's picks. obd2's Boost alone is
- * taken and keeps MAP (01 0B) and baro (01 33) asked, parking the rest; under
- * ?poll=0x0C, which asks neither, it leaves nothing to request. */
 TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
 {
     ecuio_session_t* s = nullptr;
@@ -70,7 +61,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
         EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{boost})
             << "the caller's picks, never the inputs";
     }
-    /* A pick beside it adds its own request */
     const uint16_t both[2] = {boost, rpm};
     ASSERT_EQ(ecuio_session_set_focus(s, both, 2), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
@@ -82,7 +72,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
     EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
     ecuio_session_destroy(s);
 
-    /* Inputs nothing asks leave nothing to request */
     ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
     set = ecuio_session_signal_set(s);
     request_params poll;
@@ -101,13 +90,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
     ecuio_session_destroy(s);
 }
 
-/* ADR-0062 section 3: a computed signal is absent, unasked or not
- * received only with an input its program can't give a value without.
- * With MAF absent, parked by a focus on speed alone, or its request
- * dropped (a condition on each signal), a MAF read only in a branch an if may
- * not take, or as one part of an any or an all, lists nothing; MAF in
- * the predicate, in both branches or in a sum lists the signal, and a
- * signal reading either follows it */
 TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
 {
     const std::string file = R"json({"havne_signals": 2, "name": "Branches",
@@ -131,7 +113,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
         EXPECT_NE(d, nullptr) << key;
         return d != nullptr ? d->id : uint16_t{0};
     };
-    /* The file's signals each list holds, in the file's order */
     const auto listed = [&](const std::vector<uint16_t>& ids) {
         std::vector<std::string> keys;
         for (const char* key : {"per_speed", "gate", "either", "moving", "both",
@@ -146,8 +127,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     const std::string uri =
         std::string("mock://branches?profile=") + ecuio_signal_file_profile(sf);
 
-    /* Absent: three replies to 01 10 with no data byte, decoded for a
-     * values callback */
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     ValuesCapture cap;
@@ -168,7 +147,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     EXPECT_EQ(absent.size(), 1 + want.size()) << "MAF and its four readers";
     ecuio_session_destroy(s);
 
-    /* Unasked: a focus on speed parks MAF */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
     request_params params;
@@ -194,7 +172,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     EXPECT_EQ(listed(unasked), want);
     ecuio_session_destroy(s);
 
-    /* Not received: MAF's request dropped, a condition on each signal */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     set = ecuio_session_signal_set(s);
     auto d = std::make_unique<ecuio_request_engine>();
@@ -229,7 +206,7 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ASSERT_EQ(ecuio_session_set_conditions(s, conditions, sf), ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_condition_set_free(conditions);
-    s->ran = true; /* as a worker that has run: the states judge the lists */
+    s->ran = true;
     ecuio_condition_state_t states[8] = {};
     n = 0;
     ASSERT_EQ(ecuio_session_get_condition_states(s, states, 8, &n), ECUIO_OK);
@@ -242,8 +219,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     }
     EXPECT_EQ(not_received, want);
 
-    /* Speed absent too: an any or all over a dropped MAF and an absent
-     * speed lacks a value, the two counted together */
     ValuesCapture fed;
     ASSERT_EQ(ecuio_register_values_callback(s, values_capture_cb, &fed),
               ECUIO_OK);
@@ -366,6 +341,3 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     CASE_ROWS_RUN(set_focus);
 }
 
-/* A scanned DID found under a focus with a minimum time between sweeps
- * neither starts the sweep under way over nor ends its wait: DIDs found
- * faster than a sweep runs would otherwise keep it from ever ending */

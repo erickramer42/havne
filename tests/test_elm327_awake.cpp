@@ -1,13 +1,3 @@
-// File/layer: tests/test_elm327_awake.cpp | GTest, UNIT and HARNESS tiers,
-//             headless CI job (every platform)
-// Testing: UNIT: Elm327AwakeTest through the seam; HARNESS: its platform
-//          cases (test_elm327)
-//
-// A live session's keep-awake (ADR-0033's appendix "the host kept awake
-// while a session reads"), on the fake ELM327: the hold until the close,
-// a 0 that releases at once, a refusal, two sessions, core's own claim
-// for a write step, and a release or the close while a take is held in the
-// seam. The platform cases take the real hold.
 
 #include "test_elm327_support.h"
 #include "awake_seam.h"
@@ -47,14 +37,12 @@ protected:
 };
 
 namespace {
-
 uint32_t awake(const ecuio_session_t* s)
 {
     uint32_t what = 99;
     EXPECT_EQ(ecuio_session_get_awake(s, &what), ECUIO_OK);
     return what;
 }
-
 } // namespace
 
 TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
@@ -125,8 +113,6 @@ TEST_F(Elm327AwakeTest, KeepAwakeWithZeroReleasesAtOnce)
 }
 
 namespace {
-
-/* A take on a thread of its own, held at the seam's shut gate */
 struct HeldTake {
     std::thread t;
     std::atomic<int> status{-1000};
@@ -148,8 +134,6 @@ struct HeldTake {
     }
 };
 
-/* Whether fn returns within 5 s while the take is held; a call waiting on
- * the take returns only once the gate opens, after the 5 s */
 template <typename Fn> bool returns_while_held(Fn fn)
 {
     auto done = std::async(std::launch::async, fn);
@@ -167,11 +151,8 @@ void note_the_port()
     std::lock_guard<std::mutex> g(fake_elm327::state().lock);
     g_port_open_at_release = fake_elm327::state().open ? 1 : 0;
 }
-
 } // namespace
 
-/* A release, the close or core's false during a take in the seam: the call
- * returns at once, and the take that lost leaves nothing held */
 TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
 {
     struct Row {
@@ -179,8 +160,8 @@ TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
         std::function<int(ecuio_session_t*)> take;
         std::function<int(ecuio_session_t*)> ender;
         int take_status;
-        int takes;    /* -1: not checked */
-        int releases; /* -1: as many as the takes */
+        int takes;
+        int releases;
     };
     const Row rows[] = {
         {"a 0",
@@ -278,11 +259,8 @@ TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
     }
 }
 
-// ---- The platform's own hold ----
-
 #if defined(_WIN32)
 
-/* Windows lists a request only to an administrator: the take itself */
 TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
 {
     AwakeSeam::off();
@@ -300,8 +278,6 @@ TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
 #elif defined(__linux__) && !defined(__ANDROID__)
 
 namespace {
-
-/* systemd-inhibit's list, whole; "" without the tool */
 std::string inhibitors()
 {
     FILE* p = popen("systemd-inhibit --list --no-pager 2>/dev/null", "r");
@@ -318,8 +294,6 @@ std::string inhibitors()
     return out;
 }
 
-/* Whether the take's words are polkit's refusal of the lock (a runner's
- * user with no logind session), as logind answers it */
 bool polkit_refused(const std::string& detail)
 {
     for (const char* words :
@@ -332,7 +306,6 @@ bool polkit_refused(const std::string& detail)
     return false;
 }
 
-/* Both buses' addresses for a scope, the earlier values back after it */
 struct BusAddresses {
     std::string old_system, old_session;
     bool had_system = false, had_session = false;
@@ -365,11 +338,8 @@ struct BusAddresses {
         }
     }
 };
-
 } // namespace
 
-/* Where logind lists its locks, the take must hold one there: polkit's
- * refusal skips, any other refusal fails */
 TEST_F(Elm327AwakeTest, LogindListsTheHoldUntilTheClose)
 {
     if (inhibitors().find("WHO") == std::string::npos) {
@@ -392,9 +362,6 @@ TEST_F(Elm327AwakeTest, LogindListsTheHoldUntilTheClose)
     EXPECT_EQ(inhibitors().find(why), std::string::npos);
 }
 
-/* A bus that takes the connection and never answers: the take refuses
- * inside its second, where sd_bus_call alone waits out its own, longer
- * bound on the authentication */
 TEST_F(Elm327AwakeTest, AWedgedBusRefusesInsideTheSecond)
 {
     const char* tmp = getenv("TMPDIR");
@@ -436,8 +403,6 @@ TEST_F(Elm327AwakeTest, AWedgedBusRefusesInsideTheSecond)
 #elif defined(__APPLE__) && TARGET_OS_OSX
 
 namespace {
-
-/* Whether this process holds an assertion of that name */
 bool asserted(const char* name)
 {
     CFDictionaryRef all = nullptr;
@@ -464,7 +429,6 @@ bool asserted(const char* name)
     CFRelease(all);
     return found;
 }
-
 } // namespace
 
 TEST_F(Elm327AwakeTest, MacOsListsTheAssertion)

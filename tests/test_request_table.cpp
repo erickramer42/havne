@@ -1,7 +1,3 @@
-// File/layer: tests/test_request_table.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestTableTest (the request engine's table sized from
-//          the set, the count for each module, a table that asks only its
-//          picks and reply timing's pool; ADR-0065 section 3)
 
 #include <gtest/gtest.h>
 
@@ -14,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 constexpr int64_t kMs = 1000;
 constexpr uint32_t kRxA = 0x7E8;
 constexpr uint32_t kRxB = 0x7E9;
@@ -22,7 +17,6 @@ constexpr uint32_t kRx[2] = {kRxA, kRxB};
 constexpr uint32_t kMost = ECUIO_MODULE_MAX_REQUESTS;
 constexpr uint32_t kPool = ECUIO_PROFILE_MAX_REQUESTS;
 
-/* A def read from the reply to 22 <did> of the ECU at rx */
 ecuio_signal_def_t did_def(uint32_t rx, uint16_t did)
 {
     ecuio_signal_def_t d = {};
@@ -32,7 +26,6 @@ ecuio_signal_def_t did_def(uint32_t rx, uint16_t did)
     return d;
 }
 
-/* n defs, each a DID of its own from first on, asked of the ECU at rx */
 void add_dids(std::vector<ecuio_signal_def_t>& defs, uint32_t rx, uint32_t n,
               uint16_t first = 0x1000)
 {
@@ -50,7 +43,6 @@ ecuio_signal_set_t set_of(const std::vector<ecuio_signal_def_t>& defs)
     return s;
 }
 
-/* A set of two modules, each asked its most: twice what a rotation holds */
 std::vector<ecuio_signal_def_t> two_full_modules()
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -59,7 +51,6 @@ std::vector<ecuio_signal_def_t> two_full_modules()
     return defs;
 }
 
-/* The table of a set past a rotation, as attach builds it */
 void pick_only_table(ecuio_request_engine* e,
                      const std::vector<ecuio_signal_def_t>& defs)
 {
@@ -75,7 +66,6 @@ void pick_only_table(ecuio_request_engine* e,
     ASSERT_EQ(e->count, derived.total);
 }
 
-/* A focus keeping the given table rows */
 void keep_rows(ecuio_request_engine* e, const std::vector<uint32_t>& rows)
 {
     std::memset(e->marks.data(), 0, e->marks.size());
@@ -85,9 +75,6 @@ void keep_rows(ecuio_request_engine* e, const std::vector<uint32_t>& rows)
     ecuio_engine_focus(e, e->marks.data());
 }
 
-/* Channel c's next request at now, sent and answered a millisecond
- * later; its table row, or what due gave when that is no row. now moves
- * past the floor between requests. */
 int32_t ask(ecuio_request_engine* e, uint32_t c, int64_t& now,
             bool answered = true)
 {
@@ -118,7 +105,6 @@ uint32_t in_rotation(const ecuio_request_engine& e)
     }
     return n;
 }
-
 } // namespace
 
 TEST(RequestTableTest, APickOnlyTableAsksNothingUntilAFocusKeepsARow)

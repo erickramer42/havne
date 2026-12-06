@@ -1,14 +1,3 @@
-// File/layer: tests/test_pick_only.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: PickOnlyTest (a session whose set derives more requests
-//          than a rotation holds, ADR-0065 sections 2, 3 and 8: the table
-//          attach builds, the focus and the conditions through it, the
-//          rotation's refusals, the timing rows published); ReplyTimingTest
-//          (a scan-only session's timing, ADR-0042)
-//
-// Each case creates a mock session on car_sized_set.h's set (two modules
-// asked their most), builds its requests as a requesting attach does
-// (ecuio_build_requests) and is the worker itself (ecuio_take_focus,
-// ecuio_publish_timing), so nothing waits on a thread.
 
 #include <gtest/gtest.h>
 #include <ecuio/conditions.h>
@@ -28,13 +17,10 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's: operator new's calls on this thread, and the nth
- * from now failed once (0: none) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using car_sized::id_of;
 using car_sized::kMost;
 constexpr uint32_t kPool = ECUIO_PROFILE_MAX_REQUESTS;
@@ -45,8 +31,6 @@ const ecuio_signal_set_t* car_set()
     return car_sized::set();
 }
 
-/* A mock session on the car's set with its requests built, the case its
- * worker */
 struct Car {
     ecuio_session_t* s = nullptr;
     std::unique_ptr<ecuio_request_engine> e =
@@ -88,7 +72,6 @@ struct Car {
 
     void take() { ecuio_take_focus(s, e.get(), seen); }
 
-    /* The table rows in the rotation */
     std::vector<uint32_t> asked() const
     {
         std::vector<uint32_t> rows;
@@ -120,7 +103,6 @@ struct Car {
     }
 };
 
-/* The ids of defs first to first + n - 1 */
 std::vector<uint16_t> ids_from(uint32_t first, uint32_t n)
 {
     std::vector<uint16_t> ids;
@@ -130,7 +112,6 @@ std::vector<uint16_t> ids_from(uint32_t first, uint32_t n)
     return ids;
 }
 
-/* A condition on the def's signal, by its id */
 std::string on_def(const char* key, uint32_t def)
 {
     return std::string(R"({"key":")") + key + R"(","name":")" + key +
@@ -150,13 +131,8 @@ ecuio_status_t attach(ecuio_session_t* s, const std::string& list)
     ecuio_condition_set_free(set);
     return st;
 }
-
 } // namespace
 
-/* On a session that asks only its picks an attached condition's signals
- * are asked with no focus (ADR-0065 section 8), count in a focus's
- * rotation, and are refused, with nothing changed, when they would take
- * the rotation past its most */
 TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
 {
     Car car;
@@ -164,7 +140,6 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
     car.take();
     ASSERT_TRUE(car.asked().empty());
 
-    /* With no focus: the condition's signal alone */
     const uint32_t before = car.s->focus_generation.load();
     ASSERT_EQ(attach(car.s, on_def("a", 40)), ECUIO_OK)
         << ecuio_last_error_detail();
@@ -176,24 +151,18 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
     EXPECT_EQ(unasked.size(), size_t{2 * kMost});
     EXPECT_EQ(std::count(unasked.begin(), unasked.end(), id_of(40)), 0);
 
-    /* Under a focus: the picks and the condition's */
     ASSERT_EQ(car.focus({id_of(3)}), ECUIO_OK);
     car.take();
     EXPECT_EQ(car.asked(), (std::vector<uint32_t>{3, 40}));
 
-    /* The focus's end leaves the condition's signal asked */
     ASSERT_EQ(car.focus({}), ECUIO_OK);
     car.take();
     EXPECT_EQ(car.asked(), (std::vector<uint32_t>{40}));
 
-    /* The conditions gone: nothing */
     ASSERT_EQ(ecuio_session_set_conditions(car.s, nullptr, nullptr), ECUIO_OK);
     car.take();
     EXPECT_TRUE(car.asked().empty());
 
-    /* A focus of a whole rotation, then a condition on a signal outside
-     * it: one request too many, refused with the focus and the
-     * conditions as they were */
     ASSERT_EQ(attach(car.s, on_def("in", 5)), ECUIO_OK);
     ASSERT_EQ(car.focus(ids_from(0, kPool)), ECUIO_OK)
         << "the condition's signal is one of the picks";
@@ -216,13 +185,9 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
     EXPECT_EQ(after, 1u) << "the set attached before stays";
     EXPECT_EQ(states[0].generation, held) << "no new attach";
     EXPECT_EQ(car.s->focus_generation.load(), focus_generation);
-    /* Two conditions on signals the focus already asks: a rotation of
-     * exactly its most, taken */
     EXPECT_EQ(attach(car.s, on_def("in", 5) + "," + on_def("too", 6)), ECUIO_OK)
         << ecuio_last_error_detail();
 
-    /* And the other way: with that condition attached first, the focus
-     * of a whole rotation is the one refused */
     ASSERT_EQ(car.focus({id_of(1)}), ECUIO_OK);
     ASSERT_EQ(attach(car.s, on_def("out", kMost + 9)), ECUIO_OK)
         << ecuio_last_error_detail();
@@ -236,9 +201,6 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
     EXPECT_EQ(car.asked().size(), size_t{kPool});
 }
 
-/* Out of memory anywhere in a focus call or an attach on a large table
- * is answered, never thrown, and leaves the focus and the conditions as
- * they were */
 TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
 {
     Car car;
@@ -317,15 +279,6 @@ TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
     ecuio_condition_set_free(set);
 }
 
-/* With nothing picked and the link down, a worker's idle passes ask one
- * request every ECUIO_UNPICKED_CHECK_US, a module in turn, the first a
- * whole interval after the link was found down; with the link OK they
- * ask nothing. A wait that runs out counts toward a timeout only while
- * no module answers. */
-
-/* A session whose DIDs are all scanned has an empty rotation at attach:
- * it gets its timing all the same, so a DID the scan finds is timed and
- * published once it joins (a scan=first log's latency.csv) */
 TEST(ReplyTimingTest, AScanAloneIsTimedOnceItFindsADid)
 {
     ecuio_session_t* s = nullptr;
@@ -351,7 +304,6 @@ TEST(ReplyTimingTest, AScanAloneIsTimedOnceItFindsADid)
     ecuio_attach_timing(*e, timing, ECUIO_TIMING_CLOCK_HOST);
     ASSERT_NE(timing, nullptr);
 
-    /* The ECU answers 1E20 and refuses 1E21, each 4 ms after its request */
     int64_t now = 1000000;
     for (int k = 0; k < 8; ++k, now += ECUIO_ENGINE_WAIT_US) {
         const int32_t r = ecuio_engine_due(e.get(), 0, now);

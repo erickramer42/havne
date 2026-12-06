@@ -13,7 +13,6 @@
 #include <string>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 using ecuio_operation::journal_path;
@@ -47,7 +46,6 @@ void judged_by_the_last_flash(Bench& b, const std::string& stale)
     ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
     EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
 }
-
 } // namespace
 
 CASE_ROWS(last_flash, Bench);

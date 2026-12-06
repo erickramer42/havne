@@ -9,8 +9,6 @@
 #include <string>
 
 namespace vcan_bus {
-
-/* Skips without the bus, and fails instead under ECUIO_VCAN_REQUIRED=1 */
 class RequireBus : public ::testing::Test
 {
 protected:
@@ -26,7 +24,6 @@ protected:
         }
     }
 };
-
 } // namespace vcan_bus
 
 #endif

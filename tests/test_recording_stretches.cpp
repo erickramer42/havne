@@ -1,13 +1,7 @@
-// File/layer: tests/test_recording_stretches.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingStretchesTest (test_core)
 
 #include "test_recording_support.h"
 
-// ---- The navigation aids (ADR-0056's appendix "the navigation aids") -----
-
 namespace {
-
-/* A signal of a written drive: its name, unit, rank and value by ms */
 struct Track {
     const char* name;
     const char* unit;
@@ -15,7 +9,6 @@ struct Track {
     double (*at)(uint64_t ms);
 };
 
-/* Every track sampled each 100 ms from 0 to end_ms */
 void write_drive(const Folder& f, const std::vector<Track>& tracks,
                  uint64_t end_ms)
 {
@@ -36,8 +29,6 @@ void write_drive(const Folder& f, const std::vector<Track>& tracks,
     f.write("signals.csv", csv);
 }
 
-/* A pull from 5 s (40 to 110 km/h by 10 s, then the limiter's flat speed
- * to 12 s) and a cruise from 20 s to 45 s at 100 km/h, 30 km/h between */
 double drive_speed(uint64_t ms)
 {
     if (ms < 5000) {
@@ -71,8 +62,6 @@ double drive_rpm(uint64_t ms)
     return 1000.0 + drive_speed(ms) * 40.0;
 }
 
-/* Both kinds, the pull ending at top speed, which the drive fixture's
- * expectations below assume */
 ecuio_stretch_rules_t both_kinds()
 {
     ecuio_stretch_rules_t r{};
@@ -108,9 +97,6 @@ uint32_t role_of(const Reader& r, uint32_t role)
     return at;
 }
 
-/* A road log's shape: every signal read in one poll loop at 3 to 4 Hz,
- * its steps uneven. The instants the cases measure from are sampled
- * exactly, the loop's own sample within 100 ms of one left out. */
 const uint64_t kLogInstants[] = {12000, 13300, 20000, 24000, 24925, 28000,
                                  34000, 37000, 38400, 41000, 43200, 47000};
 
@@ -152,7 +138,6 @@ void write_log(const Folder& f, const std::vector<Track>& tracks,
     f.write("signals.csv", csv);
 }
 
-/* The value at ms on the line through knots, held past its ends */
 double along(const std::vector<std::pair<uint64_t, double>>& knots, uint64_t ms)
 {
     if (ms <= knots.front().first) {
@@ -170,13 +155,6 @@ double along(const std::vector<std::pair<uint64_t, double>>& knots, uint64_t ms)
     return knots.back().second;
 }
 
-/* The log's drive. Part throttle through 3000 rpm from 4 s to 9 s; a
- * stab at the throttle from 12 s to 13.3 s (+8 km/h, +180 rpm); a pull
- * through an upshift from 20 s to 28 s, the lift between its gears 925 ms
- * from its first sample to the next at the level, engine speed ending
- * under where it began; a pull from 34 s whose lift is 1.4 s; and 2.2 s
- * after that one's throttle closes, a pull in top gear from 43.2 s to
- * 47 s (+15 km/h, +2000 rpm). */
 double log_throttle(uint64_t ms)
 {
     if (ms >= 12000 && ms <= 13300) {
@@ -221,7 +199,6 @@ ecuio_stretch_rules_t pulls_only()
     r.kinds = ECUIO_STRETCH_PULLS;
     return r;
 }
-
 } // namespace
 
 TEST(RecordingStretchesTest, EachRoleIsPickedByItsUnitAndName)
@@ -277,8 +254,6 @@ TEST(RecordingStretchesTest, EachRoleIsPickedByItsUnitAndName)
 }
 
 namespace {
-
-/* A cancel that stops at its nth ask (0: never), counting its asks */
 struct StopAt {
     int at = 0;
     int asked = 0;
@@ -288,12 +263,8 @@ struct StopAt {
         return ++s->asked == s->at ? 1 : 0;
     }
 };
-
 } // namespace
 
-/* find_with asks its cancel once the arguments pass and before each
- * second whose rows it reads, never one its summary passes by: a stop at
- * each ask ends the search CANCELED with nothing found */
 TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
 {
     Folder f;
@@ -328,7 +299,6 @@ TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
         EXPECT_STREQ(ecuio_last_error_detail(), "the search was canceled");
     }
 
-    /* An engine start and a marker ask once before they look */
     ecuio_recording_find_t start{};
     start.kind = ECUIO_RECORDING_FIND_ENGINE_START;
     ecuio_recording_find_t marker{};
@@ -348,7 +318,6 @@ TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
         EXPECT_EQ(first.asked, 1);
     }
 
-    /* A refusal comes before any ask; a NULL cancel is the plain call */
     StopAt refused;
     ecuio_recording_find_t bad = rising;
     bad.flags = 1;
@@ -360,10 +329,6 @@ TEST(RecordingStretchesTest, ACancelStopsAFindAtItsNextSecond)
               ECUIO_OK);
     EXPECT_EQ(at, plain);
 
-    /* stretches_with asks the same way before each second's rows: never
-     * stopping gives the plain call's stretches, a stop at each ask ends
-     * the call there with a count of 0, a refusal asks nothing and a
-     * NULL cancel is the plain call */
     ecuio_stretch_rules_t rules = both_kinds();
     const std::vector<ecuio_recording_stretch_t> stretched =
         stretches_of(r, rules, 0, 60000000);
@@ -479,9 +444,6 @@ TEST(RecordingStretchesTest, WithNoEngineSpeedAPullGainsItsSpeed)
     EXPECT_EQ(found[0].from_us, 20000000u);
     EXPECT_EQ(found[2].from_us, 43200000u);
 
-    /* The gain the user sets: 5 km/h lets the stab in, 16 drops the pull
-     * in top gear, which is why engine speed's climb is the floor
-     * wherever the log has it */
     ecuio_stretch_rules_t rules = pulls_only();
     rules.pull_min_gain = 5.0;
     EXPECT_EQ(stretches_of(r, rules, 0, end).size(), 4u);
@@ -493,13 +455,10 @@ TEST(RecordingStretchesTest, WithNoEngineSpeedAPullGainsItsSpeed)
     rules.pull_min_gain = ECUIO_STRETCH_DEFAULT_PULL_GAIN;
     EXPECT_EQ(stretches_of(r, rules, 0, end).size(), 3u);
 
-    /* The rise is engine speed's: with none it changes nothing */
     rules = pulls_only();
     rules.pull_min_rise = 1e6;
     EXPECT_EQ(stretches_of(r, rules, 0, end).size(), 3u);
 
-    /* The gain is in km/h: the same numbers in mph make the stab's 8 mph
-     * 12.9 km/h, past it */
     Folder m;
     write_log(m,
               {{"Throttle Position", "%", 0, log_throttle},

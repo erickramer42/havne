@@ -1,5 +1,3 @@
-// File/layer: tests/test_core_replay_faults.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 #include "test_paths.h"
@@ -7,25 +5,13 @@
 using namespace core_test;
 
 namespace {
-
-/* A faulted replay of n rows at max speed, run to its end: the frames
- * delivered and the counts */
 struct FaultedRun {
     std::vector<ecuio_frame_t> frames;
     ecuio_replay_faults_t counts{};
     uint32_t info_flags = 0;
 };
-
-/* Within six standard deviations of n * p: a bound no seed should miss */
-
 } // namespace
 
-/* Each kind does what it counts: a drop removes the frame, an overflow
- * too and flags the next one delivered, a corruption flips one bit, a
- * truncation shortens the data, a stall pushes every later stamp back;
- * each near its rate */
-
-/* A stall is paced: at speed 1 the frames after it come that much later */
 TEST(CoreTest, ReplayFaultsStallThePace)
 {
     TempRecording rec(paced_rows(3, 10000));
@@ -101,7 +87,7 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
     }
     {
         SCOPED_TRACE("replay judges its path and query");
-        TempRecording folder(paced_rows(2), /*as_folder=*/true);
+        TempRecording folder(paced_rows(2), true);
         ASSERT_TRUE(folder.made_dir);
         ecuio_session_t* session = nullptr;
         ASSERT_EQ(ecuio_session_create(folder.uri().c_str(), &session),
@@ -152,7 +138,7 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
                      "replay:// takes no query key 'baud', only profile, did, "
                      "speed, loop, faults, seed, from and to");
 
-        TempRecording empty_dir_marker("", /*as_folder=*/true);
+        TempRecording empty_dir_marker("", true);
         std::remove(empty_dir_marker.csv.c_str());
         session = nullptr;
         EXPECT_EQ(
@@ -162,4 +148,3 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
     }
 }
 
-/* ---- Decoded values (ADR-0024) ------------------------------------- */

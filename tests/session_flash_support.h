@@ -18,15 +18,12 @@
 #include <string>
 
 namespace session_flash {
-
 using namespace session_operation;
 using flash_test::Flash;
 
 constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
 constexpr uint32_t kSector = ECUIO_SIM_FLASH_SECTOR_BYTES;
 
-/* Two sectors of the sim's code region; the first holds what the module
- * holds already, the second a made-up image */
 inline Bytes image_two_sectors()
 {
     Bytes b(2 * kSector);
@@ -55,7 +52,6 @@ inline conversation_test::Made flash_made(const Flash& f = sim_flash())
     return m;
 }
 
-/* The sim's flash that also restores; with no bins, it only restores */
 inline Flash restoring_flash(bool bins = true)
 {
     Flash f = sim_flash();
@@ -120,7 +116,6 @@ inline Bytes leave_of(const Bench& b)
     return b.sent.size() < 2 ? Bytes{} : b.sent[b.sent.size() - 2];
 }
 
-/* The flash's plan reading the sim's hardware DID and one it lacks */
 inline Flash identified_flash()
 {
     Flash f = sim_flash();
@@ -137,7 +132,6 @@ inline std::string journal_file(const Bench& b)
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
-/* What the journal says the sim's hardware DID answered */
 inline std::string hardware_line()
 {
     std::string hex;
@@ -201,7 +195,6 @@ inline ecuio_status_t restore(Bench& b, const std::string& image,
                                            image.c_str(), current);
 }
 
-/* A bus a car may be on: consent applied, the test door shut */
 struct CarLink {
     explicit CarLink(Bench& b)
     {
@@ -246,7 +239,6 @@ inline uint32_t ident_of(const ecuio_operation_state_t& v)
     return v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
                        ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
-
 } // namespace session_flash
 
 #endif

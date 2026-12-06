@@ -1,12 +1,3 @@
-// File/layer: tests/test_consent_session.cpp | test, C++17, Qt-free
-// Testing: UNIT: ConsentSessionTest (test_core)
-//
-// The consent gate (consent_gate.h, core_consent.cpp): a format 3
-// plugin's module binds only with a consent applied between create and
-// start, then unlocks the simulated ECU's gated level; apply's refusals;
-// the unlock's ECUIO_ERR_CONSENT_REQUIRED; a session that asked nothing
-// asks once a consent binds; the test door unchanged; the recording's
-// consent line.
 
 #include "case_rows.h"
 #include "conversation_session_support.h"
@@ -39,8 +30,7 @@ unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
-constexpr uint64_t kUtc = 1795132800; /* a made-up second in 2026 */
+constexpr uint64_t kUtc = 1795132800;
 
 const uint8_t* bytes_of(const std::string& s)
 {
@@ -215,8 +205,6 @@ CASE_ROW(consent_applied, out_of_memory_in_an_apply_is_answered, no_fixture)
 
 namespace fs = std::filesystem;
 
-/* events.log of a recording of b's session, its line ends LF, after a
- * folder export too (copy_events) */
 std::string recorded_events(Bound& b, const char* name,
                             std::string* copy_events = nullptr)
 {
@@ -386,7 +374,6 @@ TEST(ConsentSessionTest, AConsentAppliedBindsAndTheUnlockOpensTheGatedLevel)
     CASE_ROWS_RUN(consent_applied);
 }
 
-/* A data plugin of format 3 that declares its second module extended */
 conversation_test::Made declaring()
 {
     conversation_test::Made m = made3();
@@ -521,5 +508,4 @@ TEST(ConsentSessionTest, AConsentToAnOwnFilesBytesAllowsItsModulesSession)
 {
     CASE_ROWS_RUN(consent_own);
 }
-
 } // namespace

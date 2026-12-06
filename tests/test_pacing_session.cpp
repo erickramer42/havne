@@ -1,11 +1,3 @@
-// File/layer: tests/test_pacing_session.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// The extended session (ADR-0060) held on many modules at once, on the
-// pacing bench (tests/pacing_bench.h): uds-generic over a made-up car
-// whose modules each answer 10 03 and 3E 00 (the simulated car's
-// sessions=1), judged by the signals' update intervals and by each
-// channel's report at the run's end (its session's state and counts).
 
 #include "pacing_bench.h"
 
@@ -17,8 +9,6 @@
 #include <vector>
 
 namespace {
-
-// The 2026-11-03 tap's engine ECU at idle, as test_pacing.cpp's
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -29,14 +19,11 @@ pacing::sim_timing car_idle()
     return t;
 }
 
-// Module m's reply ID: the eight OBD pairs first, then 0x608 on, 0x10 apart
 uint32_t rx_of(uint32_t m)
 {
     return m < 8 ? 0x7E8 + m : 0x608 + 0x10 * (m - 8);
 }
 
-// The simulated car's modules [0, n), `rows` words each (DIDs from
-// 0x1000), registered under a name while the case runs
 class Car
 {
 public:
@@ -84,9 +71,6 @@ private:
     ecuio_signal_set_t m_set{};
 };
 
-// uds-generic over the car's n modules of `rows` words, one did= key
-// listing them all, through the MX+ model: the extended session with
-// keepalive_ms, or none at 0; the picks module 0's rows when pick_first
 pacing::bench_config config(const Car& car, uint32_t n, int rows,
                             uint32_t keepalive_ms, bool pick_first = false)
 {
@@ -118,7 +102,6 @@ pacing::bench_config config(const Car& car, uint32_t n, int rows,
     return cfg;
 }
 
-// uds-generic's first count signal ids, in the did= key's order
 std::vector<uint16_t> ids(uint32_t count)
 {
     std::vector<uint16_t> out;
@@ -136,8 +119,6 @@ pacing::bench_result run(const pacing::bench_config& cfg)
     return b.run();
 }
 
-// The signals' P50s, the highest of them and the worst interval of any,
-// in ms, and how many were answered
 struct seen {
     uint32_t answered = 0;
     double high_p50 = 0.0;
@@ -161,7 +142,6 @@ seen seen_of(const pacing::bench_result& r, const std::vector<uint16_t>& of)
     return s;
 }
 
-// The 3E 00 sent in the tally's window
 uint64_t keepalives(const pacing::bench_result& r)
 {
     const int64_t from = static_cast<int64_t>(r.tally.from_us());
@@ -172,7 +152,6 @@ uint64_t keepalives(const pacing::bench_result& r)
     return n;
 }
 
-// Every channel's session entered and never lost, by its report
 void expect_every_session_kept(const pacing::bench_result& r, uint32_t n)
 {
     ASSERT_EQ(r.support.size(), n);
@@ -183,7 +162,6 @@ void expect_every_session_kept(const pacing::bench_result& r, uint32_t n)
         EXPECT_EQ(r.support[c].session_lost, 0u) << "module " << c;
     }
 }
-
 } // namespace
 
 TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)

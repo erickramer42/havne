@@ -1,10 +1,3 @@
-// File/layer: tests/test_plugin_fingerprint.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginFingerprintTest (test_signals)
-//
-// A plugin's fingerprint (plugin_fingerprint.cpp): one for a folder and
-// its packed file, moved by every value and every file, never by a JSON
-// file's whitespace, and pinned to values worked out apart from core.
 
 #include "plugin_conversation_support.h"
 
@@ -24,7 +17,6 @@
 #include "test_paths.h"
 
 namespace {
-
 using conversation_test::Folder;
 using conversation_test::Made;
 using conversation_test::Plugin;
@@ -37,7 +29,6 @@ std::string read_file(const std::string& path)
     return s.str();
 }
 
-/* Loads a folder on disk, reading each file the loader asks for */
 struct DiskFolder {
     std::string root;
     std::map<std::string, std::string> files;
@@ -76,9 +67,6 @@ struct DiskFolder {
     }
 };
 
-/* A folder's files packed as the app and the seeds pack one: the manifest
- * without "fixtures", each file it read under "files", a module as
- * base64 */
 std::string pack(const std::map<std::string, std::string>& files,
                  const std::vector<std::string>& asked)
 {
@@ -162,7 +150,6 @@ std::vector<std::string> folders()
         ECUIO_TEST_FIXTURES + "/plugins/repeat",
     };
 }
-
 } // namespace
 
 TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
@@ -174,7 +161,6 @@ TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
         EXPECT_EQ(packed_hex(pack(folder.files, folder.asked)), hex_of(p))
             << root;
     }
-    /* And a plugin with a module, which packs as base64 */
     const Made made;
     EXPECT_EQ(folder_hex(conversation_test::folder_of(made)),
               packed_hex(made.json()));

@@ -1,10 +1,3 @@
-// File/layer: tests/test_sim_memory_upload.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
-//
-// The simulated ECU's upload (core/src/sim_memory.h: services 35, 36 and
-// 37): a region handed over block by block, the counter's wrap, each
-// refusal in its order, and the session that ends one.
 
 #include "sim_memory_support.h"
 
@@ -14,7 +7,6 @@
 #include <vector>
 
 namespace {
-
 using namespace sim_memory_test;
 
 const Bytes kOpened = {0x75, 0x20, 0x04, 0x02};
@@ -69,11 +61,4 @@ TEST(SimMemoryTest, EachUploadRefusalComesInItsOrder)
     EXPECT_EQ(e.ask({0x36, 0x03}).size(), 2u + 3000u - 2048u);
     EXPECT_EQ(e.ask({0x37}), (Bytes{0x77}));
 }
-
-/* ---------- in the engine ECU's session (sim_ecu.h) ---------- */
-
-/* ---------- through the unbound sim ---------- */
-
-/* ---------- the fakes' ECU (tests/fake_ecus.h) ---------- */
-
 } // namespace

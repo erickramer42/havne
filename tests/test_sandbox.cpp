@@ -1,11 +1,3 @@
-// File/layer: tests/test_sandbox.cpp | UNIT: core/src/wasm_sandbox.h
-// Testing: SandboxTest, Qt-free, every tree (build-win32's x86 core too)
-//
-// A module's and its instances' life in the sandbox a plugin's code runs
-// in (ADR-0066 section 2.2). Every module is built here by
-// tests/wasm_builder.h, most of them hostile: an endless loop, a memory
-// that grows, a trap of each kind. The check's cases are test_wasm_check.cpp's, and what a budget
-// counts test_sandbox_budget.cpp's.
 
 #include <gtest/gtest.h>
 
@@ -24,13 +16,11 @@
 #include "wasm_sandbox.h"
 
 namespace {
-
 using namespace wasm_builder;
 using namespace sandbox_cases;
 using ecuio_wasm::call_end;
 using ecuio_wasm::wanted_export;
 
-/* One module with an export of each kind the cases call, in this order */
 enum : size_t {
     ADD,
     SPIN,
@@ -62,27 +52,23 @@ module everything()
     m.funcs.push_back(plain_func("peek", {I32_CONST, 0, I32_LOAD, 2, 0}));
     m.funcs.push_back(store_func("poke", 7));
     m.funcs.push_back(plain_func("trap", {UNREACHABLE}, false));
-    /* address -1: the last byte and three past the memory's end */
     m.funcs.push_back(plain_func("outside", {I32_CONST, 0x7F, I32_LOAD, 2, 0}));
     m.funcs.push_back(
         plain_func("recurse", {CALL, static_cast<uint8_t>(RECURSE)}, false));
     m.funcs.push_back(plain_func("grow", {I32_CONST, 1, MEMORY_GROW, 0}));
     m.funcs.push_back(plain_func("pages", {MEMORY_SIZE, 0}));
-    /* what a grow answered, plus 43: 42 after a grow that failed */
     m.funcs.push_back(plain_func(
         "grow_on", {I32_CONST, 1, MEMORY_GROW, 0, I32_CONST, 43, I32_ADD}));
     return m;
 }
 
-/* good() of `pages` pages with n more functions that do nothing, of two
- * types: four bytes of module each */
 module padded(uint32_t n, uint32_t pages = 1)
 {
     module m = good();
     m.memory_min = pages;
     m.memory_max = static_cast<int32_t>(pages);
-    func empty;  /* () -> () */
-    func taking; /* (i32) -> () */
+    func empty;
+    func taking;
     taking.params = {I32};
     m.funcs.reserve(n + 1);
     for (uint32_t k = 0; k < n; ++k) {
@@ -91,20 +77,17 @@ module padded(uint32_t n, uint32_t pages = 1)
     return m;
 }
 
-/* 200,000 functions: under 1 MiB of module, past what a load may take */
 module costly()
 {
     return padded(200000);
 }
 
-/* The runtime is up and its start's allocations are behind us */
 void warm()
 {
     Made first(everything(), kAll, kAllCount);
     ASSERT_EQ(first.status, ECUIO_OK) << first.why;
 }
 
-/* Sixteen pages, the most a module's memory may be */
 module largest()
 {
     module m = everything();
@@ -156,8 +139,6 @@ TEST(SandboxTest, AnInstancesMemoryStartsZeroed)
     }
 }
 
-/* Every instance alive counts toward one bound: past it a making is out
- * of memory, and room given back is room again */
 TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)
 {
     warm();
@@ -166,7 +147,7 @@ TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)
     std::vector<ecuio_wasm::instance*> made;
     char why[ecuio_wasm::REFUSAL_MAX] = {};
     ecuio_status_t status = ECUIO_OK;
-    while (made.size() < 200) { /* each over 1 MiB: far past the bound */
+    while (made.size() < 200) {
         ecuio_wasm::instance* i = nullptr;
         status = ecuio_wasm::make_instance(code.data(), code.size(), kAll,
                                            kAllCount, &i, why);
@@ -203,11 +184,6 @@ TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), before);
 }
 
-/* A function may declare nearly 2^32 locals, and the runtime asks for a
- * block that large: refused whole, on a core whose sizes are 32 bits too,
- * where the block's size plus its head wraps to a few bytes. Which count
- * lands on the wrap depends on the runtime's own record, so each of the
- * last 1,024 is tried. */
 TEST(SandboxTest, AFunctionDeclaringFourGibOfLocalsIsOutOfMemory)
 {
     warm();
@@ -426,9 +402,6 @@ TEST(SandboxTest, TwoInstancesOfOneModuleShareNoMemoryOrGlobal)
     }
 }
 
-/* The most functions a module of `pages` pages holds while its load and
- * one instance of it both fit their bounds: what an instance costs
- * differs by pointer width, so it is found, not named */
 uint32_t most_functions(uint32_t pages)
 {
     const auto fits = [pages](uint32_t n) {
@@ -436,8 +409,8 @@ uint32_t most_functions(uint32_t pages)
         Made i(l);
         return l.status == ECUIO_OK && i.status == ECUIO_OK;
     };
-    uint32_t lo = 0;        /* fits */
-    uint32_t hi = 1u << 17; /* doesn't */
+    uint32_t lo = 0;
+    uint32_t hi = 1u << 17;
     EXPECT_TRUE(fits(lo));
     EXPECT_FALSE(fits(hi));
     while (hi - lo > 1) {
@@ -447,10 +420,6 @@ uint32_t most_functions(uint32_t pages)
     return lo;
 }
 
-/* The module with the most functions a session can bind, by either
- * bound: its load and an instance for each of a session's most ECUs fit
- * the runtime's bound together, and every instance answers. It has no
- * table, whose elements cost each instance too. */
 TEST(SandboxTest, ThirtyTwoInstancesOfTheModuleWithTheMostFunctionsAnswer)
 {
     warm();
@@ -479,5 +448,4 @@ TEST(SandboxTest, ThirtyTwoInstancesOfTheModuleWithTheMostFunctionsAnswer)
     }
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), before);
 }
-
 } // namespace

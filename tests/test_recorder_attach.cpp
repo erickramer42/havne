@@ -1,5 +1,3 @@
-// File/layer: tests/test_recorder_attach.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderTest (test_core)
 
 #include "test_recorder_support.h"
 
@@ -11,10 +9,6 @@
 #include <unistd.h>
 #endif
 
-/* Out of memory at each of an attach's allocations in turn, on a
- * session of six modules: the attach answers OK or OUT_OF_MEMORY and
- * throws nothing, and a refused recorder attaches at the next try with
- * the header a recorder never refused writes */
 TEST(RecorderTest, OutOfMemoryAnywhereInAnAttachIsAnsweredNotThrown)
 {
     Root root;
@@ -26,8 +20,6 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnAttachIsAnsweredNotThrown)
                   &s),
               ECUIO_OK)
         << ecuio_last_error_detail();
-    /* Caller's lines long enough together that joining the header to
-     * them under the attach's lock has to allocate */
     const std::string long_line(100, 'x');
     const char* caller[16];
     for (const char*& line : caller) {
@@ -76,7 +68,6 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnAttachIsAnsweredNotThrown)
         ASSERT_EQ(ecuio_recorder_get_folder(rec, folder, sizeof folder, &len),
                   ECUIO_OK);
         EXPECT_EQ(ecuio_recorder_close(rec, "the test's turn"), ECUIO_OK);
-        /* The header is written once, whatever was refused before it */
         size_t profiles = 0;
         size_t columns = 0;
         size_t signals = 0;
@@ -97,10 +88,6 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnAttachIsAnsweredNotThrown)
     ecuio_session_destroy(s);
 }
 
-/* Out of memory at each of an open's allocations in turn, a plain and an
- * armed recorder, each try under a root of its own: the open answers OK
- * with a whole recorder or OUT_OF_MEMORY with none, throws nothing, and
- * leaves no file open */
 TEST(RecorderTest, OutOfMemoryAnywhereInAnOpenIsAnsweredNotThrown)
 {
     Root root;
@@ -144,8 +131,6 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnOpenIsAnsweredNotThrown)
                 ++refused;
                 EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
                 EXPECT_EQ(rec, nullptr) << "at " << n;
-                /* The root is the caller's; nothing the open made in it
-                 * stays, so no list shows a recording that won't open */
                 std::error_code ec;
                 const fs::path made = fs::u8path(dir);
                 EXPECT_TRUE(!fs::exists(made, ec) || fs::is_empty(made, ec))
@@ -173,9 +158,6 @@ TEST(RecorderTest, OutOfMemoryAnywhereInAnOpenIsAnsweredNotThrown)
 }
 
 #ifndef _WIN32
-/* A file the open can't make once its folder exists (the process left
- * one descriptor, which frames.csv takes): RECORDING_FAILED in words, and
- * the file it made and the folder are removed */
 TEST(RecorderTest, AFileThatCantBeMadeLeavesNoFolder)
 {
     Root root;
@@ -317,9 +299,6 @@ TEST(RecorderTest, RecordersComeAndGoWhileTheSessionStreams)
     }
 }
 
-/* A sleep of the machine while recording is an asleep line, stamped as
- * the writer woke, with its length; a rise under a second, or a sleep
- * before the session attached, has none */
 TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
 {
     Root root;
@@ -334,18 +313,12 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     uint32_t len = 0;
     ecuio_recorder_get_folder(rec, buf, sizeof buf, &len);
     const fs::path folder = fs::u8path(buf);
-    ecuio_recorder_test_add_slept(rec, 5000000); /* before attach */
+    ecuio_recorder_test_add_slept(rec, 5000000);
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    /* The recording's zero is read inside the attach */
     const uint64_t attach_from = ecuio_clock_us();
     ASSERT_EQ(ecuio_session_record(s, rec), ECUIO_OK);
     const uint64_t attach_to = ecuio_clock_us();
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    /* The sleep goes in just after a wake has taken its look, so the next
-     * look is most of a wake away: a writer that stamped a wake late
-     * couldn't pass. The writer counts a wake before it looks, so the
-     * test lets 5 ms more go by, spinning: a sleep_for's own lateness
-     * (15.6 ms on Windows) would eat into the wake */
     const uint64_t woke = ecuio_recorder_test_wakes(rec);
     const auto give_up =
         std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -358,9 +331,6 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     while (std::chrono::steady_clock::now() < looked) {
         std::this_thread::yield();
     }
-    /* The writer counts a wake before it looks, so the second wake counted
-     * after an add comes from a look that saw the add: a wait for two wakes
-     * keeps each sleep to a wake of its own, whatever the runner's turns */
     const auto after_two_wakes = [&](uint64_t from) {
         const auto bound =
             std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -376,7 +346,7 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     ASSERT_TRUE(after_two_wakes(before_add)) << "the writer took no wake";
     const uint64_t seen_to = ecuio_clock_us();
     const uint64_t before_second = ecuio_recorder_test_wakes(rec);
-    ecuio_recorder_test_add_slept(rec, 600000); /* under a second */
+    ecuio_recorder_test_add_slept(rec, 600000);
     ASSERT_TRUE(after_two_wakes(before_second)) << "the writer took no wake";
     ecuio_session_destroy(s);
     EXPECT_EQ(ecuio_recorder_close(rec, nullptr), ECUIO_OK);
@@ -387,10 +357,6 @@ TEST(RecorderTest, ASleepIsAnAsleepLineWithItsLength)
     const std::vector<EventLine> sleeps = events_of(events, "asleep");
     ASSERT_EQ(sleeps.size(), 1u) << events;
     EXPECT_EQ(sleeps[0].text, "Asleep for 2.3 s: nothing was read meanwhile");
-    /* Stamped at the wake that saw it, on the test's own clock: no
-     * earlier than the sleep went in, no later than the second wake's
-     * count; both from the recording's zero, somewhere in the attach; the
-     * stamp is whole ms */
     const uint64_t earliest_ms = (added_from - attach_to) / 1000;
     const uint64_t latest_ms = (seen_to - attach_from) / 1000 + 1;
     ::testing::Test::RecordProperty("asleep_ms", std::to_string(sleeps[0].ms));

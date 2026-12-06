@@ -1,18 +1,7 @@
-// File/layer: tests/test_export_csv.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* By the def first: a text DID's values and a number DID keyed in the
- * identification block (62 F18C) are left out, as the pcapng leaves
- * their frames out; then by kind: a value that isn't a number, and a
- * signal the header declares text even where its value reads as one.
- * Raw keeps every value. Wide makes no column of them, and the check
- * over the written bytes fails a unit echoing an identification reply's
- * value from frames.csv (a name shaped as a VIN is masked:
- * test_export_mask.cpp). */
 TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
 {
     const std::string header =
@@ -53,8 +42,6 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
                            "signal  DID D803,number,,0,0\n");
         WideExported wide(w);
         ASSERT_EQ(wide.rc, ECUIO_OK) << wide.detail;
-        /* Extra, in the rule from the start, holds the rows until its
-         * first sample, which completes the one row */
         EXPECT_EQ(unbommed(wide.bytes),
                   "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
         EXPECT_EQ(wide.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION],
@@ -79,9 +66,6 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
     }
 }
 
-/* A spreadsheet runs a cell that starts with = + - @, a tab or a CR: a
- * name, a unit or a raw text value starting so fails the export (no
- * escape, ADR-0049 section 8); a number never does */
 TEST(CsvExportTest, AFormulasStartFailsTheExport)
 {
     const auto refused = [](const std::string& signals, uint32_t flags,
@@ -105,7 +89,6 @@ TEST(CsvExportTest, AFormulasStartFailsTheExport)
             "does (=, +, -, @, a tab or a carriage return): nothing was "
             "written");
 
-    /* Scrubbed, that text value is left out, so nothing fails */
     Folder f;
     recording(f, "", "1000,Note,@cmd,\n2000,Boost,-3,kPa\n");
     CsvExported e(f);
@@ -131,12 +114,6 @@ TEST(CsvExportTest, ARecordingWithoutValuesOrWithABadRowWritesNothing)
     expect_no_file(g, "out.csv");
 }
 
-// ---- the folder export: a scrubbed copy of the recording ----
-
-// ---- The wide CSV (ADR-0056 sections 4 and 5) ----
-
-/* Each signal's samples as signals.csv rows in time order: {ms, name,
- * value, unit} */
 struct Sample {
     int ms;
     const char* name;
@@ -391,5 +368,4 @@ TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
                        "200,-2.5e+16\r\n");
     EXPECT_EQ(e.report.values, 2u);
 }
-
 } // namespace

@@ -1,12 +1,7 @@
-// File/layer: tests/test_signals_text.cpp | GTest, core signal tests, C++17, Qt-free
-// Testing: UNIT: SignalsTest (test_signals)
 
 #include "test_signals_support.h"
 
 namespace {
-
-/* A text def: a byte field from start_byte, byte_length bytes (0 = to
- * the end of the payload), no bit parameters. */
 ecuio_signal_def_t text_def(int kind, uint16_t start_byte, uint16_t byte_length)
 {
     ecuio_signal_def_t d = {};
@@ -18,10 +13,7 @@ ecuio_signal_def_t text_def(int kind, uint16_t start_byte, uint16_t byte_length)
     return d;
 }
 
-/* A Service 0x22 reply for DID 0xF190, the VIN's: the echo, then
- * bytes with a NUL and a DEL among the letters. */
 const uint8_t kVinReply[9] = {0x62, 0xF1, 0x90, 'W', 'V', 'W', 0x00, 0x7F, 'A'};
-
 } // namespace
 
 TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
@@ -30,7 +22,6 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
     double v = 0.0;
     const uint16_t len = sizeof kVinReply;
 
-    /* The field must start inside the payload and end within it. */
     ecuio_signal_def_t d = text_def(ECUIO_VALUE_TEXT, 9, 0);
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_ERR_PAST_PAYLOAD);
     d = text_def(ECUIO_VALUE_TEXT, 3, 7);
@@ -39,7 +30,6 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
     ASSERT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_OK);
     EXPECT_STREQ(out, "WVW..A");
 
-    /* The mux key gates text as it gates numbers. */
     d = text_def(ECUIO_VALUE_HEX, 3, 0);
     d.mux_length = 3;
     d.mux_key = 0x62F190u;
@@ -55,8 +45,6 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
               ECUIO_DECODE_ERR_PAST_PAYLOAD)
         << "a key running past the payload";
 
-    /* Each decoder refuses the other's kinds, and the shapes it can't
-     * take, in the validator's order: kind and byte order first. */
     d = four_byte_def(ECUIO_VALUE_UINT);
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_ERR_UNSUPPORTED);
     d = text_def(ECUIO_VALUE_TEXT, 0, 0);
@@ -79,7 +67,6 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, nullptr, sizeof out), ECUIO_DECODE_ERR_NULL);
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, 0), ECUIO_DECODE_ERR_NULL);
 
-    /* Nothing is written on failure. */
     strcpy(out, "kept");
     d = text_def(ECUIO_VALUE_TEXT, 9, 0);
     EXPECT_EQ(ecuio_decode_text(&d, kVinReply, len, out, sizeof out), ECUIO_DECODE_ERR_PAST_PAYLOAD);
@@ -89,13 +76,11 @@ TEST(SignalsTest, TextDecodeChecksTheFieldAndTheMuxKey)
 TEST(SignalsTest, TextDecodeCutsToItsBuffer)
 {
     char out[8];
-    memset(out, 'x', sizeof out);   /* guard bytes past each cap */
-    ecuio_signal_def_t d = text_def(ECUIO_VALUE_HEX, 0, 3);   /* "62 F1 90" needs 9 */
+    memset(out, 'x', sizeof out);
+    ecuio_signal_def_t d = text_def(ECUIO_VALUE_HEX, 0, 3);
     ASSERT_EQ(ecuio_decode_text(&d, kVinReply, sizeof kVinReply, out, 6), ECUIO_DECODE_OK);
-    EXPECT_STREQ(out, "62 F1");   /* whole pairs, no trailing space */
+    EXPECT_STREQ(out, "62 F1");
     EXPECT_EQ(out[6], 'x');
-    /* A pair, its separator and the NUL must all fit: five bytes hold
-     * one pair, not a pair and a space. */
     memset(out, 'x', sizeof out);
     ASSERT_EQ(ecuio_decode_text(&d, kVinReply, sizeof kVinReply, out, 5), ECUIO_DECODE_OK);
     EXPECT_STREQ(out, "62");
@@ -106,7 +91,6 @@ TEST(SignalsTest, TextDecodeCutsToItsBuffer)
     ASSERT_EQ(ecuio_decode_text(&d, kVinReply, sizeof kVinReply, out, 3), ECUIO_DECODE_OK);
     EXPECT_STREQ(out, "WV");
 
-    /* ECUIO_DECODE_TEXT_MAX holds the hex of a whole frame. */
     static const uint8_t full[ECUIO_FRAME_DATA_MAX] = {};
     static char big[ECUIO_DECODE_TEXT_MAX];
     d = text_def(ECUIO_VALUE_HEX, 0, 0);
@@ -123,7 +107,6 @@ TEST(SignalsTest, ValidatorChecksTextKinds)
     d.byte_length = static_cast<uint16_t>(ECUIO_FRAME_DATA_MAX + 1u);
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_LENGTH);
 
-    /* A text kind is a byte field: no bit parameters. */
     d = text_def(ECUIO_VALUE_TEXT, 0, 0);
     d.bit_length = 8;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BIT_LENGTH);
@@ -137,12 +120,10 @@ TEST(SignalsTest, ValidatorChecksTextKinds)
     d.byte_order = 2;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_ORDER);
 
-    /* byte_length is the text kinds' alone. */
     d = four_byte_def(ECUIO_VALUE_UINT);
     d.byte_length = 1;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_BYTE_LENGTH);
 
-    /* The kind is checked before the shape. */
     d = text_def(6, 0, 0);
     d.bit_length = 8;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_KIND);
@@ -165,10 +146,6 @@ TEST(SignalsTest, SetValidationRefusesNonzeroReservedFields)
 
 TEST(SignalsTest, SetValidationNamesTheFailingElement)
 {
-    /* out carries the returned code and the def or channel at fault,
-     * the second of a duplicate pair. A pass, and a code about the set
-     * as a whole, carry UINT32_MAX. The reserved words come back zero
-     * whatever out held before. */
     auto expect = [](const char* what, const ecuio_signal_set_t* set,
                      int code, uint32_t index) {
         SCOPED_TRACE(what);
@@ -244,7 +221,7 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
     ecuio_signal_set_t whole = set;
     whole.layout_version = 2;
     expect("layout", &whole, ECUIO_VALIDATE_ERR_LAYOUT, UINT32_MAX);
-    whole.layout_version = ECUIO_SIGNAL_SET_LAYOUT - 1; /* 8-byte channels */
+    whole.layout_version = ECUIO_SIGNAL_SET_LAYOUT - 1;
     expect("the layout before", &whole, ECUIO_VALIDATE_ERR_LAYOUT, UINT32_MAX);
     whole = set;
     whole.reserved[3] = 1;
@@ -262,8 +239,6 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
 
 TEST(SignalsTest, ApplyGateIsTruePredicate)
 {
-    /* 1 when the def applies, 0 otherwise, including NULL arguments:
-     * callers write if (ecuio_def_applies_to_frame(...)). */
     ecuio_signal_def_t d = four_byte_def(ECUIO_VALUE_UINT);
     d.message_id = 0x123u;
     ecuio_frame_t f = {};
@@ -275,7 +250,6 @@ TEST(SignalsTest, ApplyGateIsTruePredicate)
     EXPECT_EQ(ecuio_def_applies_to_frame(nullptr, &f), 0);
     EXPECT_EQ(ecuio_def_applies_to_frame(&d, nullptr), 0);
 
-    /* Mux: the key must be inside data_length and equal. */
     f.arbitration_id = 0x123u;
     d.mux_offset = 1;
     d.mux_length = 1;
@@ -290,9 +264,6 @@ TEST(SignalsTest, ApplyGateIsTruePredicate)
 }
 
 namespace {
-
-/* A field of `bits` at byte 1 (bit `bit_offset` for LE), so a range
- * test sees the field's start move nothing */
 ecuio_signal_def_t field_def(int kind, uint8_t bits, double scale = 1.0,
                              double offset = 0.0,
                              int order = ECUIO_BYTE_ORDER_LE,
@@ -322,12 +293,8 @@ Span range_of(const ecuio_signal_def_t& d)
     s.rc = ecuio_def_range(&d, &s.lo, &s.hi);
     return s;
 }
-
 } // namespace
 
-// What has no span, and a field the decoder refuses, in the decoder's
-// order: the kind and byte order, the bits, then a FLOAT; then an end
-// that isn't finite or a span of zero width. *lo and *hi untouched
 TEST(SignalsTest, ADefsRangeRefusesWhatHasNoSpan)
 {
     ecuio_signal_def_t d = field_def(ECUIO_VALUE_UINT, 8);
@@ -368,8 +335,6 @@ TEST(SignalsTest, ADefsRangeRefusesWhatHasNoSpan)
             "big-endian, not whole bytes");
     refused(field_def(ECUIO_VALUE_ENUM, 0), bad, "an enum with no bits");
 
-    /* The decoder's order: a byte order with no decoder before the bits,
-     * the bits before the FLOAT check */
     refused(field_def(ECUIO_VALUE_UINT, 0, 1.0, 0.0, 2), unsupported,
             "an unknown order, no bits");
     refused(field_def(ECUIO_VALUE_FLOAT, 0), bad, "FLOAT, no bits");

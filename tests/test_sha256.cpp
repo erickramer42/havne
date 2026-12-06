@@ -1,9 +1,3 @@
-// File/layer: tests/test_sha256.cpp | Qt-free, GoogleTest
-// Testing: UNIT: Sha256Test (test_core)
-//
-// core/src/sha256.h against FIPS 180-4's examples (FIPS 180-2's
-// appendix B, which NIST's example files repeat) and a message fed in
-// pieces across each block boundary.
 
 #include "sha256.h"
 
@@ -14,7 +8,6 @@
 #include <string>
 
 namespace {
-
 std::string pieces(const std::string& m, size_t step)
 {
     ecuio_sha256::hasher h;
@@ -25,7 +18,6 @@ std::string pieces(const std::string& m, size_t step)
     h.finish(d);
     return ecuio_sha256::hex(d);
 }
-
 } // namespace
 
 TEST(Sha256Test, TheStandardsExamplesHashAsItSaysWholeOrInPieces)
@@ -56,7 +48,6 @@ TEST(Sha256Test, TheStandardsExamplesHashAsItSaysWholeOrInPieces)
     EXPECT_EQ(ecuio_sha256_digest(nullptr, 1, d), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_sha256_digest(d, 1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 
-    /* Lengths either side of where the padding takes a second block */
     for (size_t n : {55u, 56u, 63u, 64u, 65u, 119u, 120u, 200u}) {
         std::string m;
         for (size_t i = 0; i < n; ++i) {
@@ -67,7 +58,6 @@ TEST(Sha256Test, TheStandardsExamplesHashAsItSaysWholeOrInPieces)
             EXPECT_EQ(pieces(m, step), whole) << n << " bytes, " << step;
         }
     }
-    /* The hasher starts again after finish */
     ecuio_sha256::hasher h;
     h.add("xyz", 3);
     h.finish(d);

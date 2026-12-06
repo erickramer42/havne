@@ -21,7 +21,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 
@@ -43,7 +42,6 @@ size_t image_held(const Bench& b)
     return b.s->operation->src.bytes.capacity();
 }
 
-/* Stopped past the floor with sector 0 marked written; still silent */
 std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
 {
     arm(b, silent());
@@ -644,7 +642,6 @@ CASE_ROW(restore_writes, a_dump_the_sim_gave_is_written_back_and_read_to_match, 
     EXPECT_EQ(image_at(b.folder.at(again)), original)
         << "a second read of the module matches the first copy";
 }
-
 } // namespace
 
 TEST(SessionRestoreTest, ARestoreWritesTheCopyBackThroughTheFlashsRun)

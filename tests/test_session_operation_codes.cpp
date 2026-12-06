@@ -12,7 +12,6 @@
 #include <string>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -392,5 +391,4 @@ TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
                         "cleared with them; left: 618 U0121-87; 1 earlier "
                         "codes cleared without them");
 }
-
 } // namespace

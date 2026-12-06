@@ -1,15 +1,8 @@
-// File/layer: tests/test_request_turns.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestTurnsTest (which channel asks next on an adapter
-//          that asks one channel at a time, request_turns.h, and each
-//          channel's walk budget, with the time passed in)
 
 #include "request_turns_support.h"
 
 using namespace request_turns_test;
 
-/* Four channels with rows ahead of a fifth with none, the keep-alive at
- * its longest: the fifth's keep-alive goes out next when it falls due,
- * not after one exchange on each channel between */
 TEST(RequestTurnsTest, ADueKeepAliveIsAskedNextPastEveryChannelBetween)
 {
     auto a = adapter(5);

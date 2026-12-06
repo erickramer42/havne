@@ -1,12 +1,3 @@
-// File/layer: tests/test_plugin_operations.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginOperationTest (test_core)
-//
-// The plugin loader's reading of the operation tier (ADR-0066 section 4,
-// "havne_plugin" 3; core/src/plugin_operations.cpp): a plan read back
-// through plugin.h, packed and as a folder, what core derives from its
-// steps, each bound's own value and each rule's refusal. Nothing here
-// runs a plan.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -20,11 +11,9 @@
 #include "case_rows.h"
 #include "plugin_conversation_support.h"
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using conversation_test::Folder;
 using conversation_test::folder_of;
 using conversation_test::load_folder;
@@ -49,7 +38,6 @@ const char kIdent[] =
     R"([{"did": "D220", "role": "hardware"}, {"did": "D221", "role": )"
     R"("software"}])";
 
-/* One operation's JSON: each part a case's to change */
 struct Op {
     std::string id = "\"dump-calibration\"";
     std::string kind = "\"dump\"";
@@ -58,7 +46,7 @@ struct Op {
     std::string level = "\"01\"";
     std::string ident = kIdent;
     std::string steps = std::string("[") + kRead + ", " + kUpload + "]";
-    std::string extra; /* more keys, each after a comma */
+    std::string extra;
 
     std::string json() const
     {
@@ -80,7 +68,6 @@ struct Op {
     }
 };
 
-/* A format-3 plugin with the three tiers and these operations */
 Made made(const std::string& operations)
 {
     Made m;
@@ -96,7 +83,6 @@ Made made(const Op& op = Op())
     return made("[" + op.json() + "]");
 }
 
-/* The refusal's words after their place */
 std::string why(const Made& m)
 {
     const std::string words = packed_refusal(m);
@@ -116,7 +102,6 @@ std::string step_why(const std::string& step)
     return why(op);
 }
 
-/* kRead with one key's value replaced, or the key removed ("") */
 std::string read_with(const std::string& key, const std::string& value)
 {
     std::string s = kRead;
@@ -672,8 +657,6 @@ CASE_ROW(plan_reads, a_plans_image_fits_a_copy, no_fixture)
     EXPECT_NE(why(op).find("bytes"), std::string::npos);
 }
 
-/* Each allocation of a clean load fails in turn: OK or OUT_OF_MEMORY,
- * nothing thrown, and an OK is whole */
 TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
 {
     const std::string packed = made().json();
@@ -839,5 +822,4 @@ TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
     CASE_ROWS_RUN(plan_reads);
     CASE_ROWS_RUN(plan_reads2);
 }
-
 } // namespace

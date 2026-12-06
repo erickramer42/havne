@@ -1,10 +1,3 @@
-// File/layer: tests/test_candump_import.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CandumpTest, ImportTest, ImportCancelTest (test_core)
-//
-// candump.h's line parser, and ecuio_import's candump log in as a
-// recording: its frames.csv and events.log, the report, each refusal, and
-// the folder replay and the reader take. Each import case writes into a
-// folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include <gtest/gtest.h>
 
@@ -31,18 +24,12 @@
 #include "temp_folder.h"
 #include "temp_name.h"
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace fs = std::filesystem;
 
 namespace {
-
-// ---- the parser ----
-
-// The parsed line points into its text (the interface's name), so the
-// text is a copy of its own, declared before the line, and never moved
 struct Parsed {
     std::string text;
     bool ok = false;
@@ -176,9 +163,6 @@ TEST(CandumpTest, EveryLineTheFormatDoesntHoldIsRefusedWithWhy)
               "the line is longer than a candump line can be");
 }
 
-// ---- the import ----
-
-/* A folder of the case's own, removed at the end */
 struct Folder : TempFolder {
     explicit Folder(const char* prefix = "ecuio-import") : TempFolder(prefix) {}
 };
@@ -208,16 +192,12 @@ struct Imported {
     }
 };
 
-/* No folder and no partial folder left at out */
 void expect_nothing_left(const Folder& f, const std::string& name)
 {
     EXPECT_FALSE(fs::exists(f.path / name)) << name;
     EXPECT_FALSE(partial_left(f.path, name)) << name;
 }
 
-/* An engine ECU's replies on can0 through a tester's requests: a Single
- * Frame (rpm 1726), then a packed reply of 10 bytes in a First Frame and
- * a Consecutive Frame around the tester's Flow Control (rpm 1000) */
 const char* const kTwoReplies =
     "(1700000000.250000) can0 7E0#02010C0000000000\n"
     "(1700000000.254000) can0 7E8#04410C1AF8\n"
@@ -274,9 +254,6 @@ TEST(ImportTest, AFrameStampedJustBeforeTheOneBeforeTakesItsTime)
     expect_nothing_left(f, "late");
 }
 
-/* candump ends every line: a last line with no line end was cut short
- * (a log copied while candump wrote it), so it's left out, frame or not,
- * and events.log says so */
 TEST(ImportTest, ALastLineWithNoLineEndIsLeftOut)
 {
     Folder f;
@@ -308,8 +285,6 @@ TEST(ImportTest, ALastLineWithNoLineEndIsLeftOut)
 }
 
 namespace {
-
-/* Appends its text to the log between the import's passes */
 struct Appended {
     fs::path log;
     std::string text;
@@ -321,7 +296,6 @@ struct Appended {
     }
 };
 
-/* The seam set for a scope */
 struct BetweenPasses {
     explicit BetweenPasses(Appended* a)
     {
@@ -331,11 +305,8 @@ struct BetweenPasses {
     BetweenPasses(const BetweenPasses&) = delete;
     BetweenPasses& operator=(const BetweenPasses&) = delete;
 };
-
 } // namespace
 
-/* A line added, or the cut line ended, between the two passes is a log
- * that changed: refused, nothing left */
 TEST(ImportTest, ALogThatChangesBetweenItsPassesIsRefused)
 {
     Folder f;
@@ -432,7 +403,6 @@ TEST(ImportTest, AFolderThatExistsIsLeftAlone)
     EXPECT_FALSE(fs::exists(f.path / "rec" / "frames.csv"));
     EXPECT_FALSE(partial_left(f.path, "rec"));
 
-    /* A trailing separator names the same folder */
     Imported slash(in, f.utf8("rec") + "/");
     EXPECT_EQ(slash.rc, ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(slash.detail, "the recording's folder exists already");
@@ -447,7 +417,7 @@ TEST(ImportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     ecuio_import_report_t r{};
     r.lines = 7;
     EXPECT_EQ(ecuio_import(nullptr, &r), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(r.lines, 0u); /* zeroed first */
+    EXPECT_EQ(r.lines, 0u);
     ecuio_import_options_t a = o;
     a.in_path_utf8 = nullptr;
     EXPECT_EQ(ecuio_import(&a, nullptr), ECUIO_ERR_NULL_ARGUMENT);
@@ -468,7 +438,6 @@ TEST(ImportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a = o;
     a.column_map_utf8 = "{}";
     EXPECT_EQ(ecuio_import(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    /* A CSV needs its column map, and takes no interface */
     a = o;
     a.format = ECUIO_IMPORT_CSV;
     EXPECT_EQ(ecuio_import(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
@@ -477,8 +446,6 @@ TEST(ImportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_EQ(ecuio_import(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
 }
 
-/* Out of memory at each of an import's allocations in turn: every one
- * returns (never terminates), and none leaves its folder or a partial */
 TEST(ImportTest, OutOfMemoryAnywhereLeavesNoFolderBehind)
 {
     Folder f;
@@ -512,9 +479,6 @@ TEST(ImportTest, OutOfMemoryAnywhereLeavesNoFolderBehind)
     EXPECT_GT(refused, 0u);
 }
 
-// ---- a cancel (ecuio_import_with) ----
-
-/* Counts its asks and stops the import at the stop_at-th (0: never) */
 struct Asks {
     unsigned long count = 0;
     unsigned long stop_at = 0;
@@ -527,7 +491,6 @@ int ask(void* user)
     return a->stop_at != 0 && a->count >= a->stop_at ? 1 : 0;
 }
 
-/* A candump log of n frames on can0, 10 ms apart */
 std::string candump_of(int n)
 {
     std::string log;
@@ -541,7 +504,6 @@ std::string candump_of(int n)
     return log;
 }
 
-/* A CSV of n rows, a second apart, for kCsvMap */
 std::string csv_of(int n)
 {
     std::string text = "t,Engine Speed\n";
@@ -557,8 +519,6 @@ const char* const kCsvMap =
     R"({"havne_column_map": 1, "time": {"column": "t", "unit": "s"},)"
     R"( "signals": [{"column": "Engine Speed", "name": "RPM", "unit": "rpm"}]})";
 
-/* in imported to f's <name>, a CSV or a candump log, through
- * ecuio_import_with when asks is given, else ecuio_import */
 ecuio_status_t import_as(const Folder& f, bool csv, const std::string& in,
                          const std::string& name, Asks* asks,
                          ecuio_import_report_t* report = nullptr)
@@ -579,8 +539,6 @@ struct Source {
     std::string text;
 };
 
-/* A short and a long file of each format, the long ones past the bytes
- * between two asks in each pass */
 std::vector<Source> sources()
 {
     return {{"candump", false, candump_of(3)},
@@ -589,9 +547,6 @@ std::vector<Source> sources()
             {"csv, long", true, csv_of(20000)}};
 }
 
-/* A stop at each ask in turn: CANCELED with its words and the report
- * zeroed, no ask after the one that stopped it, and nothing at the name
- * or beside it, whether the partial folder was made yet or not */
 TEST(ImportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
 {
     for (const Source& s : sources()) {
@@ -616,5 +571,4 @@ TEST(ImportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
         }
     }
 }
-
 } // namespace

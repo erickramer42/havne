@@ -1,9 +1,3 @@
-// File/layer: tests/test_plugin_least_core.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginWrapTest (test_signals)
-//
-// PluginWrapTest's cases for a plugin's requires.core (ADR-0064 Q1): the
-// least core version the loaders work out for each row of least_core.h,
-// and what a wrap, a put and a drop write from it under another core.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -23,9 +17,6 @@
 using namespace plugin_wrap_test;
 
 namespace {
-
-/* Plays core version major.minor.patch for the scope
- * (ecuio_plugin_test_set_core_version), so a case meets a later core */
 struct CoreAs {
     CoreAs(uint32_t major, uint32_t minor, uint32_t patch)
     {
@@ -36,7 +27,6 @@ struct CoreAs {
     CoreAs& operator=(const CoreAs&) = delete;
 };
 
-/* The version the plugin rules compare requires.core with */
 std::string rules_version()
 {
     ecuio_least::version v = {{0, 0, 0}};
@@ -44,7 +34,6 @@ std::string rules_version()
     return ecuio_least::text(v);
 }
 
-/* The least core the plugin loader works out for a package it takes */
 std::string least_of_package(const std::string& package)
 {
     Plugin p = load(package);
@@ -52,7 +41,6 @@ std::string least_of_package(const std::string& package)
              : std::string("refused");
 }
 
-/* The least core the signal-file loader works out for a file it takes */
 std::string least_of_file(const std::string& bytes)
 {
     ecuio_signal_file_t* f = nullptr;
@@ -64,7 +52,6 @@ std::string least_of_file(const std::string& bytes)
     return v;
 }
 
-/* n signals on pcm, each its own DID from F000 on: n requests */
 std::string signals_asking(unsigned n)
 {
     std::string out;
@@ -76,7 +63,6 @@ std::string signals_asking(unsigned n)
     return out;
 }
 
-/* n ECUs, pcm at 7E8 first, then e1 at 7E9 and on */
 std::string ecus(unsigned n)
 {
     std::string out = kPcm;
@@ -89,7 +75,6 @@ std::string ecus(unsigned n)
     return out;
 }
 
-/* e1 to e4 at 7E9 to 7EC and none at 7E8: with obd2's engine ECU, five */
 const char kFourPastTheBase[] =
     R"({"id": "e1", "rx": "7E9"}, {"id": "e2", "rx": "7EA"}, )"
     R"({"id": "e3", "rx": "7EB"}, {"id": "e4", "rx": "7EC"})";
@@ -99,7 +84,6 @@ const char kGauged[] =
     R"("read": {"service": "22", "number": "F40D"}, "field": {"byte": 0}, )"
     R"("gauge": {"min": 0, "max": 100}})";
 
-/* A package written by hand around one data file, a.json */
 std::string one_file(const std::string& ecu_list, const std::string& data_file,
                      const std::string& more = "")
 {
@@ -107,7 +91,6 @@ std::string one_file(const std::string& ecu_list, const std::string& data_file,
                   "\"a.json\": " + data_file, "1.0.0", more);
 }
 
-/* package as manifest format n, nothing else changed */
 std::string of_format(std::string package, char n)
 {
     const std::string one = "\"havne_plugin\": 1";
@@ -119,7 +102,6 @@ std::string of_format(std::string package, char n)
     return package;
 }
 
-/* A package whose one variant reads a.json, then b.json */
 std::string two_files(const std::string& ecu_list, const std::string& a,
                       const std::string& b)
 {
@@ -127,8 +109,6 @@ std::string two_files(const std::string& ecu_list, const std::string& a,
                   "\"a.json\": " + a + ", \"b.json\": " + b);
 }
 
-/* n signals on ecu named <prefix><i>, two to a DID from first on (its
- * bytes 0 and 1): half as many requests */
 std::string signals_sharing(unsigned n, const std::string& prefix,
                             const std::string& ecu, unsigned first)
 {
@@ -145,8 +125,6 @@ std::string signals_sharing(unsigned n, const std::string& prefix,
     return out;
 }
 
-/* An enum signal on pcm, DID did, with an enum's most labels and
- * `chars` bytes of label among them: from one each to the longest each */
 std::string enum_of(const std::string& key, unsigned did, unsigned chars)
 {
     std::string values;
@@ -167,7 +145,6 @@ std::string enum_of(const std::string& key, unsigned did, unsigned chars)
            values + "}}";
 }
 
-/* The requests obd2's set derives, every module's */
 uint32_t obd2_requests()
 {
     const ecuio_signal_set_t* set = nullptr;
@@ -184,7 +161,6 @@ uint32_t obd2_requests()
     return derived.total;
 }
 
-/* The bytes of a loaded package's first variant as one signal file */
 size_t copy_bytes(const std::string& package)
 {
     Plugin p = load(package);
@@ -196,10 +172,6 @@ size_t copy_bytes(const std::string& package)
     return length;
 }
 
-/* A package at `version` of two variants, whose first (base, reading
- * a.json then b.json) is written as a copy `bytes` long: enums at their
- * longest, about 12 KB of copy each, then three whose labels take up
- * what those leave. The other variant, track, reads one small file. */
 std::string copy_sized(size_t bytes, const std::string& version = "1.0.0")
 {
     const unsigned least = ECUIO_ENUM_MAX_ENTRIES;
@@ -208,7 +180,6 @@ std::string copy_sized(size_t bytes, const std::string& version = "1.0.0")
         std::string a;
         std::string b;
         for (unsigned i = 0; i < whole; ++i) {
-            /* Two digits in every key, so each is as long as the next */
             std::string& to = i % 2 == 0 ? a : b;
             to += (to.empty() ? "" : ", ") +
                   enum_of("w" + std::to_string(10 + i), 0xE000 + i, most);
@@ -221,8 +192,6 @@ std::string copy_sized(size_t bytes, const std::string& version = "1.0.0")
                  enum_of("x" + std::to_string(i), 0xEF00 + i, least + more);
         }
         EXPECT_EQ(spare, 0u) << "three enums' labels don't take up the rest";
-        /* data by its whole name: a bare call on a string that isn't
-         * const finds std::data */
         return packed(kPcm,
                       R"({"id": "base", "files": ["a.json", "b.json"]}, )"
                       R"({"id": "track", "files": ["c.json"]})",
@@ -231,8 +200,6 @@ std::string copy_sized(size_t bytes, const std::string& version = "1.0.0")
                           ", \"c.json\": " + data(sig("egt", "F40E", "pcm")),
                       version);
     };
-    /* The copy grows by one size for each whole enum: measured, since
-     * the size is the writer's */
     const size_t two = copy_bytes(with(2, 0));
     const size_t each = (copy_bytes(with(4, 0)) - two) / 2;
     if (two == 0 || each == 0 || bytes < two) {
@@ -245,7 +212,6 @@ std::string copy_sized(size_t bytes, const std::string& version = "1.0.0")
     return with(static_cast<unsigned>(whole), (bytes - two) % each);
 }
 
-/* text with its requires.core, 0.1.0 as packed() writes it, made core */
 std::string requiring(std::string text, const std::string& core)
 {
     const std::string from = "\"requires\": {\"core\": \"0.1.0\"}";
@@ -257,7 +223,6 @@ std::string requiring(std::string text, const std::string& core)
     }
     return text;
 }
-
 } // namespace
 
 TEST(PluginWrapTest, EachRowsInputNeedsItsCore)

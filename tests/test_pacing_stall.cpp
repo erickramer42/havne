@@ -1,11 +1,3 @@
-// File/layer: tests/test_pacing_stall.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// v0.8.0's Dashboard stall as a whole scenario on the pacing bench
-// (tests/pacing_bench.h): several modules through an adapter's model,
-// judged by what the user saw, each picked signal's update interval
-// (cli/summary_lines.h's tally, its P50 read at an eighth octave's top).
-// docs/bench-sessions/2026-11-18-stall-fix-car.md is the car's run.
 
 #include "pacing_bench.h"
 #include "uds_generic.h"
@@ -22,8 +14,6 @@
 #include <vector>
 
 namespace {
-
-// The 2026-11-03 tap's engine ECU at idle, as test_pacing.cpp's
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -34,7 +24,6 @@ pacing::sim_timing car_idle()
     return t;
 }
 
-// The test car's six bitmaps, 41 00 to 41 A0 (A1a's wire log)
 std::vector<uint8_t> car_chain()
 {
     const uint8_t bitmaps[6][4] = {
@@ -52,8 +41,6 @@ std::vector<uint8_t> car_chain()
     return pids;
 }
 
-// The Dashboard's 19 Service 01 PIDs: the 17 the car packs into three
-// requests a lap, and 0x22 and 0x5C, which its bitmaps leave clear
 constexpr uint8_t kDashPids[] = {0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x11, 0x42,
                                  0x10, 0x06, 0x07, 0x0B, 0x0E, 0x33, 0x44,
                                  0x46, 0x49, 0x68, 0x22, 0x5C};
@@ -75,7 +62,6 @@ ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
     return d;
 }
 
-// A 10-byte text DID, whose reply takes two frames
 ecuio_signal_def_t did_text(uint16_t id, uint32_t rx, uint16_t did,
                             const char* name)
 {
@@ -86,8 +72,6 @@ ecuio_signal_def_t did_text(uint16_t id, uint32_t rx, uint16_t did,
     return d;
 }
 
-// A set registered under a name while the case runs; the registry and
-// the sessions keep the pointers
 class Registered
 {
 public:
@@ -145,12 +129,6 @@ with(std::vector<ecuio_signal_def_t> defs,
     return defs;
 }
 
-// The car's four modules as the stall's Dashboard asked them: the engine
-// ECU (0x7E8) with the Dashboard's PIDs, a transmission module (0x7E9)
-// with one DID, a module that answers nothing (0x769: its identification
-// and diagnostics reads time out at the connect; its DID isn't picked)
-// and one that refuses its DID (0x72E, 7F 22 31). The simulated car has
-// no node on 0x769 and answers another DID on 0x72E
 struct FourModules {
     FourModules()
         : session(
@@ -176,8 +154,6 @@ struct FourModules {
     Registered car;
 };
 
-// The Dashboard's picks: the engine ECU's PIDs, the transmission's DID
-// and the refusing module's
 std::vector<uint16_t> dashboard_picks(bool transmission)
 {
     std::vector<uint16_t> picks;
@@ -199,9 +175,6 @@ pacing::bench_result run(const pacing::bench_config& cfg)
     return b.run();
 }
 
-// What the user saw over the picks that were answered: how many, the
-// lowest and highest P50 and the worst interval, in ms, judged from the
-// end of the connect (bench_config::settle_s)
 struct seen {
     uint32_t answered = 0;
     double low_p50 = 1e12;
@@ -248,21 +221,8 @@ pacing::bench_config the_dashboard(const std::vector<uint32_t>& order)
     cfg.settle_s = 10;
     return cfg;
 }
-
 } // namespace
 
-/* The stall's Dashboard through the MX+ model, in the plugin's order and
- * with the engine ECU listed last. Each module's rows go once a lap and
- * the walk reaches the chain's end, so the 17 PIDs go in three packs and
- * every value answered comes once a lap: 107 ms each, the transmission's
- * too, judged from 10 s on as the car's sheet is. The transmission's DID
- * costs the engine's values a lap's header switches and one exchange:
- * RPM 107 ms against 74 without it. Turns by channel give the DID every
- * other exchange (53 ms against the PIDs' 164); one walk deadline from
- * the connect, with the silent module's reads ahead of the engine's
- * walk, ends the walk before its packs (459 ms). The car with the fix
- * read every value's median at 0.30 s, on a lap with more of the engine's
- * DIDs in it. */
 TEST(PacingTest, TheStallsDashboardKeepsEveryValueOnTimeThroughTheMxPlus)
 {
     const FourModules profile;
@@ -294,12 +254,6 @@ TEST(PacingTest, TheStallsDashboardKeepsEveryValueOnTimeThroughTheMxPlus)
     }
 }
 
-/* ADR-0060's extended session through the MX+ model: the engine ECU's
- * one DID in its session (kept with 3E 00) beside the second module's
- * two, which refuses 10 03 and reads in default. Each row goes once a
- * lap, 61 ms. A keep-alive counted due ahead of its time takes every
- * turn's hand-over, so the session's DID goes after each of the other
- * module's rows: 41 ms against their 82 */
 TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
 {
     pacing::bench_config cfg;
@@ -323,13 +277,6 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
     EXPECT_EQ(r.timeouts, 0u);
 }
 
-/* The hold's sharing by signal through the VX (ADR-0065's appendix): an
- * engine ECU of six one-frame DIDs, a transmission module of one, a
- * module whose two DIDs answer in segments, and one that answers nothing,
- * Known Issue #42's loss on. No row's interval passes twice its share of
- * what the bus carried (the engine's rows 82 ms against a share of 66),
- * none starves, and no reply is lost. With ?hold=0 the engine's rows run
- * 360-655 ms, about a thousand replies lost under the segments */
 TEST(PacingTest, TheHoldSharesTheBusBySignalAcrossFourModules)
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -373,7 +320,6 @@ TEST(PacingTest, TheHoldSharesTheBusBySignalAcrossFourModules)
         worst = std::max(worst, static_cast<double>(t->max_us) / 1000.0);
         values += t->values;
     }
-    /* A row's share: its interval were the values carried shared evenly */
     const double span_ms =
         static_cast<double>(r.tally.to_us() - r.tally.from_us()) / 1000.0;
     ASSERT_GT(values, 0u);

@@ -18,11 +18,9 @@
 #include <utility>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 using ecuio_operation::journal_head;
@@ -220,7 +218,6 @@ TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
     EXPECT_STREQ(ecuio_last_error_detail(), "") << "cleared on entry";
 }
 
-/* The journal a flash on the bench left, as the next connect reads it */
 ecuio_operation::journal_record
 record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash())
 {
@@ -243,9 +240,6 @@ ecuio_operation::journal_record silent_record(const Flash& f = sim_flash())
     return record_after(silent(), f);
 }
 
-/* A bench that connects to a module left part-written, its journal put
- * and the sector at erased left erased. A record is made before the bench:
- * a bench's end closes the consent door every bench shares. */
 void reconnect(Bench& b, const ecuio_operation::journal_record& j,
                uint32_t erased, ecuio_sim_flash_faults faults = {},
                const Flash& f = sim_flash(), const char* store = nullptr)
@@ -562,7 +556,7 @@ CASE_ROW(recovery_writes,
         std::string at;
         std::string journal;
         bool held;
-        uint32_t erased; /* the sim's sector left erased */
+        uint32_t erased;
     };
     std::vector<Left> left;
     {
@@ -893,5 +887,4 @@ TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)
 {
     CASE_ROWS_RUN(close_after);
 }
-
 } // namespace

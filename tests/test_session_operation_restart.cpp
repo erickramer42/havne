@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Bench;
 using session_operation::Beside;
@@ -163,10 +162,10 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
     struct Row {
         const char* name;
         bool burst;
-        size_t unsent; /* the module beside whose 10 01 the adapter drops */
-        size_t own;    /* the module beside in its own declared session */
-        size_t closed; /* the module beside no filter holds open */
-        size_t shut;   /* the module beside no filter can open */
+        size_t unsent;
+        size_t own;
+        size_t closed;
+        size_t shut;
         const char* line;
     };
     constexpr size_t kNone = 3;
@@ -294,8 +293,8 @@ TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideOnlyAtTheRestart)
     struct Row {
         const char* name;
         const char* leave;
-        bool gone;  /* canceled while the run's module is gone, else at once */
-        bool never; /* the run's module never restarts */
+        bool gone;
+        bool never;
     };
     const Row rows[] = {
         {"canceled before its module drops out", "routine", false, false},
@@ -511,9 +510,9 @@ TEST(SessionOperationTest, OneDroppedPollIsNoRestart)
 {
     struct Row {
         const char* name;
-        int64_t down_ms; /* the short way's silence from the first poll */
-        size_t unsent;   /* the poll after the routine the adapter drops */
-        size_t dropped;  /* sent polls the silence leaves unanswered */
+        int64_t down_ms;
+        size_t unsent;
+        size_t dropped;
     };
     constexpr size_t kNone = 99;
     const Row rows[] = {
@@ -635,5 +634,4 @@ TEST(SessionOperationTest, AModuleTheClosingHearsIsNeverAnsweredNotSilent)
             << v.words;
     }
 }
-
 } // namespace

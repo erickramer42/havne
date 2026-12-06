@@ -1,9 +1,3 @@
-// File/layer: tests/test_pick_modules.cpp | test_obd2, Qt-free
-// Testing: UNIT: PickModulesTest (the reasons a module is wanted and the
-//          budget that opens them: ecuio_modules_wanted and
-//          ecuio_module_in_range in request_modules.h,
-//          ecuio_engine_modules_apply and _fill in request_engine_modules.h;
-//          ADR-0065 step 5)
 
 #include "test_obd2_support.h"
 
@@ -13,10 +7,8 @@
 #include <vector>
 
 namespace {
-
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
-/* n modules, budget modules live data may hold */
 void engine(ecuio_request_engine& e, uint32_t n, uint32_t budget)
 {
     ASSERT_TRUE(ecuio_engine_init(&e, n));
@@ -35,10 +27,8 @@ std::vector<uint8_t> states(const ecuio_request_engine& e)
 constexpr uint8_t O = ECUIO_MODULE_STATE_OPEN;
 constexpr uint8_t N = ECUIO_MODULE_STATE_NO_ROOM;
 constexpr uint8_t C = ECUIO_MODULE_STATE_CLOSED;
-
 } // namespace
 
-/* No reason left: a module waiting for a filter closes at once */
 TEST(PickModulesTest, AWaitingModuleNoLongerWantedCloses)
 {
     ecuio_request_engine e;

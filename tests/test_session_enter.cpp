@@ -1,6 +1,3 @@
-// File/layer: tests/test_session_enter.cpp | test_obd2, Qt-free
-// Testing: UNIT: SessionControlTest (one channel's session entered alone,
-//          ecuio_engine_session_enter, with the time passed in)
 
 #include <gtest/gtest.h>
 
@@ -11,12 +8,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* refuse: 10 03 refused; quiet: 3E 00 unanswered; quiet_entry: the first
- * 10 03 unanswered; did_nrc: the 22 refused with it */
 struct Ecu {
     bool refuse = false;
     bool quiet = false;
@@ -48,7 +42,6 @@ struct Ecu {
     }
 };
 
-/* Sends channel c's next request at *now and answers it through ecu */
 void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
 {
     const int32_t r = ecuio_engine_due(e, c, *now);
@@ -72,7 +65,6 @@ void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
     *now += ECUIO_ENGINE_GAP_US;
 }
 
-/* Channels with a DID each in the rotation (22 1E 1C, 22 1E 1D, ...) */
 void engine(ecuio_request_engine* e, uint32_t channels)
 {
     ASSERT_TRUE(ecuio_engine_init(e, channels));
@@ -91,12 +83,8 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& want)
     }
     return n;
 }
-
 } // namespace
 
-/* A run's own session: kept by 3E 00, never entered again however long
- * the channel is quiet, left by the close's 10 01, and back in default
- * once returned */
 TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
 {
     static ecuio_request_engine e;
@@ -144,8 +132,6 @@ TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
     EXPECT_FALSE(e.chans[0].handed);
 }
 
-/* A run's session whose keep-alive goes unanswered may be gone: it reads
- * unanswered, and the engine enters nothing in its place */
 TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)
 {
     static ecuio_request_engine e;
@@ -167,8 +153,6 @@ TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)
     EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
 }
 
-/* A channel ?session=03 asked already keeps its step and its keep-alive:
- * a refusal stands, an entered session isn't entered again */
 TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
 {
     static ecuio_request_engine e;
@@ -201,8 +185,6 @@ TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
     EXPECT_EQ(count_of(entered.heard, {0x10, 0x03}), 0u);
 }
 
-/* A functional channel is never entered alone (its 10 03 reaches every
- * module), nor a channel the engine lacks; neither starts a session */
 TEST(SessionControlTest, AFunctionalChannelIsNeverEnteredAlone)
 {
     static ecuio_request_engine e;
@@ -217,9 +199,6 @@ TEST(SessionControlTest, AFunctionalChannelIsNeverEnteredAlone)
     EXPECT_FALSE(ecuio_engine_functional_session(&e));
 }
 
-/* A lost session is entered again on its channel alone, the read asked
- * again; a 31 does it once, and the read's second 31 drops it, as it drops
- * a read that never answered in the session at once */
 TEST(SessionControlTest, ASessionEnteredAloneIsEnteredAgainWhenLost)
 {
     struct Row {
@@ -257,7 +236,7 @@ TEST(SessionControlTest, ASessionEnteredAloneIsEnteredAgainWhenLost)
         ASSERT_EQ(e->chans[0].session_step, row.entry_unanswered
                                                 ? ECUIO_SESSION_STATE_UNANSWERED
                                                 : ECUIO_SESSION_STATE_ENTERED);
-        ASSERT_EQ(ecuio_engine_due(e.get(), 0, now), 0); /* the read's row */
+        ASSERT_EQ(ecuio_engine_due(e.get(), 0, now), 0);
         ecuio_engine_sent(e.get(), 0, 0, true, now);
         const uint8_t lost[3] = {0x7F, 0x22, row.code};
         (void)ecuio_engine_on_frame(e.get(), 0, lost, 3, now + 4 * kMs,

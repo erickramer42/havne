@@ -1,14 +1,7 @@
-// File/layer: tests/test_export_frames.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ScrubFramesTest, ExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* The VIN read from a module on 0x726/0x72E, an ID ISO 15765-4 doesn't
- * give, so no reassembly takes it: its First Frame says what it is, and
- * the Consecutive Frames on 0x72E go with it until 0x72E's next Single or
- * First Frame */
 std::vector<Mem> vin_on_another_id()
 {
     const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);
@@ -21,12 +14,9 @@ std::vector<Mem> vin_on_another_id()
          0x72E,
          0,
          {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
-        /* past its length, before its ID's next SF or FF: still its */
         {6000, 0x72E, 0, {0x23, 0, 0, 0, 0, 0, 0, 0}},
-        /* a refusal on 0x72E ends it; a CF after that is no reply's */
         {7000, 0x72E, 0, {0x03, 0x7F, 0x22, 0x31, 0, 0, 0, 0}},
         {8000, 0x72E, 0, {0x21, 1, 2, 3, 4, 5, 6, 7}},
-        /* an identification reply in one frame, on a 29-bit ID */
         {9000,
          0x18FEF100,
          ECUIO_FRAME_FLAG_EXTENDED,
@@ -43,7 +33,6 @@ TEST(ScrubFramesTest, AnIdentificationReplyOnAnyIdIsLeftOut)
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{1, 0, 1, 0, 0, 0, 1, 1, 0}));
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
 
-    /* its bytes gathered, the VIN is searched for in what's kept */
     s.frames.push_back(
         {10000, 0x123, kWhole,
          text_bytes({0x62, 0xD8, 0x01}, std::string(kVin) + "1")});
@@ -69,15 +58,12 @@ TEST(ScrubFramesTest, AnIdentificationReplyOnAnyIdIsLeftOut)
 
 std::vector<Mem> a_short_reply_on_another_id();
 
-/* A kept message repeating the VIN, so a check that knows it fails */
 Mem echo_of_the_vin(uint64_t t)
 {
     return {t, 0x123, kWhole,
             text_bytes({0x62, 0xD8, 0x01}, std::string(kVin) + "1")};
 }
 
-/* Each frame left out, and the VIN then known (kept, an echo of it fails
- * the check) */
 void expect_identification(std::vector<Mem> frames, const char* what)
 {
     Source s;
@@ -96,10 +82,6 @@ void expect_identification(std::vector<Mem> frames, const char* what)
         << what;
 }
 
-/* A VIN reply on a manufacturer module's ID in extended addressing (byte
- * 0 the tester's address, the PCI in byte 1), and in CAN FD's forms: a
- * Single Frame's escape (its length in byte 1) and a First Frame's (12
- * bits of zero, then 32) */
 TEST(ScrubFramesTest, ExtendedAndCanFdFramingsOnAnotherIdAreRead)
 {
     const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);
@@ -114,8 +96,6 @@ TEST(ScrubFramesTest, ExtendedAndCanFdFramingsOnAnotherIdAreRead)
             {4000, 0x612, 0, {0xF1, 0x23, p[17], p[18], p[19], 0, 0, 0}},
         },
         "extended");
-    /* the match is on the payload after the PCI, never elsewhere: 49 in
-     * the address byte or past the payload's start is no reply */
     Source s;
     s.frames = {
         {1000, 0x612, 0, {0x49, 0x05, 0x01, 0x02, 0x03, 0x04, 0x05, 0}},
@@ -141,9 +121,6 @@ TEST(ScrubFramesTest, ExtendedAndCanFdFramingsOnAnotherIdAreRead)
                           "First Frame escape");
 }
 
-/* An identification reply's First Frame whose length can't be right is
- * one all the same: its Consecutive Frames are followed, and their bytes
- * known */
 TEST(ScrubFramesTest, AnIdentificationFirstFrameOfABadLengthIsFollowed)
 {
     const std::vector<uint8_t> p = text_bytes({0x49, 0x02, 0x01}, kVin);
@@ -167,8 +144,6 @@ TEST(ScrubFramesTest, AnIdentificationFirstFrameOfABadLengthIsFollowed)
     }
 }
 
-/* The follow ends at a frame on its ID that isn't a Consecutive Frame, and
- * after ECUIO_FRAME_DATA_MAX bytes: what comes after is kept */
 TEST(ScrubFramesTest, AFollowEndsAtAnotherFrameAndAtItsLimit)
 {
     Source s;
@@ -182,7 +157,6 @@ TEST(ScrubFramesTest, AFollowEndsAtAnotherFrameAndAtItsLimit)
     ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 1, 1}));
 
-    /* a bad length followed: its First Frame's 6 bytes, then 7 a frame */
     const size_t followed = (ECUIO_FRAME_DATA_MAX - 6 + 6) / 7;
     const size_t past = 20;
     s.frames = {
@@ -201,9 +175,6 @@ TEST(ScrubFramesTest, AFollowEndsAtAnotherFrameAndAtItsLimit)
     EXPECT_EQ(capped.keep, keep);
 }
 
-/* A manufacturer's DID echoing the VIN, segmented on its own ID in either
- * layout, no frame of it holding the VIN whole: checked as one message,
- * whole or cut short by the recording's end, it fails every export */
 std::vector<std::vector<Mem>> the_vin_echoed_in_segments()
 {
     const std::vector<uint8_t> v = text_bytes({0x49, 0x02, 0x01}, kVin);
@@ -239,7 +210,6 @@ std::vector<std::vector<Mem>> the_vin_echoed_in_segments()
          {0xF1, 0x22, p[11], p[12], p[13], p[14], p[15], p[16]}});
     extended.push_back(
         {2300, 0x612, 0, {0xF1, 0x23, p[17], p[18], p[19], 0, 0, 0}});
-    /* one the recording ends before its length: checked with what it holds */
     std::vector<Mem> cut = normal;
     cut[cut.size() - 3].data[1] = 0x30;
     return {normal, extended, cut};
@@ -275,9 +245,6 @@ TEST(ExportTest, TheVinEchoedInSegmentsOnAnyIdIsFound)
         EXPECT_EQ(raw.rc, ECUIO_OK) << raw.detail;
     }
 
-    /* The check, over each message before segmenting: a manufacturer's
-     * DID that echoes the VIN in a segmented reply, which classification
-     * lets through as a number signal's frames */
     const std::string vin_reply =
         row(1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin));
     const std::vector<uint8_t> echo = text_bytes({0x62, 0xD8, 0x01}, kVin);
@@ -330,9 +297,6 @@ TEST(ExportTest, TheVinEchoedInSegmentsOnAnyIdIsFound)
     }
 }
 
-/* The rename into place never replaces a name taken, by a file or a
- * folder, in each of its ways (POSIX: the system's, a link or a
- * reservation, the check before rename) */
 TEST(ExportTest, TheRenameIntoPlaceNeverReplacesATakenName)
 {
 #ifdef _WIN32
@@ -384,8 +348,6 @@ TEST(ExportTest, TheRenameIntoPlaceNeverReplacesATakenName)
 #endif
 }
 
-/* A recording's signals.json that doesn't load refuses a scrubbed export
- * of every format, in words, leaving nothing; a raw one doesn't read it */
 TEST(ExportTest, ASignalsJsonThatDoesntLoadRefusesAScrubbedExport)
 {
     const std::string why = "the recording's signals.json doesn't load (";
@@ -423,7 +385,6 @@ TEST(ExportTest, ASignalsJsonThatDoesntLoadRefusesAScrubbedExport)
     Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
     EXPECT_EQ(raw.rc, ECUIO_OK) << raw.detail;
 
-    /* one there that can't be opened (a folder of the name) */
     Folder g;
     whole_recording(g);
     fs::create_directories(g.path / "rec" / "signals.json");
@@ -432,9 +393,6 @@ TEST(ExportTest, ASignalsJsonThatDoesntLoadRefusesAScrubbedExport)
     EXPECT_EQ(e.detail.rfind(why, 0), 0u) << e.detail;
 }
 
-/* A signals.json past the loader's bound is refused whole, never loaded
- * from its first MiB: a file that loads, padded to the bound, decodes;
- * one byte more refuses a scrubbed export in words naming the bound */
 TEST(ExportTest, ASignalsJsonPastTheLoadersBoundRefusesAScrubbedExport)
 {
     const std::string json =
@@ -467,9 +425,6 @@ TEST(ExportTest, ASignalsJsonPastTheLoadersBoundRefusesAScrubbedExport)
     }
 }
 
-/* An identification reply on another ID that the frames end before it's
- * whole: its bytes so far are identity values all the same, so a message
- * repeating them fails the check */
 std::vector<Mem> a_short_reply_on_another_id()
 {
     const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);
@@ -496,7 +451,6 @@ TEST(ExportTest, AShortIdentificationReplyOnAnotherIdIsSearchedFor)
     EXPECT_FALSE(fs::exists(f.path / "out.pcapng"));
 }
 
-/* The folder's entries by name, each a file's bytes or "<folder>" */
 std::map<std::string, std::string> entries(const fs::path& dir)
 {
     std::map<std::string, std::string> m;
@@ -508,10 +462,6 @@ std::map<std::string, std::string> entries(const fs::path& dir)
     return m;
 }
 
-/* An export writes under a name of its own: another's partial (a crashed
- * export's, or one under way: the next names this process would take
- * among them) is never in the way and never touched, and the export
- * leaves none of its own */
 TEST(ExportTest, AnotherExportsPartialIsNeverInTheWayNorTouched)
 {
     Folder f;
@@ -527,7 +477,6 @@ TEST(ExportTest, AnotherExportsPartialIsNeverInTheWayNorTouched)
         const std::string out = f.utf8(c.name);
         f.write(std::string(c.name) + ".partial", "a crashed export's");
         f.write(std::string(c.name) + ".partial-1-0", "a crashed export's");
-        /* the next two names this process takes, made by another */
         const std::string taken = ecuio_files::partial_name(out);
         const std::string stem = taken.substr(0, taken.rfind('-') + 1);
         const unsigned n = static_cast<unsigned>(
@@ -556,8 +505,6 @@ TEST(ExportTest, AnotherExportsPartialIsNeverInTheWayNorTouched)
     }
 }
 
-/* Out of memory at each of an export's allocations in turn: every one
- * returns (never terminates), and none leaves its file or a .partial */
 TEST(ExportTest, OutOfMemoryAnywhereLeavesNoFileBehind)
 {
     Folder f;
@@ -598,5 +545,4 @@ TEST(ExportTest, OutOfMemoryAnywhereLeavesNoFileBehind)
             << format << ": a handle left open (a folder's listing)";
     }
 }
-
 } // namespace

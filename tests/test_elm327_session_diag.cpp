@@ -1,6 +1,3 @@
-// File/layer: tests/test_elm327_session_diag.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
 
 #include "case_rows.h"
 #include "test_elm327_support.h"
@@ -52,8 +49,6 @@ CASE_ROW(clear_sends04, a_clear_with_the_callers_word_sends_at_a_running_engine,
         ASSERT_TRUE(wait_for(
             [&] { return settled() && d.clear == ECUIO_CLEAR_CLEARED; }, 8000))
             << "clear " << int{d.clear};
-        /* The ECU's own count: the fake's command record keeps only the
-         * session's first commands */
         EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
         EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u);
     }
@@ -90,8 +85,6 @@ CASE_ROW(clear_sends04, a_clear_sends_04_only_with_the_engine_stopped, fixture)
             EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
             EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 0u);
             EXPECT_EQ(d.lists[ECUIO_DIAG_PERMANENT].held, 1u);
-            /* The fake's record keeps only the first commands, so a slow
-             * run's 04 can fall past it: these counters don't */
             EXPECT_EQ(on_fake<uint32_t>([](fake_elm327::adapter& a) {
                           return a.service04;
                       }),
@@ -100,9 +93,6 @@ CASE_ROW(clear_sends04, a_clear_sends_04_only_with_the_engine_stopped, fixture)
                           [](fake_elm327::adapter& a) { return a.exact04; }),
                       1u)
                 << "04 alone, no count digit";
-            /* The speed went before it; the clear's 01 0C carries the count
-             * digit as the rotation's does, so the engine's own tests pin
-             * which one it was (ClearTest) */
             EXPECT_GT(on_fake<uint32_t>([](fake_elm327::adapter& a) {
                           return a.speed_before_04;
                       }),
@@ -158,8 +148,6 @@ TEST_F(Elm327SessionTest, AClearSends04OnlyWithTheEngineStopped)
     CASE_ROWS_RUN(clear_sends04);
 }
 
-/* ISO-TP's longest message, 4095 bytes in 586 frame lines, arrives as
- * one frame, every byte in place */
 TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
 {
     Session s;
@@ -180,9 +168,6 @@ TEST_F(Elm327SessionTest, TheLongestMessageArrivesWhole)
     EXPECT_TRUE(in_place);
 }
 
-/* Two ECUs in one session answer each its own: the engine ECU's 1E1C
- * on 0x7E8, a module's (fake_ecu's table) D801 on 0x7E9, through one
- * adapter taking turns */
 TEST_F(Elm327SessionTest, TwoEcusInOneSessionAnswerEachItsOwn)
 {
     struct Module {
@@ -220,9 +205,6 @@ TEST_F(Elm327SessionTest, TwoEcusInOneSessionAnswerEachItsOwn)
     }
 }
 
-/* ADR-0065: a session of more modules than the info lists itself names
- * each through ecuio_session_get_module, keeps a report for each, reads
- * each, and a focus finds a signal on a module past the fourth */
 TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
 {
     SixModules modules;
@@ -275,14 +257,11 @@ TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
     ecuio_channel_support_t none{};
     EXPECT_EQ(ecuio_session_get_channel_support(s.s, 6, &none),
               ECUIO_ERR_INVALID_ARGUMENT);
-    /* A clear names a module by the same index: the sixth's report isn't
-     * read under diagnose=0, a seventh isn't there */
     EXPECT_EQ(ecuio_session_clear_diagnostics(s.s, 5, 0),
               ECUIO_ERR_REPORT_CHANGED);
     EXPECT_EQ(ecuio_session_clear_diagnostics(s.s, 6, 0),
               ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* A focus on the sixth module's signal asks its DID alone */
     const ecuio_signal_set_t* set = ecuio_session_signal_set(s.s);
     ASSERT_NE(set, nullptr);
     ASSERT_EQ(set->count, 6u);
@@ -302,12 +281,10 @@ TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
     };
     ASSERT_TRUE(wait_for([&] { return dids().size() >= 6; }, 5000));
     const std::vector<std::string> focused = dids();
-    /* From the second: the first may go out before the worker's first take */
     for (size_t k = 1; k < focused.size(); ++k) {
         EXPECT_EQ(focused[k], "22D805") << k;
     }
 
-    /* With the focus ended every module is read again, each its own DID */
     size_t from = 0;
     {
         std::lock_guard<std::mutex> g(s.cap.m);

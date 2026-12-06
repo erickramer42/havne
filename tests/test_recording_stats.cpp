@@ -1,12 +1,7 @@
-// File/layer: tests/test_recording_stats.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingStatsTest (test_core)
 
 #include "test_recording_support.h"
 
-// ---- The span's statistics and the step (ADR-0049 section 5) --------------
-
 namespace {
-
 constexpr uint64_t kNone = ECUIO_RECORDING_NONE;
 
 ecuio_recording_stats_t stats_of(const Reader& r, uint32_t signal, uint64_t t0,
@@ -25,12 +20,11 @@ uint64_t step_of(const Reader& r, uint32_t signal, uint64_t t,
     return at;
 }
 
-/* A raw pass over the hour's samples: what ecuio_recording_stats owes */
 struct RawStats {
     uint64_t samples = 0;
     uint64_t valued = 0;
     double sum = 0.0;
-    double magnitude = 0.0; /* the sum of |x|, for the mean's bound */
+    double magnitude = 0.0;
     double lowest = NAN;
     double highest = NAN;
     uint64_t lowest_us = kNone;
@@ -38,7 +32,6 @@ struct RawStats {
     double first = NAN;
     double last = NAN;
 };
-
 } // namespace
 
 TEST(RecordingStatsTest, TheMeanLeavesANaNOutAndTakesAnInf)
@@ -58,7 +51,6 @@ TEST(RecordingStatsTest, TheMeanLeavesANaNOutAndTakesAnInf)
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
     const uint32_t rpm = r.index_of("RPM");
 
-    /* A whole second holding a NaN: its rows read again for the mean */
     const ecuio_recording_stats_t nan_second =
         stats_of(r, rpm, 1000000, 1999999);
     EXPECT_EQ(nan_second.samples, 3u) << "the NaN is a sample";
@@ -67,15 +59,12 @@ TEST(RecordingStatsTest, TheMeanLeavesANaNOutAndTakesAnInf)
     EXPECT_EQ(nan_second.highest, 30.0);
     EXPECT_EQ(nan_second.highest_us, 1300000u);
 
-    /* An inf and a -inf, no NaN: the second's sum is NaN, so it's read
-     * again, and the mean is NaN */
     const ecuio_recording_stats_t both = stats_of(r, rpm, 2000000, 2999999);
     EXPECT_EQ(both.samples, 2u);
     EXPECT_TRUE(std::isnan(both.mean));
     EXPECT_EQ(both.lowest, -HUGE_VAL);
     EXPECT_EQ(both.highest, HUGE_VAL);
 
-    /* An inf alone: the summary's sum is inf, and so is the mean */
     const ecuio_recording_stats_t inf = stats_of(r, rpm, 3000000, 3999999);
     EXPECT_EQ(inf.samples, 2u);
     EXPECT_EQ(inf.mean, HUGE_VAL);

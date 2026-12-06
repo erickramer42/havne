@@ -1,12 +1,8 @@
-// File/layer: tests/test_condition_file_resolve.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: ConditionFileTest (test_signals)
 
 #include "test_condition_file_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* A fixture's bytes, by its path under tests/fixtures */
 std::string fixture(const std::filesystem::path& relative)
 {
     std::ifstream in(std::filesystem::path(ECUIO_TEST_FIXTURES) / relative,
@@ -25,7 +21,6 @@ ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
               ECUIO_OK);
     return b;
 }
-
 } // namespace
 
 TEST(ConditionFileTest, NullsAndTheLoadersBounds)
@@ -45,7 +40,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
     EXPECT_EQ(ecuio_condition_set_count(nullptr), 0u);
     EXPECT_STREQ(ecuio_condition_set_name(nullptr), "");
 
-    /* The byte bound: a file of exactly the bound loads, one more doesn't */
     const std::string head = R"({"havne_conditions":1,"notes":")";
     const std::string tail = R"(","conditions":[]})";
     const std::string most =
@@ -62,7 +56,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
               std::string::npos)
         << ecuio_last_error_detail();
 
-    /* The most conditions, and one more */
     std::string list;
     for (uint32_t i = 0; i < ECUIO_CONDITION_MAX_CONDITIONS; ++i) {
         const std::string n = std::to_string(i);
@@ -80,7 +73,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
         "line 1, column 36: \"conditions\" lists 65 conditions; a file "
         "takes at most 64");
 
-    /* The most references, the longest key, name and unit */
     const std::string key31(31, 'k');
     const std::string name40(40, 'n');
     Set wide =

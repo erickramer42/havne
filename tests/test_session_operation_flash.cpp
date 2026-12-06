@@ -21,7 +21,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 
@@ -41,7 +40,6 @@ struct Span {
     uint32_t bytes;
 };
 
-/* A copy of these spans as the module holds them, in the bench's folder */
 std::string
 write_copy(Bench& b, const std::vector<Span>& spans = {{kCode, 2 * kSector}},
            const std::function<void(ecuio_dump_file::record&)>& change = {})
@@ -135,7 +133,7 @@ TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
     enum class Ask { clean, gate_only };
     struct Row {
         const char* name;
-        bool same; /* the module holds the images: no sector to write */
+        bool same;
         Ask ask;
         std::function<bool(const Bytes&)> at;
         ecuio_status_t status;
@@ -748,5 +746,4 @@ TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
 {
     CASE_ROWS_RUN(module_lost);
 }
-
 } // namespace

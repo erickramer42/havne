@@ -9,7 +9,6 @@
 #include <cstdio>
 
 namespace {
-
 struct SessionsRecorded {
     struct Profile {
         Profile()
@@ -90,7 +89,6 @@ std::vector<std::string> header_sessions(const fs::path& folder)
     }
     return out;
 }
-
 } // namespace
 
 TEST(RecorderSessionTest, AFullRingCarriesEachModulesLatestState)
@@ -147,7 +145,6 @@ TEST(RecorderSessionTest, TheHeaderNamesEachModuleAskedAtTheAttach)
 }
 
 namespace {
-
 const char kDeclared[] =
     R"({"havne_signals": 1, "name": "Declared", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "tcm", "rx": "7E9", "session": "extended"}],)"
@@ -199,7 +196,6 @@ std::vector<std::string> declared_header(const char* query, bool allow)
     ecuio_signal_file_free(f);
     return out;
 }
-
 } // namespace
 
 TEST(RecorderSessionTest,

@@ -1,17 +1,9 @@
-// File/layer: tests/test_request_quiet_reports.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestQuietTest (what a quiet module's waking does to
-//          its session, and Read again and a clear beside its step's
-//          diagnostics item, through the turns' adapter with the time
-//          passed in)
 
 #include "request_quiet_support.h"
 
 using namespace request_quiet_test;
 
 namespace {
-
-/* A Pair under the extended session (tester present at its longest), the
- * engine ECU answering it; channel 1 answers as ecu1 says while awake */
 std::unique_ptr<Pair>
 in_session_pair(std::function<Bytes(const Bytes&)> ecu1 = in_session)
 {
@@ -25,7 +17,6 @@ in_session_pair(std::function<Bytes(const Bytes&)> ecu1 = in_session)
     return p;
 }
 
-/* Passes until channel 1 is quiet */
 void to_quiet(Adapter& a)
 {
     for (int i = 0; i < 100000 && !a.e.chans[1].quiet; ++i) {
@@ -34,7 +25,6 @@ void to_quiet(Adapter& a)
     ASSERT_TRUE(a.e.chans[1].quiet);
 }
 
-/* Channel 1's requests from the first sent at or after from_us */
 std::vector<Bytes> asked_from(const Adapter& a, int64_t from_us)
 {
     std::vector<Bytes> out;
@@ -45,7 +35,6 @@ std::vector<Bytes> asked_from(const Adapter& a, int64_t from_us)
     }
     return out;
 }
-
 } // namespace
 
 TEST(RequestQuietTest, AWakeThatEntersTheSessionAgainMovesTheGeneration)
@@ -110,9 +99,6 @@ TEST(RequestQuietTest, AWakeThatEntersTheSessionAgainMovesTheGeneration)
 }
 
 namespace {
-
-/* The engine ECU's 4 rows on channel 0, answered in 30 ms; on channel 1 a
- * module with no rows that never answers; diagnostics on both */
 std::unique_ptr<Adapter> quiet_reports()
 {
     auto a = adapter(2);
@@ -125,8 +111,6 @@ std::unique_ptr<Adapter> quiet_reports()
     return a;
 }
 
-/* Passes until channel 1, quiet with its report settled, has a step's
- * diagnostics item out, channel 0's report settled too */
 void to_step_item_out(Adapter& a)
 {
     const ecuio_engine_channel& ch = a.e.chans[1];
@@ -141,8 +125,6 @@ void to_step_item_out(Adapter& a)
     ASSERT_NE(a.e.chans[0].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
-/* Channel 1's 03 as answered at its read, which went quiet after: an
- * emissions module, so a clear may go */
 void answered_03(Adapter& a)
 {
     ecuio_engine_channel& ch = a.e.chans[1];
@@ -153,7 +135,6 @@ void answered_03(Adapter& a)
     }
 }
 
-/* A positive answer to the diagnostics item q, padded to six bytes */
 Bytes diag_answer(const ecuio_request& q)
 {
     Bytes r(q.bytes, q.bytes + q.len);
@@ -162,7 +143,6 @@ Bytes diag_answer(const ecuio_request& q)
     return r;
 }
 
-/* Channel 1's requests from its nth on */
 std::vector<Bytes> asked_after(const Adapter& a, size_t n)
 {
     std::vector<Bytes> out;
@@ -173,7 +153,6 @@ std::vector<Bytes> asked_after(const Adapter& a, size_t n)
     }
     return out;
 }
-
 } // namespace
 
 TEST(RequestQuietTest,

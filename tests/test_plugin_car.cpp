@@ -1,10 +1,3 @@
-// File/layer: tests/test_plugin_car.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginTest (test_signals)
-//
-// The made-up whole car, plugins/example-car (ADR-0065 section 10): 18
-// modules on made-up addresses, read whole with no car. Its package as it
-// is on disk, its set, its gauges and its written copy, and the simulated
-// ECU answering every module of it at once.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -24,13 +17,11 @@
 #include "test_paths.h"
 
 namespace {
-
 constexpr uint32_t kModules = 18;
 const char* const kIds[kModules] = {
     "pcm",  "tcm",  "abs", "eps", "bcm",  "ipc",  "hvac", "srs",   "gw",
     "tpms", "sccm", "ddm", "pdm", "seat", "park", "cam",  "radar", "audio"};
 
-/* The package's files as they are on disk, LF or CRLF */
 struct Car {
     std::map<std::string, std::string> files;
 
@@ -86,11 +77,8 @@ Plugin load(Car& car)
         << ecuio_last_error_detail();
     return Plugin(p);
 }
-
 } // namespace
 
-// A format 3 file that needs one of the car's keys, merged after the car,
-// leaves the 18 modules named by the car (the earliest part that names one)
 TEST(PluginTest, TheMadeUpCarKeepsItsNamesThroughAMerge)
 {
     static const char kNeeding[] =

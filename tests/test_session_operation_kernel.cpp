@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using kernel_test::Kernel;
 
@@ -316,5 +315,4 @@ TEST(SessionOperationTest, AKernelReadKeepsToItsLinkItsQuietAndItsStarts)
 {
     CASE_ROWS_RUN(kernel_read);
 }
-
 } // namespace

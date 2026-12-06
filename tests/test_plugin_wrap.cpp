@@ -1,5 +1,3 @@
-// File/layer: tests/test_plugin_wrap.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginWrapTest (test_signals)
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -23,10 +21,6 @@
 
 using namespace plugin_wrap_test;
 
-// The bytes of a wrap are a function of the input alone, the same on
-// every run and platform: this text is what every build must write.
-// The input has CRLF line ends, a tab, UTF-8 beyond ASCII, an escape
-// and numbers of each kind the writer tells apart.
 TEST(PluginWrapTest, AWrapsBytesAreTheSameEverywhere)
 {
     const std::string in =
@@ -111,13 +105,10 @@ TEST(PluginWrapTest, AWrapsBytesAreTheSameEverywhere)
     };
 
     const std::string text = ok(wrap(in));
-    /* The first 32 hex digits of the SHA-256 of the bytes given, pinned
-     * so a build that hashes anything else differs */
     EXPECT_EQ(text, with("06e18defa83820f32c3918d85cb9e3d0"));
     EXPECT_EQ(ok(wrap(in)), text) << "a second wrap gives the same bytes";
     EXPECT_FALSE(has(text, "\r"));
 
-    /* The same file with LF line ends: only its hash differs */
     std::string lf = in;
     lf.erase(std::remove(lf.begin(), lf.end(), '\r'), lf.end());
     EXPECT_EQ(ok(wrap(lf)),
@@ -125,8 +116,6 @@ TEST(PluginWrapTest, AWrapsBytesAreTheSameEverywhere)
     EXPECT_NE(ok(wrap(lf)), text);
 }
 
-// A lineage is the start of the SHA-256 of the bytes wrapped; the loader
-// takes one of 32 lower-case hex digits and refuses any other
 TEST(PluginWrapTest, ALineageIsTheStartOfTheWrappedFilesHash)
 {
     const std::string a = file_a();
@@ -136,7 +125,6 @@ TEST(PluginWrapTest, ALineageIsTheStartOfTheWrappedFilesHash)
         ecuio_sha256::hex_of(a.data(), a.size()).substr(0, 32);
     EXPECT_EQ(lineage_of(p.get()), want);
     EXPECT_EQ(want.size(), size_t{ECUIO_PLUGIN_LINEAGE_LEN});
-    /* The options change the plugin, never where it comes from */
     ecuio_plugin_wrap_options_t o = options();
     o.id = "other";
     Plugin named = load(ok(wrap(a, &o)));
@@ -144,7 +132,6 @@ TEST(PluginWrapTest, ALineageIsTheStartOfTheWrappedFilesHash)
     Plugin other = load(ok(wrap(file_b())));
     EXPECT_NE(lineage_of(other.get()), want);
 
-    /* A manifest with none */
     const std::string hand =
         packed(kPcm, R"({"id": "base", "files": ["a.json"]})",
                "\"a.json\": " + data(sig("oil", "F40D", "pcm")));
@@ -199,20 +186,16 @@ TEST(PluginWrapTest, ALineageIsTheStartOfTheWrappedFilesHash)
         has(lineage_refusal("7"), "\"lineage\" is a number, not a string"));
 }
 
-// Each refusal says why, and gives no text
 TEST(PluginWrapTest, EveryRefusalSaysWhy)
 {
     const std::string a = file_a();
     const std::string one = ok(wrap(a));
 
-    /* The file, in the signal-file loader's words and the file's lines */
     EXPECT_EQ(refused(wrap("{\"havne_signals\": 1,\n \"name\": 7}")),
               "line 2, column 10: \"name\" is a number, not a string");
     EXPECT_FALSE(refused(wrap("")).empty());
     EXPECT_EQ(refused(put(one, "v", "{\"havne_signals\": 1,\n \"name\": 7}")),
               "line 2, column 10: \"name\" is a number, not a string");
-    /* A declared session needs format 3's publisher block, which neither
-     * call writes */
     const std::string declared =
         R"({"havne_signals":1,"name":"S","source":{"name":"t"},)"
         R"("ecus":[{"id":"tcm","rx":"7E9","session":"extended"}],"signals":[)"
@@ -225,7 +208,6 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
         "\"havne_plugin\": 3";
     EXPECT_EQ(refused(wrap(declared)), session_words);
     EXPECT_EQ(refused(put(one, "v", declared)), session_words);
-    /* A packed plugin given as the file, and a file as the plugin */
     EXPECT_TRUE(has(refused(wrap(one)), "a signal file starts with "
                                         "\"havne_signals\""));
     EXPECT_EQ(refused(put(a, "v", a)),
@@ -235,7 +217,6 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
               "line 1, column 1: a plugin's manifest starts with "
               "\"havne_plugin\"");
 
-    /* The options */
     ecuio_plugin_wrap_options_t o = options();
     o.struct_size = sizeof o - 1;
     EXPECT_EQ(refused(wrap(a, &o)),
@@ -275,11 +256,10 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
         EXPECT_EQ(refused(put(one, bad, file_b())), why) << bad;
     }
     o = options();
-    o.id = "abcdefghijabcdefghijabcdefghija"; /* 31: the most */
-    o.variant = "abcdefghijabcdefghijabcd";   /* 24: the most */
+    o.id = "abcdefghijabcdefghijabcdefghija";
+    o.variant = "abcdefghijabcdefghijabcd";
     EXPECT_FALSE(ok(wrap(a, &o)).empty());
 
-    /* The match: years only with codes, and the loader's rules for both */
     for (int which = 0; which < 2; ++which) {
         o = options();
         o.years[which] = 2020;
@@ -306,7 +286,6 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
         EXPECT_FALSE(has(why, "line ")) << "no place in a text never seen";
     }
 
-    /* A drop: a variant the plugin lacks, and its only one */
     const std::string two = ok(put(one, "track", file_b()));
     EXPECT_EQ(refused(drop(two, "wet")), "the plugin has no variant 'wet'");
     EXPECT_EQ(refused(drop(one, "base")),
@@ -314,7 +293,6 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
               "one");
     EXPECT_EQ(refused(drop(one, "wet")), "the plugin has no variant 'wet'");
 
-    /* A version with no minor left */
     const std::string top = packed(
         kPcm,
         R"({"id": "base", "files": ["a.json"]}, {"id": "v", "files": ["a.json"]})",
@@ -333,13 +311,10 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
     EXPECT_STREQ(info_of(last.get()).version, "1.65535.0");
 }
 
-// A put the plugin can't hold is refused in the loader's words, with no
-// place, and says the file can be a plugin of its own when it can
 TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
 {
     const std::string advice = "; the file can be a plugin of its own";
 
-    /* One ECU past what a session reads */
     std::string ecus;
     std::string signals;
     for (unsigned i = 1; i <= ECUIO_MAX_CHANNELS; ++i) {
@@ -362,7 +337,6 @@ TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
                     "base's counted" +
                         advice);
 
-    /* Two ID widths */
     const std::string wide =
         refused(put(ok(wrap(file_a())), "v",
                     file("V", "S", R"({"id": "wide", "rx": "18DAF110"})",
@@ -371,7 +345,6 @@ TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
     EXPECT_TRUE(has(wide, advice)) << wide;
     EXPECT_FALSE(has(wide, "line ")) << wide;
 
-    /* One variant more than a plugin holds */
     std::string many = ok(wrap(file_a()));
     for (int i = 1; i < 32; ++i) {
         many = ok(put(many, ("v" + std::to_string(i)).c_str(), file_b()));
@@ -381,11 +354,8 @@ TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
     EXPECT_EQ(info_of(m.get()).variant_count, 32u);
     EXPECT_EQ(refused(put(many, "v32", file_b())),
               "\"variants\" lists more than 32" + advice);
-    /* Replacing one of the 32 still fits */
     EXPECT_FALSE(ok(put(many, "v31", file_a())).empty());
 
-    /* A file that a wrap refuses too gets no such advice: written out,
-     * two spaces a level, its one signal is past a set's bytes */
     std::string padding = "[[[[[[[[[[[[[[[[[[[[[";
     for (int i = 0; i < 150000; ++i) {
         padding += i == 0 ? "1" : ",1";
@@ -405,8 +375,6 @@ TEST(PluginWrapTest, APutThePluginCantHoldSuggestsAPluginOfItsOwn)
     EXPECT_FALSE(has(into, advice)) << into;
 }
 
-// NULLs are refused before anything is read, the inputs' bounds are the
-// loaders', and a refusal leaves no text
 TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
 {
     const std::string a = file_a();
@@ -423,7 +391,6 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     EXPECT_EQ(out, nullptr);
     EXPECT_EQ(length, 0u);
     EXPECT_STREQ(ecuio_last_error_detail(), "");
-    /* No bytes at all is a file refused, not a NULL */
     out = reinterpret_cast<char*>(1);
     EXPECT_EQ(ecuio_plugin_wrap(nullptr, 0, nullptr, &out, nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -456,7 +423,6 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
                                         &length),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* A length is optional; the text ends in a NUL either way */
     out = nullptr;
     ASSERT_EQ(ecuio_plugin_wrap(a.data(), a.size(), nullptr, &out, nullptr),
               ECUIO_OK);
@@ -465,7 +431,6 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     ecuio_plugin_text_free(out);
     ecuio_plugin_text_free(nullptr);
 
-    /* A signal file one byte past its bound, padded with spaces */
     std::string big = a;
     big.append(ECUIO_SIGNAL_FILE_MAX_BYTES + 1 - big.size(), ' ');
     EXPECT_FALSE(refused(wrap(big)).empty());
@@ -473,7 +438,6 @@ TEST(PluginWrapTest, TheCallsRefuseNullsAndInputsPastTheirBounds)
     big.pop_back();
     EXPECT_EQ(ok(wrap(big)).size(), one.size()) << "at the bound it is taken";
 
-    /* A packed plugin one byte past its bound */
     std::string huge = one;
     huge.append(ECUIO_PLUGIN_PACKAGE_MAX + 1 - huge.size(), ' ');
     EXPECT_TRUE(has(refused(put(huge, "v", a)), "the plugin, "));

@@ -1,12 +1,7 @@
-// File/layer: tests/test_plugin_variants.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginTest (test_signals)
 
 #include "test_plugin_support.h"
 
 namespace {
-
-/* A fixture file's refusal against plugin p: INVALID_ARGUMENT, the count
- * untouched, and the detail */
 std::string values_refusal(const ecuio_plugin_t* p, const std::string& json)
 {
     uint32_t count = 77;
@@ -17,7 +12,6 @@ std::string values_refusal(const ecuio_plugin_t* p, const std::string& json)
     EXPECT_EQ(count, 77u) << "the count is untouched on a refusal";
     return ecuio_last_error_detail();
 }
-
 } // namespace
 
 TEST(PluginTest, EveryFixtureRefusalSaysWhy)
@@ -44,7 +38,6 @@ TEST(PluginTest, EveryFixtureRefusalSaysWhy)
          "unknown key 'at'"},
         {head + R"([{"variant": "my2020", "signal": "oil_temp", "value": 1}]})",
          "no variant 'my2020'"},
-        /* The words name it, and it's still a refusal, not memory */
         {head +
              R"([{"variant": "out of memory", "signal": "oil_temp", "value": 1}]})",
          "no variant 'out of memory'"},
@@ -65,7 +58,6 @@ TEST(PluginTest, EveryFixtureRefusalSaysWhy)
             << c.json << "\n  said: " << why;
         EXPECT_EQ(why.find('\n'), std::string::npos) << why;
     }
-    /* The same signal key in two variants is two fixtures */
     const std::string both =
         head + R"([{"variant": "base", "signal": "gear", "value": 1},)"
                R"( {"variant": "my2019", "signal": "gear", "value": 1}]})";
@@ -76,7 +68,6 @@ TEST(PluginTest, EveryFixtureRefusalSaysWhy)
         << ecuio_last_error_detail();
     EXPECT_EQ(count, 2u);
 
-    /* A text signal is refused as a computed one is */
     Plugin text(load_packed(packed(
         kHead,
         R"({"havne_signals": 1, "signals": [{"key": "part", "name": "Part",)"
@@ -100,8 +91,6 @@ TEST(PluginTest, EveryFixtureRefusalSaysWhy)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-// A name a variant's signal file can't make a profile name from is
-// refused at the manifest, where it stands
 TEST(PluginTest, ANameThatMakesNoProfileIsRefused)
 {
     for (const std::string& name : {std::string("!!!"), std::string(60, 'a')}) {
@@ -116,14 +105,8 @@ TEST(PluginTest, ANameThatMakesNoProfileIsRefused)
     }
 }
 
-// A variant's files together hold a car's signals (ADR-0065 section 6):
-// each data file keeps a data file's bound, the merged list a set's, each
-// ECU its module's requests, and the variant's one signal file reads back
-// only as a set's written copy
 TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
 {
-    /* n signals keyed <prefix><i>, each a DID of its own from first on,
-     * asked of ECU e<ecu> */
     const auto file = [](const char* prefix, unsigned ecu, unsigned n,
                          unsigned first = 0x1000) {
         std::string s = R"({"havne_signals": 1, "signals": [)";
@@ -137,8 +120,6 @@ TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
         }
         return s + "]}";
     };
-    /* A package of the given files, f0.json on, one variant of them all,
-     * with an ECU for each */
     const auto package = [](const std::vector<std::string>& files) {
         std::string ecus;
         std::string names;
@@ -167,7 +148,6 @@ TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
     static_assert(ECUIO_SIGNAL_FILE_MAX_SIGNALS == ECUIO_MODULE_MAX_REQUESTS,
                   "a full data file asks one module its most");
 
-    /* Two full files on two ECUs: twice a data file's signals */
     ecuio_status_t s = ECUIO_ERR_INVALID_ARGUMENT;
     Plugin two =
         load_packed(package({file("a", 0, most), file("b", 1, most)}), &s);
@@ -199,8 +179,6 @@ TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
               0);
     ecuio_signal_file_free(back);
 
-    /* One data file a signal past its own bound, on two ECUs so no
-     * module is past its most: refused in the file, by its bound */
     std::string long_file = file("a", 0, most);
     long_file.insert(
         long_file.size() - 2,
@@ -218,18 +196,15 @@ TEST(PluginTest, AVariantHoldsMoreSignalsThanOneFileMay)
     EXPECT_GT(column, list) << "in the first file's list: " << why;
     EXPECT_LE(column, list + 13) << "at the list's start: " << why;
 
-    /* Two files asking one ECU more than its most between them */
     why = packed_refusal(package(
         {file("a", 0, most), file("b", 0, 1, 0x1000 + most), file("c", 2, 1)}));
     EXPECT_NE(why.find("the signals ask ecu 'e0' more than 1024 requests"),
               std::string::npos)
         << why;
-    /* The same DIDs asked again cost no request: within the most */
     Plugin shared =
         load_packed(package({file("a", 0, most), file("b", 0, most)}), &s);
     EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
 
-    /* A set's most signals, and a file's worth more */
     const unsigned files_most =
         ECUIO_SIGNAL_SET_MAX_SIGNALS / ECUIO_SIGNAL_FILE_MAX_SIGNALS;
     std::vector<std::string> car;

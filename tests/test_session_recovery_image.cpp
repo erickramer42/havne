@@ -17,7 +17,6 @@
 #include <string>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 namespace fs = std::filesystem;
@@ -40,7 +39,6 @@ void rewrite_on_claim()
 {
     std::ofstream(g_claimed_path, std::ios::binary) << g_claimed_text;
 }
-
 } // namespace
 
 TEST(SessionRecoveryTest, ARecoveryNamesTheImageItWritesBack)

@@ -1,16 +1,12 @@
-// File/layer: tests/test_vcan_requests_close.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanFaultTest, SocketCanRequestTest (test_vcan)
 
 #include "test_vcan_requests_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* The ECU's replies a session delivered, in order */
 struct Delivered {
     std::mutex mutex;
     std::vector<std::vector<uint8_t>> replies;
-    size_t unflagged = 0; /* replies without ECUIO_FRAME_FLAG_REASSEMBLED */
+    size_t unflagged = 0;
     size_t size()
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -30,27 +26,22 @@ void on_reply(const ecuio_frame_t* f, void* user_data)
     d->unflagged += (f->flags & ECUIO_FRAME_FLAG_REASSEMBLED) == 0;
 }
 
-/* What a session against the recording's ECU came to */
 struct FaultRun {
-    std::vector<std::vector<uint8_t>> whole;     /* the ECU's, in order */
-    std::vector<std::vector<uint8_t>> delivered; /* the session's */
-    size_t unflagged = 0; /* of them, not flagged reassembled */
+    std::vector<std::vector<uint8_t>> whole;
+    std::vector<std::vector<uint8_t>> delivered;
+    size_t unflagged = 0;
     std::set<uint8_t> refused;
     std::set<uint8_t> answered;
     unsigned silent = 0, late = 0, bad_sequence = 0, stalled = 0;
-    unsigned segmented = 0; /* segmented replies sent whole */
+    unsigned segmented = 0;
     unsigned bad_flow_controls = 0, unflowed = 0;
     ecuio_channel_support_t support{};
     int32_t error = -1;
 };
 
-/* Requests through the recording's ECU, the test car's engine start
- * playing at its own pace */
 class SocketCanFaultTest : public SocketCanRequestTest
 {
 protected:
-    /* Segmented replies sent whole before a run ends: each one is a
-     * pack answered */
     static constexpr unsigned kSegmented = 100;
 
     void SetUp() override
@@ -71,9 +62,6 @@ protected:
         }
     }
 
-    /* A session until the probe's walk ends and kSegmented segmented
-     * replies went out whole; then the ECU stops and the session takes
-     * what's on the bus */
     void run(vcan_bus::RecordingEcu::Faults faults, FaultRun* out)
     {
         using Fate = vcan_bus::RecordingEcu::Fate;
@@ -100,7 +88,7 @@ protected:
         out->whole = ecu.whole();
         EXPECT_TRUE(
             wait_for([&] { return d.size() >= out->whole.size(); }, 1000ms));
-        std::this_thread::sleep_for(50ms); /* nothing more comes */
+        std::this_thread::sleep_for(50ms);
         {
             std::lock_guard<std::mutex> lock(d.mutex);
             out->delivered = d.replies;
@@ -123,13 +111,6 @@ protected:
             ECUIO_OK);
     }
 
-    /* What holds under every fault: the session delivered each reply the
-     * bus carried whole, in order, flagged reassembled, and nothing else;
-     * the walk read the
-     * car's bitmaps; the rotation kept each PID the recording holds and
-     * no other (the bitmaps' and the refusals' left), each was answered,
-     * and packing held;
-     * core's Flow Control was ISO 15765-4's; the link is healthy */
     void expect_in_step(const FaultRun& r)
     {
         EXPECT_EQ(r.delivered.size(), r.whole.size());
@@ -152,14 +133,10 @@ protected:
     }
 
     std::vector<vcan_bus::Message> recording_;
-    std::set<uint8_t> recorded_; /* its PIDs, the bitmaps aside */
+    std::set<uint8_t> recorded_;
 };
-
 } // namespace
 
-/* No reply, and a reply after the engine's wait: the request times out
- * and the next goes out; the late reply is delivered but answers
- * nothing, so a late refusal drops no PID */
 TEST_F(SocketCanFaultTest, SilenceAndLateRepliesLeaveTheSessionInStep)
 {
     FaultRun clean;
@@ -178,10 +155,6 @@ TEST_F(SocketCanFaultTest, SilenceAndLateRepliesLeaveTheSessionInStep)
     EXPECT_GE(r.late, kSegmented / 8);
 }
 
-/* An ECU gone quiet is VEHICLE_TIMEOUT, on which the worker judges a
- * link term at once, on the kernel's clock its frames count on, and a set
- * attached meanwhile at its next pass; the ECU's return ends it (ADR-0063
- * step 6) */
 TEST_F(SocketCanRequestTest, AQuietEcuFiresALinkTermAndItsReturnEndsIt)
 {
     struct Events {
@@ -193,8 +166,6 @@ TEST_F(SocketCanRequestTest, AQuietEcuFiresALinkTermAndItsReturnEndsIt)
             std::lock_guard<std::mutex> lock(self->m);
             self->all.insert(self->all.end(), e, e + n);
         }
-        /* An event into state with code, flagged LINK; of that attach's
-         * set when generation isn't 0 */
         bool has(uint32_t state, int32_t code, uint32_t generation = 0)
         {
             std::lock_guard<std::mutex> lock(m);
@@ -232,7 +203,6 @@ TEST_F(SocketCanRequestTest, AQuietEcuFiresALinkTermAndItsReturnEndsIt)
         [&] { return ev.has(ECUIO_CONDITION_ON, ECUIO_ERR_VEHICLE_TIMEOUT); },
         5000ms))
         << "no link event for the quiet ECU";
-    /* A set attached during the quiet, with no frame to take it */
     ASSERT_NO_FATAL_FAILURE(attach_quiet());
     ASSERT_TRUE(wait_for(
         [&] {
@@ -251,24 +221,16 @@ TEST_F(SocketCanRequestTest, AQuietEcuFiresALinkTermAndItsReturnEndsIt)
 }
 
 namespace {
-
-/* The engine ECU on a raw socket, for the close's cases (ADR-0060): 10 03
- * entered, 10 01 left, 3E 00 and D200 answered at once, until hold()
- * keeps the next D200's answer: sent late after the request, as a First
- * Frame late and its Consecutive Frame on the tester's Flow Control
- * (late_segmented), never sent (silent), or never sent with a 7F 22 78
- * every 40 ms in its place (pending). Each time is the ECU thread's
- * steady_clock. */
 class HoldingEcu
 {
 public:
     enum class Hold { none, late, late_segmented, silent, pending };
     using Clock = std::chrono::steady_clock;
     struct Seen {
-        unsigned reads = 0;           /* D200 answered */
-        Clock::time_point held_at{};  /* the held D200 arrived */
-        Clock::time_point reply_at{}; /* its late answer's last frame */
-        Clock::time_point left_at{};  /* the first 10 01 after the hold */
+        unsigned reads = 0;
+        Clock::time_point held_at{};
+        Clock::time_point reply_at{};
+        Clock::time_point left_at{};
     };
 
     HoldingEcu() : raw_(vcan_bus::open_raw()), stop_(::eventfd(0, EFD_CLOEXEC))
@@ -294,7 +256,6 @@ public:
         hold_ = how;
         late_ = late;
     }
-    /* Waits up to limit for the held D200 */
     bool held(std::chrono::milliseconds limit)
     {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -318,7 +279,6 @@ private:
         std::copy(bytes.begin(), bytes.end(), f.data + 1);
         (void)!::write(raw_.get(), &f, sizeof f);
     }
-    /* One frame as given, PCI included */
     void send_frame(std::initializer_list<uint8_t> bytes)
     {
         can_frame f{};
@@ -329,7 +289,6 @@ private:
         (void)!::write(raw_.get(), &f, sizeof f);
     }
 
-    /* The tester's Flow Control: the held answer's Consecutive Frame */
     void flow_control(Clock::time_point now)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -369,8 +328,6 @@ private:
         }
     }
 
-    /* Sends the held answer's next step once it's due; the wait until
-     * the step after, -1 for none */
     int timed(Clock::time_point now)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -443,8 +400,6 @@ private:
     std::thread thread_;
 };
 
-/* What a close over a held D200 came to: the ECU's times, when the close
- * was asked and returned, and D200's reply timing after the close */
 struct CloseRun {
     HoldingEcu::Seen seen;
     HoldingEcu::Clock::time_point asked{};
@@ -452,8 +407,6 @@ struct CloseRun {
     ecuio_request_timing_t d200{};
 };
 
-/* A session reading D200 in the extended session; its next D200 held as
- * how says, and the close asked once that read is out */
 void close_over_a_held_read(HoldingEcu::Hold how,
                             std::chrono::milliseconds late, CloseRun* out)
 {
@@ -488,20 +441,13 @@ void close_over_a_held_read(HoldingEcu::Hold how,
         }
     }
 }
-
 } // namespace
 
-/* ADR-0060's close over a request still out: the module answering it
- * hears 10 01 after its answer, never before, so it isn't left in the
- * extended session to wait out S3; a segmented answer gets its Flow
- * Control at the close and ends before 10 01 too */
 TEST_F(SocketCanRequestTest, TheCloseWaitsForTheReplyStillOutBefore1001)
 {
     for (const HoldingEcu::Hold how :
          {HoldingEcu::Hold::late, HoldingEcu::Hold::late_segmented}) {
         SCOPED_TRACE(how == HoldingEcu::Hold::late ? "single" : "segmented");
-        /* a close asked after the answer went out (a loaded test thread
-         * missed its 40 ms) proves nothing: run again, three runs at most */
         CloseRun r;
         for (int run = 0; run < 3; ++run) {
             r = CloseRun{};
@@ -520,17 +466,12 @@ TEST_F(SocketCanRequestTest, TheCloseWaitsForTheReplyStillOutBefore1001)
             << "10 01 went out before the answer to the request still out";
         EXPECT_LT(r.seen.left_at - r.seen.reply_at, 100ms)
             << "the close waited on past the answer";
-        /* the final timing, published after the close: each D200 the ECU
-         * answered at once, and the held one, answered or timed out */
         EXPECT_EQ(r.d200.answered + r.d200.timeouts, r.seen.reads + 1)
             << "the held answer never reached the engine at the close";
         EXPECT_LT(r.closed - r.asked, 1000ms);
     }
 }
 
-/* An answer that never comes, the module silent or answering 78 on and
- * on, holds the close for the request's wait and no longer: 10 01 goes
- * out within the engine's wait (100 ms) of the close */
 TEST_F(SocketCanRequestTest, AnAnswerThatNeverComesHoldsTheCloseToItsBound)
 {
     for (const HoldingEcu::Hold how :

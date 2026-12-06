@@ -1,14 +1,9 @@
-// File/layer: tests/test_health_recording.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: HealthTest (test_core)
 
 #include "case_rows.h"
 #include "test_health_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* A uds-generic recording whose set declares a module at 0x7B8: its
- * stored codes, and the same reply from 0x7B9, which nothing declares */
 void module_recording(const Folder& f)
 {
     f.write("rec/events.log",
@@ -27,7 +22,6 @@ void module_recording(const Folder& f)
                 row(2000000, 0x7E8, kWhole, {0x62, 0x1E, 0x1C, 0x12}));
 }
 
-/* A reply ID neither diagnostic nor declared is still no module */
 TEST(HealthTest, AnIdTheSetDoesntDeclareIsStillNoModule)
 {
     Folder f;
@@ -40,9 +34,6 @@ TEST(HealthTest, AnIdTheSetDoesntDeclareIsStillNoModule)
     }
 }
 
-/* The range: up to 5 s the first readiness reply (the MIL on); from 8.5 s
- * only the later one, every other kind not recorded, and no value in
- * force from the range's start */
 TEST(HealthTest, ARangeTakesTheRepliesThatEndInIt)
 {
     Folder f;
@@ -73,8 +64,6 @@ TEST(HealthTest, ARangeTakesTheRepliesThatEndInIt)
               std::string::npos);
     EXPECT_NE(late.bytes.find("No VIN was read."), std::string::npos);
 
-    /* A range that starts after the recording ends is refused; one that
-     * starts at its end is its last moment */
     const Reported past(f, f.utf8("rec"), ECUIO_HEALTH_JSON, 500000000, 0);
     EXPECT_EQ(past.status, ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(past.detail,
@@ -84,8 +73,6 @@ TEST(HealthTest, ARangeTakesTheRepliesThatEndInIt)
     EXPECT_EQ(at_end.status, ECUIO_OK) << at_end.detail;
 }
 
-/* A recording of values alone (no frames.csv): the key values, no ECU,
- * and why */
 TEST(HealthTest, ARecordingOfValuesAloneSaysItHasNoFrames)
 {
     Folder f;
@@ -103,7 +90,6 @@ TEST(HealthTest, ARecordingOfValuesAloneSaysItHasNoFrames)
               std::string::npos)
         << text.bytes;
 
-    /* Neither frames nor values: refused, as the folder export refuses */
     f.write("empty/events.log", "ecuio session recording, format 2 "
                                 "(ADR-0049)\n\n");
     const Reported none(f, f.utf8("empty"), ECUIO_HEALTH_JSON);
@@ -113,7 +99,6 @@ TEST(HealthTest, ARecordingOfValuesAloneSaysItHasNoFrames)
     EXPECT_FALSE(
         partial_left(f.path, fs::u8path(none.out).filename().u8string()));
 
-    /* A row the reader refuses, by its line */
     f.write("bad/frames.csv", "host_us,timestamp_us,id,flags,data\n" +
                                   row(2000, 0x7E8, kWhole, {0x43, 0x00}) +
                                   row(1000, 0x7E8, kWhole, {0x43, 0x00}));
@@ -124,9 +109,6 @@ TEST(HealthTest, ARecordingOfValuesAloneSaysItHasNoFrames)
     EXPECT_TRUE(bad.bytes.empty());
 }
 
-/* An identification reply before the range still has its value
- * searched for: a number signal in the range that reads it (an ECU's
- * serial as a number) fails the report */
 TEST(HealthTest, AnIdentityReplyOutsideTheRangeIsStillChecked)
 {
     Folder f;
@@ -159,7 +141,7 @@ CASE_ROW(since_cleared, a_since_cleared_value_no_ecu_takes_is_a_key_value,
          no_fixture)
 {
     Car car;
-    car.diag.rx_id = 0x7E9; /* the value's 0x7E8 is no listed ECU's */
+    car.diag.rx_id = 0x7E9;
     ecuio_health_report_t r{};
     const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON, &r));
     EXPECT_TRUE(
@@ -222,8 +204,6 @@ TEST(HealthTest, ASinceClearedValueNoEcuTakesIsAKeyValue)
     CASE_ROWS_RUN(since_cleared);
 }
 
-/* The JSON is UTF-8 whatever bytes its source held: valid sequences as
- * they are, a byte no sequence holds as U+FFFD */
 TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
 {
     Car car;
@@ -241,9 +221,6 @@ TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
         << json;
 }
 
-/* An enumeration's value that isn't a raw value a table holds (negative,
- * a fraction, past UINT32_MAX) is written as its number, with no label.
- * UINT32_MAX itself is the last that is, and 2^32 the first past it */
 TEST(HealthTest, AnEnumerationValueNoTableHoldsHasNoLabel)
 {
     Car car;
@@ -295,8 +272,6 @@ TEST(HealthTest, AnEnumerationValueNoTableHoldsHasNoLabel)
               "Top of the table");
 }
 
-/* A report that isn't written counts nothing written; a failed check
- * keeps its class */
 TEST(HealthTest, AReportNotWrittenCountsNothing)
 {
     Folder f;
@@ -308,7 +283,7 @@ TEST(HealthTest, AReportNotWrittenCountsNothing)
     o.format = ECUIO_HEALTH_JSON;
     const std::string folder = f.utf8("rec");
     o.folder_utf8 = folder.c_str();
-    o.out_path_utf8 = first.out.c_str(); /* exists */
+    o.out_path_utf8 = first.out.c_str();
     ecuio_health_report_t r{};
     EXPECT_EQ(ecuio_health_export(&o, &r), ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
@@ -320,7 +295,6 @@ TEST(HealthTest, AReportNotWrittenCountsNothing)
     EXPECT_EQ(r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
     EXPECT_EQ(r.flags, 0u);
 
-    /* An ECU serial read as a number signal fails the check */
     Folder g;
     car_recording(g);
     std::string frames = read_file(g.path / "rec" / "frames.csv");
@@ -338,5 +312,4 @@ TEST(HealthTest, AReportNotWrittenCountsNothing)
     EXPECT_EQ(failed.r.values, 0u);
     EXPECT_EQ(failed.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
 }
-
 } // namespace

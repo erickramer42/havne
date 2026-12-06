@@ -1,5 +1,3 @@
-// File/layer: tests/test_condition_session_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_condition_session*.cpp (test_core)
 
 #pragma once
 
@@ -30,11 +28,9 @@
 #include <thread>
 #include <vector>
 
-/* test_core.cpp's: operator new's calls on this thread */
 unsigned long news_on_this_thread();
 
 namespace {
-
 namespace fs = std::filesystem;
 constexpr uint64_t kSecond = 1000000;
 
@@ -63,8 +59,6 @@ inline std::string condition(int n, const std::string& when,
            rest + "}";
 }
 
-/* Attaches the conditions (the list's JSON) to the session; the set is
- * freed at once, since the session keeps nothing of it */
 inline ecuio_status_t attach(ecuio_session_t* s, const std::string& conditions,
                       const ecuio_signal_file_t* file = nullptr)
 {
@@ -79,8 +73,6 @@ inline ecuio_status_t attach(ecuio_session_t* s, const std::string& conditions,
     return st;
 }
 
-/* One obd2 reply on 0x7E8 at a session time, dispatched as the worker
- * would: a PID and its data bytes */
 inline void reply(ecuio_session_t* s, double seconds, uint8_t pid, uint8_t a,
            int b = -1)
 {
@@ -99,7 +91,6 @@ inline void reply(ecuio_session_t* s, double seconds, uint8_t pid, uint8_t a,
     ecuio_session_dispatch_callbacks(s, &f);
 }
 
-/* Engine speed, PID 0C: a quarter of a turn a count */
 inline void engine_speed(ecuio_session_t* s, double seconds, unsigned turns)
 {
     const unsigned raw = turns * 4;
@@ -107,7 +98,6 @@ inline void engine_speed(ecuio_session_t* s, double seconds, unsigned turns)
           static_cast<int>(raw & 0xFF));
 }
 
-/* What the callbacks saw, in the order they were called */
 struct Seen {
     std::mutex m;
     std::vector<std::string> lines;
@@ -130,9 +120,6 @@ struct Seen {
     }
 };
 
-/* "<time> g<generation> c<condition> on|off [stale] [fired] [link]
- * t<term> v<value> [k<code>]": link for ECUIO_CONDITION_LINK, the code
- * where it isn't 0 */
 inline std::string event_text(const ecuio_condition_event_t& e)
 {
     char line[160];
@@ -175,15 +162,12 @@ inline void on_frame(const ecuio_frame_t* frame, void* user)
                                   std::to_string(frame->timestamp_us));
 }
 
-/* const: reading the states needs no session it may change */
 inline std::vector<ecuio_condition_state_t> states_of(const ecuio_session_t* s)
 {
     uint32_t count = 99;
     EXPECT_EQ(ecuio_session_get_condition_states(s, nullptr, 0, &count),
               ECUIO_OK);
     std::vector<ecuio_condition_state_t> out(count);
-    /* Into room that holds something else, so a field core leaves
-     * unwritten shows */
     if (count > 0) {
         std::memset(out.data(), 0xA5, count * sizeof out[0]);
     }
@@ -198,7 +182,6 @@ inline std::vector<ecuio_condition_state_t> states_of(const ecuio_session_t* s)
     return out;
 }
 
-/* A scratch folder of the case's own, removed at the end */
 struct Root {
     fs::path path;
     Root()
@@ -220,7 +203,6 @@ struct Root {
     std::string utf8() const { return path.generic_u8string(); }
 };
 
-/* A recorder under root, its folder in *folder */
 inline ecuio_recorder_t* open_recorder(const Root& root, std::string* folder)
 {
     ecuio_record_options_t o{};
@@ -238,5 +220,4 @@ inline ecuio_recorder_t* open_recorder(const Root& root, std::string* folder)
     }
     return recorder;
 }
-
 } // namespace

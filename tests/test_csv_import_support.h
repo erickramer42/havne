@@ -1,5 +1,3 @@
-// File/layer: tests/test_csv_import_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_csv_import*.cpp (test_core)
 
 #pragma once
 
@@ -28,9 +26,6 @@ namespace fs = std::filesystem;
 namespace csv = ecuio_csv_import;
 
 namespace {
-
-/* ---- in memory ---- */
-
 struct Sample {
     uint64_t us;
     size_t signal;
@@ -54,7 +49,6 @@ struct Collect {
     std::string failure() const { return "never"; }
 };
 
-/* The map parsed and the CSV run through it */
 struct Pass {
     bool ok = false;
     std::string why;
@@ -74,7 +68,6 @@ struct Pass {
     }
 };
 
-/* A map of a time column and signals, the rest of its keys in extra */
 inline std::string map_of(const std::string& time_column, const std::string& unit,
                    const std::string& signals, const std::string& extra = "")
 {
@@ -95,5 +88,4 @@ inline std::string refused(const std::string& map_json, const std::string& text)
     EXPECT_FALSE(p.why.empty());
     return p.why;
 }
-
 } // namespace

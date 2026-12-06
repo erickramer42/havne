@@ -8,14 +8,12 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 constexpr uint8_t kVisit = ECUIO_ENGINE_REASON_VISIT;
 
-/* A module with an extended session: 10 xx and 3E 00 answered, its DID */
 struct Ecu {
     std::vector<Bytes> heard;
     bool refuses = false;
@@ -65,7 +63,6 @@ void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
     *now += ECUIO_ENGINE_GAP_US;
 }
 
-/* Two modules with a DID each; channel 1 declares the extended session */
 void engine(ecuio_request_engine* e, bool allowed)
 {
     ASSERT_TRUE(ecuio_engine_init(e, 2));
@@ -115,7 +112,6 @@ CASE_ROW(closed_module,
     EXPECT_EQ(s.session_state, ECUIO_SESSION_STATE_ENTERED);
     EXPECT_EQ(s.session_idle, ECUIO_SESSION_IDLE_NONE);
 
-    /* The last signal on it stops being read: one 10 01, the module open */
     want(&e, kRange | kRead, kRange);
     declared.heard.clear();
     run(&e, &now, &other, &declared, 20);
@@ -131,7 +127,6 @@ CASE_ROW(closed_module,
     EXPECT_EQ(s.session_idle, ECUIO_SESSION_IDLE_NOT_READ);
     EXPECT_EQ(s.session_source, ECUIO_SESSION_SOURCE_NONE);
 
-    /* Read again: entered again */
     want(&e, kRange | kRead, kRange | kRead);
     declared.heard.clear();
     run(&e, &now, &other, &declared, 4);
@@ -291,8 +286,6 @@ CASE_ROW(closed_module,
     EXPECT_EQ(refusing.count({0x10, 0x03}), 1u);
 }
 
-/* A set of two modules, 7E9 declaring session, one DID on each; obd2's
- * engine PID too on 7E9 when standard */
 struct Declaring {
     ecuio_channel_decl_t channels[2] = {};
     ecuio_signal_set_t set{};
@@ -370,5 +363,4 @@ TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
 {
     CASE_ROWS_RUN(closed_module);
 }
-
 } // namespace

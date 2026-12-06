@@ -1,8 +1,3 @@
-// File/layer: tests/test_diag_visit.cpp | test_obd2, Qt-free
-// Testing: UNIT: DiagVisitTest (a read of a closed module's codes opens it
-//          in the filter kept back, one module at a time, asks its pass and
-//          closes it after, and a clear of one: request_diag_visit.h;
-//          ADR-0065 step 5)
 
 #include "case_rows.h"
 #include "module_codes_support.h"
@@ -13,20 +8,15 @@
 #include <vector>
 
 namespace {
-
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
-/* Modules driven as a worker drives them (EngineSteps), then a freed
- * filter's module opened and the visits stepped */
 struct Visits : EngineSteps {
-    uint32_t most_visiting = 0; /* the most modules visiting at once */
+    uint32_t most_visiting = 0;
 
     Visits() { fake_ecu::reset_diagnostics(); }
     ~Visits() override { fake_ecu::reset_diagnostics(); }
 
-    /* n modules reading diagnostics; reasons[c] each, budget live data's
-     * and filters the transport's */
     void make(const std::vector<uint8_t>& reasons, uint32_t budget,
               uint32_t filters)
     {
@@ -132,8 +122,6 @@ CASE_ROW(refusal_during,
             << c << ": the next visit found no filter";
     }
 }
-/* A Visits whose engine module (channel 0) reads 0 rpm, the rest the
- * fake's; module 1 read by a visit and closed again */
 void read_and_close(Visits& v, std::vector<uint8_t> reasons)
 {
     ASSERT_NO_FATAL_FAILURE(v.make(reasons, 31, 32));
@@ -153,7 +141,6 @@ void read_and_close(Visits& v, std::vector<uint8_t> reasons)
 
 CASE_ROWS(clear_module, case_rows::None);
 
-/* The 04s sent to module c from from_us on */
 size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
 {
     size_t n = 0;
@@ -163,9 +150,6 @@ size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
     return n;
 }
 
-/* A module picked between its visit's 04 and the reply holds the visit's
- * filter live from then: the clear ends CLEARED with its read after, and
- * the module stays open and asks its row, though live data had no room */
 TEST(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
 {
     Visits v;
@@ -314,5 +298,4 @@ TEST(DiagVisitTest, ARefusalDuringAVisitLeavesItsFilterToTheNextVisit)
 {
     CASE_ROWS_RUN(refusal_during);
 }
-
 } // namespace

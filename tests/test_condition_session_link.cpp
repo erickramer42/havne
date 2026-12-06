@@ -1,31 +1,20 @@
-// File/layer: tests/test_condition_session_link.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionSessionTest (test_core)
 
 #include "test_condition_session_support.h"
 
-/* ---- Link terms (ADR-0063 step 6) ---- */
-
 namespace {
-
 std::string link_term(const char* state)
 {
     return std::string(R"({"link":")") + state + R"("})";
 }
 
-/* A change of the link as link_set_state makes it: the state published,
- * then judged at a session time */
 void link_change(ecuio_session_t* s, double seconds, int32_t state)
 {
     s->last_error.store(state);
     ecuio_session_dispatch_link(s, state,
                                 static_cast<uint64_t>(seconds * 1e6 + 0.5));
 }
-
 } // namespace
 
-/* Judging link changes allocates nothing: the largest set, half its
- * terms on the link, with frames and link changes in turn and a
- * recording taking their events */
 TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
 {
     std::string all;
@@ -62,8 +51,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
     const int32_t states[] = {ECUIO_OK, ECUIO_ERR_VEHICLE_TIMEOUT, ECUIO_OK,
                               ECUIO_ERR_TRANSPORT_HARD_FAILURE,
                               ECUIO_ERR_REQUEST_FAILED};
-    /* The first frame takes the set and the recorder's held states, both
-     * before the count */
     engine_speed(s.s, 0.5, 900);
     link_change(s.s, 0.6, ECUIO_OK);
     const unsigned long before = news_on_this_thread();
@@ -81,8 +68,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
     ecuio_queue_close(q);
 }
 
-/* A deadline a link change settles goes in a recording no earlier than
- * the link line it follows, though its own time is before it */
 TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
 {
     Session s("mock://x?profile=obd2");
@@ -97,7 +82,6 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
     ecuio_recorder_t* recorder = open_recorder(root, &folder);
     ASSERT_NE(recorder, nullptr);
     ASSERT_EQ(ecuio_session_record(s.s, recorder), ECUIO_OK);
-    /* The session's clock 1 s ahead of the host's since its epoch */
     const host_clock::time_point epoch = host_clock::now();
     const uint64_t frame_us = kSecond;
     const uint64_t frame_host_us = 0;
@@ -119,7 +103,6 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
             body = true;
             continue;
         }
-        /* "<clock>  +<seconds>  <kind>  <text>" */
         const size_t at = line.find("  +");
         const size_t gap =
             at == std::string::npos ? at : line.find("  ", at + 3);

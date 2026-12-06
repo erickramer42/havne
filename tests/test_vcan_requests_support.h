@@ -1,5 +1,3 @@
-// File/layer: tests/test_vcan_requests_support.h | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: the helpers of test_vcan_requests*.cpp (test_vcan)
 
 #pragma once
 
@@ -41,13 +39,9 @@
 #include <vector>
 
 namespace {
-
 using namespace std::chrono_literals;
-
 } // namespace
 
-/* A started session on the bus, closed and destroyed when it goes; a
- * frame callback, when given, sees it from its first frame */
 class Session
 {
 public:
@@ -86,7 +80,6 @@ private:
 };
 
 namespace {
-
 using vcan_bus::wait_for;
 
 template <class Get, class T, class Done>
@@ -96,7 +89,6 @@ bool wait_report(Get get, ecuio_session_t* s, T& out, Done done,
     return wait_for([&] { return get(s, 0, &out) == ECUIO_OK && done(out); },
                     ms);
 }
-
 } // namespace
 
 class SocketCanRequestTest : public vcan_bus::RequireBus
@@ -110,7 +102,6 @@ protected:
     void TearDown() override { fake_ecu::reset_diagnostics(); }
 };
 
-/* A frame of up to 8 bytes onto the bus from a raw socket */
 inline bool put(int fd, canid_t id, const std::vector<uint8_t>& data)
 {
     can_frame f{};
@@ -121,9 +112,6 @@ inline bool put(int fd, canid_t id, const std::vector<uint8_t>& data)
 }
 
 namespace {
-
-/* The car-sized set under a name of a case's own, registered before its
- * session, which holds the set */
 struct CarProfile {
     const char* name;
     explicit CarProfile(const char* n) : name(n)
@@ -146,5 +134,4 @@ inline int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
     }
     return last;
 }
-
 } // namespace

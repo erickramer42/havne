@@ -11,7 +11,6 @@
 #include "../core/src/operation_plan.h"
 
 namespace {
-
 using conversation_test::base64;
 using conversation_test::bytes;
 using conversation_test::Folder;
@@ -102,7 +101,6 @@ void expect_the_kernel(const ecuio_plugin_t* p, const bytes& blob)
     ASSERT_EQ(length, blob.size());
     EXPECT_EQ(std::memcmp(got, blob.data(), blob.size()), 0);
 }
-
 } // namespace
 
 TEST(PluginOperationTest, AKernelReadReadsBackPackedAndFromAFolder)

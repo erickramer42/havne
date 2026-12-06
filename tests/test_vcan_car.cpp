@@ -1,12 +1,3 @@
-// File/layer: tests/test_vcan_car.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SimCarBusTest (test_vcan)
-//
-// The simulated car on the bus (ADR-0065 section 10): as many modules as
-// a set holds answering a functional request each on its own reply ID,
-// two segmented replies under way at once, a fault on one module alone,
-// one session reading the made-up whole car (plugins/example-car), a
-// module's reply timing (delay=, fc=, cf=), a busy module's 7F xx 21
-// (busy=21), and the bus's frames one at a time (bus=).
 
 #include "ecuio/core.h"
 #include "ecuio/plugin.h"
@@ -36,12 +27,10 @@
 #include "test_paths.h"
 
 namespace {
-
 using namespace std::chrono_literals;
 using vcan_bus::Fd;
 using vcan_bus::Sim;
 
-/* A started socketcan:// session, closed and destroyed when it goes */
 class Session
 {
 public:
@@ -71,7 +60,6 @@ private:
     std::string detail_;
 };
 
-/* What a session decoded, by signal ID */
 struct Values {
     std::mutex mutex;
     std::map<uint16_t, double> number;
@@ -125,7 +113,6 @@ bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
     return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
 }
 
-/* A def keyed 62 <did> on rx: one byte at byte 3, or a text from byte 3 */
 ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, bool text,
                            const char* name)
 {
@@ -143,9 +130,6 @@ ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, bool text,
     return d;
 }
 
-/* n modules (request 0x700 + i, reply 0x740 + i), each with DID 2000, a
- * byte, and DID 4A00, a text longer than a frame; registered under name
- * for the scope */
 struct Modules {
     std::string name;
     std::vector<ecuio_signal_def_t> defs;
@@ -181,7 +165,6 @@ struct Modules {
     Modules& operator=(const Modules&) = delete;
 };
 
-/* The Single Frame positive replies heard within ms, by reply ID */
 std::set<uint32_t> single_replies(int fd, int ms)
 {
     std::set<uint32_t> ids;
@@ -206,12 +189,8 @@ std::set<uint32_t> single_replies(int fd, int ms)
 
 class SimCarBusTest : public vcan_bus::RequireBus
 {};
-
 } // namespace
 
-// A session asking nine modules at once, each reply longer than a frame
-// and slowed by cf=, so all nine are under way together: every module's
-// name arrives, and no message gives way to another's First Frame
 TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
 {
     constexpr uint32_t kModules = 9;
@@ -231,7 +210,7 @@ TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
     ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK);
     EXPECT_TRUE(wait_for([&] { return values.has_all(names); }, 5000ms))
         << "every module's name";
-    ecuio_session_close(s.get()); /* the timing's final snapshot */
+    ecuio_session_close(s.get());
     ecuio_session_timing_t timing{};
     uint32_t rows = 0;
     ASSERT_EQ(ecuio_session_get_timing(s.get(), &timing, nullptr, 0, &rows),
@@ -241,8 +220,6 @@ TEST_F(SimCarBusTest, NineSegmentedRepliesUnderWayAtOnceAllArrive)
         << "a message gave way to another's First Frame";
 }
 
-// silent:1@741 on the bus: the module answering on 0x741 says nothing,
-// asked directly or functionally, and every other module answers
 TEST_F(SimCarBusTest, AFaultAimedAtOneModuleSilencesItAlone)
 {
     Modules m("sim-car-bus-aimed", 3);
@@ -259,17 +236,12 @@ TEST_F(SimCarBusTest, AFaultAimedAtOneModuleSilencesItAlone)
 }
 
 namespace {
-
-/* plugins/example-car's files, read from disk for the loader */
 struct CarPackage {
     std::map<std::string, std::string> files;
-
 };
-
 } // namespace
 
 namespace {
-
 double ms_since(std::chrono::steady_clock::time_point from)
 {
     return std::chrono::duration<double, std::milli>(
@@ -283,9 +255,6 @@ double median(std::vector<double> v)
     return v.empty() ? 0.0 : v[v.size() / 2];
 }
 
-/* One segmented read of DID 4A00 by the case as the tester: the request
- * to its First Frame, its Flow Control (STmin stmin) to the first
- * Consecutive Frame, and the gaps between the rest, in ms */
 struct Paced {
     double first = -1;
     double after_flow = -1;
@@ -331,14 +300,8 @@ Paced paced_read(int fd, uint32_t tx, uint32_t rx, uint8_t stmin)
     }
     return out;
 }
-
 } // namespace
 
-// delay=, fc= and cf= on the bus: a module's First Frame waits its
-// delay, its first Consecutive Frame fc after the tester's Flow Control,
-// and the rest cf apart, or the tester's STmin when that is longer; an
-// aimed cf= is that module's alone. Floors judged by medians of the
-// case's own read times, the ceilings loose (a loaded machine).
 TEST_F(SimCarBusTest, AModulesRepliesKeepItsTiming)
 {
     Modules m("sim-car-bus-timing", 2);
@@ -350,11 +313,11 @@ TEST_F(SimCarBusTest, AModulesRepliesKeepItsTiming)
     const struct {
         uint32_t tx, rx;
         uint8_t stmin;
-        double gap; /* the gap's floor: cf or the tester's STmin */
+        double gap;
     } cases[] = {
-        {0x700, 0x740, 0x00, 15.0}, /* cf over STmin 0 */
-        {0x700, 0x740, 0x32, 50.0}, /* the tester's 50 ms over cf */
-        {0x701, 0x741, 0x05, 30.0}, /* the aimed cf over STmin 5 */
+        {0x700, 0x740, 0x00, 15.0},
+        {0x700, 0x740, 0x32, 50.0},
+        {0x701, 0x741, 0x05, 30.0},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.rx);
@@ -379,8 +342,6 @@ TEST_F(SimCarBusTest, AModulesRepliesKeepItsTiming)
     EXPECT_EQ(sim.stats().unflowed, 0u);
 }
 
-// busy=21 on the bus: a second request while the first's reply waits its
-// delay is answered 7F 22 21 at once, and the first's reply still comes
 TEST_F(SimCarBusTest, ABusyModuleAnswersBusyRepeatRequest)
 {
     Modules m("sim-car-bus-busy", 1);
@@ -410,9 +371,6 @@ TEST_F(SimCarBusTest, ABusyModuleAnswersBusyRepeatRequest)
 }
 
 namespace {
-
-/* A frame and its kernel stamp in ns (SO_TIMESTAMPNS): -1 when no
- * frame came, *ns -1 when it came with no stamp */
 long read_stamped(int fd, can_frame* f, int timeout_ms, int64_t* ns)
 {
     pollfd p{fd, POLLIN, 0};
@@ -439,10 +397,6 @@ long read_stamped(int fd, can_frame* f, int timeout_ms, int64_t* ns)
     return got;
 }
 
-/* SO_TIMESTAMPNS on fd, and true once the kernel stamps a frame as it
- * arrives: its switch runs as deferred work, and until then a frame is
- * stamped when it is read. A probe on 0x5AF, which nothing answers,
- * comes back stamped before its write returned (1 s at most) */
 bool stamps_on_arrival(int fd)
 {
     const int on = 1;
@@ -472,14 +426,8 @@ bool stamps_on_arrival(int fd)
     }
     return false;
 }
-
 } // namespace
 
-// bus=125 (888 us a frame): four modules answering one functional
-// request with segmented replies share the bus a frame at a time. vcan
-// stamps a frame when its queue lets it go, up to about 60 us after the
-// sim's write, so the least gap is judged at 3/4 of a frame and the
-// median at a whole one
 TEST_F(SimCarBusTest, TheBusCarriesOneFrameAtATime)
 {
     Fd raw = vcan_bus::open_raw();
@@ -492,7 +440,6 @@ TEST_F(SimCarBusTest, TheBusCarriesOneFrameAtATime)
     ASSERT_TRUE(put(raw.get(), 0x7DF, {0x03, 0x22, 0x4A, 0x00}));
     std::vector<int64_t> stamps;
     const auto asked = std::chrono::steady_clock::now();
-    /* Each module's First Frame and three Consecutive Frames */
     while (stamps.size() < 16 && ms_since(asked) < 3000) {
         can_frame f{};
         int64_t ns = -1;

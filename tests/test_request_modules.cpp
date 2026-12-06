@@ -1,8 +1,3 @@
-// File/layer: tests/test_request_modules.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestModulesTest (a module open while a reason holds it,
-//          closing once what it began settles, and what a reopen keeps:
-//          request_engine_modules.h; ADR-0065 step 5), RequestQuietTest's and
-//          RequestTurnsTest's closed-module cases
 
 #include "case_rows.h"
 #include "test_obd2_support.h"
@@ -14,7 +9,6 @@
 #include <vector>
 
 namespace {
-
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 
@@ -73,7 +67,7 @@ CASE_ROW(module_stays, a_module_stays_open_while_its_clear_runs, m)
     ecuio_channel_diagnostics_t d;
     ecuio_engine_diagnostics(&m.e, 0, &d);
     ASSERT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
-    m.e.rpm_module = 0; /* the engine module */
+    m.e.rpm_module = 0;
     ASSERT_TRUE(ecuio_engine_clear(&m.e, 0, d.generation));
     ecuio_engine_module_want(&m.e, 0, 0);
     bool closed_mid_clear = false;
@@ -122,7 +116,6 @@ CASE_ROW(module_stays,
     ecuio_engine_module_want(&m.e, 0, kRange | kRead);
     EXPECT_EQ(m.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
 }
-
 } // namespace
 
 TEST(RequestModulesTest, AModuleStaysOpenWhileItsClearRuns)

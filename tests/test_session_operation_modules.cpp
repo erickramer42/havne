@@ -15,7 +15,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -789,5 +788,4 @@ TEST(SessionOperationTest, AnAllModulesClearReachesEveryModuleInTurn)
 {
     CASE_ROWS_RUN(all_modules);
 }
-
 } // namespace

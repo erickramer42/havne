@@ -1,19 +1,13 @@
-// File/layer: tests/test_obd2_diagnostics.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* A row of tests/fixtures/obd2/monitors.csv */
 struct MonitorRow {
     int line = 0;
-    std::string engine;    /* any, spark, compression */
-    std::string available; /* B0..B2, C0..C7 */
-    std::string complete;  /* B4..B6, D0..D7: set while not complete */
+    std::string engine;
+    std::string available;
+    std::string complete;
     unsigned id = 0;
     std::string name;
     std::string short_name;
@@ -45,10 +39,8 @@ uint32_t flags_for(const MonitorRow& r)
 {
     return r.engine == "compression" ? ECUIO_DIAG_COMPRESSION : 0u;
 }
-
 } // namespace
 
-/* Every code, against the test's own reading of J1979's layout */
 TEST_F(DiagnosticsTest, ACodeIsItsLetterAndFourDigits)
 {
     char out[6];
@@ -75,8 +67,6 @@ TEST_F(DiagnosticsTest, ACodeIsItsLetterAndFourDigits)
     EXPECT_EQ(out[0], 'x') << "out untouched";
 }
 
-/* core's table is the fixture's, row for row, and nothing else has a
- * name: ids 3-7 (byte B's other bits) and compression's C2 and C4 */
 TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
 {
     std::string why;
@@ -123,9 +113,6 @@ TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
 }
 
 namespace {
-
-/* An engine with one channel, one rotation request (01 0C) and one
- * scanned DID, asked to probe, identify and diagnose */
 void full_engine(ecuio_request_engine* e)
 {
     ecuio_engine_init(e, 1);
@@ -136,12 +123,8 @@ void full_engine(ecuio_request_engine* e)
     ecuio_engine_identify(e);
     ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
 }
-
 } // namespace
 
-/* An ECU whose bitmaps leave PID 41 out isn't asked it: the item
- * settles unsupported, unsent, and the rest of the report is the
- * fake's */
 TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
 {
     struct Withhold41 {
@@ -169,15 +152,12 @@ TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
     }
 }
 
-/* Every outcome: refused items keep their code, a silent one is
- * unanswered until a rescan asks it again, and the report is complete
- * only once nothing is unasked */
 TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
     ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set()); /* idempotent */
+    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
     EXPECT_EQ(e.chans[0].diag_count, ECUIO_DIAG_FIRST_COUNT);
 
     const Responder refuse = [](const Bytes& req) -> Bytes {
@@ -185,7 +165,7 @@ TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
         case 0x01:
             return {0x7F, 0x01, 0x12};
         case 0x03:
-            return {}; /* silent */
+            return {};
         case 0x07:
         case 0x0A:
             return {0x7F, req[0], 0x11};
@@ -220,9 +200,6 @@ TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 3u);
 }
 
-// ---- Trouble-code titles (ADR-0044): Wal33D's generic list, SAE J2012's
-// powertrain and network ranges only
-
 TEST(DtcTitleTest, ParseIsFormatsInverse)
 {
     for (uint32_t c = 0; c <= 0xFFFF; ++c) {
@@ -250,9 +227,6 @@ TEST(DtcTitleTest, ParseRefusesWhatIsntACode)
 }
 
 namespace {
-
-// A read report whose PID 01 answered: these monitors, the first
-// `incomplete` of them incomplete
 ecuio_channel_diagnostics_t inspected_report(std::initializer_list<uint8_t> ids,
                                              uint32_t incomplete,
                                              bool mil = false)
@@ -279,10 +253,8 @@ ecuio_inspection_t inspect(const std::vector<ecuio_channel_diagnostics_t>& r,
               ECUIO_OK);
     return out;
 }
-
 } // namespace
 
-// 40 CFR 85.2222(c)(2): two incomplete for 1996-2000, one from 2001
 TEST(InspectionTest, TheModelYearSetsHowManyMayBeIncomplete)
 {
     const std::vector<ecuio_channel_diagnostics_t> two = {
@@ -306,8 +278,6 @@ TEST(InspectionTest, TheModelYearSetsHowManyMayBeIncomplete)
     EXPECT_EQ(i.diag_flags, 0u);
 }
 
-// With no model year only two incomplete needs one: one passes both
-// rules, three fail both
 TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
 {
     for (uint32_t n = 0; n <= 4; ++n) {
@@ -324,22 +294,18 @@ TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
 
 TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)
 {
-    // a report still being read holds the verdict back
     ecuio_channel_diagnostics_t reading = inspected_report({8}, 0);
     reading.flags &= ~ECUIO_DIAG_COMPLETE;
     EXPECT_EQ(inspect({inspected_report({8}, 0), reading}, 2015).verdict,
               ECUIO_INSPECTION_READING);
-    // one never asked (?diagnose=0) doesn't
     ecuio_channel_diagnostics_t unasked{};
     EXPECT_EQ(inspect({inspected_report({8}, 0), unasked}, 2015).verdict,
               ECUIO_INSPECTION_READY);
-    // no PID 01 answer from any ECU
     ecuio_channel_diagnostics_t refused{};
     refused.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
     refused.readiness = ECUIO_DIAG_REFUSED;
     EXPECT_EQ(inspect({refused}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
     EXPECT_EQ(inspect({}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
-    // before 1996 the rule says nothing, even with the MIL on
     EXPECT_EQ(inspect({inspected_report({8}, 0, true)}, 1995).verdict,
               ECUIO_INSPECTION_NOT_COVERED);
     ecuio_inspection_t out{};

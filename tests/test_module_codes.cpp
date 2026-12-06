@@ -5,7 +5,6 @@
 #include <algorithm>
 
 namespace {
-
 using module_codes_test::codes_reply;
 using module_codes_test::codes_under;
 
@@ -32,7 +31,6 @@ std::vector<Bytes> requests_of(const std::vector<SentRequest>& sent)
     return out;
 }
 
-/* Channel c's one-shot taken and sent at now: its bytes */
 Bytes send_once(ecuio_request_engine* e, uint32_t c, int64_t now)
 {
     EXPECT_EQ(ecuio_engine_due(e, c, now), ECUIO_ENGINE_ONCE);
@@ -183,5 +181,4 @@ TEST(ModuleCodesTest, AClearReadsTheCodesAgain)
 {
     CASE_ROWS_RUN(clear_reads);
 }
-
 } // namespace

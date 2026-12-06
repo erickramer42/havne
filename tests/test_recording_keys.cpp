@@ -1,9 +1,3 @@
-// File/layer: tests/test_recording_keys.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: RecordingKeysTest (test_core): a recording that keeps
-//          each signal under its key (format 4, ADR-0065 section 9): the
-//          reader's signals and find, the frames open with a signal
-//          file, the CSV exports' key column and head cells, the folder
-//          copy, and the health report's values by key
 
 #include <gtest/gtest.h>
 
@@ -28,20 +22,15 @@ namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;
 
 namespace {
-
 const char kBom[] = "\xEF\xBB\xBF";
 const char kRpm1[] = "7E8:410C:2.0:16";
 const char kRpm2[] = "7E9:410C:2.0:16";
 const char kFuel[] = "7E8:4103:2.0:8";
 
-/* A scratch folder under TEMP or TMPDIR, removed at the end: one for
- * each test (the name is the test's), a second recording in a subfolder */
 struct Folder : TempFolder {
     Folder() : TempFolder("ecuio-recording-keys") {}
 };
 
-/* events.log with this first line and these header lines, the first of
- * them the file's line 8, and a summary */
 std::string events_of(const char* first_line,
                       const std::vector<std::string>& header_lines,
                       const char* profile = "test")
@@ -85,7 +74,6 @@ struct Reader {
     {
         ecuio_recording_signal_t s{};
         EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
-        /* The key terminated, and zero from its NUL to the end */
         const size_t n = strnlen(s.key, sizeof s.key);
         EXPECT_LT(n, sizeof s.key);
         for (size_t i = n; i < sizeof s.key; ++i) {
@@ -93,8 +81,6 @@ struct Reader {
         }
         return s;
     }
-    /* The find's answer: the signal's place, or UINT32_MAX for a refusal,
-     * which leaves the index alone */
     uint32_t find(const char* text) const
     {
         uint32_t index = 77;
@@ -118,8 +104,6 @@ std::string open_detail(const std::string& folder)
     return ecuio_last_error_detail();
 }
 
-/* Two signals named RPM on two modules, an enum and a signal under its
- * author's key, and a row whose key no signal line declares */
 void write_keyed(const Folder& f)
 {
     f.write(
@@ -140,12 +124,11 @@ void write_keyed(const Folder& f)
                         "2000000,boost,13,kPa\n" + "2500000,id:7,1.5,V\n"));
 }
 
-/* A CSV export of folder f's recording, its outcome and bytes */
 struct Exported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_export_report_t report{};
     std::string detail;
-    std::vector<std::string> lines; /* line ends dropped */
+    std::vector<std::string> lines;
 
     Exported(const Folder& f, uint32_t layout,
              const std::vector<const char*>& columns = {},
@@ -172,14 +155,12 @@ struct Exported {
             lines.push_back(line);
         }
         if (rc == ECUIO_OK && !lines.empty()) {
-            /* a user CSV starts with a byte order mark */
             EXPECT_EQ(lines[0].substr(0, 3), "\xEF\xBB\xBF");
             lines[0].erase(0, 3);
         }
     }
 };
 
-/* A health report of one of f's folders as text, its outcome and counts */
 struct Reported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_health_report_t report{};
@@ -205,8 +186,6 @@ struct Reported {
     }
 };
 
-/* A signal file's text loaded, and the key each of its signals is kept
- * under by the key its author gave it */
 struct Loaded {
     ecuio_signal_file_t* file = nullptr;
     std::vector<ecuio_signal_key_t> keys;
@@ -238,11 +217,8 @@ struct Loaded {
                             : std::string();
     }
 };
-
 } // namespace
 
-// The find takes a key first, then a name one signal has; a name two
-// signals have is refused with their keys
 TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
 {
     Folder f;
@@ -275,8 +251,6 @@ TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
     EXPECT_EQ(index, 77u);
 }
 
-// A format 4 signal line gives the key before the name, and a label line
-// names its signal by key: each refusal names the line
 TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
 {
     const auto refused = [](const std::vector<std::string>& lines) {
@@ -304,7 +278,6 @@ TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
               "events.log line 9: the label names no enum signal above it")
         << "a label by its signal's name";
 
-    /* The longest key reads */
     Folder f;
     const std::string longest(31, 'k');
     f.write("events.log", events_of(rows::kFormat4, {"signal  " + longest +
@@ -315,9 +288,6 @@ TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
     EXPECT_EQ(r.signal(0).key, longest);
 }
 
-// Opened through its frames, each signal has its set's key: with the
-// set's signal file a computed signal goes by its author's key, with
-// the set alone by its id; a file of another set is refused
 TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
 {
     const auto load = [](const char* name) {
@@ -390,8 +360,6 @@ TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
     ecuio_signal_file_free(other);
 }
 
-// The long CSV of a format 4 recording names each row's signal and gives
-// its key last; an older recording's has no key column
 TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
 {
     Folder f;
@@ -416,10 +384,6 @@ TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
     EXPECT_EQ(o.lines[2], "1.000000,RPM,rpm,800");
 }
 
-// A hand-made header the export reads as the reader does: a signal line
-// repeated keeps the first, so a column named by it is that signal's; a
-// first line past a row's length is no format to either, so the format
-// line under it keys neither
 TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
 {
     {
@@ -458,9 +422,6 @@ TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
     }
 }
 
-// The wide CSV heads a column "Name (unit)", with its key after only
-// where two columns share that head; a column is named by its key or by
-// a name one signal has
 TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
 {
     Folder f;
@@ -499,7 +460,6 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
         << "one signal by its name and by its key";
     EXPECT_EQ(twice.detail, "the column 'Boost' is named twice");
 
-    /* A text signal named as a column is refused by its name */
     f.write(
         "text/events.log",
         events_of(rows::kFormat4, {"signal  7E8:62D101:3:t4,Mode,text,,0,0,2",
@@ -526,9 +486,6 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
         << "a column the recording lacks, headed as given";
     EXPECT_EQ(lacking.detail, "") << "the lookup's words don't outlive it";
 
-    // A recording's own signals.json says which signals are text or
-    // identification, by the keys its rows are under: one at an address a
-    // signal before it has goes by its author's key. Neither is a column.
     {
         const std::string json =
             R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
@@ -546,8 +503,6 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
         EXPECT_EQ(again, "part_again") << "the later of two at one address";
         ASSERT_NE(part, again);
 
-        /* No signal line: only the set says what each row's signal is, and a
-         * text value that reads as a number doesn't give itself away */
         Folder g;
         g.write("rec/signals.json", json);
         g.write("rec/events.log", events_of(rows::kFormat4, {}));
@@ -581,8 +536,6 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
     }
 }
 
-// A name or a key that starts as a spreadsheet formula does stops a CSV,
-// said of the signal's name, with nothing written
 TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
 {
     Folder f;

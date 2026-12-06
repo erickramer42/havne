@@ -1,5 +1,3 @@
-// File/layer: tests/test_one_store_support.h | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: the helpers of test_one_store*.cpp (test_bridge)
 
 #pragma once
 
@@ -32,11 +30,8 @@
 #include <ecuio/profile.h>
 
 namespace {
-
 const QString kSuffix = QStringLiteral(".havne-plugin.json");
 
-// A settings folder of its own, entered when made; enter() comes back to
-// it after another was made, so one case can be two devices in turn
 class SettingsDir
 {
 public:
@@ -53,7 +48,6 @@ private:
     QByteArray m_before;
 };
 
-// A bridge and what it logged
 struct Logged {
     SessionBridge bridge;
     QStringList log;
@@ -68,8 +62,6 @@ struct Logged {
     }
 };
 
-// A signal file of one DID on an ECU named pcm at rx; with obd2 it adds
-// to the built-in set
 inline QByteArray signalFile(const QString& name,
                       const QString& did = QStringLiteral("D100"),
                       bool obd2 = false,
@@ -113,7 +105,6 @@ inline bool registered(const QString& profile)
     return ecuio_profile_lookup(profile.toUtf8().constData(), &set) == ECUIO_OK;
 }
 
-// The store's kept copies, by name
 inline QStringList copies()
 {
     return QDir(PluginStore::root())
@@ -130,7 +121,6 @@ inline QString indexPath()
     return PluginStore::root() + QStringLiteral("/store.json");
 }
 
-// The index's facts for a plugin id, {} for none
 inline QJsonObject factsOf(const QString& id)
 {
     return QJsonDocument::fromJson(readBytes(indexPath()))
@@ -161,13 +151,11 @@ inline QStringList list(const QVariantMap& r, const char* key)
     return r.value(QString::fromLatin1(key)).toStringList();
 }
 
-// The index's wrappedFrom for a plugin id: file hash to variant id
 inline QJsonObject madeFrom(const QString& id)
 {
     return factsOf(id).value(QStringLiteral("wrappedFrom")).toObject();
 }
 
-// One key of every row, in the rows' order
 inline QStringList column(const QVariantList& rows, const char* key)
 {
     QStringList out;
@@ -177,7 +165,6 @@ inline QStringList column(const QVariantList& rows, const char* key)
     return out;
 }
 
-// Core's own wrap of a file with every default: what the store must keep
 inline QByteArray coreWrap(const QByteArray& file)
 {
     char* text = nullptr;
@@ -199,7 +186,6 @@ inline QUrl obdbUrl()
     return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
-// The synthetic OBDb set converted for a year and kept for a vehicle
 inline QVariantMap keepObdb(SessionBridge& bridge, int year, const QString& name,
                      const QString& vehicle, bool yearTyped)
 {
@@ -207,5 +193,4 @@ inline QVariantMap keepObdb(SessionBridge& bridge, int year, const QString& name
     EXPECT_TRUE(ok(p)) << words(p);
     return bridge.keepObdbPlugin(vehicle, yearTyped);
 }
-
 } // namespace

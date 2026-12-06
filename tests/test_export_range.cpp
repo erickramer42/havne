@@ -1,15 +1,7 @@
-// File/layer: tests/test_export_range.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: FolderExportTest, ScrubFramesTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* A range takes each file's rows and lines in it alone; the end line
- * stays, the header whole */
-
-/* The session keys are core's own, kept in the copy's URI; a value that
- * isn't plain is dropped with its key */
 TEST(FolderExportTest, TheSessionKeysAreKeptInTheUri)
 {
     Folder f;
@@ -35,7 +27,6 @@ TEST(FolderExportTest, TheSessionKeysAreKeptInTheUri)
               std::string::npos)
         << d.files["events.log"];
 
-    /* J2534's hold for Known Issue #42 (?hold=) is kept too */
     Folder h;
     recording(h, row(1000, 0x7E8, 0, {0x02, 0x41, 0x00}), "",
               "uri  j2534://C:/Vendor/vx.dll?profile=obd2&hold=0\n"
@@ -48,8 +39,6 @@ TEST(FolderExportTest, TheSessionKeysAreKeptInTheUri)
         << j.files["events.log"];
 }
 
-/* A log of another format (format 1's, before ADR-0049) is a file the
- * export doesn't know: left out and counted, the frames still copied */
 TEST(FolderExportTest, AnEventsLogOfAnotherFormatIsLeftOut)
 {
     Folder f;
@@ -65,13 +54,6 @@ TEST(FolderExportTest, AnEventsLogOfAnotherFormatIsLeftOut)
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 0u);
 }
 
-/* A value the classes don't catch, in any file, fails the whole copy:
- * the recording's VIN typed as a marker's label (another VIN's shape
- * there is masked: test_export_mask.cpp), a calibration ID in
- * signals.json, a DID echoing the VIN across the frames of a segmented
- * reply (which no row holds whole, so the check reassembles it), a VIN's
- * shape in a message delivered whole (each message checked as bytes, not
- * only the rows as text) */
 TEST(FolderExportTest, AnIdentityValueInAnyFileFailsTheCopy)
 {
     {
@@ -82,7 +64,6 @@ TEST(FolderExportTest, AnIdentityValueInAnyFileFailsTheCopy)
                 std::string("host_us,label\n1500000,") + kVin + "\n");
         FolderExported e(f);
         EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        /* the VIN signal's value too, which the check meets first */
         EXPECT_EQ(e.report.failed_class,
                   ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
         EXPECT_EQ(e.detail, "the check found a text signal's value in the "
@@ -154,8 +135,6 @@ TEST(FolderExportTest, AnIdentityValueInAnyFileFailsTheCopy)
     }
 }
 
-/* A folder that exists, a source with no recording, a bad row, a name
- * or unit a spreadsheet would run: nothing is written */
 TEST(FolderExportTest, ARefusedCopyWritesNothing)
 {
     Folder f;
@@ -191,8 +170,6 @@ TEST(FolderExportTest, ARefusedCopyWritesNothing)
     EXPECT_FALSE(fs::exists(formula.path / "copy"));
 }
 
-/* A text or hex def of the caller's set: its messages left out, whole
- * or segmented; with no set they stay */
 TEST(ScrubFramesTest, ATextDefsMessagesAreLeftOutByTheSetsDef)
 {
     const std::string json =
@@ -226,8 +203,6 @@ TEST(ScrubFramesTest, ATextDefsMessagesAreLeftOutByTheSetsDef)
     ecuio_signal_file_free(file);
 }
 
-/* The check: a DID echoing the VIN, whole or segmented, and a VIN shape
- * with no identification reply; nothing kept, the class alone named */
 TEST(ScrubFramesTest, AnIdentityValueOrAVinShapeInAKeptFrameFailsIt)
 {
     const Mem vin_reply{1000, 0x7E8, kWhole,
@@ -298,7 +273,7 @@ TEST(ScrubFramesTest, ArgumentsACancelAndAFrameTooLongAreRefused)
               ECUIO_OK);
     EXPECT_EQ(r.frames, 0u);
 
-    s.cancel_at = 3; /* the second pass's second frame */
+    s.cancel_at = 3;
     EXPECT_EQ(ecuio_scrub_frames(2, give, &s, nullptr, 0, keep, &r),
               ECUIO_ERR_CANCELED);
     EXPECT_EQ(keep[0] + keep[1], 0);
@@ -318,11 +293,6 @@ TEST(ScrubFramesTest, ArgumentsACancelAndAFrameTooLongAreRefused)
     EXPECT_EQ(r.frames, 2u);
 }
 
-// ---- a message torn every way, and frames no message reads ----
-
-/* A serial's reply (62 F1 8C, 33 bytes) as it crossed the bus, a Single
- * Frame of length 0 (malformed) between its first Consecutive Frame and
- * its second */
 std::vector<Mem> serial_with_a_malformed_frame()
 {
     const std::vector<uint8_t> msg =
@@ -348,8 +318,6 @@ std::vector<Mem> serial_with_a_malformed_frame()
     };
 }
 
-/* The malformed frame ends the message under way, so every frame of it
- * is torn: none of them pends into a message no frame list holds */
 TEST(ScrubFramesTest, AMalformedFrameInAMessageTearsAllOfIt)
 {
     Source s;
@@ -361,8 +329,6 @@ TEST(ScrubFramesTest, AMalformedFrameInAMessageTearsAllOfIt)
     EXPECT_EQ(r.report.frames, 1u);
 }
 
-/* Torn segments on any 18DA ID: a reply to a tester at F9, and one at F1
- * (whose First Frames came before the frames began) */
 TEST(ScrubFramesTest, ATornSegmentOnAny18DaIdIsLeftOut)
 {
     const uint32_t x = ECUIO_FRAME_FLAG_EXTENDED;
@@ -379,8 +345,6 @@ TEST(ScrubFramesTest, ATornSegmentOnAny18DaIdIsLeftOut)
     EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
 }
 
-/* A CAN FD frame on a reply ID, longer than classic ISO-TP's: its ISO-TP
- * form isn't read, so it's left out; one on another ID is kept */
 TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
 {
     const uint32_t fd = ECUIO_FRAME_FLAG_FD;
@@ -410,15 +374,11 @@ TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
     ASSERT_EQ(e.pcap.packets.size(), 1u);
     EXPECT_EQ(e.pcap.packets[0].can_id(), 0x123u);
     EXPECT_EQ(e.bytes.find("CALIDFAKE"), std::string::npos);
-    /* raw keeps it */
     Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
     ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
     EXPECT_EQ(raw.pcap.packets.size(), 2u);
 }
 
-/* A hex def's value is searched as its bytes: three zero bytes are too
- * short to search for, so a Flow Control's zero padding doesn't fail the
- * copy; six bytes are searched, in every form */
 TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)
 {
     const std::string header = "profile  raw\nsignal  DID D100,text,,0,0\n";
@@ -440,5 +400,4 @@ TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)
         EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
     }
 }
-
 } // namespace

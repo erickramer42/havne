@@ -1,11 +1,3 @@
-// File/layer: tests/test_pacing.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// tests/pacing_bench.h: the request engine on a simulated clock against
-// the simulated car, and the draw it takes from core/src/sim_timing.h.
-// The bounds pin the engine's pacing against the model's timing, so a
-// change to the floor or the rotation moves them; the car pins hold the
-// model within 10% of the car's runs.
 
 #include "pacing_bench.h"
 
@@ -19,8 +11,6 @@
 #include <vector>
 
 namespace {
-
-// The 2026-11-03 tap's engine ECU at idle (docs/bench-sessions/2026-11-03-socketcan-car.md)
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -31,8 +21,6 @@ pacing::sim_timing car_idle()
     return t;
 }
 
-// The 2026-11-18 car's engine ECU on the bus, its 0x22 replies
-// (docs/bench-sessions/2026-11-18-pacing-car.md)
 pacing::sim_timing car_1118()
 {
     pacing::sim_timing t = car_idle();
@@ -74,7 +62,6 @@ pacing::bench_config one_pid(pacing::adapter kind)
     cfg.seconds = 30;
     return cfg;
 }
-
 } // namespace
 
 pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
@@ -84,10 +71,6 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
     return cfg;
 }
 
-/* The VX in ELM mode on firmware 1.1.12.447 against the simulated car on
- * the desk bus (docs/bench-sessions/2026-12-04-desk-vx-fw447.md): a
- * six-PID pack's prompt at a median 2.7 ms after its write, at the count
- * digit, with no late prompt */
 TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
@@ -103,10 +86,6 @@ TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
     EXPECT_EQ(r.cuts, 0u);
 }
 
-/* The VX's old firmware, before 1.1.10.426, prompted late after a reply
- * of more than one frame: Single Frame packs end at the count digit's
- * prompt, about 2.2 values each 22 ms floor against 7.0 each 117 ms late
- * prompt */
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
@@ -126,7 +105,6 @@ TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 }
 
 namespace {
-
 ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
                             const char* name)
 {
@@ -144,9 +122,6 @@ ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
     return d;
 }
 
-// Two modules' DIDs, each a word in one Single Frame, registered for the
-// session and the simulated car alike (which answers each module from
-// the set); the registry keeps the pointers, so static storage
 struct TwoModules {
     TwoModules()
     {
@@ -174,8 +149,6 @@ struct TwoModules {
     static constexpr const char* kName = "pacing-two";
 };
 
-// TwoModules with the engine ECU's second DID a 16-byte text, whose reply
-// takes three frames
 struct TwoModulesOneLong {
     TwoModulesOneLong()
     {
@@ -209,8 +182,6 @@ struct TwoModulesOneLong {
     static constexpr const char* kName = "pacing-two-long";
 };
 
-// The engine ECU's segmented DID (a 10-byte text, two frames) and a
-// second module's one-frame DID (a byte), registered as TwoModules is
 struct TwoDids {
     TwoDids()
     {
@@ -240,9 +211,6 @@ struct TwoDids {
     static constexpr const char* kName = "pacing-two-dids";
 };
 
-// A car run's model; a J2534 one checked to be the same run with
-// ?hold=0, one module's channel, which the hold leaves alone. The
-// ELM327 model never reads the hold, so its rerun would prove nothing.
 pacing::bench_result car_run(pacing::bench_config cfg)
 {
     cfg.seconds = 60;
@@ -256,8 +224,6 @@ pacing::bench_result car_run(pacing::bench_config cfg)
     return r;
 }
 
-// The car's figure, replies a second, and the model's within a share of
-// it, 10% unless a case says why
 void near_the_car(const pacing::bench_result& r, double car,
                   double within = 0.1)
 {
@@ -274,15 +240,10 @@ pacing::bench_config the_car(pacing::adapter_model model)
     cfg.supported = pacing::test_car_pids();
     return cfg;
 }
-
 } // namespace
 
-/* docs/bench-sessions/2026-11-18-pacing-car.md's D1 and D3, and T6
- * (2026-11-30): slowest P50 318 ms over ELM, 311 over J2534. D4 (?gap=0)
- * has no pin: the model's reply timing doesn't follow the pace */
 TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
 {
-    /* at 10% a character or command time a step off (6% each) would pass */
     near_the_car(car_run(the_car(pacing::elm327_bluetooth())), 40.9, 0.05);
     const pacing::bench_result j2534 = car_run(the_car({}));
     near_the_car(j2534, 58.7);
@@ -294,14 +255,6 @@ TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
     }
 }
 
-/* D11, two modules through the VX with ?hold=0, as the car ran it: the
- * engine ECU's segmented DID and a second module's one-frame DID, Known
- * Issue #42's loss under lost_under_segments. The car: 0x7E8 answered
- * 83.7 a second; 0x7E9 asked 18.0 and answered 0.551 of them. The model
- * gives one timing to every module, where the car's second module
- * answered faster than the engine ECU, so the model's replies land under
- * the segments more often: its share runs about 10 points under the
- * car's, pinned within 0.15. With the knob off nothing is lost */
 TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
 {
     const TwoDids profile;
@@ -324,7 +277,6 @@ TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
     EXPECT_NEAR(asked, 18.0, 1.8);
     EXPECT_NEAR(share, 0.551, 0.15);
     EXPECT_GT(r.lost, 0u);
-    /* each loss is a wait run out, the last perhaps after the run's end */
     EXPECT_LE(r.timeouts, r.lost);
     EXPECT_GE(r.timeouts + 1, r.lost);
 }

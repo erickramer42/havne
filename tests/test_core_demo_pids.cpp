@@ -1,13 +1,9 @@
-// File/layer: tests/test_core_demo_pids.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
 
-/* A profile with no Service 01 signal learns nothing and lists none:
- * the mock's own, raw, and uds-generic, whose DIDs the mock answers */
 TEST(CoreTest, TheMockDisclaimsNothingUnderAProfileWithNoPids)
 {
     for (const char* uri :
