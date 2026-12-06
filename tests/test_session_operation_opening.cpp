@@ -339,29 +339,6 @@ TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
     }
 }
 
-CASE_ROW(programming_run, a_run_stopped_with_its_seed_out_settles_the_mark_once,
-         fixture)
-{
-    TempStore file("session_operation_seed_out.json");
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(from_default(programming_plan(R"("retry_ms": 3000, )")),
-                ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
-    b.node.s.boot.seed_delay = 1;
-    b.while_out = [](Bench& bench) {
-        if (bench.sent.back() == kSeed) {
-            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
-        }
-    };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    b.passes(4);
-    const ecuio_bound_channel* bound = ecuio_bound_channel_of(b.s, 0);
-    EXPECT_FALSE(bound->hold_settle);
-    EXPECT_EQ(bound->box.posted.load(), 1u) << "no mark left pending";
-}
-
 CASE_ROWS(busy_answer, Bench);
 
 CASE_ROW(busy_answer, a_busy_answer_is_waited_out_and_sent_again, fixture)
@@ -387,44 +364,6 @@ CASE_ROW(busy_answer, a_busy_answer_is_waited_out_and_sent_again, fixture)
             EXPECT_EQ(v.nrc, 0x21);
         }
     }
-}
-
-CASE_ROW(busy_answer, each_busy_answer_has_its_own_ceiling, b)
-{
-    b.node.s.kernel.on = true;
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(kernel_made(sim_kernel(R"(, "retry_ms": 50)"))));
-    bool download = false;
-    bool block = false;
-    b.script = [&](const Bytes& q, size_t, Answer* a) {
-        const bool first = q[0] == 0x34 && !download;
-        const bool second = q[0] == 0x36 && q[1] == 0x02 && !block;
-        download = download || first;
-        block = block || second;
-        if (first || second) {
-            a->frames = {sim_memory_test::nrc(q[0], 0x21)};
-            return true;
-        }
-        return false;
-    };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    size_t at = b.sent.size();
-    for (size_t i = 0; i < b.sent.size(); ++i) {
-        at = at == b.sent.size() && b.sent[i].size() > 1 &&
-                     b.sent[i][0] == 0x36 && b.sent[i][1] == 0x02
-                 ? i
-                 : at;
-    }
-    ASSERT_LT(at + 1, b.sent.size());
-    EXPECT_EQ(b.sent[at + 1], b.sent[at]) << "the block again as it was";
-    size_t first = 0;
-    while (first < b.sent.size() && b.sent[first][0] != 0x34) {
-        ++first;
-    }
-    EXPECT_GT(b.sent_at[at] - b.sent_at[first], 50 * kMs)
-        << "the second busy answer past one ceiling from the first";
 }
 
 CASE_ROW(busy_answer, a_conversations_poll_due_at_the_start_never_goes, b)

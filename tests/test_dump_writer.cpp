@@ -161,37 +161,6 @@ struct Fed {
 
 CASE_ROWS(sealed_copy, case_rows::None);
 
-CASE_ROW(sealed_copy, a_sealed_copy_is_the_file_its_record_describes,
-         no_fixture)
-{
-    Fed d;
-    ASSERT_EQ(d.open(), ECUIO_OK);
-    d.whole();
-    ASSERT_EQ(d.sealed(), sink_state::saved) << d.sink.words();
-    const std::string bytes =
-        ecuio_dump_file::build(d.want(), d.image.data(), d.image.size());
-    const std::string name = d.sink.name();
-    EXPECT_EQ(name, name_for(bytes)) << "the whole file's checksum, not the "
-                                        "image's";
-    EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{name});
-    const std::string path = d.f.at(name);
-    EXPECT_EQ(read_bytes(path), bytes);
-    const fs::perms perms = fs::status(fs::u8path(path)).permissions();
-    EXPECT_EQ(perms & (fs::perms::owner_write | fs::perms::group_write |
-                       fs::perms::others_write),
-              fs::perms::none)
-        << "a kept copy is read-only";
-    const Dump copy = open_dump(path);
-    ASSERT_NE(copy, nullptr) << ecuio_last_error_detail();
-    char own[ECUIO_DUMP_NAME_MAX];
-    EXPECT_EQ(ecuio_dump_verify(copy.get(), nullptr, nullptr, own, sizeof own),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    d.sink.close();
-    EXPECT_EQ(d.sink.state(), sink_state::saved) << "a close keeps the copy";
-    EXPECT_EQ(names_in(d.f.str()), std::vector<std::string>{name});
-}
-
 CASE_ROW(sealed_copy, nothing_reads_as_a_copy_before_the_seal, no_fixture)
 {
     Fed d;

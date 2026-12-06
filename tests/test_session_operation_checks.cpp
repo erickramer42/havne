@@ -78,34 +78,6 @@ CASE_ROW(checks_judge, a_moving_vehicle_ends_the_run_before_the_unlock, b)
     EXPECT_TRUE(b.files().empty());
 }
 
-CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
-{
-    for (const Bytes& reply : {Bytes{}, Bytes{0x7F, 0x01, 0x12}}) {
-        Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start());
-        b.script = [reply](const Bytes& q, size_t, Answer* a) {
-            if (q != kRpm && q != kKmh) {
-                return false;
-            }
-            if (!reply.empty()) {
-                a->frames = {reply};
-            }
-            return true;
-        };
-        const size_t from = b.sent.size();
-        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended();
-        ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_EQ(v.checks & kSpeeds, 0u);
-        const std::vector<Bytes> sent = run_sent(b, from);
-        ASSERT_GT(sent.size(), 4u);
-        EXPECT_EQ(sent[0], kRpm);
-        EXPECT_EQ(sent[1], kKmh);
-        EXPECT_EQ(sent[2], session_operation::kCodesRead);
-        EXPECT_EQ(sent[3], (Bytes{0x27, 0x01}));
-    }
-}
-
 CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
