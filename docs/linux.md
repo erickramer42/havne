@@ -144,7 +144,7 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_D
 
 Eight sessions ran this way on Ubuntu 26.04 with ModemManager
 active and no ModemManager line naming either port
-([2026-11-08-linux-car](bench-sessions/2026-11-08-linux-car.md)). The
+(2026-11-08-linux-car). The
 alternative is `sudo systemctl mask --now ModemManager`, which turns off
 modem support for the whole machine.
 
@@ -194,12 +194,12 @@ and `ip -details link show can0` list what it supports); one without
 it can listen but not ask, and Havne refuses it for asking: without
 it, a frame nobody acknowledges is sent again until the interface goes
 down
-([2026-11-02-socketcan-desk](bench-sessions/2026-11-02-socketcan-desk.md)).
+(2026-11-02-socketcan-desk).
 When an interface goes from listening to asking, say `listen-only off`:
 `ip link set` keeps the mode it last had. No requesting session has
 sent through a real controller; the simulated ECU has answered the VX
 through one on a desk bus
-([2026-11-03-socketcan-desk-sim](bench-sessions/2026-11-03-socketcan-desk-sim.md)).
+(2026-11-03-socketcan-desk-sim).
 
 **Without hardware,** Linux's virtual CAN bus carries the simulated car:
 
@@ -285,7 +285,7 @@ administrator) and `usbipd attach --wsl --busid <id>`; the WSL kernel
 has `gs_usb`, `slcan`, `peak_usb` and `kvaser_usb`. After the host sleeps,
 usbipd can still read "Attached" while the adapter delivers no frames: a
 `usbipd detach` and `attach` restores it
-([2026-11-18-session-close-car](bench-sessions/2026-11-18-session-close-car.md)).
+(2026-11-18-session-close-car).
 
 The tests: `test_socketcan` runs everywhere; `SocketCanBusTest` (in
 `test_vcan`) needs `vcan0` up and skips without it, and its
@@ -377,14 +377,14 @@ build-core/cli/havne-cli`).
   `vcan0`, and on a real controller (an Innomaker USB2CAN through
   `usbipd-win`) on a desk bus beside the OBDX Pro VX: listening, with
   sending tried through `can-utils`
-  ([2026-11-02-socketcan-desk](bench-sessions/2026-11-02-socketcan-desk.md)),
+  (2026-11-02-socketcan-desk),
   and listening on the test car beside the VX
-  ([2026-11-03-socketcan-car](bench-sessions/2026-11-03-socketcan-car.md));
+  (2026-11-03-socketcan-car);
   the simulated ECU answering the VX through it on the desk bus
-  ([2026-11-03-socketcan-desk-sim](bench-sessions/2026-11-03-socketcan-desk-sim.md),
-  [2026-11-04-socketcan-desk-utc](bench-sessions/2026-11-04-socketcan-desk-utc.md));
+  (2026-11-03-socketcan-desk-sim,
+  2026-11-04-socketcan-desk-utc);
   and listening on the test car again beside the VX
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-04-two-ecu-car).
 - **A Linux desktop:** v0.3.4's AppImage on Xubuntu 26.10 (Xfce, an X11
   session) on a 2011 desktop with a second-generation Core i7 and 8 GB
   (2026-10-30). Made executable and started as it came, with no FUSE
@@ -426,7 +426,7 @@ build-core/cli/havne-cli`).
   listening on `can0`; `havne-cli log` at 1, 4 and 8 signals on each
   adapter, and the VX's monitor hearing multi-frame replies while the
   MX+ asked
-  ([2026-11-08-linux-car](bench-sessions/2026-11-08-linux-car.md)).
+  (2026-11-08-linux-car).
 - **Not yet:** a requesting session sending through a real CAN
   controller (one with one-shot mode). [testing.md](testing.md) keeps
   the details.

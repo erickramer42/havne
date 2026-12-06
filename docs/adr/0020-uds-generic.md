@@ -144,7 +144,7 @@ QML tests show a text row on every platform.
 
 ## Appendix: the first DIDs on a vehicle (2026-10-25)
 
-On the second vehicle session ([session sheet](../bench-sessions/2026-10-25-vehicle.md)), on the engine ECU's default
+On the second vehicle session (session sheet), on the engine ECU's default
 session:
 
 - **The scan** `did=F180-F1FF` settled all 128 DIDs in 14.3 s after
@@ -192,7 +192,7 @@ date), so a script can run one block a connect and stop when it's
 asked.
 
 *Amended 2026-11-01:* on the test car through the MX+, relayed by the
-phone ([2026-11-01-android](../bench-sessions/2026-11-01-android.md)),
+phone (2026-11-01-android),
 `did=1000-13FF&scan=first` completed in 32.9 s (about 31 DIDs a
 second) and ended `scanned`, 36 s from connect to end with the
 adapter's setup; a whole range per ECU, 64 blocks, is about 38 minutes
@@ -217,7 +217,7 @@ on each reply; its request times out each lap.
 *Amended 2026-11-02:* both blocks again through the VX, with the
 change: each completed about 30 s in and ended `scanned`, DA9E and DE00
 found, 46 and 4 DIDs in all
-([2026-11-02-vehicle](../bench-sessions/2026-11-02-vehicle.md)).
+(2026-11-02-vehicle).
 
 ## Appendix: a scan asks the unanswered once more (2026-11-19)
 

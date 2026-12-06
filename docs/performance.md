@@ -405,7 +405,7 @@ otherwise near idle), packing on, 92 requests in the rotation:
   ([ADR-0042](adr/0042-reply-timing.md)'s appendix of 2026-11-01 and
   its note of 2026-11-04); a read asked to wait 0 ms, which the VX
   holds about 50 ms, reads a reply past the slice about 50 ms late
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-04-two-ecu-car).
 - **ELM327 on Windows adds nothing either:** the bench holds a 1 ms
   timer for the fake, whose timed 4 ms wait still runs up to a
   millisecond long (4.6 to 5.1); with the fake spinning to its reply
@@ -431,13 +431,13 @@ never run by ctest) drives the request engine on a simulated clock
 against the simulated car: each transport's worker is modeled by its
 own calls (`tests/pacing_bench.h`), each module's reply timing is drawn
 from the test car's (request to first frame P50 3.46 ms, P99 10.93 ms;
-[2026-11-03-socketcan-car](bench-sessions/2026-11-03-socketcan-car.md)),
+2026-11-03-socketcan-car),
 the replies share one 500 kbit/s bus, and the replies are counted by
 `log`'s own tally. A run gives the same figures on every machine.
 `PacingTest` (`test_pacing`) pins the engine's pacing against it in
 CI. The J2534 model (the OBDX Pro VX) is fitted to the bus capture of
 the car's runs of
-[2026-11-18-pacing-car](bench-sessions/2026-11-18-pacing-car.md), whose
+2026-11-18-pacing-car, whose
 pins draw that car's reply timing (P50 3.8 ms, P99 12.5 ms), and the MX+
 model to those runs' figures; the VX in ELM mode is fitted to firmware
 1.1.12.447 on the desk bus, and SocketCAN keeps its earlier constants.
@@ -491,7 +491,7 @@ What the model doesn't cover:
 - **The worker's timing jitter.** The model's worker passes come at
   exact times. At a fixed floor two modules can lock into one phase: at
   `gap=27` (core 0.7.1's pace in
-  [2026-11-11-monitor-car](bench-sessions/2026-11-11-monitor-car.md)'s
+  2026-11-11-monitor-car's
   R1 and R2, D11's shape) the second module loses 1.4% in the model
   against 24% and 19% on the car, where the loss is near the segmented
   window's share of the period (about 5.5 of 27 ms). At the default
@@ -533,7 +533,7 @@ over D12, beside the runs above.
 
 The VX in ELM mode is fitted to firmware 1.1.12.447 against the
 simulated car on the desk bus
-([2026-12-04-desk-vx-fw447](bench-sessions/2026-12-04-desk-vx-fw447.md)):
+(2026-12-04-desk-vx-fw447):
 a six-PID pack of three frames, typed with its count digit, prompts at a
 median 2.7 ms after its write, and `PacingTest` holds the model's within
 10%. Neither 1.1.10.426 (on the desk bus, 2026-11-29) nor 1.1.12.447
@@ -554,7 +554,7 @@ J2534 the same day). With two fast requests to each slow one, a slow lap
 is the slowest P50 times the requests a second: about 15 requests, five
 slow packs. The model's car PIDs stopped at the third bitmap, so it
 asked four (259 ms). The six bitmaps of
-[2026-10-25-vehicle](bench-sessions/2026-10-25-vehicle.md) add six slow
+2026-10-25-vehicle add six slow
 PIDs (0x62, 0x63, 0x67, 0x68, 0x8E, 0xA6), the fifth pack:
 
 | T6 | Car | Model |
@@ -581,7 +581,7 @@ on 0x7E9, `?hold=0` as the car ran it) gives the table below. The rule
 holds on firmware 1.1.12.447: on the desk bus every reply it lost ended
 in that window and every reply ending there was lost; the loss fell to
 about 1% because the two exchanges overlapped less often
-([2026-12-04-desk-vx-fw447](bench-sessions/2026-12-04-desk-vx-fw447.md)).
+(2026-12-04-desk-vx-fw447).
 D11 ran on the older firmware:
 
 | | Car | Model |

@@ -22,6 +22,7 @@ set -euo pipefail
 what=app
 targets=""
 print=0
+user_excl=""
 ctest_args=()
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
         --core) what=core ;;
         --target) targets=${2:-}; shift ;;
         --print) print=1 ;;
+        -E|--exclude-regex) user_excl=${2:-}; shift ;;
         *) ctest_args+=("$1") ;;
     esac
     shift
@@ -48,7 +50,9 @@ build="cmake --build $dir -j 6"
 if [ -n "$targets" ]; then
     for t in ${targets//,/ }; do build="$build --target $t"; done
 fi
-quoted=""
+excl="^(RulesCheckTest\.TreeObeysTheRules|TurnScriptsTest\.SelfTest)\$"
+[ -z "$user_excl" ] || excl="($user_excl)|$excl"
+quoted=" -E $(printf '%q' "$excl")"
 for a in ${ctest_args[@]+"${ctest_args[@]}"}; do quoted="$quoted $(printf '%q' "$a")"; done
 
 remote() {
@@ -66,8 +70,9 @@ start=\$SECONDS
 $build > $dir/turn-build.log 2>&1 || { grep -E 'error|FAILED' $dir/turn-build.log | head -n 30; echo "linux-turn: build failed, log ~/src/$lane/$dir/turn-build.log"; exit 2; }
 echo "linux-turn: built in \$((SECONDS - start)) s"
 [ ! -f \$HOME/havne-ci-fonts.conf ] || export FONTCONFIG_FILE=\$HOME/havne-ci-fonts.conf
-ctest --test-dir $dir -j 6 --output-on-failure $quoted > $dir/turn-ctest.log 2>&1 && rc=0 || rc=\$?
+ctest --test-dir $dir -j 6 --output-on-failure $quoted > $dir/turn-ctest.log 2>&1 < /dev/null && rc=0 || rc=\$?
 grep -E '^[0-9]+% tests passed|The following tests FAILED|^\s+[0-9]+ - |Total Test time' $dir/turn-ctest.log || tail -n 15 $dir/turn-ctest.log
+echo "linux-turn: skipped RulesCheckTest.TreeObeysTheRules and TurnScriptsTest.SelfTest (the synced tree has no git history and CRLF hooks; they run in CI)"
 echo "linux-turn: $lane, ctest exit \$rc in \$((SECONDS - start)) s, log ~/src/$lane/$dir/turn-ctest.log"
 set +e
 exit \$rc
@@ -82,4 +87,13 @@ host=${HAVNE_LINUX_HOST:?linux-turn: set HAVNE_LINUX_HOST (user@host)}
 sync=${HAVNE_LINUX_SYNC:?linux-turn: set HAVNE_LINUX_SYNC (the command that copies the worktree to the host)}
 echo "linux-turn: syncing $branch to $host:~/src/$lane"
 HAVNE_LINUX_HOST=$host HAVNE_WSL_SRC=$src HAVNE_SYNC_LOCK='$HOME/havne-turn.lock' bash "$sync" sync
-remote | ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" bash -l
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+remote | ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" bash -l 2>&1 | tee "$out" || true
+rc=$(sed -n 's/^linux-turn: .*, ctest exit \([0-9][0-9]*\) in .*/\1/p' "$out" | tail -n 1)
+if [ -z "$rc" ]; then
+    ! grep -q 'build failed' "$out" || exit 2
+    echo "linux-turn: the remote output stopped before ctest's exit line; treating the run as failed" >&2
+    exit 3
+fi
+exit "$rc"

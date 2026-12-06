@@ -19,8 +19,8 @@ document that holds the detail. Then, by what you want to do:
 
 | You want to... | Read |
 |---|---|
-| Know what works, what's broken and what's planned | [STATUS.md](STATUS.md): "At a glance", "Known issues", the roadmap |
-| Find something to work on | STATUS.md's [backlog](STATUS.md#backlog) (sized **S**, **M** or **L**; an **S** item is the gentlest start) and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
+| Know what works, what's broken and what's planned | [README.md](README.md): "At a glance", "Known issues", the roadmap |
+| Find something to work on | The [README](README.md)'s Known issues and roadmap, and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
 | Build it and run the tests | [docs/development.md](docs/development.md): "Toolchain", "Build configurations", "Running tests", "Troubleshooting" |
 | Understand why something is built the way it is | The [ADR index](docs/adr/README.md). Search it before proposing a change: the decision, and the alternatives it turned down, may already be written up |
 | Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/0007-uri-selected-transports.md) (transports by URI) and [ADR-0016](docs/adr/0016-signal-definition-layout.md) (the def layout) |
@@ -32,8 +32,8 @@ document that holds the detail. Then, by what you want to do:
 | Know how a change is verified | [docs/testing.md](docs/testing.md): the tiers, every verified behavior with the test that pins it, and the gaps |
 | Fuzz a parser | [fuzz/README.md](fuzz/README.md) |
 | Report a security problem | [SECURITY.md](SECURITY.md), privately; the threat model is [docs/security-assurance.md](docs/security-assurance.md) |
-| See how it got here, and the lessons learned | [CHANGELOG.md](CHANGELOG.md) and [docs/engineering-log.md](docs/engineering-log.md) |
-| See what real hardware has confirmed | [docs/bench-sessions/bench-prep.md](docs/bench-sessions/bench-prep.md) and the session sheets beside it |
+| See how it got here | [CHANGELOG.md](CHANGELOG.md) and git history |
+| See what real hardware has confirmed | [docs/bench.md](docs/bench.md), "BENCH prep" |
 
 ## Reporting a bug
 
@@ -69,11 +69,9 @@ Havne has run on one car with two adapters. A report from another
 vehicle or adapter is useful even when everything works: open an issue
 with the adapter, the vehicle's protocol (CAN, 11-bit or 29-bit, its bit
 rate), what you ran, and what the activity log said, scrubbed as below.
-The run sheets in [docs/bench-sessions/](docs/bench-sessions/bench-runsheet.md)
-show what a session checks, and [bench-prep.md](docs/bench-sessions/bench-prep.md)
-lists the assumptions only hardware can confirm. Session sheets in the
-repository are filed by the maintainer, so attach nothing raw to a pull
-request. Keep to Havne's own requests, clear codes only on a car whose
+The runsheet in [docs/bench.md](docs/bench.md) shows what a session
+checks and lists the assumptions only hardware can confirm. Attach
+nothing raw to a pull request. Keep to Havne's own requests, clear codes only on a car whose
 codes you've read and mean to clear, and stop if a module behaves
 unusually ([DISCLAIMER.md](DISCLAIMER.md)).
 
@@ -111,7 +109,7 @@ Services 01, 02, 03, 07, 09 and 0A and UDS Service 0x22
 which clears trouble codes, goes out by one path only, behind a gate
 ([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)). There is no code
 that writes or flashes (see [DISCLAIMER.md](DISCLAIMER.md)). The
-[roadmap](STATUS.md#roadmap) puts the write path (security access,
+[roadmap](README.md) puts the write path (security access,
 flashing) at 1.0 and later, through manufacturer plugins, and that needs
 an ADR before any code. Proposals in these directions are worth
 discussing in an issue first: they carry regulatory weight (emissions law,
@@ -225,7 +223,7 @@ and CI fails on any warning; [docs/development.md](docs/development.md)
 says how to run it). Comments and committed docs describe the present and
 explain why: no change history ("used to", "now"), which belongs in the
 commit message, and a Known Issue cited by number only while it's open in
-STATUS.md.
+the README.
 
 ## Input validation
 
@@ -315,10 +313,10 @@ Keep commits terse: the subject line says what, a short body says why, and
 3. Keep code comments to the minimum: none unless the code cannot say it
    (a trap, a constraint, a non-obvious reason), and then one line. Don't
    add file headers.
-4. Update what the change touches: STATUS.md test counts, docs/testing.md,
+4. Update what the change touches: docs/testing.md,
    a line under CHANGELOG.md's "Unreleased" if a user would notice the
-   change, an ADR for a new decision, and an engineering-log row if the
-   change taught a lesson. Files that must change together are named in
+   change, and an ADR for a new decision (a changed one is rewritten in
+   place). Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
    defs and the fakes' canned replies in `tests/fake_ecu.h`).
 5. Rebase onto `main` before requesting review. PRs are squash-merged, so

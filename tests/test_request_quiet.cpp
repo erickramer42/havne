@@ -201,3 +201,17 @@ TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
     }
     EXPECT_GE(keeps, 1);
 }
+
+TEST(RequestQuietTest, AHandedChannelsUnansweredSessionIsTheRunsNotTheWakes)
+{
+    static ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ASSERT_TRUE(ecuio_engine_session(&e, ECUIO_SESSION_EXTENDED,
+                                     ECUIO_ENGINE_KEEPALIVE_US));
+    ecuio_engine_session_handed(&e, 0, 0);
+    ecuio_engine_channel& ch = e.chans[0];
+    ch.quiet = true;
+    ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_UNANSWERED);
+    ecuio_engine_quiet_heard(&e, 0, kMs);
+    EXPECT_EQ(ch.session_step, ECUIO_SESSION_STATE_UNANSWERED);
+}
