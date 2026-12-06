@@ -19,7 +19,7 @@ bool head_matches_a_filter_locked()
     return false;
 }
 
-}  // namespace
+} // namespace
 
 extern "C" __declspec(dllexport)
 long __stdcall PassThruReadMsgs(unsigned long ChannelID,
