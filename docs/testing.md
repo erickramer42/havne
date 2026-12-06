@@ -177,7 +177,7 @@ A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `
 
 ## Model check: the flash journal in TLA+
 
-`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery ([ADR-0068](adr/writes.md)); `FlashRecovery.cfg` checks the safety properties and `FlashRecoveryLive.cfg` that every run ends. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
+`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery ([ADR-0068](adr/flash-model.md)); `FlashRecovery.cfg` checks the safety properties and `FlashRecoveryLive.cfg` that every run ends. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
 
 Each `verification/tla/mutants/*.patch` changes one line of the spec; its first line names the property TLC must then report broken and the configuration it runs under.
 
