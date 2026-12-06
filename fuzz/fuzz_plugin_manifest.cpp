@@ -8,7 +8,7 @@
 // bytes into manifest.json and the files the loader asks for in turn.
 // What follows (the packed file's 0x1E, or the first piece the folder's
 // loader didn't ask for) is a fixture file read against the plugin
-// loaded. fuzz/README.md lists what each input must hold to.
+// loaded. docs/testing.md lists what each input must hold to.
 
 #include <ecuio/core.h>
 #include <ecuio/dump.h>
