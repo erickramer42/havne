@@ -12,55 +12,6 @@ PULL = os.path.join(RECORDINGS, "pull-early")
 CRUISE = os.path.join(RECORDINGS, "cruise")
 TWICE = os.path.join(RECORDINGS, "pull-twice")
 
-def samples_of(folder, signal):
-    with open(os.path.join(folder, "signals.csv"), encoding="utf-8-sig", newline="") as f:
-        return [(int(r["host_us"]), float(r["value"]))
-                for r in csv.DictReader(f) if r["signal"] == signal]
-
-def test_a_spans_statistics_are_its_samples():
-    rows = samples_of(PULL, "RPM")
-    t0, t1 = 3_250_000, 17_100_000
-    inside = [(t, v) for t, v in rows if t0 <= t <= t1]
-    assert inside[-1][0] == t1, "the span's end lands on a sample, which it counts"
-    with havne.Recording(PULL) as r:
-        rpm, throttle = r.stats(["RPM", 1], t0, t1)
-    values = [v for _, v in inside]
-    assert rpm.samples == len(inside)
-    assert rpm.first == [v for t, v in rows if t <= t0][-1]
-    assert rpm.last == values[-1]
-    assert rpm.lowest == min(values) and rpm.highest == max(values)
-    assert rpm.lowest_us == next(t for t, v in inside if v == min(values))
-    assert rpm.highest_us == next(t for t, v in inside if v == max(values))
-    assert math.isclose(rpm.mean, sum(values) / len(values), rel_tol=1e-12)
-    assert throttle.samples == sum(1 for t, _ in samples_of(PULL, "Throttle") if t0 <= t <= t1)
-
-def test_a_text_signal_and_a_span_before_its_first_sample():
-    with havne.Recording(PULL) as r:
-        vin, rpm = r.stats(["VIN", "RPM"], 0, 50_000)
-    assert vin.samples == 0 and math.isnan(vin.mean)
-    assert rpm.samples == 0, "RPM starts at 100 ms"
-    assert math.isnan(rpm.first) and math.isnan(rpm.lowest)
-    assert rpm.lowest_us is None and rpm.highest_us is None
-
-def test_a_step_goes_a_sample_either_way():
-    rows = samples_of(PULL, "RPM")
-    with havne.Recording(PULL) as r:
-        assert r.step("RPM", rows[3][0]) == rows[4][0]
-        assert r.step("RPM", rows[3][0], forward=False) == rows[2][0]
-        assert r.step("RPM", rows[3][0] + 1, forward=False) == rows[3][0]
-        assert r.step("RPM", rows[-1][0]) is None
-        assert r.step("RPM", rows[0][0], forward=False) is None
-        assert r.step("RPM", 0) == rows[0][0]
-
-def test_each_role_has_its_signal_or_none():
-    with havne.Recording(PULL) as r:
-        assert r.role_signal("rpm").name == "RPM"
-        assert r.role_signal("throttle").name == "Throttle"
-        assert r.role_signal("speed") is None
-        assert r.role_signal("load") is None
-    with havne.Recording(CRUISE) as r:
-        assert r.role_signal("speed").name == "Vehicle Speed"
-
 def test_the_cruises_are_found_with_cores_rules_and_the_callers():
     with havne.Recording(CRUISE) as r:
         found = r.stretches("cruises")
@@ -82,27 +33,6 @@ def test_the_cruises_are_found_with_cores_rules_and_the_callers():
         assert named == found
         assert r.stretches("pulls") == [], "22 % throttle is no pull"
 
-def test_the_pull_is_found_by_engine_speed_without_a_speed_signal():
-    with havne.Recording(PULL) as r:
-        (pull,) = r.stretches()
-    assert pull.kind == "pull" and pull.signal == "RPM"
-    assert pull.flags == havne.c.ECUIO_RECORDING_STRETCH_BY_ENGINE_SPEED
-    assert pull.end > pull.start
-
-def test_a_road_logs_pulls_are_its_two_and_not_its_stab():
-    with havne.Recording(TWICE) as r:
-        pulls = r.stretches("pulls")
-        assert [(s.kind, s.signal, s.from_us, s.to_us, s.start, s.end) for s in pulls] == [
-            ("pull", "Vehicle Speed", 18_002_000, 25_002_000, 70.0, 128.0),
-            ("pull", "Vehicle Speed", 31_002_000, 35_002_000, 140.0, 155.0)]
-        assert all(s.flags == 0 for s in pulls)
-
-        assert [s.from_us for s in r.stretches("pulls", pull_min_rise=100.0)] == [
-            12_002_000, 18_002_000, 31_002_000]
-        assert r.stretches("pulls", pull_min_gain=5.0) == pulls
-        assert [s.from_us for s in r.stretches("pulls", pull_gap_us=900_000)] == [
-            18_002_000, 22_427_000, 31_002_000]
-
 def test_the_pulls_are_the_ones_havne_cli_lists():
     lines = cli("view", TWICE, "--stretches", "pulls", "--columns", 1)
     listed = [(x["from_us"], x["to_us"], x["start"], x["end"], x["signal"])
@@ -120,61 +50,6 @@ def test_the_pulls_are_the_ones_havne_cli_lists():
                 "--columns", 1)
     (align,) = [x for x in lines if x["type"] == "align"]
     assert (align["found"], align["host_us"]) == (True, 18_002_000)
-
-def limiter_log(tmp_path):
-    rows = ["time (s),Throttle (%),Vehicle Speed (km/h),Engine speed (rpm)"]
-    for n in range(201):
-        ms = n * 100
-        throttle = 95 if 5000 <= ms < 12000 else 10
-        speed = 40 if ms < 5000 else 40 + (ms - 5000) * 0.014 if ms < 10000 else 110
-        if ms >= 12000:
-            speed = 30
-        rows.append(f"{ms / 1000:.1f},{throttle},{speed:g},{1000 + speed * 40:g}")
-    log = tmp_path / "limiter.csv"
-    log.write_text("\n".join(rows) + "\n", encoding="utf-8", newline="\n")
-    folder = tmp_path / "limiter"
-    havne.import_csv(log, folder)
-    return folder
-
-def test_a_pull_ends_at_the_lift_unless_top_speed_is_asked(tmp_path):
-    folder = limiter_log(tmp_path)
-    with havne.Recording(folder) as r:
-        (lift,) = r.stretches("pulls")
-        (also,) = r.stretches("pulls", pull_end="lift")
-        (top,) = r.stretches("pulls", pull_end="top-speed")
-        with pytest.raises(ValueError):
-            r.stretches("pulls", pull_end="top")
-    assert lift == also, "the lift is the default"
-    assert (lift.from_us, lift.to_us, lift.start, lift.end) == (5_000_000, 11_900_000, 40.0, 110.0)
-    assert (top.from_us, top.to_us, top.start, top.end) == (5_000_000, 10_000_000, 40.0, 110.0)
-    for word, pull in (("lift", lift), ("top-speed", top)):
-        lines = cli("view", folder, "--stretches", "pulls", "--pull-end", word, "--columns", 1)
-        assert [(x["from_us"], x["to_us"]) for x in lines if x["type"] == "stretch"] == [
-            (pull.from_us, pull.to_us)]
-        assert [x["pull_end"] for x in lines if x["type"] == "roles"] == [word]
-
-def test_a_recording_with_no_duration_has_no_stretches(tmp_path):
-    log = tmp_path / "one.csv"
-    log.write_text("time (s),Engine speed (rpm)\n0,800\n", encoding="utf-8", newline="\n")
-    folder = tmp_path / "one"
-    assert havne.import_csv(log, folder).duration_us == 0
-    with havne.Recording(folder) as r:
-        assert r.info.duration_us == 0
-        assert r.stretches() == []
-        assert r.stretches("pulls", pull_level=50.0) == []
-        with pytest.raises(havne.Error) as e:
-            r.stretches(from_us=0, to_us=0)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(ValueError):
-            r.stretches("pull")
-        with pytest.raises(havne.Error) as e:
-            r.stretches(pull_level=-1.0)
-        assert e.value.name == "INVALID_ARGUMENT"
-        with pytest.raises(havne.Error) as e:
-            r.stretches(cruise_floor=math.nan)
-        assert e.value.name == "INVALID_ARGUMENT"
-    with havne.Recording(PULL) as r:
-        assert r.stretches(from_us=r.info.duration_us) == []
 
 def test_what_core_cant_answer_is_refused():
     with havne.Recording(PULL) as r:

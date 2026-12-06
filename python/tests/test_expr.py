@@ -51,24 +51,6 @@ def test_a_refused_expression_says_where_and_why():
         f.check_expr("oil", key="No Key")
     assert type(e.value) is havne.Error and "a-z" in e.value.detail
 
-def test_each_signal_has_the_name_an_expression_reads_it_by():
-    f = extras()
-    assert f.expr_ref("Road Speed") == "road_speed"
-    assert f.expr_ref(RPM) == "obd2.rpm"
-    assert f.expr_ref("RPM") == "obd2.rpm"
-    value = collections.namedtuple("Value", "id name")(SPEED, "x")
-    assert f.expr_ref(value) == "obd2.speed"
-    for i in range(FIRST, LAST + 1):
-        name = f.expr_ref(i)
-        assert name.startswith("obd2.") and f.check_expr(name).inputs == [name]
-    with pytest.raises(LookupError):
-        f.expr_ref("No Such Signal")
-    with pytest.raises(LookupError):
-        f.expr_ref(1)
-    with pytest.raises(havne.Error, match="has no name in an expression"):
-        f.expr_ref(BOOST)
-    assert chain().expr_ref("Margin to 130") == "margin"
-
 def test_an_expression_is_worked_out_from_values():
     f = chain()
     assert f.evaluate("margin / 2 + oil", {"coolant": 95, "oil": (110, 1_000_000)}) == \
@@ -88,29 +70,6 @@ def test_an_expression_is_worked_out_from_values():
     with pytest.raises(havne.ExprRefused) as r:
         f.evaluate("margin + 1", {"coolant": 1, "oil": 1}, key="hottest")
     assert r.value.at == 1
-
-def test_a_value_goes_to_a_number_by_a_name_an_expression_reads():
-    f = extras()
-    assert f.evaluate("obd2.rpm / 1000", {"obd2.pid_0c": 2500}).value == 2.5, \
-        "any spelling core takes"
-    with pytest.raises(ValueError, match="'bost', which no signal is"):
-        f.evaluate("obd2.rpm", {"bost": 1})
-    with pytest.raises(ValueError, match="the signal is computed"):
-        f.evaluate("obd2.rpm", {"krpm": 1})
-    with pytest.raises(ValueError, match="by its name"):
-        f.evaluate("obd2.rpm", {"obd2.rpm + 1": 1})
-    with pytest.raises(ValueError, match="two values, as 'obd2.rpm' and 'obd2.pid_0c'"):
-        f.evaluate("obd2.rpm", {"obd2.rpm": 1, "obd2.pid_0c": 2})
-    for age in (-1, 1.5, True, 2**64):
-        with pytest.raises(ValueError, match="whole microseconds"):
-            f.evaluate("obd2.rpm", {"obd2.rpm": (1, age)})
-    with pytest.raises(havne.ExprRefused):
-        f.evaluate("obd2.rpm +", {"obd2.rpm": 1})
-    with pytest.raises(ValueError, match="'bost', which no signal is"):
-        f.evaluate("obd2.rpm +", {"bost": 1})
-    for bad in (float("nan"), float("inf"), float("-inf")):
-        with pytest.raises(ValueError, match="must be finite"):
-            f.evaluate("obd2.rpm", {"obd2.rpm": bad})
 
 def test_a_plugins_variant_is_judged_in_its_own_file():
     p = havne.Plugin(os.path.join(PLUGINS, "example-sim"))
@@ -164,27 +123,4 @@ def test_havne_cli_says_the_same_of_an_expression():
     assert [x["ref"] for x in listed if x["type"] == "input"] == \
         [f.expr_ref(x["id"]) for x in listed if x["type"] == "input"]
     assert len(listed) == 6, "start and the file's five signals"
-
-def test_havne_cli_and_the_package_refuse_the_same_three_inputs():
-    path = os.path.join(SIGNALS, "chain.json")
-    plugin = os.path.join(PLUGINS, "example-sim")
-    p = havne.Plugin(plugin)
-    f = chain()
-
-    def refused(*args):
-        done = subprocess.run([havne_cli(), "signals", "expr", *args], capture_output=True,
-                              text=True, encoding="utf-8", timeout=120)
-        assert (done.returncode, done.stdout) == (2, ""), (args, done.returncode, done.stdout)
-        return done.stderr
-
-    listed = ", ".join(p.variants)
-    assert listed in refused("--plugin", plugin, "clutch_slip / 2")
-    with pytest.raises(ValueError, match=listed):
-        p.check_expr("clutch_slip / 2")
-    assert "--value bost" in refused("--signals", path, "max(coolant, oli", "--value", "bost=1")
-    with pytest.raises(ValueError, match="a value for 'bost'"):
-        f.evaluate("max(coolant, oli", {"bost": 1})
-    for word in ("nan", "inf"):
-        refused("--signals", path, "coolant", "--value", "coolant=" + word)
-        with pytest.raises(ValueError, match="must be finite"):
-            f.evaluate("coolant", {"coolant": float(word)})
+

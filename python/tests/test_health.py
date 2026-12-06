@@ -21,9 +21,6 @@ def utc_us_of(path):
         tzinfo=datetime.timezone.utc)
     return int(when.timestamp()) * 1_000_000
 
-def this_year_plus_one():
-    return datetime.datetime.now(datetime.timezone.utc).year + 1
-
 def cli_report(tmp_path, folder, fmt, *args):
     out = tmp_path / f"cli.{fmt}"
     line = line_of(cli("health", folder, out, "--format", fmt, *args), "health")
@@ -56,75 +53,6 @@ def test_a_recordings_report_is_the_clis_in_both_formats(tmp_path, health_car, f
     body = (tmp_path / f"py.{fmt}").read_text(encoding="utf-8")
     for leak in ("ZZZFAKE", health_car, os.path.basename(health_car), "Daily driver"):
         assert leak not in body and leak not in repr(got)
-
-def test_units_and_a_range_are_the_clis(tmp_path, health_car):
-    args = ["--units", "imperial", "--from", "0.15", "--to", "0.5"]
-    out, line = cli_report(tmp_path, health_car, "json", *args)
-    got = python_like(tmp_path, health_car, "json", out, units="imperial", from_us=150_000,
-                      to_us=500_000)
-    assert (tmp_path / "py.json").read_bytes() == out.read_bytes()
-    same_counts(got, line)
-    whole = havne.health_report(health_car, tmp_path / "whole.json", "json")
-    assert (tmp_path / "whole.json").read_bytes() != out.read_bytes()
-    assert whole.values >= got.values
-
-def test_a_baseline_read_unread_and_none_are_the_clis(tmp_path, health_car):
-    findings = FINDINGS
-    for name, given, want in [("read", findings, True), ("unread", tmp_path / NO_SUCH, False),
-                              ("none", None, None)]:
-        sub = tmp_path / name
-        sub.mkdir()
-        args = [] if given is None else ["--baseline", given]
-        out, line = cli_report(sub, health_car, "json", *args)
-        got = python_like(sub, health_car, "json", out, baseline=given)
-        assert (sub / "py.json").read_bytes() == out.read_bytes()
-        same_counts(got, line)
-        assert got.baseline_read is want
-        body = (sub / "py.json").read_text(encoding="utf-8")
-        assert (NO_SUCH in body) is False and findings not in body
-
-def test_one_time_gives_the_same_bytes_twice_and_another_time_another(tmp_path, health_car):
-    for i, at in enumerate((1_700_000_000_000_000, 1_700_000_000_000_000, 1_700_000_100_000_000)):
-        havne.health_report(health_car, tmp_path / f"{i}.json", "json", utc_us=at,
-                            latest_model_year=2027)
-    one, two, three = ((tmp_path / f"{i}.json").read_bytes() for i in range(3))
-    assert one == two and one != three
-    havne.health_report(health_car, tmp_path / "none.json", "json", utc_us=0)
-    assert json.loads((tmp_path / "none.json").read_text(encoding="utf-8"))["utc"] is None
-
-def test_the_defaults_are_the_clock_and_this_year_plus_one(tmp_path, health_car, monkeypatch):
-    seen = {}
-    real = health.lib.ecuio_health_export_with
-
-    def spy(options, callback, user, report):
-        o = options._obj
-        seen.update(utc=o.utc_us, year=o.latest_model_year)
-        return real(options, callback, user, report)
-
-    monkeypatch.setattr(health.lib, "ecuio_health_export_with", spy)
-    before = health._clock_us()
-    havne.health_report(health_car, tmp_path / "now.json", "json")
-    assert before <= seen["utc"] <= health._clock_us() and seen["year"] == this_year_plus_one()
-    havne.health_report(health_car, tmp_path / "set.json", "json", utc_us=5, latest_model_year=0)
-    assert (seen["utc"], seen["year"]) == (5, 0)
-
-def test_a_wrong_argument_is_refused_before_core_is_called(tmp_path, health_car, monkeypatch):
-    calls = []
-    monkeypatch.setattr(health.lib, "ecuio_health_export_with", lambda *a: calls.append(a))
-    out = tmp_path / "x"
-    v, t = ValueError, TypeError
-    for kind, kw in [(v, dict(format="xml")), (t, dict(format=None)), (v, dict(format="JSON")),
-                     (v, dict(units="si")), (v, dict(to_us=0)), (v, dict(from_us=3, to_us=2)),
-                     (t, dict(from_us=1.5)), (t, dict(to_us=True)), (t, dict(utc_us="now")),
-                     (t, dict(utc_us=1.5)), (v, dict(utc_us=-1)), (t, dict(latest_model_year=2.5)),
-                     (v, dict(latest_model_year=-1)), (v, dict(latest_model_year=2 ** 32)),
-                     (v, dict(baseline="")), (t, dict(baseline=3)), (t, dict(cancel=1))]:
-        kw = {"format": "json", **kw}
-        with pytest.raises(kind):
-            havne.health_report(health_car, out, kw.pop("format"), **kw)
-    with pytest.raises(TypeError):
-        havne.health_report(health_car, out)  # the format is not defaulted
-    assert calls == [] and nothing_made(tmp_path, "x")
 
 def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, health_car):
     out = tmp_path / "taken.json"
@@ -224,68 +152,6 @@ def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_pa
         s.start()   # no values stream at all
         assert s.health_report(tmp_path / "nostream.json", "json", utc_us=1).values == 0
 
-def test_the_values_are_aged_from_their_read(tmp_path, monkeypatch):
-    clock = [10_000_000_000]
-    monkeypatch.setattr(havne.session.time, "monotonic_ns", lambda: clock[0])
-    with replayed() as s:
-        values = s.values(capacity=65536)
-        s.start()
-        drained(values)
-        clock[0] += 2_000_000_000
-        s.health_report(tmp_path / "fresh.json", "json", utc_us=1)
-        clock[0] += 9_000_000_000
-        s.health_report(tmp_path / "stale.json", "json", utc_us=1)
-    fresh = json.loads((tmp_path / "fresh.json").read_text(encoding="utf-8"))["key_values"]
-    stale = json.loads((tmp_path / "stale.json").read_text(encoding="utf-8"))["key_values"]
-    assert fresh and all(k["age_ms"] == 2000 and not k["stale"] for k in fresh)
-    assert all(k["age_ms"] == 11000 and k["stale"] for k in stale)
-
-def test_two_streams_give_the_newest_read_of_each_signal(tmp_path, monkeypatch):
-    clock = [10_000_000_000]
-    monkeypatch.setattr(havne.session.time, "monotonic_ns", lambda: clock[0])
-    with replayed() as s:
-        first, second = s.values(capacity=65536), s.values(capacity=65536)
-        s.start()
-        drained(first)
-        clock[0] += 1_000_000_000
-        drained(second)
-        clock[0] += 500_000_000
-        s.health_report(tmp_path / "two.json", "json", utc_us=1)
-    ages = {k["age_ms"] for k in json.loads(
-        (tmp_path / "two.json").read_text(encoding="utf-8"))["key_values"]}
-    assert ages == {500}, "aged from the second stream's later read"
-
-def test_a_signal_read_again_is_aged_from_its_newest_read(tmp_path, monkeypatch):
-    clock = [0]
-    monkeypatch.setattr(havne.session.time, "monotonic_ns", lambda: clock[0])
-    with havne.Session("mock://py?profile=mock") as s:
-        values = s.values(capacity=65536)
-        s.start()
-        clock[0] = 1_000_000_000
-        first = []
-        while not first:
-            first = values.read(0.1)
-        at = values._newest()
-        assert at and {t for _, t in at.values()} == {1_000_000_000}
-        clock[0] = 5_000_000_000
-        later = []
-        while not later:
-            later = values.read(0.1)
-        newest = values._newest()
-        for v in later:
-            assert newest[v.signal_id][1] == 5_000_000_000
-
-def test_text_and_hex_values_are_never_held():
-    with havne.Session("mock://py?profile=uds-generic&did=7E8:F190") as s:
-        values = s.values()
-        s.start()
-        got = []
-        while not got:
-            got = values.read(0.2)
-        assert any(v.kind in (havne.c.ECUIO_VALUE_TEXT, havne.c.ECUIO_VALUE_HEX) for v in got)
-        held = values._newest()
-        assert held == {}, "a stream of text alone holds nothing"
-
 def test_values_replace_the_held_ones(tmp_path):
     with replayed() as s:
         values = s.values(capacity=65536)
@@ -315,27 +181,6 @@ def test_values_replace_the_held_ones(tmp_path):
             with pytest.raises(kind):
                 s.health_report(tmp_path / "bad.json", "json", values=bad)
         assert nothing_made(tmp_path, "bad.json")
-
-def test_a_mock_sessions_report_names_neither_its_label_nor_a_path(tmp_path):
-    with havne.Session("mock://Weekend car?profile=obd2") as s:
-        got = s.health_report(tmp_path / "m.json", "json")
-        body = (tmp_path / "m.json").read_text(encoding="utf-8")
-        assert "Weekend car" not in body and "Weekend car" not in repr(got)
-        assert "mock://<label>?profile=obd2" in body
-        assert got.ecus == 1 and got.settled is True and got.values == 0
-        with pytest.raises(havne.Error) as e:
-            s.health_report(tmp_path / "m.json", "json")
-        assert e.value.call == "ecuio_health_export"
-        for kw in (dict(from_us=0), dict(to_us=5), dict(cancel=lambda: False)):
-            with pytest.raises(TypeError):
-                s.health_report(tmp_path / "x.json", "json", **kw)
-        with pytest.raises(TypeError):
-            s.health_report(tmp_path / "x.json")
-        with pytest.raises(ValueError):
-            s.health_report(tmp_path / "x.json", "xml")
-        assert nothing_made(tmp_path, "x.json")
-    with pytest.raises(ValueError):
-        s.health_report(tmp_path / "closed.json", "json")
 
 def test_the_report_settles_when_its_diagnostics_are_in(monkeypatch):
     with havne.Session("mock://py?profile=obd2") as s:

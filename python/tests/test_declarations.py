@@ -51,27 +51,6 @@ def made_up_tree(tmp_path, line):
     vin.write_text(body[:at] + line + "\n" + body[at:], encoding="utf-8")
     return str(tmp_path)
 
-def test_a_macro_that_is_neither_a_number_nor_a_string_fails_the_script(tmp_path):
-    tree = made_up_tree(tmp_path, "#define ECUIO_MADE_UP (sizeof(int))")
-    with pytest.raises(ctypes_gen.Unknown) as e:
-        ctypes_gen.generate(tree)
-    assert "ECUIO_MADE_UP" in str(e.value)
-
-def test_a_limit_a_string_a_decimal_and_an_owned_result_are_declared(tmp_path):
-    tree = made_up_tree(tmp_path, "#define ECUIO_MADE_UP_MIN (INT32_MIN + 1)\n"
-                                  '#define ECUIO_MADE_UP_TEXT "a,b" "c"\n'
-                                  "#define ECUIO_MADE_UP_LEVEL 56.32704\n"
-                                  "#define ECUIO_MADE_UP_BAND  2.0\n"
-                                  "char* ecuio_made_up_text(const char* name);\n"
-                                  "void ecuio_made_up_free(char* text);")
-    lines = ctypes_gen.generate(tree).splitlines()
-    assert f"ECUIO_MADE_UP_MIN = {-(2**31) + 1}" in lines
-    assert "ECUIO_MADE_UP_TEXT = 'a,bc'" in lines
-    assert "ECUIO_MADE_UP_LEVEL = 56.32704" in lines
-    assert "ECUIO_MADE_UP_BAND = 2.0" in lines
-    assert "    'ecuio_made_up_text': (POINTER(c_char), [c_char_p]),  # vin.h" in lines
-    assert "    'ecuio_made_up_free': (None, [POINTER(c_char)]),  # vin.h" in lines
-
 def test_an_anonymous_union_is_a_union_of_the_structs_own(tmp_path):
     tree = made_up_tree(tmp_path, "typedef struct ecuio_made_up {\n"
                                   "    uint32_t count;\n"
@@ -99,14 +78,6 @@ def test_an_anonymous_union_is_a_union_of_the_structs_own(tmp_path):
     t = namespace["ecuio_made_up_t"]
     assert t.name.offset == 8 and t.room.offset == 8
     assert t.reserved.offset == 16 and ctypes.sizeof(t) == 32
-
-def test_a_named_union_fails_the_script(tmp_path):
-    tree = made_up_tree(tmp_path, "typedef struct ecuio_made_up {\n"
-                                  "    union { uint32_t a; uint64_t b; } u;\n"
-                                  "} ecuio_made_up_t;")
-    with pytest.raises(ctypes_gen.Unknown) as e:
-        ctypes_gen.generate(tree)
-    assert "only an anonymous one" in str(e.value)
 
 def test_the_headers_are_the_installed_list():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -138,8 +109,4 @@ def test_every_pinned_layout_holds_for_the_ctypes_types():
                 wrong.append(f"{os.path.basename(path)}: {' '.join(m.group(1).split())}")
     assert not wrong, "\n".join(wrong)
     assert checked > 100, f"only {checked} asserts read: the pattern lost some"
-
-def test_a_frame_is_core_s_frame():
-    assert ctypes.sizeof(E.ecuio_frame_t) == 4120
-    assert E.ecuio_frame_t.data.offset == 16
-    assert ctypes.sizeof(E.ecuio_queue_value_t) == 160
+

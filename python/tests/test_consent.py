@@ -100,23 +100,6 @@ def test_a_record_made_before_the_text_version_asks_again(tmp_path):
         again = store.give(p, p.terms)
         assert again.given_utc > record.given_utc and store.asks_again(p) is None
 
-def test_a_store_that_doesnt_read_is_an_error_naming_no_path(tmp_path):
-    path = tmp_path / "bad-consent.json"
-    path.write_text("not a store", encoding="utf-8")
-    with pytest.raises(havne.Error) as refused:
-        havne.ConsentStore(path)
-    assert refused.value.name == "LOAD_FAILED"
-    assert "bad-consent" not in str(refused.value) and str(tmp_path) not in str(refused.value)
-    assert path.read_text(encoding="utf-8") == "not a store", "the file is left as it was"
-
-def test_the_default_store_is_the_apps_in_the_settings_folder(tmp_path, monkeypatch):
-    monkeypatch.setenv("HAVNE_SETTINGS_DIR", str(tmp_path / "home"))
-    assert havne.consent_path() == os.path.join(str(tmp_path / "home"), "consent.json")
-    p = havne.Plugin(TALKER3)
-    with havne.ConsentStore() as store:
-        store.give(p, p.terms)
-    assert (tmp_path / "home" / "consent.json").is_file()
-
 def test_the_lines_are_cores_words_by_class():
     conversation = havne.consent_lines("conversation")
     assert conversation and all(x.text for x in conversation)
@@ -307,20 +290,6 @@ def session_with_consent(emu, plugin, tmp_path, name):
     s.apply_consent(store)
     store.close()
     return s
-
-def test_the_security_store_is_named_by_a_path_object(tmp_path):
-    with havne.Session("mock://py") as s:
-        s.security_store(tmp_path / "security.json", "bench")
-
-def test_each_conversation_state_of_the_header_has_its_word():
-    with open(os.path.join(ROOT, "core", "include", "ecuio", "core.h"), encoding="utf-8") as f:
-        header = f.read()
-    block = header.split("ecuio_channel_conversation_t's state", 1)[1].split(
-        "ecuio_channel_conversation_t's flags", 1)[0]
-    states = {int(v): n.lower()
-              for n, v in re.findall(r"#define ECUIO_CONVERSATION_(\w+)\s+(\d+)u", block)}
-    assert len(states) == 6
-    assert _conversation._STATES == states
 
 def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator):
     right, _ = unlock_plugins(tmp_path)

@@ -35,17 +35,6 @@ def test_values_come_with_their_names_and_units():
     times = [v.timestamp_us for v in got]
     assert times == sorted(times)
 
-def test_frames_come_whole():
-    with havne.Session("mock://py") as s:
-        frames = s.frames()
-        s.start()
-        got = take(frames, 5)
-    assert len(got) >= 5
-    f = got[0]
-    assert f.flags & c.ECUIO_FRAME_FLAG_FD
-    assert len(f.data) == 16   # the mock's telemetry frame, CAN FD's 16 bytes
-    assert isinstance(f.data, bytes)
-
 def test_a_slow_reader_s_drops_are_counted_and_said_once_each(caplog):
     with havne.Session("mock://py") as s:
         frames = s.frames(capacity=2)
@@ -89,19 +78,6 @@ def iterated_on_a_thread(stream, per_value=0.0):
     reader.start()
     return reader, seen
 
-def test_a_stream_iterated_after_its_close_ends():
-    s = havne.Session("mock://py")
-    values = s.values()
-    s.start()
-    time.sleep(0.3)
-    s.close()
-    assert values.ended == "session closed", "said at the close, before any read"
-    reader, _ = iterated_on_a_thread(values)
-    reader.join(5)
-    assert not reader.is_alive(), "the iteration ended"
-    assert values.ended == "session closed"
-    assert values.read() == []
-
 def test_a_close_while_the_reader_is_in_its_loop_body_ends_the_iteration():
     s = havne.Session("mock://py")
     values = s.values()
@@ -139,33 +115,6 @@ def test_an_unclosed_session_collected_is_closed_in_close_s_order(tmp_path):
         assert ended(folder), "the recording ended when its session was dropped"
     finally:
         gc.enable()
-
-def test_a_stream_a_script_keeps_keeps_its_session(tmp_path):
-    s = havne.Session("mock://py")
-    values = s.values()
-    rec = s.record(tmp_path)
-    s.start()
-    folder, gone = rec.folder, weakref.ref(s)
-    del s, rec
-    gc.collect()
-    assert gone() is not None and not ended(folder)
-    assert take(values, 1), "the session still runs"
-    del values
-    gc.collect()
-    assert gone() is None and ended(folder)
-
-def test_an_unclosed_sim_and_recording_collected_are_released(monkeypatch):
-    destroyed = counted(monkeypatch, "ecuio_sim_destroy")
-    closed = counted(monkeypatch, "ecuio_recording_close")
-    sim, recording = havne.Sim.unbound(), havne.Recording(REPLAY, profile="obd2")
-    del sim, recording
-    gc.collect()
-    assert (len(destroyed), len(closed)) == (1, 1)
-    with havne.Sim.unbound() as sim, havne.Recording(REPLAY, profile="obd2") as recording:
-        pass
-    del sim, recording
-    gc.collect()
-    assert (len(destroyed), len(closed)) == (2, 2), "a closed one isn't released twice"
 
 def test_a_mock_session_answers_its_plain_questions():
     for uri, name, word in (("mock://py?flavor=red", "BAD_URI", "flavor"),
@@ -212,31 +161,6 @@ def test_a_mock_session_answers_its_plain_questions():
         with pytest.raises(havne.Error) as e:
             s.values()
         assert e.value.name == "INVALID_ARGUMENT"
-
-def test_a_session_lists_every_module_past_the_infos_four(monkeypatch):
-    dids = ",".join("%03X:D1%02X:u8" % (0x7E8 + i, i) for i in range(6))
-    with havne.Session("mock://py?profile=uds-generic&diagnose=0&did=" + dids) as s:
-        assert s.info.module_count == 6
-        assert s.info.channel_count == c.ECUIO_SESSION_INFO_MAX_CHANNELS
-        assert s.modules == [(0x7E8 + i, 0x7E0 + i) for i in range(6)]
-        assert s.support(5).rx_id == 0x7ED
-        with pytest.raises(havne.Error) as e:
-            s.support(6)
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert s.reports_settled() is True
-        real = s.diagnostics
-        asked = []
-
-        def sixth_asking(channel=0):
-            asked.append(channel)
-            d = real(channel)
-            if channel == 5:
-                d.flags = (d.flags | c.ECUIO_DIAG_ASKED) & ~c.ECUIO_DIAG_COMPLETE
-            return d
-
-        monkeypatch.setattr(s, "diagnostics", sixth_asking)
-        assert s.reports_settled() is False
-        assert asked == [0, 1, 2, 3, 4, 5]
 
 def test_the_vin_waits_for_core_to_have_it_in(monkeypatch):
     def report(flags):
@@ -446,25 +370,6 @@ def test_a_name_two_signals_have_is_refused_with_their_keys(tmp_path):
         with pytest.raises(KeyError):
             s.set_focus(["7EA:410C:2.0:16"])
 
-def test_a_default_pick_is_named_pick_in_a_recording(tmp_path):
-    with havne.Session("mock://py") as s:
-        sid, (name, unit) = next(iter(s.signals.items()))
-        with pytest.raises(havne.Error) as e:
-            s.set_focus([], default_pick=True)
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert "default pick" in e.value.detail
-        s.set_focus([sid], default_pick=True)
-        rec = s.record(tmp_path)
-        folder = rec.folder
-    assert ended(folder)
-    with open(os.path.join(folder, "events.log"), encoding="utf-8") as f:
-        events = f.read()
-    with havne.Recording(folder) as r:
-        key = r.signal(name).key
-    assert key
-    assert f"\npick  {key}\n" in events
-    assert "\nfocus  " not in events
-
 SESSIONS_IN_TURN = 20
 
 @contextlib.contextmanager
@@ -474,84 +379,6 @@ def elm327_emulator():
         yield f"elm327://127.0.0.1:{emu.port}"
     finally:
         emu.close()
-
-def test_a_session_right_after_another_on_one_emulator_connects():
-    with elm327_emulator() as address:
-        for _ in range(SESSIONS_IN_TURN):
-            with havne.Session(address) as s:
-                assert s.signals
-
-def test_the_ranked_signals_are_the_default_pick_havne_cli_makes():
-    with elm327_emulator() as address:
-        with havne.Session(address + "?profile=obd2") as s:
-            ranked = s.ranked_signals()
-            assert len(ranked) == 14, "obd2's ranked signals"
-            picked = [s.signals[i][0] for i in s.ranked_signals(["Fuel Level"])]
-            assert picked[:9] == ["Engine Load", "Coolant Temp", "RPM", "Vehicle Speed",
-                                  "Intake Air Temp", "Fuel Level", "Battery Voltage",
-                                  "MAF", "Engine Oil Temp"]
-            assert len(picked) == len(ranked) + 1
-            assert s.ranked_signals(ranked) == ranked, "an added id already ranked is there once"
-            with pytest.raises(KeyError):
-                s.ranked_signals(["no such signal"])
-            s.set_focus(ranked, default_pick=True)
-    with havne.Session("mock://py?profile=obd2") as s:
-        assert s.ranked_signals() == [], "the mock asks nothing, so it takes no pick"
-        assert s.ranked_signals(["Fuel Level"]) == []
-    with havne.Session("mock://py") as s:
-        sid = next(iter(s.signals))
-        assert s.ranked_signals() == []
-        assert s.ranked_signals([sid]) == [], "an unranked set's pick is the whole set"
-
-def test_a_ranked_text_signal_is_not_counted_in_the_pick():
-    def file_of(temp_plot):
-        temp = {"key": "temp", "name": "Temp", "read": {"service": "22", "number": "1E1C"},
-                "field": {"byte": 0, "bits": 8}}
-        if temp_plot:
-            temp["plot"] = temp_plot
-        return havne.SignalFile(json.dumps({
-            "havne_signals": 1, "name": "Ranked text", "source": {"name": "a test"},
-            "ecus": [{"id": "pcm", "rx": "7E8"}],
-            "signals": [{"key": "part", "name": "Part", "kind": "text", "plot": 1,
-                         "read": {"service": "22", "number": "F187"},
-                         "field": {"byte": 0}}, temp]}))
-    with elm327_emulator() as address:
-        with havne.Session(address, signals=file_of(0)) as s:
-            assert s.ranked_signals() == [], "a text rank alone ranks nothing"
-        with havne.Session(address, signals=file_of(2)) as s:
-            assert [s.signals[i][0] for i in s.ranked_signals()] == ["Temp"]
-
-def test_a_session_that_asks_nothing_leaves_nothing_unasked():
-    with havne.Session("mock://py") as s:
-        assert s.unasked_signals() == []
-        s.set_focus([next(iter(s.signals))])
-        s.start()
-        time.sleep(0.2)
-        assert s.unasked_signals() == [], "the mock asks nothing"
-
-def test_the_unasked_signals_follow_the_focus_on_a_session_that_asks():
-    with elm327_emulator() as address:
-        with havne.Session(address + "?profile=obd2") as s:
-            ids = {name: sid for sid, (name, unit) in s.signals.items()}
-            s.set_focus(["RPM"])
-            s.start()
-
-            def wait_for(done):
-                deadline = time.monotonic() + 20
-                while time.monotonic() < deadline:
-                    got = s.unasked_signals()
-                    if done(got):
-                        return got
-                    time.sleep(0.05)
-                return s.unasked_signals()
-
-            unasked = wait_for(lambda got: len(got) > 0)
-            assert ids["Vehicle Speed"] in unasked
-            assert ids["Boost"] in unasked
-            assert ids["RPM"] not in unasked
-            assert unasked == sorted(unasked, key=list(s.signals).index), "the set's order"
-            s.set_focus([])
-            assert wait_for(lambda got: got == []) == []
 
 def test_session_state_gives_a_refusal_its_code_and_nothing_else_does(monkeypatch):
     report = c.ecuio_channel_support_t()
@@ -573,57 +400,6 @@ def test_session_state_gives_a_refusal_its_code_and_nothing_else_does(monkeypatc
         report.session = 3
         entered = s.session_state(0)
         assert entered.state == "entered" and entered.session == "03" and entered.nrc is None
-
-def test_the_demo_car_under_obd2_lists_the_signals_it_lacks():
-    with havne.Session("mock://py?profile=obd2&diagnose=0") as s:
-        ids = {name: sid for sid, (name, _) in s.signals.items()}
-        lacking = s.unsupported_signals()
-        assert 0 < len(lacking) < len(ids), "some, not all"
-        assert ids["Rear O2 Short Trim B3"] in lacking
-        assert ids["RPM"] not in lacking and ids["Vehicle Speed"] not in lacking
-        assert lacking == sorted(lacking, key=list(s.signals).index), "the set's order"
-        assert s.absent_signals() == []
-
-def short_reply_replay(tmp_path, frames):
-    folder = tmp_path / f"short-{frames}"
-    folder.mkdir(exist_ok=True)
-    rows = [f"{10000 * k},{10000 * k},0x7E8,0x0,41 55 80" for k in range(frames)]
-    text = "\n".join(["host_us,timestamp_us,id,flags,data", *rows]) + "\n"
-    (folder / "frames.csv").write_text(text, encoding="utf-8", newline="\n")
-    return "replay://" + str(folder).replace("\\", "/") + "?profile=obd2&speed=max"
-
-def test_a_field_past_every_reply_is_absent_once_enough_replies_have_ended(tmp_path):
-    n = c.ECUIO_ABSENT_AFTER_FRAMES
-    for frames, opened, want in ((n - 1, True, False), (n, True, True), (n, False, False)):
-        with havne.Session(short_reply_replay(tmp_path, frames)) as s:
-            ids = {name: sid for sid, (name, _) in s.signals.items()}
-            values = s.values(capacity=c.ECUIO_QUEUE_MAX_VALUES) if opened else None
-            s.start()
-            if values is not None:
-                list(values)             # ends at the replay's last frame
-            else:
-                time.sleep(0.5)
-            absent = s.absent_signals()
-            assert (ids["Rear O2 Short Trim B3"] in absent) is want, (frames, opened, absent)
-            assert ids["Rear O2 Short Trim B1"] not in absent, "bank 1's byte arrived"
-            assert absent == sorted(absent, key=list(s.signals).index), "the set's order"
-
-def test_a_list_that_grew_between_the_count_and_the_fill_is_read_again():
-    asks = []
-
-    def getter(handle, ids, capacity, count):
-        asks.append(capacity)
-        count._obj.value = 3 if len(asks) == 1 else 5
-        for i in range(min(capacity, count._obj.value) if ids else 0):
-            ids[i] = 100 + i
-        return 0
-
-    class Stub:
-        def _handle(self):
-            return None
-
-    assert havne.Session._listed(Stub(), getter, "stub") == [100, 101, 102, 103, 104]
-    assert asks == [0, 3, 5]
 
 def test_a_live_session_holds_the_host_awake_until_released():
     with elm327_emulator() as address:

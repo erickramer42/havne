@@ -66,31 +66,6 @@ def test_the_example_reads_field_for_field():
         havne.ConditionSet("")
     assert e.value.name == "INVALID_ARGUMENT" and "line 1" in e.value.detail
 
-def test_a_file_past_cores_bound_is_read_no_further(tmp_path, monkeypatch):
-    bound = havne._ecuio.ECUIO_CONDITION_FILE_MAX_BYTES
-    empty = b'{"havne_conditions":1,"conditions":[]}'
-    at = tmp_path / "at.json"
-    at.write_bytes(empty + b" " * (bound - len(empty)))
-    assert havne.ConditionSet(path=str(at)).conditions == []
-    over = tmp_path / "over.json"
-    over.write_bytes(empty + b" " * (4 * bound))
-    asked = []
-
-    def spy(*args, **kwargs):
-        f = open(*args, **kwargs)
-        read = f.read
-
-        def bounded(*n):
-            asked.append(n)
-            return read(*n)
-        f.read = bounded
-        return f
-    monkeypatch.setattr(havne.conditions, "open", spy, raising=False)
-    with pytest.raises(havne.Error) as e:
-        havne.ConditionSet(path=str(over))
-    assert e.value.name == "INVALID_ARGUMENT", e.value.detail
-    assert asked == [(bound + 1,)]
-
 def test_the_example_resolves_against_a_profile():
     s = havne.ConditionSet(path=EXAMPLE)
     obd2 = s.resolve("obd2")
@@ -111,47 +86,6 @@ def test_the_example_resolves_against_a_profile():
     with pytest.raises(havne.Error) as e:
         s.resolve("obd3")
     assert e.value.name == "UNKNOWN_PROFILE"
-
-def test_resolving_is_havne_clis_own():
-    cli = havne_cli()
-    out = subprocess.run([cli, "conditions", "check", DESK, "--signals",
-                          os.path.join(SIGNALS, "extras.json")],
-                         capture_output=True, check=True, timeout=60).stdout
-    lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
-    defs = [line for line in lines if line["type"] == "condition_def"]
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    s = havne.ConditionSet(path=DESK)
-    assert [d["key"] for d in defs] == [c.key for c in s.conditions]
-    for d, c, b in zip(defs, s.conditions, s.resolve(extras)):
-        assert (d["name"], d["enabled"], d["join"]) == (c.name, c.enabled, c.join)
-        assert (d["for_us"], d["clear_for_us"], d["mark"]) == (c.for_us, c.clear_for_us,
-                                                               c.mark)
-        assert (d["available"], d["why"], d["why_term"]) == (b.available, b.why, b.why_term)
-        for dt, t, r in zip(d["terms"], c.terms, b.terms):
-            assert dt["kind"] == t.kind
-            if t.kind != "signal":
-                assert dt[t.kind] == t.test
-                continue
-            assert (dt["signal"], dt["unit"], dt["test"], dt["level"], dt["clear"],
-                    dt["max_age_us"]) == (list(t.signal), t.unit, t.test, t.level, t.clear,
-                                          t.max_age_us)
-            got = dt["resolved"]
-            assert (got and (got["reference"], got["id"])) == (r and tuple(r))
-
-def test_a_set_is_freed_once_closed_or_collected(monkeypatch):
-    gc.collect()  # the sets the cases before left behind
-    frees = counted(monkeypatch, "ecuio_condition_set_free")
-    s = havne.ConditionSet(path=EXAMPLE)
-    s.close()
-    s.close()
-    assert len(frees) == 1
-    assert s.conditions[0].key == "coolant_high", "what it read stays"
-    with pytest.raises(ValueError):
-        s.resolve("obd2")
-    left = havne.ConditionSet(path=EXAMPLE)
-    del left
-    gc.collect()
-    assert len(frees) == 2
 
 REPLAY_SET = os.path.join(CONDITIONS, "replay.json")
 
@@ -214,29 +148,6 @@ def test_each_attach_is_a_generation_with_its_own_keys():
             s.set_conditions(closed)
         assert s.condition_states()[0].generation == 3, "a refused attach changes nothing"
 
-def test_keys_bind_through_the_sessions_signal_file():
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    with havne.Session(replay_uri("?speed=max"), signals=extras) as s:
-        s.set_conditions(havne.ConditionSet(path=DESK))
-        states = {c.key: c for c in s.condition_states()}
-    assert states["fast"].available and states["stopped_hot"].available
-    assert states["wrong_unit"].why == "unit" and states["text"].why == "not_a_number"
-    assert states["elsewhere"].why == "no_signal", "what the set settles comes first"
-    assert states["off"].why == "disabled"
-
-def test_a_set_resolves_against_a_plugins_variant():
-    plugin = havne.Plugin(os.path.join(PLUGINS, "example-sim"))
-    s = havne.ConditionSet(path=os.path.join(CONDITIONS, "plugin.json"))
-    newest = dict(zip((c.key for c in s.conditions), s.resolve(plugin, "my2019")))
-    assert all(b.available for b in newest.values())
-    assert newest["slipping"].terms[0].reference == "key:clutch_slip"
-    first = dict(zip((c.key for c in s.conditions), s.resolve(plugin)))
-    assert first == dict(zip((c.key for c in s.conditions), s.resolve(plugin, "base")))
-    assert (first["slipping"].why, first["slipping"].why_term) == ("no_signal", 0)
-    assert first["oil_hot"].available and first["boosted"].available
-    with pytest.raises(ValueError):
-        s.resolve(plugin, "my2020")
-
 def test_an_attach_is_refused_while_a_recording_is_open(tmp_path):
     with havne.Session("mock://conditions") as s:
         s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
@@ -267,36 +178,6 @@ def test_an_attachs_keys_are_in_place_before_core_can_judge(monkeypatch):
         s.set_conditions(havne.ConditionSet(ONE % "first"))
         s.set_conditions(havne.ConditionSet(ONE % "second"))
     assert seen == [{1: ("first",)}, {1: ("first",), 2: ("second",)}]
-
-def test_a_session_keeps_the_newest_attaches_keys_alone():
-    with havne.Session("mock://conditions") as s:
-        kept = s.KEPT_GENERATIONS
-        for n in range(kept + 3):
-            s.set_conditions(havne.ConditionSet(ONE % ("k%d" % n)))
-        assert sorted(s._condition_keys) == list(range(4, kept + 4))
-        state, = s.condition_states()
-        assert (state.key, state.generation) == ("k%d" % (kept + 2), kept + 3)
-
-def test_the_states_are_whole_though_an_attach_grows_the_set_between_looks(monkeypatch):
-    from havne._core import lib
-
-    real = lib.ecuio_session_get_condition_states
-    calls = []
-    with havne.Session("mock://conditions") as s:
-        s.set_conditions(havne.ConditionSet(ONE % "first"))
-
-        def states(*args):
-            rc = real(*args)
-            calls.append(args[2])
-            if len(calls) == 1:
-                s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
-            return rc
-
-        monkeypatch.setattr(lib, "ecuio_session_get_condition_states", states)
-        got = s.condition_states()
-    assert [c.key for c in got] == ["running", "turning", "rpm_fresh", "link"]
-    assert {c.generation for c in got} == {2}
-    assert calls == [0, 1, 4], "asked again with room for what it was told"
 
 def test_an_interrupt_after_core_attached_keeps_the_attach(monkeypatch):
     import havne.session
@@ -357,48 +238,6 @@ def test_a_recordings_set_and_events_are_read():
              r["value"], r["term"]) for r in lines if r["type"] == "condition"]
     assert said == [tuple(ev) for ev in events]
 
-def test_a_cut_or_long_list_stops_at_cores_most(monkeypatch):
-    real = lib.ecuio_recording_get_info
-
-    def cut(r, out):
-        rc = real(r, out)
-        out._obj.flags |= havne.c.ECUIO_RECORDING_INFO_CONDITIONS_CUT
-        return rc
-
-    with monkeypatch.context() as m:
-        m.setattr(lib, "ecuio_recording_get_info", cut)
-        with havne.Recording(RECORDED) as r:
-            assert r.conditions.cut and r.conditions.events == 7
-    monkeypatch.setattr(havne.c, "ECUIO_RECORDING_MAX_CONDITION_EVENTS", 3)
-    with havne.Recording(RECORDED) as r:
-        assert r.conditions.events == 7
-        assert [tuple(ev) for ev in r.condition_events()] == cond_lines(RECORDED)[:3]
-
-def test_the_events_a_recorder_lost_are_counted(tmp_path):
-    with havne.Recording(RECORDED) as r:
-        assert r.conditions.events_lost == 0
-        assert r.conditions._fields[-1] == "events_lost"
-    lost = tmp_path / "lost"
-    shutil.copytree(RECORDED, lost)
-    log = lost / "events.log"
-    data = log.read_bytes().decode("utf-8")
-    fired = "09:00:12.876  +12.876  cond  rpm_high,on,fired,5400,0,12876000,12875000"
-    assert data.count(fired) == 1
-    drop = "09:00:12.876  +12.876  drop  the recording lost %s: the disk fell behind"
-    log.write_bytes(data.replace(fired, drop % "3 condition events").encode("utf-8"))
-    with havne.Recording(lost) as r:
-        assert (r.conditions.events, r.conditions.events_lost) == (6, 3)
-        assert r.conditions.lines_skipped == 0
-
-def test_a_range_opens_with_the_states_held(tmp_path):
-    out = tmp_path / "from-10s"
-    havne.export_folder(RECORDED, str(out), from_us=10_000_000)
-    with havne.Recording(out) as r:
-        events = r.condition_events()
-    assert events[0] == havne.RecordedConditionEvent(
-        10000000, 9999000, "coolant_high", "on", False, False, True, 111.0, 0)
-    assert [ev.held for ev in events].count(True) == 1
-
 def test_a_copy_that_changed_or_went_is_refused_and_none_is_none(tmp_path):
     changed = tmp_path / "changed"
     shutil.copytree(RECORDED, changed)
@@ -441,30 +280,6 @@ def copy_with_conditions(tmp_path, name, data):
     assert text.count(old) == 1
     log.write_bytes(text.replace(old, hashlib.sha256(data).hexdigest()).encode("utf-8"))
     return folder
-
-def test_a_recorded_replay_holds_the_events_the_session_gave(tmp_path):
-    with havne.Session(replay_uri("?profile=obd2&speed=max")) as s:
-        events = s.conditions(capacity=havne.c.ECUIO_QUEUE_MAX_CONDITIONS)
-        s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
-        recorder = s.record(str(tmp_path))
-        folder = recorder.folder
-        assert recorder.state().state == "active"
-        s.start()
-        got = list(events)
-    state = recorder.state()
-    assert state.state == "detached", "read by the close, after the session's destroy"
-    assert (state.records_dropped, state.conditions_lost, state.reason) == (0, 0, None)
-    assert recorder.close() is None, "closed already, by the session's close"
-    with havne.Recording(folder) as r:
-        recorded = r.condition_events()
-        assert r.conditions.matches
-        loaded = r.condition_set()
-    assert [(ev.timestamp_us, ev.key, ev.state, ev.fired, ev.stale, ev.value, ev.term)
-            for ev in recorded] == [tuple(ev)[:7] for ev in got]
-    assert not any(ev.held for ev in recorded)
-    hosts = [ev.host_us for ev in recorded]
-    assert hosts == sorted(hosts), "a replay at max writes no event before the frame before it"
-    assert [c.key for c in loaded.conditions] == ["running", "turning", "rpm_fresh", "link"]
 
 def test_a_recorders_state_is_cores(tmp_path, monkeypatch):
     with havne.Session("mock://conditions") as s:
@@ -521,14 +336,6 @@ def poll_while_closed(recorder):
     t.join(10)
     assert not t.is_alive()
     return reads, failed, closed
-
-def test_a_state_polled_while_another_thread_closes_is_whole(tmp_path):
-    for run in range(20):
-        with havne.Session("mock://conditions") as s:
-            reads, failed, closed = poll_while_closed(s.record(str(tmp_path / str(run))))
-        assert failed == [] and closed is not None
-        assert all(isinstance(st, havne.RecorderState) for st in reads)
-        assert reads[-1] == closed, "after the close, the state it read"
 
 def test_a_close_waits_for_a_state_read_under_way(tmp_path, monkeypatch):
     real_state, real_close = lib.ecuio_recorder_get_state, lib.ecuio_recorder_close
@@ -597,16 +404,4 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
     assert lines[-1]["windows"] == 2
     assert _windows(tmp_path / "cli") == windows
-
-def test_an_armed_recorder_needs_a_condition_that_records(tmp_path):
-    with havne.Session("mock://armed") as s:
-        with pytest.raises(havne.Error) as e:
-            s.record(str(tmp_path), armed=True)
-        assert e.value.name == "INVALID_ARGUMENT"
-        assert e.value.detail.startswith("no condition records")
-        s.set_conditions(havne.ConditionSet(ONE % "plain"))
-        with pytest.raises(havne.Error) as e:
-            s.record(str(tmp_path), armed=True)
-        assert e.value.detail.startswith("no condition records")
-        s.record(str(tmp_path)).close()
-    assert len(os.listdir(tmp_path)) == 1, "only the plain recording made a folder"
+

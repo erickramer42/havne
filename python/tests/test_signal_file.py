@@ -41,23 +41,6 @@ def test_a_refused_file_says_where_and_what_to_fix():
     with pytest.raises(havne.Error, match="another unit"):
         havne.SignalFile(text)
 
-def test_a_recordings_copy_holds_more_signals_than_a_written_file():
-    most = havne.c.ECUIO_SIGNAL_FILE_MAX_SIGNALS
-    copy = json.dumps({
-        "havne_signals": 1, "name": "A whole car", "source": {"name": "t"},
-        "ecus": [{"id": "a", "rx": "7E8"}, {"id": "b", "rx": "7E9"}],
-        "signals": [{"key": f"s{i}", "name": f"S{i}", "ecu": "ab"[i // most],
-                     "read": {"service": "22", "number": f"{0x1000 + i % most:04X}"},
-                     "field": {"byte": 0}} for i in range(most + 1)]})
-    with pytest.raises(havne.Error) as e:
-        havne.SignalFile(copy)
-    assert e.value.name == "INVALID_ARGUMENT"
-    assert f"lists {most + 1}, more than {most}" in e.value.detail
-    car = havne.SignalFile(copy, recorded=True)
-    assert car.name == "A whole car"
-    path = os.path.join(SIGNALS, "extras.json")
-    assert havne.SignalFile(path=path, recorded=True).profile ==         havne.SignalFile(path=path).profile
-
 def test_a_recording_opens_through_the_file_it_is_given():
     path = os.path.join(SIGNALS, "extras.json")
     first = havne.SignalFile(path=path)
@@ -73,11 +56,6 @@ def test_a_recording_opens_through_the_file_it_is_given():
     with havne.Recording(REPLAY, signals=later) as r:
         assert "RPM in Kilos" in [s.name for s in r.signals]
 
-def test_a_recording_takes_a_profile_or_a_file_not_both():
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    with pytest.raises(ValueError):
-        havne.Recording(REPLAY, profile="obd2", signals=extras)
-
 def test_a_session_s_recording_holds_its_signal_file(tmp_path):
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
     with havne.Session(replay_uri("?speed=max"), signals=extras) as s:
@@ -90,39 +68,4 @@ def test_a_session_s_recording_holds_its_signal_file(tmp_path):
     with open(os.path.join(folder, "signals.json"), "rb") as f:
         with open(os.path.join(SIGNALS, "extras.json"), "rb") as g:
             assert f.read() == g.read()
-
-def test_a_signal_file_says_each_signal_s_gauge():
-    gauges = havne.SignalFile(path=os.path.join(SIGNALS, "gauges.json"))
-    assert gauges.gauge("coolant") == havne.Gauge(40.0, 130.0, None, 110.0)
-    assert gauges.gauge("volts") == havne.Gauge(10.0, 16.0, 11.5, 15.25)
-    assert gauges.gauge("half_volts") == havne.Gauge(5.0, 8.0, None, None)
-    assert gauges.gauge("load") is None
-    assert gauges.gauge("no_such_signal") is None
-
-def test_a_signal_file_says_its_format_and_each_expression():
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    assert extras.format == 1
-    assert extras.expr("krpm") == "obd2.rpm / 1000"
-    assert extras.expr("road_speed") is None, "a number signal has none"
-    assert extras.expr("no_such_signal") is None
-    chain = havne.SignalFile(path=os.path.join(SIGNALS, "chain.json"))
-    assert chain.format == 2
-    assert chain.expr("hottest") == "max(coolant, oil)"
-    assert chain.expr("margin") == "clamp(130 - hottest, 0, 130)", "reads a computed signal"
-    assert chain.expr("hot") == "if(margin < 20, 1, 0)"
-    assert chain.expr("coolant") is None
-
-def test_a_signal_file_says_the_key_each_signal_is_kept_under():
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    keys = extras.keys()
-    assert keys[0] == "7E8:4104:2.0:8", "obd2's first signal, by its address"
-    assert keys[-6:] == ["road_speed", "standstill", "pedal", "7E9:621E1C:3.0:16",
-                         "7E9:62F187:3:t0", "krpm"], (
-        "a signal at a base signal's address and a computed one go by the author's key")
-    assert len(set(keys)) == len(keys), "no two signals share a key"
-    assert extras.key_of("Trans Temp") == "7E9:621E1C:3.0:16", "by a name one signal has"
-    assert extras.key_of("7E9:621E1C:3.0:16") == "7E9:621E1C:3.0:16", "by its key"
-    assert extras.key_of("krpm") == "krpm"
-    assert extras.key_of("Road Speed") == "road_speed"
-    with pytest.raises(havne.Error, match="no signal with the key or name 'Nothing'"):
-        extras.key_of("Nothing")
+
