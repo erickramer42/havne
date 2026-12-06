@@ -1669,7 +1669,8 @@ _Static_assert(offsetof(ecuio_channel_conversation_t, delay_left_ms) == 24, "con
 /* Copies channel `channel`'s conversation report into *out: state NONE,
  * and the rest zero but rx_id, where no plugin's code talks. NULL
  * session or out: ECUIO_ERR_NULL_ARGUMENT; a channel at or past the
- * info's module_count: ECUIO_ERR_INVALID_ARGUMENT, out untouched. Any
+ * info's module_count: ECUIO_ERR_INVALID_ARGUMENT, with *out zeroed
+ * first. Any
  * thread until destroy; after close it keeps the last report. */
 ecuio_status_t ecuio_session_get_channel_conversation(
     const ecuio_session_t* session,
