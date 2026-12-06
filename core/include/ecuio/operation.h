@@ -2,7 +2,7 @@
  * Testing: UNIT: SessionOperationTest (test_core), test_c_abi; HARNESS:
  *          the transports' operation cases
  *
- * An operation run in a session (ADR-0066 section 4): one plan of the
+ * An operation run in a session (ADR-0066): one plan of the
  * session's plugin (ecuio/plugin.h's ecuio_plugin_operation), run by core
  * on the session's worker. A dump reads a module's memory once, each
  * block checked, and keeps it as a copy (ecuio/dump.h) in a folder the

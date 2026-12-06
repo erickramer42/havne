@@ -4,7 +4,7 @@
 pragma Singleton
 import QtQml
 
-// The condition file (ADR-0063 section 5) as rules on its parsed
+// The condition file (ADR-0063) as rules on its parsed
 // document, { havne_conditions: 1, name, checks, conditions: [{ key,
 // name, enabled, when, for, clear_for, alert, record, mark }] }, for the
 // Alerts page and a gauge's Alert. Core's loader is the only judge of a
@@ -245,7 +245,7 @@ QtObject {
                  alert: { level: level, banner: true } }
     }
 
-    // The alert a gauge's levels give (ADR-0063 section 9): its danger
+    // The alert a gauge's levels give (ADR-0063): its danger
     // from, else its warning from, as above; with neither, its danger
     // below, else its warning below, as below. The clear lies clearShare
     // of the range inside the level, and nothing is held. levels holds

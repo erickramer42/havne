@@ -379,7 +379,7 @@ inline void unknown_key(const ecuio_uri::param& p, bool replay, char* why,
  *          [&mem][&kernel][&flash][&boot]
  *   replay://<absolute path>[?loop][&from][&to][&vin][&faults][&timing]
  * where timing is delay=, fc=, cf=, seed=, busy= and bus= (sim_timing.h)
- * (ADR-0046 sections 3 and 7, and the appendix "a second module"). why
+ * (ADR-0046, and the appendix "a second module"). why
  * says what's wrong (a line). */
 inline ecuio_sim_uri_result ecuio_sim_parse_uri(const char* uri,
                                                 ecuio_sim_config* out,

@@ -1,7 +1,7 @@
 // File/layer: fuzz/fuzz_candump.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: fuzz_candump
 //
-// candump.h's line parser (ADR-0054 section 4) over arbitrary bytes, a
+// candump.h's line parser (ADR-0054) over arbitrary bytes, a
 // line at a time.
 
 #include "candump.h"

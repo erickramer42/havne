@@ -1,4 +1,4 @@
-// File/layer: core/src/obdb_import.cpp | C++17, Qt-free, core: ecuio_obdb_import (obdb.h, ADR-0051 section 7)
+// File/layer: core/src/obdb_import.cpp | C++17, Qt-free, core: ecuio_obdb_import (obdb.h, ADR-0051)
 // Testing: UNIT: ObdbImportTest (test_core); FUZZ: fuzz_obdb_import
 //
 // Reads an OBDb signal set (the shape of OBDb's .schemas signals.json, the

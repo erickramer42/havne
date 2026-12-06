@@ -131,7 +131,7 @@ wanted want_conditions(const char* log, size_t log_len, bool log_present,
     return w;
 }
 
-/* The copy and the cond lines (ADR-0063 section 8): flags and hash in
+/* The copy and the cond lines (ADR-0063): flags and hash in
  * their forms, each event kept in its fields' forms with zero reserved
  * words, as many as the count up to the cap, and none past them; and
  * every answer the one the input gives (g_want) */

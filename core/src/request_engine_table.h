@@ -87,7 +87,7 @@ inline bool ecuio_engine_init(ecuio_request_engine* e, uint32_t chan_count,
     return true;
 }
 
-/* The table asks only what a focus keeps (ADR-0065 section 2), for a set
+/* The table asks only what a focus keeps (ADR-0065), for a set
  * that derives more requests than the pool holds: every request joins
  * parked and takes its pool row when first kept, and the focus's end
  * parks them all again. Attach's call, on an empty table. */

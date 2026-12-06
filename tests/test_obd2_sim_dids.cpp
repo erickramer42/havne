@@ -322,7 +322,7 @@ TEST(SimRecordingTest, AnswersAtTheEcusTime)
     EXPECT_EQ(speed(14 * kSecond), 30);
 }
 
-// A packed reply (ADR-0039 Appendix A) is split into its PIDs, and a pack
+// A packed reply (ADR-0039) is split into its PIDs, and a pack
 // asked is put together from each PID's reply now
 TEST(SimRecordingTest, PacksAreSplitAndPutTogether)
 {
@@ -419,7 +419,7 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
 }
 
 // What the loader refuses, by the line, never naming the path
-// A last row with no newline is a write cut short (ADR-0049 section 7):
+// A last row with no newline is a write cut short (ADR-0049):
 // left out, whether or not it would parse
 TEST(SimRecordingTest, ATornLastRowIsLeftOut)
 {

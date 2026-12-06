@@ -64,7 +64,7 @@
 //   multi_frame_prompt_ms  the prompt this long after a reply of more
 //                than one frame, whatever the count digit: the OBDX Pro
 //                VX in ELM mode on its old firmware, before 1.1.10.426
-//                (ADR-0056's appendix of 2026-11-08, a pack 100-113 ms
+//                (ADR-0056, a pack 100-113 ms
 //                against 21 ms for one PID); 0 none, as 1.1.12.447
 //                (a pack's prompt 2.7 ms after it)
 //   banner_in_reply  one request, without its CR ("010C1"), whose reply

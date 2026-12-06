@@ -80,7 +80,7 @@ struct adapter_model {
     int64_t st_us = 100000;
     /* The VX in ELM mode on its old firmware, before 1.1.10.426: a
      * multi-frame reply's prompt this long after its last frame, the count
-     * digit or not (ADR-0056's appendix of 2026-11-08); 0 for an adapter
+     * digit or not (ADR-0056); 0 for an adapter
      * that keeps the digit, as 1.1.10.426 and 1.1.12.447 do */
     int64_t late_prompt_us = 0;
 };

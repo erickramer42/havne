@@ -3,7 +3,7 @@
 
 #include "test_recording_support.h"
 
-// ---- The navigation aids (ADR-0056's appendix "the navigation aids") -----
+// ---- The navigation aids (ADR-0056) -----
 
 namespace {
 

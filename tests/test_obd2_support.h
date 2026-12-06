@@ -92,7 +92,7 @@ constexpr int64_t kMs = 1000;   /* the engine counts microseconds */
 
 } // namespace
 
-/* ---------- rate classes (ADR-0039 section 3) ---------- */
+/* ---------- rate classes (ADR-0039) ---------- */
 
 namespace {
 
@@ -117,7 +117,7 @@ inline std::vector<uint8_t> rotation_of(ecuio_request_engine* e, int n)
 
 } // namespace
 
-/* ---------- the probe (ADR-0015 section 4) ---------- */
+/* ---------- the probe (ADR-0015) ---------- */
 
 namespace {
 
@@ -350,7 +350,7 @@ inline std::vector<SentRequest> drive(ecuio_request_engine* e, int64_t* now,
 
 } // namespace
 
-/* ---------- several PIDs per request (ADR-0039 Appendix A) ---------- */
+/* ---------- several PIDs per request (ADR-0039) ---------- */
 
 namespace {
 
@@ -485,7 +485,7 @@ inline std::vector<CsvRow> csv_rows(const std::string& path, const char* header,
 
 } // namespace
 
-/* ---------- channels driven side by side (ADR-0065 step 5) ---------- */
+/* ---------- channels driven side by side (ADR-0065) ---------- */
 
 namespace {
 
@@ -564,7 +564,7 @@ struct EngineSteps {
 
 } // namespace
 
-/* ---------- DIDs from a signal set (ADR-0046's appendix) ---------- */
+/* ---------- DIDs from a signal set (ADR-0046) ---------- */
 
 namespace {
 
@@ -606,7 +606,7 @@ set_of(const std::vector<ecuio_signal_def_t>& defs,
 
 } // namespace
 
-/* ---------- a recording as the simulated ECU (ADR-0046 section 7) ---------- */
+/* ---------- a recording as the simulated ECU (ADR-0046) ---------- */
 
 namespace {
 

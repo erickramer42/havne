@@ -1,5 +1,5 @@
 // File/layer: cli/consent_lines.h | havne-cli, a plugin's consent words
-//             and lines (ADR-0066's appendix of 2026-11-23)
+//             and lines (ADR-0066)
 // Testing: UNIT (tests/test_cli_consent.cpp, CliConsentTest); the
 //          commands in the golden runs (tests/golden/cli/plugins-terms.*)
 //          and CliConsentTest (tests/cli_consent.py)

@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: SimSecurityTest (test_obd2)
 //
-// The simulated ECU's security access (ADR-0066 section 2.7), Service
+// The simulated ECU's security access (ADR-0066), Service
 // 27 from the service byte on: a seed for a level, a key checked, a
 // lockout and its delay, all the caller's state and the caller's clock.
 // Everything here is made up for the simulated car: the seeds are fixed

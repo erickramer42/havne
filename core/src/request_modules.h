@@ -74,7 +74,7 @@ inline ecuio_status_t ecuio_session_set_modules(ecuio_session_t* session,
     return ECUIO_OK;
 }
 
-/* The modules a pick and the attached conditions read (ADR-0065 step 5's
+/* The modules a pick and the attached conditions read (ADR-0065's
  * READ): a bit for each, and the modules in the order of their first
  * pick (the caller's ids, then a computed pick's leaves and the
  * conditions' signals in set order) */

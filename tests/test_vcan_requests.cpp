@@ -5,7 +5,7 @@
 #include "goes_quiet.h"
 #include "test_vcan_requests_support.h"
 
-/* ADR-0065 section 3: a session on a set that derives more requests than
+/* ADR-0065: a session on a set that derives more requests than
  * a rotation holds says so, puts nothing on the bus until a focus picks
  * and stays out of "not responding" meanwhile, then asks the picks
  * alone; a pick the ECU refuses still times the link out, and the

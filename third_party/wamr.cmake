@@ -2,8 +2,8 @@
 # Testing: WamrBuildTest (tests/test_wamr_build.cpp); every tree compiles it
 #
 # WAMR (the WebAssembly Micro Runtime, third_party/wamr, pinned by
-# scripts/vendor_wamr.sh) runs a conversation plugin's module (ADR-0066
-# section 2.1). The sources are listed here, not globbed and not through
+# scripts/vendor_wamr.sh) runs a conversation plugin's module (ADR-0066).
+# The sources are listed here, not globbed and not through
 # WAMR's own build scripts, so what core compiles is this file: the
 # classic interpreter with instruction metering, and nothing that reaches
 # a file, a socket, a clock or a second thread.

@@ -540,7 +540,7 @@ void check_registers(const ecuio_signal_file_t* a,
     check(ecuio_profile_unregister(profile) == ECUIO_OK);
 }
 
-/* The file merged alone (ADR-0065 section 9): refused in the merge's own
+/* The file merged alone (ADR-0065): refused in the merge's own
  * words, a merged set always, or one part's set, a format 3 file's its
  * own tables */
 void check_merged_alone(const ecuio_signal_file_t* a,

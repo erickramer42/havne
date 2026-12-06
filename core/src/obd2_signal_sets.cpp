@@ -72,7 +72,7 @@ ecuio_signal_def_t pid_def(uint32_t pid, uint32_t field, uint8_t start,
     return d;
 }
 
-/* A computed def (ADR-0051 section 5): no frame of its own, its value
+/* A computed def (ADR-0051): no frame of its own, its value
  * worked out by the program kObd2Computed[program] from other defs'. The
  * validator wants the decode block plain: message 0, UINT, LE, every bit
  * field 0, scale 1. The group is set with every def's, below. */
@@ -126,7 +126,7 @@ ecuio_signal_def_t kObd2Defs[] = {
     obd2_def(ECUIO_OBD2_SIG_BATTERY_V_ID, "Battery Voltage", ECUIO_VALUE_UINT,
              16, 0.001, 0.0, "V", 2, 0x42, ECUIO_BYTE_ORDER_BE),
     /* SAE J1979 PID 0x10: air flow rate, (256*A + B)/100 g/s, two-byte
-     * big-endian. Two decimals, the PID's step (ADR-0056 section 5). */
+     * big-endian. Two decimals, the PID's step (ADR-0056). */
     obd2_def(ECUIO_OBD2_SIG_MAF_ID, "MAF", ECUIO_VALUE_UINT, 16, 0.01, 0.0,
              "g/s", 2, 0x10, ECUIO_BYTE_ORDER_BE),
     /* SAE J1979 PID 0x5C: engine oil temperature, A - 40 degC. Transmission
@@ -134,7 +134,7 @@ ecuio_signal_def_t kObd2Defs[] = {
      * Mode 22), and PID 0x5F is a bit-encoded byte, not a temperature. */
     obd2_def(ECUIO_OBD2_SIG_OIL_TEMP_ID, "Engine Oil Temp", ECUIO_VALUE_UINT, 8,
              1.0, -40.0, DEG_C, 0, 0x5C, ECUIO_BYTE_ORDER_LE),
-    /* The rest of the table, in PID order (ADR-0039 section 1): pid, field,
+    /* The rest of the table, in PID order (ADR-0039): pid, field,
      * start, name, kind, bits, scale, offset, unit, decimals */
     pid_def(0x06, 0, 0, "Short Term Fuel Trim B1", U, 8, kTrim, -100.0, "%", 1),
     pid_def(0x07, 0, 0, "Long Term Fuel Trim B1", U, 8, kTrim, -100.0, "%", 1),
@@ -269,7 +269,7 @@ ecuio_signal_def_t kObd2Defs[] = {
     computed_def(ECUIO_OBD2_SIG_BOOST_ID, "Boost", "kPa", 0, 0),
 };
 
-/* The signals a UI plots at session start, best first (ADR-0039 section
+/* The signals a UI plots at session start, best first (ADR-0039
  * 8): the engine's state, how hard it works, how it fuels. A UI plots the
  * first few the car supports (MAP stands in for a speed-density engine's
  * missing MAF). Throttle is left to load, which says more. */
@@ -371,7 +371,7 @@ uint8_t obd2_group(const ecuio_signal_def_t& d)
 #undef DEG
 #undef DEG_C
 
-/* ADR-0013 section 4: the standard physical pair, 0x7E8 (response) /
+/* ADR-0013: the standard physical pair, 0x7E8 (response) /
  * 0x7E0 (request). The transport filters and addresses from this list;
  * ?filter= and ?txid= override it. */
 const ecuio_channel_decl_t kObd2Channels[] = {

@@ -1,6 +1,6 @@
 // File/layer: core/src/recording_reader_source.cpp | C++17, Qt-free;
 //             the source's pass, signals.csv or frames.csv (ADR-0049
-//             section 5 and its appendix of 2026-11-06)
+//             and its appendix of 2026-11-06)
 // Testing: UNIT: RecordingTest, RecordingFramesTest, RecordingKeysTest
 //          (test_core)
 

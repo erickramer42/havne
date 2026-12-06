@@ -1,6 +1,6 @@
 # File/layer: tests/wheel_installed.py | Python 3.11+, the havne wheel
-# Testing: HARNESS, WheelTest.Installed (tests/CMakeLists.txt; ADR-0053
-#          section 7, "the wheel itself")
+# Testing: HARNESS, WheelTest.Installed (tests/CMakeLists.txt; ADR-0053,
+#          "the wheel itself")
 #
 # The wheel as a user gets it: packaging/python/make_wheel.py over this
 # tree's shared core (its platform tag the library's own), built twice to

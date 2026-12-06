@@ -354,7 +354,7 @@ inline bool parse_signal(const ecuio_json::Value& s, size_t index,
                             (kind->text != "number" && kind->text != "text"))) {
         return map_fail(why, "\"kind\" is \"number\" or \"text\"" + where);
     }
-    /* The validator's rule for a def's name and unit (ADR-0049 section
+    /* The validator's rule for a def's name and unit (ADR-0049
      * 8): a spreadsheet runs a cell starting so as a formula */
     auto formula = [](const std::string& t) {
         return !t.empty() && (t[0] == '=' || t[0] == '+' || t[0] == '-' ||

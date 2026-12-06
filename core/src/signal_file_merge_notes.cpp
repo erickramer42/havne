@@ -1,7 +1,7 @@
 // File/layer: core/src/signal_file_merge_notes.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
-// The notes of a merge (ADR-0065 section 9, ecuio_signal_file_note): what
+// The notes of a merge (ADR-0065, ecuio_signal_file_note): what
 // the merge did that no part said outright, each a sentence naming both
 // parts and both signals. The merge keeps records; the sentences are
 // written here once the list is settled, each within ECUIO_NOTE_TEXT_LEN

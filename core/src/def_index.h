@@ -1,7 +1,7 @@
 // File/layer: core/src/def_index.h | C++17, Qt-free, ALL platforms (internal)
 // Testing: UNIT: DefIndexTest, CoreTest (test_core)
 //
-// The defs of a set that a frame can match (ADR-0024 section 4), found
+// The defs of a set that a frame can match (ADR-0024), found
 // without checking each def. A def applies to a frame on its message ID
 // and, when keyed, with its key at its offset, so the index groups the
 // defs by message ID and key shape (offset and length): a frame looks up

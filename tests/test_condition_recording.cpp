@@ -1,7 +1,7 @@
 // File/layer: tests/test_condition_recording.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: ConditionRecordingTest (test_core)
 //
-// A session's conditions and its recording (ADR-0063 section 8): the set
+// A session's conditions and its recording (ADR-0063): the set
 // copied beside the recording, a cond line for each event, the states held
 // when a recording begins mid-session, the carry past a full ring, the
 // markers, a set that never changes under a recorder that is attaching

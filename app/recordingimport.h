@@ -1,7 +1,7 @@
 // File/layer: app/recordingimport.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest.Import* (test_bridge); QML: QmlTest.recordings*
 //
-// Another logger's file made a recording (ADR-0054 sections 4 and 5): a
+// Another logger's file made a recording (ADR-0054): a
 // candump log, or a CSV through its column map, imported by core's
 // ecuio_import_with into the recordings folder, on a thread of its own. The
 // Recordings page's Import picks the file; this class reads of it only the

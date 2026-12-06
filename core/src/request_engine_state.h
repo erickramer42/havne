@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-/* Timing (ADR-0015, appendix of 2026-10-23). The wait is the server's
+/* Timing (ADR-0015). The wait is the server's
  * response time P2 (50 ms) plus 50 ms for the adapter: the longest reply
  * on the first vehicle took 83 ms. A "response pending" reply extends it
  * to P2* (5 s) plus the same margin. The floor is the least time between
@@ -40,13 +40,13 @@ constexpr int64_t ECUIO_ENGINE_PENDING_WAIT_US = 5050000;
 constexpr int64_t ECUIO_ENGINE_GAP_US = 20000;
 constexpr int64_t ECUIO_ENGINE_PROBE_BUDGET_US = 1000000;
 
-/* The requests in flight at once, session-wide (ADR-0065 section 11): a
+/* The requests in flight at once, session-wide (ADR-0065): a
  * transport's attach sets its ceiling through ecuio_engine_slots; step 8
  * sets the cap */
 constexpr uint32_t ECUIO_ENGINE_INFLIGHT_DEFAULT = 4;
 
 /* A reply taken later than P2 after its request is late (ADR-0065
- * section 11's counters) */
+ * 's counters) */
 constexpr int64_t ECUIO_ENGINE_P2_US = 50000;
 static_assert(ECUIO_ENGINE_P2_US < ECUIO_ENGINE_WAIT_US,
               "a reply inside the wait can be late");
@@ -114,7 +114,7 @@ inline void ecuio_engine_count16(uint16_t& n)
     }
 }
 
-/* Fast requests a channel sends for each slow one (ADR-0039 section 3). */
+/* Fast requests a channel sends for each slow one (ADR-0039). */
 constexpr uint32_t ECUIO_ENGINE_FAST_PER_SLOW = 2;
 
 /* ecuio_engine_due's answers besides a table index. */
@@ -124,7 +124,7 @@ constexpr int32_t ECUIO_ENGINE_PACK = -3;   /* the channel's packed request */
 constexpr uint8_t ECUIO_RECHECK_ANSWERED = 1;
 constexpr uint8_t ECUIO_RECHECK_ASKED = 2;
 
-/* Packing (ADR-0039 Appendix A): J1979's most PIDs in one request; the
+/* Packing (ADR-0039): J1979's most PIDs in one request; the
  * failed packs in a row that end packing on a channel; a PID's length
  * when its own reply was longer than J1979's, which the split can't
  * tell from a packed reply, so it's never packed. */
@@ -148,7 +148,7 @@ constexpr uint8_t ECUIO_SCAN_FOUND = 1;        /* answered positive */
 constexpr uint8_t ECUIO_SCAN_REFUSED = 2;      /* answered negative */
 constexpr uint8_t ECUIO_SCAN_UNANSWERED = 3;   /* its wait ran out */
 
-/* What diagnostics asks first, in this order (ADR-0037 section 2): PID
+/* What diagnostics asks first, in this order (ADR-0037): PID
  * 41, this drive cycle's monitors, right after PID 01's, unless the
  * support bitmaps leave it out; the freeze frame's code (02 02 00) and
  * values (02 <pid> 00) join the list as the answers call for them. */
@@ -205,11 +205,11 @@ struct ecuio_request {
     uint8_t channel;
     uint8_t dropped;    /* 0 in the rotation, else why not (ECUIO_DROP_*) */
     uint8_t nrc;        /* the negative reply's code that dropped it */
-    uint8_t slow;       /* 1: the slow class, else fast (ADR-0039 section 3) */
+    uint8_t slow;       /* 1: the slow class, else fast (ADR-0039) */
     uint8_t reply_len;  /* a pack's reply, its records' lengths added; 0
                            for every other request */
     uint8_t parked;     /* 1: out of the rotation while a focus leaves it
-                           out (ADR-0056 section 2); back on a count of 0 */
+                           out (ADR-0056); back on a count of 0 */
     uint8_t slow_default; /* the class classify or judge_duplicates gave
                              it, which a focus's end restores */
     uint8_t swept;        /* 1: counted in its channel's sweep under way (a
@@ -237,7 +237,7 @@ struct ecuio_scan_entry {
                            a recovery's rescan clears it */
 };
 
-/* Why a module is open (ADR-0065 step 5): any reason holds it. RANGE: it
+/* Why a module is open (ADR-0065): any reason holds it. RANGE: it
  * answered the start's emissions probe; READ: a signal on it is read;
  * CONVERSATION: a conversation is bound to it; VISIT: a read or clear of
  * its codes runs on it (request_engine_modules.h) */
@@ -259,7 +259,7 @@ constexpr uint8_t ECUIO_MODULE_STATE_CLOSING = 1;
 constexpr uint8_t ECUIO_MODULE_STATE_CLOSED = 2;
 constexpr uint8_t ECUIO_MODULE_STATE_NO_ROOM = 3;
 
-/* What a module's replies did (ADR-0065 section 11), each saturating:
+/* What a module's replies did (ADR-0065), each saturating:
  * a table row's or a pack's wait run out with nothing (lost), each
  * 7F xx 21 (busy), each 7F xx 78 (pending), and a reply that completed
  * its request later than ECUIO_ENGINE_P2_US after it went out (late).
@@ -366,7 +366,7 @@ struct ecuio_engine_channel {
     uint8_t clear_service = ECUIO_CLEAR_SERVICE; /* 14: clear_group too */
     uint32_t clear_group = 0;
     ecuio_engine_codes codes;
-    /* Packing (ADR-0039 Appendix A): each PID's data length as its own
+    /* Packing (ADR-0039): each PID's data length as its own
      * reply showed it (0 not yet, ECUIO_ENGINE_PID_LONG longer than
      * J1979's); the pack out or last sent, and its requests' rows. */
     uint8_t pid_len[256] = {};
@@ -490,7 +490,7 @@ struct ecuio_request_engine {
     /* The table: room for each request the set derives and each DID its
      * scan can find, sized by ecuio_engine_init and never after */
     std::vector<ecuio_request> requests;
-    /* Reply timing's pool (ADR-0065 section 3), counted whether or not
+    /* Reply timing's pool (ADR-0065), counted whether or not
      * timing is attached: timing_of names each table row's pool row,
      * ECUIO_TIMING_NONE until it has one; timing_rows each pool row's
      * table row, in the order taken (timing_taken of them); untimed the
@@ -543,17 +543,17 @@ struct ecuio_request_engine {
     ecuio_scan_entry scan[ECUIO_ENGINE_SCAN_MAX] = {};
     uint32_t scan_count = 0;
     bool scan_first = false;    /* the scan doesn't take turns with the rotation */
-    /* The obd2 set, whose defs decode the freeze frame (ADR-0037 section 4);
+    /* The obd2 set, whose defs decode the freeze frame (ADR-0037);
      * set by ecuio_engine_diagnose */
     const ecuio_signal_set_t* diag_set = nullptr;
-    /* ADR-0039 section 3: PID pairs (keep, demote), two bytes each, that can
+    /* ADR-0039: PID pairs (keep, demote), two bytes each, that can
      * read one sensor; set by ecuio_engine_set_duplicates */
     const uint8_t* duplicates = nullptr;
     uint32_t duplicate_count = 0;
     bool pack = false;          /* several PIDs per request (the driver's) */
     /* The most CAN frames a pack's reply may take (?packframes=); 0 none */
     uint8_t pack_frames = 0;
-    /* ADR-0056 section 2: a focus is on. Every request it parked stays
+    /* ADR-0056: a focus is on. Every request it parked stays
      * parked, the kept ones run fast, and a request added later starts
      * parked, until ecuio_engine_unfocus. */
     bool focused = false;
@@ -561,8 +561,8 @@ struct ecuio_request_engine {
      * driver resolves the picks again, and a pick that names it unparks
      * it (ecuio_take_focus). Cleared by the focus and its end. */
     bool focus_joined = false;
-    /* The focus's minimum time between sweeps, 0 for none (ADR-0056
-     * section 4); only a focus sets it */
+    /* The focus's minimum time between sweeps, 0 for none (ADR-0056);
+     * only a focus sets it */
     int64_t min_sweep_us = 0;
     int64_t keepalive_us = ECUIO_ENGINE_KEEPALIVE_US;
     /* Reply timing (ADR-0042): the driver's, NULL for none. Before each
@@ -730,7 +730,7 @@ inline bool ecuio_engine_codes_asks(const ecuio_engine_channel& ch)
 }
 
 /* Whether request r is asked in the rotation: not dropped by the probe
- * and not parked by a focus (ADR-0056 section 2) */
+ * and not parked by a focus (ADR-0056) */
 inline bool ecuio_engine_in_rotation(const ecuio_request& r)
 {
     return r.dropped == 0 && r.parked == 0;

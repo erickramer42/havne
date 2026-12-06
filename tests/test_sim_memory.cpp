@@ -1,7 +1,7 @@
 // File/layer: tests/test_sim_memory.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
 //
-// The simulated ECU's memory (core/src/sim_memory.h, ADR-0066 section 4):
+// The simulated ECU's memory (core/src/sim_memory.h, ADR-0066):
 // the header by itself (the region's bytes, a read's refusals in their
 // order, the region's edges), then in the engine ECU's session
 // (sim_ecu.h), through the unbound sim, and as the fakes' ECU answers it

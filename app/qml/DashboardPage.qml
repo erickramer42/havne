@@ -25,8 +25,8 @@ Page {
     // among them (header.holdsResetPeaks)
     readonly property real toolRowFull: 272
     readonly property real gap: compact ? 10 : 16
-    // The gauges are one panel on both forms (ADR-0057's appendix,
-    // section 3): the cells meet, the grid draws the surface, the edge and
+    // The gauges are one panel on both forms (ADR-0057):
+    // the cells meet, the grid draws the surface, the edge and
     // the hairlines between neighbors, and no cell paints its own
     readonly property bool joined: true
     readonly property real cellGap: joined ? 0 : gap
@@ -422,7 +422,7 @@ Page {
     // The shown page scrolls to a cell, so what a panel edited is seen again
     signal revealRequested(int cell)
 
-    // A gauge's Alert (ADR-0063 section 9): a new condition from the cell's
+    // A gauge's Alert (ADR-0063): a new condition from the cell's
     // own levels, refs and unit, which Main opens in Settings' editor as a
     // copy bound to nothing; null for a cell with no level
     signal alertRequested(var condition)
@@ -725,7 +725,7 @@ Page {
         width: root.width - 2 * Theme.barGap
     }
 
-    // The drive view's controls (ADR-0059's appendix "the reveal from
+    // The drive view's controls (ADR-0059 "the reveal from
     // the bottom"): a sheet that rises with the tab bar, over the panel's
     // foot, so the top row and the status line stay in view. Upright the
     // session's row over the view's, Exit drive nearest the tabs; on its

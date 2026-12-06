@@ -144,7 +144,7 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_note(rec, "early"), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_mark(rec, "early"), ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* A started session takes a recorder (ADR-0056 section 3); a
+    /* A started session takes a recorder (ADR-0056); a
      * recorder that has had a session takes no other */
     ecuio_session_t* started = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://started", &started), ECUIO_OK);
@@ -180,7 +180,7 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(fresh, nullptr), ECUIO_OK);
     EXPECT_EQ(ecuio_recorder_close(rec, nullptr), ECUIO_OK);
 
-    /* An armed recorder (ADR-0063 section 7) needs a condition that
+    /* An armed recorder (ADR-0063) needs a condition that
      * records: none attached, or a set whose only record is switched off,
      * is refused with the words, the recorder left for a later try */
     ecuio_record_options_t armed{};
@@ -232,7 +232,7 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(waiting, nullptr), ECUIO_OK);
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05): an enum's raw number in
+/* Format 3 (ADR-0049): an enum's raw number in
  * signals.csv and its labels on label lines after its signal line, read
  * back through the reader. A label's comma and quotes are CSV-quoted, a
  * line break in one is a space; only the first def of a name writes

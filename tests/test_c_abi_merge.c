@@ -1,7 +1,7 @@
 /* File/layer: tests/test_c_abi_merge.c | strict C compilation of signals.h
  * Testing: UNIT: c_abi_merge, and c_abi_merge_shared against the shared
  *          core: the structs and calls of a set made of several files
- *          (ADR-0065 section 9) parse as C, keep their sizes on both
+ *          (ADR-0065) parse as C, keep their sizes on both
  *          pointer widths and link unmangled.
  *
  * A translation unit of its own beside test_c_abi.c, which is held to

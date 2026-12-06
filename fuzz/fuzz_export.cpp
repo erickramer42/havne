@@ -11,8 +11,8 @@
 // systems and with picked columns, and each wide export's size is checked
 // against ecuio_export_estimate's exact answer. A folder export also runs
 // from a start the input's last byte picks, and every cond line in a
-// scrubbed copy must be what the recorder writes for its fields (ADR-0063
-// section 8). Each scrubbed export's files, checked again by scrub.h's
+// scrubbed copy must be what the recorder writes for its fields (ADR-0063).
+// Each scrubbed export's files, checked again by scrub.h's
 // check with no values (JSON as JSON), hold no VIN-shaped token: a mask
 // leaves none. A baseline recording is read for the health report.
 

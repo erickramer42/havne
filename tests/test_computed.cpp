@@ -64,8 +64,8 @@ ecuio_computed_t program(std::initializer_list<uint8_t> steps,
 const uint8_t kOne = k(1);
 const uint8_t kZero = k(0);
 
-/* Whether a program lacks a value with some inputs gone (ADR-0062
- * section 3): each row's inputs gone one at a time as the rules give it,
+/* Whether a program lacks a value with some inputs gone (ADR-0062):
+ * each row's inputs gone one at a time as the rules give it,
  * and the ones gone only together; then held to the machine: whatever the
  * set of inputs gone, a program said to lack a value gives none for every
  * value of the others, and one input gone alone that isn't gives a value

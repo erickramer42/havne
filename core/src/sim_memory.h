@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
 //
-// The simulated ECU's memory (ADR-0066 section 4), from the service byte
+// The simulated ECU's memory (ADR-0066), from the service byte
 // on: a region read by address (service 23) or uploaded block by block
 // (services 35, 36 and 37) and two identification DIDs, all the caller's
 // state. Everything here is made up for the simulated
