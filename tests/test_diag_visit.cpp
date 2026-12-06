@@ -139,7 +139,35 @@ void read_and_close(Visits& v, std::vector<uint8_t> reasons)
     }
 }
 
+bool sent_04(const Visits& v, uint32_t c, int64_t from_us)
+{
+    for (const EngineSent& s : v.sent) {
+        if (s.c == c && s.at >= from_us && s.bytes == Bytes{0x04}) {
+            return true;
+        }
+    }
+    return false;
+}
+
 CASE_ROWS(clear_module, case_rows::None);
+
+CASE_ROW(clear_module, a_clear_of_a_closed_module_visits_it_and_closes_it_after,
+         no_fixture)
+{
+    Visits v;
+    ASSERT_NO_FATAL_FAILURE(read_and_close(v, {kRange, 0}));
+    const int64_t from = v.now;
+    ASSERT_TRUE(ecuio_engine_clear(&v.e, 1, v.report(1).generation));
+    v.until(v.now + 6000 * kMs);
+    const ecuio_channel_diagnostics_t d = v.report(1);
+    EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
+    EXPECT_TRUE(sent_04(v, 1, from));
+    EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE) << "read again after";
+    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_CLOSED) << "closed after";
+    EXPECT_FALSE(ecuio_engine_clear_running(&v.e));
+    EXPECT_TRUE(ecuio_engine_clear(&v.e, 1, v.report(1).generation))
+        << "a later clear refused";
+}
 
 size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
 {

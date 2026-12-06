@@ -184,3 +184,27 @@ TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
 
 namespace {
 } // namespace
+
+TEST(CoreTest, ComputingValuesAllocatesNothing)
+{
+    static ComputedSet s;
+    ASSERT_EQ(ecuio_profile_register("test-computed-new", &s.set, nullptr),
+              ECUIO_OK);
+    ecuio_session_t* session = nullptr;
+    ASSERT_EQ(
+        ecuio_session_create("mock://t?profile=test-computed-new", &session),
+        ECUIO_OK);
+    int batches = 0;
+    ASSERT_EQ(ecuio_register_values_callback(session, values_counting_cb, &batches),
+              ECUIO_OK);
+    const ecuio_frame_t map = value_frame(0x123, {120, 2}, 1000000);
+    const ecuio_frame_t baro = value_frame(0x124, {100}, 1100000);
+    ecuio_session_dispatch_callbacks(session, &map);
+    const unsigned long before = new_counter::on_this_thread();
+    ecuio_session_dispatch_callbacks(session, &baro);
+    ecuio_session_dispatch_callbacks(session, &map);
+    EXPECT_EQ(new_counter::on_this_thread() - before, 0u);
+    EXPECT_EQ(batches, 3);
+    ecuio_session_destroy(session);
+    EXPECT_EQ(ecuio_profile_unregister("test-computed-new"), ECUIO_OK);
+}

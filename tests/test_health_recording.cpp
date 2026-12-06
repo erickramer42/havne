@@ -313,3 +313,26 @@ TEST(HealthTest, AReportNotWrittenCountsNothing)
     EXPECT_EQ(failed.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
 }
 } // namespace
+
+TEST(HealthTest, AScrubbedCopysReportHasNoIdentification)
+{
+    Folder f;
+    car_recording(f);
+    ecuio_export_options_t o{};
+    o.format = ECUIO_EXPORT_FOLDER;
+    const std::string folder = f.utf8("rec");
+    const std::string out = f.utf8("copy");
+    o.folder_utf8 = folder.c_str();
+    o.out_path_utf8 = out.c_str();
+    ecuio_export_report_t er{};
+    ASSERT_EQ(ecuio_export(&o, &er), ECUIO_OK) << ecuio_last_error_detail();
+    const Reported rep(f, out, ECUIO_HEALTH_JSON);
+    ASSERT_EQ(rep.status, ECUIO_OK) << rep.detail;
+    const ecuio_json::Value v = parsed(rep.bytes);
+    EXPECT_FALSE(v.find("vehicle")->find("vin_read")->boolean);
+    const ecuio_json::Value& ecu = v.find("ecus")->items.at(0);
+    EXPECT_TRUE(ecu.find("identification")->items.empty());
+    EXPECT_EQ(ecu.find("stored")->find("codes")->items.size(), 2u);
+    EXPECT_EQ(rep.r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
+    EXPECT_EQ(rep.r.flags, 0u);
+}

@@ -413,3 +413,30 @@ TEST(CoreTest, AProfileIsJudgedBeforeTheDllLoads)
 }
 #endif
 
+TEST(CoreTest, DidKeyBelongsToUdsGeneric) {
+    const struct {
+        const char* uri;
+        const char* detail;
+    } kCases[] = {
+        {"mock://x?did=1E1C",
+         "?did= belongs to the uds-generic profile: add ?profile=uds-generic"},
+        {"mock://x?profile=raw&did=1E1C",
+         "?did= belongs to the uds-generic profile: add ?profile=uds-generic"},
+        {"mock://x?profile=uds-generic",
+         "?profile=uds-generic needs ?did= to say which DIDs to read"},
+        {"mock://x?profile=uds-generic&did=1EFF-1E00",
+         "?did= needs a range whose end isn't before its start, not '1EFF-1E00'"},
+        {"mock://x?profile=uds-generic&did=",
+         "?did= needs at least one DID"},
+    };
+    for (const auto& c : kCases) {
+        ecuio_session_t* session = nullptr;
+        EXPECT_EQ(ecuio_session_create(c.uri, &session), ECUIO_ERR_BAD_URI) << c.uri;
+        EXPECT_EQ(session, nullptr) << c.uri;
+        EXPECT_STREQ(ecuio_last_error_detail(), c.detail) << c.uri;
+    }
+    ecuio_session_t* session = nullptr;
+    EXPECT_EQ(ecuio_session_create("mock://x?profile=bogus&did=1E1C", &session),
+              ECUIO_ERR_UNKNOWN_PROFILE);
+    EXPECT_EQ(session, nullptr);
+}
