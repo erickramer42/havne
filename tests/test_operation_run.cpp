@@ -505,7 +505,7 @@ CASE_ROW(read_range, each_session_entered_is_one_unlock, no_fixture)
     EXPECT_EQ(second.sent.size(), 2u + 1u) << "nothing after the refusal";
 }
 
-TEST(OperationRunTest, AReadIsEachRangeOnceBetweenTheIdentifiers)
+TEST(OperationRunTest, AReadIsTheIdentifiersOnceThenEachRangeOnce)
 {
     CASE_ROWS_RUN(read_range);
 }
