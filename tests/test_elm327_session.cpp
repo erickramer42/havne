@@ -38,7 +38,7 @@ public:
  * (the replies 7E8-7EF heard, one functional 01 00, the channels' filter
  * again), then the readings, then the requests: the obd2 profile's walk
  * first, each Service 01 request to the engine ECU with the count digit
- * (ADR-0026 section 3). The values arrive from the engine ECU as the
+ * (ADR-0026). The values arrive from the engine ECU as the
  * J2534 fake's do: the same ECU answers both (tests/fake_ecu.h), and the
  * session stays OK. Without frame logging the wire log holds the header,
  * the setup and the readings, each command with what came back and its
@@ -206,7 +206,7 @@ struct FirstPidOnly {
 
 } // namespace
 
-/* ADR-0039 Appendix A over ELM327: once its PIDs have answered alone,
+/* ADR-0039 over ELM327: once its PIDs have answered alone,
  * a request carries several, with the count digit its reply's frames
  * take (a reply past one Single Frame among them), and the report says
  * packs were answered; ?pack=0 asks one PID per request */

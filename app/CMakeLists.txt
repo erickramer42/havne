@@ -301,7 +301,7 @@ if(IOS)
     target_link_libraries(app_ui PRIVATE "-framework UIKit")
 endif()
 
-# The phone's Bluetooth (ADR-0028 section 2): the links behind core's app-fed
+# The phone's Bluetooth (ADR-0028): the links behind core's app-fed
 # streams, on Android only, so no desktop build ships it unverified.
 # Elsewhere the Bluetooth singleton lists nothing.
 if(ANDROID)
@@ -312,7 +312,7 @@ if(ANDROID)
     target_link_libraries(app_ui PUBLIC Qt6::Bluetooth)
     target_compile_definitions(app_ui PUBLIC APP_BLUETOOTH)
     # The foreground service held while an adapter session is up
-    # (ADR-0029 section 2; its Java half is in android/src)
+    # (ADR-0029; its Java half is in android/src)
     target_sources(app_ui PRIVATE androidsession.cpp androidsession.h)
     # documentpicker.cpp's activity results (QtAndroidPrivate's listener)
     find_package(Qt6 6.12 REQUIRED COMPONENTS CorePrivate)
@@ -369,8 +369,8 @@ endif()
 # The app icon (packaging/icons/make_icons.py writes both). Android: an
 # adaptive launcher icon, vector drawables in the package source's res/;
 # Qt's manifest names it through QT_ANDROID_APP_ICON (Qt 6.9+).
-# The package id is permanent: another one is another app (ADR-0001's
-# appendix of 2026-10-28). The version name is project()'s, the version
+# The package id is permanent: another one is another app (ADR-0001).
+# The version name is project()'s, the version
 # code major * 10000 + minor * 100 + patch, so each release installs
 # over the one before.
 if(ANDROID)
@@ -398,19 +398,19 @@ if(IOS)
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in")
 endif()
 # Core's TCP socket (elm327://<address>) needs INTERNET: declared here,
-# not left to the permissions Qt adds by default (ADR-0028 section 2).
+# not left to the permissions Qt adds by default (ADR-0028).
 # CI's android-build checks the merged manifest for it.
 # Bluetooth needs CONNECT (a paired adapter, the paired list) and SCAN
 # (BLE), the scan declared never for location. Android 12 (API 31) is the
 # minimum, the first with those two: older releases want location for a
-# scan, a path no phone here could test (ADR-0028's appendix of
+# scan, a path no phone here could test (ADR-0028 of
 # 2026-10-28). CI's android-build checks the manifest and the minimum.
 if(ANDROID)
     qt_add_android_permission(havne NAME android.permission.INTERNET)
     qt_add_android_permission(havne NAME android.permission.BLUETOOTH_CONNECT)
     qt_add_android_permission(havne NAME android.permission.BLUETOOTH_SCAN
         ATTRIBUTES usesPermissionFlags neverForLocation)
-    # The session's foreground service (ADR-0029 section 2), type connectedDevice:
+    # The session's foreground service (ADR-0029), type connectedDevice:
     # its two permissions, CHANGE_NETWORK_STATE so a WiFi adapter's session
     # qualifies without Bluetooth granted, and its notification
     qt_add_android_permission(havne NAME android.permission.FOREGROUND_SERVICE)
@@ -469,7 +469,7 @@ if(WIN32 AND TARGET ecuio-j2534-surrogate)
     app_copy_beside(havne ecuio-j2534-surrogate)
 endif()
 
-# havne-cli ships beside havne.exe (ADR-0031 section 7), where it finds both
+# havne-cli ships beside havne.exe (ADR-0031), where it finds both
 # surrogates, and stage.ps1 packs the folder
 if(WIN32 AND TARGET havne-cli)
     app_copy_beside(havne havne-cli)

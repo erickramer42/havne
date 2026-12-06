@@ -1,7 +1,7 @@
 // File/layer: core/src/pull_queue.h | C++17, Qt-free, internal
 // Testing: UNIT: QueueTest (test_core)
 //
-// The pull queue's side in core (ecuio/queue.h, ADR-0053's appendix "the
+// The pull queue's side in core (ecuio/queue.h, ADR-0053 "the
 // pull queue as built"): the link a session and one queue share, as the
 // recorder's (recorder.h). The session's caller sets it before start;
 // the worker pins it for each frame, so a queue closing detaches it and

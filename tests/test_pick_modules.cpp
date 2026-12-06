@@ -3,7 +3,7 @@
 //          budget that opens them: ecuio_modules_wanted and
 //          ecuio_module_in_range in request_modules.h,
 //          ecuio_engine_modules_apply and _fill in request_engine_modules.h;
-//          ADR-0065 step 5)
+//          ADR-0065)
 
 #include "test_obd2_support.h"
 

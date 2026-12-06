@@ -1,7 +1,7 @@
 // File/layer: tests/qml/tst_recordings_keys.qml | Qt Quick Test, QML tier
 // Testing: QML: QmlTest.recordings_keys (test_qml)
 //
-// The Recordings page's signals by key (ADR-0065 section 9): a format 4
+// The Recordings page's signals by key (ADR-0065): a format 4
 // recording keeps its panes and names its plotted columns by key; an
 // older one keeps its panes by name, in its values and its frames alike.
 

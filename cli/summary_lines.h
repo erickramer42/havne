@@ -1,7 +1,7 @@
 // File/layer: cli/summary_lines.h | havne-cli, log's closing summary
 // Testing: UNIT: CliSummaryTest (test_cli); CliLogRunTest (ctest)
 //
-// What a log reached (ADR-0056 section 7): values a second, sweeps a
+// What a log reached (ADR-0056): values a second, sweeps a
 // second, frames a second and each signal's interval, counted on core's
 // worker from the values and frame callbacks into tables sized before the
 // start, then built after the close joins the worker as one interval line

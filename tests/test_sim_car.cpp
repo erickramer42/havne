@@ -1,7 +1,7 @@
 // File/layer: tests/test_sim_car.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SimEcuTest, SimAskTest, SimTest (test_obd2)
 //
-// The simulated car's faults for each module (ADR-0065 section 10): the
+// The simulated car's faults for each module (ADR-0065): the
 // faults= grammar's aim at one module (@<reply ID>), each module's own
 // periods and counts, through the unbound sim, and the order create
 // judges an aim in; sessions=1, a profile's modules in the extended

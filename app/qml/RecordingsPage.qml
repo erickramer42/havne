@@ -20,7 +20,7 @@ pragma ComponentBehavior: Bound
 // frames check's findings on it, and the findings listed. A second
 // recording can be overlaid, its traces dashed in the first's colors,
 // lined up as havne-cli view --align-on lines two up. The vehicle picked
-// in Settings keeps a baseline recording (ADR-0049's appendix of
+// in Settings keeps a baseline recording (ADR-0049 of
 // 2026-11-06): an open recording can become it, and the baseline can be
 // overlaid on another, lined up on their engine starts.
 Page {
@@ -368,11 +368,11 @@ Page {
         ViewHead { role: "ids"; list: viewerFrameIds.list; host: root }
     }
     // A column narrower than a second reads the recording's raw rows
-    // (ADR-0049 section 5); a second or wider, the reader's per-second
+    // (ADR-0049); a second or wider, the reader's per-second
     // summaries. A frame's work is the rows of the signals it draws (the
     // reader passes by another signal's row at a twentieth of the cost):
     // past this many of those in view, both recordings' together, columns
-    // stay a second wide (ADR-0049's appendix "the viewer")
+    // stay a second wide (ADR-0049)
     readonly property int rawRowsPerFrame: 20000
     // The reader keeps 8 MiB of parsed rows, every signal's. A view that
     // holds more reads its seconds from the file again each frame, so past
@@ -382,7 +382,7 @@ Page {
     // The recording's rows a second, every signal's together
     property real rowsPerSecond: 0
 
-    // A second recording overlaid (ADR-0049 step 5): each signal's pair
+    // A second recording overlaid (ADR-0049): each signal's pair
     // there (comparePairs) drawn dashed beside it, sharing its scale,
     // on the first's axis at compareOffsetMs (its own time plus the
     // offset). alignOn says how the two line up: "start", "utc", "marker"
@@ -403,7 +403,7 @@ Page {
     // Each signal's pair there by index (ComparePairs.made), at either list's change
     property var comparePairs: []
     property real compareRowsPerSecond: 0
-    // The comparison's difference traces (ADR-0056's appendix "a difference
+    // The comparison's difference traces (ADR-0056 "a difference
     // in the viewer"): for each plotted number whose pair there is in the
     // same unit, the compared one's mean less
     // this one's in each column, a column the same stretch of the axis in
@@ -457,7 +457,7 @@ Page {
     onStretchListChanged: chart.requestPaint()
     onBandsShownChanged: chart.requestPaint()
     onJumpIndexChanged: chart.requestPaint()
-    // The Conditions panel (ADR-0063 section 10): open in the Stretches
+    // The Conditions panel (ADR-0063): open in the Stretches
     // panel's place, one of the two at a time, and the entry of
     // conditionList last shown from it, -1 for none
     property bool conditionsOpen: false
@@ -478,7 +478,7 @@ Page {
     onAlignLevelChanged: comparePart.align()
     onAlignHysteresisChanged: comparePart.align()
 
-    // The frame test (developer mode; ADR-0049 section 10 step 5's 60 fps
+    // The frame test (developer mode; ADR-0049's 60 fps
     // on pan and pinch): four signals plotted, then for frameTestSeconds
     // the view moves every frame, panning a tenth of the recording a second
     // for the first half, then zooming in and out about its middle as a

@@ -3,7 +3,7 @@
 // Testing: UNIT: Elm327AwakeTest through the seam; HARNESS: its platform
 //          cases (test_elm327)
 //
-// A live session's keep-awake (ADR-0033's appendix "the host kept awake
+// A live session's keep-awake (ADR-0033 "the host kept awake
 // while a session reads"), on the fake ELM327: the hold until the close,
 // a 0 that releases at once, a refusal, two sessions, core's own claim
 // for a write step, and a release or the close while a take is held in the

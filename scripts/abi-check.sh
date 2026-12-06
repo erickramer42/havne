@@ -6,8 +6,8 @@
 # Holds the C ABI to its promises (ADR-0001): the core at HEAD against
 # a release's, with libabigail. Each tree's core-only build (debug info,
 # position independent) has its static archive linked whole into a
-# shared object that exports what the shared core exports (ADR-0053's
-# appendix): the functions its public headers declare, listed by
+# shared object that exports what the shared core exports (ADR-0053):
+# the functions its public headers declare, listed by
 # scripts/ecuio_exports.py from each tree's own headers, as an FFI
 # consumer would load it; abidw dumps
 # the functions and the types the public headers (core/include)

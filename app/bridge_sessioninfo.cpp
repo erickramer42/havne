@@ -148,7 +148,7 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
         const bool loop = (info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP) != 0;
         const bool faults =
             (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) != 0;
-        // A last row cut short by a crash or a power cut (ADR-0049 section 7)
+        // A last row cut short by a crash or a power cut (ADR-0049)
         const QString torn =
             info.replay_rows_torn != 0
                 ? QStringLiteral(", its last row cut short and left out")

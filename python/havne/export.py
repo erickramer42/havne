@@ -2,11 +2,11 @@
 # Testing: PythonTest.test_export
 #
 # A recording's folder written as a pcapng, a CSV or a scrubbed copy of the
-# folder, and the wide CSV sized (ADR-0054's exports, ADR-0056 sections 4
+# folder, and the wide CSV sized (ADR-0054's exports, ADR-0056
 # and 5; ecuio_export_with, ecuio_export_estimate_with). Each file is what
 # havne-cli export writes for the same options, byte for byte. A cancel or
 # a Ctrl+C stops a call at core's next ask with nothing left behind
-# (ADR-0053's appendix "exports and the health report from Python"); one
+# (ADR-0053); one
 # after core's last ask raises once the file is whole and in place. The
 # range is host_us, both ends included; the file's name is never replaced.
 
@@ -258,7 +258,7 @@ def export_folder(folder, out, *, raw=False, from_us=0, to_us=None, cancel=None)
 def export_csv(folder, out, *, layout="wide", signals=None, row_ms=0, units="metric",
                raw=False, from_us=0, to_us=None, cancel=None):
     """The recording's values in folder written to the file out as a CSV
-    (ADR-0056 sections 4 and 5), over the range export_pcapng takes.
+    (ADR-0056), over the range export_pcapng takes.
     layout "wide" (the default) has a column for each signal, Time (ms)
     first: signals names the columns in order (None takes the recording's
     focus line, else every number signal with a sample in range), row_ms 0 a

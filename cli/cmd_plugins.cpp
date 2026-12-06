@@ -92,7 +92,7 @@ int run_plugins_list(const std::vector<const char*>& paths)
     return refused ? kExitConnect : kExitOk;
 }
 
-// plugins match <pkg> --vin <VIN> (ADR-0052 section 5): the variants the
+// plugins match <pkg> --vin <VIN> (ADR-0052): the variants the
 // VIN's manufacturer code and model year fall in, a proposal only. The
 // VIN is taken as vin takes it, and never written. start, plugin, match;
 // a package refused is start and an error line, exit 3
@@ -522,7 +522,7 @@ void write_requires_core_lines(Output& out, const ecuio_plugin_t* p,
 
 } // namespace
 
-// plugins check <pkg> [--on <vcan>] (ADR-0052 section 8): loads the
+// plugins check <pkg> [--on <vcan>] (ADR-0052): loads the
 // package as a session would, then reads its value fixtures. start,
 // plugin, a conversation line for a plugin with the tier and an operation
 // line for each of its plans, for each

@@ -1,7 +1,7 @@
 // File/layer: tests/test_vcan_car.cpp | test-only, C++17, Qt-free, Linux only
 // Testing: HARNESS: SimCarBusTest (test_vcan)
 //
-// The simulated car on the bus (ADR-0065 section 10): as many modules as
+// The simulated car on the bus (ADR-0065): as many modules as
 // a set holds answering a functional request each on its own reply ID,
 // two segmented replies under way at once, a fault on one module alone,
 // one session reading the made-up whole car (plugins/example-car), a

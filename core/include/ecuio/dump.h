@@ -2,7 +2,7 @@
  * Testing: UNIT: DumpFileTest, DumpExportTest (test_core), test_c_abi;
  *          FUZZ: fuzz_dump_file
  *
- * A copy of a module's memory as a file (ADR-0066 section 4): the bytes
+ * A copy of a module's memory as a file (ADR-0066): the bytes
  * read from the module, a record of what they are and how they were
  * read, and the checksums that seal both. Core writes a copy once and
  * never changes it; these calls read, check, list, export, bring back

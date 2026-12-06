@@ -4,7 +4,7 @@
 // The OS's serial ports behind ecuio_elm327_port_ops_t (internal.h):
 // CreateFileW on \\.\COMn on Windows, open and termios elsewhere. A
 // paired Bluetooth SPP adapter is a serial port on all three desktop
-// systems, so this covers USB and classic Bluetooth alike (ADR-0026 section 1).
+// systems, so this covers USB and classic Bluetooth alike (ADR-0026).
 // A WiFi adapter's socket is elm327_tcp.h's, reached through the same
 // opener.
 

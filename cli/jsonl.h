@@ -1,4 +1,4 @@
-// File/layer: cli/jsonl.h | havne-cli, JSON-lines formatting (ADR-0031 section 3)
+// File/layer: cli/jsonl.h | havne-cli, JSON-lines formatting (ADR-0031)
 // Testing: UNIT (tests/test_cli.cpp, CliLineTest; string_bytes: CliHealthTest,
 //          CliTransferTest)
 //

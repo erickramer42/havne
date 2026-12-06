@@ -1,7 +1,7 @@
 # File/layer: python/havne/signals.py | Python 3.11+, the havne package
 # Testing: PythonTest.test_signal_file, test_plugin, test_expr
 #
-# A script's own signals, as data (ADR-0053 section 5): a signal file
+# A script's own signals, as data (ADR-0053): a signal file
 # (ADR-0051) or a plugin's variant (ADR-0052), loaded by core from bytes
 # and registered as a profile a session's URI names. A signal file
 # wrapped as a packed plugin, and a variant put into or dropped from one
@@ -259,7 +259,7 @@ class SignalFile:
     """A signal file (ADR-0051), from its text or a path; registered as
     its profile ("user.<slug>") on load. recorded=True reads a recording's
     signals.json: a session's whole set, which may hold more signals and
-    bytes than a file a user writes (ADR-0065 section 3)."""
+    bytes than a file a user writes (ADR-0065)."""
 
     def __init__(self, text_or_bytes=None, path=None, recorded=False):
         if (text_or_bytes is None) == (path is None):
@@ -411,7 +411,7 @@ class SignalFile:
 
     def keys(self):
         """The key each signal of the file's set is kept under, in the
-        set's order (ADR-0065 section 9): its address key
+        set's order (ADR-0065): its address key
         ("7E8:410C:2.0:16"), or the author's key for a computed signal
         and for the later of two at one address. The base's signals come
         first in a file that extends one."""
@@ -562,7 +562,7 @@ class Plugin:
     def pages(self):
         """The Dashboard pages the plugin carries, in the manifest's order:
         (path, form, text) each, form "phone" or "desktop", text the page's
-        layout file as core writes it (ADR-0052's appendix on pages)"""
+        layout file as core writes it (ADR-0052)"""
         out = []
         for index in range(self._page_count):
             page = e.ecuio_plugin_page_t()

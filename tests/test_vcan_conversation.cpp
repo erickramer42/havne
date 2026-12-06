@@ -3,7 +3,7 @@
 // Testing: HARNESS: SocketCanConversationTest (test_vcan)
 //
 // A plugin's module bound to a requesting socketcan:// session behind the
-// test door (ADR-0066's appendix of 2026-11-22), end to end on vcan0
+// test door (ADR-0066), end to end on vcan0
 // against the strict simulated ECU: the module's begin enters the
 // extended session, the unlock call's word asks the seed, the module's
 // key unlocks, and at close the module's end comes before the 10 01.

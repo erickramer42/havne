@@ -5,7 +5,7 @@
 // The fakes' ECUs by reply ID, over the engine ECU of fake_ecu.h: a
 // module of the fake's own that answers Service 0x22 from its rows, an
 // ECU that isn't on the car, each ECU's diagnostic session (ADR-0060)
-// and security access (ADR-0066 section 2.7, core/src/sim_security.h,
+// and security access (ADR-0066, core/src/sim_security.h,
 // the simulated ECU's own), its memory (core/src/sim_memory.h, the
 // simulated ECU's too), and answer_for(), the one answer the fake
 // J2534 DLL, the fake ELM327 and the simulated bus's ECU all give.
@@ -241,7 +241,7 @@ inline void reset_sessions()
     }
 }
 
-/* ---- Security access (ADR-0066 section 2.7) ----
+/* ---- Security access (ADR-0066) ----
  * The engine ECU answers 27 as the simulated ECU does (sim_security.h):
  * in its extended session, a state for each reply ID, locked again by
  * every 10 01 and 10 03 it answers. kGatedDid answers only once a level

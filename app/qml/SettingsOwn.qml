@@ -282,7 +282,7 @@ Item {
     // user hasn't picked (VehicleBook.pickNote); "" once the user picks
     property string vinPickNote: ""
 
-    // The VIN settled which vehicle this is (ADR-0027 section 4)
+    // The VIN settled which vehicle this is (ADR-0027)
     function recognizeVehicle() {
         if (!VehicleBook.isAdapterUri(Bridge.currentUri))
             return

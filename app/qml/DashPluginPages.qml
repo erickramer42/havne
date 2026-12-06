@@ -8,7 +8,7 @@ import QtQuick.Layouts
 pragma ComponentBehavior: Bound
 
 // The pages the loaded plugins carry for the shown form, listed under the
-// Add page list (ADR-0052's appendix on pages), a part of DashTopBar
+// Add page list (ADR-0052), a part of DashTopBar
 
 ColumnLayout {
     id: part

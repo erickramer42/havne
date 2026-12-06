@@ -2,7 +2,7 @@
 // Testing: UNIT: MergedTextTest (test_signals); FUZZ: fuzz_signal_file,
 //          fuzz_signal_merge
 //
-// A merged set's written form (ADR-0065 section 9), read by the loader: a
+// A merged set's written form (ADR-0065), read by the loader: a
 // format 3 file's "parts", each signal's "part" and the keys it
 // "replaced". ecuio_signal_file_merge writes this text and a recording
 // copies it, so a copy read back names the same parts, gives each signal

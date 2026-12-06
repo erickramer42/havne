@@ -1,7 +1,7 @@
 // File/layer: tests/test_request_table.cpp | test_obd2, Qt-free
 // Testing: UNIT: RequestTableTest (the request engine's table sized from
 //          the set, the count for each module, a table that asks only its
-//          picks and reply timing's pool; ADR-0065 section 3)
+//          picks and reply timing's pool; ADR-0065)
 
 #include <gtest/gtest.h>
 

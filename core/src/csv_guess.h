@@ -1,5 +1,5 @@
 // File/layer: core/src/csv_guess.h | C++17, Qt-free; a CSV's column map
-//             guessed from its header (ADR-0054's appendix "a column map
+//             guessed from its header (ADR-0054 "a column map
 //             guessed from the header")
 // Testing: UNIT: CsvGuessTest (test_core); FUZZ: fuzz_csv_import
 //

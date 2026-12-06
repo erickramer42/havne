@@ -424,7 +424,7 @@ inline void entered(Session& s)
 
 } // namespace
 
-/* ---- Passive listening (ADR-0026's appendix "passive listening") ---- */
+/* ---- Passive listening (ADR-0026) ---- */
 
 namespace {
 
@@ -457,7 +457,7 @@ inline void listen_on(Session& s, const std::string& u = uri("?profile=raw"))
 
 } // namespace
 
-/* ---- The TCP port over loopback (ADR-0026's appendix "WiFi over TCP") --
+/* ---- The TCP port over loopback (ADR-0026) --
  * The fake ELM327 behind a listener on 127.0.0.1, the transport's socket
  * connecting to it through the OS's opener: the real TCP code, its
  * timeouts and the far side's close, on every platform. Loopback only, so

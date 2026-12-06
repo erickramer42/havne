@@ -1,6 +1,5 @@
 // File/layer: core/src/recording_reader_rows.cpp | C++17, Qt-free;
-//             the raw rows, their cache, query and text_at (ADR-0049
-//             section 5)
+//             the raw rows, their cache, query and text_at (ADR-0049)
 // Testing: UNIT: RecordingTest, RecordingFramesTest (test_core)
 
 #include "recording_reader.h"

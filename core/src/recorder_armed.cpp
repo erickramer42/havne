@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder_armed.cpp | C++17, Qt-free; an armed
-//             recorder's windows (ADR-0063 section 7)
+//             recorder's windows (ADR-0063)
 // Testing: UNIT: ArmedRecorderTest, RecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge)
 //

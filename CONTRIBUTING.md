@@ -23,12 +23,12 @@ document that holds the detail. Then, by what you want to do:
 | Find something to work on | The [README](README.md)'s Known issues and roadmap, and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
 | Build it and run the tests | [docs/development.md](docs/development.md): "Toolchain", "Build configurations", "Running tests", "Troubleshooting" |
 | Understand why something is built the way it is | The [ADR index](docs/adr/README.md). Search it before proposing a change: the decision, and the alternatives it turned down, may already be written up |
-| Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/0007-uri-selected-transports.md) (transports by URI) and [ADR-0016](docs/adr/0016-signal-definition-layout.md) (the def layout) |
-| Add a PID or a profile | [ADR-0013](docs/adr/0013-protocol-profiles.md) (profiles), [ADR-0015](docs/adr/0015-request-engine.md) (how a def's mux key becomes a request), and architecture.md's note on the pairs that must change together. Check a PID's formula against a public SAE J1979 table, never from memory: the fakes answer from the same assumption, so the tests can't catch a wrong one |
-| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/0010-j2534-v0404-shared-types.md), [0014](docs/adr/0014-single-threaded-surrogate.md) and [0025](docs/adr/0025-one-j2534-backend.md) |
-| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/0026-elm327-transport.md) and its appendices and [ADR-0028](docs/adr/0028-app-fed-streams.md) (Bluetooth through the app) |
-| Work on the UI | architecture.md's "The UI layer", [ADR-0005](docs/adr/0005-coalesced-signal-updates.md) (10 Hz updates), the QML tests in `tests/qml/` |
-| Work on Android | [ADR-0028](docs/adr/0028-app-fed-streams.md), [ADR-0029](docs/adr/0029-android-background-sessions.md), [docs/mobile-build.md](docs/mobile-build.md) (*Android*); the signed release APK: [ADR-0030](docs/adr/0030-signed-android-releases.md) and development.md's "Releases" |
+| Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/transports.md) (transports by URI) and [ADR-0016](docs/adr/signals.md) (the def layout) |
+| Add a PID or a profile | [ADR-0013](docs/adr/requests.md) (profiles), [ADR-0015](docs/adr/requests.md) (how a def's mux key becomes a request), and architecture.md's note on the pairs that must change together. Check a PID's formula against a public SAE J1979 table, never from memory: the fakes answer from the same assumption, so the tests can't catch a wrong one |
+| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/j2534.md), [0014](docs/adr/j2534.md) and [0025](docs/adr/j2534.md) |
+| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/elm327.md) and its appendices and [ADR-0028](docs/adr/elm327.md) (Bluetooth through the app) |
+| Work on the UI | architecture.md's "The UI layer", [ADR-0005](docs/adr/core.md) (10 Hz updates), the QML tests in `tests/qml/` |
+| Work on Android | [ADR-0028](docs/adr/elm327.md), [ADR-0029](docs/adr/releases.md), [docs/mobile-build.md](docs/mobile-build.md) (*Android*); the signed release APK: [ADR-0030](docs/adr/releases.md) and development.md's "Releases" |
 | Know how a change is verified | [docs/testing.md](docs/testing.md): the tiers, every verified behavior with the test that pins it, and the gaps |
 | Fuzz a parser | [fuzz/README.md](fuzz/README.md) |
 | Report a security problem | [SECURITY.md](SECURITY.md), privately; the threat model is [docs/security-assurance.md](docs/security-assurance.md) |
@@ -104,10 +104,10 @@ maintainer before merging.
 Havne **reads, and clears trouble codes**: its request engine sends OBD-II
 Services 01, 02, 03, 07, 09 and 0A and UDS Service 0x22
 (ReadDataByIdentifier), and refuses any other service
-([ADR-0015](docs/adr/0015-request-engine.md),
-[ADR-0037](docs/adr/0037-reading-trouble-codes.md)). OBD-II Service 04,
+([ADR-0015](docs/adr/requests.md),
+[ADR-0037](docs/adr/diagnostics.md)). OBD-II Service 04,
 which clears trouble codes, goes out by one path only, behind a gate
-([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)). There is no code
+([ADR-0038](docs/adr/diagnostics.md)). There is no code
 that writes or flashes (see [DISCLAIMER.md](DISCLAIMER.md)). The
 [roadmap](README.md) puts the write path (security access,
 flashing) at 1.0 and later, through manufacturer plugins, and that needs
@@ -161,7 +161,7 @@ contributions:
   compile as strict C. Enum values, status codes and opcodes are append-only:
   never renumber, reuse, or remove one. Breaking changes need `feat!:`; a
   change to the signal-definition layout also bumps `ECUIO_SIGNAL_SET_LAYOUT`
-  ([ADR-0016](docs/adr/0016-signal-definition-layout.md)). Every public name
+  ([ADR-0016](docs/adr/signals.md)). Every public name
   carries the core's prefix (`ecuio_`, `ECUIO_`); the product's name appears
   only where a user or builder sees it.
 - **Core never includes or links Qt.** Decoding, scaling and units live in
@@ -170,7 +170,7 @@ contributions:
   through one function that refuses any service but the reads (0x01, 0x02,
   0x03, 0x07, 0x09, 0x0A and 0x22), and a `static_assert` keeps 0x04 out of
   every list. The one path that sends 0x04, which clears trouble codes, is a
-  channel's clear ([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)): the
+  channel's clear ([ADR-0038](docs/adr/diagnostics.md)): the
   report saved first, the user's confirmation, the engine seen stopped or the
   user's word on it, and once more on a moving vehicle. A
   change that sends anything else, or reaches 0x04 another way, is a scope
@@ -256,7 +256,7 @@ The threat model is [docs/security-assurance.md](docs/security-assurance.md).
 - **Signal definitions**: `ecuio_profile_register` runs the set validator,
   which accepts exactly the defs the decoder can decode, requires reserved
   bytes to be zero and rejects duplicate IDs
-  ([ADR-0016](docs/adr/0016-signal-definition-layout.md)).
+  ([ADR-0016](docs/adr/signals.md)).
 
 ## Testing
 

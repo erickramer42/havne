@@ -416,7 +416,7 @@ TEST(VinTest, TheRegulationsSampleDecodes)
 
 } // namespace
 
-/* ADR-0056 section 2: the focus call's contract on a session that asks
+/* ADR-0056: the focus call's contract on a session that asks
  * nothing (the mock): taken before and after start, an id the set lacks
  * refused by name, a count of 0 taken, NULLs and a closed session
  * refused; a session with no set (raw) takes only a count of 0 */

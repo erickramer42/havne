@@ -14,7 +14,7 @@
 //          The floor and the timer's wait: J2534HealthTest.TheFloor*,
 //          .VxTheFloorsWaitReadsNothing; ?gap=: J2534QueryParamTest
 //          A talk's request whole in one write: J2534TalkTest
-//          Each module's filter (ADR-0065 step 5): J2534ModulesTest
+//          Each module's filter (ADR-0065): J2534ModulesTest
 //
 // j2534:// attach (the URI, the channels, the requests, the DLL), start
 // and detach, each module's filter, and the C call. The worker is j2534_worker.cpp;

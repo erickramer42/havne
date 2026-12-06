@@ -2,7 +2,7 @@
 // Testing: UNIT: WasmCheckTest (test_sandbox); fuzz_wasm_module
 //
 // A plugin's WebAssembly module, judged by its shape before the runtime
-// loads it (ADR-0066 section 2.2). The runtime checks that a module is
+// loads it (ADR-0066). The runtime checks that a module is
 // valid; this checks that it is one core can bound:
 //
 // - no start function, and no export the runtime would call unasked:
@@ -34,7 +34,7 @@
 
 namespace ecuio_wasm {
 
-constexpr size_t MODULE_MAX_BYTES = 1u << 20; /* ADR-0066 section 2.8 */
+constexpr size_t MODULE_MAX_BYTES = 1u << 20; /* ADR-0066 */
 constexpr uint32_t MEMORY_MAX_PAGES = 16;     /* of 64 KiB: 1 MiB */
 constexpr size_t REFUSAL_MAX = 160; /* a refusal's words, NUL included */
 constexpr size_t WANTED_MAX = 32;   /* exports a caller may ask for */

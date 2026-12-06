@@ -1,11 +1,11 @@
 // File/layer: core/src/access_cut.h | C++17, Qt-free, pure, header-only
 // Testing: UNIT: AccessCutTest (test_core)
 //
-// A security access's seed and key kept out of every capture (ADR-0066
-// section 5): a PDU of service 27 or its answer 67 keeps its service and
+// A security access's seed and key kept out of every capture (ADR-0066):
+// a PDU of service 27 or its answer 67 keeps its service and
 // sub-function, the bytes after them are zeroed, and the capture's line
 // says their length and SHA-256. A module's memory is kept out the same
-// way (ADR-0066 section 4), or a capture running beside a dump would be a
+// way (ADR-0066), or a capture running beside a dump would be a
 // second copy of it: a read's answer 63 keeps its service, a transfer's
 // answer 76 and a download's block 36 their service and block counter. The recorder's frames, the
 // ELM327 wire log and the J2534 surrogate's session log share it; nothing
