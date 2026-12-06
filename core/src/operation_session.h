@@ -72,101 +72,39 @@ enum class own_step : uint8_t {
 enum class closing_ask : uint8_t {
     none,
     wake,
-    look,
-    clear,
-    read,
-    hold,
     beside,
     before,
     after,
     caused,
-    reread,
-    check
+    reread
 };
 
-enum class closing_next : uint8_t {
-    wake,
-    woken,
-    passive,
-    clear,
-    read,
-    unopened,
-    done
-};
-
-enum class closing_kind : uint8_t {
-    clean,
-    codes_left,
-    unanswered,
-    unread,
-    skipped,
-    silent_before
-};
-
-constexpr uint32_t kClosingCodesKept = 3;
 constexpr uint32_t kCodesKept = 16;
 constexpr uint32_t kCausedMost = 64;
 
 enum class codes_stage : uint8_t { off, before, live, after, done };
 
-enum class codes_next : uint8_t { before, live, after, clear, check, read, done };
+enum class codes_next : uint8_t { before, live, after, clear, read, done };
 
-enum class codes_clear : uint8_t {
-    none,
-    whole,
-    busy,
-    unanswered,
-    unsent,
-    refused,
-    withdrawn
-};
+enum class codes_clear : uint8_t { none, whole, refused, unknown };
 
 struct module_codes {
     codes_next at = codes_next::before;
     codes_clear clear = codes_clear::none;
     bool before_read = false;
-    bool before_silent = false;
     bool before_more = false;
     uint8_t before_n = 0;
-    uint8_t asks = 0;
-    uint8_t clears = 0;
     uint8_t first = 0;
     uint8_t count = 0;
-    uint8_t after_n = 0;
     uint32_t before[kCodesKept] = {};
-    uint32_t after[kCodesKept] = {};
     int64_t due_us = 0;
-    int64_t read_us = 0;
 };
 
 struct module_closing {
-    closing_next at = closing_next::wake;
-    bool ended = false;
-    bool begun = false;
-    bool looked = false;
-    bool back = false;
-    bool up = false;
-    bool gone = false;
     bool returned = false;
     bool returned_asked = false;
     bool returned_heard = false;
-    uint8_t missed = 0;
-    uint8_t polls = 0;
-    uint8_t answers = 0;
-    uint8_t look_unsent = 0;
     int64_t visit_until_us = 0;
-    closing_kind kind = closing_kind::skipped;
-    uint8_t clears = 0;
-    uint8_t clean = 0;
-    uint8_t found = 0;
-    uint8_t nrc = 0;
-    bool heard = false;
-    bool cleared = false;
-    bool again = false;
-    bool busy = false;
-    uint8_t unsent = 0;
-    uint32_t codes[kClosingCodesKept] = {};
-    int64_t due_us = 0;
 };
 
 struct session_run {
@@ -232,28 +170,15 @@ struct session_run {
     bool closing_aside = false;
     bool closing_stopped = false;
     bool closing_held = false; /* a flash's end leaves the module held */
-    bool closing_hold_done = false;
-    bool closing_reading = false;
-    bool closing_looked = false;
     bool closing_silent = false;
-    bool closing_unrestarted = false;
     bool closing_returned = false;
-    bool closing_burst = false;
     bool burst_sent = false; /* the 10 82 written, not only queued */
-    uint8_t closing_hold_asked = 0;
-    uint8_t closing_hold_answered = 0;
     int64_t closing_left_us = 0;
-    int64_t closing_look_from_us = 0;
-    int64_t closing_look_due_us = 0;
-    int64_t closing_floor_us = 0;
-    int64_t closing_hold_from_us = 0;
-    int64_t closing_hold_next_us = 0;
+    int64_t closing_due_us = 0;
     int64_t closing_restarted_us = 0;
-    int64_t kept_last_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
-    bool routine_answered = false;
-    bool left_by_routine = false;
+    bool closing_restarting = false;
     bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;

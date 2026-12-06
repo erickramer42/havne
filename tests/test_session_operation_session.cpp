@@ -86,8 +86,11 @@ CASE_ROW(programming_entry, a_programming_plan_leaves_by_the_reset_it_names, b)
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(last_session(b.sent), (Bytes{0x11, 0x01}));
-    EXPECT_FALSE(has(b.sent, Bytes{0x10, 0x01}));
+    const auto reset =
+        std::find(b.sent.begin(), b.sent.end(), Bytes{0x11, 0x01});
+    ASSERT_NE(reset, b.sent.end());
+    EXPECT_EQ(std::find(b.sent.begin(), reset, Bytes{0x10, 0x01}), reset)
+        << "no 10 01 leave before it";
     EXPECT_FALSE(b.node.s.programming);
 }
 

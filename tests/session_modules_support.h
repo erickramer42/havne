@@ -33,23 +33,17 @@ inline std::string rx_text(uint32_t i, uint32_t less = 0)
     return t;
 }
 
-inline conversation_test::Made
-made_of(uint32_t n, bool no_reads, const std::string& closing,
-        uint32_t settle_ms, const char* functional = nullptr,
-        uint32_t hold_ms = 0, const char* more = "")
+inline conversation_test::Made made_of(uint32_t n, bool no_reads,
+                                       const std::string& closing,
+                                       const char* functional = nullptr,
+                                       const char* more = "")
 {
     kernel_test::Kernel k = sim_kernel();
     if (functional != nullptr) {
         k.functional = functional;
     }
     k.plan_extra =
-        more + (closing.empty()
-                    ? std::string()
-                    : R"(, "closing_settle_ms": )" + std::to_string(settle_ms) +
-                          R"(, "closing": )" + closing +
-                          (hold_ms == 0 ? std::string()
-                                        : R"(, "closing_hold_ms": )" +
-                                              std::to_string(hold_ms)));
+        more + (closing.empty() ? std::string() : R"(, "closing": )" + closing);
     conversation_test::Made m = session_operation::kernel_made(k);
     m.ecus = R"([{"id": "pcm", "rx": "7E8"})";
     for (uint32_t i = 0; i < n; ++i) {

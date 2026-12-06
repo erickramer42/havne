@@ -160,8 +160,7 @@
      "functional": true
     },
     {
-     "request": "14 FF FF FF",
-     "modules": "all"
+     "request": "14 FF FF FF"
     }
    ],
    "steps": [
