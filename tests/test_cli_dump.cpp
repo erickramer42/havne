@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -37,28 +39,13 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
     for (uint32_t i = 0; i < phases.size(); ++i) {
         EXPECT_EQ(cli::dump_phase_word(i), phases[i]);
     }
-    const std::vector<std::string> ends = {"none",
-                                           "saved",
-                                           "canceled",
-                                           "refused",
-                                           "no_answer",
-                                           "differ",
-                                           "identity_changed",
-                                           "unlock_refused",
-                                           "session_lost",
-                                           "link_lost",
-                                           "file",
-                                           "bad_reply",
-                                           "engine_running",
-                                           "moving",
-                                           "voltage_low",
-                                           "voltage_high",
-                                           "written",
-                                           "check_failed",
-                                           "recovery_needed",
-                                           "recovered",
-                                           "identity_unmatched",
-                                           "unknown"};
+    std::istringstream words(
+        "none saved canceled refused no_answer differ identity_changed "
+        "unlock_refused session_lost link_lost file bad_reply engine_running "
+        "moving voltage_low voltage_high written check_failed recovery_needed "
+        "recovered identity_unmatched unknown");
+    const std::vector<std::string> ends{std::istream_iterator<std::string>(words),
+                                        {}};
     for (uint32_t i = 0; i < ends.size(); ++i) {
         EXPECT_EQ(cli::dump_end_word(i), ends[i]);
     }
