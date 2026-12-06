@@ -67,7 +67,6 @@ std::string hex16(uint64_t v)
     return b;
 }
 
-/* Channel 0's identity report holding one item */
 void identity_item(ecuio_session_t* s, const uint8_t (&request)[3],
                    uint8_t length, uint8_t outcome, const char* text)
 {
@@ -83,7 +82,6 @@ void identity_item(ecuio_session_t* s, const uint8_t (&request)[3],
 const uint8_t kSerial[3] = {0x22, 0xF1, 0x8C};
 const uint8_t kVin[3] = {0x09, 0x02, 0x00};
 
-/* A bound session, its bench past begin, with a store at path and label */
 void bound_with_store(Bound* b, Bench* bench, const GuestShape& shape,
                       const std::string& path, const char* label)
 {
@@ -543,8 +541,6 @@ CASE_ROW(recording_names,
     fs::remove_all(root);
 }
 
-/* frames.csv and events.log of a recording of b's session, which is
- * handed each of frames on 0x7E8 and then destroyed */
 void recorded(Bound& b, const char* name,
               const std::vector<std::vector<uint8_t>>& frames,
               std::string* rows, std::string* events)
@@ -644,7 +640,6 @@ CASE_ROW(recording_names, a_memory_reads_answer_is_cut_from_the_recording,
     EXPECT_EQ(rows.find("11 22 33 44"), std::string::npos) << rows;
     EXPECT_NE(rows.find(",0x7E8,0x100,7F 23 31\n"), std::string::npos);
     EXPECT_NE(rows.find(",0x7E8,0x100,75 20 01 02\n"), std::string::npos);
-    /* the length alone: a short chunk's SHA-256 would give its bytes */
     EXPECT_NE(events.find("  cut  0x7E8 63: 4 bytes cut\n"), std::string::npos)
         << events;
     EXPECT_NE(events.find("  cut  0x7E8 76 01: 4 bytes cut\n"),
@@ -666,5 +661,4 @@ TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)
 {
     CASE_ROWS_RUN(recording_names);
 }
-
 } // namespace

@@ -40,7 +40,6 @@ bool has(const std::vector<std::string>& v, const char* key)
     }
     return false;
 }
-
 } // namespace
 
 TEST(CliWriteLineTest, AWriteLineSaysHowItEndedAndWhatIsHeld)
@@ -307,7 +306,6 @@ uint32_t fixture_closing(uint32_t plan)
     ecuio_plugin_free(p);
     return c;
 }
-
 } // namespace
 
 TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
