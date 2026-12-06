@@ -1,7 +1,6 @@
 // File/layer: tests/test_j2534_hold_bus.cpp | test_j2534_health, HARNESS
 // Testing: HARNESS: J2534HealthTest (Known Issue #42 on the fake DLL:
 //          ECUIO_FAKE_LOST_UNDER_SEGMENTS at the loader seam, and the
-//          worker's hold against it through the surrogate)
 
 #include "j2534_health_fixture.h"
 
