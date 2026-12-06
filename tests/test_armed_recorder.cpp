@@ -184,6 +184,14 @@ void pid_frame(ecuio_session_t* s, uint64_t t_us, uint8_t pid, unsigned raw,
     ecuio_session_dispatch_callbacks(s, &f);
 }
 
+void expect_span(const fs::path& folder, uint64_t first, uint64_t last)
+{
+    const auto rows = frame_rows(folder);
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows.front().second, first);
+    EXPECT_EQ(rows.back().second, last);
+}
+
 std::string set_of(const std::string& conditions)
 {
     return R"({"havne_conditions":1,"conditions":[)" + conditions + "]}";
@@ -312,6 +320,11 @@ struct Armed {
         EXPECT_EQ(ecuio_recorder_close(rec, "done"), ECUIO_OK);
         rec = nullptr;
         return st;
+    }
+    std::vector<fs::path> finish_windows(uint64_t frames, uint32_t windows)
+    {
+        EXPECT_EQ(finish(frames).windows, windows);
+        return root.folders();
     }
 };
 } // namespace
@@ -515,9 +528,7 @@ TEST(ArmedRecorderTest, AFocusSetJustBeforeAWindowsFirstRecordIsInItsHeader)
         a.rpm(k * 100 * kMs, k >= 30 && k <= 32 ? 3000 : 1000);
         ++frames;
     }
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 1u);
-    const std::vector<fs::path> folders = a.root.folders();
+    const std::vector<fs::path> folders = a.finish_windows(frames, 1);
     ASSERT_EQ(folders.size(), 1u);
     EXPECT_EQ(frame_rows(folders[0]).front().second, 2 * kS)
         << "the window's first record is the frame at 2.0 s";
@@ -537,9 +548,7 @@ TEST(ArmedRecorderTest, ANoteAfterAClearedWindowsEndIsInNoWindow)
             ++frames;
         }
         a.note(1900 * kMs, "after the end");
-        const ecuio_recorder_state_t st = a.finish(frames);
-        EXPECT_EQ(st.windows, 1u);
-        const std::vector<fs::path> folders = a.root.folders();
+        const std::vector<fs::path> folders = a.finish_windows(frames, 1);
         ASSERT_EQ(folders.size(), 1u);
         EXPECT_TRUE(kind_lines(folders[0], "note").empty());
         const std::vector<std::string> lines =
@@ -561,14 +570,9 @@ TEST(ArmedRecorderTest, ANoteAfterAClearedWindowsEndIsInNoWindow)
         a.rpm(2700 * kMs, 3000);
         a.rpm(2800 * kMs, 1000);
         frames += 2;
-        const ecuio_recorder_state_t st = a.finish(frames);
-        EXPECT_EQ(st.windows, 1u);
-        const std::vector<fs::path> folders = a.root.folders();
+        const std::vector<fs::path> folders = a.finish_windows(frames, 1);
         ASSERT_EQ(folders.size(), 1u);
-        const auto rows = frame_rows(folders[0]);
-        ASSERT_FALSE(rows.empty());
-        EXPECT_EQ(rows.front().second, 0u);
-        EXPECT_EQ(rows.back().second, 2800 * kMs);
+        expect_span(folders[0], 0, 2800 * kMs);
     }
     {
         Armed a(set_of(
@@ -585,9 +589,7 @@ TEST(ArmedRecorderTest, ANoteAfterAClearedWindowsEndIsInNoWindow)
             frames += 2;
         }
         ecuio_recorder_test_hold(a.rec, 0);
-        const ecuio_recorder_state_t st = a.finish(frames);
-        EXPECT_EQ(st.windows, 1u);
-        const std::vector<fs::path> folders = a.root.folders();
+        const std::vector<fs::path> folders = a.finish_windows(frames, 1);
         ASSERT_EQ(folders.size(), 1u);
         const auto rows = frame_rows(folders[0]);
         ASSERT_FALSE(rows.empty());
@@ -630,23 +632,15 @@ TEST(ArmedRecorderTest, AStaleInputEndsAWindowAndItsReturnOpensAnother)
             }
             ++frames;
         }
-        const ecuio_recorder_state_t st = a.finish(frames);
-        EXPECT_EQ(st.windows, 2u);
-        const std::vector<fs::path> folders = a.root.folders();
+        const std::vector<fs::path> folders = a.finish_windows(frames, 2);
         ASSERT_EQ(folders.size(), 2u);
-        const auto first = frame_rows(folders[0]);
-        ASSERT_FALSE(first.empty());
-        EXPECT_EQ(first.front().second, 500 * kMs);
-        EXPECT_EQ(first.back().second, 3500 * kMs);
+        expect_span(folders[0], 500 * kMs, 3500 * kMs);
         bool stale = false;
         for (const Cond& c : cond_lines(folders[0])) {
             stale = stale || (c.key == "high" && c.flags == "stale");
         }
         EXPECT_TRUE(stale) << "the window's end is its stale line's";
-        const auto second = frame_rows(folders[1]);
-        ASSERT_FALSE(second.empty());
-        EXPECT_EQ(second.front().second, 4500 * kMs);
-        EXPECT_EQ(second.back().second, 8 * kS);
+        expect_span(folders[1], 4500 * kMs, 8 * kS);
         const std::vector<std::string> ends = kind_lines(folders[1], "end");
         ASSERT_EQ(ends.size(), 1u);
         EXPECT_EQ(ends[0].rfind("done: ", 0), 0u)
@@ -669,9 +663,7 @@ TEST(ArmedRecorderTest, AStaleInputEndsAWindowAndItsReturnOpensAnother)
             a.rpm(k * 100 * kMs, 1000);
             ++frames;
         }
-        const ecuio_recorder_state_t st = a.finish(frames);
-        EXPECT_EQ(st.windows, 1u);
-        const std::vector<fs::path> folders = a.root.folders();
+        const std::vector<fs::path> folders = a.finish_windows(frames, 1);
         ASSERT_EQ(folders.size(), 1u);
         const auto rows = frame_rows(folders[0]);
         ASSERT_FALSE(rows.empty());
@@ -724,9 +716,7 @@ TEST(ArmedRecorderTest, ALinkLineLongAfterTheLastFrameOpensItsWindow)
         a.rpm(k * 100 * kMs, 1000);
         ++frames;
     }
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 1u);
-    const std::vector<fs::path> folders = a.root.folders();
+    const std::vector<fs::path> folders = a.finish_windows(frames, 1);
     ASSERT_EQ(folders.size(), 1u);
     const fs::path& w = folders[0];
     const auto rows = frame_rows(w);

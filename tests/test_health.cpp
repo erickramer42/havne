@@ -124,19 +124,13 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
     EXPECT_FALSE(parsed(car.write(ECUIO_HEALTH_JSON))
                      .find("profile_ranks_signals")
                      ->boolean);
-}
 
-TEST(HealthTest,
-     IdentificationOnlyEcuKeepsSinceClearedAndEmptyAnswerIsNotLeftOut)
-{
-    Car car;
+    car.in.set = obd2();
     car.diag.rx_id = 0;
-    const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON));
-    EXPECT_EQ(v.find("ecus")->items.at(0).find("since_cleared")->items.size(),
+    const ecuio_json::Value w = parsed(car.write(ECUIO_HEALTH_JSON));
+    EXPECT_EQ(w.find("ecus")->items.at(0).find("since_cleared")->items.size(),
               1u);
-    EXPECT_EQ(v.find("key_values")->items.size(), 2u)
-        << "none under no ECU is listed for";
-
+    EXPECT_EQ(w.find("key_values")->items.size(), 2u) << "none under no ECU";
     Car other;
     const auto left = [&other] {
         return parsed(other.write(ECUIO_HEALTH_JSON))

@@ -18,7 +18,9 @@
 #include "signal_file_lines.h"
 #include "together.h"
 
+#include "journal_folder.h"
 #include "partial_file.h"
+#include "settings_home.h"
 #include "profile_source.h"
 #include "session_lines.h"
 #include "common.h"
@@ -27,7 +29,10 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
+#include "ecuio/operation.h"
 #include "ecuio/vin.h"
+
+#include <filesystem>
 
 namespace cmd {
 
@@ -46,6 +51,39 @@ unsigned long connect_ms()
     return env_ms("HAVNE_CLI_CONNECT_MS", kConnectMs);
 }
 
+ecuio_status_t name_journal_folder(ecuio_session_t* session,
+                                   const JournalHold& hold,
+                                   std::string* detail)
+{
+    ecuio_session_info_t info{};
+    ecuio_session_get_info(session, &info);
+    if (!session_live(info)) {
+        return ECUIO_OK;
+    }
+    const std::string home = cli::settings_home();
+    const cli::JournalPick pick =
+        cli::pick_journal_folder(hold.writes, hold.folder, home);
+    if (pick.unchecked) {
+        std::fprintf(stderr, "havne-cli: no flash journal was checked: %s\n",
+                     home.empty() ? "no settings folder is known (set "
+                                    "HAVNE_SETTINGS_DIR)"
+                                  : "the settings folder has no backups "
+                                    "folder");
+        return ECUIO_OK;
+    }
+    std::string why = pick.refusal;
+    if (why.empty()) {
+        if (ecuio_session_journal_folder(session, pick.folder.c_str()) ==
+            ECUIO_OK) {
+            return ECUIO_OK;
+        }
+        why = ecuio_last_error_detail();
+    }
+    *detail = why;
+    ecuio_session_destroy(session);
+    return ECUIO_ERR_INVALID_ARGUMENT;
+}
+
 } // namespace
 
 // ecuio_session_create within connect_ms(): on a thread of its own, the
@@ -55,7 +93,7 @@ unsigned long connect_ms()
 // surrogate with it (its job object), wherever the connect was held.
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
-                             bool start_first)
+                             bool start_first, const JournalHold& hold)
 {
     struct Connect {
         std::mutex mutex;
@@ -96,7 +134,14 @@ ecuio_status_t create_within(Output& out, const char* uri,
     }
     *session = c->session;
     *detail = c->detail;
-    return c->status;
+    if (c->status != ECUIO_OK) {
+        return c->status;
+    }
+    const ecuio_status_t named = name_journal_folder(*session, hold, detail);
+    if (named != ECUIO_OK) {
+        *session = nullptr;
+    }
+    return named;
 }
 
 namespace {
@@ -189,7 +234,7 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info)
 {
     std::string detail;
-    ecuio_status_t st = create_within(out, uri, session, &detail);
+    ecuio_status_t st = create_within(out, uri, session, &detail, false);
     if (st != ECUIO_OK) {
         write_error(out, st, detail.c_str());
         return false;

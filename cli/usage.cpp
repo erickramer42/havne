@@ -300,7 +300,11 @@ void usage_operations(FILE* to)
         "recover  writes again what a module left part-written needs, as\n"
         "         its journal in the backups folder names. Exit 4: a write\n"
         "         ended with nothing written; 5: the module was left\n"
-        "         part-written: recover it before the vehicle is driven.\n");
+        "         part-written: recover it before the vehicle is driven.\n"
+        "         flash, restore and recover need a backups folder and\n"
+        "         make it; every other session checks the journals only\n"
+        "         where the settings folder's backups already is, and says\n"
+        "         on standard error when no journal was checked.\n");
 }
 
 } // namespace
