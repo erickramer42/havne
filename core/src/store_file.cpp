@@ -10,6 +10,10 @@
 #include <memory>
 #include <new>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 namespace ecuio_store_file {
 
 namespace {
@@ -30,6 +34,13 @@ bool write_beside(const std::string& path, const std::string& text, int fail,
         name->clear(); /* none was made: the name may be another's */
         return false;
     }
+#ifndef _WIN32
+    struct stat old;
+    const mode_t mode = stat(path.c_str(), &old) == 0
+                            ? static_cast<mode_t>(old.st_mode & 07777)
+                            : static_cast<mode_t>(0600);
+    (void)fchmod(fileno(f.get()), mode);
+#endif
     bool ok = fail != 1 &&
               std::fwrite(text.data(), 1, text.size(), f.get()) == text.size();
     ok = ok && fail != 2 && flush_to_disk(f.get());

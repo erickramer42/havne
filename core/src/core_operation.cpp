@@ -243,11 +243,8 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       every ? "the plan ends by clearing every module's "
                               "trouble codes: confirm the clear first"
-                      : (clear & ECUIO_CONFIRM_CLEAR_MODULES) != 0
-                          ? "the plan ends by clearing each of the session's "
-                            "modules' trouble codes: confirm the clear first"
-                          : "the plan ends by clearing the module's trouble "
-                            "codes: confirm the clear first");
+                            : "the plan ends by clearing the module's trouble "
+                              "codes: confirm the clear first");
     }
     return ECUIO_OK;
 }
@@ -392,22 +389,13 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_out = o.closing_aside = o.closing_stopped = false;
     o.closing_held = false;
     o.closing_told = true;
-    o.closing_reading = false;
-    o.closing_hold_asked = o.closing_hold_answered = 0;
     o.burst_sent = false;
-    o.closing_left_us = 0;
-    o.closing_burst = false;
-    o.closing_floor_us = 0;
-    o.closing_hold_from_us = o.closing_hold_next_us = 0;
-    o.closing_hold_done = false;
+    o.closing_left_us = o.closing_due_us = 0;
     o.ask = ecuio_operation::closing_ask::none;
-    o.closing_woken = o.closing_looked = o.closing_silent = false;
-    o.closing_unrestarted = o.routine_answered = o.left_by_routine = false;
+    o.closing_woken = o.closing_restarting = o.closing_silent = false;
     o.closing_returned = false;
     o.closing_restarted_us = 0;
     o.kept_out = false;
-    o.kept_last_us = 0;
-    o.closing_look_from_us = o.closing_look_due_us = 0;
     for (ecuio_operation::module_closing& m : o.mods) {
         m = ecuio_operation::module_closing{};
     }
