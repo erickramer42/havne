@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
@@ -196,6 +197,25 @@ struct Bus {
         return out;
     }
 };
+
+/* A request of bytes q on channel c, a long row when long_def */
+inline void add_row(ecuio_request_engine& e, uint32_t c,
+                    std::initializer_list<uint8_t> q, bool long_def = false)
+{
+    const Bytes bytes(q);
+    ASSERT_EQ(ecuio_engine_add(&e, c, bytes.data(),
+                               static_cast<uint32_t>(bytes.size())),
+              ecuio_engine_add_result::added);
+    e.requests[e.count - 1].long_defs = long_def ? 1 : 0;
+}
+
+/* Two channels, one DID row each: 1E00 on channel 0, 1E80 on channel 1 */
+inline void two_rows(ecuio_request_engine& e)
+{
+    ASSERT_TRUE(ecuio_engine_init(&e, 2));
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 0, {0x22, 0x1E, 0x00}));
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 1, {0x22, 0x1E, 0x80}));
+}
 
 /* Each channel asks one DID: channel seg's reply takes three frames, the
  * others' a Single Frame; the J2534 floor (5 ms) */

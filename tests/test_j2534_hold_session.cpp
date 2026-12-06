@@ -2,15 +2,11 @@
 // Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h: a session request
 //          against the hold)
 
-#include <gtest/gtest.h>
+#include "j2534_hold_support.h"
 
-#include "../core/src/j2534_hold.h"
-
-#include <cstdint>
+using namespace j2534_hold_test;
 
 namespace {
-
-constexpr int64_t kMs = 1000;
 
 /* How long since channel 1's last request */
 enum Since { recent, keepalive, near_s3, past_s3 };
@@ -37,10 +33,8 @@ void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
     ASSERT_TRUE(ecuio_engine_init(&e, 2));
     ASSERT_TRUE(
         ecuio_engine_session(&e, ECUIO_SESSION_EXTENDED, v.keepalive_us));
-    const uint8_t a[3] = {0x22, 0x1E, 0x00};
-    const uint8_t b[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3), ecuio_engine_add_result::added);
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 0, {0x22, 0x1E, 0x00}));
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 1, {0x22, 0x1E, 0x80}));
     const int64_t now = 3000 * kMs;
     for (uint32_t c = 0; c < 2; ++c) {
         e.chans[c].session_step = ECUIO_SESSION_STATE_ENTERED;

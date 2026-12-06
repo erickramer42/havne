@@ -50,13 +50,10 @@ void add_rows(Bus& b, const Shape& s)
     const uint32_t chans = s.present + s.absent;
     for (uint32_t c = 0; c < chans; ++c) {
         for (uint32_t k = 0; k < s.rows; ++k) {
-            const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                    static_cast<uint8_t>(k)};
-            ASSERT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                      ecuio_engine_add_result::added);
             const bool long_row = (c >= s.present && s.absent_long) ||
                                   (c == 0 && k == 0 && s.first_long);
-            b.e.requests[b.e.count - 1].long_defs = long_row ? 1 : 0;
+            ASSERT_NO_FATAL_FAILURE(add_row(
+                b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, long_row));
         }
     }
 }
@@ -163,11 +160,7 @@ int64_t wake_delay(int64_t sleep_us, int64_t wake_us)
     b.e.gap_us = 5 * kMs;
     for (uint32_t c = 0; c < 4; ++c) {
         for (uint32_t k = 0; k < 20; ++k) {
-            const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                    static_cast<uint8_t>(k)};
-            EXPECT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                      ecuio_engine_add_result::added);
-            b.e.requests[b.e.count - 1].long_defs = c < 3 ? 1 : 0;
+            add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c < 3);
         }
     }
     b.lose = true;
@@ -214,11 +207,7 @@ struct BesideUnanswered {
         b.e.gap_us = 5 * kMs;
         for (uint32_t c = 0; c < 2; ++c) {
             for (uint32_t k = 0; k < (c == 0 ? long_rows : 8u); ++k) {
-                const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                        static_cast<uint8_t>(k)};
-                EXPECT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                          ecuio_engine_add_result::added);
-                b.e.requests[b.e.count - 1].long_defs = c == 0 ? 1 : 0;
+                add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c == 0);
             }
         }
         b.lose = true;
@@ -272,12 +261,8 @@ TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
             b.e.gap_us = 5 * kMs;
             for (uint32_t c = 0; c < 2; ++c) {
                 for (uint8_t k = 0; k < 20; ++k) {
-                    const uint8_t q[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                          k};
-                    EXPECT_EQ(ecuio_engine_add(&b.e, c, q, 3),
-                              ecuio_engine_add_result::added);
-                    b.e.requests[b.e.count - 1].long_defs =
-                        silent(c, k) && unanswered_long ? 1 : 0;
+                    add_row(b.e, c, {0x22, uint8_t(0x10 + c), k},
+                            silent(c, k) && unanswered_long);
                 }
             }
             b.reply_of = [silent](uint32_t c, const ecuio_request& q) {

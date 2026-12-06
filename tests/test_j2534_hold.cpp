@@ -142,13 +142,7 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
         SCOPED_TRACE("a chosen row goes unless the focus parked it meanwhile");
         for (const bool parked_meanwhile : {true, false}) {
             ecuio_request_engine e;
-            ASSERT_TRUE(ecuio_engine_init(&e, 2));
-            const uint8_t a[3] = {0x22, 0x1E, 0x00};
-            const uint8_t b[3] = {0x22, 0x1E, 0x80};
-            ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3),
-                      ecuio_engine_add_result::added);
-            ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3),
-                      ecuio_engine_add_result::added);
+            ASSERT_NO_FATAL_FAILURE(two_rows(e));
             e.requests[0].reply_frames = 3;
             j2534_hold hold;
             uint32_t held = 0;
@@ -183,13 +177,9 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
         b.e.pack = true;
         const uint8_t pids[] = {0x0C, 0x0D, 0x05, 0x0F, 0x11, 0x0B};
         for (const uint8_t pid : pids) {
-            const uint8_t q[2] = {0x01, pid};
-            ASSERT_EQ(ecuio_engine_add(&b.e, 0, q, 2),
-                      ecuio_engine_add_result::added);
+            ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x01, pid}));
         }
-        const uint8_t did[3] = {0x22, 0x1E, 0x80};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-                  ecuio_engine_add_result::added);
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1E, 0x80}));
         ecuio_engine_probe(&b.e);
         b.reply_of = [](uint32_t, const ecuio_request& q) {
             return obd2_ecu(q);
@@ -240,9 +230,7 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
     b.e.gap_us = 5 * kMs;
     ASSERT_TRUE(ecuio_engine_session(&b.e, ECUIO_SESSION_EXTENDED,
                                      ECUIO_ENGINE_KEEPALIVE_US));
-    const uint8_t did[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-              ecuio_engine_add_result::added);
+    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1E, 0x80}));
     ASSERT_TRUE(ecuio_engine_scan_add(&b.e, 0, 0xF190)); /* segmented */
     b.reply_of = [](uint32_t, const ecuio_request& q) {
         switch (q.bytes[0]) {
@@ -282,12 +270,8 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
  * due beside it */
 void segmented_out(ecuio_request_engine& e)
 {
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
+    ASSERT_NO_FATAL_FAILURE(two_rows(e));
     e.gap_us = 5 * kMs;
-    const uint8_t a[3] = {0x22, 0x1E, 0x00};
-    const uint8_t b[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3), ecuio_engine_add_result::added);
     e.requests[0].reply_frames = 3;
     ecuio_engine_sent(&e, 0, 0, true, 0);
 }
@@ -438,9 +422,7 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         SCOPED_TRACE("a reply handed over late teaches its row");
         Bus b;
         ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-        const uint8_t shorter[3] = {0x22, 0x1E, 0x01};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 0, shorter, 3),
-                  ecuio_engine_add_result::added);
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x01}));
         b.e.requests[0].long_defs = 1;
         b.handed_of_us[0] = 103 * kMs;
         b.lose = true;
