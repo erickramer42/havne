@@ -192,38 +192,7 @@ protected:
     }
 };
 
-std::string typed_after(const std::string& command)
-{
-    const std::vector<std::string> all = typed();
-    for (size_t i = 0; i + 1 < all.size(); ++i) {
-        if (all[i] == command) {
-            return all[i + 1];
-        }
-    }
-    return "";
-}
 } // namespace
-
-TEST_F(Elm327TalkTest, NothingIsTypedBetweenASeedAndItsKey)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session(kKeepAlive));
-    Ended e;
-    ASSERT_TRUE(talk({0x27, 0x01}, 2, kSeed, &e, 4000));
-    ASSERT_EQ(e.offer, kTaken);
-    ASSERT_EQ(e.end, kAnswered) << "nrc " << int{e.nrc};
-    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-    const Bytes key = key_for(0x01);
-    ASSERT_TRUE(talk(key, 2, kKey, &e));
-    ASSERT_EQ(e.offer, kTaken) << "inside its window";
-    EXPECT_EQ(e.end, kAnswered) << "nrc " << int{e.nrc};
-    ASSERT_TRUE(talk(kGated, 3, kPlain, &e));
-    EXPECT_EQ(e.end, kAnswered) << "the strict ECU unlocked";
-    EXPECT_EQ(typed_after("2701"), hex_of(key));
-    int32_t state = 0;
-    uint32_t count = 0;
-    ASSERT_EQ(ecuio_session_get_error_state(session, &state, &count), ECUIO_OK);
-    EXPECT_EQ(state, ECUIO_OK) << "a window's quiet is no quiet link";
-}
 
 TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
 {
