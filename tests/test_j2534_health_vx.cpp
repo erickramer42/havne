@@ -116,6 +116,7 @@ TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
     unsigned long ch = 0;
     ASSERT_EQ(ecuio_j2534_connect_channel(guard.h, 0, 0, &ch), ECUIO_OK);
 
+    ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_LENIENT_READ", "1"));
     const uint8_t tx_done[4] = {0x00, 0x00, 0x07, 0xE0};
     const uint8_t reply[8] = {0x00, 0x00, 0x07, 0xE8, 0x41, 0x0C, 0x1F, 0x40};
     ASSERT_TRUE(fake_control::post(page, tx_done, sizeof(tx_done), 100,
