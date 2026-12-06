@@ -25,8 +25,6 @@ std::string flashPackage()
     return session_flash::flash_made(f).json();
 }
 
-// A flash is kept against the car's VIN: the session identifies the car,
-// whose VIN (the fake's own holds an I) is a car's, and a start waits for it
 struct Running {
     ConsentCase k;
     SessionBridge bridge;

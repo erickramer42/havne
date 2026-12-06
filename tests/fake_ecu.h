@@ -169,9 +169,6 @@ constexpr char kCalid[16] = "FAKECAL-01";
 constexpr unsigned char kCvn[4] = {0xDE, 0xAD, 0xBE, 0xEF};
 constexpr char kEcuName[20] = "FAKE-ECM";
 
-/* The VIN 09 02 and 22 F190 answer: kVin, whose I makes it no car's VIN
- * (a flash then can't start), unless set. One per process; the fake DLL
- * sets it from ECUIO_FAKE_VIN (17 characters) on each write. */
 inline std::atomic<const char*>& vin_answer()
 {
     static std::atomic<const char*> vin{kVin};

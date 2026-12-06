@@ -18,7 +18,6 @@ using namespace session_flash;
 constexpr char kThis[] = "ZZZFAKE11M0000011";
 constexpr char kOther[] = "ZZZFAKE11M0000012";
 
-/* A flash that left the module part-written on a car, its session closed */
 void left_part_written(Bench& first, const char* vin, const char* serial,
                        std::string* journal,
                        const conversation_test::Made& m = flash_made())
@@ -34,7 +33,6 @@ void left_part_written(Bench& first, const char* vin, const char* serial,
     *journal = journal_file(first);
 }
 
-/* The next session in that folder, its car read after the connect */
 void connected(Bench& next, const std::string& journal, const char* vin,
                const char* serial)
 {
@@ -46,9 +44,6 @@ void connected(Bench& next, const std::string& journal, const char* vin,
     ASSERT_NO_FATAL_FAILURE(next.read_car(vin, serial));
 }
 
-/* Module c's identification as the next session has it: its VIN
- * answered, or with none its VIN and serial still unasked, as a held
- * module's stay */
 void identify(Bench& b, uint32_t c, const char* vin)
 {
     const std::lock_guard<std::mutex> lock(b.s->support_mutex);
@@ -75,8 +70,6 @@ void identify(Bench& b, uint32_t c, const char* vin)
         vin != nullptr ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_UNASKED;
 }
 
-/* The next session after a flash of this car left 7E8 part-written: the
- * held module asked nothing, the next module's VIN as given */
 void held(Bench& first, Bench& next, const char* beside_vin,
           const char* store = nullptr)
 {
@@ -98,7 +91,6 @@ void held(Bench& first, Bench& next, const char* beside_vin,
     ASSERT_NE(next.s->part_written.load() & 1u, 0u);
 }
 
-/* As held(), and the next module answers no VIN: none is left to come */
 void held_alone(Bench& first, Bench& next, const char* store = nullptr)
 {
     ASSERT_NO_FATAL_FAILURE(held(first, next, nullptr, store));
@@ -106,8 +98,6 @@ void held_alone(Bench& first, Bench& next, const char* store = nullptr)
     next.s->identity[1].list[0].outcome = ECUIO_IDENTITY_REFUSED;
 }
 
-/* The recovery run to its end: what its start judged of the car (the
- * run's own hardware-id verdict apart) */
 uint32_t car_checked(Bench& b)
 {
     const ecuio_status_t st = recover(b);
@@ -191,36 +181,28 @@ CASE_ROW(journal_car, a_journal_of_another_car_holds_nothing_and_recovers_not,
     EXPECT_EQ(journal_of(next), ecuio_operation::journal_found::unfinished);
 }
 
-CASE_ROW(journal_car, a_journal_of_this_car_keeps_the_hold_and_recovers, first)
+CASE_ROW(journal_car, a_journal_is_held_by_its_cars_serial, first)
 {
     std::string journal;
     ASSERT_NO_FATAL_FAILURE(left_part_written(first, kThis, "SN-A", &journal));
-    Bench next;
-    ASSERT_NO_FATAL_FAILURE(connected(next, journal, kThis, "SN-A"));
-    EXPECT_FALSE(ecuio_recovery_judge(next.s, 0));
-    EXPECT_EQ(recovery_of(next).state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_NE(next.s->part_written.load(), 0u);
-    next.node.s.flash.faults.silent = false;
-    next.node.s.flash.dead = false;
-    ASSERT_EQ(recover(next), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(next.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-}
-
-CASE_ROW(journal_car, another_serial_on_the_same_car_is_another_module, first)
-{
-    std::string journal;
-    ASSERT_NO_FATAL_FAILURE(left_part_written(first, kThis, "SN-A", &journal));
-    Bench next;
-    ASSERT_NO_FATAL_FAILURE(connected(next, journal, kThis, "SN-B"));
-    EXPECT_TRUE(ecuio_recovery_judge(next.s, 0));
-    EXPECT_EQ(recovery_of(next).state, ECUIO_RECOVERY_NONE);
-    EXPECT_EQ(next.s->part_written.load(), 0u);
-}
-
-CASE_ROW(journal_car, a_module_that_gives_no_serial_now_keeps_the_hold, first)
-{
-    std::string journal;
-    ASSERT_NO_FATAL_FAILURE(left_part_written(first, kThis, "SN-A", &journal));
+    {
+        Bench next;
+        ASSERT_NO_FATAL_FAILURE(connected(next, journal, kThis, "SN-A"));
+        EXPECT_FALSE(ecuio_recovery_judge(next.s, 0));
+        EXPECT_EQ(recovery_of(next).state, ECUIO_RECOVERY_NEEDED);
+        EXPECT_NE(next.s->part_written.load(), 0u);
+        next.node.s.flash.faults.silent = false;
+        next.node.s.flash.dead = false;
+        ASSERT_EQ(recover(next), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(next.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    }
+    {
+        Bench next;
+        ASSERT_NO_FATAL_FAILURE(connected(next, journal, kThis, "SN-B"));
+        EXPECT_TRUE(ecuio_recovery_judge(next.s, 0));
+        EXPECT_EQ(recovery_of(next).state, ECUIO_RECOVERY_NONE);
+        EXPECT_EQ(next.s->part_written.load(), 0u);
+    }
     Bench next;
     ASSERT_NO_FATAL_FAILURE(connected(next, journal, kThis, nullptr));
     EXPECT_FALSE(ecuio_recovery_judge(next.s, 0));

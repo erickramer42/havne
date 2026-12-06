@@ -43,8 +43,6 @@ size_t image_held(const Bench& b)
     return b.s->operation->src.bytes.capacity();
 }
 
-/* Stopped past the floor with sector 0 marked written, the journal
- * pinning a copy; still silent */
 std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
 {
     arm(b, silent());

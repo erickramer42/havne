@@ -191,8 +191,6 @@ struct Bench {
         }
     }
 
-    /* The session's identification of its car: its VIN, and the first
-     * module's serial when one is given */
     void read_car(const char* vin, const char* serial)
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
