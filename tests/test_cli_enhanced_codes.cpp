@@ -33,37 +33,37 @@ ecuio_module_codes_t answered()
     r.codes[1] = {0x030100, 0x08, {}};
     return r;
 }
-
 } // namespace
 
 TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)
 {
-    ecuio_channel_diagnostics_t standard{};
-    standard.lists[ECUIO_DIAG_STORED].codes[0] = 0x0301;
-    standard.lists[ECUIO_DIAG_STORED].held = 1;
-    standard.lists[ECUIO_DIAG_PENDING].codes[0] = 0x0301;
-    standard.lists[ECUIO_DIAG_PENDING].held = 1;
-    const std::string line = line_of(answered(), &standard);
-    EXPECT_NE(line.find("\"emissions\":[[],[\"stored\",\"pending\"]]"),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"codes\":[\"P0128-00\",\"P0301-00\"]"),
-              std::string::npos);
-}
-
-TEST(CliEnhancedCodesTest, ATruckFormatReadsAsHexWithNoTitleOrMark)
-{
-    ecuio_module_codes_t r = answered();
-    r.format = ECUIO_DTC_FORMAT_J1939;
-    ecuio_channel_diagnostics_t standard{};
-    standard.lists[ECUIO_DIAG_STORED].codes[0] = 0x0301;
-    standard.lists[ECUIO_DIAG_STORED].held = 1;
-    const std::string line = line_of(r, &standard);
-    EXPECT_NE(line.find("\"format\":\"SAE J1939\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"codes\":[\"0x012800\",\"0x030100\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"emissions\":[[],[]]"), std::string::npos);
-    EXPECT_NE(line.find("\"titles\":[null,null]"), std::string::npos);
+    {
+        ecuio_channel_diagnostics_t standard{};
+        standard.lists[ECUIO_DIAG_STORED].codes[0] = 0x0301;
+        standard.lists[ECUIO_DIAG_STORED].held = 1;
+        standard.lists[ECUIO_DIAG_PENDING].codes[0] = 0x0301;
+        standard.lists[ECUIO_DIAG_PENDING].held = 1;
+        const std::string line = line_of(answered(), &standard);
+        EXPECT_NE(line.find("\"emissions\":[[],[\"stored\",\"pending\"]]"),
+                  std::string::npos)
+            << line;
+        EXPECT_NE(line.find("\"codes\":[\"P0128-00\",\"P0301-00\"]"),
+                  std::string::npos);
+    }
+    {
+        ecuio_module_codes_t r = answered();
+        r.format = ECUIO_DTC_FORMAT_J1939;
+        ecuio_channel_diagnostics_t standard{};
+        standard.lists[ECUIO_DIAG_STORED].codes[0] = 0x0301;
+        standard.lists[ECUIO_DIAG_STORED].held = 1;
+        const std::string line = line_of(r, &standard);
+        EXPECT_NE(line.find("\"format\":\"SAE J1939\""), std::string::npos)
+            << line;
+        EXPECT_NE(line.find("\"codes\":[\"0x012800\",\"0x030100\"]"),
+                  std::string::npos);
+        EXPECT_NE(line.find("\"emissions\":[[],[]]"), std::string::npos);
+        EXPECT_NE(line.find("\"titles\":[null,null]"), std::string::npos);
+    }
 }
 
 TEST(CliEnhancedCodesTest, ARefusalCarriesItsReplyAndNoCodes)
