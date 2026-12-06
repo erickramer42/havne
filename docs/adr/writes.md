@@ -169,7 +169,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   module is then polled with `10 01` every 0.5 s and counts as restarted only after two unanswered polls in a row
   (else `ECUIO_OPERATION_CHECK_NOT_RESTARTED`); the modules beside get one physical `10 01` only at that restart,
   and otherwise leave by S3, since a `10 01` while the run's module is silent leaves them monitoring a silent
-  powertrain. Clears go one module at a time after a read (`19 02 AF`), a functional `04` and a 2 s floor.
+  powertrain. A module beside that holds no filter at the restart is skipped, not asked (Known Issue #51).
+  Clears go one module at a time after a read (`19 02 AF`), a functional `04` and a 2 s floor.
   A module clear (`14 FF FF FF`, confirmation `ECUIO_CONFIRM_CLEAR_MODULES` 0x1000) takes at most three clears
   and ends clean after two reads in a row with no code, 1 s apart. The timing block
   (`ecuio_plugin_operation_timing_t`, 48 bytes) holds `closing_settle_ms` at 28 and `closing_hold_ms` at 32,
