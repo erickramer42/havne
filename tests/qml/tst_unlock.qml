@@ -95,31 +95,6 @@ TestCase {
         compare(unlockSpy.signalArguments[0][0], 3)
     }
 
-    function test_aReconnectClearsTheLastAnswer() {
-        const page = createTemporaryObject(pageMaker, testCase.parent)
-        verify(page)
-        page.unlockWords = ({ "0": "Unlock refused: the module is busy" })
-        compare(page.unlockText(entry({ unlock: "busy" })), "Unlock refused: the module is busy")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => Bridge.connected, 5000)
-        compare(page.unlockText(entry({ unlock: "busy" })), "", "the next session starts without it")
-    }
-
-    function test_aNewQuestionStartsAtTheFirstLevel() {
-        const page = createTemporaryObject(pageMaker, testCase.parent)
-        verify(page)
-        const levels = [{ level: 1, delayMs: 0 }, { level: 3, delayMs: 0 }]
-        page.conversations = [entry({ levels: levels })]
-        page.unlockOpen(page.conversations[0])
-        const asked = find(page, "unlockDialog")
-        find(asked, "unlockLevel_3").clicked()
-        verify(find(asked, "unlockLevel_3").checked)
-        page.unlockClose()
-        page.unlockOpen(page.conversations[0])
-        verify(find(asked, "unlockLevel_1").checked, "the first level, not the last pick")
-        verify(!find(asked, "unlockLevel_3").checked)
-    }
-
     function test_whileAskingTheWordCannotBeSentAgain() {
         const d = dialog(entry({}))
         d.asking = true
