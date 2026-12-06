@@ -1,11 +1,11 @@
 # Havne
 
-_From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports._
+_From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports. The verb *havne* is to end up somewhere, as in *havne i grøfta*, in the ditch; staying out of it is still your job._
 
 [![CI](https://github.com/erickramer42/havne/actions/workflows/ci.yml/badge.svg)](https://github.com/erickramer42/havne/actions/workflows/ci.yml) [![Coverage](https://codecov.io/gh/erickramer42/havne/graph/badge.svg)](https://codecov.io/gh/erickramer42/havne) [![Release](https://img.shields.io/github/v/release/erickramer42/havne)](https://github.com/erickramer42/havne/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/erickramer42/havne/badge)](https://scorecard.dev/viewer/?uri=github.com/erickramer42/havne) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15816/badge)](https://www.bestpractices.dev/projects/15816)
 
-Havne is a cross-platform ECU reader and logger: live gauges, trouble codes, and recordings to replay or share, scrubbed of the car's identity. It reads through J2534, ELM327 or SocketCAN adapters on Windows, Linux, Android, macOS and iPhone, from an app, `havne-cli` or Python.
+Havne is an ECU reader and logger: live gauges, trouble codes, and shareable recordings scrubbed of the car's identity. Reads J2534, ELM327 or SocketCAN on Windows, Linux, Android, macOS and iPhone.
 
 [Download](https://github.com/erickramer42/havne/releases/latest) | [Try it](#try-it)
 
