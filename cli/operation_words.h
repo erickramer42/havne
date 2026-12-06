@@ -186,7 +186,6 @@ struct RecoveryFlag {
 };
 
 constexpr RecoveryFlag kRecoveryFlags[] = {
-    {ECUIO_RECOVERY_COPY_PINNED, "copy_pinned"},
     {ECUIO_RECOVERY_NOTHING_ERASED, "nothing_erased"},
     {ECUIO_RECOVERY_RESTORE, "restore"},
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},

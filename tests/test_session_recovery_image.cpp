@@ -28,9 +28,9 @@ std::string sha_of(const Bytes& bytes)
 
 constexpr uint32_t kRaw = ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER;
 
-constexpr uint32_t kSources =
-    ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_RESTORE |
-    ECUIO_RECOVERY_RESTORE_RAW | ECUIO_RECOVERY_OWN_RESTORE;
+constexpr uint32_t kSources = ECUIO_RECOVERY_RESTORE |
+                              ECUIO_RECOVERY_RESTORE_RAW |
+                              ECUIO_RECOVERY_OWN_RESTORE;
 
 std::string g_claimed_path;
 std::string g_claimed_text;

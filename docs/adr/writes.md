@@ -160,10 +160,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   checksum is fed to the guest in bounded chunks). The plan declares the `dfi`; core sends the plaintext image as
   given and never decrypts or produces a protected vendor format. A read-back compares byte for byte only for
   `dfi=00`; otherwise the `31` check is the verification.
-- **The restore check.** At a flash core looks in `backups/` for a verified copy of this ECU, matched on hardware
-  ids and software or calibration ids (plus core's own identification read), current and covering every range the
-  plan erases or downloads. None is not a block: the user may start a dump or name their own restore file
-  (`ECUIO_OPERATION_OWN_RESTORE`), and the journal and log note which. Havne keeps no stock-image database.
+- **The restore check.** A flash writes every sector of its plan and reads no copy: `start_flash` looks in no folder.
+  Its confirm shows an optional own-restore line (`ECUIO_CONSENT_LINE_OWN_RESTORE`); `ECUIO_OPERATION_OWN_RESTORE`
+  journals the person's word that they hold a restore of the module, and with `ECUIO_OPERATION_RAW_IMAGE` names that
+  file by its path and SHA-256. A flash without it runs and journals no word. Havne keeps no stock-image database.
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
   confirmation, and requires a declared recoverable failure path. A generic ELM327 is refused. A `vcan` write to
@@ -210,10 +210,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   file being flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays
   in the journal only). After a failed flash the module stays held in every later session that names the folder
   and is asked nothing, its VIN included. A recovery may resend the journal's own file over the sectors the
-  journal names, the pinned copy or own file, or any other flashable file over every sector. A raw file holds the
-  plan's ranges exactly; a copy must verify, be this module's and plugin's, and match the hardware ids; a file
-  that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. The last whole flash is a
-  `flashed` second that never moves back, and a journal that carries one is never removed. One claim a module
+  journal names, the own restore file the flash journaled, or any other flashable file over every sector. A raw
+  file holds the plan's ranges exactly; a copy must verify, be this module's and plugin's, and match the hardware
+  ids; a file that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. A run that ends
+  clean and wrote its journal removes it as the writer closes (`journal_writer::close`). One claim a module
   (`.havnejournal.lock`) is taken before the journal is read. `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a
   session starts, from size and last write; a raw file is never looked up then. In `havne-cli` only `flash`,
   `restore` and `recover` need the journal folder: they make it and are refused without one. A clear, a dump, an
@@ -253,6 +253,10 @@ could know a copy still equals the module after a dealer update, another tool or
 the same way. The restore check is an optional confirm line (`ECUIO_CONSENT_LINE_OWN_RESTORE`);
 `ECUIO_OPERATION_OWN_RESTORE` only journals that the person holds one. The run reads and journals the plan's hardware
 ids before the floor; a journal that pins a copy still recovers by it. The journal stays bound to no car (2026-12-03).
+
+**Note (2026-12-06):** recovery by a pinned copy is cut, since a flash takes no copy to pin. Core journals `"copy"`
+as null (a journal of before that names one still reads, the name unused), never sets `ECUIO_RECOVERY_COPY_PINNED`
+(kept in the header, append-only), and a copy named for a recovery goes over every sector of the plan.
 
 **Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
 hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump

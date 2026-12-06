@@ -176,8 +176,7 @@ recovery_by recovery_choice(const session_run& o, const journal_head& h,
     if (!h.restore.empty() || !o.restore) {
         return recovery_by::other;
     }
-    const bool pinned = o.src.raw ? !h.own.empty() && o.src.name == h.own
-                                  : !h.copy.empty() && o.src.name == h.copy;
+    const bool pinned = o.src.raw && !h.own.empty() && o.src.name == h.own;
     return pinned ? recovery_by::pinned : recovery_by::other;
 }
 
@@ -248,7 +247,6 @@ void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
         j->mark.matched = matched;
     }
     h.images = std::move(images);
-    h.copy.clear();
     h.own.clear();
     h.own_restore = false;
     journal_names_source(o, h);

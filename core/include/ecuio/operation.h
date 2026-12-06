@@ -255,7 +255,7 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_UNREADABLE 2u
 #define ECUIO_RECOVERY_RECOVERED  3u
 
-#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* a flash's journal names a copy */
+#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* unused: a flash takes no copy */
 #define ECUIO_RECOVERY_NOTHING_ERASED 0x2u /* no erase was marked sent */
 #define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
@@ -348,9 +348,12 @@ ecuio_session_operation_start(ecuio_session_t* session,
  * restore of the person's own is optional. ECUIO_OPERATION_OWN_RESTORE
  * journals that they hold one, and a flash without it records none; with
  * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that restore's file by
- * its path, the plan's images in size, its SHA-256 journaled. Otherwise
- * copy_utf8 stays in the call and must be NULL: a name is refused
- * ECUIO_ERR_NOT_IMPLEMENTED, with words.
+ * its path, the plan's images in size, its SHA-256 journaled.
+ * ECUIO_OPERATION_RAW_IMAGE without ECUIO_OPERATION_OWN_RESTORE is
+ * ECUIO_ERR_INVALID_ARGUMENT, named file or not; otherwise copy_utf8 stays
+ * in the call and must be NULL: a name with ECUIO_OPERATION_OWN_RESTORE
+ * alone or with neither flag is refused ECUIO_ERR_NOT_IMPLEMENTED, with
+ * words.
  * The journal (<reply ID>.havnejournal) is written in the folder before
  * the call returns: the module's, with the file being flashed (a raw file
  * by its path and SHA-256) and how far the write got. The hardware ids the
@@ -358,9 +361,11 @@ ecuio_session_operation_start(ecuio_session_t* session,
  * recovery holds the module to those the plan says its bootloader answers.
  * Beside the start's refusals:
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: a file for a plan that is no
- *     flash, or not the images' size; a transport whose writes can't
- *     carry the flash's requests.
- *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named.
+ *     flash, or not the images' size; ECUIO_OPERATION_RAW_IMAGE without
+ *     ECUIO_OPERATION_OWN_RESTORE, or with it and no file named; a
+ *     transport whose writes can't carry the flash's requests.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a name without the own-restore
+ *     raw pair.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.
@@ -390,8 +395,8 @@ ecuio_status_t ecuio_session_operation_start_from(
  * person is never held to the file that failed: the journal's own image
  * goes again as a flash's recovery does (with ECUIO_OPERATION_RAW_IMAGE an
  * empty image_utf8 is the journal's file at the path it recorded, refused
- * when it is gone or its SHA-256 changed), the copy or file the flash
- * pinned goes over every sector the journal names, and any other copy or
+ * when it is gone or its SHA-256 changed), the own restore file the flash
+ * journaled goes over every sector the journal names, and any other copy or
  * raw file goes over every sector of the plan. A copy with a hardware id
  * other than the module's journaled one is refused; a file that can't be
  * held to those ids (a raw file, a copy that shares none) is written on

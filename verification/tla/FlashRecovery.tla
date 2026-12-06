@@ -113,7 +113,7 @@ Close ==
 
 FlashSources ==
     {[kind |-> "plan", img |-> PlanImg, src |-> "copy", hash |-> None,
-      stamp |-> 0, pin |-> mem[1]]}
+      stamp |-> 0, pin |-> None]}
     \cup
     (IF file.img = "gone" THEN {}
      ELSE {[kind |-> "plan", img |-> PlanImg, src |-> "F",
@@ -163,8 +163,7 @@ Choices ==
                      !.hash = file.img, !.stamp = file.stamp]]}
      ELSE {})
     \cup
-    (IF disk.kind = "plan" /\ disk.pin # None
-        /\ (disk.src = "copy" \/ FileIs(disk.hash))
+    (IF disk.kind = "plan" /\ disk.pin # None /\ FileIs(disk.hash)
      THEN {[by |-> "pinned", img |-> disk.pin, hand |-> FALSE,
             rec |-> Retarget(disk.pin, disk.src)]}
      ELSE {})

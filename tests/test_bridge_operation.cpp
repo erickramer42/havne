@@ -202,8 +202,12 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         if (kind == QLatin1String("flash")) {
             QVariantMap unticked = r.ask(kind);
             unticked.insert(QStringLiteral("image"), QStringLiteral("own.bin"));
-            EXPECT_TRUE(r.endOf(unticked).contains(
-                QStringLiteral("only your own restore file")))
+            EXPECT_TRUE(
+                r.endOf(unticked).startsWith(QStringLiteral("not started: ")));
+            EXPECT_EQ(
+                r.op()->startFlagsForTesting() &
+                    (ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE),
+                0u)
                 << "an unticked flash names no raw image";
         }
         EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
@@ -282,6 +286,10 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
         }
     });
     EXPECT_EQ(r.endOf(ticked).toStdString(), "recovery_needed");
+    EXPECT_EQ(r.op()->startFlagsForTesting() &
+                  (ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OPERATION_OWN_RESTORE)
+        << "a tick sends the own-restore word and no raw image";
     EXPECT_TRUE(startSeen);
     EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);

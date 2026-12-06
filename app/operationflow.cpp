@@ -122,6 +122,25 @@ QString recoveryWord(uint32_t state)
                                               : QStringLiteral("needed");
 }
 
+uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
+{
+    const QString kind = ask.value(QStringLiteral("kind")).toString();
+    if (kind == QLatin1String("recover")) {
+        return flags | ECUIO_OPERATION_RECOVER;
+    }
+    if (kind == QLatin1String("flash") &&
+        ask.value(QStringLiteral("ownRestore")).toBool()) {
+        const bool named =
+            !ask.value(QStringLiteral("image")).toString().isEmpty();
+        return flags | ECUIO_OPERATION_OWN_RESTORE |
+               (named ? ECUIO_OPERATION_RAW_IMAGE : 0u);
+    }
+    if (kind == QLatin1String("restore_file")) {
+        return flags | ECUIO_OPERATION_RAW_IMAGE;
+    }
+    return flags;
+}
+
 ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
                        uint32_t flags, const QByteArray& folder)
 {
@@ -136,21 +155,13 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
         return ecuio_session_operation_start(s, &r, folder.constData());
     }
     if (kind == QLatin1String("recover")) {
-        r.flags |= ECUIO_OPERATION_RECOVER;
         return ecuio_session_operation_start_from(s, &r, folder.constData(),
                                                   nullptr);
     }
     if (kind == QLatin1String("flash")) {
-        if (ask.value(QStringLiteral("ownRestore")).toBool()) {
-            r.flags |= ECUIO_OPERATION_OWN_RESTORE |
-                       (image.isEmpty() ? 0u : ECUIO_OPERATION_RAW_IMAGE);
-        }
         return ecuio_session_operation_start_from(
             s, &r, folder.constData(),
             image.isEmpty() ? nullptr : image.constData());
-    }
-    if (kind == QLatin1String("restore_file")) {
-        r.flags |= ECUIO_OPERATION_RAW_IMAGE;
     }
     return ecuio_session_operation_restore(s, &r, folder.constData(),
                                            image.constData(), nullptr);
@@ -367,7 +378,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
             }
             m_startThread.store(QThread::currentThreadId());
             QDir().mkpath(QString::fromUtf8(folder));
-            const ecuio_status_t rc = startOn(s, ask, flags, folder);
+            const uint32_t sent = requestFlags(ask, flags);
+            m_startFlags.store(sent);
+            const ecuio_status_t rc = startOn(s, ask, sent, folder);
             return QVariantMap{
                 {QStringLiteral("rc"), static_cast<int>(rc)},
                 {QStringLiteral("words"),

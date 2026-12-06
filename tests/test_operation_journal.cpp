@@ -49,7 +49,6 @@ journal_head head_of()
     h.operation = "flash-code";
     h.fingerprint = std::string(64, 'a');
     h.rx = 0x7E8;
-    h.copy = "copy.havnedump";
     h.images = {std::string(64, 'b')};
     h.sectors = {{0x00080000, 4096}, {0x00081000, 4096}};
     h.utc = 1795000000;
@@ -87,7 +86,7 @@ TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
                   std::string(64, 'a') +
                   "\",\n"
                   "  \"rx\": \"7E8\",\n"
-                  "  \"copy\": \"copy.havnedump\",\n"
+                  "  \"copy\": null,\n"
                   "  \"utc\": 1795000000,\n"
                   "  \"erased\": 2,\n"
                   "  \"images\": [\"" +
@@ -101,10 +100,8 @@ TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
                   "  ]\n"
                   "}\n");
     journal_head none = head_of();
-    none.copy.clear();
     none.sectors.clear();
     const std::string t = ecuio_operation::journal_text(none, journal_mark{});
-    EXPECT_NE(t.find("\"copy\": null"), std::string::npos);
     EXPECT_NE(t.find("\"state\": \"ready\""), std::string::npos);
     EXPECT_NE(t.find("\"sectors\": []\n}"), std::string::npos);
 }
