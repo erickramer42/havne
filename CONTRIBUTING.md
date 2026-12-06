@@ -250,8 +250,10 @@ Keep commits terse: the subject line says what, a short body says why, and
    (a trap, a constraint, a non-obvious reason), and then one line. Don't
    add file headers.
 4. Update what the change touches: docs/testing.md,
-   a line under CHANGELOG.md's "Unreleased" if a user would notice the
-   change, and an ADR for a new decision (a changed one is rewritten in
+   a `changelog.d/<branch-slug>.txt` fragment if a user would notice the
+   change (`### Added`, `### Changed` or `### Fixed` followed by `- ` bullets
+   like CHANGELOG.md's; `python3 scripts/changelog.py check` validates it;
+   never edit CHANGELOG.md's "Unreleased" in a PR), and an ADR for a new decision (a changed one is rewritten in
    place). Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
    defs and the fakes' canned replies in `tests/fake_ecu.h`).

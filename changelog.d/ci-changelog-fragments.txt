@@ -1,0 +1,3 @@
+### Changed
+
+- **A pull request adds its changelog entry as a fragment:** `changelog.d/<branch>.txt` holds `### Added`, `### Changed` or `### Fixed` sections of `- ` bullets, and CI checks the format; contributors no longer edit CHANGELOG.md, whose Unreleased section is built from the fragments at release
