@@ -12,6 +12,7 @@ Rectangle {
     property var copies: []
     property var runState: ({})
     property bool running: false
+    property bool spent: false
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
@@ -62,6 +63,7 @@ Rectangle {
         }
     }
     function clearAnswers() {
+        spent = false
         parkedBox.checked = false
         batteryBox.checked = false
     }
@@ -229,8 +231,8 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: (parkedBox.checked || root.kind === "dump") && root.sourceReady
-                onClicked: root.startChosen(root.ask())
+                enabled: (parkedBox.checked || root.kind === "dump") && root.sourceReady && !root.spent
+                onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {
                 objectName: "operationCancel"

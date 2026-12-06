@@ -183,6 +183,7 @@ void OperationFlow::begin(ecuio_session_t* session,
     m_plugin = plugin;
     m_channels = channels;
     m_last = ecuio_operation_state_t{};
+    m_warned = 0;
     readPlans();
     readHeld();
     refreshCopies();
@@ -197,6 +198,7 @@ void OperationFlow::end()
     m_channels = 0;
     m_running = m_starting = m_cancelAsked = false;
     m_last = ecuio_operation_state_t{};
+    m_warned = 0;
     m_plans.clear();
     m_state.clear();
     m_held.clear();

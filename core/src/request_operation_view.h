@@ -188,8 +188,7 @@ inline uint32_t checks_of(const session_run& o)
     return o.start_checks | o.codes_checks |
            (o.k.has_rpm ? ECUIO_OPERATION_CHECK_RPM : 0u) |
            (o.k.has_kmh ? ECUIO_OPERATION_CHECK_KMH : 0u) |
-           (o.k.result == check_end::moving ? ECUIO_OPERATION_CHECK_MOVING
-                                            : 0u) |
+           (o.k.moving_seen ? ECUIO_OPERATION_CHECK_MOVING : 0u) |
            (v.has ? ECUIO_OPERATION_CHECK_VOLTS : 0u) |
            (v.from_ecu ? ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU : 0u) |
            (v.low_warn ? ECUIO_OPERATION_CHECK_VOLTS_LOW : 0u) |

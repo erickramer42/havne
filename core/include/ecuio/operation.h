@@ -53,8 +53,9 @@ extern "C" {
  * without it warns (ECUIO_OPERATION_CHECK_NOT_PARKED). */
 #define ECUIO_OPERATION_PARKED 0x2u
 /* The person confirmed battery support: a charger in its power-supply
- * mode. Ignored since v0.9.1: a write without it warns
- * (ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT). */
+ * mode. Since v0.9.1 a write without it still starts and warns
+ * (ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT); core reads the flag only to
+ * leave that warning out. */
 #define ECUIO_OPERATION_BATTERY_SUPPORT 0x4u
 /* The person confirmed a recovery: a flash's start with no copy */
 #define ECUIO_OPERATION_RECOVER 0x8u

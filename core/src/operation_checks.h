@@ -76,6 +76,7 @@ struct checks {
     check_end result = check_end::none;
     bool want_volts = false;
     bool stops_moving = true;
+    bool moving_seen = false;
     bool has_rpm = false;
     bool has_kmh = false;
     bool has_volts = false;
@@ -172,13 +173,13 @@ inline void check_reply(checks& k, const uint8_t* d, size_t n)
     } else if (ours && k.at == check_stage::kmh && d[1] == 0x0D) {
         k.has_kmh = true;
         k.kmh = d[2];
-        if (d[2] > 0) {
+        if (d[2] > 0 && k.stops_moving) {
             k.result = check_end::moving;
-            if (k.stops_moving) {
-                k.at = check_stage::done;
-            } else {
-                check_stage_unread(k);
-            }
+            k.moving_seen = true;
+            k.at = check_stage::done;
+        } else if (d[2] > 0) {
+            k.moving_seen = true;
+            check_stage_unread(k);
         } else {
             check_stage_unread(k);
         }

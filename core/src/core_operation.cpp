@@ -294,7 +294,7 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         return refuse(ECUIO_ERR_CONSENT_REQUIRED,
                       "no consent was given to the plugin whose plan this is");
     }
-    if (flash && (flags & ECUIO_OPERATION_PARKED) == 0) {
+    if (write && (flags & ECUIO_OPERATION_PARKED) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "confirm the vehicle is parked first: ignition on, not "
                       "Ready; engine off by the key, not by start-stop; in P "
@@ -734,7 +734,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     }
     bool held = false;
     uint32_t checks = take_envelope(s, &held);
-    checks |= (q.flags & ECUIO_OPERATION_PARKED) == 0
+    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
                   ? ECUIO_OPERATION_CHECK_NOT_PARKED
                   : 0u;
     checks |= write && !p->has_kernel &&

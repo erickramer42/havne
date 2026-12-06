@@ -108,6 +108,19 @@ CASE_ROW(write_needs, a_dump_needs_no_battery_support_nor_the_parked_word, b)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_PARKED, 0u);
 }
 
+CASE_ROW(write_needs, a_kernel_read_is_refused_without_the_parked_word, fixture)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(session_operation::kernel_made(session_operation::sim_kernel())));
+    const ecuio_operation_request_t q =
+        request(ECUIO_OPERATION_MAY_UNLOCK, false);
+    EXPECT_EQ(ecuio_session_operation_start(b.s, &q, b.folder.str().c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("parked"),
+              std::string::npos);
+}
+
 CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)
 {
     using ecuio_operation::kWriteRefuseHighMv;

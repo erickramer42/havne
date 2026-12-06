@@ -103,6 +103,20 @@ TestCase {
         verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
     }
 
+    function test_oneClickStartsOneRunEvenForADump() {
+        const p = panel({ kind: "dump" })
+        spy.target = p
+        spy.signalName = "startChosen"
+        spy.clear()
+        const start = find(p, "operationStart")
+        verify(start.enabled)
+        start.clicked()
+        compare(spy.count, 1)
+        verify(!start.enabled, "no second run from one click")
+        p.clearAnswers()
+        verify(start.enabled, "the end handled, a dump may start again")
+    }
+
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
         const p = panel({ kind: "restore", fileOffered: true,
                           copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },
