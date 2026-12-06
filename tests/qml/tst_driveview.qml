@@ -60,10 +60,22 @@ DriveViewKit {
         const s = phoneMain()
         s.dash.form = "desktop"
         connect("mock://demo")
-        wait(50)
+        tryCompare(s.main, "currentPage", s.main.dashboardPage, 2000)
+        wait(0)
         compare(s.dash.drivePart.driving, false, "a remembered view stays on the phone")
         s.dash.drivePart.enterDrive()
         compare(s.dash.drivePart.driving, false, "and nothing else enters it")
+    }
+
+    function test_aPartWrittenModuleIsSaidInTheDriveView() {
+        const s = driven()
+        const band = find(s.main.contentItem, "heldBand")
+        band.held = [{ channel: 0, ecu: "0x7E8", state: "needed", restore: false, image: "", words: "" }]
+        enterOn(s)
+        verify(band.shown)
+        verify(band.visible, "the one view made for driving says it")
+        band.held = []
+        verify(!band.visible)
     }
 
     function test_enterHidesTheBarsAndKeepsTheStatusLine() {
