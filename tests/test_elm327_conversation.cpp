@@ -16,7 +16,6 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
-#include "sha256.h"       /* core/src */
 #include "sim_security.h" /* core/src */
 #include "test_elm327_support.h"
 

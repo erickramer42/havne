@@ -16,7 +16,6 @@
 #include "ecuio/internal.h"
 #include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
-#include "sha256.h"       /* core/src */
 #include "sim_security.h" /* core/src */
 
 #include <chrono>
