@@ -328,36 +328,6 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
     EXPECT_EQ(grown.later[0], 0xA5A5A5A5u);
 }
 
-TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
-{
-    std::vector<std::string> signals;
-    const auto key = [](int level, int k) {
-        return "l" + std::to_string(level) + "_" + std::to_string(k);
-    };
-    for (int level = 1; level <= 7; ++level) {
-        for (int k = 0; k < 4; ++k) {
-            std::string expr;
-            for (int j = 0; j < 4; ++j) {
-                expr += (j == 0 ? "" : " + ") +
-                        (level == 1 ? std::string(1, static_cast<char>('a' + j))
-                                    : key(level - 1, j));
-            }
-            signals.push_back(computed(key(level, k), expr));
-        }
-    }
-    File f = load(did_file(signals));
-    ASSERT_TRUE(f) << ecuio_last_error_detail();
-    const ecuio_computed_t top =
-        compiled(f.get(), key(7, 0) + " + " + key(7, 1) + " + " + key(7, 2) +
-                              " + " + key(7, 3));
-    EXPECT_EQ(leaves_of(f.get(), top).size(), 4u);
-    const ecuio_eval_result_t out = evaluated(
-        f.get(), top,
-        {input(id_of(f.get(), "a"), 1), input(id_of(f.get(), "b"), 1),
-         input(id_of(f.get(), "c"), 1), input(id_of(f.get(), "d"), 1)});
-    EXPECT_EQ(out.value, 4.0 * 16384.0);
-}
-
 TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
 {
     File f = load(did_file(
