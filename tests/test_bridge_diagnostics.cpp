@@ -444,9 +444,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setVehicleLabel(QStringLiteral("Daily driver"));
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto diagnostics_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
         };
@@ -514,9 +512,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(file +
                                            QStringLiteral("/recordings"));
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
         EXPECT_TRUE(log.isEmpty()) << "no session: nothing to say";
         ASSERT_TRUE(
@@ -606,9 +602,7 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
     {
         SessionBridge bridge;
         bridge.setUnitSystem(ECUIO_UNITS_METRIC);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         EXPECT_TRUE(bridge.diagnostics().isEmpty());
         bridge.readDiagnostics(); // no session: nothing happens
         ASSERT_TRUE(

@@ -158,9 +158,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
             QStringLiteral("?profile=uds-generic&did=F190:text,1E1C:u16")))
             << uri.toStdString();
 
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         bridge.setRecordingsRootForTesting(second.path());
         ASSERT_EQ(bridge.connectSession(uri), QString());
         EXPECT_TRUE(std::any_of(log.cbegin(), log.cend(), [](const QString& l) {
@@ -199,9 +197,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
         QTemporaryDir root;
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QByteArray v1 = signalFile(QStringLiteral("Recorded"));
         const QString folder = recordWithSignalFile(bridge, root.path(), v1);
         ASSERT_FALSE(folder.isEmpty());
@@ -361,9 +357,7 @@ TEST(BridgeTest, ReplayOfAChangedSignalFileCopyDecodesAsLoaded)
     QTemporaryDir root;
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QByteArray v1 = signalFile(QStringLiteral("Recorded"));
     const QString folder = recordWithSignalFile(bridge, root.path(), v1);
     ASSERT_FALSE(folder.isEmpty());

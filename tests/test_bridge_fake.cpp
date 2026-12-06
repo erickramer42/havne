@@ -53,9 +53,7 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
         ASSERT_TRUE(hooks.load());
 
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
         const unsigned long disconnects_before = hooks.disconnect_count();
 
@@ -135,9 +133,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
 {
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
         ASSERT_GE(log.size(), 2);
         EXPECT_TRUE(
@@ -155,9 +151,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri = QStringLiteral("j2534://%1")
                                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
         ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
@@ -220,9 +214,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,D800-D803,"
                            "7E9:D801&session=03&identify=0&diagnose=0")
@@ -285,9 +277,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     {
         FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral(
                 "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801"
@@ -310,9 +300,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral(
                 "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801,"
@@ -337,9 +325,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C"
                            "&session=03&identify=0&diagnose=0")
@@ -366,9 +352,7 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
     int identified = 0;
     QObject::connect(&bridge, &SessionBridge::vehicleIdentified,
                      [&identified]() { ++identified; });
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty())
         << "no session, no key";
     const QString uri = QStringLiteral("j2534://%1")
@@ -405,9 +389,7 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
     int identified = 0;
     QObject::connect(&bridge, &SessionBridge::vehicleIdentified,
                      [&identified]() { ++identified; });
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     // A bare URI runs obd2, which identifies
     ASSERT_TRUE(
         bridge
@@ -509,9 +491,7 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
     };
@@ -555,9 +535,7 @@ TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
     };
@@ -594,9 +572,7 @@ TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto clear_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
         };
@@ -675,9 +651,7 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         WorkerHold hold;
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto clear_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
         };
@@ -740,9 +714,7 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge
                         .connectSession(
                             QStringLiteral("j2534://%1?profile=uds-generic&"
@@ -787,9 +759,7 @@ TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setVehicleLabel(QStringLiteral("Daily driver"));
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
     };

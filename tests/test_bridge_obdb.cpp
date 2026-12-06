@@ -104,9 +104,7 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
             SettingsDirScope dir;
             ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
 
             QVariantMap r = bridge.previewObdb(
                 obdbUrl(), 2021, QStringLiteral("Daily driver OBDb"));
@@ -177,9 +175,7 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
             const QString folder =
                 from.path() + QStringLiteral("/jdoe-private");
             SessionBridge bridge;
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
             QVariantMap r = bridge.previewObdb(
                 writeScratch(folder, "car.json", "{\"commands\": 3}"), 0,
                 QStringLiteral("A OBDb"));

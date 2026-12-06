@@ -12,9 +12,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
 {
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
@@ -44,9 +42,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
         bridge.readModuleCodes();
@@ -71,9 +67,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
@@ -96,9 +90,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::readingCodesChanged,
                          [&changes]() { ++changes; });
@@ -121,9 +113,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
@@ -149,9 +139,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
         bridge.readCodesOfChannels({0, 5});
@@ -164,9 +152,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
                 .isEmpty());
@@ -200,9 +186,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             SessionBridge bridge;
             bridge.setRecordingsRootForTesting(
                 row.writable ? root.path() : blocker.fileName() + "/sub");
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
             const auto said = [&log, &row]() {
                 return log.filter(QString::fromUtf8(row.line)).size();
             };

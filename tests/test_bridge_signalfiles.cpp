@@ -321,9 +321,7 @@ TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
     SettingsDirScope dir;
     ASSERT_TRUE(dir.valid());
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QByteArray file(
         R"({"havne_signals":1,"name":"Disclaimed","source":{"name":"t"},)"
         R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"

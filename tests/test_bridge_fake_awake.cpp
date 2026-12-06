@@ -93,9 +93,7 @@ TEST(BridgeTest, ARefusedHoldLogsOneLine)
     AwakeSeam seam;
     AwakeSeam::refuse_with("no hold here");
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty()) << "the session runs";
     const QString line =
         QStringLiteral("Couldn't keep the computer awake: no hold here");

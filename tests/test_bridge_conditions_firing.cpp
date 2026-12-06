@@ -152,9 +152,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
                         .value(QStringLiteral("ok"))
                         .toBool());
@@ -213,9 +211,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
                         .value(QStringLiteral("ok"))
                         .toBool());

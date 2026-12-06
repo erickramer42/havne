@@ -426,9 +426,7 @@ TEST(BridgeTest, FrameLogPausesAndCountsAdapterLossesForEachSession)
 {
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::overflowFramesChanged,
                          [&changes]() { ++changes; });

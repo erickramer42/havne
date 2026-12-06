@@ -171,9 +171,7 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
         ASSERT_GE(log.size(), 2);

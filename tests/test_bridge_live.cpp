@@ -217,9 +217,7 @@ TEST(BridgeTest,
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         bridge.setPickGauges(
             {QVariant(QStringList{QStringLiteral("id:7006")})});
         ASSERT_TRUE(
@@ -458,9 +456,7 @@ TEST(BridgeTest, LiveHidesAFieldTheRepliesComeWithout)
     f.close();
 
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     ASSERT_TRUE(
         bridge
             .connectSession(QStringLiteral("replay://%1?profile=obd2&speed=max")

@@ -18,9 +18,7 @@ TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
     SessionBridge bridge;
     bridge.setRecording(true);
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
 
     // Before the connect: not this session's
     bridge.addSleptForTesting(5000000);
@@ -70,9 +68,7 @@ TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setMinSweepMs(250);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
                             .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
     ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
@@ -122,9 +118,7 @@ TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
                             .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
     ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
@@ -216,9 +210,7 @@ TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
     const QString uri = writeRpmRows(recording.path(), kRows);
     ASSERT_FALSE(uri.isEmpty());
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);
     // A replay, compared with its source

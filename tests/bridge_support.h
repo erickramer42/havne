@@ -99,6 +99,17 @@ inline bool disconnectAndWait(SessionBridge& bridge, int timeout_ms = 5000)
     return spinUntil([&bridge]() { return !bridge.disconnecting(); }, timeout_ms, 10);
 }
 
+/* The bridge's activity log lines, as they come */
+struct LogTap : QStringList {
+    explicit LogTap(SessionBridge& bridge)
+    {
+        QObject::connect(&bridge, &SessionBridge::logMessage,
+                         [this](const QString& line) { *this << line; });
+    }
+    LogTap(const LogTap&) = delete;
+    LogTap& operator=(const LogTap&) = delete;
+};
+
 inline QByteArray readFile(const QString& path)
 {
     QFile f(path);

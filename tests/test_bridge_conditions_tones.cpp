@@ -156,9 +156,7 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             SettingsDirScope dir;
             ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
             ASSERT_TRUE(
                 bridge.saveConditions(QString::fromUtf8(mockConditions()))
                     .value(QStringLiteral("ok"))

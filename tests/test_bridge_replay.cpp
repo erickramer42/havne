@@ -27,9 +27,7 @@ TEST(BridgeTest, ReplayThatStopsEarlySaysSo)
     ASSERT_TRUE(write(rows));
 
     SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     ASSERT_TRUE(bridge.connectSession(QStringLiteral("replay://") + csv +
                                       QStringLiteral("?loop=1"))
                     .isEmpty())
@@ -79,9 +77,7 @@ TEST(BridgeTest, ReplayOfAMockRecordingDecodesWhatWasRecorded)
     const int n = static_cast<int>(framesA.size()) - 1;
     ASSERT_GT(n, 30);
 
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     bridge.setRecordingsRootForTesting(second.path());
     const QString uri = QStringLiteral("replay://") + a +
                         QStringLiteral("?profile=mock&speed=max");
@@ -155,9 +151,7 @@ TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
     bridge.setRecording(true);
     bridge.setRecordReplaysForTesting(true);
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QString uri =
         QStringLiteral("replay://") + QString::fromUtf8(ECUIO_REPLAY_FIXTURES) +
         QStringLiteral("/2026-10-25-engine-start?profile=obd2&speed=100&"

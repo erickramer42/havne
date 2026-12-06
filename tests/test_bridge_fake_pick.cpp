@@ -169,9 +169,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 ECUIO_OK);
             {
                 SessionBridge bridge;
-                QStringList log;
-                QObject::connect(&bridge, &SessionBridge::logMessage,
-                                 [&log](const QString& line) { log << line; });
+                LogTap log(bridge);
                 ASSERT_TRUE(
                     bridge
                         .connectSession(
@@ -207,9 +205,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             FakeHooks hooks;
             ASSERT_TRUE(hooks.load());
             SessionBridge bridge;
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
             // Set while disconnected: Throttle Position, which obd2 doesn't rank
             bridge.setPickGauges({QVariant(QStringList{
                 QStringLiteral("id:9"), QStringLiteral("id:7006")})});
@@ -281,9 +277,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             SessionBridge bridge;
             bridge.setRecordingsRootForTesting(root.path());
             bridge.setRecording(true);
-            QStringList log;
-            QObject::connect(&bridge, &SessionBridge::logMessage,
-                             [&log](const QString& line) { log << line; });
+            LogTap log(bridge);
             ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
             spinLoop(500);
             SignalListModel* model = bridge.signalModel();
@@ -332,9 +326,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 ASSERT_TRUE(root.isValid());
                 SessionBridge bridge;
                 bridge.setRecordingsRootForTesting(root.path());
-                QStringList log;
-                QObject::connect(&bridge, &SessionBridge::logMessage,
-                                 [&log](const QString& line) { log << line; });
+                LogTap log(bridge);
                 ASSERT_TRUE(bridge.connectSession(carUri(kCarSet)).isEmpty());
                 EXPECT_TRUE(log.contains(kNoneToPick))
                     << log.join('\n').toStdString();
@@ -427,9 +419,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 ECUIO_OK);
             {
                 SessionBridge bridge;
-                QStringList log;
-                QObject::connect(&bridge, &SessionBridge::logMessage,
-                                 [&log](const QString& line) { log << line; });
+                LogTap log(bridge);
                 ASSERT_TRUE(
                     bridge.connectSession(carUri(kCarRanked)).isEmpty());
                 const int at =
@@ -502,9 +492,7 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
         EXPECT_TRUE(onlyThese(pids, {0x0C, 0x0D})) << "round " << round;
     }
 
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     bridge.stopLog();
     ASSERT_EQ(stopped, QStringList{folder});
     // The ticked rows are ranked ones: the pick is obd2's ranked PIDs
@@ -544,9 +532,7 @@ TEST(BridgeTest, AFocusCoreRefusesStartsNoLog)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     const QString uri =
         QStringLiteral(
             "j2534://%1?profile=obd2&poll=0x0C&identify=0&diagnose=0")
@@ -577,9 +563,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
         FakeHooks hooks;
         ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
         ASSERT_GE(lineStarting(log, QStringLiteral("Asking 14 signals: ")), 0)
             << log.join('\n').toStdString();
@@ -612,9 +596,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral("j2534://"
                            "%1?profile=uds-generic&did=1E1C:u16&identify=0&"
@@ -653,9 +635,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
         FakeHooks hooks;
         ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral(
                 "j2534://%1?profile=obd2&poll=0x2F&identify=0&diagnose=0")
@@ -693,9 +673,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
         qputenv("ECUIO_FAKE_WITHHELD_PIDS",
                 "0C,05,0F,10,5C,0D,04,0E,06,07,0B,42,49,44");
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QString uri =
             QStringLiteral("j2534://%1?profile=obd2&identify=0&diagnose=0")
                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));

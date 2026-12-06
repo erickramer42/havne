@@ -86,9 +86,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
             file.write(big);
         }
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_FALSE(bridge.conditionsProblem().isEmpty());
         const QUrl target =
             QUrl::fromLocalFile(out.path() + QStringLiteral("/c.json"));
@@ -185,9 +183,7 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
         QTemporaryDir picked;
         ASSERT_TRUE(picked.isValid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
                         .value(QStringLiteral("ok"))
                         .toBool());
@@ -244,9 +240,7 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
         QTemporaryDir out;
         ASSERT_TRUE(out.isValid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QUrl target =
             QUrl::fromLocalFile(out.path() + QStringLiteral("/c.json"));
         QVariantMap r = bridge.exportConditions(target);
@@ -345,9 +339,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         SettingsDirScope dir;
         ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QVariantMap saved =
             bridge.saveConditions(QString::fromUtf8(mockConditions()));
         ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool());
@@ -495,9 +487,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         SettingsDirScope dir;
         ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
                         .value(QStringLiteral("ok"))
                         .toBool());

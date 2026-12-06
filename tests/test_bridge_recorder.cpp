@@ -45,9 +45,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         EXPECT_FALSE(bridge.mark()) << "no recording";
         EXPECT_EQ(bridge.markCount(), 0);
 
@@ -122,9 +120,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(file);
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
 
         ASSERT_TRUE(bridge.connectSession("mock://unrecorded").isEmpty());
         EXPECT_FALSE(bridge.recordingActive());
@@ -197,9 +193,7 @@ TEST(BridgeTest, StartLogIsRefusedWithItsReason)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
 
     EXPECT_FALSE(bridge.startLog());
     EXPECT_TRUE(log.contains(QStringLiteral("Log not started: not connected")))
@@ -289,9 +283,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::logNoticeChanged,
                          [&changes]() { ++changes; });
@@ -363,9 +355,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         ASSERT_TRUE(root.isValid());
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(root.path());
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
 
         EXPECT_EQ(bridge.minSweepMs(), 0);
         EXPECT_EQ(bridge.minSweepChoices(),
@@ -444,9 +434,7 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
     ASSERT_TRUE(root.isValid() && own.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     ASSERT_TRUE(bridge.connectSession("mock://refused").isEmpty());
     ASSERT_GT(bridge.signalModel()->subscribedCount(), 0);
 
@@ -496,9 +484,7 @@ TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     QList<bool> byUser;
     QObject::connect(&bridge, &SessionBridge::logStopped,
                      [&byUser](const QString&, bool user) { byUser << user; });
@@ -565,9 +551,7 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     ASSERT_TRUE(root.isValid());
     SessionBridge bridge;
     bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
+    LogTap log(bridge);
     QStringList stopped;
     QList<bool> byUser;
     QObject::connect(&bridge, &SessionBridge::logStopped,
