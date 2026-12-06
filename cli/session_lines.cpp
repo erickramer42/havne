@@ -231,11 +231,10 @@ void write_held_session(Output& out, ecuio_session_t* session,
 }
 
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
-                  ecuio_session_info_t* info, bool writes)
+                  ecuio_session_info_t* info)
 {
     std::string detail;
-    ecuio_status_t st = create_within(out, uri, session, &detail, false,
-                                      JournalHold{writes, {}});
+    ecuio_status_t st = create_within(out, uri, session, &detail, false);
     if (st != ECUIO_OK) {
         write_error(out, st, detail.c_str());
         return false;

@@ -3467,3 +3467,15 @@ stays writing for a recovery, as a recovery's own journal already did.
 The run's end, its report and the close judge this by one rule: the
 floor, or an erase gone out. An erase the adapter never took (a link
 lost) still ends with nothing written and its journal `ready`.
+
+Dated note, 2026-12-05 (owner's decision): in `havne-cli` only `flash`,
+`restore` and `recover` need the journal folder; they make it and are
+refused without one. A clear, a dump, an unlock and every read name the
+settings folder's `backups` only where it already exists, so a module a
+journal there holds is still refused them, and otherwise go on, saying
+on standard error that no flash journal was checked, as commercial tools
+run a clear or a read with no journal of their own. A clear or dump that
+can't run for want of a settings folder protects nothing a journal
+didn't name. `CliWriteTest.TheWritesRunThroughTheFakeFlash` (`clear`,
+`reads`), `CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves`
+(`saved`), `CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce`.

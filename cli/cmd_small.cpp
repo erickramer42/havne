@@ -119,7 +119,7 @@ int run_clear_command(const char* uri, uint32_t flags)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, uri, &session, &info, true)) {
+    if (!open_started(out, uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
     const uint32_t channels = module_count(info);
@@ -185,7 +185,7 @@ int run_module_clear_command(const ModuleClearArgs& args)
     write_start(out);
     ecuio_session_t* session = nullptr;
     ecuio_session_info_t info;
-    if (!open_started(out, args.uri, &session, &info, true)) {
+    if (!open_started(out, args.uri, &session, &info)) {
         return ended(out, kExitConnect);
     }
     std::vector<uint32_t> channels;

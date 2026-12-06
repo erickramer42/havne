@@ -387,12 +387,20 @@ def reads_case(c):
         env.pop(name, None)
     plain = f"j2534://{c.dll}?identify=0"
     code, out, err = run(c.cli, ["stream", plain, "--seconds", "1"], env)
-    if code != 0 or of_type(rows_of(out), "error") or             "no flash journal was checked" not in err:
+    if code != 0 or of_type(rows_of(out), "error") or \
+            "no flash journal was checked" not in err:
         return f"reads: a read with no settings folder: {code} {err!r}"
     code, out, err = run(c.cli, ["clear", plain, "--yes"], env)
-    if code == 0 or "cleared" in [r.get("outcome")
-                                  for r in of_type(rows_of(out), "clear")]:
-        return f"reads: a clear with no journal folder: {code} {err!r}"
+    cleared = [r.get("outcome") for r in of_type(rows_of(out), "clear")]
+    if code != 0 or cleared != ["cleared"] \
+            or "no flash journal was checked" not in err:
+        return f"reads: a clear with no settings folder: {code} {err!r}"
+    bare = os.path.join(c.d, "settings-bare")
+    os.makedirs(bare)
+    code, out, err = run(c.cli, ["clear", plain, "--yes"],
+                         c.env(env_extra={"HAVNE_SETTINGS_DIR": bare}))
+    if code != 0 or os.path.exists(os.path.join(bare, "backups")):
+        return f"reads: a clear made the backups folder: {code} {err!r}"
     code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"])
     if ended(rows).get("end") != "written":
         return f"reads: a write naming its own folder: {code} {err!r}"

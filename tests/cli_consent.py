@@ -390,9 +390,10 @@ def unlock_case(cli, writer):
             print(f"FAIL  the right key: exit {code} {words!r} {talk!r} "
                   f"{seeds_asked(wire)} seeds {err!r}")
             return 1
-        if not os.path.isdir(os.path.join(d, "settings", "backups")):
-            print("FAIL  an unlock is a session that writes: it names and "
-                  f"makes the settings folder's backups {err!r}")
+        if os.path.exists(os.path.join(d, "settings", "backups")) \
+                or "no flash journal was checked" not in err:
+            print("FAIL  an unlock makes no backups folder and says no "
+                  f"journal was checked {err!r}")
             return 1
         consent = os.path.join(d, "wrong-consent.json")
         security = os.path.join(d, "wrong-security.json")
