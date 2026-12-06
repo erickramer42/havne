@@ -38,7 +38,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 - Another vendor's J2534 read and write statuses, and a hard read failure mid-session with the adapter still enumerated, haven't been seen: only the VX is on hand.
 
 **What CI can't run**
-- The mobile apps have no automated run on a device or emulator (Known Issue #2): cross builds skip tests; the Android app is checked by its run sheet, the iOS app by the Simulator smoke, which nothing taps through.
+- The mobile apps have no automated run on a device or emulator: cross builds skip tests; the Android app is checked by its run sheet, the iOS app by the Simulator smoke, which nothing taps through.
 - Android's document picker, and a provider that fails only after it holds the whole document, run only on a phone.
 - A sleep in session time has run on Android only: no CI runner or WSL VM can sleep.
 - The Win32 serial port has no automated test: Windows has no built-in virtual COM pair, so it is checked at BENCH and on the vehicle.
@@ -177,7 +177,7 @@ A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `
 
 ## Model check: the flash journal in TLA+
 
-`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery ([ADR-0068](adr/writes.md)); `FlashRecovery.cfg` checks the safety properties and `FlashRecoveryLive.cfg` that every run ends. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
+`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery ([ADR-0068](adr/flash-model.md)); `FlashRecovery.cfg` checks the safety properties and `FlashRecoveryLive.cfg` that every run ends. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
 
 Each `verification/tla/mutants/*.patch` changes one line of the spec; its first line names the property TLC must then report broken and the configuration it runs under.
 

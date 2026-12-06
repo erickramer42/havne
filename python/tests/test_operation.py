@@ -56,27 +56,24 @@ def fake(kit, flash="1", **knobs):
 
 
 RUNS = [
-    ("flash", lambda s, k: s.flash(FLASH, k["folder"], k["current"], **WORDS), 0),
-    ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], current=k["current"],
-                                       **WORDS), havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
+    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0),
+    ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], **WORDS),
+     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
 ]
 
 
 @pytest.mark.parametrize("what, start, checks", RUNS, ids=[r[0] for r in RUNS])
-def test_a_run_writes_only_the_sectors_that_differ_from_the_current_copy(kit, what, start,
-                                                                         checks):
+def test_a_run_writes_every_sector(kit, what, start, checks):
     with fake(kit) as s:
         run = start(s, kit).wait(60)
-        assert (run.end, run.sectors, run.sectors_done) == ("written", 1, 1), run.words
+        assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
         assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
 CONFIRMATIONS = [
     ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
-    ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
     ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
-    ("an own restore", WORDS, "copy its memory first, or confirm your own restore"),
 ]
 
 
@@ -118,15 +115,18 @@ def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
                     battery_support=True, may_unlock=True)
 
 
-def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit):
+def test_a_stopped_flash_holds_the_module_until_recovered(kit):
     with fake(kit, "silent") as s:
-        stopped = s.flash(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
     with fake(kit) as s:
         held = s.recoveries()[0]
-        assert (held.state, held.image) == ("needed", kit["current"]), held
-        assert held.flags & havne.c.ECUIO_RECOVERY_COPY_PINNED
-        recovered = s.recover(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        assert (held.state, held.image) == ("needed", ""), held
+        assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
+        with pytest.raises(havne.Error) as flashed:
+            s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        assert flashed.value.name == "IN_USE", flashed.value.detail
+        recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
         assert s.recoveries()[0].state == "recovered"
 

@@ -193,49 +193,46 @@ class _Run:
               "ecuio_session_operation_start")
         return Operation(self)
 
-    def flash(self, plan, folder, copy=None, *, own_restore=None, parked=False,
+    def flash(self, plan, folder, *, own_restore=None, parked=False,
               battery_support=False, may_unlock=False, may_clear=False,
               clear_caused=False):
-        """Starts a flash plan: copy names the folder's copy that covers it;
-        own_restore=True confirms the person holds their own restore, or
-        names that file by its path: on a car link a UserWarning says what a
-        stopped flash then needs, once core has accepted the start"""
+        """Starts a flash plan, every sector written. A restore of your own
+        (a copy you made, or a file of your own) is optional: own_restore=True
+        journals that you hold one (none records no restore word), or a
+        path names its raw file (the plan's images end to end): on a car link a UserWarning
+        says what a stopped flash then needs, once core has accepted the
+        start"""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)
         if own_restore:
             flags |= e.ECUIO_OPERATION_OWN_RESTORE
+        own_file = None
         if isinstance(own_restore, (str, os.PathLike)):
-            if copy is not None:
-                raise ValueError("a flash runs on a copy or on your own restore file, "
-                                 "not both")
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
-            copy = os.fspath(own_restore)
-            own_file = copy
-        else:
-            own_file = None
+            own_file = os.fspath(own_restore)
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
-                                                     utf8(os.fspath(folder)), utf8(copy)),
+                                                     utf8(os.fspath(folder)), utf8(own_file)),
               "ecuio_session_operation_start_from")
         if own_file is not None and self._car_link():
             warnings.warn(_own_file_words(own_file), stacklevel=2)
         return Operation(self)
 
-    def _restore(self, plan, folder, image, raw, current, flags):
+    def _restore(self, plan, folder, image, raw, flags):
         if raw:
             flags |= e.ECUIO_OPERATION_RAW_IMAGE
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_restore(
             self._handle(), ctypes.byref(q), utf8(os.fspath(folder)), utf8(os.fspath(image)),
-            None if current is None else utf8(current)),
+            None),
             "ecuio_session_operation_restore")
         return Operation(self)
 
-    def restore(self, plan, folder, image, *, raw=False, current=None, parked=False,
+    def restore(self, plan, folder, image, *, raw=False, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
                 clear_caused=False):
         """Starts a restore of image (a copy's name in folder; with raw=True a
-        file's path); current names a copy whose equal sectors are kept"""
-        return self._restore(plan, folder, image, raw, current,
+        file's path); every sector is written"""
+        return self._restore(plan, folder, image, raw,
                              _flags(parked, battery_support, may_unlock, may_clear,
                                     clear_caused))
 
@@ -248,7 +245,7 @@ class _Run:
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
                  e.ECUIO_OPERATION_RECOVER)
         if image is not None:
-            return self._restore(plan, folder, image, raw, None, flags)
+            return self._restore(plan, folder, image, raw, flags)
         q = self._request(plan, flags)
         check(lib.ecuio_session_operation_start_from(self._handle(), ctypes.byref(q),
                                                      utf8(os.fspath(folder)), None),

@@ -206,6 +206,12 @@ bool plan_at(uint32_t i, ecuio_plugin_operation_t* o)
     return ecuio_plugin_operation(g_plugin, i, o) == ECUIO_OK;
 }
 
+bool plan_loads_kernel(uint32_t i)
+{
+    ecuio_plugin_operation_t o;
+    return plan_at(i, &o) && o.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
+}
+
 int pick_plan(OperationArgs* a)
 {
     uint32_t count = 0;
@@ -295,17 +301,13 @@ uint32_t run_flags(const OperationArgs& a)
 
 int check_run_words(const OperationArgs& a, bool write)
 {
-    const bool battery = !write || a.battery;
-    if (stdin_is_terminal() || (a.parked && battery && a.yes)) {
+    const bool parked = a.parked || !write;
+    if (stdin_is_terminal() || (parked && a.yes)) {
         return -1;
     }
-    if (!a.parked) {
+    if (!parked) {
         std::fprintf(stderr, "havne-cli: %s, then give --parked\n",
                      kParkedWords);
-    }
-    if (!battery) {
-        std::fprintf(stderr, "havne-cli: %s, then give --battery-support\n",
-                     kBatteryWords);
     }
     if (!a.yes) {
         const bool clears =
@@ -334,11 +336,12 @@ void write_run_lines(Output& out, const ecuio_session_t* session,
 
 bool ask_run(OperationArgs* a, bool write)
 {
-    const bool battery = !write || a->battery;
-    if (a->parked && battery && a->yes) {
+    const bool flash = write && !plan_loads_kernel(a->index);
+    const bool battery = !flash || a->battery;
+    if ((a->parked || !write) && a->yes) {
         return true;
     }
-    if (!a->parked) {
+    if (write && !a->parked) {
         std::fprintf(stderr, "havne-cli: %s.\n", kParkedWords);
     }
     if (!battery) {
@@ -347,8 +350,8 @@ bool ask_run(OperationArgs* a, bool write)
     if (!said_yes("Type yes to go on: ")) {
         return false;
     }
-    a->parked = true;
-    a->battery = a->battery || write;
+    a->parked = a->parked || write;
+    a->battery = a->battery || flash;
     a->yes = true;
     return true;
 }

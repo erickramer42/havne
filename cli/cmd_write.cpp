@@ -107,12 +107,6 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                     "left part-written: there is nothing to recover");
         return kExitConnect;
     }
-    if (*recovering && a.current != nullptr) {
-        return refuse_held(out, ECUIO_ERR_INVALID_ARGUMENT,
-                           "a restore that recovers the module writes every "
-                           "sector its journal names: no --current",
-                           r);
-    }
     if (a.kind == cli::WriteKind::flash && held) {
         return refuse_held(out, ECUIO_ERR_IN_USE, r.words, r);
     }
@@ -148,11 +142,7 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:
-        if (!a.own) {
-            return ecuio_session_operation_start_from(session, &r, folder,
-                                                      a.current);
-        }
-        r.flags |= ECUIO_OPERATION_OWN_RESTORE |
+        r.flags |= (a.own ? ECUIO_OPERATION_OWN_RESTORE : 0u) |
                    (a.own_file != nullptr ? ECUIO_OPERATION_RAW_IMAGE : 0u);
         return ecuio_session_operation_start_from(session, &r, folder,
                                                   a.own_file);
@@ -162,10 +152,10 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     case cli::WriteKind::restore_raw:
         r.flags |= ECUIO_OPERATION_RAW_IMAGE;
         return ecuio_session_operation_restore(session, &r, folder, a.raw,
-                                               a.current);
+                                               nullptr);
     default:
         return ecuio_session_operation_restore(session, &r, folder, a.copy,
-                                               a.current);
+                                               nullptr);
     }
 }
 

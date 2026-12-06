@@ -99,7 +99,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_battery.cpp test_session_operation_write.cpp
     test_session_operation_kernel.cpp test_session_operation_session.cpp
     test_session_operation_flash.cpp test_session_recovery.cpp
-    test_session_recovery_image.cpp test_session_last_flash.cpp
+    test_session_recovery_image.cpp
     test_session_recovery_close.cpp
     test_session_restore.cpp
     test_session_identity.cpp
@@ -1170,7 +1170,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,differential,restore,raw,held,cancel,check,restored,plans,image,clear,reads
+                        written,restore,raw,held,cancel,check,restored,plans,image,clear,reads
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)
@@ -1514,11 +1514,6 @@ if(TARGET havne-cli)
     app_cli_usage_says(WriteAnImageTwiceIsUsage
         "flash|mock://x|--plugin|p|--image|${_cli_sha}|--image|${_cli_sha}"
         "names each image once")
-    app_cli_usage_says(WriteAFlashNeedsACopyOrTheOwnRestore
-        "flash|mock://x|--plugin|p|--image|${_cli_sha}" "flash needs a copy")
-    app_cli_usage_says(WriteACopyAndTheOwnRestoreIsUsage
-        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--current|c|--own-restore"
-        "not both")
     app_cli_usage_says(WriteTheOwnRestoreTwiceIsUsage
         "flash|mock://x|--own-restore|f|--own-restore" "given once")
     app_cli_usage_says(WriteTheOwnRestoreIsFlashs
@@ -1534,8 +1529,8 @@ if(TARGET havne-cli)
         "restore needs one image")
     app_cli_usage_says(WriteRestoreWithoutItsShaIsUsage
         "restore|mock://x|c|--plugin|p" "--image <sha256>")
-    app_cli_usage_says(WriteRecoverTakesNoCurrentIsUsage
-        "recover|mock://x|--plugin|p|--current|c" "no --current or --raw")
+    app_cli_usage_says(WriteRecoverTakesNoRawIsUsage
+        "recover|mock://x|--plugin|p|--raw|f" "no --raw")
     app_cli_usage_says(WriteBatteryTwiceIsUsage
         "flash|mock://x|--battery-support|--battery-support"
         "--battery-support is given once")

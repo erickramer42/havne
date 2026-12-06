@@ -35,6 +35,7 @@ struct PlanShape {
     std::string session = "extended";
     std::string address = "00010000";
     std::string extra;
+    std::string more_steps;
 };
 
 inline PlanShape one_frame_plan()
@@ -66,6 +67,7 @@ inline conversation_test::Made made(const GuestShape& guest = {},
                  R"(", "address": "00011000", "bytes": 4096, )"
                  R"("address_bytes": 4, "size_bytes": 4, "dfi": "00"})";
     }
+    steps += plan.more_steps;
     m.operations =
         R"([{"id": "copy", "kind": "dump", "title": "Copy", "ecu": "pcm", )"
         R"("level": ")" +

@@ -12,8 +12,8 @@ desktop Qt. Mobile builds set `BUILD_TESTING=OFF`:
 build host can't execute an Android or iOS binary. On a phone the
 transports are `mock://`, `replay://` and `elm327://`, to a WiFi
 adapter's address or, on Android, a Bluetooth adapter through the
-phone ([ADR-0028](adr/elm327.md); Known Issue #2 says
-what has run where). Qt Creator with an Android or iOS kit is the
+phone ([ADR-0028](adr/elm327.md); the README's Status says what
+has run where). Qt Creator with an Android or iOS kit is the
 interactive alternative.
 
 *Android* (this mirrors the `android-build` CI job). On Windows, add

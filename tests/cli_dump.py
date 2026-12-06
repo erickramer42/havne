@@ -127,18 +127,17 @@ def refusals_case(cli, plain, kernel, d):
     sim = Emulator(cli, "mock://sim?values=canned", 120)
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d))
-        if code != 2 or out or "--parked" not in err:
-            return f"not parked: exit {code} {out!r} {err!r}"
-        code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                            ["--parked"]))
         if code != 4 or of_type(rows_of(out), "dump")[0].get("end") != \
                 "engine_running" or kept(d):
-            return f"engine running: exit {code} {out!r} {err!r}"
+            return f"engine running, not parked: exit {code} {out!r} {err!r}"
         code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d,
                                             ["--parked"]))
         errors = of_type(rows_of(out), "error")
         if code != 3 or not errors or "J2534" not in err:
             return f"a kernel read on ELM327: exit {code} {out!r} {err!r}"
+        code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d))
+        if (code, out) != (2, "") or "give --parked" not in err:
+            return f"a kernel read unparked: exit {code} {out!r} {err!r}"
     finally:
         sim.end()
     return None
@@ -249,6 +248,8 @@ def clear_case(cli, writer, d):
     wire = wire_of(logs)
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "clear-module" not in lines or "allowed" not in err
+            or "confirm the vehicle is parked" in err
+            or not any(r.get("check") == "not_parked" for r in of_type(rows, "warning"))
             or "run closing  7E8  04  answered" not in wire):
         closing = [x for x in wire.splitlines() if "run closing" in x]
         return f"cleared: exit {code} {dumps!r} {lines!r} {closing!r} {err!r}"

@@ -128,8 +128,6 @@ CASE_ROW(run_keeps, a_run_holds_everything_else_off_the_wire, b)
     EXPECT_EQ(run[5], sim_memory_test::kHardware);
     EXPECT_EQ(run[6], sim_memory_test::kSoftware);
     EXPECT_EQ(run[7], sim_memory_test::read_of(kLowAt, 256));
-    EXPECT_EQ(run[run.size() - 3], sim_memory_test::kHardware);
-    EXPECT_EQ(run[run.size() - 2], sim_memory_test::kSoftware);
     EXPECT_EQ(run.back(), session_operation::kCodesRead) << "and after";
     EXPECT_EQ(b.count(0x27, from), 2u) << "one seed and its key";
     EXPECT_EQ(b.count(0x23, from), kLowBytes / 256);
@@ -190,11 +188,6 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     refused(ECUIO_ERR_CONSENT_REQUIRED,
             "no consent was given to the plugin whose plan this is");
     s->consent_applied = true;
-    q = request(ECUIO_OPERATION_MAY_UNLOCK, false);
-    refused(ECUIO_ERR_INVALID_ARGUMENT,
-            "confirm the vehicle is parked first: ignition on, not Ready; "
-            "engine off by the key, not by start-stop; in P or neutral with "
-            "the parking brake on");
     q = request(0);
     refused(ECUIO_ERR_INVALID_ARGUMENT, "unlock level 01 first, or start the "
                                         "run with the unlock allowed");
