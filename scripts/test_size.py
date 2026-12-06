@@ -195,7 +195,7 @@ def main():
     pm = sub.add_parser("measure", help="one line: scanned cases, test and product lines, their ratio")
     pm.add_argument("--ref", default="HEAD")
     pm.add_argument("--ctest", metavar="BUILD_DIR", help="add ctest -N -C Release's count of a built tree")
-    pc = sub.add_parser("check", help="exit 1 when HEAD has more cases or test lines than BASE")
+    pc = sub.add_parser("check", help="exit 1 when HEAD has more cases or test lines than BASE (CI only warns)")
     pc.add_argument("base")
     pc.add_argument("head")
     pv = sub.add_parser("verdict", help="ok, grew or error for a check's exit status")
