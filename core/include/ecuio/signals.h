@@ -32,7 +32,7 @@ typedef enum {
 /* A def's flags. Values are append-only; the validator refuses any
  * other bit. */
 #define ECUIO_DEF_FLAG_COMPUTED 0x1u  /* the value is a program over other
-                                         defs' values (ADR-0051 section
+                                         defs' values (ADR-0051
                                          5): message_id 0, no mux, the
                                          decode block UINT with every
                                          bit field 0, scale 1, offset 0,
@@ -95,7 +95,7 @@ typedef struct ecuio_signal_def {
     uint8_t  plot_rank;           /* 0 = not plotted by default; else the
                                      def's place, 1 first, among those a
                                      UI plots when a session starts
-                                     (ADR-0039 section 8) */
+                                     (ADR-0039) */
     uint8_t  group;               /* ECUIO_SIGNAL_GROUP_*: the part of
                                      the car it reads (ADR-0050); any
                                      value, 0 Other */
@@ -146,7 +146,7 @@ _Static_assert(offsetof(ecuio_signal_def_t, table_count) == 102, "def table_coun
 _Static_assert(offsetof(ecuio_signal_def_t, reserved) == 104, "def reserved offset is ABI");
 #endif
 
-/* ADR-0013 section 4: a set's channels, one for each ECU (module) it
+/* ADR-0013: a set's channels, one for each ECU (module) it
  * asks. rx_id is the reply ID (each transport's receive filter and
  * ISO-TP's flow-control target); tx_id is the request's. A set that
  * declares none (raw, mock) asks nothing and filters nothing. Validated
@@ -204,7 +204,7 @@ typedef struct ecuio_enum_entry {
                                      zero after the NUL */
 } ecuio_enum_entry_t;
 
-/* A computed def's program (ADR-0051 section 5): a stack machine over
+/* A computed def's program (ADR-0051): a stack machine over
  * up to four inputs and up to 16 constants. An input is a number def's
  * newest value no older than its age bound, or a computed def's value
  * worked out at the same frame from the number defs under it (a chain,
@@ -265,7 +265,7 @@ typedef struct ecuio_enum_entry {
 
 /* The age past which a value is stale: the app dims it and a computed
  * input older than this, with no max_age of its own, gives no value
- * (ADR-0051 section 5). On the samples' session time. */
+ * (ADR-0051). On the samples' session time. */
 #define ECUIO_VALUE_STALE_US 3000000u
 
 /* The bounds of a computed input's own age bound, max_age_us */
@@ -531,8 +531,8 @@ int ecuio_def_range(const ecuio_signal_def_t* def, double* lo, double* hi);
 #define ECUIO_VALIDATE_ERR_DUPLICATE_NAME   (-25)  /* retired, never
                                                       returned or reused:
                                                       two defs may share
-                                                      a name (ADR-0065
-                                                      section 9) */
+                                                      a name (ADR-0065)
+                                                      */
 #define ECUIO_VALIDATE_ERR_CHANNEL_RESERVED (-26)  /* a channel's flag no
                                                       ECUIO_CHANNEL_*, or
                                                       reserved word not
@@ -665,7 +665,7 @@ int ecuio_display_convert(const char* unit, uint8_t decimal_places,
  * of a plugin */
 #define ECUIO_SIGNAL_FILE_MAX_BYTES   1048576u   /* 1 MiB */
 #define ECUIO_SIGNAL_FILE_MAX_SIGNALS 1024u
-/* A set's bounds (ADR-0065 section 3): the signals of its own a set
+/* A set's bounds (ADR-0065): the signals of its own a set
  * built from several data files holds (a plugin variant's files
  * merged), and the bytes of that set written as one signal file, a
  * recording's signals.json. ecuio_signal_file_load_with reads to these
@@ -675,7 +675,7 @@ int ecuio_display_convert(const char* unit, uint8_t decimal_places,
 /* The formats this core reads, a file's "havne_signals": the newest and
  * the oldest. Format 2 adds the computed grammar's functions,
  * comparisons and conditional; a format 1 file is held to format 1.
- * Format 3 (ADR-0065 section 9) keeps format 2's grammar and changes
+ * Format 3 (ADR-0065) keeps format 2's grammar and changes
  * what a file means: a name is a label and may repeat, a signal named as
  * a base def is a second signal of that name (in formats 1 and 2 it
  * replaces the base def), and two of the file's own signals at one
@@ -1040,7 +1040,7 @@ ecuio_status_t ecuio_signal_file_evaluate(const ecuio_signal_file_t* file,
 #define ECUIO_GAUGE_WARN_LOW  0x1u  /* warn_low is given */
 #define ECUIO_GAUGE_WARN_HIGH 0x2u  /* warn_high is given */
 
-/* A signal's "gauge" (ADR-0051's appendix "a signal's gauge"): the range
+/* A signal's "gauge" (ADR-0051): the range
  * a dial shows and the levels it warns at, a value at or below warn_low
  * or at or above warn_high, as the file wrote them, in the signal's own
  * unit: the numbers a decoded value has before
@@ -1078,7 +1078,7 @@ const ecuio_signal_gauge_t*
 ecuio_signal_file_gauge(const ecuio_signal_file_t* file,
                         const ecuio_signal_def_t* def);
 
-/* A file's "source" (ADR-0051 section 7): where its signals come from */
+/* A file's "source" (ADR-0051): where its signals come from */
 #define ECUIO_SOURCE_TEXT_MAX 512u /* bytes of one of its texts */
 /* A text's room: its bytes, the NUL, the rest zero */
 #define ECUIO_SOURCE_TEXT_LEN 520u
@@ -1094,7 +1094,7 @@ ecuio_signal_file_gauge(const ecuio_signal_file_t* file,
 
 /* A file's "source" as it wrote it: name always, each other text "" when
  * not given (none holds a NUL). A plugin variant's file holds its first
- * data file's own source, else the manifest's (ADR-0064 Q1), so every
+ * data file's own source, else the manifest's (ADR-0064), so every
  * variant names where it comes from. SHARE_ALIKE is set when the license,
  * read as an SPDX expression in any case with a space taken as a hyphen,
  * names CC-BY-SA or CC-BY-NC-SA as a word ("CC-BY-SA-4.0", OBDb's). */
@@ -1148,7 +1148,7 @@ ecuio_status_t ecuio_signal_file_source(const ecuio_signal_file_t* file,
 const char* ecuio_signal_file_text(const ecuio_signal_file_t* file,
                                    size_t* length);
 
-/* ---- A file's modules (ADR-0065 section 9) ---- */
+/* ---- A file's modules (ADR-0065) ---- */
 
 /* No part: a def, a module or a note that belongs to none */
 #define ECUIO_SIGNAL_PART_NONE 0xFFFFFFFFu
@@ -1216,7 +1216,7 @@ ecuio_status_t ecuio_signal_file_module(const ecuio_signal_file_t* file,
 void ecuio_signal_file_free(ecuio_signal_file_t* file);
 
 /*
- * A signal's key (ADR-0065 section 9): what identifies it wherever
+ * A signal's key (ADR-0065): what identifies it wherever
  * something is kept, a recording's values and a vehicle's ticks. A
  * name is a label, and two signals of a set may share one.
  *
@@ -1330,7 +1330,7 @@ ecuio_status_t ecuio_signal_set_find(const ecuio_signal_set_t* set,
 uint32_t ecuio_signal_set_def_module(const ecuio_signal_set_t* set,
                                      const ecuio_signal_def_t* def);
 
-/* ---- A merged set's parts (ADR-0065 section 9) ----
+/* ---- A merged set's parts (ADR-0065) ----
  * A set made of several files read together, in the order given: its
  * written form is a format 3 file with "parts", which names each part,
  * gives every signal the part it came from and keeps, as a signal's
@@ -1423,7 +1423,7 @@ ecuio_status_t ecuio_signal_file_replaced_keys(const ecuio_signal_file_t* file,
                                                uint32_t capacity,
                                                uint32_t* count);
 
-/* ---- What a file needs, and what a load left out (ADR-0065 section 9) ----
+/* ---- What a file needs, and what a load left out (ADR-0065) ----
  * A format 3 file's "needs" lists keys its expressions read that another
  * file provides. Loaded alone, each computed signal reading a needed key
  * is judged whole and then left out of the set with a note, and so is
@@ -1528,7 +1528,7 @@ uint32_t ecuio_signal_file_note_count(const ecuio_signal_file_t* file);
 ecuio_status_t ecuio_signal_file_note(const ecuio_signal_file_t* file,
                                       uint32_t index, ecuio_signal_note_t* out);
 
-/* ---- Signal files merged into one set (ADR-0065 section 9) ---- */
+/* ---- Signal files merged into one set (ADR-0065) ---- */
 
 /* ecuio_merge_options_t's flags. Values are append-only. BASE_OBD2: the
  * set extends obd2 even when no part does. BASE_MODULES: the set reads

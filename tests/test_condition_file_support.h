@@ -57,7 +57,7 @@ inline std::string refusal(const std::string& json)
     return ecuio_last_error_detail();
 }
 
-/* ADR-0063 section 5's example */
+/* ADR-0063's example */
 const char* const kExample = R"json({
   "havne_conditions": 1,
   "name": "Daily driver",

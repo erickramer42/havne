@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder.h | internal, C++17, Qt-free; what the
-//             session and its recorder share (ADR-0049 section 1)
+//             session and its recorder share (ADR-0049)
 // Testing: HARNESS: RecorderTest (test_core), CoreTest's no-allocation
 //          case with a recorder attached; UNIT: ConditionRecordingTest,
 //          ArmedRecorderTest (test_core)
@@ -8,7 +8,7 @@
 // so neither reaches into the other's memory: both hold a link, and the
 // worker reaches the recorder only through it. The session makes its
 // link at create and keeps it; a recorder attaches before or after
-// start (ADR-0056 section 3), and another once it has gone. `active`
+// start (ADR-0056), and another once it has gone. `active`
 // is the recorder while it takes frames; every use of it is pinned
 // (`pins` raised before the load and lowered after the use), and
 // detaching clears it and waits for `pins` to reach zero, so the
@@ -44,7 +44,7 @@ struct ecuio_record_link {
     std::mutex m;
 };
 
-/* What a recording keeps of a set of conditions (ADR-0063 section 8):
+/* What a recording keeps of a set of conditions (ADR-0063):
  * made by ecuio_session_set_conditions outside every lock, once per
  * attach, and never changed after, so a recorder takes it by pointer
  * under the session's locks */
@@ -53,7 +53,7 @@ struct ecuio_condition_record {
         std::string key;
         std::string name;
         bool mark = false;
-        /* An armed recorder's windows (ADR-0063 section 7): record is an
+        /* An armed recorder's windows (ADR-0063): record is an
          * enabled condition with record, before_us and after_us its own */
         bool record = false;
         uint32_t before_us = 0;
@@ -132,7 +132,7 @@ void ecuio_recorder_put_events(ecuio_recorder_t* r, uint64_t host_us,
 void ecuio_record_link_state(ecuio_record_link* link, int32_t state,
                              uint32_t episodes, uint64_t t_us = 0);
 
-/* On a requesting worker, when a module's state changed (ADR-0065 step
+/* On a requesting worker, when a module's state changed (ADR-0065
  * 5): the modules closed and those with no room, a bit each, and each
  * module's reasons (count of them), pinned here; link may be NULL. One
  * that doesn't fit is carried, the latest states, as a link transition
@@ -168,10 +168,10 @@ void ecuio_record_timing(ecuio_record_link* link,
  * session, and bytes (length of them) the signal file it came from,
  * which attach checks against the session's set and the writer copies
  * into the folder as signals.json, its SHA-256 on events.log's header
- * (ADR-0051 section 4); plugin, when not "", a
+ * (ADR-0051); plugin, when not "", a
  * "<id>,<version>,<variant>" to a line, each a plugin line of the
- * header: a variant's one (ADR-0052 section 4), a merged set's one for
- * each part that is a plugin's variant, in merge order (ADR-0065 section
+ * header: a variant's one (ADR-0052), a merged set's one for
+ * each part that is a plugin's variant, in merge order (ADR-0065
  * 9). ecuio_recorder_signal_file passes a file's; length 0 is a
  * set with no file's bytes, checked and not copied.
  * ECUIO_ERR_NULL_ARGUMENT for a NULL recorder or set, or NULL bytes with

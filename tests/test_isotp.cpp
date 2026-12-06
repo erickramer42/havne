@@ -1,4 +1,4 @@
-// File/layer: tests/test_isotp.cpp | ISO-TP's rules (ADR-0040 section 1)
+// File/layer: tests/test_isotp.cpp | ISO-TP's rules (ADR-0040)
 // Testing: UNIT: IsoTpTest (test_socketcan)
 
 #include "isotp.h"

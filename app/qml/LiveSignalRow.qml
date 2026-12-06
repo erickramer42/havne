@@ -131,7 +131,7 @@ Rectangle {
                             signalDelegate.width - 24 - nameLabel.x
                             - nameLabel.implicitWidth - 12)
             // A signal its ECU refused says so, with the code
-            // by name (ADR-0051 section 3); one the session
+            // by name (ADR-0051); one the session
             // isn't asking says that, whatever it last read;
             // one not yet answered renders "—", not a
             // fabricated 0.

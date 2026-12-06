@@ -130,7 +130,7 @@ struct ecuio_session {
     uint64_t consent_given_utc = 0;
     std::atomic<bool> closed{false};
     /* The worker was started: a start after it is the transport's no-op,
-     * and the session_start probe marks the first only (ADR-0034 section 4).
+     * and the session_start probe marks the first only (ADR-0034).
      * The session's one caller alone reads and writes it. */
     bool started = false;
     /* The consent create found (consent_gate.h), or apply's; read at the
@@ -147,7 +147,7 @@ struct ecuio_session {
     /* Under the same mutex: the values callbacks (ADR-0024) */
     std::vector<std::pair<ecuio_values_callback_t, void*>> values_callbacks;
     /* Under the same mutex: the conditions callbacks, and the conditions
-     * attached (ADR-0063 section 3, condition_eval.h) in three slots.
+     * attached (ADR-0063, condition_eval.h) in three slots.
      * `conditions` is the worker's: only dispatch replaces it, inside the
      * lock it takes for each frame, and reads it outside. The caller
      * (ecuio_session_set_conditions) puts the next set in
@@ -202,7 +202,7 @@ struct ecuio_session {
      * owned here; the J2534 transport reads its scan list at attach. NULL
      * under any other profile. */
     std::unique_ptr<ecuio_uds_session> uds;
-    /* The decode (frame_decoder.h, ADR-0024 section 4), prepared at create
+    /* The decode (frame_decoder.h, ADR-0024), prepared at create
      * from the set, which never changes; only dispatch decodes (the
      * worker), the absent and unsplit counts are read on the caller's
      * thread. */
@@ -272,7 +272,7 @@ struct ecuio_session {
     uint32_t clear_ended = 0;
     ecuio_battery_slot battery;
     ecuio_run_lines run_lines;
-    /* ecuio_session_set_focus's picks (ADR-0056 section 2): the ids in the
+    /* ecuio_session_set_focus's picks (ADR-0056): the ids in the
      * caller's order and one byte per def (1 picked), under the mutex;
      * focus_generation moves with each call and a requesting worker takes
      * the picks (ecuio_take_focus). No ids is no focus. */
@@ -282,7 +282,7 @@ struct ecuio_session {
      * focus_min_sweep_ms is the minimum time between sweeps (section 4), 0
      * for none; condition_defs (one byte per def, empty with no conditions)
      * the attached conditions' signals, a computed one's inputs among them,
-     * which any focus keeps asked (ADR-0063 section 7). */
+     * which any focus keeps asked (ADR-0063). */
     mutable std::mutex focus_mutex;
     std::vector<uint16_t> focus_ids;
     std::vector<uint8_t> focus_defs;
@@ -297,7 +297,7 @@ struct ecuio_session {
     /* Set with focus_askable by attach (ecuio_build_requests): each def's
      * row in the worker's table (ECUIO_ROW_NONE: none), which the worker
      * adds to as a scanned DID joins; whether the session asks only its
-     * picks (ADR-0065 section 2: the set derives more requests than a
+     * picks (ADR-0065: the set derives more requests than a
      * rotation holds) and that table's rows, which never grow */
     std::vector<uint32_t> focus_rows;
     bool focus_pick_only = false;
@@ -306,7 +306,7 @@ struct ecuio_session {
      * worker took leaves unasked (ecuio_focus_unasked), under the mutex */
     std::vector<uint8_t> focus_unasked;
     /* The modules the picks and the attached conditions read (ADR-0065
-     * step 5's READ, ecuio_modules_wanted), worked out with them under
+     * 's READ, ecuio_modules_wanted), worked out with them under
      * the mutex before focus_generation moves: one bit per module, and
      * those modules in the order of their first pick */
     uint32_t focus_modules = 0;
@@ -335,13 +335,13 @@ struct ecuio_session {
     ecuio_journal_car journal_car[ECUIO_MAX_CHANNELS];
     /* The URI create was given, for a recording's header */
     std::string uri;
-    /* A replay's: its source's frame flags line (ADR-0049 section 2),
+    /* A replay's: its source's frame flags line (ADR-0049),
      * set by attach, read by a recording's attach */
     std::string source_frame_flags;
     /* The recorder's link (ADR-0049, recorder.h): made at create and kept
      * until the session is freed, so the worker reads it without a lock;
      * ecuio_session_record puts its recorder in it, before or after start
-     * (ADR-0056 section 3). Its mutex comes before callback_mutex:
+     * (ADR-0056). Its mutex comes before callback_mutex:
      * ecuio_session_set_conditions takes both, so a set never changes
      * under an attaching recorder */
     std::shared_ptr<ecuio_record_link> record_link;

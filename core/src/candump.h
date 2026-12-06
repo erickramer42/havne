@@ -1,5 +1,5 @@
 // File/layer: core/src/candump.h | internal, C++17, Qt-free, pure; a
-//             candump log's lines (ADR-0054 section 4)
+//             candump log's lines (ADR-0054)
 // Testing: UNIT: CandumpTest (test_core); FUZZ: fuzz_candump
 //
 // can-utils' log format, as `candump -L` writes it and `canplayer` reads

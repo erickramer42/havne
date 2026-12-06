@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_merge_base.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals)
 //
-// A merge's base (ADR-0065 section 9, ecuio_signal_file_merge's options):
+// A merge's base (ADR-0065, ecuio_signal_file_merge's options):
 // obd2 whole, or its modules alone with ECUIO_MERGE_BASE_MODULES, so a
 // vehicle that unpicks obd2 still reads the emissions codes.
 

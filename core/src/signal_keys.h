@@ -2,7 +2,7 @@
 //             header-only; no platform headers
 // Testing: UNIT: SignalKeysTest (test_signals)
 //
-// The one rule for a signal a person names (ADR-0065 section 9), over
+// The one rule for a signal a person names (ADR-0065), over
 // anything that has keys and names: a set's defs (ecuio_signal_set_find)
 // and a recording's signals.
 

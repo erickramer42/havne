@@ -1,5 +1,5 @@
 // File/layer: core/src/export.cpp | C++17, Qt-free; a recording out to
-//             another tool's format (ADR-0054 sections 1 and 3)
+//             another tool's format (ADR-0054)
 //             the engine class is export_engine.h's; its parts are in
 //             export_pcapng.cpp, export_csv.cpp, export_wide.cpp,
 //             export_events.cpp and export_folder.cpp
@@ -9,7 +9,7 @@
 // ecuio_export: frames.csv read twice. The first pass classifies every
 // frame (scrub.h), the frames of ISO-TP messages as they crossed the bus
 // reassembled first with core's ISO-TP, as the reader's frames path does
-// (ADR-0049 section 5): an identification reply, a message a text or hex
+// (ADR-0049): an identification reply, a message a text or hex
 // def of the recording's set applies to (its signals.json, uds-generic's
 // did= list from its URI, or its profile by name), a segment no message
 // can be attributed to. It collects the recording's identity values and
@@ -20,19 +20,19 @@
 // written bytes are checked as they go out, and the file is renamed into
 // place only when both checks pass.
 //
-// The CSV export (ADR-0054's appendix "the CSV export as built"): the
+// The CSV export (ADR-0054): the
 // same first pass for the identity values, then signals.csv read twice,
 // to count and then to write each value a scrubbed export keeps, one row
 // a sample (time_s,signal,unit,value), through the same file check.
 //
-// The folder export (ADR-0054's appendix "the folder export as built"): a
+// The folder export (ADR-0054): a
 // scrubbed copy of the recording, each file it knows rewritten by the
 // classes (frames.csv by the plan, kept rows as recorded; signals.csv by
 // the CSV's classes; events.log line by line; markers.csv, latency.csv,
 // signals.json and conditions.json as they are), each through its own
 // file check, under a name of its own beside <out> (folder_files.h's
 // partial_name) until every one passes. A range opens with a held cond
-// line for each condition ON at its start (ADR-0063 section 8), and with
+// line for each condition ON at its start (ADR-0063), and with
 // the last focus change before it, so a copy says which signals were
 // asked.
 //

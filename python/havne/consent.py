@@ -1,7 +1,7 @@
 # File/layer: python/havne/consent.py | Python 3.11+, the havne package
 # Testing: PythonTest.test_consent
 #
-# A person's consent to a plugin (ADR-0066's appendix of 2026-11-23), as an
+# A person's consent to a plugin (ADR-0066), as an
 # act a script performs: the store core keeps in a file, the lines every
 # front end shows, and give(), which takes the terms the person was shown
 # and refuses any other text. The record is made by core from the plugin

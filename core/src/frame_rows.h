@@ -24,8 +24,8 @@
 
 namespace ecuio_frame_rows {
 
-/* frames.csv's rows in order; a torn last row is left out (ADR-0049
- * section 7) */
+/* frames.csv's rows in order; a torn last row is left out (ADR-0049)
+ * */
 class frame_rows
 {
 public:

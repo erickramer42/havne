@@ -203,7 +203,7 @@ ecuio_status_t elm327_start(ecuio_session_t* session, void* impl)
 }
 
 /* Joins the worker, then closes the port. The adapter keeps the setup
- * until its next reset; nothing it holds was written (ADR-0026 section 5). */
+ * until its next reset; nothing it holds was written (ADR-0026). */
 void elm327_detach(ecuio_session_t* session, void* impl)
 {
     (void)session;

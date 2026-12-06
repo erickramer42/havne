@@ -7,8 +7,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The Import panel's preview of a CSV's guessed column map (ADR-0054's
-// appendix "a column map guessed from the header", section 3): the time
+// The Import panel's preview of a CSV's guessed column map (ADR-0054):
+// the time
 // column and its unit, then each header column with a checkbox, its name,
 // unit and kind, and the first rows of its cells. An edit changes the map
 // the import gets (mapText()); Save as map keeps it for next time. The

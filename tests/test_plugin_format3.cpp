@@ -1,7 +1,7 @@
 // File/layer: tests/test_plugin_format3.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest, PluginWrapTest (test_signals)
 //
-// A plugin against signal-file format 3 (ADR-0065 section 9): a manifest's
+// A plugin against signal-file format 3 (ADR-0065): a manifest's
 // ECU names, which leave a variant's format alone, a variant that holds a
 // format 3 file, and the names a wrap and a put carry.
 

@@ -2,7 +2,7 @@
 // Testing: UNIT: RequestCountsTest (each module's lost, busy, pending and
 //          late replies and the engine's overflow and refused-write counts,
 //          ecuio_engine_counts in request_engine_state.h, counted in
-//          request_engine_reply.h; ADR-0065 section 11); RequestEngineTest
+//          request_engine_reply.h; ADR-0065); RequestEngineTest
 //          (a wait run out that no read covered, ecuio_engine_wait_unread)
 
 #include <gtest/gtest.h>

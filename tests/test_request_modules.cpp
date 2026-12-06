@@ -1,7 +1,7 @@
 // File/layer: tests/test_request_modules.cpp | test_obd2, Qt-free
 // Testing: UNIT: RequestModulesTest (a module open while a reason holds it,
 //          closing once what it began settles, and what a reopen keeps:
-//          request_engine_modules.h; ADR-0065 step 5), RequestQuietTest's and
+//          request_engine_modules.h; ADR-0065), RequestQuietTest's and
 //          RequestTurnsTest's closed-module cases
 
 #include "case_rows.h"

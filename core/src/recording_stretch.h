@@ -3,7 +3,7 @@
 // Testing: UNIT: CoreTest (test_core); SimEcuTest, SimRecordingTest
 //          (test_obd2)
 //
-// A stretch of a recording (ADR-0023's appendix "a stretch replayed"):
+// A stretch of a recording (ADR-0023):
 // ?from= and ?to= in seconds of the recording's host_us, the time the
 // viewer, havne-cli view and havne-cli info show, so a stretch read off
 // any of them replays as written. The stretch is the rows from the first

@@ -100,7 +100,7 @@ TEST(Elm327LogTest, OutOfMemoryInAnOpenLeavesNoHandleOpen)
 }
 
 /* What a frame costs the worker: no operator new between two frames once
- * the session runs, for its frames and its values (ADR-0026 section 3), with
+ * the session runs, for its frames and its values (ADR-0026), with
  * the wire log taking every request and reply too */
 
 namespace {

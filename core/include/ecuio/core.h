@@ -48,8 +48,8 @@ typedef struct ecuio_session ecuio_session_t;
                                                          sub-function zeroes,
                                                          their length and
                                                          SHA-256 in events.log's
-                                                         cut line (ADR-0066
-                                                         section 5); a memory
+                                                         cut line (ADR-0066);
+                                                         a memory
                                                          read's 63 after its
                                                          service and 76 after
                                                          its block counter
@@ -63,7 +63,7 @@ typedef struct ecuio_session ecuio_session_t;
 
 /* Frame structure: POD only, no pointers. Layout is pinned by the
  * assertions below: 4120 bytes, no hidden padding on any supported
- * platform (ADR-0006, appendix of 2026-10-23). The payload is inline,
+ * platform (ADR-0006). The payload is inline,
  * so copying a frame copies all of it.
  */
 typedef struct ecuio_frame {
@@ -389,7 +389,7 @@ ecuio_status_t ecuio_session_get_error_state(
                                                           sweeps applies */
 /* The set derives more requests than ECUIO_PROFILE_MAX_REQUESTS
  * (profile.h): the session asks only what a focus or an attached
- * condition picks, and nothing until one does (ADR-0065 section 2). Set
+ * condition picks, and nothing until one does (ADR-0065). Set
  * at create, and only with ECUIO_SESSION_INFO_REQUESTS. */
 #define ECUIO_SESSION_INFO_PICK_ONLY     0x00000080u
 
@@ -433,7 +433,7 @@ typedef struct ecuio_session_info {
     uint32_t replay_span_ms;
     uint32_t replay_speed_milli;
     /* 1 when the recording's last row had no newline and was left out (a
-     * write cut short, ADR-0049 section 7); 0 otherwise */
+     * write cut short, ADR-0049); 0 otherwise */
     uint32_t replay_rows_torn;
     uint32_t module_count;    /* CAN channels (modules) the session filters
                                  and requests on, up to signals.h's
@@ -443,7 +443,7 @@ typedef struct ecuio_session_info {
                                  index under it */
     uint32_t module_budget;   /* the modules live data may hold open at
                                  once, one filter kept back for a read of
-                                 a closed module's codes (ADR-0065 step
+                                 a closed module's codes (ADR-0065
                                  5); 0 when not limited (a session that
                                  sends no request) */
     uint32_t reserved[10];    /* zero; ABI growth space */
@@ -506,7 +506,7 @@ ecuio_status_t ecuio_session_get_replay_faults(
     ecuio_replay_faults_t* out
 );
 
-/* What each channel's ECU has said it supports (ADR-0015 section 4): its answers
+/* What each channel's ECU has said it supports (ADR-0015): its answers
  * to the supported-PID chain, and the requests left out of the rotation
  * because it refused them. The J2534 worker updates it as the answers
  * arrive. The values below are append-only. */
@@ -526,7 +526,7 @@ ecuio_status_t ecuio_session_get_replay_faults(
 #define ECUIO_SUPPORT_PACKED             0x00000008u   /* a request carrying
                                                           several PIDs was
                                                           answered with several
-                                                          (ADR-0039 Appendix A) */
+                                                          (ADR-0039) */
 #define ECUIO_SUPPORT_UNPACKED           0x00000010u   /* such requests failed
                                                           three times in a row:
                                                           one PID per request
@@ -546,8 +546,8 @@ ecuio_status_t ecuio_session_get_replay_faults(
                                                           (open_reasons 0):
                                                           nothing sent since,
                                                           the report what it
-                                                          last read (ADR-0065
-                                                          step 5) */
+                                                          last read (ADR-0065)
+                                                          */
 #define ECUIO_SUPPORT_NO_ROOM            0x00000100u   /* a reason wants the
                                                           module, but no
                                                           filter is free
@@ -556,7 +556,7 @@ ecuio_status_t ecuio_session_get_replay_faults(
                                                           one frees. Never
                                                           with CLOSED */
 
-/* open_reasons: why a module is open, or wanted (ADR-0065 step 5) */
+/* open_reasons: why a module is open, or wanted (ADR-0065) */
 #define ECUIO_MODULE_REASON_RANGE        0x1u   /* it answered the start's
                                                    emissions request: always
                                                    open */
@@ -721,7 +721,7 @@ _Static_assert(offsetof(ecuio_channel_support_t, reserved) == 148,
  * passive session has none (ECUIO_ERR_INVALID_ARGUMENT); the mock's one
  * channel learns nothing. Callable from any thread until destroy; after
  * close it keeps the last update. A requesting session opens a module
- * only while a reason wants it (ADR-0065 step 5): its flags say when it
+ * only while a reason wants it (ADR-0065): its flags say when it
  * is closed or has no room, open_reasons what wants it. */
 ecuio_status_t ecuio_session_get_channel_support(
     const ecuio_session_t* session,
@@ -748,8 +748,8 @@ ecuio_status_t ecuio_session_get_channel_support(
                                                           and 09 02 has its
                                                           outcome; what
                                                           ecuio_identity_vin
-                                                          gives (ADR-0027
-                                                          section 3) */
+                                                          gives (ADR-0027)
+                                                          */
 
 /* outcome: what became of an item's request */
 #define ECUIO_IDENTITY_UNASKED           0u   /* not asked yet, or asked again
@@ -817,7 +817,7 @@ const char* ecuio_identity_request_name(
     uint8_t length
 );
 
-/* The vehicle's VIN in an identity report (ADR-0027 section 3): 09 02's
+/* The vehicle's VIN in an identity report (ADR-0027): 09 02's
  * answer, else 22 F190's when 09 02 wasn't answered, each kept to its
  * ASCII letters and digits in upper case and taken only at 17 of them;
  * no other item is (a CALID of 17 characters isn't a VIN). Writes the
@@ -883,7 +883,7 @@ ecuio_status_t ecuio_identity_vin(
                                                           (no filter free):
                                                           COMPLETE with every
                                                           item unasked
-                                                          (ADR-0065 step 5) */
+                                                          (ADR-0065) */
 
 /* lists[]: one per service */
 #define ECUIO_DIAG_STORED                0u   /* Service 03: confirmed */
@@ -973,7 +973,7 @@ typedef struct ecuio_monitor {
 } ecuio_monitor_t;
 
 /* POD, 16 bytes: one freeze-frame value, decoded by the obd2 set's def
- * def_id (ADR-0037 section 4), in that def's unit. */
+ * def_id (ADR-0037), in that def's unit. */
 typedef struct ecuio_freeze_value {
     uint32_t def_id;
     uint32_t reserved;        /* zero */
@@ -1206,7 +1206,7 @@ ecuio_status_t ecuio_session_clear_diagnostics(
 );
 
 /* ecuio_session_clear_diagnostics, with the caller's word on the
- * engine (ADR-0038's appendix of 2026-11-01). ECUIO_CLEAR_ALLOW_RUNNING:
+ * engine (ADR-0038). ECUIO_CLEAR_ALLOW_RUNNING:
  * 04 goes out at any engine speed, the speed only recorded, and an ECU
  * that gives none is cleared too; 01 0D (vehicle speed) is asked next,
  * and 04 goes out at 0 km/h, or at any speed with
@@ -1433,7 +1433,7 @@ ecuio_status_t ecuio_session_clear_module_codes(
 );
 
 /*
- * The analysis log's focus (ADR-0056 section 2): asks only the requests
+ * The analysis log's focus (ADR-0056): asks only the requests
  * that carry these signals, until called again; count 0 ends the focus
  * and asks the whole set again. The picked requests run in the fast
  * class, so the rotation is as short as the picks allow; the rest are
@@ -1441,7 +1441,7 @@ ecuio_status_t ecuio_session_clear_module_codes(
  * scan, identification and diagnostics are untouched, and a request the
  * probe dropped stays dropped. A DID the scan finds while a focus is on
  * is asked when the focus picks it, parked otherwise. The signals an
- * attached condition reads stay asked under any focus (ADR-0063 section
+ * attached condition reads stay asked under any focus (ADR-0063
  * 7; ecuio_session_set_conditions). Whether a focus leaves something to
  * request is judged by its picks alone. A session that asks
  * requests refuses a focus none of whose signals it can ask (passive
@@ -1497,8 +1497,8 @@ ecuio_status_t ecuio_session_set_focus(
 #define ECUIO_FOCUS_DEFAULT_PICK 0x1u
 
 /*
- * ecuio_session_set_focus, with a minimum time between sweeps (ADR-0056
- * section 4), for a slow adapter or a busy ECU; min_sweep_ms 0 is none,
+ * ecuio_session_set_focus, with a minimum time between sweeps (ADR-0056),
+ * for a slow adapter or a busy ECU; min_sweep_ms 0 is none,
  * and the same as ecuio_session_set_focus. Each channel starts a sweep of
  * the picks at most once every min_sweep_ms, measured from one sweep's
  * first request to the next's, so a sweep that takes longer than that
@@ -1526,7 +1526,7 @@ ecuio_status_t ecuio_session_set_focus_with(
     uint32_t flags
 );
 
-/* What ecuio_session_keep_awake holds off (ADR-0033's appendix "the host
+/* What ecuio_session_keep_awake holds off (ADR-0033 "the host
  * kept awake while a session reads") */
 #define ECUIO_AWAKE_SYSTEM   0x00000001u   /* the machine's sleep on its
                                               idle timer */
@@ -1567,7 +1567,7 @@ ecuio_status_t ecuio_session_get_awake(
     uint32_t* out_what
 );
 
-/* A plugin's code talking to one channel's module (ADR-0066 section
+/* A plugin's code talking to one channel's module (ADR-0066
  * 2.4): bound at start behind the conversation tier's consent, each
  * unlock attempt the caller's word. */
 
@@ -1674,7 +1674,7 @@ ecuio_status_t ecuio_session_get_channel_conversation(
     ecuio_channel_conversation_t* out
 );
 
-/* Names the security store (ADR-0066 section 2.3) the session's
+/* Names the security store (ADR-0066) the session's
  * conversations count their attempts in, before start. label is the
  * car's name the host gives: the store's key for a module only when the
  * module answers no serial (22 F18C) and the car no VIN, trimmed and

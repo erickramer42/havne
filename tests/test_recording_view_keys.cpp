@@ -1,7 +1,7 @@
 // File/layer: tests/test_recording_view_keys.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: RecordingViewTest: each signal's key (test_bridge)
 //
-// The viewer's signals by key (ADR-0065 section 9): a format 4
+// The viewer's signals by key (ADR-0065): a format 4
 // recording's keys and none before it, and a frames open keyed by the
 // set's signal file: the recording's own, or a registered profile's
 // through RecordingFrameSet::setSignalFileText; and Compare's pairs.

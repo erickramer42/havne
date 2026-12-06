@@ -278,7 +278,7 @@ TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
 const char* const kConditionsJson =
     "{\"havne_conditions\":1,\"conditions\":[]}\n";
 
-/* A format 3 recording of a session's conditions (ADR-0063 section 8):
+/* A format 3 recording of a session's conditions (ADR-0063):
  * its copy and header line, cond lines of four keys (one stale; the last
  * before 3.5 s at 3,499,600 us, which its +S.sss rounds to 3.500, its
  * session time 100 us off the others' offset), a link line, a lost

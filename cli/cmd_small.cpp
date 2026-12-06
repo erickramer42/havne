@@ -109,7 +109,7 @@ std::vector<ecuio_can_interface_t> can_interfaces()
     return list;
 }
 
-// Clearing trouble codes (ADR-0038's appendix of 2026-11-06): start,
+// Clearing trouble codes (ADR-0038): start,
 // session, every ECU's diagnostics line before any clear is asked, a
 // clear line per ECU, the read after, end. Exit 0 when every ECU answered
 // 44, 1 otherwise (each clear line says why).

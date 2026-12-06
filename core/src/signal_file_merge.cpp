@@ -2,7 +2,7 @@
 // Testing: UNIT: MergeTest (test_signals), c_abi_merge;
 //          FUZZ: fuzz_signal_merge
 //
-// ecuio_signal_file_merge (ADR-0065 section 9, signals.h): the parts read
+// ecuio_signal_file_merge (ADR-0065, signals.h): the parts read
 // again, their modules joined by address, the text written and loaded.
 // The rules for a signal are in signal_file_merge_signals.cpp and the
 // notes' sentences in signal_file_merge_notes.cpp.
@@ -221,7 +221,7 @@ void merger::leave_module_out(uint32_t p, const ecuio_ecus::ecu& e,
     notes_.push_back(std::move(n));
 }
 
-/* The set's bounds (ADR-0065 section 3), each refused naming its count */
+/* The set's bounds (ADR-0065), each refused naming its count */
 void merger::check_bounds() const
 {
     const std::vector<size_t> list = alive();

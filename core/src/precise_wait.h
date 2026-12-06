@@ -10,7 +10,7 @@
 // within about a millisecond of its time and changes nothing for the
 // rest of the process, unlike timeBeginPeriod, which Windows 11 stops
 // honoring for a window-owning process that can't be seen (the app
-// minimized; ADR-0042's appendix of 2026-11-01). One timer per worker,
+// minimized; ADR-0042). One timer per worker,
 // made at its start. Where the flag is refused, or off Windows (whose
 // sleeps already end on time), the wait is std::this_thread::sleep_for:
 // never shorter than asked, at the system's step.

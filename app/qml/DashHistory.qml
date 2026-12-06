@@ -6,14 +6,14 @@ import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's undo history (ADR-0057's appendix "undo in edit mode as built"), a part of DashboardPage
+// The Dashboard's undo history (ADR-0057), a part of DashboardPage
 
 Item {
     id: part
     required property DashboardPage host
     visible: false
 
-    // Undo (ADR-0057's appendix "undo in edit mode as built"). An
+    // Undo (ADR-0057). An
     // entry keeps the text stored before its step, so an undo stores what
     // was there: "" (nothing, the built-in layout) included
 

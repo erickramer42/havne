@@ -112,8 +112,8 @@ bool missing_columns(const cli::ExportArgs& ex, bool* asked,
 
 namespace {
 
-// A recording's frames read back as it recorded them (ADR-0049's
-// appendix "frames read back"): a frame line each, written from core's
+// A recording's frames read back as it recorded them (ADR-0049):
+// a frame line each, written from core's
 // callback on this thread, then the end line. Ctrl+C or a failed write
 // stops the read; a refused row is an error line, exit 3, the rows
 // before it already out.

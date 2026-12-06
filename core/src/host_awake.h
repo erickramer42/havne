@@ -1,7 +1,7 @@
 // File/layer: core/src/host_awake.h | internal, C++17, Qt-free
 // Testing: UNIT: CoreTest.*Awake*, Elm327AwakeTest (test_elm327)
 //
-// The host held awake while a session reads (ADR-0033's appendix "the host
+// The host held awake while a session reads (ADR-0033 "the host
 // kept awake while a session reads"): the platform's take and release, and
 // the session's state. Two claims share one session: the caller's
 // (ecuio_session_keep_awake) and core's own through a write step, which a

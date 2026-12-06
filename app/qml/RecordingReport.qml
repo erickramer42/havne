@@ -39,7 +39,7 @@ Item {
     }
 
     // The whole recording's health report to url, its format by the
-    // dialog's filter or the file's name (ADR-0054's appendix "the health
+    // dialog's filter or the file's name (ADR-0054 "the health
     // report as built"), naming the picked vehicle's baseline; the view's
     // zoom never narrows it. The result comes back in onReportSaved; false
     // when none started

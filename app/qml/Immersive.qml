@@ -4,7 +4,7 @@
 pragma Singleton
 import QtQuick
 
-// Hiding the system bars for the drive view (ADR-0059 section 5): a
+// Hiding the system bars for the drive view (ADR-0059): a
 // full-screen window hides them on Android, and comes back by swipe. It
 // remembers the window's visibility and puts that value back, since a
 // phone's window isn't Window.Windowed. The phone form only.

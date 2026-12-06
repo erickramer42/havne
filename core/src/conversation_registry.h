@@ -2,8 +2,8 @@
 //             every platform
 // Testing: UNIT: ConversationRegistryTest (test_core)
 //
-// A plugin's conversation part beside its registered sets (ADR-0066
-// section 2.4): nothing else maps a set back to the plugin that carries
+// A plugin's conversation part beside its registered sets (ADR-0066):
+// nothing else maps a set back to the plugin that carries
 // it. ecuio_plugin_register and _register_merged keep an immutable copy
 // of the part under each set they register; ecuio_session_create takes it
 // with its profile hold, before attach, and holds it for the session's

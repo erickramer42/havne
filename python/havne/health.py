@@ -1,7 +1,7 @@
 # File/layer: python/havne/health.py | Python 3.11+, the havne package
 # Testing: PythonTest.test_health
 #
-# A car's health as one scrubbed file, JSON or text (ADR-0054's appendix
+# A car's health as one scrubbed file, JSON or text (ADR-0054
 # "the health report as built", ecuio_health_export_with): from a
 # recording's folder here, from a connected session through
 # Session.health_report (session.py), which builds its options with

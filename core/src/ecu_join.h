@@ -1,7 +1,7 @@
 // File/layer: core/src/ecu_join.h | internal, C++17, Qt-free, header-only
 // Testing: UNIT: PluginWrapTest (test_signals); FUZZ: fuzz_plugin_wrap
 //
-// ECUs joined by their addresses (ADR-0064, ADR-0065 section 9): two ids
+// ECUs joined by their addresses (ADR-0064, ADR-0065): two ids
 // at one rx and tx are one module, and an id another module holds takes
 // "<id>_2". One join for a variant put into a plugin and for signal files
 // merged into one set, so both name a module alike.

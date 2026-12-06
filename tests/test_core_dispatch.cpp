@@ -416,7 +416,7 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
     }
 }
 
-/* Session time's clock (ADR-0033 section 1) never goes back, nor does its slept
+/* Session time's clock (ADR-0033) never goes back, nor does its slept
  * count, and while the machine is awake it keeps the waits' pace */
 // ---------------------------------------------------------------------------
 // A requesting worker's waits (core/src/precise_wait.h)

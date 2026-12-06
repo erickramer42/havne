@@ -1,7 +1,7 @@
 // File/layer: core/src/operation_run.h | internal, C++17, Qt-free, pure
 // Testing: UNIT: OperationRunTest (test_obd2); FUZZ: fuzz_operation
 //
-// A dump's run as a machine with no clock and no wire (ADR-0066 section
+// A dump's run as a machine with no clock and no wire (ADR-0066
 // 4): what to ask next, and what a reply, a silence, a cancel and a stop
 // do to it. Its caller sends the requests, times the waits and enters the
 // sessions; its sink takes the bytes.

@@ -4,7 +4,7 @@
 //          Elm327TurnsTest (test_elm327)
 //
 // Turns on an adapter that asks one channel at a time (ELM327: one command
-// for the whole adapter; ADR-0015's appendix of 2026-11-18). Each channel's
+// for the whole adapter; ADR-0015). Each channel's
 // rotation is the request engine's; this header decides only which channel
 // asks next. Taking turns channel by channel gives a channel with one
 // request as many exchanges as one with twenty, so the busy channel's
@@ -56,8 +56,8 @@
 // (each channel's one outstanding request), so a busy channel's pace never
 // waits on another's. They take free slots instead: at most the engine's
 // cap of requests out at once, a free slot going to the channel whose
-// next request has been due longest (ecuio_engine_next_slot, ADR-0065
-// section 11); SocketCAN through it, J2534's plain pass too.
+// next request has been due longest (ecuio_engine_next_slot, ADR-0065);
+// SocketCAN through it, J2534's plain pass too.
 
 #ifndef ECUIO_REQUEST_TURNS_H
 #define ECUIO_REQUEST_TURNS_H
@@ -390,7 +390,7 @@ inline uint32_t ecuio_engine_longest_due(const ecuio_request_engine* e,
 }
 
 /* A free slot's request at now, its channel in *out_c, or NONE with every
- * slot taken or nothing due (ADR-0065 section 11). The channel due
+ * slot taken or nothing due (ADR-0065). The channel due
  * longest goes first; one its time names but due passes by is skipped;
  * then any other channel due gives, from slot_from on (an unpicked
  * session's check, which no time names). A one-shot takes a slot as a

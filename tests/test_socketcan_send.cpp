@@ -1,5 +1,5 @@
 // File/layer: tests/test_socketcan_send.cpp | a request on its way out of a
-//             requesting socketcan:// session (ADR-0066 section 2.4)
+//             requesting socketcan:// session (ADR-0066)
 // Testing: UNIT: SocketCanSendTest (test_socketcan)
 
 #include "socketcan_send.h"

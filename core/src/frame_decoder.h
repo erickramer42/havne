@@ -1,13 +1,13 @@
 // File/layer: core/src/frame_decoder.h | internal, C++17, Qt-free; a
-//             frame's decode against a set (ADR-0024 section 4)
+//             frame's decode against a set (ADR-0024)
 // Testing: UNIT: CoreTest (test_core)
 //
 // What one frame decodes to against a set, as a session delivers it: every
 // def the frame matches and decodes, in the set's order, a packed Service
-// 01 reply record by record (ADR-0039 Appendix A), then each computed def
-// one of them feeds (ADR-0051 section 5), through any chain of computed
+// 01 reply record by record (ADR-0039), then each computed def
+// one of them feeds (ADR-0051), through any chain of computed
 // defs (ADR-0062). The session decodes through one
-// on its worker; the reader (ADR-0049 section 5) decodes a recording's
+// on its worker; the reader (ADR-0049) decodes a recording's
 // frames through one of its own, so both give the same values. prepare
 // sizes every buffer once, so a decode allocates nothing.
 
@@ -59,7 +59,7 @@ struct ecuio_frame_decoder {
      * frame's finds, one per def */
     ecuio_def_index def_index;
     std::vector<uint32_t> def_found;
-    /* Per def, with prepare's absent (ADR-0039 section 6): the frames
+    /* Per def, with prepare's absent (ADR-0039): the frames
      * whose key matched but ended before its field, counted up to
      * ECUIO_ABSENT_AFTER_FRAMES, and whether any carried it. Written by
      * the decode, read on another thread (relaxed). */
@@ -73,7 +73,7 @@ struct ecuio_frame_decoder {
     std::unique_ptr<ecuio_frame_t> record_frame;
     uint8_t learned_lengths[256] = {};
     std::atomic<uint64_t> unsplit_replies{0};
-    /* Computed signals (ADR-0051 section 5), sized only when the set has a
+    /* Computed signals (ADR-0051), sized only when the set has a
      * computed def: each number def's newest value, and one plan per
      * computed def in the set's order; decodes counts the decodes, the
      * first 1 */
@@ -98,8 +98,8 @@ struct ecuio_frame_decoder {
     uint32_t decode(const ecuio_frame_t* frame);
 };
 
-/* The most text values one frame can decode to against set (ADR-0024
- * section 4). Throws bad_alloc. */
+/* The most text values one frame can decode to against set (ADR-0024).
+ * Throws bad_alloc. */
 uint32_t ecuio_text_slots_for(const ecuio_signal_set_t* set);
 
 #endif /* ECUIO_FRAME_DECODER_H */

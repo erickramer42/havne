@@ -308,7 +308,7 @@ TEST(RecorderTest, ALineBreakInANameOrUnitIsASpace)
         << events;
 }
 
-/* A merged set's recording (ADR-0065 section 9): the merged text as
+/* A merged set's recording (ADR-0065): the merged text as
  * signals.json, past a written file's megabyte too, and a plugin line
  * for each part that is a plugin's variant, in merge order, none for a
  * file loaded alone. A replay through the copy decodes the same values

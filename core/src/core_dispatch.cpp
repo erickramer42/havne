@@ -196,8 +196,8 @@ void ecuio_session_dispatch_callbacks(
     ECUIO_PROBE5(frame, session, frame->arbitration_id, frame->flags,
                  frame->data_length, frame->timestamp_us);
 
-    /* A recording's time, read before any callback (ADR-0049 section 1);
-     * a recorder attaches at any time (ADR-0056 section 3), so the zero is
+    /* A recording's time, read before any callback (ADR-0049);
+     * a recorder attaches at any time (ADR-0056), so the zero is
      * read once it is pinned below: one that comes or goes meanwhile lends
      * its zero to no other's frame */
     ecuio_record_link* link = session->record_link.get();

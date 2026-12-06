@@ -81,7 +81,7 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
 
 /* A spreadsheet runs a cell that starts with = + - @, a tab or a CR: a
  * name, a unit or a raw text value starting so fails the export (no
- * escape, ADR-0049 section 8); a number never does */
+ * escape, ADR-0049); a number never does */
 TEST(CsvExportTest, AFormulasStartFailsTheExport)
 {
     const auto refused = [](const std::string& signals, uint32_t flags,
@@ -133,7 +133,7 @@ TEST(CsvExportTest, ARecordingWithoutValuesOrWithABadRowWritesNothing)
 
 // ---- the folder export: a scrubbed copy of the recording ----
 
-// ---- The wide CSV (ADR-0056 sections 4 and 5) ----
+// ---- The wide CSV (ADR-0056) ----
 
 /* A row a sweep: once every column has a sample newer than the last
  * row, at the completing sample's time in whole ms; the columns every

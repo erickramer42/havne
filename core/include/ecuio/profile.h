@@ -45,15 +45,15 @@ extern "C" {
 #define ECUIO_PROFILE_NAME_MAX 63
 
 /* The most requests a session has in its rotation at one time
- * (ADR-0065 section 3), and the reply-timing rows it keeps
+ * (ADR-0065), and the reply-timing rows it keeps
  * (ecuio_session_get_timing). It doesn't bound what a set defines: a
  * session whose set derives more asks only what is picked
  * (ecuio_session_set_focus; ECUIO_SESSION_INFO_PICK_ONLY, core.h). */
 #define ECUIO_PROFILE_MAX_REQUESTS 1024
 
 /* The most requests the defs of one module (a channel the set declares;
- * a set that declares none counts as one) may derive (ADR-0015
- * section 2): one for each distinct request, so defs read from one reply
+ * a set that declares none counts as one) may derive (ADR-0015):
+ * one for each distinct request, so defs read from one reply
  * count once. A guard against a bad file, far above any module met. */
 #define ECUIO_MODULE_MAX_REQUESTS 1024
 
@@ -108,7 +108,7 @@ const ecuio_signal_set_t* ecuio_session_signal_set(ecuio_session_t* session);
  * batch: every def it matches and decodes (ecuio_def_applies_to_frame,
  * then ecuio_decode_signal or, for TEXT and HEX defs,
  * ecuio_decode_text), in the set's order, then each COMPUTED def one
- * of them feeds (ADR-0051 section 5), in the set's order, all stamped
+ * of them feeds (ADR-0051), in the set's order, all stamped
  * with the frame's session time. A def whose decode fails is left out,
  * as is a computed value with an input past its age bound or a result
  * that isn't finite; a frame with no value, or a raw session, delivers
@@ -197,7 +197,7 @@ ecuio_status_t ecuio_unregister_values_callback(
 );
 
 /*
- * The signals the session's frames name but don't carry (ADR-0039 section 6):
+ * The signals the session's frames name but don't carry (ADR-0039):
  * a def whose key matched ECUIO_ABSENT_AFTER_FRAMES or more frames, each
  * ending before its field (ECUIO_DECODE_ERR_PAST_PAYLOAD), while none
  * carried it, as an ECU that answers PID 55 with bank 1's byte alone.
@@ -221,8 +221,8 @@ ecuio_status_t ecuio_session_get_absent_signals(
 );
 
 /*
- * The Service 01 signals their ECU says it doesn't support (ADR-0039
- * section 6): a def keyed 41 <PID> at the payload's start whose PID the
+ * The Service 01 signals their ECU says it doesn't support (ADR-0039):
+ * a def keyed 41 <PID> at the payload's start whose PID the
  * supported-PID bitmaps of the channel its message ID names leave out
  * (ecuio_session_get_channel_support). A range whose bitmap was never
  * answered judges nothing, unless the walk completed with the chain
@@ -249,7 +249,7 @@ ecuio_status_t ecuio_session_get_unsupported_signals(
 );
 
 /*
- * The signals the session's focus leaves unasked (ADR-0056 section 2;
+ * The signals the session's focus leaves unasked (ADR-0056;
  * ecuio_session_set_focus): a def whose request the focus parks, and a
  * computed signal (ECUIO_DEF_FLAG_COMPUTED) with such an input, followed
  * through its chain. A def that shares a reply with a pick is asked, so
@@ -281,7 +281,7 @@ ecuio_status_t ecuio_session_get_unasked_signals(
 
 /*
  * Service 01 replies that carried more than their first PID's record
- * but wouldn't split into records (ADR-0039 Appendix A): a PID of no
+ * but wouldn't split into records (ADR-0039): a PID of no
  * known length, one twice, or records that don't end at the reply's
  * end. Each decoded its first record alone. Core splits a reply that
  * carries several PIDs (01 0C 0D ...) record by record, using J1979's
@@ -329,7 +329,7 @@ ecuio_status_t ecuio_session_get_unsplit_replies(
 #define ECUIO_TIMING_INTERVAL_P999 0x00000008u
 
 /* The columns of a recording's latency.csv and the keys of havne-cli's
- * timing lines, in order (ADR-0042 section 3): a snapshot's session
+ * timing lines, in order (ADR-0042): a snapshot's session
  * time, the channel's reply ID, the request's bytes, then a row's
  * fields, then the interval's clock. One list, so the two writers stay
  * alike. */
@@ -344,7 +344,7 @@ typedef struct ecuio_session_timing {
     uint32_t flags;              /* ECUIO_TIMING_ISOTP */
     uint32_t interval_clock;     /* ECUIO_TIMING_CLOCK_* */
     uint32_t rows;               /* requests with a row */
-    /* ISO-TP's receiver, where core reassembles (ADR-0040 section 5) */
+    /* ISO-TP's receiver, where core reassembles (ADR-0040) */
     uint32_t isotp_first_frames; /* segmented messages begun */
     uint32_t isotp_completed;    /* messages finished, single frames too */
     uint32_t isotp_dropped;      /* begun and never finished */
@@ -428,7 +428,7 @@ ecuio_status_t ecuio_session_get_timing(
  * first ECUIO_SESSION_INFO_MAX_CHANNELS. ECUIO_OK; ECUIO_ERR_NULL_ARGUMENT for
  * a NULL session or out; ECUIO_ERR_INVALID_ARGUMENT for an index at or
  * past module_count, out untouched. Readable at any time and after
- * close. Every module the session has, open or not (ADR-0065 step 5: a
+ * close. Every module the session has, open or not (ADR-0065: a
  * module's support report says whether it is closed).
  */
 ecuio_status_t ecuio_session_get_module(

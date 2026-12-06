@@ -78,7 +78,7 @@ if(HAVNE_SHARED_CORE AND ECUIO_BUILD_FUZZERS)
         "Configure this tree with -DHAVNE_SHARED_CORE=OFF.")
 endif()
 
-# Symbols for every MSVC Release build (ADR-0034 section 1): a PDB beside each
+# Symbols for every MSVC Release build (ADR-0034): a PDB beside each
 # binary, with the optimizations /DEBUG would turn off kept, so the code
 # is a plain Release build's. The binary records only the PDB's file
 # name, not the build's path, which names the account on a dev machine.
@@ -240,8 +240,8 @@ function(app_copy_beside consumer source)
     add_dependencies("${consumer}" "app_copy_${_key}")
 endfunction()
 
-# WAMR, the sandbox a conversation plugin's code runs in (ADR-0066
-# section 2.1): app_wamr_objects and WAMR_INCLUDE_DIR, for core and the tests
+# WAMR, the sandbox a conversation plugin's code runs in (ADR-0066):
+# app_wamr_objects and WAMR_INCLUDE_DIR, for core and the tests
 include(third_party/wamr.cmake)
 
 add_subdirectory(core)

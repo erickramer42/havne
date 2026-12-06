@@ -1,7 +1,7 @@
 // File/layer: core/src/condition_file.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: ConditionFileTest (test_signals); FUZZ: fuzz_condition_file
 //
-// The condition-file loader (ADR-0063 section 5): a file's JSON (json.h)
+// The condition-file loader (ADR-0063): a file's JSON (json.h)
 // into a condition set, everything a file can get wrong refused here with
 // the line and column, never the file's path, in the signal-file
 // loader's rules and words (signal_file_build.h). What only a set of

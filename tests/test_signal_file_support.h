@@ -51,7 +51,7 @@ inline bool has(const std::string& text, const char* words)
     return text.find(words) != std::string::npos;
 }
 
-/* ADR-0051 section 2's example */
+/* ADR-0051's example */
 const char* const kExample = R"json({
   "havne_signals": 1,
   "name": "Daily driver extras",

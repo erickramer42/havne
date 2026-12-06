@@ -1,8 +1,8 @@
 // File/layer: tests/test_wasm_check.cpp | UNIT: core/src/wasm_check.h
 // Testing: WasmCheckTest (test_sandbox), Qt-free, every tree (build-win32's x86 core too)
 //
-// The check that judges a module before the runtime sees it (ADR-0066
-// section 2.2). Every module is built here by tests/wasm_builder.h, most
+// The check that judges a module before the runtime sees it (ADR-0066).
+// Every module is built here by tests/wasm_builder.h, most
 // of them hostile: a start function, an import, a memory that grows, a
 // section repeated or cut.
 

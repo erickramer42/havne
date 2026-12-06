@@ -5,7 +5,7 @@ has: a manufacturer's DID on the transmission's module, a PID decoded your own
 way, a value computed from two others. It is a JSON file that the app
 and `havne-cli` read alike, on every platform, with no code in it. Its
 design and the reasons behind each rule are
-[ADR-0051](adr/0051-signal-files.md); this page is the reference for
+[ADR-0051](adr/signals.md); this page is the reference for
 writing one by hand.
 
 > **Status:** in v0.5.0: core's loader (`ecuio_signal_file_load`,
@@ -46,7 +46,7 @@ This reads DID 0xD100 from the module answering on 0x7E9 (asked on
 0x7E1, the standard's rx - 8), takes its first data byte, subtracts 40
 and shows it in degrees Celsius, beside every signal of the `obd2` set.
 DID 0xD100 is made up for this page: a real car's DIDs are its manufacturer's,
-found with the DID scan (`?scan=first`, [ADR-0020](adr/0020-uds-generic.md))
+found with the DID scan (`?scan=first`, [ADR-0020](adr/requests.md))
 and checked with **Read once** before they're trusted.
 
 ## From a scan to a shared file
@@ -141,7 +141,7 @@ Only `name` is required. A file you wrote yourself needs only that
 another project's data says so in all five, and its terms decide what
 you may do with it. OBDb's signal sets are CC BY-SA 4.0: the importer
 fills the block as above, and a file you share keeps it
-([ADR-0051](adr/0051-signal-files.md) section 7).
+([ADR-0051](adr/signals.md)).
 
 ### `extends`
 
@@ -384,7 +384,7 @@ the form refuses such a name for a new signal.
 ### Units
 
 A unit is shown exactly as written. These convert when the imperial
-display is chosen ([ADR-0022](adr/0022-display-units.md)), and only
+display is chosen ([ADR-0022](adr/signals.md)), and only
 when written exactly so:
 
 | Written | Shown imperial |
@@ -444,7 +444,7 @@ files use `gauge` and its `requires.core` names an older version.
 ## Format 3
 
 `"havne_signals": 3` is for files that are read together with others
-([ADR-0065](adr/0065-car-sized-profile.md) section 9). It keeps format
+([ADR-0065](adr/app.md)). It keeps format
 2's expressions and changes this:
 
 - **A name may repeat.** Two signals of one file may share a name (two
@@ -622,7 +622,7 @@ A file is refused for:
 - **A name, a unit or a label a spreadsheet would run as a formula:**
   one starting with `=`, `+`, `-`, `@`, a tab or a carriage return.
   Recordings are CSV, often opened in a spreadsheet
-  ([ADR-0049](adr/0049-recordings-in-core.md) section 8).
+  ([ADR-0049](adr/recordings.md)).
 - **Its modules:** a `tx` left out where the standard doesn't give one
   (above); a `tx` of another width than its `rx`; more than 32; and
   **11-bit and 29-bit IDs in one file**, the base set's counted. One
@@ -834,12 +834,12 @@ What's left out: Service 21, K-line commands, 29-bit IDs, extended
 addressing, functional requests, hidden signals and fields wider than
 32 bits. The converted file's `source` names OBDb's editors and
 contributors, the license, the URL and commit you give, and that it was
-converted ([ADR-0051](adr/0051-signal-files.md) section 7).
+converted ([ADR-0051](adr/signals.md)).
 
 ## Checking one with no car
 
 The simulated ECU answers a registered profile's Service 22 DIDs
-([ADR-0046](adr/0046-simulated-ecu.md)'s appendix of 2026-11-05): each
+([ADR-0046](adr/transports.md)): each
 signal's field written from a value you give it, its scale and offset
 worked backwards, on the module its `ecu` names. On Linux, with the
 virtual bus up ([linux.md](linux.md), "SocketCAN"), a file's DIDs can be

@@ -3,7 +3,7 @@
 //          pick and the start's probe on the fake ELM327: the support
 //          report's CLOSED and NO_ROOM flags and open_reasons, the info's
 //          module_budget, an undeclared answerer joining, the receive
-//          filter following the open modules; ADR-0065 step 5)
+//          filter following the open modules; ADR-0065)
 
 #include "test_elm327_support.h"
 

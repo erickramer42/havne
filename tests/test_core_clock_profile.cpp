@@ -256,7 +256,7 @@ TEST(CoreTest, ProfileAnUnknownMergedNameSaysWhatItIs)
 TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
 {
     /* A set may derive at most ECUIO_MODULE_MAX_REQUESTS requests of one
-     * module (ADR-0065 section 3), each module counted by itself: two
+     * module (ADR-0065), each module counted by itself: two
      * modules asked their most register, twice what a rotation holds. Defs
      * read from one reply count once: def 1 reads DID 0x1000's reply, as
      * def 0 does. One past a module's most is refused, naming the first

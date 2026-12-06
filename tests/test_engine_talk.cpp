@@ -1,6 +1,6 @@
 // File/layer: tests/test_engine_talk.cpp | test_obd2, Qt-free
 // Testing: UNIT: EngineTalkTest (a talk through the request engine's
-//          one-shot, ADR-0066 section 2.4, with the time passed in: the
+//          one-shot, ADR-0066, with the time passed in: the
 //          door, its turn and its settle)
 
 #include "engine_talk_support.h"

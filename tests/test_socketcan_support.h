@@ -104,7 +104,7 @@ inline LinkSpec usb2can()
     return s;
 }
 
-/* A controller a session may send through (ADR-0040 section 2) */
+/* A controller a session may send through (ADR-0040) */
 inline LinkSpec sender()
 {
     LinkSpec s;

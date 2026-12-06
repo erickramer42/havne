@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder_writer.cpp | C++17, Qt-free; the
-//             recorder's writer thread (ADR-0049 sections 1 to 4)
+//             recorder's writer thread (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -355,7 +355,7 @@ void ecuio_recorder::take_carried()
 }
 
 /* latency.csv's rows whose counts changed since their last row
- * (ADR-0017's appendix of 2026-10-31), the file made with the first */
+ * (ADR-0017), the file made with the first */
 void ecuio_recorder::take_timing(const uint8_t* body, size_t size)
 {
     if (size < sizeof(timing_body)) {
@@ -681,7 +681,7 @@ void ecuio_recorder::sync_all()
 }
 
 /* An asleep line when the machine's slept count rose a second or more
- * since the last wake (ADR-0049 section 2): stamped as the writer
+ * since the last wake (ADR-0049): stamped as the writer
  * woke, its N s the N s before. Smaller rises are taken in without a
  * line, as the app's tick takes them. */
 void ecuio_recorder::check_sleep()

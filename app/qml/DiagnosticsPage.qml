@@ -16,8 +16,8 @@ pragma ComponentBehavior: Bound
 // nothing but the values' decimals, as Live does. Clearing the codes
 // (ADR-0038) asks first, in place: the confirmation says what a clear
 // erases, and the bridge saves the report before anything is sent. Save
-// report writes the car's health as one scrubbed file to share (ADR-0054's
-// appendix "the health report as built"), text or JSON.
+// report writes the car's health as one scrubbed file to share (ADR-0054),
+// text or JSON.
 Page {
     id: root
     background: Rectangle { color: Theme.bg }
@@ -28,7 +28,7 @@ Page {
     readonly property var ecus: Bridge.diagnostics
     // The vehicles, Settings' VehicleBook document (Main binds it): the
     // report names the picked vehicle's baseline recording by its start,
-    // never its folder (ADR-0049's appendix "a vehicle's baseline")
+    // never its folder (ADR-0049)
     property var vehicles: VehicleBook.empty()
     readonly property var pickedVehicle: VehicleBook.picked(vehicles)
     readonly property string baselineFolder: pickedVehicle !== null ? pickedVehicle.baseline : ""
@@ -633,7 +633,7 @@ Page {
                     }
                 }
 
-                // The moving vehicle's question (ADR-0038's appendix of
+                // The moving vehicle's question (ADR-0038 of
                 // 2026-11-01): the ECUs whose clear stopped at the vehicle
                 // speed, once every clear has ended; the speed named
                 Rectangle {

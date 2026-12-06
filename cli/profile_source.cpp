@@ -89,8 +89,8 @@ int use_signal_file(const char* path, const char* uri, std::string* opened)
     return ended(out, kExitConnect);
 }
 
-// stream replay:// with neither --signals nor --plugin (ADR-0051
-// section 4): the recording's own signals.json, when events.log's header
+// stream replay:// with neither --signals nor --plugin (ADR-0051):
+// the recording's own signals.json, when events.log's header
 // names one, the reader finds it matching that hash, and the URI selects
 // the recorded profile, the copy's own name (rec.<16 hex>) or none. The
 // copy is loaded and registered under the profile the URI selects (the
@@ -187,7 +187,7 @@ int use_recording_signals(const char* uri, std::string* opened)
     return ended(out, kExitConnect);
 }
 
-// stream replay:// with no --conditions (ADR-0063 section 8): the
+// stream replay:// with no --conditions (ADR-0063): the
 // recording's own conditions.json, when events.log's header names one and
 // the reader finds it matching that hash, loaded to be attached as a
 // --conditions file is; its key: references bind through the replay's
@@ -457,7 +457,7 @@ ecuio_status_t register_variants(ecuio_plugin_t* p, std::string* why)
 
 // --plugin for stream and sim: loads the package and registers its
 // variants for the process's life (g_plugin); the URI must select one of
-// them by profile=, never a guess (ADR-0052 section 5). -1 to go on; else
+// them by profile=, never a guess (ADR-0052). -1 to go on; else
 // the exit code: a package that can't be read or is refused is start and
 // an error line (3), a URI that selects none of its variants a usage
 // error (2)
