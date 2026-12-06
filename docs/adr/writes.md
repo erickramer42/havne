@@ -184,8 +184,9 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   `ECUIO_PLUGIN_MAX_CLOSING_STEPS`), never to a part-written module; answers are logged, never judged. A clear
   needs `ECUIO_OPERATION_MAY_CLEAR`. The routine goes before the leave, the clears after it.
 - **The closing.** A programming plan leaves by `"default"` (`10 01`) or `"reset"` (`11 01`; a flash always). Each
-  step waits for the module's answer; a time is only a give-up ceiling. After a reset, or a leave left unanswered,
-  the run's module is asked `10 01` again at each unanswered one until it answers or 30 s pass. Only at that
+  step waits for the module's answer; a time is only a give-up ceiling. After a reset, a leave left unanswered, or a
+  `10 82` burst sent before the module's session was entered (a run canceled then sends no leave), the run's
+  module is asked `10 01` again at each unanswered one until it answers or 30 s pass. Only at that
   answer do the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too, never while
   the run's module is silent. A module silent past the ceiling stops the closing: nothing is read or cleared and
   the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,

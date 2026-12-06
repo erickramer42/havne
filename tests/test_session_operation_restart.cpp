@@ -219,12 +219,13 @@ TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideOnlyAtTheRestart)
 {
     struct Row {
         const char* name;
-        bool at_leave; /* canceled in the closing, else in the burst */
-        bool never;    /* the run's module ignores the reset */
+        enum { closing, burst, unentered } at;
+        bool never; /* the run's module ignores the reset */
     };
-    const Row rows[] = {{"canceled in the closing", true, false},
-                        {"canceled in the burst", false, false},
-                        {"canceled, the reset ignored", true, true}};
+    const Row rows[] = {{"canceled in the closing", Row::closing, false},
+                        {"canceled in the burst", Row::burst, false},
+                        {"canceled before its entry", Row::unentered, false},
+                        {"canceled, the reset ignored", Row::closing, true}};
     for (const Row& row : rows) {
         SCOPED_TRACE(row.name);
         Bench b;
@@ -237,19 +238,28 @@ TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideOnlyAtTheRestart)
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation::session_run& o = *b.s->operation;
         const auto due = [&o, &row] {
-            return row.at_leave ? o.closing_left_us != 0 : o.burst_sent;
+            return row.at == Row::closing ? o.closing_left_us != 0
+                   : row.at == Row::burst ? o.burst_sent
+                                          : o.kept_out;
         };
         for (int i = 0; i < 20000 && !due(); ++i) {
             b.pass();
         }
         ASSERT_TRUE(due());
+        ASSERT_TRUE(row.at != Row::unentered ||
+                    o.own == ecuio_operation::own_step::none);
         ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
         const Beside& m = b.beside[0];
         EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 1)
             << "returned once";
-        if (!row.never) {
+        const size_t wake = at_of(b, kWake);
+        if (row.at == Row::unentered) {
+            ASSERT_LT(wake, b.sent.size()) << "the run's module asked first";
+            EXPECT_GT(m.default_us, b.sent_at[wake])
+                << "not before the run's module, held by the burst, answered";
+        } else if (!row.never) {
             ASSERT_EQ(r.restarts, 1u);
             EXPECT_GE(m.default_us, r.back_us)
                 << "not while the run's module is silent";

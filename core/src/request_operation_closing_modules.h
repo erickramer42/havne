@@ -143,11 +143,14 @@ inline void closing_wake_line(ecuio_session_t* s, const session_run& o,
     log_closing_at(s, c, module_rx_of(s, o.channel), what);
 }
 
-/* true while the run's module, reset by its leave, has not answered */
+/* true while the run's module, reset by its leave or held by a burst
+ * before its entry, has not answered */
 inline bool closing_back(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
 {
-    if (!o.closing_restarting || o.closing_woken || o.closing_silent ||
+    const bool unheard =
+        o.closing_restarting || (o.burst_sent && o.own == own_step::none);
+    if (!unheard || o.closing_woken || o.closing_silent ||
         module_part_written(s, o, e, o.channel)) {
         return false;
     }
