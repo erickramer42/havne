@@ -417,6 +417,65 @@ CASE_ROW(mark_goes2, no_built_in_session_step_runs_on_a_bound_channel, fixture)
     EXPECT_EQ(bench.report().state, ecuio_conversation_state::talking);
 }
 
+CASE_ROW(mark_goes2, a_module_that_declines_or_faults_leaves_the_uris_session,
+         fixture)
+{
+    for (const uint8_t begin : {uint8_t{0x7F}, uint8_t{5}}) {
+        SCOPED_TRACE(int{begin});
+        GuestShape shape;
+        shape.begin = begin;
+        Bound b;
+        ASSERT_NO_FATAL_FAILURE(make_session(&b, made(shape)));
+        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+        Bench bench;
+        ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(bench.e.get()));
+        ASSERT_TRUE(ecuio_engine_session(bench.e.get(), 0x03,
+                                         ECUIO_ENGINE_KEEPALIVE_US));
+        bench.s = b.session.get();
+        bench.ecu.now = &bench.now;
+        ecuio_conversations_start(bench.s, bench.e.get(), bench.now);
+        EXPECT_NE(bench.report().state, ecuio_conversation_state::talking);
+        EXPECT_EQ(bench.e->chans[0].session_step,
+                  ECUIO_SESSION_STATE_ENTERING);
+    }
+}
+
+CASE_ROW(mark_goes2, a_word_the_module_refuses_unsent_keeps_no_old_nrc, fixture)
+{
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    ecuio_bound_channel& ch = *ecuio_bound_channel_of(b.session.get(), 0);
+    ch.conversation.report.state = ecuio_conversation_state::declined;
+    ch.conversation.report.nrc = 0x37;
+    ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 0, 0x01, 1, 1),
+              ECUIO_OK);
+    ecuio_step_conversations(b.session.get(), bench.e.get(), bench.now);
+    EXPECT_EQ(ch.conversation.report.unlock, ecuio_unlock_state::refused);
+    EXPECT_EQ(ch.conversation.report.nrc, 0);
+}
+
+CASE_ROW(mark_goes2, a_word_that_arrives_busy_keeps_the_running_words_level,
+         fixture)
+{
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
+    bench.passes(8);
+    ecuio_bound_channel& ch = *ecuio_bound_channel_of(b.session.get(), 0);
+    ASSERT_EQ(ch.conversation.report.state, ecuio_conversation_state::talking);
+    ch.conversation.word = true;
+    ch.word_taken = 0x01;
+    ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 0, 0x03, 1, 1),
+              ECUIO_OK);
+    ecuio_step_conversations(b.session.get(), bench.e.get(), bench.now);
+    EXPECT_EQ(ch.word_taken, 0x01);
+}
+
 CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
 {
     TempStore file("conversation_session_store.json");

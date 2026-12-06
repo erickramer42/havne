@@ -131,8 +131,7 @@ constexpr char kExtendedSession[] =
  * filter stops (the session dispatches nothing once its close begins, so
  * the fake counts what it still held then), so the module's reply finds
  * the channel there and is sent once
- * (docs/bench-sessions/2026-11-11-ext-session-car.md: after the
- * disconnect it came again for 13.5 s) */
+ * (after the disconnect it came again for 13.5 s) */
 TEST_F(J2534HealthTest, TheClosesAnswerIsReadBeforeTheFilterStops)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "14"));

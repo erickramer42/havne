@@ -1,0 +1,12 @@
+expect: WrittenEndsDone FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -40,7 +40,7 @@
+ Working == sess = "open" /\ run.ph = "run"
+ Written == run.result = "written"
+ FlashWhole == Written /\ run.ph = "finish"
+-GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
++GoesBack == run.rec /\ ~run.floor /\ ~run.sent
+ WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+ Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
+              !.jfail = jw.failed]

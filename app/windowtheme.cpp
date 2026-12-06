@@ -30,7 +30,7 @@
 // Android's own window, behind Qt's, follows the phone's day/night theme
 // (QtActivity's DayNight): light on a light phone, so after a rotation the
 // uncovered screen showed white and three-button navigation sat on a light
-// scrim (docs/bench-sessions/2026-10-28-android-3.md). It takes the app's
+// scrim. It takes the app's
 // color (the theme's bg), no scrim, and the status and navigation icons
 // dark on a light look, light otherwise.
 static void colorAndroidWindow(const QColor& bg, bool light)

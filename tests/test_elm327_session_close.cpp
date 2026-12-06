@@ -64,8 +64,8 @@ long long close_ms(Session& s)
 } // namespace
 
 /* A close while a reply is under way waits for its prompt before 10 01:
- * a byte typed into the reply would stop it, and the 10 01 with it
- * (docs/bench-sessions/2026-11-11-ext-session-car.md). A reply of 600 ms
+ * a byte typed into the reply would stop it, and the 10 01 with it.
+ * A reply of 600 ms
  * is longer than any wait counted from the close's start would give it;
  * one still running at its wait (ELM327_LEAVE_MS from its send, 1500 ms)
  * is stopped with a space, which the adapter answers STOPPED. Either way

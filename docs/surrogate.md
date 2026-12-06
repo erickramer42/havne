@@ -310,14 +310,14 @@ names every missing export, so the log alone identifies the gap;
   an empty timeout-0 read. It skips filter gating.
   `SpecTimeoutReadDeliversPartialBatch` uses it.
 - `ECUIO_FAKE_VX`: `1` makes the fake behave like the OBDX Pro VX as
-  measured ([bench](bench-sessions/2026-10-22.md),
-  [vehicle](bench-sessions/2026-10-22-vehicle.md)). Reads batch and
+  measured (bench,
+  vehicle). Reads batch and
   hold like spec mode, but a short batch comes back `STATUS_NOERROR`
   and any empty read `ERR_BUFFER_EMPTY`. Each accepted write queues a
   TX indication (the 4-byte CAN ID, `RxStatus` `0x09`), and its reply
   arrives 4 ms later, stamped from a 32-bit microsecond clock. A read
   asked to wait 0 ms holds 50 ms, as the VX's did on the car
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-04-two-ecu-car).
 - `ECUIO_FAKE_NO_ACK`: with `ECUIO_FAKE_VX`, a bus with no other
   node: the first three writes after each connect are accepted, with
   an indication and no reply; every later one blocks 500 ms, fails
@@ -394,11 +394,11 @@ answers as soon as it arrives. A call with only indications is followed
 by another with what's left of the timeout. No call asks for 0 ms:
 J2534-1 reads that as "return at once", but the VX holds such a read
 for about 50 ms
-([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+(2026-11-04-two-ecu-car).
 Nor does a call follow for the rest of a batch: the VX holds a call
 asked to wait less than 10 ms for about 10 ms, and nearly always with
 nothing in it, so each reply would wait that long
-([2026-11-05-two-ecu-car-rerun](bench-sessions/2026-11-05-two-ecu-car-rerun.md));
+(2026-11-05-two-ecu-car-rerun);
 messages already queued come back in the next reads, each call
 returning at once.
 A vendor that holds every read for its full timeout whatever it asked
@@ -413,8 +413,8 @@ full timeout unless its batch fills, but returns a
 short batch with `STATUS_NOERROR`, not `ERR_TIMEOUT`, and an empty
 read with `ERR_BUFFER_EMPTY`; both are handled. Its TX indications
 come back in the same reads and are skipped before counting
-([bench 2026-10-22](bench-sessions/2026-10-22.md), prep item 6).
+(bench 2026-10-22, prep item 6).
 On a vehicle its reply batches came with `STATUS_NOERROR` too, and no
 read returned `ERR_TIMEOUT`
-([vehicle 2026-10-22](bench-sessions/2026-10-22-vehicle.md)).
+(vehicle 2026-10-22).
 
