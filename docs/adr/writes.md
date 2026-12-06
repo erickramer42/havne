@@ -180,7 +180,9 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   the run's module is silent. A module silent past the ceiling stops the closing: nothing is read or cleared and
   the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
   `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
-  `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
+  `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; a plan that states `"leave": "routine"`, a `"modules"`, `closing_settle_ms` or
+  `closing_hold_ms` still loads (the default leave, the values ignored) with `ECUIO_OPERATION_CLOSING_IGNORED` in the
+  operation's `flags`, which `havne-cli plugins check` shows as a `warning`; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
   `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored.
   `ecuio_plugin_operation_closing_t` is 40 bytes.
 - **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the

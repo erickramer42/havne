@@ -835,6 +835,11 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
 #define ECUIO_OPERATION_CLOSING_MODULES    0x2u /* unused since v0.9.1 */
 
+/* ecuio_plugin_operation_t.flags: the plan states a closing value unused
+ * since v0.9.1 ("leave": "routine", a step's "modules", closing_settle_ms,
+ * closing_hold_ms); it loaded with the nearest kept behavior */
+#define ECUIO_OPERATION_CLOSING_IGNORED 0x1u
+
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
 /* a dump through a helper the plan downloads to RAM and starts */
@@ -880,7 +885,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 /* One plan. POD, 160 bytes. */
 typedef struct ecuio_plugin_operation {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
-    uint32_t flags;       /* zero */
+    uint32_t flags;       /* ECUIO_OPERATION_CLOSING_IGNORED */
     uint32_t kind;        /* ECUIO_OPERATION_KIND_* */
     uint32_t op_class;    /* ECUIO_OPERATION_CLASS_* */
     uint32_t rx_id;       /* its ECU's response ID */

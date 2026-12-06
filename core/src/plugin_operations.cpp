@@ -562,16 +562,18 @@ void read_target(const Value& op, const conversation& c, plan& out)
 
 void read_leave(const Value& op, plan& out)
 {
-    static_assert(ECUIO_OPERATION_LEAVE_RESET == 2,
+    static_assert(ECUIO_OPERATION_LEAVE_RESET == 2 &&
+                      ECUIO_OPERATION_LEAVE_ROUTINE == 3,
                   "the words' order is the leaves'");
     const std::string what = "operation " + q(out.id);
     const Value* leave = op.find("leave");
     const char* const words =
-        " isn't one of \"default\" (10 01) and \"reset\" (11 01)";
+        " isn't one of \"default\" (10 01), \"reset\" (11 01) and "
+        "\"routine\" (unused since v0.9.1: the default leave)";
     if (out.has_flash) {
         if (leave != nullptr &&
-            word_of(*leave, {"default", "reset"}, what + "'s leave", words) !=
-                ECUIO_OPERATION_LEAVE_RESET) {
+            word_of(*leave, {"default", "reset", "routine"}, what + "'s leave",
+                    words) != ECUIO_OPERATION_LEAVE_RESET) {
             refuse(*leave, what + " is a flash, which ends with \"reset\" "
                                   "(11 01)");
         }
@@ -586,9 +588,14 @@ void read_leave(const Value& op, plan& out)
         }
         return;
     }
-    out.leave = leave == nullptr ? ECUIO_OPERATION_LEAVE_DEFAULT
-                                 : word_of(*leave, {"default", "reset"},
-                                           what + "'s leave", words);
+    out.leave = leave == nullptr
+                    ? ECUIO_OPERATION_LEAVE_DEFAULT
+                    : word_of(*leave, {"default", "reset", "routine"},
+                              what + "'s leave", words);
+    if (out.leave == ECUIO_OPERATION_LEAVE_ROUTINE) {
+        out.leave = ECUIO_OPERATION_LEAVE_DEFAULT;
+        out.closing_ignored = true;
+    }
 }
 
 void read_pauses(const Value& op, plan& out)
@@ -613,6 +620,10 @@ void read_pauses(const Value& op, plan& out)
                                    "functional \"10 82\": it names none");
         }
         out.settle_ms = ms_of(*settle, 0, kPauseMaxMs, what + "'s settle_ms");
+    }
+    if (op.find("closing_settle_ms") != nullptr ||
+        op.find("closing_hold_ms") != nullptr) {
+        out.closing_ignored = true;
     }
     if (const Value* retry = op.find("retry_ms")) {
         out.retry_ms =
@@ -647,11 +658,11 @@ size_t request_bytes_of(const Value& v, const std::string& what, uint8_t* out)
     return (t.size() + 1) / 3;
 }
 
-ecuio_operation::closing_step read_closing_step(const Value& v,
-                                                const std::string& what)
+ecuio_operation::closing_step
+read_closing_step(const Value& v, const std::string& what, bool& ignored)
 {
     expect(v, Type::object, "a closing step");
-    only_keys(v, {"request", "functional"}, "a closing step");
+    only_keys(v, {"request", "functional", "modules"}, "a closing step");
     ecuio_operation::closing_step c;
     const Value& request = required(v, "request", "a closing step");
     c.len = static_cast<uint8_t>(
@@ -674,6 +685,17 @@ ecuio_operation::closing_step read_closing_step(const Value& v,
         refuse(v, what + "'s routine goes to the plan's module alone: it "
                          "takes no \"functional\"");
     }
+    if (const Value* m = v.find("modules")) {
+        if (m->type != Type::string || m->text != "all") {
+            refuse(*m, what + "'s modules is \"all\" (unused since v0.9.1: "
+                              "the modules read before the run)");
+        }
+        if (!all || c.functional) {
+            refuse(*m, what + "'s \"modules\" goes with a physical \"14 FF "
+                              "FF FF\" alone");
+        }
+        ignored = true;
+    }
     return c;
 }
 
@@ -689,7 +711,8 @@ void read_closing(const Value& list, plan& out)
     }
     bool cleared = false;
     for (const Value& v : list.items) {
-        const ecuio_operation::closing_step c = read_closing_step(v, what);
+        const ecuio_operation::closing_step c =
+            read_closing_step(v, what, out.closing_ignored);
         if (!ecuio_operation::clears(c) && cleared) {
             refuse(v, what + "'s routine comes before its clears: it goes "
                              "before the leave, they after");

@@ -430,8 +430,8 @@
         },
         "leave": {
           "title": "Leave",
-          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer). An extended plan takes none: its session stays after the run.",
-          "enum": ["default", "reset"]
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (unused since v0.9.1: read as \"default\", the closing routine still runs before the leave). An extended plan takes none: its session stays after the run.",
+          "enum": ["default", "reset", "routine"]
         },
         "entry_wait_ms": {
           "title": "Entry wait",
@@ -972,6 +972,10 @@
           "description": "Sent to every module: a clear's alone.",
           "type": "boolean"
         },
+        "modules": {
+          "description": "Unused since v0.9.1: read and ignored (the modules read before the run get the run's one caused clear). A physical \"14 FF FF FF\" alone.",
+          "const": "all"
+        },
         "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
       },
       "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
@@ -979,6 +983,12 @@
         {
           "if": {"properties": {"request": {"pattern": "^31"}}},
           "then": {"properties": {"functional": {"const": false}}}
+        },
+        {
+          "if": {"required": ["modules"]},
+          "then": {
+            "properties": {"request": {"const": "14 FF FF FF"}, "functional": {"const": false}}
+          }
         }
       ]
     },

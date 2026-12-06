@@ -357,6 +357,12 @@ inline void operation_line(Line& l, uint32_t package, const ecuio_plugin_t* p,
     }
     l.ch(']');
     operation_closing(l, p, index, o.closing_count);
+    if ((o.flags & ECUIO_OPERATION_CLOSING_IGNORED) != 0) {
+        static const char warning[] =
+            "the closing states a value unused since v0.9.1, ignored";
+        l.key("warning");
+        l.string(warning, sizeof warning - 1);
+    }
     l.ch('}');
 }
 

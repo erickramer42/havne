@@ -551,8 +551,10 @@ CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
 
     op.extra =
         R"(, "leave": "routine", "closing": [{"request": "31 01 02 00"}])";
-    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave 'routine' isn't "
-                       "one of \"default\" (10 01) and \"reset\" (11 01)");
+    o = loaded(op);
+    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_DEFAULT) << "routine is 10 01";
+    op.extra = R"(, "closing": [{"request": "14 FF FF FF", "modules": "all"}])";
+    EXPECT_EQ(o.flags | loaded(op).flags, ECUIO_OPERATION_CLOSING_IGNORED);
 
     op.steps = "[" + programming(kRead) + ", " + kUpload + "]";
     op.extra.clear();
@@ -751,8 +753,6 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
         {R"([{"request": "0401"}])",
          what + "'s request '0401' takes bytes of two hex digits, 0-9 and "
                 "A-F, one space between"},
-        {R"([{"request": "14 FF FF FF", "modules": "all"}])",
-         "unknown key 'modules' in a closing step"},
     };
     for (const auto& row : refused) {
         op.extra = std::string(R"(, "closing": )") + row.closing;

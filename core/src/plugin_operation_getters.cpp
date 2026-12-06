@@ -54,6 +54,7 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
     o.ident_count = static_cast<uint32_t>(p->idents.size());
     o.unlock_sessions = ecuio_operation::unlock_sessions(*p);
     o.image_bytes = ecuio_operation::image_bytes(*p);
+    o.flags = p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u;
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
     ecuio_sf::copy_text(o.id, sizeof o.id, p->id);
