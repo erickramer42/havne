@@ -4,6 +4,8 @@
 #include <cmath>
 #include <gtest/gtest.h>
 
+#include <stdexcept>
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
@@ -84,7 +86,12 @@ inline bool isOk(const QVariantMap& answer)
 }
 
 struct ScratchDir : QTemporaryDir {
-    ScratchDir() { EXPECT_TRUE(isValid()); }
+    ScratchDir()
+    {
+        if (!isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
+    }
 };
 
 struct RootedBridge : SessionBridge {
@@ -292,7 +299,9 @@ class SettingsDirScope
 public:
     SettingsDirScope() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
-        EXPECT_TRUE(m_dir.isValid());
+        if (!m_dir.isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
         qputenv("HAVNE_SETTINGS_DIR", m_dir.path().toUtf8());
     }
     ~SettingsDirScope() { qputenv("HAVNE_SETTINGS_DIR", m_before); }

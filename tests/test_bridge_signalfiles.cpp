@@ -1,6 +1,8 @@
 
 #include "test_bridge_signalfiles_support.h"
 
+#include "exprcheck.h"
+
 TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 {
     SettingsDirScope dir;
@@ -248,4 +250,135 @@ TEST(BridgeTest, ProfileOfUriIsTheProfileCoreChooses)
               QStringLiteral("obd2"));
     EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("Mock://demo")),
               QString());
+}
+
+namespace {
+
+QVariantMap exprValue(const char* ref, double v, double ageMs = 0)
+{
+    return {{QStringLiteral("ref"), QString::fromLatin1(ref)},
+            {QStringLiteral("value"), v},
+            {QStringLiteral("ageMs"), ageMs}};
+}
+
+bool exprOk(const QVariantMap& m)
+{
+    return m.value(QStringLiteral("ok")).toBool();
+}
+
+QString exprWhy(const QVariantMap& m)
+{
+    return m.value(QStringLiteral("why")).toString();
+}
+
+} // namespace
+
+TEST(BridgeTest, ExprEditorMarshalsCoreAgainstItsFileAndTheVehicleSet)
+{
+    SettingsDirScope dir;
+    SessionBridge bridge;
+    const auto file = [](const char* key, const char* did) {
+        return QStringLiteral(
+                   R"({"havne_signals":2,"name":"%1","extends":"obd2",)"
+                   R"("source":{"name":"t"},"ecus":[{"id":"pcm","rx":"7E8"}],)"
+                   R"("signals":[{"key":"%1","name":"N %1","read":)"
+                   R"({"service":"22","number":"%2"},"field":{"byte":0}},)"
+                   R"({"key":"2nd","name":"Second","read":{"service":"22",)"
+                   R"("number":"F40F"},"field":{"byte":0}},)"
+                   R"({"key":"label","name":"Label","kind":"text","read":)"
+                   R"({"service":"22","number":"F40E"},"field":{"byte":0}},)"
+                   R"({"key":"twice","name":"Twice","kind":"computed",)"
+                   R"("expr":"%1 * 2"}]})")
+            .arg(QLatin1String(key), QLatin1String(did));
+    };
+    ExprEditor e;
+    EXPECT_FALSE(exprOk(e.check({}, QStringLiteral("1 + 1")))) << "no file";
+    EXPECT_FALSE(exprOk(e.evaluate({})));
+    EXPECT_TRUE(e.names().isEmpty());
+    const QVariantMap bad = e.setFile(QStringLiteral("{not json"));
+    EXPECT_FALSE(exprOk(bad));
+    EXPECT_FALSE(bad.value(QStringLiteral("words")).toString().isEmpty());
+
+    ASSERT_TRUE(exprOk(e.setFile(file("oil", "F40D"))));
+    EXPECT_FALSE(
+        exprOk(e.check(QStringLiteral("twice"), QStringLiteral("twice + 1"))))
+        << "a circle through the signal being edited";
+    EXPECT_TRUE(exprOk(e.check({}, QStringLiteral("twice + 1"))));
+    for (const QVariant& n : e.names()) {
+        const QVariantMap row = n.toMap();
+        const QString name = row.value(QStringLiteral("name")).toString();
+        if (name == QStringLiteral("Second")) {
+            EXPECT_FALSE(row.value(QStringLiteral("usable")).toBool());
+            EXPECT_TRUE(row.value(QStringLiteral("why"))
+                            .toString()
+                            .contains(QStringLiteral("digit")));
+        } else if (name == QStringLiteral("Label")) {
+            EXPECT_FALSE(row.value(QStringLiteral("usable")).toBool());
+            EXPECT_FALSE(row.value(QStringLiteral("why")).toString().isEmpty());
+        }
+    }
+
+    ASSERT_TRUE(exprOk(e.check({}, QStringLiteral("oil - obd2.rpm"))));
+    QVariantMap r = e.evaluate({exprValue("oil", 1)});
+    EXPECT_FALSE(r.value(QStringLiteral("hasValue")).toBool());
+    EXPECT_EQ(exprWhy(r), QStringLiteral("missing"));
+    EXPECT_EQ(r.value(QStringLiteral("leafName")).toString(),
+              QStringLiteral("RPM"));
+    ASSERT_TRUE(exprOk(e.check({}, QStringLiteral("oil + 1"))));
+    r = e.evaluate({exprValue("oil", 1, 10000)});
+    EXPECT_EQ(exprWhy(r), QStringLiteral("stale"));
+    EXPECT_GT(r.value(QStringLiteral("boundMs")).toDouble(), 0.0);
+    EXPECT_EQ(exprWhy(e.evaluate(
+                  {exprValue("nope", 1), exprValue("oil", std::nan(""))})),
+              QStringLiteral("missing"));
+    EXPECT_TRUE(e.evaluate({exprValue("nope", 1), exprValue("oil", 2)})
+                    .value(QStringLiteral("hasValue"))
+                    .toBool());
+    ASSERT_TRUE(exprOk(e.check({}, QStringLiteral("oil / obd2.rpm"))));
+    EXPECT_EQ(
+        exprWhy(e.evaluate({exprValue("oil", 1), exprValue("obd2.rpm", 0)})),
+        QStringLiteral("noNumber"));
+    EXPECT_FALSE(exprOk(e.check({}, QStringLiteral("bost"))));
+    EXPECT_FALSE(exprOk(e.evaluate({exprValue("oil", 1)})))
+        << "a refused check leaves nothing to work out";
+
+    const QVariantMap names = e.readNames(
+        QStringLiteral("boost * 2 + obd2.map - boost + max(sec, 3)"));
+    EXPECT_EQ(names.value(QStringLiteral("names")).toStringList(),
+              (QStringList{"boost", "obd2.map", "sec"}));
+    const QVariantMap refused = e.readNames(QStringLiteral("boost +"));
+    EXPECT_FALSE(exprOk(refused));
+    EXPECT_TRUE(
+        refused.value(QStringLiteral("names")).toStringList().isEmpty());
+
+    const auto keep = [&](const char* key, const char* did) {
+        return bridge.keepSignalText(file(key, did), {}, {}, {})
+            .value(QStringLiteral("profiles"))
+            .toStringList()
+            .value(0);
+    };
+    const QString mine = keep("mine", "D100");
+    const QString theirs = keep("theirs", "D200");
+    const QString profile =
+        bridge.vehicleSet({QStringLiteral("obd2"), mine, theirs}, mine)
+            .value(QStringLiteral("profile"))
+            .toString();
+    ASSERT_TRUE(exprOk(e.setFile(file("mine", "D100"))));
+    EXPECT_FALSE(exprOk(e.check({}, QStringLiteral("mine + theirs"))))
+        << "the own file alone has no 'theirs'";
+    const QString text = bridge.vehicleSetText(profile);
+    ASSERT_FALSE(text.isEmpty());
+    EXPECT_TRUE(bridge.vehicleSetText(QStringLiteral("obd2")).isEmpty());
+    ASSERT_TRUE(exprOk(e.setVehicleFile(text)));
+    EXPECT_TRUE(
+        exprOk(e.check({}, QStringLiteral("mine + theirs + obd2.rpm"))));
+    QStringList refs;
+    for (const QVariant& n : e.names()) {
+        refs << n.toMap().value(QStringLiteral("ref")).toString();
+    }
+    EXPECT_TRUE(refs.contains(QStringLiteral("theirs")));
+    ASSERT_TRUE(exprOk(e.setVehicleFile({})));
+    EXPECT_FALSE(exprOk(e.check({}, QStringLiteral("mine + theirs"))))
+        << "back to the own file";
+    removeEveryPlugin(bridge);
 }

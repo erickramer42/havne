@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <stdexcept>
+
 #include <functional>
 
 #include <QCryptographicHash>
@@ -42,7 +44,9 @@ class SettingsDir
 public:
     SettingsDir() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
-        EXPECT_TRUE(m_dir.isValid());
+        if (!m_dir.isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
         enter();
     }
     ~SettingsDir() { qputenv("HAVNE_SETTINGS_DIR", m_before); }

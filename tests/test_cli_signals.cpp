@@ -213,5 +213,39 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
             << w.lines[2];
         EXPECT_GE(w.flushes, 1);
     }
+
+    {
+        MockSession m("mock://clear");
+        ASSERT_NE(m.s, nullptr);
+        ecuio_channel_diagnostics_t before{};
+        ASSERT_EQ(ecuio_session_get_channel_diagnostics(m.s, 0, &before),
+                  ECUIO_OK);
+        Written w;
+        w.flush_ok = false;
+        const cli::ClearResult r =
+            cli::run_clear(m.s, 1, 0, w.io(), std::chrono::seconds(10));
+        EXPECT_STREQ(r.reason, "output-failed");
+        EXPECT_EQ(r.cleared, 0u);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ecuio_channel_diagnostics_t after{};
+        ASSERT_EQ(ecuio_session_get_channel_diagnostics(m.s, 0, &after),
+                  ECUIO_OK);
+        EXPECT_EQ(after.generation, before.generation) << "no clear was taken";
+        EXPECT_EQ(after.clear, ECUIO_CLEAR_NONE);
+        EXPECT_EQ(w.types(), (std::vector<std::string>{"diagnostics"}));
+    }
+
+    {
+        MockSession m("mock://clear?diagnose=0");
+        ASSERT_NE(m.s, nullptr);
+        Written w;
+        const cli::ClearResult r =
+            cli::run_clear(m.s, 1, 0, w.io(), std::chrono::milliseconds(300));
+        EXPECT_STREQ(r.reason, "nothing-read");
+        EXPECT_EQ(r.not_cleared, 1u);
+        ASSERT_EQ(w.lines.size(), 1u);
+        EXPECT_NE(w.lines[0].find("\"outcome\":\"not-read\""),
+                  std::string::npos);
+    }
 }
 

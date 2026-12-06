@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <stdexcept>
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -65,7 +67,12 @@ inline bool settled(const RecordingView& v)
 }
 
 struct ScratchDir : QTemporaryDir {
-    ScratchDir() { EXPECT_TRUE(isValid()); }
+    ScratchDir()
+    {
+        if (!isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
+    }
 };
 
 inline bool openSettled(RecordingView& v, const QString& folder)

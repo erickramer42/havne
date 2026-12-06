@@ -15,6 +15,45 @@ QByteArray osEnv(const char* name)
 
 } // namespace
 
+TEST(BridgeTest, StartLogIsRefusedWithItsReasonInASession)
+{
+    ScratchDir root;
+    RootedBridge bridge(root);
+    LogTap log(bridge);
+    const auto refused = [&](const char* uri, const char* why) {
+        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        EXPECT_FALSE(bridge.startLog());
+        EXPECT_TRUE(log.contains(QStringLiteral("Log not started: ") +
+                                 QLatin1String(why)))
+            << log.join('\n').toStdString();
+        EXPECT_FALSE(bridge.logActive());
+        ASSERT_TRUE(disconnectAndWait(bridge));
+    };
+    bridge.setRecording(true);
+    refused("mock://recorded", "Recording this session already");
+    bridge.setRecording(false);
+    EXPECT_EQ(recordingFolders(root.path()).size(), 1)
+        << "Record sessions' alone";
+
+    ASSERT_TRUE(bridge.connectSession("mock://unticked").isEmpty());
+    plotOnly(bridge.signalModel(), {});
+    ASSERT_EQ(bridge.signalModel()->subscribedCount(), 0);
+    EXPECT_FALSE(bridge.startLog());
+    EXPECT_TRUE(log.contains(
+        QStringLiteral("Log not started: no signal is ticked on Live")))
+        << log.join('\n').toStdString();
+    EXPECT_FALSE(bridge.recordingActive());
+    ASSERT_TRUE(disconnectAndWait(bridge));
+
+    refused(QStringLiteral("replay://%1/2026-10-25-engine-start"
+                           "?profile=obd2&speed=100")
+                .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES))
+                .toUtf8()
+                .constData(),
+            "a replay plays a recording already");
+    EXPECT_EQ(recordingFolders(root.path()).size(), 1);
+}
+
 TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
 {
     {

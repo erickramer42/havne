@@ -162,6 +162,54 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
 }
 
+TEST(BridgeTest, AnImportedConditionFileIsTheSavedOne)
+{
+    SettingsDirScope dir;
+    ScratchDir picked;
+    SessionBridge bridge;
+    LogTap log(bridge);
+    ASSERT_TRUE(
+        isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
+
+    const QVariantMap kept = bridge.importConditions(
+        writeScratch(picked.path(), "other.json",
+                     QByteArray("\xEF\xBB\xBF") + otherConditions()));
+    ASSERT_TRUE(isOk(kept))
+        << kept.value(QStringLiteral("words")).toString().toStdString();
+    EXPECT_EQ(kept.value(QStringLiteral("conditions")).toInt(), 1);
+    EXPECT_EQ(readFile(ConditionStore::path()), otherConditions())
+        << "the file replaces the saved one, its BOM left out";
+    EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
+
+    const auto refused = [&](const QUrl& url, const QString& words) {
+        log.clear();
+        const QVariantMap r = bridge.importConditions(url);
+        EXPECT_FALSE(isOk(r)) << words.toStdString();
+        const QString said = r.value(QStringLiteral("words")).toString();
+        EXPECT_TRUE(said.contains(words)) << said.toStdString();
+        EXPECT_FALSE(said.contains(picked.path())) << said.toStdString();
+        EXPECT_EQ(readFile(ConditionStore::path()), otherConditions())
+            << "the saved file stays: " << words.toStdString();
+        EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
+        ASSERT_EQ(log.size(), 1) << words.toStdString();
+        EXPECT_EQ(log.first(), QStringLiteral("Alerts not imported: ") + said);
+    };
+    refused(writeScratch(
+                picked.path(), "refused.json",
+                R"({"havne_conditions":1,"conditions":[{"key":"a","name":"A",)"
+                R"("when":{"signal":["id:1001"],"unit":"RPM","abov":3}}]})"),
+            QStringLiteral("abov"));
+    refused(QUrl::fromLocalFile(picked.path() + QStringLiteral("/none.json")),
+            QStringLiteral("Couldn't read the file"));
+    refused(writeScratch(picked.path(), "latin1.json", QByteArray("{\xE9}")),
+            QStringLiteral("The file isn't UTF-8 text"));
+    QByteArray tooLong = otherConditions();
+    tooLong.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
+    refused(
+        writeScratch(picked.path(), "long.json", tooLong),
+        QStringLiteral("The file is over 256 KiB, a condition file's most"));
+}
+
 TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
 {
     {

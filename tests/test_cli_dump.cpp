@@ -87,6 +87,32 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
     }
 }
 
+TEST(CliDumpLineTest, EachWarningSaysItsReading)
+{
+    ecuio_operation_state_t s = state();
+    s.checks = ECUIO_OPERATION_CHECK_VOLTS;
+    s.volts_mv = 16420;
+    s.volts_min_mv = 10950;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_VOLTS_HIGH, s),
+              "the supply is at 16.4 V: check the charger");
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_VOLTS_SAG, s),
+              "the battery is at 10.9 V: the car may not start");
+    s.volts_mv = 11600;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_VOLTS_LOW, s),
+              "the battery is at 11.6 V: keep a charger on");
+    s.checks = 0;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_VOLTS_LOW, s),
+              "the battery is low: keep a charger on");
+    EXPECT_EQ(
+        cli::dump_warning_words(ECUIO_OPERATION_CHECK_DFI_CLAIMED, s, 0x10),
+        "the helper is sent in the data format the plugin states (dfi 10); "
+        "Havne cannot check its contents")
+        << "a high nibble is compression: the words name no method";
+    for (const cli::DumpWarning& w : cli::kDumpWarnings) {
+        EXPECT_FALSE(cli::dump_warning_words(w.bit, s).empty()) << w.word;
+    }
+}
+
 TEST(CliDumpLineTest, OnlyAWholeYesConfirms)
 {
     EXPECT_TRUE(cli::dump_said_yes("yes"));
