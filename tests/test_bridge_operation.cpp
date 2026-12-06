@@ -199,6 +199,13 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         unconfirmed.remove(QStringLiteral("confirmed"));
         EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());
         EXPECT_FALSE(r.op()->running());
+        if (kind == QLatin1String("flash")) {
+            QVariantMap unticked = r.ask(kind);
+            unticked.insert(QStringLiteral("image"), QStringLiteral("own.bin"));
+            EXPECT_TRUE(r.endOf(unticked).contains(
+                QStringLiteral("only your own restore file")))
+                << "an unticked flash names no raw image";
+        }
         EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
         EXPECT_NE(r.op()->startThreadForTesting(), nullptr);
         EXPECT_NE(r.op()->startThreadForTesting(), QThread::currentThreadId());

@@ -181,7 +181,7 @@ Rectangle {
             objectName: "operationOwnRestore"
             visible: !root.running && root.ownRestoreLine !== null
             Layout.fillWidth: true
-            text: qsTr("This file is my own restore of this module")
+            text: qsTr("I hold my own restore of this module")
         }
         Label {
             textFormat: Text.PlainText
