@@ -136,7 +136,7 @@ def refusals_case(cli, plain, kernel, d):
         if code != 3 or not errors or "J2534" not in err:
             return f"a kernel read on ELM327: exit {code} {out!r} {err!r}"
         code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d))
-        if code != 2 or out or "give --parked" not in err:
+        if (code, out) != (2, "") or "give --parked" not in err:
             return f"a kernel read unparked: exit {code} {out!r} {err!r}"
     finally:
         sim.end()
