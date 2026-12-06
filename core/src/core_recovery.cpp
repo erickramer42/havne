@@ -33,14 +33,14 @@ uint32_t plan_index(const ecuio_session* s, const std::string& id, uint32_t rx)
     return UINT32_MAX;
 }
 
-void unreadable(ecuio_session* s, uint32_t c, const std::string& why)
+void unreadable(ecuio_session* s, uint32_t c, const char* why) noexcept
 {
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     ecuio_module_recovery_t& r = s->recovery[c];
     r = ecuio_module_recovery_t{};
     r.state = ECUIO_RECOVERY_UNREADABLE;
     r.operation = UINT32_MAX;
-    std::snprintf(r.words, sizeof r.words, "%s", why.c_str());
+    std::snprintf(r.words, sizeof r.words, "%s", why);
 }
 
 uint32_t at_hand(const ecuio_session* s,
@@ -101,7 +101,7 @@ void ecuio_recovery_open(ecuio_session* s) noexcept
                 continue;
             }
             if (found == ecuio_operation::journal_found::failed) {
-                unreadable(s, c, why);
+                unreadable(s, c, why.c_str());
             } else {
                 const uint32_t file = at_hand(s, j.head);
                 const std::lock_guard<std::mutex> lock(s->support_mutex);
