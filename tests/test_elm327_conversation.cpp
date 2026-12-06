@@ -192,9 +192,10 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
         << log;
 }
 
-/* A key the ECU never answers: every log line naming it keeps it cut,
- * the timeout's and the close's as well as the echo */
-TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
+/* A key the ECU never answers, or whose write the port fails: every log
+ * line naming it keeps it cut, the timeout's or the failed write's and
+ * the close's as well as the echo */
+static void a_key_stays_cut_in_the_log(bool unwritten)
 {
     conversation_session::DoorOpen open;
     conversation_test::Plugin plugin =
@@ -206,9 +207,12 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     const std::string store = testing::TempDir() + temp_name("elm327_mute");
     std::remove(store.c_str());
     const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
-    const LogDir logs("elm327-conversation-mute");
+    const LogDir logs(unwritten ? "elm327-conversation-unwritten"
+                                : "elm327-conversation-mute");
     const ShortTimeouts quick(300, 0);
-    set_knobs([](fake_elm327::knobs& k) { k.silent_on = "2702"; });
+    set_knobs([&](fake_elm327::knobs& k) {
+        (unwritten ? k.unwritten_on : k.silent_on) = "2702";
+    });
     {
         ecuio_session_t* raw = nullptr;
         const std::string uri = std::string("elm327://") + kPort +
@@ -243,7 +247,10 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
         EXPECT_NE(c.unlock, ECUIO_UNLOCK_UNLOCKED);
         ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
     }
-    set_knobs([](fake_elm327::knobs& k) { k.silent_on = nullptr; });
+    set_knobs([](fake_elm327::knobs& k) {
+        k.silent_on = nullptr;
+        k.unwritten_on = nullptr;
+    });
     std::remove(store.c_str());
     const std::string log = logs.only_log();
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
@@ -251,6 +258,17 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     ASSERT_NE(echo, std::string::npos) << log;
     EXPECT_NE(log.find("2702 (4 bytes cut, SHA-256 ", echo + 1),
               std::string::npos)
-        << "the timeout's line doesn't name the key cut:\n"
+        << "the timeout's or the failed write's line doesn't name the key "
+           "cut:\n"
         << log;
+}
+
+TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
+{
+    a_key_stays_cut_in_the_log(false);
+}
+
+TEST_F(Elm327ConversationTest, AKeyThePortFailsToWriteStaysCutInTheLog)
+{
+    a_key_stays_cut_in_the_log(true);
 }
