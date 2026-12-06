@@ -55,19 +55,10 @@ void identify(Bench& b, uint32_t c, const char* vin)
     id.items = 2;
     const uint8_t outcome =
         vin != nullptr ? ECUIO_IDENTITY_ANSWERED : ECUIO_IDENTITY_UNASKED;
-    id.list[0].request[0] = 0x09;
-    id.list[0].request[1] = 0x02;
-    id.list[0].length = 2;
-    id.list[0].outcome = outcome;
-    std::snprintf(id.list[0].text, sizeof id.list[0].text, "%s",
-                  vin != nullptr ? vin : "");
-    id.list[0].text_length = static_cast<uint8_t>(std::strlen(id.list[0].text));
-    id.list[1].request[0] = 0x22;
-    id.list[1].request[1] = 0xF1;
-    id.list[1].request[2] = 0x8C;
-    id.list[1].length = 3;
-    id.list[1].outcome =
-        vin != nullptr ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_UNASKED;
+    Bench::item(id.list[0], {0x09, 0x02}, outcome, vin != nullptr ? vin : "");
+    Bench::item(id.list[1], {0x22, 0xF1, 0x8C},
+                vin != nullptr ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_UNASKED,
+                "");
 }
 
 void held(Bench& first, Bench& next, const char* beside_vin,

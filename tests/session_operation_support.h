@@ -191,6 +191,18 @@ struct Bench {
         }
     }
 
+    static void item(ecuio_identity_item_t& it,
+                     std::initializer_list<uint8_t> request, uint8_t outcome,
+                     const char* text)
+    {
+        it = ecuio_identity_item_t{};
+        it.length = static_cast<uint8_t>(request.size());
+        std::copy(request.begin(), request.end(), it.request);
+        it.outcome = outcome;
+        std::snprintf(it.text, sizeof it.text, "%s", text);
+        it.text_length = static_cast<uint8_t>(std::strlen(it.text));
+    }
+
     void read_car(const char* vin, const char* serial)
     {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
@@ -198,24 +210,10 @@ struct Bench {
         ecuio_channel_identity_t& id = s->identity[0];
         id.flags = ECUIO_IDENTITY_COMPLETE | ECUIO_IDENTITY_VIN;
         id.items = serial != nullptr ? 2 : 1;
-        ecuio_identity_item_t& v = id.list[0];
-        v = ecuio_identity_item_t{};
-        v.request[0] = 0x09;
-        v.request[1] = 0x02;
-        v.length = 2;
-        v.outcome = ECUIO_IDENTITY_ANSWERED;
-        std::snprintf(v.text, sizeof v.text, "%s", vin);
-        v.text_length = static_cast<uint8_t>(std::strlen(v.text));
+        item(id.list[0], {0x09, 0x02}, ECUIO_IDENTITY_ANSWERED, vin);
         if (serial != nullptr) {
-            ecuio_identity_item_t& n = id.list[1];
-            n = ecuio_identity_item_t{};
-            n.request[0] = 0x22;
-            n.request[1] = 0xF1;
-            n.request[2] = 0x8C;
-            n.length = 3;
-            n.outcome = ECUIO_IDENTITY_ANSWERED;
-            std::snprintf(n.text, sizeof n.text, "%s", serial);
-            n.text_length = static_cast<uint8_t>(std::strlen(n.text));
+            item(id.list[1], {0x22, 0xF1, 0x8C}, ECUIO_IDENTITY_ANSWERED,
+                 serial);
         }
     }
 
