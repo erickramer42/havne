@@ -474,8 +474,7 @@ CASE_ROW(own_restore, the_car_and_file_stamp_read_back_and_an_odd_one_doesnt, f)
                              std::initializer_list<const char*> odds) {
         const size_t at = good.find(key);
         ASSERT_NE(at, std::string::npos);
-        const size_t end = good.find(",
-", at);
+        const size_t end = good.find(",\n", at);
         for (const char* odd : odds) {
             std::string text = good;
             text.replace(at, end - at, odd);
