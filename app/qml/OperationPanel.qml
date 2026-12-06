@@ -214,7 +214,7 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: parkedBox.checked && root.sourceReady
+                enabled: (parkedBox.checked || root.kind === "dump") && root.sourceReady
                 onClicked: root.startChosen(root.ask())
             }
             ThemedButton {

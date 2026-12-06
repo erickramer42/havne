@@ -238,6 +238,17 @@ user, so a signature would add a crypto dependency for display only. Refused: wa
 is recommended and recorded), a journal bound to a car (one backups folder serves every car, and the flash file
 usually is the restore), and one ADR per gate.
 
+**Note, 2026-12-06 (v0.9.1):** Section 4's dump and sections 5 and 7's envelope are amended by the owner's rule of
+2026-11-26 (a dump's only hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the
+cuts of 2026-12-06. A dump no longer stops on a moving vehicle or for want of the parked confirmation: the run
+warns (`ECUIO_OPERATION_CHECK_MOVING`, `ECUIO_OPERATION_CHECK_NOT_PARKED`) and reads on; a write keeps both
+refusals. A write without battery support confirmed, with the host's battery under 10%, or with the keep-awake hold
+refused, now warns (`ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT`, `ECUIO_OPERATION_CHECK_ON_BATTERY`,
+`ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); `ECUIO_OPERATION_BATTERY_SUPPORT` stays defined and is ignored. The 11.5 V
+floor, the 16 V ceiling and the engine-running stop stand. The dry-run bullet above is dropped as a rule: core never
+enforced it, a plan's dry run is a test the plugin's author runs against the simulator, and no write waits for one.
+`ECUIO_CONSENT_LINE_DRY_RUN_LIMITS`'s text is unchanged.
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.

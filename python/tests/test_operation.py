@@ -74,7 +74,6 @@ def test_a_run_writes_only_the_sectors_that_differ_from_the_current_copy(kit, wh
 
 CONFIRMATIONS = [
     ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
-    ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
     ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
     ("an own restore", WORDS, "copy its memory first, or confirm your own restore"),
 ]

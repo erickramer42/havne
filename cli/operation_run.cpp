@@ -295,17 +295,13 @@ uint32_t run_flags(const OperationArgs& a)
 
 int check_run_words(const OperationArgs& a, bool write)
 {
-    const bool battery = !write || a.battery;
-    if (stdin_is_terminal() || (a.parked && battery && a.yes)) {
+    const bool parked = a.parked || !write;
+    if (stdin_is_terminal() || (parked && a.yes)) {
         return -1;
     }
-    if (!a.parked) {
+    if (!parked) {
         std::fprintf(stderr, "havne-cli: %s, then give --parked\n",
                      kParkedWords);
-    }
-    if (!battery) {
-        std::fprintf(stderr, "havne-cli: %s, then give --battery-support\n",
-                     kBatteryWords);
     }
     if (!a.yes) {
         const bool clears =
@@ -335,7 +331,7 @@ void write_run_lines(Output& out, const ecuio_session_t* session,
 bool ask_run(OperationArgs* a, bool write)
 {
     const bool battery = !write || a->battery;
-    if (a->parked && battery && a->yes) {
+    if ((a->parked || !write) && a->yes) {
         return true;
     }
     if (!a->parked) {

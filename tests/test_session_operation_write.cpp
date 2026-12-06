@@ -77,41 +77,14 @@ TEST(HostPowerTest, WindowsUnknownIsNotMains)
     EXPECT_TRUE(host_power::judge_windows(1, 255, 255).mains);
 }
 
-TEST(HostPowerTest, AWriteStopsOffMainsUnderItsStopPercent)
-{
-    host_power::reading r;
-    r.known = true;
-    r.mains = false;
-    r.percent = host_power::kWriteStopPercent - 1;
-    EXPECT_TRUE(host_power::write_stops(r));
-    r.percent = host_power::kWriteStopPercent;
-    EXPECT_FALSE(host_power::write_stops(r));
-    EXPECT_TRUE(host_power::off_mains(r));
-    r.percent = -1;
-    EXPECT_FALSE(host_power::write_stops(r)) << "no percentage: warn only";
-    r.mains = true;
-    r.percent = 5;
-    EXPECT_FALSE(host_power::write_stops(r));
-    EXPECT_FALSE(host_power::off_mains(r));
-    r.known = false;
-    r.mains = false;
-    EXPECT_FALSE(host_power::write_stops(r));
-    EXPECT_FALSE(host_power::off_mains(r));
-}
-
 CASE_ROWS(write_needs, Bench);
 
-CASE_ROW(write_needs, a_write_needs_battery_support_and_a_voltage_source,
+CASE_ROW(write_needs, a_write_needs_a_voltage_source,
          fixture)
 {
     const WriteClass write;
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
-    EXPECT_EQ(start_write(b, ECUIO_OPERATION_MAY_UNLOCK),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "connect battery support (a charger in its power-supply "
-                 "mode) and confirm it first");
     b.s->battery.source = false;
     EXPECT_EQ(start_write(b), ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -120,13 +93,19 @@ CASE_ROW(write_needs, a_write_needs_battery_support_and_a_voltage_source,
     EXPECT_TRUE(b.files().empty());
 }
 
-CASE_ROW(write_needs, a_dump_needs_no_battery_support, b)
+CASE_ROW(write_needs, a_dump_needs_no_battery_support_nor_the_parked_word, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.s->battery.source = false;
     b.battery_source = false;
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED);
+    const ecuio_operation_request_t q =
+        request(ECUIO_OPERATION_MAY_UNLOCK, false);
+    ASSERT_EQ(ecuio_session_operation_start(b.s, &q, b.folder.str().c_str()),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_PARKED, 0u);
 }
 
 CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)
@@ -223,17 +202,21 @@ CASE_ROW(write_needs, a_writes_sag_through_the_run_goes_on, fixture)
         << "the sag's warning is a dump's";
 }
 
-CASE_ROW(write_needs, the_hosts_power_stops_a_write_and_warns_a_dump, fixture)
+CASE_ROW(write_needs, the_hosts_power_and_no_battery_support_warn_a_write_and_a_dump, fixture)
 {
     {
         const HostPower power(9, 0);
         const WriteClass write;
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        EXPECT_EQ(start_write(b), ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_STREQ(ecuio_last_error_detail(),
-                     "plug the computer in: it runs on its battery at 9%");
-        EXPECT_EQ(b.state().generation, 0u);
+        ASSERT_EQ(start_write(b, ECUIO_OPERATION_MAY_UNLOCK), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ON_BATTERY |
+                              ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT),
+                  ECUIO_OPERATION_CHECK_ON_BATTERY |
+                      ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT);
     }
     {
         const HostPower power(10, 0);
@@ -281,7 +264,7 @@ CASE_ROW(run_holds, a_run_holds_the_host_awake_until_its_end, fixture)
     EXPECT_EQ(AwakeSeam::releases.load(), 1);
 }
 
-CASE_ROW(run_holds, a_hold_refused_warns_a_dump_and_stops_a_write, fixture)
+CASE_ROW(run_holds, a_hold_refused_warns_a_dump_and_a_write, fixture)
 {
     const AwakeSeam seam;
     AwakeSeam::refuse_with("the host can't be held awake here");
@@ -299,10 +282,9 @@ CASE_ROW(run_holds, a_hold_refused_warns_a_dump_and_stops_a_write, fixture)
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.s->info.backend = ECUIO_BACKEND_J2534_SURROGATE;
-    EXPECT_NE(start_write(b), ECUIO_OK);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the host can't be held awake here");
-    EXPECT_EQ(b.state().generation, 0u);
+    ASSERT_EQ(start_write(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_NE(b.until_ended().checks & ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE,
+              0u);
 }
 
 CASE_ROW(run_holds, a_refusal_after_the_hold_lets_it_go, fixture)

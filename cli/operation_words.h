@@ -66,6 +66,9 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_CODES_LEFT, "codes_left"},
     {ECUIO_OPERATION_CHECK_CODES_UNREAD, "codes_unread"},
     {ECUIO_OPERATION_CHECK_NOT_RESTARTED, "not_restarted"},
+    {ECUIO_OPERATION_CHECK_NOT_PARKED, "not_parked"},
+    {ECUIO_OPERATION_CHECK_MOVING, "moving"},
+    {ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT, "no_battery_support"},
 };
 
 constexpr char kPastFloorWords[] =
@@ -142,6 +145,15 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_NOT_RESTARTED:
         return "the module didn't restart after its closing routine: turn "
                "the ignition off and on, then read the codes";
+    case ECUIO_OPERATION_CHECK_NOT_PARKED:
+        return "the vehicle was not said to be parked: park it, ignition on, "
+               "engine off by the key";
+    case ECUIO_OPERATION_CHECK_MOVING:
+        return "the vehicle is moving (" + std::to_string(s.kmh) +
+               " km/h): a dump belongs on a parked vehicle";
+    case ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT:
+        return "no battery support was confirmed: connect a charger in its "
+               "power-supply mode";
     default:
         return "";
     }

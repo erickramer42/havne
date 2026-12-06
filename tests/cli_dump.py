@@ -127,13 +127,9 @@ def refusals_case(cli, plain, kernel, d):
     sim = Emulator(cli, "mock://sim?values=canned", 120)
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d))
-        if code != 2 or out or "--parked" not in err:
-            return f"not parked: exit {code} {out!r} {err!r}"
-        code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                            ["--parked"]))
         if code != 4 or of_type(rows_of(out), "dump")[0].get("end") != \
                 "engine_running" or kept(d):
-            return f"engine running: exit {code} {out!r} {err!r}"
+            return f"engine running, not parked: exit {code} {out!r} {err!r}"
         code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d,
                                             ["--parked"]))
         errors = of_type(rows_of(out), "error")

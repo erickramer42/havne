@@ -246,6 +246,7 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->pause_until_us = 0;
     o->journal_closed = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
+    o->k.stops_moving = o->write && !o->p->has_kernel;
     o->checking = true;
     o->talk_at = o->channel;
     o->own = own_step::none;

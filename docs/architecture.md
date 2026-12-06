@@ -221,9 +221,9 @@ A **profile** is a named signal set ([ADR-0013](adr/requests.md)).
   section 4 and its appendices of 2026-11-26 and 2026-11-27; built, with
   no front end to start one yet): a format 3 manifest may declare a plan
   that copies a module's memory, read in the extended or the programming
-  session. Gate 2's light envelope comes first: the parked confirmation
-  and consent, the engine and the vehicle still, the battery read between
-  requests and warned on, never a reason to stop a dump. The start
+  session. Gate 2's light envelope comes first: consent and the
+  engine off; the parked confirmation, the vehicle still and the battery
+  (read between requests) are warned on, never a reason to stop a dump. The start
   (`ecuio/operation.h`, `core_operation.cpp`) checks the plan on the
   caller's thread and hands it to the session's worker, which steps a
   pure machine (`operation_run.h`) from the conversations' hooks

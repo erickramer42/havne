@@ -184,7 +184,7 @@ TestCase {
         compare(open.kind, "dump")
         verify(!parked.checked, "another question asks parked again")
         verify(!battery.checked)
-        verify(!start.enabled)
+        verify(start.enabled, "a dump only warns when it is not parked")
 
         page.pickedImage = "C:/x/own.bin"
         compare(open.pickedFile, "C:/x/own.bin")
