@@ -548,9 +548,7 @@ PhoneKit {
     function test_theFieldsAreATouchsSizeOnAPhone() {
         const main = mainAt(384, 832)
         tryCompare(Theme, "compact", true)
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         verify(waitForPolish(main), "laid out")
         const field = find(live, "filterText")
         verify(field && field.visible, "Find a signal shows")
@@ -588,7 +586,7 @@ PhoneKit {
         tryCompare(Theme, "compact", true)
         compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "connects")
         const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        main.gotoPage(stackIndex(live))
         verify(waitForPolish(main), "laid out")
         tryVerify(() => find(live, "hiddenNote").visible && Bridge.signalModel.hiddenCount > 1, 5000)
         const toggle = find(live, "hiddenToggle")
@@ -712,7 +710,7 @@ PhoneKit {
         verify(waitForPolish(main), "laid out")
         verify(!find(main.contentItem, "tabBar").visible, "the sidebar instead")
         const home = find(main.contentItem, "homePage")
-        main.gotoPage(Array.from(home.parent.children).indexOf(home))
+        main.gotoPage(stackIndex(home))
         verify(waitForPolish(main), "laid out")
         const r = onGlass(home.parent, main)
         verify(r.y + r.height <= main.contentItem.height - 30 + 0.5,

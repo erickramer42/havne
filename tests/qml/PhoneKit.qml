@@ -61,9 +61,20 @@ TestCase {
         const item = page.parent.objectName === "dashFrame" ? page.parent : page
         return Array.from(item.parent.children).indexOf(item)
     }
-    function mainAt(width, height) {
+    // The mock connected and Live shown
+    function openLive(main) {
+        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        const live = find(main.contentItem, "livePage")
+        main.gotoPage(stackIndex(live))
+        return live
+    }
+    function loadMain() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
+        return main
+    }
+    function mainAt(width, height) {
+        const main = loadMain()
         main.width = width
         main.height = height
         return main
@@ -74,8 +85,8 @@ TestCase {
         return item
     }
     // The Recordings page with the findings recording open at this width
-    function openFindings(width, profile) {
-        const main = mainAt(width, 832)
+    function openFindings(width, profile, height) {
+        const main = mainAt(width, height || 832)
         main.font.pixelSize = 16
         const page = find(main.contentItem, "recordingsPage")
         main.gotoPage(stackIndex(page))
@@ -170,8 +181,7 @@ TestCase {
 
     // A Main on a phone's form at 384 x 832, laid out, with Android's text
     function phoneMain() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         main.testMobile = true
         main.width = 384
         main.height = 832

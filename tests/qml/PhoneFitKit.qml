@@ -14,8 +14,7 @@ PhoneKit {
     // The Log's buttons and segments reach a phone's touch size, in both
     // views, so a thumb never meets a 30 px switch
     function test_theLogsControlsReachATouchTarget() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.developerMode = true
         main.width = 384
         main.height = 800
@@ -58,8 +57,7 @@ PhoneKit {
     }
 
     function test_everyPageFitsAPhonesWidth(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         // After the load, which restores the mode kept between runs: its
         // controls (the viewer's Frame test, the badge) are measured too
         Theme.developerMode = true
@@ -203,8 +201,7 @@ PhoneKit {
     }
 
     function test_everyPageFitsAPhonesWidthInEachLook(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.look = data.look
         Theme.nightStyle = data.style
         Theme.night = data.night
@@ -306,7 +303,7 @@ PhoneKit {
             verify(waitForPolish(main), what + " laid out")
             compare(pastTheEdge(settings, main.contentItem, []), [], what + " stays inside")
         }
-        main.gotoPage(Array.from(settings.parent.children).indexOf(settings))
+        main.gotoPage(stackIndex(settings))
         settings.open("alerts")
         walk("the list")
 
@@ -345,7 +342,7 @@ PhoneKit {
         verify(find(dash, "dashAlertNote").text.indexOf("save or cancel it first") >= 0,
                find(dash, "dashAlertNote").text)
         verify(editor.recordBox.checked, "the edit waits")
-        main.gotoPage(Array.from(settings.parent.children).indexOf(settings))
+        main.gotoPage(stackIndex(settings))
         find(editor, "alertCancel").clicked()
         compare(settings.pageKey, "alerts")
         Bridge.saveConditions(none)
@@ -528,8 +525,7 @@ PhoneKit {
     // narrowed to the page (no DLC column), its rows inside the window, and
     // the filter's fields inside it too
     function test_theExportPanelFitsAPhone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.developerMode = true
         main.width = 384
         main.height = 832
@@ -581,13 +577,7 @@ PhoneKit {
     }
 
     function test_theViewersFramesViewFitsAPhone() {
-        const main = mainAt(384, 832)
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
-        tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
+        const { main, page } = openFindings(384, "raw")
         const frames = find(page, "detailView_frames")
         verify(frames.visible, "the switch is there")
         const right = frames.mapToItem(main.contentItem, frames.width, 0).x
@@ -620,13 +610,7 @@ PhoneKit {
     }
 
     function test_theViewersPaneButtonIsATouchsSizeAndFits(data) {
-        const main = mainAt(data.w, 832)
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(Array.from(page.parent.children).indexOf(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
-        tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
+        const { main, page } = openFindings(data.w, "raw")
         const rows = find(page, "signalRows")
         let button = null
         let at = -1
@@ -658,14 +642,7 @@ PhoneKit {
     }
 
     function test_theViewerReachesAllOfItselfOnAPhone(data) {
-        const main = mainAt(data.w, data.h)
-        main.font.pixelSize = 16
-        const page = find(main.contentItem, "recordingsPage")
-        main.gotoPage(stackIndex(page))
-        page.openPart.open({ title: "Findings", uri: "replay://x?profile=raw", source: "",
-                    folder: Harness.recordingFixtures + "/findings", profile: "raw" })
-        tryVerify(() => find(page, "chartFrame").visible, 10000, "the recording opens")
-        verify(waitForPolish(main), "laid out")
+        const { main, page } = openFindings(data.w, "raw", data.h)
         // On its side the chart starts with the page and the cursor's
         // values beside it; the page's own layout is a press away
         compare(page.chartMaximized, data.h < 480, "maximized on its side only")

@@ -26,8 +26,7 @@ PhoneKit {
     }
 
     function test_theBarsKeepTheirHeightsUprightAndOnItsSide(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.zoom = 1.0
         main.testMobile = true
         main.testInsets = data.insets
@@ -54,8 +53,7 @@ PhoneKit {
     }
 
     function test_zoomRootReachesOverTheBars(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.zoom = data.zoom
         main.testMobile = true
         main.testWindowSafe = { left: 20, top: 24, right: 10, bottom: 48 }
@@ -80,8 +78,7 @@ PhoneKit {
     }
 
     function test_thePhoneFormsEdgeIs600Dp(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.zoom = data.zoom
         main.testMobile = true
         main.width = 832
@@ -92,8 +89,7 @@ PhoneKit {
 
     // A tablet's short side (600 dp) and a computer go by the width
     function test_onlyAPhoneKeepsTheTabBarWhenWide() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         Theme.zoom = 1.0
         main.testMobile = true
         main.width = 1280
@@ -111,11 +107,8 @@ PhoneKit {
     // each shape keeping its own choice; Live keeps its window row and
     // its link banner, and its list gives way
     function test_liveMaximizesItsChartByShape() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const main = loadMain()
+        const live = openLive(main)
         const list = find(live, "signalList")
         main.width = 832
         main.height = 384
@@ -156,9 +149,7 @@ PhoneKit {
     }
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift(data) {
         const main = mainAt(384, 832)
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         const frame = find(live, "chartFrame")
         // The mock's rows fill the list's 55 % of the page; the chart has
         // the rest, about 196 px here
@@ -203,9 +194,7 @@ PhoneKit {
         thumbsDouble(chart)
         compare(page.chartMaximized, !before, "the viewer's chart: taps 30 px apart")
 
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         const list = find(live, "signalList")
         tryVerify(() => list.count > 3, 5000, "rows")
         const splitter = find(live, "listSplitter")
@@ -237,9 +226,7 @@ PhoneKit {
     // it has; -1 sizes it to them again
     function test_liveSplitterSetsTheListsHeight() {
         const main = mainAt(384, 832)
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         const list = find(live, "signalList")
         tryVerify(() => list.count > 3, 5000, "rows")
         verify(find(live, "listSplitter").visible, "the splitter shows")
@@ -467,8 +454,7 @@ PhoneKit {
     // Settings' profile reaches the Dashboard's picker with no session, and
     // a change there reaches a list already open
     function test_theDashboardsPickerFollowsSettingsOffline() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         const dash = find(main.contentItem, "dashboardPage")
         const settings = find(main.contentItem, "settingsPage")
         settings.connectPart.uriField.text = ""
@@ -508,9 +494,7 @@ PhoneKit {
     // time, as the viewer's pinch zooms in
     function test_livesPinchAndWheelStepItsWindow() {
         const main = mainAt(384, 832)
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         const kept = live.chartWindowS
         const frame = find(live, "chartFrame")
         // Laid out at the phone's size before a finger touches it
@@ -577,9 +561,7 @@ PhoneKit {
     function test_livesWindowRowFitsWhilePaused(data) {
         const main = mainAt(data.w, 800)
         main.font.pixelSize = 16
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         tryCompare(Theme, "compact", true)
         if (data.paused) {
             tryVerify(() => {
@@ -628,9 +610,7 @@ PhoneKit {
         verify(badge.visible, "shown in developer mode")
         compare(badge.parent, find(main.contentItem, "headerRow"), "in the header's row")
         compare(badge.text, "0 frames/s")
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const live = find(main.contentItem, "livePage")
-        main.gotoPage(Array.from(live.parent.children).indexOf(live))
+        const live = openLive(main)
         tryVerify(() => main.framesPerSecond > 0, 5000, "the frames drawn are counted")
         Theme.developerMode = false
         verify(!badge.visible, "hidden again")
@@ -675,8 +655,7 @@ PhoneKit {
     // A log records the ticked rows, text rows among them: a session whose
     // one ticked row is a text offers Start log
     function test_startLogTakesATickedTextRowAlone() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         const start = find(main.contentItem, "startLogButton")
         compare(Bridge.connectSession("mock://demo?profile=uds-generic&did=F190:text"), "")
         tryVerify(() => start.visible, 5000, "Start log once connected")

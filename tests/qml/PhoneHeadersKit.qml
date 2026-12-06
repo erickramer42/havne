@@ -97,8 +97,7 @@ PhoneKit {
         ]
     }
     function test_theLogReadoutShowsASizeOnceThereIsOne(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         compare(main.logReadoutText(data.ms, data.bytes, data.oneLine), data.text)
     }
 
@@ -129,8 +128,7 @@ PhoneKit {
 
     // The header ends in the one divider the look has, a hairline
     function test_theHeaderEndsInAHairline() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         const rule = find(main.contentItem, "headerRule")
         compare(rule.height, 1)
         compare(rule.color, Theme.hairline)
@@ -322,8 +320,7 @@ PhoneKit {
 
     // The zoom badge is a small rounded rectangle, not a capsule
     function test_theZoomBadgeIsNotACapsule() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
+        const main = loadMain()
         const badge = find(main.contentItem, "zoomBadge")
         verify(badge.radius <= Theme.radiusCard, "radius " + badge.radius)
     }
