@@ -109,3 +109,28 @@ TEST(EngineTalkTest, OneChannelWritesAtATime)
     ASSERT_TRUE(ecuio_talk_withdraw(e.chans[1].talk));
     EXPECT_EQ(offer_write(&e, block(1, 3), 2, 1), ecuio_talk_offer::taken);
 }
+
+TEST(EngineTalkTest, TheDoorJudgesAWriteBeforeAnotherChannelsWriteIsBusy)
+{
+    static ecuio_request_engine e;
+    writing(&e, 2);
+    e.write_max = 600;
+    ASSERT_EQ(offer_write(&e, block(1, 600), 2, 0), ecuio_talk_offer::taken);
+    EXPECT_EQ(offer_write(&e, block(1, 601), 2, 1), ecuio_talk_offer::too_long);
+    EXPECT_EQ(offer_write(&e, {0x2E, 0xF1, 0x90, 0x00}, 2, 1),
+              ecuio_talk_offer::refused);
+    EXPECT_EQ(offer_write(&e, block(1, 3), 2, 1), ecuio_talk_offer::busy);
+}
+
+TEST(EngineTalkTest, AClosingModuleHandsBackAnIdentifyingOrScanningOneShot)
+{
+    for (const bool identifying : {true, false}) {
+        static ecuio_request_engine e;
+        writing(&e);
+        e.chans[0].module_state = ECUIO_MODULE_STATE_CLOSING;
+        e.chans[0].identifying = identifying;
+        e.chans[0].scanning = !identifying;
+        EXPECT_EQ(ecuio_engine_due_closing(&e, 0, 0), ECUIO_ENGINE_ONCE)
+            << identifying;
+    }
+}

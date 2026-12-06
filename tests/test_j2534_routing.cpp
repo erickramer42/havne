@@ -21,6 +21,19 @@
 
 namespace {
 
+struct LenientFake {
+    LenientFake()
+    {
+        SetEnvironmentVariableA("ECUIO_FAKE_LENIENT_READ", "1");
+        SetEnvironmentVariableA("ECUIO_FAKE_LENIENT_WRITE", "1");
+    }
+    ~LenientFake()
+    {
+        SetEnvironmentVariableA("ECUIO_FAKE_LENIENT_READ", nullptr);
+        SetEnvironmentVariableA("ECUIO_FAKE_LENIENT_WRITE", nullptr);
+    }
+};
+
 /* Shared device-struct builder: direct-path selectors never touch the
  * registry, so a hand-built device is the minimal, honest input. */
 void make_device(ecuio_j2534_device_t* dev, const char* dll_path)
@@ -72,6 +85,7 @@ uint32_t get_u32(const unsigned char* buf)
  * here, the x86 one below. ---- */
 TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
 {
+    LenientFake lenient;
     ecuio_j2534_device_t dev;
     make_device(&dev, FAKE_J2534_DLL_PATH);
 
@@ -151,6 +165,7 @@ TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
                         "ECUIO_SURROGATE_EXE)";
     }
 
+    LenientFake lenient;
     ecuio_j2534_device_t dev;
     make_device(&dev, dll);
 

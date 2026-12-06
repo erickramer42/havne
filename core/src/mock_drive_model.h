@@ -59,8 +59,8 @@ namespace ecuio_mock {
  *
  * Where the values come from. The cold start (fast idle hunting around
  * 1430 rpm for about 20 s, then 850-900 rpm), warm idle airflow and
- * load, and the warm-up rate follow the first vehicle session
- * (docs/bench-sessions/2026-10-22-vehicle.md), scaled to this engine's
+ * load, and the warm-up rate follow the first vehicle session,
+ * scaled to this engine's
  * 4.5 L. No car has been logged at WOT or on the limiter through
  * Havne; those states follow the model's physics and the usual
  * signatures (fuel cut leaves airflow up and lambda lean). So does the

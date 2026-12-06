@@ -53,6 +53,9 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
     if (n > ECUIO_PT_WRITE_LONG_MAX) {
         return STATUS_FAILED;   /* beyond the transport's write limit */
     }
+    if (n < 4 && !fake_j2534::knob_on("ECUIO_FAKE_LENIENT_WRITE")) {
+        return 0x0A; /* ERR_INVALID_MSG: no room for the CAN ID */
+    }
 
     const bool vx = fake_j2534::knob_on("ECUIO_FAKE_VX");
     const bool no_ack = vx && fake_j2534::knob_on("ECUIO_FAKE_NO_ACK");

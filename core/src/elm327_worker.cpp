@@ -28,7 +28,7 @@ namespace {
  * the adapter sent the flow control, and the ECU sends the rest and
  * takes no request meanwhile. Its channel is held this long for each
  * Consecutive Frame still to come, plus the margin (the test car's
- * engine ECU sent one every 8 ms, docs/bench-sessions/2026-11-01-android.md).
+ * engine ECU sent one every 8 ms).
  * The first hold is at most a second (ISO-TP's longest message would be
  * 5.9 s); a request asked again after it that still gets NO DATA is
  * held again, twice as long, at most this many times. */

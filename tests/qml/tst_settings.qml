@@ -11,7 +11,7 @@ SettingsKit {
     id: testCase
     name: "Settings"
 
-    // A phone's width (docs/bench-sessions/2026-10-28-android.md): the
+    // A phone's width: the
     // page scrolls only up and down, so every item lies inside its
     // column, Connect among them. 320 px is the narrowest phone, where
     // the URI field's natural 200 px and Connect don't fit side by side

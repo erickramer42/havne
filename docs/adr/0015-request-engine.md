@@ -302,7 +302,7 @@ appendix, before and after the engine.
 ## Appendix: first vehicle session measurements (2026-10-22)
 
 From the first read-only vehicle session
-([session sheet](../bench-sessions/2026-10-22-vehicle.md)): one car,
+(session sheet): one car,
 its engine ECU on `0x7E8`, through the OBDX Pro VX and the x86
 surrogate, engine off and idling. The open values are still to be
 chosen; these are the measurements they wait on.
@@ -496,7 +496,7 @@ engine would send with no def asking for it, which section 1 doesn't allow.
 ## Appendix: the engine on a vehicle (2026-10-25)
 
 The second vehicle session ran the engine on the first session's car
-([session sheet](../bench-sessions/2026-10-25-vehicle.md)), and its numbers are the first measurements the open values
+(session sheet), and its numbers are the first measurements the open values
 had:
 
 - **Pace.** Service 01 ran at 26-28 requests a second on one channel,
