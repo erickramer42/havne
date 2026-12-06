@@ -60,16 +60,36 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
     }
 }
 
+static void set_name(char* dst, const char* src)
+{
+    const size_t n = strlen(src);
+    memcpy(dst, src, n + 1);
+}
+
+TEST(J2534DiscoveryTest, ABareSelectorOpensTheFirstVendorNotAnotherVendorsNativeEntry)
+{
+    ecuio_j2534_device_t d[3] = {};
+    set_name(d[0].vendor_name, "OldVendor");
+    d[0].reserved[0] = 1;
+    set_name(d[1].vendor_name, "NewVendor");
+    d[1].reserved[0] = 2;
+    set_name(d[2].vendor_name, "OldVendor");
+    d[2].reserved[0] = 2;
+
+    EXPECT_EQ(ecuio_j2534_pick(d, 2, "", 2), 0);
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "", 2), 2);
+}
+
 TEST(J2534DiscoveryTest, TwoEntriesOfOneNameAreToldApartAndTheNativeOneIsPreferred)
 {
     ecuio_j2534_device_t d[3] = {};
-    strcpy(d[0].vendor_name, "OBDX Pro");
-    strcpy(d[0].dll_path, "C:\\x86\\obdx.dll");
+    set_name(d[0].vendor_name, "OBDX Pro");
+    set_name(d[0].dll_path, "C:\\x86\\obdx.dll");
     d[0].reserved[0] = 1;
-    strcpy(d[1].vendor_name, "OBDX Pro");
-    strcpy(d[1].dll_path, "C:\\x64\\obdx.dll");
+    set_name(d[1].vendor_name, "OBDX Pro");
+    set_name(d[1].dll_path, "C:\\x64\\obdx.dll");
     d[1].reserved[0] = 2;
-    strcpy(d[2].vendor_name, "Other");
+    set_name(d[2].vendor_name, "Other");
     d[2].reserved[0] = 1;
 
     EXPECT_EQ(ecuio_j2534_pick(d, 3, "obdx pro", 2), 1);

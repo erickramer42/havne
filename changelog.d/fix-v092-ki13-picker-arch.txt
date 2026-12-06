@@ -1,2 +1,2 @@
 ### Fixed
-- A J2534 vendor registered twice under one name (an x64 and an x86 DLL) now opens the library matching the app's architecture, and the picker labels each entry x64 or x86.
+- A `j2534://` name, or none, shared by a 64-bit and a 32-bit adapter entry now opens the one matching the app's architecture; a bare `j2534://` still opens the first listed adapter's vendor.

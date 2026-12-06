@@ -24,18 +24,24 @@ constexpr uint32_t ecuio_j2534_native_arch()
     return sizeof(void*) == 8 ? 2u : 1u;
 }
 
-/* The entry a selector names: an empty selector takes the first entry,
- * a name the first that matches it (case-insensitive); either way an
- * entry of the native architecture beats an earlier one of another, so a
- * vendor registered in both views opens its native library. -1 for none. */
+/* The entry a selector names: an empty selector takes the first entry's
+ * vendor, a name the vendor that matches it (case-insensitive); among
+ * entries of that name an entry of the native architecture beats an
+ * earlier one of another, so a vendor registered in both views opens its
+ * native library. -1 for none. */
 inline int ecuio_j2534_pick(const ecuio_j2534_device_t* devices,
                             uint32_t count, const char* selector,
                             uint32_t native_arch)
 {
     int first = -1;
+    if (selector[0] == '\0') {
+        if (count == 0) {
+            return -1;
+        }
+        selector = devices[0].vendor_name;
+    }
     for (uint32_t i = 0; i < count; ++i) {
-        if (selector[0] != '\0' &&
-            ECUIO_J2534_STRICMP(devices[i].vendor_name, selector) != 0) {
+        if (ECUIO_J2534_STRICMP(devices[i].vendor_name, selector) != 0) {
             continue;
         }
         if (devices[i].reserved[0] == native_arch) {
