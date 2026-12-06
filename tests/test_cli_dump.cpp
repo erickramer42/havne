@@ -106,8 +106,7 @@ TEST(CliDumpLineTest, EachWarningSaysItsReading)
     EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
               "the vehicle is moving (12 km/h): a dump belongs on a parked "
               "vehicle");
-    s.end = ECUIO_OPERATION_END_MOVING;
-    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s, 0, true),
               "the vehicle is moving (12 km/h)");
     for (const cli::DumpWarning& w : cli::kDumpWarnings) {
         EXPECT_FALSE(cli::dump_warning_words(w.bit, s).empty()) << w.word;
