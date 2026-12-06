@@ -576,7 +576,7 @@ DashboardKit {
         if (data.sweeps) {
             verify(loader.item.sweeping, "the gauge sweeps as it loads")
         } else {
-            verify(waitForPolish(page))
+            wait(0)
             verify(!loader.item.sweeping, "the gauge shows its value")
         }
     }

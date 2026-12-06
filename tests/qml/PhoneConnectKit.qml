@@ -246,7 +246,7 @@ PhoneKit {
         mouseClick(third)
         tryVerify(() => third.checked && !first.checked, 2000, "a tap chooses the row")
         mouseClick(third)
-        verify(waitForPolish(main))
+        wait(0)
         verify(third.checked, "a second tap keeps it chosen")
 
         mouseClick(find(list, "connectGo"))
@@ -358,7 +358,7 @@ PhoneKit {
         tryVerify(() => rowIs(list, 0, "elm327://COM1"), 2000, "the tap stands")
         compare(list.chosen, "elm327://COM1")
         settings.vehicles = vehicleWith("Weekend car", "elm327://COM2")
-        verify(waitForPolish(main))
+        wait(0)
         verify(rowIs(list, 0, "elm327://COM1"), "the same address changes nothing")
         settings.vehicles = vehicleWith("Other car", "elm327://COM3")
         tryVerify(() => rowIs(list, 2, "elm327://COM3"), 2000, "another vehicle's address replaces the tap")

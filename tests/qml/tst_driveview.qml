@@ -61,6 +61,7 @@ DriveViewKit {
         s.dash.form = "desktop"
         connect("mock://demo")
         tryCompare(s.main, "currentPage", s.main.dashboardPage, 2000)
+        wait(0)
         compare(s.dash.drivePart.driving, false, "a remembered view stays on the phone")
         s.dash.drivePart.enterDrive()
         compare(s.dash.drivePart.driving, false, "and nothing else enters it")
