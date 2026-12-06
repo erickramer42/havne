@@ -103,7 +103,6 @@ v0.9.1 (2026-12-06) is the latest release. It talks to a car's modules with your
 
 These numbers are stable IDs that code and docs cite.
 
-- **#13. One device per registry entry.** The picker treats one registry entry as one device; several adapters behind one vendor DLL can't be told apart.
 - **#41. The MX+ hears Single Frames only.** A listening session hears no segmented replies; use a SocketCAN controller in listen-only mode, or the VX in ELM mode.
 - **#42. The VX loses a second module's replies.** Through the OBDX Pro VX on firmware 1.1.12.447, about 1% are lost during the first's segmented reply with the hold off (`?hold=0`); with it, on by default, none were on the desk ([ADR-0065](docs/adr/app.md)).
 - **#50. The macOS app is unvalidated.** No person has run it on a Mac, and it is not notarized ([docs/apple.md](docs/apple.md)).

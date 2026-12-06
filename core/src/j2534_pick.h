@@ -1,0 +1,51 @@
+// File/layer: core/src/j2534_pick.h | internal, not ABI-exported; which
+//             discovered entry a j2534:// selector names, pure and
+//             header-only: no registry, no I/O
+// Testing: J2534DiscoveryTest (test_j2534_discovery)
+
+#ifndef ECUIO_J2534_PICK_H
+#define ECUIO_J2534_PICK_H
+
+#include <stdint.h>
+#include <string.h>
+
+#include "ecuio/j2534.h"
+
+#ifdef _WIN32
+#define ECUIO_J2534_STRICMP _stricmp
+#else
+#include <strings.h>
+#define ECUIO_J2534_STRICMP strcasecmp
+#endif
+
+/* reserved[0] of a device built for this process's architecture */
+constexpr uint32_t ecuio_j2534_native_arch()
+{
+    return sizeof(void*) == 8 ? 2u : 1u;
+}
+
+/* The entry a selector names: an empty selector takes the first entry,
+ * a name the first that matches it (case-insensitive); either way an
+ * entry of the native architecture beats an earlier one of another, so a
+ * vendor registered in both views opens its native library. -1 for none. */
+inline int ecuio_j2534_pick(const ecuio_j2534_device_t* devices,
+                            uint32_t count, const char* selector,
+                            uint32_t native_arch)
+{
+    int first = -1;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (selector[0] != '\0' &&
+            ECUIO_J2534_STRICMP(devices[i].vendor_name, selector) != 0) {
+            continue;
+        }
+        if (devices[i].reserved[0] == native_arch) {
+            return static_cast<int>(i);
+        }
+        if (first < 0) {
+            first = static_cast<int>(i);
+        }
+    }
+    return first;
+}
+
+#endif

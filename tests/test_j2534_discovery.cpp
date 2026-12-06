@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../core/src/j2534_pick.h"
 #include "new_counter.h"
 #include "open_handles.h"
 
@@ -57,6 +58,27 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
 
         ecuio_j2534_free_devices(devices);
     }
+}
+
+TEST(J2534DiscoveryTest, TwoEntriesOfOneNameAreToldApartAndTheNativeOneIsPreferred)
+{
+    ecuio_j2534_device_t d[3] = {};
+    strcpy(d[0].vendor_name, "OBDX Pro");
+    strcpy(d[0].dll_path, "C:\\x86\\obdx.dll");
+    d[0].reserved[0] = 1;
+    strcpy(d[1].vendor_name, "OBDX Pro");
+    strcpy(d[1].dll_path, "C:\\x64\\obdx.dll");
+    d[1].reserved[0] = 2;
+    strcpy(d[2].vendor_name, "Other");
+    d[2].reserved[0] = 1;
+
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "obdx pro", 2), 1);
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "OBDX Pro", 1), 0);
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "", 2), 1);
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "Other", 2), 2);
+    EXPECT_EQ(ecuio_j2534_pick(d, 3, "Missing", 2), -1);
+    EXPECT_EQ(ecuio_j2534_pick(d, 0, "", 2), -1);
+    EXPECT_EQ(ecuio_j2534_native_arch(), sizeof(void*) == 8 ? 2u : 1u);
 }
 
 TEST(J2534DiscoveryTest, OutOfMemoryAnywhereInDiscoveryIsAnsweredNotThrown) {
