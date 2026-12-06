@@ -134,7 +134,8 @@ bool ecuio_recovery_judge(ecuio_session* s, uint32_t c) noexcept
         }
         const ecuio_operation::car_is is = ecuio_operation::journal_car_is(
             s, s->module_rx[c], car.vin, car.serial);
-        if (is == ecuio_operation::car_is::unsettled) {
+        if (is == ecuio_operation::car_is::unsettled ||
+            is == ecuio_operation::car_is::unchecked) {
             return false;
         }
         const std::lock_guard<std::mutex> lock(s->support_mutex);

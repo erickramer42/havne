@@ -3493,3 +3493,20 @@ identification reads a fixed set of DIDs as text, so comparing the
 module to itself proves nothing the journal's VIN and serial don't
 already name. A journal that pins a copy still recovers by it, though no
 flash writes one now.
+
+Dated note, 2026-12-05 (held module's identity): a module a flash left
+part-written is asked nothing, so where it is the car's VIN source the
+identity a recovery is held to never comes from it. A recovery takes the
+car's VIN from the session's other modules when one gives it: the same
+VIN as the journal's is a checked recovery (the held module's serial,
+which it can't answer, is not asked of it), another VIN refuses it in
+words. While another module may still give it (its VIN item unasked), the
+recovery answers `ECUIO_ERR_TOO_SOON`. With no module left to give it (a
+one-module car, or none answers), the recovery goes on only on the
+person's confirm (`ECUIO_OPERATION_RECOVER`) and carries
+`ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`; a later VIN is still judged
+against the journal. The security store's key for the held module's
+first unlock is the one the flash's unlock took, from its journal: the
+serial it recorded, else its VIN, unless the car's VIN names another car.
+A recovery by another copy that holds a VIN is refused while the car's
+VIN may still come, and goes on unchecked when it can't.

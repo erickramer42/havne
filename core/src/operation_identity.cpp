@@ -1,5 +1,6 @@
 #include "operation_identity.h"
 
+#include "part_written.h"
 #include "request_engine_ident.h"
 #include "session.h"
 
@@ -30,6 +31,16 @@ bool serial_given(const char* text)
 {
     for (const char* c = text; *c != '\0'; ++c) {
         if (*c != '0' && *c != ' ') {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool held_locked(const ecuio_session* s, uint32_t rx)
+{
+    for (uint32_t k = 0; k < s->support_count; ++k) {
+        if (s->identity[k].rx_id == rx && ecuio_module_part_written(s, k)) {
             return true;
         }
     }
@@ -101,6 +112,32 @@ module_serial module_serial_locked(const ecuio_session* s, uint32_t rx)
     return out;
 }
 
+bool vin_can_come_locked(const ecuio_session* s)
+{
+    for (uint32_t k = 0; k < s->support_count; ++k) {
+        if (ecuio_module_part_written(s, k)) {
+            continue;
+        }
+        const ecuio_channel_identity_t& id = s->identity[k];
+        const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
+                                   ? id.items
+                                   : ECUIO_IDENTITY_MAX_ITEMS;
+        for (uint32_t i = 0; i < items; ++i) {
+            if (ecuio_ident_item_is_vin(id.list[i]) &&
+                id.list[i].outcome == ECUIO_IDENTITY_UNASKED) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool vin_can_come(const ecuio_session* s)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    return vin_can_come_locked(s);
+}
+
 car_is journal_car_is(const ecuio_session* s, uint32_t rx,
                       const std::string& vin, const std::string& serial)
 {
@@ -110,7 +147,7 @@ car_is journal_car_is(const ecuio_session* s, uint32_t rx,
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     const car_vin car = car_vin_locked(s);
     if (car.state != vin_state::in) {
-        return car_is::unsettled;
+        return vin_can_come_locked(s) ? car_is::unsettled : car_is::unchecked;
     }
     if (car.text != vin) {
         return car_is::other;
@@ -120,7 +157,7 @@ car_is journal_car_is(const ecuio_session* s, uint32_t rx,
     }
     const module_serial mine = module_serial_locked(s, rx);
     if (mine.state == serial_state::unasked) {
-        return car_is::unsettled;
+        return held_locked(s, rx) ? car_is::same : car_is::unsettled;
     }
     return mine.state == serial_state::in && mine.text != serial ? car_is::other
                                                                  : car_is::same;

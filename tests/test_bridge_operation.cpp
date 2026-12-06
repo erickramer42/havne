@@ -215,6 +215,9 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     r.bridge.connectSessionAsync(r.k.uri());
     ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
     EXPECT_EQ(r.op()->held().size(), 1) << "the journal holds it at connect";
+    EXPECT_TRUE(r.endOf(r.ask(QStringLiteral("flash")))
+                    .contains(QStringLiteral("left part-written")))
+        << "the held module, the car's VIN source, goes on only as a recovery";
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
               "recovered");
     EXPECT_TRUE(r.op()->held().isEmpty());

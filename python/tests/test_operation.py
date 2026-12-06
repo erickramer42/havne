@@ -40,7 +40,7 @@ def kit(tmp_path, monkeypatch):
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1", **knobs):
+def fake(kit, flash="1", identified=True, **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     kit["env"].setenv("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001")
     for knob, value in knobs.items():
@@ -53,8 +53,9 @@ def fake(kit, flash="1", **knobs):
         s.start()
         until("the module's conversation talks",
               lambda: s.conversation("pcm").state == "talking")
-        until("the car's identification is in, as a flash needs",
-              lambda: s.identity().flags & havne.c.ECUIO_IDENTITY_COMPLETE)
+        if identified:
+            until("the car's identification is in, as a flash needs",
+                  lambda: s.identity().flags & havne.c.ECUIO_IDENTITY_COMPLETE)
         yield s
 
 
@@ -124,12 +125,17 @@ def test_a_stopped_flash_holds_the_module_until_recovered(kit):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
-    with fake(kit) as s:
+    with fake(kit, identified=False) as s:
         held = s.recoveries()[0]
         assert (held.state, held.image) == ("needed", ""), held
         assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
+        with pytest.raises(havne.Error) as flashed:
+            s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        assert flashed.value.name == "IN_USE", flashed.value.detail
         recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
+        unchecked = havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
+        assert recovered.checks & unchecked, "the held module gave the VIN"
         assert s.recoveries()[0].state == "recovered"
 
 

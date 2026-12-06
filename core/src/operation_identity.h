@@ -41,9 +41,16 @@ struct module_serial {
 
 module_serial module_serial_locked(const ecuio_session* s, uint32_t rx);
 
+/* Whether the car's VIN can still come: an item asking it unasked on a
+ * module not held part-written (a held module is asked nothing) */
+bool vin_can_come(const ecuio_session* s);
+bool vin_can_come_locked(const ecuio_session* s); /* under support_mutex */
+
 /* What a journal's car and serial say of the session: another car or
- * module's, or not settled yet (the identification still out) */
-enum class car_is : uint8_t { same, other, unsettled };
+ * module's, not settled yet (the identification still out), or never to
+ * be checked (no module left to give the VIN, or none gives it). A held
+ * module's serial is never read: the car's VIN alone settles it. */
+enum class car_is : uint8_t { same, other, unsettled, unchecked };
 
 car_is journal_car_is(const ecuio_session* s, uint32_t rx,
                       const std::string& vin, const std::string& serial);

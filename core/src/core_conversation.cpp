@@ -12,6 +12,7 @@
 
 #include "conversation_bind.h"
 #include "error_detail.h"
+#include "operation_identity.h"
 #include "operation_session.h"
 #include "request_engine_ident.h"
 #include "part_written.h"
@@ -74,27 +75,6 @@ const char* item_text(const ecuio_channel_identity_t& id, uint8_t a, uint8_t b,
     return ""; /* not asked at all: settled with none */
 }
 
-/* Whether the session's VIN can still come: a 09 02 or F190 unasked on
- * some channel */
-bool vin_may_come(const ecuio_session_t* s)
-{
-    for (uint32_t c = 0; c < s->support_count; ++c) {
-        const ecuio_channel_identity_t& id = s->identity[c];
-        for (uint32_t i = 0; i < id.items && i < ECUIO_IDENTITY_MAX_ITEMS;
-             ++i) {
-            const ecuio_identity_item_t& it = id.list[i];
-            const bool vin = (it.length == 2 && it.request[0] == 0x09 &&
-                              it.request[1] == 0x02) ||
-                             (it.length == 3 && it.request[0] == 0x22 &&
-                              it.request[1] == 0xF1 && it.request[2] == 0x90);
-            if (vin && it.outcome == ECUIO_IDENTITY_UNASKED) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 /* The label trimmed of ASCII spaces at both ends, ASCII letters folded */
 std::string folded(const std::string& label)
 {
@@ -116,9 +96,29 @@ std::string folded(const std::string& label)
 }
 
 /* Channel c's module's identity for the store, under support_mutex */
+/* A held module is asked nothing: its journal's serial and VIN, the key
+ * the flash's unlock took, stand for its answers unless the car's VIN
+ * names another car */
+const ecuio_journal_car* held_key(const ecuio_session_t* s, uint32_t c)
+{
+    const ecuio_journal_car& j = s->journal_car[c];
+    if (j.vin.empty()) {
+        return nullptr;
+    }
+    const ecuio_operation::car_vin car = ecuio_operation::car_vin_locked(s);
+    return car.state == ecuio_operation::vin_state::in && car.text != j.vin
+               ? nullptr
+               : &j;
+}
+
 identity_is identity_of(const ecuio_session_t* s, uint32_t c, std::string* out)
 {
     const char* serial = item_text(s->identity[c], 0x22, 0xF1, 0x8C);
+    const bool held = serial == nullptr && ecuio_module_part_written(s, c);
+    const ecuio_journal_car* key = held ? held_key(s, c) : nullptr;
+    if (held) {
+        serial = key != nullptr ? key->serial.c_str() : "";
+    }
     if (serial == nullptr) {
         return identity_is::unsettled;
     }
@@ -133,8 +133,12 @@ identity_is identity_of(const ecuio_session_t* s, uint32_t c, std::string* out)
             return identity_is::found;
         }
     }
-    if (vin_may_come(s)) {
+    if (ecuio_operation::vin_can_come_locked(s)) {
         return identity_is::unsettled;
+    }
+    if (key != nullptr) {
+        *out = "vin:" + key->vin;
+        return identity_is::found;
     }
     const std::string label = folded(s->security_label);
     if (label.empty()) {

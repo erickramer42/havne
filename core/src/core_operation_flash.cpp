@@ -165,10 +165,15 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
     return ECUIO_OK;
 }
 
+/* With no module left to give the car's VIN, the person's confirmed
+ * recovery goes on unchecked */
 ecuio_status_t recovery_car(const ecuio_session* s, const plan& p,
-                            const journal_head& h)
+                            const journal_head& h, uint32_t* checks)
 {
     switch (journal_car_is(s, p.rx_id, h.vin, h.serial)) {
+    case car_is::unchecked:
+        *checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;
+        return ECUIO_OK;
     case car_is::other:
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the unfinished flash in the folder was begun on "
@@ -234,7 +239,7 @@ ecuio_status_t recovery_image_judged(const ecuio_session* s,
     }
     *matched = false;
     if (o.restore && !o.src.raw && !o.src.ids.vin.empty() && car_link(s) &&
-        car_vin_of(s).state == vin_state::unread) {
+        car_vin_of(s).state == vin_state::unread && vin_can_come(s)) {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "the car's VIN isn't read yet, so the copy " +
                           o.src.name +
@@ -329,7 +334,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
-    st = st == ECUIO_OK ? recovery_car(s, p, j.head) : st;
+    st = st == ECUIO_OK ? recovery_car(s, p, j.head, &o.src.checks) : st;
     st =
         st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {

@@ -355,8 +355,9 @@ ecuio_session_operation_start(ecuio_session_t* session,
  *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car answers
  *     no VIN.
  *   ECUIO_ERR_TOO_SOON, with words: the car's VIN or the module's serial
- *     is still being read; with ECUIO_OPERATION_RECOVER, the car's
- *     identification that a journal naming a car is held to.
+ *     is still being read; with ECUIO_OPERATION_RECOVER, the car's VIN
+ *     that a journal naming a car is held to, while a module not held
+ *     part-written may still give it.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.
@@ -367,7 +368,12 @@ ecuio_status_t ecuio_session_operation_start_from(
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
  * this plugin and plan, and the car and module the session has (another
- * car's or serial's is refused with words); the run sends the plan's images. Where they are
+ * car's or serial's is refused with words). The held module is asked
+ * nothing, so the car's VIN comes from the session's other modules, and
+ * its serial isn't checked; where no module is left to give the VIN (a
+ * one-module car, or none answers), the person's confirm is the check and
+ * the state's checks carry ECUIO_OPERATION_CHECK_IDENT_UNCHECKED. The run
+ * sends the plan's images. Where they are
  * what the journal's flash was writing, it goes over every sector the
  * journal names (overwrite-safe: those not yet written); where the journal
  * is a restore's, over every sector of the plan. Only
